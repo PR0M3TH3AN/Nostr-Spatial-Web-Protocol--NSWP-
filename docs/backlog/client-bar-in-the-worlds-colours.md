@@ -6,10 +6,14 @@
   Then: "because right now the UI is always yellow".
 - **Who:** the NSWP builder (the word in NSWP-02's "A client that keeps the screen", and the kit sending it); BitPortal
   (its shell drawing in it).
-- **State (2026-12-09):** decided by the orchestrator the same day, as below. Why it is yellow: inside BitPortal's
-  shell the bar, the menu and the panels are the shell's, drawn in the kit's default accent (Lantern, #ffb65c). The
-  world's own accent (the Cathedral's pink, the Gallery's blue, the Workshop's orange) only reaches the kit's own
-  bar, which the shell hides. Nothing passes the world's colours up to the client.
+- **State (2026-12-09):** `building`. The NSWP builder's PR has the word in NSWP-02, the world's end in every
+  world on the kit (`createControls` says it), and the client's end in `portBelow`, on by default: contrast floor,
+  the visitor's choice wins, a fade, the client's own colours back after a second without a word
+  (`trials/world-colours-above.mjs`, the stand-in client over the Gallery). BitPortal's shell has it on its next kit
+  update, with nothing of its own to write. The template's README line follows in a template PR after the release.
+  Why it was yellow: inside BitPortal's shell the bar, the menu and the panels are the shell's, drawn in the kit's
+  default accent (Lantern, #ffb65c). The world's own accent (the Cathedral's pink, the Gallery's blue, the
+  Workshop's orange) only reached the kit's own bar, which the shell hides.
 - **Builds on:** `menus-are-the-clients`, `worlds-open-in-their-home-client`, `the-mark-everywhere`.
 
 ## Wanted

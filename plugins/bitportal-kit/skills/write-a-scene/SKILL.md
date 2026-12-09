@@ -27,7 +27,7 @@ This is a summary. The authority is `RULES.md` in the world's folder. Read the s
 
 **1. Lay out the home, with no code.** The starting scene (`src/scenes/home.ts`) draws whatever `home.json` describes.
 
-- `room.template` is `hall` or `open`. `room.color` is the ground's colour. `room.accent` is the colour of its light.
+- `room.template` is `hall` or `open`. `room.color` is the ground's colour. `room.accent` is the colour of its light. The console takes `room.accent` too, and inside BitPortal (or any client that draws the menu over the world) the client's own bar and menu are drawn in it as well: pick an accent that reads on dark glass, though a client lightens one that doesn't.
 - Each entry in `items` has a `type`, a `position` (`[x, y, z]` in metres), and optionally a `rotation` in degrees and `args`.
 - Types: `portal`, `note`, `frame`, `bench`, `table`, `plinth`, `plant`, `lamp`. A `bench`, `table`, `plinth`, `plant` and `lamp` are solid by themselves, and a `bench` seats two.
 - A `frame` names one file in `pictures/`. If there is no picture file yet, leave the frame out. Do not invent an address or a hash.

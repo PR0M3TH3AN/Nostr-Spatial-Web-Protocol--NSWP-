@@ -86,3 +86,64 @@ export function rgb(hex: string): string {
   const n = Number.parseInt(hex.slice(1), 16);
   return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
 }
+
+/** The four colours a world asks of the kit: what it says to a client above it (`{ nswp: "look" }`). */
+export type WorldColours = Pick<UiTheme, "accent" | "ink" | "glass" | "warn">;
+
+/** How far apart text and the glass behind it must be (WCAG's contrast ratio): ink 4.5, the accent and warn 3. */
+export const LOOK_CONTRAST = { ink: 4.5, accent: 3, warn: 3 } as const;
+
+const channel = (v: number): number => {
+  const c = v / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+const parts = (hex: string): [number, number, number] => {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const luminance = (hex: string): number => {
+  const [r, g, b] = parts(hex);
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+};
+/** WCAG's contrast ratio between two six-digit hex colours, 1 to 21. */
+export function contrastRatio(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p) as [number, number];
+  return (x + 0.05) / (y + 0.05);
+}
+/** `a` mixed `t` of the way to `b`, as six-digit hex. */
+export function mixHex(a: string, b: string, t: number): string {
+  const p = parts(a);
+  const q = parts(b);
+  return `#${p.map((v, i) => Math.round(v + (q[i]! - v) * t).toString(16).padStart(2, "0")).join("")}`;
+}
+/** `colour` moved toward white or black, whichever the glass is farther from, until it reads on the glass. */
+function readable(colour: string, glass: string, floor: number): string {
+  if (contrastRatio(colour, glass) >= floor) return colour;
+  const away = contrastRatio("#ffffff", glass) >= contrastRatio("#000000", glass) ? "#ffffff" : "#000000";
+  for (let t = 0.05; t < 1; t += 0.05) {
+    const moved = mixHex(colour, away, t);
+    if (contrastRatio(moved, glass) >= floor) return moved;
+  }
+  return away;
+}
+
+/**
+ * A world's `{ nswp: "look", accent, ink, glass, warn }` (protocol/02-doors.md, "A client that keeps the screen")
+ * as the colours a client draws its own bar, menu and panels in while that world is shown: each six-digit hex or
+ * the word is refused whole (null), and each is kept readable on the glass (`LOOK_CONTRAST`: too dark an accent on
+ * dark glass is lightened). Only those four: nothing else of the world's is taken. Hand them to the client's
+ * controls as the world's ask (`controls.setTheme(colours)`, not kept), under which the visitor's own choice of
+ * colours still wins.
+ */
+export function coloursFromLook(word: unknown): WorldColours | null {
+  if (!word || typeof word !== "object") return null;
+  const w = word as Record<string, unknown>;
+  const said: Partial<WorldColours> = {};
+  for (const k of ["accent", "ink", "glass", "warn"] as const) {
+    const v = w[k];
+    if (typeof v !== "string" || !HEX.test(v)) return null;
+    said[k] = v.toLowerCase();
+  }
+  const glass = said.glass!;
+  return { glass, ink: readable(said.ink!, glass, LOOK_CONTRAST.ink), accent: readable(said.accent!, glass, LOOK_CONTRAST.accent), warn: readable(said.warn!, glass, LOOK_CONTRAST.warn) };
+}

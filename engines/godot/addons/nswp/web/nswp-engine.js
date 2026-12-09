@@ -11005,6 +11005,11 @@ postMessage({ t: "started" });
     const hello = () => {
       saidHereAt = performance.now();
       say({ nswp: "here", at, ...menuSpoken ? { menu: menuSpoken } : {} });
+      if (lookWaiting) {
+        const waiting3 = lookWaiting;
+        lookWaiting = null;
+        sayWorldLook(waiting3);
+      }
     };
     if (typeof queueMicrotask === "function") queueMicrotask(hello);
     else hello();
@@ -11013,6 +11018,27 @@ postMessage({ t: "started" });
   var saver = null;
   function setSaver(next) {
     saver = next;
+  }
+  var lookSaid = "";
+  var lookWaiting = null;
+  var SIX_HEX = /^#[0-9a-f]{6}$/;
+  function sayWorldLook(look) {
+    if (!framed()) return;
+    const word = { nswp: "look" };
+    for (const k of ["accent", "ink", "glass", "warn"]) {
+      const v2 = typeof look[k] === "string" ? look[k].toLowerCase() : "";
+      if (!SIX_HEX.test(v2)) return;
+      word[k] = v2;
+    }
+    const key = JSON.stringify(word);
+    if (key === lookSaid) return;
+    if (saidHereAt === null) {
+      lookWaiting = word;
+      return;
+    }
+    lookSaid = key;
+    lookWaiting = null;
+    say(word);
   }
 
   // packages/sdk/src/unasked.ts
@@ -17416,6 +17442,12 @@ ${e.o.says}`;
       }
     );
     let theme = resolveTheme(opts.theme, visitor);
+    let worldPatch = {};
+    const worldColours = () => {
+      const w = resolveTheme({ ...opts.theme, ...worldPatch }, {});
+      return { accent: w.accent, ink: w.ink, glass: w.glass, warn: w.warn };
+    };
+    sayWorldLook(worldColours());
     let target2 = "";
     let detail = [];
     let loading4 = null;
@@ -17449,6 +17481,9 @@ ${e.o.says}`;
     const controls2 = {
       get theme() {
         return theme;
+      },
+      get worldColours() {
+        return worldColours();
       },
       add(...more) {
         for (const a of more) {
@@ -17532,7 +17567,9 @@ ${e.o.says}`;
           visitor = { ...visitor, ...patch };
           saveVisitorTheme(visitor);
         }
+        worldPatch = keep7 ? {} : patch;
         theme = resolveTheme({ ...opts.theme, ...keep7 ? {} : patch }, visitor);
+        sayWorldLook(worldColours());
         changed();
       },
       get pins() {
