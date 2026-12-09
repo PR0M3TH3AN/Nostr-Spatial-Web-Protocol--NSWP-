@@ -1198,3 +1198,57 @@ yellow. Tried here only in a made-up headset and on a made-up desk and phone.
   free hand moved it to that hand, without pressing anything behind it, and whether the next pinch fired.
 - Say: whether BitPortal's bar took each world's colours (the Gallery blue, the Cathedral pink), and came back to its
   own in Cyberspace, and whether everything stayed readable.
+
+## 61. BitLogin's panel in the Quest browser, flat: sizes and a passkey (five minutes; live since 2026-12-09, BitLogin ad0fa37)
+
+BitLogin's panel inside BitPortal now makes everything you press at least a fingertip wide (44 px) wherever the
+browser says it can be touched, and every field's text 16 px. This machine measured it on a stand-in Quest browser;
+only your Quest can say whether its browser tells pages it can be touched, which is what turns the larger sizes on.
+
+- **In your Quest,** in the ordinary Quest browser (not BitBrowser), flat, not in VR: go to bitportal.network and
+  open the sign-in (BitLogin's panel).
+- **Look for:** buttons and links large enough to hit with your hand or the controller's ray at the first try, with
+  nothing cut off at the panel's right edge.
+- **Then:** sign in with a passkey, if you have one on this account. And once with your password manager filling the
+  password.
+- **Say back:** "large" or "small" for the buttons; whether the passkey worked; whether the password manager filled
+  the fields.
+
+## 62. BitLogin's panel on your Android phone: an account, saved, and still there (five minutes; live since 2026-12-09, BitLogin ad0fa37)
+
+A throwaway account, made in the panel on your phone, as a new visitor would. Nothing here touches your own account or
+your wallet.
+
+- **On your Android phone, in Chrome:** go to bitportal.network and open the sign-in (BitLogin's panel). Press
+  "Create account", give a throwaway name, and keep the password BitLogin makes.
+- **Look for:** Chrome's password manager offering to save it. Tapping a field doesn't zoom the page. The recovery
+  phrase shows whole, with nothing running past the panel's edge.
+- **Then:** close the tab, open bitportal.network again, and open the panel: you should still be signed in, with no
+  password asked. If this phone has a passkey for BitLogin, sign out and back in with it.
+- **Say back:** whether Chrome offered to save the password; still signed in after reopening, yes or no; the passkey,
+  if you tried it.
+
+## 63. BitLogin's panel on an iPhone, in Safari (ten minutes, then a look after a day and after a week; only if you have an iPhone)
+
+Safari is the one browser this machine can't test a passkey in, and it may clear what a framed page keeps after a
+week away. Use a throwaway account.
+
+- **On the iPhone, in Safari:** go to bitportal.network, open the sign-in (BitLogin's panel), and sign in, or make a
+  throwaway account.
+- **Look for:** tapping into a field doesn't zoom the page in. With a passkey on this account, the passkey works from
+  inside the panel.
+- **Then, a day later and again a week later:** open bitportal.network and the panel without signing in again.
+- **Say back:** zoom, yes or no; passkey, worked or not; still signed in after a day; still signed in after a week.
+  If not, that's expected for Safari: with BitLogin's next release the panel says so and opens BitLogin's own window
+  in the same press.
+
+## 64. BitLogin's panel in Brave on your phone: still signed in after reopening? (three minutes)
+
+Brave keeps a framed page's storage apart, and sometimes keeps none. This is the one way to find out which it does on
+your phone.
+
+- **In Brave on your phone:** go to bitportal.network, open the sign-in (BitLogin's panel), and sign in, or make a
+  throwaway account.
+- **Then:** close the tab, open bitportal.network again, and open the panel.
+- **Say back:** still signed in, yes or no. If not, Brave gets the same answer as Safari: with BitLogin's next
+  release the panel says so and opens BitLogin's own window in the same press.
