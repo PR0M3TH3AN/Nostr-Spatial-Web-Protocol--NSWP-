@@ -210,6 +210,7 @@
           "guest": true,
           "signIn": "ready",
           "holding": "37303:abababababababababababababababababababababababababababababababab:lantern",
+          "heldSide": "right",
           "items": "play",
           "hum": true,
           "echo": true
@@ -298,6 +299,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -335,6 +337,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -450,6 +453,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -509,6 +513,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -583,6 +588,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -670,6 +676,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -739,6 +746,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -798,6 +806,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -863,6 +872,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -938,6 +948,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -1016,6 +1027,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -1140,6 +1152,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -1226,6 +1239,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -1344,6 +1358,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -1408,6 +1423,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -1473,6 +1489,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -1553,6 +1570,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -1634,6 +1652,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -1698,6 +1717,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -1767,6 +1787,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "none",
           "hum": false,
           "echo": false
@@ -1816,6 +1837,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -1893,6 +1915,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -1926,6 +1949,119 @@
             "icon": "turn"
           }
         ]
+      }
+    },
+    {
+      "name": "the_hand_it_is_in",
+      "why": "`state.heldSide` is \"left\" only where the world says exactly that and something is held: the client's lines then stand on the right, clear of it. Anything else is the right.",
+      "world": {
+        "state": {
+          "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
+          "heldSide": "left"
+        }
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": false,
+          "guest": false,
+          "signIn": "none",
+          "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
+          "heldSide": "left",
+          "items": "allowed",
+          "hum": false,
+          "echo": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": []
+      }
+    },
+    {
+      "name": "the_hand_it_is_in_needs_something_held",
+      "why": "The left hand with nothing in it is the right: there is nothing on the left of the view to keep clear of.",
+      "world": {
+        "state": {
+          "heldSide": "left"
+        }
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": false,
+          "guest": false,
+          "signIn": "none",
+          "holding": "",
+          "heldSide": "right",
+          "items": "allowed",
+          "hum": false,
+          "echo": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": []
+      }
+    },
+    {
+      "name": "the_hand_it_is_in_is_one_of_two_words",
+      "why": "A word for the hand but \"left\" (another case, another word) is the right.",
+      "world": {
+        "state": {
+          "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
+          "heldSide": "LEFT"
+        }
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": false,
+          "guest": false,
+          "signIn": "none",
+          "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
+          "heldSide": "right",
+          "items": "allowed",
+          "hum": false,
+          "echo": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": []
       }
     },
     {
@@ -1977,6 +2113,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -2028,6 +2165,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -2076,6 +2214,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -2125,6 +2264,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "37303:abababababababababababababababababababababababababababababababab:dart-blaster",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -2200,6 +2340,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -2310,6 +2451,7 @@
           "guest": false,
           "signIn": "none",
           "holding": "",
+          "heldSide": "right",
           "items": "allowed",
           "hum": false,
           "echo": false
@@ -2381,7 +2523,7 @@
         "rows": [
           60
         ],
-        "bytes": 3118
+        "bytes": 3137
       }
     },
     {
@@ -2410,7 +2552,7 @@
           0,
           0
         ],
-        "bytes": 11544
+        "bytes": 11563
       }
     },
     {
@@ -2447,7 +2589,7 @@
           0,
           0
         ],
-        "bytes": 643
+        "bytes": 662
       }
     },
     {
@@ -3438,6 +3580,7 @@
             "guest": false,
             "signIn": "none",
             "holding": "",
+            "heldSide": "right",
             "items": "allowed",
             "hum": false,
             "echo": false

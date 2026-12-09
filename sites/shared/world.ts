@@ -326,6 +326,9 @@ type TestHooks = {
   ownHeld?: () => unknown;
   /** The tag over the holding hand in a headset, for a trial (`Presence.heldTag`). */
   heldTag?: () => unknown;
+  heldSide?: () => "left" | "right";
+  /** Where the room's other members are, as a world's scene is told (`Presence.roomHeads`). */
+  roomHeads?: () => unknown;
   /** The hat this visitor wears, by its coordinate, or "": what the room is told. */
   wearing?: () => string;
   /** This visitor's key in the room, or null out of one: for a trial to find them in another's view. */
@@ -1972,7 +1975,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   pressOffered = (item) => bagging.press(item);
   if (signerNamed()) worldSigner().onChange(() => bagging.refresh());
   // What is in their hand, pressed: on the bar, by the mouse and R at a desk, by the trigger in a headset.
-  itemControls = addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement, sight: (on) => presence.setSighting(on), presenting: () => renderer.xr.isPresenting });
+  itemControls = addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement, sight: (on) => presence.setSighting(on), presenting: () => renderer.xr.isPresenting, swap: { holds: () => !!presence.holding, side: () => presence.heldSide, swap: () => presence.swapHands() } });
   hooks.thumbs = () => itemControls?.thumbs() ?? null;
   hooks.tilt = () => Math.round(THREE.MathUtils.radToDeg(dragLook.pitch) * 10) / 10;
   hooks.sight = (on) => presence.setSighting(on);
@@ -2073,6 +2076,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.mute = (pubkey, on) => presence.mute(pubkey, on);
   hooks.ownHeld = () => presence.ownHeld;
   hooks.heldTag = () => presence.heldTag;
+  hooks.heldSide = () => presence.heldSide;
+  hooks.roomHeads = () => presence.roomHeads();
   hooks.wearing = () => presence.wearing;
   hooks.lookInfo = () => presence.lookInfo();
   hooks.selfDocent = () => presence.selfDocent();

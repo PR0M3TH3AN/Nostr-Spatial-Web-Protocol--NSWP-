@@ -31,6 +31,8 @@ const PLACES = [
   ["ui/identity.ts", "wallet"],
   ["ui/identity.ts", "wallet"],
   ["ui/vr-way.ts", "secure"],
+  // A guest the headset is using, who has an account of their own, signing in with it from the phone: the pairing.
+  ["ui/vr-way.ts", "sign-in"],
 ];
 
 describe("going out of VR, kept to a few", () => {

@@ -56,6 +56,10 @@
   (`makeSingerParts(from, choir, onProgress, { signal })`), and `perform` is the builder's branch `choir-perform`
   (2026-12-08): with it the hall can keep one choir, built with every work's cast, and change its work in place.
   Using it here is the worlds session's.
+- **The next work's parts in this one's last minute (the orchestrator, 2026-12-08, from the performance session's slow
+  link):** the next work's parts were fetched as soon as the playing work's had come, 43 MB of music in a visit's first
+  50 s with no press. Now they are asked for 60 s before the work playing ends (`NEXT_LEAD`): 19.9 MB by settle, and the
+  next work's twelve parts still all in a minute before it begins on a 9 Mbit/s link.
 - **The rest, in order (the orchestrator, 2026-12-08):** the Rose, then Messiah Nos. 4 and 7, then the carols' organ,
   then the Messiah's band, one PR at a time from main, each measured against NSWP 1327's 896 MB and merged in that
   order once the kit release is cut, so the release ships what was measured.

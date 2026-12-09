@@ -107,6 +107,8 @@ export interface Member {
   recording: boolean;
   /** The item they say they are holding, by its coordinate (protocol/17-items.md). Left out when they hold nothing. */
   holding?: string;
+  /** The hand they hold it in, where they said it is their left (`hand:left`). Left out for the right, as nothing said is. */
+  heldSide?: "left";
   /** The emoji they show on their face until they change it (`/face`, the room word `face`). Left out for none. */
   face?: string;
   /**
@@ -234,6 +236,8 @@ interface Events {
   recording: (member: Member, on: boolean) => void;
   /** A member took an item in hand, or put it away: its coordinate, or "". */
   holding: (member: Member, item: string) => void;
+  /** A member said which hand they hold things in (`hand`): "left" or "right". */
+  hand: (member: Member, side: "left" | "right") => void;
   /** A member put a hat on, changed its colours, or took it off: its coordinate ("" for none) and its colours. */
   wearing: (member: Member, worn: { item: string; tints: Record<string, string> }) => void;
   /** A member said their size, or that they have none now: the size, or null. */
@@ -312,6 +316,8 @@ interface Peer {
   sizeAt?: number;
   /** When how closed their hands are was last taken. */
   handsAt?: number;
+  /** When the hand they hold things in was last taken: a change no oftener than `HAND_SAID_MS`. */
+  handAt?: number;
   /** What that note came to, checked once for the key their pass names: its signature isn't checked again at every redraw. */
   avatarRead?: { text: string; author: string; model: LookModel | undefined };
   /** The last pass they showed, word for word, so the same one isn't checked twice. */
@@ -435,6 +441,11 @@ const SIZE_EVERY_MS = 1000;
  * receiver takes a change twice as often at most.
  */
 export const HANDS_SAID = { everyMs: 100, againMs: 2000 } as const;
+/**
+ * A change of the hand a member holds things in (`hand`) is taken no oftener than this. A swap is a press, and a word
+ * dropped for coming too soon is said again (three times, 700 ms apart), so the last one said is the one drawn.
+ */
+export const HAND_SAID_MS = 250;
 
 /** The model a look note names, if it is really a look note signed by `author`. */
 function modelOf(note: unknown, author: string): LookModel | undefined {
@@ -502,6 +513,7 @@ export class RoomSession {
     identity: new Set(),
     recording: new Set(),
     holding: new Set(),
+    hand: new Set(),
     wearing: new Set(),
     size: new Set(),
     hands: new Set(),
@@ -541,6 +553,8 @@ export class RoomSession {
   private avatar: string | null = null;
   /** The item this visitor says they are holding, by its coordinate, or "". */
   private held = "";
+  /** The hand this visitor holds things in, as said: the right unless they said otherwise. */
+  private heldSide: "left" | "right" = "right";
   /** The emoji this visitor shows on their face until they change it, or "". */
   private face = "";
   /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
@@ -1031,6 +1045,16 @@ export class RoomSession {
               this.emit("proofs", peer.member, peer.member.proofs);
             }
           }
+        } else if (e.data === "hand:left" || e.data === "hand:right") {
+          // The hand they hold things in: only these two, and a change no oftener than `HAND_SAID_MS`.
+          const side = e.data === "hand:left" ? "left" : "right";
+          const now = Date.now();
+          if ((peer.member.heldSide ?? "right") !== side && now - (peer.handAt ?? -HAND_SAID_MS) >= HAND_SAID_MS) {
+            peer.handAt = now;
+            if (side === "left") peer.member.heldSide = "left";
+            else delete peer.member.heldSide;
+            this.emit("hand", peer.member, side);
+          }
         } else if (e.data.startsWith("hold:")) {
           // What they hold, by its coordinate: anything that isn't an item's coordinate is "nothing". So is an
           // unsigned item tried on someone's own machine (`TRYING_MAKER`): only its builder ever sees it, and a
@@ -1252,7 +1276,7 @@ export class RoomSession {
    * over the first seconds.
    */
   private introduce(ch: RTCDataChannel): void {
-    if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized && !this.handsSaid && !this.proofs.length) return;
+    if (!this.look && !this.pass && !this.held && this.heldSide === "right" && !this.face && !this.worn && !this.sized && !this.handsSaid && !this.proofs.length) return;
     const avatar = this.pass ? this.avatar : null;
     let left = 4;
     const say = () => {
@@ -1264,6 +1288,8 @@ export class RoomSession {
         if (this.pass) ch.send(`id:${this.pass}`);
         if (avatar) ch.send(`avatar:${avatar}`);
         if (this.held) ch.send(`hold:${this.held}`);
+        // And the hand it is in, where that isn't the right, which is what nothing said means.
+        if (this.heldSide === "left") ch.send("hand:left");
         // And the colours they chose for it, which go with it.
         if (this.held && this.tints) ch.send(this.tints);
         // The emoji on their face, with their look, so someone who comes in later sees it.
@@ -1548,6 +1574,23 @@ export class RoomSession {
           /* that connection is closing */
         }
       }
+      if (--left > 0) setTimeout(say, 700);
+    };
+    say();
+  }
+
+  /**
+   * Say which hand this visitor holds things in (protocol/06-rooms.md, `hand`): the others draw what they hold there.
+   * The right is what nothing said means. Said a few times, because the channel doesn't try again, and to anyone who
+   * comes in later where it is the left.
+   */
+  setHeldSide(side: "left" | "right"): void {
+    if (side === this.heldSide) return;
+    this.heldSide = side;
+    let left = 3;
+    const say = () => {
+      if (this.closed || this.heldSide !== side) return;
+      this.tellAll(`hand:${side}`);
       if (--left > 0) setTimeout(say, 700);
     };
     say();

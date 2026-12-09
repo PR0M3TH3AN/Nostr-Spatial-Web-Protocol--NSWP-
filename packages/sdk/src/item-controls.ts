@@ -24,6 +24,10 @@
  *   Y on the left, the second.
  *
  * Nothing is offered while the item in hand does nothing, or its logic isn't running.
+ *
+ * And **"Swap hands"**, in the Bag tab while anything is held (`swap`): what is held goes into the other hand, nothing
+ * dropped between. At a desk and on a phone it is drawn on the other side of the view; in a headset it is in the other
+ * hand, as when the free hand grabs it (presence.ts, `SWAP_REACH`).
  */
 import type * as THREE from "three";
 import type { Play } from "./play.js";
@@ -45,6 +49,11 @@ export interface ItemControlsOptions {
   sight?: (on: boolean) => void;
   /** Whether a headset session is running: nothing is put under the thumb then. */
   presenting?: () => boolean;
+  /**
+   * Taking what is held into the other hand (`presence.swapHands`, `presence.heldSide`), and whether anything is held:
+   * the "Swap hands" press is offered while something is. Left out, it isn't offered.
+   */
+  swap?: { holds(): boolean; side(): "left" | "right"; swap(): void };
 }
 
 /** A press shorter than this is a tap; one held longer is the visitor walking, as it always was. */
@@ -82,6 +91,9 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   /** Whether the pad was up when the hint was last said: said again, in its other words, when that changes. */
   let padSaid = controls.pad;
   const refresh = () => {
+    // Held in the left: drawn low on the left of the view, and the lines said over it stand on the right (ui/hud.ts),
+    // so a message the visitor needs to read never lies over what they hold.
+    controls.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
     const now = does();
     const onTouch = touch();
     // Under the thumb, on a touch screen, while there is something to press and nothing is over the view; not while
@@ -111,6 +123,19 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
       else controls.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
     }
   };
+  // The other hand, for anyone holding anything: in the Bag tab, beside what they hold.
+  if (o.swap) {
+    const swap = o.swap;
+    controls.add({
+      id: "item-swap-hands",
+      section: "bag",
+      icon: "turn",
+      hidden: () => !swap.holds(),
+      label: () => `Swap hands: into your ${swap.side() === "right" ? "left" : "right"} hand`,
+      short: "Swap hands",
+      act: () => swap.swap(),
+    });
+  }
   // Which thumb, for someone on a touch screen: in the Bag tab, beside what they hold.
   controls.add({
     id: "item-thumbs",
@@ -189,6 +214,8 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
       stopCover();
       thumbs.dispose();
       controls.remove("item-thumbs");
+      controls.remove("item-swap-hands");
+      controls.setHeldSide("right");
       o.dom?.removeEventListener("mousedown", onDown);
       o.dom?.removeEventListener("contextmenu", onMenu);
       if (typeof document !== "undefined") document.removeEventListener("pointerlockchange", onLock);

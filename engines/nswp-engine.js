@@ -97,7 +97,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.140.0";
+  var KIT_VERSION = "0.141.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8232,6 +8232,7 @@ ${roomName}`)));
       guest: s.named === true && s.guest === true,
       signIn: MENU_SIGN_IN.includes(s.signIn) ? s.signIn : "none",
       holding: id(s.holding) ?? "",
+      heldSide: s.heldSide === "left" && id(s.holding) ? "left" : "right",
       items: cleanItemsRule(s.items),
       hum: s.hum === true,
       echo: s.echo === true
@@ -11005,6 +11006,11 @@ postMessage({ t: "started" });
     const hello = () => {
       saidHereAt = performance.now();
       say({ nswp: "here", at, ...menuSpoken ? { menu: menuSpoken } : {} });
+      if (lookWaiting) {
+        const waiting3 = lookWaiting;
+        lookWaiting = null;
+        sayWorldLook(waiting3);
+      }
     };
     if (typeof queueMicrotask === "function") queueMicrotask(hello);
     else hello();
@@ -11013,6 +11019,27 @@ postMessage({ t: "started" });
   var saver = null;
   function setSaver(next) {
     saver = next;
+  }
+  var lookSaid = "";
+  var lookWaiting = null;
+  var SIX_HEX = /^#[0-9a-f]{6}$/;
+  function sayWorldLook(look) {
+    if (!framed()) return;
+    const word = { nswp: "look" };
+    for (const k of ["accent", "ink", "glass", "warn"]) {
+      const v2 = typeof look[k] === "string" ? look[k].toLowerCase() : "";
+      if (!SIX_HEX.test(v2)) return;
+      word[k] = v2;
+    }
+    const key = JSON.stringify(word);
+    if (key === lookSaid) return;
+    if (saidHereAt === null) {
+      lookWaiting = word;
+      return;
+    }
+    lookSaid = key;
+    lookWaiting = null;
+    say(word);
   }
 
   // packages/sdk/src/unasked.ts
@@ -12399,6 +12426,7 @@ postMessage({ t: "started" });
   var PROOFS_SAID = { kept: 2, burst: 2, everyMs: 2e3 };
   var SIZE_EVERY_MS = 1e3;
   var HANDS_SAID = { everyMs: 100, againMs: 2e3 };
+  var HAND_SAID_MS = 250;
   function modelOf(note, author) {
     if (!verifyEvent(note) || note.kind !== AVATAR_KIND || note.pubkey !== author) return void 0;
     return readLookModel(note) ?? void 0;
@@ -12460,6 +12488,7 @@ postMessage({ t: "started" });
         identity: /* @__PURE__ */ new Set(),
         recording: /* @__PURE__ */ new Set(),
         holding: /* @__PURE__ */ new Set(),
+        hand: /* @__PURE__ */ new Set(),
         wearing: /* @__PURE__ */ new Set(),
         size: /* @__PURE__ */ new Set(),
         hands: /* @__PURE__ */ new Set(),
@@ -12499,6 +12528,8 @@ postMessage({ t: "started" });
       __publicField(this, "avatar", null);
       /** The item this visitor says they are holding, by its coordinate, or "". */
       __publicField(this, "held", "");
+      /** The hand this visitor holds things in, as said: the right unless they said otherwise. */
+      __publicField(this, "heldSide", "right");
       /** The emoji this visitor shows on their face until they change it, or "". */
       __publicField(this, "face", "");
       /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
@@ -12931,6 +12962,15 @@ postMessage({ t: "started" });
                 this.emit("proofs", peer.member, peer.member.proofs);
               }
             }
+          } else if (e.data === "hand:left" || e.data === "hand:right") {
+            const side = e.data === "hand:left" ? "left" : "right";
+            const now = Date.now();
+            if ((peer.member.heldSide ?? "right") !== side && now - (peer.handAt ?? -HAND_SAID_MS) >= HAND_SAID_MS) {
+              peer.handAt = now;
+              if (side === "left") peer.member.heldSide = "left";
+              else delete peer.member.heldSide;
+              this.emit("hand", peer.member, side);
+            }
           } else if (e.data.startsWith("hold:")) {
             const named2 = itemCoordinate(e.data.slice(5));
             const item = isTryingItem(named2) ? "" : named2;
@@ -13121,7 +13161,7 @@ postMessage({ t: "started" });
      * over the first seconds.
      */
     introduce(ch) {
-      if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized && !this.handsSaid && !this.proofs.length) return;
+      if (!this.look && !this.pass && !this.held && this.heldSide === "right" && !this.face && !this.worn && !this.sized && !this.handsSaid && !this.proofs.length) return;
       const avatar = this.pass ? this.avatar : null;
       let left = 4;
       const say3 = () => {
@@ -13132,6 +13172,7 @@ postMessage({ t: "started" });
           if (this.pass) ch.send(`id:${this.pass}`);
           if (avatar) ch.send(`avatar:${avatar}`);
           if (this.held) ch.send(`hold:${this.held}`);
+          if (this.heldSide === "left") ch.send("hand:left");
           if (this.held && this.tints) ch.send(this.tints);
           if (this.face) ch.send(`face:${this.face}`);
           if (this.worn && this.worn !== "wear:") ch.send(this.worn);
@@ -13378,6 +13419,22 @@ postMessage({ t: "started" });
           } catch {
           }
         }
+        if (--left > 0) setTimeout(say3, 700);
+      };
+      say3();
+    }
+    /**
+     * Say which hand this visitor holds things in (protocol/06-rooms.md, `hand`): the others draw what they hold there.
+     * The right is what nothing said means. Said a few times, because the channel doesn't try again, and to anyone who
+     * comes in later where it is the left.
+     */
+    setHeldSide(side) {
+      if (side === this.heldSide) return;
+      this.heldSide = side;
+      let left = 3;
+      const say3 = () => {
+        if (this.closed || this.heldSide !== side) return;
+        this.tellAll(`hand:${side}`);
         if (--left > 0) setTimeout(say3, 700);
       };
       say3();
@@ -17416,12 +17473,19 @@ ${e.o.says}`;
       }
     );
     let theme = resolveTheme(opts.theme, visitor);
+    let worldPatch = {};
+    const worldColours = () => {
+      const w = resolveTheme({ ...opts.theme, ...worldPatch }, {});
+      return { accent: w.accent, ink: w.ink, glass: w.glass, warn: w.warn };
+    };
+    sayWorldLook(worldColours());
     let target2 = "";
     let detail = [];
     let loading4 = null;
     let presence3 = PRESENCES.includes(opts.presence) ? opts.presence : "full";
     let playing = false;
     let padUp = false;
+    let heldSide = "right";
     const drawnAs = () => presence3 === "hidden" ? "hidden" : playing ? "quiet" : "full";
     let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
     let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
@@ -17449,6 +17513,9 @@ ${e.o.says}`;
     const controls2 = {
       get theme() {
         return theme;
+      },
+      get worldColours() {
+        return worldColours();
       },
       add(...more) {
         for (const a of more) {
@@ -17532,7 +17599,9 @@ ${e.o.says}`;
           visitor = { ...visitor, ...patch };
           saveVisitorTheme(visitor);
         }
+        worldPatch = keep7 ? {} : patch;
         theme = resolveTheme({ ...opts.theme, ...keep7 ? {} : patch }, visitor);
+        sayWorldLook(worldColours());
         changed();
       },
       get pins() {
@@ -17579,6 +17648,7 @@ ${e.o.says}`;
           level: presence3,
           playing,
           pad: padUp,
+          heldSide,
           corner,
           // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
           keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
@@ -17613,6 +17683,12 @@ ${e.o.says}`;
       setPad(on3) {
         if (on3 === padUp) return;
         padUp = on3;
+        changed();
+      },
+      setHeldSide(side) {
+        const next = side === "left" ? "left" : "right";
+        if (next === heldSide) return;
+        heldSide = next;
         changed();
       },
       get pad() {
@@ -57745,6 +57821,12 @@ else diffuseColor.rgb = pGlow * 0.3;`
     thing.position.copy(palm.worldToLocal(at));
     thing.scale.set(1 / inPalmS.x, 1 / inPalmS.y, 1 / inPalmS.z);
   }
+  function holdInHand(thing, palm, how, side, points) {
+    const grip = side === "left" ? mirroredGrip(how.grips[0]) : how.grips[0];
+    if (thing.parent !== palm) palm.add(thing);
+    heldInPalm(thing, palm, grip, points ? how.carry === "aimed" ? { along: points } : { facing: points } : {});
+    return grip;
+  }
   function palmOnGrip(side) {
     const palm = new Group();
     palm.name = "nswp-palm-on-grip";
@@ -58093,7 +58175,7 @@ if (fuv.x <= 1.0) {
   var heldWay = (way) => new Vector3(-way[0], way[1], -way[2]).normalize();
   var hangsAtSide = (how) => how.carry === "side" || how.carry === "shoulder";
   function carriedGrip(side, grip, inPalm, shoulder, b, model2, scale, socket) {
-    if (side === 1) {
+    if (side !== inPalm.by) {
       socket.updateWorldMatrix(false, true);
       const toModel = docentTurnOf(model2, new Quaternion()).invert();
       const way = (wayIn) => new Vector3(...wayIn).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
@@ -58285,6 +58367,7 @@ if (fuv.x <= 1.0) {
     let triggerIn = null;
     const closing = { left: { ...DOCENT_HAND_REST }, right: { ...DOCENT_HAND_REST } };
     let inPalm = null;
+    const trackedOf = (side) => hands2[side === 1 ? 0 : 1];
     const socketBy = (turnedBy) => {
       if (!inPalm) return;
       heldSocket.quaternion.copy(turnedBy);
@@ -58365,7 +58448,7 @@ if (fuv.x <= 1.0) {
       if (!file || disposed) return false;
       body = makeDocentBody(file, wearing);
       (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
-      body.palmNodes[-1].add(heldSocket);
+      body.palmNodes[inPalm?.by ?? -1].add(heldSocket);
       showWorn(drawnAt);
       if (sized) refit();
       holder.add(body.model);
@@ -58413,8 +58496,8 @@ if (fuv.x <= 1.0) {
       showWorn(level2);
       if (hatMoves && level2 < 2 && !hatStill()) hatMoves.update(dt);
       if (easingTo && sized) {
-        const by = DOCENT_EASE * dt;
-        const toward = (from, to) => from + Math.max(-by, Math.min(by, to - from));
+        const by2 = DOCENT_EASE * dt;
+        const toward = (from, to) => from + Math.max(-by2, Math.min(by2, to - from));
         sized = { eye: toward(sized.eye, easingTo.eye), reach: toward(sized.reach, easingTo.reach), sitting: easingTo.sitting };
         if (sized.eye === easingTo.eye && sized.reach === easingTo.reach) easingTo = null;
         refit();
@@ -58501,8 +58584,10 @@ if (fuv.x <= 1.0) {
         m.end.quaternion.copy(docentTurnOf(m.low, docQ).invert()).multiply(docentTurnOf(model2));
       });
       const swung = walker.arms(worldArms);
-      if (inPalm) socketBy(hands2[1].visible && inPalm.how.carry === "aimed" ? inPalm.aimTurn : inPalm.turn);
-      swung.forEach((a, i) => {
+      if (inPalm) socketBy(trackedOf(inPalm.by).visible && inPalm.how.carry === "aimed" ? inPalm.aimTurn : inPalm.turn);
+      const by = inPalm?.by ?? -1;
+      (by === -1 ? [0, 1] : [1, 0]).forEach((i) => {
+        const a = swung[i];
         const m = b.limbs.arms.find((x) => x.side === (i === 0 ? -1 : 1));
         const tracked = hands2[m.side === 1 ? 0 : 1];
         const shoulder = jointAt(m.up);
@@ -58511,9 +58596,9 @@ if (fuv.x <= 1.0) {
         let gripped = null;
         let hangsPalm = null;
         let hangsFingers = null;
-        const grip = inPalm ? inPalm.how.grips[m.side === -1 ? 0 : 1] ?? null : null;
-        const carrying = grip && inPalm && !tracked.visible && (m.side === -1 || !hands2[1].visible && level2 < 2) ? { grip, inPalm } : null;
-        if (carrying && !(m.side === -1 && hangsAtSide(carrying.inPalm.how))) {
+        const grip = inPalm ? inPalm.how.grips[m.side === by ? 0 : 1] ?? null : null;
+        const carrying = grip && inPalm && !tracked.visible && (m.side === by || !trackedOf(by).visible && level2 < 2) ? { grip, inPalm } : null;
+        if (carrying && !(m.side === by && hangsAtSide(carrying.inPalm.how))) {
           const palmTo = carriedGrip(m.side, carrying.grip, carrying.inPalm, shoulder, b, model2, scale, heldSocket);
           const reach = b.palms[m.side];
           const to = palmTo.at.clone().addScaledVector(palmTo.fingers, -reach.along).addScaledVector(palmTo.palm, -reach.out);
@@ -58555,8 +58640,8 @@ if (fuv.x <= 1.0) {
           b.turnHand(m.side, fingers, hangsPalm);
         } else b.turnHand(m.side, hand.clone().sub(elbow), new Vector3(-m.side, 0, -0.35));
       });
-      if (inPalm && hands2[1].visible && inPalm.how.carry !== "aimed") {
-        const palm = b.palmNodes[-1];
+      if (inPalm && trackedOf(inPalm.by).visible && inPalm.how.carry !== "aimed") {
+        const palm = b.palmNodes[inPalm.by];
         palm.updateWorldMatrix(true, false);
         const upright = docentTurnOf(model2, new Quaternion()).multiply(DOCENT_TURNED_ROUND);
         const place = docentPlaceOf(palm).sub(inPalm.at.clone().applyQuaternion(upright));
@@ -58565,9 +58650,9 @@ if (fuv.x <= 1.0) {
         heldSocket.updateMatrixWorld(true);
       }
       const closeBy = 1 - Math.exp(-dt * 14);
-      const leftOn = !!inPalm?.how.grips[1] && !hands2[0].visible && !hands2[1].visible && level2 < 2;
+      const secondOn = !!inPalm?.how.grips[1] && !hands2[0].visible && !hands2[1].visible && level2 < 2;
       for (const [side, name] of [[1, "left"], [-1, "right"]]) {
-        const grip = inPalm ? name === "right" ? inPalm.how.grips[0] : leftOn ? inPalm.how.grips[1] : void 0 : void 0;
+        const grip = inPalm ? side === inPalm.by ? inPalm.how.grips[0] : secondOn ? inPalm.how.grips[1] : void 0 : void 0;
         const saidHand = handsSaid?.[name];
         let handPose = saidHand ? docentHandPose(saidHand, triggerIn === name || !!grip?.trigger) : { ...DOCENT_HAND_REST };
         if (grip) {
@@ -58620,10 +58705,13 @@ if (fuv.x <= 1.0) {
       get closing() {
         return { left: { ...closing.left }, right: { ...closing.right } };
       },
-      hold(thing, how) {
+      hold(thing, said3, side = "right") {
         if (inPalm && inPalm.thing !== thing && inPalm.thing.parent === heldSocket) heldSocket.remove(inPalm.thing);
         inPalm = null;
-        if (!thing || !how?.grips.length) return;
+        if (!thing || !said3?.grips.length) return;
+        const by = side === "left" ? 1 : -1;
+        const how = by === 1 ? { ...said3, grips: said3.grips.map(mirroredGrip) } : said3;
+        if (body && heldSocket.parent !== body.palmNodes[by]) body.palmNodes[by].add(heldSocket);
         thing.removeFromParent();
         thing.position.set(0, 0, 0);
         thing.quaternion.identity();
@@ -58634,11 +58722,11 @@ if (fuv.x <= 1.0) {
         const front = new Vector3(0, 0, -1).applyQuaternion(turn);
         const aimTurn = new Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn);
         heldSocket.add(thing);
-        inPalm = { thing, how, box, at: new Vector3(...how.grips[0].at), turn, aimTurn };
+        inPalm = { thing, how, said: said3, by, box, at: new Vector3(...how.grips[0].at), turn, aimTurn };
         socketBy(turn);
       },
       get held() {
-        return inPalm ? { thing: inPalm.thing, how: inPalm.how } : null;
+        return inPalm ? { thing: inPalm.thing, how: inPalm.said, side: inPalm.by === 1 ? "left" : "right" } : null;
       },
       setSize(next, o = {}) {
         if (o.ease && next) {
@@ -58782,15 +58870,18 @@ if (fuv.x <= 1.0) {
         const up = new Vector3(0, 1, 0).applyQuaternion(turn);
         const front = new Vector3(0, 0, -1).applyQuaternion(turn).setY(0);
         const body = new Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model2, new Quaternion())).setY(0);
-        const gripAt = (i) => h.thing.localToWorld(new Vector3(...h.how.grips[i].at));
-        const second2 = h.how.grips[1] ? gripAt(1).distanceTo(at("leftPalm")) : null;
+        const grips = h.side === "left" ? h.how.grips.map(mirroredGrip) : h.how.grips;
+        const gripAt = (i) => h.thing.localToWorld(new Vector3(...grips[i].at));
+        const [mainPalm, otherPalm] = h.side === "left" ? ["leftPalm", "rightPalm"] : ["rightPalm", "leftPalm"];
+        const second2 = grips[1] ? gripAt(1).distanceTo(at(otherPalm)) : null;
         const ahead = new Vector3(0, 0, -1).applyQuaternion(turn);
         return {
           front: [r(ahead.x), r(ahead.y), r(ahead.z)],
           tilt: deg(up.angleTo(new Vector3(0, 1, 0))),
           facing: front.lengthSq() && body.lengthSq() ? deg(front.angleTo(body)) : 0,
           lowest: r(new Box3().setFromObject(h.thing).min.y - floor),
-          palmOff: r(gripAt(0).distanceTo(at("rightPalm"))),
+          side: h.side,
+          palmOff: r(gripAt(0).distanceTo(at(mainPalm))),
           support: second2 === null ? null : r(second2)
         };
       })(),
@@ -60890,6 +60981,15 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/presence.ts
   var ARRIVING_SECONDS = 6;
+  var SWAP_REACH = 0.06;
+  function createRoomIds() {
+    const ids = /* @__PURE__ */ new Map();
+    return (key) => {
+      let id2 = ids.get(key);
+      if (!id2) ids.set(key, id2 = `m${ids.size + 1}`);
+      return id2;
+    };
+  }
   var SIZE_EASE_AFTER_MS = 2e3;
   var STANDING_EYES = 1.6;
   function markSprite(mark) {
@@ -60982,7 +61082,15 @@ if (fuv.x <= 1.0) {
   function heldPlaceInView(view2, described, over = {}) {
     const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
     const kitHold = currentForm() === "touch" && view2.height >= view2.width ? HELD_HOLD_TOUCH : HELD_HOLD;
-    const hold = clearParts(view2, over.hold ?? kitHold, size, heldParts(described, size), over.covers ?? viewCovers());
+    const covers = over.covers ?? viewCovers();
+    if (over.side === "left") {
+      const flipped = covers.map((c) => ({ ...c, x: view2.width - c.x - c.w }));
+      const hold2 = clearParts(view2, over.hold ?? kitHold, size, heldParts(described, size), flipped);
+      const at2 = placeInView(view2, hold2, size);
+      const left = { ...hold2, across: 1 - hold2.across, turn: [hold2.turn[0], -hold2.turn[1], -hold2.turn[2]] };
+      return { base: [-at2.x, at2.y - size.tall / 2, at2.z], turn: [...left.turn], depth: at2.depth, hold: left };
+    }
+    const hold = clearParts(view2, over.hold ?? kitHold, size, heldParts(described, size), covers);
     const at = placeInView(view2, hold, size);
     return { base: [at.x, at.y - size.tall / 2, at.z], turn: [...hold.turn], depth: at.depth, hold };
   }
@@ -61027,6 +61135,7 @@ if (fuv.x <= 1.0) {
     const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
     const gripOf = (side) => ownGrips.of(side);
     const avatars = /* @__PURE__ */ new Map();
+    const roomId = createRoomIds();
     const pendingStreams = /* @__PURE__ */ new Map();
     let session2 = null;
     const goneFns = /* @__PURE__ */ new Set();
@@ -61123,9 +61232,12 @@ if (fuv.x <= 1.0) {
     };
     const askedScript = { sha: "" };
     const itemMutes = /* @__PURE__ */ new Set();
+    let heldSide = "right";
     const hand = () => {
       if (!d.renderer.xr.isPresenting || !d.controllers.length) return -1;
       const sources2 = [...d.renderer.xr.getSession()?.inputSources ?? []];
+      const inSide = sources2.findIndex((s) => s.handedness === heldSide);
+      if (inSide >= 0 && inSide < d.controllers.length) return inSide;
       const right = sources2.findIndex((s) => s.handedness === "right");
       return right >= 0 && right < d.controllers.length ? right : 0;
     };
@@ -61181,16 +61293,38 @@ if (fuv.x <= 1.0) {
         if (palm.parent !== grip) grip.add(palm);
       }
       const how = howHeld(described);
-      const handGrip = side === "left" ? mirroredGrip(how.grips[0]) : how.grips[0];
       if (ownHeld && (ownHeld.palm !== palm || ownHeld.model !== heldHand)) letGoOwn();
-      if (thing.parent !== palm) palm.add(thing);
+      const points = new Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new Quaternion()));
+      const handGrip = holdInHand(thing, palm, how, side, points);
       if (!ownHeld) {
         heldHand?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
         ownHeld = { palm, model: heldHand };
       }
-      const points = new Vector3(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(new Quaternion()));
-      heldInPalm(thing, palm, handGrip, how.carry === "aimed" ? { along: points } : { facing: points });
       return true;
+    };
+    const squeezedWas = { left: false, right: false };
+    const tendSwap = () => {
+      const sources2 = [...d.renderer.xr.getSession()?.inputSources ?? []];
+      for (const side of ["left", "right"]) {
+        const pad = sources2.find((x) => x.handedness === side)?.gamepad;
+        const now = !!pad?.buttons[1]?.pressed;
+        const began = now && !squeezedWas[side];
+        squeezedWas[side] = now;
+        if (!began || side === heldSide || !mine || !mineModel || !ownHeld) continue;
+        const grip = gripOf(side);
+        if (!grip) continue;
+        const at = grip.getWorldPosition(new Vector3());
+        const ball = new Box3().setFromObject(mineModel).getBoundingSphere(new Sphere());
+        if (ball.center.distanceTo(at) - ball.radius > SWAP_REACH) continue;
+        swapTo(side);
+      }
+    };
+    const swapTo = (side) => {
+      if (side === heldSide) return;
+      heldSide = side;
+      session2?.setHeldSide(side);
+      placeMine();
+      changed();
     };
     const tendHeldTag = (dt) => {
       const i = mine ? hand() : -1;
@@ -61218,7 +61352,7 @@ if (fuv.x <= 1.0) {
       if (now < 0) {
         const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
         const view2 = { fov: fovBase ?? d.camera.fov, aspect: d.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
-        const placed2 = heldPlaceInView(view2, described, { hold: d.heldHold?.() ?? null, covers: d.heldClearOf?.() ?? null });
+        const placed2 = heldPlaceInView(view2, described, { hold: d.heldHold?.() ?? null, covers: d.heldClearOf?.() ?? null, side: heldSide });
         const hold = placed2.hold;
         const far = placed2.depth;
         hip.set(...placed2.base);
@@ -61300,16 +61434,17 @@ if (fuv.x <= 1.0) {
     const closeHandsOf = (a) => {
       if (!a || !isDocent(a.figure)) return;
       const held2 = a.heldItem ? d.items?.known(a.heldItem) : null;
-      a.figure.setHands(a.member.hands ?? null, { trigger: held2?.aim ? "right" : null });
+      a.figure.setHands(a.member.hands ?? null, { trigger: held2?.aim ? a.member.heldSide ?? "right" : null });
     };
     const placeHeld = (a) => {
       const docent2 = isDocent(a.figure) ? a.figure : null;
       const thing = a.held;
       const described = thing && a.heldItem ? d.items?.known(a.heldItem) : null;
-      if (docent2 && thing && described && !a.model) return docent2.hold(thing, howHeld(described));
+      const side = a.member.heldSide ?? "right";
+      if (docent2 && thing && described && !a.model) return docent2.hold(thing, howHeld(described), side);
       docent2?.hold(null);
       if (!thing) return;
-      thing.position.set(0.3, -0.12, -0.22);
+      thing.position.set(side === "left" ? -0.3 : 0.3, -0.12, -0.22);
       thing.quaternion.identity();
       thing.scale.setScalar(1);
       a.torso.add(thing);
@@ -61928,7 +62063,16 @@ if (fuv.x <= 1.0) {
         void showHeld(avatars.get(m.pubkey), item);
         changed();
       });
+      s.on("hand", (m) => {
+        const a = avatars.get(m.pubkey);
+        if (a?.held) {
+          placeHeld(a);
+          closeHandsOf(a);
+        }
+        changed();
+      });
       if (mine) s.setHolding(told(mine));
+      s.setHeldSide(heldSide);
       sayProofs();
       s.on("wearing", (m, worn) => {
         void showWorn(avatars.get(m.pubkey), worn.item ? worn : void 0);
@@ -62242,6 +62386,12 @@ if (fuv.x <= 1.0) {
       get holdingHand() {
         return mine ? hand() : -1;
       },
+      get heldSide() {
+        return heldSide;
+      },
+      swapHands() {
+        swapTo(heldSide === "right" ? "left" : "right");
+      },
       get heldTag() {
         return heldTag.shown;
       },
@@ -62266,7 +62416,8 @@ if (fuv.x <= 1.0) {
         const inGrip = gripSpace ? gripSpace.worldToLocal(mineModel.localToWorld(new Vector3(...handGrip.at))).multiplyScalar(1e3).toArray().map((n) => Math.round(n * 10) / 10) : null;
         const across = (v3) => v3.clone().sub(ray.clone().multiplyScalar(v3.dot(ray))).normalize();
         const roll = Math.round(across(heldUp).angleTo(across(new Vector3(0, 1, 0).applyQuaternion(rayTurn))) * 1800 / Math.PI) / 10;
-        return { item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, inGrip, roll, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
+        const otherModel = side ? heldModelOn(gripOf(side === "left" ? "right" : "left")) : null;
+        return { side, otherHand: otherModel?.holding ?? null, otherControllerShown: otherModel ? !!otherModel.group.children[0]?.visible : null, item: mine, palm: ownHeld.palm.name, gripOff: r(gripOff), offRay: Math.round(front.angleTo(ray) * 1800 / Math.PI) / 10, tilt: Math.round(heldUp.angleTo(new Vector3(0, 1, 0)) * 1800 / Math.PI) / 10, inGrip, roll, hand: ownHeld.model?.holding ?? null, controllerShown: ownHeld.model ? !!controller?.visible : null };
       },
       setSighting(on3) {
         sightWant = on3 && !!mine && !d.renderer.xr.isPresenting;
@@ -62469,6 +62620,7 @@ if (fuv.x <= 1.0) {
         clock += dt;
         tendArrival();
         tendMusic(dt);
+        if (d.renderer.xr.isPresenting) tendSwap();
         placeMine(dt);
         if (d.renderer.xr.isPresenting) {
           ownGrips.tend();
@@ -62582,6 +62734,13 @@ if (fuv.x <= 1.0) {
       heads() {
         return [...avatars.values()].filter((a) => a.root.visible).map((a) => [a.head.position.x, a.head.position.z]);
       },
+      roomHeads() {
+        const at = new Vector3();
+        return [...avatars.values()].filter((a) => a.root.visible).map((a) => {
+          a.head.getWorldPosition(at);
+          return { id: roomId(a.member.pubkey), at: [at.x, at.y, at.z] };
+        });
+      },
       setSeated(seated) {
         if (seatedHere === seated) return;
         seatedHere = seated;
@@ -62604,6 +62763,8 @@ if (fuv.x <= 1.0) {
             // What they say they hold, and whether anything is drawn for it: for tests.
             holding: a.heldItem || null,
             heldDrawn: !!a.held,
+            // The hand they said they hold it in.
+            heldSide: a.member.heldSide ?? "right",
             // What they say they wear, and whether a hat is drawn on their head: for tests.
             wearing: a.wornSaid?.item || null,
             hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
@@ -63390,7 +63551,8 @@ if (fuv.x <= 1.0) {
       corner: view2.corner,
       // A world that has taken every key says so, and the client leaves the digits alone.
       keys: view2.keys.hotbar || view2.keys.menu !== null,
-      state,
+      // The hand what is held is drawn in, from the controls (`setHeldSide`), said only where it is the left.
+      state: view2.heldSide === "left" ? { ...state, heldSide: "left" } : state,
       target: view2.target ? [view2.target, ...view2.detail].slice(0, 6) : [],
       loading: view2.loading,
       sections: [...view2.sections].sort((a, b) => Number(b.id === ASKS_FIRST) - Number(a.id === ASKS_FIRST)).filter((s) => !leftOut.includes(s.id)).map((s) => ({
@@ -63977,6 +64139,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* ---- a few words for a moment: bottom left */
 .says { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 128px * var(--s)); display: grid; gap: 6px; max-width: min(80vw, 360px); }
 .say { padding: 8px 12px; border-radius: 4px 12px 12px 4px; border-left: 2px solid rgb(var(--accent)); }
+/* Something held in the left hand is drawn low on the left of the view: the lines stand on the right instead, mirrored,
+   so a message the visitor needs to read never lies over what they hold (the orchestrator, 2026-12-09). What is held
+   stays where it is: it never moves for a line said (BitPortal's measure, 2026-12-04). */
+.says.right { left: auto; right: max(12px, env(safe-area-inset-right)); justify-items: end; }
+.says.right .say { border-radius: 12px 4px 4px 12px; border-left: 0; border-right: 2px solid rgb(var(--accent)); }
 /* Only a line newly said comes in. One that is moved with the others (below) is simply there. */
 .say.coming { animation: say-in .22s ease-out both; }
 .say.going { opacity: 0; transition: opacity .5s; }
@@ -64355,6 +64522,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const barOn = el("button", { class: "more right spent", type: "button", "aria-label": "More keys", tabindex: "-1" }, "\u203A");
     const bar = el("div", { class: "bar glass" }, barBack, hotbar, barOn);
     const says = el("div", { class: "says", role: "status" });
+    let heldLeft = false;
+    let saysPlace = "";
+    let chatPlace = "";
     const asFace = el("span", { class: "face", "aria-hidden": "true" });
     const asLead = el("small");
     const asName = el("b");
@@ -65107,6 +65277,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       host.toggleAttribute("data-bar", barShown(view2.presence, view2.pad));
       host.toggleAttribute("data-pad", view2.pad);
       host.dataset.corner = view2.corner;
+      if (heldLeft !== (view2.heldSide === "left")) {
+        heldLeft = view2.heldSide === "left";
+        keepSaysClear();
+      }
       host.classList.toggle("no-menu-key", view2.keys.menu === null);
       host.classList.toggle("no-hotbar-keys", !view2.keys.hotbar);
       const hintWords = view2.keys.menu ? `Menu, ${view2.keys.menu.toUpperCase()}` : "Menu";
@@ -65554,6 +65728,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const away = () => {
         line3.remove();
         fitSays();
+        keepSaysClear();
       };
       line3.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -65562,6 +65737,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       says.append(line3);
       while (says.childElementCount > 3) says.firstElementChild?.remove();
       fitSays();
+      keepSaysClear();
       const stays = sayStays(text2);
       setTimeout(() => line3.classList.add("going"), stays - 600);
       setTimeout(away, stays);
@@ -65656,15 +65832,24 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const r = bar.getBoundingClientRect();
       return r.width > 0 && r.height > 0 ? [{ x: r.x, y: r.y, width: r.width, height: r.height }] : [];
     }, "bar");
-    let saysPlace = "";
-    const keepSaysClear = () => {
+    function keepSaysClear() {
+      const right = heldLeft && says.parentElement !== sheet;
+      says.classList.toggle("right", right);
       if (says.parentElement === sheet || typeof innerWidth !== "number") return;
-      const lift = saysLift(viewCovers(["buttons"]), { w: innerWidth, h: innerHeight }, says.getBoundingClientRect().left || 12);
+      const r = says.getBoundingClientRect();
+      const covers = viewCovers(["buttons"]);
+      const lift = right ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12) : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12);
       const place = lift === null ? "" : `${lift}`;
-      if (place === saysPlace) return;
-      saysPlace = place;
-      says.style.bottom = place ? `${place}px` : "";
-    };
+      if (place !== saysPlace) {
+        saysPlace = place;
+        says.style.bottom = place ? `${place}px` : "";
+      }
+      const over = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
+      if (over !== chatPlace) {
+        chatPlace = over;
+        chat.style.bottom = over ? `${over}px` : "";
+      }
+    }
     const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
     keepSheet(hud2, () => {
       if (host.hidden || !open3) return { box: null, moving: false };
@@ -68869,6 +69054,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const touchHint = (use) => controls2.pad ? `${use} is by your right thumb, and goes where the ring in the middle is. The stick walks; drag to look round.` : `${use} is by your ${thumbSide()} thumb, and goes where the ring in the middle is. Tap to walk; drag to look round.`;
     let padSaid = controls2.pad;
     const refresh = () => {
+      controls2.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
       const now = does();
       const onTouch = touch();
       thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls2.pad ? now : null, thumbSide(), controls2.theme);
@@ -68891,6 +69077,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         else controls2.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
       }
     };
+    if (o.swap) {
+      const swap = o.swap;
+      controls2.add({
+        id: "item-swap-hands",
+        section: "bag",
+        icon: "turn",
+        hidden: () => !swap.holds(),
+        label: () => `Swap hands: into your ${swap.side() === "right" ? "left" : "right"} hand`,
+        short: "Swap hands",
+        act: () => swap.swap()
+      });
+    }
     controls2.add({
       id: "item-thumbs",
       section: "bag",
@@ -68959,6 +69157,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         stopCover();
         thumbs.dispose();
         controls2.remove("item-thumbs");
+        controls2.remove("item-swap-hands");
+        controls2.setHeldSide("right");
         o.dom?.removeEventListener("mousedown", onDown);
         o.dom?.removeEventListener("contextmenu", onMenu2);
         if (typeof document !== "undefined") document.removeEventListener("pointerlockchange", onLock);

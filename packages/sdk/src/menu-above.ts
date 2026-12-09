@@ -215,7 +215,8 @@ export function describeWorld(view: UiView, state: Partial<MenuState> = {}, help
     corner: view.corner,
     // A world that has taken every key says so, and the client leaves the digits alone.
     keys: view.keys.hotbar || view.keys.menu !== null,
-    state,
+    // The hand what is held is drawn in, from the controls (`setHeldSide`), said only where it is the left.
+    state: view.heldSide === "left" ? { ...state, heldSide: "left" } : state,
     target: view.target ? [view.target, ...view.detail].slice(0, 6) : [],
     loading: view.loading,
     sections: [...view.sections]

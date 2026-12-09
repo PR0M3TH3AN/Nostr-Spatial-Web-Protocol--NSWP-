@@ -40,6 +40,15 @@ export const WORKS: readonly string[] = REPERTOIRE.map((r) => r.work);
 const SHOWN_AS: Record<string, string> = Object.fromEntries(REPERTOIRE.map((r) => [r.work, r.shownAs]));
 /** Seconds of quiet between one work's end and the next's beginning. */
 const REST = 25;
+/**
+ * How long before the work playing ends the next work's parts are asked for, in seconds (and the rest after it): not
+ * the moment the playing work's have all come. A visitor who leaves in the first minutes then fetches no work they never
+ * hear (the performance session's slow link, 9 Mbit/s with no press: 43 MB of music in a visit's first 50 s, the second
+ * work whole, against 8 MB on 0.139.0). With the rest that is 85 s: the longest work's parts (29 MB) come whole at
+ * 2.7 Mbit/s, and each part plays from its first pieces before then. With nothing playing (the rest, or before the
+ * jukebox has begun), the next is asked for at once.
+ */
+const NEXT_LEAD = 60;
 
 /**
  * The hall's stage in the stage's own frame (+z toward the audience, 0 at the middle of the front edge, which stands at
@@ -115,12 +124,12 @@ export async function openChoir(kit: {
     return null;
   }
   // One choir on the stage, singing the work it was built for: the one playing, or the last one played (or the first,
-  // before any). Beside it, out of the scene (nothing of it drawn, posed or updated), the next work's choir, built
-  // once the jukebox knows what comes next, its parts fetched while this one sings, so it is ready at its turn; at that
-  // turn it takes the stage, and the one before is let go, its singers and its parts with it. So at most two works'
-  // singers and parts are held, not every work's (the performance session's measure: 48 Docents and every work's
-  // parts, decoded, on arrival). The kit's Choir sings one work: a choir per work, two at a time, until it can change
-  // works in place (`perform`, with the builder).
+  // before any). Beside it, out of the scene (nothing of it drawn, posed or updated), the next work's choir, built once
+  // the jukebox knows what comes next, its parts fetched in this one's last minute (NEXT_LEAD), so it is ready at its
+  // turn; at that turn it takes the stage, and the one before is let go, its singers and its parts with it. So at most
+  // two works' singers and parts are held, not every work's (the performance session's measure: 48 Docents and every
+  // work's parts, decoded, on arrival). The kit's Choir sings one work: a choir per work, two at a time, until it can
+  // change works in place (`perform`, with the builder).
   const choirs = new Map<string, Choir>();
   const build = (work: string): Choir => {
     let choir = choirs.get(work);
@@ -247,13 +256,26 @@ export async function openChoir(kit: {
     // In a room the jukebox listens a few seconds before it knows what plays: wait for that, so it is the first fetched.
     for (let i = 0; i < 50 && !playing; i++) await new Promise((r) => setTimeout(r, 100));
     want();
-    const toFetch = () => [playing?.work ?? picked() ?? shownWork, nextWork()].map((w) => (w ? choirs.get(w) : undefined)).find((c): c is Choir => !!c && !fetched.has(c));
+    // When the next work's parts are wanted (NEXT_LEAD), by the wall clock: now, with nothing playing.
+    const nextFrom = () => {
+      const seconds = playing ? works.get(playing.work)?.seconds : undefined;
+      return playing && seconds ? playing.startedWall + (seconds - NEXT_LEAD) * 1000 : 0;
+    };
+    const toFetch = () =>
+      [playing?.work ?? picked() ?? shownWork, Date.now() >= nextFrom() ? nextWork() : null].map((w) => (w ? choirs.get(w) : undefined)).find((c): c is Choir => !!c && !fetched.has(c));
     try {
       for (;;) {
         const choir = toFetch();
         if (!choir) {
           made = "made";
-          await new Promise<void>((r) => (wake = r));
+          // Woken when what is wanted changes, or when the next work's parts come due.
+          const due = nextFrom() - Date.now();
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await new Promise<void>((r) => {
+            wake = r;
+            if (due > 0) timer = setTimeout(r, due + 50);
+          });
+          clearTimeout(timer);
           wake = null;
           continue;
         }

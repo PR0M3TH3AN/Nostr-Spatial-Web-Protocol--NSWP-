@@ -28,6 +28,12 @@
  * The panel is the sign-in address's page, drawn by the client above the world: this page can't see into it or
  * touch it. Whether the visitor said yes is learned from the world's own signer, as it always was.
  *
+ * And the world's colours, so a client that draws its own bar over the world draws it in them (`sayWorldLook`):
+ *
+ * - the world, after its `here` and again whenever they change: `{ nswp: "look", accent, ink, glass, warn }`, the
+ *   colours the world asks of the kit (`UiTheme`'s four), each six-digit hex. The world's own ask, never the
+ *   visitor's choice of colours.
+ *
  * Nothing about the visitor is in any of it. Words are taken only from the page directly above this one, which a
  * world's own rules have already said may frame it (`frame-ancestors`).
  */
@@ -409,6 +415,12 @@ export function meetClient(): void {
   const hello = () => {
     saidHereAt = performance.now();
     say({ nswp: "here", at, ...(menuSpoken ? { menu: menuSpoken } : {}) });
+    // The world's colours, if its controls said them before `here` could go.
+    if (lookWaiting) {
+      const waiting = lookWaiting;
+      lookWaiting = null;
+      sayWorldLook(waiting as unknown as { accent: string; ink: string; glass: string; warn: string });
+    }
   };
   if (typeof queueMicrotask === "function") queueMicrotask(hello);
   else hello();
@@ -449,8 +461,41 @@ export const handUp = (file: Blob): boolean => saver?.handUp(file) ?? false;
  */
 export const savesWait = (): boolean => saver?.waits() ?? false;
 
+/** The world's colours as last said to the client, and those waiting for `here` to go first. */
+let lookSaid = "";
+let lookWaiting: Record<string, string> | null = null;
+const SIX_HEX = /^#[0-9a-f]{6}$/;
+
+/**
+ * Tell the client above the world's own colours (protocol/02-doors.md, "A client that keeps the screen"): `accent`,
+ * `ink`, `glass` and `warn`, the world's ask of the kit and never the visitor's choice, so a client drawing its own
+ * bar over this world draws it in them. Said after this page's `here`, and again only when they change. Nothing
+ * where this page isn't in a frame, and nothing for a colour that isn't six-digit hex: the word goes whole or not
+ * at all. The kit's controls say it (ui/model.ts); a world never needs to.
+ */
+export function sayWorldLook(look: { accent: string; ink: string; glass: string; warn: string }): void {
+  if (!framed()) return;
+  const word: Record<string, string> = { nswp: "look" };
+  for (const k of ["accent", "ink", "glass", "warn"] as const) {
+    const v = typeof look[k] === "string" ? look[k].toLowerCase() : "";
+    if (!SIX_HEX.test(v)) return;
+    word[k] = v;
+  }
+  const key = JSON.stringify(word);
+  if (key === lookSaid) return;
+  if (saidHereAt === null) {
+    lookWaiting = word;
+    return;
+  }
+  lookSaid = key;
+  lookWaiting = null;
+  say(word);
+}
+
 /** For tests: forget who was met. */
 export function resetClientFrame(): void {
+  lookSaid = "";
+  lookWaiting = null;
   saver = null;
   holds = false;
   filled = false;

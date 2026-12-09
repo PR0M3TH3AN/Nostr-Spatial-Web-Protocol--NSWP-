@@ -3,7 +3,8 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { howHeld, type HeldGrip } from "@nswp/core";
-import { heldInPalm, heldTurn, mirroredGrip, palmOnGrip } from "../src/held.js";
+import { heldInPalm, heldTurn, holdInHand, mirroredGrip, palmOnGrip } from "../src/held.js";
+import * as three from "../src/three.js";
 import { buildHeldHand, heldModelOn } from "../src/held-hands.js";
 
 const blaster = howHeld({ size: [0.075, 0.24, 0.306], colliders: [], aim: { at: [0, 0.217, -0.076], zoom: 0.6 } });
@@ -62,6 +63,40 @@ describe("a thing in a palm by its grip", () => {
   it("turns a grip over for the left hand", () => {
     const g: HeldGrip = { at: [0.02, 0.05, 0.1], palm: [-1, 0, 0], fingers: [0.1, -0.25, -1], close: "wrap", closed: 0.48, trigger: [0.01, 0.09, 0.05] };
     expect(mirroredGrip(g)).toEqual({ ...g, at: [-0.02, 0.05, 0.1], palm: [1, 0, 0], fingers: [-0.1, -0.25, -1], trigger: [-0.01, 0.09, 0.05] });
+  });
+
+  it("holds a world's own thing in either hand by one call (holdInHand): the grip mirrored for the left, aimed or hung", () => {
+    const ray = new THREE.Vector3(0.2, -0.1, -1).normalize();
+    for (const side of ["right", "left"] as const) {
+      const palm = palmOnGrip(side);
+      grip().add(palm);
+      const thing = new THREE.Group();
+      // Not yet in the palm: holdInHand puts it there.
+      const used = holdInHand(thing, palm, blaster, side, ray);
+      expect(thing.parent).toBe(palm);
+      expect(used).toEqual(side === "left" ? mirroredGrip(blaster.grips[0]!) : blaster.grips[0]!);
+      thing.updateWorldMatrix(true, false);
+      expect(thing.localToWorld(new THREE.Vector3(...used.at)).distanceTo(palm.getWorldPosition(new THREE.Vector3()))).toBeLessThan(1e-6);
+      // The blaster is carried aimed: along the ray.
+      expect(deg(front(thing).angleTo(ray))).toBeLessThan(0.01);
+      // With no way given, turned as its grip says.
+      holdInHand(thing, palm, blaster, side);
+      thing.updateWorldMatrix(true, false);
+      expect(thing.getWorldQuaternion(new THREE.Quaternion()).angleTo(palm.getWorldQuaternion(new THREE.Quaternion()).multiply(heldTurn(used)))).toBeLessThan(1e-6);
+    }
+    // Something hung from a hand is upright, facing the way the hand points.
+    const bag = { grips: [{ ...blaster.grips[0]!, close: "wrap" as const }], carry: "side" as const };
+    const palm = palmOnGrip("left");
+    grip().add(palm);
+    const thing = new THREE.Group();
+    holdInHand(thing, palm, bag, "left", ray);
+    thing.updateWorldMatrix(true, false);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(thing.getWorldQuaternion(new THREE.Quaternion()));
+    expect(deg(up.angleTo(new THREE.Vector3(0, 1, 0)))).toBeLessThan(0.01);
+  });
+
+  it("are a world's to use from the kit's three entry: what the playground had to copy", () => {
+    for (const name of ["holdInHand", "heldInPalm", "heldTurn", "mirroredGrip", "palmOnGrip", "heldModelOn", "howHeld"]) expect(typeof (three as Record<string, unknown>)[name]).toBe("function");
   });
 });
 

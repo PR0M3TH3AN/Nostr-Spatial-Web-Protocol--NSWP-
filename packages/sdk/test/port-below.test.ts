@@ -1274,3 +1274,25 @@ describe("the visitor's own music, said to the world in the frame", () => {
     expect(playings(none)).toEqual([]);
   });
 });
+
+describe("a thing held in the world's left hand", () => {
+  it("is said up by the world's controls only while it is the left, and the client's view takes it, so its lines stand clear", () => {
+    const w = createControls({ title: "The Grove" });
+    const HELD = `37303:${"ab".repeat(32)}:dart-blaster`;
+    expect((describeWorld(w.view(), { holding: HELD }).state as Record<string, unknown>).heldSide).toBeUndefined();
+    w.setHeldSide("left");
+    expect(w.view().heldSide).toBe("left");
+    const said = describeWorld(w.view(), { holding: HELD });
+    expect((said.state as Record<string, unknown>).heldSide).toBe("left");
+    const c = make();
+    c.here();
+    c.from({ nswp: "menu", world: said });
+    expect(c.below.port.view().heldSide).toBe("left");
+    // Nothing held: the right, whatever is said.
+    c.from({ nswp: "menu", world: describeWorld(w.view(), {}) });
+    expect(c.below.port.view().heldSide).toBe("right");
+    w.setHeldSide("right");
+    c.from({ nswp: "menu", world: describeWorld(w.view(), { holding: HELD }) });
+    expect(c.below.port.view().heldSide).toBe("right");
+  });
+});

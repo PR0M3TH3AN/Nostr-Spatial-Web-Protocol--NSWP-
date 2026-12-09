@@ -20,6 +20,7 @@ import { createUiChat, type ChatView, type UiChat } from "./chat.js";
 import { createUiFeed, type FeedView, type UiFeed } from "./feed.js";
 import { createUiLetters, type LettersView, type UiLetters } from "./letters.js";
 import type { IconName } from "./icons.js";
+import { sayWorldLook } from "../client-frame.js";
 import { DEFAULT_THEME, resolveTheme, saveVisitorTheme, loadVisitorTheme, UI_PRESETS, type UiTheme } from "./theme.js";
 
 /**
@@ -291,6 +292,11 @@ export interface UiView {
   playing: boolean;
   /** A touch screen's stick and buttons are up (`setPad`): the bar steps aside while they are. */
   pad: boolean;
+  /**
+   * The hand what is held is drawn in at a desk and on a phone (`setHeldSide`): "left" while something is held in the
+   * left, drawn low on the left of the view, and the lines said over the view then stand on the right. Else "right".
+   */
+  heldSide: "left" | "right";
   corner: Corner;
   keys: UiKeys;
   sections: UiSectionView[];
@@ -322,6 +328,11 @@ export interface ControlsCover {
 
 export interface Controls {
   readonly theme: UiTheme;
+  /**
+   * The world's own ask of colours, without the visitor's choice: what `theme` would be for someone who chose none.
+   * Said to a client above this page (`{ nswp: "look" }`, client-frame.ts) so its bar is drawn in them.
+   */
+  readonly worldColours: Pick<UiTheme, "accent" | "ink" | "glass" | "warn">;
   add(...actions: UiAction[]): void;
   remove(id: string): void;
   /** Whether there is a control with this id, showing or not. */
@@ -363,6 +374,12 @@ export interface Controls {
   setPad(on: boolean): void;
   /** Whether a touch screen's stick and buttons are up. */
   readonly pad: boolean;
+  /**
+   * Something is held in the left hand ("left"), or in the right or nothing is ("right"): set by the item's controls
+   * (item-controls.ts) as the visitor swaps hands. What is held is then drawn low on the left of the view, and the
+   * lines said over the view stand on the right, so a message the visitor needs to read never lies over it.
+   */
+  setHeldSide(side: "left" | "right"): void;
   /** Which corner the quiet mark sits in. */
   setCorner(corner: Corner): void;
   /**
@@ -686,12 +703,21 @@ export function createControls(opts: ControlsOptions): Controls {
     },
   );
   let theme = resolveTheme(opts.theme, visitor);
+  /** What the world asked of the look since (`setTheme` not kept): the world's, not the visitor's. */
+  let worldPatch: Partial<UiTheme> = {};
+  const worldColours = (): Pick<UiTheme, "accent" | "ink" | "glass" | "warn"> => {
+    const w = resolveTheme({ ...opts.theme, ...worldPatch }, {});
+    return { accent: w.accent, ink: w.ink, glass: w.glass, warn: w.warn };
+  };
+  // A client above this page draws its bar in them (protocol/02-doors.md, "A client that keeps the screen").
+  sayWorldLook(worldColours());
   let target = "";
   let detail: string[] = [];
   let loading: UiLoading | null = null;
   let presence: Presence = PRESENCES.includes(opts.presence as Presence) ? (opts.presence as Presence) : "full";
   let playing = false;
   let padUp = false;
+  let heldSide: "left" | "right" = "right";
   /** How the controls are drawn: hidden where the world chose it, quiet while a round is played, else full. */
   const drawnAs = (): Presence => (presence === "hidden" ? "hidden" : playing ? "quiet" : "full");
   let corner: Corner = CORNERS.includes(opts.corner as Corner) ? (opts.corner as Corner) : "top-left";
@@ -728,6 +754,9 @@ export function createControls(opts: ControlsOptions): Controls {
   const controls: Controls = {
     get theme() {
       return theme;
+    },
+    get worldColours() {
+      return worldColours();
     },
     add(...more) {
       for (const a of more) {
@@ -815,7 +844,10 @@ export function createControls(opts: ControlsOptions): Controls {
         visitor = { ...visitor, ...patch };
         saveVisitorTheme(visitor);
       }
+      // As the look itself is worked out below: a kept change leaves only the world's first ask under the visitor's.
+      worldPatch = keep ? {} : patch;
       theme = resolveTheme({ ...opts.theme, ...(keep ? {} : patch) }, visitor);
+      sayWorldLook(worldColours());
       changed();
     },
     get pins() {
@@ -866,6 +898,7 @@ export function createControls(opts: ControlsOptions): Controls {
         level: presence,
         playing,
         pad: padUp,
+        heldSide,
         corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
@@ -900,6 +933,12 @@ export function createControls(opts: ControlsOptions): Controls {
     setPad(on) {
       if (on === padUp) return;
       padUp = on;
+      changed();
+    },
+    setHeldSide(side) {
+      const next = side === "left" ? "left" : "right";
+      if (next === heldSide) return;
+      heldSide = next;
       changed();
     },
     get pad() {

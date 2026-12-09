@@ -24,3 +24,28 @@
 3. **Reload on the buttons.** A held blaster's Reload is shown where the visitor looks for it: on the see-through
    controller's B or Y of the holding hand in a headset, on the bar at a desk, on the touch controls on a phone. The
    builder first finds, in each mode on the current kit, whether it is bound but not shown, or not bound.
+
+## Where each stands (2026-12-09)
+
+- **1:** `npm run kits` lists the playground (NSWP 1359, merged). The playground's deploy on the current kit is the
+  orchestrator's, after the agents session's kit update.
+- **2:** merged (NSWP 1364): the free hand's grip on the held item takes it (within 6 cm), and at a desk and on a phone
+  the Bag tab's "Swap hands" draws it on the left. `holdInHand` and the grip helpers are exported for a world's own
+  held things (the agents session's ask, the same day).
+- **3:** merged (NSWP 1362): the tag over the holding hand, and Fire and Reload leading the headset's bar.
+
+## Follow-ups, decided by the orchestrator on 2026-12-09 (after NSWP 1364)
+
+4. **Others see the hand it is in.** Presence says which hand holds (left or right), and others draw the held thing
+   there. Today a remote held thing is drawn at the holder's right whatever hand holds it. A protocol word, small and
+   its own PR, after `scene-sees-room-heads` and `client-bar-in-the-worlds-colours`. **Building** (2026-12-09): the
+   room word `hand:left` / `hand:right` (NSWP-06), the Docent's `hold(thing, how, side)`, `trials/hand-word.mjs`.
+5. **A tracked hand's pinch swaps too.** A pinch by the free tracked hand on the held thing takes it, within the same
+   6 cm. Today only a controller's grip does. After 4.
+6. **A message the visitor needs to read is never covered.** At a desk, the room's joining message ("You are in the
+   room…") sits bottom-left, over a thing held in the left hand; it counts as something the held thing keeps clear of.
+   Folded into 4 or 5, whichever touches that code, or its own small PR. **Building** (2026-12-09, the orchestrator:
+   "the thing stays put and the lines stand on the right while something is held in the left, mirrored, still above
+   Fire and Reload"): `controls.setHeldSide`, the menu word `state.heldSide`, `trials/says-clear-of-a-left-hold.mjs`.
+   On an upright phone what is held is near the middle in either hand: the lines clear it by standing above Fire and
+   Reload. Not cleared: a held thing with no buttons there, where a line can still lie across its top.
