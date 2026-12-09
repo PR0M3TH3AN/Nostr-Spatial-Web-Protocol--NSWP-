@@ -146,6 +146,20 @@ describe("the card's layout", () => {
     expect(lines.some((l) => l.endsWith("…"))).toBe(false);
   });
 
+  it("never ends a line of an address with a hyphen, so a reader can't take it for a wrap hyphen", () => {
+    const address = "https://gallery.bitblocks.network/rooms/east-wing/the-long-hall-of-pictures-and-the-garden-beyond?from=grove";
+    for (const width of [70, 100, 140, 200, 260, 330]) {
+      const lines = wrapWhole(measure, address, "x", width);
+      expect(lines.join("")).toBe(address);
+      for (const l of lines) expect(measure(l)).toBeLessThanOrEqual(width);
+      expect(lines.slice(0, -1).filter((l) => l.endsWith("-"))).toEqual([]);
+    }
+    // A run with no / . ? & = in reach breaks mid-word, with no mark, never at a hyphen.
+    const run = wrapWhole(measure, "aaaa-bbbb-cccc-dddd-eeee-ffff", "x", 70);
+    expect(run.join("")).toBe("aaaa-bbbb-cccc-dddd-eeee-ffff");
+    expect(run.slice(0, -1).filter((l) => l.endsWith("-"))).toEqual([]);
+  });
+
   it("lays out the card, its foot of buttons with the lead first, and what is pressed where", () => {
     const m = createCardModel();
     void m.ask(door({ buttons: [{ id: "back", label: "Back" }, { id: "go", label: "Go" }] }), 0);
