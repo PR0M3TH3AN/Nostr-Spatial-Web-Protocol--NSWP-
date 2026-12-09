@@ -141,6 +141,7 @@ urgent (a live fault), it goes first.
 | [shared-physics](shared-physics.md) | Physics that everyone in a room sees the same, and what happens when the one in charge leaves | not briefed (the owner asked to talk it through) | asked |
 | [spawn-points](spawn-points.md) | Enough places to arrive at that nobody arrives inside someone | BitPortal | live (kit 0.82.0) |
 | [room-computers-sign-in-words](room-computers-sign-in-words.md) | The room's computers still say "Sign in on the front page" | BitPortal | live |
+| [your-computers-in-every-world](your-computers-in-every-world.md) | "Your computers" and its terminal in the client's menu over every world, not only BitPortal's room, in a headset too | BitPortal; BitBrowser | briefed |
 | [avatars-own-models](avatars-own-models.md) | Your own model, size and animations as your look, in every world that allows it | BitPortal session (design: `docs/plans/own-models.md`; the owner's answers 2026-11-22) | building, parked (steps 1 and 2 merged; what was owed first is done) |
 | [world-maps](world-maps.md) | Maps of the connected worlds, made by travelling, private unless shared, drawn as a graph | not briefed | asked |
 | [lists-dated-in-the-future](lists-dated-in-the-future.md) | A list of worlds signed with a fast clock can pin itself | NSWP builder | live since kit 0.78.1 (NSWP 293) |
