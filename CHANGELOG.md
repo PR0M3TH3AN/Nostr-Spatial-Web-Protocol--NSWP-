@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.143.0
+
+- **The kit's plugin, cut for kit 0.143.0** (`plugins/bitportal-kit/`, version 0.143.0): changed since kit 0.142.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **An address wrapped on the chamber's sign or the crossing card never breaks after a hyphen** (SDK `crossing-card.ts` `wrapWhole`; the orchestrator's note on 1386, 2026-12-09): a line ending "the-long-hall-of-" read as a wrap hyphen, so "ofpictures". It breaks only after `/ . ? & =`; where a break would fall just after a hyphen it moves before it, so the next line starts with it. Tests: `crossing-card.test.ts` (no line of an address ends with "-", at six widths, and a run of hyphenated words).
 
 - **The crossing chamber's sign wraps a long address whole; the crossing card scrolls by a ray's drag and a flat wheel; its trial hook is on local hosts only; the controls skill names `ctx.hold`** (SDK `chamber.ts`: `laySign`, `SIGN`, `Chamber.saying`, `CrossingRead`, `crossing.scrollBy`, `dragStart`, `dragMove`, `dragEnd`; `sites/shared/world.ts`; `plugins/bitportal-kit/skills/controls-in-every-mode`; BitPortal's note and the orchestrator's follow-ups to 1383, 2026-12-09):
