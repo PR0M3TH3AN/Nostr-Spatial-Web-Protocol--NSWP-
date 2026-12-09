@@ -44,6 +44,11 @@
   the world. A world without one shows the arch alone.
 - The kit gives worlds one call for it (an icon, a name, and what pressing it does), the same in the Godot add-on. The
   arch keeps its place and its look; a world's icon sits beside it, never over it or in its place.
+- And the same day: "that should be built in as a part of the kit to extend bitportals menu to whatever the game
+  needs". So the world's menu is the kit's own: the world gives its rows, tabs and tiles (as it adds to the menu
+  today), and the kit draws them in the same menu design on the arm, opened from the world's icon. A world can also
+  give a press of its own instead, for something the kit doesn't draw. The same at a desk and on a phone, where the
+  world's menu sits beside BitPortal's.
 
 ## The orchestrator's notes for the design (2026-12-09)
 
