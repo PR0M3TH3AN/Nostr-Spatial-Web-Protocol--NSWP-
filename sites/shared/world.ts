@@ -440,7 +440,7 @@ type TestHooks = {
     dismiss(): void;
     read(): unknown;
     whereIs(target: string): [number, number, number] | null;
-    answers(): unknown[];
+    answers(): { answer: unknown; after: number }[];
   };
   /** What the hand in a slot points at: a button of the console, something on a panel, a door, or nothing. */
   pointedAt?: (slot: number) => string | null;
@@ -1145,11 +1145,24 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const crossing = createCrossing({ scene, camera, accent, textColor: cfg.palette.text, motion: () => controls.theme.motion, keep: [rig, xrConsole.group], look: () => controls.theme, session: () => renderer.xr.getSession() });
   hooks.crossing = () => crossing.state;
   {
-    let answers: unknown[] = [];
+    // Each answer with how long after the card last came up or changed: what the guard is about, whatever the trial's
+    // own round trips took.
+    let answers: { answer: unknown; after: number }[] = [];
+    let since = 0;
+    const heard = (answer: unknown) => void answers.push({ answer, after: Math.round(performance.now() - since) });
     hooks.crossingCard = {
-      ask: (card: CrossingCard) => void crossing.ask(card).then((a) => void answers.push(a)),
-      update: (part: Partial<CrossingCard>) => crossing.update(part),
-      stop: (label?: string) => void crossing.stop(label).then(() => void answers.push("stopped")),
+      ask: (card: CrossingCard) => {
+        since = performance.now();
+        void crossing.ask(card).then(heard);
+      },
+      update: (part: Partial<CrossingCard>) => {
+        since = performance.now();
+        crossing.update(part);
+      },
+      stop: (label?: string) => {
+        since = performance.now();
+        void crossing.stop(label).then(() => heard("stopped"));
+      },
       page: (id: string | null) => crossing.page(id),
       dismiss: () => crossing.dismiss(),
       read: () => crossing.read(),

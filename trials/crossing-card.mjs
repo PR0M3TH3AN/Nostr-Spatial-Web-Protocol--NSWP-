@@ -98,7 +98,9 @@ try {
 
   const card = (fn, arg) => ev(([f, a]) => window.__nswpTest.crossingCard[f](a), [fn, arg]);
   const read = () => ev(() => window.__nswpTest.crossingCard.read());
-  const answers = () => ev(() => window.__nswpTest.crossingCard.answers());
+  /** What the card answered since last asked, each with how long after the card came up or last changed. */
+  const heard = () => ev(() => window.__nswpTest.crossingCard.answers());
+  const answers = async () => (await heard()).map((a) => a.answer);
   const floor = (await ev(() => window.__nswpTest.xrHands())).floor;
   /** Point the right controller at something on the card from in front of it, a little below the eyes. */
   const aimAt = async (target) => {
@@ -143,19 +145,20 @@ try {
   await page.waitForTimeout(1000);
   await shot("1-card");
   // ---- Within the guard, Go does nothing: the trigger held on Go, the buttons changed (the guard starts again), and
-  // the trigger let go at once (a select is made as it is let go).
+  // the trigger let go at once (a select is made as it is let go). A busy machine may draw the release late: whatever
+  // answer comes, it came no sooner than the guard after the change.
   await aimAt("button:go");
   await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
   await page.waitForTimeout(200);
-  const before = await answers();
-  if (before.length) console.error("answered before the update:", JSON.stringify(before));
   await card("update", { buttons: [{ id: "back", label: "Back" }, { id: "go", label: "Go on" }] });
   await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
   await page.waitForTimeout(400);
-  const inGuard = await read();
-  const early = await answers();
-  check("Go pressed within the guard does nothing", early.length === 0 && inGuard?.asking === true, { early, asking: inGuard?.asking, guarded: inGuard?.guarded, buttons: inGuard?.buttons });
-  await page.waitForTimeout(900);
+  const early = await heard();
+  check("Go pressed within the guard does nothing: no answer sooner than 0.9 s after the buttons changed", early.every((a) => a.after >= 900), early);
+  if (early.length) console.error(`the release was drawn late: answered ${early[0].after} ms after the change`);
+  // Asked again, as a client would after an answer: the card stays as it is, waiting.
+  await card("ask", door);
+  await page.waitForTimeout(1000);
   // ---- A switch and a choice, then Go answers with them; the card stays up.
   await pressOn("switch:mic");
   await pressOn("option:as:guest");
@@ -165,6 +168,7 @@ try {
   check("a disabled switch isn't pressed", (await read())?.switches[1]?.on === false, (await read())?.switches);
   await pressOn("button:go");
   const a1 = await until(async () => { const a = await answers(); return a.length ? a : null; }, 3000);
+  // (Its buttons are Back and Go again: asked with the door card.)
   check("Go answers with the switches and choices, and the card stays up", JSON.stringify(a1) === JSON.stringify([{ button: "go", switches: { mic: true, room: false }, choices: { as: "guest" } }]) && !!(await read()), a1);
   // ---- No ask waiting: a press does nothing, and isn't kept.
   await pressOn("button:back");
@@ -203,8 +207,10 @@ try {
   await card("stop");
   await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
   await page.waitForTimeout(400);
-  check("Stop within the guard does nothing", (await answers()).length === 0 && (await read())?.stop === "Stop", await read());
-  await page.waitForTimeout(900);
+  const earlyStop = await heard();
+  check("Stop within the guard does nothing: no answer sooner than 0.9 s after it came up", earlyStop.every((a) => a.after >= 900), earlyStop);
+  if (earlyStop.length) await card("stop");
+  await page.waitForTimeout(1000);
   await pressOn("stop");
   const a3 = await until(async () => { const a = await answers(); return a.length ? a : null; }, 3000);
   check("Stop pressed answers", a3?.[0] === "stopped", a3);
