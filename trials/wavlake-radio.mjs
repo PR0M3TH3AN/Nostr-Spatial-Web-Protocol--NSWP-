@@ -49,9 +49,9 @@ const CATALOG = [
   song("night-owl", "Night Owl", "Zoe Ray", true, 60, OTHER_KEY),
 ];
 let relayAsked = 0;
-/** Ten seconds of a quiet tone: each song, as Wavlake's stream host gives it here. */
+/** A minute of a quiet tone: each song, as Wavlake's stream host gives it here. */
 const TONE = (() => {
-  const rate = 8000, n = rate * 10, b = Buffer.alloc(44 + n * 2);
+  const rate = 8000, n = rate * 60, b = Buffer.alloc(44 + n * 2);
   b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVE", 8); b.write("fmt ", 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
   for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 330 * i) / rate) * 8000), 44 + i * 2);
   return b;
@@ -226,7 +226,7 @@ try {
   await page.waitForTimeout(400);
   await press(await where("Night Owl, by Zoe Ray (1:00)"));
   const waits = await juke();
-  check("a song pressed while the album plays waits its turn, and says so", waits.current?.title === "Overtime" && waits.queued.at(-1) === "Night Owl" && (await said()).at(-1) === "Night Owl plays after what is queued. Press it again to play it now.", { juke: waits, said: (await said()).slice(-1) });
+  check("a song pressed while the album plays waits its turn, and says so", waits.playing && waits.current?.title !== "Night Owl" && waits.queued.at(-1) === "Night Owl" && (await said()).at(-1) === "Night Owl plays after what is queued. Press it again to play it now.", { juke: waits, said: (await said()).slice(-1) });
   await press(await where("Night Owl, by Zoe Ray (1:00)"));
   const now = await until(async () => { const j = await juke(); return j.current?.title === "Night Owl" && j.playing ? j : null; }, 8000);
   check("pressed again, it plays now", !!now && streamed.some((u) => u.endsWith("/v1/audio/night-owl")), now ?? (await juke()));
