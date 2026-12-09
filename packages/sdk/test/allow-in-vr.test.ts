@@ -84,6 +84,8 @@ describe("an Allow from a press in a headset", () => {
     const w = await world({ presenting: true });
     w.ask("follows", "follow people", w.done);
     expect(sent().map((m) => m.t)).toEqual(["want"]);
+    // Out of VR after its line has been up (ui/vr-aside.ts, VR_ASIDE_HOLD).
+    await vi.advanceTimersByTimeAsync(2600);
     expect(opened).toHaveBeenCalledTimes(1);
     expect(w.host.end).toHaveBeenCalledTimes(1);
   });
@@ -113,6 +115,8 @@ describe("an Allow from a press in a headset", () => {
     w.ask("follows", "follow people", w.done);
     say({ t: "refused", id: last("allow").id });
     await vi.advanceTimersByTimeAsync(0);
+    expect(w.said.some((t) => t.includes("outside VR for a moment"))).toBe(true);
+    await vi.advanceTimersByTimeAsync(2600);
     expect(opened).toHaveBeenCalledTimes(1);
     expect(w.host.end).toHaveBeenCalledTimes(1);
     expect(w.said.some((t) => t.includes("outside VR for a moment"))).toBe(true);
@@ -124,7 +128,7 @@ describe("an Allow from a press in a headset", () => {
     w.ask("follows", "follow people", w.done);
     await vi.advanceTimersByTimeAsync(2900);
     expect(opened).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(200 + 2600);
     expect(opened).toHaveBeenCalledTimes(1);
   });
 

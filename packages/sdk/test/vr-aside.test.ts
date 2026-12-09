@@ -65,24 +65,29 @@ describe("going out of VR, kept to a few", () => {
 describe("outOfVr", () => {
   let store: Map<string, string>;
   beforeEach(() => {
+    vi.useFakeTimers();
     store = new Map();
     vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   const setUp = async (presenting: boolean) => {
     const { createControls } = await import("../src/ui/model.js");
-    const { hostVrAside, outOfVr, VR_ASIDE_WORDS } = await import("../src/ui/vr-aside.js");
+    const { hostVrAside, outOfVr, VR_ASIDE_SAYS, VR_ASIDE_HOLD } = await import("../src/ui/vr-aside.js");
     const c = createControls({ title: "A world" });
     const said: string[] = [];
     c.onSay((t) => said.push(t));
     const order: string[] = [];
-    const host = { presenting: () => presenting, end: vi.fn(async () => void order.push("end")), back: vi.fn(() => void order.push("back")), openFromHere: vi.fn(() => void order.push("open from here")) };
+    let inVr = presenting;
+    const host = { presenting: () => inVr, end: vi.fn(async () => void (order.push("end"), (inVr = false))), back: vi.fn(() => void order.push("back")), openFromHere: vi.fn(() => void order.push("open from here")) };
     hostVrAside(c, host);
-    return { c, said, order, host, outOfVr, VR_ASIDE_WORDS };
+    return { c, said, order, host, outOfVr, VR_ASIDE_SAYS, VR_ASIDE_HOLD };
   };
 
-  it("just opens, out of a headset", async () => {
+  it("just opens, out of a headset, saying nothing", async () => {
     const k = await setUp(false);
     const open = vi.fn(() => ({ shown: true, gone: Promise.resolve() }));
     k.outOfVr(k.c, open, "files");
@@ -90,25 +95,78 @@ describe("outOfVr", () => {
     expect([k.said, k.host.end.mock.calls.length]).toEqual([[], 0]);
   });
 
-  it("in one: opens in the press, then ends the session, then puts up Back into VR; told once on this device", async () => {
+  it("says each reason's own line, saying what to do out there and that Back into VR brings them back", async () => {
+    const k = await setUp(true);
+    const { VR_ASIDE } = await import("../src/ui/vr-aside.js");
+    expect(Object.keys(k.VR_ASIDE_SAYS).sort()).toEqual([...VR_ASIDE].sort());
+    for (const why of VR_ASIDE) {
+      const line = k.VR_ASIDE_SAYS[why];
+      expect(line, why).toMatch(/^Taking you out of VR to /);
+      expect(line, why).toContain("Back into VR");
+      expect(line.length, why).toBeLessThanOrEqual(110);
+    }
+    expect(k.VR_ASIDE_SAYS["sign-in"]).toContain("finish on your phone. You'll come back signed in");
+  });
+
+  it("in one: says why first and holds it 2.5 s; then opens, still in the press, ends the session and puts up Back into VR", async () => {
     const k = await setUp(true);
     const gone = Promise.resolve();
     const open = vi.fn(() => (k.order.push("open"), { shown: true, gone }));
-    k.outOfVr(k.c, open, "sign-in");
-    await new Promise((ok) => setTimeout(ok, 0));
+    const going = k.outOfVr(k.c, open, "sign-in");
+    expect(going.shown).toBe(true);
+    // Whatever the press itself says goes first: the line why comes after it, and stays.
+    k.c.say("Something the press said.");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(k.said).toEqual(["Something the press said.", k.VR_ASIDE_SAYS["sign-in"]]);
+    await vi.advanceTimersByTimeAsync(k.VR_ASIDE_HOLD.firstMs - 10);
+    expect([open.mock.calls.length, k.host.end.mock.calls.length]).toEqual([0, 0]);
+    await vi.advanceTimersByTimeAsync(20);
     expect(k.order).toEqual(["open", "end", "back"]);
     expect(k.host.back).toHaveBeenCalledWith(gone);
-    expect(k.said).toEqual([k.VR_ASIDE_WORDS]);
+    await going.gone;
     expect(store.get("nswp:vr-aside-told")).toBe("1");
+  });
+
+  it("after the first time on this device: still said every time, held 1.5 s", async () => {
+    const k = await setUp(true);
+    store.set("nswp:vr-aside-told", "1");
+    const open = vi.fn(() => ({ shown: true, gone: Promise.resolve() }));
     k.outOfVr(k.c, open, "wallet");
-    expect(k.said).toEqual([k.VR_ASIDE_WORDS]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(k.said).toEqual([k.VR_ASIDE_SAYS.wallet]);
+    await vi.advanceTimersByTimeAsync(k.VR_ASIDE_HOLD.laterMs - 10);
+    expect(open).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(k.VR_ASIDE_HOLD.laterMs).toBeLessThan(k.VR_ASIDE_HOLD.firstMs);
+    // Both inside the few seconds a browser lets a press open a window (5 s in Chromium).
+    expect(k.VR_ASIDE_HOLD.firstMs).toBeLessThan(4000);
+  });
+
+  it("a second press in the hold goes with the first: one line, one opening", async () => {
+    const k = await setUp(true);
+    const open = vi.fn(() => ({ shown: true, gone: Promise.resolve() }));
+    const first = k.outOfVr(k.c, open, "buy");
+    expect(k.outOfVr(k.c, open, "buy")).toBe(first);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect([open.mock.calls.length, k.said.length]).toEqual([1, 1]);
   });
 
   it("where the browser refused the window from inside VR, offers one press on the flat page instead", async () => {
     const k = await setUp(true);
     k.outOfVr(k.c, () => ({ shown: false, gone: Promise.resolve() }), "sign-in");
-    await new Promise((ok) => setTimeout(ok, 0));
+    await vi.advanceTimersByTimeAsync(3000);
     expect(k.order).toEqual(["end", "open from here"]);
+  });
+
+  it("a session that ended by itself in the hold: opened all the same, and nothing to end", async () => {
+    const k = await setUp(true);
+    const open = vi.fn(() => (k.order.push("open"), { shown: true, gone: Promise.resolve() }));
+    k.outOfVr(k.c, open, "files");
+    await k.host.end();
+    k.order.length = 0;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(k.order).toEqual(["open", "back"]);
   });
 
   it("refuses a reason that isn't one of the few", async () => {

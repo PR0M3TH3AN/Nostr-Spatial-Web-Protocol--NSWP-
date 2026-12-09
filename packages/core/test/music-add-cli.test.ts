@@ -154,4 +154,24 @@ describe("nswp music check, a served work against the first work's cast", () => 
     expect(every.status, said(every)).toBe(0);
     expect(said(every)).not.toMatch(/fits the cast/);
   });
+
+  it("holds only the singers of a world that sings its choir alone (\"musicCast\": \"singers\")", () => {
+    // The second work's band (strings, no organ) has no place in the first's cast; its choir has every place.
+    const banded = (name: string, own: Record<string, unknown>) => {
+      world(name, own);
+      const at = join(dir, name, "music", SECOND, "performance.json");
+      const perf = JSON.parse(readFileSync(at, "utf8")) as { parts: { id: string; kind: string; label: string; sound: string }[] };
+      const parts = perf.parts.filter((p) => p.id !== "T").map((p) => (p.kind === "instrument" ? { ...p, id: "violino1", label: "Violino I", sound: "violin" } : p));
+      writeFileSync(at, JSON.stringify({ ...perf, parts }));
+    };
+    banded("cast-band", { music: [WORK, SECOND] });
+    const refused = nswp("music", "check", SECOND, "--world", "cast-band");
+    expect(refused.status).toBe(1);
+    expect(said(refused)).toMatch(/Violino I \(violino1\) has 1 player in A line for two, and this choir has no place/);
+    expect(said(refused)).toMatch(/Its singers all have places: only its instruments don't\. If this world sings the choir alone, .*"musicCast": "singers"/);
+    banded("cast-singers", { music: [WORK, SECOND], musicCast: "singers" });
+    const sung = nswp("music", "check", SECOND, "--world", "cast-singers");
+    expect(sung.status, said(sung)).toBe(0);
+    expect(said(sung)).toMatch(new RegExp(`fits the singers of ${WORK}, the first work this world serves`));
+  });
 });
