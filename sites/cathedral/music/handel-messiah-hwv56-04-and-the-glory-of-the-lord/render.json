@@ -1,0 +1,174 @@
+{
+  "format": 2,
+  "sample_rate": 48000,
+  "choir": {
+    "parts": [
+      {
+        "id": "S",
+        "label": "Soprano",
+        "voice": 1,
+        "singers": [
+          {
+            "id": "S1",
+            "input": "singers/S1.json",
+            "sha256": "3a11a492743432ef3f87b54b249732c7a320362f3d02773aa647c62c445b0455"
+          },
+          {
+            "id": "S2",
+            "input": "singers/S2.json",
+            "sha256": "916fd930c9067f8fc83d9f0b17603d20f5f6ca94c0ab3a035239d8d4998c0a14"
+          },
+          {
+            "id": "S3",
+            "input": "singers/S3.json",
+            "sha256": "ee3214d99d0dbcd10125da41825ba36ec867b3d2a807b0819be1e1e5a6c3f233"
+          }
+        ]
+      },
+      {
+        "id": "A",
+        "label": "Alto",
+        "voice": 1,
+        "singers": [
+          {
+            "id": "A1",
+            "input": "singers/A1.json",
+            "sha256": "582e0032cb88476f5f1fe0fa19ee7e629b4478cb77c2d5814d442a6080a21752"
+          },
+          {
+            "id": "A2",
+            "input": "singers/A2.json",
+            "sha256": "c8d883a56791ec126722cb1e5ff7b91418383d65b07da64b4a0ddef7a12217c4"
+          },
+          {
+            "id": "A3",
+            "input": "singers/A3.json",
+            "sha256": "af4b16298e12a5c5590ee7e42964a9dd64ee304fdf941156db3c220dcfeb7c26"
+          }
+        ]
+      },
+      {
+        "id": "T",
+        "label": "Tenor",
+        "voice": 0,
+        "singers": [
+          {
+            "id": "T1",
+            "input": "singers/T1.json",
+            "sha256": "45ef7bdc504f77c9820669a1e2eef64dc593c45e40f0b27a9c62fac328b86555"
+          },
+          {
+            "id": "T2",
+            "input": "singers/T2.json",
+            "sha256": "52743a56a59fa5b624d5312fcc812f6b7434482866240dcad9b6b593b9f46d59"
+          },
+          {
+            "id": "T3",
+            "input": "singers/T3.json",
+            "sha256": "0280b467e0dbfa3b92b5210577372094078a382e1f741d647a1e5711760718d9"
+          }
+        ]
+      },
+      {
+        "id": "B",
+        "label": "Bass",
+        "voice": 0,
+        "singers": [
+          {
+            "id": "B1",
+            "input": "singers/B1.json",
+            "sha256": "954ab744529da92c13df69e4a884f80fdbcb05bfde6ca9d08eab1587a8b9259a"
+          },
+          {
+            "id": "B2",
+            "input": "singers/B2.json",
+            "sha256": "6cbed8856b52c3784fde10c9788f93fff9d65ccc208471be1cc367dc7e3fa0a9"
+          },
+          {
+            "id": "B3",
+            "input": "singers/B3.json",
+            "sha256": "edc1a451b54f3b785cc8ce0debfb7e7de0ad3cd884515b392d5dc2e1e690dcdd"
+          }
+        ]
+      }
+    ],
+    "choir": "choir.json",
+    "curves": "cc11-curves.json",
+    "choir_sha256": "508d30a214abd6bab4b99f42b208a1ac935cc36dd4e145814457348eb57382e5",
+    "curves_sha256": "eb39cea4e1f0c08d2c84b7fba895b5861fc1c77565e2395cce74850954baace9"
+  },
+  "orchestra": {
+    "events": "orchestra-events.json",
+    "events_sha256": "080f67da804f00f20b0316563f26bd49fcda72a280b91cbcc402d8e52fc4cf83",
+    "synth": {
+      "gain": 0.4,
+      "polyphony": 256,
+      "reverb": false,
+      "chorus": false,
+      "remove_cc1_vibrato": true,
+      "chunk": 4096
+    },
+    "parts": [
+      {
+        "id": "violino1",
+        "label": "Violin I",
+        "instruments": [
+          "msg-violin"
+        ]
+      },
+      {
+        "id": "violino2",
+        "label": "Violin II",
+        "instruments": [
+          "msg-violin"
+        ]
+      },
+      {
+        "id": "viola",
+        "label": "Viola",
+        "instruments": [
+          "msg-viola"
+        ]
+      },
+      {
+        "id": "bassi",
+        "label": "Bassi",
+        "instruments": [
+          "msg-cello",
+          "msg-contrabass"
+        ]
+      },
+      {
+        "id": "bassi-divisi",
+        "label": "Bassi (divisi)",
+        "instruments": [
+          "msg-cello",
+          "msg-contrabass"
+        ]
+      },
+      {
+        "id": "oboe1",
+        "label": "Oboe I",
+        "instruments": [
+          "msg-oboe"
+        ]
+      },
+      {
+        "id": "oboe2",
+        "label": "Oboe II",
+        "instruments": [
+          "msg-oboe"
+        ]
+      }
+    ]
+  },
+  "mix": {
+    "engine": "mix-v3",
+    "overrides": {}
+  },
+  "data": {
+    "file": "data.json",
+    "sha256": "93946d748512ab9d6f61368abccdb5e752bf7ea01ceaa41d3535b91347ce788f",
+    "bytes": 354132
+  }
+}

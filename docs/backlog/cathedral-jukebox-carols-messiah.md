@@ -75,15 +75,21 @@
   by `perform` and drops out of the jukebox unseen. `nswp music check` now holds every served work to the first one's
   cast by the kit's one rule (`castMisfits`, `@nswp/core`, which `perform` calls too), naming the part; a world built
   with every work's cast says `"musicCast": "every"` in world.json. Before the Messiah numbers come in: serve the
-  largest cast first, or the check refuses them. In review (the kit's PR after NSWP 1403).
+  largest cast first, or the check refuses them. Merged (NSWP 1406).
+- **No work's whole cast is the largest (the worlds session, 2026-12-09, bringing in the Messiah).** The carols are
+  SATB ×3 with an organ; Messiah No. 4 is SATB ×3 with two violins, viola, bassi, bassi divisi and two oboes, No. 7 the
+  same without the divisi; the Doxology SATB ×3 alone. The hall sings the choir alone (its instruments left out of what
+  it performs), so every work fits it; world.json says so, `"musicCast": "singers"` (the CLI's, in its own PR before this one),
+  and the check holds only the singing parts to the first work's. The band's PR builds the hall with every work's
+  cast and says `"every"`.
 - **State (2026-12-09):** live in part. Live in kit 0.139.0: the words follow the sound (NSWP 1274), the jukebox (NSWP
   1279) and the Cathedral's programme through it (NSWP 1282). Merged, not live: three carols in the jukebox, choir
   only (NSWP 1298), served in pieces (1300), the organist (1292), the readers for the Rose and Messiah Nos. 4 and 7
   (1293), the board read from the nave (1285, 1288, 1299), the choir a riser up (1303, organ out). The kit fixes the
   rest waited on are merged (1307, 1308, 1312, 1323, 1327). Merged after kit 0.142.0: the Rose in the jukebox (NSWP
-  1349). Merged for kit 0.144.0: one set of singers changed from work to work (NSWP 1397, the kit's `perform`). In
-  review: the hall within the kit's 50 draws (NSWP 1403); the music check's cast refusal. Next, one PR at a time from
-  main: Messiah Nos. 4 and 7, the organ, the band.
+  1349). Merged for kit 0.144.0: one set of singers changed from work to work (NSWP 1397, the kit's `perform`).
+  Merged after it: the hall within the kit's 50 draws (NSWP 1403), the music check's cast refusal (1406). In review:
+  Messiah Nos. 4 and 7, the choir alone. Next, one PR at a time from main: the organ, the band.
   Earlier state: the words follow the sound: merged (NSWP 1274), live with the next kit release. Jukebox: built in the kit
   (NSWP 1279: `Jukebox`, `jukeboxBoard`, `jukeboxMenu`, the room's `juke:` words; `trials/jukebox.mjs`), waiting on a
   merge. Then the worlds session places the board by the Cathedral's stage and its menu tab.
