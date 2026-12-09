@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The floor's ring under a mouse looks only at what could be in the way, and nothing hidden stands in it** (`sites/shared/world.ts`, `floorIsClear`; the orchestrator's item 3, 2026-12-09). At a desk, with a mouse over the floor, every third frame tried the ray against every triangle of every mesh in the place, then set aside what couldn't be in the way: hidden, see-through, the sky and ground, or past the floor. Now only meshes shown, not see-through and not in the place's environment are tried, and only as far as the floor. And something in a hidden group no longer stands in the way, which it did: a Docent's levels of detail not drawn (it blocks with the one it shows), a choir put away. Measured in the Cathedral at a desk with a mouse moving over the floor, 3 rounds alternating with main: the check 363–382 ms a second to 309–320 (two rounds; the third no less, at a lower load on main's side). Most of what is left is the 74,000 triangles that are shown, so this is a first step; blockers tried by their boxes are next. Phones and headsets never run it.
 ## 0.145.0
 
 - **The kit's plugin, cut for kit 0.145.0** (`plugins/bitportal-kit/`, version 0.145.0): changed since kit 0.144.0: check-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
