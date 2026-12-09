@@ -359,7 +359,9 @@ export function musicCheck(id: string, world: string): MusicAddResult {
  * a choir built with only the first work's cast (as one that fetches the first work alone before it is ready must be)
  * has no place for a part it wasn't built with, more singers in a part, or another instrument, and `Choir.perform`
  * refuses that work, so it would drop out of the jukebox unseen. The kit's one rule (`castMisfits`, @nswp/core). A world
- * that builds its choir with every work's cast (`o.waiting`) says so, `"musicCast": "every"`, and is not held to it.
+ * that builds its choir with every work's cast (`o.waiting`) says so, `"musicCast": "every"`, and is not held to it. A
+ * world that sings its works' choir alone, every instrument part left out of what it performs, says `"musicCast":
+ * "singers"`: only the singing parts are held to the first work's.
  * Null where there is nothing to hold it to: the work isn't served, it is the first, or the world builds with every cast.
  */
 export function musicCastFit(id: string, world: string): MusicAddResult | null {
@@ -377,13 +379,20 @@ export function musicCastFit(id: string, world: string): MusicAddResult | null {
   };
   const [cast, next] = [read(first), read(id)];
   if (typeof cast === "string" || typeof next === "string") return { ok: false, said: [typeof cast === "string" ? cast : (next as string)] };
-  const misfits = castMisfits(castOf(cast.parts), next);
-  if (!misfits.length) return { ok: true, said: [`music/${id}: fits the cast of ${first}, the first work this world serves.`] };
+  const singers = own.musicCast === "singers";
+  const sung = (perf: Performance): Performance => (singers ? { ...perf, parts: perf.parts.filter((p) => p.kind !== "instrument") } : perf);
+  const misfits = castMisfits(castOf(sung(cast).parts), sung(next));
+  const whose = singers ? "the singers of" : "the cast of";
+  if (!misfits.length) return { ok: true, said: [`music/${id}: fits ${whose} ${first}, the first work this world serves.`] };
+  // Only its instruments without places, and the world's instruments silent: "singers" is the way out.
+  const onlyPlayers = !singers && castMisfits(castOf(cast.parts.filter((p) => p.kind !== "instrument")), { ...next, parts: next.parts.filter((p) => p.kind !== "instrument") }).length === 0;
   return {
     ok: false,
     said: [
-      `music/${id}: a choir built with the cast of ${first}, the first work this world serves, can't sing it: ${misfits.join("; ")}. Choir.perform refuses it, and it would drop out of the jukebox unseen.`,
-      `Serve first the work with the largest cast (world.json's "music", first named), or build the choir with every work's cast (o.waiting) and say so in world.json: "musicCast": "every".`,
+      `music/${id}: a choir built with ${whose} ${first}, the first work this world serves, can't sing it: ${misfits.join("; ")}. Choir.perform refuses it, and it would drop out of the jukebox unseen.`,
+      onlyPlayers
+        ? `Its singers all have places: only its instruments don't. If this world sings the choir alone, its instruments left out of what it performs, say so in world.json: "musicCast": "singers". Else serve first the work with the largest cast (world.json's "music", first named), or build the choir with every work's cast (o.waiting) and say "musicCast": "every".`
+        : `Serve first the work with the largest cast (world.json's "music", first named), or build the choir with every work's cast (o.waiting) and say so in world.json: "musicCast": "every". A world that sings the choir alone, its instruments left out, says "musicCast": "singers".`,
     ],
   };
 }
