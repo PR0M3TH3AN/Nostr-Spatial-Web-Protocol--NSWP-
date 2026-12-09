@@ -1341,3 +1341,23 @@ In the Quest Browser, open the Grove signed out and press Enter VR.
 - Say: whether you could read the line before VR ended, both times; whether the page opened by itself or needed the
   "Open BitLogin" press (that tells us whether the Quest still counts your trigger press after the wait); and whether
   the wait felt too long or too short.
+
+## 69. The crossing keeps you in the chamber while its card is up (three minutes; not live yet, waits for the fix release)
+
+At a door you walked out of the chamber with the stick while its card was up, and the card stayed behind on the wall.
+Now, while a card (or Stop) is up, you stay inside the chamber however you move, and the card stays in front of you as
+you turn. Turning still works, snap and smooth.
+
+In the Quest Browser, open the Grove (or your BitPortal room) and press Enter VR. Go to any door you haven't been
+through, so its card comes up.
+
+1. With the card up, push the left stick forward and hold it for three seconds. You may move a little, but you stop at
+   the chamber's wall and stay inside it. The card stays in front of you, in reach.
+2. Turn your body right round, slowly, as if to look at the wall behind you. Once you've turned a little way, the card
+   comes round after you and settles in front of you again. It doesn't jump.
+3. Snap-turn with the right stick. You turn, and the card follows.
+4. Point at the card and press Back. The chamber opens and the stick walks you anywhere again.
+5. Go to the door again and press Go. You go on to the world, as before.
+
+- Say: whether the stick ever took you out of the chamber with the card up; whether the card was ever behind you or
+  out of reach; whether its following felt too slow, too eager or swimmy; and whether Back and Go did as before.

@@ -754,6 +754,13 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   - Before Stop alone, `crossing.leave({ title, address })` shuts the room
     for the door, and its sign says where: a long address is wrapped whole
     onto further lines, never cut or squeezed.
+  - While a card or Stop is up, the room keeps them inside: `allows` says
+    so, and the chamber itself moves the camera's parent (the rig) back if
+    the head goes past 0.35 m inside its wall (`CROSSING_HOLD`), whatever
+    moved it. Pass `allows` to your movement anyway, so they stop at the
+    wall instead of being pushed back from it. Turning is never touched.
+    The card follows their turn: past 25° it swings round, gently, to in
+    front of them, and it stays still while a ray rests on it.
 
 ## Who the visitor is, and signing in
 
