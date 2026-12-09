@@ -1156,3 +1156,23 @@ their picture sharp. Now each picture is drawn under the same water. Seen here o
 - Say: whether every door you walked up to looked alike, soft under the water, with none sharp.
 - Say: whether any door stayed empty up close (a phone has shown that for the Immersive Web door; it is the kit's,
   and noted for it).
+
+## 59. BitPortal as an installed app (five minutes; live since 2026-12-09, BitPortal 7d92f1e)
+
+BitPortal can now be installed as an app, opening full screen at its front page. Chrome reads it as installable
+live, and a desk trial went into Cyberspace, through a door, Home, sign-in and Enter VR with nothing leaving the app.
+The Quest Browser's install and signing in from a headset were not tried.
+
+1. In the Quest Browser, open https://portal.bitblocks.network/ and look in its menu and address bar for a way to
+   install it or add it to your library.
+2. Start BitPortal from where it was installed, not a browser tab.
+3. Enter Cyberspace, walk through a door to a world, press Home, then Enter VR.
+4. In VR in the installed app: the menu, You, Sign in. In a headset that opens BitLogin's own window. Sign in.
+5. Close the app and start it again.
+
+- Say: whether it was offered to install, and what it was called (if not, the Quest's and the browser's versions).
+- Say: whether it opened at the front page with no address bar, with the BitPortal mark as its icon.
+- Say: whether anything in step 3 opened a separate browser window or tab.
+- Say: where BitLogin's window appeared in step 4, whether you could finish, and whether you came back to the app
+  signed in, and in VR or flat.
+- Say: whether, started again, you were still signed in.
