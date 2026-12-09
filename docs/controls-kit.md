@@ -2182,7 +2182,10 @@ close. Say it in world.json, and the kit hears the place through it:
   later work with a part or a singer more: `nswp music check` refuses
   such a served work, naming the part, so it can't drop out of a jukebox
   unseen. Serve the largest cast first, or build with every work's cast
-  and say so in `world.json`: `"musicCast": "every"`. A choir hidden (its `group.visible`
+  and say so in `world.json`: `"musicCast": "every"`. A world that sings
+  its works' choir alone, every instrument part left out of what it
+  performs, says `"musicCast": "singers"`: only the singing parts are
+  held to the first work's. A choir hidden (its `group.visible`
   false, or anything it stands in) is posed by nothing and three.js walks
   none of its figures' bones, at no cost a frame; seen again, each takes
   up where the music is, which went on being heard. Parts made before
