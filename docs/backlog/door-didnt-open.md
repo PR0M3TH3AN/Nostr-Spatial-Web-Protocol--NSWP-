@@ -32,9 +32,10 @@ every door in that world stayed dead for the rest of the visit, and the stick wa
 3. A browser that gives no answer (BitBrowser's builds before its Promise) can't be timed, since it draws its own Airlock
    over a page it leaves "visible". So a door walked into is let go of, with nothing said, once the visitor is a metre
    out of its doorway: they walked away from it. A door chosen from afar has its chamber shut round them, so they
-   can't walk away: there, after 30 seconds with the page and its headset session "visible" (`GO_UNANSWERED_S`),
-   they are let go, the room opens, and they are told. "visible-blurred" isn't counted, so once BitBrowser marks its
-   panels that way (on its list), the limit can come down to 10.
+   can't walk away: there, after 10 seconds with the page and its headset session "visible" (`GO_UNANSWERED_S`),
+   they are let go, the room opens, and they are told. "visible-blurred" isn't counted, and BitBrowser marks the
+   session so while its panels are up (its door-answer build, 2026-12-09), so the limit came down from the first
+   30 seconds to 10.
 4. The template's page takes the same in its next step (`stayed` on its `portal.go`, `fromDoorway` in its frame).
 
 ## How it is done
