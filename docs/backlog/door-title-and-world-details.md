@@ -12,5 +12,5 @@
   the door title and the details panel); BitRoad (a world's store page from the same note).
 - **Design:** [`docs/plans/door-title-and-world-details.md`](../plans/door-title-and-world-details.md), settled by the
   orchestrator the same day.
-- **State (2026-12-08):** written down. Every door alike goes to BitPortal after the feed fix. The rest comes after
-  the kit release.
+- **State (2026-12-08):** every door alike is live in BitPortal (PR 419, f924f3f), under its own `DOOR_LOOK`
+  setting until the kit has one. The rest comes after the kit release.
