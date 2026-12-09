@@ -10,7 +10,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   - It stays up after a press; a press with no ask waiting does nothing and isn't kept. No button, Cancel or Stop is taken within 0.9 s of the card coming up or its buttons changing.
   - `stop(label)` is Stop alone, for a known world going straight through. `dismiss()` opens the room again.
   - Only a client asks with it: a world's page never does. Our worlds' page routes headset rays to it first (`sites/shared/world.ts`), for a client made from it and for the trial.
-  - Tests: `crossing-card.test.ts` (the model, the layout); `trials/crossing-card.mjs` (a made-up Quest 3, every press the trigger aimed at the card).
+  - Tests: `crossing-card.test.ts` (the model, the layout); `trials/crossing-card.mjs` (a made-up Quest 3, every press the trigger aimed at the card: 22 checks, among them where the card stands and how big, Cancel, and the guard timed on the page).
+
+- **Three checks that failed on a busy machine wait on what they check** (tests and a trial only; the orchestrator's check:changed at load 27, 2026-12-09):
+  - `relay-query.test.ts`, "takes all 500 of a slow answer": runs on the relay's clock (fake timers), so the time spent checking 500 signatures no longer counts against the hard limit. It timed out 1 run in 3 under 8 busy cores; 5 of 5 now at load 28. The limit is unchanged.
+  - `trials/vr-way.mjs`, "the press that says yes isn't there at first": watched on the page, each look with how long after the question was shown, in place of a round trip that took longer than the guard at load 8 to 11.
+  - `trials/vr-way.mjs`: the room's request for TURN servers (`ICE_FROM`, bitblocks-ice), which the live rules allow, gets a stand-in answer here and is no longer counted as "asked of anywhere else".
 
 - **Lo, How a Rose E'er Blooming in the Cathedral's jukebox** (the owner's "Yes to all", 2026-12-07; the orchestrator, 2026-12-08). The Rose, its parts made in NSWP 1309, is served and sung after the three carols and before the Doxology, choir only: `sites/cathedral/world.json`'s `music` and `src/choir.ts`'s repertoire. Its organ part is served with it and fetched by nothing until the organ comes back.
 - **BitLogin's Allow drawn in VR** (core `vr-way.ts`, `VR_CONFIRM_WHATS` gains `"allow"`, `cleanVrPicture`; SDK `ui/vr-way.ts`, `signer.confirm(yes, file, account)`; protocol/10-identity.md, "The VR way"; `vectors/vr-way.json`; agreed with BitLogin through the orchestrator, 2026-12-09). Where the visitor chose BitLogin inside VR, a site asking to do things as them comes as a `confirm` with `what: "allow"`, drawn in the "BitLogin asks" tab of the menu, flat and in a headset:
