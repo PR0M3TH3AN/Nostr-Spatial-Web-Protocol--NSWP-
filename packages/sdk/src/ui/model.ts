@@ -393,9 +393,10 @@ export interface Controls {
    * The world's skin for the console (protocol/11-the-visitors-console.md, "A world's skin"): its `ui` from
    * world.json or the page, `{ hud, skin, mark }`, cleaned by core field by field. Its colours are the world's ask of
    * the look, under the visitor's own; the rest is drawn at "restyled"; "own" leaves only the mark. A client above
-   * this page is told it, so it draws its own bar and menu in it.
+   * this page is told it, so it draws its own bar and menu in it. A client drawing a framed world's skin says
+   * `drawnNow`: its `hud` is as that world draws it now, the world's actions being the world's (`portBelow`).
    */
-  setSkin(ui: unknown): void;
+  setSkin(ui: unknown, opts?: { drawnNow?: boolean }): void;
   /** The world's skin, as cleaned. */
   readonly skin: UiSpec;
   /** How the HUD is drawn now (`UiView.hud`). */
@@ -766,12 +767,14 @@ export function createControls(opts: ControlsOptions): Controls {
     return { accent: w.accent, ink: w.ink, glass: w.glass, warn: w.warn };
   };
   /** How the HUD is drawn now: a HUD of the world's own that means nothing keeps the bar (core `uiHudNow`). */
-  const hudNow = (): UiHud => uiHudNow(skin, meansHub.meant().length);
+  /** The skin is a framed world's, with `hud` as it drew it (`setSkin(ui, { drawnNow })`): its actions are its own. */
+  let hudGiven = false;
+  const hudNow = (): UiHud => (hudGiven ? skin.hud : uiHudNow(skin, meansHub.meant().length));
   // Said once, in the console, where the world's maker will see it: a HUD of its own that still means nothing a few
   // seconds after it said so keeps the client's bar, and the maker should know why.
   let toldOfOwnHud = false;
   const tellOfOwnHud = () => {
-    if (toldOfOwnHud || skin.hud !== "own") return;
+    if (toldOfOwnHud || hudGiven || skin.hud !== "own") return;
     setTimeout(() => {
       if (toldOfOwnHud || skin.hud !== "own" || meansHub.meant().length > 0) return;
       toldOfOwnHud = true;
@@ -877,8 +880,9 @@ export function createControls(opts: ControlsOptions): Controls {
     get hud() {
       return hudNow();
     },
-    setSkin(ui) {
+    setSkin(ui, how) {
       skin = cleanUi(ui);
+      hudGiven = how?.drawnNow === true;
       theme = resolveTheme(drawnAsk(), visitor);
       sayWorldLook(worldColours(), skinSaid());
       tellOfOwnHud();

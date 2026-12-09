@@ -40,6 +40,7 @@ import { sayStays, type Controls, type UiCard, type UiItemView, type UiView } fr
 import { createHoldWatch, SUMMON_KEY } from "./summon.js";
 import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
+import { PIECE_SELECTORS, skinCss } from "./skin.js";
 import { addViewCover, viewCovers } from "../view-covers.js";
 import { saysLift } from "./says-place.js";
 /** The most of the view's height the lines said over it may be lifted to clear the buttons (ui/says-place.ts). */
@@ -85,19 +86,30 @@ export interface Hud {
   remove(): void;
 }
 
-const CSS = `
+/**
+ * Every corner of the HUD as its length times `--r`, the skin's roundness (ui/skin.ts): 1 round, 0.5 soft, 0
+ * square. A person's picture (50%) and a corner taken from its parent stay as they are.
+ */
+const skinnable = (css: string): string =>
+  css.replace(/(border(?:-[a-z]+)*-radius:\s*)([^;}]+)/g, (_all, at: string, value: string) =>
+    /%|inherit/.test(value) ? at + value : at + value.replace(/(\d+(?:\.\d+)?)px/g, (_px, n: string) => (n === "0" ? "0px" : `calc(${n}px * var(--r, 1))`)),
+  );
+
+const CSS = skinnable(`
 :host { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; display: block;
   --s: 1; --accent: 255, 182, 92; --ink: 238, 245, 251; --glass: 10, 16, 24; --warn: 255, 117, 102;
-  font: 500 calc(${LOOK.text.size}px * var(--s)) / ${LOOK.text.line} ${LOOK.text.family};
+  font: 500 calc(${LOOK.text.size}px * var(--s)) / ${LOOK.text.line} var(--font, ${LOOK.text.family});
   color: rgb(var(--ink)); -webkit-font-smoothing: antialiased; }
 :host([hidden]) { display: none; }
 * { box-sizing: border-box; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: 3px; }
-svg { width: ${LOOK.text.icon}em; height: ${LOOK.text.icon}em; fill: none; stroke: currentColor; stroke-width: ${LOOK.text.iconLine}; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg { width: ${LOOK.text.icon}em; height: ${LOOK.text.icon}em; fill: none; stroke: currentColor; stroke-width: calc(${LOOK.text.iconLine} * var(--icon-w, 1)); stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .glass { background: rgba(var(--glass), ${a(LOOK.glass.fill)}); border: 1px solid rgba(var(--accent), ${a(LOOK.glass.edge)});
   -webkit-backdrop-filter: blur(12px) saturate(1.25); backdrop-filter: blur(12px) saturate(1.25); }
 .mono { font-family: ${LOOK.text.mono}; font-weight: 400; }
+/* A piece of the HUD with a type of its own (a world's skin): set where its elements are, so it is theirs. */
+:is(${Object.values(PIECE_SELECTORS).join(", ")}) { font-family: var(--font, ${LOOK.text.family}); }
 
 /* ---- the corners of the view, marked lightly: this is a HUD, laid over a place */
 .corner { position: absolute; width: 22px; height: 22px; border: 0 solid rgba(var(--accent), .5); }
@@ -444,7 +456,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .close { min-height: ${LOOK.foot.close.height}px; padding: 0 ${LOOK.foot.close.padX}px; border-radius: ${LOOK.foot.close.corners}px; border: 1px solid rgba(var(--ink), ${a(LOOK.foot.close.edge)}); }
 .close:hover { border-color: rgb(var(--ink)); }
 
-/* ---- quiet: one mark in a corner, and everything else behind it */
+/* ---- quiet: one mark in a corner, and everything else behind it. A world's HUD of its own may dim it, never hide it. */
+.quiet { opacity: var(--mark-dim, 1); transition: opacity .2s; }
+.quiet:hover, .quiet:focus-visible, .quiet[aria-expanded="true"] { opacity: 1; }
 .quiet { position: absolute; pointer-events: auto; display: none; width: ${T.w}px; height: ${T.h}px; place-items: center; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; }
 .quiet .mark { margin-bottom: ${T.h - A.h - 2 * A.y}px; }
 .quiet:hover, .quiet[aria-expanded="true"] { border-color: rgb(var(--accent)); }
@@ -459,8 +473,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 :host([data-corner="bottom-left"]) .quiet { bottom: max(12px, env(safe-area-inset-bottom)); left: max(12px, env(safe-area-inset-left)); }
 :host([data-corner="bottom-right"]) .quiet { bottom: max(12px, env(safe-area-inset-bottom)); right: max(12px, env(safe-area-inset-right)); }
 /* With no hotbar under it, the sheet opens in the middle of the bottom edge, clear of the corners. */
-:host(:not([data-bar])) .sheet { bottom: max(72px, env(safe-area-inset-bottom)); }
-:host(:not([data-bar])) .says { bottom: max(72px, env(safe-area-inset-bottom)); }
+:host(:not([data-bar])) .sheet, :host([data-bar-top]) .sheet { bottom: max(72px, env(safe-area-inset-bottom)); }
+:host(:not([data-bar])) .says, :host([data-bar-top]) .says { bottom: max(72px, env(safe-area-inset-bottom)); }
+/* A world's skin with the bar on top: the bar, what is pointed at and what is loading, along the top edge, under the
+   world's name and the menu's mark where the screen is narrow. */
+:host([data-bar-top]) .low { bottom: auto; top: max(10px, env(safe-area-inset-top)); flex-direction: column-reverse; }
+@media (max-width: 760px) { :host([data-bar-top]) .low { top: calc(max(12px, env(safe-area-inset-top)) + 60px * var(--s)); } }
 /* A touch screen's stick and buttons up (touch-pad.ts): what is said stands over the stick, left of the buttons. */
 :host([data-pad]) .says { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 160px); max-width: min(calc(100vw - 150px), 360px); }
 /* Keys the world has switched off aren't advertised. */
@@ -534,7 +552,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* A keyboard on the glass covers the bottom of the page: the place to write stands on top of it. */
 :host(.keys-up) .chat[data-state="open"] { top: auto; bottom: calc(var(--kb, 0px) + 8px); max-height: calc(100vh - var(--kb, 0px) - 24px); }
 @media (hover: none) { kbd { display: none; } }
-`;
+`);
 
 function icon(name: IconName | null): SVGElement | null {
   if (!name) return null;
@@ -581,14 +599,26 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // A constructed stylesheet, not a <style> element: a site with a strict
   // content security policy forbids inline styles, and this isn't one.
   let style: HTMLStyleElement | "" = "";
+  /** The world's skin (ui/skin.ts), as a second sheet replaced whenever it changes. */
+  let skinSheet: CSSStyleSheet | null = null;
+  let skinStyle: HTMLStyleElement | null = null;
   try {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(CSS);
-    root.adoptedStyleSheets = [sheet];
+    skinSheet = new CSSStyleSheet();
+    root.adoptedStyleSheets = [sheet, skinSheet];
   } catch {
     style = document.createElement("style");
     style.textContent = CSS;
+    skinStyle = document.createElement("style");
   }
+  let skinSaid = "";
+  const drawSkin = (css: string) => {
+    if (css === skinSaid) return;
+    skinSaid = css;
+    if (skinSheet) skinSheet.replaceSync(css);
+    else if (skinStyle) skinStyle.textContent = css;
+  };
 
   const title = el("b");
   const address = el("span", { class: "mono" });
@@ -758,7 +788,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   let rowsFor = "";
   let rowsOpen = false;
   let arrivingTimer: ReturnType<typeof setTimeout> | null = null;
-  root.append(style, outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id, menu, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine, target, bar));
+  root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id, menu, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine, target, bar));
   (opts.parent ?? document.body).append(host);
 
   let open = false;
@@ -1596,14 +1626,21 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     host.style.setProperty("--ink", rgb(t.ink));
     host.style.setProperty("--glass", rgb(t.glass));
     host.style.setProperty("--warn", rgb(t.warn));
-    host.style.setProperty("--s", String(t.scale));
+    // The skin's size times the visitor's own, never in place of it.
+    host.style.setProperty("--s", String(Math.round(t.scale * (view.looks.whole.size ?? 1) * 1000) / 1000));
+    drawSkin(skinCss(view.looks, t));
+    host.toggleAttribute("data-bar-top", view.barTop);
+    // A HUD of the world's own: only the mark, as faint as the world asks, never fainter than core lets it.
+    host.style.setProperty("--mark-dim", String(view.hud === "own" ? view.skin.mark.dim : 1));
+    host.dataset.hud = view.hud;
     host.classList.toggle("moving", t.motion);
     host.dataset.presence = view.presence;
     // Where the bar is: in full, and in quiet where the visitor plays by touch (the owner, 2026-11-24, of the Arcade
     // on his phone: "On mobile I can't see the menu bar in the arcade"). Quiet keeps the keyboard for play; a touch
     // screen has none, and without the bar nothing is there to press for what it carries. By the form the visit
     // started in, which doesn't change during it, so the bar never comes and goes as a hand moves to a mouse.
-    host.toggleAttribute("data-bar", barShown(view.presence, view.pad));
+    // A HUD of the world's own takes the bar away on a touch screen too (D1): the world draws its own buttons there.
+    host.toggleAttribute("data-bar", view.hud !== "own" && barShown(view.presence, view.pad));
     // A touch screen's stick and buttons up: the bar steps aside, whatever the presence.
     host.toggleAttribute("data-pad", view.pad);
     host.dataset.corner = view.corner;
@@ -2189,6 +2226,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   addEventListener("focus", onPageFocus);
   const stopAsking = controls.onSignal((name) => {
     if (name.startsWith("show:") && !host.hidden) setOpen(true, name.slice(5));
+    // A button of the world's own for the console (`controls.openMenu`): this page's own, where it draws it.
+    if (name === "openMenu" && !host.hidden && !open) setOpen(true);
     if (name === "toggle:chat" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "room"), "room");
     if (name === "toggle:feed" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "feed"), "feed");
     if (name === "open:letters" && !host.hidden) setChatOpen(true, "letters");

@@ -16,6 +16,8 @@ import { ICONS, type IconName } from "./ui/icons.js";
 import type { Controls, UiCard, UiItemView, UiSectionView, UiView } from "./ui/model.js";
 import { FAINT_KEY, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
+import { skinOf } from "./ui/skin.js";
+import type { UiPiece } from "@nswp/core";
 
 /** How wide words are, in CSS pixels, in a CSS font (`"500 13px …"`). A browser's canvas measures; a test counts. */
 export type Measure = (text: string, font: string) => number;
@@ -61,7 +63,18 @@ export interface SheetLayout {
 
 const S = LOOK.text.size;
 const LH = LOOK.text.line;
-const font = (scale: number, size = 1, weight = 500, mono = false): string => `${weight} ${size * S * scale}px ${mono ? LOOK.text.mono : LOOK.text.family}`;
+/**
+ * The world's skin for the piece being laid out or drawn now (ui/skin.ts): how round, the type, how heavy the icons,
+ * and its size. Set at the start of each lay and draw (`useSkin`), as the flat HUD sets its variables.
+ */
+let skinNow = { roundness: 1, font: LOOK.text.family as string, iconWeight: 1, size: 1 };
+/** Take a piece's skin from the view, and give its colours (each readable on its glass), the theme's where it has none. */
+function useSkin(view: UiView, piece: UiPiece): { accent: string; ink: string; glass: string; warn: string } {
+  const v = view.looks ? skinOf(view.looks, piece, view.theme) : { colours: {} as Partial<Record<"accent" | "ink" | "glass" | "warn", string>> };
+  skinNow = { roundness: v.roundness ?? 1, font: v.font ?? LOOK.text.family, iconWeight: v.iconWeight ?? 1, size: v.size ?? 1 };
+  return { accent: v.colours.accent ?? view.theme.accent, ink: v.colours.ink ?? view.theme.ink, glass: v.colours.glass ?? view.theme.glass, warn: v.colours.warn ?? view.theme.warn };
+}
+const font = (scale: number, size = 1, weight = 500, mono = false): string => `${weight} ${size * S * scale}px ${mono ? LOOK.text.mono : skinNow.font}`;
 
 /** Words wrapped into lines no wider than `width`, at spaces, as a browser does where nothing says otherwise. */
 export function wrapWords(measure: Measure, text: string, f: string, width: number): string[] {
@@ -276,7 +289,8 @@ function layCard(m: Measure, scale: number, card: UiCard, inner: number, two: bo
 
 /** The sheet laid out for the tab `section` (its id), with every tab measured for the sheet's one size. */
 export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetLayout {
-  const scale = view.theme.scale || 1;
+  useSkin(view, "console");
+  const scale = (view.theme.scale || 1) * skinNow.size;
   const m = o.measure;
   const width = o.width ?? LOOK.sheet.wide;
   const section = view.sections.find((x) => x.id === sectionId) ?? view.sections[0] ?? null;
@@ -385,7 +399,8 @@ export function headsetBar(view: UiView): UiView {
 }
 
 export function layBar(view: UiView, o: { measure: Measure }): { width: number; height: number; keys: MenuBox[]; theirs: number | null } {
-  const scale = view.theme.scale || 1;
+  useSkin(view, "bar");
+  const scale = (view.theme.scale || 1) * skinNow.size;
   const B = LOOK.bar;
   const K = LOOK.key;
   const keys: MenuBox[] = [];
@@ -465,7 +480,7 @@ function iconAt(g: G, name: IconName | null, x: number, y: number, size: number,
   g.save();
   g.translate(x, y);
   g.scale(size / 24, size / 24);
-  g.lineWidth = LOOK.text.iconLine;
+  g.lineWidth = LOOK.text.iconLine * skinNow.iconWeight;
   g.lineCap = "round";
   g.lineJoin = "round";
   g.strokeStyle = color;
@@ -473,16 +488,17 @@ function iconAt(g: G, name: IconName | null, x: number, y: number, size: number,
   g.restore();
 }
 
-const corners = (r: number | readonly number[]): number[] => (typeof r === "number" ? [r, r, r, r] : [...r]);
+const corners = (r: number | readonly number[]): number[] => (typeof r === "number" ? [r, r, r, r] : [...r]).map((n) => n * skinNow.roundness);
 
 /** Paint a laid-out sheet onto `g`, at `o.scale`. The canvas is the layout's size times the scale. */
 export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): void {
+  const C0 = useSkin(view, "console");
   const k = o.scale;
-  const scale = view.theme.scale || 1;
-  const A = rgb(view.theme.accent);
-  const I = rgb(view.theme.ink);
-  const Gl = rgb(view.theme.glass);
-  const Wn = rgb(view.theme.warn);
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const A = rgb(C0.accent);
+  const I = rgb(C0.ink);
+  const Gl = rgb(C0.glass);
+  const Wn = rgb(C0.warn);
   const acc = (a: number) => `rgba(${A}, ${a})`;
   const ink = (a: number) => `rgba(${I}, ${a})`;
   const glass = (a: number) => `rgba(${Gl}, ${a})`;
@@ -949,17 +965,18 @@ function drawCard(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): voi
 
 /** Paint a laid-out bar onto `g`, at `o.scale`. */
 export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: DrawOptions & { open?: string | null }): void {
+  const C0 = useSkin(view, "bar");
   const k = o.scale;
-  const scale = view.theme.scale || 1;
-  const A = rgb(view.theme.accent);
-  const I = rgb(view.theme.ink);
-  const Gl = rgb(view.theme.glass);
-  const Wn = rgb(view.theme.warn);
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const A = rgb(C0.accent);
+  const I = rgb(C0.ink);
+  const Gl = rgb(C0.glass);
+  const Wn = rgb(C0.warn);
   const acc = (a: number) => `rgba(${A}, ${a})`;
   const ink = (a: number) => `rgba(${I}, ${a})`;
   const box = (x: number, y: number, w: number, h: number, r: readonly number[]) => {
     g.beginPath();
-    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, [...r]);
+    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
   };
   const B = LOOK.bar;
   const K = LOOK.key;
@@ -1114,7 +1131,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
       const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
       const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i)) });
-      const sig = JSON.stringify([view.title, view.theme, view.pins, view.pinsFull, view.sections.map(slid), look]);
+      const sig = JSON.stringify([view.title, view.theme, view.looks, view.pins, view.pinsFull, view.sections.map(slid), look]);
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;
@@ -1127,7 +1144,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
         opts.painted?.("sheet");
         drew = true;
       }
-      const barSig = JSON.stringify([view.theme, view.hotbar, view.pins, d.section, d.barAimed, d.barHollow]);
+      const barSig = JSON.stringify([view.theme, view.looks, view.hotbar, view.pins, d.section, d.barAimed, d.barHollow]);
       if (barSig !== barDrawn) {
         barDrawn = barSig;
         barLayout = layBar(view, { measure });
@@ -1211,7 +1228,8 @@ export function chatSides(view: UiView): ChatSide[] {
 
 /** The panel laid out for one side, `height` tall, as the flat one is at the side of a screen. */
 export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; height: number }): ChatLayout {
-  const scale = view.theme.scale || 1;
+  useSkin(view, "panels");
+  const scale = (view.theme.scale || 1) * skinNow.size;
   const m = o.measure;
   const C = CHAT_LOOK;
   const width = C.width;
@@ -1290,11 +1308,12 @@ export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; hei
 
 /** Paint a laid-out panel onto `g`, at `o.scale`. */
 export function drawChat(g: G, view: UiView, L: ChatLayout, o: { scale: number; glass?: number; hot?: string | null }): void {
+  const C0 = useSkin(view, "panels");
   const k = o.scale;
-  const scale = view.theme.scale || 1;
-  const A = rgb(view.theme.accent);
-  const I = rgb(view.theme.ink);
-  const Gl = rgb(view.theme.glass);
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const A = rgb(C0.accent);
+  const I = rgb(C0.ink);
+  const Gl = rgb(C0.glass);
   const acc = (a: number) => `rgba(${A}, ${a})`;
   const ink = (a: number) => `rgba(${I}, ${a})`;
   const C = CHAT_LOOK;
