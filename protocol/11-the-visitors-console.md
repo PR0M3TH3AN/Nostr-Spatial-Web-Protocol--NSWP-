@@ -1,6 +1,6 @@
 # NSWP-11: The visitor's console
 
-**Status:** Implemented in the reference SDK for a desk, a touch screen and a controller in a headset, with the settings that travel; tracked hands with a hidden console are proposed · **Code:** SDK [`ui/summon.ts`](../packages/sdk/src/ui/summon.ts), [`ui/hud.ts`](../packages/sdk/src/ui/hud.ts), [`form.ts`](../packages/sdk/src/form.ts), [`settings.ts`](../packages/sdk/src/settings.ts), [`engine-menu.ts`](../packages/sdk/src/engine-menu.ts) · **Guides:** [`controls-kit.md`](../docs/controls-kit.md), [`other-engines.md`](../docs/other-engines.md)
+**Status:** Implemented in the reference SDK for a desk, a touch screen and a controller in a headset, with the settings that travel; tracked hands with a hidden console, and a world's skin (core's cleaning only), are proposed · **Code:** core [`ui-skin.ts`](../packages/core/src/ui-skin.ts), SDK [`ui/summon.ts`](../packages/sdk/src/ui/summon.ts), [`ui/hud.ts`](../packages/sdk/src/ui/hud.ts), [`form.ts`](../packages/sdk/src/form.ts), [`settings.ts`](../packages/sdk/src/settings.ts), [`engine-menu.ts`](../packages/sdk/src/engine-menu.ts) · **Guides:** [`controls-kit.md`](../docs/controls-kit.md), [`other-engines.md`](../docs/other-engines.md)
 
 A visitor carries a few things from world to world: the way home, how they
 move, how loud things are, who they have muted, the way out of a headset.
@@ -26,7 +26,8 @@ moment to moment:
 | Quiet | The same as Full; the keyboard is the world's (the row's number keys, the menu's key and the chat's are off) | A world with its own interface, a game |
 | Hidden | Nothing at all | A world whose own interface fills the screen |
 
-The console is the same in every world: a world chooses less only by hiding it altogether.
+What is in the console is the same in every world. A world may draw it in its own skin, or draw its HUD itself and
+leave the console to its mark ("A world's skin", below). It chooses less only by hiding it altogether.
 
 **While a round is being played,** a world says so (`playing`, [NSWP-02](02-doors.md), "A world's description"), and the row and its name step aside in any level but Hidden. One small mark, in a corner the world picks, opens everything else. A line says the row comes back when the round ends, and it is back the moment it ends. It is for the length of a round, never a whole visit. On a touch screen the row stays; in a headset, the wrist.
 
@@ -193,6 +194,93 @@ presses one with `controls.run(name)`, and hears of changes with
 A world built some other way keeps the same rules by hand: its home button
 is `<the visitor's Airlock>` with no destination, and its settings begin
 from the arrival and go out on the link.
+
+## A world's skin
+
+**Status:** proposed. The words, and core's cleaning of them (`cleanUi`,
+`uiProblems`, `uiHudNow`, `uiLookOf`; [`vectors/ui-skin.json`](../vectors/ui-skin.json)).
+The kit does not draw it yet. Plan:
+[`docs/plans/worlds-skin-their-ui.md`](../docs/plans/worlds-skin-their-ui.md).
+
+A world can say how the client's HUD is drawn in it, as plain data. It says
+it in its `world.json` as `ui`, and from its page (in the reference kit,
+`controls.setSkin`):
+
+```json
+"ui": {
+  "hud": "restyled",
+  "skin": {
+    "accent": "#7cf0c8", "ink": "#e8fff6", "glass": "#04130f", "warn": "#ff7566",
+    "corners": "square", "type": "mono", "icons": "line", "bar": "top", "size": 1,
+    "pieces": { "bar": { "corners": "round" }, "meters": { "accent": "#ff5a36" } }
+  },
+  "mark": { "corner": "top-right", "dim": 0.6 }
+}
+```
+
+| Field | Values | Meaning |
+|---|---|---|
+| `hud` | `full` (the default), `restyled`, `own` | How much of the client's HUD is drawn, and in what |
+| `skin.accent`, `ink`, `glass`, `warn` | `#rrggbb` | The world's colours for the console |
+| `skin.corners` | `round` (the default), `soft`, `square` | |
+| `skin.type` | `sans` (the default), `mono`, `narrow`, `serif` | Each is a system font stack. No font file is fetched |
+| `skin.icons` | `line` (the default), `bold` | The kit's icons as drawn, or with a heavier line |
+| `skin.bar` | `bottom` (the default), `top` | Where the bar sits at a desk and on a phone. In a headset it is on the wrist either way |
+| `skin.size` | 0.85 to 1.25 | Multiplied by the visitor's own size, never in place of it |
+| `skin.pieces` | `bar`, `console`, `panels`, `prompts`, `meters` | Any of the fields above but `bar`, for one piece only |
+| `mark.corner` | the four corners: `top-left`, `top-right` (the default), `bottom-left`, `bottom-right` | Where the mark sits while the HUD is the world's own |
+| `mark.dim` | 0.4 to 1 (the default) | How faint the mark is. It is never fainter, never covered, and never off the screen |
+
+- **`full`:** the client's bar, menu and panels, in the world's colours,
+  with the world's keys on the bar. Only the skin's colours are read.
+- **`restyled`:** the same pieces, each drawn from `skin`, with any
+  piece's own fields over the skin's. A world can restyle one piece and
+  leave the rest.
+- **`own`:** the world draws all of its HUD. The client draws only the mark,
+  in the world's colours, at `mark.corner`, at a desk and on a phone. Its bar
+  steps aside on a phone too. In a headset, nothing shows until it is called.
+  The world's actions are then the world's to draw: its own touch buttons,
+  which it says as its meanings (`controls.means`), so captions and
+  remapping still read them. **A world whose HUD is its own but which means
+  no action keeps the client's bar,** drawn as `restyled`: the bar is then
+  the only place a visitor finds its keys. The kit's movement stick is the
+  kit's whatever `hud` says.
+
+Each field is taken by itself: one that is wrong is left out, or held to its
+bounds, and costs none of the rest. Nothing in it is run or fetched.
+
+**This is how the console is drawn, said once. The level in "The world leads"
+is how much room it takes, from moment to moment.** The two go together: a
+world whose HUD is its own may still be `quiet` (its keys are its own) or
+`hidden` (no mark at all, while its own interface fills the screen, as
+Hidden always meant). **Choosing `own` never hides the mark by itself:**
+only the level `hidden` does, as before. The summons is the visitor's at
+every `hud` and every level.
+
+**The visitor's own settings win.** Their size, motion and contrast apply on
+top of any skin. Every colour is kept readable on the glass, each moved
+toward white or black only as far as it needs: the ink at least 4.5 to 1,
+the accent and the warning colour at least 3 to 1. A visitor may choose to
+have every world's console drawn in their client's own look instead (off
+unless they choose it, and kept for them; in the reference kit, in Display,
+"Use BitPortal's look in every world"). A world whose HUD is its own still
+draws its own.
+
+**Always back to the client,** at every `hud`, in every mode:
+
+1. **The mark,** at a desk and on a phone. A world can make it fainter, never
+   remove it, cover it or move it off the screen. It is drawn above the
+   world's own HUD, as the console is.
+2. **The summons** ("The visitor can always summon it", above). No world can
+   take it.
+3. **A button of the world's own for the console,** as a convenience: in the
+   reference kit, `controls.openMenu()`. It opens the console where the client draws
+   it, and the kit's own where none does. It is never the only way back.
+
+**Always the client's, at every `hud`:** signing in, the wallet, files and
+purchases (NSWP-10's asks), leaving, the crossing and its card, and the
+visitor's own settings. A world asks for these. The client draws them, in
+the skin's colours, so no world can draw a copy.
 
 ## The same form on the other side
 

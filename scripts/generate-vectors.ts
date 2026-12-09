@@ -25,6 +25,7 @@ import { createHash } from "node:crypto";
 import { buildSize, parseSize, SIZE_LIMITS } from "../packages/core/src/size.js";
 import { buildHands, parseHands } from "../packages/core/src/hands.js";
 import { readVrConfirm, VR_CONFIRM } from "../packages/core/src/vr-way.js";
+import { cleanUi, UI_SKIN, UI_TYPE_STACKS, uiHudNow, uiLookOf, uiProblems } from "../packages/core/src/ui-skin.js";
 import { decodeSettings as decodeTravel, encodeSettings as encodeTravel } from "../packages/core/src/settings.js";
 import { cleanMenuSettings, cleanMenuWorld, LEAVE_MS, MENU_CARD_PICTURE, MENU_FILE_KINDS, MENU_TURNING_HZ, MENU_KEYS, MENU_MAKING_MS, MENU_SAVE_MS, MENU_SAVE_TYPES, MENU_SHOW_KEEP_MS, MENU_SIGN_IN, MENU_LIMITS, MENU_REPORTED, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, MENU_WORLD_TABS, menuBytes, menuVersionOf, readMenuWordDown, readMenuWordUp, reportedSettings, type MenuReadOptions } from "../packages/core/src/menu.js";
 import { accessFor } from "../packages/core/src/manifest.js";
@@ -3413,6 +3414,67 @@ const files: Record<string, unknown> = {
     pictureBytes: VR_CONFIRM.pictureBytes,
     picturePx: VR_CONFIRM.picturePx,
     confirms,
+  };
+}
+
+// ---- A world's skin for the visitor's console (protocol/11-the-visitors-console.md, "A world's skin"): `ui` as the kit
+// and a client take it, what a builder's check says of it, the HUD drawn while a world means no action, and a piece's look.
+{
+  const plain = { hud: "full", skin: {}, mark: { corner: "top-right", dim: 1 } };
+  const cases: { name: string; description: string; ui: unknown; cleaned: unknown; errors: number; warnings: number }[] = [
+    { name: "nothing_said", description: "No `ui`: the client's HUD as it always was.", ui: undefined, cleaned: plain, errors: 0, warnings: 0 },
+    { name: "not_an_object", description: "Anything but an object is nothing said, and a fault to the check.", ui: "square", cleaned: plain, errors: 1, warnings: 0 },
+    {
+      name: "restyled_whole",
+      description: "A restyled HUD: colours, square corners, the mono type, bold icons, the bar on top, a little larger, one piece of its own, and the mark faint in its corner.",
+      ui: { hud: "restyled", skin: { accent: "#7CF0C8", ink: "#e8fff6", glass: "#04130f", warn: "#ff7566", corners: "square", type: "mono", icons: "bold", bar: "top", size: 1.1, pieces: { bar: { corners: "round" }, meters: { accent: "#ff5a36" } } }, mark: { corner: "bottom-left", dim: 0.6 } },
+      cleaned: { hud: "restyled", skin: { accent: "#7cf0c8", ink: "#e8fff6", glass: "#04130f", warn: "#ff7566", corners: "square", type: "mono", icons: "bold", size: 1.1, bar: "top", pieces: { bar: { corners: "round" }, meters: { accent: "#ff5a36" } } }, mark: { corner: "bottom-left", dim: 0.6 } },
+      errors: 0,
+      warnings: 0,
+    },
+    { name: "own_hud", description: "A world that draws its own HUD: the client draws only the mark (while it means an action).", ui: { hud: "own", mark: { corner: "top-left" } }, cleaned: { hud: "own", skin: {}, mark: { corner: "top-left", dim: 1 } }, errors: 0, warnings: 0 },
+    { name: "unknown_hud", description: "An unknown level is the full HUD.", ui: { hud: "quiet" }, cleaned: plain, errors: 1, warnings: 0 },
+    {
+      name: "each_field_by_itself",
+      description: "A wrong field is left out by itself and costs none of the rest: a colour not six-digit hex, an unknown type (no font files), corners, icons and bar not of the list, an unknown field.",
+      ui: { hud: "restyled", skin: { accent: "red", ink: "#fff", glass: "#000000", type: "Comic Sans", corners: "rounded", icons: "emoji", bar: "left", font: "https://fonts.example/x.woff2" } },
+      cleaned: { hud: "restyled", skin: { glass: "#000000" }, mark: { corner: "top-right", dim: 1 } },
+      errors: 7,
+      warnings: 0,
+    },
+    { name: "bounds_held", description: `A size is held to ${UI_SKIN.size.least} to ${UI_SKIN.size.most}, and the mark's dim to ${UI_SKIN.dim.least} to ${UI_SKIN.dim.most}: faint, never gone.`, ui: { skin: { size: 3 }, mark: { dim: 0 } }, cleaned: { hud: "full", skin: { size: UI_SKIN.size.most }, mark: { corner: "top-right", dim: UI_SKIN.dim.least } }, errors: 2, warnings: 0 },
+    { name: "unknown_piece", description: "Only the client's pieces may be styled one by one; a piece that says nothing right is left out.", ui: { skin: { pieces: { sky: { accent: "#ffffff" }, panels: { size: "big" }, prompts: { type: "serif" } } } }, cleaned: { hud: "full", skin: { pieces: { prompts: { type: "serif" } } }, mark: { corner: "top-right", dim: 1 } }, errors: 2, warnings: 0 },
+    { name: "faint_colours", description: `Colours too faint on the glass are drawn, moved toward white or black: ink at least ${UI_SKIN.contrast.ink} to 1, the accent and warning ${UI_SKIN.contrast.accent} to 1. The check says so.`, ui: { skin: { ink: "#222222", accent: "#101010", glass: "#000000" } }, cleaned: { hud: "full", skin: { accent: "#101010", ink: "#222222", glass: "#000000" }, mark: { corner: "top-right", dim: 1 } }, errors: 0, warnings: 2 },
+  ];
+  for (const c of cases) {
+    expectEqual(`ui-skin/${c.name}`, cleanUi(c.ui), c.cleaned);
+    const p = uiProblems(c.ui);
+    expectEqual(`ui-skin/${c.name}/problems`, [p.errors.length, p.warnings.length], [c.errors, c.warnings]);
+  }
+  const hudNow = [
+    { name: "own_with_actions", hud: "own", actions: 2, now: "own" },
+    { name: "own_with_none", description: "A world whose HUD is its own but means no action keeps the client's bar, in its skin.", hud: "own", actions: 0, now: "restyled" },
+    { name: "full_with_none", hud: "full", actions: 0, now: "full" },
+    { name: "restyled_with_none", hud: "restyled", actions: 0, now: "restyled" },
+  ];
+  for (const h of hudNow) expectEqual(`ui-skin/hud-now/${h.name}`, uiHudNow({ hud: h.hud as "own" }, h.actions), h.now);
+  const skinned = cleanUi({ hud: "restyled", skin: { accent: "#7cf0c8", corners: "square", type: "mono", bar: "top", pieces: { meters: { accent: "#ff5a36", corners: "round" } } } });
+  const looks = [
+    { name: "a_piece_over_the_skin", ui: skinned, piece: "meters", look: { accent: "#ff5a36", corners: "round", type: "mono" } },
+    { name: "a_piece_of_no_its_own", ui: skinned, piece: "console", look: { accent: "#7cf0c8", corners: "square", type: "mono" } },
+    { name: "full_takes_colours_only", ui: { ...skinned, hud: "full" }, piece: "meters", look: { accent: "#ff5a36" } },
+  ];
+  for (const l of looks) expectEqual(`ui-skin/look/${l.name}`, uiLookOf(l.ui as ReturnType<typeof cleanUi>, l.piece as "bar"), l.look);
+  files["ui-skin.json"] = {
+    description:
+      "A world's skin for the visitor's console (protocol/11-the-visitors-console.md, \"A world's skin\"). `cases`: a world's `ui` (from its world.json, its page, or the `ui` of its look word to a client above it) as it is `cleaned`, each field kept by itself where right and left out or held to its bounds where not; `errors` and `warnings` are how many a builder's check says. `hudNow`: the HUD drawn, given how many actions the world means now (`controls.means`): a HUD of its own with none keeps the client's bar, restyled. `looks`: one piece's look, the skin's fields with the piece's over them; at the full level, colours only. `typeStacks`: the system font stack each type is drawn in (nothing is fetched).",
+    bounds: { size: UI_SKIN.size, dim: UI_SKIN.dim, contrast: UI_SKIN.contrast },
+    huds: UI_SKIN.huds,
+    pieces: UI_SKIN.pieces,
+    typeStacks: UI_TYPE_STACKS,
+    cases,
+    hudNow,
+    looks: looks.map(({ ui, ...l }) => ({ ...l, ui })),
   };
 }
 

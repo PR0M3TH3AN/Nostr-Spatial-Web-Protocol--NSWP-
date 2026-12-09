@@ -50,6 +50,7 @@ export * from "./avatar.js";
 export * from "./list.js";
 export * from "./pass.js";
 export * from "./vr-way.js";
+export * from "./ui-skin.js";
 export { qrModules, QR_MOST_BYTES } from "./qr.js";
 export * from "./bridge.js";
 export * from "./local.js";
