@@ -195,6 +195,34 @@ describe("a player's part never holds up the first chord", () => {
     expect(at("ask organ")).toBeGreaterThan(at("got A1"));
     expect(said.filter((x) => x.startsWith("got")).sort()).toEqual(["got A1", "got A2", "got S1", "got S2", "got organ"]);
   });
+  it("makeParts let go (its signal aborted): no player's part asked for, made or handed on, no singer's handed on, and it rejects", async () => {
+    const said: string[] = [];
+    const stop = new AbortController();
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const name = new URL(url).pathname.split("/").pop()!;
+      if (name === "parts.json") return new Response(JSON.stringify(work));
+      said.push(`ask ${name.replace(".webm", "")}`);
+      // Let go as the first part is on its way.
+      stop.abort(new Error("let go"));
+      await new Promise((ok) => setTimeout(ok, 5));
+      if (init?.signal?.aborted) throw init.signal.reason;
+      return new Response(bytes.slice());
+    });
+    let rejected: unknown = null;
+    try {
+      await makeParts(
+        { library: "/music/kit/render/renderer.js", engineBase: "/music/kit/engine/", workBase: "https://w.test/music/hymns-a-line-of-ken/", instruments: ["organ"] },
+        (id) => said.push(`got ${id}`),
+        () => {},
+        { signal: stop.signal },
+      ).catch((e) => (rejected = e));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(String(rejected)).toContain("let go");
+    expect(said).not.toContain("ask organ");
+    expect(said.filter((x) => x.startsWith("got"))).toEqual([]);
+  });
 });
 
 describe("a part handed to a player, held as it came", () => {

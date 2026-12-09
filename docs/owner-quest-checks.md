@@ -1297,7 +1297,7 @@ to the laptop; BitBrowser PR 33). Send it to the Quest your usual way (wormhole.
 - Say: anything that stuttered, and the time, so BitBrowser can find it in the log.
 - Not in this build: staying signed in across worlds, and turning to face the room on arrival.
 
-## 67. The Airlock inside VR: doors in the room (ten minutes; not live yet, waits for the next portal deploy)
+## 67. The Airlock inside VR: doors in the room (ten minutes; live since kit 0.146.0)
 
 Going through a door in BitPortal's room now shows the crossing card inside the chamber, in VR, instead of the flat
 Airlock page (BitPortal PRs 437 and 439). Try it once the status page says the portal is deployed with it.
@@ -1323,7 +1323,7 @@ you haven't been to through BitPortal before (save one from the list if the wall
   you out of VR; if a switch you flipped isn't what happened at the world; or if you see the flat Airlock page at a
   door that isn't blocked.
 
-## 68. Leaving VR says why first (two minutes; not live yet, waits for the next kit release)
+## 68. Leaving VR says why first (two minutes; live since kit 0.145.0)
 
 You pressed "Sign In using Phone" in the headset menu, the session ended at once into a flat white page, and it looked
 like a crash. Now every press that has to leave VR says why first, in VR, and waits a moment so you can read it: about
@@ -1342,7 +1342,7 @@ In the Quest Browser, open the Grove signed out and press Enter VR.
   "Open BitLogin" press (that tells us whether the Quest still counts your trigger press after the wait); and whether
   the wait felt too long or too short.
 
-## 69. The crossing keeps you in the chamber while its card is up (three minutes; not live yet, waits for the fix release)
+## 69. The crossing keeps you in the chamber while its card is up (three minutes; live since kit 0.146.0)
 
 At a door you walked out of the chamber with the stick while its card was up, and the card stayed behind on the wall.
 Now, while a card (or Stop) is up, you stay inside the chamber however you move, and the card stays in front of you as
