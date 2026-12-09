@@ -44,6 +44,7 @@ const sizeWords = (n: number | undefined): string => {
 /** The question's heading: BitLogin's title where it gave one, else what is asked, with its amount. */
 export function vrQuestionTitle(c: VrConfirm): string {
   if (c.title) return c.title;
+  if (c.what === "allow") return `Allow ${c.siteName ?? c.site ?? "this site"}?`;
   if (c.what === "pay") return `Pay ${satsWords(c.sats)}`;
   if (c.what === "take") return `Take ${satsWords(c.sats)}`;
   if (c.what === "save") return `Save ${c.name ?? "this file"} to your files`;
@@ -71,8 +72,39 @@ export function vrQuestionAmounts(c: VrConfirm): string {
   } else if (c.what === "save") {
     if (c.size !== undefined) parts.push(sizeWords(c.size));
     if (c.private !== undefined) parts.push(c.private ? "kept private" : "public: anyone with its address can fetch it");
+  } else if (c.what === "allow") {
+    if (c.site) parts.push(c.site);
+    if (c.family) parts.push(c.family);
+    if (c.lasts) parts.push(`for ${lastsWords(c.lasts)}`);
   }
   return parts.join(" · ");
+}
+
+const lastsWords = (s: number): string => {
+  const [n, unit] = s >= 86400 ? [Math.round(s / 86400), "day"] : s >= 3600 ? [Math.round(s / 3600), "hour"] : [Math.max(1, Math.round(s / 60)), "minute"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+};
+
+/** One row of an Allow, as drawn: BitLogin's heading where its group changes, or one thing it would allow. */
+export interface VrAllowRow {
+  heading: boolean;
+  words: string;
+  sensitive: boolean;
+}
+
+/**
+ * An Allow's rows, in BitLogin's order with the sensitive ones last (as core reads them): a heading wherever the group
+ * changes, and each line, a sensitive one marked as such in its words, so every menu shows it.
+ */
+export function vrAllowRows(c: VrConfirm): VrAllowRow[] {
+  const rows: VrAllowRow[] = [];
+  let group: string | null = null;
+  for (const l of c.allows ?? []) {
+    if (l.group !== group && l.group) rows.push({ heading: true, words: l.group, sensitive: l.sensitive });
+    group = l.group;
+    rows.push({ heading: false, words: l.sensitive ? `Sensitive: ${l.words}` : l.words, sensitive: l.sensitive });
+  }
+  return rows;
 }
 
 /** The lines under it: BitLogin's warning, its words, and each part of a price. */
@@ -86,6 +118,7 @@ export function vrQuestionLines(c: VrConfirm): string[] {
 
 /** The press that says yes, in words that say what it does. */
 export function vrYesWords(c: VrConfirm): string {
+  if (c.what === "allow") return "Allow";
   if (c.what === "pay") return `Pay ${satsWords(c.sats)}`;
   if (c.what === "take") return `Take ${satsWords(c.sats)}`;
   if (c.what === "save") return "Save it";
@@ -96,28 +129,63 @@ export function vrYesWords(c: VrConfirm): string {
 }
 
 /** And the one that says no. */
-export const vrNoWords = (c: VrConfirm): string => (c.what === "pay" || c.what === "buy" ? "Don't pay" : "No");
+export const vrNoWords = (c: VrConfirm): string => (c.what === "pay" || c.what === "buy" ? "Don't pay" : c.what === "allow" ? "Not now" : "No");
+
+/** The account an Allow is answered as, by its number: the one BitLogin chose first, until the visitor presses another. */
+let allowAs: { confirm: string; n: number } | null = null;
+const allowingAs = (c: VrConfirm): number | undefined => (allowAs?.confirm === c.confirm ? allowAs.n : c.chosen);
+
+/**
+ * An account's picture, decoded here from what BitLogin sent (never fetched), and drawn only where it is within
+ * `VR_CONFIRM.picturePx` on a side. Undefined while it decodes, null where it is not drawn.
+ */
+const faces = new Map<string, HTMLImageElement | null>();
+const decoding = new Set<string>();
+function vrFace(picture: string | undefined, decoded?: () => void): HTMLImageElement | null | undefined {
+  if (!picture || typeof Image === "undefined") return null;
+  if (faces.has(picture)) return faces.get(picture);
+  if (decoding.has(picture)) return undefined;
+  if (faces.size > 24) faces.clear();
+  decoding.add(picture);
+  const img = new Image();
+  const done = (ok: boolean) => {
+    decoding.delete(picture);
+    faces.set(picture, ok && img.naturalWidth > 0 && img.naturalWidth <= VR_CONFIRM.picturePx && img.naturalHeight <= VR_CONFIRM.picturePx ? img : null);
+    decoded?.();
+  };
+  img.onload = () => done(true);
+  img.onerror = () => done(false);
+  img.src = picture;
+  return undefined;
+}
 
 /** Which way out of VR a question's part would take, where BitLogin says it is done on its own page. */
 const vrAsideFor = (what: VrConfirm["what"] | null): VrAsideWhy => (what === "pay" || what === "take" ? "wallet" : what === "save" || what === "pick" ? "files" : what === "buy" || what === "have" ? "buy" : "allow");
 
-/** The tab BitLogin's question is drawn in: its heading and amounts on a card, with the two presses. */
-export const vrWaySection = (): UiSection => ({
+/**
+ * The tab BitLogin's question is drawn in: its heading and amounts on a card, with the two presses. For an Allow the
+ * card is the account it would be allowed as: its picture where BitLogin sent one that fits, else its colour.
+ * `redraw` is called when such a picture has been decoded.
+ */
+export const vrWaySection = (redraw?: () => void): UiSection => ({
   id: VR_ASKS_TAB,
   label: "BitLogin asks",
   icon: "key",
   card: (): UiCard | null => {
     const c = worldSigner().confirming;
     if (!c) return null;
+    const as = c.what === "allow" ? c.accounts?.find((a) => a.n === allowingAs(c)) : undefined;
+    const face = as ? vrFace(as.picture, redraw) : null;
     return {
       title: vrQuestionTitle(c),
       tag: "BitLogin asks",
       proven: false,
       sub: vrQuestionAmounts(c),
       copy: "",
-      text: "",
+      text: as ? `As ${as.name}${as.short && as.short !== as.name ? ` · ${as.short}` : ""}` : "",
       picture: "",
-      color: "#f2a33a",
+      ...(face ? { face } : {}),
+      color: as?.color ?? "#f2a33a",
       now: [],
       acts: c.what === "pick" ? ["bitlogin-asks-no"] : ["bitlogin-asks-yes", "bitlogin-asks-no"],
     };
@@ -147,12 +215,42 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
     rows = [];
     if (!c) return;
     lastWhat = c.what;
-    const lines = vrQuestionLines(c);
+    const lines = c.what === "allow" ? [] : vrQuestionLines(c);
     lines.forEach((words, i) => {
       const id = `bitlogin-asks-line-${i}`;
       rows.push(id);
       controls.add({ id, section: VR_ASKS_TAB, kind: "line", label: words, act: () => {} });
     });
+    if (c.what === "allow") {
+      allowAs = null;
+      // Which account: a row for each where there is a choice, the one it would be allowed as on.
+      const accounts = c.accounts ?? [];
+      if (accounts.length > 1) {
+        accounts.forEach((a, i) => {
+          const id = `bitlogin-asks-as-${i}`;
+          rows.push(id);
+          controls.add({
+            id,
+            section: VR_ASKS_TAB,
+            icon: "you",
+            label: `As ${a.name}${a.short && a.short !== a.name ? ` · ${a.short}` : ""}`,
+            on: () => (up() ? allowingAs(up()!) === a.n : false),
+            act: () => {
+              const now = up();
+              if (now?.confirm !== c.confirm) return;
+              allowAs = { confirm: c.confirm, n: a.n };
+              controls.signal("signer");
+            },
+          });
+        });
+      }
+      const allow = [...(c.warning ? [{ heading: false, words: c.warning, sensitive: true }] : []), ...vrAllowRows(c), ...(c.more ? [{ heading: false, words: c.more, sensitive: false }] : [])];
+      allow.forEach((r, i) => {
+        const id = `bitlogin-asks-allow-${i}`;
+        rows.push(id);
+        controls.add({ id, section: VR_ASKS_TAB, kind: "line", icon: r.heading ? "list" : r.sensitive ? "key" : "check", ...(r.sensitive ? { tone: "warn" as const } : {}), label: r.words, act: () => {} });
+      });
+    }
     (c.files ?? []).forEach((file, i) => {
       const id = `bitlogin-asks-file-${i}`;
       rows.push(id);
@@ -190,7 +288,10 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
     {
       id: "bitlogin-asks-yes",
       section: VR_ASKS_TAB,
-      tone: "primary",
+      // Allow and Not now are drawn alike: neither is the one to press.
+      get tone() {
+        return up()?.what === "allow" ? ("normal" as const) : ("primary" as const);
+      },
       icon: "check",
       label: () => {
         const c = up();
@@ -199,7 +300,8 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
       // Not there until 0.9 s after the question came up, and not taken sooner either.
       hidden: () => !up() || up()!.what === "pick" || !ready(),
       act: () => {
-        if (!signer.confirm(true)) controls.say("A moment: press again.");
+        const c = up();
+        if (!signer.confirm(true, undefined, c?.what === "allow" ? allowingAs(c) : undefined)) controls.say("A moment: press again.");
       },
     },
     {
@@ -212,8 +314,10 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
       },
       hidden: () => !up(),
       act: () => {
-        signer.confirm(false);
-        controls.say("Nothing was done.");
+        const c = up();
+        const allowing = c?.what === "allow";
+        signer.confirm(false, undefined, allowing ? allowingAs(c) : undefined);
+        controls.say(allowing ? "Nothing was allowed." : "Nothing was done.");
       },
     },
     {

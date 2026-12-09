@@ -7,8 +7,10 @@
   customizable while also accessable back to the bitportal HUD somehow"
 - **Who:** the NSWP builder (the design, NSWP-02's words, the kit); BitPortal (its shell); COMBATRIG (the first world
   to try it; `game-worlds-kit-gaps`).
-- **State (2026-12-09):** the orchestrator's structure below, to be designed by the builder as a plan with pictures
-  before code. What exists: the kit's quiet form (one button in a corner, the mark: `the-mark-everywhere`), the
+- **State (2026-12-09):** `planned`. `docs/plans/worlds-skin-their-ui.md`, with pictures sent to the orchestrator,
+  who answered its decisions the same day (D1, D2, D3 yes). Built in the plan's order after the crossing card and
+  BitLogin's Allow. Before the plan: the orchestrator's structure below, to be designed by the builder as a plan with
+  pictures before code. What exists: the kit's quiet form (one button in a corner, the mark: `the-mark-everywhere`), the
   summons (the key left of 1, two fingers held still; held B or Y in a headset), and the world's keys on the
   client's bar (`menus-are-the-clients`).
 - **Builds on:** `client-bar-in-the-worlds-colours`, `menus-are-the-clients`, `the-mark-everywhere`,

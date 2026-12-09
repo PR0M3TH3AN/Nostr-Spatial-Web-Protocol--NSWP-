@@ -13,7 +13,7 @@ const fake = {
   panel: false,
   vr: ["wallet", "files", "buy", "post", "lists"] as string[],
   confirming: null as Shown | null,
-  presses: [] as [boolean, string | undefined][],
+  presses: [] as [boolean, string | undefined, number?][],
   watchers: new Set<() => void>(),
   words: new Set<(w: string) => void>(),
   onChange(fn: () => void) {
@@ -24,9 +24,9 @@ const fake = {
     this.words.add(fn);
     return () => this.words.delete(fn);
   },
-  confirm(yes: boolean, file?: string) {
+  confirm(yes: boolean, file?: string, account?: number) {
     if (!this.confirming || (yes && Date.now() - this.confirming.shown < VR_CONFIRM.guardMs)) return false;
-    this.presses.push([yes, file]);
+    this.presses.push(account === undefined ? [yes, file] : [yes, file, account]);
     this.confirming = null;
     return true;
   },
@@ -120,6 +120,30 @@ describe("BitLogin's question, drawn in the menu", () => {
     m.controls.run("bitlogin-asks-file-0");
     await Promise.resolve();
     expect(fake.presses).toEqual([[true, "f1"]]);
+  });
+
+  it("draws an Allow: BitLogin's headings, the sensitive marked, a choice of account, and Allow and Not now alike", async () => {
+    const m = menu();
+    ask({ confirm: "aa".repeat(12), what: "allow", site: "https://museum.example", siteName: "The Museum", lasts: 2592000, more: "Paying is allowed on BitLogin's own page.",
+      allows: [{ group: "Read", words: "Read your profile", sensitive: false }, { group: "Read", words: "Read your follows", sensitive: false }, { group: "Private", words: "Read your private messages", sensitive: true }],
+      accounts: [{ n: 1, name: "Ada", short: "npub1ada…", color: "#aabbcc" }, { n: 2, name: "Ada at work", short: "npub1wrk…" }], chosen: 1 });
+    const card = m.tab()!.card!;
+    expect(card).toMatchObject({ title: "Allow The Museum?", sub: "https://museum.example · for 30 days", text: "As Ada · npub1ada…", color: "#aabbcc" });
+    const lines = m.tab()!.items.filter((i) => i.kind === "line");
+    expect(lines.map((i) => i.label)).toEqual(["Read", "Read your profile", "Read your follows", "Private", "Sensitive: Read your private messages", "Paying is allowed on BitLogin's own page."]);
+    expect(lines.filter((i) => i.tone === "warn").map((i) => i.label)).toEqual(["Private", "Sensitive: Read your private messages"]);
+    expect(m.tab()!.items.find((i) => i.id === "bitlogin-asks-no")?.label).toBe("Not now");
+    // The other account, pressed: the card and the answer are it.
+    expect(m.tab()!.items.filter((i) => i.id.startsWith("bitlogin-asks-as-")).map((i) => [i.label, i.on])).toEqual([["As Ada · npub1ada…", true], ["As Ada at work · npub1wrk…", false]]);
+    m.controls.run("bitlogin-asks-as-1");
+    await Promise.resolve();
+    expect(m.tab()!.card!.text).toBe("As Ada at work · npub1wrk…");
+    vi.advanceTimersByTime(VR_CONFIRM.guardMs);
+    const yes = m.tab()!.items.find((i) => i.id === "bitlogin-asks-yes")!;
+    expect([yes.label, yes.tone]).toEqual(["Allow", "normal"]);
+    m.controls.run("bitlogin-asks-yes");
+    await Promise.resolve();
+    expect(fake.presses).toEqual([[true, undefined, 2]]);
   });
 
   it("offers BitLogin's own page for a minute where it said that is where it is done", () => {
