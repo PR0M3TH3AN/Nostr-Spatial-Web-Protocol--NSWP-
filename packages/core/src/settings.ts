@@ -166,6 +166,18 @@ export interface TravelSettings {
    * a visitor more private, never less (core `arrival.ts`).
    */
   unseen?: boolean;
+  /**
+   * What their Airlock does at a door that checks out ("Doors straight through", protocol/02-doors.md): `through`
+   * goes straight through it, `ask` ("Ask at each door") shows the whole card first. Left out, `through`. A door with
+   * anything off stops at the card either way. Only `ask` is always taken: `through` said by a link or a world never
+   * turns a visitor's own `ask` off (`doorsSetting`).
+   */
+  doors?: "through" | "ask";
+  /**
+   * That they have been shown, once, what going straight through means and where to turn it off. Only `true`
+   * travels, from anyone: a link can spare a visitor the note, and the note is all it spares.
+   */
+  doorsNoted?: true;
 }
 
 /** The most tabs of the menu a visitor may keep on their bar. */
@@ -263,6 +275,8 @@ export function cleanSettings(input: unknown): TravelSettings {
   }
   if (typeof s.ownSize === "boolean") out.ownSize = s.ownSize;
   if (typeof s.unseen === "boolean") out.unseen = s.unseen;
+  if (s.doors === "through" || s.doors === "ask") out.doors = s.doors;
+  if (s.doorsNoted === true) out.doorsNoted = true;
   if (s.wearing === "") out.wearing = "";
   else {
     const worn = thingThrough(s.wearing);
