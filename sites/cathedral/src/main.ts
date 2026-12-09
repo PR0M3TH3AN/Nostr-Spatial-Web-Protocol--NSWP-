@@ -96,9 +96,9 @@ void startWorld({
     // Everything that glows in a colour of its own (glass, tubes, stars, marks): one mesh, lit by nothing, and drawn
     // a second time upside down under the floor as its reflection.
     const lights = new MeshBuilder().at();
-    // What glows and is not mirrored, as one mesh: the cushions (a cushion lies on a bench, and the floor below sees the
-    // bench's underside), and what is outside, the snowfield and the fir trees. One draw, not two (the kit's budget of
-    // 50 at a desk and on a phone).
+    // What glows and is not mirrored: the cushions (a cushion lies on a bench, and the floor below sees the bench's
+    // underside), and what is outside, the snowfield and the fir trees. Drawn in one with the lights (the kit's budget
+    // of 50 draws at a desk and on a phone).
     const unmirrored = new MeshBuilder().at();
     hall.at();
     const dark: Paint = { shade: 0.62 };
@@ -469,9 +469,27 @@ void startWorld({
       unmirrored.lathe([[0.0005, -0.3], [0.27, 0], [0.0005, 0.3]], [x, 7.25 * tall, z], 4, () => ({ color: 0xffe08a }));
     });
     const lit = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    // The lights and what is not mirrored share a material, so they are one mesh and one draw: the lights first, then
+    // the rest. The mirror draws the same buffers only as far as the lights go (shared, so held once).
     const glow = lights.geometry();
-    const lightsMesh = new THREE.Mesh(glow, lit);
-    lightsMesh.name = "cathedral-lights";
+    const rest = unmirrored.geometry();
+    const allLit = new THREE.BufferGeometry();
+    for (const name of ["position", "color"]) {
+      const [a, b] = [glow.getAttribute(name).array as Float32Array, rest.getAttribute(name).array as Float32Array];
+      const both = new Float32Array(a.length + b.length);
+      both.set(a);
+      both.set(b, a.length);
+      allLit.setAttribute(name, new THREE.BufferAttribute(both, 3));
+    }
+    allLit.computeBoundingSphere();
+    const mirrored = new THREE.BufferGeometry();
+    for (const name of ["position", "color"]) mirrored.setAttribute(name, allLit.getAttribute(name));
+    mirrored.setDrawRange(0, glow.getAttribute("position").count);
+    mirrored.boundingSphere = glow.boundingSphere!.clone();
+    glow.dispose();
+    rest.dispose();
+    const lightsMesh = new THREE.Mesh(allLit, lit);
+    lightsMesh.name = "cathedral-lit";
     // The mirror: the same lit things upside down. It is drawn straight after the kit's ground and only where it lies
     // behind what is already drawn, which is then only the ground: so it shows on the floor as a reflection, and
     // everything drawn after it (trees, pews, walls) stands in front. No second view is made, so a headset pays
@@ -479,7 +497,7 @@ void startWorld({
     // Dimmed, and fading the further below the floor a thing lies (which is the higher it stands), so the floor reads
     // as polished stone that holds the light near it, and not as a second hall hung beneath.
     const mirror = new THREE.Mesh(
-      glow,
+      mirrored,
       new THREE.ShaderMaterial({
         vertexColors: true,
         side: THREE.DoubleSide,
@@ -493,9 +511,7 @@ void startWorld({
     mirror.name = "cathedral-mirror";
     mirror.scale.y = -1;
     mirror.renderOrder = -1;
-    const unmirroredMesh = new THREE.Mesh(unmirrored.geometry(), lit);
-    unmirroredMesh.name = "cathedral-unmirrored";
-    kit.scene.add(lightsMesh, mirror, unmirroredMesh);
+    kit.scene.add(lightsMesh, mirror);
 
     // ---- Light lying on things, and haze. No pass is made over the picture (a headset's frame has no room for one),
     // so the spread of each light is drawn: added light that falls away to nothing at its edge. A pool on the floor
