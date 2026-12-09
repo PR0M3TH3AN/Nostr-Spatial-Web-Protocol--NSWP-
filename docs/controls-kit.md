@@ -816,6 +816,22 @@ menu's tab row does. The arrows stand beside the keys, never over one.
 What is in hand (Fire, Reload) leads the bar, and taking something up
 brings the bar back to its start.
 
+### Where the room's others are, for your scene
+
+`presence.roomHeads()` says where each of the room's other members is now,
+for your world's own things: NPCs and bodies keeping room from live
+players. Each is `{ id, at }`: `at` their head in the world's space
+(x, height, z), and `id` this page's own name for them (`m1`, `m2`, ...),
+the same while the page is open, even if they leave and come back. Never
+their key or their name: a scene is told where people are, not who. Only
+those drawn here (one arriving unseen isn't), and never the visitor
+themselves. Read it each frame; it is read only. The template's scenes get
+it as `ctx.presence.heads()`.
+
+```js
+for (const { at } of presence.roomHeads()) if (Math.hypot(at[0] - npc.x, at[2] - npc.z) < 1) npc.stepAside(at);
+```
+
 ### People's names and pictures
 
 Someone who came by name is shown by the name and the picture from their

@@ -218,6 +218,30 @@ export interface PresenceOptions {
   bubbles?: boolean;
 }
 
+/**
+ * Where one of the room's other members is (`Presence.roomHeads`), for a world's own scene: its NPCs and bodies keeping
+ * room from live players. `id` is this page's own name for them, the same for as long as the page is open (`m1`,
+ * `m2`, ...), and never their key or their name: a scene is told where people are, not who.
+ */
+export interface RoomHead {
+  id: string;
+  /** Their head, in the world's own space: x, height, z (metres). */
+  at: [number, number, number];
+}
+
+/**
+ * This page's own names for the room's members: `m1`, `m2`, ... in the order they were first seen, the same for each
+ * while the page is open (one who leaves and comes back keeps theirs). Nothing of the key is in it.
+ */
+export function createRoomIds(): (key: string) => string {
+  const ids = new Map<string, string>();
+  return (key) => {
+    let id = ids.get(key);
+    if (!id) ids.set(key, (id = `m${ids.size + 1}`));
+    return id;
+  };
+}
+
 export interface AvatarInfo {
   pubkey: string;
   name: string;
@@ -507,6 +531,13 @@ export interface Presence {
   info(): AvatarInfo[];
   /** Where everyone else's head is now, over the floor (x, z): for a seat already taken. */
   heads(): [number, number][];
+  /**
+   * Where each of the room's other members is now, for a world's own scene (the template's `ctx.presence.heads()`):
+   * this page's own id for each (`RoomHead`) and their head in the world's space. Read only. Only those drawn here (a
+   * member arriving unseen isn't), never the visitor themselves, and nothing presence doesn't already show: no key, no
+   * name.
+   */
+  roomHeads(): RoomHead[];
   /**
    * This visitor is seated on one of the world's seats, or has stood up: the room is told they are seated (their size
    * says `sitting`, with their own measurements where a headset read them, else the Docent's), whatever their headset
@@ -829,6 +860,8 @@ export function createPresence(d: PresenceOptions): Presence {
   const gripOf = (side: "left" | "right"): THREE.Object3D | null => ownGrips.of(side);
 
   const avatars = new Map<string, Avatar>();
+  /** This page's own names for the room's members, for a world's scene (`roomHeads`). */
+  const roomId = createRoomIds();
   const pendingStreams = new Map<string, MediaStream>();
   let session: RoomSession | null = null;
   /** Who is told of someone gone (gone.ts), and whether this visitor is leaving the room themselves. */
@@ -2674,6 +2707,15 @@ export function createPresence(d: PresenceOptions): Presence {
     },
     heads() {
       return [...avatars.values()].filter((a) => a.root.visible).map((a) => [a.head.position.x, a.head.position.z] as [number, number]);
+    },
+    roomHeads() {
+      const at = new THREE.Vector3();
+      return [...avatars.values()]
+        .filter((a) => a.root.visible)
+        .map((a) => {
+          a.head.getWorldPosition(at);
+          return { id: roomId(a.member.pubkey), at: [at.x, at.y, at.z] as [number, number, number] };
+        });
     },
     setSeated(seated) {
       if (seatedHere === seated) return;
