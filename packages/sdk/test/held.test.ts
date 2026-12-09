@@ -292,3 +292,81 @@ describe("a Docent holding a thing", () => {
     expect(d.closing.right.pose).toBe("relaxed");
   });
 });
+
+/**
+ * Someone who said they hold things in their left hand (the room word `hand`, protocol/06-rooms.md): their Docent holds
+ * it in its left palm by the main grip mirrored, with the right hand on a second grip, as the right hand does it above.
+ */
+describe("a Docent holding a thing in its left hand", () => {
+  it("holds it on its left palm by the main grip mirrored, at its left side, the left hand closed round it", () => {
+    const place = PLACES[1];
+    const { d, at, yaw } = docentAt(place);
+    const said = STARTERS["brass lantern"]!;
+    const thing = thingFor(said);
+    d.hold(thing, howHeld(said), "left");
+    walk(d, 0.5, at, yaw);
+    const s = docentStance(d)!.held!;
+    expect(s.side).toBe("left");
+    expect(s.palmOff).toBeLessThan(0.001);
+    expect(s.tilt).toBeLessThan(12);
+    expect(s.facing).toBeLessThan(12);
+    expect(s.lowest).toBeGreaterThan(0.05);
+    // At the left side: further left of the body's middle than the left hand rests.
+    const right = new THREE.Vector3(1, 0, 0).applyEuler(new THREE.Euler(0, place.yaw, 0, "YXZ"));
+    const middle = new THREE.Box3().setFromObject(thing).getCenter(new THREE.Vector3()).sub(at(0)).dot(right);
+    expect(middle).toBeLessThan(-0.15);
+    expect(d.closing.left).toEqual({ pose: "wrap", amount: HELD_CLOSED.wrap });
+    expect(d.closing.right.pose).toBe("relaxed");
+    // What it holds is said as it was, not mirrored.
+    expect(d.held!.how).toEqual(howHeld(said));
+  });
+
+  it("carries a thing with an aim with the right hand cupped under it, on its second grip mirrored", () => {
+    const { d, at, yaw } = docentAt(PLACES[2]);
+    const said = STARTERS["dart blaster"]!;
+    d.hold(thingFor(said), howHeld(said), "left");
+    walk(d, 0.5, at, yaw);
+    const s = docentStance(d)!.held!;
+    expect(s.palmOff).toBeLessThan(0.001);
+    expect(s.tilt).toBeLessThan(5);
+    expect(s.facing).toBeLessThan(5);
+    expect(s.support).not.toBeNull();
+    expect(s.support!).toBeLessThan(0.03);
+    expect(d.closing.left).toEqual({ pose: "trigger", amount: HELD_CLOSED.trigger });
+    expect(d.closing.right).toEqual({ pose: "flat", amount: HELD_CLOSED.cupped });
+  });
+
+  it("in a headset holds it where the left hand grips, the right hand its own", () => {
+    const { d, at, yaw } = docentAt(PLACES[0]);
+    const said = STARTERS["dart blaster"]!;
+    d.hold(thingFor(said), howHeld(said), "left");
+    walk(d, 0.3, at, yaw);
+    const left = d.hands[0];
+    left.visible = true;
+    const shoulder = world(d.model.getObjectByName("leftUpperArm")!);
+    left.position.copy(shoulder).add(new THREE.Vector3(-0.05, -0.15, -0.3));
+    left.quaternion.setFromEuler(new THREE.Euler(0.4, -1.1, -0.2));
+    walk(d, 0.2, at, yaw);
+    expect(docentStance(d)!.held!.palmOff).toBeLessThan(0.001);
+    expect(d.closing.right.pose).toBe("relaxed");
+  });
+
+  it("moves from one hand to the other when told, and back", () => {
+    const { d, at, yaw } = docentAt(PLACES[0]);
+    const said = STARTERS["tin mug"]!;
+    const thing = thingFor(said);
+    d.hold(thing, howHeld(said));
+    walk(d, 0.3, at, yaw);
+    expect(docentStance(d)!.held!.side).toBe("right");
+    d.hold(thing, howHeld(said), "left");
+    walk(d, 0.3, at, yaw);
+    expect(docentStance(d)!.held!).toMatchObject({ side: "left" });
+    expect(docentStance(d)!.held!.palmOff).toBeLessThan(0.001);
+    expect(d.closing.left.pose).toBe("wrap");
+    d.hold(thing, howHeld(said), "right");
+    walk(d, 0.3, at, yaw);
+    expect(docentStance(d)!.held!).toMatchObject({ side: "right" });
+    expect(docentStance(d)!.held!.palmOff).toBeLessThan(0.001);
+    expect(d.closing.right.pose).toBe("wrap");
+  });
+});

@@ -12425,6 +12425,7 @@ postMessage({ t: "started" });
   var PROOFS_SAID = { kept: 2, burst: 2, everyMs: 2e3 };
   var SIZE_EVERY_MS = 1e3;
   var HANDS_SAID = { everyMs: 100, againMs: 2e3 };
+  var HAND_SAID_MS = 250;
   function modelOf(note, author) {
     if (!verifyEvent(note) || note.kind !== AVATAR_KIND || note.pubkey !== author) return void 0;
     return readLookModel(note) ?? void 0;
@@ -12486,6 +12487,7 @@ postMessage({ t: "started" });
         identity: /* @__PURE__ */ new Set(),
         recording: /* @__PURE__ */ new Set(),
         holding: /* @__PURE__ */ new Set(),
+        hand: /* @__PURE__ */ new Set(),
         wearing: /* @__PURE__ */ new Set(),
         size: /* @__PURE__ */ new Set(),
         hands: /* @__PURE__ */ new Set(),
@@ -12525,6 +12527,8 @@ postMessage({ t: "started" });
       __publicField(this, "avatar", null);
       /** The item this visitor says they are holding, by its coordinate, or "". */
       __publicField(this, "held", "");
+      /** The hand this visitor holds things in, as said: the right unless they said otherwise. */
+      __publicField(this, "heldSide", "right");
       /** The emoji this visitor shows on their face until they change it, or "". */
       __publicField(this, "face", "");
       /** What this visitor wears on their head, as it is said ("wear:…"), or "" for nothing said yet. */
@@ -12957,6 +12961,15 @@ postMessage({ t: "started" });
                 this.emit("proofs", peer.member, peer.member.proofs);
               }
             }
+          } else if (e.data === "hand:left" || e.data === "hand:right") {
+            const side = e.data === "hand:left" ? "left" : "right";
+            const now = Date.now();
+            if ((peer.member.heldSide ?? "right") !== side && now - (peer.handAt ?? -HAND_SAID_MS) >= HAND_SAID_MS) {
+              peer.handAt = now;
+              if (side === "left") peer.member.heldSide = "left";
+              else delete peer.member.heldSide;
+              this.emit("hand", peer.member, side);
+            }
           } else if (e.data.startsWith("hold:")) {
             const named2 = itemCoordinate(e.data.slice(5));
             const item = isTryingItem(named2) ? "" : named2;
@@ -13147,7 +13160,7 @@ postMessage({ t: "started" });
      * over the first seconds.
      */
     introduce(ch) {
-      if (!this.look && !this.pass && !this.held && !this.face && !this.worn && !this.sized && !this.handsSaid && !this.proofs.length) return;
+      if (!this.look && !this.pass && !this.held && this.heldSide === "right" && !this.face && !this.worn && !this.sized && !this.handsSaid && !this.proofs.length) return;
       const avatar = this.pass ? this.avatar : null;
       let left = 4;
       const say3 = () => {
@@ -13158,6 +13171,7 @@ postMessage({ t: "started" });
           if (this.pass) ch.send(`id:${this.pass}`);
           if (avatar) ch.send(`avatar:${avatar}`);
           if (this.held) ch.send(`hold:${this.held}`);
+          if (this.heldSide === "left") ch.send("hand:left");
           if (this.held && this.tints) ch.send(this.tints);
           if (this.face) ch.send(`face:${this.face}`);
           if (this.worn && this.worn !== "wear:") ch.send(this.worn);
@@ -13404,6 +13418,22 @@ postMessage({ t: "started" });
           } catch {
           }
         }
+        if (--left > 0) setTimeout(say3, 700);
+      };
+      say3();
+    }
+    /**
+     * Say which hand this visitor holds things in (protocol/06-rooms.md, `hand`): the others draw what they hold there.
+     * The right is what nothing said means. Said a few times, because the channel doesn't try again, and to anyone who
+     * comes in later where it is the left.
+     */
+    setHeldSide(side) {
+      if (side === this.heldSide) return;
+      this.heldSide = side;
+      let left = 3;
+      const say3 = () => {
+        if (this.closed || this.heldSide !== side) return;
+        this.tellAll(`hand:${side}`);
         if (--left > 0) setTimeout(say3, 700);
       };
       say3();
@@ -58136,7 +58166,7 @@ if (fuv.x <= 1.0) {
   var heldWay = (way) => new Vector3(-way[0], way[1], -way[2]).normalize();
   var hangsAtSide = (how) => how.carry === "side" || how.carry === "shoulder";
   function carriedGrip(side, grip, inPalm, shoulder, b, model2, scale, socket) {
-    if (side === 1) {
+    if (side !== inPalm.by) {
       socket.updateWorldMatrix(false, true);
       const toModel = docentTurnOf(model2, new Quaternion()).invert();
       const way = (wayIn) => new Vector3(...wayIn).transformDirection(inPalm.thing.matrixWorld).applyQuaternion(toModel);
@@ -58328,6 +58358,7 @@ if (fuv.x <= 1.0) {
     let triggerIn = null;
     const closing = { left: { ...DOCENT_HAND_REST }, right: { ...DOCENT_HAND_REST } };
     let inPalm = null;
+    const trackedOf = (side) => hands2[side === 1 ? 0 : 1];
     const socketBy = (turnedBy) => {
       if (!inPalm) return;
       heldSocket.quaternion.copy(turnedBy);
@@ -58408,7 +58439,7 @@ if (fuv.x <= 1.0) {
       if (!file || disposed) return false;
       body = makeDocentBody(file, wearing);
       (body.model.getObjectByName("headTop") ?? body.head).add(headSocket);
-      body.palmNodes[-1].add(heldSocket);
+      body.palmNodes[inPalm?.by ?? -1].add(heldSocket);
       showWorn(drawnAt);
       if (sized) refit();
       holder.add(body.model);
@@ -58456,8 +58487,8 @@ if (fuv.x <= 1.0) {
       showWorn(level2);
       if (hatMoves && level2 < 2 && !hatStill()) hatMoves.update(dt);
       if (easingTo && sized) {
-        const by = DOCENT_EASE * dt;
-        const toward = (from, to) => from + Math.max(-by, Math.min(by, to - from));
+        const by2 = DOCENT_EASE * dt;
+        const toward = (from, to) => from + Math.max(-by2, Math.min(by2, to - from));
         sized = { eye: toward(sized.eye, easingTo.eye), reach: toward(sized.reach, easingTo.reach), sitting: easingTo.sitting };
         if (sized.eye === easingTo.eye && sized.reach === easingTo.reach) easingTo = null;
         refit();
@@ -58544,8 +58575,10 @@ if (fuv.x <= 1.0) {
         m.end.quaternion.copy(docentTurnOf(m.low, docQ).invert()).multiply(docentTurnOf(model2));
       });
       const swung = walker.arms(worldArms);
-      if (inPalm) socketBy(hands2[1].visible && inPalm.how.carry === "aimed" ? inPalm.aimTurn : inPalm.turn);
-      swung.forEach((a, i) => {
+      if (inPalm) socketBy(trackedOf(inPalm.by).visible && inPalm.how.carry === "aimed" ? inPalm.aimTurn : inPalm.turn);
+      const by = inPalm?.by ?? -1;
+      (by === -1 ? [0, 1] : [1, 0]).forEach((i) => {
+        const a = swung[i];
         const m = b.limbs.arms.find((x) => x.side === (i === 0 ? -1 : 1));
         const tracked = hands2[m.side === 1 ? 0 : 1];
         const shoulder = jointAt(m.up);
@@ -58554,9 +58587,9 @@ if (fuv.x <= 1.0) {
         let gripped = null;
         let hangsPalm = null;
         let hangsFingers = null;
-        const grip = inPalm ? inPalm.how.grips[m.side === -1 ? 0 : 1] ?? null : null;
-        const carrying = grip && inPalm && !tracked.visible && (m.side === -1 || !hands2[1].visible && level2 < 2) ? { grip, inPalm } : null;
-        if (carrying && !(m.side === -1 && hangsAtSide(carrying.inPalm.how))) {
+        const grip = inPalm ? inPalm.how.grips[m.side === by ? 0 : 1] ?? null : null;
+        const carrying = grip && inPalm && !tracked.visible && (m.side === by || !trackedOf(by).visible && level2 < 2) ? { grip, inPalm } : null;
+        if (carrying && !(m.side === by && hangsAtSide(carrying.inPalm.how))) {
           const palmTo = carriedGrip(m.side, carrying.grip, carrying.inPalm, shoulder, b, model2, scale, heldSocket);
           const reach = b.palms[m.side];
           const to = palmTo.at.clone().addScaledVector(palmTo.fingers, -reach.along).addScaledVector(palmTo.palm, -reach.out);
@@ -58598,8 +58631,8 @@ if (fuv.x <= 1.0) {
           b.turnHand(m.side, fingers, hangsPalm);
         } else b.turnHand(m.side, hand.clone().sub(elbow), new Vector3(-m.side, 0, -0.35));
       });
-      if (inPalm && hands2[1].visible && inPalm.how.carry !== "aimed") {
-        const palm = b.palmNodes[-1];
+      if (inPalm && trackedOf(inPalm.by).visible && inPalm.how.carry !== "aimed") {
+        const palm = b.palmNodes[inPalm.by];
         palm.updateWorldMatrix(true, false);
         const upright = docentTurnOf(model2, new Quaternion()).multiply(DOCENT_TURNED_ROUND);
         const place = docentPlaceOf(palm).sub(inPalm.at.clone().applyQuaternion(upright));
@@ -58608,9 +58641,9 @@ if (fuv.x <= 1.0) {
         heldSocket.updateMatrixWorld(true);
       }
       const closeBy = 1 - Math.exp(-dt * 14);
-      const leftOn = !!inPalm?.how.grips[1] && !hands2[0].visible && !hands2[1].visible && level2 < 2;
+      const secondOn = !!inPalm?.how.grips[1] && !hands2[0].visible && !hands2[1].visible && level2 < 2;
       for (const [side, name] of [[1, "left"], [-1, "right"]]) {
-        const grip = inPalm ? name === "right" ? inPalm.how.grips[0] : leftOn ? inPalm.how.grips[1] : void 0 : void 0;
+        const grip = inPalm ? side === inPalm.by ? inPalm.how.grips[0] : secondOn ? inPalm.how.grips[1] : void 0 : void 0;
         const saidHand = handsSaid?.[name];
         let handPose = saidHand ? docentHandPose(saidHand, triggerIn === name || !!grip?.trigger) : { ...DOCENT_HAND_REST };
         if (grip) {
@@ -58663,10 +58696,13 @@ if (fuv.x <= 1.0) {
       get closing() {
         return { left: { ...closing.left }, right: { ...closing.right } };
       },
-      hold(thing, how) {
+      hold(thing, said3, side = "right") {
         if (inPalm && inPalm.thing !== thing && inPalm.thing.parent === heldSocket) heldSocket.remove(inPalm.thing);
         inPalm = null;
-        if (!thing || !how?.grips.length) return;
+        if (!thing || !said3?.grips.length) return;
+        const by = side === "left" ? 1 : -1;
+        const how = by === 1 ? { ...said3, grips: said3.grips.map(mirroredGrip) } : said3;
+        if (body && heldSocket.parent !== body.palmNodes[by]) body.palmNodes[by].add(heldSocket);
         thing.removeFromParent();
         thing.position.set(0, 0, 0);
         thing.quaternion.identity();
@@ -58677,11 +58713,11 @@ if (fuv.x <= 1.0) {
         const front = new Vector3(0, 0, -1).applyQuaternion(turn);
         const aimTurn = new Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn);
         heldSocket.add(thing);
-        inPalm = { thing, how, box, at: new Vector3(...how.grips[0].at), turn, aimTurn };
+        inPalm = { thing, how, said: said3, by, box, at: new Vector3(...how.grips[0].at), turn, aimTurn };
         socketBy(turn);
       },
       get held() {
-        return inPalm ? { thing: inPalm.thing, how: inPalm.how } : null;
+        return inPalm ? { thing: inPalm.thing, how: inPalm.said, side: inPalm.by === 1 ? "left" : "right" } : null;
       },
       setSize(next, o = {}) {
         if (o.ease && next) {
@@ -58825,15 +58861,18 @@ if (fuv.x <= 1.0) {
         const up = new Vector3(0, 1, 0).applyQuaternion(turn);
         const front = new Vector3(0, 0, -1).applyQuaternion(turn).setY(0);
         const body = new Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model2, new Quaternion())).setY(0);
-        const gripAt = (i) => h.thing.localToWorld(new Vector3(...h.how.grips[i].at));
-        const second2 = h.how.grips[1] ? gripAt(1).distanceTo(at("leftPalm")) : null;
+        const grips = h.side === "left" ? h.how.grips.map(mirroredGrip) : h.how.grips;
+        const gripAt = (i) => h.thing.localToWorld(new Vector3(...grips[i].at));
+        const [mainPalm, otherPalm] = h.side === "left" ? ["leftPalm", "rightPalm"] : ["rightPalm", "leftPalm"];
+        const second2 = grips[1] ? gripAt(1).distanceTo(at(otherPalm)) : null;
         const ahead = new Vector3(0, 0, -1).applyQuaternion(turn);
         return {
           front: [r(ahead.x), r(ahead.y), r(ahead.z)],
           tilt: deg(up.angleTo(new Vector3(0, 1, 0))),
           facing: front.lengthSq() && body.lengthSq() ? deg(front.angleTo(body)) : 0,
           lowest: r(new Box3().setFromObject(h.thing).min.y - floor),
-          palmOff: r(gripAt(0).distanceTo(at("rightPalm"))),
+          side: h.side,
+          palmOff: r(gripAt(0).distanceTo(at(mainPalm))),
           support: second2 === null ? null : r(second2)
         };
       })(),
@@ -61274,6 +61313,7 @@ if (fuv.x <= 1.0) {
     const swapTo = (side) => {
       if (side === heldSide) return;
       heldSide = side;
+      session2?.setHeldSide(side);
       placeMine();
       changed();
     };
@@ -61385,16 +61425,17 @@ if (fuv.x <= 1.0) {
     const closeHandsOf = (a) => {
       if (!a || !isDocent(a.figure)) return;
       const held2 = a.heldItem ? d.items?.known(a.heldItem) : null;
-      a.figure.setHands(a.member.hands ?? null, { trigger: held2?.aim ? "right" : null });
+      a.figure.setHands(a.member.hands ?? null, { trigger: held2?.aim ? a.member.heldSide ?? "right" : null });
     };
     const placeHeld = (a) => {
       const docent2 = isDocent(a.figure) ? a.figure : null;
       const thing = a.held;
       const described = thing && a.heldItem ? d.items?.known(a.heldItem) : null;
-      if (docent2 && thing && described && !a.model) return docent2.hold(thing, howHeld(described));
+      const side = a.member.heldSide ?? "right";
+      if (docent2 && thing && described && !a.model) return docent2.hold(thing, howHeld(described), side);
       docent2?.hold(null);
       if (!thing) return;
-      thing.position.set(0.3, -0.12, -0.22);
+      thing.position.set(side === "left" ? -0.3 : 0.3, -0.12, -0.22);
       thing.quaternion.identity();
       thing.scale.setScalar(1);
       a.torso.add(thing);
@@ -62013,7 +62054,16 @@ if (fuv.x <= 1.0) {
         void showHeld(avatars.get(m.pubkey), item);
         changed();
       });
+      s.on("hand", (m) => {
+        const a = avatars.get(m.pubkey);
+        if (a?.held) {
+          placeHeld(a);
+          closeHandsOf(a);
+        }
+        changed();
+      });
       if (mine) s.setHolding(told(mine));
+      s.setHeldSide(heldSide);
       sayProofs();
       s.on("wearing", (m, worn) => {
         void showWorn(avatars.get(m.pubkey), worn.item ? worn : void 0);
@@ -62704,6 +62754,8 @@ if (fuv.x <= 1.0) {
             // What they say they hold, and whether anything is drawn for it: for tests.
             holding: a.heldItem || null,
             heldDrawn: !!a.held,
+            // The hand they said they hold it in.
+            heldSide: a.member.heldSide ?? "right",
             // What they say they wear, and whether a hat is drawn on their head: for tests.
             wearing: a.wornSaid?.item || null,
             hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
