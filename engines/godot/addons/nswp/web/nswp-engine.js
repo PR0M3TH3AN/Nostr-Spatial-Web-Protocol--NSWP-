@@ -6258,6 +6258,9 @@ var NSWP = (() => {
       let conn = null;
       let asked2 = false;
       const joinedAt = Date.now();
+      const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
+      let deadline = joinedAt + timeoutMs;
+      let hardest = deadline;
       let heardBefore = 0;
       const done = (s) => {
         if (status[url])
@@ -6277,32 +6280,43 @@ var NSWP = (() => {
         }
         resolve();
       };
-      let timer = setTimeout(() => done("timeout"), timeoutMs);
+      const due = () => {
+        const left = deadline - Date.now();
+        if (left > 1)
+          timer = setTimeout(due, left);
+        else
+          done("timeout");
+      };
+      let timer = setTimeout(due, timeoutMs);
       const user = {
         opened() {
           if (status[url] || asked2 || !conn)
             return;
           asked2 = true;
           conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
-          const left = timeoutMs - (Date.now() - joinedAt);
-          const fair = Math.min(timeoutMs, RELAY_ANSWER_MS);
-          if (left < fair) {
+          const now = Date.now();
+          hardest = now + timeoutMs + fair;
+          if (now + fair > deadline) {
+            deadline = now + fair;
             clearTimeout(timer);
-            timer = setTimeout(() => done("timeout"), fair);
+            timer = setTimeout(due, fair);
           }
         },
         heard(data) {
           if (data[1] !== subId)
             return;
-          if (data[0] === "EVENT" && verifyEvent(data[2])) {
-            const fresh = !byId.has(data[2].id);
-            byId.set(data[2].id, data[2]);
-            if (fresh && o.onEvent) {
-              try {
-                o.onEvent(data[2]);
-              } catch {
+          if (data[0] === "EVENT") {
+            if (verifyEvent(data[2])) {
+              const fresh = !byId.has(data[2].id);
+              byId.set(data[2].id, data[2]);
+              if (fresh && o.onEvent) {
+                try {
+                  o.onEvent(data[2]);
+                } catch {
+                }
               }
             }
+            deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
           } else if (data[0] === "EOSE")
             done("eose");
           else if (data[0] === "CLOSED")
@@ -68852,6 +68866,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (now.use) controls2.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => o.play()?.use() });
       if (now.second) controls2.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
       if (now.use && taken) {
+        if (o.presenting?.()) return;
         if (onTouch) controls2.say(touchHint(now.use));
         else controls2.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
       }

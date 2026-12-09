@@ -105,6 +105,8 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     if (now.second) controls.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
     // Said once each time something that does something is taken up: how it is pressed.
     if (now.use && taken) {
+      // In a headset there is nothing to click: the tag over the holding hand says its trigger and B or Y (held-tag.ts).
+      if (o.presenting?.()) return;
       if (onTouch) controls.say(touchHint(now.use));
       else controls.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
     }
