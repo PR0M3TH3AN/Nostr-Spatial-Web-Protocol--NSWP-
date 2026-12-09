@@ -17,6 +17,7 @@ import { holdInHand, howHeld, mirroredGrip, palmOnGrip, type HowHeld } from "./h
 import { heldModelOn, type HeldModel } from "./held-hands.js";
 import { createHeldTag } from "./held-tag.js";
 import { clearParts, HELD_HOLD, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
+import { drawnOver } from "./held-over.js";
 import { viewCovers } from "./view-covers.js";
 import { currentForm } from "./form.js";
 import { inPalette } from "./docent-paint.js";
@@ -1206,6 +1207,7 @@ export function createPresence(d: PresenceOptions): Presence {
     if (!described || !d.items) return;
     const model = await d.items.model(described, mineTints);
     if (mine !== item) return;
+    if (mineModel) drawnOver(mineModel, false);
     mineModel?.removeFromParent();
     mineModel = model;
     mineSha = described.model.sha256;
@@ -1235,11 +1237,15 @@ export function createPresence(d: PresenceOptions): Presence {
     own = null;
     letGoOwn();
     outOfHand(thing);
+    // The world's own again, at true depth wherever it keeps it.
+    drawnOver(thing, false);
     inHand = -2;
     changed();
   };
   const placeOwn = (now: number): void => {
     if (!own) return;
+    // Over the world at a desk and on a phone, so a wall never cuts into it; true to depth in a headset (held-over.ts).
+    drawnOver(own.thing, now < 0);
     if (now >= 0 && holdInOwnHand(now, own.thing, own.how)) return;
     // Out of the headset, or no grip known yet: the hand opens, and the world draws it as it does at a desk.
     letGoOwn();
@@ -1251,6 +1257,8 @@ export function createPresence(d: PresenceOptions): Presence {
     sway(dt, now >= 0);
     if (own) return void placeOwn(now);
     if (!mineModel) return;
+    // Over the world at a desk and on a phone, so a wall never cuts into it; true to depth in a headset (held-over.ts).
+    drawnOver(mineModel, now < 0);
     const described = mine ? (d.items?.known(mine) ?? null) : null;
     if (now < 0) {
       // By shares of the view, the same at a desk and on a phone either way up (held-view.ts): low to the right and
@@ -2340,6 +2348,7 @@ export function createPresence(d: PresenceOptions): Presence {
       const put = () => {
         mine = "";
         letGoOwn();
+        if (mineModel) drawnOver(mineModel, false);
         mineModel?.removeFromParent();
         mineModel = null;
         inHand = -2;
