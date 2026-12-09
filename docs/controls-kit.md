@@ -1732,7 +1732,10 @@ npm run kits -- --local   # the copies on the development server
 ```
 
 It lists each site with its kit, marks any that differ from this repo's, and
-exits 1 if any do. A portal on a newer kit than the worlds it sends people to
+exits 1 if any do. A world we serve that is deployed from another repo (the
+Agent Playground, from nswp-agents) is listed too, with the command that
+deploys it there, and counts only where it is behind this kit: a release here
+doesn't deploy it. A portal on a newer kit than the worlds it sends people to
 is the case to avoid, so they are deployed in one sitting, by one command:
 
 ```
