@@ -57,6 +57,9 @@ try {
       const url = new URL(route.request().url());
       if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
       if (url.origin === CLIENT) return route.fulfill({ status: 200, contentType: url.pathname === "/app.js" ? TYPES[".js"] : TYPES[".html"], body: url.pathname === "/app.js" ? clientJs : clientPage });
+      // The Gallery's own asks of its signer's frame (BitLogin's) and of its room's ICE servers are refused here, as in
+      // menu-client.mjs: the world comes up alone. Anything else asked for is counted, and refused too.
+      if (url.origin === "https://bitlogin.network" || url.origin === "https://bitblocks-ice.bitunlock.workers.dev") return route.abort();
       if (url.origin !== WORLD) return elsewhere.add(url.origin), route.abort();
       if (url.pathname === "/plain.html") return route.fulfill({ status: 200, contentType: TYPES[".html"], headers: rules("/"), body: plainPage });
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
@@ -120,7 +123,7 @@ try {
     check(`${where}: the Gallery again: its blue again`, (await waitFor(BLUE, 90_000)) !== null, await accent());
 
     check(`${where}: no page errors, no shader errors, nothing refused by the content rules`, errors.length === 0, errors);
-    check(`${where}: nothing was fetched from anywhere else`, elsewhere.size === 0, [...elsewhere]);
+    check(`${where}: nothing else was asked for from anywhere else`, elsewhere.size === 0, [...elsewhere]);
     await ctx.close();
   }
 } finally {
