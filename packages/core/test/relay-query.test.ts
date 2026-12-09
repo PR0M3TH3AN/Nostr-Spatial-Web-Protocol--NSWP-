@@ -115,10 +115,12 @@ describe("asking relays", () => {
     // A bound of RELAY_ANSWER_MS and a connection opening 50 ms in: the late-open moment, RELAY_ANSWER_MS from the REQ.
     const bound = RELAY_ANSWER_MS;
     it("takes all 500 of a slow answer that runs past RELAY_ANSWER_MS from the REQ, to its end", async () => {
-      // Ten each 40 ms: 2 s from the REQ before the EOSE, never a gap near RELAY_ANSWER_MS.
-      vi.stubGlobal("WebSocket", streaming({ openMs: 50, events: many, perTick: 10, tickMs: 40 }));
+      // Ten each 40 ms: 2 s from the REQ before the EOSE, never a gap near RELAY_ANSWER_MS. A bound of 3 s, opened
+      // late at 1.55 s: on main the moment is RELAY_ANSWER_MS from the REQ, and the hard limit 4.5 s from it leaves a
+      // busy machine's slower checking room (a whole test run at once took the 2 s answer past 3 s).
+      vi.stubGlobal("WebSocket", streaming({ openMs: 1550, events: many, perTick: 10, tickMs: 40 }));
       const heard: NostrEvent[] = [];
-      const got = await queryRelays(["wss://slow.example"], { kinds: [1] }, bound, { onEvent: (e) => heard.push(e) });
+      const got = await queryRelays(["wss://slow.example"], { kinds: [1] }, 3000, { onEvent: (e) => heard.push(e) });
       expect(got.relays).toEqual({ "wss://slow.example": "eose" });
       expect([got.events.length, heard.length]).toEqual([500, 500]);
     }, 15_000);
