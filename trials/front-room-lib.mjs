@@ -5,7 +5,7 @@
 //
 // Nothing leaves this machine: every request to anywhere but the sandbox is answered here or refused, and listed.
 // Throwaway keys, pretend sats, no account, nothing published, nothing on disk changed.
-import { ROOT as NSWP, HOST } from "./lib.mjs";
+import { ROOT as NSWP, HOST, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } = await import(`${NSWP}/node_modules/nostr-tools/lib/esm/pure.js`);
 const nip44 = await import(`${NSWP}/node_modules/nostr-tools/lib/esm/nip44.js`);
@@ -160,25 +160,25 @@ window.__trialWho().then((w) => { who = w; say({ t: "ready" }); });
         if (/\/entitlements\/.+\/status$/.test(url.pathname)) {
           const res = await route.fetch().catch(() => null);
           statusAsked.push({ status: res?.status() ?? 0, body: res ? await res.text().catch(() => "") : "" });
-          return res ? route.fulfill({ response: res }) : route.abort();
+          return res ? fulfill(route, { response: res }) : route.abort();
         }
         return route.continue();
       }
       if (url.origin === SIGN_IN) {
-        if (url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
-        if (url.pathname === "/connect/") return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>stand-in sign-in window</title><p>A stand-in for the sign-in address's own page. Nothing is asked here." });
+        if (url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
+        if (url.pathname === "/connect/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>stand-in sign-in window</title><p>A stand-in for the sign-in address's own page. Nothing is asked here." });
       }
       if (url.origin === world) {
         answered.add(url.pathname);
         const path = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
         const headers = { ...headersFor(url.pathname), "access-control-allow-origin": "*" };
-        if (url.pathname === "/.well-known/nswp.json") return route.fulfill({ status: 200, contentType: TYPES[".json"], headers, body: paidManifest });
+        if (url.pathname === "/.well-known/nswp.json") return fulfill(route, { status: 200, contentType: TYPES[".json"], headers, body: paidManifest });
         const on = normalize(join(dist, path));
-        if (!on.startsWith(dist) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+        if (!on.startsWith(dist) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
         let body = readFileSync(on);
         // Told of the sandbox, in this browser only: the shipped kit names BitUnlock's own key and address.
         if (believe && extname(on) === ".js" && body.includes(LIVE.pubkey)) body = Buffer.from(body.toString("utf8").replaceAll(LIVE.pubkey, SERVICE).replaceAll(LIVE.service, AT));
-        return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers, body });
+        return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers, body });
       }
       refused.add(url.origin);
       return route.abort();

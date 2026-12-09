@@ -36,6 +36,19 @@ export const siteRules = (dist, standIns = {}) => {
 };
 
 /**
+ * Answer a routed request the way a host does: a HEAD gets the headers alone. Playwright's `route.fulfill` hands the
+ * page whatever body it is given, HEAD or not (tried on Playwright 1.65: a 1.4 MB body came through a HEAD whole),
+ * and the kit's freshness check (sdk `fresh.ts`) asks for the page and its script with HEAD a moment after a world
+ * starts. Every trial that serves a site through a route answers with this. (A Node server needs nothing: it sends no
+ * body to a HEAD, whatever is written.)
+ */
+export const fulfill = (route, answer = {}) => {
+  if (route.request().method() !== "HEAD") return route.fulfill(answer);
+  const { body: _body, path: _path, json, ...rest } = answer;
+  return route.fulfill({ ...(json !== undefined && !rest.contentType ? { contentType: "application/json" } : {}), ...rest, body: "" });
+};
+
+/**
  * The dart blaster's note for a trial: its signed note (sites/items/dart-blaster.event.json) while that names the model
  * sites/items/items.json describes. When the description names a newer model, not signed yet (the official key signs
  * at the owner's word, after the release that carries the file), the description is signed here by a stand-in key

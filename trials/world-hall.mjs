@@ -19,7 +19,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { HOST, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -67,14 +67,14 @@ try {
       if (url.origin === PICTURES) {
         const i = Number(url.searchParams.get("door"));
         asked.pictures.set(i, (asked.pictures.get(i) ?? 0) + 1);
-        return route.fulfill({ status: 200, contentType: "image/webp", headers: { "access-control-allow-origin": "*" }, body: readFileSync(join(NSWP, "sites", "previews", url.pathname.slice(1))) });
+        return fulfill(route, { status: 200, contentType: "image/webp", headers: { "access-control-allow-origin": "*" }, body: readFileSync(join(NSWP, "sites", "previews", url.pathname.slice(1))) });
       }
       const site = /^https:\/\/world-(\d+)\.example$/.exec(url.origin);
       if (site && url.pathname === "/.well-known/nswp.json") {
         const i = Number(site[1]);
         asked.manifests.set(i, (asked.manifests.get(i) ?? 0) + 1);
         const manifest = { schema: "nswp/manifest/0.3", publishers: { [maker]: { worlds: [`world-${i}`] } }, worlds: { [`world-${i}`]: { entry: { url: urlOf(i), modes: ["inline-3d"] } } } };
-        return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(manifest) });
+        return fulfill(route, { status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(manifest) });
       }
       if (url.origin === AIRLOCK) {
         if (route.request().isNavigationRequest()) asked.airlock++;
@@ -82,8 +82,8 @@ try {
       }
       if (url.origin !== WORLD) return route.abort();
       const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-      if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+      if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+      return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
     });
     const page = await ctx.newPage();
     const errors = [];

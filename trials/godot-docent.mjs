@@ -26,7 +26,7 @@
 //   npm run build && npm run build:godot && npm run trial -- trials/godot-docent.mjs
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, SHOTS, siteRules, JOIN_ROOM } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -101,8 +101,8 @@ const open = async (name, origin, dist, arrival = null) => {
     if (url.pathname.startsWith("/docent/")) fetchedDocent.push(`${name}:${url.pathname}`);
     const p = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
     const on = normalize(join(dist, p));
-    if (!on.startsWith(dist) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(dist)(url.pathname), body: readFileSync(on) });
+    if (!on.startsWith(dist) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(dist)(url.pathname), body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   const errors = [];

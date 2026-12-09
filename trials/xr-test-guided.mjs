@@ -9,7 +9,7 @@
 // (read only; the test page inside it is still the built one, and the relays are still made up).
 // What a REAL headset's browser does at a door is what the page is for, and nothing here shows that.
 import { readFileSync } from "node:fs";
-import { ROOT as W, siteRules } from "./lib.mjs";
+import { ROOT as W, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${W}/node_modules/playwright-core/index.mjs`);
 const { verifyEvent } = await import(`${W}/packages/core/dist/index.js`);
 const IWER = readFileSync(`${W}/node_modules/iwer/build/iwer.min.js`, "utf8");
@@ -30,7 +30,7 @@ const open = async ({ grant = false, shell = true } = {}) => {
   await ctx.route(/^https:\/\/(gallery|grove|tour)\.bitblocks\.network\/xr-test(\/.*)?(\?.*)?$/, (route) => {
     const p = new URL(route.request().url()).pathname;
     const f = p.endsWith("test.js") ? "test.js" : p.endsWith("post.js") ? "post.js" : "index.html";
-    route.fulfill({ status: 200, headers: { ...HEAD, "content-type": f === "index.html" ? "text/html; charset=utf-8" : "application/javascript; charset=utf-8" }, body: readFileSync(`${DIR}/${f}`) });
+    fulfill(route, { status: 200, headers: { ...HEAD, "content-type": f === "index.html" ? "text/html; charset=utf-8" : "application/javascript; charset=utf-8" }, body: readFileSync(`${DIR}/${f}`) });
   });
   await ctx.addInitScript(`if (location.pathname.startsWith("/xr-test")) { ${IWER}; window.__dev = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__dev.installRuntime({ forceInstall: true }); ${grant ? `if (new URLSearchParams(location.search).get("arr") === "1") addEventListener("DOMContentLoaded", () => setTimeout(() => navigator.xr.dispatchEvent(new Event("sessiongranted")), 300));` : ""} }`);
   const page = await ctx.newPage();

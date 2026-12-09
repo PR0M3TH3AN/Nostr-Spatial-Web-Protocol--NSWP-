@@ -20,7 +20,7 @@
 //   npm run trial -- trials/blob-under-rules.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, HOST, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = `https://${HOST}:4399`;
@@ -109,12 +109,12 @@ const tryAll = async (old) => {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === REAL && url.pathname === `/items/${GLB_SHA}.glb`) return route.fulfill({ status: 200, contentType: "model/gltf-binary", headers: { "access-control-allow-origin": "*" }, body: GLB });
+    if (url.origin === REAL && url.pathname === `/items/${GLB_SHA}.glb`) return fulfill(route, { status: 200, contentType: "model/gltf-binary", headers: { "access-control-allow-origin": "*" }, body: GLB });
     if (url.origin !== WORLD) return route.abort();
     const path = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
     const on = normalize(join(DIST, path));
-    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rulesFor(url.pathname, old), body: readFileSync(on) });
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: rulesFor(url.pathname, old), body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   const said = [];

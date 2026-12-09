@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as K, SHOTS, siteRules, JOIN_ROOM } from "./lib.mjs";
+import { HOST, ROOT as K, SHOTS, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${K}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${K}/packages/core/dist/index.js`);
 const { sha256 } = await import(`${K}/node_modules/@noble/hashes/sha2.js`);
@@ -58,7 +58,7 @@ const visitor = async (name, arrival) => {
     else if (m[0] === "CLOSE") for (const s of subs) if (s.ws === ws && s.id === m[1]) subs.delete(s);
   }));
   // The kit's own file host, standing in: it has Ada's model by its hash, and nothing else.
-  await ctx.route("https://grove.bitblocks.network/items/**", (r) => { const n = r.request().url().split("/").pop(); fileHits.push(`${name}:${n.slice(0, 10)}`); return n === `${vrmSha}.vrm` ? r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "model/gltf-binary" }, body: vrm }) : r.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" }); });
+  await ctx.route("https://grove.bitblocks.network/items/**", (r) => { const n = r.request().url().split("/").pop(); fileHits.push(`${name}:${n.slice(0, 10)}`); return n === `${vrmSha}.vrm` ? fulfill(r, { status: 200, headers: { "access-control-allow-origin": "*", "content-type": "model/gltf-binary" }, body: vrm }) : fulfill(r, { status: 404, headers: { "access-control-allow-origin": "*" }, body: "" }); });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(`${name}: ${String(e).slice(0, 160)}`));

@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ROOT as NSWP } from "./lib.mjs";
+import { ROOT as NSWP, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const FROM = process.argv[2];
@@ -44,7 +44,7 @@ try {
   await tab.route("https://walk.test/**", (r) => {
     const p = new URL(r.request().url()).pathname;
     const f = join(page, p === "/" ? "index.html" : p);
-    return existsSync(f) ? r.fulfill({ status: 200, body: readFileSync(f), contentType: p.endsWith(".js") ? "text/javascript" : "text/html" }) : r.fulfill({ status: 404, body: "" });
+    return existsSync(f) ? fulfill(r, { status: 200, body: readFileSync(f), contentType: p.endsWith(".js") ? "text/javascript" : "text/html" }) : fulfill(r, { status: 404, body: "" });
   });
   await tab.goto("https://walk.test/");
   await tab.waitForFunction(() => document.title === "ready");

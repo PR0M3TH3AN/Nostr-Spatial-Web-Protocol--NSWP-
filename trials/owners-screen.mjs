@@ -15,7 +15,7 @@
 // Nothing leaves this machine. Every relay is the stand-in relay; every other request to anywhere but the world's
 // copy is refused and listed. Throwaway keys; nothing published but to the stand-in relay (memory only, gone when it
 // stops); nothing on disk changed but the pictures.
-import { ROOT as NSWP, HOST, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { generateSecretKey, getPublicKey, finalizeEvent } = await import(`${NSWP}/node_modules/nostr-tools/lib/esm/pure.js`);
 const { default: WebSocket } = await import(`${NSWP}/node_modules/ws/wrapper.mjs`);
@@ -125,15 +125,15 @@ async function visitor(who) {
   await ctx.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === SIGN_IN && url.pathname === "/signer/") return route.fulfill({ status: 200, contentType: TYPES[".html"], body: signerPage });
-    if (url.origin === SIGN_IN && url.pathname.startsWith("/connect")) return route.fulfill({ status: 200, contentType: TYPES[".html"], body: "<p>stand-in: the sign-in address's own page" });
+    if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: TYPES[".html"], body: signerPage });
+    if (url.origin === SIGN_IN && url.pathname.startsWith("/connect")) return fulfill(route, { status: 200, contentType: TYPES[".html"], body: "<p>stand-in: the sign-in address's own page" });
     if (url.origin === WORLD) {
       const path = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
       const headers = { ...headersFor(url.pathname), "access-control-allow-origin": "*" };
-      if (url.pathname === "/.well-known/nswp.json") return route.fulfill({ status: 200, contentType: TYPES[".json"], headers, body: manifest });
+      if (url.pathname === "/.well-known/nswp.json") return fulfill(route, { status: 200, contentType: TYPES[".json"], headers, body: manifest });
       const on = normalize(join(DIST, path));
-      if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-      return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers, body: readFileSync(on) });
+      if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+      return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers, body: readFileSync(on) });
     }
     refused.add(url.origin);
     return route.abort();

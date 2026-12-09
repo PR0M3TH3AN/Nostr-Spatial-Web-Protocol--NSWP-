@@ -23,7 +23,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const FROM = process.argv[2];
@@ -114,12 +114,12 @@ try {
     const p = url.pathname;
     // The trial's own page and script at / and /make.js; everything else from the built site.
     const file = p === "/" || p === "/make.js" ? join(work, p === "/" ? "index.html" : p) : join(site, p);
-    if (!existsSync(file)) return route.fulfill({ status: 404, body: "" });
+    if (!existsSync(file)) return fulfill(route, { status: 404, body: "" });
     fetched.add(p.replace(/\/[^/]+$/, "/"));
     const headers = { ...siteRules(site)(p) };
     for (const k of Object.keys(headers)) if (wasm && /^content-security-policy$/i.test(k)) headers[k] = headers[k].replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
     rules.add(Object.entries(headers).find(([k]) => /^content-security-policy$/i.test(k))?.[1] ?? "");
-    return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers, body: readFileSync(file) });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers, body: readFileSync(file) });
   });
   const page = await ctx.newPage();
   const errors = [];

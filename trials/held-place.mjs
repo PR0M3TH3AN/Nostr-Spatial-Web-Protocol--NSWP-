@@ -16,7 +16,7 @@
 //   npm run build && npm run trial -- trials/held-place.mjs [desk|phone|headset]
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, SHOTS, siteRules, blasterNote } from "./lib.mjs";
+import { HOST, ROOT as NSWP, SHOTS, siteRules, blasterNote, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = `https://${HOST}:4394`;
@@ -77,8 +77,8 @@ try {
         if (url.origin !== WORLD && !items) return route.abort();
         const root = items ? GROVE : DIST;
         const on = normalize(join(root, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-        if (!on.startsWith(root) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
-        return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...siteRules(root)(url.pathname), ...(items ? { "access-control-allow-origin": "*" } : {}) }, body: readFileSync(on) });
+        if (!on.startsWith(root) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+        return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...siteRules(root)(url.pathname), ...(items ? { "access-control-allow-origin": "*" } : {}) }, body: readFileSync(on) });
       });
       const page = await ctx.newPage();
       const errors = [];

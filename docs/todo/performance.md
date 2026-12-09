@@ -4,12 +4,14 @@ The performance session's list, from the owner's ask of 2026-12-08 to squeeze pe
 
 The plan and its numbers are in [docs/backlog/performance-whole-stack.md](../backlog/performance-whole-stack.md); the harness is `trials/perf.mjs`. Frame times are this laptop's, so compare them only one build against another. Draw calls, bytes, sockets and memory carry across to real devices.
 
-Done so far: a signature checked once (#1310), the harness (#1314, #1325), the room memo (#1315), one relay connection shared (#1319, #1320), items asked together (#1321), and BitLogin's signing lane and first screen (BitLogin 116 and 118).
+Done so far: a signature checked once (#1310), the harness (#1314, #1325, and the harness PR that carries this line), the room memo (#1315), one relay connection shared (#1319, #1320), items asked together (#1321), BitLogin's signing lane and first screen (BitLogin 116 and 118), the Cathedral's next work fetched near the current one's end (#1366) and only its first work's performance before ready (#1371), a world's sound files after it is ready (#1374), and a doorway's light drawn once and never behind the visitor (#1379).
+
+One correction to every slow-link figure before the harness PR: the trial's server sent a whole body to a HEAD (the kit's freshness check asks for the page and its script that way), so a second 1.4 MB `app.js` seemed to hold the link from about 4 s to 8 s. Both sides of every comparison paid it alike, so the before-and-after results stand (#1366, #1371, #1374, BitPortal's room); the times themselves were a little late (the Cathedral's ready 4.4 s, 4.0 s once fixed).
 
 ## The Cathedral
 
 - [ ] **Choir memory under the 1.24 GB bar.** The bar is the worst renderer memory with the choir heard on 0.139.0: 1,240.5 MB, in a made-up headset. NSWP 1327 (PR A) with 1323 peaks at 896 MB in the headset and 871 MB on the phone, over 7-minute soaks, flat across a change of work. Main without PR A peaks at 2.71 GB. Done when 1327 merges and the next kit release carries it.
-- [ ] **The phone is ready later than on 0.139.0.** On a 4×-slowed phone: 4.7–6.6 s, against 1.8 s on 0.139.0. 28 MB is fetched before the page settles, against 12 MB. It shows on main and on 1327, so it is not PR A's. Likely on-device work before ready (measuring or making parts since 1303/1308). Next: a CPU profile with `NSWP_MINIFY=0`.
+- [ ] **The next work's lead grows with the link.** 60 s plus the 25 s rest covers 29 MB at 2.7 Mbit/s; slower, the next work starts before its parts are in. lead = max(60, 1.5 × size ÷ rate), the rate measured from the playing work's own fetch (the orchestrator, after #1366).
 - [ ] **About 10,000 small texture uploads a second after the press.** `texSubImage2D` 16 texels wide: 77k–91k in an 8 s window, against 968 on 0.139.0. That is 0.8–1.2 s of main thread per 8 s on the slowed phone, and 0.16–0.19 s on the headset. It looks like bone textures re-sent every frame for many skinned meshes (the band's players came after 0.139.0). Frames are still 6–12 ms at p50. Next: find which meshes, then share or freeze what doesn't move.
 - [ ] **The first chord after a tap, measured properly.** Today's figures are from page load, with sound started by the harness's own activation, on a machine at load 12–30. Phone: live 11.6–14.5 s, main 10.7–11.3 s, 1327 14.1–15.1 s. Headset: live 3.5–6.0 s, main 3.3–5.2 s, 1327 2.8–3.0 s. Next: `trials/cathedral-choir-slow-link.mjs` (a tap, 9 Mbit/s and 150 ms) on a quiet machine, before 1327 and after.
 - [ ] **Hidden choirs' bones worked out each frame.** The matrix pass is 2.3 ms on a desk and 5–7 ms on the phone. 2,052 of 2,736 bones belong to hidden choirs. Leaving them out saves 0.1–0.5 ms on a desk and nothing clear on the phone. Small. 1323 (merged) leaves one choir and the next, so most of it may be gone: measure the matrix pass on main again before any work.
@@ -17,8 +19,8 @@ Done so far: a signature checked once (#1310), the harness (#1314, #1325), the r
 ## The kit
 
 - [ ] **A Docent's bones worked out twice a frame.** It is posed with `updateWorldMatrix(true, true)` and `bone.updateMatrixWorld(true)` per aimed bone, then the renderer works them out again. That touches every world with Docents, NPCs or visitors. Size M, a measured PR.
-- [ ] **Sounds fetched before any press.** Grove: 21 `.ogg`, 1.77 MB, of which `music.ogg` is 1.34 MB. Cyberspace: 40 `.ogg`, 1.7 MB. Plan (agreed): fetch at idle once ready and drawn, at low priority. Measure the first sound's delay after a press at 0.5 s, 2 s and 5 s from ready, on the phone, before and after.
-- [ ] **Cyberspace draws many small things.** 119 draw calls for 4.8k triangles on a desk, 270 in a headset. Instancing or merging the hall's repeated doors, frames and labels could halve them. The kit's door-hall is this session's; BitPortal's own pieces are the BitPortal session's.
+- [ ] **Sounds fetched before any press, at idle.** The kit's sound files now wait for a world's ready (#1374; BitPortal's room has it to take, low priority: about 20 KB of cues moved 200 ms later). Left of the agreed plan: once ready and drawn, fetch at idle and low priority. Grove: 21 `.ogg`, 1.77 MB, of which `music.ogg` is 1.34 MB. Measure the first sound's delay after a press at 0.5 s, 2 s and 5 s from ready, on the phone, before and after.
+- [ ] **The glow walls could be one instanced mesh.** Hidden, they save 12 draw calls and about 0.15 ms a frame in Cyberspace on a phone. They are already one draw each (three.js 0.187 draws a two-sided `ShaderMaterial` in one pass), so instancing saves at most those 12, for a new shader and rewritten tests. A possible follow-up. The offer tiles were none of them drawn in Cyberspace's views, so batching them gains nothing there (#1379).
 - [ ] **`floorIsClear` raycasts the whole scene.** It is in world.ts, about line 1199. Read, not yet measured; likely 0.1–1 ms a frame.
 - [ ] **Door-hall sorting runs every frame.** Read, not yet measured.
 - [ ] **The menu redraws every 400 ms with `JSON.stringify`.** Read, not yet measured.
@@ -28,8 +30,6 @@ Done so far: a signature checked once (#1310), the harness (#1314, #1325), the r
 
 ## The harness
 
-- [ ] **Cap the settle while parts stream.** The Cathedral now takes 66–97 s to settle, so a 7-minute soak passes the 590 s lock limit. 6 of 12 runs were stopped on 2026-12-08; their per-minute lines were kept.
-- [ ] **Say what `rendererPeakMB` measures.** The orchestrator's nit, reviewing 1325. The window gives one sample, at its end. Reword it to "the most of the samples". Or sample each second, if that doesn't disturb the frame figures. Not before the Cathedral's release measure is done, so it is taken the bar's way.
 - [ ] **Record the 1.24 GB release bar.** Write it in docs/backlog/performance-whole-stack.md, with how it is measured.
 - [ ] **release:prepare refuses `NSWP_MINIFY=0`.** Then a build with its names kept for profiling is never released.
 
@@ -38,6 +38,7 @@ Done so far: a signature checked once (#1310), the harness (#1314, #1325), the r
 - [ ] **Agents: perception grows with fighters squared times walls.** It is in sim.ts, about line 790. 6.7, 28.8 and 108 ms for 50, 100 and 200 fighters. A spatial grid makes it about linear. The agents session's.
 - [ ] **Agents: room agents run two whole BFS searches a frame while following.** It is in declared-world.ts, about line 1199. Running them on a change instead would save that. The agents session's.
 - [ ] **BitFeed's costs.** An O(n²) `includes` in compose; an enricher with no limit; each signature checked once per copy (#1310's pattern). The BitFeed session's; it is measuring.
+- [ ] **BitPortal: the room says it is ready 0.4 to 1.7 s before its first frame is drawn.** `state.ready` is set before the first frame, so anything waiting on ready starts that much early. The BitPortal session's, passed on low priority.
 - [ ] **BitGate: verify runs before dedup.** It is #1310's pattern. The BitGate session's.
 - [ ] **BitUnlock's costs.** About 15 D1 round trips one after another per quote; an N+1 over shares; a suspended tenant makes an NWC call per quote. The BitUnlock session's. Measure the Worker's latency first.
 

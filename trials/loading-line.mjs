@@ -10,7 +10,7 @@
 // What is a stand-in: the world's words and how far along, said by the script and not by a world loading anything.
 // Nothing leaves this machine: each world is served from its build, every other request is refused and listed, and
 // no WebSocket reaches anything. Godot's two audio worklets come from the local sites service (see below). Nothing on disk is changed but the pictures.
-import { ROOT as NSWP, HOST, SHOTS } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { existsSync, mkdirSync, readFileSync } = await import("node:fs");
 const { extname, join, normalize } = await import("node:path");
@@ -39,9 +39,9 @@ async function open(name, dist, origin, viewport) {
     }
     const path = url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname;
     const on = normalize(join(dist, path));
-    if (!on.startsWith(dist) || !existsSync(on)) return route.fulfill({ status: 404, contentType: "text/plain", body: "not here" });
+    if (!on.startsWith(dist) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     const headers = Object.assign({}, ...rules.filter((rule) => rule.fits.test(url.pathname)).map((rule) => rule.headers));
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers, body: readFileSync(on) });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers, body: readFileSync(on) });
   });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   const page = await ctx.newPage();
