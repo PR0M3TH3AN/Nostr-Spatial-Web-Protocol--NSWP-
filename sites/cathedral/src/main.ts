@@ -96,10 +96,10 @@ void startWorld({
     // Everything that glows in a colour of its own (glass, tubes, stars, marks): one mesh, lit by nothing, and drawn
     // a second time upside down under the floor as its reflection.
     const lights = new MeshBuilder().at();
-    // What glows and is not mirrored: a cushion lies on a bench, and the floor below sees the bench's underside.
+    // What glows and is not mirrored, as one mesh: the cushions (a cushion lies on a bench, and the floor below sees the
+    // bench's underside), and what is outside, the snowfield and the fir trees. One draw, not two (the kit's budget of
+    // 50 at a desk and on a phone).
     const unmirrored = new MeshBuilder().at();
-    // What is outside: the snowfield and the fir trees.
-    const outside = new MeshBuilder().at();
     hall.at();
     const dark: Paint = { shade: 0.62 };
 
@@ -452,21 +452,21 @@ void startWorld({
     // ---- Outside: a snowfield over the kit's lit ground, fir trees with lights beyond four windows a side, snow.
     const field = new THREE.Color(0x1b2436);
     for (const [x0, x1, z0, z1] of [[-140, -HALL.x - 0.3, -140, 140], [HALL.x + 0.3, 140, -140, 140], [-HALL.x - 0.3, HALL.x + 0.3, -140, -HALL.z - 0.3], [-HALL.x - 0.3, HALL.x + 0.3, HALL.z + 0.3, 140]] as const)
-      outside.quad([x0, 0.01, z0], [x0, 0.01, z1], [x1, 0.01, z1], [x1, 0.01, z0], { color: field }, [0, 1, 0]);
+      unmirrored.quad([x0, 0.01, z0], [x0, 0.01, z1], [x1, 0.01, z1], [x1, 0.01, z0], { color: field }, [0, 1, 0]);
     // A tall fir close beyond each clear bay, a smaller one further off beyond the others: [x, z, how tall].
     const firs: [number, number, number][] = BAYS.flatMap((z, bay) => ([-1, 1] as const).map((s2) => (GLASS[bay] === "clear" ? [s2 * 20, z, 1.5] : [s2 * (22 + (bay % 2) * 1.5), z + (bay % 2 ? 1.2 : -1.2), 0.9]) as [number, number, number]));
     const bulbs = [0xff3b3b, 0xffd166, CYAN, 0xffffff];
     firs.forEach(([x, z, tall], f) => {
-      outside.lathe([[0.16 * tall, 0], [0.16 * tall, 1.1 * tall]], [x, 0, z], 6, () => ({ color: 0x1a120c }));
-      for (let tier = 0; tier < 5; tier++) outside.lathe([[(1.9 - tier * 0.33) * tall, (0.9 + tier * 1.05) * tall], [0.12 * tall, (2.7 + tier * 1.05) * tall]], [x, 0, z], 9, (_, s) => ({ color: new THREE.Color(0x0e4229).multiplyScalar(0.75 + (s % 3) * 0.22) }));
+      unmirrored.lathe([[0.16 * tall, 0], [0.16 * tall, 1.1 * tall]], [x, 0, z], 6, () => ({ color: 0x1a120c }));
+      for (let tier = 0; tier < 5; tier++) unmirrored.lathe([[(1.9 - tier * 0.33) * tall, (0.9 + tier * 1.05) * tall], [0.12 * tall, (2.7 + tier * 1.05) * tall]], [x, 0, z], 9, (_, s) => ({ color: new THREE.Color(0x0e4229).multiplyScalar(0.75 + (s % 3) * 0.22) }));
       // Its lights wind up it by the golden angle, as seeds are set; a star on top.
       const count = Math.round(40 * tall);
       for (let n = 0; n < count; n++) {
         const t = (n + 0.5) / count;
         const [y, r] = [(1.1 + t * 5.4) * tall, (1.9 * (1 - t) + 0.14) * tall];
-        outside.lathe([[0.0005, -0.11], [0.11, 0], [0.0005, 0.11]], [x + Math.cos(n * GOLDEN + f) * r, y, z + Math.sin(n * GOLDEN + f) * r], 4, () => ({ color: bulbs[(n + f) % bulbs.length]! }));
+        unmirrored.lathe([[0.0005, -0.11], [0.11, 0], [0.0005, 0.11]], [x + Math.cos(n * GOLDEN + f) * r, y, z + Math.sin(n * GOLDEN + f) * r], 4, () => ({ color: bulbs[(n + f) % bulbs.length]! }));
       }
-      outside.lathe([[0.0005, -0.3], [0.27, 0], [0.0005, 0.3]], [x, 7.25 * tall, z], 4, () => ({ color: 0xffe08a }));
+      unmirrored.lathe([[0.0005, -0.3], [0.27, 0], [0.0005, 0.3]], [x, 7.25 * tall, z], 4, () => ({ color: 0xffe08a }));
     });
     const lit = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     const glow = lights.geometry();
@@ -493,11 +493,9 @@ void startWorld({
     mirror.name = "cathedral-mirror";
     mirror.scale.y = -1;
     mirror.renderOrder = -1;
-    const outsideMesh = new THREE.Mesh(outside.geometry(), lit);
-    outsideMesh.name = "cathedral-outside";
     const unmirroredMesh = new THREE.Mesh(unmirrored.geometry(), lit);
-    unmirroredMesh.name = "cathedral-cushions";
-    kit.scene.add(lightsMesh, mirror, outsideMesh, unmirroredMesh);
+    unmirroredMesh.name = "cathedral-unmirrored";
+    kit.scene.add(lightsMesh, mirror, unmirroredMesh);
 
     // ---- Light lying on things, and haze. No pass is made over the picture (a headset's frame has no room for one),
     // so the spread of each light is drawn: added light that falls away to nothing at its edge. A pool on the floor
@@ -533,7 +531,9 @@ void startWorld({
       wash([[-HALL.x, 0, z], [HALL.x, 0, z], [HALL.x, 9, z], [-HALL.x, 9, z]], [low, low, mid, mid], veils);
       wash([[-HALL.x, 9, z], [HALL.x, 9, z], [HALL.x, HALL.ridge, z], [-HALL.x, HALL.ridge, z]], [mid, mid, high, high], veils);
     }
-    const added = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+    // Added light writes no depth, and adds the same whichever face is drawn first: so both faces in one pass, not the
+    // two three.js gives a see-through face seen from both sides.
+    const added = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, forceSinglePass: true });
     const drawn = (from: { at: number[]; tint: number[] }, name: string): THREE.Mesh => {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(from.at, 3));
@@ -544,8 +544,10 @@ void startWorld({
       kit.scene.add(mesh);
       return mesh;
     };
-    drawn(spread, "cathedral-spread");
-    const haze = drawn(veils, "cathedral-haze");
+    // At a desk the pools and the veils are one mesh, one draw; elsewhere the pools alone.
+    const pools = drawn(spread, "cathedral-spread");
+    const haze = drawn({ at: [...spread.at, ...veils.at], tint: [...spread.tint, ...veils.tint] }, "cathedral-spread-haze");
+    pools.visible = false;
 
     // Snow: one cloud of points round the hall, each falling at its own pace and drifting a little, wrapped from the
     // ground back to the top. Its fall is worked out where it is drawn, so it costs the same on every device.
@@ -573,7 +575,7 @@ void startWorld({
     snow.name = "cathedral-snow";
     snow.frustumCulled = false;
     kit.scene.add(snow);
-    kit.note("cathedral", { trees: trees.length, windows: BAYS.length * 2, flakes, seats: seats.length, lit: lights.triangles, outside: outside.triangles });
+    kit.note("cathedral", { trees: trees.length, windows: BAYS.length * 2, flakes, seats: seats.length, lit: lights.triangles, unmirrored: unmirrored.triangles });
 
     let front = false;
     return {
@@ -599,6 +601,7 @@ void startWorld({
         }
         const way = kit.controls.moving();
         haze.visible = way !== "headset" && way !== "touch";
+        pools.visible = !haze.visible;
         // One room, heard two ways: the nave's echo, and a shorter, brighter one at the front, changed where the pews end.
         const nowFront = front ? kit.head.z < FRONT_LINE.out : kit.head.z < FRONT_LINE.into;
         if (nowFront !== front) {
