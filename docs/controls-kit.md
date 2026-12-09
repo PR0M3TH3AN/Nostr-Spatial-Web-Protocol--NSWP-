@@ -704,7 +704,7 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   settles false), they are put a metre back out of the arch, told "That door
   didn't open. Walk in or press it to try again.", and the door works again.
   If it gives no answer, a door walked into lets go once they walk a metre out
-  of it, and a chosen door's shut chamber opens after 30 seconds in view
+  of it, and a chosen door's shut chamber opens after 10 seconds in view
   (`GoOptions.stayed`, `stepOutOfDoor`; docs/backlog/door-didnt-open.md).
 - **Where a browser carries the session over** (`sessiongranted`), the offer
   is answered for them, and they arrive facing the room. They face wherever
