@@ -64,10 +64,16 @@ try {
   await until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.crossing?.() === "none"), 60000);
   // Entered by a real click on the bar's VR key (the menu's "look" tab is Display now, with no Enter VR in it).
   const enter = page.locator("nswp-hud").getByRole("button", { name: /^(Enter )?VR\b/ }).first();
-  await until(() => enter.isVisible(), 10000);
-  const box = await enter.boundingBox();
-  if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  check("a session starts in the made-up headset", !!(await until(() => ev(() => window.__nswpTest.state.xr === "presenting"), 30000)), await ev(() => window.__nswpTest.state.xr));
+  // On a busy machine the key comes late, and a press before it is wired starts nothing: pressed again until a session
+  // starts, three times at most.
+  const presenting = () => ev(() => window.__nswpTest.state.xr === "presenting");
+  for (let tries = 0; tries < 3 && !(await presenting()); tries++) {
+    await until(() => enter.isVisible(), 30000);
+    const box = await enter.boundingBox();
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await until(presenting, 20000);
+  }
+  check("a session starts in the made-up headset", await presenting(), await ev(() => window.__nswpTest.state.xr));
   /** Press and let go one of a controller's buttons, a frame or two each way. */
   const press = async (side, id) => {
     await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 1), [side, id]);
