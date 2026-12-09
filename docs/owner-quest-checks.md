@@ -38,6 +38,13 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 **B. In your Quest 3S**
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
+- **56. In BitBrowser, Cyberspace's doors keep you in VR** (three minutes; live since 2026-12-08, BitPortal
+  c96051e): the fault you raised, "moving between worlds still forces flat screen mode". Try it with your new build.
+- **57. Search Cyberspace from BitBrowser's home page** (two minutes; live since 2026-12-08, BitPortal fd49460):
+  what you type lands in Cyberspace already searched. With 56, in your new build.
+- **58. Every door alike** (one minute; live since 2026-12-08, BitPortal f924f3f): the doors you pointed at in
+  Cyberspace's Feed (A-Frame's "Hello, World!", the Immersive Web VR sample) now show the same blur and water as the
+  rest, in the halls and on your room's walls.
 - **55. Does the Cathedral hold in your Quest?** (three minutes; live now): it is the heaviest of our worlds, and
   only a real headset can say whether its browser keeps the tab.
 - **53. The Cathedral's jukebox, and the words as far as the sound**: live since kit 0.139.0; with 51, the choir
@@ -1110,3 +1117,40 @@ answer sets how far the next Cathedral, with the carols, may go.
 
 - Say: whether the page ever reloaded by itself, went black or closed.
 - Say: whether it stuttered, and when (while the singers' parts were still arriving, or all the time).
+
+## 56. In BitBrowser, Cyberspace's doors keep you in VR (three minutes; live since 2026-12-08, BitPortal c96051e)
+
+You said moving between worlds in BitBrowser still forced flat screen mode. Inside BitBrowser, BitPortal used to show
+Cyberspace inside its own frame, so a door changed only that frame and BitBrowser couldn't carry VR through it. Now
+BitPortal leaves that frame out in BitBrowser: Cyberspace is the whole tab, and a door moves the whole tab, which is
+what BitBrowser carries VR through. Tried here only with a stand-in for BitBrowser, never in a real one.
+
+1. In your Quest, open BitBrowser and go to https://portal.bitblocks.network/, then Enter Cyberspace.
+2. Enter VR, walk into a door (the Feed's is fine) and go on through the Airlock into a world.
+
+- Say: whether you stayed in VR from Cyberspace through the door to the world, or where it dropped you to flat.
+- Say: if anything on the way looked different from before (the sign-in panel, the menu).
+
+## 57. Search Cyberspace from BitBrowser's home page (two minutes; live since 2026-12-08, BitPortal fd49460)
+
+You asked for a search bar on BitBrowser's home page whose "Search Cyberspace" takes you into Cyberspace with the
+search already made. BitBrowser's half was built; now Cyberspace reads what it is handed. Tried here only with a
+stand-in for BitBrowser.
+
+1. In your Quest, open BitBrowser's home page, type a world's name (Grove, say) and choose Search Cyberspace.
+2. Look at the search hall when you arrive, then reload the page once.
+
+- Say: whether you arrived with your words in the search box and the hall already lined with what it found.
+- Say: whether the reload left the search empty, as it should.
+
+## 58. Every door alike (one minute; live since 2026-12-08, BitPortal f924f3f)
+
+You asked that every door have the same blur and water. Two doors in the Feed, and some on the room's walls, showed
+their picture sharp. Now each picture is drawn under the same water. Seen here on a made-up desk and phone only.
+
+1. In your Quest, go into Cyberspace's Feed and walk up to A-Frame's "Hello, World!" and the Immersive Web VR sample.
+2. Then look at the doors on your room's walls.
+
+- Say: whether every door you walked up to looked alike, soft under the water, with none sharp.
+- Say: whether any door stayed empty up close (a phone has shown that for the Immersive Web door; it is the kit's,
+  and noted for it).
