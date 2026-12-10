@@ -916,16 +916,31 @@ brings the bar back to its start.
 
 `presence.roomHeads()` says where each of the room's other members is now,
 for your world's own things: NPCs and bodies keeping room from live
-players. Each is `{ id, at }`: `at` their head in the world's space
-(x, height, z), and `id` this page's own name for them (`m1`, `m2`, ...),
-the same while the page is open, even if they leave and come back. Never
-their key or their name: a scene is told where people are, not who. Only
+players. Each is `{ id, at, yaw, headset }`: `at` their head in the
+world's space (x, height, z); `yaw` where their head faces, its turn about
+up in radians as three.js turns things (0 looking along -z, π/2 along -x;
+forward on the floor is `[-Math.sin(yaw), -Math.cos(yaw)]`); `headset`
+whether they are in a headset (their pose packets carry a hand, which only
+a headset's do; with neither hand seen it is false until one is); and `id`
+this page's own name for them (`m1`, `m2`, ...), the same while the page is
+open, even if they leave and come back. Never their key or their name: a
+scene is told where people are, not who. `yaw` and `headset` come from the
+pose packet every client already receives (its floats 3 to 6 and 21,
+[NSWP-06](../protocol/06-rooms.md)): nothing more goes on the wire, and
+working them out is a few multiplications a head. A keeper that stays out
+of a headset visitor's view tests the heads near it, not every pair: at a
+desk the camera isn't a head, so keeping room is enough. Only
 those drawn here (one arriving unseen isn't), and never the visitor
 themselves. Read it each frame; it is read only. The template's scenes get
 it as `ctx.presence.heads()`.
 
 ```js
 for (const { at } of presence.roomHeads()) if (Math.hypot(at[0] - npc.x, at[2] - npc.z) < 1) npc.stepAside(at);
+// In a headset, out of their forward view: within 45° of where they face.
+for (const { at, yaw, headset } of presence.roomHeads()) {
+  const dx = npc.x - at[0], dz = npc.z - at[2], d = Math.hypot(dx, dz);
+  if (headset && d < 3 && (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d > Math.cos(Math.PI / 4)) npc.stepOutOfView(at, yaw);
+}
 ```
 
 ### Values of your own, said to the room

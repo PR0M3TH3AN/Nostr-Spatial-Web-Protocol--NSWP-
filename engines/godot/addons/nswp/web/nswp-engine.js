@@ -16906,7 +16906,7 @@ postMessage({ t: "started" });
     const nameOf = (key) => profiles?.get(key)?.name || shortNpub(key);
     const typed = [];
     const rows = /* @__PURE__ */ new Set();
-    const inHeadset = () => !!opts.presenting?.();
+    const inHeadset2 = () => !!opts.presenting?.();
     const stepOut = "Take the headset off to change who comes in: your sign-in window can't be shown in here.";
     controls2.addSection({
       id: "guests",
@@ -16917,13 +16917,13 @@ postMessage({ t: "started" });
         const lists2 = [];
         if (gate2.byInvitation) lists2.push(gate2.invites === "read" ? `${count2(gate2.guests?.length ?? 0, "person", "people")} invited` : gate2.invites === "not-found" ? "nobody invited yet" : "who is invited couldn't be read just now");
         lists2.push(gate2.lists === "read" || gate2.lists === "not-found" ? `${count2(gate2.ownerBlocked.length, "person", "people")} kept out` : "who is kept out couldn't be read just now");
-        return `Anyone can read this list. ${capital(lists2.join(", "))}.${inHeadset() ? ` ${stepOut}` : ""}`;
+        return `Anyone can read this list. ${capital(lists2.join(", "))}.${inHeadset2() ? ` ${stepOut}` : ""}`;
       }
     });
     const listed = () => [...gate2.guests ?? [], ...gate2.ownerBlocked];
     const isGuest = (key) => (gate2.guests ?? []).includes(key);
     const change2 = (key, what) => {
-      if (inHeadset()) return controls2.say(stepOut);
+      if (inHeadset2()) return controls2.say(stepOut);
       const name = nameOf(key);
       const asking = what === "allow" ? `let ${name} in` : what === "unallow" ? `take ${name} off the list` : what === "block" ? `block ${name}` : `unblock ${name}`;
       controls2.say(`${gate2.host || "Your sign-in address"} is asking you to ${asking}. Say yes there.`);
@@ -61944,9 +61944,18 @@ if (fuv.x <= 1.0) {
     return out;
   }
 
+  // packages/sdk/src/turn.ts
+  function headYaw(q2) {
+    const ahead = new Vector3(0, 0, -1).applyQuaternion(new Quaternion(q2.x, q2.y, q2.z, q2.w));
+    return Math.atan2(-ahead.x, -ahead.z);
+  }
+
   // packages/sdk/src/presence.ts
   var ARRIVING_SECONDS = 6;
   var SWAP_REACH = 0.06;
+  function inHeadset(pose) {
+    return !!(pose?.left || pose?.right);
+  }
   function createRoomIds() {
     const ids = /* @__PURE__ */ new Map();
     return (key) => {
@@ -63802,9 +63811,16 @@ if (fuv.x <= 1.0) {
       },
       roomHeads() {
         const at = new Vector3();
+        const turn = new Quaternion();
         return [...avatars.values()].filter((a) => a.root.visible).map((a) => {
           a.head.getWorldPosition(at);
-          return { id: roomId(a.member.pubkey), at: [at.x, at.y, at.z] };
+          a.head.getWorldQuaternion(turn);
+          return {
+            id: roomId(a.member.pubkey),
+            at: [at.x, at.y, at.z],
+            yaw: headYaw(turn),
+            headset: inHeadset(a.target)
+          };
         });
       },
       setSeated(seated) {
