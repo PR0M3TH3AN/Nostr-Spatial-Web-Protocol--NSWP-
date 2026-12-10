@@ -17,6 +17,7 @@
  *   // with a ray: const hit = keyboard.pick(raycaster); keyboard.aim(hit); on select: keyboard.press(hit)
  */
 import * as THREE from "three";
+import { copiedRefused } from "./client-frame.js";
 import { keyAt, placeKeys, TextEntry, type PlacedKey } from "./keys.js";
 import { wrapText } from "./panel-store.js";
 import { createVoice, type Voice } from "./speech.js";
@@ -86,12 +87,17 @@ export interface Keyboard {
   dispose(): void;
 }
 
-/** What the keyboard says when Paste gets nothing, in the headset, in place of its title. */
+/**
+ * What the keyboard says when Paste gets nothing, in the headset, in place of its title. Refused with no keyboard of
+ * the headset's own to hand over to, it says what every row that reads what was copied says (`copiedRefused`,
+ * client-frame.ts): in a world shown inside another page, why, and what does work.
+ */
 export const PASTE_SAID = {
   empty: "Nothing to paste: the clipboard is empty.",
   /** The browser refused, and the headset has its own keyboard: handed over to it. */
   toSystem: "This browser keeps its clipboard from the page. Paste with the headset's keyboard, open now.",
-  refused: "This browser keeps its clipboard from the page, so Paste can't reach it here.",
+  /** The browser refused, and there is no keyboard of the headset's own: `copiedRefused`'s words, for "the words". */
+  refused: (inFrame?: boolean): string => copiedRefused("Copy the words", inFrame),
 } as const;
 
 const W = 1024;
@@ -251,7 +257,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     if (systemOffered()) {
       say(PASTE_SAID.toSystem);
       useSystem();
-    } else say(PASTE_SAID.refused);
+    } else say(PASTE_SAID.refused());
   };
 
   /** Hand over to the headset's own keyboard, where its browser has one: it types into a text box on the page. */
