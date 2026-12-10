@@ -7,7 +7,7 @@
   with less friction."
 - **Who:** a written design first, by the BitLogin session (it holds
   accounts and keys) with the kit's half by the NSWP builder. Not briefed.
-- **State (2026-12-08):** live: BitLogin's half since 2026-11-25 (a76ff51); the kit's four parts in kits 0.92.0 to
+- **State (2026-12-09):** the owner asked again (below); the cross-site gap is being closed. Live: BitLogin's half since 2026-11-25 (a76ff51); the kit's four parts in kits 0.92.0 to
   0.94.0 (NSWP 582, 583, 588, 593); BitPortal's guest in the room with its bag (BitPortal 246 to 250, 2026-11-25).
   Earlier state: BitLogin's half live (a76ff51, 2026-11-25, on the owner's
   "Yes, release 4425c08"): a guest per family per browser, signing notes,
@@ -156,3 +156,20 @@ same bests can be posted from the tab. Nothing to build.
 - **Order (BitLogin):** step 1 (BitLogin's own storage, the button where needed, the carry-over of a world's grant, the
   guest and the panel's sign-in), then Allow asked in VR for every world (with the kit's `{ t: "allow" }`, backlog
   `allow-in-vr`), then step 2 (one worker across worlds, the lock's unlock carried through doors).
+
+## 2026-12-09: the owner again, and what still makes a new guest
+
+- **The owner, 2026-12-09, word for word:** "can we make sure that guests keep the same identity from world to world
+  until they clear their browser cache or login? They are already anon. Its frustrating to have to figure out who they
+  are again. If they dont want to be seen they should not join the room"
+- This is the rule already (above, 2026-11-23 and 2026-11-25), so what he sees is a gap, not a new decision. The known
+  cause: a browser keeps BitLogin's frame's storage apart for each top-level site, so where storage access isn't given
+  with no press (Brave, Safari, Chrome with third-party storage blocked), a signed-out visitor gets a new guest per
+  site. Moving BitPortal's worlds and shell to `login.bitportal.network` (BitLogin's `docs/one-site-login.md`; live
+  since BitLogin PR 160) makes BitLogin first-party in every bitportal.network world, with no press in any browser.
+- **Next, in order:** BitLogin measures today's cases (same guest or not between two worlds: Chrome and Brave, through
+  the shell and by a world's own address, bitblocks.network and bitportal.network), and reports any case not explained
+  above; BitLogin's Firefox passkey window lands; BitPortal's shell and the kit switch bitportal.network worlds to
+  `login.bitportal.network`; then worlds still on bitblocks.network are planned onto bitportal.network.
+- **No setting to "go plain" in a room**, per his last sentence: a visitor who doesn't want to be seen doesn't join.
+
