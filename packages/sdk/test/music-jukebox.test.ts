@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BOARD_READS, boardLayout, boardLetterHeight, fitWords, Jukebox, JUKE, jukeboxBoard, jukeboxHost, jukeboxChoices, jukeboxMenu, pixelsAt, jukeboxPick, jukeboxQueue, jukeHere, jukeNow, readJukeWord, roomJukeboxChannel, type JukeboxChannel, type Programme } from "../src/music.js";
+import { BOARD_READS, boardLayout, boardLetterHeight, fitWords, Jukebox, JUKE, jukeboxBoard, jukeboxHost, jukeboxChoices, jukeboxMenu, pixelsAt, jukeboxPick, jukeboxQueue, jukeHere, jukeNow, jukePing, jukePong, readJukeWord, roomJukeboxChannel, type JukeboxChannel, type Programme } from "../src/music.js";
 import type { RoomSession } from "../src/room.js";
 
 /**
@@ -26,6 +26,11 @@ describe("the jukebox's words", () => {
     expect(w.length).toBeLessThanOrEqual(JUKE.longest);
     const read = readJukeWord(w);
     expect(read?.t === "now" && read.next.length).toBeGreaterThan(2);
+  });
+  it("ask the host's time and answer it, and read back", () => {
+    expect(readJukeWord(jukePing(1765100001234.7))).toEqual({ t: "ping", sent: 1765100001234 });
+    expect(readJukeWord(jukePong(1765100001234, 1765100001500))).toEqual({ t: "pong", sent: 1765100001234, host: 1765100001500 });
+    for (const bad of ["juke:ping:", "juke:ping:-1", "juke:ping:1:2", "juke:pong:1", "juke:pong:1:x", `juke:pong:1:${"9".repeat(16)}`]) expect(readJukeWord(bad)).toBeNull();
   });
   it("anything else is nothing", () => {
     for (const bad of ["juke:here:x:", "juke:here:1:Bad Work@1", "juke:now:dox", "juke:now:../x@1", `juke:now:${DOX}@1;Bad`, "juke:play:x", "x".repeat(300)]) expect(readJukeWord(bad)).toBeNull();
@@ -58,7 +63,7 @@ describe("who hosts, and the queue", () => {
 });
 
 /** A room of the test's own: words go at once, to all or to one; comings and goings are told to everyone there. */
-function room() {
+function room(o: { delayMs?: number; said?: { from: string; to: string | undefined; word: string }[] } = {}) {
   const here = new Map<string, { since: number; ears: { heard(f: string, s: string): void; came(k: string): void; gone(k: string): void }[] }>();
   const channel = (key: string, since: number): JukeboxChannel => {
     here.set(key, { since, ears: [] });
@@ -66,7 +71,12 @@ function room() {
       me: () => key,
       since: () => since,
       send: (word, to) => {
-        for (const [k, m] of here) if (k !== key && (!to || to === k)) for (const e of m.ears) e.heard(key, word);
+        o.said?.push({ from: key, to, word });
+        const go = () => {
+          for (const [k, m] of here) if (k !== key && (!to || to === k)) for (const e of m.ears) e.heard(key, word);
+        };
+        if (o.delayMs) setTimeout(go, o.delayMs);
+        else go();
       },
       members: () => [...here.keys()].filter((k) => k !== key).map((k) => ({ pubkey: k, name: `Name ${k}`, ...(here.get(k)!.since > since ? { joinedAfterYou: true } : {}) })),
       listen(o) {
@@ -89,10 +99,10 @@ function room() {
 }
 
 let clock: number;
-const visitor = (r: ReturnType<typeof room>, key: string, since: number) => {
+const visitor = (r: ReturnType<typeof room>, key: string, since: number, skewMs = 0) => {
   const begun: { work: string; from: number; at: number }[] = [];
   const stopped: string[] = [];
-  const juke = new Jukebox(programme, { begin: (work, from) => begun.push({ work, from, at: clock }), stop: (w) => stopped.push(w), titles: { [DOX]: "The Doxology", [SECOND]: "A second" }, now: () => clock });
+  const juke = new Jukebox(programme, { begin: (work, from) => begun.push({ work, from, at: clock }), stop: (w) => stopped.push(w), titles: { [DOX]: "The Doxology", [SECOND]: "A second" }, now: () => clock + skewMs });
   juke.setChannel(r.channel(key, since));
   for (const w of WORKS) juke.progress(w, 1);
   juke.begin();
@@ -137,9 +147,10 @@ describe("three visitors on one jukebox", () => {
     expect(a.juke.hosting).toBe(true);
     expect(b.juke.hosting).toBe(false);
     expect(b.begun.map((x) => x.work)).toEqual([DOX]);
-    // It began once a's word reached it (within the 0.6 s a newcomer's words are spread over), where the work had got to.
+    // It began once a's word reached it (within the 0.6 s a newcomer's words are spread over) and a had answered its first
+    // few asks of the time (0.2 s), where the work had got to.
     expect(b.begun[0]!.from).toBeGreaterThanOrEqual(0.01);
-    expect(b.begun[0]!.from).toBeLessThan(0.7);
+    expect(b.begun[0]!.from).toBeLessThan(1);
     expect(b.begun[0]!.from * 1000).toBeCloseTo(b.begun[0]!.at - a.begun[0]!.at, 0);
     // b asks for the second work: the host's board shows it, by b's name.
     b.juke.ask(SECOND);
@@ -157,13 +168,14 @@ describe("three visitors on one jukebox", () => {
     // b's ask is spent.
     expect(b.juke.board.mine).toBeNull();
     expect(a.juke.board.queue).toEqual([]);
-    // A newcomer five seconds in joins it five seconds in.
+    // A newcomer five seconds in joins it five seconds in: once the members' words have come (0.6 s at most) and the
+    // host has answered its first few asks of the time (0.2 s).
     pass(5000);
     const c = visitor(r, "cc", 102);
-    pass(700);
+    pass(1000);
     expect(c.begun.map((x) => x.work)).toEqual([SECOND]);
     expect(c.begun[0]!.from).toBeGreaterThanOrEqual(5);
-    expect(c.begun[0]!.from).toBeLessThan(5.7);
+    expect(c.begun[0]!.from).toBeLessThan(6);
     expect(c.juke.board.now?.work).toBe(SECOND);
     for (const v of [a, b, c]) v.juke.dispose();
   });
@@ -400,5 +412,101 @@ describe("next: the asks, then the music's own choices", () => {
       expect(l.height).toBeLessThanOrEqual(l.tallest);
     }
     expect(l2.height).toBeLessThan(l0.height);
+  });
+});
+
+describe("one time: the host's clock, as each member reads it", () => {
+  it("a member whose clock is 250 ms ahead begins and joins with everyone, not 250 ms ahead", () => {
+    const r = room();
+    const a = visitor(r, "aa", 100);
+    pass(JUKE.settleMs + 10);
+    const b = visitor(r, "bb", 101, 250);
+    pass(JUKE.settleMs + 10);
+    expect(b.juke.time).toMatchObject({ offsetMs: -250, answered: true });
+    // Joined mid-work: where the host's work has got to by the host's clock, the same moment for both.
+    expect(b.begun.map((x) => x.work)).toEqual([DOX]);
+    expect(b.begun[0]!.from * 1000).toBeCloseTo(b.begun[0]!.at - a.begun[0]!.at, 0);
+    expect((b.juke.position(DOX)! - a.juke.position(DOX)!) * 1000).toBeCloseTo(0, 6);
+    // The next work, begun by the host's word: at one moment for both.
+    a.juke.ended();
+    b.juke.ended();
+    pass(8000 + JUKE.leadMs + 20);
+    expect(a.begun.at(-1)).toMatchObject({ from: 0 });
+    expect(b.begun.at(-1)!.work).toBe(a.begun.at(-1)!.work);
+    expect(Math.abs(b.begun.at(-1)!.at - a.begun.at(-1)!.at)).toBeLessThanOrEqual(1);
+    for (const v of [a, b]) v.juke.dispose();
+  });
+
+  it("over a room that takes 40 ms each way, half the round trip each way: within a millisecond", () => {
+    const r = room({ delayMs: 40 });
+    const a = visitor(r, "aa", 100);
+    pass(JUKE.settleMs + 10);
+    const b = visitor(r, "bb", 101, -1200);
+    pass(JUKE.settleMs + 1000);
+    const t = b.juke.time!;
+    expect(t.tripMs).toBe(80);
+    expect(Math.abs(t.offsetMs - 1200)).toBeLessThanOrEqual(1);
+    expect(Math.abs(b.juke.position(DOX)! - a.juke.position(DOX)!) * 1000).toBeLessThanOrEqual(1);
+    for (const v of [a, b]) v.juke.dispose();
+  });
+
+  it("the host's word is held for its first answer; a host that never answers is followed after a second, by the member's own clock", () => {
+    const r = room();
+    const a = visitor(r, "aa", 100);
+    pass(JUKE.settleMs + 10);
+    const b = visitor(r, "bb", 101, 300);
+    pass(JUKE.settleMs + 10);
+    a.juke.dispose();
+    r.leave("aa");
+    // An older kit's member, there longest: it hears no ping (its room carries none) and answers none.
+    const quiet = r.channel("old", 99);
+    quiet.listen({ heard: () => undefined, came: () => undefined, gone: () => undefined });
+    quiet.send(jukeHere(99, null));
+    quiet.send(jukeNow(SECOND, clock + 300 - 2000));
+    const was = b.begun.length;
+    expect(b.juke.hosting).toBe(false);
+    // Held for an answer that never comes, then followed by b's own clock, as before.
+    expect(b.juke.time).toMatchObject({ answered: false });
+    pass(JUKE.holdForTimeMs - 100);
+    expect(b.begun.length).toBe(was);
+    pass(200);
+    expect(b.begun.at(-1)!.work).toBe(SECOND);
+    expect(b.begun.at(-1)!.from).toBeCloseTo(2 + JUKE.holdForTimeMs / 1000, 2);
+    b.juke.dispose();
+  });
+
+  it("each member asks the host alone, a few times and then every 20 s: the host answers as many as there are, never their square", () => {
+    const said: { from: string; to: string | undefined; word: string }[] = [];
+    const r = room({ said });
+    const host = visitor(r, "aa", 100);
+    pass(JUKE.settleMs + 10);
+    const rest = Array.from({ length: 6 }, (_, i) => visitor(r, `m${i}`, 101 + i));
+    pass(JUKE.settleMs + 10);
+    const pings = () => said.filter((x) => x.word.startsWith("juke:ping:"));
+    // Joining, a newcomer asks whoever it counts as host as each member's word comes in (a few at most), each to them alone.
+    expect(pings().every((x) => x.to !== undefined)).toBe(true);
+    expect(pings().length).toBeLessThanOrEqual(rest.length * JUKE.pings * 2);
+    expect(said.filter((x) => x.word.startsWith("juke:pong:")).every((x) => x.to !== undefined)).toBe(true);
+    // Settled: each asks the host alone, once every 20 s.
+    said.length = 0;
+    pass(JUKE.pingEveryMs + 10);
+    expect(pings().map((x) => x.to)).toEqual(rest.map(() => "aa"));
+    expect(new Set(pings().map((x) => x.from)).size).toBe(rest.length);
+    expect(rest.every((v) => v.juke.time?.answered && v.juke.time.offsetMs === 0)).toBe(true);
+    for (const v of [host, ...rest]) v.juke.dispose();
+  });
+
+  it("an answer that wasn't asked for, or from anyone but the host, is not read", () => {
+    const r = room();
+    const a = visitor(r, "aa", 100);
+    pass(JUKE.settleMs + 10);
+    const b = visitor(r, "bb", 101);
+    pass(JUKE.settleMs + 10);
+    const before = b.juke.time!.offsetMs;
+    const c = r.channel("cc", 102);
+    c.send(jukePong(clock, clock + 90_000), "bb");
+    r.channel("aa2", 103);
+    expect(b.juke.time!.offsetMs).toBe(before);
+    for (const v of [a, b]) v.juke.dispose();
   });
 });

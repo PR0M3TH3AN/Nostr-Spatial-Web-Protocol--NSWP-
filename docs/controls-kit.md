@@ -2414,7 +2414,13 @@ close. Say it in world.json, and the kit hears the place through it:
   `juke.setChannel(...)` only when it is a different object (the same one
   for as long as the room is the same; null out of a room, where the
   visitor is their own host). The Cathedral's choir runs this way
-  (sites/cathedral/src/choir.ts).
+  (sites/cathedral/src/choir.ts). Everyone in the room goes by the host's
+  clock: each member asks it the time over the room (`juke:ping:`/`pong:`,
+  to the host alone, a few on joining, then every 20 s), so a phone whose
+  clock is off still hears the work with everyone. `juke.time` is the
+  reading (`{ offsetMs, tripMs, answered }`); `juke.position(work)` is where
+  the work is by the room's time, in seconds, to give a performer as its
+  `keep` (`choir.start(ctx, out, from, { keep: () => juke.position(work) })`).
 
 ## Casual and intense: the two ways of moving
 
