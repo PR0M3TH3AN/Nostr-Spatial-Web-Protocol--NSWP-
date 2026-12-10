@@ -999,12 +999,20 @@ time on a device, 1.5 s after (`VR_ASIDE_HOLD`). Then it opens BitLogin's page
 from the same press, still inside the browser's few seconds for it, and ends
 the session. A world's own press that needs BitLogin's screens calls
 `outOfVr` from `nswp-sdk/three` and gets the same; in a headset what it returns
-says `shown: true` at once, and `gone` once the page opened has gone.
+says `shown: true` at once, and `gone` once the page opened has gone. Pass
+the reason for what the press opens, since the line says what to do out
+there: `"sign-in"` for BitLogin's sign-in window (a world's own Sign in,
+finished in that window), `"phone"` only for pairing a phone (BitLogin's
+`/headset/` page, `signInFromPhone` and `createFromPhone`: finished on the
+phone), and `"secure"`, `"wallet"`, `"files"`, `"buy"`, `"allow"` or `"file"`
+for the rest.
 **A browser that shows windows in VR** (`nswp.can("windows")`, browser/spec.md
 section 4: BitBrowser) is the exception. There `outOfVr` opens the page at the
-press, says nothing about leaving, and keeps the session: the browser shows the
-window over the world, and the world goes on being drawn behind it
-(`windowsShownInVr()`). Only a window that browser refused, or a file from the
+press and keeps the session: the browser shows the window over the world, and
+the world goes on being drawn behind it (`windowsShownInVr()`). What it says is
+the window's own line, nothing about leaving (`VR_WINDOW_SAYS`: "BitLogin's
+window is open, here in VR. Sign in there, and you stay where you are." for
+`"sign-in"`; only `"phone"` says to finish on the phone). Only a window that browser refused, or a file from the
 device (`"file"`, which is no window), goes out as above.
 
 When who they are here changes, the HUD says so once at the top centre of

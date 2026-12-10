@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Leaving VR says the path it takes** (`packages/sdk/src/ui/vr-aside.ts`; BitPortal, 2026-12-10): `"sign-in"` now means BitLogin's sign-in window and says so ("to sign in, in BitLogin's own window"); pairing a phone has its own reason, `"phone"`, with the "finish on your phone" line, and the kit's Sign In using Phone, a headset's Sign in and Create an account using Phone pass it. Where the browser shows windows in VR (`nswp.can("windows")`), the window that opened there is said in its own words (`VR_WINDOW_SAYS`), nothing about leaving. **A world that pairs a phone through `outOfVr` passes `"phone"`** from this kit on: BitPortal's `phoneSignInHere` does, with its next vendoring.
 ## 0.149.0
 
 - **The kit's plugin, cut for kit 0.149.0** (`plugins/bitportal-kit/`, version 0.149.0): changed since kit 0.148.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
