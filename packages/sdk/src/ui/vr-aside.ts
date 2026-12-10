@@ -22,7 +22,7 @@ import { onClientSignIn } from "../client-frame.js";
  * immersive VR, the same kind of limit as going from site to site (given 2026-11-25). For a visitor who chose BitLogin's
  * VR way, their BitLogin Files will be offered in VR instead, once BitLogin's half is released.
  */
-export const VR_ASIDE = ["sign-in", "secure", "wallet", "files", "buy", "allow", "file"] as const;
+export const VR_ASIDE = ["sign-in", "phone", "secure", "wallet", "files", "buy", "allow", "file"] as const;
 export type VrAsideWhy = (typeof VR_ASIDE)[number];
 
 /**
@@ -57,13 +57,31 @@ export function hostVrAside(controls: Controls, host: VrAsideHost): void {
  * word for a crash, 2026-12-09): why, what to do out there, and that "Back into VR" brings them back.
  */
 export const VR_ASIDE_SAYS: Record<VrAsideWhy, string> = {
-  "sign-in": "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
+  // BitLogin's sign-in window, as a desk gets it: the visitor signs in in that window, on this device.
+  "sign-in": "Taking you out of VR to sign in, in BitLogin's own window. Press Back into VR when you're done.",
+  // BitLogin's /headset/ page, pairing a phone (`signInFromPhone`, `createFromPhone`): the visitor finishes on the phone.
+  phone: "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
   secure: "Taking you out of VR to secure your account on BitLogin's page. Press Back into VR when you're done.",
   wallet: "Taking you out of VR to BitLogin's page for your account. Press Back into VR when you're done.",
   files: "Taking you out of VR to your files on BitLogin's page. Press Back into VR when you're done.",
   buy: "Taking you out of VR to say yes to paying, on BitLogin's page. Press Back into VR when you're done.",
   allow: "Taking you out of VR to answer BitLogin about this world. Press Back into VR when you're done.",
   file: "Taking you out of VR to choose a file on this device. Press Back into VR when you're done.",
+};
+
+/**
+ * What is said where the browser shows the page's window in the headset (`windowsShownInVr`) and it opened there: the
+ * visitor stays in VR, so nothing about leaving, and only the phone's says to finish elsewhere. A file from the device
+ * is never such a window.
+ */
+export const VR_WINDOW_SAYS: Record<Exclude<VrAsideWhy, "file">, string> = {
+  "sign-in": "BitLogin's window is open, here in VR. Sign in there, and you stay where you are.",
+  phone: "BitLogin's page is open, here in VR. Finish on your phone, then press Back into VR on it.",
+  secure: "BitLogin's page is open, here in VR, to secure your account. Close it when you're done.",
+  wallet: "BitLogin's page for your account is open, here in VR. Close it when you're done.",
+  files: "Your files on BitLogin's page are open, here in VR. Close it when you're done.",
+  buy: "BitLogin's page is open, here in VR, to say yes to paying. Close it when you're done.",
+  allow: "BitLogin's page is open, here in VR, to answer about this world. Close it when you're done.",
 };
 
 /**
@@ -100,7 +118,8 @@ const leaving = new WeakMap<Controls, Opened>();
 
 /**
  * Open BitLogin's screen for `why`, from the visitor's press. Out of a headset it just opens, and in one where the
- * browser shows a page's window in the headset (`windowsShownInVr`) it opens there, the session kept. In one
+ * browser shows a page's window in the headset (`windowsShownInVr`) it opens there, the session kept, and says so
+ * (`VR_WINDOW_SAYS`). In one
  * elsewhere, it says why in VR (`VR_ASIDE_SAYS`) and holds that line up (`VR_ASIDE_HOLD`); then the screen is
  * opened, still from the press, the session ended, and "Back into VR" put up. Where a window was refused, one press on the flat page opens it. In a
  * headset what comes back says `shown: true` at once (it is on its way), and `gone` when the screen opened has gone.
@@ -117,7 +136,11 @@ export function outOfVr(controls: Controls, open: () => Opened, why: VrAsideWhy)
   // device is no window: it still goes out. Where even this browser refused the window, the way out as anywhere else.
   if (why !== "file" && windowsShownInVr()) {
     const opened = open();
-    if (opened.shown) return opened;
+    if (opened.shown) {
+      // Said a moment after the press, as the line for going out is: the window's own words, not leaving's.
+      setTimeout(() => controls.say(VR_WINDOW_SAYS[why]), 0);
+      return opened;
+    }
     setTimeout(() => controls.say(VR_ASIDE_SAYS[why]), 0);
     void host.end().then(() => host.openFromHere(open));
     return opened;

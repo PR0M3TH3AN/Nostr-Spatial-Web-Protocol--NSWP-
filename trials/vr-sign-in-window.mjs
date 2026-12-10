@@ -126,6 +126,8 @@ const run = async (STAND_IN) => {
     const frames = (await drawn()) - was;
     check("windows: the world is still drawn behind the window (the headset's frames go on)", frames > 0, frames);
     check("windows: nothing is said about leaving VR", !said.some((t) => t.startsWith("Taking you out of VR")), said);
+    // The window's own line: the phone page is open here, and it is finished on the phone (ui/vr-aside.ts, VR_WINDOW_SAYS).
+    check("windows: the window's own line is said: open here in VR, finish on your phone", said.includes("BitLogin's page is open, here in VR. Finish on your phone, then press Back into VR on it."), said);
     check("windows: no Back into VR over the page", (await offer()) === null || (await page.locator("#nswp-enter-vr").isVisible().catch(() => false)) === false, await offer());
     await phone.close();
     await until(() => asked.includes("state"), 8000);

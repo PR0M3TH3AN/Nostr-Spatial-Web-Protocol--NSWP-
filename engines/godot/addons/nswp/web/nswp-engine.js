@@ -98,7 +98,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.149.0";
+  var KIT_VERSION = "0.150.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -15566,19 +15566,31 @@ postMessage({ t: "started" });
   }
 
   // packages/sdk/src/ui/vr-aside.ts
-  var VR_ASIDE = ["sign-in", "secure", "wallet", "files", "buy", "allow", "file"];
+  var VR_ASIDE = ["sign-in", "phone", "secure", "wallet", "files", "buy", "allow", "file"];
   var hosts = /* @__PURE__ */ new WeakMap();
   function hostVrAside(controls2, host) {
     hosts.set(controls2, host);
   }
   var VR_ASIDE_SAYS = {
-    "sign-in": "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
+    // BitLogin's sign-in window, as a desk gets it: the visitor signs in in that window, on this device.
+    "sign-in": "Taking you out of VR to sign in, in BitLogin's own window. Press Back into VR when you're done.",
+    // BitLogin's /headset/ page, pairing a phone (`signInFromPhone`, `createFromPhone`): the visitor finishes on the phone.
+    phone: "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
     secure: "Taking you out of VR to secure your account on BitLogin's page. Press Back into VR when you're done.",
     wallet: "Taking you out of VR to BitLogin's page for your account. Press Back into VR when you're done.",
     files: "Taking you out of VR to your files on BitLogin's page. Press Back into VR when you're done.",
     buy: "Taking you out of VR to say yes to paying, on BitLogin's page. Press Back into VR when you're done.",
     allow: "Taking you out of VR to answer BitLogin about this world. Press Back into VR when you're done.",
     file: "Taking you out of VR to choose a file on this device. Press Back into VR when you're done."
+  };
+  var VR_WINDOW_SAYS = {
+    "sign-in": "BitLogin's window is open, here in VR. Sign in there, and you stay where you are.",
+    phone: "BitLogin's page is open, here in VR. Finish on your phone, then press Back into VR on it.",
+    secure: "BitLogin's page is open, here in VR, to secure your account. Close it when you're done.",
+    wallet: "BitLogin's page for your account is open, here in VR. Close it when you're done.",
+    files: "Your files on BitLogin's page are open, here in VR. Close it when you're done.",
+    buy: "BitLogin's page is open, here in VR, to say yes to paying. Close it when you're done.",
+    allow: "BitLogin's page is open, here in VR, to answer about this world. Close it when you're done."
   };
   var VR_ASIDE_HOLD = { firstMs: 2500, laterMs: 1500 };
   var TOLD_KEY = "nswp:vr-aside-told";
@@ -15606,7 +15618,10 @@ postMessage({ t: "started" });
     if (already) return already;
     if (why !== "file" && windowsShownInVr()) {
       const opened = open3();
-      if (opened.shown) return opened;
+      if (opened.shown) {
+        setTimeout(() => controls2.say(VR_WINDOW_SAYS[why]), 0);
+        return opened;
+      }
       setTimeout(() => controls2.say(VR_ASIDE_SAYS[why]), 0);
       void host.end().then(() => host.openFromHere(open3));
       return opened;
@@ -15881,7 +15896,7 @@ postMessage({ t: "started" });
             const phone = signer.signInFromPhone();
             return { shown: phone.opened, gone: phone.done.then(() => void 0) };
           },
-          "sign-in"
+          "phone"
         );
         return;
       }
@@ -16273,7 +16288,7 @@ postMessage({ t: "started" });
               void phone.done.then((signedIn) => signedIn && controls2.say(`You are signed in as ${signer.name ?? "your account"}.`));
               return { shown: phone.opened, gone: phone.done.then(() => void 0) };
             },
-            "sign-in"
+            "phone"
           );
         }
       },
@@ -16293,7 +16308,7 @@ postMessage({ t: "started" });
               void phone.done.then((made) => made && controls2.say("Your account is made, with everything this guest had. You are signed in as it."));
               return { shown: phone.opened, gone: phone.done.then(() => void 0) };
             },
-            "secure"
+            "phone"
           );
         }
       }
@@ -16906,7 +16921,7 @@ postMessage({ t: "started" });
     const nameOf = (key) => profiles?.get(key)?.name || shortNpub(key);
     const typed = [];
     const rows = /* @__PURE__ */ new Set();
-    const inHeadset = () => !!opts.presenting?.();
+    const inHeadset2 = () => !!opts.presenting?.();
     const stepOut = "Take the headset off to change who comes in: your sign-in window can't be shown in here.";
     controls2.addSection({
       id: "guests",
@@ -16917,13 +16932,13 @@ postMessage({ t: "started" });
         const lists2 = [];
         if (gate2.byInvitation) lists2.push(gate2.invites === "read" ? `${count2(gate2.guests?.length ?? 0, "person", "people")} invited` : gate2.invites === "not-found" ? "nobody invited yet" : "who is invited couldn't be read just now");
         lists2.push(gate2.lists === "read" || gate2.lists === "not-found" ? `${count2(gate2.ownerBlocked.length, "person", "people")} kept out` : "who is kept out couldn't be read just now");
-        return `Anyone can read this list. ${capital(lists2.join(", "))}.${inHeadset() ? ` ${stepOut}` : ""}`;
+        return `Anyone can read this list. ${capital(lists2.join(", "))}.${inHeadset2() ? ` ${stepOut}` : ""}`;
       }
     });
     const listed = () => [...gate2.guests ?? [], ...gate2.ownerBlocked];
     const isGuest = (key) => (gate2.guests ?? []).includes(key);
     const change2 = (key, what) => {
-      if (inHeadset()) return controls2.say(stepOut);
+      if (inHeadset2()) return controls2.say(stepOut);
       const name = nameOf(key);
       const asking = what === "allow" ? `let ${name} in` : what === "unallow" ? `take ${name} off the list` : what === "block" ? `block ${name}` : `unblock ${name}`;
       controls2.say(`${gate2.host || "Your sign-in address"} is asking you to ${asking}. Say yes there.`);
@@ -61944,9 +61959,18 @@ if (fuv.x <= 1.0) {
     return out;
   }
 
+  // packages/sdk/src/turn.ts
+  function headYaw(q2) {
+    const ahead = new Vector3(0, 0, -1).applyQuaternion(new Quaternion(q2.x, q2.y, q2.z, q2.w));
+    return Math.atan2(-ahead.x, -ahead.z);
+  }
+
   // packages/sdk/src/presence.ts
   var ARRIVING_SECONDS = 6;
   var SWAP_REACH = 0.06;
+  function inHeadset(pose) {
+    return !!(pose?.left || pose?.right);
+  }
   function createRoomIds() {
     const ids = /* @__PURE__ */ new Map();
     return (key) => {
@@ -63802,9 +63826,16 @@ if (fuv.x <= 1.0) {
       },
       roomHeads() {
         const at = new Vector3();
+        const turn = new Quaternion();
         return [...avatars.values()].filter((a) => a.root.visible).map((a) => {
           a.head.getWorldPosition(at);
-          return { id: roomId(a.member.pubkey), at: [at.x, at.y, at.z] };
+          a.head.getWorldQuaternion(turn);
+          return {
+            id: roomId(a.member.pubkey),
+            at: [at.x, at.y, at.z],
+            yaw: headYaw(turn),
+            headset: inHeadset(a.target)
+          };
         });
       },
       setSeated(seated) {

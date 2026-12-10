@@ -916,16 +916,31 @@ brings the bar back to its start.
 
 `presence.roomHeads()` says where each of the room's other members is now,
 for your world's own things: NPCs and bodies keeping room from live
-players. Each is `{ id, at }`: `at` their head in the world's space
-(x, height, z), and `id` this page's own name for them (`m1`, `m2`, ...),
-the same while the page is open, even if they leave and come back. Never
-their key or their name: a scene is told where people are, not who. Only
+players. Each is `{ id, at, yaw, headset }`: `at` their head in the
+world's space (x, height, z); `yaw` where their head faces, its turn about
+up in radians as three.js turns things (0 looking along -z, π/2 along -x;
+forward on the floor is `[-Math.sin(yaw), -Math.cos(yaw)]`); `headset`
+whether they are in a headset (their pose packets carry a hand, which only
+a headset's do; with neither hand seen it is false until one is); and `id`
+this page's own name for them (`m1`, `m2`, ...), the same while the page is
+open, even if they leave and come back. Never their key or their name: a
+scene is told where people are, not who. `yaw` and `headset` come from the
+pose packet every client already receives (its floats 3 to 6 and 21,
+[NSWP-06](../protocol/06-rooms.md)): nothing more goes on the wire, and
+working them out is a few multiplications a head. A keeper that stays out
+of a headset visitor's view tests the heads near it, not every pair: at a
+desk the camera isn't a head, so keeping room is enough. Only
 those drawn here (one arriving unseen isn't), and never the visitor
 themselves. Read it each frame; it is read only. The template's scenes get
 it as `ctx.presence.heads()`.
 
 ```js
 for (const { at } of presence.roomHeads()) if (Math.hypot(at[0] - npc.x, at[2] - npc.z) < 1) npc.stepAside(at);
+// In a headset, out of their forward view: within 45° of where they face.
+for (const { at, yaw, headset } of presence.roomHeads()) {
+  const dx = npc.x - at[0], dz = npc.z - at[2], d = Math.hypot(dx, dz);
+  if (headset && d < 3 && (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d > Math.cos(Math.PI / 4)) npc.stepOutOfView(at, yaw);
+}
 ```
 
 ### Values of your own, said to the room
@@ -1043,12 +1058,20 @@ time on a device, 1.5 s after (`VR_ASIDE_HOLD`). Then it opens BitLogin's page
 from the same press, still inside the browser's few seconds for it, and ends
 the session. A world's own press that needs BitLogin's screens calls
 `outOfVr` from `nswp-sdk/three` and gets the same; in a headset what it returns
-says `shown: true` at once, and `gone` once the page opened has gone.
+says `shown: true` at once, and `gone` once the page opened has gone. Pass
+the reason for what the press opens, since the line says what to do out
+there: `"sign-in"` for BitLogin's sign-in window (a world's own Sign in,
+finished in that window), `"phone"` only for pairing a phone (BitLogin's
+`/headset/` page, `signInFromPhone` and `createFromPhone`: finished on the
+phone), and `"secure"`, `"wallet"`, `"files"`, `"buy"`, `"allow"` or `"file"`
+for the rest.
 **A browser that shows windows in VR** (`nswp.can("windows")`, browser/spec.md
 section 4: BitBrowser) is the exception. There `outOfVr` opens the page at the
-press, says nothing about leaving, and keeps the session: the browser shows the
-window over the world, and the world goes on being drawn behind it
-(`windowsShownInVr()`). Only a window that browser refused, or a file from the
+press and keeps the session: the browser shows the window over the world, and
+the world goes on being drawn behind it (`windowsShownInVr()`). What it says is
+the window's own line, nothing about leaving (`VR_WINDOW_SAYS`: "BitLogin's
+window is open, here in VR. Sign in there, and you stay where you are." for
+`"sign-in"`; only `"phone"` says to finish on the phone). Only a window that browser refused, or a file from the
 device (`"file"`, which is no window), goes out as above.
 
 When who they are here changes, the HUD says so once at the top centre of
@@ -2437,7 +2460,11 @@ close. Say it in world.json, and the kit hears the place through it:
   and say so in `world.json`: `"musicCast": "every"`. A world that sings
   its works' choir alone, every instrument part left out of what it
   performs, says `"musicCast": "singers"`: only the singing parts are
-  held to the first work's. A choir hidden (its `group.visible`
+  held to the first work's. `nswp music check`, and the build of a world
+  that serves the work, also refuse a work with a performer nobody would
+  see perform: one with no notes, or a singer with notes and no words
+  (three carols once went live so, every face still). One meant to rest
+  the whole work says `"rests": true` in `performance.json`. A choir hidden (its `group.visible`
   false, or anything it stands in) is posed by nothing and three.js walks
   none of its figures' bones, at no cost a frame; seen again, each takes
   up where the music is, which went on being heard. Parts made before

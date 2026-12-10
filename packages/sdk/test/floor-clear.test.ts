@@ -107,7 +107,10 @@ describe("whether the floor is clear", () => {
       }
       expect(agreed).toBe(300);
     }
-  });
+    // 30 s, not vitest's 5: the reference is three's own ray cast through every triangle of both meshes, 900 times (300
+    // rays a side), and that is what takes the time, not floorIsClear. Alone it took 7.7 to 9.5 s on a desk at load 18
+    // (the kit release's gate, 2026-12-10), and 1.9 to 3.8 s with every core of an eight-core desk kept busy.
+  }, 30_000);
   it("tries each copy of an instanced mesh by its own box", () => {
     const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 2, 0.4), new THREE.MeshBasicMaterial(), 2);
     posts.setMatrixAt(0, new THREE.Matrix4().makeTranslation(3, 1, -3));
