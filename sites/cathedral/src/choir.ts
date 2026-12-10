@@ -305,7 +305,11 @@ export async function openChoir(kit: {
       for (const [id, part] of h.parts) choir.usePart(id, part);
       h.parts.clear();
     }
-    choir.start(kit.audio.context, kit.audio.music, Math.max(0, (Date.now() - playing.startedWall) / 1000), { echo: true });
+    // Kept to the room's timeline (where the work has got to by the wall clock, the same for everyone in the room) for as
+    // long as this work plays: a stalled device's sound moves back to it, not on behind everyone to the work's end.
+    const sung = playing;
+    const where = () => (playing === sung ? (Date.now() - sung.startedWall) / 1000 : null);
+    choir.start(kit.audio.context, kit.audio.music, Math.max(0, where() ?? 0), { echo: true, keep: where });
     playing.begun = true;
     letGo ??= kit.holdMusicBack("the Cathedral's choir");
     want();
@@ -482,6 +486,8 @@ export async function openChoir(kit: {
         // When it began by the wall clock (milliseconds): the same for everyone in the room.
         startedWall: playing ? Math.round(playing.startedWall) : null,
         at: choir.at === null ? null : Math.round(choir.at * 10) / 10,
+        // How it keeps to the room's timeline: its last reading (milliseconds ahead of the room), its moves and their sum.
+        inStep: choir.inStep && { gapMs: choir.inStep.gap === null ? null : Math.round(choir.inStep.gap * 1000), moves: choir.inStep.moves, movedMs: Math.round(choir.inStep.moved * 1000) },
         ready: choir.partsReady,
         total: choir.partsTotal,
         // Of those, the singers' and the players' (the organ, the strings): each with its own part, of how many.
