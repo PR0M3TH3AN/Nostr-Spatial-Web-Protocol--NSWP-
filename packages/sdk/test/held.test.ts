@@ -393,16 +393,25 @@ describe("a held thing and a closed hand, with one skeleton for the whole figure
     d.model.traverse((o) => {
       const mesh = o as THREE.SkinnedMesh;
       if (!mesh.isSkinnedMesh) return;
-      const theirs = named.get(mesh.name) as THREE.SkinnedMesh;
-      expect(theirs.skeleton).not.toBe(mesh.skeleton);
+      // The far level's one mesh (body, eye and chest put together) against the file's three, one after another.
+      const level = mesh.name.endsWith("-one") ? named.get(mesh.name.slice(0, -"-one".length)) : undefined;
+      const theirsAll = level ? (level.children.filter((c) => (c as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh[]) : [named.get(mesh.name) as THREE.SkinnedMesh];
+      if (level) expect(theirsAll).toHaveLength(3);
       mesh.skeleton.update();
-      theirs.skeleton.update();
       const at = mesh.geometry.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < at.count; i += 5) {
-        const a = mesh.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(at, i));
-        const b = theirs.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(at, i));
-        most = Math.max(most, a.distanceTo(b));
+      let from = 0;
+      for (const theirs of theirsAll) {
+        expect(theirs.skeleton).not.toBe(mesh.skeleton);
+        theirs.skeleton.update();
+        const there = theirs.geometry.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < there.count; i += 5) {
+          const a = mesh.applyBoneTransform(from + i, new THREE.Vector3().fromBufferAttribute(at, from + i));
+          const b = theirs.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(there, i));
+          most = Math.max(most, a.distanceTo(b));
+        }
+        from += there.count;
       }
+      expect(from).toBe(at.count);
       meshes++;
     });
     return { most, meshes };
@@ -418,7 +427,8 @@ describe("a held thing and a closed hand, with one skeleton for the whole figure
       if (level < 2) expect(d.closing.right).toEqual({ pose: "trigger", amount: 1 });
       expect(d.held?.thing).toBeDefined();
       const { most, meshes } = againstOwnSkeletons(d);
-      expect(meshes).toBe(9);
+      // Three pieces at each of the near two levels, one far off.
+      expect(meshes).toBe(7);
       expect(most).toBeLessThan(1e-5);
     });
   it("moves every mesh as its own would with the thing swapped to the other hand", () => {
