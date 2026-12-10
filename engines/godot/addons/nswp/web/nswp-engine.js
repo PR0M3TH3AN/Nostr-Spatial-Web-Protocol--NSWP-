@@ -19408,6 +19408,7 @@ ${e.o.says}`;
     const player = () => {
       if (!juke.audio || !juke.tap) {
         juke.audio = new Audio();
+        juke.audio.crossOrigin = "anonymous";
         const source = ctx.createMediaElementSource(juke.audio);
         source.connect(ownMusic);
         juke.tap = ctx.createMediaStreamDestination();
@@ -19424,14 +19425,32 @@ ${e.o.says}`;
       return { audio: juke.audio, tap: juke.tap };
     };
     let chance = [];
+    let queue2 = [];
+    const streamed = (s) => !!s && typeof s === "object" && typeof s.id === "string" && /^[a-z0-9-]{4,48}$/.test(s.id) && typeof s.src === "string" && s.src.startsWith("https://");
+    const heardSong = (s) => ({ id: s.id, title: songTitle(s.title), size: 0, at: 0, src: s.src, ...s.by ? { by: songTitle(s.by) } : {}, ...s.preview ? { preview: true } : {}, ...s.preview && typeof s.whole === "string" && s.whole.startsWith("https://") ? { whole: s.whole } : {} });
     const order = () => {
-      const ids = songs.map((s) => s.id);
+      const ids = (juke.current?.src ? queue2 : songs).map((s) => s.id);
       if (!how.shuffle) return ids;
       if (chance.length !== ids.length || ids.some((id2) => !chance.includes(id2))) chance = shuffledSongs(ids, juke.current?.id ?? null);
       return chance;
     };
     const jukebox = {
       list: () => [...songs],
+      queued: () => [...queue2],
+      async listen(list, from) {
+        const heard = list.filter(streamed).slice(0, 200).map(heardSong);
+        if (!heard.length) return false;
+        queue2 = heard.filter((s, i) => heard.findIndex((x) => x.id === s.id) === i);
+        chance = [];
+        changed();
+        return jukebox.play(from && queue2.some((s) => s.id === from) ? from : queue2[0].id);
+      },
+      queueUp(list) {
+        const heard = list.filter(streamed).map(heardSong).filter((s) => !queue2.some((q2) => q2.id === s.id));
+        if (!heard.length) return;
+        queue2 = [...queue2, ...heard].slice(0, 200);
+        changed();
+      },
       async add(file) {
         const refusal = songRefusal({ type: file.type, size: file.size, ...file.name ? { name: file.name } : {} }, songs.length);
         if (refusal) return refusal;
@@ -19454,14 +19473,18 @@ ${e.o.says}`;
         changed();
       },
       async play(id2) {
-        const song = id2 ? songs.find((s) => s.id === id2) : juke.current ?? songs[0];
+        const song = id2 ? songs.find((s) => s.id === id2) ?? queue2.find((s) => s.id === id2) : juke.current ?? songs[0] ?? queue2[0];
         if (!song || disposed) return false;
         player();
         if (juke.current?.id !== song.id || !juke.url) {
-          const file = await fileStore("readonly", (s) => s.get(`song:${song.id}`));
-          if (!file) return false;
-          if (juke.url) URL.revokeObjectURL(juke.url);
-          juke.url = URL.createObjectURL(file);
+          let url = song.src ?? "";
+          if (!url) {
+            const file = await fileStore("readonly", (s) => s.get(`song:${song.id}`));
+            if (!file) return false;
+            url = URL.createObjectURL(file);
+          }
+          if (juke.url.startsWith("blob:")) URL.revokeObjectURL(juke.url);
+          juke.url = url;
           juke.audio.src = juke.url;
           juke.current = song;
         }
@@ -19621,7 +19644,7 @@ ${e.o.says}`;
         stopMusic?.();
         stopHum?.();
         juke.audio?.pause();
-        if (juke.url) URL.revokeObjectURL(juke.url);
+        if (juke.url.startsWith("blob:")) URL.revokeObjectURL(juke.url);
         master.disconnect();
         placeOut.disconnect();
         ui.disconnect();
@@ -19653,13 +19676,19 @@ ${e.o.says}`;
     const juke = sounds2.jukebox;
     const clock = () => juke.duration ? `${songClock(juke.position)} of ${songClock(juke.duration)}` : songClock(juke.position);
     const REPEAT_WORDS = { off: "Repeat: off", all: "Repeat: all your songs", one: "Repeat: this song" };
+    const none = () => juke.list().length === 0 && juke.queued().length === 0;
+    const going = () => juke.current?.src ? juke.queued() : juke.list();
+    const playingNow = () => {
+      const c = juke.current;
+      return c ? `${c.title}${c.by ? `, by ${c.by}` : ""}${c.preview ? " (a preview)" : ""}` : "";
+    };
     const playRow = () => ({
       id: "juke-play",
       section: "sound",
       icon: () => juke.playing ? "pause" : "play",
       on: () => juke.playing,
-      hidden: () => juke.list().length === 0,
-      hotbar: juke.how.bar && juke.list().length > 0,
+      hidden: none,
+      hotbar: juke.how.bar && !none(),
       label: () => juke.playing ? "Pause your music" : "Play your music",
       short: () => juke.current?.title ?? "Your music",
       act: async () => {
@@ -19667,9 +19696,9 @@ ${e.o.says}`;
         if (!await juke.play()) controls2.say("Your music couldn't be played.");
       }
     });
-    let barWas = juke.how.bar && juke.list().length > 0;
+    let barWas = juke.how.bar && !none();
     const refresh = () => {
-      const bar = juke.how.bar && juke.list().length > 0;
+      const bar = juke.how.bar && !none();
       if (bar !== barWas) {
         barWas = bar;
         controls2.add(playRow());
@@ -19777,7 +19806,7 @@ ${e.o.says}`;
         hidden: () => !juke.current,
         on: () => juke.playing,
         // "Your music", since the place may be playing a piece of its own, named in the row above.
-        label: () => `${juke.playing ? "Your music" : "Your music, paused"}: ${juke.current?.title ?? ""}`,
+        label: () => `${juke.playing ? "Your music" : "Your music, paused"}: ${playingNow()}`,
         slider: { value: () => juke.position, max: () => juke.duration, text: clock },
         act: (to) => juke.seek(Number(to))
       },
@@ -19795,7 +19824,7 @@ ${e.o.says}`;
         id: "juke-next",
         section: "sound",
         icon: "next",
-        hidden: () => juke.list().length < 2,
+        hidden: () => going().length < 2,
         label: "Next song",
         short: "Next",
         act: () => void juke.next()
@@ -19821,7 +19850,7 @@ ${e.o.says}`;
         section: "sound",
         icon: "shuffle",
         on: () => juke.how.shuffle,
-        hidden: () => juke.list().length < 2,
+        hidden: () => going().length < 2,
         label: () => juke.how.shuffle ? "Shuffle: on" : "Shuffle: off",
         act: () => juke.setHow({ shuffle: !juke.how.shuffle })
       },
@@ -19830,7 +19859,7 @@ ${e.o.says}`;
         section: "sound",
         icon: "repeat",
         on: () => juke.how.repeat !== "off",
-        hidden: () => juke.list().length === 0,
+        hidden: none,
         label: () => REPEAT_WORDS[juke.how.repeat],
         act: () => juke.setHow({ repeat: JUKE_REPEATS[(JUKE_REPEATS.indexOf(juke.how.repeat) + 1) % JUKE_REPEATS.length] })
       },
@@ -19839,7 +19868,7 @@ ${e.o.says}`;
         section: "sound",
         icon: "pin",
         on: () => juke.how.bar,
-        hidden: () => juke.list().length === 0,
+        hidden: none,
         label: () => juke.how.bar ? "Play and pause on your bar: on" : "Play and pause on your bar: off",
         act: () => juke.setHow({ bar: !juke.how.bar })
       },
@@ -19854,7 +19883,8 @@ ${e.o.says}`;
         id: "juke-remove",
         section: "sound",
         icon: "exit",
-        hidden: () => !sounds2.jukebox.current,
+        // Only a song kept in this browser can be taken out of it: one heard from a service was never kept.
+        hidden: () => !sounds2.jukebox.current || !!sounds2.jukebox.current.src,
         label: () => `Take out ${sounds2.jukebox.current?.title ?? "this song"}`,
         act: async () => {
           const song = sounds2.jukebox.current;

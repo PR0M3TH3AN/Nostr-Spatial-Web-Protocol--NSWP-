@@ -563,6 +563,17 @@ export interface Song {
   size: number;
   /** When it was added, in seconds. */
   at: number;
+  /**
+   * Where it is played from, for a song that isn't kept in this browser: one heard from a service (Wavlake,
+   * wavlake.ts), played as it comes and never kept. Left out, it is a file of the visitor's own, kept here.
+   */
+  src?: string;
+  /** Who made it, where that is known. */
+  by?: string;
+  /** Only its preview plays here: the whole song is paid for where it is kept. */
+  preview?: true;
+  /** For a preview: the page where the whole song is (https). */
+  whole?: string;
 }
 
 /** A name for a song from its file's name: no folder, no ending, nothing invisible. */

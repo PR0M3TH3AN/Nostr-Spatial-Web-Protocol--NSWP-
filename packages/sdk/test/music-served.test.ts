@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MADE_PARTS_CODEC, MADE_PARTS_FORMAT } from "@nswp/core";
 import { piecesOf } from "../../cli/src/music-make.js";
 import { webmOpus } from "../../cli/src/webm-opus.js";
-import { askServedList, fetchServedParts, makeParts, WebmPart, WINDOW_RATE, type HeldPart } from "../src/music.js";
+import { askServedList, fetchServedParts, leadFor, makeParts, makeSingerParts, servedBytes, WebmPart, WINDOW_RATE, type HeldPart } from "../src/music.js";
 
 /**
  * The parts a world serves made (NSWP-18, "Parts a world serves made"), fetched by the visitor's device in place of
@@ -355,6 +355,50 @@ describe("a part handed to a player, held as it came", () => {
       // Only windows decoded (its first, to see this browser can), never the file.
       expect(decoded.length).toBe(1);
       expect(Math.max(...decoded)).toBeLessThan(file.length / 5);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("how long before the next work its parts are asked for", () => {
+  it("at least the least lead; more on a slow link, one and a half times what the parts take", () => {
+    const MB = 1e6;
+    // The longest work's singers, 29 MB: at 2.7 Mbit/s (337,500 bytes a second) they take 86 s.
+    expect(leadFor(29 * MB, 337_500)).toBeCloseTo((1.5 * 29 * MB) / 337_500, 6);
+    expect(Math.round(leadFor(29 * MB, 337_500))).toBe(129);
+    // A fast link: the least.
+    expect(leadFor(29 * MB, 9e6 / 8)).toBe(60);
+    // Nothing measured yet, nothing to fetch, or a rate that says nothing: the least.
+    expect(leadFor(29 * MB, null)).toBe(60);
+    expect(leadFor(29 * MB, 0)).toBe(60);
+    expect(leadFor(29 * MB, Number.NaN)).toBe(60);
+    expect(leadFor(29 * MB, Number.POSITIVE_INFINITY)).toBe(60);
+    expect(leadFor(0, 337_500)).toBe(60);
+    expect(leadFor(29 * MB, 337_500, 90)).toBe(Math.max(90, (1.5 * 29 * MB) / 337_500));
+  });
+  it("a list's bytes, of one kind where asked", () => {
+    const both = { ...list, parts: [{ singer: "organ", section: "organ", kind: "instrument", file: "parts/organ.webm", bytes: 100, sha256: H("d"), seconds: 1 }, ...list.parts] };
+    expect(servedBytes(both as never)).toBe(112);
+    expect(servedBytes(both as never, "singer")).toBe(12);
+    expect(servedBytes(both as never, "instrument")).toBe(100);
+    expect(servedBytes(null)).toBe(0);
+  });
+  it("makeSingerParts says the bytes of whole parts it fetched", async () => {
+    const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+    const bytes = new Uint8Array([7, 7, 7, 7, 7]);
+    const one = { ...list, work: "fetched-bytes-test", parts: [{ singer: "S1", section: "S", file: "parts/S1.webm", bytes: 5, sha256: sha(bytes), seconds: 1 }] };
+    vi.stubGlobal("OfflineAudioContext", class {
+      decodeAudioData(b: ArrayBuffer, ok: (x: unknown) => void) {
+        ok({ getChannelData: () => new Float32Array(b.byteLength) });
+      }
+    });
+    vi.stubGlobal("fetch", async (url: string) => (url.endsWith("parts.json") ? new Response(JSON.stringify(one)) : new Response(bytes.slice())));
+    const said: number[] = [];
+    try {
+      const from = { library: "/music/kit/render/renderer.js", engineBase: "/music/kit/engine/", workBase: "https://w.test/music/fetched-bytes-test/" };
+      await makeSingerParts(from, () => {}, (p) => said.push(p.fetchedBytes));
+      expect(said.at(-1)).toBe(5);
     } finally {
       vi.unstubAllGlobals();
     }

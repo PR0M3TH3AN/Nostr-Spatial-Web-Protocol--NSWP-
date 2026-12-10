@@ -24,6 +24,7 @@ export { addDeskControls } from "./desk.js";
 // Sound and Help are tabs both fill. A client's own part of each: the volumes, the hum's switch and the visitor's
 // own music, played by the client's page; and the menu's own words on how to move.
 export { addSoundControls, createSounds, type SoundControlsOptions, type Sounds } from "./sound.js";
+export { addWavlakeControls, createWavlake, WAVLAKE, type WavlakeCatalog, type WavlakeControlsOptions } from "./wavlake.js";
 export { helpWords } from "./ui/help.js";
 export { arrivesUnseen, askDeskMoving, chatSwitch, deskMovingSwitch, modelsSwitch, picturesSwitch, setArrivesUnseen, unseenSwitch, VISITOR_SWITCHES } from "./visitor-switches.js";
 export { drawnAtOwnSize, keptSize, OWN_SIZE_TOLD, setDrawnAtOwnSize, sizeSwitch } from "./own-size.js";
