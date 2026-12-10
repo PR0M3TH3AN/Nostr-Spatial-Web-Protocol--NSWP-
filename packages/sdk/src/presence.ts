@@ -1238,7 +1238,11 @@ export function createPresence(d: PresenceOptions): Presence {
   let own: { thing: THREE.Object3D; how: Pick<HowHeld, "grips" | "carry">; does: OwnHeldDoes } | null = null;
   /** What is in hand to take with the other hand: the world's own thing, or the Bag item drawn. */
   const heldThing = (): THREE.Object3D | null => own?.thing ?? (mine ? mineModel : null);
-  /** Out of the hand the kit put it in: the world places it again where it keeps it. */
+  /**
+   * Out of the hand the kit put it in: the world places it again where it keeps it. Asked before `letGoOwn`, which
+   * forgets which palm holds it (the drawn hand's own, `ownHeld.palm`): asked after, a thing in that palm was never
+   * taken out, and stayed in the hand while the session was blurred, drawn far off (nswp-agents, 2026-12-10).
+   */
   const outOfHand = (thing: THREE.Object3D): void => {
     const parent = thing.parent;
     if (parent && (parent.name === "nswp-palm-on-grip" || [...palmsOnGrips.values()].includes(parent) || ownHeld?.palm === parent)) thing.removeFromParent();
@@ -1253,8 +1257,8 @@ export function createPresence(d: PresenceOptions): Presence {
     if (!own) return;
     const thing = own.thing;
     own = null;
-    letGoOwn();
     outOfHand(thing);
+    letGoOwn();
     // The world's own again, at true depth wherever it keeps it.
     drawnOver(thing, false);
     inHand = -2;
@@ -1266,8 +1270,8 @@ export function createPresence(d: PresenceOptions): Presence {
     drawnOver(own.thing, now < 0);
     if (now >= 0 && holdInOwnHand(now, own.thing, own.how)) return;
     // Out of the headset, or no grip known yet: the hand opens, and the world draws it as it does at a desk.
-    letGoOwn();
     outOfHand(own.thing);
+    letGoOwn();
   };
   const placeMine = (dt = 0) => {
     const now = hand();
