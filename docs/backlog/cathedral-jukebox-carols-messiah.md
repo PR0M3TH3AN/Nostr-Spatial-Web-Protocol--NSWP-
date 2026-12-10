@@ -82,6 +82,14 @@
   it performs), so every work fits it; world.json says so, `"musicCast": "singers"` (the CLI's, in its own PR before this one),
   and the check holds only the singing parts to the first work's. The band's PR builds the hall with every work's
   cast and says `"every"`.
+- **The organ over the kit's 50 draw calls: waived to 67 for now (the orchestrator, 2026-12-10).** The carols' organ
+  (NSWP 1463) draws 66 at a desk and on a phone (67 at a desk while the kit's floor marks show), against main's 49 and
+  the kit's budget of 50 (NSWP 1403): its organist is a Docent of three calls (body, eye and chest each a material)
+  and its console thirteen primitives, one call each. The Messiah's band would draw 205: its seven Docents and their
+  instruments. `trials/cathedral-look.mjs` takes 67 for the hall until two kit changes land, then back to 50: each
+  instrument and its seat drawn as one mesh per material, and a far Docent drawn in one call (sent to the performance
+  session). With both, the carols come to about 27 calls and the Messiah with its band about 41–48. The band waits
+  for them, on the worlds session's branch `messiah-band`.
 - **The first chord on a 4G phone: the bar the organ and the band must not make worse (the orchestrator,
   2026-12-09).** From the tap, as a phone on 4G gets the parts (9 Mbit/s, 150 ms, one shared link:
   `trials/cathedral-choir-slow-link.mjs` with `FIRST=<work>`), on NSWP 1414's build: Of the Father's Love Begotten
@@ -109,8 +117,9 @@
   (1293), the board read from the nave (1285, 1288, 1299), the choir a riser up (1303, organ out). The kit fixes the
   rest waited on are merged (1307, 1308, 1312, 1323, 1327). Merged after kit 0.142.0: the Rose in the jukebox (NSWP
   1349). Merged for kit 0.144.0: one set of singers changed from work to work (NSWP 1397, the kit's `perform`).
-  Merged after it: the hall within the kit's 50 draws (NSWP 1403), the music check's cast refusal (1406). In review:
-  Messiah Nos. 4 and 7, the choir alone. Next, one PR at a time from main: the organ, the band.
+  Merged after it: the hall within the kit's 50 draws (NSWP 1403), the music check's cast refusal (1406). Live in
+  kit 0.146.0: Messiah Nos. 4 and 7, the choir alone (NSWP 1414). In kit 0.147.0: the kit's `makeParts` can be let go
+  (NSWP 1418), which the organ needed. In review: the carols' organ. Next: the band.
   Earlier state: the words follow the sound: merged (NSWP 1274), live with the next kit release. Jukebox: built in the kit
   (NSWP 1279: `Jukebox`, `jukeboxBoard`, `jukeboxMenu`, the room's `juke:` words; `trials/jukebox.mjs`), waiting on a
   merge. Then the worlds session places the board by the Cathedral's stage and its menu tab.

@@ -32,12 +32,14 @@ import { FORMANT_SCALE, StandInVoice, sungNotes } from "./music-stand-in-voice.j
 import { Captions, captionedPerformer } from "./music-captions.js";
 import { ACOUSTICS, levelAt, placeInRoom, type Acoustics } from "./music-acoustics.js";
 import { LoudnessMeter, playerLevel, singerLevel } from "./music-loudness.js";
+import { InStep } from "./music-in-step.js";
 import { PartPlayer, SamplesPart, WINDOW_RATE, type DecodedWindow, type HeldPart, type PartTaker } from "./music-windows.js";
 import { bowModel, heldModel, instrumentFor, instrumentModel, instrumentSeat, isStandInMaterial, keyX, onePerMaterial, seatTop, type InstrumentDecl } from "./music-instruments.js";
 import { bowThrough, heldPose, type HeldBody, type HeldPose } from "./music-held.js";
 import { orchestraLayout } from "./music-orchestra.js";
 import { createAlloy, type Alloy } from "./alloy.js";
 import type { Torso } from "./docent-walk.js";
+import { heardLatency } from "./audio-latency.js";
 
 /** A rest within a work longer than this (seconds to its next note) and a singer waits at ease, looking about. */
 export const LONG_REST = 6;
@@ -192,6 +194,8 @@ export class Choir implements PartTaker {
   private level = 1;
   private audio: { ctx: BaseAudioContext; out: GainNode } | null = null;
   private looking: ReturnType<typeof setInterval> | null = null;
+  /** The timeline it is kept to, while it plays (`start(…, { keep })`), and how it has kept to it. */
+  private keeping: InStep | null = null;
   /** Disposed: a part handed on later (a fetch still on its way) is not held. */
   private disposed = false;
   private heardFrom: THREE.Vector3 | null = null;
@@ -369,20 +373,36 @@ export class Choir implements PartTaker {
   }
 
   /**
+   * Where the performance is as the visitor hears it: `at` less the time a sound takes to reach their ears
+   * (`heardLatency`: about 50 ms on a desk's speakers, 150 to 250 ms more over Bluetooth). Each frame's figures (mouths,
+   * hands, keys, bows) and the words on screen go by this, so they are seen with the sound, not before it. Null when it
+   * is not playing.
+   */
+  get heardAt(): number | null {
+    const at = this.at;
+    return at === null ? null : at - heardLatency(this.audio?.ctx);
+  }
+
+  /**
    * Starts `from` seconds into the performance. `ctx` and `out` are the world's: on the kit, `ctx.audio.context` and
    * `ctx.audio.music`, so it is heard at the visitor's music level, rings with the place's echo, goes quiet at "All
    * sound off" and passes the kit's limiter (do not also `setLevel` it then). It brings no echo of its own. `echo`: the
    * world's echo is on here, and its voices carry twice as far, as the kit's echo follows each one's fall-off.
    */
-  start(ctx: BaseAudioContext, out: AudioNode, from = 0, o: { echo?: boolean } = {}): void {
+  start(ctx: BaseAudioContext, out: AudioNode, from = 0, o: { echo?: boolean; keep?: () => number | null } = {}): void {
     this.stop();
+    // Kept to a timeline others share: begun exactly where it is, and moved back to it whenever it slips (`InStep`).
+    this.keeping = o.keep ? new InStep(o.keep) : null;
+    const there = this.keeping?.now ?? null;
     const gain = ctx.createGain();
     gain.gain.value = this.level;
     gain.connect(out);
     this.carry = o.echo ? { ...this.room, heardTo: this.room.heardTo * 2 } : this.room;
     this.audio = { ctx, out: gain };
     // On a sample of the audio clock, so every window of every part starts on one.
-    const begins = ctx.currentTime + 0.15 - from;
+    // A moment ahead, so its first windows are placed before they are due; kept to a timeline, at the timeline itself
+    // (the opening moment heard from where it has got to by then), so it doesn't begin behind everyone else.
+    const begins = there !== null ? ctx.currentTime - there : ctx.currentTime + 0.15 - from;
     this.startAt = ctx.sampleRate > 0 ? Math.round(begins * ctx.sampleRate) / ctx.sampleRate : begins;
     this.group.updateMatrixWorld(true);
     // Each part's next windows, decoded and scheduled a little ahead (an offline render asks for them itself: `look`).
@@ -395,7 +415,35 @@ export class Choir implements PartTaker {
         s.voice = new StandInVoice(ctx, this.gainOf(s), { room: this.carry });
         this.voiceAt(s);
         s.voice.at(this.world.x, this.world.y, this.world.z);
-        s.voice.play(sungNotes(s.performer, FORMANT_SCALE[s.part] ?? 1, Math.max(0, from)), this.startAt);
+        s.voice.play(sungNotes(s.performer, FORMANT_SCALE[s.part] ?? 1, Math.max(0, there ?? from)), this.startAt);
+      }
+    }
+  }
+
+  /**
+   * How it has kept to the timeline it was started on (`start(…, { keep })`): its last reading (its position less the
+   * timeline's, in seconds), and the moves it made and their sum. Null when it keeps to none.
+   */
+  get inStep(): { gap: number | null; moves: number; moved: number } | null {
+    const k = this.keeping;
+    return k ? { gap: k.gap, moves: k.moves, moved: k.moved } : null;
+  }
+
+  /**
+   * Moved `by` seconds on the audio clock (its position less the timeline's): its second 0 that much later, every part
+   * placed again from a moment a little ahead (`PartPlayer.moveTo`), every stand-in's notes again from where it is now.
+   */
+  private moveBy(by: number): void {
+    if (!this.audio || this.startAt === null) return;
+    const { ctx } = this.audio;
+    const to = this.startAt + by;
+    this.startAt = ctx.sampleRate > 0 ? Math.round(to * ctx.sampleRate) / ctx.sampleRate : to;
+    const at = Math.max(0, ctx.currentTime - this.startAt);
+    for (const s of this.performers) {
+      s.playing?.moveTo(this.startAt);
+      if (s.voice) {
+        s.voice.stop();
+        s.voice.play(sungNotes(s.performer, FORMANT_SCALE[s.part] ?? 1, at), this.startAt);
       }
     }
   }
@@ -597,6 +645,10 @@ export class Choir implements PartTaker {
    * offline render asks for it itself (at each `suspend`), and awaits it.
    */
   async look(): Promise<void> {
+    // Kept to a timeline: where it has slipped from it, moved back first (a work's end and what follows aren't kept).
+    const at = this.at;
+    const by = this.keeping?.look(at !== null && at >= 0 && at <= this.performance.seconds ? at : null) ?? null;
+    if (by !== null) this.moveBy(by);
     await Promise.all(this.performers.map((s) => s.playing?.look()));
   }
 
@@ -616,6 +668,7 @@ export class Choir implements PartTaker {
     this.audio?.out.disconnect();
     this.audio = null;
     this.startAt = null;
+    this.keeping = null;
   }
   /**
    * Lets every performer's own part go (what it holds, as it came, and any window decoded), after stopping: the figures
@@ -639,7 +692,8 @@ export class Choir implements PartTaker {
    * scene).
    */
   update(dt: number, head?: { at: THREE.Vector3; forward: THREE.Vector3; immersive?: boolean }): void {
-    const t = this.at;
+    // What is seen goes with what is heard: the music as it reaches the visitor's ears, not as it is scheduled.
+    const t = this.heardAt;
     if (head) this.heardFrom = (this.heardFrom ?? new THREE.Vector3()).copy(head.at);
     // Hidden (it, or what it stands in, not visible): nothing of it is posed, and three.js walks none of its figures'
     // bones, until it is seen again; then each takes up where the music is. What is heard goes on, from where the
