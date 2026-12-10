@@ -11,6 +11,9 @@
 //   G. Ada lets cyberspace:in go (null): Ben and Cara are told null for her.
 //   H. Ada leaves: Ben and Cara are told null for her cyberspace:hall.
 //   I. Nothing of it went to the relay: the relay saw no event with a value in it.
+//   J. In a room that shows only named people (the world's manifest says `named_only`, in these browsers only), with
+//      Ada and Ben signed in by throwaway keys: Ada's value reaches Ben before her pass does (her page holds her `id:`
+//      back a moment), and Ben hears nothing of her until her pass checks out; then he hears her value, as said.
 // What is real: the Gallery as built, its rules, the kit's room in it, a real Chrome's WebRTC. Made up: the relay.
 // Sealed: no name resolves but those served here; WebRTC finds its peers on this machine only.
 //
@@ -19,11 +22,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const { generateSecretKey, getPublicKey, finalizeEvent } = await import(`${NSWP}/node_modules/nostr-tools/lib/esm/pure.js`);
+const { buildRoomPass } = await import(`${NSWP}/packages/core/dist/index.js`);
 
 setTimeout(() => {
-  console.error("room-say: over five minutes, stopped: something waited with no end");
+  console.error("room-say: over seven minutes, stopped: something waited with no end");
   process.exit(2);
-}, 5 * 60 * 1000).unref();
+}, 7 * 60 * 1000).unref();
 
 const WORLD = "https://gallery.localhost";
 const DIST = join(NSWP, "sites", "gallery", "dist");
@@ -44,11 +49,56 @@ const seen = [];
 const subs = new Set();
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
 
+// ---- For J: the world's manifest with its rooms showing only named people, a stand-in sign-in address that says who
+// is signed in and signs their room pass with a throwaway key, and those keys. All thrown away when this ends.
+const SIGN_IN = "https://bitlogin.network";
+const manifest = JSON.parse(readFileSync(join(DIST, ".well-known", "nswp.json"), "utf8"));
+const D = Object.keys(manifest.worlds)[0];
+const namedManifest = JSON.stringify({ ...manifest, worlds: { ...manifest.worlds, [D]: { ...manifest.worlds[D], keepers: [getPublicKey(generateSecretKey())], named_only: true } } });
+const keys = { Ada: generateSecretKey(), Ben: generateSecretKey() };
+const signerPage = `<!doctype html><meta charset="utf-8"><title>stand-in signer</title><script>
+const WORLD = ${JSON.stringify(WORLD)};
+let who = null;
+const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, WORLD);
+const state = (id) => say({ t: "state", ...(id ? { id } : {}), unlocked: !!who, ...(who ? { pubkey: who, name: "Trial visitor", remembered: true } : {}) });
+addEventListener("message", async (e) => {
+  const d = e.data;
+  if (e.origin !== WORLD || !d || d.nswp !== "nswp-signer") return;
+  if (d.t === "state") return state(d.id);
+  if (d.t === "have") return say({ t: "none", id: d.id });
+  if (d.t === "pass" && who) return say({ t: "signed", id: d.id, event: JSON.parse(await window.__trialPass(d.session)) });
+});
+window.__trialWho().then((w) => { who = w; say({ t: "ready" }); });
+</script>`;
+
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--disable-features=WebRtcHideLocalIpsWithMdns", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"] });
-const visitor = async (name) => {
+const visitor = async (name, { named = false, holdPass = false } = {}) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 900, height: 600 } });
   await ctx.addInitScript(() => {
-    window.__nswpTrial = {};
+    window.__nswpTrial = { gate: true };
+  });
+  if (named) {
+    await ctx.exposeFunction("__trialWho", () => getPublicKey(keys[name]));
+    await ctx.exposeFunction("__trialPass", (session) => JSON.stringify(finalizeEvent(buildRoomPass({ session, origin: WORLD, name, createdAt: Math.floor(Date.now() / 1000) }), keys[name])));
+  }
+  // Ada's pass held back: every `id:` her page says to the room waits until the trial lets it go (`__releasePass`),
+  // and what she says is noted with when, to show her value went before her pass.
+  if (holdPass) await ctx.addInitScript(() => {
+    const real = RTCDataChannel.prototype.send;
+    const held = [];
+    window.__sentWords = [];
+    window.__releasePass = () => {
+      window.__passFree = true;
+      for (const f of held.splice(0)) try { f(); } catch { /* closed */ }
+    };
+    RTCDataChannel.prototype.send = function (data) {
+      if (typeof data === "string" && (data.startsWith("id:") || data.startsWith("val:"))) window.__sentWords.push([data.slice(0, 4), Date.now(), !!window.__passFree]);
+      if (typeof data === "string" && data.startsWith("id:") && !window.__passFree) {
+        held.push(() => real.call(this, data));
+        return;
+      }
+      return real.call(this, data);
+    };
   });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
@@ -60,7 +110,9 @@ const visitor = async (name) => {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (named && url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
     if (url.origin !== WORLD) return route.abort();
+    if (named && url.pathname === "/.well-known/nswp.json") return fulfill(route, { status: 200, contentType: TYPES[".json"], headers: { ...siteRules(DIST)(url.pathname), "access-control-allow-origin": "*" }, body: namedManifest });
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
@@ -138,6 +190,30 @@ try {
 
   check("I: nothing of the values went to the relay", !seen.some((e) => e.includes("cyberspace:") || e.includes("door-39")), seen.filter((e) => e.includes("cyberspace:")).map((e) => e.slice(0, 120)));
   check("no page errors", [...ada.errors, ...ben.errors, ...cara.errors].length === 0, [...ada.errors, ...ben.errors, ...cara.errors]);
+  for (const v of [ada, ben, cara]) await v.ctx.close();
+
+  // ---- J. A room that shows only named people.
+  const ada2 = await visitor("Ada", { named: true, holdPass: true });
+  const joined = async (v) => {
+    const r = await until(async () => (await v.room())?.self ?? null, 15000);
+    if (!r) await v.ev(() => window.__nswpTest.controls.run("room-join")).catch(() => null);
+    return until(async () => (await v.room())?.self ?? null, 90000);
+  };
+  const ADA2 = await joined(ada2);
+  check("J: Ada, signed in, joins the room that shows only named people", !!ADA2 && (await ada2.ev(() => window.__nswpTest.gate?.()?.namedOnly)) === true, { self: ADA2, gate: await ada2.ev(() => window.__nswpTest.gate?.()) });
+  await ada2.say("cyberspace:in", { at: [3, 0, 4], f: "named" });
+  const ben2 = await visitor("Ben", { named: true });
+  await ben2.hear("cyberspace:in");
+  const BEN2 = await joined(ben2);
+  // Ada's kit shows Ben once his pass checks out, and tells him her value then; her own pass is still held.
+  const valSent = await until(async () => (await ada2.ev(() => window.__sentWords)).find(([w, , free]) => w === "val:" && !free), 60000);
+  await ben2.page.waitForTimeout(1500);
+  const early = { log: await ben2.log("cyberspace:in"), shown: (await ben2.room())?.members ?? [] };
+  check("J: Ada's value reached Ben before her pass, and he hears nothing of her yet", !!BEN2 && !!valSent && early.log.length === 0 && !early.shown.includes(ADA2), { valSent, early, sent: await ada2.ev(() => window.__sentWords) });
+  await ada2.ev(() => window.__releasePass());
+  const after = await until(async () => last(await ben2.log("cyberspace:in"), ADA2), 15000);
+  check("J: once her pass checks out, Ben hears her value, as she said it, with nothing said again", JSON.stringify(after?.[1]) === JSON.stringify({ at: [3, 0, 4], f: "named" }) && (await ada2.ev(() => window.__sentWords)).filter(([w]) => w === "val:").length === 1, { after, sent: await ada2.ev(() => window.__sentWords) });
+  check("J: no page errors", [...ada2.errors, ...ben2.errors].length === 0, [...ada2.errors, ...ben2.errors]);
 } finally {
   await browser.close();
 }
