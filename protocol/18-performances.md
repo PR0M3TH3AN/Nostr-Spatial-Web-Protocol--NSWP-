@@ -232,7 +232,10 @@ there asked for, or, when nobody has, the one played longest ago (of those ready
 - **One time:** each device's own wall clock. Two devices begin together to within their clocks' difference: on one
   machine, two visitors begun together were within 11 ms of each other, one joining mid-work within 34 ms, and a
   device whose clock was 250 ms off heard it 233 to 269 ms off (`trials/jukebox.mjs`, as each browser hears it). Phones keep their clocks by the network's time, usually within a few tens of milliseconds;
-  one set by hand can be seconds off.
+  one set by hand can be seconds off. Once begun, a device's sound runs by its own audio clock, which stalls when the
+  device is busy and drifts a little anyway (3 to 9 ms a minute at a desk; a stall under load once lost 5 s in two
+  minutes): a performer kept to the room's timeline reads how far it has slipped every two seconds and, past 50 ms,
+  moves back to it (the kit's `InStep`; `trials/choir-in-step.mjs`).
 
 ## The words on screen
 
