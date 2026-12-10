@@ -251,6 +251,10 @@ export async function openChoir(kit: {
   // before then is begun where it has got to by then, by the wall clock, so the visitor still hears the room's bar.
   const running = () => ctx.state === undefined || ctx.state === "running";
   let playing: { work: string; startedWall: number; begun: boolean } | null = null;
+  // The jukebox, once made: where a work is by the room's time (the host's clock, as this visitor reads it) is its word.
+  let juke: Jukebox | null = null;
+  /** Where `p`'s work is by the room's time, in seconds: the jukebox's, else by when it began here. */
+  const roomAt = (p: { work: string; startedWall: number }) => (juke ? juke.position(p.work) : null) ?? (Date.now() - p.startedWall) / 1000;
   let letGo: (() => void) | null = null;
   /** The next work, as the board has it (asked for, or the jukebox's own choice), unless it is the one the choir has. */
   const nextWork = (): string | null => jukebox.board.next.map((q) => q.work).find((w) => w !== shownWork && works.has(w)) ?? null;
@@ -305,10 +309,11 @@ export async function openChoir(kit: {
       for (const [id, part] of h.parts) choir.usePart(id, part);
       h.parts.clear();
     }
-    // Kept to the room's timeline (where the work has got to by the wall clock, the same for everyone in the room) for as
-    // long as this work plays: a stalled device's sound moves back to it, not on behind everyone to the work's end.
+    // Kept to the room's timeline (where the work has got to by the host's clock, as the jukebox reads it, each new
+    // reading followed: `juke.position`) for as long as this work plays: a stalled device's sound moves back to it, not on
+    // behind everyone to the work's end, and a clock read better after the work began is taken up.
     const sung = playing;
-    const where = () => (playing === sung ? (Date.now() - sung.startedWall) / 1000 : null);
+    const where = () => (playing === sung ? roomAt(sung) : null);
     choir.start(kit.audio.context, kit.audio.music, Math.max(0, where() ?? 0), { echo: true, keep: where });
     playing.begun = true;
     letGo ??= kit.holdMusicBack("the Cathedral's choir");
@@ -333,6 +338,7 @@ export async function openChoir(kit: {
       titles,
     },
   );
+  juke = jukebox;
   // A work is ready to sing once its performance has come, and fits the choir: a singer without its own part yet sings
   // with the kit's stand-in voice.
   jukebox.progress(first, 1);
@@ -487,7 +493,11 @@ export async function openChoir(kit: {
         startedWall: playing ? Math.round(playing.startedWall) : null,
         at: choir.at === null ? null : Math.round(choir.at * 10) / 10,
         // Where it is against the room's timeline, read in this frame (milliseconds; behind is less than 0).
-        aheadMs: playing?.begun && choir.at !== null ? Math.round(choir.at * 1000 - (Date.now() - playing.startedWall)) : null,
+        aheadMs: playing?.begun && choir.at !== null ? Math.round(choir.at * 1000 - roomAt(playing) * 1000) : null,
+        // Where it is, and the wall clock as this page reads it, in the same frame (milliseconds): two pages set side by
+        // side by a trial, each by its own clock.
+        atMs: choir.at === null ? null : Math.round(choir.at * 1000),
+        wallMs: Date.now(),
         // How it keeps to the room's timeline: its last reading (milliseconds ahead of the room), its moves and their sum.
         inStep: choir.inStep && { gapMs: choir.inStep.gap === null ? null : Math.round(choir.inStep.gap * 1000), moves: choir.inStep.moves, movedMs: Math.round(choir.inStep.moved * 1000) },
         ready: choir.partsReady,
