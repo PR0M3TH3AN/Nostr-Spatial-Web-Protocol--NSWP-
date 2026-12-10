@@ -82,6 +82,14 @@
   it performs), so every work fits it; world.json says so, `"musicCast": "singers"` (the CLI's, in its own PR before this one),
   and the check holds only the singing parts to the first work's. The band's PR builds the hall with every work's
   cast and says `"every"`.
+- **The organ over the kit's 50 draw calls: waived to 67 for now (the orchestrator, 2026-12-10).** The carols' organ
+  (NSWP 1463) draws 66 at a desk and on a phone (67 at a desk while the kit's floor marks show), against main's 49 and
+  the kit's budget of 50 (NSWP 1403): its organist is a Docent of three calls (body, eye and chest each a material)
+  and its console thirteen primitives, one call each. The Messiah's band would draw 205: its seven Docents and their
+  instruments. `trials/cathedral-look.mjs` takes 67 for the hall until two kit changes land, then back to 50: each
+  instrument and its seat drawn as one mesh per material, and a far Docent drawn in one call (sent to the performance
+  session). With both, the carols come to about 27 calls and the Messiah with its band about 41–48. The band waits
+  for them, on the worlds session's branch `messiah-band`.
 - **The first chord on a 4G phone: the bar the organ and the band must not make worse (the orchestrator,
   2026-12-09).** From the tap, as a phone on 4G gets the parts (9 Mbit/s, 150 ms, one shared link:
   `trials/cathedral-choir-slow-link.mjs` with `FIRST=<work>`), on NSWP 1414's build: Of the Father's Love Begotten
