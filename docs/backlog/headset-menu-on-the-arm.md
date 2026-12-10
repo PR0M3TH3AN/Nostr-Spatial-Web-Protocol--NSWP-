@@ -12,7 +12,7 @@
 - **Who:** the NSWP builder (the kit's headset menu, `console.ts` and the menu drawing, and the same in the Godot
   add-on); the template's README and RULES.md (worlds own every face button); BitPortal (its own room on the kit's
   menu); BitBrowser (its left Menu button stays "Where to?").
-- **State:** briefed (2026-12-09).
+- **State:** briefed (2026-12-09); the desk and phone parts written down the same day; the owner's priority, for the builder after Wavlake.
 
 ## It changes earlier answers
 
@@ -49,6 +49,53 @@
   today), and the kit draws them in the same menu design on the arm, opened from the world's icon. A world can also
   give a press of its own instead, for something the kit doesn't draw. The same at a desk and on a phone, where the
   world's menu sits beside BitPortal's.
+
+## The same HUD on every device, one step to reach it (the owner, 2026-12-09)
+
+- **Asked**, after trying a prototype (a sketch artifact, not the kit) of desktop, phone and headset: "it should be
+  literally the same bitportal hud that we currently have on mobile and desktop. just the only difference is how its
+  accessed. I want the layouts and locations to stay the same. The VR one is a bit different but your mockup here is
+  pretty close to being right. There is now that extra step on each mode, mobile desktop or VR, that allows games to
+  have their own stuff in a more seamless and accommodating way. I think this will make it easier for games to
+  integrate with this method across whatever device. In the VR mode. Lets make sure we dont have any new mesh geometry
+  and we just use our glass like menus. Like we currently have." And: "lets modify our current HUD with these changes
+  and not try to rebuild a new one based on this prototype." On the phone: "I dont like the little flag the icon is
+  in. lets just have it floating and small like the desktop version but smaller." Earlier the same day: a desktop
+  game's console may use Shift + `~`; the plain `~` stays BitPortal's; nothing may leave full screen.
+- **So: today's HUD, changed, not a new one.** `hud.ts`, its sheet, bar and mark keep their look, sizes and places:
+  the name top left, the menu's tile top right, "Fill the screen" top centre, what you point at and the sliding bar
+  bottom centre, the sheet above the bar, the corner marks. What changes is only these:
+  1. **The world's tile beside the arch.** Top right, just left of the menu's tile, the same glass tile in the world's
+     colour with the world's icon. Pressed, it opens the world's own tabs and rows in the same sheet, in the same
+     place, in the world's colour (or the world's own press, for something the kit doesn't draw). A world without one
+     shows the arch alone. The same one call as on the arm.
+  2. **The step in, where a world has the screen** (quiet, playing, or the mouse captured): only the mark stays, faint,
+     where the menu's tile sits. At a desk the summons (`~`, the key left of 1) brings the whole HUD up in its places,
+     lets go of a captured mouse, and never leaves full screen; the arrows, Enter or a click move between the world's
+     menu and the arch (see "the game's menu first" below), and the number keys press the bar. `~` again or Escape puts it away and play goes on. With a free
+     cursor, the mouse into the mark's corner does the same. Shift + `~` stays the world's (the summons already takes
+     only a plain press); the template's RULES.md says to use it for a console.
+  3. **On a phone,** the faint mark floats by itself, smaller than at a desk, with no tab or flag behind it. A tap
+     brings the HUD up as it is today; a tap on the game puts it away. The two-finger hold stays.
+  4. **In a headset,** the arm as above, with no new geometry: the arch, the world's tile, the menu and its bar are the
+     kit's glass panels as drawn today, laid along the forearm.
+- **Then, the game's menu first (the owner, 2026-12-09):** "one change i think id like to make is the ~ menu should
+  be the games menu by default with the option to select the bitportal menu also. if bitportals menu is selected then
+  it draws over everything. I think thats the right way to do it. Same for mobile i think. VR this is not as much of an
+  issue." So, in a world with its own tile, the step in (`~` at a desk, the tap on a phone) opens the world's menu
+  straight away, with the HUD in its places around it and the arch beside the world's tile to switch to BitPortal's.
+  BitPortal's menu, once chosen, is drawn over everything, the world's own panels included. A world with no tile of
+  its own: the step opens BitPortal's menu, as today. In a headset the visitor picks on the arm, as above.
+- Worlds at `"full"` keep the HUD up as today; the step is for a world that has taken the screen. The world's tile is
+  everywhere. This is the orchestrator's reading (2026-12-09), to make the owner's "same HUD, only reached
+  differently" true without hiding the HUD in rooms that show it now.
+
+- **A priority, and a trial (the owner, 2026-12-09):** "ok i think the UI/HUD is described the way i would like
+  it. Lets make it a priority after whatever is being worked on now.  And this will be a good experiment to see how
+  seamlessly Bitportal HUD updates get translated across to other worlds." So after the release, each world session
+  takes it up, and the orchestrator writes down per world what it took: nothing (the kit did it), a version bump, or
+  code of its own (its tile, its menu's rows), and how long. Anything a world had to do by hand is a kit gap, written
+  here.
 
 ## The orchestrator's notes for the design (2026-12-09)
 

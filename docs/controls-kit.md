@@ -414,10 +414,12 @@ press again to finish, and the words are typed. The drawn keyboard has a
 The drawn keyboard has a **Paste** key wherever the browser lets a page ask
 for the clipboard (`navigator.clipboard.readText`). Pressed, it types what is
 there, in the headset, without ending the session. Where the browser says no
-(it may ask first, or refuse a page in a headset), the keyboard says so in
-place of its title (`PASTE_SAID`) and hands over to the headset's own
-keyboard where it has one, whose paste is the browser's own and never seen by
-the page. An empty clipboard says so too.
+(it may ask first, or refuse a page in a headset), it hands over to the
+headset's own keyboard where it has one, whose paste is the browser's own and
+never seen by the page, and says so in place of its title (`PASTE_SAID`).
+Where there is none, it says what every row that reads what was copied says
+(`copiedRefused`): in a world shown inside another page, why, and to open the
+world by its own address. An empty clipboard says so too.
 
 ```js
 panels.keyboard.voice.toggle({ onText: (words) => field.value += words, say: (line) => status.textContent = line });
