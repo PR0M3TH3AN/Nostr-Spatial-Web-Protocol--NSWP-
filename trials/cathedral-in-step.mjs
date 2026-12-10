@@ -7,7 +7,9 @@
 //   D. Within 6 s after it, the choir is back within 150 ms of the room (a choir not kept stays about 1.1 s behind to the
 //      work's end), having moved at least once.
 //   E. No page errors.
-// `at` is in tenths of a second, so each look is within 50 ms of the choir's own; the middle of eight takes out a late one.
+// Each look is the note's `aheadMs`, the choir's position less the room's as the page read both in one frame (not `at`
+// against the trial's clock: a frame may come long after the last one on a busy machine); the middle of eight takes out
+// an odd one.
 //
 // Sealed: no name resolves; the hall's build is answered, and a stand-in relay; nothing else is reached.
 //
@@ -89,7 +91,7 @@ try {
     for (let i = 0; i < 8; i++) {
       const g = await ev(() => {
         const c = window.__nswpTest.state.choir;
-        return c?.singing && c.at !== null && c.startedWall ? c.at * 1000 - (Date.now() - c.startedWall) : null;
+        return c?.singing && typeof c.aheadMs === "number" ? c.aheadMs : null;
       });
       if (g !== null) looks.push(g);
       await page.waitForTimeout(250);
@@ -117,7 +119,7 @@ try {
   const t0 = Date.now();
   let after = null;
   let back = null;
-  while (Date.now() - t0 < 8000) {
+  while (Date.now() - t0 < 10000) {
     after = await gap();
     if (after !== null && Math.abs(after) <= WITHIN_MS) { back = Math.round((Date.now() - t0) / 100) / 10; break; }
   }

@@ -486,6 +486,8 @@ export async function openChoir(kit: {
         // When it began by the wall clock (milliseconds): the same for everyone in the room.
         startedWall: playing ? Math.round(playing.startedWall) : null,
         at: choir.at === null ? null : Math.round(choir.at * 10) / 10,
+        // Where it is against the room's timeline, read in this frame (milliseconds; behind is less than 0).
+        aheadMs: playing?.begun && choir.at !== null ? Math.round(choir.at * 1000 - (Date.now() - playing.startedWall)) : null,
         // How it keeps to the room's timeline: its last reading (milliseconds ahead of the room), its moves and their sum.
         inStep: choir.inStep && { gapMs: choir.inStep.gap === null ? null : Math.round(choir.inStep.gap * 1000), moves: choir.inStep.moves, movedMs: Math.round(choir.inStep.moved * 1000) },
         ready: choir.partsReady,
