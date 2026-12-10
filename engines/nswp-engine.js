@@ -85,7 +85,8 @@ var NSWP = (() => {
     start: () => start,
     target: () => target,
     view: () => view,
-    who: () => who
+    who: () => who,
+    worldMenu: () => worldMenu
   });
 
   // packages/core/dist/constants.js
@@ -20132,6 +20133,7 @@ ${e.o.says}`;
 
   // packages/sdk/src/ui/summon.ts
   var SUMMON_KEY = "Backquote";
+  var isSummons = (e, plain) => e.code === SUMMON_KEY && !e.shiftKey && plain(e);
   var SUMMON_HOLD = 600;
   var SUMMON_SLOP = 18;
   function createHoldWatch(o) {
@@ -64622,7 +64624,7 @@ if (fuv.x <= 1.0) {
     };
     const onKey = (e) => {
       if (!has || !plainPress(e) || typing(e)) return;
-      if (e.code === SUMMON_KEY) {
+      if (isSummons(e, plainPress)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (!e.repeat) tell2("summon");
@@ -64638,7 +64640,7 @@ if (fuv.x <= 1.0) {
       if (name === "openMenu" && has) tell2("menu");
     });
     const swallow = (e) => {
-      if (has && e.code === SUMMON_KEY && plainPress(e)) e.stopImmediatePropagation();
+      if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();
     };
     const listening = { capture: true };
     keys?.addEventListener("keydown", onKey, listening);
@@ -65290,8 +65292,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* Quiet where the visitor plays by touch keeps the bar: there is no keyboard to keep for play, and nothing else to press for what it carries. */
 :host([data-presence="quiet"][data-bar]) .bar { display: flex; }
 :host([data-pad]) .bar { display: none !important; }
-:host([data-presence="quiet"]) :is(.id, .menu, .bar, .target, .corner),
-:host([data-presence="hidden"]) :is(.id, .menu, .bar, .target, .corner, .says, .loading) { display: none; }
+:host([data-presence="quiet"]) :is(.id, .menu, .world-tile, .bar, .target, .corner),
+:host([data-presence="hidden"]) :is(.id, .menu, .world-tile, .bar, .target, .corner, .says, .loading) { display: none; }
 :host([data-corner="top-left"]) .quiet { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); }
 :host([data-corner="top-right"]) .quiet { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
 :host([data-corner="bottom-left"]) .quiet { bottom: max(12px, env(safe-area-inset-bottom)); left: max(12px, env(safe-area-inset-left)); }
@@ -66790,7 +66792,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     addEventListener("keydown", onTabKey, true);
     const onSummonKey = (e) => {
-      if (chatOnly || e.code !== SUMMON_KEY || host.hidden || !plainPress(e)) return;
+      if (chatOnly || host.hidden || !isSummons(e, plainPress)) return;
       const at = e.composedPath()[0];
       if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
       e.preventDefault();
@@ -66798,7 +66800,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!e.repeat) summon();
     };
     const swallow = (e) => {
-      if (!chatOnly && e.code === SUMMON_KEY && !host.hidden && plainPress(e)) e.stopImmediatePropagation();
+      if (!chatOnly && !host.hidden && isSummons(e, plainPress)) e.stopImmediatePropagation();
     };
     const hold = createHoldWatch({
       onHeld: () => {
@@ -67449,6 +67451,38 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
   function claim(on4) {
     controls?.claimInput(on4 === true || on4 === "true" || on4 === "1" || on4 === 1);
+  }
+  var worldAdded = { tabs: [], rows: [] };
+  function worldMenu(entry) {
+    if (!controls) return false;
+    for (const id2 of worldAdded.rows) controls.remove(id2);
+    worldAdded.rows = [];
+    worldAdded.tabs = [];
+    if (entry === "null" || entry === "") return controls.worldMenu(null);
+    const d = read4(entry);
+    const tabs = [];
+    for (const t of (Array.isArray(d.tabs) ? d.tabs : []).slice(0, 6)) {
+      const id2 = words(t?.id, 40);
+      if (!id2 || tabs.includes(id2) || STANDARD_TABS.includes(id2)) continue;
+      controls.addSection({ id: id2, label: words(t.label, 40) || id2, ...typeof t.icon === "string" ? { icon: t.icon } : {} });
+      worldAdded.tabs.push(id2);
+      tabs.push(id2);
+      for (const r of (Array.isArray(t.rows) ? t.rows : []).slice(0, 30)) {
+        const rowId = words(r?.id, 60);
+        if (!rowId) continue;
+        const menuId = `world-${id2}-${rowId}`;
+        controls.add({ id: menuId, section: id2, label: words(r.label, 80) || rowId, ...typeof r.icon === "string" ? { icon: r.icon } : {}, act: () => tell({ type: "world-row", id: rowId }) });
+        worldAdded.rows.push(menuId);
+      }
+    }
+    const press2 = d.press === true && !tabs.length ? () => tell({ type: "world-menu" }) : void 0;
+    const taken = controls.worldMenu({ name: words(d.name, 40), ...typeof d.icon === "string" && d.icon ? { icon: d.icon } : {}, ...tabs.length ? { tabs } : {}, ...press2 ? { press: press2 } : {} });
+    if (!taken) {
+      for (const id2 of worldAdded.rows) controls.remove(id2);
+      worldAdded.rows = [];
+      worldAdded.tabs = [];
+    }
+    return taken;
   }
   function door(entry) {
     const d = read4(entry);
@@ -72332,7 +72366,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 27;
+  var VERSION = 28;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {

@@ -18,7 +18,7 @@
 //   npm run build && npm run trial -- trials/one-hud.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://gallery.test";
@@ -259,6 +259,50 @@ try {
     const down = await described();
     check("turned back down, the arch goes, and the menu with it", !down.open && down.buttons.length === 0, down);
     check("the headset session goes on through all of it", await page.evaluate(() => window.__nswpTest.state.xr === "presenting"), null);
+    await ctx.close();
+  }
+  // ---- A Godot world, at a desk: the add-on's `world_menu`, as it calls the kit's script.
+  {
+    const GODOT = join(NSWP, "engines", "godot", "dist");
+    const ORIGIN = `https://${HOST}:4309`;
+    const GTYPES = { ...TYPES, ".wasm": "application/wasm", ".pck": "application/octet-stream", ".json": "application/json; charset=utf-8" };
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
+    await ctx.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+      if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage.replaceAll(JSON.stringify(WORLD), JSON.stringify(ORIGIN)) });
+      if (url.origin !== ORIGIN) {
+        elsewhere.add(url.origin);
+        return route.abort();
+      }
+      const on = normalize(join(GODOT, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
+      if (!on.startsWith(GODOT) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+      return fulfill(route, { status: 200, contentType: GTYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(GODOT)(url.pathname), body: readFileSync(on) });
+    });
+    await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
+    const page = await ctx.newPage();
+    // Godot's audio worklets are fetched past the routes, from the local sites service (as trials/godot-menu-sheet.mjs
+    // says): with it down they fail, which is the trial's own and nothing of the HUD's.
+    page.on("pageerror", (e) => { if (!/Failed to load worklet module script/.test(String(e))) errors.push(`godot: ${String(e).slice(0, 200)}`); });
+    const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
+    await page.goto(`${ORIGIN}/`, { timeout: 180000, waitUntil: "domcontentloaded" });
+    const up = await until(() => page.evaluate(() => JSON.parse(window.nswpExample ?? "{}").ready === true), 180000);
+    check("the Godot example comes up", !!up, null);
+    // What `Nswp.world_menu("The Range", "trophy", tabs)` hands the kit's script.
+    const taken = await page.evaluate(() => window.NSWP.worldMenu(JSON.stringify({ name: "The Range", icon: "trophy", press: false, tabs: [{ id: "loadout", label: "Loadout", icon: "bag", rows: [{ id: "rifle", label: "Rifle" }, { id: "pistol", label: "Pistol" }] }] })));
+    const refused = await page.evaluate(() => window.NSWP.worldMenu(JSON.stringify({ name: "Menu", press: true, tabs: [] })));
+    check("a Godot world's tile is taken through the add-on's call, and one named Menu is refused", taken === true && refused === false, { taken, refused });
+    await page.evaluate(() => window.NSWP.worldMenu(JSON.stringify({ name: "The Range", icon: "trophy", press: false, tabs: [{ id: "loadout", label: "Loadout", icon: "bag", rows: [{ id: "rifle", label: "Rifle" }, { id: "pistol", label: "Pistol" }] }] })));
+    await page.waitForTimeout(600);
+    const hud = page.locator("nswp-hud");
+    const tile = await hud.locator(".world-tile").first().boundingBox({ timeout: 5000 }).catch(() => null);
+    check("the tile stands beside the arch in a Godot world too", !!tile, null);
+    await shot(page, "godot-tile");
+    if (tile) await page.mouse.click(tile.x + tile.width / 2, tile.y + tile.height / 2);
+    await page.waitForTimeout(500);
+    const tabs = await hud.locator('.sheet [role="tab"]').allInnerTexts().catch(() => []);
+    check("pressed, its own menu, drawn by the kit", JSON.stringify(tabs) === JSON.stringify(["BitPortal", "Loadout"]), tabs);
+    await shot(page, "godot-world-menu");
     await ctx.close();
   }
   check("nothing went wrong on the pages", errors.length === 0, errors);

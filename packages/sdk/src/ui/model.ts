@@ -298,10 +298,9 @@ export interface UiPinView {
  * - "hidden": nothing until the world opens it. For a world that draws these
  *   actions in menus of its own, or for a moment that shouldn't be interrupted.
  *
- * While a round is being played (`setPlaying`), the bar and the title step aside, in any but "hidden": one small mark
- * in the world's corner opens everything else, and a line says the bar comes back when the round ends. Where the
- * visit started by touch the bar stays, as there is no keyboard to keep for play; in a headset, the wrist stays, and
- * the Menu button only where no hand is tracked. `presence` and a view's `presence` say how it is drawn; `level`,
+ * While a round is being played (`setPlaying`), the bar and the title step aside, in any but "hidden": one faint mark
+ * in the world's corner, and a line says the controls are behind it. The summons (`~`, or a tap on the mark on a
+ * phone) brings the whole HUD up in its places; in a headset, the arch is on a forearm turned palm up. `presence` and a view's `presence` say how it is drawn; `level`,
  * what the world chose.
  */
 export type Presence = "full" | "quiet" | "hidden";
@@ -994,7 +993,7 @@ export function createControls(opts: ControlsOptions): Controls {
     setPlaying(on) {
       if (on === playing) return;
       playing = on;
-      if (on && presence !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
+      if (on && presence !== "hidden") for (const fn of sayers) fn("Playing: your controls are behind the mark.");
       changed();
     },
     setPresence(next) {

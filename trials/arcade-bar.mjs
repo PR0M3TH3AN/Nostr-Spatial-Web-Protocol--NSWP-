@@ -2,9 +2,10 @@
 // pinned items traveling across worlds seamlessly"). The Arcade asks for the kit's quiet level, which is now drawn as
 // every world is, with its bar, its card and "Keep this tab on your bar"; quiet means only that the keyboard is the
 // world's. The bar steps aside only while a round is being played (the Arcade's run, from the first lantern caught
-// to the last, or to "Start the run again"): one mark in the world's corner, a line saying the bar comes back when
-// the round ends, and it is back the moment it ends. On a phone the bar stays through a round (earlier: "On mobile I
-// can't see the menu bar in the arcade", 2026-11-24): there is no keyboard to keep for play.
+// to the last, or to "Start the run again"): one mark in the world's corner, a line saying the controls are behind
+// it, and the bar is back the moment the round ends. On a phone too, the mark floats alone through a round, and a tap
+// on it brings the whole HUD up, bar and all (the owner, 2026-12-09, "One HUD on every device", which takes the place
+// of 2026-11-24's "the bar stays on a phone").
 //
 // What is real: this checkout's own build of the Arcade (sites/arcade/dist, so run `npm run build` first), opened by
 // its address in a real Chrome, once as a phone (a touch screen, its main pointer a finger, real taps) and once at
@@ -138,7 +139,7 @@ try {
     check("on a phone, a lantern is caught, and the round has begun", await catchOne(page), await page.evaluate(() => window.__nswpTest.state.caught));
     const playing = await read(page);
     results["on a phone, while a round is played"] = playing;
-    check("on a phone, while a round is played, the bar stays: there is no keyboard to keep", playing.presence === "quiet" && !!playing.bar && playing.keys > 0, { presence: playing.presence, bar: playing.bar });
+    check("on a phone, while a round is played, the mark floats alone: no bar until a tap", playing.presence === "quiet" && !playing.bar && !!playing.mark, { presence: playing.presence, bar: playing.bar, mark: playing.mark });
     // The menu brought up by a tap on the corner mark: the sheet stands above the bar.
     const mark = playing.mark;
     if (mark) {
@@ -148,7 +149,7 @@ try {
     }
     const up = await read(page);
     results["on a phone, with the menu up"] = up;
-    check("on a phone, a tap on the corner mark brings the menu up", up.sheetUp, up.sheetUp);
+    check("on a phone, a tap on the corner mark brings the menu up, and the bar with it", up.sheetUp && !!up.bar, { sheetUp: up.sheetUp, bar: up.bar });
     check("on a phone, the sheet's foot stands above the bar: the bar is not under the sheet", !!up.sheet && !!up.bar && up.sheet[3] <= up.bar[1], { sheet: up.sheet, bar: up.bar });
     check('on a phone, "Keep this tab on your bar" is offered: there is a bar to keep it on', up.pin === true, up.pin);
     // The menu's button is the mark with no words, and on a touch screen no hint shows, even after a tap on it.
@@ -181,7 +182,7 @@ try {
     results["at a desk, while a round is played"] = playing;
     check("at a desk, while a round is played, the bar and the card step aside, and one mark sits in the corner", playing.presence === "quiet" && !playing.bar && !playing.card && !!playing.mark, { presence: playing.presence, bar: playing.bar, card: playing.card, mark: playing.mark });
     check("at a desk, the mark is in the Arcade's corner, top right", !!playing.mark && playing.mark[2] > 1000 && playing.mark[1] < 100, playing.mark);
-    check("and a line says the bar comes back when the round ends", (await saying(page)).includes("Playing: the bar comes back when the round ends."), await saying(page));
+    check("and a line says the controls are behind the mark", (await saying(page)).includes("Playing: your controls are behind the mark."), await saying(page));
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: join(SHOTS, "arcade-bar-desk-playing.png") }).catch(() => undefined);
     // The round is over ("Start the run again"): the bar is back at once. They step back to where they arrived first:
