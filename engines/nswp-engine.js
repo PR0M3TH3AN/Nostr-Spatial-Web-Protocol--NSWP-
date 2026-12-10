@@ -12585,6 +12585,49 @@ postMessage({ t: "started" });
     return { bytes: null, wrong: !!bytes, fault: { cause: bytes ? "wrong" : "missing", host } };
   }
 
+  // packages/sdk/src/room-values.ts
+  var VALUE_NAME = /^([a-z0-9-]+):[a-z0-9-]+$/;
+  var VALUE_NAME_LONGEST = 32;
+  var VALUE_NAMES_KEPT = ["juke", "room"];
+  var VALUE_BYTES = 4096;
+  var VALUE_EVERY_MS = 1e3;
+  var VALUE_MEMBERS = 64;
+  var VALUE_NAMES_PER_MEMBER = 16;
+  var VALUE_SAID = { burst: 4, perSecond: 1 };
+  var encoder = new TextEncoder();
+  function valueName(name) {
+    if (typeof name !== "string" || name.length > VALUE_NAME_LONGEST) return false;
+    const m = VALUE_NAME.exec(name);
+    return !!m && !VALUE_NAMES_KEPT.includes(m[1]);
+  }
+  function valueJson(value) {
+    let json;
+    try {
+      json = JSON.stringify(value);
+    } catch {
+      return null;
+    }
+    if (typeof json !== "string") return null;
+    if (json.length * 3 > VALUE_BYTES && encoder.encode(json).length > VALUE_BYTES) return null;
+    return json;
+  }
+  function valueWord(seq, name, json) {
+    return `val:${seq}:${name}=${json}`;
+  }
+  var WORD = /^val:(\d{1,12}):([a-z0-9:-]{3,32})=/;
+  function readValueWord(word) {
+    if (word.length > VALUE_BYTES + 64) return null;
+    const m = WORD.exec(word);
+    if (!m || !valueName(m[2])) return null;
+    const json = word.slice(m[0].length);
+    if (json.length * 3 > VALUE_BYTES && encoder.encode(json).length > VALUE_BYTES) return null;
+    try {
+      return { seq: Number(m[1]), name: m[2], value: JSON.parse(json) };
+    } catch {
+      return null;
+    }
+  }
+
   // packages/sdk/src/room.ts
   var PLAY_WORD = /^(shot|hit|did|st|tint):/;
   var PLAY_SAID = { burst: 40, perSecond: 30 };
@@ -12699,6 +12742,7 @@ postMessage({ t: "started" });
         proofs: /* @__PURE__ */ new Set(),
         play: /* @__PURE__ */ new Set(),
         juke: /* @__PURE__ */ new Set(),
+        value: /* @__PURE__ */ new Set(),
         screen: /* @__PURE__ */ new Set(),
         video: /* @__PURE__ */ new Set(),
         tune: /* @__PURE__ */ new Set(),
@@ -13186,6 +13230,18 @@ postMessage({ t: "started" });
             if (peer.plays.take(Date.now())) this.emit("play", peer.member, e.data);
           } else if (JUKE_WORD.test(e.data)) {
             if (e.data.length <= JUKE_SAID.longest && peer.jukes.take(Date.now())) this.emit("juke", peer.member, e.data);
+          } else if (e.data.startsWith("val:")) {
+            const got = readValueWord(e.data);
+            if (got) {
+              const values = peer.values ?? (peer.values = /* @__PURE__ */ new Map());
+              let had = values.get(got.name);
+              if (!had && values.size < VALUE_NAMES_PER_MEMBER) values.set(got.name, had = { seq: -1, gate: createRate(VALUE_SAID.burst, VALUE_SAID.perSecond) });
+              if (had && got.seq > had.seq && had.gate.take(Date.now())) {
+                had.seq = got.seq;
+                if (this.namedOnly && !this.announced.has(peer.member.pubkey)) (peer.valuesWaiting ?? (peer.valuesWaiting = /* @__PURE__ */ new Map())).set(got.name, got.value);
+                else this.emit("value", peer.member, got.name, got.value);
+              }
+            }
           } else if (e.data.startsWith("say:")) {
             const line3 = parseSay(e.data);
             const now = Date.now();
@@ -13262,6 +13318,10 @@ postMessage({ t: "started" });
         if (peer.open) this.emit("member", peer.member);
         for (const w of this.waiting.get(peer.member.pubkey) ?? []) this.emit(w.kind, peer.member, w.stream);
         this.waiting.delete(peer.member.pubkey);
+        if (peer.open) {
+          for (const [name, value] of peer.valuesWaiting ?? []) if (value !== null) this.emit("value", peer.member, name, value);
+        }
+        delete peer.valuesWaiting;
       }
       if (checked.value.picture) peer.member.picture = checked.value.picture;
       else delete peer.member.picture;
@@ -13790,6 +13850,17 @@ postMessage({ t: "started" });
       const who2 = to ? (peer) => peer.member.pubkey === to : void 0;
       this.tellAll(said3, who2);
       setTimeout(() => !this.closed && this.tellAll(said3, who2), 90);
+    }
+    /**
+     * Say a value of the world's own (`val:`, room-values.ts): a word made by `valueWord`, to everyone, or to one member
+     * by their key (a newcomer told what this visitor holds). Said twice to everyone, as the channel doesn't try again;
+     * once to a newcomer, whose channel has just opened. Anything that isn't such a word is not sent.
+     */
+    tellValue(word, to) {
+      if (this.closed || typeof word !== "string" || !readValueWord(word)) return;
+      const who2 = to ? (peer) => peer.member.pubkey === to : void 0;
+      this.tellAll(word, who2);
+      if (!to) setTimeout(() => !this.closed && this.tellAll(word), 90);
     }
     /** When this visitor joined this room (its lobby), in unix seconds, as its joining hello says. */
     get joinedSince() {
@@ -59606,6 +59677,129 @@ if (fuv.x <= 1.0) {
     return group?.userData.nswpHeldModel ?? null;
   }
 
+  // packages/sdk/src/room-say.ts
+  function createRoomSay(o = {}) {
+    const now = o.now ?? (() => Date.now());
+    const later = o.later ?? ((fn, ms) => setTimeout(fn, ms));
+    const cancel = o.cancel ?? ((t) => clearTimeout(t));
+    let count3 = 0;
+    let line3 = null;
+    const own2 = /* @__PURE__ */ new Map();
+    const sentAt = /* @__PURE__ */ new Map();
+    const pending = /* @__PURE__ */ new Map();
+    const held2 = /* @__PURE__ */ new Map();
+    const handlers = /* @__PURE__ */ new Map();
+    const tell2 = (name, pubkey, value) => {
+      for (const fn of [...handlers.get(name) ?? []]) {
+        try {
+          fn(pubkey, value);
+        } catch (err) {
+          console.error("nswp-sdk heard listener failed", err);
+        }
+      }
+    };
+    const send = (name) => {
+      pending.delete(name);
+      if (!line3) return;
+      const mine = own2.get(name);
+      sentAt.set(name, now());
+      line3.tellValue(valueWord(++count3, name, mine ? mine.json : "null"));
+    };
+    const soon2 = (name) => {
+      if (pending.has(name)) return;
+      const wait = (sentAt.get(name) ?? -Infinity) + VALUE_EVERY_MS - now();
+      if (wait <= 0) return send(name);
+      pending.set(name, later(() => send(name), wait));
+    };
+    const forgetHeard = () => {
+      for (const [name, members] of held2) {
+        for (const pubkey of [...members.keys()]) {
+          members.delete(pubkey);
+          tell2(name, pubkey, null);
+        }
+      }
+      held2.clear();
+    };
+    return {
+      say(name, value) {
+        if (!line3 || !valueName(name)) return false;
+        const json = valueJson(value);
+        if (json === null) return false;
+        const was = own2.get(name);
+        if (json === "null") {
+          if (!was) return true;
+          own2.delete(name);
+        } else {
+          if (was?.json === json) return true;
+          own2.set(name, { json, changedAt: now() });
+        }
+        soon2(name);
+        return true;
+      },
+      heard(name, fn) {
+        if (!valueName(name) || typeof fn !== "function") return () => {
+        };
+        const set = handlers.get(name) ?? /* @__PURE__ */ new Set();
+        handlers.set(name, set);
+        set.add(fn);
+        for (const [pubkey, h] of [...held2.get(name) ?? []]) {
+          try {
+            fn(pubkey, h.value);
+          } catch (err) {
+            console.error("nswp-sdk heard listener failed", err);
+          }
+        }
+        return () => void set.delete(fn);
+      },
+      attach(session2) {
+        forgetHeard();
+        for (const t of pending.values()) cancel(t);
+        pending.clear();
+        line3 = session2;
+        const mine = () => line3 === session2;
+        for (const name of own2.keys()) send(name);
+        session2.on("value", (m, name, value) => {
+          if (!mine()) return;
+          const members = held2.get(name) ?? /* @__PURE__ */ new Map();
+          if (value === null) {
+            if (members.delete(m.pubkey)) tell2(name, m.pubkey, null);
+            return;
+          }
+          held2.set(name, members);
+          members.set(m.pubkey, { value, at: now() });
+          if (members.size > VALUE_MEMBERS) {
+            let oldest = null;
+            let at = Infinity;
+            for (const [k, h] of members) if (k !== m.pubkey && h.at < at) [oldest, at] = [k, h.at];
+            if (oldest !== null) {
+              members.delete(oldest);
+              tell2(name, oldest, null);
+            }
+          }
+          tell2(name, m.pubkey, value);
+        });
+        session2.on("member", (m) => {
+          if (!mine()) return;
+          for (const [name, h] of own2) {
+            let newer = 0;
+            for (const other of held2.get(name)?.values() ?? []) if (other.at > h.changedAt) newer++;
+            if (newer < VALUE_MEMBERS) session2.tellValue(valueWord(++count3, name, h.json), m.pubkey);
+          }
+        });
+        session2.on("leave", (m) => {
+          if (!mine()) return;
+          for (const [name, members] of held2) if (members.delete(m.pubkey)) tell2(name, m.pubkey, null);
+        });
+      },
+      left() {
+        line3 = null;
+        for (const t of pending.values()) cancel(t);
+        pending.clear();
+        forgetHeard();
+      }
+    };
+  }
+
   // packages/sdk/src/held-tag.ts
   var HELD_TAG = {
     /** How long it shows when a thing is taken up, or changes hands, in seconds. */
@@ -61893,6 +62087,7 @@ if (fuv.x <= 1.0) {
     const roomId = createRoomIds();
     const pendingStreams = /* @__PURE__ */ new Map();
     let session2 = null;
+    const roomSay = createRoomSay();
     const goneFns = /* @__PURE__ */ new Set();
     let quitting = false;
     let roomName = null;
@@ -62816,6 +63011,7 @@ if (fuv.x <= 1.0) {
         quitting = false;
       }
       session2 = null;
+      roomSay.left();
       stopScreen();
       screens.clear();
       tuneTrack = null;
@@ -62855,6 +63051,7 @@ if (fuv.x <= 1.0) {
       if (identity?.device) void devicesOut().ask(whose);
       const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
       session2 = s;
+      roomSay.attach(s);
       if (!offsetApplied) {
         offsetApplied = true;
         const at = d.arrival?.() ?? null;
@@ -63322,6 +63519,8 @@ if (fuv.x <= 1.0) {
         const pan = MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
         return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
       },
+      say: (name, value) => roomSay.say(name, value),
+      heard: (name, fn) => roomSay.heard(name, fn),
       onGone(fn) {
         goneFns.add(fn);
         return () => goneFns.delete(fn);
