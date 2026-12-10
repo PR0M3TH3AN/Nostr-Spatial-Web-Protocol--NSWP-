@@ -19,8 +19,8 @@
  *   neither are their asks.
  * - **One time:** the host's clock. Each member reads how far theirs is from it from its answers (the one that came back
  *   soonest of the last few: half its round trip each way) and begins and joins by it, so a phone whose clock is off
- *   still hears the work with everyone. A member that has heard no answer yet holds the host's word a moment (1 s at
- *   most) for one; a host that never answers (an older kit) is followed by the member's own clock, as before. The host's next few are the asks, then what the music would choose if nobody
+ *   still hears the work with everyone. A member holds the host's word until its first few answers are in (1 s at
+ *   most); a host that never answers (an older kit) is followed by the member's own clock, as before. The host's next few are the asks, then what the music would choose if nobody
  *   asks (`jukeboxChoices`), one plain list: a kit that knows only asks reads it as before.
  *
  *   const juke = new Jukebox(programme, { begin: (w, from) => choirs.get(w)!.start(ctx, dest, from), stop: (w) => choirs.get(w)!.stop() });
@@ -48,12 +48,15 @@ export const JUKE = {
   longest: 200,
   /** How many times a member asks the host's time on choosing a host, how far apart, and then how often. */
   pings: 3,
-  pingApartMs: 200,
+  pingApartMs: 100,
   pingEveryMs: 20_000,
   /** How many answers a member keeps (the one that came back soonest is its reading), and the longest round trip taken. */
   pongsKept: 8,
   longestTripMs: 5000,
-  /** How long a member with no reading yet holds the host's word for its first answer. */
+  /**
+   * How long a member holds the host's word for its first answers (all of the first few: one round trip can be slow one
+   * way, and the work is begun by what is read then), at most.
+   */
   holdForTimeMs: 1000,
 } as const;
 
@@ -285,6 +288,8 @@ export class Jukebox {
   private offsetMs: number | null = null;
   /** The host gave no answer in time (an older kit): its word is followed at once, by this member's own clock. */
   private unanswered = false;
+  /** The first few answers are in (or the time to wait for them is up): the host's word is followed at once. */
+  private settledTime = false;
   /** The host's word, held for a first answer. */
   private held: (JukeWord & { t: "now" }) | null = null;
 
@@ -495,6 +500,7 @@ export class Jukebox {
     this.asked.clear();
     this.offsetMs = null;
     this.unanswered = false;
+    this.settledTime = false;
     const round = ++this.timeRound;
     if (host === null) {
       this.release();
@@ -515,15 +521,17 @@ export class Jukebox {
     };
     this.later(JUKE.pingEveryMs, every);
     this.later(JUKE.holdForTimeMs, () => {
-      if (round !== this.timeRound || this.offsetMs !== null) return;
-      this.unanswered = true;
+      if (round !== this.timeRound) return;
+      // Not all answered in time: with some, by the quickest; with none, an older kit's host, by this member's own clock.
+      if (this.offsetMs === null) this.unanswered = true;
+      this.settledTime = true;
       this.release();
     });
   }
 
   /** The host's word: followed now, or held for a first reading of its time (`holdForTimeMs` at most). */
   private followSoon(w: JukeWord & { t: "now" }): void {
-    if (this.timeOf !== null && this.offsetMs === null && !this.unanswered) {
+    if (this.timeOf !== null && !this.settledTime) {
       this.held = w;
       return;
     }
@@ -577,9 +585,11 @@ export class Jukebox {
       if (trip < 0 || trip > JUKE.longestTripMs) return;
       this.pongs.push({ trip, offset: w.host + trip / 2 - now });
       if (this.pongs.length > JUKE.pongsKept) this.pongs.shift();
-      const first = this.offsetMs === null;
       this.offsetMs = this.pongs.reduce((a, b) => (b.trip < a.trip ? b : a)).offset;
-      if (first) this.release();
+      if (!this.settledTime && this.pongs.length >= JUKE.pings) {
+        this.settledTime = true;
+        this.release();
+      }
       return;
     }
     if (w.t === "here") {

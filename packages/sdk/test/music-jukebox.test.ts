@@ -147,9 +147,10 @@ describe("three visitors on one jukebox", () => {
     expect(a.juke.hosting).toBe(true);
     expect(b.juke.hosting).toBe(false);
     expect(b.begun.map((x) => x.work)).toEqual([DOX]);
-    // It began once a's word reached it (within the 0.6 s a newcomer's words are spread over), where the work had got to.
+    // It began once a's word reached it (within the 0.6 s a newcomer's words are spread over) and a had answered its first
+    // few asks of the time (0.2 s), where the work had got to.
     expect(b.begun[0]!.from).toBeGreaterThanOrEqual(0.01);
-    expect(b.begun[0]!.from).toBeLessThan(0.7);
+    expect(b.begun[0]!.from).toBeLessThan(1);
     expect(b.begun[0]!.from * 1000).toBeCloseTo(b.begun[0]!.at - a.begun[0]!.at, 0);
     // b asks for the second work: the host's board shows it, by b's name.
     b.juke.ask(SECOND);
@@ -167,13 +168,14 @@ describe("three visitors on one jukebox", () => {
     // b's ask is spent.
     expect(b.juke.board.mine).toBeNull();
     expect(a.juke.board.queue).toEqual([]);
-    // A newcomer five seconds in joins it five seconds in.
+    // A newcomer five seconds in joins it five seconds in: once the members' words have come (0.6 s at most) and the
+    // host has answered its first few asks of the time (0.2 s).
     pass(5000);
     const c = visitor(r, "cc", 102);
-    pass(700);
+    pass(1000);
     expect(c.begun.map((x) => x.work)).toEqual([SECOND]);
     expect(c.begun[0]!.from).toBeGreaterThanOrEqual(5);
-    expect(c.begun[0]!.from).toBeLessThan(5.7);
+    expect(c.begun[0]!.from).toBeLessThan(6);
     expect(c.juke.board.now?.work).toBe(SECOND);
     for (const v of [a, b, c]) v.juke.dispose();
   });

@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A jukebox's room goes by its host's clock** (`packages/sdk/src/music-jukebox.ts`, `room.ts`, NSWP-06, NSWP-18 "One time"; docs/backlog/music-in-sync.md, fix 2): each member asks the host the time over the room (`juke:ping:`, to the host alone, said once), and the host answers (`juke:pong:`). Three asks on choosing a host, then one every 20 s, so the host answers as many as are in the room, never their square. A member reads the host's clock from the quickest of its last eight answers and begins and joins by it; it holds the host's word until its first answers are in (1 s at most), and follows a host that never answers (an older kit) by its own clock, as before. Pings and pongs are counted apart from the other jukebox words. New: `juke.time`, `juke.position(work)` (for a performer's `keep`), `jukePing`, `jukePong`; `JukeboxChannel.send` takes `{ once }`. `trials/jukebox.mjs`: a visitor whose clock is 250 ms ahead heard the work 289 and 334 ms ahead on main, and 1 to 14 ms from the others here (medians, three runs).
+
 ## 0.149.0
 
 - **The kit's plugin, cut for kit 0.149.0** (`plugins/bitportal-kit/`, version 0.149.0): changed since kit 0.148.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
