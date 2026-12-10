@@ -41,6 +41,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 **B. In your Quest 3S**
 
 - **74. BitBrowser with no questions** (five minutes; build bitbrowser-noask3, not yet tried in a headset): see 74 below.
+- **75. Singers in step with your Bluetooth headphones** (five minutes; live since kit 0.150.0): see 75 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1444,3 +1445,21 @@ http://192.168.68.84:8898 (BitBrowser's page there; its SHA-256 begins 5565a05d)
 
 - Say: any question that still came up (what it asked), and whether Go back worked.
 
+## 75. Singers in step with your Bluetooth headphones (five minutes; live since kit 0.150.0)
+
+Since kit 0.150.0 a singer's mouth waits for the sound to reach you, as far as your browser says how long that is, and
+everyone in a room keeps one clock for the music. Bluetooth adds about 100 to 300 ms that some browsers under-report;
+this check says how far the Quest's browser gets it right. In the Cathedral (https://cathedral.bitblocks.network/):
+
+1. On the Quest's own speakers, open the menu's Sound tab and read "Sound reaches you after: N ms" (expect about 20
+   to 80).
+2. Connect your Bluetooth headphones, open the Sound tab again and read the same line. It should rise by about 100 to
+   300.
+3. With the headphones on, sit in a front pew while the choir sings: a singer's mouth should open with each syllable
+   you hear, not ahead of it.
+4. The same on the Quest's speakers.
+
+- Say: the two figures from steps 1 and 2, and for steps 3 and 4 whether mouths were with the sound, ahead of it
+  (by about how much), or behind it.
+- If mouths are still ahead with the headphones, a "Sound comes late? Nudge" control on the Sound row is the planned
+  fix (docs/backlog/music-in-sync.md); your answer sets its starting point.
