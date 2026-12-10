@@ -43,6 +43,7 @@ import type { FileFault } from "./file-hosts.js";
 import { chooseLooks, createLookModels, lookBudget, worldDrawsModels, onModelsChange, ownLookNote, showsModels, type LookModels, type LookRefusal } from "./look-models.js";
 import { LOOK_HEIGHT, lookHeight, markGrid, type NostrEvent } from "@nswp/core";
 import type { PaidShown } from "./paid-shown.js";
+import { headYaw } from "./turn.js";
 
 
 /** How long after joining a visitor counts as arriving: within this, someone found inside them moves them aside. */
@@ -230,6 +231,27 @@ export interface RoomHead {
   id: string;
   /** Their head, in the world's own space: x, height, z (metres). */
   at: [number, number, number];
+  /**
+   * Where their head faces: its turn about up, in radians, in the world's own space (`headYaw`, -π to π), as three.js turns
+   * things: 0 looking along -z, a quarter turn (π/2) looking along -x. Forward on the floor is
+   * `[-Math.sin(yaw), -Math.cos(yaw)]` (x, z). From the head's rotation the room already sends; nothing more on the wire.
+   */
+  yaw: number;
+  /**
+   * Whether they are in a headset: the room's pose packet carries a hand (its float 21 isn't 0). At a desk or on a
+   * phone it never does. In a headset with neither hand seen (both controllers put down and hands not tracked) it is
+   * false until a hand is.
+   */
+  headset: boolean;
+}
+
+
+/**
+ * Whether a member's latest pose says they are in a headset (`RoomHead.headset`): it carries a hand, which the room's
+ * pose packet does only from a headset (its float 21 not 0). None yet, or at a desk or on a phone: false.
+ */
+export function inHeadset(pose: Pose | null | undefined): boolean {
+  return !!(pose?.left || pose?.right);
 }
 
 /**
@@ -575,7 +597,8 @@ export interface Presence {
   heads(): [number, number][];
   /**
    * Where each of the room's other members is now, for a world's own scene (the template's `ctx.presence.heads()`):
-   * this page's own id for each (`RoomHead`) and their head in the world's space. Read only. Only those drawn here (a
+   * this page's own id for each (`RoomHead`), their head in the world's space, where it faces, and whether they are in a
+   * headset. Read only. Only those drawn here (a
    * member arriving unseen isn't), never the visitor themselves, and nothing presence doesn't already show: no key, no
    * name.
    */
@@ -2886,11 +2909,20 @@ export function createPresence(d: PresenceOptions): Presence {
     },
     roomHeads() {
       const at = new THREE.Vector3();
+      const turn = new THREE.Quaternion();
       return [...avatars.values()]
         .filter((a) => a.root.visible)
         .map((a) => {
           a.head.getWorldPosition(at);
-          return { id: roomId(a.member.pubkey), at: [at.x, at.y, at.z] as [number, number, number] };
+          a.head.getWorldQuaternion(turn);
+          // Where they face, from the head as drawn (the rotation their pose packets bring, as `at` is their place);
+          // and a headset where a packet carries a hand.
+          return {
+            id: roomId(a.member.pubkey),
+            at: [at.x, at.y, at.z] as [number, number, number],
+            yaw: headYaw(turn),
+            headset: inHeadset(a.target),
+          };
         });
     },
     setSeated(seated) {

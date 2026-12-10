@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`presence.roomHeads()` says where each head faces and whether it is a headset's** (`RoomHead.yaw`, `RoomHead.headset` in `packages/sdk/src/presence.ts`; `inHeadset`; nswp-agents' docs/plans/agents-lessons.md, 1): `yaw` is the drawn head's turn about up in radians (`headYaw`, 0 along -z), `headset` whether its pose packets carry a hand (float 21). Nothing new on the wire. The template's `ctx.presence.heads()` passes both on once it vendors this kit, so every keeper can stay out of every headset visitor's view, not only its own tab's.
 ## 0.149.0
 
 - **The kit's plugin, cut for kit 0.149.0** (`plugins/bitportal-kit/`, version 0.149.0): changed since kit 0.148.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
