@@ -2203,11 +2203,27 @@ const sounds = createSounds({
   theme: { cues: { step: "sounds/step.ogg", hover: null }, music: "sounds/loop.ogg" },
 });
 addSoundControls(controls, sounds);        // the Sound part of the menu, and the controls made audible
-                                           // (with "Sound reaches you after: 51 ms", as the browser says)
+                                           // (with "Sound reaches you after: 51 ms", as the browser says,
+                                           // and "Sound comes late? Nudge", the visitor's own on top)
 sounds.play("cross");                      // a cue, by name
 // each frame, with how far the visitor was moved (not how their head swayed):
 sounds.moved(metres);
 ```
+
+- **When the sound reaches them.** `heardLatency(ctx)` (from `nswp-sdk/music`)
+  is how long a sound takes from where it is scheduled to the visitor's
+  ears: what the browser says (`baseLatency` plus `outputLatency`, read
+  each frame, so headphones connected mid-visit count) and the visitor's
+  own nudge on top. Draw anything that goes with a sound (a mouth, a hand
+  on a key) at `currentTime` less it; the kit's choirs do. The nudge is
+  the Sound row's "Sound comes late? Nudge", from −100 to +400 ms in steps
+  of 50, a step a press, with a line under it ("Mouths and hands move
+  before you hear them? Nudge until they match."). It is for a browser
+  that says too little, as many do for Bluetooth headphones. It is kept
+  in this browser and goes with the visitor (`sound.nudge` in what
+  travels), so it stays this device's. `saidLatency(ctx)` is the
+  browser's part alone. Like the volumes, it is the visitor's own row:
+  under a client, the client draws it.
 
 - **Cues** are a closed list (`CUES`): `step`, `land`, `bump`, `grab`, `drop`,
   `hover`, `press`, `menuOpen`, `menuClose`, `cross`, `arrive`, `join`,

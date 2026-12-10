@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAirlockUrl, buildWayUrl, cleanSettings, PINNED_ITEMS_MOST, PINS_MOST, decodeArrival, decodeSettings, encodeArrival, encodeSettings, parseAirlockFragment, SETTINGS_LINK_LIMIT, wayWithoutDestination, type TravelSettings } from "../src/index.js";
+import { buildAirlockUrl, buildWayUrl, cleanSettings, cleanSoundNudge, SOUND_NUDGE, PINNED_ITEMS_MOST, PINS_MOST, decodeArrival, decodeSettings, encodeArrival, encodeSettings, parseAirlockFragment, SETTINGS_LINK_LIMIT, wayWithoutDestination, type TravelSettings } from "../src/index.js";
 
 const mine: TravelSettings = { sound: { off: false, effects: 0.7, music: 0, voices: 1, hum: true }, text: 1.15, motion: false, wrist: "right", turn: 45, hand: "right", narrow: true, full: true, intense: true, look: 1.5, fov: 90 };
 
@@ -78,6 +78,18 @@ describe("the things from their bag a visitor keeps on their bar", () => {
     expect(back.holding).toMatchObject({ item: thing("blaster") });
     // Two fit with everything else.
     expect(decodeSettings(encodeSettings({ ...all, pinnedItems: [thing("a"), thing("b")] })).pinnedItems).toEqual([thing("a"), thing("b")]);
+  });
+});
+
+describe("a visitor's nudge to their sound (\"Sound comes late? Nudge\")", () => {
+  it("travels in milliseconds, on its nearest step from the least to the most, and nothing that isn't a number", () => {
+    expect(SOUND_NUDGE).toEqual({ least: -100, most: 400, step: 50 });
+    expect(cleanSettings({ sound: { nudge: 150 } })).toEqual({ sound: { nudge: 150 } });
+    expect([63, 74, 76, -24, -26, 437, -1000, 0, -0].map((v) => cleanSettings({ sound: { nudge: v } }).sound?.nudge)).toEqual([50, 50, 100, 0, -50, 400, -100, 0, 0]);
+    expect(Object.is(cleanSoundNudge(-10), 0)).toBe(true);
+    expect([cleanSoundNudge("200"), cleanSoundNudge(NaN), cleanSoundNudge(Infinity), cleanSoundNudge(null)]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(cleanSettings({ sound: { nudge: "200" } })).toEqual({});
+    expect(decodeSettings(encodeSettings({ sound: { music: 0.35, nudge: 250 } }))).toEqual({ sound: { music: 0.35, nudge: 250 } });
   });
 });
 

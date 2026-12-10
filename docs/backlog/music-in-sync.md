@@ -28,6 +28,9 @@ Measure on the live Cathedral, at a desk and in a made-up headset, before changi
   Browsers commonly under-report Bluetooth.
 - **Decided (the orchestrator, for the visitor):** a "Sound comes late? Nudge" control on the menu's Sound row, from
   −100 to +400 ms in steps, kept per device, added on top of `outputLatency`, with a one-line hint. Built by
-  Performance as its own PR from main, after 1467–1470 and the far Docent.
+  Performance as its own PR from main (branch perf-sound-nudge): `sound-nudge`, a step of 50 ms a press, with the line
+  "Mouths and hands move before you hear them? Nudge until they match." under it. It travels with the visitor's
+  volumes (`sound.nudge`), so it stays the device's in every world, and like them it is the visitor's own row, drawn
+  by their client above a world.
 - The owner's Quest check (with and without the headphones, reading "Sound reaches you after" and watching a singer's
   mouth in a front pew) goes on docs/owner-quest-checks.md once 1468 is live.

@@ -184,6 +184,7 @@ The things a visitor has, by the names a world presses them by:
 | `fov` | How wide they see at a desk |
 | `jump` | Jumps |
 | `sound-all`, `sound-effects`, `sound-music`, `sound-voices`, `sound-hum`, `sound-echo`, `sound-words` | Their volumes, the place's hum and its echo, and "Words of what is sung" |
+| `sound-nudge` | "Sound comes late? Nudge": what their sound takes to reach them beyond what their browser says, from −100 to +400 ms, a step of 50 a press, for a browser that says too little (Bluetooth headphones, often). Mouths and hands drawn to go with a sound wait for it too |
 | `sound-piece` | Says which piece of the place's music is playing, and goes on to the next |
 | `gate-buy`, `gate-buy-2`… | In a paid world, while its gate is shut: asks their sign-in address to sell them what the row names, or signs them in first ([NSWP-10](10-identity.md), "The front room"). Absent everywhere else |
 | `room-join`, `room-mic` | Joining the room here, and their microphone |
@@ -342,7 +343,7 @@ settings now go with them instead, the same way the form they are in does:
 
 | Setting | In the link and the arrival | |
 |---|---|---|
-| Their volumes | `sound`: `off`, `effects`, `music`, `voices` (each 0 to 1), `hum`, `echo`, `words` | `words` is "Words of what is sung": `false` where they turned the words of a performance off ([NSWP-18](18-performances.md), "The words on screen") |
+| Their volumes | `sound`: `off`, `effects`, `music`, `voices` (each 0 to 1), `hum`, `echo`, `words`, `nudge` | `words` is "Words of what is sung": `false` where they turned the words of a performance off ([NSWP-18](18-performances.md), "The words on screen"). `nudge` is "Sound comes late? Nudge", in milliseconds, from −100 to 400 in steps of 50: one off its step is taken to the nearest, one past either end to that end, and one that isn't a number is left out. It travels so that it stays the device's, in every world it goes on to |
 | The size of text and controls | `text`: 0.85 to 1.5 | |
 | Whether things move as they open and close | `motion` | |
 | Their hands in a headset | `wrist` (`left`, `right`, `off`), `hand` (which stick moves them), `turn` (30, 45 or 90 degrees a notch), `narrow` (the view narrowed while moving), `fade` (the view fades to black and back when the client jumps them: a step, being stepped aside) | |

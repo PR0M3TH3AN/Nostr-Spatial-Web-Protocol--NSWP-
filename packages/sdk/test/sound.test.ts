@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createHolds, cleanHow, DEFAULT_HOW, shuffledSongs, songBeside, songClock, RESTART_AFTER, SKIP_SECONDS, cleanKit, nextVariant, pieceName, stepShape, stepHeardFrom, stepsHeard, OTHERS_STEPS, heardFrom, STEP_LEVEL, MUSIC_RANGE, MUSIC_SOURCES, musicFade, musicToHear, ambiencePlan, cleanLevels, cleanSongs, cleanTheme, cueRecipe, CUES, DEFAULT_LEVELS, levelStep, LEVEL_STEPS, nextLevel, recipeLength, seeded, songRefusal, songTitle, SOUND_LIMITS } from "../src/sound-store.js";
+import { createHolds, cleanHow, DEFAULT_HOW, shuffledSongs, songBeside, songClock, RESTART_AFTER, SKIP_SECONDS, cleanKit, nextVariant, pieceName, stepShape, stepHeardFrom, stepsHeard, OTHERS_STEPS, heardFrom, STEP_LEVEL, MUSIC_RANGE, MUSIC_SOURCES, musicFade, musicToHear, ambiencePlan, cleanLevels, nextNudge, nudgeWords, cleanSongs, cleanTheme, cueRecipe, CUES, DEFAULT_LEVELS, levelStep, LEVEL_STEPS, nextLevel, recipeLength, seeded, songRefusal, songTitle, SOUND_LIMITS } from "../src/sound-store.js";
 
 describe("the default cues", () => {
   it("has one for everything on the list, each short and quiet", () => {
@@ -70,11 +70,24 @@ describe("a world's own sounds", () => {
   });
 });
 
+describe("the visitor's nudge to their sound", () => {
+  it("goes up a step a press, round to the least after the most, and says itself with its sign", () => {
+    const seen = [0];
+    for (let i = 0; i < 10; i++) seen.push(nextNudge(seen.at(-1)!));
+    expect(seen).toEqual([0, 50, 100, 150, 200, 250, 300, 350, 400, -100, -50]);
+    expect(nextNudge(-50)).toBe(0);
+    expect(nextNudge(73)).toBe(100);
+    expect([nudgeWords(150), nudgeWords(0), nudgeWords(-50)]).toEqual(["+150 ms", "0 ms", "\u221250 ms"]);
+  });
+});
+
 describe("the visitor's volumes", () => {
   it("are theirs, within bounds, with sensible ones to start", () => {
     expect(cleanLevels(null)).toEqual(DEFAULT_LEVELS);
-    expect(cleanLevels({ off: true, effects: 5, music: -1, voices: "loud" })).toEqual({ off: true, effects: 1, music: 0, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true, words: true });
+    expect(cleanLevels({ off: true, effects: 5, music: -1, voices: "loud" })).toEqual({ off: true, effects: 1, music: 0, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true, words: true, nudge: 0 });
     expect(cleanLevels({ hum: false }).hum).toBe(false);
+    // "Sound comes late? Nudge": 0 until they nudge it, kept on its step within its range.
+    expect([DEFAULT_LEVELS.nudge, cleanLevels({ nudge: 180 }).nudge, cleanLevels({ nudge: 900 }).nudge, cleanLevels({ nudge: "lots" }).nudge]).toEqual([0, 200, 400, 0]);
     // "Words of what is sung": on unless they turned it off, and only off is off.
     expect([DEFAULT_LEVELS.words, cleanLevels({ words: false }).words, cleanLevels({ words: "no" }).words]).toEqual([true, false, true]);
     // Hearing other people's music is off until the visitor turns it on, and "yes" in a kept file isn't that.
