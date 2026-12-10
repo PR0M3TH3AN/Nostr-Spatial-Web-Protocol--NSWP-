@@ -8,12 +8,13 @@
  *
  * Each performer's own part is served made from the hall's own files (`music/<work>/parts/`, made once by `nswp music
  * make`, pinned in pieces so it plays from its opening while the rest comes), the nearest singers' first, then the
- * organ's once one singer of each section has its opening (the kit's makeParts), so the first chord never waits on it
- * and the music engine isn't loaded at all; until a singer's part comes, it sings with the kit's stand-in voice (the
- * organist waits for its own). Where the hall served none, they are made on this device (the archive's engine from the
+ * players' once one singer of each section has its opening (the kit's makeParts), so the first chord never waits on
+ * them and the music engine isn't loaded at all; until a singer's part comes, it sings with the kit's stand-in voice (a
+ * player waits for its own). Where the hall served none, they are made on this device (the archive's engine from the
  * hall's own `music/kit/`). Either way a part is kept in this browser, so a second visit begins with every voice its
- * own. The carols' organ plays at the console on the audience's left, at the kit's level for a band (about 7 LU under
- * the twelve singers); the Messiah's strings and oboes wait, silent and off the stage, for the band.
+ * own. The carols' organ plays at the console on the audience's left; the Messiah's band (two violins, a viola, the
+ * bassi on two cellos, two oboes) sits before the choir where the kit lays an orchestra out; each player at the kit's
+ * level for a band.
  *
  * One set of singers sings every work: the choir is built once and changes works where it stands (the kit's
  * `perform`), and only the parts of the work it sings, the one picked and the next are held.
@@ -22,7 +23,8 @@
  */
 import * as THREE from "three";
 import { parsePerformance, type MadeParts, type Performance } from "@nswp/core";
-import { askServedList, leadFor, Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeParts, type JukeboxChannel, type HeldPart, type JukeboxControls, type MakePartsProgress, type StageLayout } from "nswp-sdk/music";
+import { askServedList, leadFor, servedBytes, Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeParts, type JukeboxChannel, type HeldPart, type JukeboxControls, type MakePartsProgress, type StageLayout } from "nswp-sdk/music";
+import { EVERY_CAST } from "./cast.js";
 
 /**
  * The hall's repertoire, in the order its jukebox keeps (the owner's word, 2026-12-07,
@@ -30,9 +32,8 @@ import { askServedList, leadFor, Choir, Jukebox, jukeboxBoard, jukeboxMenu, make
  * the owner chose, with the Messiah's choruses Nos. 4 and 7 between them. With nobody asking, the jukebox plays the
  * work played longest ago, so a hall nobody has asked of goes through them in this order. Each work's `shownAs` is what
  * the board and the menu's tab call it for visitors, where the work's own title is a catalogue's ("Doxology — OLD
- * HUNDREDTH (source-transcription draft)"); its files are as the archive pinned them. The choruses are sung by the
- * choir alone, their strings and oboes silent and off the stage until the band comes (their parts are served, fetched
- * by nothing); the Messiah's solos wait on the owner's word. The four carols are sung with their organ.
+ * HUNDREDTH (source-transcription draft)"); its files are as the archive pinned them. The four carols are sung with
+ * their organ, the Messiah's choruses with their band; the Messiah's solos wait on the owner's word.
  */
 export const REPERTOIRE: readonly { work: string; shownAs: string }[] = [
   { work: "christmas-o-come-o-come-emmanuel", shownAs: "O Come, O Come, Emmanuel" },
@@ -109,7 +110,7 @@ export interface HallChoir {
  * after a tap on a phone's link; the worlds session, 2026-12-09).
  */
 const lists = new Map<string, Promise<MadeParts | null>>();
-/** Each work's singers' parts and its organ's, in bytes as served, once its list has come (the parts its next turn asks for). */
+/** Each work's parts, every performer's, in bytes as served, once its list has come (what its next turn asks for). */
 const listBytes = new Map<string, number>();
 
 /** A work's performance from the hall's own files, or null where it has none (or it doesn't read as one). */
@@ -117,16 +118,14 @@ async function theWork(work: string): Promise<Performance | null> {
   if (!lists.has(work)) {
     const list = askServedList(`./music/${work}/`);
     lists.set(work, list);
-    void list.then((l) => l && listBytes.set(work, l.parts.reduce((n, p) => ((p.kind ?? "singer") === "singer" || p.singer === "organ" ? n + p.bytes : n), 0)));
+    void list.then((l) => l && listBytes.set(work, servedBytes(l)));
   }
   try {
     const res = await fetch(`./music/${work}/performance.json`, { cache: "no-cache" });
     if (!res.ok) return null;
     const read = parsePerformance(await res.json());
     if (!read.ok) return null;
-    // The carols' organ, and no other instrument yet: the Messiah's strings and oboes stay silent, and off the stage,
-    // until the band comes. Each singer's part is unchanged.
-    return { ...read.value, parts: read.value.parts.filter((p) => p.kind !== "instrument" || p.id === "organ") };
+    return read.value;
   } catch {
     return null;
   }
@@ -174,16 +173,17 @@ export async function openChoir(kit: {
   const firstDrawn = new Promise<void>((r) => (drawnOnce = r));
   let updates = 0;
   // One choir, built once and changed in place from work to work (the kit's `perform`): the same figures stand on their
-  // marks whatever is sung, and nothing else of a choir is built. It is built with the first work's cast, the only one
-  // known before ready; a work that comes after and needs a place it hasn't (a part it wasn't built with, or more
-  // singers in one) is never made ready, so the jukebox never begins it. Every work the hall serves now fits: four
-  // parts of three singers, and the carols' organ (a work without one leaves the console unplayed). It holds the parts of the work it sings, or last sang. Beside it, held
-  // apart, the parts of the work the host has picked and of the next, the next's asked for in the last minute of the
-  // one playing (NEXT_LEAD), so it begins on time with every voice its own; at that turn they are handed to the choir,
+  // marks whatever is sung, and nothing else of a choir is built. It is built with every work's cast (EVERY_CAST,
+  // made from the served works by trials/cathedral-cast.mjs; world.json's "musicCast": "every"): four parts of three
+  // singers, the carols' organ and the Messiah's band, a player with nothing in the work playing waiting through it in
+  // its place. Only the first work's performance is fetched before ready; the cast is in this script. A work that comes
+  // after and needs a place it hasn't is never made ready, so the jukebox never begins it (that trial says when one
+  // would). It holds the parts of the work it sings, or last sang. Beside it, held apart, the parts of the work the
+  // host has picked and of the next, the next's asked for in the last minute of the one playing (NEXT_LEAD), so it begins on time with every voice its own; at that turn they are handed to the choir,
   // and the parts it held let go. A work let go is not fetched further (the kit's AbortSignal). So no more than three
   // works' parts are held, and one set of singers (the performance session's measure of NSWP 1298: 48 Docents and every
   // work's parts decoded on arrival; then NSWP 1323's choir per work, two at a time).
-  const choir = new Choir(works.get(first)!, CATHEDRAL_STAGE, { captions: true, furniture: kit.alloy() });
+  const choir = new Choir(works.get(first)!, CATHEDRAL_STAGE, { captions: true, furniture: kit.alloy(), waiting: EVERY_CAST });
   /** Whether the choir has a place for every performer of a work, as `perform` asks. */
   const fits = (perf: Performance): boolean =>
     perf.parts.every((p) => {

@@ -4,8 +4,8 @@
 // Love Begotten by default (the longest carol: its parts the largest, about 2.4 MB each): the works before it in the
 // hall's order are not served, so the jukebox, alone, begins it at once. At a desk and on an upright phone, each in a
 // fresh profile and over a link of its own speed, after a real press (a browser starts no sound before one): every one
-// of the twelve singers' own parts, and the organ's where the work has one (the carols), comes from the hall, the
-// organ's asked for only once one singer of each section has been (the kit's makeParts), the first whole chord (a part
+// of the twelve singers' own parts, and every player's (the carols' organ, the Messiah's band), comes from the hall, the
+// players' asked for only once one singer of each section has been (the kit's makeParts), the first whole chord (a part
 // of every section) soon after the press, and the music engine is never loaded (nothing under music/kit/ is asked for).
 // The order the parts were fetched in is written down: one of each section first.
 //
@@ -26,8 +26,8 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const SITE = "https://192.168.77.9";
 const DIST = join(NSWP, "sites", "cathedral", "dist");
 const WORK = process.env.FIRST ?? "christmas-of-the-fathers-love-begotten";
-// Whether the hall plays the work's organ (1) or it has none (0): the carols have one; the Messiah's band waits.
-const ORGAN = JSON.parse(readFileSync(join(NSWP, "sites", "cathedral", "music", WORK, "parts.json"), "utf8")).parts.some((p) => p.singer === "organ") ? 1 : 0;
+// The work's players, by their parts' files (the carols' organ; the Messiah's band; none for the Doxology).
+const PLAYERS = JSON.parse(readFileSync(join(NSWP, "sites", "cathedral", "music", WORK, "parts.json"), "utf8")).parts.filter((p) => p.kind === "instrument").map((p) => p.file.replace(/^parts\//, ""));
 // The works before it in the hall's order, not served here: the jukebox's first choice is then this one.
 const ORDER = JSON.parse(readFileSync(join(NSWP, "sites", "cathedral", "world.json"), "utf8")).music;
 if (!ORDER.includes(WORK)) throw new Error(`The hall performs no ${WORK}: its world.json names ${ORDER.join(", ")}`);
@@ -101,7 +101,7 @@ try {
     const partBytes = Object.values(JSON.parse(readFileSync(join(DIST, "music", WORK, "parts.json"), "utf8")).parts ?? {}).map((p) => p.bytes).filter(Number.isFinite);
     results[`${at}, ${ms} ms: ${WORK}`] = { pageReadyAfterS: readyS, firstChordAfterPressS: chord ? chordS : null, everyPartAfterPressS: all ? allS : null, partMB: partBytes.length ? Math.round(Math.max(...partBytes) / 1e4) / 100 : null, work: choir?.work, ready: choir?.ready, singers: choir?.singers, players: choir?.players, servedOf: choir?.servedOf };
     check(`${at}: the work heard first is ${WORK}`, choir?.work === WORK, choir);
-    check(`${at}: every singer's own part, twelve of twelve, and ${ORGAN ? "the organ's" : "no player on the stage (the choir alone)"}`, !!all && all.singers.total === 12 && all.singers.ready === 12 && all.players.total === ORGAN && all.players.ready === ORGAN, choir);
+    check(`${at}: every singer's own part, twelve of twelve, and ${PLAYERS.length ? `every player's, ${PLAYERS.length} of ${PLAYERS.length}` : "no player (the choir alone)"}`, !!all && all.singers.total === 12 && all.singers.ready === 12 && all.players.total === PLAYERS.length && all.players.ready === PLAYERS.length, choir);
     check(`${at}: all twelve came from the hall, made`, choir?.servedOf?.[WORK] === 12, choir);
     check(`${at}: the first whole chord (a part of every section) after the press: under 20 s`, !!chord && chordS < 20, { chordS, choir });
     // The music engine never loaded: nothing under music/kit/ asked for.
@@ -109,7 +109,7 @@ try {
     const parts = asked.filter((a) => a.path.startsWith(`/music/${WORK}/parts/`)).map((a) => a.path.slice(`/music/${WORK}/parts/`.length));
     results[`${at}: parts fetched, in order`] = parts;
     check(`${at}: the music engine is never loaded: nothing under music/kit/ asked for`, engine.length === 0, engine.map((a) => a.path));
-    check(`${at}: ${12 + ORGAN} parts fetched from the hall, the singers'${ORGAN ? ", and the organ's after the first four (one of each section)" : ""}`, new Set(parts).size === 12 + ORGAN && (!ORGAN || parts.findIndex((p) => /^organ/.test(p)) >= 4), parts);
+    check(`${at}: ${12 + PLAYERS.length} parts fetched from the hall, the singers'${PLAYERS.length ? ", and the players' after the first four (one of each section)" : ""}`, new Set(parts).size === 12 + PLAYERS.length && PLAYERS.every((f) => parts.indexOf(f) >= 4), parts);
     check(`${at}: no page errors, and no shader or WebGL line`, errors.length === 0, errors);
     await ctx.close();
   }

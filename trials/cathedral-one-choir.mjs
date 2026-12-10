@@ -31,8 +31,8 @@ const DIST = join(NSWP, "sites", "cathedral", "dist");
 const ORDER = JSON.parse(readFileSync(join(NSWP, "sites", "cathedral", "world.json"), "utf8")).music;
 const [FIRST, NEXT] = ORDER;
 const ASKED = "hymns-doxology-old-hundredth";
-/** The parts the hall performs of a work, as it serves them: its singers' and its organ's (the Messiah's band waits). */
-const heard = (w) => JSON.parse(readFileSync(join(DIST, "music", w, "parts.json"), "utf8")).parts.filter((p) => p.kind !== "instrument" || p.singer === "organ").length;
+/** The parts the hall performs of a work, as it serves them: every one (its singers', its organ's or its band's). */
+const heard = (w) => JSON.parse(readFileSync(join(DIST, "music", w, "parts.json"), "utf8")).parts.length;
 /** The hall's rest between works, in seconds (choir.ts, REST). */
 const REST = 25;
 /** How long before a work's end the next work's parts are asked for, in seconds (choir.ts, NEXT_LEAD). */

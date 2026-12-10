@@ -13,14 +13,17 @@
 // KEEP=<a folder> also writes 20 s from mid-nave to listen to, at the kit's levels and at NSWP 1308's (each part 6 dB
 // more), as WAV, never into the repository.
 //
-// The places are CATHEDRAL_STAGE's (sites/cathedral/src/choir.ts) and the hall's, kept in step here by hand as in
-// trials/cathedral-organ-level.mjs. A Cathedral whose works have an organ: DIST names its build (the carols' organ was
-// taken out of main's for now). WORK names the work (left out, Of the Father's Love Begotten); SECONDS how much of it
-// is mixed (left out, its first 40 s: a busy machine mixes about two seconds of sound a second, and there are some twenty mixes).
+// The singers' places are CATHEDRAL_STAGE's (sites/cathedral/src/choir.ts) and the hall's, kept in step here by hand as
+// in trials/cathedral-organ-level.mjs; each player's is asked of the page, which seats them as the hall's choir does (the
+// stage's own place, else the kit's orchestraLayout, for every player of the hall's cast). DIST names a build (left
+// out, this checkout's). WORK names the work (left out, Of the Father's Love Begotten; a Messiah chorus for its band);
+// SECONDS how much of it is mixed (left out, its first 40 s: a busy machine mixes about two seconds of sound a second,
+// and there are some twenty mixes).
 //
 // Sealed: no name resolves; nothing but the build is answered.
 //
-//   DIST=<a build with the carols' organ> npm run trial -- trials/cathedral-band-level.mjs
+//   npm run trial -- trials/cathedral-band-level.mjs
+//   WORK=handel-messiah-hwv56-04-and-the-glory-of-the-lord npm run trial -- trials/cathedral-band-level.mjs
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -46,15 +49,20 @@ const ROWS = [
   { back: 2.52, up: 0.9 },
 ];
 const SPANS = { S: [0, -4.4, -0.88], A: [0, 0.88, 4.4], T: [1, -3.52, -0.44], B: [1, 0.44, 3.52] };
-const PLAYERS = { organ: [-6.5, EYES, FRONT + 3.3] };
 const SEATS = { "front pew": [-1.83, 1.25, -6.6], "mid-nave": [-1.83, 1.25, 5], "back pew": [-1.83, 1.25, 15.6] };
 // The hall's heardTo, 80 m, twice with the echo on (as the Cathedral starts its choir).
 const HEARD_TO = 160;
 
 const list = JSON.parse(readFileSync(join(DIST, "music", WORK, "parts.json"), "utf8"));
 const seen = { S: 0, A: 0, T: 0, B: 0 };
-const placed = list.parts.map((p) => {
-  if ((p.kind ?? "singer") === "instrument") return { id: p.singer, at: PLAYERS[p.singer] ?? PLAYERS.organ };
+// Each player's place, from the page (window.places): in the hall, at a standing Docent's eyes as the organist's were.
+let PLAYERS = {};
+const placed = () => list.parts.map((p) => {
+  if ((p.kind ?? "singer") === "instrument") {
+    const at = PLAYERS[p.singer];
+    if (!at) throw new Error(`no place on the stage for ${p.singer}`);
+    return { id: p.singer, at: [at.x, EYES, FRONT + at.z] };
+  }
   const [row, from, to] = SPANS[p.section];
   const k = seen[p.section]++;
   return { id: p.singer, at: [from + ((to - from) * k) / 2, ROWS[row].up + EYES, FRONT - ROWS[row].back - 0.23] };
@@ -94,7 +102,9 @@ try {
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(`${SITE}/blank`);
   await page.waitForFunction(() => typeof window.measure === "function", null, { timeout: 30000 });
-  const r = await page.evaluate((o) => window.measure(o), { work: WORK, placed, seats: SEATS, limiterAt: ["front pew", "mid-nave"], heardTo: HEARD_TO, reverb: world.acoustics?.reverb, seconds: SECONDS, against: { seat: "mid-nave", music: "/sounds/kit/music/default.ogg", cue: "/sounds/kit/cues/notice.ogg" }, ...(KEEP ? { keep: { seat: "mid-nave", seconds: 20, mixes: { "nswp-1308": 6, "kit-levels": 0 } } } : {}) });
+  PLAYERS = await page.evaluate(() => window.places());
+  results.players = Object.fromEntries(Object.entries(PLAYERS).map(([id, p]) => [id, { x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100 }]));
+  const r = await page.evaluate((o) => window.measure(o), { work: WORK, placed: placed(), seats: SEATS, limiterAt: ["front pew", "mid-nave"], heardTo: HEARD_TO, reverb: world.acoustics?.reverb, seconds: SECONDS, against: { seat: "mid-nave", music: "/sounds/kit/music/default.ogg", cue: "/sounds/kit/cues/notice.ogg" }, ...(KEEP ? { keep: { seat: "mid-nave", seconds: 20, mixes: { "nswp-1308": 6, "kit-levels": 0 } } } : {}) });
   if (r.kept) {
     for (const [name, k] of Object.entries(r.kept)) {
       const file = join(KEEP, `${WORK}-mid-nave-${name}.wav`);

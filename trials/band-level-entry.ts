@@ -10,6 +10,10 @@ import { LoudnessMeter, partLoudness, playerLevel, singerLevel } from "../packag
 import { createRoomBus } from "../packages/sdk/src/room-echo.js";
 import { DEFAULT_LEVELS } from "../packages/sdk/src/sound-store.js";
 import { KIT_LIMITER } from "../packages/sdk/src/sound.js";
+import { instrumentFor } from "../packages/sdk/src/music-instruments.js";
+import { orchestraLayout } from "../packages/sdk/src/music-orchestra.js";
+import { EVERY_CAST } from "../sites/cathedral/src/cast.js";
+import { CATHEDRAL_STAGE } from "../sites/cathedral/src/choir.js";
 
 type V3 = [number, number, number];
 /** A sound in the mix: its channels, where it is (null: not placed, as the place's music and its cues), its level. */
@@ -127,6 +131,8 @@ function wav(b: AudioBuffer): string {
 
 declare global {
   interface Window {
+    /** Where each of the hall's players sits, in the stage's frame: its own place, else the kit's orchestra, as the hall's choir seats them. */
+    places(): Record<string, { x: number; z: number; facing: number }>;
     measure(o: {
       work: string;
       placed: { id: string; at: V3 }[];
@@ -146,6 +152,12 @@ declare global {
 const decode = async (url: string) => {
   const b = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await (await fetch(url)).arrayBuffer());
   return Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c));
+};
+
+window.places = () => {
+  const band = EVERY_CAST.filter((p) => p.kind === "instrument" && p.performers[0]);
+  const kit = orchestraLayout(CATHEDRAL_STAGE, band.map((p) => ({ id: p.id, label: p.label, instrument: instrumentFor(p.sound) })));
+  return Object.fromEntries(band.map((p) => [p.id, CATHEDRAL_STAGE.players?.[p.id] ?? kit[p.id]!]));
 };
 
 window.measure = async (o) => {
