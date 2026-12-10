@@ -34,11 +34,12 @@ import { ACOUSTICS, levelAt, placeInRoom, type Acoustics } from "./music-acousti
 import { LoudnessMeter, playerLevel, singerLevel } from "./music-loudness.js";
 import { InStep } from "./music-in-step.js";
 import { PartPlayer, SamplesPart, WINDOW_RATE, type DecodedWindow, type HeldPart, type PartTaker } from "./music-windows.js";
-import { bowModel, heldModel, instrumentFor, instrumentModel, instrumentSeat, keyX, seatTop, type InstrumentDecl } from "./music-instruments.js";
+import { bowModel, heldModel, instrumentFor, instrumentModel, instrumentSeat, isStandInMaterial, keyX, onePerMaterial, seatTop, type InstrumentDecl } from "./music-instruments.js";
 import { bowThrough, heldPose, type HeldBody, type HeldPose } from "./music-held.js";
 import { orchestraLayout } from "./music-orchestra.js";
 import { createAlloy, type Alloy } from "./alloy.js";
 import type { Torso } from "./docent-walk.js";
+import { heardLatency } from "./audio-latency.js";
 
 /** A rest within a work longer than this (seconds to its next note) and a singer waits at ease, looking about. */
 export const LONG_REST = 6;
@@ -236,15 +237,20 @@ export class Choir implements PartTaker {
     const words = cap && typeof document !== "undefined" ? captionedPerformer(performance, cap.part) : null;
     this.words = words && cap ? new Captions(words, document.body, cap) : null;
     // Risers: one step for each row above the floor, as wide as the parts on it.
+    // What stands still on the stage (its risers, the players' consoles and stands, their seats): drawn as one mesh for
+    // each material once all are placed (`onePerMaterial`), a few draws however big the band.
+    const still = new THREE.Group();
+    still.name = "stage";
+    const riserPaint = new THREE.MeshStandardMaterial({ color: 0x3a2f45, roughness: 0.8 });
     layout.rows.forEach((r, i) => {
       if (r.up <= 0) return;
       const spans = Object.values(layout.parts).filter((p) => p.row === i);
       if (!spans.length) return;
       const from = Math.min(...spans.map((p) => p.from)) - 0.7;
       const to = Math.max(...spans.map((p) => p.to)) + 0.7;
-      const riser = new THREE.Mesh(new THREE.BoxGeometry(to - from, r.up, 1.2), new THREE.MeshStandardMaterial({ color: 0x3a2f45, roughness: 0.8 }));
+      const riser = new THREE.Mesh(new THREE.BoxGeometry(to - from, r.up, 1.2), riserPaint);
       riser.position.set((from + to) / 2, r.up / 2, -r.back);
-      this.group.add(riser);
+      still.add(riser);
     });
     const own = new Set(performance.parts.map((p) => `${p.kind}:${p.id}`));
     const quiet = (o.waiting ?? []).filter((p) => !own.has(`${p.kind}:${p.id}`)).map((p) => ({ ...p, performers: p.performers.map((f) => ({ ...f, notes: [], syllables: [] })), dynamics: undefined }));
@@ -267,13 +273,13 @@ export class Choir implements PartTaker {
         const model = instrumentModel(decl, { front: -spot.facing });
         model.position.set(spot.x, 0, spot.z);
         model.rotation.y = spot.facing;
-        this.group.add(model);
+        still.add(model);
         // Its seat, under where it sits: the player sits as an orchestra's do.
         const seat = instrumentSeat(decl, this.furniture ?? (this.ownFurniture ??= createAlloy("#ffd27f", { gloss: 0.5 })));
         if (seat) {
           seat.position.set(spot.x, 0, spot.z);
           seat.rotation.y = spot.facing;
-          this.group.add(seat);
+          still.add(seat);
         }
         this.add(part, performer, look(part, performer), { emoji: decl.kind === "keys" ? "🎹" : ["violin", "viola", "cello", "contrabass"].includes(decl.id) ? "🎻" : "🎵", title: part.label }, new THREE.Vector3(spot.x, 0, spot.z), spot.facing, "player", decl, n++, waits, o.at);
         const top = seatTop(decl);
@@ -288,6 +294,7 @@ export class Choir implements PartTaker {
         this.add(part, performer, look(part, performer), { emoji: "🎵", title: `${part.label} ${k + 1}` }, new THREE.Vector3(x, row.up, -row.back), 0, "singer", null, n++, waits, o.at);
       });
     }
+    this.group.add(onePerMaterial(still));
     this.singersLeveled();
   }
 
@@ -363,6 +370,17 @@ export class Choir implements PartTaker {
   /** Where the performance is now, in its seconds; null when it is not playing. */
   get at(): number | null {
     return this.startAt === null || !this.audio ? null : this.audio.ctx.currentTime - this.startAt;
+  }
+
+  /**
+   * Where the performance is as the visitor hears it: `at` less the time a sound takes to reach their ears
+   * (`heardLatency`: about 50 ms on a desk's speakers, 150 to 250 ms more over Bluetooth). Each frame's figures (mouths,
+   * hands, keys, bows) and the words on screen go by this, so they are seen with the sound, not before it. Null when it
+   * is not playing.
+   */
+  get heardAt(): number | null {
+    const at = this.at;
+    return at === null ? null : at - heardLatency(this.audio?.ctx);
   }
 
   /**
@@ -674,7 +692,8 @@ export class Choir implements PartTaker {
    * scene).
    */
   update(dt: number, head?: { at: THREE.Vector3; forward: THREE.Vector3; immersive?: boolean }): void {
-    const t = this.at;
+    // What is seen goes with what is heard: the music as it reaches the visitor's ears, not as it is scheduled.
+    const t = this.heardAt;
     if (head) this.heardFrom = (this.heardFrom ?? new THREE.Vector3()).copy(head.at);
     // Hidden (it, or what it stands in, not visible): nothing of it is posed, and three.js walks none of its figures'
     // bones, until it is seen again; then each takes up where the music is. What is heard goes on, from where the
@@ -943,7 +962,8 @@ export class Choir implements PartTaker {
         o?.traverse((m) => {
           if (!(m instanceof THREE.Mesh)) return;
           m.geometry.dispose();
-          (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose());
+          // The stand-ins' one material is every choir's: never let go.
+          (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => !isStandInMaterial(x) && x.dispose());
         });
       s.figure.dispose();
     }

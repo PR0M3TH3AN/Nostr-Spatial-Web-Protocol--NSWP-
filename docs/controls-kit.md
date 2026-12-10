@@ -916,17 +916,76 @@ brings the bar back to its start.
 
 `presence.roomHeads()` says where each of the room's other members is now,
 for your world's own things: NPCs and bodies keeping room from live
-players. Each is `{ id, at }`: `at` their head in the world's space
-(x, height, z), and `id` this page's own name for them (`m1`, `m2`, ...),
-the same while the page is open, even if they leave and come back. Never
-their key or their name: a scene is told where people are, not who. Only
+players. Each is `{ id, at, yaw, headset }`: `at` their head in the
+world's space (x, height, z); `yaw` where their head faces, its turn about
+up in radians as three.js turns things (0 looking along -z, π/2 along -x;
+forward on the floor is `[-Math.sin(yaw), -Math.cos(yaw)]`); `headset`
+whether they are in a headset (their pose packets carry a hand, which only
+a headset's do; with neither hand seen it is false until one is); and `id`
+this page's own name for them (`m1`, `m2`, ...), the same while the page is
+open, even if they leave and come back. Never their key or their name: a
+scene is told where people are, not who. `yaw` and `headset` come from the
+pose packet every client already receives (its floats 3 to 6 and 21,
+[NSWP-06](../protocol/06-rooms.md)): nothing more goes on the wire, and
+working them out is a few multiplications a head. A keeper that stays out
+of a headset visitor's view tests the heads near it, not every pair: at a
+desk the camera isn't a head, so keeping room is enough. Only
 those drawn here (one arriving unseen isn't), and never the visitor
 themselves. Read it each frame; it is read only. The template's scenes get
 it as `ctx.presence.heads()`.
 
 ```js
 for (const { at } of presence.roomHeads()) if (Math.hypot(at[0] - npc.x, at[2] - npc.z) < 1) npc.stepAside(at);
+// In a headset, out of their forward view: within 45° of where they face.
+for (const { at, yaw, headset } of presence.roomHeads()) {
+  const dx = npc.x - at[0], dz = npc.z - at[2], d = Math.hypot(dx, dz);
+  if (headset && d < 3 && (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d > Math.cos(Math.PI / 4)) npc.stepOutOfView(at, yaw);
+}
 ```
+
+### Values of your own, said to the room
+
+`presence.say(name, value)` holds a value of your world's own and says it
+to everyone in the room, and to anyone who joins later; `presence.heard(name,
+fn)` tells you each member's (protocol/06-rooms.md, "A world's own values").
+For things everyone in a room should see alike that nobody needs to keep:
+which hall a group stands in, a member's place on a board, a game's turn.
+
+- **A name** is `<world>:<word>`: a-z, 0-9 and -, 32 characters at most,
+  never the kit's own `juke:` or `room:`. **A value** is anything JSON of
+  4096 bytes at most; `null` holds it no more.
+- **The latest only.** Each member holds one value of each name; a new one
+  takes its place, and nothing is queued. At most one a second goes for each
+  name: said oftener, the latest goes when the second is up. The same value
+  again is not said.
+- **Over the room only.** It goes over the room's own connections, never a
+  relay, and nothing keeps it: what a member holds goes with them. `say`
+  returns false, and says nothing, outside these limits or with no room
+  joined.
+- **`heard`** calls `fn(sessionPubkey, value)` at once for each member's
+  value held now, then for each new one, and with `null` when they let it go,
+  leave or drop (the moment `onGone` is told), and for everyone when this
+  visitor leaves the room. The key is the member's session key in this room,
+  the one `presence` draws them by, not who they are. Your own values are
+  not told back to you. It returns how to stop.
+- **Through leaving and joining.** What `heard` asked for stays through
+  `leave()` and the next `join`, and what this page holds is said in the new
+  room by itself. Say `null` to stop holding one.
+- **In a big room.** A newcomer is told each name by the 64 members who
+  changed theirs most recently, not by everyone, and each member holds the 64
+  most recent of a name (the one longest unchanged is let go, and told as
+  `null`). At 200 members, a newcomer receives about 5 KB for a 60-byte
+  value, and at most about 264 KB for a name every member fills to 4 KB:
+  keep big values to names few members hold.
+- **In a room that shows only named people**, a member's values are heard
+  only once their pass has checked out, as everything else of them is.
+
+```js
+presence.heard("cyberspace:in", (who, v) => (v ? showInHall(who, v.hall) : leftHall(who)));
+presence.say("cyberspace:in", { hall: "observatory" });
+```
+
+In our worlds' page it is `kit.say` and `kit.heard`, the same.
 
 ### People's names and pictures
 
@@ -999,12 +1058,20 @@ time on a device, 1.5 s after (`VR_ASIDE_HOLD`). Then it opens BitLogin's page
 from the same press, still inside the browser's few seconds for it, and ends
 the session. A world's own press that needs BitLogin's screens calls
 `outOfVr` from `nswp-sdk/three` and gets the same; in a headset what it returns
-says `shown: true` at once, and `gone` once the page opened has gone.
+says `shown: true` at once, and `gone` once the page opened has gone. Pass
+the reason for what the press opens, since the line says what to do out
+there: `"sign-in"` for BitLogin's sign-in window (a world's own Sign in,
+finished in that window), `"phone"` only for pairing a phone (BitLogin's
+`/headset/` page, `signInFromPhone` and `createFromPhone`: finished on the
+phone), and `"secure"`, `"wallet"`, `"files"`, `"buy"`, `"allow"` or `"file"`
+for the rest.
 **A browser that shows windows in VR** (`nswp.can("windows")`, browser/spec.md
 section 4: BitBrowser) is the exception. There `outOfVr` opens the page at the
-press, says nothing about leaving, and keeps the session: the browser shows the
-window over the world, and the world goes on being drawn behind it
-(`windowsShownInVr()`). Only a window that browser refused, or a file from the
+press and keeps the session: the browser shows the window over the world, and
+the world goes on being drawn behind it (`windowsShownInVr()`). What it says is
+the window's own line, nothing about leaving (`VR_WINDOW_SAYS`: "BitLogin's
+window is open, here in VR. Sign in there, and you stay where you are." for
+`"sign-in"`; only `"phone"` says to finish on the phone). Only a window that browser refused, or a file from the
 device (`"file"`, which is no window), goes out as above.
 
 When who they are here changes, the HUD says so once at the top centre of
@@ -1024,6 +1091,16 @@ decides whether an arrival's main place is offered, and whether "Change how
 you look" and the guest's "Sign in" (`portal.ask`, `figureAction`,
 `identityAction`) lead to the client that brought them: only to one it names.
 `NSWP.start` takes `trustedClients` too.
+
+**BitLogin under bitportal.network.** A page under bitportal.network (a world
+at `<world>.bitportal.network`, or the portal itself) that names BitLogin
+(`https://bitlogin.network/`) is given BitLogin's second address,
+`https://login.bitportal.network/`, the same build. There BitLogin's frame is
+on the page's own site, so no browser keeps its storage apart and nobody is
+asked for a press to be signed in (BitLogin's docs/one-site-login.md). Every
+other page keeps bitlogin.network, and a signer that isn't BitLogin's is never
+changed. Nothing to set: `configure({ defaultSigner })` does it, and a page of
+its own can ask `signerForPage(address)`.
 
 A signer that was named and says nothing is loaded once more by the kit
 before anyone is told. After that the row reads "bitlogin.network didn't
@@ -2128,6 +2205,7 @@ const sounds = createSounds({
   theme: { cues: { step: "sounds/step.ogg", hover: null }, music: "sounds/loop.ogg" },
 });
 addSoundControls(controls, sounds);        // the Sound part of the menu, and the controls made audible
+                                           // (with "Sound reaches you after: 51 ms", as the browser says)
 sounds.play("cross");                      // a cue, by name
 // each frame, with how far the visitor was moved (not how their head swayed):
 sounds.moved(metres);
@@ -2330,6 +2408,12 @@ close. Say it in world.json, and the kit hears the place through it:
   any length holds a few windows decoded, never the whole part; give it
   `choir` (its `usePart`), not a function of samples, which holds each
   part whole (`Choir.useSamples`, for samples of a world's own).
+  What is seen goes with what is heard: the figures and the words go by
+  `choir.heardAt`, where the music is as it reaches the visitor's ears
+  (`choir.at` less `heardLatency(ctx)`, the browser's `baseLatency` and
+  `outputLatency`, about 50 ms at a desk and often 150 to 250 ms more over
+  Bluetooth). `choir.at` stays the scheduled time, for anything that plays
+  or ends a work.
   `choir.forget()` lets every part go and keeps the figures;
   `dispose()` does too, and a disposed choir holds no part handed on
   later (a fetch still on its way). To stop the fetching itself, give
@@ -2388,7 +2472,11 @@ close. Say it in world.json, and the kit hears the place through it:
   and say so in `world.json`: `"musicCast": "every"`. A world that sings
   its works' choir alone, every instrument part left out of what it
   performs, says `"musicCast": "singers"`: only the singing parts are
-  held to the first work's. A choir hidden (its `group.visible`
+  held to the first work's. `nswp music check`, and the build of a world
+  that serves the work, also refuse a work with a performer nobody would
+  see perform: one with no notes, or a singer with notes and no words
+  (three carols once went live so, every face still). One meant to rest
+  the whole work says `"rests": true` in `performance.json`. A choir hidden (its `group.visible`
   false, or anything it stands in) is posed by nothing and three.js walks
   none of its figures' bones, at no cost a frame; seen again, each takes
   up where the music is, which went on being heard. Parts made before
@@ -2416,7 +2504,19 @@ close. Say it in world.json, and the kit hears the place through it:
   `juke.setChannel(...)` only when it is a different object (the same one
   for as long as the room is the same; null out of a room, where the
   visitor is their own host). The Cathedral's choir runs this way
-  (sites/cathedral/src/choir.ts).
+  (sites/cathedral/src/choir.ts). Everyone in the room goes by the host's
+  clock: each member asks it the time over the room (`juke:ping:`/`pong:`,
+  to the host alone, a few on joining, then every 20 s), so a phone whose
+  clock is off still hears the work with everyone. `juke.time` is the
+  reading (`{ offsetMs, tripMs, answered }`); `juke.position(work)` is where
+  the work is by the room's time, in seconds. Each `begin` is handed it as
+  its third argument, `keep`: forward it, and the performers stay in step
+  with the room. `begin: (work, from, keep) => choir.start(ctx, out, from,
+  { keep })`. A kept choir begins where the room is, and is moved back
+  whenever its device's sound slips (a busy page or phone can come out
+  100 ms late at a start) and onto the host's clock once its member has
+  read it (a work begun before the host's first answer). Leave `keep` out
+  and the choir plays by its own audio clock from where it began.
 
 ## Casual and intense: the two ways of moving
 

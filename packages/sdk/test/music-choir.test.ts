@@ -92,7 +92,9 @@ describe("a choir on the kit's Docents", () => {
     const organist = choir.performers[2]!;
     expect(organist.figure.size?.sitting).toBe(true);
     expect(organist.seat).toBeCloseTo(0.485, 3);
-    expect(choir.group.getObjectByName("seat-church-organ")).toBeTruthy();
+    // Its seat, with whatever else stands still on the stage, in one mesh for its material: named there.
+    const stage = choir.group.getObjectByName("stage")!;
+    expect(!!stage.getObjectByName("seat-church-organ") || stage.children.some((m) => (m.userData.names as string[] | undefined)?.includes("seat-church-organ"))).toBe(true);
     expect(feet(organist).y).toBeLessThan(-0.2);
     choir.dispose();
   });
@@ -141,8 +143,13 @@ describe("a choir on the kit's Docents", () => {
       expect(Math.abs(h.at.z - kb.z)).toBeLessThan(0.05);
     }
     expect(organ!.hands.left.at.x).toBeGreaterThan(organ!.hands.right.at.x);
+    // What is seen waits for what is heard: the browser's way to the ears taken off where the music is scheduled.
+    expect(choir.heardAt).toBe(choir.at);
+    Object.assign(ctx, { baseLatency: 0.01, outputLatency: 0.22 });
+    expect(choir.at! - choir.heardAt!).toBeCloseTo(0.23, 6);
     choir.stop();
     expect(choir.at).toBeNull();
+    expect(choir.heardAt).toBeNull();
     run(choir, 0.5);
     expect(LONG_REST).toBe(6);
     choir.dispose();

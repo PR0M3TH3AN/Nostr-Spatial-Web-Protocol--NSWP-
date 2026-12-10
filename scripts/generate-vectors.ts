@@ -3572,6 +3572,9 @@ const files: Record<string, unknown> = {
     { name: "a_singer_singing_two_notes_at_once", description: "A singer's notes come one after another; only an instrument's may sound together.", performance: withSoprano({ notes: [[0.5, 0.9, 67], [1.0, 0.9, 69], [2.5, 1.8, 71]] }), errors: ["note_invalid"], warnings: [] },
     { name: "a_pitch_past_the_keyboard", description: "A pitch is MIDI, 0 to 127.", performance: withSoprano({ notes: [[0.5, 0.9, 67], [1.5, 0.9, 128], [2.5, 1.8, 71]] }), errors: ["note_invalid"], warnings: [] },
     { name: "an_instrument_with_words", description: "An instrument sings no words.", performance: withPart(1, { performers: [{ ...organ, syllables: [syl("Praise", "e", 0, 1)] }] }), errors: ["instrument_syllables"], warnings: [] },
+    { name: "a_singer_resting_the_whole_work", description: "A second soprano who sings nothing in this work, and says so: \"rests\": true, no notes and no words. Read as resting, and nothing missing.", performance: withPart(0, { performers: [soprano, { id: "S2", rests: true, notes: [], syllables: [] }] }), errors: [], warnings: [] },
+    { name: "resting_with_notes", description: "A performer that rests the whole work has no notes.", performance: withSoprano({ rests: true }), errors: ["rests_with_notes"], warnings: [] },
+    { name: "rests_said_another_way", description: "Resting the whole work is said as true: anything else is read as not resting, with a warning.", performance: withPart(0, { performers: [soprano, { id: "S2", rests: "yes", notes: [], syllables: [] }] }), errors: [], warnings: ["rests_invalid"] },
     { name: "a_syllable_out_of_time", description: "A syllable ends after it starts, and each starts after the last.", performance: withSoprano({ syllables: [soprano.syllables[1], soprano.syllables[0], soprano.syllables[2]] }), errors: ["syllable_invalid"], warnings: [] },
   ];
   const vectors = cases.map((v) => {
