@@ -78,6 +78,10 @@ var NSWP = (() => {
     previewFaces: () => previewFaces,
     previewViews: () => previewViews,
     ready: () => ready,
+    roomHear: () => roomHear,
+    roomHeard: () => roomHeard,
+    roomSay: () => roomSay,
+    roomUnhear: () => roomUnhear,
     run: () => run,
     save: () => save,
     say: () => say2,
@@ -62380,7 +62384,7 @@ if (fuv.x <= 1.0) {
     const roomId = createRoomIds();
     const pendingStreams = /* @__PURE__ */ new Map();
     let session2 = null;
-    const roomSay = createRoomSay();
+    const roomSay2 = createRoomSay();
     const goneFns = /* @__PURE__ */ new Set();
     let quitting = false;
     let roomName = null;
@@ -63304,7 +63308,7 @@ if (fuv.x <= 1.0) {
         quitting = false;
       }
       session2 = null;
-      roomSay.left();
+      roomSay2.left();
       stopScreen();
       screens.clear();
       tuneTrack = null;
@@ -63344,7 +63348,7 @@ if (fuv.x <= 1.0) {
       if (identity?.device) void devicesOut().ask(whose);
       const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
       session2 = s;
-      roomSay.attach(s);
+      roomSay2.attach(s);
       if (!offsetApplied) {
         offsetApplied = true;
         const at = d.arrival?.() ?? null;
@@ -63812,8 +63816,8 @@ if (fuv.x <= 1.0) {
         const pan = MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
         return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
       },
-      say: (name, value) => roomSay.say(name, value),
-      heard: (name, fn) => roomSay.heard(name, fn),
+      say: (name, value) => roomSay2.say(name, value),
+      heard: (name, fn) => roomSay2.heard(name, fn),
       onGone(fn) {
         goneFns.add(fn);
         return () => goneFns.delete(fn);
@@ -72913,6 +72917,53 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       } catch {
       }
     })();
+  }
+
+  // packages/sdk/src/engine-room-values.ts
+  var hearing = /* @__PURE__ */ new Map();
+  var heardSince = /* @__PURE__ */ new Map();
+  var ENGINE_HEARD_MOST = 1024;
+  var keepHeard = (name, who2, value) => {
+    const key = `${name}
+${who2}`;
+    heardSince.delete(key);
+    heardSince.set(key, [name, who2, value]);
+    if (heardSince.size > ENGINE_HEARD_MOST) heardSince.delete(heardSince.keys().next().value);
+  };
+  var attach = () => {
+    const presence3 = enginePresence();
+    if (!presence3) return;
+    for (const [name, stop] of hearing) if (!stop) hearing.set(name, presence3.heard(name, (who2, value) => keepHeard(name, who2, value)));
+  };
+  function roomSay(name, value) {
+    if (!valueName(name) || typeof value !== "string") return false;
+    let read6;
+    try {
+      read6 = JSON.parse(value);
+    } catch {
+      return false;
+    }
+    attach();
+    return enginePresence()?.say(name, read6) ?? false;
+  }
+  function roomHear(name) {
+    if (!valueName(name)) return false;
+    if (!hearing.has(name)) hearing.set(name, null);
+    attach();
+    return true;
+  }
+  function roomUnhear(name) {
+    if (typeof name !== "string") return;
+    hearing.get(name)?.();
+    hearing.delete(name);
+    for (const [key, [n]] of heardSince) if (n === name) heardSince.delete(key);
+  }
+  function roomHeard() {
+    attach();
+    if (!heardSince.size) return "[]";
+    const out = JSON.stringify([...heardSince.values()]);
+    heardSince.clear();
+    return out;
   }
 
   // packages/sdk/src/engine.ts

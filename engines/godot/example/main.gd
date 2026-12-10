@@ -39,6 +39,11 @@ var _items: NswpItems
 var _people: NswpPeople
 var _gate: NswpGate
 var _said: String = ""
+## What each member of the room says of `foundry:note`, by their session key (`Nswp.room_heard`).
+var _notes: Dictionary = {}
+## What a test last asked this world to say to the room (`window.nswpRoomSay`), and what saying it gave.
+var _room_asked: String = ""
+var _room_said: Variant = null
 
 
 func _ready() -> void:
@@ -79,6 +84,17 @@ func _ready() -> void:
 	_people.visitor = _visitor
 	_people.items = _items
 	add_child(_people)
+	# A value of this world's own, said to its room (protocol/06-rooms.md, "A world's own values"):
+	# each member's `foundry:note`, the latest of each, heard from now on, through leaving and
+	# joining again. Null when they stop saying it, or leave.
+	Nswp.room_heard.connect(func(name: String, who: String, value: Variant) -> void:
+		if name != "foundry:note":
+			return
+		if value == null:
+			_notes.erase(who)
+		else:
+			_notes[who] = value)
+	Nswp.room_hear("foundry:note")
 
 	# A paid world's gate (NSWP-10, "The front room"). The kit's script asks what the visitor
 	# holds and puts the one control that asks to buy in the menu; this world draws the gate
@@ -305,7 +321,18 @@ func _report() -> void:
 		"veil": _veil.visible,
 		"gate_at": [snappedf(_gate.global_position.x, 0.01), snappedf(_gate.global_position.y, 0.01), snappedf(_gate.global_position.z, 0.01)],
 		"hands": _visitor.hands_report(),
+		"notes": _notes,
+		"room_said": _room_said,
 	})
+	# A value a test says to the room for this world: `window.nswpRoomSay`, as JSON [name, value,
+	# n] (n only makes a repeat a change). Taken only when it changes; what `room_say` gave is
+	# `room_said` above.
+	var room_ask := str(window.nswpRoomSay)
+	if room_ask != _room_asked:
+		_room_asked = room_ask
+		var asked: Variant = JSON.parse_string(room_ask)
+		if typeof(asked) == TYPE_ARRAY and asked.size() >= 2:
+			_room_said = Nswp.room_say(str(asked[0]), asked[1])
 	# Hands a test makes up, in place of a headset's controllers, so that moving in a headset can be
 	# tried on a flat page: `window.nswpPretendHands`, as JSON, each as `Nswp.hands` takes it and
 	# saying where it is and the way it points. "[]" ends it. Taken only when it changes.

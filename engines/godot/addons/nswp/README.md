@@ -332,6 +332,27 @@ Two people who arrive in the same spot step apart. An `NswpVisitor` moves
 itself; for a visitor of your own, connect `Nswp.nudged` and add what it
 gives to where they stand.
 
+**Values of your world's own**, said to everyone in the room and to anyone
+who joins later: who is in which hall, a door's state. The latest of each
+goes, at most one a second, over the room's own connections, never a relay:
+
+```gdscript
+Nswp.room_heard.connect(func(name: String, who: String, value: Variant) -> void:
+	if name == "mygame:hall":
+		if value == null:
+			left_hall(who)      # they let it go, left or dropped
+		else:
+			show_in_hall(who, value))
+Nswp.room_hear("mygame:hall")              # from now on, through leaving and joining again
+Nswp.room_say("mygame:hall", {"hall": 3})  # false outside the limits or with no room joined
+```
+
+A name is `<your world>:<word>` (a to z, 0 to 9 and `-`, 32 at most), and a
+value anything JSON holds, 4096 bytes at most. `who` is the member's session
+key, as `Nswp.people_info()` gives it. Your own values are not told back to
+you. The example hears `foundry:note`
+([controls-kit.md](../../../../docs/controls-kit.md), "Values of your own, said to the room").
+
 **Not here yet:** a screen someone shares, pressing a person's picture (the
 People tab has everyone), and anything of this in a headset.
 
@@ -357,7 +378,7 @@ yours to decide, and worth deciding on purpose.
 
 | File | What it is |
 |---|---|
-| `nswp.gd` | The `Nswp` autoload. It also keeps a visitor's progress with their account: `save()`, `load_save()` and the signals `saved` and `loaded` ([NSWP-12](../../../../protocol/12-saves.md)). |
+| `nswp.gd` | The `Nswp` autoload. It also keeps a visitor's progress with their account: `save()`, `load_save()` and the signals `saved` and `loaded` ([NSWP-12](../../../../protocol/12-saves.md)); and says values of your world's own to the room: `room_say()`, `room_hear()` and the signal `room_heard`. |
 | `nswp_portal.gd` | `NswpPortal`: a door with nothing drawn. |
 | `nswp_gate.gd` | `NswpGate`: the standard doorway. Set `category` and its sign says what kind of place it leads to. |
 | `nswp_visitor.gd` | `NswpVisitor`: a visitor who moves the way every world's do. |
