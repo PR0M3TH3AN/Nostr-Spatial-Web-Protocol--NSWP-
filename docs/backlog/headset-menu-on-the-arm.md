@@ -12,7 +12,7 @@
 - **Who:** the NSWP builder (the kit's headset menu, `console.ts` and the menu drawing, and the same in the Godot
   add-on); the template's README and RULES.md (worlds own every face button); BitPortal (its own room on the kit's
   menu); BitBrowser (its left Menu button stays "Where to?").
-- **State:** briefed (2026-12-09); the desk and phone parts written down the same day, for the builder after Wavlake.
+- **State:** briefed (2026-12-09); the desk and phone parts written down the same day; the owner's priority, for the builder after Wavlake.
 
 ## It changes earlier answers
 
@@ -89,6 +89,13 @@
 - Worlds at `"full"` keep the HUD up as today; the step is for a world that has taken the screen. The world's tile is
   everywhere. This is the orchestrator's reading (2026-12-09), to make the owner's "same HUD, only reached
   differently" true without hiding the HUD in rooms that show it now.
+
+- **A priority, and a trial (the owner, 2026-12-09):** "ok i think the UI/HUD is described the way i would like
+  it. Lets make it a priority after whatever is being worked on now.  And this will be a good experiment to see how
+  seamlessly Bitportal HUD updates get translated across to other worlds." So after the release, each world session
+  takes it up, and the orchestrator writes down per world what it took: nothing (the kit did it), a version bump, or
+  code of its own (its tile, its menu's rows), and how long. Anything a world had to do by hand is a kit gap, written
+  here.
 
 ## The orchestrator's notes for the design (2026-12-09)
 

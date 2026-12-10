@@ -32,15 +32,18 @@ The owner's backlog page reads this list. Each line: the item, who has it, and w
 1. `performance-whole-stack`: the Cathedral's memory fix is merged (NSWP 1327: 896 MB at the worst, against the
    1.24 GB bar). The kit release waits on one more answer: why a phone is ready in about 5 s on main against 1.8 s
    live. The performance session is profiling it.
-2. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08), out with the next kit release;
+2. `headset-menu-on-the-arm`, with today's HUD on every device (the world's tile beside the arch, the step in, the
+   game's menu first): the owner's priority (2026-12-09), next for the NSWP builder once Wavlake is done. Then every
+   world takes it up, and that is the trial of how well a HUD change reaches other worlds.
+3. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08), out with the next kit release;
    then BitPortal, BitFeed and BitRoad take their parts.
-3. `door-title-and-world-details`: every door alike first (BitPortal, now that the feed fix, the BitBrowser shell
+4. `door-title-and-world-details`: every door alike first (BitPortal, now that the feed fix, the BitBrowser shell
    skip and the #q= search are live, 2026-12-08); the door title and the world's details after the kit release (the
    NSWP builder).
-4. `the-cyberspace-door`: the NSWP builder, after the kit release, beside every door alike.
-5. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
+5. `the-cyberspace-door`: the NSWP builder, after the kit release, beside every door alike.
+6. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
    settings are switched on.
-6. `move-to-bitportal-network`: switch day, with the kit release after the next.
+7. `move-to-bitportal-network`: switch day, with the kit release after the next.
 
 ## The order unbriefed items are taken in
 
