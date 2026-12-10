@@ -80,9 +80,10 @@ describe("a Docent", () => {
       d.model.traverse((o) => (o as THREE.Mesh).isMesh && all.push(o as THREE.Mesh));
       return all;
     };
-    // The same shapes, never copied; materials of its own: body, eye and chest.
+    // The same shapes, never copied (the far level's one shape made once, for every Docent); materials of its own:
+    // body, eye and chest, and the far level's one.
     expect(meshes(a).map((m) => m.geometry)).toEqual(meshes(b).map((m) => m.geometry));
-    expect(a.materials.map((m) => m.name).sort()).toEqual(["body", "eye", "screen"]);
+    expect(a.materials.map((m) => m.name).sort()).toEqual(["body", "eye", "far", "screen"]);
     for (const m of a.materials) expect(b.materials).not.toContain(m);
     const paint = (a.metal.userData as { paint: Record<string, { value: THREE.Color }> }).paint;
     expect(`#${paint.pShell!.value.getHexString()}`).toBe(look.color);
@@ -91,6 +92,21 @@ describe("a Docent", () => {
     // One program for every Docent's body.
     expect((a.metal as THREE.Material).customProgramCacheKey()).toBe((b.metal as THREE.Material).customProgramCacheKey());
   });
+  it("far off (level 2) is one mesh, body, eye and chest told apart by each point, its shape every Docent's", async () => {
+    ready();
+    const a = createDocent(look);
+    const b = createDocent(generatedLook("someone else"));
+    expect(await a.ready).toBe(true);
+    await b.ready;
+    const far = (d: typeof a) => d.model.getObjectByName("LOD2")!.children.filter((o) => (o as THREE.Mesh).isMesh) as THREE.SkinnedMesh[];
+    expect(far(a)).toHaveLength(1);
+    const one = far(a)[0]!;
+    expect((one.material as THREE.Material).name).toBe("far");
+    expect(one.geometry).toBe(far(b)[0]!.geometry);
+    expect(new Set(one.geometry.attributes.part!.array)).toEqual(new Set([0, 1, 2]));
+    expect(one.skeleton).toBe((a.model.getObjectByName("LOD1")!.children[0] as THREE.SkinnedMesh).skeleton);
+  });
+
   it("moves its nine skinned meshes with one skeleton, its own", async () => {
     ready();
     const a = createDocent(look);
@@ -101,9 +117,9 @@ describe("a Docent", () => {
       d.model.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && all.push((o as THREE.SkinnedMesh).skeleton));
       return all;
     };
-    // Three levels of detail, three pieces each, on the file's 57 bones: worked out and sent once a frame, not three
-    // times. Never another Docent's.
-    expect(skeletons(a)).toHaveLength(9);
+    // Three levels of detail, three pieces each up close and one far off, on the file's 57 bones: worked out and sent
+    // once a frame, not three times. Never another Docent's.
+    expect(skeletons(a)).toHaveLength(7);
     expect(new Set(skeletons(a)).size).toBe(1);
     expect(skeletons(a)[0]!.bones).toHaveLength(57);
     expect(skeletons(b)[0]).not.toBe(skeletons(a)[0]);
