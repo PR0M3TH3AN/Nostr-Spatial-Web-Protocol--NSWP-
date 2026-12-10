@@ -2126,6 +2126,7 @@ const sounds = createSounds({
   theme: { cues: { step: "sounds/step.ogg", hover: null }, music: "sounds/loop.ogg" },
 });
 addSoundControls(controls, sounds);        // the Sound part of the menu, and the controls made audible
+                                           // (with "Sound reaches you after: 51 ms", as the browser says)
 sounds.play("cross");                      // a cue, by name
 // each frame, with how far the visitor was moved (not how their head swayed):
 sounds.moved(metres);
@@ -2328,6 +2329,12 @@ close. Say it in world.json, and the kit hears the place through it:
   any length holds a few windows decoded, never the whole part; give it
   `choir` (its `usePart`), not a function of samples, which holds each
   part whole (`Choir.useSamples`, for samples of a world's own).
+  What is seen goes with what is heard: the figures and the words go by
+  `choir.heardAt`, where the music is as it reaches the visitor's ears
+  (`choir.at` less `heardLatency(ctx)`, the browser's `baseLatency` and
+  `outputLatency`, about 50 ms at a desk and often 150 to 250 ms more over
+  Bluetooth). `choir.at` stays the scheduled time, for anything that plays
+  or ends a work.
   `choir.forget()` lets every part go and keeps the figures;
   `dispose()` does too, and a disposed choir holds no part handed on
   later (a fetch still on its way). To stop the fetching itself, give
@@ -2353,6 +2360,21 @@ close. Say it in world.json, and the kit hears the place through it:
   take at `rate`. Measure `rate` from the work's own fetch: the
   `fetchedBytes` that `makeSingerParts`' progress says, over the seconds
   since you called it. Until something is measured it is the least.
+  Keep a choir to a timeline others share (a jukebox's room): give
+  `start` where that timeline is, `choir.start(ctx.audio.context,
+  ctx.audio.music, from, { keep: () => (Date.now() - startedWall) / 1000 })`
+  (null from `keep` once the work isn't the one sung). It begins exactly
+  there, and every two seconds it reads how far its own audio clock has
+  slipped (a stall of the device's sound, a busy phone or headset, a
+  little drift anyway); past 50 ms it moves back, from a moment a tenth
+  of a second ahead, with a 4 ms dip so the jump makes no click (moved
+  later, a little is heard again; moved earlier, a little is left out).
+  Left out, a page that stalls stays behind everyone else to the work's
+  end. `choir.inStep` says its last reading and the moves it made. Any
+  other player kept to a shared timeline can use the same reading:
+  `new InStep(where)`, `look(at)` as often as it looks ahead, and move its
+  clock by what it returns (`PartPlayer.moveTo` for a part played a
+  window at a time).
   `choir.perform(work)` changes works in place, for a programme sung by
   one choir: its figures stay where they stand, and each takes the new
   work's notes, words and dynamics by its part and its place in it (a
@@ -2399,7 +2421,13 @@ close. Say it in world.json, and the kit hears the place through it:
   `juke.setChannel(...)` only when it is a different object (the same one
   for as long as the room is the same; null out of a room, where the
   visitor is their own host). The Cathedral's choir runs this way
-  (sites/cathedral/src/choir.ts).
+  (sites/cathedral/src/choir.ts). Everyone in the room goes by the host's
+  clock: each member asks it the time over the room (`juke:ping:`/`pong:`,
+  to the host alone, a few on joining, then every 20 s), so a phone whose
+  clock is off still hears the work with everyone. `juke.time` is the
+  reading (`{ offsetMs, tripMs, answered }`); `juke.position(work)` is where
+  the work is by the room's time, in seconds, to give a performer as its
+  `keep` (`choir.start(ctx, out, from, { keep: () => juke.position(work) })`).
 
 ## Casual and intense: the two ways of moving
 

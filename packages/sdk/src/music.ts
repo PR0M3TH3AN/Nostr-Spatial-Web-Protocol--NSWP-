@@ -6,6 +6,7 @@
  */
 export type { Doing, Note, Part, Performance, Performer, Syllable, Timeline } from "./music-performance.js";
 export { BREATH_S, beatAt, doingAt, lastAtOrBefore, soundingAt } from "./music-performance.js";
+export * from "./audio-latency.js";
 export * from "./music-sing.js";
 export * from "./music-idle.js";
 export * from "./music-hands.js";
@@ -19,8 +20,9 @@ export { Choir, LONG_REST, performerLook, SATB_LAYOUT, type StageLayout } from "
 export { CAPTION_BOX, CAPTION_FULL_DB, CAPTION_GONE_DB, Captions, captionAt, captionedPerformer, captionLines, captionStrength, captionStrengthOfLevel, InSceneCaption, IN_SCENE, LEAD_IN, LINGER, type CaptionLine, type CaptionNow, type CaptionWord, type WordState } from "./music-captions.js";
 export * from "./music-keep.js";
 export { askServedList, fetchServedParts, leadFor, servedBytes, SERVED_AT_ONCE, type OnPartSamples, type ServedResult } from "./music-served.js";
-export { decodeAt, EARLY_S, heldFromKept, holdMade, PartPlayer, PLAY_AHEAD_S, SAMPLES_WINDOW_S, SamplesPart, SWITCH_AHEAD_S, SWITCH_FADE_S, WebmPart, WINDOW_POST_MS, WINDOW_PRE_MS, WINDOW_RATE, type DecodedWindow, type HeldPart, type PartTaker, type PartWindow } from "./music-windows.js";
+export { InStep, IN_STEP_SAMPLES, IN_STEP_WITHIN_S } from "./music-in-step.js";
+export { decodeAt, EARLY_S, heldFromKept, holdMade, MOVE_DIP_S, PartPlayer, PLAY_AHEAD_S, SAMPLES_WINDOW_S, SamplesPart, SWITCH_AHEAD_S, SWITCH_FADE_S, WebmPart, WINDOW_POST_MS, WINDOW_PRE_MS, WINDOW_RATE, type DecodedWindow, type HeldPart, type PartTaker, type PartWindow } from "./music-windows.js";
 export { inOrder, makeParts, makeSingerParts, sectionsFirst, WORKERS_DEFAULT, WORKERS_MOST, type MakeFrom, type MakePartsFrom, type MakePartsProgress, type MakeProgress } from "./music-make-parts.js";
 export { makeInstrumentParts, toMono, type MakeInstrumentsFrom } from "./music-make-instruments.js";
-export { BOARD_READS, boardLayout, boardLetterHeight, fitWords, pixelsAt, type BoardLine, Jukebox, JUKE, jukeboxBoard, jukeboxHost, jukeboxChoices, jukeboxMenu, jukeboxPick, jukeboxQueue, jukeHere, jukeNow, readJukeWord, roomJukeboxChannel, type JukeAsk, type JukeboxBoard, type JukeboxChannel, type JukeboxControls, type JukeboxOptions, type JukeQueued, type JukeWord } from "./music-jukebox.js";
+export { BOARD_READS, boardLayout, boardLetterHeight, fitWords, pixelsAt, type BoardLine, Jukebox, JUKE, jukeboxBoard, jukeboxHost, jukeboxChoices, jukeboxMenu, jukeboxPick, jukeboxQueue, jukeHere, jukeNow, jukePing, jukePong, readJukeWord, roomJukeboxChannel, type JukeAsk, type JukeboxBoard, type JukeboxChannel, type JukeboxControls, type JukeboxOptions, type JukeQueued, type JukeWord } from "./music-jukebox.js";
 export { hostProgramme, HOST_LINES, MUSIC_CALLS, MUSIC_EVENTS, ProgrammeRunner, type MusicEvent, type MusicEventName, type Programme, type ProgrammeHost } from "./music-programme.js";
