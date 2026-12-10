@@ -15501,6 +15501,13 @@ postMessage({ t: "started" });
     }
     return false;
   };
+  function windowsShownInVr() {
+    try {
+      return globalThis.nswp?.can?.("windows") === true;
+    } catch {
+      return false;
+    }
+  }
   var leaving2 = /* @__PURE__ */ new WeakMap();
   function outOfVr(controls2, open3, why) {
     if (!VR_ASIDE.includes(why)) throw new Error(`outOfVr: ${why} is not one of VR_ASIDE`);
@@ -15508,6 +15515,13 @@ postMessage({ t: "started" });
     if (!host || !host.presenting()) return open3();
     const already = leaving2.get(controls2);
     if (already) return already;
+    if (why !== "file" && windowsShownInVr()) {
+      const opened = open3();
+      if (opened.shown) return opened;
+      setTimeout(() => controls2.say(VR_ASIDE_SAYS[why]), 0);
+      void host.end().then(() => host.openFromHere(open3));
+      return opened;
+    }
     const hold = toldBefore() ? VR_ASIDE_HOLD.laterMs : VR_ASIDE_HOLD.firstMs;
     let gone = () => {
     };

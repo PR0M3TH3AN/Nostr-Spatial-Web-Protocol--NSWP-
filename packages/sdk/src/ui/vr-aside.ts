@@ -82,13 +82,27 @@ const toldBefore = (): boolean => {
   }
   return false;
 };
+/**
+ * Whether the browser shows a window this page opens where the visitor is, a headset included (browser/spec.md,
+ * section 4, `nswp.can("windows")`: BitBrowser draws it as a panel over the world). Found by asking, never by which
+ * browser it is; a browser that doesn't say so is taken not to.
+ */
+export function windowsShownInVr(): boolean {
+  try {
+    return (globalThis as { nswp?: { can?: (name: string) => unknown } }).nswp?.can?.("windows") === true;
+  } catch {
+    return false;
+  }
+}
+
 /** A way out already on its way, for these controls: a second press in the hold goes with it. */
 const leaving = new WeakMap<Controls, Opened>();
 
 /**
- * Open BitLogin's screen for `why`, from the visitor's press. Out of a headset it just opens. In one, it says why in
- * VR (`VR_ASIDE_SAYS`) and holds that line up (`VR_ASIDE_HOLD`); then the screen is opened, still from the press, the
- * session ended, and "Back into VR" put up. Where a window was refused, one press on the flat page opens it. In a
+ * Open BitLogin's screen for `why`, from the visitor's press. Out of a headset it just opens, and in one where the
+ * browser shows a page's window in the headset (`windowsShownInVr`) it opens there, the session kept. In one
+ * elsewhere, it says why in VR (`VR_ASIDE_SAYS`) and holds that line up (`VR_ASIDE_HOLD`); then the screen is
+ * opened, still from the press, the session ended, and "Back into VR" put up. Where a window was refused, one press on the flat page opens it. In a
  * headset what comes back says `shown: true` at once (it is on its way), and `gone` when the screen opened has gone.
  */
 export function outOfVr(controls: Controls, open: () => Opened, why: VrAsideWhy): Opened {
@@ -97,6 +111,17 @@ export function outOfVr(controls: Controls, open: () => Opened, why: VrAsideWhy)
   if (!host || !host.presenting()) return open();
   const already = leaving.get(controls);
   if (already) return already;
+  // A browser that shows the window where the visitor is (BitBrowser): opened at the press, and the session left
+  // running, the world drawn behind it. Ending it there took the visitor out of VR and the window with it (BitBrowser's
+  // headset log, 2026-12-09: "Finish on your phone" for a second, then a flat page, signed out). A file from the
+  // device is no window: it still goes out. Where even this browser refused the window, the way out as anywhere else.
+  if (why !== "file" && windowsShownInVr()) {
+    const opened = open();
+    if (opened.shown) return opened;
+    setTimeout(() => controls.say(VR_ASIDE_SAYS[why]), 0);
+    void host.end().then(() => host.openFromHere(open));
+    return opened;
+  }
   const hold = toldBefore() ? VR_ASIDE_HOLD.laterMs : VR_ASIDE_HOLD.firstMs;
   let gone = (): void => {};
   const going: Opened = { shown: true, gone: new Promise<void>((done) => (gone = done)) };

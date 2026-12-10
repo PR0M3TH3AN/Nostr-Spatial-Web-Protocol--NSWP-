@@ -999,6 +999,12 @@ from the same press, still inside the browser's few seconds for it, and ends
 the session. A world's own press that needs BitLogin's screens calls
 `outOfVr` from `nswp-sdk/three` and gets the same; in a headset what it returns
 says `shown: true` at once, and `gone` once the page opened has gone.
+**A browser that shows windows in VR** (`nswp.can("windows")`, browser/spec.md
+section 4: BitBrowser) is the exception. There `outOfVr` opens the page at the
+press, says nothing about leaving, and keeps the session: the browser shows the
+window over the world, and the world goes on being drawn behind it
+(`windowsShownInVr()`). Only a window that browser refused, or a file from the
+device (`"file"`, which is no window), goes out as above.
 
 When who they are here changes, the HUD says so once at the top centre of
 the view: their picture and name under "Signed in as", for a few seconds, and
