@@ -372,6 +372,10 @@ too, so people look the same in every world.
 | `NSWP.entryPlace(json)` | Where to stand a visitor who has just arrived (protocol/01-worlds.md, "Places to arrive"). `json`: `places`, the entry point's places in your scene, its own spot first (each `position` [x, y, z] and `yaw` in degrees, 0 facing -Z; only places a visitor may stand on), and `least`, how many it must have (`kit.entryPlacesRooms`, 8, for a world with rooms; else `kit.entryPlacesLeast`, 4). Returns JSON `index` and `place`: the first place nobody in the room is within a metre of. Fewer places than `least` are filled with a ring round the first. If the visitor then joins and is inside someone, a frame's `nudge` steps them aside, once, while `view.moving` is false: say `moving: true` in the frame's view whenever they are stepping, walking or turning. In Godot, `Nswp.place(visitor, least)` does this with the `Node3D` children of an `nswp_entry` marker as its places. |
 | `NSWP.figure(name)` | What to draw a person's figure with, by the name a frame gave. |
 | `NSWP.board(key)` | A board's picture, as a PNG in base64, by the key a frame gave. |
+| `NSWP.roomSay(name, json)` | Say a value of your world's own to everyone in the room, and to anyone who joins later: `presence.say`, the same ([controls-kit.md](controls-kit.md), "Values of your own, said to the room"). `json` is the value as JSON text; `"null"` holds it no more. True if said; false, and nothing said, for a name or value outside the limits, or with no room joined. |
+| `NSWP.roomHear(name)` | Hear each member's value of `name` from now on, through leaving and joining again. Asked before the menu, it is heard once there is one. False for a name that isn't one. |
+| `NSWP.roomHeard()` | What was heard since you last asked, as JSON: a list of `[name, who, value]`, oldest change first. `who` is the member's session key (as `peopleInfo` gives it), `value` what they said, or `null` once they let it go, left or dropped. Only the latest of each name and member waits, so ask every frame while hearing anything and act on each. |
+| `NSWP.roomUnhear(name)` | Hear `name` no more; what waited of it goes too. |
 
 What `frame` gives back for people:
 
@@ -421,6 +425,15 @@ What `frame` gives back for people:
 Voices and chat are the page's own. There is nothing of sound for an
 engine to do: say where the visitor's view is each frame, as `frame`
 already asks, and voices come from where their speakers stand.
+
+**A world's own values** (protocol/06-rooms.md, "A world's own values"):
+who is in which hall, a door's state, anything small your world wants each
+member to know of each other. They go over the room's own connections,
+never a relay, and nothing keeps them once the room ends. The limits and
+the way a big room shares them are `presence.say`'s
+([controls-kit.md](controls-kit.md)). In Godot, `Nswp.room_say(name,
+value)` takes any value JSON holds, and `Nswp.room_hear(name)` brings each
+member's as the signal `room_heard(name, who, value)`.
 
 ## What an engine draws for itself
 
@@ -597,6 +610,14 @@ hover. A press says where it landed (`at`, for a song's bar), and a stick
 pushed while a hand points at it scrolls it (`scroll`) without walking or
 turning the visitor, where the kit's answer says `scrolls`. Tried on a flat
 page with made-up hands (`trials/godot-menu-sheet.mjs`).
+
+**Added 2026-12-10, a world's own values** (`Nswp.room_say`,
+`Nswp.room_hear`, `room_heard`), with three visitors in three browsers on a
+stand-in relay (`trials/godot-room-say.mjs`): the example hears
+`foundry:note`. What one world says is heard by the others' GDScript from
+her session key, as she said it; one who joins later hears it as it is now;
+letting it go, and leaving, are told; a name or value outside the limits is
+refused; and the relay sees none of it.
 
 **Not in the Godot addon:** the view through a door,
 posting from a world, and a screen someone shares. The crossing's room is the page's picture of it:

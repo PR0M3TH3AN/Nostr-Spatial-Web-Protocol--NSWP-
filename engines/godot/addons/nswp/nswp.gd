@@ -72,6 +72,10 @@ signal saved(slot: String, kept: String, said: String)
 ## The kit moved the visitor a little along the floor: they arrived on top of someone. An
 ## `NswpVisitor` moves itself; a visitor of your own adds `by` to where it stands.
 signal nudged(by: Vector3)
+## A value of the world's own, said by someone in the room, for a name you hear (`room_hear`):
+## `who` is their session key, `value` what they said (from its JSON: a Dictionary, an Array, a
+## number, a String or a bool), or null once they stopped saying it, left or dropped.
+signal room_heard(name: String, who: String, value: Variant)
 
 ## The project setting that names the Airlock to send a visitor through when they arrived
 ## without one of their own. A visitor who came through an Airlock always goes back through theirs.
@@ -181,6 +185,9 @@ var _frame_said: Dictionary = {}
 var _menu: bool = false
 ## Doors listed in the menu, by id: each a node with `enter()`, and what it is called.
 var _doors: Dictionary = {}
+## The names this world hears from the room (`room_hear`): while there are any, what is heard is
+## asked for each frame.
+var _hearing: Dictionary = {}
 
 
 func _ready() -> void:
@@ -206,6 +213,8 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if _js == null:
 		return
+	if not _hearing.is_empty():
+		_hear()
 	# What the visitor did in the menu since the last frame.
 	var happened: Variant = JSON.parse_string(str(_js.events()))
 	if typeof(happened) != TYPE_ARRAY:
@@ -544,6 +553,47 @@ func load_save(slot: String = "main") -> void:
 		loaded.emit(slot, false, "", "")
 		return
 	_js.load(slot)
+
+
+# ------------------------------------------------------------------------ values said to the room
+# A world's own values, the latest of each, said to everyone in its room and to anyone who joins
+# later (protocol/06-rooms.md, "A world's own values"): who is in which hall, a door's state. The
+# kit's own room carries them, never a relay, and nothing is kept once the room ends.
+
+## Say a value of this world's own to the room. `name` is "<world>:<word>" (a to z, 0 to 9 and -,
+## 32 at most); `value` anything JSON holds, 4096 bytes at most as JSON; null holds it no more.
+## The latest of each, at most one a second. Kept for the next room and said there by itself.
+## False, and nothing said, outside the limits or with no room joined.
+func room_say(name: String, value: Variant) -> bool:
+	if _js == null:
+		return false
+	return bool(_js.roomSay(name, JSON.stringify(value)))
+
+
+## Hear `name` from the room from now on: `room_heard` for each member's value, at once for each
+## held now, then each new one, and null when they stop, leave or drop. Stays through leaving and
+## joining again. False for a name that isn't one.
+func room_hear(name: String) -> bool:
+	if _js == null or not bool(_js.roomHear(name)):
+		return false
+	_hearing[name] = true
+	return true
+
+
+## Hear `name` no more.
+func room_unhear(name: String) -> void:
+	_hearing.erase(name)
+	if _js != null:
+		_js.roomUnhear(name)
+
+
+func _hear() -> void:
+	var heard: Variant = JSON.parse_string(str(_js.roomHeard()))
+	if typeof(heard) != TYPE_ARRAY:
+		return
+	for one: Variant in heard:
+		if typeof(one) == TYPE_ARRAY and one.size() == 3:
+			room_heard.emit(str(one[0]), str(one[1]), one[2])
 
 
 ## Whether this is running in a browser with the kit's script on the page: whether doors lead anywhere.
