@@ -11,10 +11,16 @@
  *   word on who came after whom), and on their leaving the next. Alone, the visitor is their own host. Only the host
  *   begins a work: it says which, and the moment it begins, by the wall clock, a second and a half ahead, so everyone
  *   begins it together; anyone coming later joins it where it has got to.
- * - **What travels** is the room's own channel, two words (protocol/06-rooms.md): `juke:here:` (each member's joining
- *   time and their ask, said to all when it changes and to each newcomer) and `juke:now:` (the host's: what plays,
- *   its start, and the next few, one message to all at each start and to each newcomer). Someone blocked is never
- *   heard, so neither are their asks. The host's next few are the asks, then what the music would choose if nobody
+ * - **What travels** is the room's own channel (protocol/06-rooms.md): `juke:here:` (each member's joining time and
+ *   their ask, said to all when it changes and to each newcomer) and `juke:now:` (the host's: what plays, its start,
+ *   and the next few, one message to all at each start and to each newcomer); and, for the host's time,
+ *   `juke:ping:`/`juke:pong:` (each member's to the host alone and its answer: a few on choosing a host, then one every
+ *   20 s, so the host answers as many as there are members, never their square). Someone blocked is never heard, so
+ *   neither are their asks.
+ * - **One time:** the host's clock. Each member reads how far theirs is from it from its answers (the one that came back
+ *   soonest of the last few: half its round trip each way) and begins and joins by it, so a phone whose clock is off
+ *   still hears the work with everyone. A member that has heard no answer yet holds the host's word a moment (1 s at
+ *   most) for one; a host that never answers (an older kit) is followed by the member's own clock, as before. The host's next few are the asks, then what the music would choose if nobody
  *   asks (`jukeboxChoices`), one plain list: a kit that knows only asks reads it as before.
  *
  *   const juke = new Jukebox(programme, { begin: (w, from) => choirs.get(w)!.start(ctx, dest, from), stop: (w) => choirs.get(w)!.stop() });
@@ -40,6 +46,15 @@ export const JUKE = {
   shown: 3,
   /** The longest word the room carries. */
   longest: 200,
+  /** How many times a member asks the host's time on choosing a host, how far apart, and then how often. */
+  pings: 3,
+  pingApartMs: 200,
+  pingEveryMs: 20_000,
+  /** How many answers a member keeps (the one that came back soonest is its reading), and the longest round trip taken. */
+  pongsKept: 8,
+  longestTripMs: 5000,
+  /** How long a member with no reading yet holds the host's word for its first answer. */
+  holdForTimeMs: 1000,
 } as const;
 
 const WORK = /^[a-z0-9-]{3,120}$/;
@@ -52,7 +67,23 @@ export interface JukeAsk {
   at: number;
 }
 
-export type JukeWord = { t: "here"; since: number; ask: JukeAsk | null } | { t: "now"; work: string; start: number; next: string[] };
+export type JukeWord =
+  | { t: "here"; since: number; ask: JukeAsk | null }
+  | { t: "now"; work: string; start: number; next: string[] }
+  /** A member asking the host's time: its own clock when it asked, in milliseconds. */
+  | { t: "ping"; sent: number }
+  /** The host's answer: the asker's time, given back, and the host's own when it answered. */
+  | { t: "pong"; sent: number; host: number };
+
+/** A member asking the host's time (to the host alone). */
+export function jukePing(sent: number): string {
+  return `juke:ping:${Math.max(0, Math.floor(sent))}`;
+}
+
+/** The host's answer to `jukePing` (to the asker alone): their time, given back, and its own. */
+export function jukePong(sent: number, host: number): string {
+  return `juke:pong:${Math.max(0, Math.floor(sent))}:${Math.max(0, Math.floor(host))}`;
+}
 
 /** A member's word: when they joined the room (unix seconds), and their ask, if any. */
 export function jukeHere(since: number, ask: JukeAsk | null): string {
@@ -82,6 +113,10 @@ export function readJukeWord(said: string): JukeWord | null {
     if (!a || !WORK.test(a[1]!) || !MS.test(a[2]!)) return null;
     return { t: "here", since: Number(m[1]), ask: { work: a[1]!, at: Number(a[2]) } };
   }
+  m = /^juke:ping:(\d+)$/.exec(said);
+  if (m) return MS.test(m[1]!) ? { t: "ping", sent: Number(m[1]) } : null;
+  m = /^juke:pong:(\d+):(\d+)$/.exec(said);
+  if (m) return MS.test(m[1]!) && MS.test(m[2]!) ? { t: "pong", sent: Number(m[1]), host: Number(m[2]) } : null;
   m = /^juke:now:([^@]+)@(\d+)(?:;(.*))?$/.exec(said);
   if (m) {
     if (!WORK.test(m[1]!) || !MS.test(m[2]!)) return null;
@@ -155,8 +190,11 @@ export interface JukeboxChannel {
   me(): string;
   /** When this visitor joined the room, in unix seconds. */
   since(): number;
-  /** Say a word to everyone, or to one member by key. */
-  send(word: string, to?: string): void;
+  /**
+   * Say a word to everyone, or to one member by key. `once`: said once only (the host's time, which a copy said again
+   * later would only make wrong); otherwise as the channel says words.
+   */
+  send(word: string, to?: string, o?: { once?: boolean }): void;
   /** Who is in the room now, but this visitor: their key, their name as the room shows it, and whether they came after. */
   members(): { pubkey: string; name: string; joinedAfterYou?: boolean }[];
   /** Hear jukebox words, comings and goings. Returns how to stop. */
@@ -168,7 +206,7 @@ interface RoomLike {
   readonly self: { pubkey: string };
   readonly joinedSince: number;
   readonly members: { pubkey: string; name: string; joinedAfterYou?: boolean }[];
-  tellJuke(said: string, to?: string): void;
+  tellJuke(said: string, to?: string, o?: { once?: boolean }): void;
   on(event: "juke" | "member" | "leave", fn: (m: { pubkey: string }, said: string) => void): () => void;
 }
 
@@ -177,7 +215,7 @@ export function roomJukeboxChannel(room: RoomLike): JukeboxChannel {
   return {
     me: () => room.self.pubkey,
     since: () => room.joinedSince,
-    send: (word, to) => room.tellJuke(word, to),
+    send: (word, to, o) => room.tellJuke(word, to, o),
     members: () => room.members,
     listen(o) {
       const offs = [room.on("juke", (m, said) => o.heard(m.pubkey, said)), room.on("member", (m) => o.came(m.pubkey)), room.on("leave", (m) => o.gone(m.pubkey))];
@@ -238,6 +276,17 @@ export class Jukebox {
   private readonly changeFns: (() => void)[] = [];
   private readonly clock: () => number;
   private readonly works: readonly string[];
+  /** The host whose time this member reads (null: it hosts, or is alone), and what it has heard of it. */
+  private timeOf: string | null = null;
+  private timeRound = 0;
+  private pongs: { trip: number; offset: number }[] = [];
+  private readonly asked = new Set<number>();
+  /** The host's clock less this one's, in milliseconds, by its quickest answer; null before the first. */
+  private offsetMs: number | null = null;
+  /** The host gave no answer in time (an older kit): its word is followed at once, by this member's own clock. */
+  private unanswered = false;
+  /** The host's word, held for a first answer. */
+  private held: (JukeWord & { t: "now" }) | null = null;
 
   constructor(
     readonly programme: Programme,
@@ -268,6 +317,13 @@ export class Jukebox {
     this.channel = channel;
     this.members.clear();
     this.nowOf.clear();
+    // Another room, or none: whatever was read of a host's time is let go.
+    this.timeOf = null;
+    this.timeRound++;
+    this.offsetMs = null;
+    this.pongs = [];
+    this.asked.clear();
+    this.held = null;
     // In a room, listen before choosing, even with nobody connected yet: those already there may be a moment from it.
     this.settledAt = this.clock() + (channel ? JUKE.settleMs : 0);
     if (channel) {
@@ -326,6 +382,26 @@ export class Jukebox {
     return this.leading();
   }
 
+  /**
+   * Where `work` is now by the room's time (the host's clock, as this member reads it), in seconds; null unless it is
+   * the one playing here. For a performer kept to the room (`Choir.start(…, { keep })`): it follows each new reading.
+   */
+  position(work: string): number | null {
+    const c = this.current;
+    if (!c || c.work !== work || this.runner.playing !== work) return null;
+    return (this.roomNow() - c.start) / 1000;
+  }
+
+  /**
+   * The host's time as this member reads it: its clock less this one's (ms; 0 hosting or alone), the round trip of the
+   * answer that says so, and whether the host has answered at all (null: nothing to read).
+   */
+  get time(): { offsetMs: number; tripMs: number | null; answered: boolean } | null {
+    if (this.timeOf === null) return this.channel ? { offsetMs: 0, tripMs: null, answered: true } : null;
+    const best = this.pongs.length ? this.pongs.reduce((a, b) => (b.trip < a.trip ? b : a)) : null;
+    return { offsetMs: this.offsetMs ?? 0, tripMs: best?.trip ?? null, answered: this.offsetMs !== null };
+  }
+
   /** What plays, what comes next, and this visitor's own ask. */
   get board(): JukeboxBoard {
     const titled = (q: JukeQueued) => ({ work: q.work, title: this.titleOf(q.work), askedBy: q.askers.map((k) => this.nameOf(k)), chosen: "asked" as const });
@@ -352,6 +428,7 @@ export class Jukebox {
 
   dispose(): void {
     this.disposed = true;
+    this.timeRound++;
     this.unlisten?.();
     if (this.startTimer) clearTimeout(this.startTimer);
     for (const t of this.timers) clearTimeout(t);
@@ -401,6 +478,66 @@ export class Jukebox {
     return jukeboxHost(all) ?? this.me();
   }
 
+  /** Now by the room's time: the host's clock, as this member reads it. */
+  private roomNow(): number {
+    return this.clock() + (this.timeOf !== null && this.offsetMs !== null ? this.offsetMs : 0);
+  }
+
+  /**
+   * The host whose time to read: on choosing another, everything heard of the last is let go, and its time is asked a
+   * few times and then every `pingEveryMs`, each to it alone and said once.
+   */
+  private watchTime(): void {
+    const host = this.channel && !this.leading() && this.electedHost() !== this.me() ? this.electedHost() : null;
+    if (host === this.timeOf) return;
+    this.timeOf = host;
+    this.pongs = [];
+    this.asked.clear();
+    this.offsetMs = null;
+    this.unanswered = false;
+    const round = ++this.timeRound;
+    if (host === null) {
+      this.release();
+      return;
+    }
+    const ask = () => {
+      if (round !== this.timeRound) return;
+      const t = Math.floor(this.clock());
+      this.asked.add(t);
+      if (this.asked.size > JUKE.pongsKept * 2) this.asked.delete(this.asked.values().next().value!);
+      this.channel?.send(jukePing(t), host, { once: true });
+    };
+    for (let i = 0; i < JUKE.pings; i++) this.later(i * JUKE.pingApartMs, ask);
+    const every = () => {
+      if (round !== this.timeRound) return;
+      ask();
+      this.later(JUKE.pingEveryMs, every);
+    };
+    this.later(JUKE.pingEveryMs, every);
+    this.later(JUKE.holdForTimeMs, () => {
+      if (round !== this.timeRound || this.offsetMs !== null) return;
+      this.unanswered = true;
+      this.release();
+    });
+  }
+
+  /** The host's word: followed now, or held for a first reading of its time (`holdForTimeMs` at most). */
+  private followSoon(w: JukeWord & { t: "now" }): void {
+    if (this.timeOf !== null && this.offsetMs === null && !this.unanswered) {
+      this.held = w;
+      return;
+    }
+    this.held = null;
+    this.follow(w);
+  }
+
+  /** A held word followed, if it is still the host's last. */
+  private release(): void {
+    const w = this.held;
+    this.held = null;
+    if (w && !this.leading() && this.nowOf.get(this.electedHost()) === w) this.follow(w);
+  }
+
   private leading(): boolean {
     if (!this.channel) return true;
     return this.electedHost() === this.me() && this.clock() >= this.settledAt;
@@ -412,9 +549,10 @@ export class Jukebox {
     const lead = this.leading();
     const became = lead && !this.wasLeading;
     this.wasLeading = lead;
+    this.watchTime();
     if (!lead) {
       const word = this.nowOf.get(this.electedHost());
-      if (word) this.follow(word);
+      if (word) this.followSoon(word);
     } else if (this.begun && !this.runner.playing && (!this.current || became)) {
       // Nothing playing, or the last host left before what they chose began here: choose now.
       if (this.current && !this.runner.playing) this.current = null;
@@ -426,6 +564,24 @@ export class Jukebox {
   private heard(from: string, said: string): void {
     const w = readJukeWord(said);
     if (!w || this.disposed) return;
+    if (w.t === "ping") {
+      // Asked the time: this member's own clock, to the asker alone (only the one they count as host is asked).
+      this.channel?.send(jukePong(w.sent, this.clock()), from, { once: true });
+      return;
+    }
+    if (w.t === "pong") {
+      // The host's answer to one of this member's own asks: half the round trip each way.
+      if (from !== this.timeOf || !this.asked.delete(w.sent)) return;
+      const now = this.clock();
+      const trip = now - w.sent;
+      if (trip < 0 || trip > JUKE.longestTripMs) return;
+      this.pongs.push({ trip, offset: w.host + trip / 2 - now });
+      if (this.pongs.length > JUKE.pongsKept) this.pongs.shift();
+      const first = this.offsetMs === null;
+      this.offsetMs = this.pongs.reduce((a, b) => (b.trip < a.trip ? b : a)).offset;
+      if (first) this.release();
+      return;
+    }
     if (w.t === "here") {
       // Their joining time as they say it, but never before this visitor's where the room says they came after.
       const after = this.channel?.members().find((m) => m.pubkey === from)?.joinedAfterYou;
@@ -436,7 +592,7 @@ export class Jukebox {
     }
     this.nowOf.set(from, w);
     if (!this.members.has(from)) return; // their own here word comes with it; followed then
-    if (from === this.electedHost() && from !== this.me()) this.follow(w);
+    if (from === this.electedHost() && from !== this.me()) this.followSoon(w);
   }
 
   private came(key: string): void {
@@ -444,7 +600,7 @@ export class Jukebox {
     this.later(Math.random() * 600, () => this.channel?.send(this.hereWord(), key));
     // Only while it plays or is about to: between works they hear the next at its start, with everyone.
     const c = this.current;
-    if (this.leading() && c && (this.runner.playing === c.work || c.start > this.clock())) this.channel?.send(jukeNow(c.work, c.start, this.nextWords(c.work)), key);
+    if (this.leading() && c && (this.runner.playing === c.work || c.start > this.roomNow())) this.channel?.send(jukeNow(c.work, c.start, this.nextWords(c.work)), key);
   }
 
   private gone(key: string): void {
@@ -491,8 +647,8 @@ export class Jukebox {
 
   /** The runner began a work: the performers begin at its start, or now, as far into it as it has got. */
   private beginNow(work: string): void {
-    const start = this.current?.work === work ? this.current.start : this.clock();
-    const wait = start - this.clock();
+    const start = this.current?.work === work ? this.current.start : this.roomNow();
+    const wait = start - this.roomNow();
     if (wait > 0) {
       this.startTimer = setTimeout(() => {
         this.startTimer = null;
