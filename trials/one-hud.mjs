@@ -123,6 +123,9 @@ try {
     await page.waitForTimeout(500);
     check("a round played: only the mark stays", (await shown(".quiet")) && !(await shown(".world-tile")) && !(await shown(".menu")) && !(await shown(".bar")), null);
     await shot(page, "desk-quiet");
+    // A line said over the view is near-opaque: a world's own label behind it can't be read through it.
+    const behind = await page.evaluate(() => [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".says:not(.sheet > .says) .say")].map((e) => Number((getComputedStyle(e).backgroundColor.match(/rgba?\([^)]*,\s*([\d.]+)\)/) ?? [0, 1])[1])));
+    check("the lines said over the view are near-opaque", behind.length > 0 && behind.every((a) => a >= 0.9), behind);
     await page.mouse.click(640, 400);
     await page.keyboard.press("Backquote");
     await page.waitForTimeout(500);
@@ -149,6 +152,12 @@ try {
     const bg = await page.evaluate(() => getComputedStyle(document.querySelector("nswp-hud").shadowRoot.querySelector(".quiet")).backgroundColor);
     check("a round played on a phone: the mark floats alone, smaller, with no tile behind it, and no bar", !!mark && mark.width < 44 && /rgba\(0, 0, 0, 0\)|transparent/.test(bg) && !(await shown(".bar")), { mark, bg });
     await shot(page, "phone-mark");
+    // The line that says so goes by itself, so it doesn't sit over the round.
+    const sayingNow = () => page.evaluate(() => [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".says:not(.sheet > .says) .say")].map((e) => e.textContent));
+    const saidFirst = await sayingNow();
+    await page.waitForTimeout(4600);
+    const saidLater = await sayingNow();
+    check("the playing line is said, and gone again by itself within five seconds", saidFirst.includes("Playing: your controls are behind the mark.") && !saidLater.includes("Playing: your controls are behind the mark."), { saidFirst, saidLater });
     await page.touchscreen.tap(mark.x + mark.width / 2, mark.y + mark.height / 2);
     await page.waitForTimeout(500);
     check("a tap brings the HUD up, the world's menu first", (await shown(".world-tile")) && (await shown(".sheet")) && (await view()).menuOf === "world", await view());

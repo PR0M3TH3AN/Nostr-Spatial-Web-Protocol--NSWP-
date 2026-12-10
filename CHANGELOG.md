@@ -10,6 +10,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   - On a phone, the mark floats alone, smaller; a tap shows the HUD, and a tap on the game hides it.
   - In a headset, a hand turned palm up shows the arch (and the tile) on its forearm, and the other hand opens the menu there. No controller button opens the menu: B and Y are the world's (`onUpper(slot)`); `onMenu` and `onSummon` are no longer called.
   - Godot: `Nswp.world_menu(name, icon, tabs, {"press": true})`, with the signals `world_row_pressed(id)` and `world_menu_pressed`; engine script version 28.
+  - Lines said over the view are near-opaque, so a world's own label behind one can't be read through it. The playing line reads "Playing: your controls are behind the mark." and goes after about four seconds.
   - New vectors in `menu-words.json`; new tests in `world-tile.test.ts`; new trial: `trials/one-hud.mjs`.
 - **The Cathedral's singers' faces follow their singing in every carol** (`sites/cathedral/music/`, docs/backlog/choir-faces-while-singing.md; the owner, 2026-12-09): O Come, Of the Father's Love and What Child were added with no notes or syllables for any singer, so all through them each singer showed its own waiting face. They're read again from their pinned files (`nswp music add --from`), and only the singers' notes and syllables change. New trial: `trials/cathedral-choir-faces.mjs` (every served singer has notes and syllables; twelve faces follow their singing in the page).
 

@@ -205,6 +205,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* ---- a few words for a moment: bottom left */
 .says { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 128px * var(--s)); display: grid; gap: 6px; max-width: min(80vw, 360px); }
 .say { padding: 8px 12px; border-radius: 4px 12px 12px 4px; border-left: 2px solid rgb(var(--accent)); }
+/* A line said over the view stands over whatever the world draws there (its own labels, signs): near-opaque, so a
+   world's words behind it can't be read through it and the two never read as one (the orchestrator, 2026-12-09). */
+.says .say { background: rgba(var(--glass), .94); }
 /* Something held in the left hand is drawn low on the left of the view: the lines stand on the right instead, mirrored,
    so a message the visitor needs to read never lies over what they hold (the orchestrator, 2026-12-09). What is held
    stays where it is: it never moves for a line said (BitPortal's measure, 2026-12-04). */

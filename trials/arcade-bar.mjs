@@ -78,7 +78,13 @@ const read = (page) =>
       bar: seen(bar) ? box(bar) : null,
       keys: keys.length,
       pressable: pressable.length,
-      firstKey: pressable[0] ? { box: box(pressable[0]), label: (pressable[0].getAttribute("aria-label") || pressable[0].textContent || "").trim().slice(0, 30) } : null,
+      // The first key that keeps the visitor here: the place's own keys lead the bar (Cyberspace, Home, Leave), and a
+      // press of those goes, which would end the trial's page.
+      firstKey: (() => {
+        const label = (k) => (k.getAttribute("aria-label") || k.textContent || "").trim().slice(0, 30);
+        const k = pressable.find((k) => !/Cyberspace|Home|Leave|Join|Back/i.test(label(k))) ?? null;
+        return k ? { box: box(k), label: label(k) } : null;
+      })(),
       mark: seen(root.querySelector(".quiet")) ? box(root.querySelector(".quiet")) : null,
       card: seen(root.querySelector(".id")),
       menuButton: seen(root.querySelector(".menu")),
@@ -129,7 +135,7 @@ try {
       const [l, t, r, b] = down.firstKey.box;
       await page.touchscreen.tap((l + r) / 2, (t + b) / 2);
       await page.waitForTimeout(400);
-      check(`on a phone, a tap on the bar's first key ("${down.firstKey.label}") is a press of it`, (await page.evaluate(() => window.__tapped)) === 1, await page.evaluate(() => window.__tapped));
+      check(`on a phone, a tap on a key of the bar ("${down.firstKey.label}") is a press of it`, (await page.evaluate(() => window.__tapped)) === 1, await page.evaluate(() => window.__tapped));
       // Whatever that key did (a sheet, a chat), put away again for what follows.
       await page.evaluate(() => { window.__nswpTest.hud.setOpen(false); window.__nswpTest.hud.setChatOpen?.(false); });
       await page.waitForTimeout(300);
@@ -152,8 +158,9 @@ try {
     check("on a phone, a tap on the corner mark brings the menu up, and the bar with it", up.sheetUp && !!up.bar, { sheetUp: up.sheetUp, bar: up.bar });
     check("on a phone, the sheet's foot stands above the bar: the bar is not under the sheet", !!up.sheet && !!up.bar && up.sheet[3] <= up.bar[1], { sheet: up.sheet, bar: up.bar });
     check('on a phone, "Keep this tab on your bar" is offered: there is a bar to keep it on', up.pin === true, up.pin);
-    // The menu's button is the mark with no words, and on a touch screen no hint shows, even after a tap on it.
-    const markHint = await page.evaluate(() => { const b = document.querySelector("nswp-hud").shadowRoot.querySelector("button.quiet"); const h = b.querySelector(".hint"); return { words: b.innerText.trim(), hint: h && getComputedStyle(h).display !== "none" }; });
+    // The menu's button is the mark with no words, and on a touch screen no hint shows, even after a tap on it: the
+    // one shown, the arch now that the HUD is up (a hidden element's innerText is its whole text, shown or not).
+    const markHint = await page.evaluate(() => { const root = document.querySelector("nswp-hud").shadowRoot; const b = [root.querySelector("button.quiet"), root.querySelector("button.menu")].find((e) => e && getComputedStyle(e).display !== "none"); const h = b.querySelector(".hint"); return { words: b.innerText.trim(), hint: h && getComputedStyle(h).display !== "none" }; });
     check("on a phone, the menu's button has no words, and no hint shows after a tap on it", markHint.words === "" && markHint.hint === false, markHint);
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: join(SHOTS, "arcade-bar-phone.png") }).catch(() => undefined);
