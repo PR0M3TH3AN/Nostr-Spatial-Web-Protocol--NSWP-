@@ -271,6 +271,7 @@ try {
       const url = new URL(route.request().url());
       if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
       if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage.replaceAll(JSON.stringify(WORLD), JSON.stringify(ORIGIN)) });
+      if (url.origin === "https://bitblocks-ice.bitunlock.workers.dev") return fulfill(route, { status: 403, contentType: "text/plain", body: "" });
       if (url.origin !== ORIGIN) {
         elsewhere.add(url.origin);
         return route.abort();
