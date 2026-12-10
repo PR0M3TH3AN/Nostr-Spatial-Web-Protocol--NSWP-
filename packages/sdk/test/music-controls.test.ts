@@ -30,6 +30,10 @@ const make = (o: { songs?: Song[]; current?: Song | null } = {}) => {
   const state = { songs: o.songs ?? SONGS, current: o.current === undefined ? SONGS[0]! : o.current, playing: false, position: 83, duration: 225, how: cleanHow(null) as JukeHow };
   const jukebox: Jukebox = {
     list: () => [...state.songs],
+    // Songs heard from a service (Wavlake): none queued here.
+    queued: () => [],
+    listen: async () => false,
+    queueUp: () => {},
     add: async () => null,
     remove: async () => {},
     play: async (id) => (asked.push(`play ${id ?? ""}`.trim()), (state.playing = true), changed(), true),
