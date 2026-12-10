@@ -69,6 +69,7 @@ const make = (o: { songs?: Song[]; current?: Song | null } = {}) => {
     piece: null,
     nextPiece: () => false,
     hasHum: false,
+    context: { baseLatency: 0.0107, outputLatency: 0.04 },
   } as unknown as Sounds;
   const controls = createControls({ title: "A page" });
   addSoundControls(controls, sounds);
@@ -80,6 +81,19 @@ const make = (o: { songs?: Song[]; current?: Song | null } = {}) => {
   };
   return { controls, state, asked, sound, row, press };
 };
+
+describe("how long sound takes to reach the visitor", () => {
+  it("is one row in Sound, in milliseconds as the browser says, after the levels; pressing says what it is for", async () => {
+    const m = make();
+    const ids = m.sound().map((i) => i.id);
+    expect(ids.indexOf("sound-delay")).toBe(ids.indexOf("sound-voices") + 1);
+    expect(m.row("sound-delay")!.label).toBe("Sound reaches you after: 51 ms");
+    const said: string[] = [];
+    m.controls.onSay((w) => said.push(w));
+    await m.press("sound-delay");
+    expect(said.at(-1)).toMatch(/^Your browser says sound takes 51 ms to reach you\./);
+  });
+});
 
 describe("the rows for a visitor's own music", () => {
   it("are what is playing with a bar to move along, the song before, play, the song after, a little way back and on, how it goes, then the songs", () => {

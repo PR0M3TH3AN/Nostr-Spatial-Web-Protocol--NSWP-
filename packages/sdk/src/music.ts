@@ -6,6 +6,7 @@
  */
 export type { Doing, Note, Part, Performance, Performer, Syllable, Timeline } from "./music-performance.js";
 export { BREATH_S, beatAt, doingAt, lastAtOrBefore, soundingAt } from "./music-performance.js";
+export * from "./audio-latency.js";
 export * from "./music-sing.js";
 export * from "./music-idle.js";
 export * from "./music-hands.js";
