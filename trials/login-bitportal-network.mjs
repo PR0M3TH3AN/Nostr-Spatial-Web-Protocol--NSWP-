@@ -86,16 +86,27 @@ const run = async (WORLD, WANT, OTHER, LABEL) => {
   const locked = await until(async () => asked.includes(`${WANT} state`) && (await page.evaluate(() => window.__nswpTest.signer?.()?.state === "locked")), 20000);
   check(`${LABEL}: the stand-in there is asked how it stands, and the world reads "signed out"`, !!locked, { state: await page.evaluate(() => window.__nswpTest.signer?.()?.state), asked });
 
+  // What the world says, for a press that opens nothing.
+  const said = [];
+  await page.exposeFunction("__said", (t) => void said.push(t));
+  await page.evaluate(() => window.__nswpTest.controls.onSay((t) => window.__said(t)));
   await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "you"));
   const host = new URL(WANT).host;
   const row = page.locator("nswp-hud").getByRole("button", { name: new RegExp(host.replace(/\./g, "\\.")) }).first();
   const seen = await until(() => row.isVisible(), 10000);
   check(`${LABEL}: You's Sign in row says ${host} before anything is pressed`, !!seen, await page.locator("nswp-hud").getByRole("button").allInnerTexts().catch(() => null));
-  const box = seen ? await row.boundingBox() : null;
+  // Pressed where the row has come to rest: measured while the menu still opens, a press lands beside it.
+  const still = async () => {
+    const a = await row.boundingBox();
+    await page.waitForTimeout(200);
+    const b = await row.boundingBox();
+    return a && b && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 ? b : null;
+  };
+  const box = seen ? await until(still, 10000) : null;
   if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const win = await until(() => popups[0] ?? null, 8000);
   const winAt = win ? win.url() : null;
-  check(`${LABEL}: pressed, the sign-in window opens at ${WANT}/connect/`, typeof winAt === "string" && winAt.startsWith(`${WANT}/connect/`), winAt);
+  check(`${LABEL}: pressed, the sign-in window opens at ${WANT}/connect/`, typeof winAt === "string" && winAt.startsWith(`${WANT}/connect/`), { winAt, pressed: seen ? await row.innerText().catch(() => null) : null, rows: await page.locator("nswp-hud").getByRole("button", { name: new RegExp(host.replace(/\./g, "\\.")) }).allInnerTexts().catch(() => null), said });
   const other = [...reached].filter((r) => r.startsWith(OTHER));
   check(`${LABEL}: nothing is asked of ${OTHER}`, other.length === 0 && !asked.some((a) => a.startsWith(OTHER)), { other, asked });
   check(`${LABEL}: no page errors`, errors.length === 0, errors);
