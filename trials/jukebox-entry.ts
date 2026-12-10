@@ -16,6 +16,10 @@ declare global {
     leave(): void;
     /** The board by the stage, as drawn now. */
     board(): string;
+    /** A page whose next start's timer comes `ms` late, as a busy phone's can (the jukebox's own start timer, once). */
+    lateAtStart(ms: number): void;
+    /** Each start timer held back that fired: its wait, and when by the machine's clock. */
+    heldFired: { wait: number; at: number }[];
   }
 }
 
@@ -69,6 +73,21 @@ window.go = async ({ performance: perf, works, skewMs, intervalSec }) => {
     }
     if (window.samples.length > 4000) window.samples.splice(0, 1000);
   }, 50);
+  window.heldFired = [];
+  window.lateAtStart = (ms) => {
+    // The jukebox's start timer (this trial's bundle isn't minified, so it is known by what it sets), held back once.
+    // Every start timer set until that start has begun (the host's word comes twice, and each sets it afresh).
+    const real = window.setTimeout;
+    const until = window.begun.length;
+    window.setTimeout = ((fn: TimerHandler, wait?: number, ...rest: unknown[]) => {
+      if (window.begun.length > until) window.setTimeout = real;
+      else if (typeof fn === "function" && String(fn).includes("startTimer = null")) {
+        const held = (wait ?? 0) + ms;
+        return real(() => (window.heldFired.push({ wait: held, at: Date.now() }), (fn as () => void)()), held, ...rest);
+      }
+      return real(fn, wait, ...rest);
+    }) as typeof window.setTimeout;
+  };
   window.leave = () => {
     for (const c of choirs.values()) c.stop();
     juke.dispose();
