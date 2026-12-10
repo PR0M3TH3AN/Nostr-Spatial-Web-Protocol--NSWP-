@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Cathedral's singers' faces follow their singing in every carol** (`sites/cathedral/music/`, docs/backlog/choir-faces-while-singing.md; the owner, 2026-12-09): O Come, Of the Father's Love and What Child were added with no notes or syllables for any singer, so all through them each singer showed its own waiting face. They're read again from their pinned files (`nswp music add --from`), and only the singers' notes and syllables change. New trial: `trials/cathedral-choir-faces.mjs` (every served singer has notes and syllables; twelve faces follow their singing in the page).
+
 ## 0.148.0
 
 - **The kit's plugin, cut for kit 0.148.0** (`plugins/bitportal-kit/`, version 0.148.0): changed since kit 0.147.0: add-the-kit-to-an-existing-site, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
