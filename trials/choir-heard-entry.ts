@@ -8,7 +8,7 @@ import { Choir, type StageLayout } from "../packages/sdk/src/music.js";
 
 declare global {
   interface Window {
-    go(o: { performance: unknown; seconds: number }): Promise<{
+    go(o: { performance: unknown; seconds: number; delayMs?: number; saysMs?: number }): Promise<{
       changes: { singer: number; heard: number; scheduled: number }[];
       edges: number[][];
       latency: { base: number | null; output: number | null; outputTimestampMs: number[] };
@@ -23,14 +23,25 @@ const STAGE: StageLayout = {
   audience: { x: 0, z: 30, depth: 22 },
 };
 
-window.go = async ({ performance: perf, seconds }) => {
+// Bluetooth, made up (`delayMs`): the sound held that long more on its way out, as a headset's radio holds it, and the
+// browser's `outputLatency` saying `saysMs` more than it did (all of it where it tells the truth; less where it
+// under-reports). What is heard is then later by `delayMs`, whatever the browser says.
+window.go = async ({ performance: perf, seconds, delayMs = 0, saysMs = 0 }) => {
   const read = parsePerformance(perf);
   if (!read.ok) throw new Error("the performance doesn't read");
   const ctx = new AudioContext();
   await ctx.resume();
   const out = ctx.createGain();
   out.gain.value = 0.05;
-  out.connect(ctx.destination);
+  if (delayMs > 0) {
+    const radio = ctx.createDelay(1);
+    radio.delayTime.value = delayMs / 1000;
+    out.connect(radio).connect(ctx.destination);
+  } else out.connect(ctx.destination);
+  if (saysMs > 0) {
+    const own = Object.getOwnPropertyDescriptor(AudioContext.prototype, "outputLatency")?.get;
+    Object.defineProperty(ctx, "outputLatency", { get: () => (own ? (own.call(ctx) as number) : 0) + saysMs / 1000 });
+  }
   const choir = new Choir(read.value, STAGE, { captions: false });
   const singers = choir.performers.filter((s) => s.kind === "singer");
   const changes: { singer: number; heard: number; scheduled: number }[] = [];
@@ -62,7 +73,7 @@ window.go = async ({ performance: perf, seconds }) => {
       if (at !== null && ts.contextTime !== undefined && ts.performanceTime !== undefined) {
         // The sample leaving the speakers now: the one the browser paired with its clock, carried on to this moment.
         const leaving = ts.contextTime + (now - ts.performanceTime) / 1000;
-        heardNow = at - (ctx.currentTime - leaving);
+        heardNow = at - (ctx.currentTime - leaving) - delayMs / 1000;
         outputAhead.push((ctx.currentTime - leaving) * 1000);
       }
       choir.update((now - last) / 1000, head);

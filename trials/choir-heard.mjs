@@ -7,6 +7,10 @@
 //   A. The faces change (a few hundred times over the watch).
 //   B. Each change is within 40 ms of the sound it goes with, as heard (median and nine in ten), not ahead of it by
 //      the way out to the speakers.
+//   C. Over Bluetooth, made up: the sound held 250 ms more on its way out (a delay before the speakers) and the
+//      browser's outputLatency saying so. The same, within 40 ms. (The owner listens over Bluetooth, 2026-12-10.)
+//   Printed, not judged: the same 250 ms with the browser saying only 50 ms of it, as some under-report. The faces
+//   can only go by what the browser says, so they come early by what it leaves out (about 200 ms).
 //
 // A real AudioContext in a desk's Chrome (headless): its own way out to the speakers is what the browser says
 // (`outputLatency`, `baseLatency`); a headset's or Bluetooth's is more, and the kit takes whatever the browser says.
@@ -58,7 +62,13 @@ try {
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.goto(`${SITE}/blank`);
     await page.waitForFunction(() => document.title === "ready");
-    const seen = await page.evaluate((o) => window.go(o), { performance, seconds: SECONDS });
+    // The way out as it is here; then Bluetooth made up, 250 ms more, the browser saying so (C); then the same with the
+    // browser saying only 50 ms of it (D: some browsers under-report, and the figures can only go by what it says).
+    for (const [name, delayMs, saysMs] of [["here", 0, 0], ["Bluetooth, told", 250, 250], ["Bluetooth, under-told", 250, 50]]) {
+    const seen = await page.evaluate((o) => window.go(o), { performance, seconds: name === "here" ? SECONDS : Math.min(SECONDS, 12), delayMs, saysMs });
+    // Only changes once the work has begun: each singer's first face, set in the lead-in before it (where it is less
+    // than 0), goes with no sound.
+    seen.changes = seen.changes.filter((c) => c.scheduled >= 0);
     // Each change against the nearest edge of its own singer's, as heard: + after the sound, − before it.
     const gaps = seen.changes.map((c) => {
       let best = Infinity;
@@ -70,12 +80,18 @@ try {
       for (const e of seen.edges[c.singer]) if (Math.abs(c.scheduled - e) < Math.abs(best)) best = c.scheduled - e;
       return best * 1000;
     });
-    results["the way out, as the browser says (ms)"] = { base: seen.latency.base === null ? null : +(seen.latency.base * 1000).toFixed(1), output: seen.latency.output === null ? null : +(seen.latency.output * 1000).toFixed(1), byOutputTimestamp: q(seen.latency.outputTimestampMs, 0.5) };
-    results["each face change less its sound, as heard (ms)"] = { n: gaps.length, tenth: q(gaps, 0.1), median: q(gaps, 0.5), nineTenths: q(gaps, 0.9) };
-    results["each face change less its sound, as scheduled (ms)"] = { n: scheduledGaps.length, median: q(scheduledGaps, 0.5) };
-    check("A. the faces change with the singing", gaps.length > 50 && errors.length === 0, { n: gaps.length, errors });
+    const key = (k) => (name === "here" ? k : `${name}: ${k}`);
+    results[key("the way out, as the browser says (ms)")] = { base: seen.latency.base === null ? null : +(seen.latency.base * 1000).toFixed(1), output: seen.latency.output === null ? null : +(seen.latency.output * 1000).toFixed(1), byOutputTimestamp: q(seen.latency.outputTimestampMs, 0.5) };
+    results[key("each face change less its sound, as heard (ms)")] = { n: gaps.length, tenth: q(gaps, 0.1), median: q(gaps, 0.5), nineTenths: q(gaps, 0.9) };
+    results[key("each face change less its sound, as scheduled (ms)")] = { n: scheduledGaps.length, median: q(scheduledGaps, 0.5) };
     const mid = q(gaps, 0.5);
-    check(`B. each face changes with its sound as heard: median within ${WITHIN} ms, and nine in ten within ${WITHIN} ms either side`, Math.abs(mid) <= WITHIN && Math.abs(q(gaps, 0.1)) <= WITHIN && Math.abs(q(gaps, 0.9)) <= WITHIN, results["each face change less its sound, as heard (ms)"]);
+    const held = Math.abs(mid) <= WITHIN && Math.abs(q(gaps, 0.1)) <= WITHIN && Math.abs(q(gaps, 0.9)) <= WITHIN;
+    if (name === "here") {
+      check("A. the faces change with the singing", gaps.length > 50 && errors.length === 0, { n: gaps.length, errors });
+      check(`B. each face changes with its sound as heard: median within ${WITHIN} ms, and nine in ten within ${WITHIN} ms either side`, held, results[key("each face change less its sound, as heard (ms)")]);
+    } else if (saysMs === delayMs) check(`C. over Bluetooth (${delayMs} ms more, the browser saying so), the same: median within ${WITHIN} ms, nine in ten within ${WITHIN} ms`, held, results[key("each face change less its sound, as heard (ms)")]);
+    // Not judged: what is left over where the browser under-reports, printed (the faces come early by what it leaves out).
+    }
   } finally {
     await browser.close();
   }
