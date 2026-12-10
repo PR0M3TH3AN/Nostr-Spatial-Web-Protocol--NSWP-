@@ -1471,8 +1471,9 @@ this check says how far the Quest's browser gets it right. In the Cathedral (htt
 **Why:** you couldn't sign in by phone in BitBrowser. BitBrowser's log showed why: the world ended its own VR a moment
 after BitLogin's page opened over it, and BitBrowser closed the page with VR, so your phone could never finish. Coming
 back into VR then left you with no hands. This build keeps BitLogin's page open in the flat browser when VR ends, and
-gives your hands back. The world ending VR is being fixed on BitPortal's side; until it is live you will still be
-taken out of VR at step 2.
+gives your hands back. Why VR ends at all was found later the same day: BitBrowser doesn't yet give the world back the
+window it opened, so the world can't tell BitLogin's page is showing and leaves VR on purpose. That is BitBrowser's next
+build; until then you will still be taken out of VR at step 2.
 
 Install bitbrowser-paneltyping-2026-12-10 from http://192.168.68.84:8898/apk/bitbrowser-paneltyping-2026-12-10.apk (its
 SHA-256 begins d3bbea50; it also draws BitBrowser's keyboard under a window shown over a world, for the sign-in
