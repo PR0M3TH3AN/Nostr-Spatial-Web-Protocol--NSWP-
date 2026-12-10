@@ -193,12 +193,6 @@ export function addWavlakeControls(controls: Controls, sounds: Sounds, opts: Wav
   const played = (ok: boolean, t: WavlakeTrack) => {
     if (!ok) controls.say(`${t.title} couldn't be played. Wavlake may be out of reach; try again in a moment.`);
   };
-  // Why only its first seconds play, said once, when a preview is first heard: pressed, or come to in its turn.
-  sounds.onChange(() => {
-    if (toldPreview || away() || !juke.playing || !juke.current?.src || !juke.current.preview) return;
-    toldPreview = true;
-    controls.say(WAVLAKE_PREVIEW_SAID);
-  });
 
   /**
    * A song pressed: playing, it pauses; while other Wavlake songs play, it is put after them (pressed again, it plays
@@ -226,6 +220,13 @@ export function addWavlakeControls(controls: Controls, sounds: Sounds, opts: Wav
   });
 
   const away = () => opts.hidden?.() === true;
+  // Why only its first seconds play, said once, when a preview is first heard: pressed, or come to in its turn.
+  // (onChange calls it at once, so it comes after everything it reads.)
+  sounds.onChange(() => {
+    if (toldPreview || away() || !juke.playing || !juke.current?.src || !juke.current.preview) return;
+    toldPreview = true;
+    controls.say(WAVLAKE_PREVIEW_SAID);
+  });
   /** Every row is left out while the whole of it is. */
   const gated = (row: UiAction): UiAction => ({
     ...row,

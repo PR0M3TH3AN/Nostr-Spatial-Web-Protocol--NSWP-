@@ -173,7 +173,8 @@ const fakeSounds = () => {
       return false;
     },
   };
-  const onChange = (fn: () => void) => (heard.add(fn), () => heard.delete(fn));
+  // As the real one does: told at once, then on every change.
+  const onChange = (fn: () => void) => (heard.add(fn), fn(), () => heard.delete(fn));
   return { sounds: { jukebox: j, onChange } as unknown as Sounds, j };
 };
 

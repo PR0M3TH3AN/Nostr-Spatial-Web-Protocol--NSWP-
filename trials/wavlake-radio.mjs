@@ -115,13 +115,19 @@ try {
   const errors = [];
   const csp = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const went = [];
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) went.push(f.url()); });
   page.on("console", (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) csp.push(m.text().slice(0, 200)); });
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
   await page.goto(`${WORLD}/`, { timeout: 60000 });
-  await until(() => page.evaluate(() => window.__nswpTest?.state?.ready === true), 60000);
+  if (!(await until(() => page.evaluate(() => window.__nswpTest?.state?.ready === true), 60000))) {
+    await page.screenshot({ path: join(SHOTS, "wavlake-not-ready.png") }).catch(() => {});
+    console.log(JSON.stringify({ notReady: await page.evaluate(() => ({ state: window.__nswpTest?.state, hooks: Object.keys(window.__nswpTest ?? {}) })).catch((e) => String(e)), errors }, null, 1).slice(0, 4000));
+    process.exit(1);
+  }
   await page.evaluate(() => { window.__said = []; window.__nswpTest.controls.onSay((t) => window.__said.push(t)); });
   const said = () => page.evaluate(() => window.__said);
-  const juke = () => page.evaluate(() => { const j = window.__nswpTest.sounds.jukebox; return { playing: j.playing, current: j.current && { title: j.current.title, by: j.current.by ?? null, preview: !!j.current.preview }, queued: j.queued().map((s) => s.title), position: j.position }; });
+  const juke = () => page.evaluate(() => { const j = window.__nswpTest?.sounds?.jukebox; if (!j) return { gone: location.href, hooks: Object.keys(window.__nswpTest ?? {}).length }; return { playing: j.playing, current: j.current && { title: j.current.title, by: j.current.by ?? null, preview: !!j.current.preview }, queued: j.queued().map((s) => s.title), position: j.position }; });
   const tab = () => page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "wavlake")?.items.map((i) => i.label) ?? null);
   const hud = page.locator("nswp-hud");
   /** A real click on what the flat menu shows with these words. */
@@ -162,8 +168,11 @@ try {
   // ---- In the headset.
   await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
   const enter = hud.getByRole("button", { name: /Enter VR/ }).first();
-  await until(() => enter.isVisible(), 10000);
-  const vr = await enter.boundingBox();
+  if (!(await until(() => enter.isVisible(), 10000))) {
+    await page.screenshot({ path: `${SHOTS}/wavlake-no-vr.png` }).catch(() => {});
+    console.log(JSON.stringify({ noVrButton: await hud.getByRole("button").allInnerTexts().catch((e) => String(e)), went, at: page.url() }, null, 1).slice(0, 3000));
+  }
+  const vr = await enter.boundingBox({ timeout: 5000 }).catch(() => null);
   if (vr) await page.mouse.click(vr.x + vr.width / 2, vr.y + vr.height / 2);
   check("a real press starts a session in the made-up headset", await until(() => page.evaluate(() => window.__nswpTest.state.xr === "presenting"), 30000), null);
   await page.waitForTimeout(800);
@@ -234,6 +243,7 @@ try {
   await page.screenshot({ path: join(SHOTS, "wavlake-headset.png") });
   check("the headset session goes on through all of it", await page.evaluate(() => window.__nswpTest.state.xr === "presenting"), null);
   check("nothing went wrong on the page", errors.length === 0 && csp.length === 0, { errors, csp });
+  check("the page stayed where it was", went.length === 1, went);
   check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
 } finally {
   await browser.close();
