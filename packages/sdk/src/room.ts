@@ -342,6 +342,8 @@ interface Peer {
   jukes: { take(nowMs: number): boolean };
   /** The world's own values they said, by name: their count for each, and how many more may be taken. */
   values?: Map<string, { seq: number; gate: { take(nowMs: number): boolean } }>;
+  /** In a room that shows only named people, the latest of each value they said before their pass checked out. */
+  valuesWaiting?: Map<string, unknown>;
   /** When their pass stops, in seconds. */
   passUntil?: number;
   pose?: RTCDataChannel;
@@ -1094,7 +1096,9 @@ export class RoomSession {
             if (!had && values.size < VALUE_NAMES_PER_MEMBER) values.set(got.name, (had = { seq: -1, gate: createRate(VALUE_SAID.burst, VALUE_SAID.perSecond) }));
             if (had && got.seq > had.seq && had.gate.take(Date.now())) {
               had.seq = got.seq;
-              this.emit("value", peer.member, got.name, got.value);
+              // Not shown yet: kept, the latest only, and told once their pass checks out (said once, it isn't again).
+              if (this.namedOnly && !this.announced.has(peer.member.pubkey)) (peer.valuesWaiting ??= new Map()).set(got.name, got.value);
+              else this.emit("value", peer.member, got.name, got.value);
             }
           }
         }
@@ -1190,6 +1194,8 @@ export class RoomSession {
       if (peer.open) this.emit("member", peer.member);
       for (const w of this.waiting.get(peer.member.pubkey) ?? []) this.emit(w.kind, peer.member, w.stream);
       this.waiting.delete(peer.member.pubkey);
+      if (peer.open) for (const [name, value] of peer.valuesWaiting ?? []) if (value !== null) this.emit("value", peer.member, name, value);
+      delete peer.valuesWaiting;
     }
     if (checked.value.picture) peer.member.picture = checked.value.picture;
     else delete peer.member.picture;

@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world's own values, said to its room: `presence.say(name, value)` and `presence.heard(name, fn)`** (`packages/sdk/src/room-say.ts`, `room-values.ts`; `kit.say` / `kit.heard` in our worlds' page; protocol/06-rooms.md, "A world's own values"; for BitPortal's Cyberspace, `cyberspace:hall` and `cyberspace:in`): a name `<world>:<word>` and JSON of 4096 bytes at most, the latest of each per member, one a second at most, said over the room's own connections (the new `val:` word) and never a relay. `heard` is told each member's at once, then each new one, and `null` when they let it go, leave or drop, or when this visitor leaves; it stays through a rejoin, and what the page holds is said again there by itself. A newcomer is told a name by the 64 members who changed it most recently. New trial: `trials/room-say.mjs`.
 ## 0.149.0
 
 - **The kit's plugin, cut for kit 0.149.0** (`plugins/bitportal-kit/`, version 0.149.0): changed since kit 0.148.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

@@ -227,6 +227,26 @@ ignored, which is how new ones can be added.
 | `hand:left` or `hand:right` | The hand this member holds things in ([NSWP-17](17-items.md), "Which hand holds it"). Nothing said is the right. Said when it changes, three times, 700 ms apart, and after `hold:` to anyone who comes in later where it is the left. A receiver takes only these two words exactly, and a change no oftener than every 250 ms: one dropped for coming too soon is said again. What they hold is drawn in that hand: its main grip mirrored in the left palm, a second grip mirrored on the right. A client that doesn't know `hand` draws it in the right, as before |
 | `juke:here:<since>:<work>@<asked>` | This member's word to the room's jukebox ([NSWP-18](18-performances.md), "A jukebox"): when they joined the room, in unix seconds as their joining hello says, and the work they ask to hear next with when they asked, in milliseconds by their clock; `juke:here:<since>:` alone is no ask. One ask each: a new one takes the last's place. Said to all when it changes, and to each newcomer alone, within 0.6 s of their coming (spread, so a newcomer isn't met by everyone at once). Said only by a member whose world runs a jukebox. A receiver takes their since as said, but never before its own where the room says they came after it, and reads the rest strictly or not at all |
 | `juke:now:<work>@<start>;<next>,…` | The jukebox host's word: the work that plays and the moment it begins, in milliseconds by the host's clock (1.5 s ahead, so everyone hears it first), then as many of the next as fit in the word: the queue's, in order, then what it would choose if nobody asked, one plain list (a receiver tells them apart by the asks it has heard; one that knows only asks reads every one as next). Said to all at each beginning, and to each newcomer alone while a work plays. Followed only from the member the receiver counts as host: who has been in the room longest, by their `juke:here:` since, then the lower key. Each receiver begins the work at that moment, or, coming after it, where it has got to |
+| `val:<seq>:<name>=<json>` | A value of the world's own that this member holds (see "A world's own values", below): their count, the name, and the value as JSON; `null` is none held. Said twice, 90 ms apart, when it changes (one a second of a name at most, the latest), and once to each newcomer alone by each of the 64 members who changed theirs most recently. A receiver takes only a count higher than that member's last for the name, sixteen names from a member, a few at once and then one a second each |
+
+## A world's own values
+
+A world's page may hold a few values of its own and say them to its room, for things everyone there should see
+alike that nobody needs to keep: which hall a group stands in, a place on a board, whose turn it is. Each is named
+`<world>:<word>` (a-z, 0-9 and -, 32 characters at most; `juke:` and `room:` are the kit's own) and is JSON of 4096
+UTF-8 bytes at most. A member holds the latest of each name and nothing more: a new value takes the last one's place,
+and nothing is queued. Values go only over the room's own connections (`val:`, above): never to a relay, and kept by
+nobody, so what a member held goes with them, and a receiver lets each of theirs go when they leave or drop.
+
+The channel neither orders nor tries again, so each value carries a count, higher than any its sender said before
+under any name, and a receiver takes only one higher than the last it took from that member for the name. A value is
+said twice. A newcomer is told each name by the 64 members who changed theirs most recently, as each knows from what it
+has heard, so a newcomer to a big room receives a name from about that many members, not from everyone; a receiver
+holds the 64 most recent of a name and lets the one longest unchanged go. In a room that shows only named people, a
+member's values are kept until their pass checks out (the latest of each), as everything else of them is.
+
+The reference kit: `presence.say(name, value)` and `presence.heard(name, fn)`, and `kit.say` and `kit.heard` in its
+worlds' page.
 
 ## Words
 

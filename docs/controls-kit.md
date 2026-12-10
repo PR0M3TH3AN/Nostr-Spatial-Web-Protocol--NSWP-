@@ -928,6 +928,50 @@ it as `ctx.presence.heads()`.
 for (const { at } of presence.roomHeads()) if (Math.hypot(at[0] - npc.x, at[2] - npc.z) < 1) npc.stepAside(at);
 ```
 
+### Values of your own, said to the room
+
+`presence.say(name, value)` holds a value of your world's own and says it
+to everyone in the room, and to anyone who joins later; `presence.heard(name,
+fn)` tells you each member's (protocol/06-rooms.md, "A world's own values").
+For things everyone in a room should see alike that nobody needs to keep:
+which hall a group stands in, a member's place on a board, a game's turn.
+
+- **A name** is `<world>:<word>`: a-z, 0-9 and -, 32 characters at most,
+  never the kit's own `juke:` or `room:`. **A value** is anything JSON of
+  4096 bytes at most; `null` holds it no more.
+- **The latest only.** Each member holds one value of each name; a new one
+  takes its place, and nothing is queued. At most one a second goes for each
+  name: said oftener, the latest goes when the second is up. The same value
+  again is not said.
+- **Over the room only.** It goes over the room's own connections, never a
+  relay, and nothing keeps it: what a member holds goes with them. `say`
+  returns false, and says nothing, outside these limits or with no room
+  joined.
+- **`heard`** calls `fn(sessionPubkey, value)` at once for each member's
+  value held now, then for each new one, and with `null` when they let it go,
+  leave or drop (the moment `onGone` is told), and for everyone when this
+  visitor leaves the room. The key is the member's session key in this room,
+  the one `presence` draws them by, not who they are. Your own values are
+  not told back to you. It returns how to stop.
+- **Through leaving and joining.** What `heard` asked for stays through
+  `leave()` and the next `join`, and what this page holds is said in the new
+  room by itself. Say `null` to stop holding one.
+- **In a big room.** A newcomer is told each name by the 64 members who
+  changed theirs most recently, not by everyone, and each member holds the 64
+  most recent of a name (the one longest unchanged is let go, and told as
+  `null`). At 200 members, a newcomer receives about 5 KB for a 60-byte
+  value, and at most about 264 KB for a name every member fills to 4 KB:
+  keep big values to names few members hold.
+- **In a room that shows only named people**, a member's values are heard
+  only once their pass has checked out, as everything else of them is.
+
+```js
+presence.heard("cyberspace:in", (who, v) => (v ? showInHall(who, v.hall) : leftHall(who)));
+presence.say("cyberspace:in", { hall: "observatory" });
+```
+
+In our worlds' page it is `kit.say` and `kit.heard`, the same.
+
 ### People's names and pictures
 
 Someone who came by name is shown by the name and the picture from their
