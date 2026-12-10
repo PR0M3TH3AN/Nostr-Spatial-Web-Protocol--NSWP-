@@ -15,6 +15,7 @@ import { createStandIn } from "./stand-in.js";
 import { createDocent, DOCENT_STANDING_EYES, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
 import { holdInHand, howHeld, mirroredGrip, palmOnGrip, type HowHeld } from "./held.js";
 import { heldModelOn, type HeldModel } from "./held-hands.js";
+import { createRoomSay } from "./room-say.js";
 import { createHeldTag } from "./held-tag.js";
 import { clearParts, HELD_HOLD, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 import { drawnOver } from "./held-over.js";
@@ -346,6 +347,21 @@ export interface Presence {
    * it: a guest in a world whose rooms show only named people, or someone the world's owner keeps out.
    */
   join(name: string | null, options?: { open?: boolean }): Promise<void>;
+  /**
+   * Say a value of the world's own to everyone in the room, and to anyone who joins later (protocol/06-rooms.md, "A
+   * world's own values"): `name` is `<world>:<word>` (a-z, 0-9 and -, 32 characters at most, never the kit's own
+   * `juke:` or `room:`), `value` anything JSON of 4096 bytes at most; `null` holds it no more. Only the latest of each
+   * name goes, at most one a second (said oftener, the latest goes at the second), over the room's own connections and
+   * never a relay. Kept for the next room joined, and said there by itself. False, and nothing said, for a name or
+   * value outside those limits, or with no room joined.
+   */
+  say(name: string, value: unknown): boolean;
+  /**
+   * Be told each member's value of `name` (their session key, and the value): at once for each held now, then each
+   * new one, and `null` when they hold it no more, leave or drop (as `onGone`), or when this visitor leaves the room.
+   * Of a name, the 64 most recent members' are held. Stays through `leave()` and the next `join`. Returns how to stop.
+   */
+  heard(name: string, fn: (sessionPubkey: string, value: unknown) => void): () => void;
   /** The world's rules for its rooms have changed (its gate read a newer list): the room here takes them at once. */
   rulesChanged(): void;
   leave(): void;
@@ -914,6 +930,8 @@ export function createPresence(d: PresenceOptions): Presence {
   const roomId = createRoomIds();
   const pendingStreams = new Map<string, MediaStream>();
   let session: RoomSession | null = null;
+  /** The world's own values said and heard in the room (`say`, `heard`): through every room this presence joins. */
+  const roomSay = createRoomSay();
   /** Who is told of someone gone (gone.ts), and whether this visitor is leaving the room themselves. */
   const goneFns = new Set<(pubkey: string, at: THREE.Vector3 | null) => void>();
   let quitting = false;
@@ -2055,6 +2073,8 @@ export function createPresence(d: PresenceOptions): Presence {
       quitting = false;
     }
     session = null;
+    // What the others held goes with the room; what this page holds is kept for the next.
+    roomSay.left();
     // A screen is shared with a room, and stops with it. So is music.
     stopScreen();
     screens.clear();
@@ -2106,6 +2126,7 @@ export function createPresence(d: PresenceOptions): Presence {
     if (identity?.device) void devicesOut().ask(whose);
     const s = await room.join({ devicesOut: devicesOut(), ...(name ? { name } : {}), ...(roomOpen ? { open: true } : {}), ...(look ? { look } : {}), ...(identity ? { identity } : {}), ...(avatar ? { avatar } : {}), blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...(rules.takesGuests === false ? { takesGuests: false } : {}) });
     session = s;
+    roomSay.attach(s);
     if (!offsetApplied) {
       offsetApplied = true;
       const at = d.arrival?.() ?? null;
@@ -2613,6 +2634,8 @@ export function createPresence(d: PresenceOptions): Presence {
       const pan = THREE.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
       return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
     },
+    say: (name, value) => roomSay.say(name, value),
+    heard: (name, fn) => roomSay.heard(name, fn),
     onGone(fn) {
       goneFns.add(fn);
       return () => goneFns.delete(fn);
