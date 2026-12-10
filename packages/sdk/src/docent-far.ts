@@ -14,7 +14,7 @@ type Uniforms = Record<string, { value: unknown }>;
 const PARTS = { body: 0, eye: 1, screen: 2 } as const;
 
 const LED = (p: string) => `uniform sampler2D ${p}Atlas; uniform vec2 ${p}Grid; uniform float ${p}Cols, ${p}Tile, ${p}FaceU, ${p}RimOn, ${p}Rough, ${p}Metal; uniform vec3 ${p}Rim;`;
-const LED_CALL = (p: string) => `ledAt(${p}Atlas, ${p}Grid, ${p}Cols, ${p}Tile, ${p}FaceU, ${p}RimOn, ${p}Rim, ledDiffuse, ledEmit)`;
+const LED_CALL = (p: string) => `ledAt(vMapUv, ${p}Atlas, ${p}Grid, ${p}Cols, ${p}Tile, ${p}FaceU, ${p}RimOn, ${p}Rim, ledDiffuse, ledEmit)`;
 
 /**
  * The far Docent's one material: `body` (its painted body, `paintedBody`) as it is, with the eye's and the chest's LED
@@ -54,8 +54,8 @@ varying float vPart;
 uniform vec3 pShell, pTrim, pGlow; uniform float pMetal, pRough;
 ${LED("e")}
 ${LED("c")}
-void ledAt(sampler2D atlas, vec2 grid, float cols, float tile, float faceU, float rimOn, vec3 rim, out vec3 diffuse, out vec3 emit) {
-  vec2 fuv = vec2(vMapUv.x / faceU, vMapUv.y);
+void ledAt(vec2 muv, sampler2D atlas, vec2 grid, float cols, float tile, float faceU, float rimOn, vec3 rim, out vec3 diffuse, out vec3 emit) {
+  vec2 fuv = vec2(muv.x / faceU, muv.y);
   if (fuv.x <= 1.0) {
     vec2 p = fuv * grid;
     vec2 cell = floor(p);

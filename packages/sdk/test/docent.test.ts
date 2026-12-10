@@ -92,6 +92,21 @@ describe("a Docent", () => {
     // One program for every Docent's body.
     expect((a.metal as THREE.Material).customProgramCacheKey()).toBe((b.metal as THREE.Material).customProgramCacheKey());
   });
+  it("far off (level 2) is one mesh, body, eye and chest told apart by each point, its shape every Docent's", async () => {
+    ready();
+    const a = createDocent(look);
+    const b = createDocent(generatedLook("someone else"));
+    expect(await a.ready).toBe(true);
+    await b.ready;
+    const far = (d: typeof a) => d.model.getObjectByName("LOD2")!.children.filter((o) => (o as THREE.Mesh).isMesh) as THREE.SkinnedMesh[];
+    expect(far(a)).toHaveLength(1);
+    const one = far(a)[0]!;
+    expect((one.material as THREE.Material).name).toBe("far");
+    expect(one.geometry).toBe(far(b)[0]!.geometry);
+    expect(new Set(one.geometry.attributes.part!.array)).toEqual(new Set([0, 1, 2]));
+    expect(one.skeleton).toBe((a.model.getObjectByName("LOD1")!.children[0] as THREE.SkinnedMesh).skeleton);
+  });
+
   it("moves its nine skinned meshes with one skeleton, its own", async () => {
     ready();
     const a = createDocent(look);

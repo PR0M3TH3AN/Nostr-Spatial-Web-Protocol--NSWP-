@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A Docent far off is one draw** (`packages/sdk/src/docent.ts`, new `docent-far.ts`; the orchestrator, 2026-12-10, from Worlds' count of the Cathedral): at the far level of detail (level 2, past 12 m or past the first sixteen), its body, eye and chest are one skinned mesh in one material that paints each part as its own material does (the body's paint, finish, clearcoat and sheen; the eye's and chest's LED panels, on the same uniforms, so a new face or chest picture shows there too). The shape is made once for the file and shared by every Docent. It was three draws. New trial `trials/docent-far.mjs` on the graphics card (Iris Xe): three Docents far off took 9 draws on main and 3 here; their picture is the same to the pixel (0 of 31,064 figure pixels differ); a crowd of 200 far off took 600 draws on main and 200 here, its frame time unchanged on this machine (20.7 ms median against 20.8: the draws weren't what held that frame). The kit's Docent already moves its meshes with one skeleton (`shareSkeletons`).
+
 ## 0.149.0
 
 - **The kit's plugin, cut for kit 0.149.0** (`plugins/bitportal-kit/`, version 0.149.0): changed since kit 0.148.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
