@@ -1092,6 +1092,16 @@ you look" and the guest's "Sign in" (`portal.ask`, `figureAction`,
 `identityAction`) lead to the client that brought them: only to one it names.
 `NSWP.start` takes `trustedClients` too.
 
+**BitLogin under bitportal.network.** A page under bitportal.network (a world
+at `<world>.bitportal.network`, or the portal itself) that names BitLogin
+(`https://bitlogin.network/`) is given BitLogin's second address,
+`https://login.bitportal.network/`, the same build. There BitLogin's frame is
+on the page's own site, so no browser keeps its storage apart and nobody is
+asked for a press to be signed in (BitLogin's docs/one-site-login.md). Every
+other page keeps bitlogin.network, and a signer that isn't BitLogin's is never
+changed. Nothing to set: `configure({ defaultSigner })` does it, and a page of
+its own can ask `signerForPage(address)`.
+
 A signer that was named and says nothing is loaded once more by the kit
 before anyone is told. After that the row reads "bitlogin.network didn't
 answer. Press to ask again", and a press does (`signer.retry()`).

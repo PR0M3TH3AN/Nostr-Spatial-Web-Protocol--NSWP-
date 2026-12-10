@@ -12429,6 +12429,32 @@ postMessage({ t: "started" });
     onPurposeUntil = Date.now() + 5e3;
   }
 
+  // packages/sdk/src/signer-site.ts
+  var BITLOGIN = "https://bitlogin.network";
+  var BITLOGIN_ON_BITPORTAL = "https://login.bitportal.network";
+  function underBitPortal(host) {
+    const h = host.toLowerCase().replace(/\.$/, "");
+    return h === "bitportal.network" || h.endsWith(".bitportal.network");
+  }
+  function signerForPage(base, host) {
+    const at = host ?? pageHost2();
+    if (!at || !underBitPortal(at)) return base;
+    try {
+      const u = new URL(base);
+      if (u.origin !== BITLOGIN) return base;
+      return BITLOGIN_ON_BITPORTAL + u.pathname + u.search + u.hash;
+    } catch {
+      return base;
+    }
+  }
+  function pageHost2() {
+    try {
+      return globalThis.location?.hostname ?? "";
+    } catch {
+      return "";
+    }
+  }
+
   // packages/sdk/src/file-hosts.ts
   var OWN_HOSTS_KEY = "nswp:files-own-hosts";
   var watchers3 = /* @__PURE__ */ new Set();
@@ -14171,7 +14197,7 @@ postMessage({ t: "started" });
       if (!opts.defaultSigner) defaultSigner = void 0;
       else {
         if (!signerAt(opts.defaultSigner)) throw new Error("nswp-sdk: defaultSigner must be an https address");
-        defaultSigner = opts.defaultSigner;
+        defaultSigner = signerForPage(opts.defaultSigner);
       }
     }
     if (opts.trustedClients !== void 0) {
