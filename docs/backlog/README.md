@@ -30,8 +30,7 @@ What is being worked on now and what comes next, in order, kept by the orchestra
 The owner's backlog page reads this list. Each line: the item, who has it, and where it stands.
 
 1. `performance-whole-stack`: the Cathedral's memory fix is merged (NSWP 1327: 896 MB at the worst, against the
-   1.24 GB bar). The kit release waits on one more answer: why a phone is ready in about 5 s on main against 1.8 s
-   live. The performance session is profiling it.
+   1.24 GB bar); kit 0.148.0 is live (2026-12-09). The performance session's item 4 PR is next.
 2. `headset-menu-on-the-arm`, with today's HUD on every device (the world's tile beside the arch, the step in, the
    game's menu first): the owner's priority (2026-12-09), next for the NSWP builder once Wavlake is done. Then every
    world takes it up, and that is the trial of how well a HUD change reaches other worlds.
@@ -160,6 +159,7 @@ urgent (a live fault), it goes first.
 | [cyberspace-follow-each-others-searches](cyberspace-follow-each-others-searches.md) | Cyberspace: people in a room see each other's searches and follow each other into their halls and through new doors | BitPortal; the NSWP builder for the kit's shared hall | briefed |
 | [music-in-sync](music-in-sync.md) | The Cathedral's players, and music in general, in sync: the parts, the figures and two devices together | Performance (measure); Worlds; the NSWP builder | briefed |
 | [choir-faces-while-singing](choir-faces-while-singing.md) | The Cathedral's choir: each singer's face follows its own singing (a new fault) | Worlds | briefed |
+| [music-check-refuses-silent-singers](music-check-refuses-silent-singers.md) | `nswp music check` fails a served singer with no notes or syllables, so the carols' faceless choir can't come back unseen | the NSWP builder | asked |
 | [headset-menu-on-the-arm](headset-menu-on-the-arm.md) | In a headset, the menu lives on the forearm: palm up shows the arch, the other hand opens the full menu with its bar there; no button opens it; worlds own every face button. A world's own tile beside the arch on every device; today's flat HUD, unchanged in place, reached by one step where a world has the screen | the NSWP builder; the template; BitPortal; BitBrowser | briefed |
 | [godot-headset-controls](godot-headset-controls.md) | A Godot world has no way to move in a headset: the same controls as every other world | NSWP builder | live (kit 0.85.0 to 0.98.0: NSWP 419, 423, 440, 628, 632); not yet seen in a headset (Quest checks 3, 4, 12, 23) |
 | [panel-leaves-the-pointer-with-the-world](panel-leaves-the-pointer-with-the-world.md) | BitLogin's panel comes up over a world that still holds the pointer and the keys; Escape frees it and also ends full screen | NSWP builder (the kit); BitPortal (the check in the real shell) | live since kit 0.88.0, its race mended in 0.89.0 and 0.91.0's menu; full screen by hand is the owner's |

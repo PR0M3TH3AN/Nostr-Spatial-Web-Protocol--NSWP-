@@ -38,7 +38,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 **B. In your Quest 3S**
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
-- **68. Leaving VR says why first** (two minutes; not live yet, waits for the next kit release): the fault you
+- **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
+  2026-12-09. Do it before 68.
+- **68. Leaving VR says why first** (two minutes; live since kit 0.145.0): the fault you
   raised, "Sign In using Phone" ending in a flat white page with no word, which looked like a crash.
 - **56. In BitBrowser, Cyberspace's doors keep you in VR** (three minutes; live since 2026-12-08, BitPortal
   c96051e): the fault you raised, "moving between worlds still forces flat screen mode". Try it with your new build.
@@ -1394,3 +1396,20 @@ grove.bitblocks.network in a new tab and open the menu.
 
 - Say: whether the menu showed you signed in with nothing pressed; or whether you had to press something first (what
   it said), or open BitLogin's window. Then the same once more after closing and reopening the Quest browser.
+
+## 72. Paste, and links in a room's chat (three minutes; live since kit 0.148.0)
+
+You asked to paste into the headset's keyboard, and for links in a room's chat to work. On a computer, copy an https
+address and send it to yourself somewhere you can open in the Quest (or copy one in the Quest browser itself). Then,
+in the ordinary Quest browser, open grove.bitblocks.network, press Enter VR, and open the chat.
+
+1. Press the chat's field so the kit's keyboard comes up, then press its Paste key. Either the words come in and you
+   stay in VR; or the browser asks first (say what it asked); or it says the clipboard can't be read here and hands
+   you to the Quest's own keyboard, whose paste works.
+2. Send a line with the address in it. It shows whole, coloured and underlined.
+3. Press the link. BitPortal's Airlock card comes up for it (even with "Ask at each door" off): choose Go or Stay.
+4. Do the same in BitBrowser if you have time.
+
+- Say: which of the three happened on Paste, and whether you stayed in VR; whether the link looked like a link; and
+  whether the card came up and Go took you there.
+
