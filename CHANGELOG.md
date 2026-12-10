@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **BitLogin at login.bitportal.network for pages under bitportal.network** (`packages/sdk/src/signer-site.ts`; BitLogin's docs/one-site-login.md, docs/backlog/guest-accounts.md): a page at bitportal.network or `<world>.bitportal.network` that names BitLogin (`configure({ defaultSigner: "https://bitlogin.network/" })`) is given its second address, the same build, on the page's own site, so no browser keeps BitLogin's frame apart and nobody is asked for a press to be signed in. Every other page keeps bitlogin.network; no other signer is changed. `signerForPage`, `underBitPortal`, `BITLOGIN` and `BITLOGIN_ON_BITPORTAL` are exported for a client's own page (the shell). New trial: `trials/login-bitportal-network.mjs`.
 ## 0.149.0
 
 - **The kit's plugin, cut for kit 0.149.0** (`plugins/bitportal-kit/`, version 0.149.0): changed since kit 0.148.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

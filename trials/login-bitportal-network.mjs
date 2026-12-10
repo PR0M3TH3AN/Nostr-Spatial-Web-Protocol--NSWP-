@@ -82,8 +82,9 @@ const run = async (WORLD, WANT, OTHER, LABEL) => {
 
   const frameAt = await until(() => page.evaluate(() => document.querySelector('iframe[title="Signer"]')?.src || null), 20000);
   check(`${LABEL}: the hidden signer frame is BitLogin's at ${WANT}`, typeof frameAt === "string" && frameAt.startsWith(`${WANT}/signer/`), frameAt);
-  const locked = await until(() => page.evaluate(() => window.__nswpTest.signer?.()?.state === "locked"), 20000);
-  check(`${LABEL}: the stand-in there is asked how it stands, and the world reads "signed out"`, !!locked && asked.includes(`${WANT} state`), { state: await page.evaluate(() => window.__nswpTest.signer?.()?.state), asked });
+  // The stand-in's note of what it was asked comes back to this script a moment after the world has its answer.
+  const locked = await until(async () => asked.includes(`${WANT} state`) && (await page.evaluate(() => window.__nswpTest.signer?.()?.state === "locked")), 20000);
+  check(`${LABEL}: the stand-in there is asked how it stands, and the world reads "signed out"`, !!locked, { state: await page.evaluate(() => window.__nswpTest.signer?.()?.state), asked });
 
   await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "you"));
   const host = new URL(WANT).host;
