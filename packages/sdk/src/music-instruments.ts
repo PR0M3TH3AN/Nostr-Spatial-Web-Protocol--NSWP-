@@ -138,15 +138,16 @@ export function instrumentModel(d: InstrumentDecl, o: { front?: number } = {}): 
     // Its desk at a reader's eyes less a little: standing, 1.1 m; seated, half a metre over the seat.
     const top = seatTop(d);
     const deskY = top === null ? 1.1 : top + 0.5;
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, deskY - 0.05, 8), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+    const black = new THREE.MeshStandardMaterial({ color: 0x222222 });
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, deskY - 0.05, 8), black);
     stand.position.set(0, (deskY - 0.05) / 2, 0.5);
     g.add(stand);
-    const desk = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.32, 0.02), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.32, 0.02), black);
     desk.position.set(0, deskY, 0.5);
     desk.rotation.x = -0.4;
     g.add(desk);
   }
-  return g;
+  return oneStandIn(g);
 }
 
 /** Where along a bowed string's length (its body's, from where its spike ends) each of its parts is, as a share. */
@@ -195,7 +196,7 @@ export function heldModel(d: InstrumentDecl): THREE.Group | null {
       key.position.set(0, 0.14 + i * 0.055, 0.012);
       g.add(key);
     }
-    return g;
+    return oneStandIn(g);
   }
   const e = h.spike ?? 0;
   const B = bodyLength(h);
@@ -243,7 +244,7 @@ export function heldModel(d: InstrumentDecl): THREE.Group | null {
     st.position.set(stringX(h, k), e + ((BOWED.tail + BOWED.nut) / 2) * B, top + stringsOver(h) * 0.9);
     g.add(st);
   });
-  return g;
+  return oneStandIn(g);
 }
 
 /** A bowed string's bow, in its own frame: its origin at the frog where the hand holds it, +y along its stick to the tip, its hair on its -z side. */
@@ -261,5 +262,140 @@ export function bowModel(d: InstrumentDecl): THREE.Group | null {
   const frog = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.04, 0.018), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4 }));
   frog.position.set(0, 0.01, -0.008);
   g.add(frog);
+  return oneStandIn(g);
+}
+
+/**
+ * The one material every stand-in is drawn in: each piece's colour, roughness and metalness read from a texel of a
+ * small palette (`STAND_IN_SLOTS` wide), so a whole instrument, bow or console is one draw and looks as it did in a
+ * material of its own for each part. Shared by every choir; never let go.
+ */
+export const STAND_IN_SLOTS = 64;
+let palette: { material: THREE.MeshStandardMaterial; color: THREE.DataTexture; surface: THREE.DataTexture; slots: Map<string, number> } | null = null;
+
+function standInPalette(): NonNullable<typeof palette> {
+  if (palette) return palette;
+  const texture = (space: THREE.ColorSpace) => {
+    const t = new THREE.DataTexture(new Uint8Array(STAND_IN_SLOTS * 4), STAND_IN_SLOTS, 1, THREE.RGBAFormat);
+    t.magFilter = t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.colorSpace = space;
+    t.needsUpdate = true;
+    return t;
+  };
+  const color = texture(THREE.SRGBColorSpace);
+  const surface = texture(THREE.NoColorSpace);
+  const material = new THREE.MeshStandardMaterial({ map: color, roughnessMap: surface, metalnessMap: surface, roughness: 1, metalness: 1 });
+  material.name = "stand-ins";
+  palette = { material, color, surface, slots: new Map() };
+  return palette;
+}
+
+/** Whether `m` is the stand-ins' shared material (not to be let go with one choir). */
+export const isStandInMaterial = (m: THREE.Material): boolean => m === palette?.material;
+
+/** The palette's texel for a paint (made the first time it is asked for), as the u of its middle. */
+function paletteU(m: THREE.MeshStandardMaterial): number {
+  const p = standInPalette();
+  const hex = m.color.getHex(THREE.SRGBColorSpace);
+  const key = `${hex}:${Math.round(m.roughness * 255)}:${Math.round(m.metalness * 255)}`;
+  let slot = p.slots.get(key);
+  if (slot === undefined) {
+    slot = p.slots.size;
+    if (slot >= STAND_IN_SLOTS) throw new Error("the stand-ins' palette is full");
+    p.slots.set(key, slot);
+    (p.color.image.data as Uint8Array).set([(hex >> 16) & 255, (hex >> 8) & 255, hex & 255, 255], slot * 4);
+    (p.surface.image.data as Uint8Array).set([0, Math.round(m.roughness * 255), Math.round(m.metalness * 255), 255], slot * 4);
+    p.color.needsUpdate = p.surface.needsUpdate = true;
+  }
+  return (slot + 0.5) / STAND_IN_SLOTS;
+}
+
+/**
+ * A stand-in as one mesh in the stand-ins' material: each of its pieces (plain `MeshStandardMaterial`s, none moving
+ * apart from the rest) given its paint's texel and put into one geometry, where it was in `g`'s frame. `g` keeps its
+ * name and place; its pieces' own geometries and materials are let go.
+ */
+function oneStandIn<T extends THREE.Object3D>(g: T): T {
+  g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !(m.material instanceof THREE.MeshStandardMaterial)) return;
+    const u = paletteU(m.material);
+    const n = m.geometry.attributes.position!.count;
+    const uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) uv.set([u, 0.5], i * 2);
+    m.geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    m.material.dispose();
+    m.material = standInPalette().material;
+  });
+  return onePerMaterial(g);
+}
+
+/**
+ * Everything under `g` that is drawn in one material (and doesn't move apart from the rest) put into one mesh for that
+ * material, each piece where it was in `g`'s frame, keeping every attribute the pieces share: so a stage of stands and
+ * consoles is one draw, and its seats another. `g` keeps its name and place; the pieces' geometries are let go, and the
+ * names of those merged are kept in the new mesh's `userData.names`. Pieces in several materials are left as they are.
+ */
+export function onePerMaterial<T extends THREE.Object3D>(g: T): T {
+  g.updateMatrixWorld(true);
+  const toG = new THREE.Matrix4().copy(g.matrixWorld).invert();
+  const byMaterial = new Map<THREE.Material, THREE.Mesh[]>();
+  g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material) || !m.geometry.attributes.position) return;
+    byMaterial.set(m.material, [...(byMaterial.get(m.material) ?? []), m]);
+  });
+  const many = [...byMaterial].filter(([, list]) => list.length > 1);
+  if (!many.length) return g;
+  for (const [material, pieces] of many) {
+    const matrices = pieces.map((m) => new THREE.Matrix4().multiplyMatrices(toG, m.matrixWorld));
+    for (const m of pieces) m.removeFromParent();
+    const names = Object.keys(pieces[0]!.geometry.attributes).filter((a) => pieces.every((m) => m.geometry.attributes[a]?.itemSize === pieces[0]!.geometry.attributes[a]!.itemSize));
+    let vertices = 0;
+    let indices = 0;
+    for (const m of pieces) {
+      vertices += m.geometry.attributes.position!.count;
+      indices += m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position!.count;
+    }
+    const out = new Map(names.map((a) => [a, new Float32Array(vertices * pieces[0]!.geometry.attributes[a]!.itemSize)]));
+    const index = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+    const v = new THREE.Vector3();
+    const normals = new THREE.Matrix3();
+    let at = 0;
+    let ai = 0;
+    pieces.forEach((m, k) => {
+      const geo = m.geometry;
+      const count = geo.attributes.position!.count;
+      normals.getNormalMatrix(matrices[k]!);
+      for (const a of names) {
+        const src = geo.attributes[a]!;
+        const dst = out.get(a)!;
+        const size = src.itemSize;
+        for (let i = 0; i < count; i++) {
+          if (a === "position") (v.fromBufferAttribute(src as THREE.BufferAttribute, i).applyMatrix4(matrices[k]!), dst.set([v.x, v.y, v.z], (at + i) * 3));
+          else if (a === "normal") (v.fromBufferAttribute(src as THREE.BufferAttribute, i).applyMatrix3(normals).normalize(), dst.set([v.x, v.y, v.z], (at + i) * 3));
+          else for (let c = 0; c < size; c++) dst[(at + i) * size + c] = src.getComponent(i, c);
+        }
+      }
+      if (geo.index) for (let i = 0; i < geo.index.count; i++) index[ai + i] = geo.index.getX(i) + at;
+      else for (let i = 0; i < count; i++) index[ai + i] = at + i;
+      ai += geo.index ? geo.index.count : count;
+      at += count;
+      geo.dispose();
+    });
+    const geometry = new THREE.BufferGeometry();
+    for (const a of names) geometry.setAttribute(a, new THREE.BufferAttribute(out.get(a)!, pieces[0]!.geometry.attributes[a]!.itemSize));
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.userData.names = pieces.map((m) => m.name).filter(Boolean);
+    g.add(mesh);
+  }
+  // Groups left with nothing in them go.
+  const empty: THREE.Object3D[] = [];
+  g.traverse((o) => o !== g && !(o as THREE.Mesh).isMesh && o.children.length === 0 && empty.push(o));
+  for (const o of empty) o.removeFromParent();
   return g;
 }
