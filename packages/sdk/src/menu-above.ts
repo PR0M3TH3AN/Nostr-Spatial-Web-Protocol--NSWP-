@@ -24,7 +24,7 @@ import { OFFER_ROW } from "./offer.js";
 
 export { helpWords } from "./ui/help.js";
 export { keepMenu, type KeptMenu } from "./menu-keeper.js";
-import { SUMMON_KEY } from "./ui/summon.js";
+import { isSummons } from "./ui/summon.js";
 import { addViewCover, viewCovers } from "./view-covers.js";
 
 speakMenu(MENU_VERSION);
@@ -234,6 +234,8 @@ export function describeWorld(view: UiView, state: Partial<MenuState> = {}, help
         rows: s.items.filter((i) => !(s.id === "travel" && !own && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW))),
       }))
       .filter((s) => s.rows.length > 0 || s.card || (s.id === "help" && about)),
+    // The world's own tile beside the client's arch (core `MenuTile`): its name and icon, and its tabs or its press.
+    ...(view.world ? { tile: { name: view.world.name, ...(view.world.icon ? { icon: view.world.icon } : {}), ...(view.world.press ? { press: true as const } : { tabs: view.world.tabs }) } } : {}),
     // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
     // stand in the Bag, the visitor's own tab, which is never said upward: so they go up as rows of no tab, and lead
     // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world
@@ -527,6 +529,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     // The client's answer to this page's asking for the microphone (client-frame.ts, `askClientForMic`).
     if (word.what === "mic") return void heardClientMic(word.mic);
     // Only for something this world last described: a press is by id, and nothing else can be pressed from above.
+    // The world's tile pressed above, where it is a press of the world's own: only while it says it is one.
+    if (word.what === "tile") return void (controls.view().world?.press && controls.worldTile?.press?.());
     if (word.what === "press") {
       const row = named.get(word.press);
       if (!row) return;
@@ -570,7 +574,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   };
   const onKey = (e: KeyboardEvent) => {
     if (!has || !plainPress(e) || typing(e)) return;
-    if (e.code === SUMMON_KEY) {
+    if (isSummons(e, plainPress)) {
       // The summons is the visitor's whatever the world has done with its keys, and the world never hears it.
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -589,7 +593,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     if (name === "openMenu" && has) tell("menu");
   });
   const swallow = (e: KeyboardEvent) => {
-    if (has && e.code === SUMMON_KEY && plainPress(e)) e.stopImmediatePropagation();
+    if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();
   };
   const listening = { capture: true } as const;
   keys?.addEventListener("keydown", onKey as EventListener, listening);

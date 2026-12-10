@@ -12,7 +12,7 @@
 - **Who:** the NSWP builder (the kit's headset menu, `console.ts` and the menu drawing, and the same in the Godot
   add-on); the template's README and RULES.md (worlds own every face button); BitPortal (its own room on the kit's
   menu); BitBrowser (its left Menu button stays "Where to?").
-- **State:** briefed (2026-12-09); the desk and phone parts written down the same day; the owner's priority, for the builder after Wavlake.
+- **State:** built for the kit's own worlds, the template's and a Godot world at a desk and on a phone, in the one-HUD PR (2026-12-09; `trials/one-hud.mjs`); waiting for the merge, then the owner's Quest 3S. Not yet built: the arm in a Godot world's headset (below).
 
 ## It changes earlier answers
 
@@ -112,3 +112,22 @@
 - In the made-up headset, then the owner's Quest 3S: palm up, the arch on the forearm; pressed, the same menu with its
   bar on the arm, moving with it; B, Y and every other button do only what the world gives them; no floating arch.
   Pictures for the owner before the merge that changes what he sees.
+
+## Built (2026-12-09)
+
+- The world's tile: `controls.worldMenu(...)`, NSWP-02's `tile`, core `cleanMenuWorld`, and the Godot add-on's
+  `world_menu`. In the made-up headset: palm up shows the arch and the tile on the forearm; the arch opens BitPortal's
+  menu above it, and the tile the world's. B held opens nothing. Nothing floats while a hand is tracked.
+- **Measured for a 3S** (`ARM_TILE` and `ARM_MENU` in `console.ts`):
+  - The tiles on the arm are 4.5 cm wide, about 45 cm from the eyes: 5.7° across, about 110 of the 3S's roughly 19
+    pixels a degree. The floating arch was 11.4°.
+  - The menu on the arm is half the floating menu's size, and nearer: 0.5 m wide at about 0.45 m, 58° across, against
+    51° floating. So its words look a little larger than today's, which were sized to be read on a 3S.
+- **Chosen here:**
+  - Where no hand is tracked at all (gaze and pinch with no hands), the floating arch stays, since there is no
+    forearm to put it on.
+  - Above a framed world the tile shows its icon: a world's picture isn't carried across the port.
+- **Not yet:** the arm in a Godot world's headset. The Godot add-on draws its own headset console from the kit's
+  pixels, and it still opens on B there. Moving it to the arm needs the grips' turn handed to `Nswp.hands()` and the
+  tiles drawn in Godot. That is a follow-up for the builder. Until it is done, a Godot world's visitors keep B in a
+  headset.

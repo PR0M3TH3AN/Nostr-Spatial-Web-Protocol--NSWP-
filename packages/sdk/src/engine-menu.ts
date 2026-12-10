@@ -51,7 +51,7 @@ import { portAbove, type MenuAbove } from "./menu-above.js";
 import { keepMenu, type KeptMenu } from "./menu-keeper.js";
 import { mountMenu } from "./ui/hud.js";
 import { portHere } from "./ui/port.js";
-import { createControls, type Controls, type UiAction } from "./ui/model.js";
+import { createControls, STANDARD_TABS, type Controls, type UiAction } from "./ui/model.js";
 
 const read = (text: unknown): Record<string, unknown> => {
   try {
@@ -840,6 +840,51 @@ export { roundPlaying as playing };
  */
 export function claim(on: unknown): void {
   controls?.claimInput(on === true || on === "true" || on === "1" || on === 1);
+}
+
+/** The tabs and rows the world's tile last added (`worldMenu`): the rows are taken away when it is given again, and a tab with no rows is drawn nowhere. */
+const worldAdded = { tabs: [] as string[], rows: [] as string[] };
+
+/**
+ * The world's own tile beside BitPortal's arch, as JSON (docs/controls-kit.md, "The world's tile"; NSWP-02):
+ * `{ name, icon, tabs: [{ id, label, icon, rows: [{ id, label, icon }] }], press }`, or "null" to take it away. An
+ * engine that draws no menu of its own gives its tabs here, and the kit draws them in the world's colour, the same at a
+ * desk, on a phone and on the arm; a press on a row tells the engine `{"type":"world-row","id":...}`. With `press`
+ * true and no tabs, the tile is a press of the world's own, for a menu it draws itself: `{"type":"world-menu"}`.
+ * Returns whether the tile was taken: one that could pass for BitPortal's ("BitPortal", "Menu", the arch's icon) or
+ * names BitPortal's own tabs is refused.
+ */
+export function worldMenu(entry: string): boolean {
+  if (!controls) return false;
+  for (const id of worldAdded.rows) controls.remove(id);
+  worldAdded.rows = [];
+  worldAdded.tabs = [];
+  if (entry === "null" || entry === "") return controls.worldMenu(null);
+  const d = read(entry);
+  const tabs: string[] = [];
+  for (const t of (Array.isArray(d.tabs) ? d.tabs : []).slice(0, 6) as Record<string, unknown>[]) {
+    const id = words(t?.id, 40);
+    // BitPortal's own tabs are never the world's: the tile would be refused for them anyway.
+    if (!id || tabs.includes(id) || STANDARD_TABS.includes(id)) continue;
+    controls.addSection({ id, label: words(t.label, 40) || id, ...(typeof t.icon === "string" ? { icon: t.icon as never } : {}) });
+    worldAdded.tabs.push(id);
+    tabs.push(id);
+    for (const r of (Array.isArray(t.rows) ? t.rows : []).slice(0, 30) as Record<string, unknown>[]) {
+      const rowId = words(r?.id, 60);
+      if (!rowId) continue;
+      const menuId = `world-${id}-${rowId}`;
+      controls.add({ id: menuId, section: id, label: words(r.label, 80) || rowId, ...(typeof r.icon === "string" ? { icon: r.icon as never } : {}), act: () => tell({ type: "world-row", id: rowId }) });
+      worldAdded.rows.push(menuId);
+    }
+  }
+  const press = d.press === true && !tabs.length ? () => tell({ type: "world-menu" }) : undefined;
+  const taken = controls.worldMenu({ name: words(d.name, 40), ...(typeof d.icon === "string" && d.icon ? { icon: d.icon as never } : {}), ...(tabs.length ? { tabs } : {}), ...(press ? { press } : {}) });
+  if (!taken) {
+    for (const id of worldAdded.rows) controls.remove(id);
+    worldAdded.rows = [];
+    worldAdded.tabs = [];
+  }
+  return taken;
 }
 
 /**

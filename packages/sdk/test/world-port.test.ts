@@ -14,7 +14,7 @@ const src = (file: string) => readFileSync(join(dirname(fileURLToPath(import.met
 describe("the world's port, over a world's own controls", () => {
   it("is exactly its named members, and nothing else of the controls", () => {
     const port = portHere(createControls({ title: "A world" }));
-    expect(Object.keys(port).sort()).toEqual(["chat", "feed", "letters", "onSay", "onSignal", "presence", "run", "say", "setPinned", "signal", "subscribe", "theme", "view"]);
+    expect(Object.keys(port).sort()).toEqual(["chat", "feed", "letters", "menuOf", "onSay", "onSignal", "presence", "pressWorld", "run", "say", "setPinned", "signal", "subscribe", "theme", "view"]);
     // What a world does to its controls is not the menu's to do: none of it is on the port.
     for (const name of ["add", "remove", "addSection", "setPresence", "setTheme", "claimInput", "setTarget", "setLoading", "setKeys"]) expect(name in port, name).toBe(false);
   });
@@ -84,7 +84,7 @@ describe("the menu", () => {
       .map((line) => line.replace(/\/\/.*$/, ""))
       .join("\n");
     const asked = [...new Set([...menu.matchAll(/\bcontrols\.([a-zA-Z]+)/g)].map((m) => m[1]!))].sort();
-    expect(asked).toEqual(["chat", "feed", "letters", "onSay", "onSignal", "presence", "run", "say", "setPinned", "signal", "subscribe", "theme", "view"]);
+    expect(asked).toEqual(["chat", "feed", "letters", "menuOf", "onSay", "onSignal", "presence", "pressWorld", "run", "say", "setPinned", "signal", "subscribe", "theme", "view"]);
     // And the old name is the direct carrier, no more.
     expect(hud).toContain("return mountMenu(portHere(controls), opts);");
   });

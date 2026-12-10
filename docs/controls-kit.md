@@ -256,7 +256,8 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
-| Presses B or Y | Opens or closes the console. While a hand holds something with a second press, that hand's B or Y is the press (Reload), and the menu is the free hand's; with the console open, either hand's closes it. A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
+| Presses B or Y | The world's: no controller button opens the console. On a free hand it is `onUpper(slot)` (`createXrInput`), for the world to use. While a hand holds something with a second press, that hand's B or Y is the press (Reload). A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
+| Turns a hand palm up and holds it a moment (a controller, or a bare hand) | The arch, and the world's own tile if it has one, stand on that forearm. The other hand's trigger or pinch on the arch opens BitPortal's menu above the forearm, smaller, with its bar, moving with the arm; on the world's tile, the world's menu. The palm turned down puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Turn a hand palm up to find your menu." Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
   nothing here knows a make or a model. A wand with a touchpad and no stick
@@ -1608,21 +1609,24 @@ controls.setPlaying(false);     // the round is over: the bar is back at once
 
 | Level | Flat screen | Headset |
 |---|---|---|
-| `"full"` | Name, hotbar, the menu's button (the mark, no words; "Menu, M" on hover with a mouse) | The Menu button low in front, the same mark, and the wrist |
+| `"full"` | Name, hotbar, the menu's button (the mark, no words; "Menu, M" on hover with a mouse), and the world's own tile beside it if it has one | The arch on a forearm turned palm up |
 | `"quiet"` | The same as `"full"`, in every world. The keyboard is the world's: the bar's number keys, M and T are off (the summons stays) | The same as `"full"` |
 | `"hidden"` | Nothing | Nothing, until the visitor summons it or the world calls `xrConsole.setOpen(true)` or `hud.setOpen(true)` |
-| While a round is played (`setPlaying(true)`, any level but hidden) | One mark in the chosen corner; it opens the same sheet. A line says the bar comes back when the round ends. Where the visit started by touch (a phone), the bar too: there is no keyboard to keep for play | The wrist. The Menu button, smaller, only where no hand is tracked |
+| While a round is played (`setPlaying(true)`, any level but hidden), or `"quiet"`, or the mouse taken | Only the faint mark in the chosen corner. The summons (`~`) brings the whole HUD up in its own places, lets the mouse go and leaves full screen alone; Enter, the arrows or a click move between its menus and the number keys press its bar; `~` or Escape puts it all away. With a free mouse, moving it into the mark's corner does the same. On a phone the mark floats alone, smaller, with no tile behind it: a tap brings the HUD up, a tap on the game puts it away | The arch on a forearm turned palm up |
 
 The menu's button is the mark in every form: a lit doorway in a glass tile, in the world's colours, with no words. Its name, "Menu", is read aloud, and its key opens it; with a mouse, a hint says both on hover. `markSvg()` (from `nswp-sdk/ui`) gives the same mark as a picture, from the same numbers, for a page's or an app's icon: `markSvg({ accent: "#4fd08b" })` in a place's own colour, `markSvg({ tile: false })` for the doorway alone. The kit's own pictures of it are in `packages/sdk/assets/mark/` (`mark.svg`, `mark-tile.svg`, and the tile at 180, 192 and 512, and 512 maskable), made by `sh scripts/heavy.sh npx tsx scripts/make-mark.mjs`; `--accent '#rrggbb' --out <dir>` makes a set in another colour. Each reference site's page has the mark as its icon, in its own accent, and the tile for a phone's home screen.
 
 - **The summons.** At every level, and whatever the world has done with the
   keys, the visitor can bring the controls up with the one gesture that is
   theirs in every world ([NSWP-11](../protocol/11-the-visitors-console.md)):
-  the key left of 1 at a desk, two fingers held still on a touch screen, B
-  or Y held in a headset. `mountHud` listens for the first two before your
-  page hears anything, so you can't take them by accident; give
-  `createXrInput` an `onSummon: () => xrConsole.setOpen(true)` for the
-  third. Never bind any of them to something of your own.
+  the key left of 1 at a desk (alone: Shift with it is yours, for a console
+  of your own), a tap on the mark or two fingers held still on a touch
+  screen, a hand turned palm up in a headset. `mountHud` and the headset's
+  console listen for them before your page hears anything, so you can't
+  take them by accident, and there is nothing to wire. Every controller
+  button is yours. Never bind the summons to something of your own.
+- **The world's tile.** A world with a menu of its own puts its tile beside
+  the arch, and the visitor's summons opens the world's menu first (below).
 - **Coming and going.** The sheet is drawn over everything while it is up.
   `controls.onSignal` says `menuOpen` and `menuClose` (and `menuTab` when the
   visitor changes tab with it up): pause, or stop reading
@@ -1773,6 +1777,58 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   can do the same, and otherwise what the device is. Lay your own interface
   out by it. The kit carries it on through a door for you.
 
+### The world's tile
+
+A world with a menu of its own puts a tile beside BitPortal's arch, top right,
+just to its left, the same size, in the world's own colour whatever look the
+visitor chose. It is one call, the same at a desk, on a phone and on a
+headset's forearm:
+
+```ts
+// The world's own tabs, drawn by the kit in the same sheet: they leave BitPortal's menu.
+controls.worldMenu({ name: "The Range", icon: "trophy", tabs: ["loadout", "range"] });
+// Or a press of the world's own, for a menu it draws itself.
+controls.worldMenu({ name: "Inventory", icon: "bag", press: () => inventory.open() });
+// Or a picture of its own (a small canvas), drawn inside the tile's frame, never full-bleed.
+controls.worldMenu({ name: "The Range", picture: () => badge, tabs: ["loadout"] });
+controls.worldMenu(null); // gone
+```
+
+- **The world's menu first.** While a world has a tile, the summons (`~` at a
+  desk, the tap on a phone) opens the world's menu. The arch stands at the head
+  of its tabs: one press, or ← then Enter, and BitPortal's menu, drawn over
+  everything, the world's own panels included. The tile stands at the head of
+  BitPortal's tabs to go back. The first time, a line says "BitPortal's menu:
+  the arch, or ← then Enter." In a headset both stand on the forearm, and the
+  visitor picks.
+- **It never passes for the arch.** `worldMenu` returns false (and says why in
+  the console) for the names "BitPortal", "Menu", "BitPortal's menu" or
+  "BitPortal menu" in any case, a name over 24 characters, the arch's icon or a
+  door's (`menu`, `door`), BitPortal's own tabs, or a tile with neither tabs
+  nor a press. A client above a framed world cleans it again as a stranger's
+  words (NSWP-02, `tile`). A picture isn't carried up: there the tile shows
+  its icon.
+- **Which menu shows.** `controls.menuOf` is `"world"` or `"kit"`, set by
+  whatever draws the menu as the visitor picks, and told to everyone who
+  draws it.
+- **Godot.** `Nswp.world_menu("The Range", "trophy", tabs)`, each tab a
+  Dictionary of `id`, `label`, `icon` and `rows` (each row `id`, `label`,
+  `icon`). The kit draws them, and a row pressed is the signal
+  `world_row_pressed(id)`. For a menu the world draws itself:
+  `Nswp.world_menu("The Range", "trophy", [], {"press": true})` and the signal
+  `world_menu_pressed()`. An empty name takes the tile away.
+
+**What a world must do.**
+
+- **Nothing,** for everything else: the arm, B and Y let go, no floating
+  arch, the step in at a desk, the phone's mark, and the full HUD kept for
+  worlds at `"full"`. It comes with the new kit (a template world:
+  `npm run kit:update`; the reference worlds: the build).
+- **Code,** only for a tile of its own: the one call above.
+- One caveat: a world that relied on B or Y opening the menu needs nothing, but
+  its visitors now use the arm. `createXrInput`'s `onMenu` and `onSummon` are no
+  longer called. `onUpper(slot)` gives B or Y on a free hand to the world.
+
 ## The look
 
 Seven values in `ui/theme.ts`: the accent, the ink, the glass, the warning
@@ -1842,7 +1898,7 @@ its keys. It says so once in the console after four seconds.
 `controls.hud` is the level drawn now; `uiHudNow` in core works it out.
 
 **Every way back stays.** At `own` the mark opens the console, and so do the
-menu's key, the summons (the key left of 1, two fingers held, B or Y held),
+menu's key, the summons (the key left of 1, a tap on the mark or two fingers held, a palm turned up),
 and a world's own button: `controls.openMenu()`. Where a client has the menu,
 `openMenu` asks the client to open it.
 

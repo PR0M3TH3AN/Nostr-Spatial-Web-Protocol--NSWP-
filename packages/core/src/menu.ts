@@ -295,7 +295,26 @@ export interface MenuWorld {
    * most. Left out while there are none.
    */
   buttons?: MenuBox[];
+  /**
+   * The world's own tile beside the client's arch (protocol/02-doors.md, "The world's tile"): its name and icon, and
+   * either the tabs of its own it opens (in the client's sheet, in the world's colour) or a press of the world's own
+   * (`press`, answered by `{ tile: true }`). A client that doesn't know it ignores it and shows the arch alone. Never
+   * the arch's own name or icon (`MENU_TILE_REFUSED`), and only tabs of the world's own, never the visitor's.
+   */
+  tile?: MenuTile;
 }
+
+/** A world's tile as a client keeps it (`MenuWorld.tile`). */
+export interface MenuTile {
+  name: string;
+  icon?: string;
+  /** Tabs of the world's own in this description, in its order. Absent where it is a press. */
+  tabs?: string[];
+  press?: true;
+}
+
+/** What a world's tile may not be: anything that could pass for the arch, the visitor's way out of any world. */
+export const MENU_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 } as const;
 
 /** A box in pixels of a page, from its top left: whole numbers, within `MENU_LIMITS.covers`. */
 export interface MenuBox {
@@ -588,6 +607,17 @@ export function cleanMenuWorld(input: unknown, opts: MenuReadOptions = {}): Menu
     isObject(b) && pixels(b.x) && pixels(b.y) && pixels(b.width) && pixels(b.height) && b.width > 0 && b.height > 0 ? [{ x: b.x, y: b.y, width: b.width, height: b.height }] : [],
   );
   if (buttons.length) world.buttons = buttons;
+  // The world's tile: a short plain name and one of the kit's icon names, never the arch's; its tabs only the world's
+  // own tabs in this same description. A tile that opens nothing and presses nothing is left out.
+  if (isObject(input.tile)) {
+    const t = input.tile;
+    const name = line(t.name, MENU_TILE_REFUSED.nameMost);
+    const refused = !name || (MENU_TILE_REFUSED.names as readonly string[]).includes(name.toLowerCase().replace(/\s+/g, " "));
+    const icon = typeof t.icon === "string" && ICON_NAME.test(t.icon) && !(MENU_TILE_REFUSED.icons as readonly string[]).includes(t.icon) ? t.icon : undefined;
+    const ownTabs = new Set(world.sections.filter((x) => x.label !== undefined).map((x) => x.id));
+    const tabs = Array.isArray(t.tabs) ? [...new Set(t.tabs.slice(0, MENU_LIMITS.sections).filter((id): id is string => typeof id === "string" && ownTabs.has(id)))] : [];
+    if (!refused && name && (t.press === true || tabs.length)) world.tile = { name, ...(icon ? { icon } : {}), ...(t.press === true ? { press: true as const } : { tabs }) };
+  }
   return menuBytes(world) > MENU_LIMITS.bytes ? null : world;
 }
 
@@ -720,6 +750,8 @@ export type MenuWordDown =
   | { what: "has"; has: false }
   | { what: "settings"; settings: MenuSettings }
   | { what: "press"; press: string; field?: string; file?: undefined }
+  /** The world's tile pressed, where it is a press of the world's own (`MenuTile.press`). */
+  | { what: "tile" }
   | { what: "press"; press: string; file: Blob; kind: MenuFileKind; name?: string; field?: undefined }
   | { what: "open"; open: boolean; tab?: string }
   | { what: "go"; go: "home" }
@@ -770,6 +802,7 @@ export function readMenuWordDown(data: unknown): MenuWordDown | null {
   }
   if (data.has === false) return { what: "has", has: false };
   if (data.settings !== undefined) return isObject(data.settings) ? { what: "settings", settings: cleanMenuSettings(data.settings) } : null;
+  if (data.tile === true) return { what: "tile" };
   if (data.press !== undefined) {
     const press = id(data.press);
     if (!press) return null;

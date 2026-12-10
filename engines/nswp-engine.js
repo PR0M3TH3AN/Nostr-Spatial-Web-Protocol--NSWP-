@@ -85,7 +85,8 @@ var NSWP = (() => {
     start: () => start,
     target: () => target,
     view: () => view,
-    who: () => who
+    who: () => who,
+    worldMenu: () => worldMenu
   });
 
   // packages/core/dist/constants.js
@@ -8149,6 +8150,7 @@ ${roomName}`)));
     toldDropped.add(key);
     globalThis.console?.warn?.(`nswp: this place's menu has more than ${MENU_LIMITS.sections} tabs; these are left out: ${ids.join(", ")}`);
   }
+  var MENU_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 };
   var TAB_NAME = /^[a-z][a-z0-9-]{0,11}$/;
   var ICON_NAME = /^[a-z][a-z0-9-]{0,23}$/;
   var COLOR = /^#[0-9a-f]{6}$/;
@@ -8404,6 +8406,16 @@ ${roomName}`)));
     const buttons = (Array.isArray(input.buttons) ? input.buttons.slice(0, MENU_LIMITS.buttons) : []).flatMap((b) => isObject(b) && pixels(b.x) && pixels(b.y) && pixels(b.width) && pixels(b.height) && b.width > 0 && b.height > 0 ? [{ x: b.x, y: b.y, width: b.width, height: b.height }] : []);
     if (buttons.length)
       world2.buttons = buttons;
+    if (isObject(input.tile)) {
+      const t = input.tile;
+      const name = line2(t.name, MENU_TILE_REFUSED.nameMost);
+      const refused = !name || MENU_TILE_REFUSED.names.includes(name.toLowerCase().replace(/\s+/g, " "));
+      const icon2 = typeof t.icon === "string" && ICON_NAME.test(t.icon) && !MENU_TILE_REFUSED.icons.includes(t.icon) ? t.icon : void 0;
+      const ownTabs = new Set(world2.sections.filter((x) => x.label !== void 0).map((x) => x.id));
+      const tabs2 = Array.isArray(t.tabs) ? [...new Set(t.tabs.slice(0, MENU_LIMITS.sections).filter((id2) => typeof id2 === "string" && ownTabs.has(id2)))] : [];
+      if (!refused && name && (t.press === true || tabs2.length))
+        world2.tile = { name, ...icon2 ? { icon: icon2 } : {}, ...t.press === true ? { press: true } : { tabs: tabs2 } };
+    }
     return menuBytes(world2) > MENU_LIMITS.bytes ? null : world2;
   }
   function menuBytes(world2) {
@@ -8469,6 +8481,8 @@ ${roomName}`)));
       return { what: "has", has: false };
     if (data.settings !== void 0)
       return isObject(data.settings) ? { what: "settings", settings: cleanMenuSettings(data.settings) } : null;
+    if (data.tile === true)
+      return { what: "tile" };
     if (data.press !== void 0) {
       const press2 = id(data.press);
       if (!press2)
@@ -17775,6 +17789,17 @@ ${e.o.says}`;
 
   // packages/sdk/src/ui/model.ts
   var KIT_QUESTION_TABS = ["how-you-move-desk", "how-you-move"];
+  var WORLD_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 };
+  var worldTileRefusal = (m, standard) => {
+    const name = typeof m?.name === "string" ? m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim() : "";
+    if (!name) return "a world's tile needs a name";
+    if (WORLD_TILE_REFUSED.names.includes(name.toLowerCase().replace(/\s+/g, " "))) return `"${name}" is BitPortal's menu's name, and a world's tile can't take it`;
+    if (m.icon && WORLD_TILE_REFUSED.icons.includes(m.icon)) return `the "${m.icon}" icon is the arch's, and a world's tile can't take it`;
+    const taken = (m.tabs ?? []).filter((t) => standard.includes(t));
+    if (taken.length) return `${taken.map((t) => `"${t}"`).join(", ")} ${taken.length === 1 ? "is" : "are"} BitPortal's own tab${taken.length === 1 ? "" : "s"}, and stay${taken.length === 1 ? "s" : ""} behind the arch`;
+    if (!m.press && !(m.tabs ?? []).length) return "a world's tile needs tabs of its own, or a press";
+    return "";
+  };
   var CONTROLS_MOVING = ["headset", "intense", "casual", "touch"];
   var PRESENCES = ["full", "quiet", "hidden"];
   var CORNERS2 = ["top-left", "top-right", "bottom-left", "bottom-right"];
@@ -18004,6 +18029,9 @@ ${e.o.says}`;
       if (i === -1) sections.push({ ...s });
       else sections[i] = { ...sections[i], ...s };
     }
+    let worldTile = null;
+    let menuOf = "kit";
+    const worldTabs = () => worldTile && !worldTile.press ? worldTile.tabs ?? [] : [];
     let offers3 = null;
     const controls2 = {
       get theme() {
@@ -18024,6 +18052,37 @@ ${e.o.says}`;
       remove(id2) {
         const i = actions.findIndex((x) => x.id === id2);
         if (i !== -1) actions.splice(i, 1);
+        changed();
+      },
+      worldMenu(m) {
+        if (m === null) {
+          if (!worldTile) return true;
+          worldTile = null;
+          menuOf = "kit";
+          changed();
+          return true;
+        }
+        const why = worldTileRefusal(m, STANDARD_TABS);
+        if (why) {
+          console.warn(`NSWP: controls.worldMenu refused: ${why}. The arch beside it is the visitor's way out of any world, and nothing may pass for it.`);
+          return false;
+        }
+        const name = m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim().slice(0, WORLD_TILE_REFUSED.nameMost);
+        worldTile = { ...m, name, ...m.tabs ? { tabs: [...new Set(m.tabs)] } : {} };
+        for (const id2 of worldTile.tabs ?? []) tellOfTab(id2);
+        changed();
+        return true;
+      },
+      get worldTile() {
+        return worldTile;
+      },
+      get menuOf() {
+        return menuOf;
+      },
+      set menuOf(next) {
+        const to = next === "world" && worldTile ? "world" : "kit";
+        if (to === menuOf) return;
+        menuOf = to;
         changed();
       },
       addSection(s) {
@@ -18053,7 +18112,7 @@ ${e.o.says}`;
       setPlaying(on4) {
         if (on4 === playing) return;
         playing = on4;
-        if (on4 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
+        if (on4 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: your controls are behind the mark.");
         changed();
       },
       setPresence(next) {
@@ -18139,7 +18198,7 @@ ${e.o.says}`;
         };
         const known = new Set(sections.map((s) => s.id));
         const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
-        const shown5 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id) })).filter((s) => s.items.length > 0 || s.note || s.card);
+        const shown5 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card);
         return {
           title: opts.title,
           address: opts.address ?? "",
@@ -18169,6 +18228,7 @@ ${e.o.says}`;
           corner: hudNow() === "own" ? skin.mark.corner : corner,
           // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
           keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
+          world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press } : null,
           chat: chat.view(),
           feed: feed.view(),
           letters: letters.view()
@@ -18291,9 +18351,11 @@ ${e.o.says}`;
         id: "look-wrist",
         section: "look",
         icon: "menu",
-        label: () => theme.wrist === "off" ? "Wrist console: off" : `Wrist console: ${theme.wrist} hand`,
+        // In a headset the menu is on the arm, on either hand turned palm up (console.ts): on, or off. "left" and
+        // "right" are both on, as they are kept in every world's settings (settings.ts).
+        label: () => theme.wrist === "off" ? "Menu on your arm: off" : "Menu on your arm: on",
         on: () => theme.wrist !== "off",
-        act: () => keep7({ wrist: theme.wrist === "left" ? "right" : theme.wrist === "right" ? "off" : "left" })
+        act: () => keep7({ wrist: theme.wrist === "off" ? "left" : "off" })
       },
       { id: "look-reset", section: "look", icon: "turn", label: "Back to this world's look", hidden: () => Object.keys(visitor).length === 0, act: () => {
         visitor = {};
@@ -20115,6 +20177,7 @@ ${e.o.says}`;
 
   // packages/sdk/src/ui/summon.ts
   var SUMMON_KEY = "Backquote";
+  var isSummons = (e, plain) => e.code === SUMMON_KEY && !e.shiftKey && plain(e);
   var SUMMON_HOLD = 600;
   var SUMMON_SLOP = 18;
   function createHoldWatch(o) {
@@ -20242,7 +20305,7 @@ ${e.o.says}`;
      * menu, as it always was.
      */
     frame(dt, pads, comfort, holding2 = -1) {
-      const intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, second: [], jump: false, summon: false, running: false, narrow: 0 };
+      const intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, upper: [], second: [], jump: false, summon: false, running: false, narrow: 0 };
       let pushed = false;
       const roles = stickRoles(pads, comfort.moveHand);
       const seen = /* @__PURE__ */ new Set();
@@ -20298,6 +20361,7 @@ ${e.o.says}`;
         if (p.index === holding2) intent.second.push(p.index);
         else {
           intent.menu = true;
+          intent.upper.push(p.index);
           this.menuHand ?? (this.menuHand = p.index);
         }
       }
@@ -64347,6 +64411,8 @@ if (fuv.x <= 1.0) {
         // Not the visitor's own rows, and not a bar that is moved along: no word of these carries one.
         rows: s.items.filter((i) => !(s.id === "travel" && !own2 && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW)))
       })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
+      // The world's own tile beside the client's arch (core `MenuTile`): its name and icon, and its tabs or its press.
+      ...view2.world ? { tile: { name: view2.world.name, ...view2.world.icon ? { icon: view2.world.icon } : {}, ...view2.world.press ? { press: true } : { tabs: view2.world.tabs } } } : {},
       // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
       // stand in the Bag, the visitor's own tab, which is never said upward: so they go up as rows of no tab, and lead
       // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world
@@ -64567,6 +64633,7 @@ if (fuv.x <= 1.0) {
       if (word.what === "playing") return void hearPlaying(word.playing);
       if (word.what === "covers") return void (covers = word.covers);
       if (word.what === "mic") return void heardClientMic(word.mic);
+      if (word.what === "tile") return void (controls2.view().world?.press && controls2.worldTile?.press?.());
       if (word.what === "press") {
         const row = named2.get(word.press);
         if (!row) return;
@@ -64601,7 +64668,7 @@ if (fuv.x <= 1.0) {
     };
     const onKey = (e) => {
       if (!has || !plainPress(e) || typing(e)) return;
-      if (e.code === SUMMON_KEY) {
+      if (isSummons(e, plainPress)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (!e.repeat) tell2("summon");
@@ -64617,7 +64684,7 @@ if (fuv.x <= 1.0) {
       if (name === "openMenu" && has) tell2("menu");
     });
     const swallow = (e) => {
-      if (has && e.code === SUMMON_KEY && plainPress(e)) e.stopImmediatePropagation();
+      if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();
     };
     const listening = { capture: true };
     keys?.addEventListener("keydown", onKey, listening);
@@ -64701,6 +64768,13 @@ if (fuv.x <= 1.0) {
       signal: (name) => controls2.signal(name),
       onSignal: (fn) => controls2.onSignal(fn),
       setPinned: (tab, pinned) => controls2.setPinned(tab, pinned),
+      get menuOf() {
+        return controls2.menuOf;
+      },
+      set menuOf(next) {
+        controls2.menuOf = next;
+      },
+      pressWorld: () => controls2.worldTile?.press?.(),
       get presence() {
         return controls2.presence;
       },
@@ -64980,6 +65054,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* ---- a few words for a moment: bottom left */
 .says { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 128px * var(--s)); display: grid; gap: 6px; max-width: min(80vw, 360px); }
 .say { padding: 8px 12px; border-radius: 4px 12px 12px 4px; border-left: 2px solid rgb(var(--accent)); }
+/* A line said over the view stands over whatever the world draws there (its own labels, signs): near-opaque, so a
+   world's words behind it can't be read through it and the two never read as one (the orchestrator, 2026-12-09). */
+.says .say { background: rgba(var(--glass), .94); }
 /* Something held in the left hand is drawn low on the left of the view: the lines stand on the right instead, mirrored,
    so a message the visitor needs to read never lies over what they hold (the orchestrator, 2026-12-09). What is held
    stays where it is: it never moves for a line said (BitPortal's measure, 2026-12-04). */
@@ -65226,6 +65303,29 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .close { min-height: ${SHEET_LOOK.foot.close.height}px; padding: 0 ${SHEET_LOOK.foot.close.padX}px; border-radius: ${SHEET_LOOK.foot.close.corners}px; border: 1px solid rgba(var(--ink), ${alpha(SHEET_LOOK.foot.close.edge)}); }
 .close:hover { border-color: rgb(var(--ink)); }
 
+/* ---- the world's own tile, just left of the menu's (controls.worldMenu): the same glass tile, in the world's colour,
+   whatever look the visitor chose. A picture of the world's own is drawn inside its frame, never in place of it; its
+   place is the kit's, and no world moves it. */
+.world-tile { --accent: var(--world); position: absolute; top: max(12px, env(safe-area-inset-top)); right: calc(max(12px, env(safe-area-inset-right)) + ${T.w + 8}px);
+  pointer-events: auto; display: grid; place-items: center; width: ${T.w}px; height: ${T.h}px; padding: 0; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; }
+.world-tile .face { display: grid; place-items: center; width: ${Math.round(T.w * 0.6)}px; height: ${Math.round(T.w * 0.6)}px; border-radius: 7px; overflow: hidden; color: rgb(var(--accent)); }
+.world-tile .face svg { width: 78%; height: 78%; }
+.world-tile .face canvas { width: 100%; height: 100%; display: block; }
+.world-tile:hover, .world-tile[aria-expanded="true"] { border-color: rgb(var(--accent)); }
+.world-tile[hidden] { display: none; }
+.world-tile .hint { right: 0; }
+/* The world's own menu in the sheet: the same sheet in the same place, in the world's colour. */
+.sheet.world { --accent: var(--world); }
+/* The way to the other menu, at the head of the tabs: the arch in the world's menu, the world's tile in BitPortal's. */
+.tab.switch { gap: 8px; }
+.tab.switch .mark { width: ${Math.round(A.w * 0.62)}px; height: ${Math.round(A.h * 0.62)}px; border-radius: ${Math.round(A.top * 0.62)}px ${Math.round(A.top * 0.62)}px ${Math.round(A.bottom * 0.62)}px ${Math.round(A.bottom * 0.62)}px; }
+.tab.switch .mark::after { display: none; }
+.tab.switch.to-world { color: rgb(var(--world)); }
+.tab.switch.to-world svg { color: rgb(var(--world)); }
+.tab.switch + .tab { margin-left: 10px; }
+/* BitPortal's menu, chosen, is drawn over everything: the world's own panels too. */
+:host([data-over]) { z-index: 2147483647; }
+
 /* ---- quiet: one mark in a corner, and everything else behind it. A world's HUD of its own may dim it, never hide it. */
 .quiet { opacity: var(--mark-dim, 1); transition: opacity .2s; }
 .quiet:hover, .quiet:focus-visible, .quiet[aria-expanded="true"] { opacity: 1; }
@@ -65233,11 +65333,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .quiet .mark { margin-bottom: ${T.h - A.h - 2 * A.y}px; }
 .quiet:hover, .quiet[aria-expanded="true"] { border-color: rgb(var(--accent)); }
 :host([data-presence="quiet"]) .quiet { display: grid; }
+/* On a phone the mark floats by itself, smaller, with no tile behind it: a tap brings the HUD up. */
+:host([data-touch]) .quiet { background: none; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; scale: .72; }
+:host([data-touch]) .quiet .mark { box-shadow: 0 0 ${MARK3.glow * 1.6}px rgba(var(--accent), ${MARK3.glowAlpha}), 0 0 1px rgba(0, 0, 0, .6); }
 /* Quiet where the visitor plays by touch keeps the bar: there is no keyboard to keep for play, and nothing else to press for what it carries. */
 :host([data-presence="quiet"][data-bar]) .bar { display: flex; }
 :host([data-pad]) .bar { display: none !important; }
-:host([data-presence="quiet"]) :is(.id, .menu, .bar, .target, .corner),
-:host([data-presence="hidden"]) :is(.id, .menu, .bar, .target, .corner, .says, .loading) { display: none; }
+:host([data-presence="quiet"]) :is(.id, .menu, .world-tile, .bar, .target, .corner),
+:host([data-presence="hidden"]) :is(.id, .menu, .world-tile, .bar, .target, .corner, .says, .loading) { display: none; }
 :host([data-corner="top-left"]) .quiet { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); }
 :host([data-corner="top-right"]) .quiet { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
 :host([data-corner="bottom-left"]) .quiet { bottom: max(12px, env(safe-area-inset-bottom)); left: max(12px, env(safe-area-inset-left)); }
@@ -65368,10 +65471,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const title = el("b");
     const address = el("span", { class: "mono" });
     const id2 = el("div", { class: "id glass" }, el("span", { class: "mark", "aria-hidden": "true" }), el("div", {}, title, address));
-    const barShown = (presence3, pad = false) => !pad && (presence3 === "full" || presence3 === "quiet" && startingForm() === "touch");
+    const barShown = (presence3, pad = false) => !pad && presence3 === "full";
     const hint2 = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
     const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint2());
     const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint2());
+    const worldFace = el("span", { class: "face", "aria-hidden": "true" });
+    const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
+    const worldTile = el("button", { class: "world-tile glass", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", hidden: "" }, worldFace, worldHint);
     const target2 = el("div", { class: "target glass", "aria-live": "polite" });
     const loadingWhat = el("span", { class: "what", "aria-live": "polite" });
     const loadingMuch = el("span", { class: "much" });
@@ -65495,10 +65601,115 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let rowsFor = "";
     let rowsOpen = false;
     let arrivingTimer = null;
-    root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id2, menu2, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine2, target2, bar));
+    root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id2, worldTile, menu2, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine2, target2, bar));
     (opts.parent ?? document.body).append(host);
     let open3 = false;
     let section = "";
+    let up = false;
+    let wholeView = null;
+    const ofSheet = (v2) => ({ ...v2, sections: v2.sections.filter((x) => controls2.menuOf === "world" ? !!x.world : !x.world) });
+    let worldDrawn = "";
+    const drawWorldTile = (whole2) => {
+      const w = whole2.world;
+      host.style.setProperty("--world", rgb(w?.accent ?? whole2.theme.accent));
+      worldTile.hidden = !w || whole2.presence === "hidden";
+      worldTile.setAttribute("aria-expanded", String(open3 && controls2.menuOf === "world"));
+      menu2.setAttribute("aria-expanded", String(open3 && controls2.menuOf === "kit"));
+      if (!w) return void (worldDrawn = "");
+      const picture2 = w.picture?.() ?? null;
+      const said4 = JSON.stringify([w.name, w.icon, w.press, picture2 ? markOf2(picture2) : 0]);
+      if (said4 === worldDrawn) return;
+      worldDrawn = said4;
+      worldTile.setAttribute("aria-label", `${w.name}: this world's menu`);
+      worldHint.textContent = w.name;
+      let face = icon(w.icon ?? "list");
+      if (picture2) {
+        const c = document.createElement("canvas");
+        c.width = c.height = 96;
+        try {
+          c.getContext("2d")?.drawImage(picture2, 0, 0, 96, 96);
+          face = c;
+        } catch {
+        }
+      }
+      worldFace.replaceChildren(...face ? [face] : []);
+    };
+    const switchTab = (whole2) => {
+      const w = whole2.world;
+      if (!w || w.press || !w.tabs.length) return [];
+      const toKit = controls2.menuOf === "world";
+      const b = el("button", { class: `tab switch ${toKit ? "to-kit" : "to-world"}`, type: "button", role: "tab", "aria-selected": "false", tabindex: "-1", "data-switch": "" }, toKit ? el("span", { class: "mark", "aria-hidden": "true" }) : icon(w.icon ?? "list"), toKit ? "BitPortal" : w.name);
+      b.setAttribute("aria-label", toKit ? "BitPortal's menu" : `${w.name}: this world's menu`);
+      b.addEventListener("click", () => toKit ? openKit() : openWorld());
+      return [b];
+    };
+    const FOUND_ARCH = "nswp.hud.found-arch";
+    const tellOfArch = () => {
+      try {
+        if (localStorage.getItem(FOUND_ARCH)) return;
+        localStorage.setItem(FOUND_ARCH, "1");
+      } catch {
+      }
+      controls2.say("BitPortal's menu: the arch, or \u2190 then Enter.");
+    };
+    const openWorld = (first = false) => {
+      const w = controls2.view().world;
+      if (!w) return;
+      if (w.press) {
+        controls2.pressWorld();
+        return;
+      }
+      const was = controls2.menuOf;
+      controls2.menuOf = "world";
+      if (!open3 || was !== "world") {
+        section = w.tabs[0] ?? "";
+        chose = true;
+      }
+      if (open3) draw();
+      else setOpen2(true);
+      focusTab();
+      if (first) tellOfArch();
+    };
+    const openKit = () => {
+      const was = controls2.menuOf;
+      controls2.menuOf = "kit";
+      if (was !== "kit") {
+        chose = false;
+        section = "";
+      }
+      if (open3) {
+        draw();
+        focusTab();
+      } else setOpen2(true);
+    };
+    const focusTab = () => tabs.querySelector('[aria-selected="true"]')?.focus();
+    const openFirst = () => {
+      const w = controls2.view().world;
+      if (w) openWorld(true);
+      else openKit();
+    };
+    const stepIn = () => {
+      if (up) return;
+      up = true;
+      try {
+        if (document.pointerLockElement) document.exitPointerLock();
+      } catch {
+      }
+      draw();
+      openFirst();
+    };
+    const stepOut = () => {
+      if (!up) return;
+      up = false;
+      if (open3) setOpen2(false);
+      draw();
+    };
+    const summon = () => {
+      if (up) return stepOut();
+      if (controls2.view().presence === "quiet") return stepIn();
+      if (open3) return setOpen2(false);
+      openFirst();
+    };
     let toldTab = "";
     let chose = false;
     let drawn2 = "";
@@ -66135,7 +66346,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const draw = () => {
       if (pressing()) return void (owed = true);
       owed = false;
-      const view2 = controls2.view();
+      const whole2 = controls2.view();
+      wholeView = whole2;
+      if (!whole2.world && controls2.menuOf === "world") controls2.menuOf = "kit";
+      const view2 = ofSheet(whole2);
+      if (up && view2.presence !== "quiet") up = false;
+      if (up) view2.presence = "full";
       const t = view2.theme;
       host.style.setProperty("--accent", rgb(t.accent));
       host.style.setProperty("--ink", rgb(t.ink));
@@ -66148,6 +66364,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       host.dataset.hud = view2.hud;
       host.classList.toggle("moving", t.motion);
       host.dataset.presence = view2.presence;
+      host.toggleAttribute("data-up", up);
+      host.toggleAttribute("data-touch", startingForm() === "touch");
+      host.toggleAttribute("data-over", open3 && controls2.menuOf === "kit");
+      drawWorldTile(whole2);
+      sheet.classList.toggle("world", controls2.menuOf === "world");
       host.toggleAttribute("data-bar", view2.hud !== "own" && barShown(view2.presence, view2.pad));
       host.toggleAttribute("data-pad", view2.pad);
       host.dataset.corner = view2.corner;
@@ -66157,14 +66378,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       host.classList.toggle("no-menu-key", view2.keys.menu === null);
       host.classList.toggle("no-hotbar-keys", !view2.keys.hotbar);
-      const hintWords = view2.keys.menu ? `Menu, ${view2.keys.menu.toUpperCase()}` : "Menu";
-      for (const b of [menu2, quiet]) {
+      const hintWords = up ? "BitPortal's menu. ~ puts it all away" : view2.keys.menu ? `Menu, ${view2.keys.menu.toUpperCase()}` : "Menu";
+      const quietWords = "Menu, ~";
+      for (const [b, w] of [[menu2, hintWords], [quiet, quietWords]]) {
         const words2 = b.querySelector(".hint");
-        if (words2 && words2.textContent !== hintWords) words2.textContent = hintWords;
+        if (words2 && words2.textContent !== w) words2.textContent = w;
       }
       title.textContent = view2.title;
       address.textContent = view2.address;
-      sayWho(view2.sections.find((section2) => section2.id === "you")?.card ?? null);
+      sayWho(whole2.sections.find((section2) => section2.id === "you")?.card ?? null);
       full.hidden = !fullscreenButton.shown() || view2.presence === "hidden" || asWho.classList.contains("shown");
       const loads = view2.loading;
       loadingLine2.hidden = !loads || open3;
@@ -66197,7 +66419,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       } else if (!open3) toldTab = "";
       const inSight = open3 ? view2.sections.find((s) => s.id === section) : void 0;
       const pictured = inSight ? [inSight.card?.face ? markOf2(inSight.card.face) : 0, ...inSight.items.map((i) => i.picture ? markOf2(i.picture()) : 0)] : [];
-      const now = JSON.stringify([view2.hotbar, view2.pins, view2.pinsFull, view2.sections, section, open3, view2.presence, pictured]);
+      const now = JSON.stringify([view2.hotbar, view2.pins, view2.pinsFull, view2.sections, section, open3, view2.presence, pictured, controls2.menuOf, whole2.world?.name ?? "", whole2.world?.tabs ?? []]);
       if (now === drawn2) return;
       drawn2 = now;
       const here = view2.sections.find((s) => s.id === section);
@@ -66265,6 +66487,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         requestAnimationFrame(tendBar);
       }
       tabs.replaceChildren(
+        ...switchTab(whole2),
         ...view2.sections.map((s) => {
           const b = el("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
           b.addEventListener("click", () => {
@@ -66401,9 +66624,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         typingIn.input.focus();
         if (at && at[0] !== null && at[1] !== null) typingIn.input.setSelectionRange(at[0], at[1]);
       }
-      const still = new Set(view2.sections.flatMap((s) => s.items.filter((i) => i.kind === "field").map((i) => i.id)));
+      const still = new Set((wholeView ?? view2).sections.flatMap((s) => s.items.filter((i) => i.kind === "field").map((i) => i.id)));
       for (const id3 of [...fields.keys()]) if (!still.has(id3)) fields.delete(id3);
-      const bars = new Set(view2.sections.flatMap((s) => s.items.filter((i) => i.kind === "slider").map((i) => i.id)));
+      const bars = new Set((wholeView ?? view2).sections.flatMap((s) => s.items.filter((i) => i.kind === "slider").map((i) => i.id)));
       for (const id3 of [...sliders.keys()]) if (!bars.has(id3)) sliders.delete(id3);
       if (fresh && about) rows.scrollTop = 0;
       rows.hidden = !current?.items.length && !current?.card;
@@ -66439,7 +66662,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (chatOnly) return;
       if (!next) wanted = null;
       if (next && at) {
-        if (controls2.view().sections.some((s) => s.id === at)) {
+        const tab = controls2.view().sections.find((s) => s.id === at);
+        if (tab) controls2.menuOf = tab.world ? "world" : "kit";
+        if (tab) {
           wanted = null;
           section = at;
           chose = true;
@@ -66475,16 +66700,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (back?.isConnected && back !== document.body && getComputedStyle(back).display !== "none") back.focus({ preventScroll: true });
       else focused()?.blur();
     };
-    outside.addEventListener("click", () => setOpen2(false));
+    outside.addEventListener("click", () => {
+      setOpen2(false);
+      stepOut();
+    });
     setMenuPlace(() => {
       if (!open3 || sheet.hidden) return null;
       const r = sheet.getBoundingClientRect();
       return r.width > 0 ? { left: Math.round(r.left), width: Math.round(r.width), bottom: Math.round(innerHeight - r.bottom) } : null;
     });
     let asideFor = null;
-    onClientSignIn((up, failed2) => {
+    onClientSignIn((up2, failed2) => {
       if (failed2) controls2.say("The sign-in panel didn't come up. Press that again, and a window opens instead.");
-      if (up) {
+      if (up2) {
         asideFor = open3 ? section : null;
         if (open3) setOpen2(false);
       } else if (asideFor !== null) {
@@ -66493,8 +66721,26 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         setOpen2(true, back);
       }
     });
-    menu2.addEventListener("click", () => setOpen2(!open3));
-    quiet.addEventListener("click", () => setOpen2(!open3));
+    menu2.addEventListener("click", () => open3 && controls2.menuOf === "kit" ? setOpen2(false) : openKit());
+    worldTile.addEventListener("click", () => open3 && controls2.menuOf === "world" ? setOpen2(false) : openWorld());
+    quiet.addEventListener("click", () => up ? stepOut() : stepIn());
+    let markRest = null;
+    quiet.addEventListener("pointerenter", (e) => {
+      if (e.pointerType !== "mouse" || document.pointerLockElement) return;
+      markRest = setTimeout(() => {
+        markRest = null;
+        stepIn();
+      }, 260);
+    });
+    quiet.addEventListener("pointerleave", () => {
+      if (markRest) clearTimeout(markRest);
+      markRest = null;
+    });
+    const onGamePress = (e) => {
+      if (!up || e.composedPath().includes(host)) return;
+      stepOut();
+    };
+    addEventListener("pointerdown", onGamePress, true);
     close.addEventListener("click", () => setOpen2(false));
     pinIt.addEventListener("click", () => {
       const here = controls2.view().sections.find((s) => s.id === section);
@@ -66504,7 +66750,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     });
     const pressKey = (key) => {
       if (host.hidden || chatOnly) return;
-      if (key === "summon") return setOpen2(!open3);
+      if (key === "summon") return summon();
+      if (key === "escape" && up && !open3) return stepOut();
       if (key === "escape") {
         const does = escapeDoes({ menuOpen: open3, held: escapeHeld() });
         if (does === "close-menu") return setOpen2(false);
@@ -66514,7 +66761,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       const view2 = controls2.view();
       if (key === "menu") return void (view2.keys.menu && view2.presence !== "hidden" && setOpen2(!open3));
-      if (!/^[1-9]$/.test(key) || !view2.keys.hotbar || view2.presence !== "full") return;
+      if (!/^[1-9]$/.test(key) || !(view2.keys.hotbar && view2.presence === "full" || up)) return;
       const item = view2.hotbar.find((i) => i.key === key);
       if (item) return void press2(item);
       const pin = view2.pins.find((p) => p.key && p.key === key);
@@ -66524,6 +66771,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (host.hidden || !plainPress(e)) return;
       const at = e.composedPath()[0];
       if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
+      if (e.key === "Escape" && !chatOnly && up && !open3) {
+        e.preventDefault();
+        return stepOut();
+      }
       if (e.key === "Escape" && !chatOnly) {
         const does = escapeDoes({ menuOpen: open3, held: escapeHeld() });
         if (does !== "nothing") e.preventDefault();
@@ -66537,7 +66788,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         e.preventDefault();
         return setChatOpen(true);
       }
-      if (chatOnly || !view2.keys.hotbar || view2.presence !== "full") return;
+      if (chatOnly || !(view2.keys.hotbar && view2.presence === "full" || up)) return;
       const item = view2.hotbar.find((i) => i.key === e.key);
       if (item) return press2(item);
       const pin = view2.pins.find((p) => p.key && p.key === e.key);
@@ -66559,9 +66810,23 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
       if (!step && e.key !== "Home" && e.key !== "End") return;
       if (at && !onStrip && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT" || at.isContentEditable)) return;
-      const ids = controls2.view().sections.map((x) => x.id);
-      if (ids.length < 2) return;
+      const toOther = tabs.querySelector("[data-switch]");
+      if (toOther && at === toOther) {
+        if (e.key === "ArrowLeft" || e.key === "Home") return void (e.preventDefault(), e.stopImmediatePropagation());
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return focusTab();
+        }
+      }
+      const ids = ofSheet(controls2.view()).sections.map((x) => x.id);
       const now = Math.max(0, ids.indexOf(section));
+      if (toOther && (e.key === "Home" || e.key === "ArrowLeft" && now === 0)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return toOther.focus();
+      }
+      if (ids.length < 2) return;
       const to = step ? (now + step + ids.length) % ids.length : e.key === "Home" ? 0 : ids.length - 1;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -66574,19 +66839,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     addEventListener("keydown", onTabKey, true);
     const onSummonKey = (e) => {
-      if (chatOnly || e.code !== SUMMON_KEY || host.hidden || !plainPress(e)) return;
+      if (chatOnly || host.hidden || !isSummons(e, plainPress)) return;
       const at = e.composedPath()[0];
       if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (!e.repeat) setOpen2(!open3);
+      if (!e.repeat) summon();
     };
     const swallow = (e) => {
-      if (!chatOnly && e.code === SUMMON_KEY && !host.hidden && plainPress(e)) e.stopImmediatePropagation();
+      if (!chatOnly && !host.hidden && isSummons(e, plainPress)) e.stopImmediatePropagation();
     };
     const hold = createHoldWatch({
       onHeld: () => {
-        if (!host.hidden) setOpen2(!open3);
+        if (!host.hidden) summon();
       }
     });
     const onTouch = (e) => hold.touches([...e.touches].map((t) => ({ x: t.clientX, y: t.clientY })));
@@ -66694,6 +66959,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         stopLeft();
         document.removeEventListener("fullscreenchange", draw);
         removeEventListener("keydown", onSummonKey, listening);
+        removeEventListener("pointerdown", onGamePress, true);
         removeEventListener("keydown", onTabKey, true);
         removeEventListener("keyup", swallow, listening);
         for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) removeEventListener(type, onTouch, watching3);
@@ -67232,6 +67498,38 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
   function claim(on4) {
     controls?.claimInput(on4 === true || on4 === "true" || on4 === "1" || on4 === 1);
+  }
+  var worldAdded = { tabs: [], rows: [] };
+  function worldMenu(entry) {
+    if (!controls) return false;
+    for (const id2 of worldAdded.rows) controls.remove(id2);
+    worldAdded.rows = [];
+    worldAdded.tabs = [];
+    if (entry === "null" || entry === "") return controls.worldMenu(null);
+    const d = read4(entry);
+    const tabs = [];
+    for (const t of (Array.isArray(d.tabs) ? d.tabs : []).slice(0, 6)) {
+      const id2 = words(t?.id, 40);
+      if (!id2 || tabs.includes(id2) || STANDARD_TABS.includes(id2)) continue;
+      controls.addSection({ id: id2, label: words(t.label, 40) || id2, ...typeof t.icon === "string" ? { icon: t.icon } : {} });
+      worldAdded.tabs.push(id2);
+      tabs.push(id2);
+      for (const r of (Array.isArray(t.rows) ? t.rows : []).slice(0, 30)) {
+        const rowId = words(r?.id, 60);
+        if (!rowId) continue;
+        const menuId = `world-${id2}-${rowId}`;
+        controls.add({ id: menuId, section: id2, label: words(r.label, 80) || rowId, ...typeof r.icon === "string" ? { icon: r.icon } : {}, act: () => tell({ type: "world-row", id: rowId }) });
+        worldAdded.rows.push(menuId);
+      }
+    }
+    const press2 = d.press === true && !tabs.length ? () => tell({ type: "world-menu" }) : void 0;
+    const taken = controls.worldMenu({ name: words(d.name, 40), ...typeof d.icon === "string" && d.icon ? { icon: d.icon } : {}, ...tabs.length ? { tabs } : {}, ...press2 ? { press: press2 } : {} });
+    if (!taken) {
+      for (const id2 of worldAdded.rows) controls.remove(id2);
+      worldAdded.rows = [];
+      worldAdded.tabs = [];
+    }
+    return taken;
   }
   function door(entry) {
     const d = read4(entry);
@@ -72115,7 +72413,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 27;
+  var VERSION = 28;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
