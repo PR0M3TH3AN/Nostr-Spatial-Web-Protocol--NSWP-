@@ -29,7 +29,8 @@ screen, one click or key.
 **And they can always reach those things the same way.** One gesture on each
 kind of device brings the visitor's console up over whatever a world is
 showing, and no world takes that gesture for itself: the key left of 1 at a
-desk, two fingers held still on a touch screen, B or Y held in a headset
+desk, a tap on the mark or two fingers held still on a touch screen, a palm
+turned up in a headset
 ([NSWP-11](11-the-visitors-console.md)).
 
 **They arrive in the form they left in:** laid out for touch if they were

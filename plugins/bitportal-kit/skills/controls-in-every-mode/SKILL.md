@@ -129,7 +129,7 @@ offered.done();   // as the place is left
 The hands are the controls, with no help.
 
 - The trigger of the hand that holds a thing uses it. The other hand's trigger selects.
-- A or X jumps. B or Y is the menu, except on the holding hand while what it holds has a second press.
+- A or X jumps. B or Y is yours (`onUpper(slot)` on a free hand), and on the holding hand it is the held thing's second press. No controller button opens the menu: the visitor turns a hand palm up and presses the arch on that forearm. Bind every button you like, but never take a palm turned up for anything of your own.
 - The kit says which is which: a tag over the holding hand reads "Trigger Fire" and "B Reload" (Y on the left), in the item's own words, when it is taken up and while the thumb rests on B or Y, and the headset's menu bar leads with them while it is held. Draw neither yourself.
 - The other hand takes what one holds: its grip pressed on the held item takes it (with bare hands, its pinch), by that hand's grip, nothing dropped between, and the tag, trigger and B or Y follow it. The pinch that takes it presses nothing else: keep asking `input.claimed(i)` before a select presses anything. Everyone else in the room sees it move to that hand. At a desk and on a phone, held in the left, the lines said over the view stand on the right, clear of it. Do not draw your own way to swap, or move your own messages for it.
 - What is held is drawn over the world at a desk and on a phone, so a wall never cuts into it, and true to depth in a headset. The kit does it for a Bag item and for `holdOwn` / `ctx.hold`; do not clear depth or add a pass for it yourself. A held thing you draw outside them: `drawnOver(thing, true)` from `nswp-sdk/three`, `false` when it is put down.
@@ -148,9 +148,24 @@ If your scene's `update` throws, do not count on anything catching it. The kit r
 A world can have the visitor's console drawn in its style: `ui` in world.json, `{ hud, skin, mark }` (the kit guide's "A world's skin"). `hud: "restyled"` draws the same pieces with the world's corners, type, icon weight, bar side and size; `hud: "own"` leaves only the mark, for a world that draws its own HUD.
 
 - `own` needs `controls.means`: with no action meant, the kit keeps the bar (drawn restyled), because it is then the only place a visitor finds the keys.
-- Never take a way back away. At `own` the mark, the menu's key and the summons still open the console. A button of your own for it calls `controls.openMenu()`; do not write your own menu.
+- Never take a way back away. At `own` the mark, the menu's key and the summons still open the console. A button of your own for it calls `controls.openMenu()`. For a menu of your own, give it a tile beside the arch (below), rather than drawing one that could be taken for BitPortal's.
 - Colours under the contrast floors are lifted by the kit; `uiProblems` (core) says which, so fix them in world.json.
-- Check it in all three modes: the bar on top on a phone sits under the name and the mark; at `own` there is no bar on a phone either, and nothing in a headset until B or Y is held.
+- Check it in all three modes: the bar on top on a phone sits under the name and the mark; at `own` there is no bar on a phone either, and nothing in a headset until a hand is turned palm up.
+
+## Your world's own menu, beside the arch (kit 0.149.0 and later)
+
+One call puts your world's tile top right, just left of BitPortal's arch, in your world's colour, the same at a desk, on a phone and on a headset's forearm (the kit guide's "The world's tile"):
+
+```ts
+controls.worldMenu({ name: "The Range", icon: "trophy", tabs: ["loadout", "range"] }); // your tabs, drawn by the kit
+controls.worldMenu({ name: "Inventory", icon: "bag", press: () => inventory.open() });   // or a menu you draw
+```
+
+- The visitor's summons (`~` at a desk, a tap on the mark on a phone) then opens your menu first. BitPortal's menu is one press away, at the head of your tabs, and is drawn over everything once chosen.
+- It is refused (false, and a line in the console) for a name that could pass for BitPortal's ("BitPortal", "Menu"), the arch's or a door's icon, BitPortal's own tabs, or a name over 24 characters.
+- Shift with `~` is yours, for a console of your own. The plain `~` is the visitor's.
+- In Godot: `Nswp.world_menu("The Range", "trophy", tabs)` and the signal `world_row_pressed(id)`, or `Nswp.world_menu("The Range", "trophy", [], {"press": true})` and `world_menu_pressed`.
+- A world needs nothing else of this change: the arm, the step in at a desk and the phone's mark come with the kit.
 
 ## What to check
 
@@ -158,7 +173,7 @@ Use `check-in-every-mode` for how to reach each device. For play, check these:
 
 - **At a desk, both ways of moving.** Open Moving in the menu and choose the intense way. Each meaning with a key is heard (in a world made from an older template, only the casual column's: see above). Nothing is heard while writing or while the menu is open. The number keys still press the bar unless the place means `choose`.
 - **On a phone.** A desktop browser's phone view is not enough for presses: a real phone, on an https address. The Fire and Reload buttons show while something is held. The Jump button works. Everything the round needs can be done by tapping.
-- **In a headset.** `?xr=emulate` gives a pretend headset. A real one opens the same https address. The trigger uses what is held, A or X jumps, B or Y opens the menu, and the grip takes what you made grabbable.
+- **In a headset.** `?xr=emulate` gives a pretend headset. A real one opens the same https address. The trigger uses what is held, A or X jumps, a hand turned palm up shows the arch on its forearm (the other hand presses it for the menu), B or Y do only what you give them, and the grip takes what you made grabbable.
 - **In every way.** The place is still playable by walking about, and the visitor's own controls still come up.
 
 Tell the owner which ways of playing you tried, and which nobody has.

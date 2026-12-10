@@ -47,6 +47,11 @@ signal jump_pressed
 ## The visitor chose a door from the menu's list (`add_door`). It has been gone through already
 ## if it has an `enter()` of its own.
 signal door_chosen(id: String)
+## A row of the world's own menu was pressed (`world_menu`), by the `id` it was given.
+signal world_row_pressed(id: String)
+## The world's own tile was pressed, where it is a press of the world's (`world_menu` with
+## {"press": true}): open the world's own menu, drawn by the world.
+signal world_menu_pressed
 ## The crossing's room changed: "arriving" (its doors shut, the world loading), "opening",
 ## "none" (gone: the world is the visitor's), "leaving", "shut" or "failed". The room is drawn
 ## by the page, over the canvas, from before the engine loaded: see `ready()`.
@@ -262,6 +267,10 @@ func _process(_delta: float) -> void:
 				var lit: Variant = _glowing.get(str(event.get("id", "")))
 				if lit is Node and is_instance_valid(lit) and lit.has_method("set_glow"):
 					lit.set_glow(Color.html(str(event.get("glow", "#ffffff"))), float(event.get("fade", 0.0)))
+			"world-row":
+				world_row_pressed.emit(str(event.get("id", "")))
+			"world-menu":
+				world_menu_pressed.emit()
 			"door":
 				var id := str(event.get("id", ""))
 				door_chosen.emit(id)
@@ -725,6 +734,29 @@ func set_playing(on: bool) -> void:
 func claim_keys(claimed: bool) -> void:
 	if _menu:
 		_js.claim("1" if claimed else "0")
+
+
+## The world's own tile beside BitPortal's arch, top right, in the world's colour, the same at a
+## desk, on a phone and on a headset's forearm (docs/controls-kit.md, "The world's tile"). With
+## `tabs`, the kit draws the world's menu in its own sheet: each tab a Dictionary of `id`, `label`,
+## `icon` and `rows` (each row `id`, `label` and `icon`), and a press on a row is
+## `world_row_pressed(id)`. With no tabs and {"press": true} in `options`, the tile is a press of
+## the world's own (`world_menu_pressed`), for a menu it draws itself:
+##
+##     Nswp.world_menu("The Range", "trophy", [], {"press": true})
+##
+## The visitor's summons then opens the world's menu first, with the arch one step away. An empty
+## `name` takes the tile away. Returns false where it is refused: a name that could pass for
+## BitPortal's ("BitPortal", "Menu"), the arch's icon, or BitPortal's own tabs.
+func world_menu(name_of_it: String, icon: String = "", tabs: Array = [], options: Dictionary = {}) -> bool:
+	if not _menu:
+		return false
+	if name_of_it == "":
+		return bool(_js.worldMenu("null"))
+	var said := {"name": name_of_it, "tabs": tabs, "press": bool(options.get("press", false))}
+	if icon != "":
+		said["icon"] = icon
+	return bool(_js.worldMenu(JSON.stringify(said)))
 
 
 ## List a door in the menu, so it can be gone through from there as well as by walking in.

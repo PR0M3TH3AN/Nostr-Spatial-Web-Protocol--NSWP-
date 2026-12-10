@@ -33,7 +33,7 @@ import { earlyMenu, loadingLine, onMenu, play as playCue, roomChanged, tellEngin
 import { hereAs, identityHost } from "./ui/identity.js";
 import { arrival as arrivals, configure, portal, startingForm, type GoOptions } from "./index.js";
 
-export { acoustics, bounds, bump, check, claim, cover, door, events, gate, headset, jumped, kit, load, menu, moved, offers, open, play, playing, presence, run, save, say, target, view, who } from "./engine-menu.js";
+export { acoustics, bounds, bump, check, claim, cover, door, events, gate, headset, jumped, kit, load, menu, moved, offers, open, play, playing, presence, run, save, say, target, view, who, worldMenu } from "./engine-menu.js";
 export { frame } from "./engine-world.js";
 export { hands } from "./engine-hands.js";
 export { engineConsole as console, consolePixels } from "./engine-console.js";
@@ -44,8 +44,8 @@ export { capturePreview, previewFaces, previewViews } from "./engine-panorama.js
 export { doorGlow } from "./engine-glow.js";
 import { travellingNow } from "./engine-people.js";
 
-/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. 27: `doorGlow()` and its `glow` event, a door's light in its picture's colour. */
-export const VERSION = 27;
+/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. 27: `doorGlow()` and its `glow` event, a door's light in its picture's colour. 28: `worldMenu()`, the world's own tile, and its `world-row` and `world-menu` events. */
+export const VERSION = 28;
 /** The kit this script was built from, as a world's manifest should say it (`"kit": NSWP.KIT`). */
 export const KIT = KIT_VERSION;
 

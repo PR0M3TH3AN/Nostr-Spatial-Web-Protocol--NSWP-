@@ -3149,6 +3149,43 @@ const files: Record<string, unknown> = {
       world: { sections: [], buttons: Array.from({ length: 10 }, (_, i) => ({ x: i, y: 0, width: 10, height: 10 })) },
       expect: bare({ buttons: Array.from({ length: 8 }, (_, i) => ({ x: i, y: 0, width: 10, height: 10 })) }),
     },
+    // The world's own tile beside the client's mark (`tile`): its menu, or a press of its own.
+    {
+      name: "a_tile_of_its_own_tabs",
+      why: "A world's tile names its own labelled tabs, which make its menu; a tab that is the client's own, or one it never described, is left out of the tile, and the rest of the tile stands.",
+      world: { sections: [{ id: "loadout", label: "Loadout", rows: [row("rifle")] }, { id: "travel", rows: [row("x")] }], tile: { name: "The Range", icon: "trophy", tabs: ["loadout", "travel", "nowhere"] } },
+      expect: bare({ sections: [{ id: "loadout", rows: [kept("rifle")], label: "Loadout" }, { id: "travel", rows: [kept("x")] }], tile: { name: "The Range", icon: "trophy", tabs: ["loadout"] } }),
+    },
+    {
+      name: "a_tile_that_is_a_press",
+      why: "A tile can be a press of the world's own, for a menu it draws itself: the client says `{ nswp: \"menu\", tile: true }`.",
+      world: { sections: [], tile: { name: "Inventory", icon: "bag", press: true } },
+      expect: bare({ tile: { name: "Inventory", icon: "bag", press: true } }),
+    },
+    {
+      name: "a_tile_never_passes_for_the_clients_mark",
+      why: "A tile stands beside the client's own way in, so none is taken with the client's names (\"BitPortal\", \"Menu\", any case), and a tile with the icon of the client's mark or its doors keeps its name without the icon.",
+      world: { sections: [], tile: { name: "bitPortal", press: true } },
+      expect: bare(),
+    },
+    {
+      name: "a_tile_with_the_marks_icon",
+      why: "The icon of the client's mark is left off a tile; its name stands.",
+      world: { sections: [], tile: { name: "The Range", icon: "menu", press: true } },
+      expect: bare({ tile: { name: "The Range", press: true } }),
+    },
+    {
+      name: "a_tile_too_long_or_with_nothing_to_open",
+      why: "A name over 24 characters, or a tile with neither tabs nor a press, is no tile; the rest of the description is as it was, as for a client that doesn't know `tile`.",
+      world: { sections: [{ id: "loadout", label: "Loadout", rows: [row("rifle")] }], tile: { name: "x".repeat(25), tabs: ["loadout"] } },
+      expect: bare({ sections: [{ id: "loadout", rows: [kept("rifle")], label: "Loadout" }] }),
+    },
+    {
+      name: "a_tile_with_no_tabs_left",
+      why: "A tile whose tabs are all left out opens nothing, and is no tile.",
+      world: { sections: [], tile: { name: "The Range", tabs: ["travel"] } },
+      expect: bare(),
+    },
   ];
   for (const c of describing) expectEqual(`menu-words/describing ${c.name}`, cleanMenuWorld(c.world, c.opts), c.expect);
 
@@ -3201,6 +3238,8 @@ const files: Record<string, unknown> = {
     { name: "press_with_too_much_typed", word: { nswp: "menu", press: "guests-key", field: "k".repeat(MENU_LIMITS.field + 1) }, expect: null },
     { name: "press_with_something_unseen_typed", word: { nswp: "menu", press: "guests-key", field: "npub1\u200bana" }, expect: null },
     { name: "press_nothing", word: { nswp: "menu", press: "" }, expect: null },
+    { name: "the_worlds_tile_pressed", word: { nswp: "menu", tile: true }, expect: { what: "tile" } },
+    { name: "the_worlds_tile_said_otherwise", word: { nswp: "menu", tile: "yes" }, expect: null },
     { name: "press_with_words_for_a_file", word: { nswp: "menu", press: "panel-file", file: "a picture" }, expect: null },
     { name: "press_with_a_description_of_a_file", word: { nswp: "menu", press: "panel-file", file: { size: 70, type: "image/png", name: "dot.png" } }, expect: null },
     { name: "press_that_carries_something_to_save", word: { nswp: "menu", press: "camera-picture", save: "a picture" }, expect: null },

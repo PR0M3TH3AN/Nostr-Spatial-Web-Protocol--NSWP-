@@ -18,7 +18,7 @@
  * request tells anyone which headset they own.
  *
  *   const input = createXrInput({ renderer, scene, rig, camera, canStand, controls,
- *     stepFrom: (i) => stepWhere(controllers[i]), onMenu: () => xrConsole.toggle() });
+ *     stepFrom: (i) => stepWhere(controllers[i]) });
  *   // each frame:  input.update(dt)
  *   // on select:   if (input.claimed(i)) return;   // that pinch picked something up
  *   input.grabbable(mesh);
@@ -94,8 +94,14 @@ export interface XrInputOptions {
    * taken only when it allows, so stepping back is no faster than any other way of going.
    */
   pace?: { take(metres: number): boolean };
-  /** The menu button went down: B or Y on a hand that holds nothing (with nothing held, either hand's). */
+  /**
+   * No longer called: every face button is the world's, and the menu is on the arm (console.ts; the owner,
+   * 2026-12-09). Kept so a page that still gives it builds; B or Y on a free hand is `onUpper`.
+   * @deprecated
+   */
   onMenu?: () => void;
+  /** B or Y went down on a hand that holds nothing with a second press: the world's to use, by that hand's slot. */
+  onUpper?: (slot: number) => void;
   /**
    * The slot of the hand that holds an item now (`presence.holdingHand`), or -1: its B or Y is the item's second
    * press (`onSecond`), and the menu is on the free hand's (the owner, 2026-12-01). Left out, nothing is held.
@@ -103,11 +109,12 @@ export interface XrInputOptions {
   holding?: () => number;
   /** B or Y went down on the hand that holds an item: its second press (Reload). */
   onSecond?: (slot: number) => void;
-  /** Whether the console is open: then B or Y on either hand closes it, as the menu, and reloads nothing. */
+  /** Whether the console is open: then B or Y reloads nothing. */
   menuOpen?: () => boolean;
   /**
-   * The menu button (B or Y) has been held for a moment: the visitor is summoning their controls, which no world
-   * may refuse (ui/summon.ts). Open the console: `() => xrConsole.setOpen(true)`.
+   * No longer called: B or Y held summoned the console, which is now on the arm, turned palm up, where no world can
+   * take it (console.ts). Kept so a page that still gives it builds.
+   * @deprecated
    */
   onSummon?: () => void;
   /** The jump button (A or X) went down. Give it the world's jump: `() => jump.jump()` (jump.ts). */
@@ -640,13 +647,13 @@ export function createXrInput(opts: XrInputOptions): XrInput {
           opts.stepFrom?.(slot);
           pulse(slot, 0.35, 20);
         }
-        if (intent.menu) opts.onMenu?.();
+        // B or Y on a free hand: the world's own (the menu is on the arm, console.ts).
+        for (const slot of intent.upper) opts.onUpper?.(slot);
         for (const slot of intent.second) {
           opts.onSecond?.(slot);
           pulse(slot, 0.3, 20);
         }
         if (intent.jump) opts.onJump?.();
-        if (intent.summon) opts.onSummon?.();
         aiming = intent.aiming;
         // Close in fast and open slowly: it is the closing that helps.
         narrow += (intent.narrow - narrow) * Math.min(1, dt * (intent.narrow > narrow ? 12 : 3));

@@ -172,6 +172,52 @@ export interface UiSection {
   note?: Text;
 }
 
+/**
+ * A world's own tile beside the arch (`controls.worldMenu`; docs/backlog/headset-menu-on-the-arm.md, "The same HUD on
+ * every device"): its name and icon, and either the tabs of its own it opens, drawn by the kit in the same sheet and
+ * place in the world's colour, or a press of the world's own for something the kit doesn't draw.
+ */
+export interface UiWorldMenu {
+  /** On the tile, read aloud, and over the world's tabs. A short name: 24 characters at most are kept. */
+  name: string;
+  /** One of the kit's icons. Not the kit's own arch or door ("menu", "door"). */
+  icon?: IconName;
+  /** Or a small square picture of the world's own, drawn inside the tile's frame, never in place of it. Asked for as it is drawn. */
+  picture?: () => CanvasImageSource | null;
+  /** Tabs this world added (`addSection`): they leave BitPortal's strip and are opened by the tile. */
+  tabs?: string[];
+  /** Instead of tabs: what pressing the tile does, for a menu the world draws itself. */
+  press?: () => void;
+}
+
+/** The world's tile as drawn (`UiView.world`). */
+export interface UiWorldView {
+  name: string;
+  icon: IconName | null;
+  picture?: () => CanvasImageSource | null;
+  /** The world's own colour: the tile is drawn in it whatever look the visitor chose. */
+  accent: string;
+  /** Its tabs, in the order the world gave them; empty where it presses instead. */
+  tabs: string[];
+  /** The tile is a press of the world's own (`press`), not tabs. */
+  press: boolean;
+}
+
+/** Names a world's tile may not take: the arch is BitPortal's, and nothing passes for it. */
+export const WORLD_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"] as const, nameMost: 24 } as const;
+
+/** Why a world's tile is refused, or "" where it is taken. */
+export const worldTileRefusal = (m: UiWorldMenu, standard: readonly string[]): string => {
+  const name = typeof m?.name === "string" ? m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim() : "";
+  if (!name) return "a world's tile needs a name";
+  if ((WORLD_TILE_REFUSED.names as readonly string[]).includes(name.toLowerCase().replace(/\s+/g, " "))) return `"${name}" is BitPortal's menu's name, and a world's tile can't take it`;
+  if (m.icon && (WORLD_TILE_REFUSED.icons as readonly string[]).includes(m.icon)) return `the "${m.icon}" icon is the arch's, and a world's tile can't take it`;
+  const taken = (m.tabs ?? []).filter((t) => standard.includes(t));
+  if (taken.length) return `${taken.map((t) => `"${t}"`).join(", ")} ${taken.length === 1 ? "is" : "are"} BitPortal's own tab${taken.length === 1 ? "" : "s"}, and stay${taken.length === 1 ? "s" : ""} behind the arch`;
+  if (!m.press && !(m.tabs ?? []).length) return "a world's tile needs tabs of its own, or a press";
+  return "";
+};
+
 export interface UiItemView {
   id: string;
   label: string;
@@ -227,6 +273,8 @@ export interface UiSectionView {
    * after the menu's own note and under the world's name. Never in `note`, which is the menu's own words.
    */
   said?: { from: string; note: string };
+  /** The tab is the world's own, opened by its tile beside the arch (`controls.worldMenu`), not by the arch. */
+  world?: true;
 }
 /** A tab of the menu the visitor keeps on their bar: pressing it brings the menu up on that tab. */
 export interface UiPinView {
@@ -250,10 +298,9 @@ export interface UiPinView {
  * - "hidden": nothing until the world opens it. For a world that draws these
  *   actions in menus of its own, or for a moment that shouldn't be interrupted.
  *
- * While a round is being played (`setPlaying`), the bar and the title step aside, in any but "hidden": one small mark
- * in the world's corner opens everything else, and a line says the bar comes back when the round ends. Where the
- * visit started by touch the bar stays, as there is no keyboard to keep for play; in a headset, the wrist stays, and
- * the Menu button only where no hand is tracked. `presence` and a view's `presence` say how it is drawn; `level`,
+ * While a round is being played (`setPlaying`), the bar and the title step aside, in any but "hidden": one faint mark
+ * in the world's corner, and a line says the controls are behind it. The summons (`~`, or a tap on the mark on a
+ * phone) brings the whole HUD up in its places; in a headset, the arch is on a forearm turned palm up. `presence` and a view's `presence` say how it is drawn; `level`,
  * what the world chose.
  */
 export type Presence = "full" | "quiet" | "hidden";
@@ -329,6 +376,8 @@ export interface UiView {
   /** They have pinned as many as may be: another can't be until one is taken off. */
   pinsFull: boolean;
   theme: UiTheme;
+  /** The world's own tile beside the arch, or null for none (`controls.worldMenu`). */
+  world: UiWorldView | null;
   /** What the people in the room have written (ui/chat.ts). */
   chat: ChatView;
   /** The visitor's own public posts, and the place to send out another (ui/feed.ts). */
@@ -361,6 +410,20 @@ export interface Controls {
   /** Whether there is a control with this id, showing or not. */
   has(id: string): boolean;
   addSection(section: UiSection): void;
+  /**
+   * The world's own tile beside the arch, at a desk, on a phone and on the arm in a headset: its name and icon, and
+   * the tabs of its own it opens (drawn by the kit, in the same sheet and place, in the world's colour) or a press of
+   * its own. Null takes it away. Called again, it replaces it. Refused (false, and said in the console) where it
+   * could pass for the arch, or names one of BitPortal's own tabs: the arch is the visitor's way out of any world.
+   */
+  worldMenu(menu: UiWorldMenu | null): boolean;
+  /** The world's tile as given, or null. */
+  readonly worldTile: UiWorldMenu | null;
+  /**
+   * Which menu the sheet shows: the world's (its tile's tabs) or BitPortal's (every other tab). Set by whatever draws
+   * the menu, as the visitor picks; told to everyone that draws it.
+   */
+  menuOf: "world" | "kit";
   /**
    * Say what the visitor is pointing at, or "" for nothing. `detail` is a
    * few more lines about it: what it is, why it is here, how to use it. On a
@@ -844,6 +907,11 @@ export function createControls(opts: ControlsOptions): Controls {
     else sections[i] = { ...sections[i], ...s };
   }
 
+  /** The world's own tile beside the arch (`worldMenu`), and which menu the sheet shows. */
+  let worldTile: UiWorldMenu | null = null;
+  let menuOf: "world" | "kit" = "kit";
+  const worldTabs = (): readonly string[] => (worldTile && !worldTile.press ? (worldTile.tabs ?? []) : []);
+
   /** The place's offers, made the first time one is (offer.ts). */
   let offers: ((o: PlaceOffer) => PlaceOffered) | null = null;
   const controls: Controls = {
@@ -865,6 +933,37 @@ export function createControls(opts: ControlsOptions): Controls {
     remove(id) {
       const i = actions.findIndex((x) => x.id === id);
       if (i !== -1) actions.splice(i, 1);
+      changed();
+    },
+    worldMenu(m) {
+      if (m === null) {
+        if (!worldTile) return true;
+        worldTile = null;
+        menuOf = "kit";
+        changed();
+        return true;
+      }
+      const why = worldTileRefusal(m, STANDARD_TABS);
+      if (why) {
+        console.warn(`NSWP: controls.worldMenu refused: ${why}. The arch beside it is the visitor's way out of any world, and nothing may pass for it.`);
+        return false;
+      }
+      const name = m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim().slice(0, WORLD_TILE_REFUSED.nameMost);
+      worldTile = { ...m, name, ...(m.tabs ? { tabs: [...new Set(m.tabs)] } : {}) };
+      for (const id of worldTile.tabs ?? []) tellOfTab(id);
+      changed();
+      return true;
+    },
+    get worldTile() {
+      return worldTile;
+    },
+    get menuOf() {
+      return menuOf;
+    },
+    set menuOf(next) {
+      const to = next === "world" && worldTile ? "world" : "kit";
+      if (to === menuOf) return;
+      menuOf = to;
       changed();
     },
     addSection(s) {
@@ -894,7 +993,7 @@ export function createControls(opts: ControlsOptions): Controls {
     setPlaying(on) {
       if (on === playing) return;
       playing = on;
-      if (on && presence !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
+      if (on && presence !== "hidden") for (const fn of sayers) fn("Playing: your controls are behind the mark.");
       changed();
     },
     setPresence(next) {
@@ -988,7 +1087,7 @@ export function createControls(opts: ControlsOptions): Controls {
       const known = new Set(sections.map((s) => s.id));
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }) as UiSection);
       const shown = [...sections, ...extra]
-        .map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), card: s.card?.() ?? null, items: showing.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id) }))
+        .map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), card: s.card?.() ?? null, items: showing.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...(worldTabs().includes(s.id) ? { world: true as const } : {}) }))
         .filter((s) => s.items.length > 0 || s.note || s.card);
       return {
         title: opts.title,
@@ -1019,6 +1118,7 @@ export function createControls(opts: ControlsOptions): Controls {
         corner: hudNow() === "own" ? skin.mark.corner : corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
+        world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...(worldTile.picture ? { picture: worldTile.picture } : {}), accent: worldColours().accent, tabs: worldTabs().filter((id) => shown.some((x) => x.id === id)), press: !!worldTile.press } : null,
         chat: chat.view(),
         feed: feed.view(),
         letters: letters.view(),
@@ -1147,9 +1247,11 @@ export function createControls(opts: ControlsOptions): Controls {
       id: "look-wrist",
       section: "look",
       icon: "menu",
-      label: () => (theme.wrist === "off" ? "Wrist console: off" : `Wrist console: ${theme.wrist} hand`),
+      // In a headset the menu is on the arm, on either hand turned palm up (console.ts): on, or off. "left" and
+      // "right" are both on, as they are kept in every world's settings (settings.ts).
+      label: () => (theme.wrist === "off" ? "Menu on your arm: off" : "Menu on your arm: on"),
       on: () => theme.wrist !== "off",
-      act: () => keep({ wrist: theme.wrist === "left" ? "right" : theme.wrist === "right" ? "off" : "left" }),
+      act: () => keep({ wrist: theme.wrist === "off" ? "left" : "off" }),
     },
     { id: "look-reset", section: "look", icon: "turn", label: "Back to this world's look", hidden: () => Object.keys(visitor).length === 0, act: () => {
         visitor = {};
