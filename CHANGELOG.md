@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.149.0
+
+- **The kit's plugin, cut for kit 0.149.0** (`plugins/bitportal-kit/`, version 0.149.0): changed since kit 0.148.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **Signing in from a headset in a browser that shows windows in VR keeps the visitor in VR** (`packages/sdk/src/ui/vr-aside.ts`; BitBrowser's headset log, 2026-12-09): where `nswp.can("windows")` is true, `outOfVr` opens BitLogin's page at the press and leaves the session running, the world drawn behind the window. It no longer ends VR 2 ms after the window opened, which had taken the window away with it. Only a refused window or a file from the device still goes out; the Quest's own browser is as before. New trial: `trials/vr-sign-in-window.mjs`.
 - **One HUD on every device, and a world's own tile beside the arch** (`packages/sdk/src/ui/hud.ts`, `console.ts`, `ui/model.ts`, core `menu.ts`, NSWP-02 `tile`, NSWP-11; docs/backlog/headset-menu-on-the-arm.md; the owner, 2026-12-09):
   - `controls.worldMenu({ name, icon | picture, tabs | press })` puts the world's tile left of the arch, in its colour. The summons opens the world's menu first, with BitPortal's one press (or ← then Enter) away and drawn over everything. Names and icons that could pass for the arch are refused, here and by a client above.
