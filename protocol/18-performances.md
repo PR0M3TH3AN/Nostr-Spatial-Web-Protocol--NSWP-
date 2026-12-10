@@ -174,7 +174,10 @@ Each stand-in is built in the instrument's own frame: its origin where it rests 
 chin, a cello's spike's tip, an oboe's reed), `+y` along it to its far end, `+z` out of its front (its strings' side, a
 wind's keys). A model of the instrument, where a world has one, made in that frame, replaces the stand-in by its name:
 `held-<id>`, and its bow `bow-<id>` (origin at the frog, `+y` to the tip, its hair on its `-z` side). A model of the
-console or stand replaces the stand-in by the instrument's `id`.
+console or stand replaces the stand-in by the instrument's `id`. In the kit each stand-in is drawn in one call: its
+pieces' paints are read from one shared palette, and whatever stands still on the stage (risers, consoles, stands,
+seats) is put into one mesh for each material once all are placed (`onePerMaterial`, its pieces' names kept in
+`userData.names`). The Messiah's band of seven and its stage went from 106 draws to 15 (`trials/choir-draws.mjs`).
 
 ## A programme
 

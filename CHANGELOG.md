@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A choir's band is drawn in a few calls** (`packages/sdk/src/music-instruments.ts`, `music-choir.ts`, NSWP-18 "An instrument"; the orchestrator, 2026-12-10, from Worlds' count of the Cathedral): every instrument stand-in, bow and console is one mesh in one shared material (each piece's colour, roughness and metalness read from a palette texel, so each looks as it did), and the stage's still pieces (risers, consoles, stands, seats) are merged into one mesh for each material once placed (`onePerMaterial`, exported; merged names in `userData.names`). New trial `trials/choir-draws.mjs`, the Messiah's No. 4 on the Cathedral's stage: the stage and band went from 106 meshes to 15 (still pieces 9 → 3, held instruments 82 → 7, bows 15 → 5) and the view from the front pews from 193 draw calls to 88, the same triangles; the figures are the rest (the far-Docent fix is next).
+
 ## 0.149.0
 
 - **The kit's plugin, cut for kit 0.149.0** (`plugins/bitportal-kit/`, version 0.149.0): changed since kit 0.148.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
