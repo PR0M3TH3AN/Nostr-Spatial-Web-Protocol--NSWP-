@@ -496,7 +496,9 @@ export class Jukebox {
     if (wait > 0) {
       this.startTimer = setTimeout(() => {
         this.startTimer = null;
-        if (!this.disposed && this.runner.playing === work) this.o.begin(work, 0);
+        // A timer comes when the page is free, not on the moment (a busy phone's can be tens of milliseconds late):
+        // the work begins where it has got to by now, so it is heard with everyone's, not that much behind.
+        if (!this.disposed && this.runner.playing === work) this.o.begin(work, Math.max(0, this.clock() - start) / 1000);
       }, wait);
     } else this.o.begin(work, Math.max(0, -wait) / 1000);
   }

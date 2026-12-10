@@ -16,6 +16,8 @@ declare global {
     leave(): void;
     /** The board by the stage, as drawn now. */
     board(): string;
+    /** A busy page, as a phone's can be: its thread taken `ms` of every 100 (0: free again). */
+    busy(ms: number): void;
   }
 }
 
@@ -69,6 +71,14 @@ window.go = async ({ performance: perf, works, skewMs, intervalSec }) => {
     }
     if (window.samples.length > 4000) window.samples.splice(0, 1000);
   }, 50);
+  let busyTimer: ReturnType<typeof setInterval> | null = null;
+  window.busy = (ms) => {
+    if (busyTimer) clearInterval(busyTimer);
+    busyTimer = ms > 0 ? setInterval(() => {
+      const t = performance.now();
+      while (performance.now() - t < ms);
+    }, 100) : null;
+  };
   window.leave = () => {
     for (const c of choirs.values()) c.stop();
     juke.dispose();

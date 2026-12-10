@@ -7,6 +7,8 @@
 //   D. The work ends: after the interval the host begins Ben's, both at the same moment, and his ask is spent.
 //   E. Cal comes in with his clock 250 ms off the others': he hears the work that much off, and no more.
 //   F. Ada leaves: Ben, there longest now, hosts; at the next end he chooses (the work played longest ago), Cal follows.
+//   G. Cal's page is busy (60 ms of every 100, as a phone's can be) through the next start: his bar is where it was
+//      against Ben's before (within 30 ms), not as far behind as his start's timer came late.
 //
 //   npm run build && npm run trial -- trials/jukebox.mjs <a work's folder holding performance.json>
 //   BOARD_PNG=<file>: the board by the stage, as Ada's page draws it once Ben has asked
@@ -155,6 +157,20 @@ try {
   await waitFor(cal, (n) => window.begun.length > n, c3.begun.length, 10000);
   const [b4, c4] = [await state(ben), await state(cal)];
   check("F. nobody asking, Ben chooses the work played longest ago, and Cal follows him", b4.begun.at(-1).work === DOX && c4.begun.at(-1).work === DOX, { ben: b4.begun, cal: c4.begun });
+
+  // G.
+  const bc = await apart(ben, cal, DOX);
+  await cal.tab.evaluate(() => window.busy(60));
+  for (const v of [ben, cal]) await v.tab.evaluate(() => window.juke.ended());
+  await waitFor(ben, (n) => window.begun.length > n, b4.begun.length, 10000);
+  await waitFor(cal, (n) => window.begun.length > n, c4.begun.length, 10000);
+  const c5 = await state(cal);
+  const bcBusy = await apart(ben, cal, c5.begun.at(-1).work);
+  await cal.tab.evaluate(() => window.busy(0));
+  results["G. Cal's bar less Ben's, free, then busy through the start (ms)"] = { free: bc, busy: bcBusy, startedFrom: c5.begun.at(-1).from };
+  const moved = +(bcBusy.median - bc.median).toFixed(1);
+  results["G. how far Cal's busy start moved his bar against Ben's (ms)"] = moved;
+  check("G. Cal's page busy through the start, his bar is where it was against Ben's (within 30 ms)", bc.n > 20 && bcBusy.n > 20 && Math.abs(moved) < 30, { moved, free: bc, busy: bcBusy });
   check("no page errors", errors.length === 0, errors);
   for (const v of [ada, ben, cal]) await v.ctx.close();
 } finally {
