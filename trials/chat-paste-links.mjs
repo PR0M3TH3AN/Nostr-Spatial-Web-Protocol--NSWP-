@@ -150,7 +150,7 @@ try {
   await press(await where("chat:write"));
   await press(await key("kb:paste"));
   const refused = await until(async () => ((await kb()).notice ? await kb() : null), 6000);
-  check("kept from the page, Paste says so in the headset and types nothing", !!refused && /clipboard/.test(refused.notice) && refused.value === "", refused ?? (await kb()));
+  check("kept from the page, Paste says so in the headset and types nothing", !!refused && /^What you copied couldn't be read here\. Copy the words, /.test(refused.notice) && refused.value === "", refused ?? (await kb()));
   await page.screenshot({ path: join(SHOTS, "chat-paste-refused.png") });
   await press(await key("kb:cancel"));
   await page.waitForTimeout(300);
