@@ -71,14 +71,21 @@
      shows the arch alone. The same one call as on the arm.
   2. **The step in, where a world has the screen** (quiet, playing, or the mouse captured): only the mark stays, faint,
      where the menu's tile sits. At a desk the summons (`~`, the key left of 1) brings the whole HUD up in its places,
-     lets go of a captured mouse, and never leaves full screen; Enter, the arrows or a click then open the arch or the
-     world's tile, and the number keys press the bar. `~` again or Escape puts it away and play goes on. With a free
+     lets go of a captured mouse, and never leaves full screen; the arrows, Enter or a click move between the world's
+     menu and the arch (see "the game's menu first" below), and the number keys press the bar. `~` again or Escape puts it away and play goes on. With a free
      cursor, the mouse into the mark's corner does the same. Shift + `~` stays the world's (the summons already takes
      only a plain press); the template's RULES.md says to use it for a console.
   3. **On a phone,** the faint mark floats by itself, smaller than at a desk, with no tab or flag behind it. A tap
      brings the HUD up as it is today; a tap on the game puts it away. The two-finger hold stays.
   4. **In a headset,** the arm as above, with no new geometry: the arch, the world's tile, the menu and its bar are the
      kit's glass panels as drawn today, laid along the forearm.
+- **Then, the game's menu first (the owner, 2026-12-09):** "one change i think id like to make is the ~ menu should
+  be the games menu by default with the option to select the bitportal menu also. if bitportals menu is selected then
+  it draws over everything. I think thats the right way to do it. Same for mobile i think. VR this is not as much of an
+  issue." So, in a world with its own tile, the step in (`~` at a desk, the tap on a phone) opens the world's menu
+  straight away, with the HUD in its places around it and the arch beside the world's tile to switch to BitPortal's.
+  BitPortal's menu, once chosen, is drawn over everything, the world's own panels included. A world with no tile of
+  its own: the step opens BitPortal's menu, as today. In a headset the visitor picks on the arm, as above.
 - Worlds at `"full"` keep the HUD up as today; the step is for a world that has taken the screen. The world's tile is
   everywhere. This is the orchestrator's reading (2026-12-09), to make the owner's "same HUD, only reached
   differently" true without hiding the HUD in rooms that show it now.
