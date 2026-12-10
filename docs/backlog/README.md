@@ -32,15 +32,18 @@ The owner's backlog page reads this list. Each line: the item, who has it, and w
 1. `performance-whole-stack`: the Cathedral's memory fix is merged (NSWP 1327: 896 MB at the worst, against the
    1.24 GB bar). The kit release waits on one more answer: why a phone is ready in about 5 s on main against 1.8 s
    live. The performance session is profiling it.
-2. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08), out with the next kit release;
+2. `headset-menu-on-the-arm`, with today's HUD on every device (the world's tile beside the arch, the step in, the
+   game's menu first): the owner's priority (2026-12-09), next for the NSWP builder once Wavlake is done. Then every
+   world takes it up, and that is the trial of how well a HUD change reaches other worlds.
+3. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08), out with the next kit release;
    then BitPortal, BitFeed and BitRoad take their parts.
-3. `door-title-and-world-details`: every door alike first (BitPortal, now that the feed fix, the BitBrowser shell
+4. `door-title-and-world-details`: every door alike first (BitPortal, now that the feed fix, the BitBrowser shell
    skip and the #q= search are live, 2026-12-08); the door title and the world's details after the kit release (the
    NSWP builder).
-4. `the-cyberspace-door`: the NSWP builder, after the kit release, beside every door alike.
-5. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
+5. `the-cyberspace-door`: the NSWP builder, after the kit release, beside every door alike.
+6. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
    settings are switched on.
-6. `move-to-bitportal-network`: switch day, with the kit release after the next.
+7. `move-to-bitportal-network`: switch day, with the kit release after the next.
 
 ## The order unbriefed items are taken in
 
@@ -157,7 +160,7 @@ urgent (a live fault), it goes first.
 | [cyberspace-follow-each-others-searches](cyberspace-follow-each-others-searches.md) | Cyberspace: people in a room see each other's searches and follow each other into their halls and through new doors | BitPortal; the NSWP builder for the kit's shared hall | briefed |
 | [music-in-sync](music-in-sync.md) | The Cathedral's players, and music in general, in sync: the parts, the figures and two devices together | Performance (measure); Worlds; the NSWP builder | briefed |
 | [choir-faces-while-singing](choir-faces-while-singing.md) | The Cathedral's choir: each singer's face follows its own singing (a new fault) | Worlds | briefed |
-| [headset-menu-on-the-arm](headset-menu-on-the-arm.md) | In a headset, the menu lives on the forearm: palm up shows the arch, the other hand opens the full menu with its bar there; no button opens it; worlds own every face button | the NSWP builder; the template; BitPortal; BitBrowser | briefed |
+| [headset-menu-on-the-arm](headset-menu-on-the-arm.md) | In a headset, the menu lives on the forearm: palm up shows the arch, the other hand opens the full menu with its bar there; no button opens it; worlds own every face button. A world's own tile beside the arch on every device; today's flat HUD, unchanged in place, reached by one step where a world has the screen | the NSWP builder; the template; BitPortal; BitBrowser | briefed |
 | [godot-headset-controls](godot-headset-controls.md) | A Godot world has no way to move in a headset: the same controls as every other world | NSWP builder | live (kit 0.85.0 to 0.98.0: NSWP 419, 423, 440, 628, 632); not yet seen in a headset (Quest checks 3, 4, 12, 23) |
 | [panel-leaves-the-pointer-with-the-world](panel-leaves-the-pointer-with-the-world.md) | BitLogin's panel comes up over a world that still holds the pointer and the keys; Escape frees it and also ends full screen | NSWP builder (the kit); BitPortal (the check in the real shell) | live since kit 0.88.0, its race mended in 0.89.0 and 0.91.0's menu; full screen by hand is the owner's |
 | [wallet-robust](wallet-robust.md) | "Your wallet couldn't be opened" with sats in it; and what robust has to mean for the wallet | Bitlogin | live: the wallet opens without a refresh after a release (d3b2b37), an account can't be registered over (a40e4ed); restoring from a seed built on BitLogin's beta, sent back after review, not live |
