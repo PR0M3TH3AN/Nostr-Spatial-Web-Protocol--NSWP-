@@ -2126,6 +2126,7 @@ const sounds = createSounds({
   theme: { cues: { step: "sounds/step.ogg", hover: null }, music: "sounds/loop.ogg" },
 });
 addSoundControls(controls, sounds);        // the Sound part of the menu, and the controls made audible
+                                           // (with "Sound reaches you after: 51 ms", as the browser says)
 sounds.play("cross");                      // a cue, by name
 // each frame, with how far the visitor was moved (not how their head swayed):
 sounds.moved(metres);
@@ -2328,6 +2329,12 @@ close. Say it in world.json, and the kit hears the place through it:
   any length holds a few windows decoded, never the whole part; give it
   `choir` (its `usePart`), not a function of samples, which holds each
   part whole (`Choir.useSamples`, for samples of a world's own).
+  What is seen goes with what is heard: the figures and the words go by
+  `choir.heardAt`, where the music is as it reaches the visitor's ears
+  (`choir.at` less `heardLatency(ctx)`, the browser's `baseLatency` and
+  `outputLatency`, about 50 ms at a desk and often 150 to 250 ms more over
+  Bluetooth). `choir.at` stays the scheduled time, for anything that plays
+  or ends a work.
   `choir.forget()` lets every part go and keeps the figures;
   `dispose()` does too, and a disposed choir holds no part handed on
   later (a fetch still on its way). To stop the fetching itself, give
@@ -2414,7 +2421,13 @@ close. Say it in world.json, and the kit hears the place through it:
   `juke.setChannel(...)` only when it is a different object (the same one
   for as long as the room is the same; null out of a room, where the
   visitor is their own host). The Cathedral's choir runs this way
-  (sites/cathedral/src/choir.ts).
+  (sites/cathedral/src/choir.ts). Everyone in the room goes by the host's
+  clock: each member asks it the time over the room (`juke:ping:`/`pong:`,
+  to the host alone, a few on joining, then every 20 s), so a phone whose
+  clock is off still hears the work with everyone. `juke.time` is the
+  reading (`{ offsetMs, tripMs, answered }`); `juke.position(work)` is where
+  the work is by the room's time, in seconds, to give a performer as its
+  `keep` (`choir.start(ctx, out, from, { keep: () => juke.position(work) })`).
 
 ## Casual and intense: the two ways of moving
 
