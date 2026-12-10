@@ -451,7 +451,8 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
       return controls.say(unansweredWords(signer));
     }
     // A headset draws nothing but the world, so no window or panel of the client's can be seen in one.
-    // In a headset: their phone (BitLogin's "Way 1"), its page outside VR for a moment, and back in one press.
+    // In a headset: their phone (BitLogin's "Way 1"), its page outside VR for a moment, and back in one press. In a
+    // browser that shows windows in VR (BitBrowser), the page opens over the world and VR goes on (ui/vr-aside.ts).
     if (opts.presenting?.()) {
       outOfVr(
         controls,
