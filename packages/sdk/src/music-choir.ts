@@ -39,6 +39,7 @@ import { bowThrough, heldPose, type HeldBody, type HeldPose } from "./music-held
 import { orchestraLayout } from "./music-orchestra.js";
 import { createAlloy, type Alloy } from "./alloy.js";
 import type { Torso } from "./docent-walk.js";
+import { heardLatency } from "./audio-latency.js";
 
 /** A rest within a work longer than this (seconds to its next note) and a singer waits at ease, looking about. */
 export const LONG_REST = 6;
@@ -366,6 +367,17 @@ export class Choir implements PartTaker {
   }
 
   /**
+   * Where the performance is as the visitor hears it: `at` less the time a sound takes to reach their ears
+   * (`heardLatency`: about 50 ms on a desk's speakers, 150 to 250 ms more over Bluetooth). Each frame's figures (mouths,
+   * hands, keys, bows) and the words on screen go by this, so they are seen with the sound, not before it. Null when it
+   * is not playing.
+   */
+  get heardAt(): number | null {
+    const at = this.at;
+    return at === null ? null : at - heardLatency(this.audio?.ctx);
+  }
+
+  /**
    * Starts `from` seconds into the performance. `ctx` and `out` are the world's: on the kit, `ctx.audio.context` and
    * `ctx.audio.music`, so it is heard at the visitor's music level, rings with the place's echo, goes quiet at "All
    * sound off" and passes the kit's limiter (do not also `setLevel` it then). It brings no echo of its own. `echo`: the
@@ -674,7 +686,8 @@ export class Choir implements PartTaker {
    * scene).
    */
   update(dt: number, head?: { at: THREE.Vector3; forward: THREE.Vector3; immersive?: boolean }): void {
-    const t = this.at;
+    // What is seen goes with what is heard: the music as it reaches the visitor's ears, not as it is scheduled.
+    const t = this.heardAt;
     if (head) this.heardFrom = (this.heardFrom ?? new THREE.Vector3()).copy(head.at);
     // Hidden (it, or what it stands in, not visible): nothing of it is posed, and three.js walks none of its figures'
     // bones, until it is seen again; then each takes up where the music is. What is heard goes on, from where the
