@@ -172,4 +172,14 @@ same bests can be posted from the tab. Nothing to build.
   above; BitLogin's Firefox passkey window lands; BitPortal's shell and the kit switch bitportal.network worlds to
   `login.bitportal.network`; then worlds still on bitblocks.network are planned onto bitportal.network.
 - **No setting to "go plain" in a room**, per his last sentence: a visitor who doesn't want to be seen doesn't join.
+- **Measured (BitLogin, 2026-12-09, Chromium, built pages with the live headers, no live site touched):** the same
+  guest within one top-level site, in Chrome as it ships and with third-party storage blocked, and on every return.
+  It changes between a bitblocks.network and a bitportal.network world (BitLogin filed a guest per family), and between
+  a shell on one site and a world opened by its own address on the other (Chrome gives BitLogin's frame its storage
+  only at a press). Brave also clears a third-party frame's storage when it closes.
+- **Decided (the orchestrator, from the owner's words above):** bitblocks.network and bitportal.network are one family
+  for the guest; the same guest key is shown to both domains' worlds. Then the switch of the shell and
+  `*.bitportal.network` worlds to `login.bitportal.network`, which makes BitLogin first-party there in every browser.
+  Order: BitLogin's carry across its two addresses, then one family, then a release to main (the owner's word), then
+  the kit and BitPortal switch.
 
