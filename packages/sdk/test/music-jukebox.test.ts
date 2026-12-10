@@ -196,6 +196,29 @@ describe("three visitors on one jukebox", () => {
     b.juke.dispose();
   });
 
+  it("a start whose timer comes late (a busy page) begins where the work has got to, not at its start", () => {
+    const r = room();
+    const a = visitor(r, "aa", 100);
+    pass(JUKE.settleMs + 10);
+    const b = visitor(r, "bb", 101);
+    pass(JUKE.settleMs + 10);
+    a.juke.ended();
+    b.juke.ended();
+    pass(8000 + 10);
+    expect(a.juke.board.now).not.toBeNull();
+    // b's page is busy through the start: its clock runs on, its timers come 45 ms after.
+    const was = b.begun.length;
+    clock += JUKE.leadMs + 45;
+    vi.advanceTimersByTime(JUKE.leadMs + 45);
+    expect(b.begun.length).toBe(was + 1);
+    // Both pages' timers came late together here: each begins where the work is by its clock, the same place.
+    const late = b.begun.at(-1)!.from;
+    expect(late).toBeGreaterThan(0.03);
+    expect(late).toBeLessThan(0.07);
+    expect(a.begun.at(-1)!.from).toBeCloseTo(late, 3);
+    for (const v of [a, b]) v.juke.dispose();
+  });
+
   it("an ask goes with its asker", () => {
     const r = room();
     const a = visitor(r, "aa", 100);
@@ -416,6 +439,27 @@ describe("next: the asks, then the music's own choices", () => {
 });
 
 describe("one time: the host's clock, as each member reads it", () => {
+  it("a member whose clock is 250 ms ahead and whose start timer comes late begins where the host's work has got to", () => {
+    const r = room();
+    const a = visitor(r, "aa", 100);
+    pass(JUKE.settleMs + 10);
+    const b = visitor(r, "bb", 101, 250);
+    pass(JUKE.settleMs + 10);
+    a.juke.ended();
+    b.juke.ended();
+    pass(8000 + 10);
+    // Both pages busy through the start: their timers come 45 ms after it. b reads where the work has got to by the
+    // host's clock, not its own (which would put it 250 ms further in).
+    const was = b.begun.length;
+    clock += JUKE.leadMs + 45;
+    vi.advanceTimersByTime(JUKE.leadMs + 45);
+    expect(b.begun.length).toBe(was + 1);
+    const late = a.begun.at(-1)!.from;
+    expect(late).toBeGreaterThan(0.03);
+    expect(late).toBeLessThan(0.07);
+    expect(b.begun.at(-1)!.from).toBeCloseTo(late, 2);
+    for (const v of [a, b]) v.juke.dispose();
+  });
   it("a member whose clock is 250 ms ahead begins and joins with everyone, not 250 ms ahead", () => {
     const r = room();
     const a = visitor(r, "aa", 100);

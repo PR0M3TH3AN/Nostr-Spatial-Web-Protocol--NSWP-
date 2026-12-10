@@ -176,6 +176,19 @@ export interface WorldKit {
    * places it (`hall.group`) and adds it to its scene.
    */
   useHall(hall: DoorHall, opts?: { section?: string }): void;
+  /**
+   * Say a value of this world's own to everyone in the room, and to anyone who joins later (`presence.say`;
+   * protocol/06-rooms.md, "A world's own values"): `name` is `<world>:<word>`, `value` JSON of 4096 bytes at most, and
+   * `null` holds it no more. The latest of each, at most one a second, over the room's own connections. Kept for the
+   * next room and said there by itself. False, and nothing said, outside the limits or with no room joined.
+   */
+  say(name: string, value: unknown): boolean;
+  /**
+   * Be told each member's value of `name` (their session key and the value): at once for each held now, then each new
+   * one, and `null` when they let it go, leave or drop, or when this visitor leaves the room (`presence.heard`). Stays
+   * through leaving and joining again. Returns how to stop.
+   */
+  heard(name: string, fn: (sessionPubkey: string, value: unknown) => void): () => void;
 }
 
 export interface WorldHandle {
@@ -300,6 +313,11 @@ type TestHooks = {
   worldPlay?: () => WorldPlay | null;
   /** A trial's: the world's own `update` throws every frame from now on (true), or is its own again (false). */
   breakWorldUpdate?: (on: boolean) => void;
+  /** A trial's: say a value of the world's own (`kit.say`). */
+  say?: (name: string, value: unknown) => boolean;
+  /** A trial's: keep what is heard of a name (`kit.heard`), to read back with `heardLog`. */
+  hear?: (name: string) => void;
+  heardLog?: (name: string) => [string, unknown][];
   /** A trial's: how many frames have been drawn since the world opened. */
   framesDrawn?: () => number;
   marks?: () => { ring: [number, number] | null; dot: [number, number] | null; dots: number; turns: number };
@@ -883,6 +901,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const glowWalls = new Set<GlowWalls>();
   // Whether the world's one mesh is built: a bench asked for after it is drawn into a mesh of its own.
   let builderBuilt = false;
+  /** The room's presence, once it is made (after the world builds): `kit.say` and `kit.heard` go to it. */
+  let presenceNow: { say(name: string, value: unknown): boolean; heard(name: string, fn: (k: string, v: unknown) => void): () => void } | null = null;
+  const heardLater: { name: string; fn: (k: string, v: unknown) => void; stop?: () => void; gone?: boolean }[] = [];
   const kit: WorldKit = {
     scene,
     solid: (footprint) => solids.add(footprint),
@@ -951,6 +972,17 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       else toHang.push([content, place]);
     },
     offerItem: (thing, item) => offerItem(thing, item),
+    say: (name, value) => presenceNow?.say(name, value) ?? false,
+    heard: (name, fn) => {
+      if (presenceNow) return presenceNow.heard(name, fn);
+      // Asked while the world builds, before the room's presence is made: taken up as it is.
+      const later: { name: string; fn: typeof fn; stop?: () => void; gone?: boolean } = { name, fn };
+      heardLater.push(later);
+      return () => {
+        later.gone = true;
+        later.stop?.();
+      };
+    },
     useHall: (hall, opts = {}) => {
       const h = { hall, ...(opts.section ? { section: opts.section } : {}) };
       halls.push(h);
@@ -1962,7 +1994,19 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return seats.list.length - 1;
   };
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
-  const presence = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => Math.hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: () => itemsRule, itemLists, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } });
+  const presence = (presenceNow = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => Math.hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: () => itemsRule, itemLists, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } }));
+  // What the world asked to be told while it was built (`kit.heard`), now that there is a presence to tell it.
+  for (const h of heardLater.splice(0)) if (!h.gone) h.stop = presence.heard(h.name, h.fn);
+  // A trial's: say a value, and keep what is heard of a name to read back.
+  const heardLogs = new Map<string, [string, unknown][]>();
+  hooks.say = (name, value) => kit.say(name, value);
+  hooks.hear = (name) => {
+    if (heardLogs.has(name)) return;
+    const log: [string, unknown][] = [];
+    heardLogs.set(name, log);
+    kit.heard(name, (k, v) => void log.push([k, v]));
+  };
+  hooks.heardLog = (name) => [...(heardLogs.get(name) ?? [])];
   // The seats' rows, now that who is where can be asked (`presence.heads`).
   seatRows();
   playNow = presence.play;

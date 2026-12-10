@@ -7,6 +7,8 @@
 //   D. The work ends: after the interval the host begins Ben's, both at the same moment, and his ask is spent.
 //   E. Cal comes in with his clock 250 ms off the others': he hears the work that much off, and no more.
 //   F. Ada leaves: Ben, there longest now, hosts; at the next end he chooses (the work played longest ago), Cal follows.
+//   G. Cal's page is busy at the next start, so its timer comes 80 ms late (as a phone's can): his bar is where it was
+//      against Ben's before (within 30 ms), not 80 ms further behind.
 //
 //   npm run build && npm run trial -- trials/jukebox.mjs <a work's folder holding performance.json>
 //   BOARD_PNG=<file>: the board by the stage, as Ada's page draws it once Ben has asked
@@ -84,12 +86,13 @@ const samples = (v) => v.tab.evaluate(() => window.samples);
 const waitFor = async (v, fn, arg, ms = 30000) => v.tab.waitForFunction(fn, arg, { timeout: ms });
 
 /** How far apart two visitors' bars are (b's position less a's, at the same moment by the machine's clock), in ms. */
-async function apart(a, b, work, overMs = 3000) {
+async function apart(a, b, work, overMs = 3000, since = 0) {
   await sleep(overMs);
   const [sa, sb] = [await samples(a), await samples(b)];
-  const A = sa.filter((s) => s.work === work);
+  // Only this play of the work (`since`, by the machine's clock): an earlier play of it is somewhere else in it.
+  const A = sa.filter((s) => s.work === work && s.wall >= since);
   const diffs = [];
-  for (const s of sb.filter((x) => x.work === work)) {
+  for (const s of sb.filter((x) => x.work === work && x.wall >= since)) {
     const i = A.findIndex((x) => x.wall >= s.wall);
     if (i <= 0) continue;
     const [p, q] = [A[i - 1], A[i]];
@@ -132,7 +135,7 @@ try {
   const [a2, b2] = [await state(ada), await state(ben)];
   const [ba, bb] = [a2.begun.find((b) => b.work === SECOND), b2.begun.find((b) => b.work === SECOND)];
   results["D. the second work's beginning, Ben's less Ada's (ms)"] = +(bb.wall - ba.wall).toFixed(1);
-  check("D. after the interval the host begins what Ben asked for, both at its start", ba.from === 0 && bb.from === 0 && Math.abs(bb.wall - ba.wall) < 30, { ada: ba, ben: bb });
+  check("D. after the interval the host begins what Ben asked for, both at its start (within its timer's lateness, 30 ms)", ba.from < 0.03 && bb.from < 0.03 && Math.abs(bb.wall - ba.wall) < 30, { ada: ba, ben: bb });
   check("D. Ben's ask is spent, and the queue empty", b2.board.mine === null && a2.board.queue.length === 0, { ben: b2.board, ada: a2.board });
   const ab2 = await apart(ada, ben, SECOND);
   results["D. Ben's bar less Ada's, begun together (ms)"] = ab2;
@@ -167,6 +170,22 @@ try {
   await waitFor(cal, (n) => window.begun.length > n, c3.begun.length, 10000);
   const [b4, c4] = [await state(ben), await state(cal)];
   check("F. nobody asking, Ben chooses the work played longest ago, and Cal follows him", b4.begun.at(-1).work === DOX && c4.begun.at(-1).work === DOX, { ben: b4.begun, cal: c4.begun });
+
+  // G.
+  const bc = await apart(ben, cal, DOX);
+  await cal.tab.evaluate(() => window.lateAtStart(80));
+  for (const v of [ben, cal]) await v.tab.evaluate(() => window.juke.ended());
+  await waitFor(ben, (n) => window.begun.length > n, b4.begun.length, 10000);
+  await waitFor(cal, (n) => window.begun.length > n, c4.begun.length, 10000);
+  const c5 = await state(cal);
+  const b5 = await state(ben);
+  const bcBusy = await apart(ben, cal, c5.begun.at(-1).work, 3000, Math.max(c5.begun.at(-1).wall, b5.begun.at(-1).wall) + 200);
+  const heldFired = await cal.tab.evaluate(() => window.heldFired);
+  const begunAt = c5.begun.at(-1).wall;
+  results["G. Cal's bar less Ben's, then with his start's timer 80 ms late (ms)"] = { free: bc, busy: bcBusy, startedFrom: c5.begun.at(-1).from, heldFired, begunAfterHeldMs: heldFired.length ? +(begunAt - heldFired.at(-1).at).toFixed(1) : null };
+  const moved = +(bcBusy.median - bc.median).toFixed(1);
+  results["G. how far Cal's busy start moved his bar against Ben's (ms)"] = moved;
+  check("G. Cal's start timer 80 ms late, his bar is where it was against Ben's (within 30 ms)", heldFired.length > 0 && bc.n > 20 && bcBusy.n > 20 && Math.abs(moved) < 30, { moved, heldFired, free: bc, busy: bcBusy });
   check("no page errors", errors.length === 0, errors);
   for (const v of [ada, ben, cal]) await v.ctx.close();
 } finally {
