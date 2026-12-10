@@ -17,13 +17,13 @@ Each goes in from main when the orchestrator says, since the kit release is stil
   `AbortSignal` for `makeSingerParts` (1342) and `forget` (1327). The hall keeps one choir, built with the first
   work's cast, and changes its work in place, so the next work's second set of Docents goes, and a let-go work's
   fetch is stopped instead of running on unheard. Merged (NSWP 1397, kit 0.144.0).
-- [ ] **Messiah Nos. 4 and 7, choir first.** `nswp music add` and `make` for both (the kit reads their packing
+- [x] **Messiah Nos. 4 and 7, choir first.** `nswp music add` and `make` for both (the kit reads their packing
   since NSWP 1293 and carries their engines since 1301), served in pieces, after the carols, before the Doxology.
-  In review. Their strings and oboes are served made too, fetched by nothing until the band; world.json says
+  Merged (NSWP 1414), live in kit 0.146.0. Their strings and oboes are served made too, fetched by nothing until the band; world.json says
   `"musicCast": "singers"` so the music check holds only the choir to the first work's.
-- [ ] **The carols' organ back.** `makeParts` in place of `makeSingerParts`, the organist at
-  `{ x: -5.8, z: 3.3, facing: 2π/3 }`, its parts made and served. It came out of NSWP 1303 at 36 dB under the choir
-  and fetched before any singer; both are fixed in the kit. Its level measured again from mid-nave.
+- [ ] **The carols' organ back.** `makeParts` in place of `makeSingerParts` (with the let-go signal, NSWP 1418), the
+  organist at the console, `{ x: -6.5, z: 3.3, facing: 2π/3 }`, its parts served as pinned before NSWP 1303 took
+  them out. In review: about 7 LU under the choir from every pew, asked for once one singer of each section has come.
 - [ ] **The Messiah's band with the kit's players.** Strings and oboes for Nos. 4 and 7, seated and looking played
   (NSWP 1294, 1295), with 4 to 6 m of stage in front of the choir for them; heard against the choir from mid-nave.
   Today they are silent and unseen.

@@ -913,8 +913,10 @@ async function main(): Promise<number> {
   nswp music make <work> --repin [--world dir] [--kit dir]
                                                           its made parts, as they are, pinned to the engine files that make
                                                           them (only where those files made them, byte for byte)
-  nswp music check <work> [--world dir]                  whether its files, and any made parts, still match their pins, and a
-                                                         served work fits the first one's cast (world.json "musicCast": "every" to skip, "singers" for the choir alone)`);
+  nswp music check <work> [--world dir]                  whether its files, and any made parts, still match their pins, every
+                                                         performer has its notes and every singer its words ("rests": true for
+                                                         one that rests the whole work), and a served work fits the first one's
+                                                         cast (world.json "musicCast": "every" to skip, "singers" for the choir alone)`);
   return cmd ? 1 : 0;
 }
 

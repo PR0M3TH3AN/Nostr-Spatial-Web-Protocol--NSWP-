@@ -31,6 +31,8 @@ const DIST = join(NSWP, "sites", "cathedral", "dist");
 const ORDER = JSON.parse(readFileSync(join(NSWP, "sites", "cathedral", "world.json"), "utf8")).music;
 const [FIRST, NEXT] = ORDER;
 const ASKED = "hymns-doxology-old-hundredth";
+/** The parts the hall performs of a work, as it serves them: its singers' and its organ's (the Messiah's band waits). */
+const heard = (w) => JSON.parse(readFileSync(join(DIST, "music", w, "parts.json"), "utf8")).parts.filter((p) => p.kind !== "instrument" || p.singer === "organ").length;
 /** The hall's rest between works, in seconds (choir.ts, REST). */
 const REST = 25;
 /** How long before a work's end the next work's parts are asked for, in seconds (choir.ts, NEXT_LEAD). */
@@ -123,7 +125,7 @@ try {
   check(`1. held: ${FIRST} and the next, ${NEXT}; no more`, same(c1.held ?? [], [FIRST, NEXT]), c1.held);
   check("1. one choir in the scene", c1.inScene === 1, c1.inScene);
   const others = ORDER.filter((w) => w !== FIRST && w !== NEXT).flatMap((w) => [...partsOf(w)]);
-  check("1. only the first work's parts fetched (the next's wait for its last minute)", partsOf(FIRST).size === 12 && partsOf(NEXT).size === 0 && others.length === 0, { first: partsOf(FIRST).size, next: partsOf(NEXT).size, others });
+  check("1. only the first work's parts fetched (the next's wait for its last minute)", partsOf(FIRST).size === heard(FIRST) && partsOf(NEXT).size === 0 && others.length === 0, { first: partsOf(FIRST).size, next: partsOf(NEXT).size, others });
 
   // 2. Asked for the Doxology: the work readied before is let go, the Doxology readied; its parts come in the first
   // work's last minute.
