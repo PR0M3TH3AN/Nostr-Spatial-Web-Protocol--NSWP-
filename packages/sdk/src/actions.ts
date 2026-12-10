@@ -195,8 +195,10 @@ export interface Intent {
   stepFrom: number[];
   /** Slots whose stick is held forward now: they are choosing where to step. */
   aiming: number[];
-  /** The menu button went down: B or Y on a hand that holds nothing (or either hand, with nothing held). */
+  /** B or Y went down on a hand that holds nothing (or either hand, with nothing held). The world's: the menu is on the arm. */
   menu: boolean;
+  /** Which hands' B or Y went down as `menu`: their slots. */
+  upper: number[];
   /**
    * Slots whose B or Y went down while that hand holds something: the item's second press (Reload). The owner,
    * 2026-12-01: "B or Y". The menu is then on the free hand's B or Y.
@@ -267,7 +269,7 @@ export class Locomotion {
    * menu, as it always was.
    */
   frame(dt: number, pads: HeldPad[], comfort: Comfort, holding = -1): Intent {
-    const intent: Intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, second: [], jump: false, summon: false, running: false, narrow: 0 };
+    const intent: Intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, upper: [], second: [], jump: false, summon: false, running: false, narrow: 0 };
     let pushed = false;
     const roles = stickRoles(pads, comfort.moveHand);
     const seen = new Set<number>();
@@ -335,6 +337,7 @@ export class Locomotion {
       if (p.index === holding) intent.second.push(p.index);
       else {
         intent.menu = true;
+        intent.upper.push(p.index);
         this.menuHand ??= p.index;
       }
     }

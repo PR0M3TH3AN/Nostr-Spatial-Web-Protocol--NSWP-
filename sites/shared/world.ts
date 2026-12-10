@@ -1740,7 +1740,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const spot = floorUnder();
       if (spot) stepTo(spot);
     },
-    onMenu: () => xrConsole.setOpen(!xrConsole.open),
     // While an item with a second press is held, B or Y on its hand is that press (Reload), and the menu is the free
     // hand's (the owner, 2026-12-01). Something held that has none (a lantern), and with the console open, either
     // hand's B or Y is the menu, as before. A world's own held thing (`presence.holdOwn`) is the same as a Bag item.
@@ -1750,8 +1749,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (presence.heldDoes?.second) presence.pressSecond();
     },
     onJump: () => void jump.jump(),
-    // The visitor's own way to their controls, whatever this world is showing: the menu button held.
-    onSummon: () => xrConsole.setOpen(true),
     // While a ray rests on the menu, a stick scrolls it and doesn't also walk or turn them.
     sticksTaken: () => xrConsole.scrolling || crossing.holding,
   });
