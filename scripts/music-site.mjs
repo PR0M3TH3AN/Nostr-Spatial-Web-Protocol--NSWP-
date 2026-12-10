@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const { parsePerformance, unheardPerformers } = await import(join(root, "packages/core/dist/index.js"));
 export const MUSIC_KIT = join(root, "packages", "sdk", "assets", "music");
 
 /**
@@ -32,6 +33,15 @@ export function musicOf(name, world, dir) {
     if (!files.length) throw new Error(`${name}: music/${work}'s fetched.json pins no files (nswp music add ${work} --world <its folder>).`);
     for (const f of files) {
       if (!existsSync(f.at) || sha(f.at) !== f.sha256) throw new Error(`${name}: music/${work}'s ${f.file} isn't the file its fetched.json pins (nswp music check ${work} --world <its folder>).`);
+    }
+    // Every performer heard and seen: none with no notes, no singer with no words, unless it says it rests the whole
+    // work (docs/backlog/music-check-refuses-silent-singers.md: three carols went live with every singer so).
+    const perfAt = join(dir, "music", work, "performance.json");
+    if (existsSync(perfAt)) {
+      const back = parsePerformance(JSON.parse(readFileSync(perfAt, "utf8")));
+      if (!back.ok) throw new Error(`${name}: music/${work}'s performance.json doesn't read as a performance: ${back.errors.map((e) => `${e.code} at ${e.path}`).join("; ")}.`);
+      const unheard = unheardPerformers(back.value);
+      if (unheard.length) throw new Error(`${name}: music/${work} has ${unheard.map((u) => `${u.part}/${u.performer} with ${u.why === "no_notes" ? "no notes" : "no words"}`).join(", ")}: nobody would see them perform (nswp music check ${work} --world <its folder>). One that rests the whole work says "rests": true.`);
     }
     return { work, soundfonts: (record.soundfonts ?? []).map((f) => f.file) };
   });

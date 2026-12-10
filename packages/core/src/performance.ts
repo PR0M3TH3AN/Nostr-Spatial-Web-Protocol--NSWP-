@@ -34,6 +34,11 @@ export interface PerformancePerformer {
   syllables: readonly PerformanceSyllable[];
   seed?: number;
   stem?: { file: string; sha256: string };
+  /**
+   * The performer rests the whole work, and says so: no notes, and nothing missing. Without it, a performer with no notes
+   * (or a singer with notes and no words) is taken for a fault (`unheardPerformers`, `nswp music check`).
+   */
+  rests?: true;
 }
 
 export interface PerformancePart {
@@ -72,7 +77,7 @@ const str = (v: unknown): v is string => typeof v === "string";
 const KNOWN = {
   performance: ["format", "work", "seconds", "timeline", "parts"],
   part: ["id", "label", "kind", "sound", "performers", "dynamics"],
-  performer: ["id", "notes", "syllables", "seed", "stem"],
+  performer: ["id", "notes", "syllables", "seed", "stem", "rests"],
   syllable: ["text", "vowel", "start", "end", "wordEnd", "phraseEnd", "stress"],
 } as const;
 
@@ -80,7 +85,7 @@ const KNOWN = {
  * Reads a performance. Errors (it is not performed): not an object; a format it isn't; no length, or one past four
  * hours; no timeline to beat by (no tempo, or neither beats to a bar nor each bar's beats); no parts; a part that is neither a singer's nor an instrument's, or has no id; a
  * performer's id twice; a note out of order, with no length, or no pitch; a syllable with no words or out of time;
- * an instrument with syllables. Warnings (it is performed as read): the first format name; a field this version
+ * an instrument with syllables; a performer that says it rests and has notes. Warnings (it is performed as read): the first format name; a field this version
  * doesn't know; dynamics outside 0 to 1 or out of order (that point dropped); a stress that isn't 0, 1 or 2 (none).
  */
 export function parsePerformance(input: unknown): Result<Performance> {
@@ -158,7 +163,11 @@ export function parsePerformance(input: unknown): Result<Performance> {
       }
       const seed = num(fo.seed) ? fo.seed : undefined;
       const stem = isPlainObject(fo.stem) && str(fo.stem.file) && str(fo.stem.sha256) ? { file: fo.stem.file, sha256: fo.stem.sha256 } : undefined;
-      return { id, notes, syllables, ...(seed !== undefined ? { seed } : {}), ...(stem ? { stem } : {}) };
+      // Resting the whole work is said as `true`, and only by a performer with no notes.
+      if (fo.rests !== undefined && fo.rests !== true) c.warn("rests_invalid", `${fp}.rests`, "A performer that rests the whole work says \"rests\": true: read as not resting.");
+      const rests = fo.rests === true;
+      if (rests && Array.isArray(fo.notes) && fo.notes.length) c.error("rests_with_notes", `${fp}.rests`, "A performer that rests the whole work has no notes.");
+      return { id, notes, syllables, ...(seed !== undefined ? { seed } : {}), ...(stem ? { stem } : {}), ...(rests ? { rests: true as const } : {}) };
     });
     let dynamics: [number, number][] | undefined;
     if (o.dynamics !== undefined) {
@@ -176,4 +185,22 @@ export function parsePerformance(input: unknown): Result<Performance> {
     return { id: str(o.id) ? o.id : "", label: str(o.label) ? o.label : "", kind: kind ?? "singer", sound: str(o.sound) ? o.sound : "", performers, ...(dynamics ? { dynamics } : {}) };
   });
   return c.result({ format: PERFORMANCE_FORMAT, work, seconds: num(seconds) ? seconds : 0, timeline, parts });
+}
+
+/**
+ * The performers of a performance nobody would hear or see perform, where nothing says they rest
+ * (docs/backlog/music-check-refuses-silent-singers.md: three of the Cathedral's carols went live with every singer at no
+ * notes and no syllables; they sang from their served parts, and no face ever moved): a performer with no notes, and a
+ * singer with notes and no words. A performer that rests the whole work says `"rests": true`, and isn't one.
+ */
+export function unheardPerformers(perf: Performance): { part: string; performer: string; why: "no_notes" | "no_syllables" }[] {
+  const out: { part: string; performer: string; why: "no_notes" | "no_syllables" }[] = [];
+  for (const part of perf.parts) {
+    for (const f of part.performers) {
+      if (f.rests) continue;
+      if (!f.notes.length) out.push({ part: part.id, performer: f.id, why: "no_notes" });
+      else if (part.kind === "singer" && !f.syllables.length) out.push({ part: part.id, performer: f.id, why: "no_syllables" });
+    }
+  }
+  return out;
 }

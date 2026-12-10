@@ -20,7 +20,7 @@ import { createRequire } from "node:module";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { KIT_VERSION, MADE_PARTS_BITRATE, MADE_PARTS_CODEC, MADE_PARTS_FORMAT, madePartPieceEnds, parseMadeParts, type MadePart, type MadePartPiece, type MadeParts } from "@nswp/core";
-import { musicCastFit, musicCheck, type MusicAddResult } from "./music-add.js";
+import { musicCastFit, musicCheck, musicPerformersHeard, type MusicAddResult } from "./music-add.js";
 import { webmOpus } from "./webm-opus.js";
 
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -161,10 +161,17 @@ export function musicRepin(id: string, where: string, kitDir?: string): MusicAdd
   return { ok: true, said: [`music/${id}: ${made.parts.length} made parts, each as pinned, now pinned to what makes them: ${files}. Nothing was made again.`] };
 }
 
-/** `nswp music check`, with whether it fits the first served work's cast, and the made parts too where there are any. */
+/**
+ * `nswp music check`: its files as pinned, every performer heard (none silent unless it rests), whether it fits the
+ * first served work's cast, and the made parts too where there are any.
+ */
 export function musicCheckAll(id: string, world: string): MusicAddResult {
-  const pins = musicCheck(id, world);
-  if (!pins.ok) return pins;
+  const checked = musicCheck(id, world);
+  if (!checked.ok) return checked;
+  // Every performer heard: none silent unless it says it rests.
+  const heard = musicPerformersHeard(id, world);
+  if (!heard.ok) return { ok: false, said: [...checked.said, ...heard.said] };
+  const pins = { ok: true, said: [...checked.said, ...heard.said] };
   const cast = musicCastFit(id, world);
   if (cast && !cast.ok) return { ok: false, said: [...pins.said, ...cast.said] };
   const r = cast ? { ok: true, said: [...pins.said, ...cast.said] } : pins;

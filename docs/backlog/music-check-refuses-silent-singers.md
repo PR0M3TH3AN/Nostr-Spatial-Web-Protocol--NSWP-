@@ -4,7 +4,9 @@
   carols went live on 2026-12-07 with every singer at 0 notes and 0 syllables. They still sang, from their served
   parts, but no face ever changed, and nothing caught it for two days.
 - **Who:** the NSWP builder (`nswp music check`, the CLI).
-- **State:** asked; after the HUD on every device.
+- **State:** building (2026-12-10, branch music-check-silent-singers): `unheardPerformers` in core, `nswp music check`
+  and the sites' build refuse such a work; a performer resting the whole work says `"rests": true`. Checked: on main
+  before 1449 (0308cc07^1) O Come, Of the Father's Love and What Child fail; on main all seven pass.
 
 ## Wanted
 

@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`nswp music check` and a world's build refuse a performer nobody would see perform** (`unheardPerformers` in `packages/core/src/performance.ts`; `packages/cli/src/music-add.ts`; `scripts/music-site.mjs`; docs/backlog/music-check-refuses-silent-singers.md): a performer with no notes, or a singer with notes and no words, unless it says it rests the whole work: the new optional `"rests": true` on a performer (protocol/18-performances.md; `rests_with_notes` is an error, `rests_invalid` a warning; three new vectors). Three of the Cathedral's carols went live on 2026-12-07 with every singer so: on main before 1449 the check fails those three, and on main it passes all seven.
 ## 0.149.0
 
 - **The kit's plugin, cut for kit 0.149.0** (`plugins/bitportal-kit/`, version 0.149.0): changed since kit 0.148.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
