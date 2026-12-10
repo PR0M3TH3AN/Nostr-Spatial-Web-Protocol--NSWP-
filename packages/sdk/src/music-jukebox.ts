@@ -23,7 +23,7 @@
  *   most); a host that never answers (an older kit) is followed by the member's own clock, as before. The host's next few are the asks, then what the music would choose if nobody
  *   asks (`jukeboxChoices`), one plain list: a kit that knows only asks reads it as before.
  *
- *   const juke = new Jukebox(programme, { begin: (w, from) => choirs.get(w)!.start(ctx, dest, from), stop: (w) => choirs.get(w)!.stop() });
+ *   const juke = new Jukebox(programme, { begin: (w, from, keep) => choirs.get(w)!.start(ctx, dest, from, { keep }), stop: (w) => choirs.get(w)!.stop() });
  *   juke.setChannel(roomJukeboxChannel(presence.session));   // again whenever the room changes; null out of one
  *   juke.begin();
  *   juke.progress(work, share);   // as each work's parts come
@@ -242,8 +242,15 @@ export interface JukeboxBoard {
 }
 
 export interface JukeboxOptions {
-  /** Begin this work's performers, `from` seconds into it (0, or later for someone who came in after it began). */
-  begin(work: string, from: number): void;
+  /**
+   * Begin this work's performers, `from` seconds into it (0, or later for someone who came in after it began). `keep`
+   * is where the work is now by the room's time (the host's clock, as this member reads it: `position`), in seconds,
+   * or null once it no longer plays here: forward it to the performers (`Choir.start(ctx, out, from, { keep })`) and
+   * they stay in step with the room, moved back whenever this device's sound slips (a busy page, a stall) and onto
+   * the host's clock once this member has read it (a work begun before the host's first answers). A world that
+   * leaves it out plays by this device's audio clock alone, from where it began.
+   */
+  begin(work: string, from: number, keep: () => number | null): void;
   /** Stop this work's performers (one begun, or one about to be: harmless either way). */
   stop(work: string): void;
   /** Each work's title, by id; else its id. */
@@ -659,14 +666,15 @@ export class Jukebox {
   private beginNow(work: string): void {
     const start = this.current?.work === work ? this.current.start : this.roomNow();
     const wait = start - this.roomNow();
+    const keep = () => this.position(work);
     if (wait > 0) {
       this.startTimer = setTimeout(() => {
         this.startTimer = null;
         // A timer comes when the page is free, not on the moment (a busy phone's can be tens of milliseconds late):
         // the work begins where it has got to by now, so it is heard with everyone's, not that much behind.
-        if (!this.disposed && this.runner.playing === work) this.o.begin(work, Math.max(0, this.roomNow() - start) / 1000);
+        if (!this.disposed && this.runner.playing === work) this.o.begin(work, Math.max(0, this.roomNow() - start) / 1000, keep);
       }, wait);
-    } else this.o.begin(work, Math.max(0, -wait) / 1000);
+    } else this.o.begin(work, Math.max(0, -wait) / 1000, keep);
   }
 
   private later(ms: number, fn: () => void): void {
