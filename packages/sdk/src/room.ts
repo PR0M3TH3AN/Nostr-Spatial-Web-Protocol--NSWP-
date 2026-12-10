@@ -66,6 +66,7 @@ import {
   type LookModel,
 } from "@nswp/core";
 import type { DevicesOut } from "./devices-out.js";
+import { readValueWord, VALUE_NAMES_PER_MEMBER, VALUE_SAID } from "./room-values.js";
 
 export interface Member {
   /** Session public key: a throwaway, new each visit. */
@@ -252,6 +253,11 @@ interface Events {
   play: (member: Member, said: string) => void;
   /** A member said something of the room's jukebox (`juke:`, NSWP-18, "A jukebox"): their ask, or what plays. */
   juke: (member: Member, said: string) => void;
+  /**
+   * A member said a value of the world's own (`val:`, protocol/06-rooms.md, "A world's own values"; room-values.ts):
+   * its name and what it is now, `null` where they hold it no more. Only a newer one of theirs than the last is told.
+   */
+  value: (member: Member, name: string, value: unknown) => void;
   audio: (member: Member, stream: MediaStream) => void;
   /** A member started or stopped offering their screen. */
   screen: (member: Member, on: boolean) => void;
@@ -334,6 +340,8 @@ interface Peer {
   plays: { take(nowMs: number): boolean };
   /** How much this member may say of the jukebox: a few, and then one a second. */
   jukes: { take(nowMs: number): boolean };
+  /** The world's own values they said, by name: their count for each, and how many more may be taken. */
+  values?: Map<string, { seq: number; gate: { take(nowMs: number): boolean } }>;
   /** When their pass stops, in seconds. */
   passUntil?: number;
   pose?: RTCDataChannel;
@@ -521,6 +529,7 @@ export class RoomSession {
     proofs: new Set(),
     play: new Set(),
     juke: new Set(),
+    value: new Set(),
     screen: new Set(),
     video: new Set(),
     tune: new Set(),
@@ -1075,6 +1084,19 @@ export class RoomSession {
         else if (JUKE_WORD.test(e.data)) {
           // Of the room's jukebox: an ask, or what plays. Read strictly by whoever runs one; a few from each member.
           if (e.data.length <= JUKE_SAID.longest && peer.jukes.take(Date.now())) this.emit("juke", peer.member, e.data);
+        }
+        else if (e.data.startsWith("val:")) {
+          // A value of the world's own: only a newer one than theirs before, a few names each, and about one a second.
+          const got = readValueWord(e.data);
+          if (got) {
+            const values = (peer.values ??= new Map());
+            let had = values.get(got.name);
+            if (!had && values.size < VALUE_NAMES_PER_MEMBER) values.set(got.name, (had = { seq: -1, gate: createRate(VALUE_SAID.burst, VALUE_SAID.perSecond) }));
+            if (had && got.seq > had.seq && had.gate.take(Date.now())) {
+              had.seq = got.seq;
+              this.emit("value", peer.member, got.name, got.value);
+            }
+          }
         }
         else if (e.data.startsWith("say:")) {
           // A few words to the room. Each is sent several times; the first is taken, and no more than a few in a while.
@@ -1762,6 +1784,18 @@ export class RoomSession {
     const who = to ? (peer: Peer) => peer.member.pubkey === to : undefined;
     this.tellAll(said, who);
     setTimeout(() => !this.closed && this.tellAll(said, who), 90);
+  }
+
+  /**
+   * Say a value of the world's own (`val:`, room-values.ts): a word made by `valueWord`, to everyone, or to one member
+   * by their key (a newcomer told what this visitor holds). Said twice to everyone, as the channel doesn't try again;
+   * once to a newcomer, whose channel has just opened. Anything that isn't such a word is not sent.
+   */
+  tellValue(word: string, to?: string): void {
+    if (this.closed || typeof word !== "string" || !readValueWord(word)) return;
+    const who = to ? (peer: Peer) => peer.member.pubkey === to : undefined;
+    this.tellAll(word, who);
+    if (!to) setTimeout(() => !this.closed && this.tellAll(word), 90);
   }
 
   /** When this visitor joined this room (its lobby), in unix seconds, as its joining hello says. */
