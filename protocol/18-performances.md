@@ -241,6 +241,12 @@ before it begins and stays a moment after. Words already sung are bright, the wo
 go by, and words to come are dimmer. A line is a phrase (`phraseEnd`), and in a hymn every part sings the same words,
 so the first singing part's are shown unless a world names another.
 
+- **Seen as it is heard.** The words, and every performer's face, mouth, hands and keys, go by where the music is as
+  it reaches the visitor's ears: the time it is scheduled at, less the time the browser says a sound takes to reach
+  them (`baseLatency` and `outputLatency`: about 50 ms at a desk, often 150 to 250 ms more over Bluetooth). Before,
+  they went by the scheduled time and were seen 29 to 37 ms before they were heard at a desk (medians; Bluetooth's
+  much more); now 14 ms after, the frame they are next drawn on (`trials/choir-heard.mjs`).
+
 - **Wherever the music is heard, fading out with it.** The words follow the voices' own level where the visitor is,
   by the same fall-off their voices have in the room, the echo's longer reach included: full wherever the singers are
   heard well (within the room's `heardTo`, their level −12 dB or more), fading on the same decibel scale as they fall,

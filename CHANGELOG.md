@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A choir's figures and words are seen as they are heard** (`packages/sdk/src/music-choir.ts`, new `audio-latency.ts`, NSWP-18 "The words on screen"; docs/backlog/music-in-sync.md, fix 3): each frame's faces, mouths, hands, keys and words go by `choir.heardAt`, the scheduled time less the time the browser says a sound takes to reach the visitor's ears (`heardLatency(ctx)`: `baseLatency` plus `outputLatency`, at most 1 s; Bluetooth's is often 150 to 250 ms). `choir.at` stays the scheduled time. New trial `trials/choir-heard.mjs`: at a desk the singers' faces changed 29 to 37 ms before their sound was heard on main (medians, two runs), and 14 ms after here (the next frame drawn). The Sound tab has one more row, "Sound reaches you after: 51 ms", the browser's figure, for a visitor to read us from their own device (a headset, Bluetooth).
+
 ## 0.149.0
 
 - **The kit's plugin, cut for kit 0.149.0** (`plugins/bitportal-kit/`, version 0.149.0): changed since kit 0.148.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
