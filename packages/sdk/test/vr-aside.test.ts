@@ -169,6 +169,51 @@ describe("outOfVr", () => {
     expect(k.order).toEqual(["open", "back"]);
   });
 
+  // A browser that shows a page's window where the visitor is, a headset included (browser/spec.md, `windows`):
+  // BitBrowser's headset log, 2026-12-09, the session ended 2 ms after the sign-in window opened, and the panel went.
+  it("where the browser shows windows in the headset: opens at the press, says nothing, and keeps the session", async () => {
+    vi.stubGlobal("nswp", { can: (name: string) => name === "windows" });
+    const k = await setUp(true);
+    const opened = { shown: true, gone: Promise.resolve() };
+    const open = vi.fn(() => (k.order.push("open"), opened));
+    for (const why of ["sign-in", "secure", "wallet", "files", "buy", "allow"] as const) {
+      k.order.length = 0;
+      expect(k.outOfVr(k.c, open, why), why).toBe(opened);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(k.order, why).toEqual(["open"]);
+    }
+    expect([k.said, k.host.end.mock.calls.length, k.host.back.mock.calls.length]).toEqual([[], 0, 0]);
+  });
+
+  it("there, a window it refused all the same: says why, goes out, and offers the one press on the flat page", async () => {
+    vi.stubGlobal("nswp", { can: (name: string) => name === "windows" });
+    const k = await setUp(true);
+    k.outOfVr(k.c, () => (k.order.push("open"), { shown: false, gone: Promise.resolve() }), "sign-in");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(k.order).toEqual(["open", "end", "open from here"]);
+    expect(k.said).toEqual([k.VR_ASIDE_SAYS["sign-in"]]);
+  });
+
+  it("there, a file from the device is still no window: it goes out as anywhere", async () => {
+    vi.stubGlobal("nswp", { can: (name: string) => name === "windows" });
+    const k = await setUp(true);
+    const open = vi.fn(() => (k.order.push("open"), { shown: true, gone: Promise.resolve() }));
+    k.outOfVr(k.c, open, "file");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(k.order).toEqual(["open", "end", "back"]);
+  });
+
+  it("a browser that doesn't say windows, or whose can() throws, is taken not to show them", async () => {
+    const { windowsShownInVr } = await import("../src/ui/vr-aside.js");
+    expect(windowsShownInVr()).toBe(false);
+    vi.stubGlobal("nswp", { can: (name: string) => name === "navigate" });
+    expect(windowsShownInVr()).toBe(false);
+    vi.stubGlobal("nswp", { can: () => { throw new Error("no"); } });
+    expect(windowsShownInVr()).toBe(false);
+    vi.stubGlobal("nswp", { can: () => "yes" });
+    expect(windowsShownInVr()).toBe(false);
+  });
+
   it("refuses a reason that isn't one of the few", async () => {
     const k = await setUp(true);
     expect(() => k.outOfVr(k.c, () => ({ shown: true, gone: Promise.resolve() }), "anything" as never)).toThrow(/not one of VR_ASIDE/);
