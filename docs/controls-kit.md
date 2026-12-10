@@ -2355,6 +2355,21 @@ close. Say it in world.json, and the kit hears the place through it:
   take at `rate`. Measure `rate` from the work's own fetch: the
   `fetchedBytes` that `makeSingerParts`' progress says, over the seconds
   since you called it. Until something is measured it is the least.
+  Keep a choir to a timeline others share (a jukebox's room): give
+  `start` where that timeline is, `choir.start(ctx.audio.context,
+  ctx.audio.music, from, { keep: () => (Date.now() - startedWall) / 1000 })`
+  (null from `keep` once the work isn't the one sung). It begins exactly
+  there, and every two seconds it reads how far its own audio clock has
+  slipped (a stall of the device's sound, a busy phone or headset, a
+  little drift anyway); past 50 ms it moves back, from a moment a tenth
+  of a second ahead, with a 4 ms dip so the jump makes no click (moved
+  later, a little is heard again; moved earlier, a little is left out).
+  Left out, a page that stalls stays behind everyone else to the work's
+  end. `choir.inStep` says its last reading and the moves it made. Any
+  other player kept to a shared timeline can use the same reading:
+  `new InStep(where)`, `look(at)` as often as it looks ahead, and move its
+  clock by what it returns (`PartPlayer.moveTo` for a part played a
+  window at a time).
   `choir.perform(work)` changes works in place, for a programme sung by
   one choir: its figures stay where they stand, and each takes the new
   work's notes, words and dynamics by its part and its place in it (a

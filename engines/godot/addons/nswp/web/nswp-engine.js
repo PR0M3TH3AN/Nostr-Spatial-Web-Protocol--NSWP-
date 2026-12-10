@@ -62305,8 +62305,8 @@ if (fuv.x <= 1.0) {
       if (!own2) return;
       const thing = own2.thing;
       own2 = null;
-      letGoOwn();
       outOfHand(thing);
+      letGoOwn();
       drawnOver(thing, false);
       inHand = -2;
       changed();
@@ -62315,8 +62315,8 @@ if (fuv.x <= 1.0) {
       if (!own2) return;
       drawnOver(own2.thing, now < 0);
       if (now >= 0 && holdInOwnHand(now, own2.thing, own2.how)) return;
-      letGoOwn();
       outOfHand(own2.thing);
+      letGoOwn();
     };
     const placeMine = (dt = 0) => {
       const now = hand();
