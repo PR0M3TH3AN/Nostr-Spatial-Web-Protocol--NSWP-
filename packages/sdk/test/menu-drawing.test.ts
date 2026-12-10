@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxAt, kindLaid, laySheet, layBar, TAB_CLEAR_OF_ARROW, wrapWords, type Measure } from "../src/menu-drawing.js";
+import { boxAt, chatAt, kindLaid, layChat, laySheet, layBar, TAB_CLEAR_OF_ARROW, wrapWords, type Measure } from "../src/menu-drawing.js";
 import { createControls, type UiItemView } from "../src/ui/model.js";
 import { SHEET_LOOK } from "../src/ui/sheet-look.js";
 
@@ -144,5 +144,44 @@ describe("the headset's menu, laid out as the flat one", () => {
     expect(B.keys.map((k) => k.x)).toEqual([14, 86, 158 + 15]);
     expect(B.keys.at(-1)!.id).toBe("tab:sound");
     expect(B.theirs).not.toBeNull();
+  });
+});
+
+describe("links in the headset's room chat (docs/backlog/vr-chat-paste-and-links.md)", () => {
+  const room = (follows: boolean, ...lines: { who: string; text: string }[]) => {
+    const c = createControls({ title: "A world" });
+    c.chat.attach(() => null);
+    for (const l of lines) c.chat.add(l);
+    if (follows) c.chat.onFollow(() => {});
+    return c.view();
+  };
+
+  it("draws a link whole in its own runs, and a press on it lands on it", () => {
+    const v = room(true, { who: "Ana", text: "come to https://grove.bitblocks.network/ now" });
+    const L = layChat(v, "room", { measure, height: 600 });
+    const line = L.lines.at(-1)!;
+    expect(line.parts!.flat().filter((r) => r.link !== undefined).map((r) => r.text).join("")).toBe("https://grove.bitblocks.network/");
+    expect(line.text.join(" ").replace(/ +/g, " ")).toBe("come to https://grove.bitblocks.network/ now");
+    expect(L.links.map((k) => k.url)).toEqual(Array(L.links.length).fill("https://grove.bitblocks.network/"));
+    for (const k of L.links) expect(chatAt(L, k.box.x + k.box.w / 2, k.box.y + k.box.h / 2)).toBe(k.box.id);
+    // Off the link, on the words before it: nothing to press.
+    const first = L.links[0]!.box;
+    expect(chatAt(L, first.x - 3, first.y + first.h / 2)).toBeNull();
+  });
+
+  it("breaks an address too long for a row, every piece of it the link, none wider than the panel", () => {
+    const long = `https://grove.bitblocks.network/${"a".repeat(80)}`;
+    const L = layChat(room(true, { who: "Ana", text: long }), "room", { measure, height: 600 });
+    const line = L.lines.at(-1)!;
+    expect(line.parts!.length).toBeGreaterThan(1);
+    expect(line.parts!.flat().map((r) => r.text).join("")).toBe(long);
+    for (const k of L.links) expect(k.box.x + k.box.w).toBeLessThanOrEqual(L.width - 1 + 0.01);
+    expect(L.links.length).toBe(line.parts!.length);
+  });
+
+  it("shows a link where the page has no way through, and offers nothing to press", () => {
+    const L = layChat(room(false, { who: "Ana", text: "https://grove.bitblocks.network/" }), "room", { measure, height: 600 });
+    expect(L.lines.at(-1)!.parts).toBeDefined();
+    expect(L.links).toEqual([]);
   });
 });

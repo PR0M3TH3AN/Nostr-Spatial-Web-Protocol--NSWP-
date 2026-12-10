@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MENU_LIMITS } from "@nswp/core";
 import { copiedRefused, mayShareScreen, screenNotHere } from "../src/client-frame.js";
+import { PASTE_SAID } from "../src/keyboard.js";
 
 /**
  * A row that reads what the visitor copied ("Put in the item I copied", "Someone whose key I copied") is refused by
@@ -25,6 +26,14 @@ describe("the words when what was copied can't be read", () => {
 
   it("are for a world that isn't in a frame when nothing says otherwise (no window here)", () => {
     expect(copiedRefused("Copy their key (it starts npub1)")).toMatch(/allow this site to read what you copy/);
+  });
+
+  it("are the headset keyboard's Paste key's, refused with no keyboard of the headset's own to hand over to", () => {
+    expect(PASTE_SAID.refused(false)).toBe("What you copied couldn't be read here. Copy the words, allow this site to read what you copy, and press again.");
+    expect(PASTE_SAID.refused(true)).toBe("What you copied can't be read in a world shown inside another page. Open this world by its own address, copy the words, and press again.");
+    // Handed over to the headset's own keyboard, and an empty clipboard, are as they were.
+    expect(PASTE_SAID.toSystem).toBe("This browser keeps its clipboard from the page. Paste with the headset's keyboard, open now.");
+    expect(PASTE_SAID.empty).toBe("Nothing to paste: the clipboard is empty.");
   });
 
   it("are the words of every row in the kit that reads what was copied", () => {

@@ -345,6 +345,11 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         if (id.startsWith("chat-tab:")) chatSide = id.slice(9) as ChatSide;
         else if (id === "chat-close") chatSide = null;
         else if (id === "chat-write") writeInChat();
+        // A link someone wrote: the page's way through their Airlock, with the card (ui/chat.ts, `follow`).
+        else if (id.startsWith("chat-link:")) {
+          const url = chatLayout?.links.find((k) => k.box.id === id)?.url;
+          if (url) controls.chat.follow(url);
+        }
         if (chatSide === "feed") controls.feed.opened();
         s.paint(mount);
         return;
@@ -418,10 +423,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       let on: THREE.Mesh = sheet;
       let size = { w: L.width, h: L.height };
       if (label.startsWith("chat:")) {
-        // The chat panel's own: "chat:write", "chat:close", "chat:tab:<side>".
+        // The chat panel's own: "chat:write", "chat:close", "chat:tab:<side>", "chat:link:<n>" (the nth link drawn).
         if (!chat.visible || !chatLayout) return null;
         const id = `chat-${label.slice(5)}`;
-        const b = [...chatLayout.tabs, chatLayout.close, chatLayout.write].find((x) => x.id === id) ?? null;
+        const b = [...chatLayout.tabs, chatLayout.close, chatLayout.write, ...chatLayout.links.map((k) => k.box)].find((x) => x.id === id) ?? null;
         if (!b) return null;
         root.updateMatrixWorld(true);
         return chat.localToWorld(new THREE.Vector3((b.x + b.w / 2) / chatLayout.width - 0.5, 0.5 - (b.y + b.h / 2) / chatLayout.height, 0)).toArray() as [number, number, number];

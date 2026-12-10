@@ -26,12 +26,14 @@ export const DOORS_NOTE = "Doors that check out now take you straight through. T
 export const ASK_AT_EACH_DOOR = "Ask at each door";
 
 /**
- * What an Airlock does at a door. `clean` is the Airlock's own word on the door: nothing fatal, nothing warned
+ * What an Airlock does at a door. `o.ask` is the link's `ask=1`: someone else chose the door, so the card is shown.
+ * `clean` is the Airlock's own word on the door: nothing fatal, nothing warned
  * about, the site proving who it is, and nothing waiting for an answer (protocol/02-doors.md). Anything else is the
  * whole card, whatever the visitor's setting.
  */
-export function atTheDoor(settings: Pick<TravelSettings, "doors" | "doorsNoted"> | undefined, clean: boolean): AtTheDoor {
-  if (!clean || settings?.doors === "ask") return "card";
+export function atTheDoor(settings: Pick<TravelSettings, "doors" | "doorsNoted"> | undefined, clean: boolean, o: { ask?: boolean } = {}): AtTheDoor {
+  // `ask`: a door someone else chose for them (a link in a room's chat, `ask=1`), shown whole whatever they set.
+  if (!clean || o.ask || settings?.doors === "ask") return "card";
   return settings?.doorsNoted === true ? "through" : "note";
 }
 

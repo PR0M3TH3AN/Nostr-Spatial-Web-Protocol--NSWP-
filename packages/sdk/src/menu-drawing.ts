@@ -13,6 +13,7 @@
  * for the flat menu's 780.
  */
 import { ICONS, type IconName } from "./ui/icons.js";
+import { chatParts } from "./ui/chat.js";
 import type { Controls, UiCard, UiItemView, UiSectionView, UiView } from "./ui/model.js";
 import { FAINT_KEY, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
@@ -1220,8 +1221,13 @@ export interface ChatLayout {
   /** Words over the list (the feed's and a conversation's own), and what was last said about sending. */
   lead: string[];
   said: string[];
-  /** The lines that fit, newest at the foot (the feed's newest at the top, under where to write). */
-  lines: { y: number; who: string; text: string[]; small: string; mine: boolean; note: boolean; color: string; faint: boolean }[];
+  /**
+   * The lines that fit, newest at the foot (the feed's newest at the top, under where to write). A room's line with a
+   * link in it has `parts` too: each of its rows in runs, a link's run naming its place in `links`.
+   */
+  lines: { y: number; who: string; text: string[]; parts?: { text: string; link?: number }[][]; small: string; mine: boolean; note: boolean; color: string; faint: boolean }[];
+  /** Each run of a link that is drawn, where a press on it lands, and where it leads: pressed, `chat-link:<n>`. */
+  links: { box: MenuBox; url: string }[];
   /** Nothing written yet: what it says instead. */
   empty: string[];
 }
@@ -1233,6 +1239,47 @@ const ago = (at: number): string => {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return `${Math.floor(s / 86400)} d ago`;
 };
+
+/**
+ * A line with links in it, broken into rows as `wrapWords` breaks one, in runs: plain words, or a link (`link`, its
+ * place in `urls`). An address too long for a row of its own is broken where it must be, each piece still the link.
+ */
+function wrapRuns(m: Measure, text: string, f: string, first: number, width: number, urls: string[]): { text: string; link?: number }[][] {
+  type Run = { text: string; link?: number };
+  const words: Run[][] = [[]];
+  for (const p of chatParts(text)) {
+    const link = p.link !== undefined ? urls.push(p.link) - 1 : undefined;
+    p.text.split(/( +)/).forEach((bit, i) => {
+      if (i % 2) words.push([]);
+      else if (bit) words.at(-1)!.push(link !== undefined ? { text: bit, link } : { text: bit });
+    });
+  }
+  const rows: Run[][] = [];
+  let row: Run[] = [];
+  const said = (runs: Run[]) => runs.map((r) => r.text).join("");
+  const room = () => (rows.length ? width : first);
+  for (const word of words.filter((w) => w.length)) {
+    const tried = row.length ? [...row, { text: " " }, ...word] : word;
+    if (m(said(tried), f) <= room() + 0.01) row = tried;
+    else {
+      if (row.length) rows.push(row);
+      row = [];
+      if (m(said(word), f) <= room() + 0.01) row = [...word];
+      else
+        for (const run of word)
+          for (const ch of [...run.text]) {
+            const last = row.at(-1);
+            const next = last && last.link === run.link ? [...row.slice(0, -1), { ...last, text: last.text + ch }] : [...row, { ...run, text: ch }];
+            if (row.length && m(said(next), f) > room() + 0.01) {
+              rows.push(row);
+              row = [{ ...run, text: ch }];
+            } else row = next;
+          }
+    }
+  }
+  if (row.length || !rows.length) rows.push(row);
+  return rows;
+}
 
 /** Which sides are there now, in the flat panel's order. */
 export function chatSides(view: UiView): ChatSide[] {
@@ -1286,9 +1333,17 @@ export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; hei
     : side === "feed"
       ? [...view.feed.posts].map((p) => ({ who: "", text: p.text, small: p.state === "sending" ? "Sending…" : p.state === "failed" ? "Not sent" : p.state === "removing" ? "Taking it back…" : ago(p.at), mine: true, note: false, color: "", faint: p.state !== "out" }))
       : view.letters.lines.map((l) => ({ who: l.mine ? "" : l.who, text: l.text, small: l.state === "sending" ? "Sending…" : l.state === "failed" ? "Not sent" : ago(l.at), mine: l.mine, note: false, color: "", faint: l.state === "sending" }));
+  const urls: string[] = [];
   const laid = raw.map((r) => {
     const f = r.note ? font(scale, 0.93) : font(scale);
     const nameW = r.who ? m(r.who, bold) + 0.45 * S * scale : 0;
+    // A room's line with a link in it: laid in runs, so the link is drawn and pressed where it is.
+    if (side === "room" && !r.note && chatParts(r.text).some((p) => p.link)) {
+      const parts = wrapRuns(m, r.text, f, inner - nameW, inner, urls);
+      const text = parts.map((row) => row.map((run) => run.text).join(""));
+      const h = text.length * LHpx + (r.small ? 3 + 0.86 * S * scale * LH : 0);
+      return { ...r, text, parts, h };
+    }
     // The name runs into the words, as inline text does: the first line is shorter by it.
     const words = wrapWords(m, `${" ".repeat(0)}${r.text}`, f, inner - nameW);
     const rest = words.length > 1 ? wrapWords(m, words.slice(1).join(" "), f, inner) : [];
@@ -1314,9 +1369,24 @@ export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; hei
       y -= gap;
     }
   }
+  // Where each link's runs are drawn, now the lines have their places: pressable where the page has a way through.
+  const links: ChatLayout["links"] = [];
+  if (view.chat.follows)
+    for (const l of lines) {
+      if (!l.parts) continue;
+      const f = font(scale);
+      l.parts.forEach((row, i) => {
+        let x = 1 + C.list.pad[1] + (i === 0 && l.who ? m(l.who, bold) + 0.45 * S * scale : 0);
+        for (const run of row) {
+          const w = m(run.text, f);
+          if (run.link !== undefined) links.push({ box: { id: `chat-link:${links.length}`, kind: "row", x, y: l.y + i * LHpx, w, h: LHpx }, url: urls[run.link]! });
+          x += w;
+        }
+      });
+    }
   const emptyWords = side === "room" ? "Nobody has written anything yet. What is written here goes to the people in this room, and is kept nowhere." : side === "feed" ? (view.feed.loading ? "Finding your posts." : "You haven't sent out a post yet.") : "Nothing written yet.";
   const empty = raw.length ? [] : wrapWords(m, emptyWords, font(scale), width - 2 - 28);
-  return { width, height: o.height, side, tabs, title, close, write, send, lead, said, lines, empty };
+  return { width, height: o.height, side, tabs, title, close, write, send, lead, said, lines, links, empty };
 }
 
 /** Paint a laid-out panel onto `g`, at `o.scale`. */
@@ -1427,7 +1497,26 @@ export function drawChat(g: G, view: UiView, L: ChatLayout, o: { scale: number; 
         g.fillText(l.who, x, y);
         x += g.measureText(l.who).width + 0.45 * S * scale;
       }
-      text(line, x, y, l.note ? font(scale, 0.93) : font(scale), l.note ? ink(0.6) : ink(1));
+      const runs = l.parts?.[i];
+      if (runs) {
+        // A link in its own colour, underlined, and lit where it is pointed at: the whole address, as written.
+        g.font = font(scale);
+        for (const run of runs) {
+          const w = g.measureText(run.text).width;
+          if (run.link !== undefined) {
+            const hot = L.links.some((k) => k.box.id === o.hot && Math.abs(k.box.x - x) < 0.5 && Math.abs(k.box.y - y) < 0.5);
+            if (hot) {
+              box(x - 2, y - 1, w + 4, LHpx, 4);
+              g.fillStyle = acc(0.18);
+              g.fill();
+            }
+            text(run.text, x, y, font(scale), acc(1));
+            g.fillStyle = acc(0.8);
+            g.fillRect(x, y + S * scale * 1.12, w, 1);
+          } else text(run.text, x, y, font(scale), ink(1));
+          x += w;
+        }
+      } else text(line, x, y, l.note ? font(scale, 0.93) : font(scale), l.note ? ink(0.6) : ink(1));
       y += (l.note ? 0.93 : 1) * LHpx;
     });
     if (l.small) text(l.small, x0, y + 3, font(scale, 0.86), ink(0.55));
@@ -1450,8 +1539,8 @@ export function sliderTrack(b: MenuBox, words: string, measure: Measure, scale: 
   return { left: b.x + 1 + D.pad[1], wide: b.w - 2 - 2 * D.pad[1] - tw - D.gap[1] };
 }
 
-/** What is at a point of the panel: a tab, the press that puts it away, or where to write. */
+/** What is at a point of the panel: a tab, the press that puts it away, where to write, or a link in a line. */
 export function chatAt(L: ChatLayout, x: number, y: number): string | null {
-  for (const b of [...L.tabs, L.close, L.write, L.send]) if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b.id;
+  for (const b of [...L.tabs, L.close, L.write, L.send, ...L.links.map((k) => k.box)]) if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b.id;
   return null;
 }
