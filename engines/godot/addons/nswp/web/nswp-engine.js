@@ -12429,6 +12429,32 @@ postMessage({ t: "started" });
     onPurposeUntil = Date.now() + 5e3;
   }
 
+  // packages/sdk/src/signer-site.ts
+  var BITLOGIN = "https://bitlogin.network";
+  var BITLOGIN_ON_BITPORTAL = "https://login.bitportal.network";
+  function underBitPortal(host) {
+    const h = host.toLowerCase().replace(/\.$/, "");
+    return h === "bitportal.network" || h.endsWith(".bitportal.network");
+  }
+  function signerForPage(base, host) {
+    const at = host ?? pageHost2();
+    if (!at || !underBitPortal(at)) return base;
+    try {
+      const u = new URL(base);
+      if (u.origin !== BITLOGIN) return base;
+      return BITLOGIN_ON_BITPORTAL + u.pathname + u.search + u.hash;
+    } catch {
+      return base;
+    }
+  }
+  function pageHost2() {
+    try {
+      return globalThis.location?.hostname ?? "";
+    } catch {
+      return "";
+    }
+  }
+
   // packages/sdk/src/file-hosts.ts
   var OWN_HOSTS_KEY = "nswp:files-own-hosts";
   var watchers3 = /* @__PURE__ */ new Set();
@@ -14171,7 +14197,7 @@ postMessage({ t: "started" });
       if (!opts.defaultSigner) defaultSigner = void 0;
       else {
         if (!signerAt(opts.defaultSigner)) throw new Error("nswp-sdk: defaultSigner must be an https address");
-        defaultSigner = opts.defaultSigner;
+        defaultSigner = signerForPage(opts.defaultSigner);
       }
     }
     if (opts.trustedClients !== void 0) {
@@ -15566,19 +15592,31 @@ postMessage({ t: "started" });
   }
 
   // packages/sdk/src/ui/vr-aside.ts
-  var VR_ASIDE = ["sign-in", "secure", "wallet", "files", "buy", "allow", "file"];
+  var VR_ASIDE = ["sign-in", "phone", "secure", "wallet", "files", "buy", "allow", "file"];
   var hosts = /* @__PURE__ */ new WeakMap();
   function hostVrAside(controls2, host) {
     hosts.set(controls2, host);
   }
   var VR_ASIDE_SAYS = {
-    "sign-in": "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
+    // BitLogin's sign-in window, as a desk gets it: the visitor signs in in that window, on this device.
+    "sign-in": "Taking you out of VR to sign in, in BitLogin's own window. Press Back into VR when you're done.",
+    // BitLogin's /headset/ page, pairing a phone (`signInFromPhone`, `createFromPhone`): the visitor finishes on the phone.
+    phone: "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
     secure: "Taking you out of VR to secure your account on BitLogin's page. Press Back into VR when you're done.",
     wallet: "Taking you out of VR to BitLogin's page for your account. Press Back into VR when you're done.",
     files: "Taking you out of VR to your files on BitLogin's page. Press Back into VR when you're done.",
     buy: "Taking you out of VR to say yes to paying, on BitLogin's page. Press Back into VR when you're done.",
     allow: "Taking you out of VR to answer BitLogin about this world. Press Back into VR when you're done.",
     file: "Taking you out of VR to choose a file on this device. Press Back into VR when you're done."
+  };
+  var VR_WINDOW_SAYS = {
+    "sign-in": "BitLogin's window is open, here in VR. Sign in there, and you stay where you are.",
+    phone: "BitLogin's page is open, here in VR. Finish on your phone, then press Back into VR on it.",
+    secure: "BitLogin's page is open, here in VR, to secure your account. Close it when you're done.",
+    wallet: "BitLogin's page for your account is open, here in VR. Close it when you're done.",
+    files: "Your files on BitLogin's page are open, here in VR. Close it when you're done.",
+    buy: "BitLogin's page is open, here in VR, to say yes to paying. Close it when you're done.",
+    allow: "BitLogin's page is open, here in VR, to answer about this world. Close it when you're done."
   };
   var VR_ASIDE_HOLD = { firstMs: 2500, laterMs: 1500 };
   var TOLD_KEY = "nswp:vr-aside-told";
@@ -15606,7 +15644,10 @@ postMessage({ t: "started" });
     if (already) return already;
     if (why !== "file" && windowsShownInVr()) {
       const opened = open3();
-      if (opened.shown) return opened;
+      if (opened.shown) {
+        setTimeout(() => controls2.say(VR_WINDOW_SAYS[why]), 0);
+        return opened;
+      }
       setTimeout(() => controls2.say(VR_ASIDE_SAYS[why]), 0);
       void host.end().then(() => host.openFromHere(open3));
       return opened;
@@ -15881,7 +15922,7 @@ postMessage({ t: "started" });
             const phone = signer.signInFromPhone();
             return { shown: phone.opened, gone: phone.done.then(() => void 0) };
           },
-          "sign-in"
+          "phone"
         );
         return;
       }
@@ -16273,7 +16314,7 @@ postMessage({ t: "started" });
               void phone.done.then((signedIn) => signedIn && controls2.say(`You are signed in as ${signer.name ?? "your account"}.`));
               return { shown: phone.opened, gone: phone.done.then(() => void 0) };
             },
-            "sign-in"
+            "phone"
           );
         }
       },
@@ -16293,7 +16334,7 @@ postMessage({ t: "started" });
               void phone.done.then((made) => made && controls2.say("Your account is made, with everything this guest had. You are signed in as it."));
               return { shown: phone.opened, gone: phone.done.then(() => void 0) };
             },
-            "secure"
+            "phone"
           );
         }
       }

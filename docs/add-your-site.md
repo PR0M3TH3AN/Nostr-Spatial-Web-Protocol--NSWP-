@@ -175,6 +175,7 @@ const { context } = arrival.read();
 configure({
   defaultAirlock: "https://portal.bitblocks.network/go/",
   // Where someone who opened your address themselves signs in. Their own client's word comes first.
+  // Under bitportal.network the kit takes BitLogin at login.bitportal.network, on your own site.
   defaultSigner: "https://bitlogin.network/",
 });
 

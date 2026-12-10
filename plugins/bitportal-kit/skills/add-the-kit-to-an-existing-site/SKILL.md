@@ -118,6 +118,7 @@ import { arrival, configure, portal } from "nswp-sdk";
 const { context } = arrival.read();   // also removes the note from the address
 configure({
   defaultAirlock: "https://portal.bitblocks.network/go/",
+  // Under bitportal.network the kit takes BitLogin at login.bitportal.network (signerForPage).
   defaultSigner: "https://bitlogin.network/",
   // The first row of the Travel tab for a visitor no client brought: on the Airlock's site.
   defaultMain: { title: "Cyberspace", url: "https://portal.bitblocks.network/walk/cyberspace/" },
