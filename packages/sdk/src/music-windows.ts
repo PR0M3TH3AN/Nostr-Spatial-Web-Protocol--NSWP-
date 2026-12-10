@@ -332,12 +332,16 @@ const RUN_ON_S = 0.02;
 interface Sounding {
   part: HeldPart;
   fade: GainNode;
-  windows: Map<number, { source: AudioBufferSourceNode; gate: GainNode | null }>;
+  /** Each window placed: its source, its gate (at another rate), what decoded (to place it again: `moveTo`), and until when it plays. */
+  windows: Map<number, { source: AudioBufferSourceNode; gate: GainNode | null; d: DecodedWindow; last: number }>;
   decoding: Set<number>;
   /** On the audio clock: from when it plays (a part handed over plays from the moment it takes over), and until when. */
   from: number;
   until: number;
 }
+
+/** How long a part moved on the clock (`moveTo`) dips, either side of the moment it jumps, in seconds: no click there. */
+export const MOVE_DIP_S = 0.004;
 
 /**
  * One performer's part played into `out` from `startAt` (the audio clock's time at the work's second 0, on a sample of
@@ -347,13 +351,59 @@ interface Sounding {
 export class PartPlayer {
   private readonly ctx: BaseAudioContext;
   private readonly out: AudioNode;
-  readonly startAt: number;
+  private origin: number;
   private now: Sounding | null = null;
 
   constructor(ctx: BaseAudioContext, out: AudioNode, startAt: number) {
     this.ctx = ctx;
     this.out = out;
-    this.startAt = startAt;
+    this.origin = startAt;
+  }
+
+  /** The audio clock's time at the work's second 0. */
+  get startAt(): number {
+    return this.origin;
+  }
+
+  /**
+   * Plays on from a new `startAt` (a part kept to a timeline it has slipped from: `InStep`): from a moment
+   * `SWITCH_AHEAD_S` ahead, past this render's audio, every window placed is placed again on the new clock from what it
+   * decoded (nothing waits on a decode), dipping for `MOVE_DIP_S` either side so the jump makes no click. Moved later, a
+   * little of the music is heard again (from each window's pre-roll); moved earlier, a little is left out. Returns that
+   * moment on the clock, or null when nothing sounds.
+   */
+  moveTo(startAt: number): number | null {
+    this.origin = startAt;
+    const sd = this.now;
+    if (!sd) return null;
+    const { ctx } = this;
+    const cut = Math.max(ctx.currentTime + SWITCH_AHEAD_S, sd.from);
+    if (cut >= sd.until) return null;
+    const again: [number, DecodedWindow][] = [];
+    for (const [i, w] of sd.windows) {
+      if (w.last <= cut) continue;
+      try {
+        w.source.stop(cut);
+      } catch {
+        /* never started */
+      }
+      sd.windows.delete(i);
+      again.push([i, w.d]);
+    }
+    sd.from = cut;
+    const g = sd.fade.gain;
+    g.setValueAtTime(1, Math.max(ctx.currentTime, cut - MOVE_DIP_S));
+    g.linearRampToValueAtTime(0, cut);
+    g.linearRampToValueAtTime(1, cut + MOVE_DIP_S);
+    // A window's music just before its first sample is in its pre-roll: moved later, where none of them spans the moment,
+    // the first to start after it is begun there from its pre-roll, so there is no silence between.
+    const firstOf = (i: number, d: DecodedWindow) => startAt + sd.part.windows[i]!.start + (d.late ?? 0);
+    const spans = again.some(([i, d]) => firstOf(i, d) <= cut);
+    const fill = spans ? -1 : again.reduce((b, [i, d]) => (b < 0 || firstOf(i, d) < firstOf(b, again.find(([j]) => j === b)![1]) ? i : b), -1);
+    for (const [i, d] of again) this.place(sd, i, d, i === fill);
+    // Moved earlier, the window now due may not have been decoded yet.
+    void this.look();
+    return cut;
   }
 
   /** The part it plays now. */
@@ -425,7 +475,7 @@ export class PartPlayer {
    * A window decoded, placed on the clock: from its first sample to the next window's (the last: to the end of what
    * decoded). Where it comes late (decoded after its time), the rest of it from now on, still on the music's clock.
    */
-  private place(sd: Sounding, i: number, d: DecodedWindow): void {
+  private place(sd: Sounding, i: number, d: DecodedWindow, fill = false): void {
     const { ctx, startAt } = this;
     const w = sd.part.windows[i]!;
     const rate = d.buffer.sampleRate;
@@ -435,7 +485,9 @@ export class PartPlayer {
     const toEnd = w.end === null && sd.until === Number.POSITIVE_INFINITY;
     const last = Math.min(sd.until, w.end === null ? first + (d.buffer.length - Math.round(d.skip * rate)) / rate : on(startAt + w.end));
     const soonest = ctx.currentTime + 0.01;
-    const begin = Math.max(first, sd.from, soonest);
+    let begin = Math.max(first, sd.from, soonest);
+    // Placed again after a move (`moveTo`): a window now starting just after the moment begins at it, from its pre-roll.
+    if (fill && first > sd.from && first - sd.from <= d.skip && i > 0) begin = Math.max(sd.from, soonest);
     if (begin >= last) return;
     const from = d.skip + (begin - first);
     const source = ctx.createBufferSource();
@@ -459,7 +511,7 @@ export class PartPlayer {
     // time the next starts at (a duration would be counted in the buffer's samples, and can round a sample apart).
     source.start(begin - early, from - early);
     if (!toEnd) source.stop(last + runOn);
-    sd.windows.set(i, { source, gate });
+    sd.windows.set(i, { source, gate, d, last });
     source.onended = () => {
       source.disconnect();
       gate?.disconnect();

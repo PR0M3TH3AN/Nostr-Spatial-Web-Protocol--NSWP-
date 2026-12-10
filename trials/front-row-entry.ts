@@ -99,7 +99,7 @@ window.frontRow = {
     }
     if (orchestra) Object.assign(ORCHESTRA, orchestra);
     // The Cathedral's own lines (sites/cathedral/src/choir.ts) where nothing is being tried; else the trial's own. Where
-    // the Cathedral has no console (its organ waits), the band plays without one: nothing of it to measure.
+    // the Cathedral has no console, the band plays without one: nothing of it to measure.
     if (cathedral && !CATHEDRAL_STAGE.players?.organ) perf = { ...perf, parts: perf.parts.filter((p) => p.id !== "organ") };
     const stage: StageLayout = cathedral ? { ...CATHEDRAL_STAGE, players: { ...CATHEDRAL_STAGE.players, ...players } } : {
       parts: { S: { row: 0, from: -4.4, to: -0.88 }, A: { row: 0, from: 0.88, to: 4.4 }, T: { row: 1, from: -3.52, to: -0.44 }, B: { row: 1, from: 0.44, to: 3.52 } },

@@ -117,8 +117,9 @@
   (1293), the board read from the nave (1285, 1288, 1299), the choir a riser up (1303, organ out). The kit fixes the
   rest waited on are merged (1307, 1308, 1312, 1323, 1327). Merged after kit 0.142.0: the Rose in the jukebox (NSWP
   1349). Merged for kit 0.144.0: one set of singers changed from work to work (NSWP 1397, the kit's `perform`).
-  Merged after it: the hall within the kit's 50 draws (NSWP 1403), the music check's cast refusal (1406). In review:
-  Messiah Nos. 4 and 7, the choir alone. Next, one PR at a time from main: the organ, the band.
+  Merged after it: the hall within the kit's 50 draws (NSWP 1403), the music check's cast refusal (1406). Live in
+  kit 0.146.0: Messiah Nos. 4 and 7, the choir alone (NSWP 1414). In kit 0.147.0: the kit's `makeParts` can be let go
+  (NSWP 1418), which the organ needed. In review: the carols' organ. Next: the band.
   Earlier state: the words follow the sound: merged (NSWP 1274), live with the next kit release. Jukebox: built in the kit
   (NSWP 1279: `Jukebox`, `jukeboxBoard`, `jukeboxMenu`, the room's `juke:` words; `trials/jukebox.mjs`), waiting on a
   merge. Then the worlds session places the board by the Cathedral's stage and its menu tab.
