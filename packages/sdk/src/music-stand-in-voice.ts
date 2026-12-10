@@ -136,6 +136,7 @@ export class StandInVoice {
     this.gain.gain.cancelScheduledValues(t);
     this.gain.gain.setValueAtTime(0, t);
     this.osc.frequency.cancelScheduledValues(t);
+    for (const b of this.bands) b.frequency.cancelScheduledValues(t);
   }
 
   dispose(): void {
