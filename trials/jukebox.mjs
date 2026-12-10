@@ -143,7 +143,10 @@ try {
   await waitFor(cal, (w) => window.begun.some((b) => b.work === w), SECOND);
   const ac = await apart(ada, cal, SECOND);
   results[`E. Cal's bar less Ada's, his clock ${SKEW} ms ahead (ms)`] = ac;
-  check(`E. Cal's clock ${SKEW} ms ahead puts his bar that much ahead, and no more (within 60 ms of it)`, ac.n > 20 && Math.abs(ac.median - SKEW) < 60, ac);
+  results["E. the host's time, as Cal reads it"] = await cal.tab.evaluate(() => window.juke.time);
+  const ct = results["E. the host's time, as Cal reads it"];
+  check(`E. Cal reads the host's clock as ${SKEW} ms behind his own (within 20 ms), from its answers over the room`, ct?.answered && Math.abs(ct.offsetMs + SKEW) < 20, ct);
+  check(`E. so with his clock ${SKEW} ms ahead his bar is with Ada's, not ${SKEW} ms ahead (within 60 ms)`, ac.n > 20 && Math.abs(ac.median) < 60 && Math.abs(ac.least) < 60 && Math.abs(ac.most) < 60, ac);
 
   // F.
   await ada.tab.evaluate(() => window.leave());
