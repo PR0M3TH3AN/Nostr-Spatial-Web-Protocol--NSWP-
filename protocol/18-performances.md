@@ -177,7 +177,10 @@ Each stand-in is built in the instrument's own frame: its origin where it rests 
 chin, a cello's spike's tip, an oboe's reed), `+y` along it to its far end, `+z` out of its front (its strings' side, a
 wind's keys). A model of the instrument, where a world has one, made in that frame, replaces the stand-in by its name:
 `held-<id>`, and its bow `bow-<id>` (origin at the frog, `+y` to the tip, its hair on its `-z` side). A model of the
-console or stand replaces the stand-in by the instrument's `id`.
+console or stand replaces the stand-in by the instrument's `id`. In the kit each stand-in is drawn in one call: its
+pieces' paints are read from one shared palette, and whatever stands still on the stage (risers, consoles, stands,
+seats) is put into one mesh for each material once all are placed (`onePerMaterial`, its pieces' names kept in
+`userData.names`). The Messiah's band of seven and its stage went from 106 draws to 15 (`trials/choir-draws.mjs`).
 
 ## A programme
 
@@ -244,7 +247,11 @@ there asked for, or, when nobody has, the one played longest ago (of those ready
   Once begun, a device's sound runs by its own audio clock, which stalls when the
   device is busy and drifts a little anyway (3 to 9 ms a minute at a desk; a stall under load once lost 5 s in two
   minutes): a performer kept to the room's timeline reads how far it has slipped every two seconds and, past 50 ms,
-  moves back to it (the kit's `InStep`; `trials/choir-in-step.mjs`).
+  moves back to it (the kit's `InStep`; `trials/choir-in-step.mjs`). The kit's jukebox hands each begun work's
+  timeline to its world (`begin(work, from, keep)`, `keep` the work's position by the room's time) to forward to its
+  performers. A busy device's sound can come out about 100 ms late at a start, the host's as well. Kept, each page's
+  sound was within 60 ms of the room within a tenth of a second of its start, and back within 2.3 s of a stall, on
+  one desk with every core kept busy (load 9 to 17; `trials/jukebox.mjs`, K).
 
 ## The words on screen
 

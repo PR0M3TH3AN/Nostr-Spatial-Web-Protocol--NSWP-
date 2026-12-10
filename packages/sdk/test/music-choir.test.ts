@@ -92,7 +92,9 @@ describe("a choir on the kit's Docents", () => {
     const organist = choir.performers[2]!;
     expect(organist.figure.size?.sitting).toBe(true);
     expect(organist.seat).toBeCloseTo(0.485, 3);
-    expect(choir.group.getObjectByName("seat-church-organ")).toBeTruthy();
+    // Its seat, with whatever else stands still on the stage, in one mesh for its material: named there.
+    const stage = choir.group.getObjectByName("stage")!;
+    expect(!!stage.getObjectByName("seat-church-organ") || stage.children.some((m) => (m.userData.names as string[] | undefined)?.includes("seat-church-organ"))).toBe(true);
     expect(feet(organist).y).toBeLessThan(-0.2);
     choir.dispose();
   });
