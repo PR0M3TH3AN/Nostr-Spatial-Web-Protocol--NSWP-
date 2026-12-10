@@ -22,7 +22,7 @@
  */
 import * as THREE from "three";
 import { parsePerformance, type MadeParts, type Performance } from "@nswp/core";
-import { askServedList, Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeParts, type JukeboxChannel, type HeldPart, type JukeboxControls, type MakePartsProgress, type StageLayout } from "nswp-sdk/music";
+import { askServedList, leadFor, Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeParts, type JukeboxChannel, type HeldPart, type JukeboxControls, type MakePartsProgress, type StageLayout } from "nswp-sdk/music";
 
 /**
  * The hall's repertoire, in the order its jukebox keeps (the owner's word, 2026-12-07,
@@ -53,7 +53,9 @@ const REST = 25;
  * hear (the performance session's slow link, 9 Mbit/s with no press: 43 MB of music in a visit's first 50 s, the second
  * work whole, against 8 MB on 0.139.0). With the rest that is 85 s: the longest work's parts (29 MB) come whole at
  * 2.7 Mbit/s, and each part plays from its first pieces before then. With nothing playing (the rest, or before the
- * jukebox has begun), the next is asked for at once.
+ * jukebox has begun), the next is asked for at once. The least lead: on a slower link it grows with the next work's
+ * parts and the rate its own link brought the last work's (`leadFor`: one and a half times what they take), so a work
+ * still begins with every voice its own.
  */
 const NEXT_LEAD = 60;
 
@@ -107,10 +109,16 @@ export interface HallChoir {
  * after a tap on a phone's link; the worlds session, 2026-12-09).
  */
 const lists = new Map<string, Promise<MadeParts | null>>();
+/** Each work's singers' parts and its organ's, in bytes as served, once its list has come (the parts its next turn asks for). */
+const listBytes = new Map<string, number>();
 
 /** A work's performance from the hall's own files, or null where it has none (or it doesn't read as one). */
 async function theWork(work: string): Promise<Performance | null> {
-  if (!lists.has(work)) lists.set(work, askServedList(`./music/${work}/`));
+  if (!lists.has(work)) {
+    const list = askServedList(`./music/${work}/`);
+    lists.set(work, list);
+    void list.then((l) => l && listBytes.set(work, l.parts.reduce((n, p) => ((p.kind ?? "singer") === "singer" || p.singer === "organ" ? n + p.bytes : n), 0)));
+  }
   try {
     const res = await fetch(`./music/${work}/performance.json`, { cache: "no-cache" });
     if (!res.ok) return null;
@@ -211,6 +219,13 @@ export async function openChoir(kit: {
   };
   hold(first);
   let progress: MakePartsProgress | null = null;
+  /** Bytes a second this link has brought a work's parts at, last measured; null until a part has been fetched. */
+  let linkRate: number | null = null;
+  /** How long before the work playing ends the next work's parts are asked for, in seconds. */
+  const lead = (): number => {
+    const next = nextWork();
+    return leadFor(next ? (listBytes.get(next) ?? 0) : 0, linkRate, NEXT_LEAD);
+  };
   // How many of each work's parts came served made: none of them made on this device where the hall serves them all.
   const served: Record<string, number> = {};
   // The singers' own parts, served made (or made, or read back) on this device. Where none can be had (the engine's
@@ -350,10 +365,10 @@ export async function openChoir(kit: {
     // In a room the jukebox listens a few seconds before it knows what plays: wait for that, so it is the first fetched.
     for (let i = 0; i < 50 && !playing; i++) await new Promise((r) => setTimeout(r, 100));
     want();
-    // When the next work's parts are wanted (NEXT_LEAD), by the wall clock: now, with nothing playing.
+    // When the next work's parts are wanted (`lead()`), by the wall clock: now, with nothing playing.
     const nextFrom = () => {
       const seconds = playing ? works.get(playing.work)?.seconds : undefined;
-      return playing && seconds ? playing.startedWall + (seconds - NEXT_LEAD) * 1000 : 0;
+      return playing && seconds ? playing.startedWall + (seconds - lead()) * 1000 : 0;
     };
     const toFetch = () =>
       [playing?.work ?? picked() ?? shownWork, Date.now() >= nextFrom() ? nextWork() : null].map((w) => (w ? holds.get(w) : undefined)).find((h): h is Held => !!h && !fetched.has(h));
@@ -378,6 +393,7 @@ export async function openChoir(kit: {
         const work = h.work;
         const held = () => holds.get(work) === h;
         const gone = new Promise<void>((r) => (h.gone = r));
+        const began = performance.now();
         await Promise.race([
           gone,
           makeParts(
@@ -402,6 +418,10 @@ export async function openChoir(kit: {
               },
             },
             (p) => {
+              // How fast this link brings parts: whole parts fetched, over the time since this work's were asked for
+              // (a second at least, so a first small part says little).
+              const took = (performance.now() - began) / 1000;
+              if (p.fetchedBytes > 0 && took >= 1) linkRate = p.fetchedBytes / took;
               if (!held()) return;
               progress = p;
               served[work] = p.fromWorld;
@@ -468,6 +488,9 @@ export async function openChoir(kit: {
         singers: { ready: choir.performers.filter((s) => s.kind === "singer" && s.made).length, total: choir.performers.filter((s) => s.kind === "singer" && !s.waits).length },
         players: { ready: choir.performers.filter((s) => s.kind === "player" && s.made).length, total: choir.performers.filter((s) => s.kind === "player" && !s.waits).length },
         made,
+        // How long before the work playing ends the next's parts are asked for, and the rate that says so (bytes a second).
+        lead: Math.round(lead()),
+        linkRate: linkRate === null ? null : Math.round(linkRate),
         served: progress?.fromWorld ?? 0,
         // Of each work, how many parts came served made.
         servedOf: { ...served },

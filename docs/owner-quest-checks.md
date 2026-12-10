@@ -35,6 +35,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   the desk). First of all of these: it is the fault you reported, and nobody has seen the fix on a real phone.
   Since kit 0.126.0 it is drawn with the new grip you approved: say how the grip looks there too.
 
+- **73. Your BitLogin account at its new address** (two minutes; live since 2026-12-09, BitLogin PR 160): at your
+  desk, in Brave, with your password. No passkey needed.
+
 **B. In your Quest 3S**
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
@@ -1413,3 +1416,16 @@ in the ordinary Quest browser, open grove.bitblocks.network, press Enter VR, and
 - Say: which of the three happened on Paste, and whether you stayed in VR; whether the link looked like a link; and
   whether the card came up and Go took you there.
 
+## 73. Your BitLogin account at its new address (two minutes; live since 2026-12-09)
+
+BitLogin now also answers at login.bitportal.network, so that later every BitPortal world can sign you in with nothing
+to allow. Your account is meant to be the same one there. At your desk, in your own Brave, with the password you use
+for BitLogin:
+
+1. Open https://bitlogin.network/connect/ and sign in as you always do. Nothing new should be asked.
+2. Open https://login.bitportal.network/connect/ and sign in with the same password. It should show the same account
+   (the same name), not a new one.
+
+- Say: whether step 1 asked anything new; whether step 2 showed the same account.
+- Passkeys (you have none, 2026-12-09): nothing to check. If you ever make one, the same two steps with it are the
+  check; on Linux in Brave a passkey lives in your phone, Bitwarden's extension or a security key, not KeePassXC.

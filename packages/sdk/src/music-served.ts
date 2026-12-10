@@ -75,6 +75,24 @@ export function askServedList(workBase: string, o: { fetch?: typeof fetch; signa
   })();
 }
 
+/**
+ * How long before something is wanted to ask for it, in seconds: for a programme, how long before the work playing ends
+ * to ask for the next work's parts. At least `least`; more where the link is slow: one and a half times what `bytes`
+ * take at `bytesPerSecond` (measured from a work's own fetch: `MakeProgress.fetchedBytes` over the time it took). With
+ * nothing measured, or nothing to fetch, `least`.
+ */
+export function leadFor(bytes: number, bytesPerSecond: number | null | undefined, least = 60): number {
+  if (!(bytes > 0) || !bytesPerSecond || !(bytesPerSecond > 0) || !Number.isFinite(bytesPerSecond)) return least;
+  return Math.max(least, (1.5 * bytes) / bytesPerSecond);
+}
+
+/** The bytes of a parts list's parts, of one kind where asked (a singer's, or an instrument's), as the world serves them. */
+export function servedBytes(list: MadeParts | null | undefined, kind?: "singer" | "instrument"): number {
+  let n = 0;
+  for (const p of list?.parts ?? []) if (!kind || (p.kind ?? "singer") === kind) n += p.bytes;
+  return n;
+}
+
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const sha256 = async (b: Uint8Array<ArrayBuffer>) => hex(await crypto.subtle.digest("SHA-256", b));
 /** Whether this browser decodes a part's file so far: false once one didn't (then every part here waits for its whole file). */
