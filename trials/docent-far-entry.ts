@@ -34,12 +34,24 @@ window.go = async ({ crowd, seconds }) => {
   three[1]!.showFace("happy");
   three.forEach((d, i) => {
     d.model.position.set((i - 1) * 0.9, 0, 0);
+    // The file's figure faces -z: turned round, to face the camera.
+    d.model.rotation.y = Math.PI;
     scene.add(d.model);
   });
-  // At the switch (12 m), looked at closely (a narrow lens), so each part shows.
+  for (const d of three) d.step(0, 2, "full");
+  // Facing the camera (its eye and chest toward it), at the switch (12 m), looked at closely (a narrow lens, framing
+  // the three from head to foot), so each part shows.
+  scene.updateMatrixWorld(true);
+  const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(three[0]!.model.getWorldQuaternion(new THREE.Quaternion()));
+  const box = new THREE.Box3();
+  for (const d of three) box.expandByObject(d.model);
+  const mid = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
   const camera = new THREE.PerspectiveCamera(13, 900 / 600, 0.1, 400);
-  camera.position.set(0, 1.2, 12);
-  camera.lookAt(0, 0.95, 0);
+  camera.position.copy(mid).addScaledVector(ahead, 12);
+  camera.lookAt(mid);
+  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.max(size.y, size.x / 1.5) * 0.6) / 12));
+  camera.updateProjectionMatrix();
   const levels = [];
   for (const level of [1, 2] as const) {
     for (let i = 0; i < 3; i++) {
@@ -60,6 +72,7 @@ window.go = async ({ crowd, seconds }) => {
   const cols = 20;
   many.forEach((d, i) => {
     d.model.position.set(((i % cols) - cols / 2) * 1.1, 0, -15 - Math.floor(i / cols) * 1.5);
+    d.model.rotation.y = Math.PI;
     scene.add(d.model);
   });
   const wide = new THREE.PerspectiveCamera(70, 900 / 600, 0.1, 400);
