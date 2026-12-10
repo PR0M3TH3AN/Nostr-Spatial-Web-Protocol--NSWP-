@@ -74,7 +74,7 @@ const visitor = async (name, skewMs) => {
   });
   const tab = await ctx.newPage();
   tab.on("pageerror", (e) => errors.push(`${name}: ${String(e).slice(0, 200)}`));
-  await tab.goto("https://juke.localhost/");
+  await tab.goto(process.env.KEEP === "0" ? "https://juke.localhost/?keep=0" : "https://juke.localhost/");
   await tab.waitForFunction(() => document.title === "ready");
   const key = await tab.evaluate((o) => window.go(o), { performance, works: WORKS, skewMs, intervalSec: INTERVAL });
   return { name, tab, ctx, key };
@@ -144,6 +144,15 @@ try {
   const ac = await apart(ada, cal, SECOND);
   results[`E. Cal's bar less Ada's, his clock ${SKEW} ms ahead (ms)`] = ac;
   results["E. the host's time, as Cal reads it"] = await cal.tab.evaluate(() => window.juke.time);
+  results["E. the host's time as Cal read it when he began"] = await cal.tab.evaluate(() => window.begun.map((b) => ({ work: b.work, from: b.from, time: b.time })));
+  // Each page's sound against the room's timeline: the moment its samples say the work began (the machine's clock),
+  // less the work's start by the room's time (the host's clock, which is the machine's for Ada).
+  const lag = async (v) => v.tab.evaluate((w) => {
+    const b = window.begun.filter((x) => x.work === w).at(-1);
+    const s = window.samples.filter((x) => x.work === w).map((x) => x.wall - x.at * 1000).sort((p, q) => p - q);
+    return b && s.length ? { implied: +(s[s.length >> 1] - b.start).toFixed(1), beganAtWallLessStart: +(b.wall - (b.start - (b.time ? b.time.offsetMs : 0) + 0) - b.skewMs).toFixed(1), from: b.from } : null;
+  }, SECOND);
+  results["E. each page's sound less the room's start (ms)"] = { ada: await lag(ada), cal: await lag(cal) };
   const ct = results["E. the host's time, as Cal reads it"];
   check(`E. Cal reads the host's clock as ${SKEW} ms behind his own (within 20 ms), from its answers over the room`, ct?.answered && Math.abs(ct.offsetMs + SKEW) < 20, ct);
   check(`E. so with his clock ${SKEW} ms ahead his bar is with Ada's, not ${SKEW} ms ahead (within 60 ms)`, ac.n > 20 && Math.abs(ac.median) < 60 && Math.abs(ac.least) < 60 && Math.abs(ac.most) < 60, ac);

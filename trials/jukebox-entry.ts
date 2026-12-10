@@ -12,7 +12,7 @@ declare global {
     juke: Jukebox;
     /** Where the playing work is as it is heard, in its seconds, against the machine's own clock: every 50 ms. */
     samples: { wall: number; work: string; at: number }[];
-    begun: { work: string; from: number; wall: number }[];
+    begun: { work: string; from: number; wall: number; time: { offsetMs: number; tripMs: number | null; answered: boolean } | null; start: number | null; skewMs: number }[];
     leave(): void;
     /** The board by the stage, as drawn now. */
     board(): string;
@@ -26,6 +26,7 @@ const STAGE: StageLayout = {
   audience: { x: 0, z: 30, depth: 22 },
 };
 const wall = () => performance.timeOrigin + performance.now();
+const KEEP = new URLSearchParams(location.search).get("keep") !== "0";
 
 window.go = async ({ performance: perf, works, skewMs, intervalSec }) => {
   const read = parsePerformance(perf);
@@ -43,8 +44,10 @@ window.go = async ({ performance: perf, works, skewMs, intervalSec }) => {
     { id: "jukebox", title: "Jukebox", works, interval: intervalSec },
     {
       begin: (w, from) => {
-        window.begun.push({ work: w, from, wall: wall() });
-        choirs.get(w)!.start(ctx, out, from);
+        const j = window.juke as unknown as { current?: { start: number } | null; time: unknown } | undefined;
+        window.begun.push({ work: w, from, wall: wall(), time: (j?.time as never) ?? null, start: j?.current?.start ?? null, skewMs });
+        // Kept to the room's timeline, as a world keeps its choir (`keep`: the jukebox's position of the work).
+        choirs.get(w)!.start(ctx, out, from, KEEP ? { keep: () => window.juke?.position(w) ?? null } : {});
       },
       stop: (w) => choirs.get(w)!.stop(),
       titles: { "hymns-doxology-old-hundredth": "The Doxology (Old Hundredth)", "made-up-second-work": "A made-up second work" },
