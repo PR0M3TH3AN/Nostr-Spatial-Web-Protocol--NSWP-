@@ -11,11 +11,13 @@ declare global {
     go(o: { performance: unknown; works: string[]; skewMs: number; intervalSec: number }): Promise<string>;
     juke: Jukebox;
     /** Where the playing work is as it is heard, in its seconds, against the machine's own clock: every 50 ms. */
-    samples: { wall: number; work: string; at: number }[];
-    begun: { work: string; from: number; wall: number }[];
+    samples: { wall: number; work: string; at: number; pos: number }[];
+    begun: { work: string; from: number; wall: number; time: { offsetMs: number; tripMs: number | null; answered: boolean } | null; start: number | null; skewMs: number }[];
     leave(): void;
     /** The board by the stage, as drawn now. */
     board(): string;
+    /** Whether each work's choir is kept to the room's timeline (`Choir.start(…, { keep })`), as a world keeps it. */
+    keep: boolean;
     /** A page whose next start's timer comes `ms` late, as a busy phone's can (the jukebox's own start timer, once). */
     lateAtStart(ms: number): void;
     /** Each start timer held back that fired: its wait, and when by the machine's clock. */
@@ -30,6 +32,7 @@ const STAGE: StageLayout = {
   audience: { x: 0, z: 30, depth: 22 },
 };
 const wall = () => performance.timeOrigin + performance.now();
+
 
 window.go = async ({ performance: perf, works, skewMs, intervalSec }) => {
   const read = parsePerformance(perf);
@@ -46,9 +49,12 @@ window.go = async ({ performance: perf, works, skewMs, intervalSec }) => {
   const juke = new Jukebox(
     { id: "jukebox", title: "Jukebox", works, interval: intervalSec },
     {
-      begin: (w, from) => {
-        window.begun.push({ work: w, from, wall: wall() });
-        choirs.get(w)!.start(ctx, out, from);
+      begin: (w, from, keep) => {
+        const j = window.juke as unknown as { current?: { start: number } | null; time: unknown } | undefined;
+        window.begun.push({ work: w, from, wall: wall(), time: (j?.time as never) ?? null, start: j?.current?.start ?? null, skewMs });
+        // Kept to the room's timeline as a world keeps its choir, forwarding the jukebox's own `keep`, unless the trial
+        // says not (`window.keep`).
+        choirs.get(w)!.start(ctx, out, from, window.keep ? { keep } : {});
       },
       stop: (w) => choirs.get(w)!.stop(),
       titles: { "hymns-doxology-old-hundredth": "The Doxology (Old Hundredth)", "made-up-second-work": "A made-up second work" },
@@ -57,6 +63,9 @@ window.go = async ({ performance: perf, works, skewMs, intervalSec }) => {
   );
   window.juke = juke;
   juke.setChannel(roomJukeboxChannel(session));
+  // A pose ten times a second, as a world sends its visitor's: the room lets go of a member it hasn't seen in 8 s, and
+  // without one each visitor here would be alone again 8 s after meeting the others (and host its own jukebox).
+  const posing = setInterval(() => session.sendPose({ head: { position: [0, 1.6, 8], quaternion: [0, 0, 0, 1] } }), 100);
   for (const w of works) juke.progress(w, 1);
   juke.begin();
   const board = jukeboxBoard(juke);
@@ -69,11 +78,15 @@ window.go = async ({ performance: perf, works, skewMs, intervalSec }) => {
     const out = ctx.getOutputTimestamp();
     if (w && at !== null && out.contextTime !== undefined && out.performanceTime !== undefined) {
       const heard = at - (ctx.currentTime - out.contextTime);
-      if (heard >= 0) window.samples.push({ wall: performance.timeOrigin + out.performanceTime, work: w, at: heard });
+      // `pos`: where it is by this page's clock at that moment, its way out to the speakers (the same all through: what
+      // is scheduled less what leaves, less how long ago it left) added back, to set beside the room's timeline.
+      const wayOut = ctx.currentTime - out.contextTime - (performance.now() - out.performanceTime) / 1000;
+      if (heard >= 0) window.samples.push({ wall: performance.timeOrigin + out.performanceTime, work: w, at: heard, pos: heard + wayOut });
     }
     if (window.samples.length > 4000) window.samples.splice(0, 1000);
   }, 50);
   window.heldFired = [];
+  window.keep = new URLSearchParams(location.search).get("keep") !== "0";
   window.lateAtStart = (ms) => {
     // The jukebox's start timer (this trial's bundle isn't minified, so it is known by what it sets), held back once.
     // Every start timer set until that start has begun (the host's word comes twice, and each sets it afresh).
@@ -89,6 +102,7 @@ window.go = async ({ performance: perf, works, skewMs, intervalSec }) => {
     }) as typeof window.setTimeout;
   };
   window.leave = () => {
+    clearInterval(posing);
     for (const c of choirs.values()) c.stop();
     juke.dispose();
     session.leave();

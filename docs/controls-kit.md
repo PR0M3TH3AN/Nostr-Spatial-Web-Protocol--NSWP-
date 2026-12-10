@@ -2507,8 +2507,14 @@ close. Say it in world.json, and the kit hears the place through it:
   to the host alone, a few on joining, then every 20 s), so a phone whose
   clock is off still hears the work with everyone. `juke.time` is the
   reading (`{ offsetMs, tripMs, answered }`); `juke.position(work)` is where
-  the work is by the room's time, in seconds, to give a performer as its
-  `keep` (`choir.start(ctx, out, from, { keep: () => juke.position(work) })`).
+  the work is by the room's time, in seconds. Each `begin` is handed it as
+  its third argument, `keep`: forward it, and the performers stay in step
+  with the room. `begin: (work, from, keep) => choir.start(ctx, out, from,
+  { keep })`. A kept choir begins where the room is, and is moved back
+  whenever its device's sound slips (a busy page or phone can come out
+  100 ms late at a start) and onto the host's clock once its member has
+  read it (a work begun before the host's first answer). Leave `keep` out
+  and the choir plays by its own audio clock from where it began.
 
 ## Casual and intense: the two ways of moving
 

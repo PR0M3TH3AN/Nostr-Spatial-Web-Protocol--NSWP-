@@ -63,7 +63,7 @@ describe("who hosts, and the queue", () => {
 });
 
 /** A room of the test's own: words go at once, to all or to one; comings and goings are told to everyone there. */
-function room(o: { delayMs?: number; said?: { from: string; to: string | undefined; word: string }[] } = {}) {
+function room(o: { delayMs?: number; said?: { from: string; to: string | undefined; word: string }[]; drop?: (word: string) => boolean } = {}) {
   const here = new Map<string, { since: number; ears: { heard(f: string, s: string): void; came(k: string): void; gone(k: string): void }[] }>();
   const channel = (key: string, since: number): JukeboxChannel => {
     here.set(key, { since, ears: [] });
@@ -72,6 +72,7 @@ function room(o: { delayMs?: number; said?: { from: string; to: string | undefin
       since: () => since,
       send: (word, to) => {
         o.said?.push({ from: key, to, word });
+        if (o.drop?.(word)) return;
         const go = () => {
           for (const [k, m] of here) if (k !== key && (!to || to === k)) for (const e of m.ears) e.heard(key, word);
         };
@@ -100,9 +101,9 @@ function room(o: { delayMs?: number; said?: { from: string; to: string | undefin
 
 let clock: number;
 const visitor = (r: ReturnType<typeof room>, key: string, since: number, skewMs = 0) => {
-  const begun: { work: string; from: number; at: number }[] = [];
+  const begun: { work: string; from: number; at: number; keep: () => number | null }[] = [];
   const stopped: string[] = [];
-  const juke = new Jukebox(programme, { begin: (work, from) => begun.push({ work, from, at: clock }), stop: (w) => stopped.push(w), titles: { [DOX]: "The Doxology", [SECOND]: "A second" }, now: () => clock + skewMs });
+  const juke = new Jukebox(programme, { begin: (work, from, keep) => begun.push({ work, from, at: clock, keep }), stop: (w) => stopped.push(w), titles: { [DOX]: "The Doxology", [SECOND]: "A second" }, now: () => clock + skewMs });
   juke.setChannel(r.channel(key, since));
   for (const w of WORKS) juke.progress(w, 1);
   juke.begin();
@@ -439,6 +440,49 @@ describe("next: the asks, then the music's own choices", () => {
 });
 
 describe("one time: the host's clock, as each member reads it", () => {
+  it("begins each work with a keep: where it is now by the room's time, the same for everyone; null once it plays no more", () => {
+    const r = room();
+    const a = visitor(r, "aa", 100);
+    pass(JUKE.settleMs + 10);
+    const b = visitor(r, "bb", 101, 250);
+    pass(JUKE.settleMs + 10);
+    const [ka, kb] = [a.begun.at(-1)!.keep, b.begun.at(-1)!.keep];
+    // b's clock is 250 ms ahead: his keep reads the host's, not his own.
+    expect(ka()).toBeGreaterThan(0);
+    expect((kb()! - ka()!) * 1000).toBeCloseTo(0, 6);
+    pass(1000);
+    expect((ka()! - (clock - (a.begun.at(-1)!.at - a.begun.at(-1)!.from * 1000)) / 1000) * 1000).toBeCloseTo(0, 6);
+    // The work over and the next begun: the last work's keep says null, so nothing keeps to it.
+    a.juke.ended();
+    b.juke.ended();
+    pass(8000 + JUKE.leadMs + 20);
+    expect(ka()).toBeNull();
+    expect(kb()).toBeNull();
+    expect(a.begun.at(-1)!.keep()).not.toBeNull();
+    for (const v of [a, b]) v.juke.dispose();
+  });
+
+  it("a member whose work began before the host answered (his clock 250 ms ahead) is kept to the host's clock once it does", () => {
+    // The host's first answers are lost: b waits a second for them, then follows by his own clock.
+    let answering = false;
+    const r = room({ drop: (word) => word.startsWith("juke:pong:") && !answering });
+    const a = visitor(r, "aa", 100);
+    pass(JUKE.settleMs + 10);
+    const b = visitor(r, "bb", 101, 250);
+    pass(JUKE.settleMs + JUKE.holdForTimeMs + 10);
+    expect(b.begun.map((x) => x.work)).toEqual([DOX]);
+    expect(b.juke.time).toMatchObject({ answered: false });
+    const [ka, kb] = [a.begun[0]!.keep, b.begun[0]!.keep];
+    // By his own clock, his keep is 250 ms ahead of the room's.
+    expect((kb()! - ka()!) * 1000).toBeCloseTo(250, 6);
+    // The host answers his next ask (every 20 s): from then on his keep is the room's, and his performers move to it.
+    answering = true;
+    pass(JUKE.pingEveryMs + 10);
+    expect(b.juke.time).toMatchObject({ answered: true, offsetMs: -250 });
+    expect((kb()! - ka()!) * 1000).toBeCloseTo(0, 6);
+    for (const v of [a, b]) v.juke.dispose();
+  });
+
   it("a member whose clock is 250 ms ahead and whose start timer comes late begins where the host's work has got to", () => {
     const r = room();
     const a = visitor(r, "aa", 100);
