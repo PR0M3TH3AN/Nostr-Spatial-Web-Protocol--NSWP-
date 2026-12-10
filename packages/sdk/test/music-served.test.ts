@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MADE_PARTS_CODEC, MADE_PARTS_FORMAT } from "@nswp/core";
 import { piecesOf } from "../../cli/src/music-make.js";
 import { webmOpus } from "../../cli/src/webm-opus.js";
@@ -20,6 +20,19 @@ const list = {
   kit: "0.139.0",
   parts: ["S1", "A1", "S2", "A2"].map((singer) => ({ singer, section: singer[0]!, file: `parts/${singer}.webm`, bytes: 3, sha256: H("d"), seconds: 1 })),
 };
+// Web Audio, made up, before every test, and every global a test stubbed put back after it, so no test leans on what
+// another left (each file "decodes" to one sample a byte, so what was decoded says how much of it). A test that needs
+// Web Audio of another kind stubs its own over this one.
+beforeEach(() => {
+  vi.stubGlobal("OfflineAudioContext", class {
+    decodeAudioData(b: ArrayBuffer, ok: (x: unknown) => void) {
+      ok({ getChannelData: () => new Float32Array(b.byteLength) });
+    }
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 const fake = (files: Record<string, unknown>) => {
   const asked: string[] = [];
   const f = (async (url: string) => {
@@ -121,12 +134,6 @@ describe("a part pinned in pieces, played from its opening while the rest comes"
   const pieces = piecesOf(file)!;
   const part = { singer: "S1", section: "S", file: "parts/S1.webm", bytes: file.length, sha256: sha(file), seconds: 108, pieces };
   const listed = { ...list, parts: [part] };
-  // Web Audio, made up: a file "decodes" to one sample a byte, so what was decoded says how much of it.
-  vi.stubGlobal("OfflineAudioContext", class {
-    decodeAudioData(b: ArrayBuffer, ok: (x: unknown) => void) {
-      ok({ getChannelData: () => new Float32Array(b.byteLength) });
-    }
-  });
   /** The file sent in pieces of `chunk` bytes, a little apart; `bad` changes one byte at that place. */
   const sending = (chunk: number, bad?: number) => {
     const asked: string[] = [];
@@ -223,12 +230,6 @@ describe("a player's part never holds up the first chord", () => {
   });
   it("makeParts with the list asked for already: the singers' and the players' parts from it, no list asked for", async () => {
     const said: string[] = [];
-    // Web Audio, made up, of its own: an earlier test's unstubbing takes the file's away.
-    vi.stubGlobal("OfflineAudioContext", class {
-      decodeAudioData(b: ArrayBuffer, ok: (x: unknown) => void) {
-        ok({ getChannelData: () => new Float32Array(b.byteLength) });
-      }
-    });
     vi.stubGlobal("fetch", async (url: string) => {
       const name = new URL(url).pathname.split("/").pop()!;
       said.push(`ask ${name.replace(".webm", "")}`);
