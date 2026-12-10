@@ -58271,6 +58271,161 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     return shared2;
   }
 
+  // packages/sdk/src/docent-far.ts
+  var PARTS = { body: 0, eye: 1, screen: 2 };
+  var LED = (p) => `uniform sampler2D ${p}Atlas; uniform vec2 ${p}Grid; uniform float ${p}Cols, ${p}Tile, ${p}FaceU, ${p}RimOn, ${p}Rough, ${p}Metal; uniform vec3 ${p}Rim;`;
+  var LED_CALL = (p) => `ledAt(vMapUv, ${p}Atlas, ${p}Grid, ${p}Cols, ${p}Tile, ${p}FaceU, ${p}RimOn, ${p}Rim, ledDiffuse, ledEmit)`;
+  function farDocentMaterial(body, eye, screen) {
+    const paint2 = body.userData.paint;
+    const eyeLed = eye.userData.led;
+    const screenLed = screen.userData.led;
+    if (!paint2 || !eyeLed || !screenLed) return null;
+    const m = body.clone();
+    m.userData = {};
+    m.name = "far";
+    const own2 = (p, led, of) => ({
+      [`${p}Atlas`]: led.ledAtlas,
+      [`${p}Grid`]: led.ledGrid,
+      [`${p}Cols`]: led.ledCols,
+      [`${p}Tile`]: led.ledTile,
+      [`${p}FaceU`]: led.ledFaceU,
+      [`${p}Rim`]: led.ledRim,
+      [`${p}RimOn`]: led.ledRimOn,
+      [`${p}Rough`]: { value: of.roughness },
+      [`${p}Metal`]: { value: of.metalness }
+    });
+    const uniforms = { ...paint2, ...own2("e", eyeLed, eye), ...own2("c", screenLed, screen) };
+    m.userData.uniforms = uniforms;
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, uniforms);
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float part;\nvarying float vPart;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvPart = part;");
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <common>",
+        `#include <common>
+varying float vPart;
+uniform vec3 pShell, pTrim, pGlow; uniform float pMetal, pRough;
+${LED("e")}
+${LED("c")}
+void ledAt(vec2 muv, sampler2D atlas, vec2 grid, float cols, float tile, float faceU, float rimOn, vec3 rim, out vec3 diffuse, out vec3 emit) {
+  vec2 fuv = vec2(muv.x / faceU, muv.y);
+  if (fuv.x <= 1.0) {
+    vec2 p = fuv * grid;
+    vec2 cell = floor(p);
+    vec2 t = vec2(mod(tile, cols), floor(tile / cols));
+    vec4 c = texture2D(atlas, (t + (cell + 0.5) / grid) / vec2(cols));
+    float dot_ = 1.0 - smoothstep(0.36, 0.48, length(fract(p) - 0.5));
+    vec3 led = c.rgb * c.a * (0.25 + 0.75 * dot_);
+    diffuse = led * 0.35;
+    emit = led * dot_ * 1.6;
+  } else {
+    diffuse = mix(vec3(0.05), rim, rimOn);
+    emit = rim * rimOn * 1.2;
+  }
+}`
+      ).replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+int region = int(step(0.5, vMapUv.x)) + 2 * int(step(0.5, vMapUv.y)); // 0 shell, 1 trim, 2 and 3 glow
+if (region == 0) diffuseColor.rgb = pShell;
+else if (region == 1) diffuseColor.rgb = pTrim;
+else diffuseColor.rgb = pGlow * 0.3;`
+      ).replace(
+        "#include <metalnessmap_fragment>",
+        "#include <metalnessmap_fragment>\nif (vPart > 1.5) metalnessFactor = cMetal; else if (vPart > 0.5) metalnessFactor = eMetal; else if (region == 0) metalnessFactor = pMetal; else if (region >= 2) metalnessFactor = 0.0;"
+      ).replace(
+        "#include <roughnessmap_fragment>",
+        "#include <roughnessmap_fragment>\nif (vPart > 1.5) roughnessFactor = cRough; else if (vPart > 0.5) roughnessFactor = eRough; else if (region == 0) roughnessFactor = pRough; else if (region >= 2) roughnessFactor = 0.25;"
+      ).replace("#include <normal_fragment_maps>", "if (vPart < 0.5) {\n#include <normal_fragment_maps>\n}").replace("#include <aomap_fragment>", "if (vPart < 0.5) {\n#include <aomap_fragment>\n}").replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+vec3 ledDiffuse = diffuseColor.rgb;
+vec3 ledEmit = vec3(0.0);
+if (vPart > 1.5) { ${LED_CALL("c")}; diffuseColor.rgb = ledDiffuse; totalEmissiveRadiance = ledEmit; }
+else if (vPart > 0.5) { ${LED_CALL("e")}; diffuseColor.rgb = ledDiffuse; totalEmissiveRadiance = ledEmit; }
+else totalEmissiveRadiance = region >= 2 ? pGlow * 0.7 : vec3(0.0);`
+      ).replace(
+        "#include <lights_physical_fragment>",
+        `#include <lights_physical_fragment>
+if (vPart > 0.5) {
+#ifdef USE_CLEARCOAT
+  material.clearcoat = 0.0;
+#endif
+#ifdef USE_SHEEN
+  material.sheenColor = vec3(0.0);
+#endif
+}`
+      );
+    };
+    m.customProgramCacheKey = () => "nswp-docent-far";
+    return m;
+  }
+  function oneFarMesh(level2, material) {
+    const parts4 = level2.children.filter((o) => {
+      const m = o.material;
+      return !!o.isSkinnedMesh && !Array.isArray(m) && m.name in PARTS;
+    });
+    if (parts4.length !== 3) return null;
+    const first = parts4[0];
+    if (!parts4.every((p) => p.skeleton === first.skeleton && p.bindMatrix.equals(first.bindMatrix) && p.matrix.equals(first.matrix) && p.geometry.index)) return null;
+    const names = ["position", "normal", "uv", "skinIndex", "skinWeight"];
+    if (!parts4.every((p) => names.every((n) => p.geometry.attributes[n]))) return null;
+    const geometry = farGeometry(parts4, names);
+    const mesh = new SkinnedMesh(geometry, material);
+    mesh.name = `${level2.name}-one`;
+    mesh.position.copy(first.position);
+    mesh.quaternion.copy(first.quaternion);
+    mesh.scale.copy(first.scale);
+    mesh.frustumCulled = first.frustumCulled;
+    mesh.userData = { ...first.userData };
+    mesh.bind(first.skeleton, first.bindMatrix);
+    for (const p of parts4) p.removeFromParent();
+    level2.add(mesh);
+    return mesh;
+  }
+  var farShapes = /* @__PURE__ */ new WeakMap();
+  function farGeometry(parts4, names) {
+    const first = parts4[0];
+    const made = farShapes.get(first.geometry);
+    if (made) return made;
+    let vertices = 0;
+    let indices = 0;
+    for (const p of parts4) {
+      vertices += p.geometry.attributes.position.count;
+      indices += p.geometry.index.count;
+    }
+    const geometry = new BufferGeometry();
+    for (const n of names) {
+      const a0 = first.geometry.attributes[n];
+      const Out = a0.array.constructor;
+      const out = new Out(vertices * a0.itemSize);
+      let at2 = 0;
+      for (const p of parts4) {
+        const a = p.geometry.attributes[n];
+        for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) out[(at2 + i) * a.itemSize + c] = a.getComponent(i, c);
+        at2 += a.count;
+      }
+      geometry.setAttribute(n, new BufferAttribute(out, a0.itemSize, a0.normalized));
+    }
+    const part = new Float32Array(vertices);
+    const index = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+    let at = 0;
+    let ai = 0;
+    for (const p of parts4) {
+      const n = p.geometry.attributes.position.count;
+      part.fill(PARTS[p.material.name], at, at + n);
+      const idx = p.geometry.index;
+      for (let i = 0; i < idx.count; i++) index[ai + i] = idx.getX(i) + at;
+      at += n;
+      ai += idx.count;
+    }
+    geometry.setAttribute("part", new BufferAttribute(part, 1));
+    geometry.setIndex(new BufferAttribute(index, 1));
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    farShapes.set(first.geometry, geometry);
+    return geometry;
+  }
+
   // packages/sdk/src/docent-paint.ts
   var DOCENT_FINISHES = {
     matte: { metalness: 0, roughness: 0.78, clearcoat: 0, clearcoatRoughness: 0.5, sheen: 0 },
@@ -59171,6 +59326,17 @@ if (fuv.x <= 1.0) {
     const rests = /* @__PURE__ */ new Map();
     const moved2 = (r) => ["left", "right"].flatMap((side) => r.moves.map((m) => model2.getObjectByName(m.replace("<side>", side))).filter((o) => !!o));
     for (const r of Object.values(file.ranges)) for (const o of moved2(r)) rests.set(o, o.position.clone());
+    const eye = own2.get("eye") ? ledPanel(own2.get("eye"), EYE_DOTS, 0.75, new Color(look.light)) : null;
+    const chest = own2.get("screen") ? ledPanel(own2.get("screen"), CHEST_DOTS) : null;
+    const farLevel = model2.getObjectByName("LOD2");
+    let far = null;
+    if (farLevel && eye && chest && own2.get("body") instanceof MeshPhysicalMaterial) {
+      far = farDocentMaterial(own2.get("body"), own2.get("eye"), own2.get("screen"));
+      if (far && !oneFarMesh(farLevel, far)) {
+        far.dispose();
+        far = null;
+      }
+    }
     return {
       model: model2,
       file,
@@ -59204,10 +59370,9 @@ if (fuv.x <= 1.0) {
       palmNodes,
       closeHand,
       accessory,
-      materials: [...own2.values()],
-      // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
-      eye: own2.get("eye") ? ledPanel(own2.get("eye"), EYE_DOTS, 0.75, new Color(look.light)) : null,
-      chest: own2.get("screen") ? ledPanel(own2.get("screen"), CHEST_DOTS) : null,
+      materials: [...own2.values(), ...far ? [far] : []],
+      eye,
+      chest,
       // At rest a left hand's fingers run along +x and a right hand's along -x, the palms down.
       turnHand(side, fingers, palm) {
         const f = fingers.clone().normalize();

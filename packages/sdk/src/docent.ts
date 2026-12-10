@@ -22,6 +22,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { shareSkeletons } from "./skeletons.js";
+import { farDocentMaterial, oneFarMesh } from "./docent-far.js";
 import { emojiOnly, generatedLook, type HandsClosed, type Look, type PlayerSize } from "@nswp/core";
 import { docentPaint, paintedBody } from "./docent-paint.js";
 import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type TorsoSlice, type Vec } from "./docent-walk.js";
@@ -734,6 +735,19 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
   const rests = new Map<THREE.Object3D, THREE.Vector3>();
   const moved = (r: DocentRange) => ["left", "right"].flatMap((side) => r.moves.map((m) => model.getObjectByName(m.replace("<side>", side))).filter((o): o is THREE.Object3D => !!o));
   for (const r of Object.values(file.ranges)) for (const o of moved(r)) rests.set(o, o.position.clone());
+  // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
+  const eye = own.get("eye") ? ledPanel(own.get("eye") as THREE.MeshStandardMaterial, EYE_DOTS, 0.75, new THREE.Color(look.light)) : null;
+  const chest = own.get("screen") ? ledPanel(own.get("screen") as THREE.MeshStandardMaterial, CHEST_DOTS) : null;
+  // Far off (level 2), its body, eye and chest in one draw: one mesh, one material painting each as its own does.
+  const farLevel = model.getObjectByName("LOD2");
+  let far: THREE.MeshPhysicalMaterial | null = null;
+  if (farLevel && eye && chest && own.get("body") instanceof THREE.MeshPhysicalMaterial) {
+    far = farDocentMaterial(own.get("body") as THREE.MeshPhysicalMaterial, own.get("eye") as THREE.MeshStandardMaterial, own.get("screen") as THREE.MeshStandardMaterial);
+    if (far && !oneFarMesh(farLevel, far)) {
+      far.dispose();
+      far = null;
+    }
+  }
   return {
     model,
     file,
@@ -768,10 +782,9 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
     palmNodes,
     closeHand,
     accessory,
-    materials: [...own.values()],
-    // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
-    eye: own.get("eye") ? ledPanel(own.get("eye") as THREE.MeshStandardMaterial, EYE_DOTS, 0.75, new THREE.Color(look.light)) : null,
-    chest: own.get("screen") ? ledPanel(own.get("screen") as THREE.MeshStandardMaterial, CHEST_DOTS) : null,
+    materials: [...own.values(), ...(far ? [far] : [])],
+    eye,
+    chest,
     // At rest a left hand's fingers run along +x and a right hand's along -x, the palms down.
     turnHand(side, fingers, palm) {
       const f = fingers.clone().normalize();
