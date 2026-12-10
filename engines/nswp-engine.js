@@ -12588,8 +12588,10 @@ postMessage({ t: "started" });
   // packages/sdk/src/room.ts
   var PLAY_WORD = /^(shot|hit|did|st|tint):/;
   var PLAY_SAID = { burst: 40, perSecond: 30 };
-  var JUKE_WORD = /^juke:(here|now):/;
+  var JUKE_WORD = /^juke:(here|now|ping|pong):/;
   var JUKE_SAID = { burst: 8, perSecond: 1, longest: 200 };
+  var JUKE_TIME_WORD = /^juke:(ping|pong):/;
+  var JUKE_TIME_SAID = { burst: 4, perSecond: 1 };
   var DEFAULT_ICE = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
   var ICE_FROM = "https://bitblocks-ice.bitunlock.workers.dev/";
   var ICE_FROM_WAIT_MS = 3e3;
@@ -13030,6 +13032,7 @@ postMessage({ t: "started" });
         words: createChatGate(),
         plays: createRate(PLAY_SAID.burst, PLAY_SAID.perSecond),
         jukes: createRate(JUKE_SAID.burst, JUKE_SAID.perSecond),
+        jukeTimes: createRate(JUKE_TIME_SAID.burst, JUKE_TIME_SAID.perSecond),
         open: false,
         lastSeen: Date.now(),
         startedAt: Date.now(),
@@ -13185,7 +13188,7 @@ postMessage({ t: "started" });
           } else if (PLAY_WORD.test(e.data)) {
             if (peer.plays.take(Date.now())) this.emit("play", peer.member, e.data);
           } else if (JUKE_WORD.test(e.data)) {
-            if (e.data.length <= JUKE_SAID.longest && peer.jukes.take(Date.now())) this.emit("juke", peer.member, e.data);
+            if (e.data.length <= JUKE_SAID.longest && (JUKE_TIME_WORD.test(e.data) ? peer.jukeTimes : peer.jukes).take(Date.now())) this.emit("juke", peer.member, e.data);
           } else if (e.data.startsWith("say:")) {
             const line3 = parseSay(e.data);
             const now = Date.now();
@@ -13783,13 +13786,14 @@ postMessage({ t: "started" });
     }
     /**
      * Say something of the room's jukebox (NSWP-18, "A jukebox"): to everyone, or to one member by their key (a newcomer
-     * told what plays). Anything that isn't a jukebox's word is not sent. Said twice, as the channel doesn't try again.
+     * told what plays). Anything that isn't a jukebox's word is not sent. Said twice, as the channel doesn't try again;
+     * `once`, said once (the host's time: a copy 90 ms later would only read its round trip wrong).
      */
-    tellJuke(said3, to) {
+    tellJuke(said3, to, o = {}) {
       if (this.closed || typeof said3 !== "string" || said3.length > JUKE_SAID.longest || !JUKE_WORD.test(said3)) return;
       const who2 = to ? (peer) => peer.member.pubkey === to : void 0;
       this.tellAll(said3, who2);
-      setTimeout(() => !this.closed && this.tellAll(said3, who2), 90);
+      if (!o.once) setTimeout(() => !this.closed && this.tellAll(said3, who2), 90);
     }
     /** When this visitor joined this room (its lobby), in unix seconds, as its joining hello says. */
     get joinedSince() {
