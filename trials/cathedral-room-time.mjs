@@ -1,5 +1,5 @@
-// The Cathedral's choir kept to the room's time, the host's clock (sites/cathedral/src/choir.ts `roomAt`, the jukebox's
-// `position`, NSWP 1467; docs/backlog/music-in-sync.md): two visitors in the hall's room, each in a Chrome profile of their
+// The Cathedral's choir kept to the room's time, the host's clock (sites/cathedral/src/choir.ts, the jukebox's `keep`
+// forwarded to `Choir.start`, NSWP 1467 and 1483; docs/backlog/music-in-sync.md): two visitors in the hall's room, each in a Chrome profile of their
 // own, over a real WebRTC channel, the relay a stand-in answered here. Ada comes first (she hosts); Ben comes in while she
 // listens, his device's clock SKEW ms ahead of hers (`Date.now` on his page). After a real press each:
 //   A. Both sing the same work, every part of it come, Ada hosting.
@@ -105,7 +105,13 @@ try {
     return whole(a) && whole(b) && a.work === b.work ? [a, b] : null;
   }, 120000);
   check("A: both sing the same work, every part of it come", !!together, await Promise.all(both.map((v) => v.choir())));
-  check("A: Ada hosts, Ben follows", !!together && together[0].hosting && !together[1].hosting, together?.map((c) => c.hosting));
+  // Each may host for a moment as they come in, before either has seen the other: one host, given 30 s to settle.
+  await ada.until(async () => {
+    const [a, b] = await Promise.all(both.map((v) => v.choir()));
+    return a?.hosting && b && !b.hosting;
+  }, 30000);
+  const hosts = (await Promise.all(both.map((v) => v.choir()))).map((c) => c?.hosting ?? null);
+  check("A: Ada hosts, Ben follows", hosts[0] === true && hosts[1] === false, hosts);
   // B. Ben less Ada, by the trial's clock: each choir's position at one moment, from its note's frame.
   const gap = async () => {
     const looks = [];
