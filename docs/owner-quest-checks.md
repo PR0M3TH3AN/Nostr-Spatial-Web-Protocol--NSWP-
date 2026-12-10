@@ -40,6 +40,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 **B. In your Quest 3S**
 
+- **74. BitBrowser with no questions** (five minutes; build bitbrowser-noask3, not yet tried in a headset): see 74 below.
+
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
   2026-12-09. Do it before 68.
@@ -1429,3 +1431,16 @@ for BitLogin:
 - Say: whether step 1 asked anything new; whether step 2 showed the same account.
 - Passkeys (you have none, 2026-12-09): nothing to check. If you ever make one, the same two steps with it are the
   check; on Linux in Brave a passkey lives in your phone, Bitwarden's extension or a security key, not KeePassXC.
+
+## 74. BitBrowser with no questions (five minutes; build bitbrowser-noask3, 2026-12-09)
+
+Your "these are annoying. can we make the ui just do the thing", built. Install bitbrowser-noask3 from
+http://192.168.68.84:8898 (BitBrowser's page there; its SHA-256 begins 5565a05d). Then:
+
+1. Go into a world with a microphone button and turn it on. It should just turn on, with no question.
+2. Go into a world that signs you in. It should use your saved sign-in with no question.
+3. Press Go back after leaving a page. It should go back, not get stuck.
+4. In Settings, "Ask before using the microphone or saved sign-ins" is off; "Ask at each door" covers doors only.
+
+- Say: any question that still came up (what it asked), and whether Go back worked.
+
