@@ -409,6 +409,18 @@ they were in one, so the way back in can be offered first and alone
 press again to finish, and the words are typed. The drawn keyboard has a
 **Speak** key wherever something can do the work.
 
+### Pasting
+
+The drawn keyboard has a **Paste** key wherever the browser lets a page ask
+for the clipboard (`navigator.clipboard.readText`). Pressed, it types what is
+there, in the headset, without ending the session. Where the browser says no
+(it may ask first, or refuse a page in a headset), it hands over to the
+headset's own keyboard where it has one, whose paste is the browser's own and
+never seen by the page, and says so in place of its title (`PASTE_SAID`).
+Where there is none, it says what every row that reads what was copied says
+(`copiedRefused`): in a world shown inside another page, why, and to open the
+world by its own address. An empty clipboard says so too.
+
 ```js
 panels.keyboard.voice.toggle({ onText: (words) => field.value += words, say: (line) => status.textContent = line });
 panels.keyboard.voice.add(computerVoice("my computer", (pcm, lang) => sendSomewhereOfTheirs(pcm, lang)));
@@ -1524,7 +1536,15 @@ and listed in a panel.
   Escape, puts it away. No key pressed in its field reaches your world.
 - **In a headset** it is a panel of the visitor's own, pinned beside them
   until they move it. Its one button puts the kit's keyboard up, with its
-  Speak key.
+  Speak and Paste keys.
+- **A link in a line** (an https address) is shown whole, in the accent and
+  underlined, on a flat screen and in a headset. It can be pressed once your
+  page says how to go through one: `controls.chat.onFollow(fn)`. Someone else
+  wrote it, so it is a door chosen for the visitor: go with `portal.go({ url },
+  { ask: true, ... })`, and their Airlock shows the whole card whatever "Ask at
+  each door" says. The worlds page and the template shut the crossing's room
+  first, naming the address's host, and say "That link didn't open" if the
+  browser said no. Until `onFollow`, a link is only words.
 - **The control** is `room-chat`, on the taskbar once a room is joined, with
   a count of what hasn't been read. `room-chat-show` is the visitor's switch;
   `showsChat()` reads it.
@@ -1532,6 +1552,8 @@ and listed in a panel.
 ```js
 controls.chat.view();              // { ready, title, lines, unread, limit, version }
 controls.chat.send("Hello");       // says it; returns a few words if it couldn't be said
+controls.chat.onFollow((url) => portal.go({ url }, { ask: true, xrSession })); // a link pressed in a line
+chatParts("see https://a.example/");  // [{ text: "see " }, { text: "https://a.example/", link: "https://a.example/" }]
 controls.signal("toggle:chat");    // open the panel, or put it away
 presence.whereIs(pubkey);          // { distance, pan }: where someone is from the visitor's head
 controls.setKeys({ chat: null });  // your world needs T and Enter for itself

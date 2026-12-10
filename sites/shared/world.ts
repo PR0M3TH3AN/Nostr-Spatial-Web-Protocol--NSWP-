@@ -1128,6 +1128,37 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     document.body.classList.add("leaving");
     await portal.main({ xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow() });
   };
+  /**
+   * Through a link someone wrote in the room's chat (docs/backlog/vr-chat-paste-and-links.md): a door chosen for the
+   * visitor by someone else, so never gone through straight. The room shuts round them naming the address's host,
+   * and their Airlock shows the whole card (`ask`), whatever "Ask at each door" says: where it really leads, and
+   * whether it is a world at all. A link that didn't open lets them go on, as a door does, with nothing to step out of.
+   */
+  const goLink = async (url: string) => {
+    if (state.leaving) return;
+    state.leaving = true;
+    state.left = "chosen";
+    stroll.stop();
+    sounds.play("cross");
+    const left = bagging.leftBehind();
+    if (left) controls.say(left);
+    await crossing.leave({ title: "a link from the chat", address: host(url) });
+    document.body.classList.add("leaving");
+    await portal.go({ url }, {
+      xrSession: renderer.xr.getSession(),
+      ...travelling(),
+      moving: movingNow(),
+      ask: true,
+      stayed: () => {
+        if (!state.leaving) return;
+        state.leaving = false;
+        document.body.classList.remove("leaving");
+        if (crossing.state === "leaving" || crossing.state === "shut") crossing.dismiss();
+        controls.say(LINK_STAYED);
+      },
+    });
+  };
+  controls.chat.onFollow((url) => void goLink(url));
   hooks.goThrough = go;
   hooks.goThroughPortal = () => go(0);
 
@@ -2700,6 +2731,9 @@ const meaningWord = (meaning: string): string => {
   const w = meaning.replace("-", " ");
   return w[0]!.toUpperCase() + w.slice(1);
 };
+
+/** What a link from the chat that didn't open says: the link is still there to press. */
+const LINK_STAYED = "That link didn't open. Press it again to try.";
 
 function host(url: string): string {
   const chk = checkDestination(url);

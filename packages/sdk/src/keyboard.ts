@@ -6,7 +6,10 @@
  * joined to the headset types into it as well, and so does a paste. Where a
  * headset's browser offers its own keyboard to a page, one key hands over to
  * it; that is the visitor's choice, because few browsers have it and it has
- * been tried on none here.
+ * been tried on none here. A Paste key types what is on the headset's
+ * clipboard, where the browser gives it to the page; where it won't, the
+ * keyboard says so in the headset and hands over to the headset's own
+ * keyboard, whose paste is the browser's own. Never by ending the session.
  *
  *   const keyboard = createKeyboard({ scene, camera, accent });
  *   const text = await keyboard.ask({ title: "A note", multiline: true });   // null if they gave up
@@ -14,6 +17,7 @@
  *   // with a ray: const hit = keyboard.pick(raycaster); keyboard.aim(hit); on select: keyboard.press(hit)
  */
 import * as THREE from "three";
+import { copiedRefused } from "./client-frame.js";
 import { keyAt, placeKeys, TextEntry, type PlacedKey } from "./keys.js";
 import { wrapText } from "./panel-store.js";
 import { createVoice, type Voice } from "./speech.js";
@@ -83,6 +87,19 @@ export interface Keyboard {
   dispose(): void;
 }
 
+/**
+ * What the keyboard says when Paste gets nothing, in the headset, in place of its title. Refused with no keyboard of
+ * the headset's own to hand over to, it says what every row that reads what was copied says (`copiedRefused`,
+ * client-frame.ts): in a world shown inside another page, why, and what does work.
+ */
+export const PASTE_SAID = {
+  empty: "Nothing to paste: the clipboard is empty.",
+  /** The browser refused, and the headset has its own keyboard: handed over to it. */
+  toSystem: "This browser keeps its clipboard from the page. Paste with the headset's keyboard, open now.",
+  /** The browser refused, and there is no keyboard of the headset's own: `copiedRefused`'s words, for "the words". */
+  refused: (inFrame?: boolean): string => copiedRefused("Copy the words", inFrame),
+} as const;
+
 const W = 1024;
 const SHOW = 300; // pixels for the words, above the keys
 const KEYS = 520; // and for the keys
@@ -121,10 +138,11 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     notice = message;
     stale = true;
   };
+  const canPaste = () => typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
   const systemOffered = () => !!(o.session?.() as unknown as { isSystemKeyboardSupported?: boolean } | null | undefined)?.isSystemKeyboardSupported;
   const lay = () => {
     const mic = !!voice.source;
-    keys = live ? placeLiveKeys(live.keys.layer, { mic }) : placeKeys(entry.layer, { multiline: entry.multiline, system: systemOffered(), mic });
+    keys = live ? placeLiveKeys(live.keys.layer, { mic }) : placeKeys(entry.layer, { multiline: entry.multiline, system: systemOffered(), mic, paste: canPaste() });
     stale = true;
   };
 
@@ -213,6 +231,33 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     e.stopImmediatePropagation();
     entry.type(text);
     stale = true;
+  };
+
+  /**
+   * What is on the clipboard, typed where the words are going. Asked from the press itself, so the browser counts it
+   * as the visitor's own. Refused, the headset's own keyboard is handed the words where it has one: its paste is the
+   * browser's, which the page never sees.
+   */
+  const pasteInto = async (into: TextEntry) => {
+    let text: string | null;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      text = null;
+    }
+    // Put away, or asked for something else, while the browser thought about it.
+    if (into !== entry || !done) return;
+    if (text) {
+      into.type(text);
+      notice = "";
+      lay();
+      return;
+    }
+    if (text === "") return say(PASTE_SAID.empty);
+    if (systemOffered()) {
+      say(PASTE_SAID.toSystem);
+      useSystem();
+    } else say(PASTE_SAID.refused());
   };
 
   /** Hand over to the headset's own keyboard, where its browser has one: it types into a text box on the page. */
@@ -339,6 +384,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       if (what === "done") return finish(entry.value);
       if (what === "cancel") return finish(null);
       if (what === "system") useSystem();
+      if (what === "paste") void pasteInto(entry);
       lay();
     },
     pointOf(hit) {
