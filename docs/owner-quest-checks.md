@@ -42,8 +42,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 - **74. BitBrowser with no questions** (five minutes; build bitbrowser-noask3, not yet tried in a headset): see 74 below.
 - **75. Singers in step with your Bluetooth headphones** (five minutes; live since kit 0.150.0): see 75 below.
-- **76. Signing in by phone in BitBrowser, kept when VR ends** (five minutes; build bitbrowser-keepwindow, not yet tried in
-  a headset): see 76 below.
+- **76. Signing in by phone in BitBrowser, kept when VR ends** (six minutes; build bitbrowser-paneltyping, not yet tried
+  in a headset): see 76 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1466,7 +1466,7 @@ this check says how far the Quest's browser gets it right. In the Cathedral (htt
 - If mouths are still ahead with the headphones, a "Sound comes late? Nudge" control on the Sound row is the planned
   fix (docs/backlog/music-in-sync.md); your answer sets its starting point.
 
-## 76. Signing in by phone in BitBrowser, kept when VR ends (five minutes; build bitbrowser-keepwindow, 2026-12-10)
+## 76. Signing in by phone in BitBrowser, kept when VR ends (six minutes; build bitbrowser-paneltyping, 2026-12-10)
 
 **Why:** you couldn't sign in by phone in BitBrowser. BitBrowser's log showed why: the world ended its own VR a moment
 after BitLogin's page opened over it, and BitBrowser closed the page with VR, so your phone could never finish. Coming
@@ -1474,8 +1474,9 @@ back into VR then left you with no hands. This build keeps BitLogin's page open 
 gives your hands back. The world ending VR is being fixed on BitPortal's side; until it is live you will still be
 taken out of VR at step 2.
 
-Install bitbrowser-keepwindow-2026-12-10 from http://192.168.68.84:8898/apk/bitbrowser-keepwindow-2026-12-10.apk (its
-SHA-256 begins 523c88e7). Then:
+Install bitbrowser-paneltyping-2026-12-10 from http://192.168.68.84:8898/apk/bitbrowser-paneltyping-2026-12-10.apk (its
+SHA-256 begins d3bbea50; it also draws BitBrowser's keyboard under a window shown over a world, for the sign-in
+without a phone that is being built). Then:
 
 1. On your phone, be signed in at https://bitlogin.network.
 2. In BitBrowser, in a world (Cyberspace, say), in VR, signed out or as a guest: open the menu, You, and press
@@ -1487,4 +1488,8 @@ SHA-256 begins 523c88e7). Then:
 - Say: whether BitLogin's page stayed open at step 3, and whether it ended signed in.
 - Say: whether going back reached the world's page cleanly, and whether you had your hands and could move in VR.
 - Say: anything the phone said at the end.
+
+One more, for the sign-in without a phone: in BitBrowser's flat browser, open https://webauthn.io and press
+**Register** with any name. Say whether a passkey was offered and made, or nothing happened or it failed. If it fails,
+BitLogin's window in your headset leads with the password there and shows no passkey button.
 
