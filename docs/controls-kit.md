@@ -2283,6 +2283,14 @@ close. Say it in world.json, and the kit hears the place through it:
   first parts only once the list has. The list never rejects; where the
   world serves none it is null, and every part is made on the device as
   before.
+  For a programme, ask for the next work's parts a while before the one
+  playing ends, not as soon as it begins (a visitor who leaves early
+  fetches nothing they never hear), and give a slow link longer:
+  `leadFor(servedBytes(nextList, "singer"), rate, 60)` is how many
+  seconds before, at least 60, and one and a half times what those parts
+  take at `rate`. Measure `rate` from the work's own fetch: the
+  `fetchedBytes` that `makeSingerParts`' progress says, over the seconds
+  since you called it. Until something is measured it is the least.
   `choir.perform(work)` changes works in place, for a programme sung by
   one choir: its figures stay where they stand, and each takes the new
   work's notes, words and dynamics by its part and its place in it (a

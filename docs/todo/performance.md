@@ -10,7 +10,7 @@ One correction to every slow-link figure before the harness PR: the trial's serv
 
 ## The Cathedral
 
-- [ ] **The next work's lead grows with the link.** 60 s plus the 25 s rest covers 29 MB at 2.7 Mbit/s; slower, the next work starts before its parts are in. lead = max(60, 1.5 × size ÷ rate), the rate measured from the playing work's own fetch (the orchestrator, after #1366).
+- [x] **The next work's lead grows with the link.** 60 s plus the 25 s rest covers 29 MB at 2.7 Mbit/s; slower, the next work starts before its parts are in. lead = max(60, 1.5 × size ÷ rate), the rate measured from the playing work's own fetch (the orchestrator, after #1366).
 - [ ] **Bone textures: what is left.** The 77k–91k bone-texture sends per 8 s were gone from main by 2026-12-09 (6,500 on a phone, after #1323 left one choir and the next); one skeleton per figure (`shareSkeletons`) brings them to about 2,000, and their GL time to 31–40 ms per 8 s on a phone. Frames showed no change beyond the machine's load. Nothing more planned here; figures posed once a frame (next) is where the bones' cost is.
 - [ ] **The first chord after a tap, measured properly.** Today's figures are from page load, with sound started by the harness's own activation, on a machine at load 12–30. Phone: live 11.6–14.5 s, main 10.7–11.3 s, 1327 14.1–15.1 s. Headset: live 3.5–6.0 s, main 3.3–5.2 s, 1327 2.8–3.0 s. Next: `trials/cathedral-choir-slow-link.mjs` (a tap, 9 Mbit/s and 150 ms) on a quiet machine, before 1327 and after.
 - [ ] **Hidden choirs' bones worked out each frame.** The matrix pass is 2.3 ms on a desk and 5–7 ms on the phone. 2,052 of 2,736 bones belong to hidden choirs. Leaving them out saves 0.1–0.5 ms on a desk and nothing clear on the phone. Small. 1323 (merged) leaves one choir and the next, so most of it may be gone: measure the matrix pass on main again before any work.
@@ -27,6 +27,11 @@ One correction to every slow-link figure before the harness PR: the trial's serv
 - [ ] **Each Docent has its own MeshPhysicalMaterial.** Read, not yet measured; one shared material per look would do.
 - [ ] **Each door has its own materials.** Read, not yet measured.
 - [ ] **A door's water window close up.** In the made-up headset (software drawing, so only relative), frames were about 40% slower within a metre of a door than further off, in the Starter Home and the Grove (`trials/walk-into-door.mjs`, 2026-12-09): the window's water shader filling more of the view. The owner's Quest showed its loading ring there, though that was mostly BitBrowser's work inside the frame (docs/backlog/door-didnt-open.md). Measure on the Quest (GPU frame time at 3 m, 1 m and in the arch), then try the water's ripple loop or its resolution close up.
+
+## Headset smoothness
+
+- [ ] **The first colour emoji a page draws.** The Docent's chest draws each figure's designation, an emoji, in a 20 px colour-emoji font (`chestPicture`, as the choir's figures are dressed after a tap). The first such emoji costs 60 ms on the main thread at a desk on the GPU, once (549 ms under SwiftShader, which the slow-link trial used: most of its "main thread" wall, 2026-12-10); each after, 1.3 ms. Measure on the phone and the made-up headset first (the first draw's time, and a frame's around it); then draw the first one at idle before any figure is dressed, or before the world is ready.
+- [ ] **Shaders compiled on first use, as a figure or the choir first shows.** three waits for a program the first time it draws it (`getProgramInfoLog` in `onFirstUse`): 20 ms from the tap to the first chord at a desk on the GPU, 150 ms under SwiftShader. On a phone or headset a frame or two may stall as the choir shows. Measure first (frames around the choir's showing, the made-up headset and the phone); then `renderer.compileAsync` on the choir before it is shown (three's `KHR_parallel_shader_compile` where there is one).
 
 ## The harness
 
