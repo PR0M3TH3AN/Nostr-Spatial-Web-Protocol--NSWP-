@@ -18098,7 +18098,7 @@ ${e.o.says}`;
       setPlaying(on4) {
         if (on4 === playing) return;
         playing = on4;
-        if (on4 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: the bar comes back when the round ends.");
+        if (on4 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: your controls are behind the mark.");
         changed();
       },
       setPresence(next) {
