@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A jukebox's start is heard on time when its timer comes late** (`packages/sdk/src/music-jukebox.ts`; docs/backlog/music-in-sync.md, fix 4): a busy page's timer can come tens of milliseconds after the start it was set for, and the work was then begun at its very start that much behind everyone. It now begins where the work has got to by the clock, as NSWP-18 says ("or, coming after it, where it has got to"). `trials/jukebox.mjs` gains G: with Cal's start timer held back 80 ms, his bar fell 78 and 88 ms behind Ben's on main, and moved 5 and 1 ms here. D now allows a host's own start to begin within its timer's lateness (30 ms) of the start, not only at 0.
+
 ## 0.149.0
 
 - **The kit's plugin, cut for kit 0.149.0** (`plugins/bitportal-kit/`, version 0.149.0): changed since kit 0.148.0: controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
