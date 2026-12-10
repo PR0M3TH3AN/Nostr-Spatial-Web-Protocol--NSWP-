@@ -19,7 +19,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { castMisfits, castOf, parsePerformance, PERFORMANCE_FORMAT, type Performance, type PerformanceNote, type PerformancePart, type PerformancePerformer, type PerformanceSyllable } from "@nswp/core";
+import { castMisfits, castOf, parsePerformance, unheardPerformers, PERFORMANCE_FORMAT, type Performance, type PerformanceNote, type PerformancePart, type PerformancePerformer, type PerformanceSyllable } from "@nswp/core";
 
 export const ARCHIVE = "https://music.theologyinsights.org";
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -334,6 +334,28 @@ export async function musicAdd(id: string, o: MusicAddOptions): Promise<MusicAdd
   const wasm = own.webassembly === true;
   if (!wasm) said.push(`To make its parts on the visitor's device, this world's world.json needs "webassembly": true beside "world" (it adds 'wasm-unsafe-eval' to the page's script-src, and nothing else); without it the browser refuses the engine.`);
   return { ok: true, said, performance: back.value };
+}
+
+/**
+ * Whether every performer of a world's copy of a work is heard and seen (docs/backlog/music-check-refuses-silent-singers.md):
+ * none with no notes, and no singer with notes and no words, unless it says it rests the whole work (`"rests": true`).
+ * Three of the Cathedral's carols went live with every singer so; they sang from their served parts, and no face moved.
+ */
+export function musicPerformersHeard(id: string, world: string): MusicAddResult {
+  const at = join(world, "music", id, "performance.json");
+  if (!existsSync(at)) return { ok: false, said: [`music/${id}: no performance.json.`] };
+  const back = parsePerformance(JSON.parse(readFileSync(at, "utf8")));
+  if (!back.ok) return { ok: false, said: [`music/${id}: its performance.json doesn't read as a performance: ${back.errors.map((e) => `${e.code} at ${e.path}`).join("; ")}.`] };
+  const unheard = unheardPerformers(back.value);
+  if (!unheard.length) return { ok: true, said: [`music/${id}: every performer has its notes${back.value.parts.some((p) => p.kind === "singer") ? ", and every singer its words" : ""}.`] };
+  const words = { no_notes: "no notes", no_syllables: "notes and no words (syllables)" };
+  return {
+    ok: false,
+    said: [
+      `music/${id}: ${unheard.map((u) => `${u.part}/${u.performer} has ${words[u.why]}`).join("; ")}. Nobody would see them perform, and a singer's face wouldn't move.`,
+      `Bring the work in again from its source (nswp music add ${id} --world <its folder>). A performer meant to rest the whole work says so in performance.json: "rests": true, with no notes.`,
+    ],
+  };
 }
 
 /** Whether a world's copy of a work still matches its pins. */

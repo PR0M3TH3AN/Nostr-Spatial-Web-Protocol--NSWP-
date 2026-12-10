@@ -2437,7 +2437,11 @@ close. Say it in world.json, and the kit hears the place through it:
   and say so in `world.json`: `"musicCast": "every"`. A world that sings
   its works' choir alone, every instrument part left out of what it
   performs, says `"musicCast": "singers"`: only the singing parts are
-  held to the first work's. A choir hidden (its `group.visible`
+  held to the first work's. `nswp music check`, and the build of a world
+  that serves the work, also refuse a work with a performer nobody would
+  see perform: one with no notes, or a singer with notes and no words
+  (three carols once went live so, every face still). One meant to rest
+  the whole work says `"rests": true` in `performance.json`. A choir hidden (its `group.visible`
   false, or anything it stands in) is posed by nothing and three.js walks
   none of its figures' bones, at no cost a frame; seen again, each takes
   up where the music is, which went on being heard. Parts made before

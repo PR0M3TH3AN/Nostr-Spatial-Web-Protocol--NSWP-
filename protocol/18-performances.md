@@ -64,6 +64,7 @@ tempo's own beats.
 | `syllables` | A singer's words, in order (below); empty for an instrument |
 | `seed` | A whole number of its own, so it moves its own way. Optional |
 | `stem` | Its sound made once and served by the world: `file` and `sha256`. Optional |
+| `rests` | `true` for a performer that rests the whole work: no notes, and nothing missing. Optional. A performer with no notes, or a singer with notes and no words, that doesn't say so is taken for a fault: `nswp music check` and a world's build refuse the work, naming each (`unheardPerformers`) |
 
 ### A syllable
 
@@ -91,6 +92,7 @@ performed:
 | `note_invalid` | A note out of order, with no length, or a pitch outside 0 to 127; a singer's notes overlapping |
 | `syllable_invalid` | A syllable with no text or vowel, or out of time |
 | `instrument_syllables` | An instrument with words |
+| `rests_with_notes` | A performer that says it rests the whole work, with notes |
 
 | Warning (performed as read) | |
 |---|---|
@@ -98,6 +100,7 @@ performed:
 | `field_unknown` | A field this version doesn't know: left as it is |
 | `dynamics_invalid` | A dynamics point out of order or outside 0 to 1: dropped |
 | `stress_invalid` | A stress that isn't 0, 1 or 2: read as none |
+| `rests_invalid` | `rests` other than `true`: read as not resting |
 
 Its structure is `schemas/performance.schema.json`, and what every reader must make of a file is
 `vectors/performances.json`.
