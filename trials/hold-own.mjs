@@ -2,8 +2,9 @@
 // playground's own blasters, held by `holdInHand`, got neither the hand swap nor the "B Reload" tag, and B still opened
 // the menu). In a made-up Quest 3, the Grove holds a block of its own through `presence.holdOwn` (the trial's
 // `holdOwn` hook), with Fire and Reload: it is in the right hand's palm, the tag says Trigger Fire and B Reload, the
-// right B is its second press and the free left hand's B opens the menu; the left grip on it takes it into the left
-// hand, the world told, the tag saying Y; and let go, the right B opens the menu again. Then at a desk, the Bag tab
+// right B is its second press and the free left hand's Y opens no menu (the world's); the left grip on it takes it into the left
+// hand, the world told, the tag saying Y; blurred, it comes out of the palm and is back in it when restored; and let go,
+// no face button opens the menu (the menu is on the arm since NSWP 1460). Then at a desk, the Bag tab
 // offers "Swap hands" while it is held. Pictures in SHOTS/hold-own/ (never committed).
 //
 // Sealed: Chrome's own resolver finds no host, every request is answered here, and no relay is answered at all (no
@@ -112,13 +113,12 @@ try {
   await place("left", [-0.35, 1.0, -0.2]);
   await page.waitForTimeout(400);
 
-  // ---- B on the holding hand is its second press; the free hand's B is the menu.
+  // ---- B on the holding hand is its second press; the free hand's is the world's, and opens no menu (the menu is on
+  // the arm since "One HUD on every device", NSWP 1460).
   await press("right", "b-button");
   check("the right B is its second press, and opens no menu", (await ownThing())?.seconds === 1 && !(await consoleOpen()), { own: await ownThing(), console: await consoleOpen() });
   await press("left", "y-button");
-  check("the free left hand's Y opens the menu", await consoleOpen(), await consoleOpen());
-  await press("left", "y-button");
-  await until(async () => !(await consoleOpen()), 3000);
+  check("the free left hand's Y opens no menu: it is the world's", !(await consoleOpen()), await consoleOpen());
 
   // ---- The left grip pressed away from it takes nothing; on it, takes it.
   await squeeze("left");
@@ -138,17 +138,27 @@ try {
   await press("left", "y-button");
   check("the left Y is its second press now", (await ownThing())?.seconds === 2 && !(await consoleOpen()), { own: await ownThing(), console: await consoleOpen() });
   await press("right", "b-button");
-  check("the free right hand's B opens the menu", await consoleOpen(), await consoleOpen());
-  await press("right", "b-button");
-  await until(async () => !(await consoleOpen()), 3000);
+  check("the free right hand's B opens no menu: it is the world's", !(await consoleOpen()), await consoleOpen());
 
-  // ---- Let go: the tag goes, and B on either hand is the menu again.
+  // ---- Blurred (a Quest's own menu over the session, which takes the controllers), restored, let go
+  // (nswp-agents, 2026-12-10: the kit forgot the drawn hand's palm before taking the thing out of it, so it stayed in
+  // the palm while blurred, drawn 20 m off; docs/backlog/hand-stuck-pointing.md).
+  const blur = (on) => ev((b) => { window.__xr.updateVisibilityState(b ? "visible-blurred" : "visible"); for (const c of ["left", "right"]) window.__xr.controllers[c].connected = !b; }, on);
+  await blur(true);
+  const blurred = await until(async () => { const o = await ownThing(); return o && !o.inPalm ? o : null; }, 5000);
+  check("blurred, the world's own thing comes out of the hand's palm, back where the world keeps it", !!blurred, await ownThing());
+  await blur(false);
+  await place("left", [-0.35, 1.0, -0.2]);
+  await place("right", [0.2, 1.2, -0.35]);
+  const restored = await until(async () => { const o = await ownThing(); return o?.inPalm ? o : null; }, 8000);
+  check("restored, it is in the holding hand's palm again", !!restored && restored.side === "left", restored ?? (await ownThing()));
+
+  // ---- Let go: the tag goes, and no face button opens the menu (out of the palm when let go: test/hold-own-palm.test.ts).
   await holdOwn(false);
   const gone = await until(async () => { const t = await tag(); return t && t.lines.length === 0 ? t : null; }, 5000);
   check("let go, the tag says nothing", !!gone, await tag());
   await press("left", "y-button");
-  check("let go, the left Y opens the menu again", await consoleOpen(), await consoleOpen());
-  await press("left", "y-button");
+  check("let go, the left Y still opens no menu", !(await consoleOpen()), await consoleOpen());
   check("no page errors in the headset", errors.length === 0, errors);
 
   // ---- At a desk: the Bag tab offers Swap hands while the world's own thing is held.

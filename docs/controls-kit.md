@@ -928,6 +928,50 @@ it as `ctx.presence.heads()`.
 for (const { at } of presence.roomHeads()) if (Math.hypot(at[0] - npc.x, at[2] - npc.z) < 1) npc.stepAside(at);
 ```
 
+### Values of your own, said to the room
+
+`presence.say(name, value)` holds a value of your world's own and says it
+to everyone in the room, and to anyone who joins later; `presence.heard(name,
+fn)` tells you each member's (protocol/06-rooms.md, "A world's own values").
+For things everyone in a room should see alike that nobody needs to keep:
+which hall a group stands in, a member's place on a board, a game's turn.
+
+- **A name** is `<world>:<word>`: a-z, 0-9 and -, 32 characters at most,
+  never the kit's own `juke:` or `room:`. **A value** is anything JSON of
+  4096 bytes at most; `null` holds it no more.
+- **The latest only.** Each member holds one value of each name; a new one
+  takes its place, and nothing is queued. At most one a second goes for each
+  name: said oftener, the latest goes when the second is up. The same value
+  again is not said.
+- **Over the room only.** It goes over the room's own connections, never a
+  relay, and nothing keeps it: what a member holds goes with them. `say`
+  returns false, and says nothing, outside these limits or with no room
+  joined.
+- **`heard`** calls `fn(sessionPubkey, value)` at once for each member's
+  value held now, then for each new one, and with `null` when they let it go,
+  leave or drop (the moment `onGone` is told), and for everyone when this
+  visitor leaves the room. The key is the member's session key in this room,
+  the one `presence` draws them by, not who they are. Your own values are
+  not told back to you. It returns how to stop.
+- **Through leaving and joining.** What `heard` asked for stays through
+  `leave()` and the next `join`, and what this page holds is said in the new
+  room by itself. Say `null` to stop holding one.
+- **In a big room.** A newcomer is told each name by the 64 members who
+  changed theirs most recently, not by everyone, and each member holds the 64
+  most recent of a name (the one longest unchanged is let go, and told as
+  `null`). At 200 members, a newcomer receives about 5 KB for a 60-byte
+  value, and at most about 264 KB for a name every member fills to 4 KB:
+  keep big values to names few members hold.
+- **In a room that shows only named people**, a member's values are heard
+  only once their pass has checked out, as everything else of them is.
+
+```js
+presence.heard("cyberspace:in", (who, v) => (v ? showInHall(who, v.hall) : leftHall(who)));
+presence.say("cyberspace:in", { hall: "observatory" });
+```
+
+In our worlds' page it is `kit.say` and `kit.heard`, the same.
+
 ### People's names and pictures
 
 Someone who came by name is shown by the name and the picture from their
@@ -2126,6 +2170,7 @@ const sounds = createSounds({
   theme: { cues: { step: "sounds/step.ogg", hover: null }, music: "sounds/loop.ogg" },
 });
 addSoundControls(controls, sounds);        // the Sound part of the menu, and the controls made audible
+                                           // (with "Sound reaches you after: 51 ms", as the browser says)
 sounds.play("cross");                      // a cue, by name
 // each frame, with how far the visitor was moved (not how their head swayed):
 sounds.moved(metres);
@@ -2328,6 +2373,12 @@ close. Say it in world.json, and the kit hears the place through it:
   any length holds a few windows decoded, never the whole part; give it
   `choir` (its `usePart`), not a function of samples, which holds each
   part whole (`Choir.useSamples`, for samples of a world's own).
+  What is seen goes with what is heard: the figures and the words go by
+  `choir.heardAt`, where the music is as it reaches the visitor's ears
+  (`choir.at` less `heardLatency(ctx)`, the browser's `baseLatency` and
+  `outputLatency`, about 50 ms at a desk and often 150 to 250 ms more over
+  Bluetooth). `choir.at` stays the scheduled time, for anything that plays
+  or ends a work.
   `choir.forget()` lets every part go and keeps the figures;
   `dispose()` does too, and a disposed choir holds no part handed on
   later (a fetch still on its way). To stop the fetching itself, give
@@ -2353,6 +2404,21 @@ close. Say it in world.json, and the kit hears the place through it:
   take at `rate`. Measure `rate` from the work's own fetch: the
   `fetchedBytes` that `makeSingerParts`' progress says, over the seconds
   since you called it. Until something is measured it is the least.
+  Keep a choir to a timeline others share (a jukebox's room): give
+  `start` where that timeline is, `choir.start(ctx.audio.context,
+  ctx.audio.music, from, { keep: () => (Date.now() - startedWall) / 1000 })`
+  (null from `keep` once the work isn't the one sung). It begins exactly
+  there, and every two seconds it reads how far its own audio clock has
+  slipped (a stall of the device's sound, a busy phone or headset, a
+  little drift anyway); past 50 ms it moves back, from a moment a tenth
+  of a second ahead, with a 4 ms dip so the jump makes no click (moved
+  later, a little is heard again; moved earlier, a little is left out).
+  Left out, a page that stalls stays behind everyone else to the work's
+  end. `choir.inStep` says its last reading and the moves it made. Any
+  other player kept to a shared timeline can use the same reading:
+  `new InStep(where)`, `look(at)` as often as it looks ahead, and move its
+  clock by what it returns (`PartPlayer.moveTo` for a part played a
+  window at a time).
   `choir.perform(work)` changes works in place, for a programme sung by
   one choir: its figures stay where they stand, and each takes the new
   work's notes, words and dynamics by its part and its place in it (a
@@ -2403,7 +2469,13 @@ close. Say it in world.json, and the kit hears the place through it:
   `juke.setChannel(...)` only when it is a different object (the same one
   for as long as the room is the same; null out of a room, where the
   visitor is their own host). The Cathedral's choir runs this way
-  (sites/cathedral/src/choir.ts).
+  (sites/cathedral/src/choir.ts). Everyone in the room goes by the host's
+  clock: each member asks it the time over the room (`juke:ping:`/`pong:`,
+  to the host alone, a few on joining, then every 20 s), so a phone whose
+  clock is off still hears the work with everyone. `juke.time` is the
+  reading (`{ offsetMs, tripMs, answered }`); `juke.position(work)` is where
+  the work is by the room's time, in seconds, to give a performer as its
+  `keep` (`choir.start(ctx, out, from, { keep: () => juke.position(work) })`).
 
 ## Casual and intense: the two ways of moving
 

@@ -232,10 +232,19 @@ there asked for, or, when nobody has, the one played longest ago (of those ready
   70°; larger on an upright phone, about half on one held on its side), a long title wrapped between words and made
   smaller before it is ever cut, and then only after a whole word; the whole queue, and who asked, in the menu
   ("Ask for the next piece"), with a row for each work. Askers are shown by the name the room already shows them by.
-- **One time:** each device's own wall clock. Two devices begin together to within their clocks' difference: on one
-  machine, two visitors begun together were within 11 ms of each other, one joining mid-work within 34 ms, and a
-  device whose clock was 250 ms off heard it 233 to 269 ms off (`trials/jukebox.mjs`, as each browser hears it). Phones keep their clocks by the network's time, usually within a few tens of milliseconds;
-  one set by hand can be seconds off.
+- **One time:** the host's clock. Each member asks it the time (`juke:ping:`, to the host alone, said once) and the
+  host answers with its own (`juke:pong:`, to the asker alone): three asks 100 ms apart on choosing a host, then one
+  every 20 s, so a host answers as many as are in the room, never their square. The member keeps the last eight
+  answers and reads the host's clock less its own from the one that came back soonest, taking half its round trip each
+  way; it begins and joins by that. It holds the host's word until its first three answers are in, 1 s at most; a host
+  that never answers (an older kit) is then followed by the member's own clock, as before. On one machine, a device
+  whose clock was 250 ms ahead heard the work 289 and 334 ms ahead before, and 1 to 14 ms from the others with this
+  (medians of three runs; `trials/jukebox.mjs`, as each browser hears it). Two visitors begun together stay within
+  about 12 ms, one joining mid-work within about 30.
+  Once begun, a device's sound runs by its own audio clock, which stalls when the
+  device is busy and drifts a little anyway (3 to 9 ms a minute at a desk; a stall under load once lost 5 s in two
+  minutes): a performer kept to the room's timeline reads how far it has slipped every two seconds and, past 50 ms,
+  moves back to it (the kit's `InStep`; `trials/choir-in-step.mjs`).
 
 ## The words on screen
 
@@ -243,6 +252,12 @@ While a performance is sung, its words are on the visitor's screen by default. T
 before it begins and stays a moment after. Words already sung are bright, the word being sung fills as its syllables
 go by, and words to come are dimmer. A line is a phrase (`phraseEnd`), and in a hymn every part sings the same words,
 so the first singing part's are shown unless a world names another.
+
+- **Seen as it is heard.** The words, and every performer's face, mouth, hands and keys, go by where the music is as
+  it reaches the visitor's ears: the time it is scheduled at, less the time the browser says a sound takes to reach
+  them (`baseLatency` and `outputLatency`: about 50 ms at a desk, often 150 to 250 ms more over Bluetooth). Before,
+  they went by the scheduled time and were seen 29 to 37 ms before they were heard at a desk (medians; Bluetooth's
+  much more); now 14 ms after, the frame they are next drawn on (`trials/choir-heard.mjs`).
 
 - **Wherever the music is heard, fading out with it.** The words follow the voices' own level where the visitor is,
   by the same fall-off their voices have in the room, the echo's longer reach included: full wherever the singers are

@@ -27,6 +27,7 @@
  * nothing here is heard before their first tap or key.
  */
 import { cleanAcoustics } from "@nswp/core";
+import { heardLatency } from "./audio-latency.js";
 import { fileStore } from "./file-store.js";
 import { createRoomBus, type RoomBus } from "./room-echo.js";
 import {
@@ -1213,6 +1214,15 @@ export function addSoundControls(controls: Controls, sounds: Sounds, opts: Sound
       },
     },
     level("sound-voices", "Voices", "voices"),
+    {
+      // How long sound takes to reach this visitor's ears, as their browser says (Bluetooth adds much): one number
+      // they can read to us. The kit's figures already wait for it; pressing says so.
+      id: "sound-delay",
+      section: "sound",
+      icon: "sound",
+      label: () => `Sound reaches you after: ${Math.round(heardLatency(sounds.context) * 1000)} ms`,
+      act: () => controls.say(`Your browser says sound takes ${Math.round(heardLatency(sounds.context) * 1000)} ms to reach you. Singers' mouths and hands wait that long, so you see them as you hear them.`),
+    },
     {
       id: "sound-hum",
       section: "sound",
