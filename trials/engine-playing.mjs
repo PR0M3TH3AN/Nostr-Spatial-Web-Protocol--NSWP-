@@ -94,14 +94,14 @@ try {
     await v.world().evaluate(() => window.NSWP.playing("1"));
     const during = await v.until(async () => ((await v.view()).presence === "quiet" ? { presence: "quiet", buttons: await shown() } : null), 5000);
     const marks = await hud.getByRole("button").evaluateAll((all) => all.filter((b) => b.checkVisibility()).length);
-    const line = await hud.getByText("Playing: the bar comes back when the round ends.").first().isVisible().catch(() => false);
+    const line = await hud.getByText("Playing: your controls are behind the mark.").first().isVisible().catch(() => false);
     await v.page.screenshot({ path: join(shots, "2-alone-while-a-round-is-played.png") });
     await v.world().evaluate(() => window.NSWP.playing("0"));
     const after = await v.until(async () => ((await v.view()).presence === "full" ? { presence: "full", buttons: await shown() } : null), 5000);
     await v.page.screenshot({ path: join(shots, "3-alone-after-the-round.png") });
     results["alone: drawn as, and buttons shown, before, during and after a round"] = { before, during, after };
     check("alone: while a round is played the world's name steps aside with the bar, and a mark stays", before.presence === "full" && before.buttons === 1 && !!during && during.buttons === 0 && marks >= 1, { before, during, marks });
-    check("alone: a line says the bar comes back when the round ends", line);
+    check("alone: a line says the controls are behind the mark", line);
     check("alone: the moment the round ends the bar is back", !!after && after.buttons === before.buttons, { before, after });
     check("alone: no page errors", v.errors.length === 0, v.errors);
     await v.ctx.close();

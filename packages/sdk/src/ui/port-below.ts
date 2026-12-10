@@ -108,7 +108,7 @@ const cardOf = (card: MenuCard, sent?: unknown, latest?: () => unknown): UiCard 
  *   visitor's pinned tabs follow.
  * - The look is the visitor's own. A world's colour doesn't tint the menu.
  */
-export function mergeView(base: UiView, world: MenuWorld | null, from: { address: string; pins: readonly string[]; pictures?: ReadonlyMap<string, unknown>; micLent?: boolean }): UiView {
+export function mergeView(base: UiView, world: MenuWorld | null, from: { address: string; pins: readonly string[]; pictures?: ReadonlyMap<string, unknown>; micLent?: boolean; accent?: string }): UiView {
   if (!world) return base;
   const order = (id: string) => {
     const i = STANDARD_TABS.indexOf(id);
@@ -181,8 +181,13 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
   const bar = [...clientLead, ...placeKeys.filter((i) => !clientLead.includes(i)), ...worldLead, ...hand, ...worldRest.slice(0, room), ...base.hotbar.filter((i) => i.kept)];
   const keyOf = new Map(bar.map((item, i) => [item.id, String(i + 1)]));
   for (const s of shown) s.items = s.items.map((item) => ({ ...item, key: keyOf.get(item.id) ?? "" }));
+  // The world's own tile beside the arch: its tabs leave the client's strip and are opened by it, in the world's colour.
+  const tile = world.tile;
+  const tileTabs = tile && !tile.press ? (tile.tabs ?? []).filter((id) => own.some((s) => s.id === id)) : [];
+  for (const s of shown) if (tileTabs.includes(s.id)) s.world = true;
   return {
     ...base,
+    world: tile && (tile.press || tileTabs.length) ? { name: tile.name, icon: iconOf(tile.icon), accent: from.accent ?? base.theme.accent, tabs: tileTabs, press: !!tile.press } : null,
     title: world.title || base.title,
     address: from.address,
     target: world.target[0] ?? "",
@@ -698,6 +703,8 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       if (opts.worldColours === false || !speaks || e.origin !== origin) return;
       const colours = coloursFromLook(data);
       if (colours) {
+        // The world's own colour, for its tile beside the arch: whatever the client's bar is drawn in.
+        worldAccent = colours.accent;
         showColours(colours);
         // Its skin, where it has one (protocol/11-the-visitors-console.md, "A world's skin"): the client's bar, menu
         // and panels drawn in it, with `hud` as the world draws it now. Its four colours are drawn above, fading.
@@ -707,6 +714,9 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     }
     if (data.nswp === "here") {
       coloursMayGo();
+      // Another page: its tile and colour are its own to say.
+      menuOf = "kit";
+      worldAccent = undefined;
       // A new page is up in the frame. Said after its load, it is that load's; said before, it is the next one's.
       if (awaiting) awaiting = false;
       else early = true;
@@ -879,10 +889,29 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     }
   };
 
+  /** Which menu the sheet shows: the world's own (its tile's tabs) or this client's. A new page starts at the client's. */
+  let menuOf: "world" | "kit" = "kit";
+  let worldAccent: string | undefined;
   const port: WorldPort = {
     // Whether the frame has the microphone, as this client lent it: only a client that lends it can say it hasn't. One
     // that has no way to lend it never lends on a press, so it takes the world's word for its row.
-    view: () => mergeView(controls.view(), speaks ? world : null, { address: host(), pins: controls.pins, pictures, micLent: micLentNow() }),
+    view: () => mergeView(controls.view(), speaks ? world : null, { address: host(), pins: controls.pins, pictures, micLent: micLentNow(), ...(worldAccent ? { accent: worldAccent } : {}) }),
+    get menuOf() {
+      return menuOf === "world" && speaks && world?.tile ? "world" : "kit";
+    },
+    set menuOf(next) {
+      const to = next === "world" && speaks && world?.tile ? "world" : "kit";
+      if (to === menuOf) return;
+      menuOf = to;
+      for (const fn of [...viewers]) fn();
+    },
+    // The world's tile, where it is a press of the world's own: said down to the one world that described it.
+    pressWorld() {
+      if (!speaks || !world?.tile?.press) return;
+      if (!open) setTimeout(() => !open && frame.focus(), 0);
+      controls.signal("press");
+      say({ tile: true });
+    },
     subscribe(fn) {
       viewers.add(fn);
       return () => void viewers.delete(fn);

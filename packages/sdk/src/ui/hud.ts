@@ -38,7 +38,7 @@ const L = MARK.sill;
 import { ago } from "./feed.js";
 import { chatParts } from "./chat.js";
 import { sayStays, type Controls, type UiCard, type UiItemView, type UiView } from "./model.js";
-import { createHoldWatch, SUMMON_KEY } from "./summon.js";
+import { createHoldWatch, isSummons } from "./summon.js";
 import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
 import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
@@ -205,6 +205,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* ---- a few words for a moment: bottom left */
 .says { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 128px * var(--s)); display: grid; gap: 6px; max-width: min(80vw, 360px); }
 .say { padding: 8px 12px; border-radius: 4px 12px 12px 4px; border-left: 2px solid rgb(var(--accent)); }
+/* A line said over the view stands over whatever the world draws there (its own labels, signs): near-opaque, so a
+   world's words behind it can't be read through it and the two never read as one (the orchestrator, 2026-12-09). */
+.says .say { background: rgba(var(--glass), .94); }
 /* Something held in the left hand is drawn low on the left of the view: the lines stand on the right instead, mirrored,
    so a message the visitor needs to read never lies over what they hold (the orchestrator, 2026-12-09). What is held
    stays where it is: it never moves for a line said (BitPortal's measure, 2026-12-04). */
@@ -451,6 +454,29 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .close { min-height: ${LOOK.foot.close.height}px; padding: 0 ${LOOK.foot.close.padX}px; border-radius: ${LOOK.foot.close.corners}px; border: 1px solid rgba(var(--ink), ${a(LOOK.foot.close.edge)}); }
 .close:hover { border-color: rgb(var(--ink)); }
 
+/* ---- the world's own tile, just left of the menu's (controls.worldMenu): the same glass tile, in the world's colour,
+   whatever look the visitor chose. A picture of the world's own is drawn inside its frame, never in place of it; its
+   place is the kit's, and no world moves it. */
+.world-tile { --accent: var(--world); position: absolute; top: max(12px, env(safe-area-inset-top)); right: calc(max(12px, env(safe-area-inset-right)) + ${T.w + 8}px);
+  pointer-events: auto; display: grid; place-items: center; width: ${T.w}px; height: ${T.h}px; padding: 0; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; }
+.world-tile .face { display: grid; place-items: center; width: ${Math.round(T.w * 0.6)}px; height: ${Math.round(T.w * 0.6)}px; border-radius: 7px; overflow: hidden; color: rgb(var(--accent)); }
+.world-tile .face svg { width: 78%; height: 78%; }
+.world-tile .face canvas { width: 100%; height: 100%; display: block; }
+.world-tile:hover, .world-tile[aria-expanded="true"] { border-color: rgb(var(--accent)); }
+.world-tile[hidden] { display: none; }
+.world-tile .hint { right: 0; }
+/* The world's own menu in the sheet: the same sheet in the same place, in the world's colour. */
+.sheet.world { --accent: var(--world); }
+/* The way to the other menu, at the head of the tabs: the arch in the world's menu, the world's tile in BitPortal's. */
+.tab.switch { gap: 8px; }
+.tab.switch .mark { width: ${Math.round(A.w * 0.62)}px; height: ${Math.round(A.h * 0.62)}px; border-radius: ${Math.round(A.top * 0.62)}px ${Math.round(A.top * 0.62)}px ${Math.round(A.bottom * 0.62)}px ${Math.round(A.bottom * 0.62)}px; }
+.tab.switch .mark::after { display: none; }
+.tab.switch.to-world { color: rgb(var(--world)); }
+.tab.switch.to-world svg { color: rgb(var(--world)); }
+.tab.switch + .tab { margin-left: 10px; }
+/* BitPortal's menu, chosen, is drawn over everything: the world's own panels too. */
+:host([data-over]) { z-index: 2147483647; }
+
 /* ---- quiet: one mark in a corner, and everything else behind it. A world's HUD of its own may dim it, never hide it. */
 .quiet { opacity: var(--mark-dim, 1); transition: opacity .2s; }
 .quiet:hover, .quiet:focus-visible, .quiet[aria-expanded="true"] { opacity: 1; }
@@ -458,11 +484,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .quiet .mark { margin-bottom: ${T.h - A.h - 2 * A.y}px; }
 .quiet:hover, .quiet[aria-expanded="true"] { border-color: rgb(var(--accent)); }
 :host([data-presence="quiet"]) .quiet { display: grid; }
+/* On a phone the mark floats by itself, smaller, with no tile behind it: a tap brings the HUD up. */
+:host([data-touch]) .quiet { background: none; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; scale: .72; }
+:host([data-touch]) .quiet .mark { box-shadow: 0 0 ${MARK.glow * 1.6}px rgba(var(--accent), ${MARK.glowAlpha}), 0 0 1px rgba(0, 0, 0, .6); }
 /* Quiet where the visitor plays by touch keeps the bar: there is no keyboard to keep for play, and nothing else to press for what it carries. */
 :host([data-presence="quiet"][data-bar]) .bar { display: flex; }
 :host([data-pad]) .bar { display: none !important; }
-:host([data-presence="quiet"]) :is(.id, .menu, .bar, .target, .corner),
-:host([data-presence="hidden"]) :is(.id, .menu, .bar, .target, .corner, .says, .loading) { display: none; }
+:host([data-presence="quiet"]) :is(.id, .menu, .world-tile, .bar, .target, .corner),
+:host([data-presence="hidden"]) :is(.id, .menu, .world-tile, .bar, .target, .corner, .says, .loading) { display: none; }
 :host([data-corner="top-left"]) .quiet { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); }
 :host([data-corner="top-right"]) .quiet { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
 :host([data-corner="bottom-left"]) .quiet { bottom: max(12px, env(safe-area-inset-bottom)); left: max(12px, env(safe-area-inset-left)); }
@@ -622,13 +651,19 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
    * Whether the bar is shown: in full, and in quiet where the visit started by touch; never while a touch screen's
    * stick and buttons are up (the owner, 2026-12-02: stepped aside while a game is played, upright and on its side).
    */
-  const barShown = (presence: string, pad = false) => !pad && (presence === "full" || (presence === "quiet" && startingForm() === "touch"));
+  // Where a world has the screen (quiet, playing), the mark alone, on a phone too: a tap brings the bar up with the
+  // rest (docs/backlog/headset-menu-on-the-arm.md, "The same HUD on every device").
+  const barShown = (presence: string, pad = false) => !pad && presence === "full";
   // The menu's button is the mark, with no words, in every form (the owner, 2026-11-24: "can we use this menu icon
   // everywhere? With no text? Still have the color changes of course."). Its name is still read aloud, and its key
   // still opens it; a hint says both on hover with a mouse (the owner: "Yes, hover hint"), and nowhere else.
   const hint = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
   const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint());
   const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint());
+  // The world's own tile, just left of the menu's (`controls.worldMenu`): its face is the world's icon or picture.
+  const worldFace = el("span", { class: "face", "aria-hidden": "true" });
+  const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
+  const worldTile = el("button", { class: "world-tile glass", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", hidden: "" }, worldFace, worldHint);
   const target = el("div", { class: "target glass", "aria-live": "polite" });
   // Still loading, though they are in: the world's words, how far along, and a line that fills (controls.setLoading).
   // Its words are read out when they change; how far along is not, or every percent would be.
@@ -783,11 +818,137 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   let rowsFor = "";
   let rowsOpen = false;
   let arrivingTimer: ReturnType<typeof setTimeout> | null = null;
-  root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id, menu, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine, target, bar));
+  root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id, worldTile, menu, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine, target, bar));
   (opts.parent ?? document.body).append(host);
 
   let open = false;
   let section = "";
+  /**
+   * Stepped in: where a world has the screen (quiet, playing, or the mouse captured), the summons brought the whole
+   * HUD up in its places. It stays until the summons again, Escape, or a press on the game puts it away.
+   */
+  let up = false;
+  /** The whole view, every tab: `draw` works on the sheet's own menu's tabs, the world's or BitPortal's. */
+  let wholeView: UiView | null = null;
+  /** The tabs of the menu the sheet shows: the world's own (its tile's) or BitPortal's (every other). */
+  const ofSheet = (v: UiView): UiView => ({ ...v, sections: v.sections.filter((x) => (controls.menuOf === "world" ? !!x.world : !x.world)) });
+  /** The world's tile as last drawn: its words and face are only changed when they change. */
+  let worldDrawn = "";
+  const drawWorldTile = (whole: UiView) => {
+    const w = whole.world;
+    host.style.setProperty("--world", rgb(w?.accent ?? whole.theme.accent));
+    worldTile.hidden = !w || whole.presence === "hidden";
+    worldTile.setAttribute("aria-expanded", String(open && controls.menuOf === "world"));
+    menu.setAttribute("aria-expanded", String(open && controls.menuOf === "kit"));
+    if (!w) return void (worldDrawn = "");
+    const picture = w.picture?.() ?? null;
+    const said = JSON.stringify([w.name, w.icon, w.press, picture ? markOf(picture) : 0]);
+    if (said === worldDrawn) return;
+    worldDrawn = said;
+    worldTile.setAttribute("aria-label", `${w.name}: this world's menu`);
+    worldHint.textContent = w.name;
+    let face: Node | null = icon(w.icon ?? "list");
+    if (picture) {
+      // Drawn small inside the tile's frame, never in place of it: a world's picture can't pass for the arch.
+      const c = document.createElement("canvas");
+      c.width = c.height = 96;
+      try {
+        c.getContext("2d")?.drawImage(picture, 0, 0, 96, 96);
+        face = c;
+      } catch {
+        /* its icon, then */
+      }
+    }
+    worldFace.replaceChildren(...(face ? [face] : []));
+  };
+  /**
+   * At the head of the tabs, the way to the other menu: in the world's own, the arch, to BitPortal's (one arrow press
+   * from the world's first tab, then Enter); in BitPortal's, the world's tile, back to the world's. None without a tile.
+   */
+  const switchTab = (whole: UiView): HTMLElement[] => {
+    const w = whole.world;
+    if (!w || w.press || !w.tabs.length) return [];
+    const toKit = controls.menuOf === "world";
+    const b = el("button", { class: `tab switch ${toKit ? "to-kit" : "to-world"}`, type: "button", role: "tab", "aria-selected": "false", tabindex: "-1", "data-switch": "" }, toKit ? el("span", { class: "mark", "aria-hidden": "true" }) : icon(w.icon ?? "list"), toKit ? "BitPortal" : w.name);
+    b.setAttribute("aria-label", toKit ? "BitPortal's menu" : `${w.name}: this world's menu`);
+    b.addEventListener("click", () => (toKit ? openKit() : openWorld()));
+    return [b];
+  };
+  /** Said once ever, the first time a world's menu opens first: where BitPortal's is. */
+  const FOUND_ARCH = "nswp.hud.found-arch";
+  const tellOfArch = () => {
+    try {
+      if (localStorage.getItem(FOUND_ARCH)) return;
+      localStorage.setItem(FOUND_ARCH, "1");
+    } catch {
+      /* said every time, then: better than never */
+    }
+    controls.say("BitPortal's menu: the arch, or ← then Enter.");
+  };
+  /** The world's own menu, on its first tab: or the world's own press, for a menu the kit doesn't draw. */
+  const openWorld = (first = false) => {
+    const w = controls.view().world;
+    if (!w) return;
+    if (w.press) {
+      controls.pressWorld();
+      return;
+    }
+    const was = controls.menuOf;
+    controls.menuOf = "world";
+    if (!open || was !== "world") {
+      section = w.tabs[0] ?? "";
+      chose = true;
+    }
+    if (open) draw();
+    else setOpen(true);
+    focusTab();
+    if (first) tellOfArch();
+  };
+  /** BitPortal's menu: drawn over everything. */
+  const openKit = () => {
+    const was = controls.menuOf;
+    controls.menuOf = "kit";
+    if (was !== "kit") {
+      chose = false;
+      section = "";
+    }
+    if (open) {
+      draw();
+      focusTab();
+    } else setOpen(true);
+  };
+  const focusTab = () => (tabs.querySelector('[aria-selected="true"]') as HTMLElement | null)?.focus();
+  /** The game's menu first: the world's, where it has a tile, else BitPortal's, as before. */
+  const openFirst = () => {
+    const w = controls.view().world;
+    if (w) openWorld(true);
+    else openKit();
+  };
+  /** Bring the whole HUD up where the world has the screen; the mouse is let go, and full screen is kept. */
+  const stepIn = () => {
+    if (up) return;
+    up = true;
+    try {
+      if (document.pointerLockElement) document.exitPointerLock();
+    } catch {
+      /* nothing held */
+    }
+    draw();
+    openFirst();
+  };
+  const stepOut = () => {
+    if (!up) return;
+    up = false;
+    if (open) setOpen(false);
+    draw();
+  };
+  /** The summons, the visitor's own in every world: the game's menu first; again, it is all put away. */
+  const summon = () => {
+    if (up) return stepOut();
+    if (controls.view().presence === "quiet") return stepIn();
+    if (open) return setOpen(false);
+    openFirst();
+  };
   /** The tab last signalled as the one in sight (`menuTab`). */
   let toldTab = "";
   /** Whether the visitor has picked a section themselves. Until they do, the menu comes up on the first: the way home. */
@@ -1629,7 +1790,14 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const draw = () => {
     if (pressing()) return void (owed = true);
     owed = false;
-    const view: UiView = controls.view();
+    const whole: UiView = controls.view();
+    wholeView = whole;
+    // A world's tile went: its menu with it.
+    if (!whole.world && controls.menuOf === "world") controls.menuOf = "kit";
+    const view: UiView = ofSheet(whole);
+    // Stepped in where the world has the screen: the whole HUD, in its places, as at "full".
+    if (up && view.presence !== "quiet") up = false;
+    if (up) view.presence = "full";
     const t = view.theme;
     host.style.setProperty("--accent", rgb(t.accent));
     host.style.setProperty("--ink", rgb(t.ink));
@@ -1644,6 +1812,12 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     host.dataset.hud = view.hud;
     host.classList.toggle("moving", t.motion);
     host.dataset.presence = view.presence;
+    host.toggleAttribute("data-up", up);
+    host.toggleAttribute("data-touch", startingForm() === "touch");
+    // BitPortal's menu, chosen, over everything; the world's own menu stays at the HUD's place among the world's things.
+    host.toggleAttribute("data-over", open && controls.menuOf === "kit");
+    drawWorldTile(whole);
+    sheet.classList.toggle("world", controls.menuOf === "world");
     // Where the bar is: in full, and in quiet where the visitor plays by touch (the owner, 2026-11-24, of the Arcade
     // on his phone: "On mobile I can't see the menu bar in the arcade"). Quiet keeps the keyboard for play; a touch
     // screen has none, and without the bar nothing is there to press for what it carries. By the form the visit
@@ -1661,11 +1835,13 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     host.classList.toggle("no-menu-key", view.keys.menu === null);
     host.classList.toggle("no-hotbar-keys", !view.keys.hotbar);
     // The hint says the key, where there is one: a world can switch it off.
-    const hintWords = view.keys.menu ? `Menu, ${view.keys.menu.toUpperCase()}` : "Menu";
-    for (const b of [menu, quiet]) { const words = b.querySelector(".hint"); if (words && words.textContent !== hintWords) words.textContent = hintWords; }
+    // Stepped in, or where the world has the screen, the summons is the way: "~" says it, and puts it away again.
+    const hintWords = up ? "BitPortal's menu. ~ puts it all away" : view.keys.menu ? `Menu, ${view.keys.menu.toUpperCase()}` : "Menu";
+    const quietWords = "Menu, ~";
+    for (const [b, w] of [[menu, hintWords], [quiet, quietWords]] as const) { const words = b.querySelector(".hint"); if (words && words.textContent !== w) words.textContent = w; }
     title.textContent = view.title;
     address.textContent = view.address;
-    sayWho(view.sections.find((section) => section.id === "you")?.card ?? null);
+    sayWho(whole.sections.find((section) => section.id === "you")?.card ?? null);
     // The way to fill the screen, where there is one and it isn't filled: out of the way while who they are is said there.
     full.hidden = !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
     // Still loading: said in the world's own words, as text, with how far along where it can say.
@@ -1708,7 +1884,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // pictures of the tab in sight are each given a number the first time they are seen.
     const inSight = open ? view.sections.find((s) => s.id === section) : undefined;
     const pictured = inSight ? [inSight.card?.face ? markOf(inSight.card.face) : 0, ...inSight.items.map((i) => (i.picture ? markOf(i.picture()) : 0))] : [];
-    const now = JSON.stringify([view.hotbar, view.pins, view.pinsFull, view.sections, section, open, view.presence, pictured]);
+    const now = JSON.stringify([view.hotbar, view.pins, view.pinsFull, view.sections, section, open, view.presence, pictured, controls.menuOf, whole.world?.name ?? "", whole.world?.tabs ?? []]);
     if (now === drawn) return;
     drawn = now;
 
@@ -1792,6 +1968,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     }
 
     tabs.replaceChildren(
+      ...switchTab(whole),
       ...view.sections.map((s) => {
         // One stop for the Tab key, on the tab that is up: left and right go along the rest (below).
         const b = el("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
@@ -1950,9 +2127,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       if (at && at[0] !== null && at[1] !== null) typingIn.input.setSelectionRange(at[0], at[1]);
     }
     // A row that is no longer anywhere takes what was half typed in it away with it.
-    const still = new Set(view.sections.flatMap((s) => s.items.filter((i) => i.kind === "field").map((i) => i.id)));
+    const still = new Set((wholeView ?? view).sections.flatMap((s) => s.items.filter((i) => i.kind === "field").map((i) => i.id)));
     for (const id of [...fields.keys()]) if (!still.has(id)) fields.delete(id);
-    const bars = new Set(view.sections.flatMap((s) => s.items.filter((i) => i.kind === "slider").map((i) => i.id)));
+    const bars = new Set((wholeView ?? view).sections.flatMap((s) => s.items.filter((i) => i.kind === "slider").map((i) => i.id)));
     for (const id of [...sliders.keys()]) if (!bars.has(id)) sliders.delete(id);
     if (fresh && about) rows.scrollTop = 0;
     rows.hidden = !current?.items.length && !current?.card;
@@ -2007,7 +2184,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (!next) wanted = null;
     // Asked for by name: that section, whether the menu is up already or not.
     if (next && at) {
-      if (controls.view().sections.some((s) => s.id === at)) {
+      const tab = controls.view().sections.find((s) => s.id === at);
+      if (tab) controls.menuOf = tab.world ? "world" : "kit";
+      if (tab) {
         wanted = null;
         section = at;
         chose = true;
@@ -2057,7 +2236,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // door in the world, in a world's own page or in a client's above one (where, without this, the press went to
   // the frame and the world heard keys with the menu still up). Closed at the end of the press, so that no part of
   // it reaches what is underneath.
-  outside.addEventListener("click", () => setOpen(false));
+  outside.addEventListener("click", () => {
+    setOpen(false);
+    stepOut();
+  });
   // Shown inside a client that draws the sign-in address's panel over the world (client-frame.ts): the panel is
   // drawn where this menu is, so the menu says where that is, steps aside while the panel is up, and comes back.
   setMenuPlace(() => {
@@ -2078,8 +2260,28 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       setOpen(true, back);
     }
   });
-  menu.addEventListener("click", () => setOpen(!open));
-  quiet.addEventListener("click", () => setOpen(!open));
+  menu.addEventListener("click", () => (open && controls.menuOf === "kit" ? setOpen(false) : openKit()));
+  worldTile.addEventListener("click", () => (open && controls.menuOf === "world" ? setOpen(false) : openWorld()));
+  // The mark, where the world has the screen: the step in. With a free cursor, the mouse resting on it does the same.
+  quiet.addEventListener("click", () => (up ? stepOut() : stepIn()));
+  let markRest: ReturnType<typeof setTimeout> | null = null;
+  quiet.addEventListener("pointerenter", (e) => {
+    if (e.pointerType !== "mouse" || document.pointerLockElement) return;
+    markRest = setTimeout(() => {
+      markRest = null;
+      stepIn();
+    }, 260);
+  });
+  quiet.addEventListener("pointerleave", () => {
+    if (markRest) clearTimeout(markRest);
+    markRest = null;
+  });
+  // Stepped in, a press on the game puts the HUD away and play goes on: on a phone, the tap on the game.
+  const onGamePress = (e: PointerEvent) => {
+    if (!up || e.composedPath().includes(host)) return;
+    stepOut();
+  };
+  addEventListener("pointerdown", onGamePress, true);
   close.addEventListener("click", () => setOpen(false));
   pinIt.addEventListener("click", () => {
     const here = controls.view().sections.find((s) => s.id === section);
@@ -2091,7 +2293,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   /** One of the visitor's few keys, by name, said by a framed world that heard it. */
   const pressKey = (key: string): void => {
     if (host.hidden || chatOnly) return;
-    if (key === "summon") return setOpen(!open);
+    if (key === "summon") return summon();
+    if (key === "escape" && up && !open) return stepOut();
     if (key === "escape") {
       const does = escapeDoes({ menuOpen: open, held: escapeHeld() });
       if (does === "close-menu") return setOpen(false);
@@ -2101,7 +2304,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     }
     const view = controls.view();
     if (key === "menu") return void (view.keys.menu && view.presence !== "hidden" && setOpen(!open));
-    if (!/^[1-9]$/.test(key) || !view.keys.hotbar || view.presence !== "full") return;
+    if (!/^[1-9]$/.test(key) || !((view.keys.hotbar && view.presence === "full") || up)) return;
     const item = view.hotbar.find((i) => i.key === key);
     if (item) return void press(item);
     const pin = view.pins.find((p) => p.key && p.key === key);
@@ -2114,6 +2317,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // Escape: in fullscreen, where the page holds the key, the first opens the menu and the next leaves fullscreen
     // (ui/fullscreen.ts, `escapeDoes`). Otherwise it closes an open menu whatever the world has done with the other
     // keys: a way out of our own sheet is ours to keep.
+    if (e.key === "Escape" && !chatOnly && up && !open) {
+      e.preventDefault();
+      return stepOut();
+    }
     if (e.key === "Escape" && !chatOnly) {
       const does = escapeDoes({ menuOpen: open, held: escapeHeld() });
       if (does !== "nothing") e.preventDefault();
@@ -2129,7 +2336,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       e.preventDefault();
       return setChatOpen(true);
     }
-    if (chatOnly || !view.keys.hotbar || view.presence !== "full") return;
+    // Stepped in, the number keys press the bar, whatever the world has done with them.
+    if (chatOnly || !((view.keys.hotbar && view.presence === "full") || up)) return;
     const item = view.hotbar.find((i) => i.key === e.key);
     if (item) return press(item);
     const pin = view.pins.find((p) => p.key && p.key === e.key);
@@ -2157,9 +2365,24 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step && e.key !== "Home" && e.key !== "End") return;
     if (at && !onStrip && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT" || at.isContentEditable)) return;
-    const ids = controls.view().sections.map((x) => x.id);
-    if (ids.length < 2) return;
+    // The way to the other menu stands first: one press of the left arrow from the first tab, then Enter.
+    const toOther = tabs.querySelector("[data-switch]") as HTMLElement | null;
+    if (toOther && at === toOther) {
+      if (e.key === "ArrowLeft" || e.key === "Home") return void (e.preventDefault(), e.stopImmediatePropagation());
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return focusTab();
+      }
+    }
+    const ids = ofSheet(controls.view()).sections.map((x) => x.id);
     const now = Math.max(0, ids.indexOf(section));
+    if (toOther && (e.key === "Home" || (e.key === "ArrowLeft" && now === 0))) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return toOther.focus();
+    }
+    if (ids.length < 2) return;
     const to = step ? (now + step + ids.length) % ids.length : e.key === "Home" ? 0 : ids.length - 1;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -2177,19 +2400,19 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // can neither take the gesture nor be disturbed by it.
   const onSummonKey = (e: KeyboardEvent) => {
     // With only the chat's pane, the summons is the world's end of the port's to hear, and to say upward.
-    if (chatOnly || e.code !== SUMMON_KEY || host.hidden || !plainPress(e)) return;
+    if (chatOnly || host.hidden || !isSummons(e, plainPress)) return;
     const at = e.composedPath()[0] as HTMLElement | undefined;
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (!e.repeat) setOpen(!open);
+    if (!e.repeat) summon();
   };
   const swallow = (e: KeyboardEvent) => {
-    if (!chatOnly && e.code === SUMMON_KEY && !host.hidden && plainPress(e)) e.stopImmediatePropagation();
+    if (!chatOnly && !host.hidden && isSummons(e, plainPress)) e.stopImmediatePropagation();
   };
   const hold = createHoldWatch({
     onHeld: () => {
-      if (!host.hidden) setOpen(!open);
+      if (!host.hidden) summon();
     },
   });
   const onTouch = (e: TouchEvent) => hold.touches([...e.touches].map((t) => ({ x: t.clientX, y: t.clientY })));
@@ -2314,6 +2537,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       stopLeft();
       document.removeEventListener("fullscreenchange", draw);
       removeEventListener("keydown", onSummonKey, listening);
+      removeEventListener("pointerdown", onGamePress, true);
       removeEventListener("keydown", onTabKey, true);
       removeEventListener("keyup", swallow, listening);
       for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) removeEventListener(type, onTouch, watching);

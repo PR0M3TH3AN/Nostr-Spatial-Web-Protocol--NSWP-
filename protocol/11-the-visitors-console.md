@@ -44,14 +44,25 @@ whatever the world has done with the keys:
 
 | On | The summons |
 |---|---|
-| A desk | The key left of 1 (`` ` ``, by its place on the keyboard and not by what it types) |
-| A touch screen | Two fingers held still for a little over half a second |
-| A headset, with controllers | The upper face button (B or Y) held for a little over half a second |
+| A desk | The key left of 1 (`` ` ``, by its place on the keyboard and not by what it types), alone: with Shift it is the world's |
+| A touch screen | A tap on the mark, or two fingers held still for a little over half a second |
+| A headset | A hand turned palm up and held a moment: the mark stands on that forearm, and the other hand presses it |
+
+At a desk and on a touch screen, while the world has the screen (a quiet
+console, a round being played, or the mouse taken), the summons brings the
+whole console up in its own places at once and lets the mouse go. It never
+leaves fullscreen, and its words say the key, not Escape, which a browser
+keeps for leaving fullscreen. Then Enter, the arrows or a click move between
+its menus, and the number keys press its bar. A world with a tile of its own
+([NSWP-02](02-doors.md), "A world's description") has its own menu opened
+first, with the client's mark beside it, one press away.
 
 It is put away the same way, or with Escape or its Close button, or by a
 press anywhere outside it. That press puts the console away and is nothing
 else: it is not a step, a shot or a door in the world underneath. In a
-headset, a press of the same button or its Close button puts it away.
+headset, its Close button or the palm turned down puts it away. Every face
+button there is the world's: no controller button opens or closes the
+console, and the hands are never covered.
 
 In fullscreen at a desk, where the browser lets a page hold Escape, Escape
 is the console first: the first press brings it up, and a press with it up
@@ -63,8 +74,9 @@ fullscreen with Escape: a client never holds the key so that they can't.
 A world:
 
 - **never uses the summons for anything of its own.** A pinch, a two-finger
-  drag and a press of B or Y are still the world's: it is the hold, and that
-  one key, that are the visitor's.
+  drag, Shift with the key left of 1 (a world's own console) and every
+  controller button are still the world's: it is the hold, the tap on the
+  mark, the palm turned up and that one key alone that are the visitor's.
 - **never stops it reaching the console.** The reference console listens
   before the world does, so a world built with it can't do this by accident.
 - **never draws anything that could be taken for the console,** summoned or
@@ -487,10 +499,10 @@ In another engine, through the engine script: `NSWP.presence("hidden")`,
 
 ## Proposed, not built
 
-- **Tracked hands with a hidden console.** With controllers, B or Y held is
-  the summons. With hands and no buttons, a quiet console answers to a raised
-  wrist, and a hidden one has no summons yet. A palm turned to the face and
-  held is the likely gesture; it needs trying in a headset first.
+- **The palm turned up, tried on a real headset.** The summons in a headset
+  is a hand turned palm up and held, with controllers or bare hands. It is
+  built and tried in a made-up headset. Whether it never comes up while a
+  visitor aims something held, on a real Quest, is still to be tried.
 - **Saying so in the manifest.** Whether a world should be able to say it
   keeps this agreement, so a client can warn before a crossing into one that
   doesn't (Q33).

@@ -29,7 +29,7 @@ describe("a round being played", () => {
     c.setPlaying(true);
     expect(c.presence).toBe("quiet");
     expect(c.view()).toMatchObject({ presence: "quiet", level: "quiet", playing: true });
-    expect(said).toEqual(["Playing: the bar comes back when the round ends."]);
+    expect(said).toEqual(["Playing: your controls are behind the mark."]);
     c.setPlaying(true);
     expect(said).toHaveLength(1);
     c.setPlaying(false);
