@@ -160,6 +160,16 @@ A page is told nothing about the visitor by any of these. On arrival it gets
 the same arrival context as today ([NSWP-03](../protocol/03-arrival.md)), with
 whatever the visitor chose at the Airlock and nothing else.
 
+**One field of `carried` the shell acts on itself:**
+
+- `ask` (true, or left out): someone other than the visitor chose this door,
+  for example a link written in a room's chat. Show the Airlock's whole card
+  for this crossing, even when the door checks out and "Ask at each door" is
+  off. It never changes the visitor's saved setting. Anyone may set it, and it
+  only ever makes the browser ask. It is the same as `ask=1` on the kit's
+  Airlock address (core `AirlockUrlOptions.ask`;
+  [NSWP-02](../protocol/02-doors.md), "A door someone else chose").
+
 **Names `can()` answers to**, as agreed on 2026-11-21 between the sessions
 building the browser and the kit:
 
