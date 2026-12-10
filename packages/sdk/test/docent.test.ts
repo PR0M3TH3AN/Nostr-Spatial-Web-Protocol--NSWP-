@@ -80,9 +80,10 @@ describe("a Docent", () => {
       d.model.traverse((o) => (o as THREE.Mesh).isMesh && all.push(o as THREE.Mesh));
       return all;
     };
-    // The same shapes, never copied; materials of its own: body, eye and chest.
+    // The same shapes, never copied (the far level's one shape made once, for every Docent); materials of its own:
+    // body, eye and chest, and the far level's one.
     expect(meshes(a).map((m) => m.geometry)).toEqual(meshes(b).map((m) => m.geometry));
-    expect(a.materials.map((m) => m.name).sort()).toEqual(["body", "eye", "screen"]);
+    expect(a.materials.map((m) => m.name).sort()).toEqual(["body", "eye", "far", "screen"]);
     for (const m of a.materials) expect(b.materials).not.toContain(m);
     const paint = (a.metal.userData as { paint: Record<string, { value: THREE.Color }> }).paint;
     expect(`#${paint.pShell!.value.getHexString()}`).toBe(look.color);
@@ -101,9 +102,9 @@ describe("a Docent", () => {
       d.model.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && all.push((o as THREE.SkinnedMesh).skeleton));
       return all;
     };
-    // Three levels of detail, three pieces each, on the file's 57 bones: worked out and sent once a frame, not three
-    // times. Never another Docent's.
-    expect(skeletons(a)).toHaveLength(9);
+    // Three levels of detail, three pieces each up close and one far off, on the file's 57 bones: worked out and sent
+    // once a frame, not three times. Never another Docent's.
+    expect(skeletons(a)).toHaveLength(7);
     expect(new Set(skeletons(a)).size).toBe(1);
     expect(skeletons(a)[0]!.bones).toHaveLength(57);
     expect(skeletons(b)[0]).not.toBe(skeletons(a)[0]);
