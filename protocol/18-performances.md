@@ -238,6 +238,10 @@ there asked for, or, when nobody has, the one played longest ago (of those ready
   whose clock was 250 ms ahead heard the work 289 and 334 ms ahead before, and 1 to 14 ms from the others with this
   (medians of three runs; `trials/jukebox.mjs`, as each browser hears it). Two visitors begun together stay within
   about 12 ms, one joining mid-work within about 30.
+  Once begun, a device's sound runs by its own audio clock, which stalls when the
+  device is busy and drifts a little anyway (3 to 9 ms a minute at a desk; a stall under load once lost 5 s in two
+  minutes): a performer kept to the room's timeline reads how far it has slipped every two seconds and, past 50 ms,
+  moves back to it (the kit's `InStep`; `trials/choir-in-step.mjs`).
 
 ## The words on screen
 
