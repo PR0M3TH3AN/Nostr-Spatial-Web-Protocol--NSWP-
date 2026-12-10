@@ -24,7 +24,7 @@ import { OFFER_ROW } from "./offer.js";
 
 export { helpWords } from "./ui/help.js";
 export { keepMenu, type KeptMenu } from "./menu-keeper.js";
-import { SUMMON_KEY } from "./ui/summon.js";
+import { isSummons } from "./ui/summon.js";
 import { addViewCover, viewCovers } from "./view-covers.js";
 
 speakMenu(MENU_VERSION);
@@ -574,7 +574,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   };
   const onKey = (e: KeyboardEvent) => {
     if (!has || !plainPress(e) || typing(e)) return;
-    if (e.code === SUMMON_KEY) {
+    if (isSummons(e, plainPress)) {
       // The summons is the visitor's whatever the world has done with its keys, and the world never hears it.
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -593,7 +593,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     if (name === "openMenu" && has) tell("menu");
   });
   const swallow = (e: KeyboardEvent) => {
-    if (has && e.code === SUMMON_KEY && plainPress(e)) e.stopImmediatePropagation();
+    if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();
   };
   const listening = { capture: true } as const;
   keys?.addEventListener("keydown", onKey as EventListener, listening);

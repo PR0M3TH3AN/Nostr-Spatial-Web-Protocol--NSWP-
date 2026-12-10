@@ -38,7 +38,7 @@ const L = MARK.sill;
 import { ago } from "./feed.js";
 import { chatParts } from "./chat.js";
 import { sayStays, type Controls, type UiCard, type UiItemView, type UiView } from "./model.js";
-import { createHoldWatch, SUMMON_KEY } from "./summon.js";
+import { createHoldWatch, isSummons } from "./summon.js";
 import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
 import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
@@ -487,8 +487,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* Quiet where the visitor plays by touch keeps the bar: there is no keyboard to keep for play, and nothing else to press for what it carries. */
 :host([data-presence="quiet"][data-bar]) .bar { display: flex; }
 :host([data-pad]) .bar { display: none !important; }
-:host([data-presence="quiet"]) :is(.id, .menu, .bar, .target, .corner),
-:host([data-presence="hidden"]) :is(.id, .menu, .bar, .target, .corner, .says, .loading) { display: none; }
+:host([data-presence="quiet"]) :is(.id, .menu, .world-tile, .bar, .target, .corner),
+:host([data-presence="hidden"]) :is(.id, .menu, .world-tile, .bar, .target, .corner, .says, .loading) { display: none; }
 :host([data-corner="top-left"]) .quiet { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); }
 :host([data-corner="top-right"]) .quiet { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
 :host([data-corner="bottom-left"]) .quiet { bottom: max(12px, env(safe-area-inset-bottom)); left: max(12px, env(safe-area-inset-left)); }
@@ -2397,7 +2397,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // can neither take the gesture nor be disturbed by it.
   const onSummonKey = (e: KeyboardEvent) => {
     // With only the chat's pane, the summons is the world's end of the port's to hear, and to say upward.
-    if (chatOnly || e.code !== SUMMON_KEY || host.hidden || !plainPress(e)) return;
+    if (chatOnly || host.hidden || !isSummons(e, plainPress)) return;
     const at = e.composedPath()[0] as HTMLElement | undefined;
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
     e.preventDefault();
@@ -2405,7 +2405,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (!e.repeat) summon();
   };
   const swallow = (e: KeyboardEvent) => {
-    if (!chatOnly && e.code === SUMMON_KEY && !host.hidden && plainPress(e)) e.stopImmediatePropagation();
+    if (!chatOnly && !host.hidden && isSummons(e, plainPress)) e.stopImmediatePropagation();
   };
   const hold = createHoldWatch({
     onHeld: () => {

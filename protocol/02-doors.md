@@ -590,6 +590,9 @@ pages, and a world takes them only from the page directly above it.
 - the world, whenever what it says changes, whole each time, and no
   oftener than eight times a second: `{ nswp: "menu", world }`, its
   description (below).
+- the client, at the visitor's press on a world's tile that is a press of
+  its own (`tile.press`, below): `{ nswp: "menu", tile: true }`. The same
+  holds of it as of any press, just below.
 - the client, at the visitor's press on something the world described:
   `{ nswp: "menu", press: id }`. Only for an `id` in the world's last
   description. **The word is not the visitor's press:** a browser doesn't
@@ -754,6 +757,31 @@ Plain data. Nothing in it is run, and every word is shown as text.
   and never moves its lines out of the lower half of the view for them. Where
   clearing the buttons would take the lines higher, they stay where they
   always stand.
+- `tile`: the world's own tile, which a client draws beside its own mark
+  (the arch) at a fixed place, always the same size, in the world's own
+  colour: `{ name, icon, tabs }` or `{ name, icon, press: true }`. `name`
+  is at most 24 characters, and `icon` is a name from the console's own set.
+  `tabs` are ids of the world's own `sections`, which then make the world's
+  menu and leave the client's. `press: true` means the world draws its own
+  menu: the client says `{ nswp: "menu", tile: true }` at the visitor's press
+  on the tile, and only while the world's last description has a press tile.
+  That word, like a row's press, is not the visitor's press in the world's page.
+  Since the tile stands beside the client's own way in, a client never takes one
+  that could pass for that way in:
+  - the names "BitPortal", "Menu", "BitPortal's menu" or "BitPortal menu", in
+    any case, or its own name;
+  - a name over 24 characters;
+  - the icons of its own mark or its doors (`menu`, `door`): the tile keeps
+    its name and goes without the icon;
+  - a tab that is the client's own, or one the world never described;
+  - a tile with neither `tabs` nor `press`.
+
+  A picture, where a client draws one, stays inside the world-coloured frame,
+  never full-bleed. While a world has a tile, the client's way in (the
+  summons, or a tap on the mark) opens the world's menu first. The client's
+  own menu is one step away beside it, at the head of the world's tabs. A
+  client that doesn't know `tile` ignores it, and the world's tabs stand in
+  its menu as before.
 
 **The bar.** A client lays its bar out as a world's own bar is laid out, in
 one order everywhere. The place's own keys come first: the main place, Home

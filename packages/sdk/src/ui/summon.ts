@@ -7,9 +7,10 @@
  * So one gesture on each kind of device is the visitor's, in every world,
  * and no world uses it for anything else (protocol/11-the-visitors-console.md):
  *
- * - At a desk: the key left of 1, the one a game's console has always been on.
- * - On a touch screen: two fingers held still for a moment.
- * - In a headset: the upper face button (B or Y) held for a moment.
+ * - At a desk: the key left of 1, the one a game's console has always been on. With Shift it is the world's (its own
+ *   console, say): the summons is the key alone.
+ * - On a touch screen: two fingers held still for a moment, or a tap on the mark.
+ * - In a headset: a hand turned palm up, the menu on its forearm (console.ts). Every face button is the world's.
  *
  * The same gesture puts them away again. Nothing is left on screen
  * afterwards, and whatever had the keys before has them back.
@@ -17,6 +18,9 @@
 
 /** The key, by where it is on the keyboard and not by what it types: left of 1 on every layout. */
 export const SUMMON_KEY = "Backquote";
+/** Whether a key going down is the summons: the key left of 1, with no Shift, Alt or Meta (Shift with it is the world's). */
+export const isSummons = (e: Pick<KeyboardEvent, "code" | "shiftKey" | "ctrlKey" | "metaKey" | "altKey">, plain: (e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey">) => boolean): boolean =>
+  e.code === SUMMON_KEY && !e.shiftKey && plain(e);
 /** How long two fingers, or the button in a headset, are held: milliseconds. */
 export const SUMMON_HOLD = 600;
 /** How far a held finger may drift and still be held, in pixels. Further is a pinch or a drag, which are the world's. */
