@@ -6,12 +6,14 @@
  * chooses, and says when each work begins, so everyone in the hall hears the same bar; alone, or with no room, the
  * visitor is their own host and it plays as before.
  *
- * Each singer's own part is served made from the hall's own files (`music/<work>/parts/`, made once by `nswp music
- * make`, pinned in pieces so it plays from its opening while the rest comes), the nearest singers' first, so the music
- * engine isn't loaded at all; until a part comes, its singer sings with the kit's stand-in voice. Where the hall served
- * none, they are made on this device (makeSingerParts, the archive's engine from the hall's own `music/kit/`). Either
- * way a part is kept in this browser, so a second visit begins with every voice its own. The choir alone for now: a
- * work's organ waits, off the stage, until the kit makes it heard beside the choir.
+ * Each performer's own part is served made from the hall's own files (`music/<work>/parts/`, made once by `nswp music
+ * make`, pinned in pieces so it plays from its opening while the rest comes), the nearest singers' first, then the
+ * organ's once one singer of each section has its opening (the kit's makeParts), so the first chord never waits on it
+ * and the music engine isn't loaded at all; until a singer's part comes, it sings with the kit's stand-in voice (the
+ * organist waits for its own). Where the hall served none, they are made on this device (the archive's engine from the
+ * hall's own `music/kit/`). Either way a part is kept in this browser, so a second visit begins with every voice its
+ * own. The carols' organ plays at the console on the audience's left, at the kit's level for a band (about 7 LU under
+ * the twelve singers); the Messiah's strings and oboes wait, silent and off the stage, for the band.
  *
  * One set of singers sings every work: the choir is built once and changes works where it stands (the kit's
  * `perform`), and only the parts of the work it sings, the one picked and the next are held.
@@ -20,7 +22,7 @@
  */
 import * as THREE from "three";
 import { parsePerformance, type MadeParts, type Performance } from "@nswp/core";
-import { askServedList, leadFor, servedBytes, Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeSingerParts, type JukeboxChannel, type HeldPart, type JukeboxControls, type MakeProgress, type StageLayout } from "nswp-sdk/music";
+import { askServedList, leadFor, Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeParts, type JukeboxChannel, type HeldPart, type JukeboxControls, type MakePartsProgress, type StageLayout } from "nswp-sdk/music";
 
 /**
  * The hall's repertoire, in the order its jukebox keeps (the owner's word, 2026-12-07,
@@ -30,8 +32,7 @@ import { askServedList, leadFor, servedBytes, Choir, Jukebox, jukeboxBoard, juke
  * the board and the menu's tab call it for visitors, where the work's own title is a catalogue's ("Doxology — OLD
  * HUNDREDTH (source-transcription draft)"); its files are as the archive pinned them. The choruses are sung by the
  * choir alone, their strings and oboes silent and off the stage until the band comes (their parts are served, fetched
- * by nothing); the Messiah's solos wait on the owner's word. The Rose's organ part is served with it, and fetched by nothing until
- * the organ comes back (makeParts in place of makeSingerParts).
+ * by nothing); the Messiah's solos wait on the owner's word. The four carols are sung with their organ.
  */
 export const REPERTOIRE: readonly { work: string; shownAs: string }[] = [
   { work: "christmas-o-come-o-come-emmanuel", shownAs: "O Come, O Come, Emmanuel" },
@@ -81,6 +82,11 @@ export const CATHEDRAL_STAGE: StageLayout = {
   ],
   conductor: { x: 0, z: 6.95 },
   audience: { x: 0, z: 30, depth: 22 },
+  // The organ's console on the audience's left of the orchestra's ground (the hall's x -6.5, z -21.05), its bench just
+  // inside the stage's edge, facing across the stage and turned toward the choir, so the organist's hands are seen from
+  // the nave and its pipes hide no soprano from the wall's seats (trials/front-row.mjs, NSWP 1303). Keyed by the carols'
+  // organ part's id.
+  players: { organ: { x: -6.5, z: 3.3, facing: (2 * Math.PI) / 3 } },
   acoustics: { reverbSeconds: 5, wet: 0.33, heardTo: 80 },
 };
 
@@ -94,7 +100,7 @@ export interface HallChoir {
   update(dt: number, at: THREE.Vector3, forward: THREE.Vector3, immersive: boolean): void;
   /** What its sign says now: the voices and where the work comes from. */
   words(): { heading: string; text: string };
-  readonly progress: MakeProgress | null;
+  readonly progress: MakePartsProgress | null;
 }
 
 /**
@@ -103,7 +109,7 @@ export interface HallChoir {
  * after a tap on a phone's link; the worlds session, 2026-12-09).
  */
 const lists = new Map<string, Promise<MadeParts | null>>();
-/** Each work's singers' parts, in bytes as served, once its list has come. */
+/** Each work's singers' parts and its organ's, in bytes as served, once its list has come (the parts its next turn asks for). */
 const listBytes = new Map<string, number>();
 
 /** A work's performance from the hall's own files, or null where it has none (or it doesn't read as one). */
@@ -111,16 +117,16 @@ async function theWork(work: string): Promise<Performance | null> {
   if (!lists.has(work)) {
     const list = askServedList(`./music/${work}/`);
     lists.set(work, list);
-    void list.then((l) => l && listBytes.set(work, servedBytes(l, "singer")));
+    void list.then((l) => l && listBytes.set(work, l.parts.reduce((n, p) => ((p.kind ?? "singer") === "singer" || p.singer === "organ" ? n + p.bytes : n), 0)));
   }
   try {
     const res = await fetch(`./music/${work}/performance.json`, { cache: "no-cache" });
     if (!res.ok) return null;
     const read = parsePerformance(await res.json());
     if (!read.ok) return null;
-    // The choir alone for now: a work's organ stays silent, and off the stage, until the kit makes it heard beside the
-    // choir (as made, 36 dB under it) and fetches it without holding up the singers. Each singer's part is unchanged.
-    return { ...read.value, parts: read.value.parts.filter((p) => p.kind !== "instrument") };
+    // The carols' organ, and no other instrument yet: the Messiah's strings and oboes stay silent, and off the stage,
+    // until the band comes. Each singer's part is unchanged.
+    return { ...read.value, parts: read.value.parts.filter((p) => p.kind !== "instrument" || p.id === "organ") };
   } catch {
     return null;
   }
@@ -133,6 +139,7 @@ async function theWork(work: string): Promise<Performance | null> {
  */
 export async function openChoir(kit: {
   scene: THREE.Scene;
+  alloy(options?: { gloss?: number; sheen?: number }): THREE.Material;
   audio: { context: BaseAudioContext; music: AudioNode };
   holdMusicBack(reason: string): () => void;
   note(key: string, value: unknown): void;
@@ -170,13 +177,13 @@ export async function openChoir(kit: {
   // marks whatever is sung, and nothing else of a choir is built. It is built with the first work's cast, the only one
   // known before ready; a work that comes after and needs a place it hasn't (a part it wasn't built with, or more
   // singers in one) is never made ready, so the jukebox never begins it. Every work the hall serves now fits: four
-  // parts of three singers, the organ left out. It holds the parts of the work it sings, or last sang. Beside it, held
+  // parts of three singers, and the carols' organ (a work without one leaves the console unplayed). It holds the parts of the work it sings, or last sang. Beside it, held
   // apart, the parts of the work the host has picked and of the next, the next's asked for in the last minute of the
   // one playing (NEXT_LEAD), so it begins on time with every voice its own; at that turn they are handed to the choir,
   // and the parts it held let go. A work let go is not fetched further (the kit's AbortSignal). So no more than three
   // works' parts are held, and one set of singers (the performance session's measure of NSWP 1298: 48 Docents and every
   // work's parts decoded on arrival; then NSWP 1323's choir per work, two at a time).
-  const choir = new Choir(works.get(first)!, CATHEDRAL_STAGE, { captions: true });
+  const choir = new Choir(works.get(first)!, CATHEDRAL_STAGE, { captions: true, furniture: kit.alloy() });
   /** Whether the choir has a place for every performer of a work, as `perform` asks. */
   const fits = (perf: Performance): boolean =>
     perf.parts.every((p) => {
@@ -211,7 +218,7 @@ export async function openChoir(kit: {
     return h;
   };
   hold(first);
-  let progress: MakeProgress | null = null;
+  let progress: MakePartsProgress | null = null;
   /** Bytes a second this link has brought a work's parts at, last measured; null until a part has been fetched. */
   let linkRate: number | null = null;
   /** How long before the work playing ends the next work's parts are asked for, in seconds. */
@@ -298,7 +305,11 @@ export async function openChoir(kit: {
       for (const [id, part] of h.parts) choir.usePart(id, part);
       h.parts.clear();
     }
-    choir.start(kit.audio.context, kit.audio.music, Math.max(0, (Date.now() - playing.startedWall) / 1000), { echo: true });
+    // Kept to the room's timeline (where the work has got to by the wall clock, the same for everyone in the room) for as
+    // long as this work plays: a stalled device's sound moves back to it, not on behind everyone to the work's end.
+    const sung = playing;
+    const where = () => (playing === sung ? (Date.now() - sung.startedWall) / 1000 : null);
+    choir.start(kit.audio.context, kit.audio.music, Math.max(0, where() ?? 0), { echo: true, keep: where });
     playing.begun = true;
     letGo ??= kit.holdMusicBack("the Cathedral's choir");
     want();
@@ -389,8 +400,9 @@ export async function openChoir(kit: {
         const began = performance.now();
         await Promise.race([
           gone,
-          makeSingerParts(
-            { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${work}/`, distance: (id) => distance(work, id), ...(lists.has(work) ? { servedList: lists.get(work)! } : {}) },
+          makeParts(
+            // Its organ, where it has one (none asked for where it has none: the Messiah's band waits).
+            { library: "./music/kit/render/renderer.js", engineBase: "./music/kit/engine/", workBase: `./music/${work}/`, instruments: (works.get(work)?.parts ?? []).filter((p) => p.kind === "instrument").map((p) => p.id), distance: (id) => distance(work, id), ...(lists.has(work) ? { servedList: lists.get(work)! } : {}) },
             // Each part held as it came and decoded a window at a time (NSWP-18), never whole: the choir's own work's into
             // the choir; another's apart, its first window ready, until its turn. A part for a work let go is taken by
             // nothing (and counted, for the note).
@@ -474,6 +486,10 @@ export async function openChoir(kit: {
         // When it began by the wall clock (milliseconds): the same for everyone in the room.
         startedWall: playing ? Math.round(playing.startedWall) : null,
         at: choir.at === null ? null : Math.round(choir.at * 10) / 10,
+        // Where it is against the room's timeline, read in this frame (milliseconds; behind is less than 0).
+        aheadMs: playing?.begun && choir.at !== null ? Math.round(choir.at * 1000 - (Date.now() - playing.startedWall)) : null,
+        // How it keeps to the room's timeline: its last reading (milliseconds ahead of the room), its moves and their sum.
+        inStep: choir.inStep && { gapMs: choir.inStep.gap === null ? null : Math.round(choir.inStep.gap * 1000), moves: choir.inStep.moves, movedMs: Math.round(choir.inStep.moved * 1000) },
         ready: choir.partsReady,
         total: choir.partsTotal,
         // Of those, the singers' and the players' (the organ, the strings): each with its own part, of how many.

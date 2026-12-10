@@ -98,7 +98,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.149.0";
+  var KIT_VERSION = "0.150.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -12611,11 +12611,56 @@ postMessage({ t: "started" });
     return { bytes: null, wrong: !!bytes, fault: { cause: bytes ? "wrong" : "missing", host } };
   }
 
+  // packages/sdk/src/room-values.ts
+  var VALUE_NAME = /^([a-z0-9-]+):[a-z0-9-]+$/;
+  var VALUE_NAME_LONGEST = 32;
+  var VALUE_NAMES_KEPT = ["juke", "room"];
+  var VALUE_BYTES = 4096;
+  var VALUE_EVERY_MS = 1e3;
+  var VALUE_MEMBERS = 64;
+  var VALUE_NAMES_PER_MEMBER = 16;
+  var VALUE_SAID = { burst: 4, perSecond: 1 };
+  var encoder = new TextEncoder();
+  function valueName(name) {
+    if (typeof name !== "string" || name.length > VALUE_NAME_LONGEST) return false;
+    const m = VALUE_NAME.exec(name);
+    return !!m && !VALUE_NAMES_KEPT.includes(m[1]);
+  }
+  function valueJson(value) {
+    let json;
+    try {
+      json = JSON.stringify(value);
+    } catch {
+      return null;
+    }
+    if (typeof json !== "string") return null;
+    if (json.length * 3 > VALUE_BYTES && encoder.encode(json).length > VALUE_BYTES) return null;
+    return json;
+  }
+  function valueWord(seq, name, json) {
+    return `val:${seq}:${name}=${json}`;
+  }
+  var WORD = /^val:(\d{1,12}):([a-z0-9:-]{3,32})=/;
+  function readValueWord(word) {
+    if (word.length > VALUE_BYTES + 64) return null;
+    const m = WORD.exec(word);
+    if (!m || !valueName(m[2])) return null;
+    const json = word.slice(m[0].length);
+    if (json.length * 3 > VALUE_BYTES && encoder.encode(json).length > VALUE_BYTES) return null;
+    try {
+      return { seq: Number(m[1]), name: m[2], value: JSON.parse(json) };
+    } catch {
+      return null;
+    }
+  }
+
   // packages/sdk/src/room.ts
   var PLAY_WORD = /^(shot|hit|did|st|tint):/;
   var PLAY_SAID = { burst: 40, perSecond: 30 };
-  var JUKE_WORD = /^juke:(here|now):/;
+  var JUKE_WORD = /^juke:(here|now|ping|pong):/;
   var JUKE_SAID = { burst: 8, perSecond: 1, longest: 200 };
+  var JUKE_TIME_WORD = /^juke:(ping|pong):/;
+  var JUKE_TIME_SAID = { burst: 4, perSecond: 1 };
   var DEFAULT_ICE = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
   var ICE_FROM = "https://bitblocks-ice.bitunlock.workers.dev/";
   var ICE_FROM_WAIT_MS = 3e3;
@@ -12725,6 +12770,7 @@ postMessage({ t: "started" });
         proofs: /* @__PURE__ */ new Set(),
         play: /* @__PURE__ */ new Set(),
         juke: /* @__PURE__ */ new Set(),
+        value: /* @__PURE__ */ new Set(),
         screen: /* @__PURE__ */ new Set(),
         video: /* @__PURE__ */ new Set(),
         tune: /* @__PURE__ */ new Set(),
@@ -13056,6 +13102,7 @@ postMessage({ t: "started" });
         words: createChatGate(),
         plays: createRate(PLAY_SAID.burst, PLAY_SAID.perSecond),
         jukes: createRate(JUKE_SAID.burst, JUKE_SAID.perSecond),
+        jukeTimes: createRate(JUKE_TIME_SAID.burst, JUKE_TIME_SAID.perSecond),
         open: false,
         lastSeen: Date.now(),
         startedAt: Date.now(),
@@ -13211,7 +13258,19 @@ postMessage({ t: "started" });
           } else if (PLAY_WORD.test(e.data)) {
             if (peer.plays.take(Date.now())) this.emit("play", peer.member, e.data);
           } else if (JUKE_WORD.test(e.data)) {
-            if (e.data.length <= JUKE_SAID.longest && peer.jukes.take(Date.now())) this.emit("juke", peer.member, e.data);
+            if (e.data.length <= JUKE_SAID.longest && (JUKE_TIME_WORD.test(e.data) ? peer.jukeTimes : peer.jukes).take(Date.now())) this.emit("juke", peer.member, e.data);
+          } else if (e.data.startsWith("val:")) {
+            const got = readValueWord(e.data);
+            if (got) {
+              const values = peer.values ?? (peer.values = /* @__PURE__ */ new Map());
+              let had = values.get(got.name);
+              if (!had && values.size < VALUE_NAMES_PER_MEMBER) values.set(got.name, had = { seq: -1, gate: createRate(VALUE_SAID.burst, VALUE_SAID.perSecond) });
+              if (had && got.seq > had.seq && had.gate.take(Date.now())) {
+                had.seq = got.seq;
+                if (this.namedOnly && !this.announced.has(peer.member.pubkey)) (peer.valuesWaiting ?? (peer.valuesWaiting = /* @__PURE__ */ new Map())).set(got.name, got.value);
+                else this.emit("value", peer.member, got.name, got.value);
+              }
+            }
           } else if (e.data.startsWith("say:")) {
             const line3 = parseSay(e.data);
             const now = Date.now();
@@ -13288,6 +13347,10 @@ postMessage({ t: "started" });
         if (peer.open) this.emit("member", peer.member);
         for (const w of this.waiting.get(peer.member.pubkey) ?? []) this.emit(w.kind, peer.member, w.stream);
         this.waiting.delete(peer.member.pubkey);
+        if (peer.open) {
+          for (const [name, value] of peer.valuesWaiting ?? []) if (value !== null) this.emit("value", peer.member, name, value);
+        }
+        delete peer.valuesWaiting;
       }
       if (checked.value.picture) peer.member.picture = checked.value.picture;
       else delete peer.member.picture;
@@ -13809,13 +13872,25 @@ postMessage({ t: "started" });
     }
     /**
      * Say something of the room's jukebox (NSWP-18, "A jukebox"): to everyone, or to one member by their key (a newcomer
-     * told what plays). Anything that isn't a jukebox's word is not sent. Said twice, as the channel doesn't try again.
+     * told what plays). Anything that isn't a jukebox's word is not sent. Said twice, as the channel doesn't try again;
+     * `once`, said once (the host's time: a copy 90 ms later would only read its round trip wrong).
      */
-    tellJuke(said3, to) {
+    tellJuke(said3, to, o = {}) {
       if (this.closed || typeof said3 !== "string" || said3.length > JUKE_SAID.longest || !JUKE_WORD.test(said3)) return;
       const who2 = to ? (peer) => peer.member.pubkey === to : void 0;
       this.tellAll(said3, who2);
-      setTimeout(() => !this.closed && this.tellAll(said3, who2), 90);
+      if (!o.once) setTimeout(() => !this.closed && this.tellAll(said3, who2), 90);
+    }
+    /**
+     * Say a value of the world's own (`val:`, room-values.ts): a word made by `valueWord`, to everyone, or to one member
+     * by their key (a newcomer told what this visitor holds). Said twice to everyone, as the channel doesn't try again;
+     * once to a newcomer, whose channel has just opened. Anything that isn't such a word is not sent.
+     */
+    tellValue(word, to) {
+      if (this.closed || typeof word !== "string" || !readValueWord(word)) return;
+      const who2 = to ? (peer) => peer.member.pubkey === to : void 0;
+      this.tellAll(word, who2);
+      if (!to) setTimeout(() => !this.closed && this.tellAll(word), 90);
     }
     /** When this visitor joined this room (its lobby), in unix seconds, as its joining hello says. */
     get joinedSince() {
@@ -15517,19 +15592,31 @@ postMessage({ t: "started" });
   }
 
   // packages/sdk/src/ui/vr-aside.ts
-  var VR_ASIDE = ["sign-in", "secure", "wallet", "files", "buy", "allow", "file"];
+  var VR_ASIDE = ["sign-in", "phone", "secure", "wallet", "files", "buy", "allow", "file"];
   var hosts = /* @__PURE__ */ new WeakMap();
   function hostVrAside(controls2, host) {
     hosts.set(controls2, host);
   }
   var VR_ASIDE_SAYS = {
-    "sign-in": "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
+    // BitLogin's sign-in window, as a desk gets it: the visitor signs in in that window, on this device.
+    "sign-in": "Taking you out of VR to sign in, in BitLogin's own window. Press Back into VR when you're done.",
+    // BitLogin's /headset/ page, pairing a phone (`signInFromPhone`, `createFromPhone`): the visitor finishes on the phone.
+    phone: "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
     secure: "Taking you out of VR to secure your account on BitLogin's page. Press Back into VR when you're done.",
     wallet: "Taking you out of VR to BitLogin's page for your account. Press Back into VR when you're done.",
     files: "Taking you out of VR to your files on BitLogin's page. Press Back into VR when you're done.",
     buy: "Taking you out of VR to say yes to paying, on BitLogin's page. Press Back into VR when you're done.",
     allow: "Taking you out of VR to answer BitLogin about this world. Press Back into VR when you're done.",
     file: "Taking you out of VR to choose a file on this device. Press Back into VR when you're done."
+  };
+  var VR_WINDOW_SAYS = {
+    "sign-in": "BitLogin's window is open, here in VR. Sign in there, and you stay where you are.",
+    phone: "BitLogin's page is open, here in VR. Finish on your phone, then press Back into VR on it.",
+    secure: "BitLogin's page is open, here in VR, to secure your account. Close it when you're done.",
+    wallet: "BitLogin's page for your account is open, here in VR. Close it when you're done.",
+    files: "Your files on BitLogin's page are open, here in VR. Close it when you're done.",
+    buy: "BitLogin's page is open, here in VR, to say yes to paying. Close it when you're done.",
+    allow: "BitLogin's page is open, here in VR, to answer about this world. Close it when you're done."
   };
   var VR_ASIDE_HOLD = { firstMs: 2500, laterMs: 1500 };
   var TOLD_KEY = "nswp:vr-aside-told";
@@ -15557,7 +15644,10 @@ postMessage({ t: "started" });
     if (already) return already;
     if (why !== "file" && windowsShownInVr()) {
       const opened = open3();
-      if (opened.shown) return opened;
+      if (opened.shown) {
+        setTimeout(() => controls2.say(VR_WINDOW_SAYS[why]), 0);
+        return opened;
+      }
       setTimeout(() => controls2.say(VR_ASIDE_SAYS[why]), 0);
       void host.end().then(() => host.openFromHere(open3));
       return opened;
@@ -15832,7 +15922,7 @@ postMessage({ t: "started" });
             const phone = signer.signInFromPhone();
             return { shown: phone.opened, gone: phone.done.then(() => void 0) };
           },
-          "sign-in"
+          "phone"
         );
         return;
       }
@@ -16224,7 +16314,7 @@ postMessage({ t: "started" });
               void phone.done.then((signedIn) => signedIn && controls2.say(`You are signed in as ${signer.name ?? "your account"}.`));
               return { shown: phone.opened, gone: phone.done.then(() => void 0) };
             },
-            "sign-in"
+            "phone"
           );
         }
       },
@@ -16244,7 +16334,7 @@ postMessage({ t: "started" });
               void phone.done.then((made) => made && controls2.say("Your account is made, with everything this guest had. You are signed in as it."));
               return { shown: phone.opened, gone: phone.done.then(() => void 0) };
             },
-            "secure"
+            "phone"
           );
         }
       }
@@ -16857,7 +16947,7 @@ postMessage({ t: "started" });
     const nameOf = (key) => profiles?.get(key)?.name || shortNpub(key);
     const typed = [];
     const rows = /* @__PURE__ */ new Set();
-    const inHeadset = () => !!opts.presenting?.();
+    const inHeadset2 = () => !!opts.presenting?.();
     const stepOut = "Take the headset off to change who comes in: your sign-in window can't be shown in here.";
     controls2.addSection({
       id: "guests",
@@ -16868,13 +16958,13 @@ postMessage({ t: "started" });
         const lists2 = [];
         if (gate2.byInvitation) lists2.push(gate2.invites === "read" ? `${count2(gate2.guests?.length ?? 0, "person", "people")} invited` : gate2.invites === "not-found" ? "nobody invited yet" : "who is invited couldn't be read just now");
         lists2.push(gate2.lists === "read" || gate2.lists === "not-found" ? `${count2(gate2.ownerBlocked.length, "person", "people")} kept out` : "who is kept out couldn't be read just now");
-        return `Anyone can read this list. ${capital(lists2.join(", "))}.${inHeadset() ? ` ${stepOut}` : ""}`;
+        return `Anyone can read this list. ${capital(lists2.join(", "))}.${inHeadset2() ? ` ${stepOut}` : ""}`;
       }
     });
     const listed = () => [...gate2.guests ?? [], ...gate2.ownerBlocked];
     const isGuest = (key) => (gate2.guests ?? []).includes(key);
     const change2 = (key, what) => {
-      if (inHeadset()) return controls2.say(stepOut);
+      if (inHeadset2()) return controls2.say(stepOut);
       const name = nameOf(key);
       const asking = what === "allow" ? `let ${name} in` : what === "unallow" ? `take ${name} off the list` : what === "block" ? `block ${name}` : `unblock ${name}`;
       controls2.say(`${gate2.host || "Your sign-in address"} is asking you to ${asking}. Say yes there.`);
@@ -18464,6 +18554,15 @@ ${e.o.says}`;
   var DOOR_GLOW_FADE_S = 0.6;
   var DOOR_GLOW_STRENGTH = 1.8;
 
+  // packages/sdk/src/audio-latency.ts
+  var LATENCY_MOST_S = 1;
+  function heardLatency(ctx) {
+    const c = ctx;
+    if (!c) return 0;
+    const part = (v2) => typeof v2 === "number" && Number.isFinite(v2) && v2 > 0 ? v2 : 0;
+    return Math.min(LATENCY_MOST_S, part(c.baseLatency) + part(c.outputLatency));
+  }
+
   // packages/sdk/src/file-store.ts
   var DB = "nswp-panels";
   function files() {
@@ -19804,6 +19903,15 @@ ${e.o.says}`;
         }
       },
       level2("sound-voices", "Voices", "voices"),
+      {
+        // How long sound takes to reach this visitor's ears, as their browser says (Bluetooth adds much): one number
+        // they can read to us. The kit's figures already wait for it; pressing says so.
+        id: "sound-delay",
+        section: "sound",
+        icon: "sound",
+        label: () => `Sound reaches you after: ${Math.round(heardLatency(sounds2.context) * 1e3)} ms`,
+        act: () => controls2.say(`Your browser says sound takes ${Math.round(heardLatency(sounds2.context) * 1e3)} ms to reach you. Singers' mouths and hands wait that long, so you see them as you hear them.`)
+      },
       {
         id: "sound-hum",
         section: "sound",
@@ -59632,6 +59740,129 @@ if (fuv.x <= 1.0) {
     return group?.userData.nswpHeldModel ?? null;
   }
 
+  // packages/sdk/src/room-say.ts
+  function createRoomSay(o = {}) {
+    const now = o.now ?? (() => Date.now());
+    const later = o.later ?? ((fn, ms) => setTimeout(fn, ms));
+    const cancel = o.cancel ?? ((t) => clearTimeout(t));
+    let count3 = 0;
+    let line3 = null;
+    const own2 = /* @__PURE__ */ new Map();
+    const sentAt = /* @__PURE__ */ new Map();
+    const pending = /* @__PURE__ */ new Map();
+    const held2 = /* @__PURE__ */ new Map();
+    const handlers = /* @__PURE__ */ new Map();
+    const tell2 = (name, pubkey, value) => {
+      for (const fn of [...handlers.get(name) ?? []]) {
+        try {
+          fn(pubkey, value);
+        } catch (err) {
+          console.error("nswp-sdk heard listener failed", err);
+        }
+      }
+    };
+    const send = (name) => {
+      pending.delete(name);
+      if (!line3) return;
+      const mine = own2.get(name);
+      sentAt.set(name, now());
+      line3.tellValue(valueWord(++count3, name, mine ? mine.json : "null"));
+    };
+    const soon2 = (name) => {
+      if (pending.has(name)) return;
+      const wait = (sentAt.get(name) ?? -Infinity) + VALUE_EVERY_MS - now();
+      if (wait <= 0) return send(name);
+      pending.set(name, later(() => send(name), wait));
+    };
+    const forgetHeard = () => {
+      for (const [name, members] of held2) {
+        for (const pubkey of [...members.keys()]) {
+          members.delete(pubkey);
+          tell2(name, pubkey, null);
+        }
+      }
+      held2.clear();
+    };
+    return {
+      say(name, value) {
+        if (!line3 || !valueName(name)) return false;
+        const json = valueJson(value);
+        if (json === null) return false;
+        const was = own2.get(name);
+        if (json === "null") {
+          if (!was) return true;
+          own2.delete(name);
+        } else {
+          if (was?.json === json) return true;
+          own2.set(name, { json, changedAt: now() });
+        }
+        soon2(name);
+        return true;
+      },
+      heard(name, fn) {
+        if (!valueName(name) || typeof fn !== "function") return () => {
+        };
+        const set = handlers.get(name) ?? /* @__PURE__ */ new Set();
+        handlers.set(name, set);
+        set.add(fn);
+        for (const [pubkey, h] of [...held2.get(name) ?? []]) {
+          try {
+            fn(pubkey, h.value);
+          } catch (err) {
+            console.error("nswp-sdk heard listener failed", err);
+          }
+        }
+        return () => void set.delete(fn);
+      },
+      attach(session2) {
+        forgetHeard();
+        for (const t of pending.values()) cancel(t);
+        pending.clear();
+        line3 = session2;
+        const mine = () => line3 === session2;
+        for (const name of own2.keys()) send(name);
+        session2.on("value", (m, name, value) => {
+          if (!mine()) return;
+          const members = held2.get(name) ?? /* @__PURE__ */ new Map();
+          if (value === null) {
+            if (members.delete(m.pubkey)) tell2(name, m.pubkey, null);
+            return;
+          }
+          held2.set(name, members);
+          members.set(m.pubkey, { value, at: now() });
+          if (members.size > VALUE_MEMBERS) {
+            let oldest = null;
+            let at = Infinity;
+            for (const [k, h] of members) if (k !== m.pubkey && h.at < at) [oldest, at] = [k, h.at];
+            if (oldest !== null) {
+              members.delete(oldest);
+              tell2(name, oldest, null);
+            }
+          }
+          tell2(name, m.pubkey, value);
+        });
+        session2.on("member", (m) => {
+          if (!mine()) return;
+          for (const [name, h] of own2) {
+            let newer = 0;
+            for (const other of held2.get(name)?.values() ?? []) if (other.at > h.changedAt) newer++;
+            if (newer < VALUE_MEMBERS) session2.tellValue(valueWord(++count3, name, h.json), m.pubkey);
+          }
+        });
+        session2.on("leave", (m) => {
+          if (!mine()) return;
+          for (const [name, members] of held2) if (members.delete(m.pubkey)) tell2(name, m.pubkey, null);
+        });
+      },
+      left() {
+        line3 = null;
+        for (const t of pending.values()) cancel(t);
+        pending.clear();
+        forgetHeard();
+      }
+    };
+  }
+
   // packages/sdk/src/held-tag.ts
   var HELD_TAG = {
     /** How long it shows when a thing is taken up, or changes hands, in seconds. */
@@ -61754,9 +61985,18 @@ if (fuv.x <= 1.0) {
     return out;
   }
 
+  // packages/sdk/src/turn.ts
+  function headYaw(q2) {
+    const ahead = new Vector3(0, 0, -1).applyQuaternion(new Quaternion(q2.x, q2.y, q2.z, q2.w));
+    return Math.atan2(-ahead.x, -ahead.z);
+  }
+
   // packages/sdk/src/presence.ts
   var ARRIVING_SECONDS = 6;
   var SWAP_REACH = 0.06;
+  function inHeadset(pose) {
+    return !!(pose?.left || pose?.right);
+  }
   function createRoomIds() {
     const ids = /* @__PURE__ */ new Map();
     return (key) => {
@@ -61919,6 +62159,7 @@ if (fuv.x <= 1.0) {
     const roomId = createRoomIds();
     const pendingStreams = /* @__PURE__ */ new Map();
     let session2 = null;
+    const roomSay = createRoomSay();
     const goneFns = /* @__PURE__ */ new Set();
     let quitting = false;
     let roomName = null;
@@ -62166,8 +62407,8 @@ if (fuv.x <= 1.0) {
       if (!own2) return;
       const thing = own2.thing;
       own2 = null;
-      letGoOwn();
       outOfHand(thing);
+      letGoOwn();
       drawnOver(thing, false);
       inHand = -2;
       changed();
@@ -62176,8 +62417,8 @@ if (fuv.x <= 1.0) {
       if (!own2) return;
       drawnOver(own2.thing, now < 0);
       if (now >= 0 && holdInOwnHand(now, own2.thing, own2.how)) return;
-      letGoOwn();
       outOfHand(own2.thing);
+      letGoOwn();
     };
     const placeMine = (dt = 0) => {
       const now = hand();
@@ -62842,6 +63083,7 @@ if (fuv.x <= 1.0) {
         quitting = false;
       }
       session2 = null;
+      roomSay.left();
       stopScreen();
       screens.clear();
       tuneTrack = null;
@@ -62881,6 +63123,7 @@ if (fuv.x <= 1.0) {
       if (identity?.device) void devicesOut().ask(whose);
       const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
       session2 = s;
+      roomSay.attach(s);
       if (!offsetApplied) {
         offsetApplied = true;
         const at = d.arrival?.() ?? null;
@@ -63348,6 +63591,8 @@ if (fuv.x <= 1.0) {
         const pan = MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
         return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
       },
+      say: (name, value) => roomSay.say(name, value),
+      heard: (name, fn) => roomSay.heard(name, fn),
       onGone(fn) {
         goneFns.add(fn);
         return () => goneFns.delete(fn);
@@ -63607,9 +63852,16 @@ if (fuv.x <= 1.0) {
       },
       roomHeads() {
         const at = new Vector3();
+        const turn = new Quaternion();
         return [...avatars.values()].filter((a) => a.root.visible).map((a) => {
           a.head.getWorldPosition(at);
-          return { id: roomId(a.member.pubkey), at: [at.x, at.y, at.z] };
+          a.head.getWorldQuaternion(turn);
+          return {
+            id: roomId(a.member.pubkey),
+            at: [at.x, at.y, at.z],
+            yaw: headYaw(turn),
+            headset: inHeadset(a.target)
+          };
         });
       },
       setSeated(seated) {

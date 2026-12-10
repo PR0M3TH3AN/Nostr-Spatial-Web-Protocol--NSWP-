@@ -27,12 +27,14 @@ const PLACES = [
   ["signer-ask.ts", "allow"],
   ["ui/identity.ts", "files"],
   ["ui/identity.ts", "secure"],
-  ["ui/identity.ts", "sign-in"],
+  // In a headset, Sign in pairs their phone (BitLogin's /headset/ page).
+  ["ui/identity.ts", "phone"],
   ["ui/identity.ts", "wallet"],
   ["ui/identity.ts", "wallet"],
-  ["ui/vr-way.ts", "secure"],
-  // A guest the headset is using, who has an account of their own, signing in with it from the phone: the pairing.
-  ["ui/vr-way.ts", "sign-in"],
+  // A guest the headset is using: making it an account from the phone, and signing in with an account of their own
+  // from the phone. Both the pairing.
+  ["ui/vr-way.ts", "phone"],
+  ["ui/vr-way.ts", "phone"],
 ];
 
 describe("going out of VR, kept to a few", () => {
@@ -50,7 +52,7 @@ describe("going out of VR, kept to a few", () => {
     }
     for (const [, why] of found) expect(VR_ASIDE as readonly string[], why).toContain(why);
     expect(found.sort()).toEqual([...PLACES].sort());
-    expect([...VR_ASIDE]).toEqual(["sign-in", "secure", "wallet", "files", "buy", "allow", "file"]);
+    expect([...VR_ASIDE]).toEqual(["sign-in", "phone", "secure", "wallet", "files", "buy", "allow", "file"]);
   });
 
   it("is not reached by what needs no screen of BitLogin's: the family's sign-in, a guest, notes, reactions, the bag", () => {
@@ -105,7 +107,11 @@ describe("outOfVr", () => {
       expect(line, why).toContain("Back into VR");
       expect(line.length, why).toBeLessThanOrEqual(110);
     }
-    expect(k.VR_ASIDE_SAYS["sign-in"]).toContain("finish on your phone. You'll come back signed in");
+    // Only pairing a phone is finished on the phone; BitLogin's sign-in window (a world's own Sign in, BitPortal's) is
+    // finished in that window, and says so (BitPortal, 2026-12-10).
+    expect(k.VR_ASIDE_SAYS.phone).toContain("finish on your phone. You'll come back signed in");
+    for (const why of VR_ASIDE) if (why !== "phone") expect(k.VR_ASIDE_SAYS[why], why).not.toMatch(/phone/i);
+    expect(k.VR_ASIDE_SAYS["sign-in"]).toContain("BitLogin's own window");
   });
 
   it("in one: says why first and holds it 2.5 s; then opens, still in the press, ends the session and puts up Back into VR", async () => {
@@ -171,18 +177,27 @@ describe("outOfVr", () => {
 
   // A browser that shows a page's window where the visitor is, a headset included (browser/spec.md, `windows`):
   // BitBrowser's headset log, 2026-12-09, the session ended 2 ms after the sign-in window opened, and the panel went.
-  it("where the browser shows windows in the headset: opens at the press, says nothing, and keeps the session", async () => {
+  it("where the browser shows windows in the headset: opens at the press, says the window's own line, and keeps the session", async () => {
     vi.stubGlobal("nswp", { can: (name: string) => name === "windows" });
     const k = await setUp(true);
+    const { VR_WINDOW_SAYS } = await import("../src/ui/vr-aside.js");
     const opened = { shown: true, gone: Promise.resolve() };
     const open = vi.fn(() => (k.order.push("open"), opened));
-    for (const why of ["sign-in", "secure", "wallet", "files", "buy", "allow"] as const) {
+    const whys = ["sign-in", "phone", "secure", "wallet", "files", "buy", "allow"] as const;
+    for (const why of whys) {
       k.order.length = 0;
       expect(k.outOfVr(k.c, open, why), why).toBe(opened);
       await vi.advanceTimersByTimeAsync(3000);
       expect(k.order, why).toEqual(["open"]);
     }
-    expect([k.said, k.host.end.mock.calls.length, k.host.back.mock.calls.length]).toEqual([[], 0, 0]);
+    expect([k.said, k.host.end.mock.calls.length, k.host.back.mock.calls.length]).toEqual([whys.map((w) => VR_WINDOW_SAYS[w]), 0, 0]);
+    // Nothing about leaving VR, and only the phone's says to finish on the phone.
+    for (const why of whys) {
+      expect(VR_WINDOW_SAYS[why], why).toMatch(/here in VR/);
+      expect(VR_WINDOW_SAYS[why], why).not.toMatch(/out of VR/);
+      expect(/phone/i.test(VR_WINDOW_SAYS[why]), why).toBe(why === "phone");
+      expect(VR_WINDOW_SAYS[why].length, why).toBeLessThanOrEqual(110);
+    }
   });
 
   it("there, a window it refused all the same: says why, goes out, and offers the one press on the flat page", async () => {

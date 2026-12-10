@@ -368,7 +368,7 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
             void phone.done.then((signedIn) => signedIn && controls.say(`You are signed in as ${signer.name ?? "your account"}.`));
             return { shown: phone.opened, gone: phone.done.then(() => undefined) };
           },
-          "sign-in",
+          "phone",
         );
       },
     },
@@ -388,7 +388,7 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
             void phone.done.then((made) => made && controls.say("Your account is made, with everything this guest had. You are signed in as it."));
             return { shown: phone.opened, gone: phone.done.then(() => undefined) };
           },
-          "secure",
+          "phone",
         );
       },
     },

@@ -460,7 +460,7 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
           const phone = signer.signInFromPhone();
           return { shown: phone.opened, gone: phone.done.then(() => undefined) };
         },
-        "sign-in",
+        "phone",
       );
       return;
     }

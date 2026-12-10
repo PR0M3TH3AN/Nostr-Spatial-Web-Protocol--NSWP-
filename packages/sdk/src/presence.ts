@@ -15,6 +15,7 @@ import { createStandIn } from "./stand-in.js";
 import { createDocent, DOCENT_STANDING_EYES, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
 import { holdInHand, howHeld, mirroredGrip, palmOnGrip, type HowHeld } from "./held.js";
 import { heldModelOn, type HeldModel } from "./held-hands.js";
+import { createRoomSay } from "./room-say.js";
 import { createHeldTag } from "./held-tag.js";
 import { clearParts, HELD_HOLD, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 import { drawnOver } from "./held-over.js";
@@ -43,6 +44,7 @@ import type { FileFault } from "./file-hosts.js";
 import { chooseLooks, createLookModels, lookBudget, worldDrawsModels, onModelsChange, ownLookNote, showsModels, type LookModels, type LookRefusal } from "./look-models.js";
 import { LOOK_HEIGHT, lookHeight, markGrid, type NostrEvent } from "@nswp/core";
 import type { PaidShown } from "./paid-shown.js";
+import { headYaw } from "./turn.js";
 
 
 /** How long after joining a visitor counts as arriving: within this, someone found inside them moves them aside. */
@@ -230,6 +232,27 @@ export interface RoomHead {
   id: string;
   /** Their head, in the world's own space: x, height, z (metres). */
   at: [number, number, number];
+  /**
+   * Where their head faces: its turn about up, in radians, in the world's own space (`headYaw`, -π to π), as three.js turns
+   * things: 0 looking along -z, a quarter turn (π/2) looking along -x. Forward on the floor is
+   * `[-Math.sin(yaw), -Math.cos(yaw)]` (x, z). From the head's rotation the room already sends; nothing more on the wire.
+   */
+  yaw: number;
+  /**
+   * Whether they are in a headset: the room's pose packet carries a hand (its float 21 isn't 0). At a desk or on a
+   * phone it never does. In a headset with neither hand seen (both controllers put down and hands not tracked) it is
+   * false until a hand is.
+   */
+  headset: boolean;
+}
+
+
+/**
+ * Whether a member's latest pose says they are in a headset (`RoomHead.headset`): it carries a hand, which the room's
+ * pose packet does only from a headset (its float 21 not 0). None yet, or at a desk or on a phone: false.
+ */
+export function inHeadset(pose: Pose | null | undefined): boolean {
+  return !!(pose?.left || pose?.right);
 }
 
 /**
@@ -346,6 +369,21 @@ export interface Presence {
    * it: a guest in a world whose rooms show only named people, or someone the world's owner keeps out.
    */
   join(name: string | null, options?: { open?: boolean }): Promise<void>;
+  /**
+   * Say a value of the world's own to everyone in the room, and to anyone who joins later (protocol/06-rooms.md, "A
+   * world's own values"): `name` is `<world>:<word>` (a-z, 0-9 and -, 32 characters at most, never the kit's own
+   * `juke:` or `room:`), `value` anything JSON of 4096 bytes at most; `null` holds it no more. Only the latest of each
+   * name goes, at most one a second (said oftener, the latest goes at the second), over the room's own connections and
+   * never a relay. Kept for the next room joined, and said there by itself. False, and nothing said, for a name or
+   * value outside those limits, or with no room joined.
+   */
+  say(name: string, value: unknown): boolean;
+  /**
+   * Be told each member's value of `name` (their session key, and the value): at once for each held now, then each
+   * new one, and `null` when they hold it no more, leave or drop (as `onGone`), or when this visitor leaves the room.
+   * Of a name, the 64 most recent members' are held. Stays through `leave()` and the next `join`. Returns how to stop.
+   */
+  heard(name: string, fn: (sessionPubkey: string, value: unknown) => void): () => void;
   /** The world's rules for its rooms have changed (its gate read a newer list): the room here takes them at once. */
   rulesChanged(): void;
   leave(): void;
@@ -575,7 +613,8 @@ export interface Presence {
   heads(): [number, number][];
   /**
    * Where each of the room's other members is now, for a world's own scene (the template's `ctx.presence.heads()`):
-   * this page's own id for each (`RoomHead`) and their head in the world's space. Read only. Only those drawn here (a
+   * this page's own id for each (`RoomHead`), their head in the world's space, where it faces, and whether they are in a
+   * headset. Read only. Only those drawn here (a
    * member arriving unseen isn't), never the visitor themselves, and nothing presence doesn't already show: no key, no
    * name.
    */
@@ -914,6 +953,8 @@ export function createPresence(d: PresenceOptions): Presence {
   const roomId = createRoomIds();
   const pendingStreams = new Map<string, MediaStream>();
   let session: RoomSession | null = null;
+  /** The world's own values said and heard in the room (`say`, `heard`): through every room this presence joins. */
+  const roomSay = createRoomSay();
   /** Who is told of someone gone (gone.ts), and whether this visitor is leaving the room themselves. */
   const goneFns = new Set<(pubkey: string, at: THREE.Vector3 | null) => void>();
   let quitting = false;
@@ -1220,7 +1261,11 @@ export function createPresence(d: PresenceOptions): Presence {
   let own: { thing: THREE.Object3D; how: Pick<HowHeld, "grips" | "carry">; does: OwnHeldDoes } | null = null;
   /** What is in hand to take with the other hand: the world's own thing, or the Bag item drawn. */
   const heldThing = (): THREE.Object3D | null => own?.thing ?? (mine ? mineModel : null);
-  /** Out of the hand the kit put it in: the world places it again where it keeps it. */
+  /**
+   * Out of the hand the kit put it in: the world places it again where it keeps it. Asked before `letGoOwn`, which
+   * forgets which palm holds it (the drawn hand's own, `ownHeld.palm`): asked after, a thing in that palm was never
+   * taken out, and stayed in the hand while the session was blurred, drawn far off (nswp-agents, 2026-12-10).
+   */
   const outOfHand = (thing: THREE.Object3D): void => {
     const parent = thing.parent;
     if (parent && (parent.name === "nswp-palm-on-grip" || [...palmsOnGrips.values()].includes(parent) || ownHeld?.palm === parent)) thing.removeFromParent();
@@ -1235,8 +1280,8 @@ export function createPresence(d: PresenceOptions): Presence {
     if (!own) return;
     const thing = own.thing;
     own = null;
-    letGoOwn();
     outOfHand(thing);
+    letGoOwn();
     // The world's own again, at true depth wherever it keeps it.
     drawnOver(thing, false);
     inHand = -2;
@@ -1248,8 +1293,8 @@ export function createPresence(d: PresenceOptions): Presence {
     drawnOver(own.thing, now < 0);
     if (now >= 0 && holdInOwnHand(now, own.thing, own.how)) return;
     // Out of the headset, or no grip known yet: the hand opens, and the world draws it as it does at a desk.
-    letGoOwn();
     outOfHand(own.thing);
+    letGoOwn();
   };
   const placeMine = (dt = 0) => {
     const now = hand();
@@ -2051,6 +2096,8 @@ export function createPresence(d: PresenceOptions): Presence {
       quitting = false;
     }
     session = null;
+    // What the others held goes with the room; what this page holds is kept for the next.
+    roomSay.left();
     // A screen is shared with a room, and stops with it. So is music.
     stopScreen();
     screens.clear();
@@ -2102,6 +2149,7 @@ export function createPresence(d: PresenceOptions): Presence {
     if (identity?.device) void devicesOut().ask(whose);
     const s = await room.join({ devicesOut: devicesOut(), ...(name ? { name } : {}), ...(roomOpen ? { open: true } : {}), ...(look ? { look } : {}), ...(identity ? { identity } : {}), ...(avatar ? { avatar } : {}), blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...(rules.takesGuests === false ? { takesGuests: false } : {}) });
     session = s;
+    roomSay.attach(s);
     if (!offsetApplied) {
       offsetApplied = true;
       const at = d.arrival?.() ?? null;
@@ -2609,6 +2657,8 @@ export function createPresence(d: PresenceOptions): Presence {
       const pan = THREE.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
       return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
     },
+    say: (name, value) => roomSay.say(name, value),
+    heard: (name, fn) => roomSay.heard(name, fn),
     onGone(fn) {
       goneFns.add(fn);
       return () => goneFns.delete(fn);
@@ -2886,11 +2936,20 @@ export function createPresence(d: PresenceOptions): Presence {
     },
     roomHeads() {
       const at = new THREE.Vector3();
+      const turn = new THREE.Quaternion();
       return [...avatars.values()]
         .filter((a) => a.root.visible)
         .map((a) => {
           a.head.getWorldPosition(at);
-          return { id: roomId(a.member.pubkey), at: [at.x, at.y, at.z] as [number, number, number] };
+          a.head.getWorldQuaternion(turn);
+          // Where they face, from the head as drawn (the rotation their pose packets bring, as `at` is their place);
+          // and a headset where a packet carries a hand.
+          return {
+            id: roomId(a.member.pubkey),
+            at: [at.x, at.y, at.z] as [number, number, number],
+            yaw: headYaw(turn),
+            headset: inHeadset(a.target),
+          };
         });
     },
     setSeated(seated) {
