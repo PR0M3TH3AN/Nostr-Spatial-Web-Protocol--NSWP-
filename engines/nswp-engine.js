@@ -18438,6 +18438,15 @@ ${e.o.says}`;
   var DOOR_GLOW_FADE_S = 0.6;
   var DOOR_GLOW_STRENGTH = 1.8;
 
+  // packages/sdk/src/audio-latency.ts
+  var LATENCY_MOST_S = 1;
+  function heardLatency(ctx) {
+    const c = ctx;
+    if (!c) return 0;
+    const part = (v2) => typeof v2 === "number" && Number.isFinite(v2) && v2 > 0 ? v2 : 0;
+    return Math.min(LATENCY_MOST_S, part(c.baseLatency) + part(c.outputLatency));
+  }
+
   // packages/sdk/src/file-store.ts
   var DB = "nswp-panels";
   function files() {
@@ -19778,6 +19787,15 @@ ${e.o.says}`;
         }
       },
       level2("sound-voices", "Voices", "voices"),
+      {
+        // How long sound takes to reach this visitor's ears, as their browser says (Bluetooth adds much): one number
+        // they can read to us. The kit's figures already wait for it; pressing says so.
+        id: "sound-delay",
+        section: "sound",
+        icon: "sound",
+        label: () => `Sound reaches you after: ${Math.round(heardLatency(sounds2.context) * 1e3)} ms`,
+        act: () => controls2.say(`Your browser says sound takes ${Math.round(heardLatency(sounds2.context) * 1e3)} ms to reach you. Singers' mouths and hands wait that long, so you see them as you hear them.`)
+      },
       {
         id: "sound-hum",
         section: "sound",
