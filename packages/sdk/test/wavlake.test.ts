@@ -141,6 +141,8 @@ describe("reading the catalog", () => {
 /** The visitor's own player, as far as Wavlake's rows use it. */
 const fakeSounds = () => {
   let queue: Song[] = [];
+  const heard = new Set<() => void>();
+  const changed = () => heard.forEach((fn) => fn());
   const j = {
     playing: false,
     current: null as Song | null,
@@ -160,16 +162,19 @@ const fakeSounds = () => {
       j.current = s;
       j.playing = true;
       j.played.push(s.id);
+      changed();
       return true;
     },
     pause() {
       j.playing = false;
+      changed();
     },
     async next() {
       return false;
     },
   };
-  return { sounds: { jukebox: j, onChange: () => () => {} } as unknown as Sounds, j };
+  const onChange = (fn: () => void) => (heard.add(fn), () => heard.delete(fn));
+  return { sounds: { jukebox: j, onChange } as unknown as Sounds, j };
 };
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -213,8 +218,10 @@ describe("Wavlake's rows", () => {
     expect(j.current?.title).toBe("Clock In");
     expect(labels()).toContain("Pause: Clock In, by Sam Means");
     expect(labels()).toContain("Playing: 1. Clock In (1:40)");
-    // The preview's words are said once, when one is among what plays.
-    expect(said).toContain(WAVLAKE_PREVIEW_SAID);
+    // The preview's words wait until a preview is heard.
+    expect(said).not.toContain(WAVLAKE_PREVIEW_SAID);
+    await press("wavlake-track-1");
+    expect(said.filter((s) => s === WAVLAKE_PREVIEW_SAID)).toHaveLength(1);
   });
 
   it("while a preview plays, the page of the whole song on Wavlake is there to copy", async () => {

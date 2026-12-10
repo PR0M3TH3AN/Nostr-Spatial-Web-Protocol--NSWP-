@@ -126,7 +126,8 @@ try {
   const hud = page.locator("nswp-hud");
   /** A real click on what the flat menu shows with these words. */
   const click = async (name) => {
-    const b = await hud.getByRole("button", { name, exact: true }).first().boundingBox({ timeout: 3000 }).catch(() => null);
+    // A row's name ends with its On or Off, where it has one: matched from its start.
+    const b = await hud.getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).first().boundingBox({ timeout: 3000 }).catch(() => null);
     if (!b) return false;
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
     await page.waitForTimeout(300);

@@ -191,12 +191,14 @@ export function addWavlakeControls(controls: Controls, sounds: Sounds, opts: Wav
     `${n ? `${n}. ` : ""}${t.title}${n ? "" : t.artist ? `, by ${t.artist}` : ""}${t.seconds ? ` (${wavlakeClock(t.free ? t.seconds : Math.min(t.seconds, WAVLAKE.previewSeconds))}${t.free ? "" : ", a preview"})` : t.free ? "" : " (a preview)"}`;
 
   const played = (ok: boolean, t: WavlakeTrack) => {
-    if (!ok) return void controls.say(`${t.title} couldn't be played. Wavlake may be out of reach; try again in a moment.`);
-    if (!t.free && !toldPreview) {
-      toldPreview = true;
-      controls.say(WAVLAKE_PREVIEW_SAID);
-    }
+    if (!ok) controls.say(`${t.title} couldn't be played. Wavlake may be out of reach; try again in a moment.`);
   };
+  // Why only its first seconds play, said once, when a preview is first heard: pressed, or come to in its turn.
+  sounds.onChange(() => {
+    if (toldPreview || away() || !juke.playing || !juke.current?.src || !juke.current.preview) return;
+    toldPreview = true;
+    controls.say(WAVLAKE_PREVIEW_SAID);
+  });
 
   /**
    * A song pressed: playing, it pauses; while other Wavlake songs play, it is put after them (pressed again, it plays
@@ -276,7 +278,7 @@ export function addWavlakeControls(controls: Controls, sounds: Sounds, opts: Wav
           label: `Play ${r.title}${r.artist ? `, by ${r.artist}` : ""}, in order`,
           act: async () => {
             const firstOne = list[0];
-            if (firstOne) played(await juke.listen(list.map(wavlakeSong)), list.find((t) => !t.free) ?? firstOne);
+            if (firstOne) played(await juke.listen(list.map(wavlakeSong)), firstOne);
           },
         },
         {
