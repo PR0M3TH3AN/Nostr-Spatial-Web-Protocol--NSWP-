@@ -7054,6 +7054,67 @@ ${roomName}`)));
     return pose;
   }
 
+  // packages/core/dist/hypot.js
+  function hypot(a, b) {
+    const x = Math.abs(a), y = Math.abs(b);
+    const xNaN = x !== x, yNaN = y !== y;
+    let max = 0;
+    if (!xNaN && x > max)
+      max = x;
+    if (!yNaN && y > max)
+      max = y;
+    if (max === Infinity)
+      return Infinity;
+    if (xNaN || yNaN)
+      return NaN;
+    if (max === 0)
+      return 0;
+    let sum = 0, compensation = 0;
+    let n = x / max;
+    let summand = n * n - compensation;
+    let preliminary = sum + summand;
+    compensation = preliminary - sum - summand;
+    sum = preliminary;
+    n = y / max;
+    summand = n * n - compensation;
+    preliminary = sum + summand;
+    sum = preliminary;
+    return Math.sqrt(sum) * max;
+  }
+  function hypot3(a, b, c) {
+    const x = Math.abs(a), y = Math.abs(b), z = Math.abs(c);
+    const xNaN = x !== x, yNaN = y !== y, zNaN = z !== z;
+    let max = 0;
+    if (!xNaN && x > max)
+      max = x;
+    if (!yNaN && y > max)
+      max = y;
+    if (!zNaN && z > max)
+      max = z;
+    if (max === Infinity)
+      return Infinity;
+    if (xNaN || yNaN || zNaN)
+      return NaN;
+    if (max === 0)
+      return 0;
+    let sum = 0, compensation = 0;
+    let n = x / max;
+    let summand = n * n - compensation;
+    let preliminary = sum + summand;
+    compensation = preliminary - sum - summand;
+    sum = preliminary;
+    n = y / max;
+    summand = n * n - compensation;
+    preliminary = sum + summand;
+    compensation = preliminary - sum - summand;
+    sum = preliminary;
+    n = z / max;
+    summand = n * n - compensation;
+    preliminary = sum + summand;
+    sum = preliminary;
+    return Math.sqrt(sum) * max;
+  }
+
   // packages/core/dist/entry-places.js
   var ENTRY_PLACES_LEAST = 4;
   var ENTRY_PLACES_ROOMS = 8;
@@ -7075,7 +7136,7 @@ ${roomName}`)));
   function pickEntryPlace(places, others = [], canStand = () => true) {
     if (!places.length)
       return -1;
-    const near2 = (p) => others.reduce((best, [x, z]) => Math.min(best, Math.hypot(p.position[0] - x, p.position[2] - z)), Number.POSITIVE_INFINITY);
+    const near2 = (p) => others.reduce((best, [x, z]) => Math.min(best, hypot(p.position[0] - x, p.position[2] - z)), Number.POSITIVE_INFINITY);
     const standing = places.map((p, i) => ({ i, room: near2(p), ok: safe(canStand, p) })).filter((p) => p.ok);
     if (!standing.length)
       return 0;
@@ -8659,7 +8720,7 @@ ${roomName}`)));
   }
   var itemPoint = (point) => Array.isArray(point) && point.length === 3 && point.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres);
   var nearItemBox = (p, box) => p.every((x, i) => x >= box.min[i] - ITEM_LIMITS.gripReach - 1e-9 && x <= box.max[i] + ITEM_LIMITS.gripReach + 1e-9);
-  var gripLength = (way) => Math.hypot(way[0], way[1], way[2]);
+  var gripLength = (way) => hypot3(way[0], way[1], way[2]);
   var gripsApart = (a, b) => {
     const la = gripLength(a);
     const lb = gripLength(b);
@@ -9411,7 +9472,7 @@ ${roomName}`)));
       return null;
     if (!Array.isArray(o.velocity) || o.velocity.length !== 3 || !finite2(o.velocity, 1e6))
       return null;
-    const speed = Math.hypot(...o.velocity);
+    const speed = hypot3(o.velocity[0], o.velocity[1], o.velocity[2]);
     if (speed < 0.01)
       return null;
     const k = Math.min(1, PLAY_LIMITS.speed / speed);
@@ -9553,12 +9614,12 @@ ${roomName}`)));
     const hi = Math.max(lo, feet[1] + height - radius);
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let best = null;
-    const steps = Math.max(1, Math.ceil(Math.hypot(d[0], d[1], d[2]) / (radius / 2)));
+    const steps = Math.max(1, Math.ceil(hypot3(d[0], d[1], d[2]) / (radius / 2)));
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const p = [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
       const y = Math.min(hi, Math.max(lo, p[1]));
-      if (Math.hypot(p[0] - feet[0], p[1] - y, p[2] - feet[2]) <= radius) {
+      if (hypot3(p[0] - feet[0], p[1] - y, p[2] - feet[2]) <= radius) {
         best = t;
         break;
       }
@@ -10670,7 +10731,7 @@ postMessage({ t: "started" });
     return { does: "nothing" };
   }
   function floorFar(from, to) {
-    return Math.hypot(to.x - from.x, to.z - from.z);
+    return hypot(to.x - from.x, to.z - from.z);
   }
 
   // packages/core/dist/performance.js
@@ -20395,7 +20456,7 @@ ${e.o.says}`;
           }, hold);
           return;
         }
-        if (points.some((p, i) => Math.hypot(p.x - from[i].x, p.y - from[i].y) > slop)) cancel();
+        if (points.some((p, i) => hypot(p.x - from[i].x, p.y - from[i].y) > slop)) cancel();
       },
       cancel
     };
@@ -20419,7 +20480,7 @@ ${e.o.says}`;
   // packages/sdk/src/actions.ts
   function deadzone(x, y, inner = 0.2) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return [0, 0];
-    const far = Math.hypot(x, y);
+    const far = hypot(x, y);
     if (far <= inner) return [0, 0];
     const scale = Math.min(1, (far - inner) / (1 - inner)) / far;
     return [x * scale, y * scale];
@@ -20527,7 +20588,7 @@ ${e.o.says}`;
           if (strafe !== 0 || y !== 0) {
             pushed = true;
             if (p.pad.press) this.running = true;
-            const pace2 = WALK_SPEED2 * (this.running ? RUN_FACTOR : 1) * dt / Math.max(1, Math.hypot(strafe, y));
+            const pace2 = WALK_SPEED2 * (this.running ? RUN_FACTOR : 1) * dt / Math.max(1, hypot(strafe, y));
             intent.walk[0] += strafe * pace2;
             intent.walk[1] += y * pace2;
             sliding = true;
@@ -20755,7 +20816,7 @@ ${e.o.says}`;
     const stepped = num3(o.stepped, 0, 100);
     if (stepped > 0) pace.take(stepped);
     const intent = loco.frame(num3(o.dt, 0, 0.25), readPads(o.pads), comfort);
-    if (comfort.move === "steps" && (intent.walk[0] !== 0 || intent.walk[1] !== 0) && !pace.take(Math.hypot(intent.walk[0], intent.walk[1]))) intent.walk = [0, 0];
+    if (comfort.move === "steps" && (intent.walk[0] !== 0 || intent.walk[1] !== 0) && !pace.take(hypot(intent.walk[0], intent.walk[1]))) intent.walk = [0, 0];
     const answer = { ...intent, fade: comfort.fade, mayStep: pace.ready, intense: isIntense(comfort), stepping: comfort.move === "steps" };
     return JSON.stringify(answer);
   }
@@ -57792,7 +57853,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     /** How much the frame now placed is scaled (`at`'s `scale`): a piece's size in metres is its own times this. */
     placedScale() {
       const e = this.matrix.elements;
-      return Math.hypot(e[0], e[1], e[2]);
+      return hypot3(e[0], e[1], e[2]);
     }
     /** A flat four-sided face. Pass `out`, roughly which way it faces, and the corners may be given in either order. */
     quad(a, b, c, d, paint2 = {}, out) {
@@ -58511,7 +58572,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
   var vAdd = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
   var vSub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
   var vMul = (a, k) => ({ x: a.x * k, y: a.y * k, z: a.z * k });
-  var vLen = (a) => Math.hypot(a.x, a.y, a.z);
+  var vLen = (a) => hypot3(a.x, a.y, a.z);
   var vMix = (a, b, t) => vAdd(a, vMul(vSub(b, a), t));
   var walkClamp = (v2, lo, hi) => Math.max(lo, Math.min(hi, v2));
   var walkSmooth = (lo, hi, v2) => {
@@ -58591,13 +58652,13 @@ else diffuseColor.rgb = pGlow * 0.3;`
       return vAdd(this.position, vMul(this.left, side * this.shape.hipWidth));
     }
     get speed() {
-      return Math.hypot(this.velocity.x, this.velocity.z);
+      return hypot(this.velocity.x, this.velocity.z);
     }
     /** Whether both feet are on the ground under their hips: standing still. */
     get settled() {
       return this.legs.every((l) => {
         const home2 = this.homeOf(l.side);
-        return l.planted && Math.hypot(l.at.x - home2.x, l.at.z - home2.z) <= 0.07;
+        return l.planted && hypot(l.at.x - home2.x, l.at.z - home2.z) <= 0.07;
       });
     }
     /** The body is here now, facing this way: where its legs are, `dt` seconds on. */
@@ -58626,7 +58687,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
         const other = this.legs.find((l) => l !== leg);
         let local2 = (this.phase + leg.offset) % 1;
         if (moving2) {
-          if (leg.planted && other.planted && local2 < gait.duty && Math.hypot(leg.at.x - home2.x, leg.at.z - home2.z) > Math.min(half + 0.12, outOfReach)) {
+          if (leg.planted && other.planted && local2 < gait.duty && hypot(leg.at.x - home2.x, leg.at.z - home2.z) > Math.min(half + 0.12, outOfReach)) {
             this.phase = (gait.duty - leg.offset + 1) % 1;
             local2 = gait.duty;
           }
@@ -58641,7 +58702,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
             else leg.at = this.arc(leg.from, target2, leg.swing);
           }
         } else if (leg.planted) {
-          if (Math.hypot(leg.at.x - home2.x, leg.at.z - home2.z) > 0.06 && other.planted) this.lift(leg);
+          if (hypot(leg.at.x - home2.x, leg.at.z - home2.z) > 0.06 && other.planted) this.lift(leg);
         } else {
           leg.swing = Math.min(1, leg.swing + dt / swingTime);
           if (leg.swing >= 1) this.plant(leg, home2);
@@ -58861,7 +58922,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
     if (o.along && o.along.lengthSq() > 1e-9) {
       const front = new Vector3(0, 0, -1).applyQuaternion(turn);
       turn = new Quaternion().setFromUnitVectors(front, o.along.clone().normalize()).multiply(turn);
-    } else if (o.facing && Math.hypot(o.facing.x, o.facing.z) > 1e-6) {
+    } else if (o.facing && hypot(o.facing.x, o.facing.z) > 1e-6) {
       turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-o.facing.x, -o.facing.z));
     }
     const at = inPalmP.clone().sub(new Vector3(...grip.at).applyQuaternion(turn));
@@ -59578,7 +59639,7 @@ if (fuv.x <= 1.0) {
       heading = wrapTurn(heading);
       const eyes = sized ? sized.eye : DOCENT_STANDING_EYES;
       const at = new Vector3(head.position.x - Math.sin(heading) * file.eyeZ * scale, head.position.y - eyes, head.position.z - Math.cos(heading) * file.eyeZ * scale);
-      if (!walker || Math.hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
+      if (!walker || hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
         walker = new Walker({ x: at.x, z: at.z }, heading, worldLegs);
         walkedAt.copy(at);
       }
@@ -59888,7 +59949,7 @@ if (fuv.x <= 1.0) {
     return {
       knees: [knee("right"), knee("left")],
       arms: [arm("right"), arm("left")],
-      hipsOff: Math.round(Math.hypot(hips.x - feet.x, hips.z - feet.z) * 1e3) / 1e3,
+      hipsOff: Math.round(hypot(hips.x - feet.x, hips.z - feet.z) * 1e3) / 1e3,
       feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model2.userData.ankleY) || 0) * model2.scale.y - floor) * 1e3) / 1e3,
       // How high its eye is above that floor: its own height, as drawn.
       eye: Math.round((docentPlaceOf(eye).y - floor) * 1e3) / 1e3,
@@ -60947,7 +61008,7 @@ if (fuv.x <= 1.0) {
       for (let t = 0; t <= end; t += 1 / 60) {
         const [x, y, z] = shotAt(thing.shot, t);
         const dy = y < lo ? lo - y : y > hi ? y - hi : 0;
-        if (Math.hypot(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
+        if (hypot3(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
       }
       return false;
     };
@@ -61955,7 +62016,7 @@ if (fuv.x <= 1.0) {
       const [x, y, z, w] = q2;
       const lx = -(1 - 2 * (y * y + z * z));
       const lz = -(2 * (x * z - w * y));
-      const n = Math.hypot(lx, lz) || 1;
+      const n = hypot(lx, lz) || 1;
       return [lx / n, lz / n];
     };
     const reading = () => {
@@ -61992,7 +62053,7 @@ if (fuv.x <= 1.0) {
           const out = R.shoulder.out * k * side;
           const back = R.shoulder.back * k;
           const shoulder = [head[0] + lx * out + lz * back, head[1] - R.shoulder.down * k, head[2] + lz * out - lx * back];
-          const d = Math.hypot(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R.wrist;
+          const d = hypot3(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R.wrist;
           if (d > 0.1 && d < 1.2) reaches.add(d);
         });
         const now = reading();
@@ -62397,12 +62458,12 @@ if (fuv.x <= 1.0) {
     const tendArrival = () => {
       if (!arriving) return;
       const head = d.camera.getWorldPosition(new Vector3());
-      if (clock > arriving.until || Math.hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
+      if (clock > arriving.until || hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
       const others = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou).map((a) => {
         const h = a.head.getWorldPosition(new Vector3());
         return [h.x, h.z];
       });
-      if (!others.some(([x, z]) => Math.hypot(x - head.x, z - head.z) < ENTRY_CLEAR)) return;
+      if (!others.some(([x, z]) => hypot(x - head.x, z - head.z) < ENTRY_CLEAR)) return;
       if (arriving.moving?.()) return;
       const i = pickEntryPlace(arriving.places, others, arriving.canStand);
       const to = arriving.places[i];
@@ -62508,7 +62569,7 @@ if (fuv.x <= 1.0) {
     const walked = { at: new Vector3(), has: false, far: 0, k: 0 };
     const sway = (dt, still) => {
       const at = d.rig.getWorldPosition(new Vector3());
-      const moved2 = walked.has ? Math.hypot(at.x - walked.at.x, at.z - walked.at.z) : 0;
+      const moved2 = walked.has ? hypot(at.x - walked.at.x, at.z - walked.at.z) : 0;
       walked.at.copy(at);
       walked.has = true;
       const speed = dt > 0 ? moved2 / dt : 0;
@@ -63291,7 +63352,7 @@ if (fuv.x <= 1.0) {
       d.camera.getWorldPosition(v2);
       const dx = v2.x - pose.head.position[0];
       const dz = v2.z - pose.head.position[2];
-      const dist = Math.hypot(dx, dz);
+      const dist = hypot(dx, dz);
       if (dist >= TOO_CLOSE) return;
       const ux = dist > 0.01 ? dx / dist : 1;
       const uz = dist > 0.01 ? dz / dist : 0;
@@ -63997,7 +64058,7 @@ if (fuv.x <= 1.0) {
           a.placed = true;
           a.root.visible = !hiddenAll;
           const was = a.stepWas;
-          const moved2 = was ? Math.hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
+          const moved2 = was ? hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
           if (was) {
             was.x = a.head.position.x;
             was.z = a.head.position.z;
