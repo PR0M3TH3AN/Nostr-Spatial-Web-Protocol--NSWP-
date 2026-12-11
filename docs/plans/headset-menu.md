@@ -114,7 +114,7 @@ each one works in a headset.
 | A song's bar (`slider`) | A bar to drag | **The same bar.** Held and moved along with the pointer. Today's console leaves it out |
 | A row that takes a file (`file`) | The browser's file chooser | **For a visitor who chose the VR way, their BitLogin Files, in VR.** Otherwise it goes out of VR for a moment (`outOfVr`, reason `"file"`). No browser lets a page pick a file from the headset's own storage inside immersive VR: the same kind of limit as going from site to site. Picking a device file inside VR is on BitBrowser's list |
 | A card about a person, or about a thing | At the head of the tab | **The same** |
-| The said line in the sheet | A strip above the foot | **The same strip** |
+| The said line in the sheet | A strip above the foot, one line high, growing to four for a long line (the rows give it the room; the sheet stays its size) | **The same strip, as tall** (`laySheet`'s `says`, which the drawing follows from `controls.onSay`). The words themselves are shown just under the menu (`said-line.ts`) |
 | The world's own part, under its name (`from`) | Its name over its rows | **The same** |
 
 **Chat, posts and letters** (`ui/chat.ts`, `ui/feed.ts`, `ui/letters.ts`):

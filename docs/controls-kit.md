@@ -2238,7 +2238,19 @@ sounds.moved(metres);
   in this browser and goes with the visitor (`sound.nudge` in what
   travels), so it stays this device's. `saidLatency(ctx)` is the
   browser's part alone. Like the volumes, it is the visitor's own row:
-  under a client, the client draws it.
+  under a client, the client draws it, once. A world doesn't describe it
+  upward (it is in `VISITOR_SWITCHES`), and where a world of an earlier
+  kit still does, the client leaves the world's out (`KEPT_ABOVE`). The
+  world still reads its own figure for its singers: the same browser,
+  speakers and nudge.
+- **The Sound tab's note** has two parts (`soundNote`, from
+  `sound-note.ts`): what the place plays ("This place plays its own
+  music.") and where the visitor's own music is kept. Under a client each
+  is said by the page it is true of. The world says what it plays, under
+  its name. The client says where their music is kept, and that all sound
+  is off when it is. The client's own page plays no place's music, so its
+  "no music of its own" is never shown over a world that has some
+  (`soundNoteAbove`, used by the client's merge).
 
 - **Cues** are a closed list (`CUES`): `step`, `land`, `bump`, `grab`, `drop`,
   `hover`, `press`, `menuOpen`, `menuClose`, `cross`, `arrive`, `join`,

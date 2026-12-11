@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- Kit: three HUD faults from Worlds' menu triage. (1) The headset sheet's said strip is as tall as the line said now wraps, to four lines, from the rows' room, as the flat sheet's is (`laySheet`'s `says`); a two-line arrival line had put the headset's note and rows a line off the desk's. (2) Under a client, the Sound tab's note is in two parts, each said by its own page: the client's own page no longer says "This place has no music of its own" over the world's "This place plays its own music" (`sound-note.ts`). (3) "Sound reaches you after" is drawn once, the client's: a world no longer describes it upward, and a world of an earlier kit that does is left out by the client (`KEPT_ABOVE`).
 - **The kit's tests stay on the machine** (`scripts/vitest-loopback-only.mjs`, a vitest setup file for every test of
   core and sdk): a test that opens a WebSocket or fetches anything but loopback is refused at once and fails, naming
   the address. It found `front-room.test.ts` reading people's names from public relays on every run (the owner's
