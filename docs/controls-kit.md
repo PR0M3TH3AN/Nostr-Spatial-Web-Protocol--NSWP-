@@ -985,7 +985,11 @@ presence.heard("cyberspace:in", (who, v) => (v ? showInHall(who, v.hall) : leftH
 presence.say("cyberspace:in", { hall: "observatory" });
 ```
 
-In our worlds' page it is `kit.say` and `kit.heard`, the same.
+In our worlds' page it is `kit.say` and `kit.heard`, the same, and in a
+template world's scene `ctx.say` and `ctx.heard`. In a world made in
+another engine it is `NSWP.roomSay`, `NSWP.roomHear` and `NSWP.roomHeard`,
+and in Godot `Nswp.room_say`, `Nswp.room_hear` and the signal `room_heard`
+([other-engines.md](other-engines.md), "Other people").
 
 ### People's names and pictures
 

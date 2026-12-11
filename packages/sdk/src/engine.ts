@@ -42,6 +42,7 @@ export { items, itemSecond, itemsInfo, itemTap, itemUse, model, press } from "./
 export { board, docent, DOCENT_POSE_FLOATS, figure, people, peopleInfo } from "./engine-people.js";
 export { capturePreview, previewFaces, previewViews } from "./engine-panorama.js";
 export { doorGlow } from "./engine-glow.js";
+export { roomHear, roomHeard, roomSay, roomUnhear } from "./engine-room-values.js";
 import { travellingNow } from "./engine-people.js";
 
 /** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. 27: `doorGlow()` and its `glow` event, a door's light in its picture's colour. 28: `worldMenu()`, the world's own tile, and its `world-row` and `world-menu` events. */

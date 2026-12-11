@@ -5,7 +5,10 @@
   phone page. Write it into docs/backlog as a follow-up for BitLogin and the kit, and don't build it yet."
 - **Who:** BitLogin (which page its window opens, and that it works in a panel over a world); the kit
   (`packages/sdk/src/ui/identity.ts` and `ui/vr-aside.ts`, which way You offers in a headset).
-- **State:** asked (2026-12-10). Not to be built yet.
+- **State:** building. Asked 2026-12-10, held; the same day the owner said "Yes, build it now", after BitBrowser's log
+  showed why Sign In using Phone fails there (the world ended its own VR 9 ms after BitLogin's panel opened, and the
+  panel went with it). Briefed to the builder (the kit), BitLogin (its window as a panel) and BitBrowser (typing,
+  passkeys and the opener in a panel over a session); BitPortal fixes the session being ended.
 
 ## Today
 
