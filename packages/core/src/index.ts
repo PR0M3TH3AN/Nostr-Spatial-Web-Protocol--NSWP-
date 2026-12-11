@@ -55,6 +55,7 @@ export { qrModules, QR_MOST_BYTES } from "./qr.js";
 export * from "./bridge.js";
 export * from "./local.js";
 export * from "./settings.js";
+export * from "./hypot.js";
 export * from "./doors.js";
 export * from "./size.js";
 export * from "./hands.js";

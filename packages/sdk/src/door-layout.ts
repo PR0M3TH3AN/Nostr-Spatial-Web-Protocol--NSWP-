@@ -6,6 +6,7 @@
  * ask whether the places they chose by hand are far enough apart.
  */
 import { DOOR_SPACING } from "./gate-size.js";
+import { hypot } from "@nswp/core";
 
 /** Two places this much nearer than the spacing are still far enough: sums of fractions don't come out exact. */
 const SLACK = 1e-6;
@@ -59,7 +60,7 @@ export function doorsTooClose(doors: readonly DoorPlace[]): { a: number; b: numb
     const [ax, az] = xz(doors[a]!);
     for (let b = a + 1; b < doors.length; b++) {
       const [bx, bz] = xz(doors[b]!);
-      const apart = Math.hypot(ax - bx, az - bz);
+      const apart = hypot(ax - bx, az - bz);
       if (apart < DOOR_SPACING - SLACK) close.push({ a, b, apart });
     }
   }

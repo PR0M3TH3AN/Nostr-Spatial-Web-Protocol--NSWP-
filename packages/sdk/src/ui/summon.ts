@@ -1,3 +1,4 @@
+import { hypot } from "@nswp/core";
 /**
  * The summons: the one way a visitor can always bring up their controls,
  * whatever a world has done with its screen and its keys.
@@ -58,7 +59,7 @@ export function createHoldWatch(o: { onHeld(): void; hold?: number; slop?: numbe
         return;
       }
       // Either finger wandering off is something else: a pinch, a turn, a drag.
-      if (points.some((p, i) => Math.hypot(p.x - from![i]!.x, p.y - from![i]!.y) > slop)) cancel();
+      if (points.some((p, i) => hypot(p.x - from![i]!.x, p.y - from![i]!.y) > slop)) cancel();
     },
     cancel,
   };

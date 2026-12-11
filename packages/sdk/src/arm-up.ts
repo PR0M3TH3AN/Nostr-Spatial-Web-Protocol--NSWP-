@@ -4,6 +4,7 @@
  * (console.ts) and a world of another engine, which hands its grips to `hands()` (engine-hands.ts) and draws what
  * comes back. Nothing here draws or touches a headset: it is numbers in, a side out.
  */
+import { hypot3 } from "@nswp/core";
 
 /** A point or a way in the room, in metres: `[x, y, z]`, y up. */
 export type Vec3 = readonly [number, number, number];
@@ -57,7 +58,7 @@ export function palmUpNow(hands: readonly ArmHand[], head: Vec3, facing: Vec3, a
   for (const h of hands) {
     const keep = h.side === arm;
     const to = [h.at[0] - head[0], h.at[1] - head[1], h.at[2] - head[2]] as const;
-    const far = Math.hypot(to[0], to[1], to[2]);
+    const far = hypot3(to[0], to[1], to[2]);
     const inView = far > 0 ? (to[0] * facing[0] + to[1] * facing[1] + to[2] * facing[2]) / far : 0;
     const up = h.palm[1];
     const t = keep ? ARM_UP.keep : ARM_UP;

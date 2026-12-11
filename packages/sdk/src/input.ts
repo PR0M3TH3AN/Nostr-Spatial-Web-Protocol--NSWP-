@@ -37,6 +37,7 @@ import { createFrameGuard } from "./frame-guard.js";
 
 export { MOVE_QUESTION };
 import type { Controls } from "./ui/model.js";
+import { hypot } from "@nswp/core";
 
 export interface GrabOptions {
   /** How close a hand must be, in metres from the thing's surface. Default 0.1. */
@@ -637,7 +638,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
         // Stepping, what is walked is one step backwards, landing at once: paced like any other step. Walking smoothly
         // is already no faster than a run.
         const stepped = keeper.comfort.move === "steps";
-        if ((intent.walk[0] !== 0 || intent.walk[1] !== 0) && (!stepped || !opts.pace || opts.pace.take(Math.hypot(intent.walk[0], intent.walk[1])))) {
+        if ((intent.walk[0] !== 0 || intent.walk[1] !== 0) && (!stepped || !opts.pace || opts.pace.take(hypot(intent.walk[0], intent.walk[1])))) {
           // A step back lands at once: a jump, faded for someone who fades. Walking smoothly is never faded.
           const [x, z] = intent.walk;
           if (stepped) jump(() => walk(x, z));

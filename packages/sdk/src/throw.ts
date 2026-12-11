@@ -6,7 +6,7 @@
  *
  * Plain arithmetic, tested without a headset: a hand's places and turns, each with when.
  */
-import { SEND_FLIGHT_LIMITS } from "@nswp/core";
+import { hypot3, SEND_FLIGHT_LIMITS } from "@nswp/core";
 
 /** Where a hand was, and how it was turned, at a moment (seconds), in the world. */
 export interface HandSample {
@@ -47,7 +47,7 @@ export function handThrow(samples: readonly HandSample[]): HandThrow {
   const dt = last.t - first.t;
   if (!(dt > 1e-4)) return still;
   let velocity: [number, number, number] = [(last.at[0] - first.at[0]) / dt, (last.at[1] - first.at[1]) / dt, (last.at[2] - first.at[2]) / dt];
-  let speed = Math.hypot(...velocity);
+  let speed = hypot3(velocity[0], velocity[1], velocity[2]);
   if (!Number.isFinite(speed)) return still;
   if (speed > THROW_MOST) {
     velocity = velocity.map((v) => (v * THROW_MOST) / speed) as [number, number, number];
@@ -62,7 +62,7 @@ export function handThrow(samples: readonly HandSample[]): HandThrow {
   let z = bw * -az + bx * -ay - by * -ax + bz * aw;
   let w = bw * aw - bx * -ax - by * -ay - bz * -az;
   if (w < 0) [x, y, z, w] = [-x, -y, -z, -w];
-  const sin = Math.hypot(x, y, z);
+  const sin = hypot3(x, y, z);
   const angle = 2 * Math.atan2(sin, w);
   const rate = Math.min(SPIN_MOST, angle / dt);
   const spin: [number, number, number] = sin > 1e-9 && Number.isFinite(rate) ? [(x / sin) * rate, (y / sin) * rate, (z / sin) * rate] : [0, 0, 0];

@@ -14,6 +14,7 @@
  */
 import { RUN } from "./stroll.js";
 import { createHeldButton } from "./ui/summon.js";
+import { hypot } from "@nswp/core";
 
 export interface PadButton {
   pressed: boolean;
@@ -50,7 +51,7 @@ export const NO_PAD: PadState = { stick: [0, 0], from: "none", trigger: 0, squee
 /** A stick near its middle reads as still, and the rest of its travel is stretched to fill the range. */
 export function deadzone(x: number, y: number, inner = 0.2): [number, number] {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return [0, 0];
-  const far = Math.hypot(x, y);
+  const far = hypot(x, y);
   if (far <= inner) return [0, 0];
   const scale = Math.min(1, (far - inner) / (1 - inner)) / far;
   return [x * scale, y * scale];
@@ -303,7 +304,7 @@ export class Locomotion {
           // The stick pressed in while it is pushed starts a run, which lasts until the stick is let go.
           if (p.pad.press) this.running = true;
           // Never faster on a diagonal than straight ahead.
-          const pace = (WALK_SPEED * (this.running ? RUN_FACTOR : 1) * dt) / Math.max(1, Math.hypot(strafe, y));
+          const pace = (WALK_SPEED * (this.running ? RUN_FACTOR : 1) * dt) / Math.max(1, hypot(strafe, y));
           intent.walk[0] += strafe * pace;
           intent.walk[1] += y * pace;
           sliding = true;
