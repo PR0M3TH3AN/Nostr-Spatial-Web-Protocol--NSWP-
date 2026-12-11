@@ -256,20 +256,24 @@ describe("You's Sign in in a headset", () => {
     return { c, you, phone };
   };
 
-  it("where the browser shows windows in VR (BitBrowser), reads Sign In and opens BitLogin's own window, not the phone's page", () => {
+  it("where the browser shows windows in VR (BitBrowser), reads Sign In and opens BitLogin's own window, not the phone's page", async () => {
     vi.stubGlobal("nswp", { can: (name: string) => name === "windows" });
     const { c, you, phone } = inHeadset();
     expect(you()?.label).toBe("Sign In");
     c.run("signer");
+    // A press acts a moment later (the controls' run).
+    await new Promise((ok) => setTimeout(ok, 0));
     expect(fake.unlock).toHaveBeenCalledTimes(1);
     expect(phone).not.toHaveBeenCalled();
   });
 
-  it("where it doesn't say so (the Quest's own browser), reads Sign In using Phone and opens the phone's page, as before", () => {
+  it("where it doesn't say so (the Quest's own browser), reads Sign In using Phone and opens the phone's page, as before", async () => {
     vi.stubGlobal("nswp", { can: () => false });
     const { c, you, phone } = inHeadset();
     expect(you()?.label).toBe("Sign In using Phone");
     c.run("signer");
+    // A press acts a moment later (the controls' run).
+    await new Promise((ok) => setTimeout(ok, 0));
     expect(phone).toHaveBeenCalledTimes(1);
     expect(fake.unlock).not.toHaveBeenCalled();
   });
