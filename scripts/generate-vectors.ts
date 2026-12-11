@@ -684,6 +684,22 @@ const arrivalVectors = [
     },
   },
   {
+    name: "sound_nudge_travels",
+    description: "\"Sound comes late? Nudge\" (protocol/11-the-visitors-console.md, \"Settings that travel\"): milliseconds on top of what the visitor's browser says its sound takes, from -100 to 400 in steps of 50. A nudge off its step is taken to the nearest one, past the most to the most, and one that isn't a number is left out.",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { sound: { music: 0.35, nudge: 163 } } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { sound: { music: 0.35, nudge: 150 } } }, warnings: [] },
+  },
+  {
+    name: "sound_nudge_past_the_most",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { sound: { nudge: 900 }, text: 1.1 } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { sound: { nudge: 400 }, text: 1.1 } }, warnings: [] },
+  },
+  {
+    name: "sound_nudge_not_a_number_dropped",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { sound: { nudge: "200" }, text: 1.1 } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1 } }, warnings: [] },
+  },
+  {
     name: "arrive_unseen_from_a_link",
     description: "\"Arrive unseen\" (protocol/06-rooms.md, \"Arriving in the room\") from an arrival: only on. A link can make a visitor more private, never less; off comes only from their own client's word.",
     value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { unseen: true, text: 1.1 } })).toString("base64url"),

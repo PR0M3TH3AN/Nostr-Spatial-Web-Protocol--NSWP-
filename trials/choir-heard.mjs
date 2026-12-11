@@ -11,6 +11,8 @@
 //      browser's outputLatency saying so. The same, within 40 ms. (The owner listens over Bluetooth, 2026-12-10.)
 //   Printed, not judged: the same 250 ms with the browser saying only 50 ms of it, as some under-report. The faces
 //   can only go by what the browser says, so they come early by what it leaves out (about 200 ms).
+//   D. That under-told Bluetooth with the visitor's "Sound comes late? Nudge" at +200 ms, the 200 ms the browser left
+//      out: the same as B, within 40 ms.
 //
 // A real AudioContext in a desk's Chrome (headless): its own way out to the speakers is what the browser says
 // (`outputLatency`, `baseLatency`); a headset's or Bluetooth's is more, and the kit takes whatever the browser says.
@@ -64,8 +66,9 @@ try {
     await page.waitForFunction(() => document.title === "ready");
     // The way out as it is here; then Bluetooth made up, 250 ms more, the browser saying so (C); then the same with the
     // browser saying only 50 ms of it (D: some browsers under-report, and the figures can only go by what it says).
-    for (const [name, delayMs, saysMs] of [["here", 0, 0], ["Bluetooth, told", 250, 250], ["Bluetooth, under-told", 250, 50]]) {
-    const seen = await page.evaluate((o) => window.go(o), { performance, seconds: name === "here" ? SECONDS : Math.min(SECONDS, 12), delayMs, saysMs });
+    // Then that with the visitor's nudge making up what it left out (D).
+    for (const [name, delayMs, saysMs, nudgeMs] of [["here", 0, 0, 0], ["Bluetooth, told", 250, 250, 0], ["Bluetooth, under-told", 250, 50, 0], ["Bluetooth, under-told, nudged +200 ms", 250, 50, 200]]) {
+    const seen = await page.evaluate((o) => window.go(o), { performance, seconds: name === "here" ? SECONDS : Math.min(SECONDS, 12), delayMs, saysMs, nudgeMs });
     // Only changes once the work has begun: each singer's first face, set in the lead-in before it (where it is less
     // than 0), goes with no sound.
     seen.changes = seen.changes.filter((c) => c.scheduled >= 0);
@@ -89,7 +92,8 @@ try {
     if (name === "here") {
       check("A. the faces change with the singing", gaps.length > 50 && errors.length === 0, { n: gaps.length, errors });
       check(`B. each face changes with its sound as heard: median within ${WITHIN} ms, and nine in ten within ${WITHIN} ms either side`, held, results[key("each face change less its sound, as heard (ms)")]);
-    } else if (saysMs === delayMs) check(`C. over Bluetooth (${delayMs} ms more, the browser saying so), the same: median within ${WITHIN} ms, nine in ten within ${WITHIN} ms`, held, results[key("each face change less its sound, as heard (ms)")]);
+    } else if (nudgeMs) check(`D. over Bluetooth that says ${saysMs} of its ${delayMs} ms, with the visitor's nudge of +${nudgeMs} ms, the same: median within ${WITHIN} ms, nine in ten within ${WITHIN} ms`, held, results[key("each face change less its sound, as heard (ms)")]);
+    else if (saysMs === delayMs) check(`C. over Bluetooth (${delayMs} ms more, the browser saying so), the same: median within ${WITHIN} ms, nine in ten within ${WITHIN} ms`, held, results[key("each face change less its sound, as heard (ms)")]);
     // Not judged: what is left over where the browser under-reports, printed (the faces come early by what it leaves out).
     }
   } finally {

@@ -42,6 +42,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 - **74. BitBrowser with no questions** (five minutes; build bitbrowser-noask3, not yet tried in a headset): see 74 below.
 - **75. Singers in step with your Bluetooth headphones** (five minutes; live since kit 0.150.0): see 75 below.
+- **77. The menu on your arm, and the same HUD everywhere** (five minutes; live since kit 0.149.0): what you asked for on
+  2026-12-09. See 77 below.
 - **76. Signing in by phone in BitBrowser, kept when VR ends** (six minutes; build bitbrowser-paneltyping, not yet tried
   in a headset): see 76 below.
 
@@ -1447,7 +1449,7 @@ http://192.168.68.84:8898 (BitBrowser's page there; its SHA-256 begins 5565a05d)
 
 - Say: any question that still came up (what it asked), and whether Go back worked.
 
-## 75. Singers in step with your Bluetooth headphones (five minutes; live since kit 0.150.0)
+## 75. Singers in step with your Bluetooth headphones (five minutes; live since kit 0.150.0, the nudge since 0.151.0)
 
 Since kit 0.150.0 a singer's mouth waits for the sound to reach you, as far as your browser says how long that is, and
 everyone in a room keeps one clock for the music. Bluetooth adds about 100 to 300 ms that some browsers under-report;
@@ -1463,8 +1465,11 @@ this check says how far the Quest's browser gets it right. In the Cathedral (htt
 
 - Say: the two figures from steps 1 and 2, and for steps 3 and 4 whether mouths were with the sound, ahead of it
   (by about how much), or behind it.
-- If mouths are still ahead with the headphones, a "Sound comes late? Nudge" control on the Sound row is the planned
-  fix (docs/backlog/music-in-sync.md); your answer sets its starting point.
+5. Since kit 0.151.0 (2026-12-10) the Sound tab has **Sound comes late? Nudge** under "Sound reaches you after". With
+   the headphones on, if mouths still move before you hear them, press it (50 ms a press) until they match. It is kept
+   on this device and goes with you into every world.
+
+- Say: the nudge that made mouths match with your headphones, or that none was needed.
 
 ## 76. Signing in by phone in BitBrowser, kept when VR ends (six minutes; build bitbrowser-paneltyping, 2026-12-10)
 
@@ -1493,4 +1498,25 @@ without a phone that is being built). Then:
 One more, for the sign-in without a phone: in BitBrowser's flat browser, open https://webauthn.io and press
 **Register** with any name. Say whether a passkey was offered and made, or nothing happened or it failed. If it fails,
 BitLogin's window in your headset leads with the password there and shows no passkey button.
+
+## 77. The menu on your arm, and the same HUD everywhere (five minutes; live since kit 0.149.0)
+
+**Why:** your ask of 2026-12-09: no B button for BitPortal's menu in VR, only the arch, on your arm when you turn your
+hand palm up, "like a virtual fallout pipboy", with the same menu and bar as before, smaller and tied to the arm; and
+the same HUD on a desk and a phone, with one step that lets each world have its own menu beside BitPortal's. It went
+live in kit 0.149.0 on 2026-12-09, but was never put on this page until now.
+
+In the Quest's own browser (or BitBrowser), in VR, in the Gallery or the Cathedral:
+
+1. Turn either hand palm up. The arch should appear on your forearm, with the world's own tile beside it, and nothing
+   floating in front of you.
+2. Press the arch. BitPortal's menu should open on your arm with its bar under it, about half its old size, and move
+   with your arm.
+3. Press the world's tile. The world's own menu should open in the same place, in the world's colour.
+4. Press B, Y and the other face buttons. None of them should open BitPortal's menu.
+5. On your phone and at a desk, open the same world. Top right: the menu's tile, with the world's tile just left of it.
+
+- Say: whether the arch and menu were easy to read on your arm, and whether anything got in the way of your hands.
+- Say: anything that still opened BitPortal's menu other than the arch.
+- Known and not yet done: in a Godot world (The Foundry) the headset menu still opens on B.
 

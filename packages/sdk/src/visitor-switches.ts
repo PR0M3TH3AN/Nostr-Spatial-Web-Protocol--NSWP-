@@ -23,7 +23,7 @@ import type { Controls, UiAction } from "./ui/model.js";
 /**
  * The rows, by id, that are the visitor's own in a tab a world otherwise fills, and so are never in a world's
  * description: the switches here, how wide they see (desk.ts, `fov`, under View), and in Sound the volumes, the
- * hum's switch and the visitor's own music (sound.ts).
+ * hum's switch, their nudge to their sound and the visitor's own music (sound.ts).
  */
 export const VISITOR_SWITCHES: readonly string[] = [
   "people-pictures",
@@ -39,6 +39,10 @@ export const VISITOR_SWITCHES: readonly string[] = [
   "sound-voices",
   "sound-hum",
   "sound-words",
+  // "Sound comes late? Nudge" travels as the volumes do, so it is the client's too; its line goes with it. How long
+  // sound takes to reach them stays the world's: it is what this world's page hears.
+  "sound-nudge",
+  "sound-nudge-hint",
   "juke-add",
   "juke-play",
   "juke-next",
