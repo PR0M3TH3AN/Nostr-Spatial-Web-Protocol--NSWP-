@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { boxAt, chatAt, kindLaid, layChat, laySheet, layBar, TAB_CLEAR_OF_ARROW, wrapWords, type Measure } from "../src/menu-drawing.js";
+import { boxAt, chatAt, drawSheet, kindLaid, layChat, laySheet, layBar, TAB_CLEAR_OF_ARROW, wrapWords, type Measure } from "../src/menu-drawing.js";
 import { createControls, type UiItemView } from "../src/ui/model.js";
-import { SHEET_LOOK } from "../src/ui/sheet-look.js";
+import { scrollMore, SHEET_LOOK } from "../src/ui/sheet-look.js";
 
 /**
  * The headset's menu, laid out as the flat menu is (menu-drawing.ts; docs/plans/headset-menu.md). Words are measured
@@ -80,6 +80,60 @@ describe("the headset's menu, laid out as the flat one", () => {
     const L = laySheet(v, "sound", { measure, width: 780, most: 420 });
     expect(L.height).toBe(420);
     expect(L.rowsAt!.h).toBeLessThan(L.rowsContent);
+  });
+
+  it("fades the list's edge where more of it is above or below, by the same rule as the flat list", () => {
+    expect(scrollMore(0, 300, 300)).toEqual({ above: false, below: false });
+    expect(scrollMore(0, 300, 600)).toEqual({ above: false, below: true });
+    expect(scrollMore(150, 300, 600)).toEqual({ above: true, below: true });
+    expect(scrollMore(300, 300, 600)).toEqual({ above: true, below: false });
+    // A browser's scroll stops a fraction short of its end: that is the end.
+    expect(scrollMore(299.6, 300, 600)).toEqual({ above: true, below: false });
+    const v = view((c) => {
+      for (let i = 0; i < 40; i++) c.add({ id: `r${i}`, section: "sound", label: `Row ${i}`, act });
+    });
+    const L = laySheet(v, "sound", { measure, width: 780, most: 420 });
+    const R = L.rowsAt!;
+    const F = SHEET_LOOK.rows.fade;
+    // A stand-in canvas: every call is taken and none draws, and each top-to-bottom fade is noted where it is filled.
+    const fadesAt = (rowsScroll: number) => {
+      const fades: string[] = [];
+      let gradient: { y0: number; y1: number } | null = null;
+      const g = new Proxy({} as Record<string | symbol, unknown>, {
+        get: (t, k) => {
+          if (k === "createLinearGradient") return (x0: number, y0: number, x1: number, y1: number) => ((gradient = x0 === x1 && y1 > y0 ? { y0, y1 } : null), { addColorStop: () => {} });
+          if (k === "fillRect") return (_x: number, y: number, _w: number, h: number) => {
+            if (gradient && t.fillStyle && typeof t.fillStyle === "object" && Math.abs(h - F) < 0.01) fades.push(Math.abs(y - (R.y + 1)) < 0.01 ? "above" : Math.abs(y + h - (R.y + R.h)) < 0.01 ? "below" : `at ${y}`);
+          };
+          if (k === "measureText") return (s: string) => ({ width: s.length * 7 });
+          if (k in t) return t[k];
+          return () => {};
+        },
+        set: (t, k, value) => {
+          if (k === "fillStyle" && typeof value === "object") t.fillStyle = gradient ? value : null;
+          else t[k] = value;
+          return true;
+        },
+      });
+      // The icons' shapes: nothing here draws them.
+      const had = (globalThis as { Path2D?: unknown }).Path2D;
+      (globalThis as { Path2D?: unknown }).Path2D = class {};
+      try {
+        drawSheet(g as unknown as CanvasRenderingContext2D, v, L, { scale: 1, rowsScroll });
+      } finally {
+        (globalThis as { Path2D?: unknown }).Path2D = had;
+      }
+      return fades;
+    };
+    const most = L.rowsContent - R.h;
+    expect(fadesAt(0)).toEqual(["below"]);
+    expect(fadesAt(most / 2)).toEqual(["above", "below"]);
+    expect(fadesAt(most)).toEqual(["above"]);
+    // A tab that fits its room has nothing to fade.
+    const short = view((c) => c.add({ id: "a", section: "sound", label: "One", act }));
+    const S = laySheet(short, "sound", { measure, width: 780, most: 420 });
+    expect(S.rowsContent).toBeLessThanOrEqual(S.rowsAt!.h);
+    expect(scrollMore(0, S.rowsAt!.h, S.rowsContent)).toEqual({ above: false, below: false });
   });
 
   it("gives a said line that wraps its lines in the strip, to four, from the rows' room, as the flat sheet does", () => {

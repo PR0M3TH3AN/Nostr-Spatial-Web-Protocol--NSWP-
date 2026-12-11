@@ -65738,7 +65738,8 @@ if (fuv.x <= 1.0) {
     /** The strip of tabs: its room, and each tab. A tab brought into sight is kept `clear` of the arrows at the ends. */
     tabs: { pad: [12, 12, 0], gap: 4, clear: 46, more: { width: 40, inset: 9, fade: 45 }, tab: { pad: [9, 13, 8], gap: 7, corners: 14, under: 2, ink: 0.72, on: 0.1 } },
     /** The list of rows under the strip: its gap, its room, and the line over it. */
-    rows: { gap: 6, pad: 12, line: 0.22 },
+    /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
+    rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
     /** A row to press. */
     row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.16, primaryEdge: 0.75, state: 0.86, stateInk: 0.6 },
     /** A line to read. */
@@ -65772,6 +65773,10 @@ if (fuv.x <= 1.0) {
   var alpha = (a) => String(a).replace(/^0\./, ".");
   var lengths = (p) => p.map((n) => n ? `${n}px` : "0").join(" ");
   var FAINT_KEY = 0.45;
+  var scrollMore = (scroll, room3, content) => {
+    const most = Math.max(0, content - room3);
+    return { above: most > 0.5 && scroll > 0.5, below: most > 0.5 && scroll < most - 0.5 };
+  };
 
   // packages/sdk/src/ui/skin.ts
   var skinnable = (css) => css.replace(
@@ -66093,6 +66098,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
    the rows are scrolled out of sight there, and none is squeezed (a squeezed row moves every row under it). */
 .rows { display: grid; gap: ${SHEET_LOOK.rows.gap}px; grid-auto-rows: max-content; padding: ${SHEET_LOOK.rows.pad}px; overflow-y: auto; border-top: 1px solid rgba(var(--accent), ${alpha(SHEET_LOOK.rows.line)});
   scrollbar-width: thin; scrollbar-color: rgba(var(--accent), .5) transparent; }
+/* More of the list above or below what shows: that edge fades into the glass, as the tab strip's ends do. */
+.rows.more-above { --above: ${SHEET_LOOK.rows.fade}px; }
+.rows.more-below { --below: ${SHEET_LOOK.rows.fade}px; }
+.rows.more-above, .rows.more-below {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent 100%); }
 /* A choice of colour is a row of small doorways, each lit in its own. */
 .swatches { display: flex; flex-wrap: wrap; gap: ${SHEET_LOOK.swatches.gap[0]}px ${SHEET_LOOK.swatches.gap[1]}px; padding: ${lengths(SHEET_LOOK.swatches.pad)}; }
 .swatch { width: ${SHEET_LOOK.swatch.width}px; display: grid; justify-items: center; gap: ${SHEET_LOOK.swatch.gap}px; font-size: ${alpha(SHEET_LOOK.swatch.text)}em; color: rgba(var(--ink), ${alpha(SHEET_LOOK.swatch.ink)}); }
@@ -66487,6 +66498,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let barLed = "";
     let barDrawn = "";
     const rows = el("div", { class: "rows" });
+    const cue = () => {
+      const more = scrollMore(rows.scrollTop, rows.clientHeight, rows.scrollHeight);
+      rows.classList.toggle("more-above", more.above);
+      rows.classList.toggle("more-below", more.below);
+    };
+    rows.addEventListener("scroll", cue, { passive: true });
+    const rowsSized = typeof ResizeObserver === "function" ? new ResizeObserver(cue) : null;
+    rowsSized?.observe(rows);
     const note = el("p", { class: "note" });
     const said3 = el("p", { class: "note said", hidden: "" });
     const close = el("button", { class: "close", type: "button" }, "Close");
@@ -67213,6 +67232,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       sheet.style.height = `${heldTall}px`;
       if (inSheet) says.classList.remove("one");
       rows.scrollTop = scrolled;
+      cue();
     };
     let resized = null;
     const onWindowSize = () => {
@@ -67532,6 +67552,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const anotherTab = section !== rowsFor || !rowsOpen;
       placeAll(rows, [...current?.card ? [drawCard2(current.card, beside)] : [], ...laid].filter((n) => typeof n !== "string"));
       rows.scrollTop = anotherTab ? 0 : scrolled;
+      cue();
       if (open3 && (section !== rowsFor || !rowsOpen) && controls2.theme.motion) {
         [...rows.children].forEach((row, n) => row.style.setProperty("--n", String(n)));
         rows.classList.remove("arriving");
@@ -67883,6 +67904,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         document.removeEventListener("fullscreenchange", draw);
         removeEventListener("keydown", onSummonKey, listening);
         removeEventListener("pointerdown", onGamePress, true);
+        rowsSized?.disconnect();
         removeEventListener("keydown", onTabKey, true);
         removeEventListener("keyup", swallow, listening);
         for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) removeEventListener(type, onTouch, watching3);
@@ -68922,6 +68944,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       g.translate(0, -scroll);
       for (const b of L2.rows) drawBox(g, view2, b, o, { acc, ink, glass, warn: (a) => `rgba(${Wn}, ${a})`, box, textAt, scale });
       g.restore();
+      const more = scrollMore(scroll, L2.rowsAt.h, L2.rowsContent);
+      const F = Math.min(SHEET_LOOK.rows.fade, (L2.rowsAt.h - 1) / 2);
+      for (const edge of ["above", "below"]) {
+        if (!more[edge]) continue;
+        const y0 = edge === "above" ? L2.rowsAt.y + 1 : L2.rowsAt.y + L2.rowsAt.h - F;
+        const fade = g.createLinearGradient(0, y0, 0, y0 + F);
+        fade.addColorStop(0, glass(edge === "above" ? 1 : 0));
+        fade.addColorStop(1, glass(edge === "above" ? 0 : 1));
+        g.fillStyle = fade;
+        g.fillRect(1, y0, L2.width - 2, F);
+      }
       if (L2.rowsContent > L2.rowsAt.h + 0.5) {
         const room3 = L2.rowsAt.h - 2;
         const bh = Math.max(24, room3 * room3 / L2.rowsContent);
