@@ -63,6 +63,11 @@ at a desk.
   ended they were settled onto the new ground in one move of 0.3 s. Whether that is comfortable is the owner's Quest
   check.
 - Known and not yet done: the kit's step ring still shows on its own floor at y = 0, under the terrain (the
-  ground-height hook above would put it on the ground); the hash sign covers the end of the welcome sign's last line;
-  in a headset Undo is B or Y, and Redo is only in the menu (the bar holds two of the world's rows beside the kit's
+  ground-height hook above would put it on the ground); in a headset Undo is B or Y, and Redo is only in the menu (the bar holds two of the world's rows beside the kit's
   four).
+- **The next pass (2026-12-11, the orchestrator's notes):** the welcome and hash signs side by side, each held 1.7 m
+  above the ground under it, rising and coming down with that ground (no stroke can bury them); the eye keeps 0.3 m
+  of air each way after every stroke and undo (standing, settling and respawning all ask it, not only the head's one
+  point); a press the Forge won't make a stroke of is told to the visitor in a few words, a sound and a red flash on
+  the brush, never quietly nothing, and the mesh worker always answers; Add ground and Dig wear the kit's new `raise`
+  and `dig` icons (NSWP 1502); the trial's pictures go under `.shots`.
