@@ -31,5 +31,18 @@ at a desk.
 
 - It must not be called Foundry: that is our Godot world.
 - The kit has no way for a world to raise the visitor onto its own ground; the proof lowers its terrain under the
-  visitor instead, and names the kit hook that would replace it.
+  visitor instead (`sites/forge/src/forge.ts`, `follow`), eased only while they walk (faster than 0.35 m/s along the
+  ground) and never while they stand and sculpt. **The kit hook that would replace it:** a world-supplied ground
+  height for the rig, `WorldHandle.groundAt?(x: number, z: number): number | null` (metres; null where there is no
+  ground, so `canStand` says no), read by the kit's walk, its step-to-a-point and its seat drop wherever it now puts
+  the feet at y = 0, with the rig's own easing.
+- The kit draws its own floor (a 900 m plane at y = 0) under every world; the Forge hides it by finding it in the
+  scene. **Hook:** `environment: { floor: false }` beside `skyline`, `dust` and `constellations`.
+- The headset's trigger needs no kit hook: while sculpting, the Forge says the meaning `fire` of its terrain
+  (`controls.means([{ meaning: "fire", things: [terrain] }])`), so the kit tells the world and never steps the
+  visitor to where the hand points; the Forge reads which hand from the controller's own trigger. The held-item path
+  (`presence.holdOwn` with `use`) isn't open to a world's code (no `kit.holdOwn`) and isn't needed.
+- At a desk, the Forge's drag is taken before the kit's (capture-phase pointer listeners, only while a brush is
+  chosen), so a drag sculpts instead of turning the view and a click doesn't walk. The wheel sizes the brush;
+  Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes.
 - Headset timings wait for the owner's Quest 3S and the Framework; laptop figures are labelled as such.
