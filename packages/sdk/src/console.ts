@@ -226,6 +226,11 @@ export function createConsole(
   // Something asks for the controls on one of their sections ("show:<section>": the kit's first-time question,
   // someone's picture pressed): in a headset the menu opens there, floating, as the flat menu does on a screen.
   controls.onSignal((name) => {
+    // Put away again by what brought it up ("hide:<section>": the first-time note, gone by itself), if it is still there.
+    if (name.startsWith("hide:")) {
+      if (open && sm.section === name.slice(5)) setOpen(false, mount);
+      return;
+    }
     if (!name.startsWith("show:") || !opts.renderer.xr.isPresenting) return;
     const tab = controls.view().sections.find((x) => x.id === name.slice(5));
     controls.menuOf = tab?.world ? "world" : "kit";

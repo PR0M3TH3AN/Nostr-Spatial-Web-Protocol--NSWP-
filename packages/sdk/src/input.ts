@@ -30,12 +30,12 @@ import { createAlloy, type Alloy } from "./alloy.js";
 import { heldHand, wantsHeldHands, type HeldModel } from "./held-hands.js";
 import { MeshBuilder } from "./mesh.js";
 import { turnVisitor } from "./turn.js";
-import { keepComfort, MOVE_QUESTION } from "./comfort-controls.js";
+import { keepComfort, MOVE_NOTE, MOVE_QUESTION } from "./comfort-controls.js";
 import { HAND_SAMPLES_KEPT, handThrow, THROW_WINDOW, type HandSample, type HandThrow } from "./throw.js";
 import { isBlocking, STRIKE_AGAIN, strikeOf, type Strike } from "./swing.js";
 import { createFrameGuard } from "./frame-guard.js";
 
-export { MOVE_QUESTION };
+export { MOVE_NOTE, MOVE_QUESTION };
 import type { Controls } from "./ui/model.js";
 import { hypot } from "@nswp/core";
 
