@@ -5,6 +5,7 @@
 //   node scripts/serve-local.mjs --lan --https                            at ONE address each: https, on this network
 //   npm run serve:local -- --lan --https --site ../my-world/dist          a builder's own world (or several), alone
 //   ... --site ../my-world/dist --all                                     theirs and ours together
+//   ... --sessions-relay ws://127.0.0.1:4374                              the owner's Sessions relay, carried too
 //
 // With --site, a builder's own world is served: a built dist/ with its world.json beside it, under the content rules
 // its own build wrote (refused where there are none), on the next port. With any --site, only those are served,
@@ -33,6 +34,11 @@
 //
 // What an Airlock checks is still the real site and its real announcement, however these copies are served.
 //
+// With --sessions-relay (or NSWP_SESSIONS_RELAY), the owner's Sessions relay, which listens on plain ws on this machine
+// or its own network, is carried on every site's own address at /sessions-relay, and the map names it
+// (`sessionsRelay`): a page's browser would refuse plain ws, and this way it is wss with the certificate already
+// accepted (scripts/sessions-relay.mjs; docs/backlog/build-from-inside-a-world.md, part 3).
+//
 // A trial's pages (trials/pages/, for a real device to open: a headset's browser) are answered under the Gallery's
 // local copy at /trial-pages/, with the Gallery's own headers, and under no other site. They are read from
 // trials/pages/ as they are asked for and never copied into a build (scripts/trial-pages.mjs).
@@ -41,6 +47,7 @@ import { waitForLanAddress } from "./lan-address.mjs";
 import { headersOf, withLocal } from "./site-headers.mjs";
 import { servedSites } from "./served-sites.mjs";
 import { TRIAL_PAGES_SITE, trialPage, trialPagesIn } from "./trial-pages.mjs";
+import { carryUpgrade, relayAsked, relayTarget, SESSIONS_RELAY_PATH } from "./sessions-relay.mjs";
 import { X509Certificate } from "node:crypto";
 import { createServer } from "node:http";
 import { createServer as createSecureServer } from "node:https";
@@ -57,7 +64,11 @@ const first = Number(process.env.PORT ?? 4300);
 const trialPages = join(root, "trials", "pages");
 // What is served (scripts/served-sites.mjs): ours, or with --site a builder's own built worlds. A folder that can't be
 // served as its own build says is refused, and nothing starts.
-const { sites, refused } = servedSites(process.argv.slice(2), root);
+const { sites, refused } = servedSites(process.argv.filter((a, i, all) => a !== "--sessions-relay" && all[i - 1] !== "--sessions-relay").slice(2), root);
+// The owner's Sessions relay, if one was asked for: refused outright, with nothing started, if it isn't nearby.
+const relayWanted = relayAsked(process.argv, process.env);
+const relay = relayWanted === null ? null : relayTarget(relayWanted);
+if (relay?.refused) refused.push(`--sessions-relay: ${relay.refused}`);
 if (refused.length) {
   console.error(`Nothing was started:\n${refused.map((r) => `  - ${r}`).join("\n")}`);
   process.exit(1);
@@ -164,7 +175,10 @@ for (const { name, dist, note, headers, port: here, built } of served) {
       return res.writeHead(400).end("bad address");
     }
     if (path === "/.well-known/nswp-local.json") {
-      return res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }).end(JSON.stringify(localMap(req.headers.host, !!req.socket.encrypted), null, 1));
+      // Where the Sessions relay is, if it is carried: a path on this same address, which a reader of real
+      // addresses leaves alone (it is not one).
+      const said = { ...localMap(req.headers.host, !!req.socket.encrypted), ...(relay ? { sessionsRelay: SESSIONS_RELAY_PATH } : {}) };
+      return res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }).end(JSON.stringify(said, null, 1));
     }
     // A trial's page, under the one site that answers for them: from trials/pages/, and never from a build.
     const trial = trialPage(name, path, trialPages);
@@ -190,11 +204,25 @@ for (const { name, dist, note, headers, port: here, built } of served) {
     res.writeHead(200, { ...head, "content-length": body.length });
     res.end(body);
   };
+  // The Sessions relay's upgrade, at its one path, on the one address this site has (as every other request).
+  const upgrade = (req, socket, head) => {
+    let path = "";
+    try {
+      path = new URL(req.url, "http://x").pathname;
+    } catch {
+      /* not an address: refused below */
+    }
+    const elsewhere = only && (!req.socket.encrypted || String(req.headers.host ?? "").toLowerCase() !== `${address}:${here}`);
+    if (!relay || path !== SESSIONS_RELAY_PATH || elsewhere) return socket.end("HTTP/1.1 404 Not Found\r\nconnection: close\r\n\r\n");
+    carryUpgrade(req, socket, head, relay);
+  };
   const plain = createServer(answer);
+  plain.on("upgrade", upgrade);
   const listenOn = lan ? "0.0.0.0" : "127.0.0.1";
   if (tls) {
     // One port, both ways: an https connection always begins with the byte 22, and plain http with a letter.
     const secure = createSecureServer({ key: tls.key, cert: tls.cert }, answer);
+    secure.on("upgrade", upgrade);
     createSocketServer((socket) => {
       socket.on("error", () => {});
       socket.once("data", (first) => {
@@ -211,6 +239,13 @@ for (const { name, dist, note, headers, port: here, built } of served) {
   if (name === TRIAL_PAGES_SITE) for (const at of trialPagesIn(trialPages)) console.log(`  ${"  a trial's page".padEnd(20)} ${only ?? `http://localhost:${here}`}${at}   (served here only, never deployed)`);
 }
 console.log(`\n${lan ? "Serving to this network." : "Serving to this machine only (add --lan for other devices)."} Links between these sites lead to the copies here; anything else leads to the real site.`);
+if (relay) {
+  const scheme = tls && address ? "wss" : "ws";
+  const at = served.filter((s) => s.built).map((s) => (tls && address ? `${address}:${s.port}` : `localhost:${s.port}`));
+  console.log(`\nThe Sessions relay at ws://${relay.host}:${relay.port}${relay.path} is carried at ${SESSIONS_RELAY_PATH} on each site. For the relay:`);
+  console.log(`  NSWP_RELAY_ORIGINS=${at.map((h) => `${scheme === "wss" ? "https" : "http"}://${h}`).join(",")}`);
+  console.log(`  NSWP_RELAY_URLS=${at.map((h) => `${scheme}://${h}${SESSIONS_RELAY_PATH}`).join(",")}`);
+}
 if (tls) {
   console.log(`\nhttps is answered on the same ports, with a certificate ${tls.made ? "just made" : "made earlier"} on this machine (${tls.dir}, good until ${tls.until}).`);
   console.log("Another device will warn about it the first time. Before accepting, check the fingerprint it shows is this one:");

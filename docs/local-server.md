@@ -43,6 +43,31 @@ A site that isn't being served locally still leads to the real one.
 Once a site is deployed, every link leads to the real address. Nothing has
 to be switched, because nothing in the build was changed.
 
+## The Sessions relay, carried
+
+The owner's Sessions relay (nswp-agents `sessions-channel/relay.mjs`; the
+Sessions tab, docs/backlog/build-from-inside-a-world.md, part 3) listens on
+plain `ws://` on this machine or its own network. A world's page is https,
+and its browser refuses plain `ws://`. So the server can carry the relay on
+every site's own address:
+
+```
+npm run serve:local -- --lan --https --sessions-relay ws://127.0.0.1:4374
+```
+
+`NSWP_SESSIONS_RELAY` says the same. The relay is then at `/sessions-relay`
+on each site (`wss://` with the certificate the device has already
+accepted), and `/.well-known/nswp-local.json` names it as `sessionsRelay`.
+The request goes on to the relay as it came, the page's `Origin` included,
+which the relay checks. Only `Host` and the path are the relay's own. The
+server prints the two lists the relay needs: `NSWP_RELAY_ORIGINS`, the
+sites' addresses, and `NSWP_RELAY_URLS`, the addresses a page signs in to
+it with.
+
+Only plain `ws://` on this machine or its own network is carried. Anything
+else starts nothing and says why. Without the flag, nothing is carried and
+the map names no relay.
+
 ## How it works
 
 The server publishes a map at `/.well-known/nswp-local.json`, real address to
