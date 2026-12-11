@@ -1055,6 +1055,15 @@ guest both of BitLogin's paths, each on their phone (`vrWayActions`):
 account, not a guest), and **Create an account using Phone**, where the guest
 becomes an account with the same key (`signer.createFromPhone()`). Each leaves
 VR for a moment, and "Back into VR" is one press.
+**Where the browser shows windows in VR** (`windowsShownInVr()`, BitBrowser:
+browser/spec.md section 4), signing in in a headset is a desk's: You's row
+reads **Sign In**, and opens BitLogin's own sign-in window over the world
+(passkey or password, or making an account there), with VR going on; signed
+in, the window closes itself and the visitor is where they stood. A guest's
+**Sign In** opens the same window. **Create an account using Phone** stays the
+phone's way there too: BitLogin secures a guest only where the guest is kept,
+which its window is not. The Quest's own browser keeps both phone rows, as
+above (docs/backlog/bitlogin-window-in-vr-where-windows-work.md).
 Every way out of VR (`outOfVr`, `ui/vr-aside.ts`) first says why in VR, every
 time, in its reason's own line (`VR_ASIDE_SAYS`: what to do out there, and that
 Back into VR brings them back), and holds it up to be read: 2.5 s the first

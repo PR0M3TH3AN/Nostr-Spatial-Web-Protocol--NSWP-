@@ -29,12 +29,14 @@ const PLACES = [
   ["ui/identity.ts", "secure"],
   // In a headset, Sign in pairs their phone (BitLogin's /headset/ page).
   ["ui/identity.ts", "phone"],
+  ["ui/identity.ts", "sign-in"],
   ["ui/identity.ts", "wallet"],
   ["ui/identity.ts", "wallet"],
   // A guest the headset is using: making it an account from the phone, and signing in with an account of their own
   // from the phone. Both the pairing.
   ["ui/vr-way.ts", "phone"],
   ["ui/vr-way.ts", "phone"],
+  ["ui/vr-way.ts", "sign-in"],
 ];
 
 describe("going out of VR, kept to a few", () => {
