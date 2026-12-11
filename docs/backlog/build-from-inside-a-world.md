@@ -10,8 +10,8 @@
   session and add or send text, voice to text or screenshots to and get text or voice to text back. IDK what the best
   path is but there are ways."
 - **Who:** the NSWP builder (the kit's dev mode and the Sessions tab), BitBrowser (Dev builds re-enter VR on a reload),
-  BitPortal (Your computers, already being built), and a Nostr channel for Claude Code sessions (owner to say who
-  builds it; a conversation first, per his rule on new agent sessions).
+  BitPortal (Your computers, already being built), and the Nostr channel for Claude Code sessions: the nswp-agents
+  session (the owner, 2026-12-11: "Agents session"), a design note and a proof first.
 - **State:** asked; the orchestrator's recommended shape below. After the HUD and sign-in work.
 
 ## The shape (the orchestrator's recommendation)
@@ -30,7 +30,7 @@
      confirmed for the desktop app's sessions, and a home-made channel needs the development flag. So reachable
      sessions would run in terminals on the laptop or the desktop. Check again before building.
 3. **A Sessions tab on the wrist.** In the kit's arm menu, for the owner (dev mode): every session, its latest
-   messages, a field to type or speak into (speech through the Bridge on his computer, `speech.ts`), the camera's
+   messages, a field to type or speak into (in BitBrowser, its own speech-to-text, which the owner finds good: "bitbrowser already has a good speach to text that is not too bad"; elsewhere the Bridge on his computer, `speech.ts`), the camera's
    picture as an attachment, and replies read aloud if he turns that on. Reading uses the arm menu's panel.
 4. **In the meantime:** "Your computers" in every world (your-computers-in-every-world.md) gives a terminal on the
    laptop inside a world, with the Bridge's speech-to-text, so `claude` can be run and spoken to there already.
