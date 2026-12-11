@@ -5,7 +5,8 @@
   builder to do a proof of concept on this voxel forge world editor idea?"
 - **Who:** the Worlds session (the proof of concept, in `sites/forge`); the NSWP builder later, for any part that moves
   into the kit.
-- **State:** asked; the proof of concept is briefed and planned (2026-12-10). Served locally only, never deployed.
+- **State:** the proof of concept is built (2026-12-11, `sites/forge`; its PR), its trial green on the laptop. Served
+  locally only, never deployed. Next: the owner's Quest 3S (how sculpting feels, and headset mesh times).
 
 ## The idea
 
@@ -48,3 +49,20 @@ at a desk.
   chosen), so a drag sculpts instead of turning the view and a click doesn't walk. The wheel sizes the brush;
   Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes.
 - Headset timings wait for the owner's Quest 3S and the Framework; laptop figures are labelled as such.
+- **Aim at the recipe, never at what is drawn.** At first a stroke aimed at the terrain's meshes, its own preview
+  among them: an add sweeping across the hills climbed its own mound towards the eye, point after point (z 903, 2207,
+  3570 mm, the visitor at 4000), until it buried them. Now the ray is stepped through the field of the recipe as it
+  stands (125 mm steps, then halved six times), so a stroke aims at the ground as it was before it began.
+- **Laptop numbers** (ThinkPad, 4 cores, software rendering in a headless browser, load about 5; trial run of
+  2026-12-11): each chunk's field and mesh in a worker, median 14 ms and 95th percentile 56 ms; a stroke's chunks made
+  again once it ends, 86 ms median at a desk; a preview while drawing, 57 ms median, 226 ms at the 95th; the whole
+  patch at load, 2.5 s. In the made-up headset a stroke's chunks took 425 ms and its previews 409 ms: the page's
+  thread there is busy drawing each frame in software, and the answers wait for it. None of these are Quest numbers.
+- **How it felt in the made-up headset** (by numbers only: a made-up headset can't be felt): the trigger held on the
+  hills sculpted and never stepped the visitor; the ground under them stayed put while it was held; when the stroke
+  ended they were settled onto the new ground in one move of 0.3 s. Whether that is comfortable is the owner's Quest
+  check.
+- Known and not yet done: the kit's step ring still shows on its own floor at y = 0, under the terrain (the
+  ground-height hook above would put it on the ground); the hash sign covers the end of the welcome sign's last line;
+  in a headset Undo is B or Y, and Redo is only in the menu (the bar holds two of the world's rows beside the kit's
+  four).
