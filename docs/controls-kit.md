@@ -1303,7 +1303,9 @@ local server carries its owner's Sessions relay (docs/local-server.md, "The
 Sessions relay, carried"): his Claude Code sessions, each a thread with him,
 in the same panel, each reply under what it answers, written to with the
 headset's keyboard and its microphone key. Each row says when the session
-last started, and whether its owner's last message is still not answered.
+last started, what is new (a session saying it has started is never
+counted), whether its owner's last message is still not answered, and
+"open" for the thread that is up.
 You add nothing here either. A deployed world never has it.
 
 Where they haven't let your world yet, call `worldSigner().want(["follows"])`

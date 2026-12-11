@@ -52,7 +52,7 @@ import { waitForLanAddress } from "./lan-address.mjs";
 import { headersOf, withLocal } from "./site-headers.mjs";
 import { servedSites } from "./served-sites.mjs";
 import { TRIAL_PAGES_SITE, trialPage, trialPagesIn } from "./trial-pages.mjs";
-import { carryUpgrade, relayAsked, relayTarget, SESSIONS_RELAY_PATH } from "./sessions-relay.mjs";
+import { carryUpgrade, relayAsked, relayLists, relayTarget, SESSIONS_RELAY_PATH } from "./sessions-relay.mjs";
 import { X509Certificate } from "node:crypto";
 import { createServer } from "node:http";
 import { createServer as createSecureServer } from "node:https";
@@ -290,11 +290,12 @@ for (const { name, dist, note, headers, port: here, built } of served) {
 }
 console.log(`\n${lan ? "Serving to this network." : "Serving to this machine only (add --lan for other devices)."} Links between these sites lead to the copies here; anything else leads to the real site.`);
 if (relay) {
-  const scheme = tls && address ? "wss" : "ws";
-  const at = served.filter((s) => s.built).map((s) => (tls && address ? `${address}:${s.port}` : `localhost:${s.port}`));
-  console.log(`\nThe Sessions relay at ws://${relay.host}:${relay.port}${relay.path} is carried at ${SESSIONS_RELAY_PATH} on each site. For the relay:`);
-  console.log(`  NSWP_RELAY_ORIGINS=${at.map((h) => `${scheme === "wss" ? "https" : "http"}://${h}`).join(",")}`);
-  console.log(`  NSWP_RELAY_URLS=${at.map((h) => `${scheme}://${h}${SESSIONS_RELAY_PATH}`).join(",")}`);
+  const lists = relayLists({ https: !!tls, address: tls ? address : null, ports: served.filter((s) => s.built).map((s) => s.port) });
+  console.log(`\nThe Sessions relay at ws://${relay.host}:${relay.port}${relay.path} is carried at ${SESSIONS_RELAY_PATH} on each site.${lists ? " For the relay:" : ""}`);
+  if (lists) {
+    console.log(`  NSWP_RELAY_ORIGINS=${lists.origins}`);
+    console.log(`  NSWP_RELAY_URLS=${lists.urls}`);
+  } else console.log("  The Sessions tab is only on a secure page: add --https for a page to use it.");
 }
 if (tls) {
   console.log(`\nhttps is answered on the same ports, with a certificate ${tls.made ? "just made" : "made earlier"} on this machine (${tls.dir}, good until ${tls.until}).`);

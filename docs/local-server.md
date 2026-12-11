@@ -62,7 +62,10 @@ The request goes on to the relay as it came, the page's `Origin` included,
 which the relay checks. Only `Host` and the path are the relay's own. The
 server prints the two lists the relay needs: `NSWP_RELAY_ORIGINS`, the
 sites' addresses, and `NSWP_RELAY_URLS`, the addresses a page signs in to
-it with.
+it with. With `--lan --https` that is each site at this machine's network
+address; with `--https` alone, each at both `localhost` and `127.0.0.1`.
+Over plain http it prints no lists: the Sessions tab is only on a secure
+page, and it says to add `--https`.
 
 A world served this way, to a visitor signed in with BitLogin whose sessions
 relay is set to that address (BitLogin, My account), has a **Sessions** tab:

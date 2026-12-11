@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 // @ts-expect-error: a script of the repo's, in plain JavaScript
-import { relayAsked, relayTarget, SESSIONS_RELAY_PATH } from "../../../scripts/sessions-relay.mjs";
+import { relayAsked, relayLists, relayTarget, SESSIONS_RELAY_PATH } from "../../../scripts/sessions-relay.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const work = mkdtempSync(join(tmpdir(), "sessions-relay-test-"));
@@ -32,6 +32,18 @@ describe("which relay is carried", () => {
     expect(relayAsked(["node", "s"], { NSWP_SESSIONS_RELAY: "ws://127.0.0.1:2" })).toBe("ws://127.0.0.1:2");
     expect(relayAsked(["node", "s"], {})).toBeNull();
     expect(relayAsked(["node", "s"], { NSWP_SESSIONS_RELAY: "" })).toBeNull();
+  });
+
+  it("what the relay is told: the secure pages' addresses, at every host a page can be at", () => {
+    // Plain http: no page could use it (the tab is only on a secure page), so there is nothing to tell it.
+    expect(relayLists({ https: false, address: null, ports: [4300] })).toBeNull();
+    // --https alone: localhost and 127.0.0.1, both answered.
+    expect(relayLists({ https: true, address: null, ports: [4300, 4301] })).toEqual({
+      origins: "https://localhost:4300,https://127.0.0.1:4300,https://localhost:4301,https://127.0.0.1:4301",
+      urls: "wss://localhost:4300/sessions-relay,wss://127.0.0.1:4300/sessions-relay,wss://localhost:4301/sessions-relay,wss://127.0.0.1:4301/sessions-relay",
+    });
+    // --lan --https: the one address every device uses.
+    expect(relayLists({ https: true, address: "192.168.68.84", ports: [4300] })).toEqual({ origins: "https://192.168.68.84:4300", urls: "wss://192.168.68.84:4300/sessions-relay" });
   });
 });
 
@@ -85,8 +97,9 @@ describe("the local server carrying it (this machine only, plain http)", () => {
     const relayPort = (relay.address() as AddressInfo).port;
     const s = await serve(["--sessions-relay", `ws://127.0.0.1:${relayPort}/inbox`]);
     try {
-      expect(s.said()).toContain(`NSWP_RELAY_ORIGINS=http://localhost:${s.port}`);
-      expect(s.said()).toContain(`NSWP_RELAY_URLS=ws://localhost:${s.port}${SESSIONS_RELAY_PATH}`);
+      // Over plain http no page could use it, and it says so rather than give lists no page would match.
+      expect(s.said()).not.toContain("NSWP_RELAY_");
+      expect(s.said()).toContain("add --https for a page to use it");
       const map = await (await fetch(`http://127.0.0.1:${s.port}/.well-known/nswp-local.json`)).json();
       expect(map).toEqual({ "https://mine.world": `http://127.0.0.1:${s.port}`, sessionsRelay: "/sessions-relay" });
       const got = await upgrade(s.port, "/sessions-relay", (c) => setTimeout(() => c.write("hello"), 200));

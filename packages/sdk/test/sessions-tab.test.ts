@@ -47,6 +47,10 @@ describe("the Sessions tab", () => {
     await new Promise((ok) => setTimeout(ok, 0));
     const letters = controls.view().letters;
     expect(letters.ready).toBe(true);
+    // The row isn't a switch (drawn "Off", it read as the session being off): the open thread says so in its words.
+    const row = tab(controls)!.items[0]!;
+    expect(row.on).toBeNull();
+    expect(row.label).toBe("grove-door (wider-door), started 5 min ago, 2 new, open");
     expect(letters.title).toBe("grove-door, a session");
     expect(letters.limit).toBe(SESSION_LIMITS.chars);
     expect(letters.lead).toContain("/home/owner/worlds/grove on wider-door");

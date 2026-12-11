@@ -94,8 +94,9 @@ export function addSessionsControls(controls: Controls, o: { sessions: Sessions;
     const row = (one: (typeof all)[number]): UiAction => ({
       id: `sessions-${one.key.slice(0, 16)}`,
       icon: "chat",
-      on: () => withWhom === one.key,
-      label: () => `${one.name}${one.branch ? ` (${one.branch})` : ""}, started ${ago(one.started, nowSec())}${one.unread ? `, ${one.unread} new` : ""}${waitingOn(one.key) !== null ? ", not answered yet" : ""}`,
+      // No on/off state: drawn as a switch, a row said "Off", which read as the session being off (2026-12-11). The
+      // thread that is up says so in its words.
+      label: () => `${one.name}${one.branch ? ` (${one.branch})` : ""}, started ${ago(one.started, nowSec())}${one.unread ? `, ${one.unread} new` : ""}${waitingOn(one.key) !== null ? ", not answered yet" : ""}${withWhom === one.key ? ", open" : ""}`,
       act: () => open(one.key),
     });
     add(...all.slice(0, 40).map(row));

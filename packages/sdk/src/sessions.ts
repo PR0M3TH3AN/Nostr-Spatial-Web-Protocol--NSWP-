@@ -259,7 +259,8 @@ export function createSessions(o: SessionsOptions): Sessions {
         for (const m of messages.values()) {
           if (m.from !== key && !(m.from === me && m.to.includes(key))) continue;
           at = Math.max(at, m.at);
-          if (m.from === key && caughtUp && m.at > looked) unread++;
+          // A session saying it has started is not a message to him: it is in the thread, never counted as new.
+          if (m.from === key && !m.session && caughtUp && m.at > looked) unread++;
         }
         out.push({ key, ...s, at, unread });
       }
@@ -305,7 +306,7 @@ export function createSessions(o: SessionsOptions): Sessions {
       for (const m of messages.values()) if (m.from === key) latest = Math.max(latest, m.at);
       // Said to have changed only where something new was unread. The panel says "seen" each time it is drawn, and
       // the tab draws it again on every change: saying so every time held the page in that loop (2026-12-11).
-      const unread = [...messages.values()].some((m) => m.from === key && m.at > (seenAt.get(key) ?? 0));
+      const unread = [...messages.values()].some((m) => m.from === key && !m.session && m.at > (seenAt.get(key) ?? 0));
       seenAt.set(key, Math.max(latest, seenAt.get(key) ?? 0));
       if (unread) changed();
     },
