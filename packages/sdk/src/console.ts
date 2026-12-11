@@ -38,9 +38,9 @@
 import * as THREE from "three";
 import { createSheetMenu } from "./console-sheet.js";
 import type { Controls, UiView } from "./ui/model.js";
-import { ICONS } from "./ui/icons.js";
-import { MARK, paintMark } from "./ui/mark.js";
 import { createSaidLine } from "./said-line.js";
+import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
+import { ARM_MENU, ARM_TILE, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand } from "./arm-up.js";
 
 export interface XrConsole {
   /** Add this to the scene (not to the camera or the rig). */
@@ -110,8 +110,8 @@ export function createConsole(
   // front only where no hand is tracked at all.
   const tileCanvas = () => {
     const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 280;
+    c.width = ARM_TILE_PX.w;
+    c.height = ARM_TILE_PX.h;
     return c;
   };
   const archCanvas = tileCanvas();
@@ -156,22 +156,14 @@ export function createConsole(
   let sinceRead = 0;
   let placed = false;
   let settling = false;
-  /** The hand whose arm the arch is on, or "" for none; and how long its palm has been up, or down. */
+  /** The hand whose arm the arch is on, or "" for none: kept from frame to frame as in every world (arm-up.ts). */
   let arm: "left" | "right" | "" = "";
-  let palmUpFor = 0;
-  let palmDownFor = 0;
-  let upHand: "left" | "right" | "" = "";
+  const armKeeper = createArmKeeper();
   /** What a ray rests on while the menu is put away: the arch or the world's tile. */
   let aimedTile: "open" | "world" | null = null;
 
   const paintArch = (hot: boolean) => {
-    const t = controls.theme;
-    const c = archCanvas.getContext("2d")!;
-    c.clearRect(0, 0, archCanvas.width, archCanvas.height);
-    // The mark, with no words: the same tile and doorway as the flat menu's button (ui/mark.ts), lit while aimed at.
-    // Nothing blurs behind it here, so its glass covers more. A little room at the edge, so its own edge isn't cut.
-    const scale = Math.min((archCanvas.width - 8) / MARK.tile.w, (archCanvas.height - 8) / MARK.tile.h);
-    paintMark(c, { x: (archCanvas.width - MARK.tile.w * scale) / 2, y: (archCanvas.height - MARK.tile.h * scale) / 2, scale, accent: t.accent, ink: t.ink, glass: t.glass, lit: hot, glassAlpha: 0.86 });
+    paintArchTile(archCanvas.getContext("2d")!, archCanvas.width, archCanvas.height, controls.theme, hot);
     arch.texture.needsUpdate = true;
   };
   let worldPainted = "";
@@ -182,47 +174,7 @@ export function createConsole(
     const sig = JSON.stringify([w?.name, w?.icon, w?.accent, hot, v.theme.glass, picture ? 1 : 0]);
     if (sig === worldPainted && !picture) return;
     worldPainted = sig;
-    const c = worldCanvas.getContext("2d")!;
-    c.clearRect(0, 0, worldCanvas.width, worldCanvas.height);
-    if (!w) return void (worldTile.texture.needsUpdate = true);
-    const scale = Math.min((worldCanvas.width - 8) / MARK.tile.w, (worldCanvas.height - 8) / MARK.tile.h);
-    const x = (worldCanvas.width - MARK.tile.w * scale) / 2;
-    const y = (worldCanvas.height - MARK.tile.h * scale) / 2;
-    // The same tile, in the world's colour, with no arch: the world's icon or picture inside its frame.
-    paintMark(c, { x, y, scale, accent: w.accent, ink: v.theme.ink, glass: v.theme.glass, lit: hot, glassAlpha: 0.86 });
-    // The arch the tile was painted with is covered: the tile's glass again over its middle, then the world's face.
-    const face = MARK.tile.w * 0.6 * scale;
-    const fx = x + (MARK.tile.w * scale - face) / 2;
-    const fy = y + (MARK.tile.h * scale - face) / 2;
-    c.save();
-    c.beginPath();
-    c.roundRect(fx - 6, fy - 6, face + 12, face + 12, 10);
-    c.fillStyle = v.theme.glass;
-    c.fill();
-    c.restore();
-    if (picture) {
-      try {
-        c.save();
-        c.beginPath();
-        c.roundRect(fx, fy, face, face, 12);
-        c.clip();
-        c.drawImage(picture, fx, fy, face, face);
-        c.restore();
-        return void (worldTile.texture.needsUpdate = true);
-      } catch {
-        c.restore();
-      }
-    }
-    const path = new Path2D(ICONS[w.icon ?? "list"]);
-    c.save();
-    c.translate(fx, fy);
-    c.scale(face / 24, face / 24);
-    c.strokeStyle = w.accent;
-    c.lineWidth = 1.8;
-    c.lineCap = "round";
-    c.lineJoin = "round";
-    c.stroke(path);
-    c.restore();
+    paintWorldTile(worldCanvas.getContext("2d")!, worldCanvas.width, worldCanvas.height, v, hot);
     worldTile.texture.needsUpdate = true;
   };
 
@@ -246,12 +198,10 @@ export function createConsole(
   const facing = new THREE.Vector3();
   const want = new THREE.Vector3();
   const hand = new THREE.Vector3();
-  const toHand = new THREE.Vector3();
   const palm = new THREE.Vector3();
   const along = new THREE.Vector3();
   const across = new THREE.Vector3();
   const turned = new THREE.Quaternion();
-  const UP = new THREE.Vector3(0, 1, 0);
 
   /**
    * The way a hand's palm faces, in the room. A grip space's x runs across the palm (WebXR, "grip space"): out of
@@ -320,7 +270,6 @@ export function createConsole(
   paintArch(false);
 
   // Said once ever, the first time in a headset: where the menu is now there is no floating arch.
-  const FOUND_ARM = "nswp.console.found-arm";
   let toldArm = false;
   const tellOfArm = () => {
     if (toldArm) return;
@@ -331,7 +280,7 @@ export function createConsole(
     } catch {
       /* said each visit, then */
     }
-    controls.say("Turn a hand palm up to find your menu.");
+    controls.say(FIND_ARM_LINE);
   };
 
   const con: XrConsole = {
@@ -386,6 +335,7 @@ export function createConsole(
         said.update(dt, head, facing, group, false);
         if (group.visible) {
           group.visible = false;
+          armKeeper.drop();
           arm = "";
           setOpen(false);
         }
@@ -406,34 +356,22 @@ export function createConsole(
       const tracked = grips.filter((g) => g.hand && g.grip.visible);
       let nowUp: "left" | "right" | "" = "";
       if (armsOn) {
-        for (const g of tracked) {
+        const seen: ArmHand[] = tracked.map((g) => {
           const side = g.hand as "left" | "right";
           g.grip.getWorldPosition(hand);
-          toHand.copy(hand).sub(head);
-          const far = toHand.length();
-          const inView = toHand.normalize().dot(facing);
-          // Held on to while it is the arm already: a little less up, a little further, and it stays.
-          const keep = side === arm;
-          const up = palmOf(g.grip, side, palm).dot(UP);
-          if (far < (keep ? 0.8 : 0.7) && inView > (keep ? 0.35 : 0.5) && up > (keep ? 0.35 : 0.6) && !(!keep && handBusy(side))) {
-            nowUp = side;
-            if (keep) break;
-          }
-        }
+          palmOf(g.grip, side, palm);
+          return { side, at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], busy: handBusy(side) };
+        });
+        nowUp = palmUpNow(seen, [head.x, head.y, head.z], [facing.x, facing.y, facing.z], arm);
       }
-      if (nowUp && nowUp === upHand) palmUpFor += dt;
-      else palmUpFor = nowUp ? dt : 0;
-      upHand = nowUp;
-      if (nowUp) palmDownFor = 0;
-      else palmDownFor += dt;
-      if (!arm && nowUp && palmUpFor > 0.3) arm = nowUp;
-      else if (arm && nowUp && nowUp !== arm && palmUpFor > 0.3) arm = nowUp;
-      else if (arm && !nowUp && palmDownFor > 0.5) {
-        arm = "";
-        if (open && mount === "wrist") setOpen(false, "wrist");
-      }
+      const step = armKeeper.frame(dt, nowUp);
+      arm = step.arm;
+      if (step.dropped && open && mount === "wrist") setOpen(false, "wrist");
       const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : undefined;
-      if (arm && !armGrip) arm = "";
+      if (arm && !armGrip) {
+        armKeeper.drop();
+        arm = "";
+      }
 
       // Nothing tracked at all (gaze and pinch): the arch floats low in front, the one way to the menu there.
       const floats = tracked.length === 0 && presence !== "hidden" && !own;
@@ -553,16 +491,4 @@ export function createConsole(
   return con;
 }
 
-/**
- * The arch and the world's tile on the forearm: each 4.5 cm wide, 1 cm apart. At the 45 cm or so a forearm turned up
- * is from the eyes, that is 5.7° across: the floating arch's 15 cm at 75 cm was 11.4°, a pointing target of the same
- * order as the bar's keys.
- */
-export const ARM_TILE = { width: 0.045, gap: 0.01 } as const;
-/**
- * The menu opened on the arm: the same horizontal menu with its bar, at 0.5 of its floating size, 12 cm above the
- * forearm and a fifth of the way to the eyes. Floating, it is 1.0 m wide at about 1.05 m: 51° across. On the arm it is
- * 0.5 m wide at about 0.45 m: 58° across, so its text is a little larger in view than the floating menu's, which was
- * sized to be read on a Quest 3S (SHEET_LOOK; docs/plans/headset-menu.md).
- */
-export const ARM_MENU = { scale: 0.5, above: 0.12, towardEyes: 0.2 } as const;
+export { ARM_MENU, ARM_TILE } from "./arm-up.js";

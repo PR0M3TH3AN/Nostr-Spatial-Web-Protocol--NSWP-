@@ -186,6 +186,39 @@ describe("the numbers a headset needs, beside the others", () => {
 
   it("come with a new version of the script, since an engine can see them", async () => {
     const engine = await import("../src/engine.js");
-    expect([engine.VERSION, typeof engine.hands]).toEqual([28, "function"]);
+    expect([engine.VERSION, typeof engine.hands, typeof engine.armTiles]).toEqual([29, "function", "function"]);
   });
 });
+
+describe("the menu on the arm, for an engine that gives its grips", () => {
+  const ask = (pads: unknown[], dt = 0.2) => JSON.parse(hands(JSON.stringify({ dt, pads, head: { at: [0, 1.6, 0], facing: [0, 0, -1] } })));
+  const pad = (hand: "left" | "right", palmY: number, more: Record<string, unknown> = {}) => ({ index: hand === "left" ? 0 : 1, hand, stick: [0, 0], trigger: 0, squeeze: 0, primary: false, secondary: false, press: false, grip: { at: [0, 1.3, -0.35], palm: [0, palmY, 0] }, ...more });
+
+  it("answers which forearm is turned palm up, as the kit's own worlds decide it, and when it went", () => {
+    expect(ask([pad("left", 1)]).arm).toBe("");
+    expect(ask([pad("left", 1)]).arm).toBe("left");
+    // A frame counts for at most a quarter second: down for three of them is past the half second.
+    expect(ask([pad("left", -1)], 0.25).arm).toBe("left");
+    expect(ask([pad("left", -1)], 0.25).arm).toBe("left");
+    const gone = ask([pad("left", -1)], 0.25);
+    expect(gone).toMatchObject({ arm: "", armDropped: true });
+  });
+
+  it("answers no arm at all to an engine that gives no grips: there B opens the menu, as before", () => {
+    const a = JSON.parse(hands(JSON.stringify({ dt: 0.2, pads: [{ index: 1, hand: "right", stick: [0, 0], trigger: 0, squeeze: 0, primary: false, secondary: true, press: false }], head: { at: [0, 1.6, 0], facing: [0, 0, -1] } })));
+    expect("arm" in a).toBe(false);
+    expect(a.menu).toBe(true);
+  });
+
+  it("says once, the first time, how to find the menu", () => {
+    const controls = createControls({ title: "A world" });
+    const lines: string[] = [];
+    const say = controls.say.bind(controls);
+    controls.say = (text: string, ...rest: unknown[]) => (lines.push(text), (say as (...a: unknown[]) => unknown)(text, ...rest)) as never;
+    meetHands(controls);
+    ask([pad("left", -1)]);
+    ask([pad("left", -1)]);
+    expect(lines).toEqual(["Turn a hand palm up to find your menu."]);
+  });
+});
+

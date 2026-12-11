@@ -98,8 +98,9 @@ var _presenting: bool = false
 ## The visitor's two hands in a headset.
 var _hands: Array[XRController3D] = []
 
-## The button under the thumb that the console comes up on in every world: B on the right
-## hand, Y on the left (the kit's `Intent.menu`), by the name Godot gives it.
+## B on the right hand, Y on the left, by the name Godot gives it. With an engine script that
+## puts the menu on the arm (`Nswp.hands` answers `arm`), it is the world's, and opens nothing:
+## a hand turned palm up shows the arch. With an older one, the console comes up on it.
 const MENU_BUTTON := "by_button"
 ## Which way is forward on a stick, as Godot gives it for a headset in a browser: 1.0 if
 ## pushing it away from you reads as positive, -1.0 if it reads as negative. The kit wants
@@ -160,6 +161,21 @@ var _console_scrolls := false
 var _console_holding: Array = []
 ## What the kit last said the hands mean. For tests.
 var _meant: Dictionary = {}
+## The menu on the arm: the hand turned palm up whose forearm the arch is on ("left", "right" or
+## ""), whether the kit puts the menu there at all, and the two tiles and their picture.
+var _arm := ""
+var _arm_way := false
+var _arm_arch: MeshInstance3D
+var _arm_world: MeshInstance3D
+var _arm_paint: StandardMaterial3D
+var _arm_picture: ImageTexture = null
+var _arm_stamp := -1
+var _arm_has_world := false
+var _arm_aimed := ""
+var _arm_since := 0.0
+## Where the console is: "floating" in front, or "wrist", above the forearm and moving with it.
+var _console_mount := "floating"
+var _console_placed := false
 
 ## The box over the row pointed at. Its place, its corners and its colours are the kit's: this
 ## only draws what it is told (`lit`, with each row the kit lists).
@@ -246,6 +262,7 @@ func _ready() -> void:
 	_make_marks()
 	_make_hands()
 	_make_console()
+	_make_arm()
 	# The kit may bring the console up itself: its one-time question on how to move, asked the
 	# first time they are in a headset, is one of the console's sections.
 	Nswp.console_asked.connect(_on_console_asked)
@@ -624,8 +641,171 @@ func _make_console() -> void:
 	_console.add_child(_console_lit)
 
 
+## The arch and the world's tile, for the forearm: two small panels sharing one picture, the
+## arch's half and the world's, drawn over the room as the console is.
+func _make_arm() -> void:
+	_arm_paint = StandardMaterial3D.new()
+	_arm_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_arm_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_arm_paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_arm_paint.no_depth_test = true
+	_arm_paint.render_priority = CONSOLE_PRIORITY
+	var halves: Array[MeshInstance3D] = []
+	for half in 2:
+		var paint := _arm_paint.duplicate() as StandardMaterial3D
+		paint.uv1_scale = Vector3(0.5, 1.0, 1.0)
+		paint.uv1_offset = Vector3(0.5 * half, 0.0, 0.0)
+		var tile := MeshInstance3D.new()
+		tile.name = "Arch" if half == 0 else "WorldTile"
+		tile.mesh = QuadMesh.new()
+		tile.material_override = paint
+		tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tile.top_level = true
+		tile.visible = false
+		add_child(tile)
+		halves.append(tile)
+	_arm_arch = halves[0]
+	_arm_world = halves[1]
+
+
+## One frame of the arch and the world's tile on the forearm turned up: placed on it, lit where
+## the other hand points, pressed by its trigger. Returns the hands pointing at them.
+func _arm_frame(delta: float, pads: Array) -> Array:
+	var on: Array = []
+	var grip := _grip_of(_arm, pads) if _arm != "" else {}
+	if grip.is_empty():
+		_arm_arch.visible = false
+		_arm_world.visible = false
+		return on
+	var size: Dictionary = Nswp.kit.get("armTile", {"width": 0.045, "gap": 0.01})
+	var wide := float(size.get("width", 0.045))
+	var gap := float(size.get("gap", 0.01))
+	# The tiles: along the forearm from the wrist, a little off the skin, turned to the eyes; the
+	# arch nearer the wrist and the world's tile beside it towards the elbow. As console.ts does.
+	var at: Vector3 = grip.at + grip.along * 0.1 + grip.palm * 0.035
+	var head := _head()
+	var away := at - head
+	var face := Basis.looking_at(away.normalized() if away.length() > 0.001 else -_ahead(), Vector3.UP)
+	var eyes: Node3D = headset_camera if _presenting else flat_camera
+	var facing := -eyes.global_transform.basis.z
+	var across: Vector3 = (grip.along as Vector3) - facing * (grip.along as Vector3).dot(facing)
+	var elbow_side := signf(across.dot(face.x))
+	if elbow_side == 0.0:
+		elbow_side = 1.0
+	var tall := wide * 280.0 / 256.0
+	(_arm_arch.mesh as QuadMesh).size = Vector2(wide, tall)
+	(_arm_world.mesh as QuadMesh).size = Vector2(wide, tall)
+	_arm_arch.global_transform = Transform3D(face.scaled(Vector3.ONE * (1.08 if _arm_aimed == "open" else 1.0)), at)
+	_arm_world.global_transform = Transform3D(face.scaled(Vector3.ONE * (1.08 if _arm_aimed == "world" else 1.0)), at + face.x * elbow_side * (wide + gap))
+	# What the other hand points at, and its trigger.
+	var aimed := ""
+	var pressed := ""
+	for pad: Variant in pads:
+		if typeof(pad) != TYPE_DICTIONARY or str(pad.get("hand", "")) == _arm:
+			continue
+		var slot := int(pad.get("index", 0))
+		# The open menu takes a ray first, as in the kit's own worlds.
+		if _console_at(slot, pads) != null:
+			continue
+		var hit := ""
+		if _arm_hits(_arm_arch, slot, pads):
+			hit = "open"
+		elif _arm_has_world and _arm_hits(_arm_world, slot, pads):
+			hit = "world"
+		if hit == "":
+			continue
+		on.append(slot)
+		aimed = hit
+		if float(pad.get("trigger", 0.0)) > 0.5 and not _trigger_was[clampi(slot, 0, 1)]:
+			pressed = hit
+			# Taken here: the same pull doesn't press the console that opens under it.
+			_trigger_was[clampi(slot, 0, 1)] = true
+	_arm_since += delta
+	if pressed != "":
+		var now := Nswp.arm_tiles({"press": pressed, "aimed": aimed, "have": _arm_stamp})
+		_arm_take(now)
+		var open := bool(now.get("open", _console_open))
+		if open and not _console_open:
+			_console_mount = "wrist"
+			_console_take(Nswp.console({"have": _console_stamp}), true)
+		elif open:
+			_console_take(Nswp.console({"have": _console_stamp}))
+		elif _console_open:
+			_console_take(Nswp.console({"have": _console_stamp}))
+	elif aimed != _arm_aimed or _arm_since > 0.5 or _arm_picture == null:
+		_arm_take(Nswp.arm_tiles({"aimed": aimed, "have": _arm_stamp}))
+	_arm_aimed = aimed
+	_arm_arch.visible = _arm_picture != null
+	_arm_world.visible = _arm_picture != null and _arm_has_world
+	return on
+
+
+## What the kit says the tiles now are: their picture, taken again only when it changed.
+func _arm_take(now: Dictionary) -> void:
+	_arm_since = 0.0
+	_arm_has_world = bool(now.get("world", false))
+	var stamp := int(now.get("stamp", -1))
+	if stamp == _arm_stamp and _arm_picture != null:
+		return
+	var w := int(now.get("w", 0))
+	var h := int(now.get("h", 0))
+	var pixels := Nswp.arm_tiles_pixels()
+	if w <= 0 or h <= 0 or pixels.size() != w * h * 4:
+		return
+	var image := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, pixels)
+	if _arm_picture == null or _arm_picture.get_width() != w or _arm_picture.get_height() != h:
+		_arm_picture = ImageTexture.create_from_image(image)
+		for tile: MeshInstance3D in [_arm_arch, _arm_world]:
+			(tile.material_override as StandardMaterial3D).albedo_texture = _arm_picture
+	else:
+		_arm_picture.update(image)
+	_arm_stamp = stamp
+
+
+## Whether a hand's ray meets a tile.
+func _arm_hits(tile: MeshInstance3D, slot: int, pads: Array) -> bool:
+	var ray := _hand_ray(slot, pads)
+	if ray.is_empty():
+		return false
+	var from: Vector3 = ray[0]
+	var towards: Vector3 = ray[1]
+	var face := tile.global_transform
+	var normal := face.basis.z.normalized()
+	var along := towards.dot(normal)
+	if absf(along) < 0.0001:
+		return false
+	var far := (face.origin - from).dot(normal) / along
+	if far <= 0.0:
+		return false
+	var on := face.affine_inverse() * (from + towards * far)
+	var size := (tile.mesh as QuadMesh).size
+	return absf(on.x) <= size.x * 0.5 and absf(on.y) <= size.y * 0.5
+
+
+## The console opened on the arm: above the forearm, turned to the eyes, at the kit's size for it,
+## moving with the arm, eased so that a shaky hand doesn't shake it. As console.ts does.
+func _arm_place_console(delta: float, pads: Array) -> void:
+	if not _console_open or _console_mount != "wrist":
+		return
+	var grip := _grip_of(_arm, pads) if _arm != "" else {}
+	if grip.is_empty():
+		return
+	var menu: Dictionary = Nswp.kit.get("armMenu", {"scale": 0.5, "above": 0.12, "towardEyes": 0.2})
+	var head := _head()
+	var want: Vector3 = grip.at + grip.along * 0.1
+	want.y += float(menu.get("above", 0.12))
+	want = want.lerp(head, float(menu.get("towardEyes", 0.2)))
+	var at := want if not _console_placed else _console.global_position.lerp(want, minf(1.0, delta * 14.0))
+	_console_placed = true
+	var away := at - head
+	var face := Basis.looking_at(away.normalized() if away.length() > 0.001 else -_ahead(), Vector3.UP)
+	_console.global_transform = Transform3D(face.scaled(Vector3.ONE * float(menu.get("scale", 0.5))), at)
+
+
 ## Bring the console up in front of the visitor, or put it away.
 func _console_set(open: bool) -> void:
+	if open and not _console_open:
+		_console_mount = "wrist" if _arm != "" else "floating"
 	_console_take(Nswp.console({"open": open, "have": _console_stamp}), open and not _console_open)
 
 
@@ -644,7 +824,10 @@ func _console_take(now: Dictionary, place: bool = false) -> void:
 		_console_place[key] = float(now.get(key, _console_place[key]))
 	var wide := float(_console_place.wide)
 	(_console.mesh as QuadMesh).size = Vector2(wide, wide * _console_units.y / _console_units.x)
-	if place:
+	if place and _console_mount == "wrist":
+		_console_placed = false
+	elif place:
+		_console.scale = Vector3.ONE
 		var head := _head()
 		var at := head + _ahead() * float(_console_place.reach)
 		at.y = maxf(float(_console_place.least), head.y - float(_console_place.drop))
@@ -779,7 +962,7 @@ func _console_frame(delta: float, pads: Array) -> Array:
 	if _console_since > 0.3:
 		_console_take(Nswp.console({"have": _console_stamp}))
 	var head := _head()
-	if _console_open and Vector2(head.x - _console.global_position.x, head.z - _console.global_position.z).length() > float(_console_place.away):
+	if _console_open and _console_mount == "floating" and Vector2(head.x - _console.global_position.x, head.z - _console.global_position.z).length() > float(_console_place.away):
 		_console_set(false)
 	return on
 
@@ -977,8 +1160,31 @@ func _read_hands() -> Array:
 			"primary": hand.is_button_pressed("ax_button"),
 			"secondary": hand.is_button_pressed(MENU_BUTTON),
 			"press": hand.is_button_pressed("thumbstick_click"),
+			"grip": _grip_said(hand.global_transform, hand.tracker == &"left_hand"),
 		})
 	return pads
+
+
+## A grip as the kit reads it for the menu on the arm: where it is, the way its palm faces, and
+## the way back along the forearm. A grip's x runs across the palm: out of the palm of the left
+## hand, into the palm of the right (WebXR's grip space, which is Godot's default pose).
+func _grip_said(at: Transform3D, left: bool) -> Dictionary:
+	var palm := at.basis.x.normalized() * (1.0 if left else -1.0)
+	var along := at.basis.z.normalized()
+	return {"at": [at.origin.x, at.origin.y, at.origin.z], "palm": [palm.x, palm.y, palm.z], "along": [along.x, along.y, along.z]}
+
+
+## A hand's grip from what was read this frame: `at`, `palm` and `along` as Vector3s, or empty.
+func _grip_of(side: String, pads: Array) -> Dictionary:
+	for pad: Variant in pads:
+		if typeof(pad) != TYPE_DICTIONARY or str(pad.get("hand", "")) != side or typeof(pad.get("grip")) != TYPE_DICTIONARY:
+			continue
+		var g: Dictionary = pad.grip
+		var v := func(key: String, or_else: Vector3) -> Vector3:
+			var a: Variant = g.get(key)
+			return Vector3(float(a[0]), float(a[1]), float(a[2])) if typeof(a) == TYPE_ARRAY and (a as Array).size() == 3 else or_else
+		return {"at": v.call("at", Vector3.ZERO), "palm": v.call("palm", Vector3.UP).normalized(), "along": v.call("along", Vector3.BACK).normalized()}
+	return {}
 
 
 ## Where the visitor's head is, and the way it faces along the floor.
@@ -1105,17 +1311,38 @@ func _hands_frame(delta: float) -> Vector3:
 			if typeof(calm) == TYPE_DICTIONARY:
 				calm["stick"] = [0.0, 0.0]
 			told.append(calm)
-	var meant := Nswp.hands(told, delta, _stepped)
+	var eyes: Node3D = headset_camera if _presenting else flat_camera
+	var head_at := _head()
+	var facing := -eyes.global_transform.basis.z.normalized()
+	var meant := Nswp.hands(told, delta, _stepped, {"at": [head_at.x, head_at.y, head_at.z], "facing": [facing.x, facing.y, facing.z]})
 	_stepped = 0.0
 	_meant = meant
 	_step_spot = null
 	if meant.is_empty():
 		_tend_shade(delta)
 		return Vector3.ZERO
-	# The menu button brings the console up, and puts it away: the button every world's comes up on.
-	if bool(meant.get("menu", false)):
-		_console_set(not _console_open)
+	# Where the kit puts the menu on the arm, a hand turned palm up shows the arch, and B is the
+	# world's. Otherwise (an older engine script) the menu button brings the console up, and puts
+	# it away.
+	_arm_way = meant.has("arm")
+	var on_tiles: Array = []
+	if _arm_way:
+		_arm = str(meant.get("arm", ""))
+		if bool(meant.get("armDropped", false)) and _console_open and _console_mount == "wrist":
+			_console_set(false)
+		on_tiles = _arm_frame(delta, pads)
+	else:
+		_arm = ""
+		if bool(meant.get("menu", false)):
+			_console_set(not _console_open)
+	if not _arm_way or _arm == "":
+		_arm_arch.visible = false
+		_arm_world.visible = false
+	_arm_place_console(delta, pads)
 	var on_console := _console_frame(delta, pads)
+	for slot: Variant in on_tiles:
+		if not on_console.has(slot):
+			on_console.append(slot)
 	_console_holding = on_console
 	var fade := bool(meant.get("fade", true))
 	_step_ready = bool(meant.get("mayStep", true))
@@ -1232,7 +1459,25 @@ func hands_report() -> Dictionary:
 		"up": [snappedf(face.basis.y.x, 0.001), snappedf(face.basis.y.y, 0.001), snappedf(face.basis.y.z, 0.001)],
 		"size": [snappedf(size.x, 0.001), snappedf(size.y, 0.001)],
 	}
-	return {"meant": _meant, "spot": null if _step_spot == null else [snappedf((_step_spot as Vector3).x, 0.01), snappedf((_step_spot as Vector3).z, 0.01)], "ready": _step_ready, "dark": snappedf(_dark, 0.01), "narrow": snappedf(_narrow, 0.01), "shade": _shade.visible, "pretending": _pretend != null, "console": console}
+	var head := _head()
+	var eyes: Node3D = headset_camera if _presenting else flat_camera
+	var facing := -eyes.global_transform.basis.z
+	var arm := {
+		"head": [snappedf(head.x, 0.001), snappedf(head.y, 0.001), snappedf(head.z, 0.001)],
+		"facing": [snappedf(facing.x, 0.001), snappedf(facing.y, 0.001), snappedf(facing.z, 0.001)],
+		"way": _arm_way,
+		"side": _arm,
+		"arch": _arm_arch.visible,
+		"world": _arm_world.visible,
+		"aimed": _arm_aimed,
+		"stamp": _arm_stamp,
+		"arch_at": [snappedf(_arm_arch.global_position.x, 0.001), snappedf(_arm_arch.global_position.y, 0.001), snappedf(_arm_arch.global_position.z, 0.001)],
+		"world_at": [snappedf(_arm_world.global_position.x, 0.001), snappedf(_arm_world.global_position.y, 0.001), snappedf(_arm_world.global_position.z, 0.001)],
+		"mount": _console_mount,
+		"scale": snappedf(_console.scale.x, 0.001),
+		"console_at": [snappedf(_console.global_position.x, 0.001), snappedf(_console.global_position.y, 0.001), snappedf(_console.global_position.z, 0.001)],
+	}
+	return {"arm": arm, "meant": _meant, "spot": null if _step_spot == null else [snappedf((_step_spot as Vector3).x, 0.01), snappedf((_step_spot as Vector3).z, 0.01)], "ready": _step_ready, "dark": snappedf(_dark, 0.01), "narrow": snappedf(_narrow, 0.01), "shade": _shade.visible, "pretending": _pretend != null, "console": console}
 
 
 func _setup_headset() -> void:
@@ -1249,6 +1494,8 @@ func _setup_headset() -> void:
 
 ## The kit brought the console up, or put it away, itself: shown as it now is, in front of them.
 func _on_console_asked(open: bool) -> void:
+	if open and not _console_open:
+		_console_mount = "wrist" if _arm != "" else "floating"
 	_console_take(Nswp.console({"have": _console_stamp}), open and not _console_open)
 
 
