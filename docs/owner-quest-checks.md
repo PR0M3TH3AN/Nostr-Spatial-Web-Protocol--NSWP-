@@ -1506,6 +1506,9 @@ over it. Then:
    - Expect: the sign-in page is still there in the flat browser, nothing lost. Go back into the room (its door, or
      Back into VR): VR starts, with your hands and controllers.
 
+7. Optional, as a guest (signed out, or after Sign out): in the room's menu, You, press **Create an account**.
+   - Expect: BitLogin's window opens over the room as in step 2, without leaving VR, on its account page.
+
 - Say: what you saw at each Expect, and where it differed.
 - If anything goes wrong, notes and screenshots can go from the drop page at http://192.168.68.119:8898/.
 
