@@ -11,6 +11,7 @@ declare global {
       levels: { level: number; calls: number; perFigure: number; png: string }[];
       crowd: { figures: number; calls: number; frameMs: number[] };
     }>;
+    lens(o: { width: number; height: number; ratio: number; fov: number; distances: number[] }): Promise<{ distance: number; figurePx: number; png: Record<number, string> }[]>;
   }
 }
 
@@ -102,5 +103,55 @@ window.go = async ({ crowd, seconds }) => {
     requestAnimationFrame(frame);
   });
   return { levels, crowd: { figures: crowd, calls, frameMs } };
+};
+// Three Docents as a visitor's own lens sees them (the kit's camera: `fov` degrees up and down, on a screen `width` by
+// `height` at `ratio` pixels to each), standing `distance` metres off facing them, drawn at each level: so how much the
+// levels differ can be weighed at the sizes a visitor sees them, against how much they differ at today's switch.
+window.lens = async ({ width, height, ratio, fov, distances }) => {
+  if (!(await docentFile("/docent/kit/"))) throw new Error("no docent");
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(width, height);
+  document.body.replaceChildren(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1a2230);
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x30281e, 1.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(3, 6, 4);
+  scene.add(sun);
+  const three: DocentFigure[] = [createDocent(generatedLook("Ada")), createDocent(generatedLook("Ben")), createDocent(generatedLook("Cal"), { designation: { emoji: "🎻", title: "Violin" } })];
+  await Promise.all(three.map((d) => d.ready));
+  three[1]!.showFace("happy");
+  three.forEach((d, i) => {
+    d.model.position.set((i - 1) * 0.9, 0, 0);
+    d.model.rotation.y = Math.PI;
+    scene.add(d.model);
+  });
+  const camera = new THREE.PerspectiveCamera(fov, width / height, 0.05, 700);
+  const out = [];
+  for (const distance of distances) {
+    // At a standing visitor's eye height, looking level at them.
+    camera.position.set(0, 1.6, distance);
+    camera.lookAt(0, 1.6, 0);
+    camera.updateProjectionMatrix();
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().expandByObject(three[0]!.model);
+    const tall = box.max.y - box.min.y;
+    // How tall one stands on the screen, in the screen's own pixels.
+    const figurePx = (tall / (2 * distance * Math.tan(THREE.MathUtils.degToRad(fov / 2)))) * height * ratio;
+    const png: Record<number, string> = {};
+    for (const level of [1, 2] as const) {
+      for (let i = 0; i < 3; i++) {
+        for (const d of three) d.step(0, level, "full");
+        renderer.render(scene, camera);
+      }
+      png[level] = renderer.domElement.toDataURL("image/png");
+    }
+    out.push({ distance, figurePx: Math.round(figurePx), png });
+  }
+  for (const d of three) d.model.removeFromParent();
+  renderer.dispose();
+  return out;
 };
 document.title = "ready";
