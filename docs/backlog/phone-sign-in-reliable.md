@@ -29,3 +29,21 @@
   word; his Quest check 54 is open.
   Earlier state: fix 1 on beta (0a36e717); its release to main said yes by the owner, 2026-12-07 ("Yes to all"). The
   rest on beta next; each release to main is his word for its commit.
+## The other way round: the phone shows a QR, the headset reads it (the owner, 2026-12-11)
+
+- **The owner:** "im wondering if phone signin could go the other way? Where we signing on phone and display a QR that
+  the quest could see and signing with using its cameras? That might be a better experience?" Then: "can bitbrowser
+  access the cameras?"
+- **Why it is better:** in a headset the visitor sees their phone through passthrough, so a code on the phone is easy
+  to show the headset, while a code in the headset can't be scanned by the phone and has to be read and typed.
+- **Agreed (the orchestrator):**
+  - BitLogin writes the spec, spec-first: what the phone's QR carries; how the headset answers it; the phone sealing
+    to the frame that answered, which also covers a frame re-created mid-sign-in; a number or word both screens show,
+    so a stranger's QR can't be used; and the code-typing way kept as the fallback.
+  - BitBrowser reads the QR with Meta's Passthrough Camera API (the runtime permission HEADSET_CAMERA, Quest 3 and 3S,
+    Horizon OS v74 on), or the Spatial SDK's Scanner API. It hands the text only to BitLogin's own pages, asks once,
+    and shows passthrough round the phone while scanning, even from inside a world.
+  - Quest Browser has a site permission called "Headset cameras". Whether a page can read the camera there is not
+    yet known; until it is, the Quest Browser keeps the code.
+- **Order:** after BitLogin's retry fixes (2026-12-11, into beta) and the sign-in diagnosis.
+
