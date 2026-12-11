@@ -26,6 +26,11 @@
 
 /** Where a development server publishes its map. */
 export const LOCAL_MAP_PATH = "/.well-known/nswp-local.json";
+/**
+ * Where a development server tells its pages that a site's build has changed (`scripts/serve-local.mjs`): server-sent
+ * events, one `built` each time. A deployed site has nothing there, and only a page on a local host asks.
+ */
+export const LOCAL_BUILD_PATH = "/.well-known/nswp-build";
 /** How long a door waits for a map that hasn't come, in milliseconds. */
 export const LOCAL_MAP_WAIT = 2000;
 /** The most entries a map may have. */

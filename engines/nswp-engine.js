@@ -10496,6 +10496,7 @@ postMessage({ t: "started" });
 
   // packages/core/dist/local.js
   var LOCAL_MAP_PATH = "/.well-known/nswp-local.json";
+  var LOCAL_BUILD_PATH = "/.well-known/nswp-build";
   var LOCAL_MAP_WAIT = 2e3;
   var LOCAL_MAP_LIMIT = 64;
   var FOLLOWED_MOST = 16384;
@@ -20439,6 +20440,19 @@ ${e.o.says}`;
   var JUMP_SPEED = Math.sqrt(2 * JUMP_GRAVITY * JUMP_HEIGHT);
 
   // packages/sdk/src/fresh.ts
+  function localBuilds(fn) {
+    if (!onLocalHost() || typeof EventSource !== "function") return () => {
+    };
+    let heard;
+    try {
+      heard = new EventSource(LOCAL_BUILD_PATH);
+    } catch {
+      return () => {
+      };
+    }
+    heard.addEventListener("built", fn);
+    return () => heard.close();
+  }
   function reloadAfresh() {
     let gone = false;
     const go2 = () => {
@@ -20509,6 +20523,15 @@ ${e.o.says}`;
       });
       return asking;
     };
+    const built = () => {
+      if (stopped) return;
+      stale = true;
+      if (!o.busy?.()) return reload();
+      if (!told) {
+        told = true;
+        o.onStale?.();
+      }
+    };
     const onVisible = () => {
       if (document.visibilityState === "visible") void check2(true);
     };
@@ -20516,6 +20539,8 @@ ${e.o.says}`;
       if (e.persisted) void check2(true);
     };
     let timer;
+    const unhear = o.builds ? o.builds(built) : !o.manual ? localBuilds(built) : () => {
+    };
     if (!o.manual && typeof document !== "undefined") {
       document.addEventListener("visibilitychange", onVisible);
       addEventListener("pageshow", onShow);
@@ -20532,6 +20557,7 @@ ${e.o.says}`;
       reload,
       stop() {
         stopped = true;
+        unhear();
         clearInterval(timer);
         if (typeof document !== "undefined") {
           document.removeEventListener("visibilitychange", onVisible);
