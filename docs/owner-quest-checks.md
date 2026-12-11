@@ -1525,7 +1525,10 @@ In the Quest's own browser (or BitBrowser), in VR, in the Gallery or the Cathedr
 
 - Say: whether the arch and menu were easy to read on your arm, and whether anything got in the way of your hands.
 - Say: anything that still opened BitPortal's menu other than the arch.
-- Known and not yet done: in a Godot world (The Foundry) the headset menu still opens on B.
+- Known and not yet done: in a Godot world (The Foundry) the headset menu still opens on B. The fix is merged (NSWP
+  1506) and comes to the Foundry with the next kit release; this line will say when. Then, in the Foundry, in VR: turn
+  your left palm up and the arch should show on that forearm. Press it with the right trigger, and the menu should open
+  just above the forearm and move with it. Palm down, and it should go. B or Y alone should open nothing.
 
 ## 78. Sculpting in the Forge (ten minutes; served from your own computer, 2026-12-11)
 
