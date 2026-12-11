@@ -38,7 +38,8 @@ at a desk.
   move for each edit, never the ground followed while they stand. Buried by a stroke, they come up at once. **The kit hook that would replace it:** a world-supplied ground
   height for the rig, `WorldHandle.groundAt?(x: number, z: number): number | null` (metres; null where there is no
   ground, so `canStand` says no), read by the kit's walk, its step-to-a-point and its seat drop wherever it now puts
-  the feet at y = 0, with the rig's own easing.
+  the feet at y = 0, with the rig's own easing. Written up for the builder as `a-worlds-own-ground` (2026-12-11),
+  with the step ring and floor marks, which lie at y = 0 under the hills.
 - The kit draws its own floor (a 900 m plane at y = 0) under every world; the Forge hides it by finding it in the
   scene. **Hook:** `environment: { floor: false }` beside `skyline`, `dust` and `constellations`.
 - The headset's trigger needs no kit hook: while sculpting, the Forge says the meaning `fire` of its terrain
