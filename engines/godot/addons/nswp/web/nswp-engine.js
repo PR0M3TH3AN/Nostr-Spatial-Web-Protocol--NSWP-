@@ -65457,6 +65457,43 @@ if (fuv.x <= 1.0) {
     return made;
   }
 
+  // packages/sdk/src/ui/rows-kept.ts
+  function rowsKept() {
+    let last = /* @__PURE__ */ new Map();
+    let now = /* @__PURE__ */ new Map();
+    return {
+      begin() {
+        now = /* @__PURE__ */ new Map();
+      },
+      keep(key, make) {
+        const had = now.has(key) ? void 0 : last.get(key);
+        const made = had ?? make();
+        if (!now.has(key)) now.set(key, made);
+        return made;
+      },
+      end() {
+        last = now;
+      }
+    };
+  }
+  function placeAll(parent, want2) {
+    const wanted = new Set(want2);
+    for (let i = parent.childNodes.length - 1; i >= 0; i--) {
+      const child = parent.childNodes[i];
+      if (!wanted.has(child)) parent.removeChild(child);
+    }
+    let moved2 = 0;
+    for (let i = 0; i < want2.length; i++) {
+      const node = want2[i];
+      const at = parent.childNodes[i] ?? null;
+      if (at === node) continue;
+      parent.insertBefore(node, at);
+      moved2++;
+    }
+    while (parent.childNodes.length > want2.length) parent.removeChild(parent.childNodes[parent.childNodes.length - 1]);
+    return moved2;
+  }
+
   // packages/sdk/src/ui/port.ts
   function portHere(controls2) {
     return {
@@ -66512,6 +66549,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return [...fields.values()].find((f) => f.input === at);
     };
     let measuringOnly = false;
+    const kept2 = rowsKept();
+    const keepRow = (item, make, also = "") => measuringOnly ? make() : kept2.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", also]), make);
     const drawField = (item, whose) => {
       if (measuringOnly) return el("form", { class: "field" }, el("input", { type: "text" }), el("button", { type: "submit" }, item.label), el("p", { class: "to" }, whose ? `What you type here goes to ${whose}.` : ""));
       let f = fields.get(item.id);
@@ -67320,17 +67359,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const alone = ((kind) => {
             switch (kind) {
               case "line":
-                return drawLine(item);
+                return keepRow(item, () => drawLine(item));
               case "field":
                 return drawField(item, view2.title);
               case "file":
-                return drawFile(item, view2.title);
+                return keepRow(item, () => drawFile(item, view2.title), view2.title);
               case "slider":
                 return drawSlider(item);
               case "button":
               case "copy":
               case "save":
-                return drawRow(item);
+                return keepRow(item, () => drawRow(item));
               case "swatch":
               case "tile":
                 return null;
@@ -67354,14 +67393,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return laid2;
       };
       const inCard = new Set(current?.card?.draw ? current.card.acts ?? [] : []);
+      kept2.begin();
       const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
       const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
+      kept2.end();
       const about = current?.card ? `${section}:${current.card.title}` : "";
       const fresh = about !== cardShown;
       cardShown = about;
       const typingIn = typingNow();
       const at = typingIn ? [typingIn.input.selectionStart, typingIn.input.selectionEnd] : null;
-      rows.replaceChildren(current?.card ? drawCard2(current.card, beside) : "", ...laid);
+      const scrolled = rows.scrollTop;
+      const anotherTab = section !== rowsFor || !rowsOpen;
+      placeAll(rows, [...current?.card ? [drawCard2(current.card, beside)] : [], ...laid].filter((n) => typeof n !== "string"));
+      rows.scrollTop = anotherTab ? 0 : scrolled;
       if (open3 && (section !== rowsFor || !rowsOpen) && controls2.theme.motion) {
         [...rows.children].forEach((row, n) => row.style.setProperty("--n", String(n)));
         rows.classList.remove("arriving");

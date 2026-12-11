@@ -23,6 +23,7 @@
 import { MENU_LIMITS, MENU_SHOW_KEEP_MS, menuFileKind, type MenuFileKind } from "@nswp/core";
 import { onClientSignIn, setMenuPlace } from "../client-frame.js";
 import { plainPress } from "../means.js";
+import { placeAll, rowsKept } from "./rows-kept.js";
 import { ICONS, type IconName } from "./icons.js";
 import { portHere, type WorldPort } from "./port.js";
 import { keepSheet } from "./sheet-box.js";
@@ -1040,6 +1041,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
    * A thing's model is fetched on looking in a bag (protocol/17-items.md), and looking is the Bag tab being up.
    */
   let measuringOnly = false;
+  // The rows drawn last time, by what each shows: one that shows the same is the same element (`rows-kept.ts`).
+  const kept = rowsKept<HTMLElement>();
+  const keepRow = (item: UiItemView, make: () => HTMLElement, also = ""): HTMLElement =>
+    measuringOnly ? make() : kept.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", also]), make);
   const drawField = (item: UiItemView, whose: string): HTMLElement => {
     // Its shape and its words, and not the row's own box, which stays where it is with whatever is typed in it.
     if (measuringOnly) return el("form", { class: "field" }, el("input", { type: "text" }), el("button", { type: "submit" }, item.label), el("p", { class: "to" }, whose ? `What you type here goes to ${whose}.` : ""));
@@ -2077,17 +2082,17 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         const alone = ((kind: UiItemView["kind"]): HTMLElement | null => {
           switch (kind) {
             case "line":
-              return drawLine(item);
+              return keepRow(item, () => drawLine(item));
             case "field":
               return drawField(item, view.title);
             case "file":
-              return drawFile(item, view.title);
+              return keepRow(item, () => drawFile(item, view.title), view.title);
             case "slider":
               return drawSlider(item);
             case "button":
             case "copy":
             case "save":
-              return drawRow(item);
+              return keepRow(item, () => drawRow(item));
             case "swatch":
             case "tile":
               return null;
@@ -2112,8 +2117,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     };
     // What is about the card's own thing goes inside the card, beside its picture; the rest is the list under it.
     const inCard = new Set(current?.card?.draw ? (current.card.acts ?? []) : []);
+    kept.begin();
     const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
     const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
+    kept.end();
     // A card about something else than before: it is at the top of the list, so the list is taken back there.
     const about = current?.card ? `${section}:${current.card.title}` : "";
     const fresh = about !== cardShown;
@@ -2121,7 +2128,13 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // A box being typed in keeps the keys, and where the visitor was in it, though the list is laid out afresh.
     const typingIn = typingNow();
     const at = typingIn ? ([typingIn.input.selectionStart, typingIn.input.selectionEnd] as const) : null;
-    rows.replaceChildren(current?.card ? drawCard(current.card, beside) : "", ...laid);
+    // Changed in place, not emptied and filled: a row that is still there stays the same element, where it was, and
+    // the list stays scrolled where the visitor left it (`rows-kept.ts`). Back at the top for another tab, the menu
+    // come up again, or a card about something else (below).
+    const scrolled = rows.scrollTop;
+    const anotherTab = section !== rowsFor || !rowsOpen;
+    placeAll(rows, [...(current?.card ? [drawCard(current.card, beside)] : []), ...laid].filter((n): n is HTMLElement => typeof n !== "string") as ChildNode[]);
+    rows.scrollTop = anotherTab ? 0 : scrolled;
     // Rows come in when a tab is chosen or the menu comes up, and only then: drawn again for any other reason (a world
     // saying something changed), they are simply there.
     if (open && (section !== rowsFor || !rowsOpen) && controls.theme.motion) {
