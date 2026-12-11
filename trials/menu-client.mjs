@@ -34,7 +34,7 @@
 // never 1, which is a failed check.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -123,7 +123,7 @@ const check = (name, ok, got) => {
 // made. `--software` draws that way, which is a fair stand-in for a slow device and how two faults in the kit were
 // first met; what they showed is now asked directly, in the `file` visit, however the pages are drawn.
 const SOFTWARE = process.argv.includes("--software");
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: SOFTWARE ? [] : ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(SOFTWARE ? [] : ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"])] });
 // What in fact drew the pages, asked of the browser: a machine with no card to use draws without one whatever is asked.
 {
   const probe = await browser.newPage();

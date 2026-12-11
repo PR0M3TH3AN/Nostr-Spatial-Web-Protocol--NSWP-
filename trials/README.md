@@ -148,6 +148,13 @@ open on the device and read out.
   A trial that routes its page gives none. Without its own host there, a page served on `127.0.0.1` doesn't load
   (nswp-agents D286). `ctx.addInitScript(NO_ICE)` tells the page's rooms to ask nowhere for TURN servers (only on
   a local address), so such a trial can check that nothing was asked of anywhere: `room-heads.mjs` does.
+  Every launch is sealed, in the call itself: `npm test` runs `scripts/check-trials-sealed.mjs`, which fails on
+  one that isn't. A trial that launches Firefox or WebKit too uses `SEALED_LAUNCH(type, opts, ...hosts)`, the
+  same for any engine. A trial with `--disable-features` of its own names `WebRtcHideLocalIpsWithMdns` in it.
+  Importing `lib.mjs` also watches every context a trial's browser makes (`sealContext`): a WebSocket to anywhere
+  off this machine is answered by a stand-in relay that keeps nothing, unless the trial's own `routeWebSocket`
+  answers it, and one that still goes out (opened in a worker, which `routeWebSocket` doesn't see) stops the
+  trial at once, exit 3.
 - **A trial with two or more pages that judges motion runs on the GPU or says its frame rate.** In software two
   pages draw 4 to 5 frames a second (nswp-agents D286), too few to judge how anything moves. Measure each page with
   `drawRate(page)` from `lib.mjs`, print it with the results, and below `MOTION_FPS` say NOT JUDGED rather than

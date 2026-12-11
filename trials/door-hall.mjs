@@ -17,7 +17,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
-import { ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -52,7 +52,7 @@ try {
   const devices = process.argv.slice(2).filter((a) => ["desk", "phone", "headset"].includes(a));
   for (const device of devices.length ? devices : ["desk", "phone", "headset"]) {
     const n = (s) => `${device}: ${s}`;
-    const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+    const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
     try {
       const viewport = device === "phone" ? { width: 390, height: 844 } : { width: 1100, height: 700 };
       const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport });
