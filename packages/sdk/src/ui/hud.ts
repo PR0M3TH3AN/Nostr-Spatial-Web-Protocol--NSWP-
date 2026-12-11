@@ -1673,6 +1673,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const sizeSheet = (view: UiView, layOut: LayOut) => {
     lastView = view;
     lastLayOut = layOut;
+    // Measured, the sheet is let go of its size for a moment, and the list of rows is then as tall as all it holds,
+    // with nothing to scroll: the browser takes its scroll back to the top, and it stayed there once the size came
+    // back. So the list is put back where the visitor had it (Performance, 2026-12-11: drawn again under the pointer,
+    // a list scrolled down went back up, and the row aimed at slid away).
+    const scrolled = rows.scrollTop;
     sheet.style.height = "";
     says.classList.remove("one");
     if (sheet.hidden) {
@@ -1724,6 +1729,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // How tall it may be still holds: a sheet told to be taller than that is that tall.
     sheet.style.height = `${heldTall}px`;
     if (inSheet) says.classList.remove("one");
+    rows.scrollTop = scrolled;
   };
   // The window changed size with the menu up: what fits has changed, and no drawing follows a window's change by
   // itself. The size held is let go at once, so the sheet is never left taller or shorter than its tab needs at
