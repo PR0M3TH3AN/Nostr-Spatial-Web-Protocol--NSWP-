@@ -63,7 +63,7 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 async function watch(way) {
   const L = way === "headset" ? "C. in a made-up headset:" : "B.";
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-  if (way === "headset") await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  if (way === "headset") await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); const ask = navigator.xr.requestSession.bind(navigator.xr); navigator.xr.requestSession = async (...a) => (window.__facesSession = await ask(...a));`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -106,27 +106,51 @@ async function watch(way) {
   check(`${L} the first work sings`, !!singing, singing);
   // Each Docent's eye (its 24-dot screen, one material shared by its three levels of detail), by where it stands.
   const seen = new Map();
+  let samples = 0;
+  const f0 = await ev(() => window.__nswpTest.framesDrawn());
+  const at0 = singing?.at ?? null;
   const end = Date.now() + WATCH * 1000;
-  while (singing && Date.now() < end) {
-    const eyes = await ev(() => {
-      const out = {};
-      for (const scene of window.__facesScenes) scene.traverse((o) => {
-        const led = o.isMesh && !Array.isArray(o.material) ? o.material.userData?.led : null;
-        if (!led || led.ledGrid.value.x !== 24) return;
-        const p = o.getWorldPosition(new o.position.constructor());
-        out[`${p.x.toFixed(1)},${p.z.toFixed(1)}`] = led.ledTile.value;
-      });
-      return out;
+  // Read in the page itself and handed over once at the end: a scripted read from outside waits for the page between its
+  // frames (seconds each in a made-up headset, which draws in software), so it would see a few faces where the page
+  // showed many. Every 150 ms at a desk; in a headset also every frame of the session (its timers hardly run there).
+  if (singing) {
+    await ev(() => {
+      window.__facesSeen = [];
+      const read = () => {
+        const out = {};
+        for (const scene of window.__facesScenes) scene.traverse((o) => {
+          const led = o.isMesh && !Array.isArray(o.material) ? o.material.userData?.led : null;
+          if (!led || led.ledGrid.value.x !== 24) return;
+          const p = o.getWorldPosition(new o.position.constructor());
+          out[`${p.x.toFixed(1)},${p.z.toFixed(1)}`] = led.ledTile.value;
+        });
+        window.__facesSeen.push(out);
+      };
+      window.__facesEvery = setInterval(read, 150);
+      const session = window.__facesSession;
+      if (session) {
+        const frame = () => {
+          if (!window.__facesEvery) return;
+          read();
+          session.requestAnimationFrame(frame);
+        };
+        session.requestAnimationFrame(frame);
+      }
     });
-    for (const [at, tile] of Object.entries(eyes)) {
-      const s = seen.get(at) ?? { tiles: [], changes: 0 };
-      if (s.tiles.length && s.tiles.at(-1) !== tile) s.changes++;
-      s.tiles.push(tile);
-      seen.set(at, s);
+    await page.waitForTimeout(Math.max(0, end - Date.now()));
+    for (const eyes of await ev(() => (clearInterval(window.__facesEvery), (window.__facesEvery = 0), window.__facesSeen))) {
+      for (const [at, tile] of Object.entries(eyes)) {
+        const s = seen.get(at) ?? { tiles: [], changes: 0 };
+        if (s.tiles.length && s.tiles.at(-1) !== tile) s.changes++;
+        s.tiles.push(tile);
+        seen.set(at, s);
+      }
+      samples++;
     }
-    await page.waitForTimeout(200);
   }
   const choir = await ev(() => window.__nswpTest.state.choir);
+  // How much was seen: the eyes read, the frames the page drew and how far the work went, in the same ${WATCH} s.
+  results[`${L} watched`] = { samples, frames: (await ev(() => window.__nswpTest.framesDrawn())) - f0, workFrom: at0, workTo: choir?.at ?? null };
   const faces = [...seen].map(([at, s]) => ({ at, changes: s.changes, faces: [...new Set(s.tiles)].map((t) => (nameOf[t] ?? [`tile ${t}`]).join("/")) }));
   results[`${L} each Docent's faces over ${WATCH} s of ${choir?.work}`] = faces.map((f) => `${f.at}: ${f.changes} changes, ${f.faces.join(" ")}`);
   // The singers: those whose faces move with the music; a choir of twelve.
