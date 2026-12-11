@@ -30,7 +30,7 @@ import { keepSheet } from "./sheet-box.js";
 import { loadPicture } from "../picture.js";
 import { startingForm } from "../form.js";
 import { MARK } from "./mark.js";
-import { alpha as a, FAINT_KEY, lengths, SHEET_LOOK as LOOK } from "./sheet-look.js";
+import { alpha as a, FAINT_KEY, lengths, scrollMore, SHEET_LOOK as LOOK } from "./sheet-look.js";
 
 /** The mark's own numbers, as the menu's styles take them (ui/mark.ts): the one shape, drawn from one place. */
 const T = MARK.tile;
@@ -337,6 +337,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* Each row keeps its own height whatever room the list is given: when long words take room from the list's foot,
    the rows are scrolled out of sight there, and none is squeezed (a squeezed row moves every row under it). */
 .rows { display: grid; gap: ${LOOK.rows.gap}px; grid-auto-rows: max-content; padding: ${LOOK.rows.pad}px; overflow-y: auto; border-top: 1px solid rgba(var(--accent), ${a(LOOK.rows.line)});
+/* More of the list above or below what shows: that edge fades into the glass, as the tab strip's ends do. */
+.rows.more-above { --above: ${LOOK.rows.fade}px; }
+.rows.more-below { --below: ${LOOK.rows.fade}px; }
+.rows.more-above, .rows.more-below {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent 100%); }
   scrollbar-width: thin; scrollbar-color: rgba(var(--accent), .5) transparent; }
 /* A choice of colour is a row of small doorways, each lit in its own. */
 .swatches { display: flex; flex-wrap: wrap; gap: ${LOOK.swatches.gap[0]}px ${LOOK.swatches.gap[1]}px; padding: ${lengths(LOOK.swatches.pad)}; }
@@ -787,6 +793,16 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   /** What the bar's keys were last drawn from. */
   let barDrawn = "";
   const rows = el("div", { class: "rows" });
+  // Where more of the list is above or below what shows, that edge fades (`scrollMore`): told as it is scrolled, as
+  // its room changes size, and after each drawing (`draw`).
+  const cue = () => {
+    const more = scrollMore(rows.scrollTop, rows.clientHeight, rows.scrollHeight);
+    rows.classList.toggle("more-above", more.above);
+    rows.classList.toggle("more-below", more.below);
+  };
+  rows.addEventListener("scroll", cue, { passive: true });
+  const rowsSized = typeof ResizeObserver === "function" ? new ResizeObserver(cue) : null;
+  rowsSized?.observe(rows);
   const note = el("p", { class: "note" });
   const said = el("p", { class: "note said", hidden: "" });
   const close = el("button", { class: "close", type: "button" }, "Close");
@@ -1730,6 +1746,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     sheet.style.height = `${heldTall}px`;
     if (inSheet) says.classList.remove("one");
     rows.scrollTop = scrolled;
+    cue();
   };
   // The window changed size with the menu up: what fits has changed, and no drawing follows a window's change by
   // itself. The size held is let go at once, so the sheet is never left taller or shorter than its tab needs at
@@ -2141,6 +2158,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const anotherTab = section !== rowsFor || !rowsOpen;
     placeAll(rows, [...(current?.card ? [drawCard(current.card, beside)] : []), ...laid].filter((n): n is HTMLElement => typeof n !== "string") as ChildNode[]);
     rows.scrollTop = anotherTab ? 0 : scrolled;
+    cue();
     // Rows come in when a tab is chosen or the menu comes up, and only then: drawn again for any other reason (a world
     // saying something changed), they are simply there.
     if (open && (section !== rowsFor || !rowsOpen) && controls.theme.motion) {
@@ -2570,6 +2588,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       document.removeEventListener("fullscreenchange", draw);
       removeEventListener("keydown", onSummonKey, listening);
       removeEventListener("pointerdown", onGamePress, true);
+      rowsSized?.disconnect();
       removeEventListener("keydown", onTabKey, true);
       removeEventListener("keyup", swallow, listening);
       for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) removeEventListener(type, onTouch, watching);
