@@ -1098,7 +1098,11 @@ press and keeps the session: the browser shows the window over the world, and
 the world goes on being drawn behind it (`windowsShownInVr()`). What it says is
 the window's own line, nothing about leaving (`VR_WINDOW_SAYS`: "BitLogin's
 window is open, here in VR. Sign in there, and you stay where you are." for
-`"sign-in"`; only `"phone"` says to finish on the phone). Only a window that browser refused, or a file from the
+`"sign-in"`; only `"phone"` says to finish on the phone). Should VR end there
+while the window is up, without the kit ending it (the headset paused the
+page, or the visitor pressed its own button), "Back into VR" is put up as
+above, pressable once the window has gone; the session is looked at every
+half second while the window is up (`OUTSIDE_END_LOOK_MS`). Only a window that browser refused, or a file from the
 device (`"file"`, which is no window), goes out as above.
 
 When who they are here changes, the HUD says so once at the top centre of

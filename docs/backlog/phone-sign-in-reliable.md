@@ -45,9 +45,11 @@
     told whether it is a later one. The kit's worlds enter VR then, as if Enter VR were pressed, facing as they were.
     BitBrowser's next build says it again when a sign-in window it opened in VR closes itself.
   - Unit tests: signer-vr-way.test.ts, fresh.test.ts, session-granted.test.ts.
-- **Next (queued, the orchestrator):** when VR ends without the kit causing it (the headset paused, the Meta button)
-  while a window the kit opened is up (BitLogin's sign-in, `windowsShownInVr`), offer "Back into VR" when that window
-  closes. Today it is offered only where the kit ended VR itself.
+- **Built after (NSWP, 2026-12-11), "Back into VR" after VR ends from outside:** when VR ends without the kit
+  causing it (the headset paused, the Meta button) while a window the kit opened in VR is up (BitLogin's sign-in,
+  `windowsShownInVr`), "Back into VR" is put up, pressable once that window has gone, as where the kit ended VR
+  itself. Before, it was offered only there. With every `sessiongranted` honoured, that covers every browser: one that
+  gives the session back by itself, and one that leaves it to a press. Unit tests in vr-aside.test.ts.
 
 ## The other way round: the phone shows a QR, the headset reads it (the owner, 2026-12-11)
 

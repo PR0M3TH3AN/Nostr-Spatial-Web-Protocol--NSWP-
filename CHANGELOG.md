@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Kit: "Back into VR" after VR ends from outside while a window is up** (`packages/sdk/src/ui/vr-aside.ts`; docs/backlog/phone-sign-in-reliable.md): where the browser shows windows in VR (BitBrowser) and the session was kept for BitLogin's window, VR ending without the kit (the headset paused the page, or its own button) now puts up "Back into VR", pressable once the window has gone, as where the kit ended VR itself. Engine script rebuilt.
+
 ## 0.153.0
 
 - **The kit's plugin, cut for kit 0.153.0** (`plugins/bitportal-kit/`, version 0.153.0): changed since kit 0.152.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
