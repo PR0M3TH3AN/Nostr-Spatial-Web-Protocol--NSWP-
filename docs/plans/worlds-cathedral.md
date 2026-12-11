@@ -84,6 +84,22 @@ surfaces. Every device gets the gloss; a device with less gets fewer levels of b
 Budget: the kit's own (about 100,000 triangles, 50 draw calls). The hall is one mesh in the world's alloy, one of
 lit glass, one mirrored copy of the lit things, one of snow, one of trees: a handful of draw calls.
 
+**The hall cut in two at z −12 (2026-12-11).** Those three big meshes (the alloy, the lit things and their mirror:
+50,294 triangles drawn) are each cut across the hall at z −12 (`HALL_CUT`, `sites/shared/cut-across.ts`). No
+triangle is cut: each goes whole to one piece, so the pieces meet exactly as before. The piece beyond the line
+(38,577 triangles) is drawn only while some of its box is in view (`kit.cullByBox`, both eyes at once in a headset).
+A visitor near the stage, facing it, has it behind them.
+
+| stand (cathedral-stands) | before: triangles, calls | after |
+|---|---|---|
+| desk z 12 | 73,106, 27 | 73,106, 30 |
+| desk z −14 | 86,281, 34 | 47,704, 34 |
+| desk z −18 | 123,844, 59 | 85,267, 59 |
+| desk z −21 | 123,380, 58 | 84,803, 58 |
+| phone z −18 | 109,434, 44 | 70,857, 44 |
+
+The calls at the stage end come from the Docents (NSWP 1516 takes them to one each).
+
 ## The front: a stage for a choir and an orchestra
 
 To the agents session's stage format (`docs/plans/live-music.md` in its repository: a `stage.json` of named rows,
