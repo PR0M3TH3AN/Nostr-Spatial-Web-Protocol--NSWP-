@@ -27,6 +27,8 @@ var NSWP = (() => {
     KIT: () => KIT,
     VERSION: () => VERSION,
     acoustics: () => acoustics,
+    armTiles: () => armTiles,
+    armTilesPixels: () => armTilesPixels,
     arrival: () => arrival2,
     board: () => board,
     bounds: () => bounds,
@@ -20715,14 +20717,85 @@ ${e.o.says}`;
     };
   }
 
+  // packages/sdk/src/arm-up.ts
+  var ARM_UP = {
+    far: 0.7,
+    inView: 0.5,
+    up: 0.6,
+    keep: { far: 0.8, inView: 0.35, up: 0.35 },
+    /** Seconds a palm is up before the arch comes, and down before it goes. */
+    showAfter: 0.3,
+    hideAfter: 0.5
+  };
+  var ARM_TILE = { width: 0.045, gap: 0.01 };
+  var ARM_MENU = { scale: 0.5, above: 0.12, towardEyes: 0.2 };
+  var FIND_ARM_LINE = "Turn a hand palm up to find your menu.";
+  var FOUND_ARM = "nswp.console.found-arm";
+  function palmUpNow(hands2, head, facing, arm) {
+    let now = "";
+    for (const h of hands2) {
+      const keep7 = h.side === arm;
+      const to = [h.at[0] - head[0], h.at[1] - head[1], h.at[2] - head[2]];
+      const far = Math.hypot(to[0], to[1], to[2]);
+      const inView = far > 0 ? (to[0] * facing[0] + to[1] * facing[1] + to[2] * facing[2]) / far : 0;
+      const up = h.palm[1];
+      const t = keep7 ? ARM_UP.keep : ARM_UP;
+      if (far < t.far && inView > t.inView && up > t.up && !(!keep7 && h.busy)) {
+        now = h.side;
+        if (keep7) break;
+      }
+    }
+    return now;
+  }
+  function createArmKeeper() {
+    let arm = "";
+    let upHand = "";
+    let upFor = 0;
+    let downFor = 0;
+    return {
+      get arm() {
+        return arm;
+      },
+      frame(dt, nowUp) {
+        if (nowUp && nowUp === upHand) upFor += dt;
+        else upFor = nowUp ? dt : 0;
+        upHand = nowUp;
+        if (nowUp) downFor = 0;
+        else downFor += dt;
+        let dropped = false;
+        if (!arm && nowUp && upFor > ARM_UP.showAfter) arm = nowUp;
+        else if (arm && nowUp && nowUp !== arm && upFor > ARM_UP.showAfter) arm = nowUp;
+        else if (arm && !nowUp && downFor > ARM_UP.hideAfter) {
+          arm = "";
+          dropped = true;
+        }
+        return { arm, dropped };
+      },
+      /** No arm now (its hand is gone, or the session ended), the timers left as they are. */
+      drop() {
+        arm = "";
+      },
+      reset() {
+        arm = "";
+        upHand = "";
+        upFor = 0;
+        downFor = 0;
+      }
+    };
+  }
+
   // packages/sdk/src/engine-hands.ts
   var keeper = null;
   var loco = new Locomotion();
   var pace = createStepPace();
   var inSession = false;
+  var armKeeper = createArmKeeper();
+  var saidArm = false;
+  var handsControls;
   function meetHands(controls2, arrivedIntense = false) {
     keeper?.dispose();
     starts.clear();
+    handsControls = controls2;
     keeper = keepComfort({
       ...controls2 ? { controls: controls2 } : {},
       ...arrivedIntense ? { arrivedIntense: true } : {},
@@ -20741,6 +20814,7 @@ ${e.o.says}`;
     if (on4 === inSession) return;
     inSession = on4;
     loco = new Locomotion();
+    armKeeper = createArmKeeper();
   }
   var num3 = (v2, least, most) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(most, Math.max(least, v2)) : 0;
   function readPads(input) {
@@ -20757,6 +20831,23 @@ ${e.o.says}`;
     }
     return out;
   }
+  var vec = (v2) => Array.isArray(v2) && v2.length === 3 && v2.every((n) => typeof n === "number" && Number.isFinite(n)) ? [v2[0], v2[1], v2[2]] : null;
+  function readGrips(input) {
+    const out = [];
+    for (const raw of Array.isArray(input) ? input.slice(0, 4) : []) {
+      if (!raw || typeof raw !== "object") continue;
+      const p = raw;
+      const g = p.grip;
+      if (p.hand !== "left" && p.hand !== "right" || !g || typeof g !== "object" || out.some((x) => x.side === p.hand)) continue;
+      const at = vec(g.at);
+      const palm = vec(g.palm);
+      const n = palm ? Math.hypot(palm[0], palm[1], palm[2]) : 0;
+      if (!at || !palm || n < 0.5) continue;
+      const busy = num3(p.trigger, 0, 1) > 0.5 || num3(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
+      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy });
+    }
+    return out;
+  }
   function hands(input) {
     let o = {};
     try {
@@ -20770,7 +20861,27 @@ ${e.o.says}`;
     const intent = loco.frame(num3(o.dt, 0, 0.25), readPads(o.pads), comfort);
     if (comfort.move === "steps" && (intent.walk[0] !== 0 || intent.walk[1] !== 0) && !pace.take(Math.hypot(intent.walk[0], intent.walk[1]))) intent.walk = [0, 0];
     const answer = { ...intent, fade: comfort.fade, mayStep: pace.ready, intense: isIntense(comfort), stepping: comfort.move === "steps" };
+    const grips = readGrips(o.pads);
+    const h = o.head;
+    const head = h && typeof h === "object" ? vec(h.at) : null;
+    const facing = h && typeof h === "object" ? vec(h.facing) : null;
+    if (grips.length && head && facing) {
+      const step = armKeeper.frame(num3(o.dt, 0, 0.25), palmUpNow(grips, head, facing, armKeeper.arm));
+      answer.arm = step.arm;
+      answer.armDropped = step.dropped;
+      tellOfArm();
+    }
     return JSON.stringify(answer);
+  }
+  function tellOfArm() {
+    if (saidArm || !handsControls) return;
+    saidArm = true;
+    try {
+      if (localStorage.getItem(FOUND_ARM)) return;
+      localStorage.setItem(FOUND_ARM, "1");
+    } catch {
+    }
+    handsControls.say(FIND_ARM_LINE);
   }
 
   // packages/sdk/src/cancelled.ts
@@ -65336,6 +65447,52 @@ if (fuv.x <= 1.0) {
     glass: 0.7,
     edgeAlpha: 0.34
   };
+  var sillBox = () => {
+    const { arch, sill } = MARK3;
+    return [arch.x - sill.over, arch.y + arch.h + sill.below - sill.h, arch.w + sill.over * 2, sill.h];
+  };
+  var roundedPath = (c, x, y, w, h, top, bottom) => {
+    c.beginPath();
+    c.moveTo(x + top, y);
+    c.lineTo(x + w - top, y);
+    c.arcTo(x + w, y, x + w, y + top, top);
+    c.lineTo(x + w, y + h - bottom);
+    c.arcTo(x + w, y + h, x + w - bottom, y + h, bottom);
+    c.lineTo(x + bottom, y + h);
+    c.arcTo(x, y + h, x, y + h - bottom, bottom);
+    c.lineTo(x, y + top);
+    c.arcTo(x, y, x + top, y, top);
+    c.closePath();
+  };
+  function paintMark(c, o) {
+    const s = o.scale;
+    const { tile, arch } = MARK3;
+    const accent = rgb(o.accent);
+    if (o.tile !== false) {
+      roundedPath(c, o.x, o.y, tile.w * s, tile.h * s, tile.top * s, tile.bottom * s);
+      c.fillStyle = `rgba(${rgb(o.glass)}, ${o.glassAlpha ?? MARK3.glass})`;
+      c.fill();
+      c.lineWidth = Math.max(1, tile.edge * s);
+      c.strokeStyle = o.lit ? `rgb(${accent})` : `rgba(${accent}, ${MARK3.edgeAlpha})`;
+      c.stroke();
+    }
+    const ax = o.x + arch.x * s;
+    const ay = o.y + arch.y * s;
+    const fill = c.createLinearGradient(0, ay, 0, ay + arch.h * s);
+    fill.addColorStop(0, `rgba(${accent}, ${MARK3.fill.top})`);
+    fill.addColorStop(1, `rgba(${accent}, ${MARK3.fill.foot})`);
+    c.save();
+    c.shadowColor = `rgba(${accent}, ${MARK3.glowAlpha})`;
+    c.shadowBlur = MARK3.glow * s;
+    roundedPath(c, ax, ay, arch.w * s, arch.h * s, arch.top * s, arch.bottom * s);
+    c.fillStyle = fill;
+    c.fill();
+    c.restore();
+    const [lx, ly, lw, lh] = sillBox();
+    roundedPath(c, o.x + lx * s, o.y + ly * s, lw * s, lh * s, lh / 2 * s, lh / 2 * s);
+    c.fillStyle = o.ink;
+    c.fill();
+  }
 
   // packages/sdk/src/ui/sheet-look.ts
   var SHEET_LOOK = {
@@ -67597,6 +67754,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       fadeSeconds: FADE_S,
       stepReach: STEP_REACH,
       backStep: BACK_STEP,
+      // The arch and the world's tile on a forearm turned palm up (`hands()` says which, `arm`): each `armTile.width`
+      // metres wide and `armTile.gap` apart; the menu opened there at `armMenu.scale` of its size, `armMenu.above` metres
+      // above the forearm and `armMenu.towardEyes` of the way to the eyes.
+      armTile: ARM_TILE,
+      armMenu: ARM_MENU,
       jumpHeight: JUMP_HEIGHT,
       jumpGravity: JUMP_GRAVITY,
       gateWidth: PORTAL_WIDTH,
@@ -69107,6 +69269,56 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     else controls2.run(id2.slice(4));
   }
 
+  // packages/sdk/src/arm-tiles.ts
+  var ARM_TILE_PX = { w: 256, h: 280 };
+  function paintArchTile(c, w, h, theme, hot) {
+    c.clearRect(0, 0, w, h);
+    const scale = Math.min((w - 8) / MARK3.tile.w, (h - 8) / MARK3.tile.h);
+    paintMark(c, { x: (w - MARK3.tile.w * scale) / 2, y: (h - MARK3.tile.h * scale) / 2, scale, accent: theme.accent, ink: theme.ink, glass: theme.glass, lit: hot, glassAlpha: 0.86 });
+  }
+  function paintWorldTile(c, w, h, v2, hot) {
+    const world2 = v2.world;
+    c.clearRect(0, 0, w, h);
+    if (!world2) return;
+    const picture2 = world2.picture?.() ?? null;
+    const scale = Math.min((w - 8) / MARK3.tile.w, (h - 8) / MARK3.tile.h);
+    const x = (w - MARK3.tile.w * scale) / 2;
+    const y = (h - MARK3.tile.h * scale) / 2;
+    paintMark(c, { x, y, scale, accent: world2.accent, ink: v2.theme.ink, glass: v2.theme.glass, lit: hot, glassAlpha: 0.86 });
+    const face = MARK3.tile.w * 0.6 * scale;
+    const fx = x + (MARK3.tile.w * scale - face) / 2;
+    const fy = y + (MARK3.tile.h * scale - face) / 2;
+    c.save();
+    c.beginPath();
+    c.roundRect(fx - 6, fy - 6, face + 12, face + 12, 10);
+    c.fillStyle = v2.theme.glass;
+    c.fill();
+    c.restore();
+    if (picture2) {
+      try {
+        c.save();
+        c.beginPath();
+        c.roundRect(fx, fy, face, face, 12);
+        c.clip();
+        c.drawImage(picture2, fx, fy, face, face);
+        c.restore();
+        return;
+      } catch {
+        c.restore();
+      }
+    }
+    const path = new Path2D(ICONS[world2.icon ?? "list"]);
+    c.save();
+    c.translate(fx, fy);
+    c.scale(face / 24, face / 24);
+    c.strokeStyle = world2.accent;
+    c.lineWidth = 1.8;
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.stroke(path);
+    c.restore();
+  }
+
   // packages/sdk/src/engine-console.ts
   var SHEET_IN_ENGINES = { scale: 1.6, wide: 1, barGap: 39, top: 0.12, most: 520 };
   var CONSOLE_PLACE = { wide: 0.84, reach: 1.05, drop: 0.18, least: 0.4, away: 2.6 };
@@ -69252,6 +69464,70 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const place = { ...CONSOLE_PLACE, wide, drop: tall * wide / SHEET_LOOK.sheet.wide / 2 - SHEET_IN_ENGINES.top };
     return JSON.stringify({ open: open2, stamp, w: m.canvas.width, h: m.canvas.height, ...place, scrolls: true, ...fresh ? { rows: m.rows } : {} });
   }
+  function armTiles(input) {
+    let ask = {};
+    try {
+      const read6 = input ? JSON.parse(input) : {};
+      if (read6 && typeof read6 === "object") ask = read6;
+    } catch {
+    }
+    const parts4 = engineParts();
+    const w = ARM_TILE_PX.w * 2;
+    const h = ARM_TILE_PX.h;
+    if (!parts4) return JSON.stringify({ stamp: tilesStamp, w, h, world: false, open: open2 });
+    const { controls: controls2 } = parts4;
+    const view2 = controls2.view();
+    if (ask.press === "open" || ask.press === "world") {
+      const m = sheetFor(controls2);
+      const tile = controls2.worldTile;
+      if (ask.press === "world" && tile?.press) tile.press();
+      else if (ask.press === "world" && !view2.world) {
+      } else {
+        const section = ask.press === "world" ? view2.world?.tabs[0] ?? "" : "";
+        if (open2 && (ask.press === "open" ? !onWorldTab(m) : onWorldTab(m))) setOpen(false);
+        else {
+          m.d.section = section;
+          m.d.rowsScroll = 0;
+          if (open2) m.d.again();
+          else setOpen(true);
+        }
+      }
+    }
+    const aimed = ask.aimed === "open" || ask.aimed === "world" ? ask.aimed : "";
+    const world2 = view2.world;
+    const sig = JSON.stringify([view2.theme.accent, view2.theme.ink, view2.theme.glass, world2?.name, world2?.icon, world2?.accent, world2?.picture?.() ? 1 : 0, aimed]);
+    if (sig !== tilesSig) {
+      tilesSig = sig;
+      tilesAimed = aimed;
+      tilesStamp++;
+    }
+    return JSON.stringify({ stamp: tilesStamp, w, h, world: !!world2, open: open2 });
+  }
+  function armTilesPixels() {
+    const parts4 = engineParts();
+    if (!parts4) return null;
+    tilesCanvas ?? (tilesCanvas = document.createElement("canvas"));
+    const c = tilesCanvas;
+    c.width = ARM_TILE_PX.w * 2;
+    c.height = ARM_TILE_PX.h;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    const half = document.createElement("canvas");
+    half.width = ARM_TILE_PX.w;
+    half.height = ARM_TILE_PX.h;
+    const hg = half.getContext("2d");
+    const view2 = parts4.controls.view();
+    g.clearRect(0, 0, c.width, c.height);
+    paintArchTile(hg, half.width, half.height, view2.theme, tilesAimed === "open");
+    g.drawImage(half, 0, 0);
+    paintWorldTile(hg, half.width, half.height, view2, tilesAimed === "world");
+    g.drawImage(half, ARM_TILE_PX.w, 0);
+    return g.getImageData(0, 0, c.width, c.height).data;
+  }
+  var tilesStamp = 0;
+  var tilesSig = "";
+  var tilesAimed = "";
+  var tilesCanvas = null;
+  var onWorldTab = (m) => !!m.controls.view().sections.find((x) => x.id === m.d.section)?.world;
 
   // packages/sdk/src/bag.ts
   var FRESH_MS3 = 6e4;
@@ -72980,7 +73256,7 @@ ${who2}`;
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 28;
+  var VERSION = 29;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {

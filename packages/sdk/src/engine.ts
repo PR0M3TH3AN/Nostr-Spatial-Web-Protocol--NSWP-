@@ -36,7 +36,7 @@ import { arrival as arrivals, configure, portal, startingForm, type GoOptions } 
 export { acoustics, bounds, bump, check, claim, cover, door, events, gate, headset, jumped, kit, load, menu, moved, offers, open, play, playing, presence, run, save, say, target, view, who, worldMenu } from "./engine-menu.js";
 export { frame } from "./engine-world.js";
 export { hands } from "./engine-hands.js";
-export { engineConsole as console, consolePixels } from "./engine-console.js";
+export { armTiles, armTilesPixels, engineConsole as console, consolePixels } from "./engine-console.js";
 export { entryPlace } from "./engine-presence.js";
 export { items, itemSecond, itemsInfo, itemTap, itemUse, model, press } from "./engine-items.js";
 export { board, docent, DOCENT_POSE_FLOATS, figure, people, peopleInfo } from "./engine-people.js";
@@ -45,8 +45,8 @@ export { doorGlow } from "./engine-glow.js";
 export { roomHear, roomHeard, roomSay, roomUnhear } from "./engine-room-values.js";
 import { travellingNow } from "./engine-people.js";
 
-/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. 27: `doorGlow()` and its `glow` event, a door's light in its picture's colour. 28: `worldMenu()`, the world's own tile, and its `world-row` and `world-menu` events. */
-export const VERSION = 28;
+/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. 27: `doorGlow()` and its `glow` event, a door's light in its picture's colour. 28: `worldMenu()`, the world's own tile, and its `world-row` and `world-menu` events. 29: the menu on the arm: `hands()` takes grips and the head and answers `arm`; `armTiles()` and `armTilesPixels()`; `kit().armTile` and `armMenu`. */
+export const VERSION = 29;
 /** The kit this script was built from, as a world's manifest should say it (`"kit": NSWP.KIT`). */
 export const KIT = KIT_VERSION;
 

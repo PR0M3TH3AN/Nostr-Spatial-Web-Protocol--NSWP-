@@ -683,10 +683,19 @@ func target(name_of_it: String, detail: PackedStringArray = PackedStringArray())
 ## the head faces), `aiming` and `stepFrom` (which hands are choosing where to step, and which
 ## let go), `menu`, `summon`, `jump`, `narrow` (0 to 1), `fade`, `mayStep`, `stepping`,
 ## `intense`. Empty where there is no page (the editor).
-func hands(pads: Array, dt: float, stepped: float = 0.0) -> Dictionary:
+##
+## The menu on the arm: give each pad its `grip` (`{"at": [x, y, z], "palm": [x, y, z]}`, where the
+## grip is in the room and the way its palm faces) and `head` (`{"at": [...], "facing": [...]}`),
+## and the answer has `arm`: "left" or "right", the hand turned palm up whose forearm the arch and
+## the world's tile go on, or "". `armDropped` is true the frame it went. `NswpVisitor` does all of
+## it. Given no grips (an older engine script, too), there is no `arm` and `menu` opens the console.
+func hands(pads: Array, dt: float, stepped: float = 0.0, head: Dictionary = {}) -> Dictionary:
 	if _js == null:
 		return {}
-	var said: Variant = JSON.parse_string(str(_js.hands(JSON.stringify({"dt": dt, "pads": pads, "stepped": stepped}))))
+	var asked := {"dt": dt, "pads": pads, "stepped": stepped}
+	if not head.is_empty():
+		asked["head"] = head
+	var said: Variant = JSON.parse_string(str(_js.hands(JSON.stringify(asked))))
 	return said if typeof(said) == TYPE_DICTIONARY else {}
 
 
@@ -748,6 +757,30 @@ func console_pixels() -> PackedByteArray:
 	# `js_buffer_to_packed_byte_array` is Godot 4.3's and later's. Asked for by name, so an older Godot still loads
 	# this add-on: there the console's picture can't be had, and the console isn't shown in a headset.
 	var got: Variant = _js.consolePixels()
+	if not (got is JavaScriptObject) or not JavaScriptBridge.has_method("js_buffer_to_packed_byte_array"):
+		return PackedByteArray()
+	return JavaScriptBridge.call("js_buffer_to_packed_byte_array", got)
+
+
+## The arch and the world's tile on the forearm, where `hands` answers `arm`: what they are now,
+## after doing what is asked. `ask` may hold `aimed` ("open", "world" or "", lit while a hand
+## points at it), `press` ("open" or "world", at a trigger on it) and `have` (the `stamp` of the
+## picture already held). The answer has `stamp` (take `arm_tiles_pixels()` again when it
+## changes), `w` and `h` (the picture: the arch on its left half, the world's tile on its right),
+## `world` (whether the world has a tile) and `open` (the console, after a press). `NswpVisitor`
+## shows and presses them, so a world has no need to call this.
+func arm_tiles(ask: Dictionary = {}) -> Dictionary:
+	if _js == null:
+		return {}
+	var said: Variant = JSON.parse_string(str(_js.armTiles(JSON.stringify(ask))))
+	return said if typeof(said) == TYPE_DICTIONARY else {}
+
+
+## The two tiles' picture as it now is: `w` by `h` pixels, four bytes each, from the top row down.
+func arm_tiles_pixels() -> PackedByteArray:
+	if _js == null or not OS.has_feature("web"):
+		return PackedByteArray()
+	var got: Variant = _js.armTilesPixels()
 	if not (got is JavaScriptObject) or not JavaScriptBridge.has_method("js_buffer_to_packed_byte_array"):
 		return PackedByteArray()
 	return JavaScriptBridge.call("js_buffer_to_packed_byte_array", got)
