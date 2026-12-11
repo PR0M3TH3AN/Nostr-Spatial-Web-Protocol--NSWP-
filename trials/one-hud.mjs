@@ -40,6 +40,14 @@ const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, ${JSO
 addEventListener("message", (e) => { const d = e.data; if (!d || d.nswp !== "nswp-signer") return; if (d.t === "state") say({ t: "state", ...(d.id ? { id: d.id } : {}), unlocked: false }); });
 say({ t: "ready" });
 </script>`;
+/** Each section's checks, printed as it finishes: a run stopped later keeps what was found before. */
+const printed = new Set();
+const finish = (title) => {
+  const now = Object.entries(results).filter(([name]) => !printed.has(name));
+  for (const [name] of now) printed.add(name);
+  console.log(`\n-- ${title}: ${now.filter(([, v]) => v === "ok").length} of ${now.length} passed`);
+  console.log(JSON.stringify(Object.fromEntries(now), null, 2));
+};
 const shot = (page, name) => page.screenshot({ path: join(SHOTS, `one-hud-${name}.png`) });
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist", "--host-resolver-rules=MAP * ~NOTFOUND", "--disable-features=WebRtcHideLocalIpsWithMdns"] });
@@ -142,6 +150,7 @@ try {
     check("Shift and ~ is the world's: the HUD stays away", !(await shown(".world-tile")), null);
     await ctx.close();
   }
+  finish("at a desk");
 
   // ---- On a phone.
   {
@@ -167,6 +176,7 @@ try {
     check("a tap on the game puts it away", (await shown(".quiet")) && !(await shown(".sheet")) && !(await shown(".world-tile")), null);
     await ctx.close();
   }
+  finish("on a phone");
 
   // ---- In the headset.
   {
@@ -270,9 +280,14 @@ try {
     check("the headset session goes on through all of it", await page.evaluate(() => window.__nswpTest.state.xr === "presenting"), null);
     await ctx.close();
   }
-  // ---- A Godot world, at a desk: the add-on's `world_menu`, as it calls the kit's script.
-  {
-    const GODOT = join(NSWP, "engines", "godot", "dist");
+  finish("in the headset");
+  // ---- A Godot world, at a desk: the add-on's `world_menu`, as it calls the kit's script. A machine with no Godot
+  // export fails here at once, in one line, with the sections above already printed.
+  const GODOT = join(NSWP, "engines", "godot", "dist");
+  if (!existsSync(join(GODOT, "index.html"))) {
+    console.error("\none-hud: no Godot export: run build:godot (engines/godot/dist/index.html is missing)");
+    check("a Godot world: the example is exported here", false, "no Godot export: run build:godot");
+  } else {
     const ORIGIN = `https://${HOST}:4309`;
     const GTYPES = { ...TYPES, ".wasm": "application/wasm", ".pck": "application/octet-stream", ".json": "application/json; charset=utf-8" };
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
@@ -297,7 +312,9 @@ try {
     const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
     await page.goto(`${ORIGIN}/`, { timeout: 180000, waitUntil: "domcontentloaded" });
     const up = await until(() => page.evaluate(() => JSON.parse(window.nswpExample ?? "{}").ready === true), 180000);
-    check("the Godot example comes up", !!up, null);
+    check("the Godot example comes up", !!up, await page.evaluate(() => ({ example: window.nswpExample ?? null, script: typeof window.NSWP })).catch(() => null));
+    // Not up, it has no kit script to ask: the rest of this section would only throw.
+    if (up) {
     // What `Nswp.world_menu("The Range", "trophy", tabs)` hands the kit's script.
     const taken = await page.evaluate(() => window.NSWP.worldMenu(JSON.stringify({ name: "The Range", icon: "trophy", press: false, tabs: [{ id: "loadout", label: "Loadout", icon: "bag", rows: [{ id: "rifle", label: "Rifle" }, { id: "pistol", label: "Pistol" }] }] })));
     const refused = await page.evaluate(() => window.NSWP.worldMenu(JSON.stringify({ name: "Menu", press: true, tabs: [] })));
@@ -313,15 +330,20 @@ try {
     const tabs = await hud.locator('.sheet [role="tab"]').allInnerTexts().catch(() => []);
     check("pressed, its own menu, drawn by the kit", JSON.stringify(tabs) === JSON.stringify(["BitPortal", "Loadout"]), tabs);
     await shot(page, "godot-world-menu");
+    }
     await ctx.close();
   }
+  finish("a Godot world");
   check("nothing went wrong on the pages", errors.length === 0, errors);
   check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
+} catch (e) {
+  // Whatever stopped it is a failed check, and what was found before it is still said below.
+  check("the trial ran to its end", false, String(e?.stack ?? e).slice(0, 400));
 } finally {
   await browser.close();
 }
 
-console.log(JSON.stringify(results, null, 2));
+finish("to the end");
 const total = Object.keys(results).length;
 console.log(fail.length ? `\n${fail.length} of ${total} checks failed: ${fail.join("; ")}` : `\nall ${total} checks passed`);
 process.exit(fail.length ? 1 : 0);
