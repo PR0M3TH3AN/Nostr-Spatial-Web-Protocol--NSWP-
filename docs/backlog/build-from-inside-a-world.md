@@ -30,7 +30,7 @@
      confirmed for the desktop app's sessions, and a home-made channel needs the development flag. So reachable
      sessions would run in terminals on the laptop or the desktop. Check again before building.
 3. **A Sessions tab on the wrist.** In the kit's arm menu, for the owner (dev mode): every session, its latest
-   messages, a field to type or speak into (speech through the Bridge on his computer, `speech.ts`), the camera's
+   messages, a field to type or speak into (in BitBrowser, its own speech-to-text, which the owner finds good: "bitbrowser already has a good speach to text that is not too bad"; elsewhere the Bridge on his computer, `speech.ts`), the camera's
    picture as an attachment, and replies read aloud if he turns that on. Reading uses the arm menu's panel.
 4. **In the meantime:** "Your computers" in every world (your-computers-in-every-world.md) gives a terminal on the
    laptop inside a world, with the Bridge's speech-to-text, so `claude` can be run and spoken to there already.
