@@ -431,7 +431,10 @@ export function layBar(view: UiView, o: { measure: Measure }): { width: number; 
   const keys: MenuBox[] = [];
   let x = B.pad[1];
   const name = font(scale, K.name);
-  const lines = (words: string) => wrapWords(o.measure, words, name, K.width);
+  // As wide as the flat key (`width: 62px; min-width: min-content`): wider where one of its words is, as with larger
+  // text; its words wrapped at that width. Kept at 62 it was 62 against the flat 74.1, and every key after it stood
+  // left of the flat one's (Worlds' headset-menu-same with larger text, 2026-12-11).
+  const wide = (words: string) => Math.max(K.width, K.arch[0], K.sill[0], ...words.split(/\s+/).map((w) => o.measure(w, name)));
   const all = [...view.hotbar.map((h) => ({ id: `act:${h.id}`, words: h.short || h.label, item: h as UiItemView | undefined })), ...view.pins.map((p) => ({ id: `tab:${p.id}`, words: p.label, item: undefined }))];
   let theirs: number | null = null;
   all.forEach((k, i) => {
@@ -439,9 +442,10 @@ export function layBar(view: UiView, o: { measure: Measure }): { width: number; 
       theirs = x + 2;
       x += 1 + 4 + B.gap;
     }
-    const l = lines(k.words);
-    keys.push({ id: k.id, kind: "key", x, y: B.pad[0], w: K.width, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...(k.item ? { item: k.item } : {}) });
-    x += K.width + B.gap;
+    const w = wide(k.words);
+    const l = wrapWords(o.measure, k.words, name, w);
+    keys.push({ id: k.id, kind: "key", x, y: B.pad[0], w, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...(k.item ? { item: k.item } : {}) });
+    x += w + B.gap;
   });
   const width = x - B.gap + B.pad[1];
   const height = B.pad[0] + Math.max(0, ...keys.map((k) => k.h)) + B.pad[2];
@@ -1036,7 +1040,7 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
     const hot = o.hot === key.id;
     const primary = item?.tone === "primary";
     const warn = item?.tone === "warn";
-    const ax = key.x + (K.width - K.arch[0]) / 2;
+    const ax = key.x + (key.w - K.arch[0]) / 2;
     const ay = key.y - (hot ? 2 : 0);
     box(ax, ay, K.arch[0], K.arch[1], [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
     g.fillStyle = primary ? acc(1) : on ? acc(K.onFill) : hot ? acc(K.hoverFill) : warn ? `rgba(${Wn}, 0.08)` : acc(K.fill);
@@ -1048,19 +1052,19 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
     const name = pin ? (view.pins.find((p) => `tab:${p.id}` === key.id)?.icon ?? "menu") : (item?.icon ?? null);
     iconAt(g, name, ax + (K.arch[0] - icon) / 2, ay + (K.arch[1] - icon) / 2, icon, primary ? `rgba(${Gl}, 1)` : on ? acc(1) : warn ? `rgba(${Wn}, 1)` : ink(1));
     g.fillStyle = on || hot ? acc(1) : ink(K.sillInk);
-    g.fillRect(key.x + (K.width - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
+    g.fillRect(key.x + (key.w - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
     g.textAlign = "center";
     g.textBaseline = "top";
     g.font = font(scale, K.name);
     g.fillStyle = ink(K.ink);
-    (key.lines ?? []).forEach((line, i) => g.fillText(line, key.x + K.width / 2, key.y + K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + i * K.name * S * scale * K.line));
+    (key.lines ?? []).forEach((line, i) => g.fillText(line, key.x + key.w / 2, key.y + K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + i * K.name * S * scale * K.line));
     g.textAlign = "left";
     const num = item?.key ?? view.pins.find((p) => `tab:${p.id}` === key.id)?.key ?? "";
     if (num) {
       const f = font(scale, 0.82, 400, true);
       g.font = f;
       const nw = Math.max(1.6 * 0.82 * S * scale, g.measureText(num).width + 10);
-      box(key.x + K.width + 2 - nw, key.y - 6, nw, 18, [5, 5, 5, 5]);
+      box(key.x + key.w + 2 - nw, key.y - 6, nw, 18, [5, 5, 5, 5]);
       g.fillStyle = `rgba(${Gl}, 1)`;
       g.fill();
       g.strokeStyle = ink(0.3);
@@ -1068,7 +1072,7 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.fillStyle = ink(0.85);
-      g.fillText(num, key.x + K.width + 2 - nw / 2, key.y + 3 + 0.5);
+      g.fillText(num, key.x + key.w + 2 - nw / 2, key.y + 3 + 0.5);
       g.textAlign = "left";
     }
   }

@@ -172,6 +172,20 @@ describe("the headset's menu, laid out as the flat one", () => {
     expect(B.keys.at(-1)!.id).toBe("tab:sound");
     expect(B.theirs).not.toBeNull();
   });
+
+  it("makes a key wider for a word longer than it, as the flat key's min-content does, with larger text", () => {
+    const v = view((c) => {
+      c.add({ id: "m", label: "Microphone", act, hotbar: true }, { id: "k", label: "Jump", act, hotbar: true });
+    });
+    // At 1.3 the key's name is 0.84 × 13 × 1.3 = 14.196 px: "Microphone" is 10 × 0.55 × 14.196 = 78.078 wide.
+    const B = layBar({ ...v, theme: { ...v.theme, scale: 1.3 } }, { measure });
+    expect(B.keys[0]!.w).toBeCloseTo(78.078, 3);
+    expect(B.keys[0]!.lines).toEqual(["Microphone"]);
+    expect(B.keys[1]!.x).toBeCloseTo(14 + 78.078 + 10, 3);
+    // A short one stays the flat key's 62.
+    expect(B.keys[1]!.w).toBe(62);
+    expect(layBar(v, { measure }).keys[0]!.w).toBe(62);
+  });
 });
 
 describe("links in the headset's room chat (docs/backlog/vr-chat-paste-and-links.md)", () => {
