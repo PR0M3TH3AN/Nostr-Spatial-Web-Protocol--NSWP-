@@ -159,7 +159,9 @@
   - **What brings the arch:** the palm up (within 53° of straight up), or the back of the wrist half turned to the
     eyes (0.5: held thumb up with the back of the hand seen, as in his drawing, or a watch checked), or the inside
     of it turned to them (0.75, since a hand held naturally a little left of the eyes is about 0.4 that way). Once
-    it is up, either face at 0.35 keeps it, so the menu stays as the arm is turned to be read. The first-time line
+    it is up, either face at 0.35 keeps it, so the menu stays as the arm is turned to be read. So palm down no longer
+    puts it away (the back of the wrist is then seen): the wrist turned away does, held palm in as a controller is,
+    or the arm let down out of view. The first-time line
     says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu."
 - **The Godot add-on** draws both there too: the tiles flat by the arch's ways, the console by the menu's
   (`armPlace`, engine script 30). An older engine script places them as before.
@@ -209,7 +211,7 @@
   they go on the forearm (above, "where it sits").
 - **The Godot add-on** hands its grips (Godot's default pose is WebXR's grip space) and the head, draws the two tiles
   on the forearm turned up, opens the console above it at half size from the arch, the world's tabs from its tile,
-  and puts it away when the palm turns down. B is the world's. With an older engine script, or an engine that gives
+  and puts it away when the wrist turns away (since 2026-12-11; before, palm down). B is the world's. With an older engine script, or an engine that gives
   no grips, there is no `arm` and B opens the console as before.
 - **Trial:** `trials/godot-arm.mjs`, made-up hands with grips in the Godot example.
 - **Not yet:** where no hand is tracked at all, the floating arch (a Three.js world has it); and in a Godot world BitPortal's
