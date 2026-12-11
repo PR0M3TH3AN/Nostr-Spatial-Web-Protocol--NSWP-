@@ -1485,24 +1485,29 @@ back.
 
 Install bitbrowser-windows-2026-12-11 from http://192.168.68.119:8898/apk (your desktop, while it serves it; the file is
 bitbrowser-windows-2026-12-11.apk, 178 MB, SHA-256 begins 84a8fa64). It is signed with a test key made on the desktop,
-not the laptop's, so the Quest will likely refuse it as an update to the BitBrowser you have ("App not installed"). If
-so, uninstall the old BitBrowser first (its saved sign-ins and tabs go with it), then install this one. Then:
+not the laptop's, so the Quest refuses it as an update to the BitBrowser you have. Uninstall the old BitBrowser first
+(its settings, saved sign-ins, site storage and tabs go with it), then install this one; later desktop builds install
+over it. Then:
 
-1. On your phone, be signed in at https://bitlogin.network.
-2. In BitBrowser, in a world (Cyberspace, say), in VR, signed out or as a guest: open the menu, You, and press
-   **Sign In using Phone**.
-3. BitLogin's "finish on your phone" page should open as a panel over the world, and you should stay in VR. Above the
-   panel is a dark strip drawn by the browser: a lock (or "Not secure"), the site's name in bold and the path in grey.
-   That strip is meant to be there. On your phone open https://bitlogin.network/pair/, type the 8-letter code, and
-   Allow.
-4. When BitLogin's window closes itself, or you press Back, you should be back in the world, signed in.
+1. Open BitBrowser and its home page, and press the door into Cyberspace. You arrive in the BitPortal room, in VR.
+2. Open the room's menu, You, and press **Sign in** (or "Already have a BitLogin account?").
+   - Expect: VR stays on, the room stays there, dimmed, and BitLogin's sign-in page shows as a tall panel in front of
+     you.
+3. Look above the panel.
+   - Expect: a dark strip drawn by the browser: a lock, the site's name in bold (login.bitportal.network or
+     bitlogin.network) and the path in grey. That strip is meant to be there: it shows which site you are typing into.
+4. Point at a text box on the panel and press the trigger.
+   - Expect: a keyboard just under the panel, tilted toward you. Both controllers can point at its keys, and the
+     letters appear in the box.
+5. Finish signing in, by phone or by typing, or press Back on the panel.
+   - Expect: the panel closes (by itself after a sign-in) and you are back in the room, in VR, with your hands; after
+     a sign-in the room shows you signed in.
+6. Optional: open the sign-in panel again, then leave VR with the headset's menu button.
+   - Expect: the sign-in page is still there in the flat browser, nothing lost. Go back into the room (its door, or
+     Back into VR): VR starts, with your hands and controllers.
 
-- Say: whether you stayed in VR at step 3, and whether the panel and its address strip showed.
-- Say: whether both controllers could point at the panel, and whether the keyboard under it typed into it.
-- Say: whether you ended signed in, back in the world, with your hands.
-- If VR ended anyway: say whether BitLogin's page stayed open in the flat browser, and whether Back into VR gave you
-  your hands.
-- Say: anything the phone said at the end.
+- Say: what you saw at each Expect, and where it differed.
+- If anything goes wrong, notes and screenshots can go from the drop page at http://192.168.68.119:8898/.
 
 One more, for the sign-in without a phone: in BitBrowser's flat browser, open https://webauthn.io and press
 **Register** with any name. Say whether a passkey was offered and made, or nothing happened or it failed. If it fails,
