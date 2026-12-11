@@ -31,6 +31,7 @@
  *   stroll.stop();
  */
 import { CROUCH_PACE } from "./crouch.js";
+import { hypot } from "@nswp/core";
 
 /** Metres a second: the pace the keys walk at, and so the pace a tap walks at. */
 export const WALK_SPEED = 2.4;
@@ -143,7 +144,7 @@ export function createDragLook(o: { rig: { rotation: { y: number } }; camera: { 
 export function reachOf(fromX: number, fromZ: number, toX: number, toZ: number, reach = TAP_REACH): [number, number] {
   const dx = toX - fromX;
   const dz = toZ - fromZ;
-  const far = Math.hypot(dx, dz);
+  const far = hypot(dx, dz);
   if (!Number.isFinite(far) || far <= reach || far === 0) return [toX, toZ];
   return [fromX + (dx / far) * reach, fromZ + (dz / far) * reach];
 }
@@ -159,7 +160,7 @@ export function dotsBetween(fromX: number, fromZ: number, toX: number, toZ: numb
   const most = opts.most ?? 40;
   const dx = toX - fromX;
   const dz = toZ - fromZ;
-  const far = Math.hypot(dx, dz);
+  const far = hypot(dx, dz);
   const out: [number, number][] = [];
   if (!Number.isFinite(far) || far <= clear + short || !(gap > 0)) return out;
   // Counted back from where they are going, so the dots stay put on the floor as the visitor walks along them.
@@ -274,7 +275,7 @@ export function createStroll(o: {
   const aim = (fx: number, fz: number, tx: number, tz: number) => {
     const dx = tx - fx;
     const dz = tz - fz;
-    if (Math.hypot(dx, dz) > 0.3) heading = Math.atan2(-dx, -dz);
+    if (hypot(dx, dz) > 0.3) heading = Math.atan2(-dx, -dz);
   };
   const halt = () => {
     path = [];
@@ -309,7 +310,7 @@ export function createStroll(o: {
       // Walking already: the path goes on from where it ended.
       const end = path[path.length - 1]!;
       const next = reachOf(end[0], end[1], x, z, reach);
-      if (path.length < PATH_MOST && Math.hypot(next[0] - end[0], next[1] - end[1]) > 0.3) path.push(next);
+      if (path.length < PATH_MOST && hypot(next[0] - end[0], next[1] - end[1]) > 0.3) path.push(next);
     },
     reach(x, z) {
       const from = path.length ? path[path.length - 1]! : o.where();
@@ -322,7 +323,7 @@ export function createStroll(o: {
       const [x, z] = o.where();
       const dx = next[0] - x;
       const dz = next[1] - z;
-      const far = Math.hypot(dx, dz);
+      const far = hypot(dx, dz);
       aim(x, z, next[0], next[1]);
       // Crouched, a slower walk, and a run is over (crouch.ts).
       const crouched = o.crouched?.() ?? false;

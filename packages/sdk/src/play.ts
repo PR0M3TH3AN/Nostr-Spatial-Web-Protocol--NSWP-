@@ -18,6 +18,7 @@
  * thing was sent out from here, going this way.
  */
 import {
+  hypot3,
   buildDid,
   buildHit,
   buildShot,
@@ -833,7 +834,7 @@ export function createPlay(o: PlayOptions): Play {
     for (let t = 0; t <= end; t += 1 / 60) {
       const [x, y, z] = shotAt(thing.shot, t);
       const dy = y < lo ? lo - y : y > hi ? y - hi : 0;
-      if (Math.hypot(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
+      if (hypot3(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
     }
     return false;
   };

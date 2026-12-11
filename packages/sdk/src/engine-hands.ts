@@ -28,6 +28,7 @@ import { BACK_STEP, deadzone, isIntense, Locomotion, type Comfort, type Handedne
 import { keepComfort, type ComfortKeeper } from "./comfort-controls.js";
 import { createStepPace, type StepPace } from "./stroll.js";
 import type { Controls } from "./ui/model.js";
+import { hypot, hypot3 } from "@nswp/core";
 import { createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type Vec3 } from "./arm-up.js";
 
 let keeper: ComfortKeeper | null = null;
@@ -107,7 +108,7 @@ function readGrips(input: unknown): ArmHand[] {
     if ((p.hand !== "left" && p.hand !== "right") || !g || typeof g !== "object" || out.some((x) => x.side === p.hand)) continue;
     const at = vec(g.at);
     const palm = vec(g.palm);
-    const n = palm ? Math.hypot(palm[0], palm[1], palm[2]) : 0;
+    const n = palm ? hypot3(palm[0], palm[1], palm[2]) : 0;
     if (!at || !palm || n < 0.5) continue;
     const busy = num(p.trigger, 0, 1) > 0.5 || num(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
     out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy });
@@ -152,7 +153,7 @@ export function hands(input: string): string {
   if (stepped > 0) pace.take(stepped);
   const intent = loco.frame(num(o.dt, 0, 0.25), readPads(o.pads), comfort);
   // Stepping, what is walked is one step backwards, landing at once: paced like any other step.
-  if (comfort.move === "steps" && (intent.walk[0] !== 0 || intent.walk[1] !== 0) && !pace.take(Math.hypot(intent.walk[0], intent.walk[1]))) intent.walk = [0, 0];
+  if (comfort.move === "steps" && (intent.walk[0] !== 0 || intent.walk[1] !== 0) && !pace.take(hypot(intent.walk[0], intent.walk[1]))) intent.walk = [0, 0];
   const answer: HandsAnswer = { ...intent, fade: comfort.fade, mayStep: pace.ready, intense: isIntense(comfort), stepping: comfort.move === "steps" };
   // The menu on the arm, where the engine gave grips and a head: the same test as every world's.
   const grips = readGrips(o.pads);

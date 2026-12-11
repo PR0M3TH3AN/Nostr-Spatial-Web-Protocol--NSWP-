@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { addArchFrame, addLamp, createAlloy, MeshBuilder } from "nswp-sdk/home";
 import { startWorld } from "../../shared/world.js";
+import { hypot } from "@nswp/core";
 
 const stops: [string, string][] = [
   ["1 of 5: Looking", "Drag to look around. In a headset, just look."],
@@ -68,7 +69,7 @@ void startWorld({
         light.tick(t);
         stops.forEach((_, i) => {
           markers[i]!.rotation.y = t * 1.2;
-          if (reached[i] || Math.hypot(kit.head.x, kit.head.z - at(i)) > 1.05) return;
+          if (reached[i] || hypot(kit.head.x, kit.head.z - at(i)) > 1.05) return;
           reached[i] = true;
           markers[i]!.visible = true;
           const done = reached.filter(Boolean).length;

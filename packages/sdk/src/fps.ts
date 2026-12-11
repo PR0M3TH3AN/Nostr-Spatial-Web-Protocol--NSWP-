@@ -32,6 +32,7 @@ import { mayAskHowTheyMove } from "./ask-once.js";
 import { RUN } from "./stroll.js";
 import { CROUCH_PACE } from "./crouch.js";
 import type { Controls } from "./ui/model.js";
+import { hypot } from "@nswp/core";
 
 /** Radians of turn for each pixel the mouse moves. */
 export const LOOK_SPEED = 0.0022;
@@ -63,7 +64,7 @@ export function strideOf(held: Held, yaw: number, speed: number, dt: number, spr
   const f = (held.forward ? 1 : 0) - (held.back ? 1 : 0);
   const s = (held.right ? 1 : 0) - (held.left ? 1 : 0);
   if (!f && !s) return [0, 0];
-  const pace = (speed * (held.sprint ? sprint : 1) * Math.max(0, dt)) / Math.hypot(f, s);
+  const pace = (speed * (held.sprint ? sprint : 1) * Math.max(0, dt)) / hypot(f, s);
   // Forward is -Z for a visitor with no turn; yaw turns them left about Y.
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);

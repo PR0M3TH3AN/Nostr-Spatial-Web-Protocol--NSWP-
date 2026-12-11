@@ -14,6 +14,7 @@ import { startWorld } from "../../shared/world.js";
 import world from "../world.json";
 import { FRONT, FRONT_LINE } from "./acoustics.js";
 import { openChoir, type HallChoir } from "./choir.js";
+import { hypot } from "@nswp/core";
 
 type V3 = [number, number, number];
 
@@ -599,7 +600,7 @@ void startWorld({
         // Inside the walls and nowhere else: the door is shut.
         if (!(Math.abs(x) < HALL.x - 0.95 && Math.abs(z) < HALL.z - 0.6)) return false;
         // Not in a tree, the risers or the conductor's stand. (The pews are the kit's solid things, above.)
-        if (trees.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < 1.05)) return false;
+        if (trees.some(([tx, tz]) => hypot(x - tx, z - tz) < 1.05)) return false;
         if (z < STAGE.front + 0.3 && Math.abs(x) < STAGE.wide / 2 + 1.4) return false;
         if (Math.abs(x) < 0.85 && Math.abs(z - (STAGE.pit + 0.9)) < 0.85) return false;
         return true;
