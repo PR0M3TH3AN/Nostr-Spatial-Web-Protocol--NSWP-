@@ -11,6 +11,11 @@
 //   C. The same in a made-up headset (iwer, a Quest 3): the session started by a real press on the menu's Enter VR,
 //      as a visitor starts it, and every singer's face following its singing over 20 s, as at a desk (the
 //      orchestrator's look of 2026-12-09 for the faces fault, owed since NSWP 1449).
+//   D. At a desk, the Messiah's No. 4 from just before its altos come in alone (12.9 s; the other parts at 16.7 s, then
+//      each resting at its own times): the parts' faces differ, so each singer's face is its own part's and not one
+//      clock shared by all, and a rest shows the music face (the orchestrator's test runner on NSWP 1512: in the first
+//      carol all twelve move as one and never rest in 20 s). The hall begins at No. 4 as it does when the works before
+//      it are not there (answered "not here", as trials/cathedral-choir-slow-link.mjs does).
 //
 // Each Docent's eye is read in the page through three.js's own devtools hook (the scenes it announces), so the hall
 // needs nothing added for it.
@@ -18,7 +23,7 @@
 // Sealed: no name resolves; nothing but the hall's build is answered; relays are closed.
 //
 //   node scripts/build-sites.mjs cathedral && npm run trial -- trials/cathedral-choir-faces.mjs
-//   WAYS=desk or WAYS=headset runs one of B and C (both if not said).
+//   WAYS=desk, WAYS=headset or WAYS=parts runs one of B, C and D (all three if not said).
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
@@ -33,6 +38,16 @@ if (!existsSync(join(DIST, "app.js"))) throw new Error("Build it first: node scr
 const WATCH = 20;
 /** The faces singing shows (`VOWEL_FACES`): each vowel's stand-in, and the music face between phrases. */
 const SINGING = ["shouting", "surprised", "happy", "smile", "music"];
+/** D's work, and where in it the faces are watched from (seconds of the work): just before the altos come in alone. */
+const PARTS_WORK = "handel-messiah-hwv56-04-and-the-glory-of-the-lord";
+const PARTS_FROM = 11;
+/** Which part a singer sings, by where it stands (CATHEDRAL_STAGE: the front row S then A, the second T then B). */
+const partAt = (key) => {
+  const [x, z] = key.split(",").map(Number);
+  if (Math.abs(z + 26.0) < 0.2) return x < 0 ? "S" : "A";
+  if (Math.abs(z + 27.1) < 0.2) return x < 0 ? "T" : "B";
+  return null;
+};
 
 const results = {};
 const fail = [];
@@ -41,9 +56,9 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
 };
 setTimeout(() => {
-  console.error("cathedral-choir-faces: over nine minutes, stopped");
+  console.error("cathedral-choir-faces: over twelve minutes, stopped");
   process.exit(2);
-}, 9 * 60 * 1000).unref();
+}, 12 * 60 * 1000).unref();
 
 // A. Every singer of every work served: its notes and its syllables.
 const empty = [];
@@ -61,7 +76,8 @@ const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 /** One way of being in the hall (B at a desk, C in a made-up headset): a real press, then the faces watched. */
 async function watch(way) {
-  const L = way === "headset" ? "C. in a made-up headset:" : "B.";
+  const L = way === "headset" ? "C. in a made-up headset:" : way === "parts" ? "D. the Messiah's No. 4 at a desk:" : "B.";
+  const before = way === "parts" ? ORDER.slice(0, ORDER.indexOf(PARTS_WORK)) : [];
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   if (way === "headset") await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); const ask = navigator.xr.requestSession.bind(navigator.xr); navigator.xr.requestSession = async (...a) => (window.__facesSession = await ask(...a));`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
@@ -69,6 +85,7 @@ async function watch(way) {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin !== SITE) return route.abort();
+    if (before.some((w) => url.pathname.startsWith(`/music/${w}/`))) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
@@ -102,10 +119,12 @@ async function watch(way) {
     // A real press on the floor ahead: the browser lets sound start, and the hall's own music with it.
     await page.mouse.click(300, 470);
   }
-  const singing = await until(() => ev(() => { const c = window.__nswpTest.state.choir; return c?.singing && c.at > 1 ? c : null; }), 120000);
+  const singing = await until(() => ev((from) => { const c = window.__nswpTest.state.choir; return c?.singing && c.at > from ? c : null; }, way === "parts" ? PARTS_FROM : 1), 120000);
   check(`${L} the first work sings`, !!singing, singing);
   // Each Docent's eye (its 24-dot screen, one material shared by its three levels of detail), by where it stands.
   const seen = new Map();
+  /** Every read, with the work's own time: D's parts are compared read by read. */
+  const timeline = [];
   let samples = 0;
   const f0 = await ev(() => window.__nswpTest.framesDrawn());
   const at0 = singing?.at ?? null;
@@ -124,7 +143,7 @@ async function watch(way) {
           const p = o.getWorldPosition(new o.position.constructor());
           out[`${p.x.toFixed(1)},${p.z.toFixed(1)}`] = led.ledTile.value;
         });
-        window.__facesSeen.push(out);
+        window.__facesSeen.push({ t: window.__nswpTest.state.choir?.at ?? null, eyes: out });
       };
       window.__facesEvery = setInterval(read, 150);
       const session = window.__facesSession;
@@ -138,7 +157,8 @@ async function watch(way) {
       }
     });
     await page.waitForTimeout(Math.max(0, end - Date.now()));
-    for (const eyes of await ev(() => (clearInterval(window.__facesEvery), (window.__facesEvery = 0), window.__facesSeen))) {
+    for (const { t, eyes } of await ev(() => (clearInterval(window.__facesEvery), (window.__facesEvery = 0), window.__facesSeen))) {
+      timeline.push({ t, eyes });
       for (const [at, tile] of Object.entries(eyes)) {
         const s = seen.get(at) ?? { tiles: [], changes: 0 };
         if (s.tiles.length && s.tiles.at(-1) !== tile) s.changes++;
@@ -153,14 +173,36 @@ async function watch(way) {
   results[`${L} watched`] = { samples, frames: (await ev(() => window.__nswpTest.framesDrawn())) - f0, workFrom: at0, workTo: choir?.at ?? null };
   const faces = [...seen].map(([at, s]) => ({ at, changes: s.changes, faces: [...new Set(s.tiles)].map((t) => (nameOf[t] ?? [`tile ${t}`]).join("/")) }));
   results[`${L} each Docent's faces over ${WATCH} s of ${choir?.work}`] = faces.map((f) => `${f.at}: ${f.changes} changes, ${f.faces.join(" ")}`);
+  if (way === "parts") {
+    check(`${L} the hall begins at No. 4`, choir?.work === PARTS_WORK, choir?.work);
+    // One singer of each part, the first of it by where it stands, read by read.
+    const one = {};
+    for (const key of [...seen.keys()].sort()) { const part = partAt(key); if (part && !one[part]) one[part] = key; }
+    const pairs = [];
+    for (const [a, b] of [["S", "A"], ["S", "T"], ["S", "B"], ["A", "T"], ["A", "B"], ["T", "B"]]) {
+      if (!one[a] || !one[b]) continue;
+      const apart = timeline.filter((r) => r.eyes[one[a]] !== undefined && r.eyes[one[a]] !== r.eyes[one[b]]);
+      pairs.push({ parts: `${a}/${b}`, readsApart: apart.length, firstAt: apart[0]?.t ?? null });
+    }
+    results[`${L} the parts' faces, read by read`] = { reads: timeline.length, pairs };
+    check(`${L} two parts' face timelines differ (in 5 reads or more): each singer's face is its own part's, not a shared clock`, pairs.some((p) => p.readsApart >= 5), pairs);
+    const musicTiles = new Set(Object.entries(nameOf).filter(([, n]) => n.includes("music")).map(([t]) => Number(t)));
+    const rested = [];
+    for (const r of timeline) for (const [key, tile] of Object.entries(r.eyes)) if (partAt(key) && musicTiles.has(tile)) rested.push({ part: partAt(key), at: r.t });
+    const restedBy = {};
+    for (const x of rested) restedBy[x.part] ??= x.at;
+    results[`${L} the music face (a rest), first seen in each part at (seconds of the work)`] = restedBy;
+    check(`${L} a rest shows the music face`, rested.length > 0, restedBy);
+  } else {
   // The singers: those whose faces move with the music; a choir of twelve.
   const following = faces.filter((f) => f.changes >= 3 && f.faces.filter((n) => SINGING.some((s) => n.split("/").includes(s))).length >= 2);
   check(`${L} twelve singers' faces follow their singing: three changes or more in ${WATCH} s, through two or more of the singing faces`, following.length >= 12, { following: following.length, of: faces.length });
+  }
   check(`${L} no page errors, and no shader or WebGL line`, errors.length === 0, errors);
   await ctx.close();
 }
 try {
-  for (const way of (process.env.WAYS ?? "desk,headset").split(",")) await watch(way);
+  for (const way of (process.env.WAYS ?? "desk,headset,parts").split(",")) await watch(way);
 } finally {
   await browser.close();
 }
