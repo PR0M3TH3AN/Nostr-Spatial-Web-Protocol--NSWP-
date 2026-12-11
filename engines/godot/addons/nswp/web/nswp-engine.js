@@ -20804,7 +20804,7 @@ ${e.o.says}`;
     for (const h of hands2) {
       const keep7 = h.side === arm;
       const to = [h.at[0] - head[0], h.at[1] - head[1], h.at[2] - head[2]];
-      const far = Math.hypot(to[0], to[1], to[2]);
+      const far = hypot3(to[0], to[1], to[2]);
       const inView = far > 0 ? (to[0] * facing[0] + to[1] * facing[1] + to[2] * facing[2]) / far : 0;
       const up = h.palm[1];
       const t = keep7 ? ARM_UP.keep : ARM_UP;
@@ -20909,7 +20909,7 @@ ${e.o.says}`;
       if (p.hand !== "left" && p.hand !== "right" || !g || typeof g !== "object" || out.some((x) => x.side === p.hand)) continue;
       const at = vec(g.at);
       const palm = vec(g.palm);
-      const n = palm ? Math.hypot(palm[0], palm[1], palm[2]) : 0;
+      const n = palm ? hypot3(palm[0], palm[1], palm[2]) : 0;
       if (!at || !palm || n < 0.5) continue;
       const busy = num3(p.trigger, 0, 1) > 0.5 || num3(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
       out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy });
