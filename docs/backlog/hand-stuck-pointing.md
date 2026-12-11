@@ -6,8 +6,9 @@
   dart blaster held, the right hand in a pointing pose.
 - **Who:** the NSWP-Agents session reproduces it in the playground and says whose it is (the playground's hand code or
   the kit's hand pose); the NSWP builder fixes it if it is the kit's.
-- **State:** the trial done (2026-12-11, `trials/press-pose.mjs`): it doesn't reproduce the fault in a made-up
-  headset. Waiting on the owner's Quest 3S check, below.
+- **State:** building (2026-12-11). The trial (`trials/press-pose.mjs`) doesn't reproduce the fault in a made-up
+  headset. On the orchestrator's word the kit now recovers from it whatever the cause: a held hand found open while it
+  still holds the thing closes round it again the next frame. Then the owner's Quest 3S check, below.
 
 ## Must
 
@@ -35,6 +36,11 @@
   for every press after. The kit poses the hand only when it first takes the thing (`holdInOwnHand`,
   `if (!ownHeld)`), so anything that opens the held hand while the thing stays in its palm would never be undone.
   Nothing the trial does opens it.
+- 2026-12-11, the NSWP builder, on the orchestrator's word: the kit recovers. While a Bag item or a world's own thing
+  is in a hand's palm, `holdInOwnHand` (presence.ts) asks the held hand each frame whether it is closed
+  (`HeldModel.closed`, no copy), and closes it round the thing again if not. `hold-own-palm.test.ts` opens the hand
+  mid-hold and sees it closed the next frame by the same grip, and not posed again while closed (red without the
+  change). `trials/press-pose.mjs` does the same in the made-up headset.
 - Not covered by a made-up headset: what a real Quest's microphone prompt does to the session and its input
   sources, beyond a blur with the controllers taken. The owner's check: in the agents playground, hold the dart
   blaster in the right hand, open the menu and press Mic (the first time on that site, so the Quest asks), then a

@@ -293,12 +293,14 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   own, and `points` the way the holding hand points. It turns the main hand's
   grip over for the left, aims a thing carried `aimed` along `points`, hangs
   anything else upright, and gives the grip used, for the hand to close round
-  (`heldModelOn(grip)?.hold(...)`). `heldInPalm`, `heldTurn`, `mirroredGrip`
-  and `palmOnGrip` are there too.
+  (`heldModelOn(grip)?.hold(...)`); its `closed` says whether it holds
+  anything now, cheaply enough to ask each frame. `heldInPalm`, `heldTurn`,
+  `mirroredGrip` and `palmOnGrip` are there too.
 - **A world's own held thing, as a Bag item is.** `presence.holdOwn(thing,
   how, does)` does all of it for you: in a headset it puts the thing in the
   holding hand's palm by its grip each frame, aimed along that hand's ray, the
-  hand closed round it; the free hand's grip (or bare hand's pinch) on it takes
+  hand closed round it (and closed again the frame it is found open while the
+  thing is still in its palm, whatever opened it); the free hand's grip (or bare hand's pinch) on it takes
   it, as "Swap hands" in the Bag tab does at a desk and on a phone; the room is
   told which hand; the tag over the hand says its presses; and B (Y on the
   left) on the holding hand is its second press, the menu the free hand's.

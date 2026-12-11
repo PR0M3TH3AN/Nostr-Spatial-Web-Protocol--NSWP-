@@ -11,7 +11,17 @@ import { howHeld } from "@nswp/core";
  */
 const palm = new THREE.Group();
 palm.name = "palm";
-const held = { palm, hold: vi.fn() };
+/** The stand-in hand keeps what it was last told to hold, as the kit's does (`closed`). */
+let grip: unknown = null;
+const held = {
+  palm,
+  hold: vi.fn((g: unknown) => {
+    grip = g;
+  }),
+  get closed() {
+    return grip !== null;
+  },
+};
 vi.mock("../src/held-hands.js", async (original) => ({ ...(await original<typeof import("../src/held-hands.js")>()), heldModelOn: () => held }));
 
 let presenting = true;
@@ -46,6 +56,8 @@ beforeEach(() => {
   vi.stubGlobal("addEventListener", () => {});
   vi.stubGlobal("removeEventListener", () => {});
   presenting = true;
+  grip = null;
+  held.hold.mockClear();
   sources = [{ handedness: "left" }, { handedness: "right" }];
   palm.removeFromParent();
 });
@@ -85,6 +97,28 @@ describe("a world's own thing in the drawn hand's palm", () => {
     hold.release();
     expect(blaster.parent, "let go: out of the palm").not.toBe(palm);
     expect(held.hold).toHaveBeenLastCalledWith(null);
+  });
+
+  it("closes round it again when something opens the hand while it still holds it (hand-stuck-pointing)", async () => {
+    const { presence, scene } = await make();
+    const blaster = new THREE.Group();
+    scene.add(blaster);
+    presence.holdOwn(blaster, how, { use: "Fire" });
+    presence.update(0.016);
+    expect(blaster.parent).toBe(palm);
+    const first = held.hold.mock.lastCall?.[0];
+    expect(first, "closed round it by its grip").toMatchObject({ pose: expect.any(String), amount: expect.any(Number) });
+    // Opened by anything at all, the blaster still in its palm: the owner's Quest 3S, the hand left pointing.
+    held.hold(null);
+    expect(held.closed).toBe(false);
+    presence.update(0.016);
+    expect(held.closed, "closed again the next frame").toBe(true);
+    expect(held.hold.mock.lastCall?.[0], "by the same grip").toEqual(first);
+    expect(blaster.parent).toBe(palm);
+    // Closed, it is left alone: no pose asked again each frame.
+    const asked = held.hold.mock.calls.length;
+    for (let i = 0; i < 5; i++) presence.update(0.016);
+    expect(held.hold.mock.calls.length).toBe(asked);
   });
 
   it("comes out of the palm when the headset session ends", async () => {
