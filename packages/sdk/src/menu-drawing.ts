@@ -14,7 +14,7 @@
  */
 import { ICONS, type IconName } from "./ui/icons.js";
 import { chatParts } from "./ui/chat.js";
-import type { Controls, UiCard, UiItemView, UiSectionView, UiView } from "./ui/model.js";
+import { sayStays, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
 import { FAINT_KEY, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
 import { skinOf } from "./ui/skin.js";
@@ -147,7 +147,17 @@ export interface LayOptions {
    * world's presence is "full" (a quiet world, a game, keeps the bar away). Left out, so.
    */
   bar?: boolean;
+  /**
+   * The line said just now, as the flat sheet's strip shows it (its newest), or nothing. The strip is as tall as the
+   * line wraps, to four lines (`line-clamp: 4` in ui/hud.ts), and the rows give it the room, as the flat sheet's do:
+   * the sheet's own height is still found with the strip one line high, so it stays the size it was as lines come
+   * and go. Left out, the strip is one line high.
+   */
+  says?: string;
 }
+
+/** The most lines a said line takes in the sheet's strip, as the flat strip's `line-clamp`. */
+export const SAYS_MOST_LINES = 4;
 
 /** A row's words and what is beside them: its icon, its On or Off, its key. */
 function rowParts(measure: Measure, scale: number, item: UiItemView, w: number) {
@@ -294,6 +304,10 @@ function layCard(m: Measure, scale: number, card: UiCard, inner: number, two: bo
 }
 
 /** The sheet laid out for the tab `section` (its id), with every tab measured for the sheet's one size. */
+/** A said line's padding in the flat strip (`.say`: 8 px above and below, 12 at each side) and its accent edge. */
+const SAY_PAD = [8, 12] as const;
+const SAY_EDGE = 2;
+
 export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetLayout {
   useSkin(view, "console");
   const scale = (view.theme.scale || 1) * skinNow.size;
@@ -343,7 +357,12 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
     const r = layRows(o, s, scale, inner);
     return { r, h: 1 + 2 * LOOK.rows.pad + r.height + noteH(noteLines(s)) + noteH(saidLines(s)) };
   };
+  // The strip for a said line: one line high to find the sheet's height (`around`), as tall as the line said now
+  // wraps where it stands (`saysNow`). The flat line: 8 px above and below it, 12 at each side, its edge 2 wide.
   const saysH = S * scale * LH + LOOK.says.pad;
+  const saysW = width - 2 - 2 * LOOK.rows.pad;
+  const saysLines = o.says ? wrapWords(m, o.says, font(scale), saysW - 2 * SAY_PAD[1] - SAY_EDGE).slice(0, SAYS_MOST_LINES) : [];
+  const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + saysLines.length * S * scale * LH);
   const footH = Math.max(LOOK.foot.close.height, 2 + 2 * LOOK.foot.pin.pad[0] + Math.max(LOOK.foot.pin.icon, LOOK.foot.pin.text * S * scale * LH)) + LOOK.foot.pad[2];
   const around = stripBottom + saysH + LOOK.says.after + footH + 1;
   const tallest = Math.max(0, ...view.sections.map((s) => needs(s).h));
@@ -353,7 +372,7 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
   const nLines = section ? noteLines(section) : [];
   const sLines = section ? saidLines(section) : [];
   const footTop = height - 1 - footH;
-  const saysTop = footTop - LOOK.says.after - saysH;
+  const saysTop = footTop - LOOK.says.after - saysNow;
   const room = saysTop - stripBottom - noteH(nLines) - noteH(sLines);
   const rowsH = Math.max(0, Math.min(1 + 2 * LOOK.rows.pad + here.r.height, room));
   const rowsAt = { y: stripBottom, h: rowsH };
@@ -384,7 +403,7 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
     rows,
     note,
     said,
-    says: { id: "says", kind: "says", x: 1 + LOOK.rows.pad, y: saysTop, w: width - 2 - 2 * LOOK.rows.pad, h: saysH },
+    says: { id: "says", kind: "says", x: 1 + LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...(saysLines.length ? { lines: saysLines } : {}) },
     pin,
     close,
   };
@@ -412,7 +431,10 @@ export function layBar(view: UiView, o: { measure: Measure }): { width: number; 
   const keys: MenuBox[] = [];
   let x = B.pad[1];
   const name = font(scale, K.name);
-  const lines = (words: string) => wrapWords(o.measure, words, name, K.width);
+  // As wide as the flat key (`width: 62px; min-width: min-content`): wider where one of its words is, as with larger
+  // text; its words wrapped at that width. Kept at 62 it was 62 against the flat 74.1, and every key after it stood
+  // left of the flat one's (Worlds' headset-menu-same with larger text, 2026-12-11).
+  const wide = (words: string) => Math.max(K.width, K.arch[0], K.sill[0], ...words.split(/\s+/).map((w) => o.measure(w, name)));
   const all = [...view.hotbar.map((h) => ({ id: `act:${h.id}`, words: h.short || h.label, item: h as UiItemView | undefined })), ...view.pins.map((p) => ({ id: `tab:${p.id}`, words: p.label, item: undefined }))];
   let theirs: number | null = null;
   all.forEach((k, i) => {
@@ -420,9 +442,10 @@ export function layBar(view: UiView, o: { measure: Measure }): { width: number; 
       theirs = x + 2;
       x += 1 + 4 + B.gap;
     }
-    const l = lines(k.words);
-    keys.push({ id: k.id, kind: "key", x, y: B.pad[0], w: K.width, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...(k.item ? { item: k.item } : {}) });
-    x += K.width + B.gap;
+    const w = wide(k.words);
+    const l = wrapWords(o.measure, k.words, name, w);
+    keys.push({ id: k.id, kind: "key", x, y: B.pad[0], w, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...(k.item ? { item: k.item } : {}) });
+    x += w + B.gap;
   });
   const width = x - B.gap + B.pad[1];
   const height = B.pad[0] + Math.max(0, ...keys.map((k) => k.h)) + B.pad[2];
@@ -1017,7 +1040,7 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
     const hot = o.hot === key.id;
     const primary = item?.tone === "primary";
     const warn = item?.tone === "warn";
-    const ax = key.x + (K.width - K.arch[0]) / 2;
+    const ax = key.x + (key.w - K.arch[0]) / 2;
     const ay = key.y - (hot ? 2 : 0);
     box(ax, ay, K.arch[0], K.arch[1], [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
     g.fillStyle = primary ? acc(1) : on ? acc(K.onFill) : hot ? acc(K.hoverFill) : warn ? `rgba(${Wn}, 0.08)` : acc(K.fill);
@@ -1029,19 +1052,19 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
     const name = pin ? (view.pins.find((p) => `tab:${p.id}` === key.id)?.icon ?? "menu") : (item?.icon ?? null);
     iconAt(g, name, ax + (K.arch[0] - icon) / 2, ay + (K.arch[1] - icon) / 2, icon, primary ? `rgba(${Gl}, 1)` : on ? acc(1) : warn ? `rgba(${Wn}, 1)` : ink(1));
     g.fillStyle = on || hot ? acc(1) : ink(K.sillInk);
-    g.fillRect(key.x + (K.width - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
+    g.fillRect(key.x + (key.w - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
     g.textAlign = "center";
     g.textBaseline = "top";
     g.font = font(scale, K.name);
     g.fillStyle = ink(K.ink);
-    (key.lines ?? []).forEach((line, i) => g.fillText(line, key.x + K.width / 2, key.y + K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + i * K.name * S * scale * K.line));
+    (key.lines ?? []).forEach((line, i) => g.fillText(line, key.x + key.w / 2, key.y + K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + i * K.name * S * scale * K.line));
     g.textAlign = "left";
     const num = item?.key ?? view.pins.find((p) => `tab:${p.id}` === key.id)?.key ?? "";
     if (num) {
       const f = font(scale, 0.82, 400, true);
       g.font = f;
       const nw = Math.max(1.6 * 0.82 * S * scale, g.measureText(num).width + 10);
-      box(key.x + K.width + 2 - nw, key.y - 6, nw, 18, [5, 5, 5, 5]);
+      box(key.x + key.w + 2 - nw, key.y - 6, nw, 18, [5, 5, 5, 5]);
       g.fillStyle = `rgba(${Gl}, 1)`;
       g.fill();
       g.strokeStyle = ink(0.3);
@@ -1049,7 +1072,7 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.fillStyle = ink(0.85);
-      g.fillText(num, key.x + K.width + 2 - nw / 2, key.y + 3 + 0.5);
+      g.fillText(num, key.x + key.w + 2 - nw / 2, key.y + 3 + 0.5);
       g.textAlign = "left";
     }
   }
@@ -1122,6 +1145,15 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
   /** The tab last drawn: a tab newly up has the strip slid to it, as the flat menu's is. */
   let shownTab = "";
   let barLayout: ReturnType<typeof layBar> | null = null;
+  // The line said now, as the flat strip keeps it: the newest, for as long as `sayStays` (ui/hud.ts). The sheet's
+  // strip is as tall as it wraps (`laySheet`), so the rows and the note stand where the flat sheet's do.
+  let says = "";
+  let saysUntil = 0;
+  controls.onSay((text) => {
+    says = String(text ?? "");
+    saysUntil = performance.now() + sayStays(says);
+  });
+  const saidNow = () => (says && performance.now() < saysUntil ? says : "");
   const d: MenuDrawing = {
     sheet,
     bar,
@@ -1145,11 +1177,12 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
       const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
       const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i)) });
-      const sig = JSON.stringify([view.title, view.theme, view.looks, view.pins, view.pinsFull, view.sections.map(slid), look]);
+      const now = saidNow();
+      const sig = JSON.stringify([view.title, view.theme, view.looks, view.pins, view.pinsFull, view.sections.map(slid), look, now]);
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;
-        sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab });
+        sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...(now ? { says: now } : {}) });
         shownTab = d.section;
         d.tabsScroll = sheetLayout.tabsScroll;
         sheet.width = Math.round(sheetLayout.width * k);

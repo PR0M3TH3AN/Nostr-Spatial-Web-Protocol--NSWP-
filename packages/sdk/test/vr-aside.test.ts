@@ -136,6 +136,21 @@ describe("outOfVr", () => {
     expect(store.get("nswp:vr-aside-told")).toBe("1");
   });
 
+  it("goes out the same through a wrapper of the controls, as the headset's menu presses with (a file row, 2026-12-11)", async () => {
+    // The headset console shows the controls through a Proxy with its own `view` (console.ts): the host is still found,
+    // so the session ends and Back into VR comes. Missed, the chooser opened with the visitor left in VR (56ee554c).
+    const k = await setUp(true);
+    const wrapped = new Proxy(k.c, { get: (t, key) => (key === "view" ? () => t.view() : Reflect.get(t, key, t)) });
+    const open = vi.fn(() => (k.order.push("open"), { shown: true, gone: Promise.resolve() }));
+    k.outOfVr(wrapped, open, "file");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(k.said).toEqual([k.VR_ASIDE_SAYS.file]);
+    // A second press through the controls themselves, in the hold, goes with the first.
+    k.outOfVr(k.c, open, "file");
+    await vi.advanceTimersByTimeAsync(k.VR_ASIDE_HOLD.firstMs + 10);
+    expect(k.order).toEqual(["open", "end", "back"]);
+  });
+
   it("after the first time on this device: still said every time, held 1.5 s", async () => {
     const k = await setUp(true);
     store.set("nswp:vr-aside-told", "1");

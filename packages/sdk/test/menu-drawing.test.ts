@@ -82,6 +82,33 @@ describe("the headset's menu, laid out as the flat one", () => {
     expect(L.rowsAt!.h).toBeLessThan(L.rowsContent);
   });
 
+  it("gives a said line that wraps its lines in the strip, to four, from the rows' room, as the flat sheet does", () => {
+    // A tab filled past its room, with a note: the flat sheet's Bag at a desk, where the arrival line wrapped (2026-12-11).
+    const v = view((c) => {
+      c.addSection({ id: "bag", label: "Bag", note: "What you carry, kept in this browser." });
+      for (let i = 0; i < 40; i++) c.add({ id: `r${i}`, section: "bag", label: `Row ${i}`, act });
+    });
+    const one = laySheet(v, "bag", { measure, width: 780, most: 420 });
+    // 754 wide inside its margins; its words 728 (12 each side, the 2 px edge): 101 letters a line at 7.15 each.
+    const two = laySheet(v, "bag", { measure, width: 780, most: 420, says: "You are in the room: others here can see you, and hear you if your microphone is on. Press Leave the room to go unseen." });
+    const many = laySheet(v, "bag", { measure, width: 780, most: 420, says: "word ".repeat(200).trim() });
+    // One line high with nothing said: a line of 13 px type at 1.35, and 18 of room.
+    expect(one.says.h).toBeCloseTo(13 * 1.35 + 18, 2);
+    expect(one.says.lines).toBeUndefined();
+    // Two lines: 8 above, 8 below, each line 17.55.
+    expect(two.says.lines).toHaveLength(2);
+    expect(two.says.h).toBeCloseTo(16 + 2 * 17.55, 2);
+    // Never more than four, however long, as the flat strip's line-clamp.
+    expect(many.says.lines).toHaveLength(4);
+    expect(many.says.h).toBeCloseTo(16 + 4 * 17.55, 2);
+    // The sheet is the size it was; the strip's top, the note and the rows' room move up by what the strip grew.
+    const grew = two.says.h - one.says.h;
+    expect([two.height, two.says.y + two.says.h]).toEqual([one.height, one.says.y + one.says.h]);
+    expect(two.note!.y).toBeCloseTo(one.note!.y - grew, 6);
+    expect(two.rowsAt!.h).toBeCloseTo(one.rowsAt!.h - grew, 6);
+    expect(two.tabs).toEqual(one.tabs);
+  });
+
   it("slides the strip of tabs along to bring the open one into sight, clear of the arrows", () => {
     const v = view((c) => {
       for (let i = 0; i < 16; i++) c.addSection({ id: `t${i}`, label: `A long tab ${i}` });
@@ -144,6 +171,20 @@ describe("the headset's menu, laid out as the flat one", () => {
     expect(B.keys.map((k) => k.x)).toEqual([14, 86, 158 + 15]);
     expect(B.keys.at(-1)!.id).toBe("tab:sound");
     expect(B.theirs).not.toBeNull();
+  });
+
+  it("makes a key wider for a word longer than it, as the flat key's min-content does, with larger text", () => {
+    const v = view((c) => {
+      c.add({ id: "m", label: "Microphone", act, hotbar: true }, { id: "k", label: "Jump", act, hotbar: true });
+    });
+    // At 1.3 the key's name is 0.84 × 13 × 1.3 = 14.196 px: "Microphone" is 10 × 0.55 × 14.196 = 78.078 wide.
+    const B = layBar({ ...v, theme: { ...v.theme, scale: 1.3 } }, { measure });
+    expect(B.keys[0]!.w).toBeCloseTo(78.078, 3);
+    expect(B.keys[0]!.lines).toEqual(["Microphone"]);
+    expect(B.keys[1]!.x).toBeCloseTo(14 + 78.078 + 10, 3);
+    // A short one stays the flat key's 62.
+    expect(B.keys[1]!.w).toBe(62);
+    expect(layBar(v, { measure }).keys[0]!.w).toBe(62);
   });
 });
 

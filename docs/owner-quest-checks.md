@@ -1506,6 +1506,9 @@ over it. Then:
    - Expect: the sign-in page is still there in the flat browser, nothing lost. Go back into the room (its door, or
      Back into VR): VR starts, with your hands and controllers.
 
+7. Optional, as a guest (signed out, or after Sign out): in the room's menu, You, press **Create an account**.
+   - Expect: BitLogin's window opens over the room as in step 2, without leaving VR, on its account page.
+
 - Say: what you saw at each Expect, and where it differed.
 - If anything goes wrong, notes and screenshots can go from the drop page at http://192.168.68.119:8898/.
 
@@ -1532,8 +1535,7 @@ In the Quest's own browser (or BitBrowser), in VR, in the Gallery or the Cathedr
 
 - Say: whether the arch and menu were easy to read on your arm, and whether anything got in the way of your hands.
 - Say: anything that still opened BitPortal's menu other than the arch.
-- Known and not yet done: in a Godot world (The Foundry) the headset menu still opens on B. The fix is merged (NSWP
-  1506) and comes to the Foundry with the next kit release; this line will say when. Then, in the Foundry, in VR: turn
+- The Foundry (a Godot world) too, live since kit 0.152.0 (2026-12-11; NSWP 1506). In the Foundry, in VR: turn
   your left palm up and the arch should show on that forearm. Press it with the right trigger, and the menu should open
   just above the forearm and move with it. Palm down, and it should go. B or Y alone should open nothing.
 
