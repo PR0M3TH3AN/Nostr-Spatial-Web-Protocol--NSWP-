@@ -93,8 +93,15 @@ for (const [label, viewport] of process.env.ONLY === "godot" ? [] : [["desk", { 
   await g.ctx.close();
 }
 
-// ---- The Godot example: the engine script, once the doors are open.
-{
+// The Grove's part, said now: a run stopped later keeps it.
+if (process.env.ONLY !== "godot") console.log(JSON.stringify(r, null, 1));
+
+// ---- The Godot example: the engine script, once the doors are open. A machine with no Godot export fails here at
+// once, in one line, with the Grove's part above already printed.
+if (!existsSync(join(NSWP, "engines", "godot", "dist", "index.html"))) {
+  console.error("\nloading-line: no Godot export: run build:godot (engines/godot/dist/index.html is missing)");
+  bad.push("no Godot export: run build:godot");
+} else {
   // At the Foundry's own local address (the local sites service's port for it, FOUNDRY_PORT to say another). This
   // checkout's build is served there through the browser's interception, but a scripted browser lets two requests by
   // it: Godot's audio worklets, which go to the real service there. They are Godot's own, the same in every build.

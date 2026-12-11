@@ -6,6 +6,9 @@
 - **Who:** NSWP builder (kit), after arrive-facing-the-room. BitLogin builds its side to the same shape, after its
   storage-access step 1.
 - **State:** building. The kit's half is live in kit 0.145.0 (`signer.allowInVr`, `signer.askAllow`, `askWorldSigner`; tests `allow-in-vr.test.ts`). BitLogin's half (VS2) is being built on its branch feat/vs2-allow-in-vr (2026-12-09).
+  2026-12-11: the kit's trial, `trials/allow-in-vr.mjs`, does "Done looks like" below in the Grove in a made-up
+  headset against a stand-in frame: the world's press, the window where there is no `allowInVr` or it is `refused`, and
+  the card, `confirmed` and the next `state`, with the press that asked then done.
 
 ## The shape
 

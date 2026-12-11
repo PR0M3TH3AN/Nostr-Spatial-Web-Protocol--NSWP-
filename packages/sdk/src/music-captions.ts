@@ -138,6 +138,32 @@ export function captionStrengthOfLevel(level: number): number {
 }
 
 /**
+ * When the words let go of a place that has stopped telling them. They used to let go after half a second untold,
+ * for "the place stopped, or the visitor went too far for it to be asked". But a place far off may be told only on
+ * its turn, every dozen frames or so: past half a second on a device drawing under about 24 frames a second, and on
+ * any world that tells its choir less often. There the words blinked on and off about once a second while the singers
+ * were still heard well. Now: after a second, or twice the longest of the last eight gaps between tells (each counted
+ * up to 3 s), whichever is longer. A place told every frame still lets go after a second; one told every 0.75 s keeps
+ * its words. The same rule as nswp-agents' (its D312, 2026-12-11).
+ */
+export class ToldEvery {
+  private at: number | null = null;
+  private readonly gaps: number[] = [];
+  /** Told at `ms` (the page's clock). */
+  tell(ms: number): void {
+    if (this.at !== null) {
+      this.gaps.push(Math.min(3000, Math.max(0, ms - this.at)));
+      if (this.gaps.length > 8) this.gaps.shift();
+    }
+    this.at = ms;
+  }
+  /** Untold long enough, at `ms`, to let go (and never told). */
+  stale(ms: number): boolean {
+    return this.at === null || ms - this.at > Math.max(1000, 2 * Math.max(0, ...this.gaps));
+  }
+}
+
+/**
  * The captions drawn in the page, over the world: one line at a time, at the foot of the screen above the controls,
  * words sung already bright, the word being sung filling as it goes, words to come dimmer. For a screen reader, each
  * line is said once as it comes up (not every syllable), in a polite live region.
@@ -171,7 +197,7 @@ export class Captions {
   private strength = 0;
   /** What it is fading toward, and when it was last told (a place far off is told less often, or not at all). */
   private want = 0;
-  private toldAt = 0;
+  private readonly told = new ToldEvery();
   private frame = 0;
 
   constructor(
@@ -214,7 +240,7 @@ export class Captions {
     const byDistance = level === undefined || this.o.near !== undefined || this.o.far !== undefined ? captionStrength(distance, this.o.near, this.o.far) : 0;
     const want = now ? Math.max(byDistance, level === undefined ? 0 : captionStrengthOfLevel(level)) : 0;
     this.want = want;
-    this.toldAt = performance.now();
+    this.told.tell(performance.now());
     this.xr = xr ?? null;
     this.now = now;
     if (xr) {
@@ -259,8 +285,8 @@ export class Captions {
 
   /**
    * Its own fade, each frame of the page while it shows (told only now and then by a place far off, it was once left
-   * at a tenth): toward what it was last told, a quarter-second ease, and toward nothing if not told for over half a
-   * second (the place stopped, or the visitor went too far for it to be asked).
+   * at a tenth): toward what it was last told, a quarter-second ease, and toward nothing once the place has stopped
+   * telling it (`ToldEvery`: not half a second, which a far place's turns outlast on a slow device).
    */
   private last = 0;
   private xr: { at: THREE.Vector3; forward: THREE.Vector3; root: THREE.Object3D } | null = null;
@@ -270,7 +296,7 @@ export class Captions {
     // Real time between frames (a page in the background draws only a few a second), up to half a second.
     const dt = this.last ? Math.min(0.5, (ms - this.last) / 1000) : 1 / 60;
     this.last = ms;
-    const want = ms - this.toldAt > 500 ? 0 : this.want;
+    const want = this.told.stale(ms) ? 0 : this.want;
     this.strength += (want - this.strength) * (1 - Math.exp(-dt / 0.25));
     if (Math.abs(this.strength - want) < 0.01) this.strength = want;
     // On the page only out of a headset; in one, the panel in the scene shows it (`update`).

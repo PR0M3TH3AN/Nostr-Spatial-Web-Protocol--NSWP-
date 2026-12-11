@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ACOUSTICS, CAPTION_GONE_DB, Captions, captionAt, captionedPerformer, captionLines, captionStrength, captionStrengthOfLevel, LEAD_IN, levelAt, LINGER, type Performance, type Syllable } from "../src/music.js";
+import { ToldEvery } from "../src/music-captions.js";
 
 /**
  * The words being sung (NSWP-18, "The words on screen"), from a performance made here by hand: the first two lines of
@@ -140,5 +141,53 @@ describe("captions changing works (Choir.perform)", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("the words let go of a place that stopped telling them, not of one told only on its turn", () => {
+  /** Told every `gap` ms from 0 to `until`; then, at each of `at` past the last tell, whether it has let go. */
+  const run = (gap: number, until: number, at: number[]) => {
+    const t = new ToldEvery();
+    let last = 0;
+    for (let ms = 0; ms <= until; ms += gap) t.tell((last = ms));
+    return at.map((d) => t.stale(last + d));
+  };
+
+  it("never told: let go", () => {
+    expect(new ToldEvery().stale(0)).toBe(true);
+  });
+
+  it("told every frame (60 a second): held for a second untold, let go after", () => {
+    expect(run(1000 / 60, 3000, [400, 990, 1010])).toEqual([false, false, true]);
+  });
+
+  it("a far place's turn every 0.75 s (about 16 frames a second): held between turns, the blink gone", () => {
+    // The half second let go 0.25 s before each turn came: the words blinked about once a second.
+    expect(run(750, 10000, [600, 749, 1400])).toEqual([false, false, false]);
+    expect(run(750, 10000, [1510])).toEqual([true]);
+  });
+
+  it("a far place's turn every 2.5 s, on a very slow device: held; let go once it stops, within 5 s", () => {
+    expect(run(2500, 30000, [2400, 4900, 5100])).toEqual([false, false, true]);
+  });
+
+  it("from every frame to every 0.75 s, as the visitor walks out of the near zone: held from the first long gap", () => {
+    const t = new ToldEvery();
+    let ms = 0;
+    for (; ms < 2000; ms += 16) t.tell(ms);
+    const out: boolean[] = [];
+    for (let i = 0; i < 6; i++) {
+      out.push(t.stale(ms + 700)); // just before the next turn
+      t.tell((ms += 750));
+    }
+    expect(out).toEqual([false, false, false, false, false, false]);
+  });
+
+  it("a gap counted up to 3 s: a place quiet for a minute and told again lets go within 6 s, not 2 minutes", () => {
+    const t = new ToldEvery();
+    t.tell(0);
+    t.tell(60000);
+    expect(t.stale(60000 + 5900)).toBe(false);
+    expect(t.stale(60000 + 6100)).toBe(true);
   });
 });
