@@ -161,11 +161,14 @@ func _ready() -> void:
   Pointing a hand at a door within reach lights it, and the trigger goes
   through.
 
-  **The menu is on the arm, as in every world.** A hand turned palm up,
-  near and in view, held a moment, shows BitPortal's arch on that forearm,
-  and the world's own tile beside it where the world has one
-  (`Nswp.world_menu`). The other hand's trigger on the arch opens the kit's
-  own console above the forearm, at half size, moving with the arm; on the
+  **The menu is on the arm, as in every world.** A hand turned palm up, or
+  a wrist turned to the eyes as to read a watch, near and in view, held a
+  moment, shows BitPortal's arch flat on that forearm, and the world's own
+  tile beside it where the world has one (`Nswp.world_menu`). The other
+  hand's trigger on the arch opens the kit's own console lying flat beside
+  the forearm in its plane, at 0.3 of its size, turning with the arm and
+  never toward the eyes, where the kit says (`armPlace`, engine script 30,
+  from each grip's `along`); on the
   world's tile, the world's own tabs, or the world's press
   (`world_menu_pressed`). The arch again, or Close, puts it away, and so does
   turning the palm back down. No controller button opens it: B, Y and every

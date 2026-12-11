@@ -1,16 +1,19 @@
 // The menu on the arm in a Godot world's headset (docs/backlog/headset-menu-on-the-arm.md, "Not yet: the arm in a
 // Godot world's headset"): the add-on hands the kit each controller's grip and the head (`Nswp.hands`), the kit
 // answers which forearm is turned palm up (arm-up.ts, the same test as its own worlds), and the add-on draws the arch
-// and the world's tile there from the kit's own pixels (`armTiles`), opens the menu above the forearm from them, and
+// and the world's tile there from the kit's own pixels (`armTiles`), opens the menu beside the forearm from them, and
 // no button opens it. What should hold:
-//   A. Hands with grips, the palms down: the kit answers with the arm, and nothing is on it.
+//   A. Hands with grips, the palms in, as controllers are held: the kit answers with the arm, and nothing is on it.
 //   B. The left palm turned up, near and in view: the arch and the world's tile come onto that forearm, where the kit's
-//      own worlds put them.
+//      own worlds put them (arm-up.ts `armPlace`: 5 cm up the forearm from the wrist, on the face of it seen), flat
+//      on that face (within 3° of the forearm's own normal), from a grip turned as a Quest's is (its forearm 45°
+//      between the grip's y and z, as Meta's ray runs).
 //   C. B held on the other hand: nothing opens.
-//   D. The right hand pointed at the arch lights it; its trigger opens BitPortal's menu above the forearm, at half
-//      size, and the arch pressed again puts it away.
+//   D. The right hand pointed at the arch lights it; its trigger opens BitPortal's menu lying flat beside the forearm
+//      in its plane (its normal within 3° of the forearm's, its lower edge along it, 11 to 17 cm up it from the
+//      wrist, 3 to 6 cm off its middle), at 0.3 of its size, and the arch pressed again puts it away.
 //   E. The world's tile pressed: the world's own tab, in the same menu on the arm.
-//   F. The palm turned back down: after a moment the tiles go, and the menu with them.
+//   F. The palm turned back in: after a moment the tiles go, and the menu with them.
 //   G. Hands with no grip (an engine that gives none): the arm isn't used, and B still opens the menu, as before.
 // What is real: this checkout's export of the Godot example (`npm run build:godot`), its add-on and its engine script,
 // served here over https under its own content rules, and a real Chrome drawing with this machine's graphics card.
@@ -101,30 +104,61 @@ try {
   // The left forearm held out in front, a little low: its grip 35 cm ahead, 30 cm down, the forearm running back.
   const leftAt = add(head, by(ahead, 0.35), [0, -0.3, 0], by(right, -0.05));
   const rightAt = add(head, by(ahead, 0.25), [0, -0.35, 0], by(right, 0.2));
-  let palm = [0, -1, 0];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  /**
+   * A grip's own z, turned as a Quest's grip is to its forearm (arm-up.ts FOREARM: the forearm 0.70 of y and 0.70 of
+   * z, the grip's x across the palm). For the left hand, x is the palm's way; `back` is the way the forearm runs.
+   */
+  const questZ = (x, back) => {
+    const e = norm(add(back, by(x, -dot(back, x))));
+    const n = cross(x, e);
+    for (const s of [1, -1]) {
+      const y = by(add(e, by(n, s)), Math.SQRT1_2);
+      const z = by(add(e, by(n, -s)), Math.SQRT1_2);
+      if (dot(cross(x, y), z) > 0.99) return { y, z };
+    }
+    throw new Error("no grip");
+  };
+  /** Where the kit's own worlds put the arch on that forearm (arm-up.ts `armPlace`), worked out here on its own. */
+  const archWanted = (at, x, g) => {
+    const wrist = add(at, by(x, -0.038), by(g.y, 0.056), by(g.z, 0.008));
+    const elbow = norm(add(by(x, -0.122), by(g.y, 0.702), by(g.z, 0.702)));
+    // The face of the forearm seen: the palm's way square to it, or the back's, whichever is toward the eyes.
+    const palmWay = norm(add(x, by(elbow, -dot(x, elbow))));
+    const top = dot(palmWay, add(head, by(wrist, -1))) >= 0 ? palmWay : by(palmWay, -1);
+    return { wrist, elbow, top, arch: add(wrist, by(elbow, 0.05), by(top, 0.035)) };
+  };
+  const deg = (a, b) => (Math.acos(Math.max(-1, Math.min(1, dot(norm(a), norm(b))))) * 180) / Math.PI;
+  // Palm in, as a controller is held: the left palm faces right.
+  const palmIn = right;
+  let palm = palmIn;
   let aimAt = null;
   let rightExtra = {};
   let withGrips = true;
   const send = async () => {
     const towards = aimAt ? norm(aimAt.map((v, i) => v - rightAt[i])) : ahead;
-    const left = { index: 0, hand: "left", ...rest, from: leftAt, towards: [0, 1, 0], ...(withGrips ? { grip: { at: leftAt, palm, along: by(ahead, -1) } } : {}) };
-    const r = { index: 1, hand: "right", ...rest, from: rightAt, towards, ...(withGrips ? { grip: { at: rightAt, palm: [-1, 0, 0], along: by(ahead, -1) } } : {}), ...rightExtra };
+    const left = { index: 0, hand: "left", ...rest, from: leftAt, towards: [0, 1, 0], ...(withGrips ? { grip: { at: leftAt, palm, along: questZ(palm, by(ahead, -1)).z } } : {}) };
+    // The right grip's x is into its palm, against the way it faces.
+    const r = { index: 1, hand: "right", ...rest, from: rightAt, towards, ...(withGrips ? { grip: { at: rightAt, palm: [-1, 0, 0], along: questZ([1, 0, 0], by(ahead, -1)).z } } : {}), ...rightExtra };
     await page.evaluate((pads) => { window.nswpPretendHands = JSON.stringify(pads); }, [left, r]);
   };
 
-  // ---- A. Palms down: the kit answers with the arm, nothing is on it.
+  // ---- A. Palms in: the kit answers with the arm, nothing is on it.
   await send();
   const a = await until(async () => { const x = await arm(); return x.way ? x : null; }, 10000);
-  check("A. hands with grips: the kit puts the menu on the arm, and with the palms down nothing is on it", !!a && a.side === "" && !a.arch && !a.world, a);
+  check("A. hands with grips: the kit puts the menu on the arm, and with the palms in nothing is on it", !!a && a.side === "" && !a.arch && !a.world, a);
 
   // ---- B. The left palm up: the arch and the world's tile on that forearm.
   palm = [0, 1, 0];
   await send();
   const b = await until(async () => { const x = await arm(); return x.side === "left" && x.arch && x.world ? x : null; }, 10000);
-  const wantArch = add(leftAt, by(ahead, -0.1), [0, 0.035, 0]);
-  const archOff = b ? Math.hypot(...b.arch_at.map((v, i) => v - wantArch[i])) : null;
+  const want = archWanted(leftAt, palm, questZ(palm, by(ahead, -1)));
+  const archOff = b ? Math.hypot(...b.arch_at.map((v, i) => v - want.arch[i])) : null;
   const apart = b ? Math.hypot(...b.world_at.map((v, i) => v - b.arch_at[i])) : null;
-  check("B. the left palm turned up: the arch and the world's tile come onto that forearm, 10 cm back from the wrist and 3.5 cm off it", !!b && archOff < 0.01 && Math.abs(apart - 0.055) < 0.005, { got: b, archOff, apart });
+  check("B. the left palm turned up: the arch and the world's tile come onto that forearm, 5 cm up it from the wrist, on the face seen", !!b && archOff < 0.01 && Math.abs(apart - 0.055) < 0.005, { got: b, want: want.arch, archOff, apart });
+  const archFlat = b?.arch_face ? deg(b.arch_face, want.top) : null;
+  check("B. the arch lies flat on that face: its normal within 3° of the forearm's", archFlat !== null && archFlat < 3, { archFace: b?.arch_face, want: want.top, archFlat });
   const k = await page.evaluate(() => JSON.parse(window.NSWP.armTiles("{}")));
   check("the tiles' picture is the kit's: both tiles side by side, 512 by 280", k.w === 512 && k.h === 280 && k.world === true, k);
 
@@ -147,10 +181,22 @@ try {
   const d = await until(async () => { const x = await con(); return x.open && x.shown ? x : null; }, 10000);
   rightExtra = {};
   await send();
+  await page.waitForTimeout(600);
   const dArm = await arm();
-  const above = dArm.console_at[1] - leftAt[1];
-  const near = Math.hypot(...dArm.console_at.map((v, i) => v - leftAt[i]));
-  check("D. its trigger opens the menu on the arm: above the forearm, at half size, moving with it", !!d && dArm.mount === "wrist" && Math.abs(dArm.scale - 0.5) < 0.01 && above > 0.05 && near < 0.35, { console: d, arm: dArm, above, near });
+  // Lying flat beside the forearm in its plane, measured from the forearm and the wrist: the console's normal against
+  // the forearm's, its lower edge (its middle, less half its height along its up) against the wrist and the forearm.
+  const dCon = await con();
+  const menuUp = dCon?.up ?? [0, 1, 0];
+  const menuRight = dCon?.right ?? [1, 0, 0];
+  const normal = norm(cross(menuRight, menuUp));
+  const lower = add(dArm.console_at, by(menuUp, -(dCon?.size?.[1] ?? 0) / 2));
+  const rel = add(lower, by(want.wrist, -1));
+  const upIt = dot(rel, want.elbow);
+  const across = add(rel, by(want.elbow, -upIt));
+  const offFace = dot(across, want.top);
+  const beside = Math.hypot(...add(across, by(want.top, -offFace)));
+  const facts = { normalFromForearm: deg(normal, want.top), alongForearm: Math.min(deg(menuRight, want.elbow), deg(menuRight, by(want.elbow, -1))), upIt, beside, offFace, scale: dArm.scale };
+  check("D. its trigger opens the menu on the arm, lying flat beside the forearm in its plane: its normal within 3° of the forearm's, its lower edge along it 11 to 17 cm up from the wrist, 3 to 6 cm off its middle, at 0.3 of its size", !!d && dArm.mount === "wrist" && facts.normalFromForearm < 3 && facts.alongForearm < 3 && upIt > 0.11 && upIt < 0.17 && beside > 0.03 && beside < 0.06 && Math.abs(offFace) < 0.04 && Math.abs(dArm.scale - 0.3) < 0.01, { console: d, arm: dArm, facts });
   await page.waitForTimeout(400);
   rightExtra = { trigger: 1 };
   await send();
@@ -171,12 +217,12 @@ try {
   const rows = await page.evaluate(() => JSON.parse(window.NSWP.console("{}")).rows?.map((r) => r.id) ?? []);
   check("E. the world's tile pressed opens the world's own tab on the arm, with its row", !!e && (await arm()).mount === "wrist" && rows.includes("act:world-loadout-rifle"), { console: e, rows });
 
-  // ---- F. The palm turned back down: the tiles go, and the menu with them.
+  // ---- F. The palm turned back in: the tiles go, and the menu with them.
   aimAt = null;
-  palm = [0, -1, 0];
+  palm = palmIn;
   await send();
   const f = await until(async () => { const x = await arm(); const y = await con(); return x.side === "" && !x.arch && !x.world && y.open === false ? { arm: x, console: y } : null; }, 10000);
-  check("F. the palm turned back down: after a moment the tiles go, and the menu with them", !!f, { arm: await arm(), console: await con() });
+  check("F. the palm turned back in: after a moment the tiles go, and the menu with them", !!f, { arm: await arm(), console: await con() });
 
   // ---- G. Hands with no grip: the arm isn't used, and B opens the menu as before.
   withGrips = false;
