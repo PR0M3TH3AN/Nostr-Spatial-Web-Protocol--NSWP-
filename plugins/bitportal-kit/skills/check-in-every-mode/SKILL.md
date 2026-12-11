@@ -88,6 +88,7 @@ For a world from the template:
 | Open **Display** and choose another colour | Change the console's colour at once, and keep it on the next visit |
 | As a guest, open You and press **Sign In using Phone** (next to it is **Create an account using Phone**) | First a line in VR says why ("Taking you out of VR to finish on your phone…") and stays a moment to be read; then VR is left and BitLogin's page for the phone opens by itself; once paired and closed, **Back into VR** takes you back signed in as your own account |
 | In BitBrowser, signed out or as a guest, open You and press **Sign In** (not "using Phone") | BitLogin's own sign-in window opens over the world and VR goes on, the line "BitLogin's window is open, here in VR…"; signed in there, the window closes and you are where you stood, signed in |
+| In BitBrowser, as a guest, open You and press **Create an account** (not "using Phone") | BitLogin's window opens over the world on securing this guest, VR goes on, the line "BitLogin's page is open, here in VR, to secure your account…"; once the account is made there, the window closes and you are where you stood, signed in as it, with everything the guest had |
 
 Things to notice throughout:
 
