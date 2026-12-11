@@ -32,9 +32,9 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
 };
 setTimeout(() => {
-  console.error("cathedral-room-time: over six minutes, stopped: something waited with no end");
+  console.error("cathedral-room-time: over eight minutes, stopped: something waited with no end");
   process.exit(2);
-}, 6 * 60 * 1000).unref();
+}, 8 * 60 * 1000).unref();
 
 // The stand-in relay: one for both visitors, nothing reaching anywhere.
 const relay = [];
@@ -126,7 +126,10 @@ try {
   };
   const early = await gap();
   await ada.page.waitForTimeout(12000);
-  const late = await gap();
+  // After 12 s: read as soon as both sing one work again (the work may have ended meanwhile, and the hall rests between
+  // works), for at most 90 s more.
+  let late = await gap();
+  for (const end = Date.now() + 90000; late === null && Date.now() < end; ) late = await gap();
   const [ca, cb] = await Promise.all(both.map((v) => v.choir()));
   results[`B: Ben less Ada (ms; his clock ${SKEW} ms ahead), as both sing, and after 12 s more`] = { early, late, adaInStep: ca?.inStep, benInStep: cb?.inStep, benAheadMs: cb?.aheadMs, sameWork: ca?.work === cb?.work };
   check(`B: Ben's choir within ${WITHIN_MS} ms of Ada's after 12 s, his clock ${SKEW} ms ahead`, late !== null && Math.abs(late) <= WITHIN_MS && ca?.work === cb?.work, { early, late });
