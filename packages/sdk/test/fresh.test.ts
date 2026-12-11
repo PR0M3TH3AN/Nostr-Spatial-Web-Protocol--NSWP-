@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { watchFresh } from "../src/fresh.js";
+import { markSigningIn } from "../src/signing-in.js";
+import { reloadWouldBreak } from "../src/ui/fresh.js";
 
 /** A watcher asked only when the test asks, with a mark, a clock and a count of reloads the test holds. */
 const watcher = (o: { busy?: () => boolean } = {}) => {
@@ -82,5 +84,22 @@ describe("noticing that a world was updated while its page was open", () => {
     ms += 30_000;
     await fresh.check(true);
     expect(asks).toBe(2);
+  });
+});
+
+describe("what a reload would break (reloadWouldBreak)", () => {
+  const out = { view: () => ({ chat: { ready: false } }) } as unknown as Parameters<typeof reloadWouldBreak>[0];
+  it("signing in, as well as being in a room or what the world adds (docs/backlog/phone-sign-in-reliable.md)", () => {
+    expect(reloadWouldBreak(out)).toBe(false);
+    expect(reloadWouldBreak({ view: () => ({ chat: { ready: true } }) } as unknown as typeof out)).toBe(true);
+    expect(reloadWouldBreak(out, () => true)).toBe(true);
+    const signer = {};
+    markSigningIn(signer, true);
+    try {
+      expect(reloadWouldBreak(out)).toBe(true);
+    } finally {
+      markSigningIn(signer, false);
+    }
+    expect(reloadWouldBreak(out)).toBe(false);
   });
 });

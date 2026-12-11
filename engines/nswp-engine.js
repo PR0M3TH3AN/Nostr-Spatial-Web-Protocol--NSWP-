@@ -7455,12 +7455,12 @@ ${roomName}`)));
     let device = "";
     let until = expiresAt;
     if (opts.device !== void 0) {
-      const granted2 = checkDeviceGrant(opts.device, { origin: expectedOrigin, now, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
-      if (granted2) {
-        pubkey = granted2.identity;
+      const granted = checkDeviceGrant(opts.device, { origin: expectedOrigin, now, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
+      if (granted) {
+        pubkey = granted.identity;
         device = event.pubkey;
-        until = Math.min(expiresAt, granted2.until);
-        if (session2 === granted2.identity)
+        until = Math.min(expiresAt, granted.until);
+        if (session2 === granted.identity)
           c.error("invalid_session", "tags.nswp:session", "A pass can't name the identity key as its own session key.");
       }
     }
@@ -7480,10 +7480,10 @@ ${roomName}`)));
     chars: 2e3
   };
   var FAMILY = /^https:\/\/\*\.([a-z0-9-]+(\.[a-z0-9-]+)+)$/;
-  function deviceOriginCovers(granted2, reader) {
-    if (granted2 === reader)
+  function deviceOriginCovers(granted, reader) {
+    if (granted === reader)
       return true;
-    const family = FAMILY.exec(granted2)?.[1];
+    const family = FAMILY.exec(granted)?.[1];
     if (!family)
       return false;
     try {
@@ -16219,6 +16219,16 @@ ${e.o.says}`;
     return { load: load3, save: save2, clear: (slot) => save2("", slot) };
   }
 
+  // packages/sdk/src/signing-in.ts
+  var signingInWho = /* @__PURE__ */ new Set();
+  function markSigningIn(who2, on4) {
+    if (on4) signingInWho.add(who2);
+    else signingInWho.delete(who2);
+  }
+  function signingIn() {
+    return signingInWho.size > 0;
+  }
+
   // packages/sdk/src/signer.ts
   var BAG_ADD_WAIT_MS = 2e4;
   var NONE2 = {
@@ -16253,6 +16263,7 @@ ${e.o.says}`;
     offers: null,
     unanswered: false,
     asking: false,
+    signingIn: false,
     retry: () => false,
     copy: null,
     unlock: () => false,
@@ -16303,6 +16314,7 @@ ${e.o.says}`;
     }
   }
   var ASK_PERSON_MS = 5 * 6e4;
+  var SIGN_IN_GRACE_MS = 3e3;
   function createWorldSigner(opts) {
     const real = opts.at ? namedAddresses(opts.at) : signerAt(opts.under) ?? signerAddresses(opts.airlock);
     if (!real || typeof document === "undefined") return NONE2;
@@ -16360,6 +16372,34 @@ ${e.o.says}`;
     let asking = false;
     let again = 0;
     let waiting3;
+    const signInToken = {};
+    let signingInNow = false;
+    let signInCap;
+    let signInLook;
+    let signInGrace;
+    const endSignIn = () => {
+      clearTimeout(signInCap);
+      clearInterval(signInLook);
+      clearTimeout(signInGrace);
+      markSigningIn(signInToken, false);
+      if (!signingInNow) return;
+      signingInNow = false;
+      changed();
+    };
+    const beginSignIn = (opened) => {
+      if (disposed) return;
+      endSignIn();
+      signingInNow = true;
+      markSigningIn(signInToken, true);
+      signInCap = setTimeout(endSignIn, ASK_PERSON_MS);
+      if (opened)
+        signInLook = setInterval(() => {
+          if (!opened.closed) return;
+          clearInterval(signInLook);
+          signInGrace = setTimeout(endSignIn, SIGN_IN_GRACE_MS);
+        }, 400);
+      changed();
+    };
     let signerUrl = "";
     const reload = () => {
       if (frame2 && signerUrl) frame2.src = signerUrl;
@@ -16369,6 +16409,7 @@ ${e.o.says}`;
       clearTimeout(waiting3);
       waiting3 = setTimeout(() => {
         if (state !== "none" || disposed) return;
+        if (signingInNow) return wait();
         if (again === 0) {
           again = 1;
           reload();
@@ -16387,11 +16428,16 @@ ${e.o.says}`;
       for (const fn of watchers10) fn();
     };
     const tell2 = (message) => frame2?.contentWindow?.postMessage(signerMessage(message), origin);
-    const showPage = () => {
+    const showPage = (signIn2 = false) => {
       if (!windowAt) return false;
-      if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) return true;
+      if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) {
+        if (signIn2) beginSignIn(null);
+        return true;
+      }
       try {
-        return !!window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
+        const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
+        if (opened && signIn2) beginSignIn(opened);
+        return !!opened;
       } catch {
         return false;
       }
@@ -16442,6 +16488,7 @@ ${e.o.says}`;
         if (typeof reply.familyTaken === "boolean") family = reply.familyTaken;
         guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
         device = reply.unlocked && reply.device === true;
+        if (state === "unlocked" && guest !== true) endSignIn();
         vr2 = reply.unlocked ? [...reply.vr ?? []] : [];
         allowInVr = reply.allowInVr === true;
         if (confirming && !vr2.length && !(allowInVr && confirming.what === "allow")) confirming = null;
@@ -16554,6 +16601,7 @@ ${e.o.says}`;
       }
       if (!win) return nothing;
       const opened = win;
+      beginSignIn(opened);
       const done = new Promise((answer) => {
         const look = setInterval(() => {
           if (!opened.closed || disposed) return;
@@ -16617,6 +16665,9 @@ ${e.o.says}`;
       get asking() {
         return asking && state === "none" && !disposed;
       },
+      get signingIn() {
+        return signingInNow && !disposed;
+      },
       retry() {
         if (!named2 || state !== "none" || disposed || !frame2) return false;
         again++;
@@ -16641,7 +16692,7 @@ ${e.o.says}`;
         return !test && clientSignsInAt() === real.origin;
       },
       unlock() {
-        return state !== "none" && showPage();
+        return state !== "none" && showPage(true);
       },
       signInFromPhone() {
         if (state === "none" || state === "unlocked" && guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
@@ -16654,7 +16705,9 @@ ${e.o.says}`;
       secureInWindow() {
         if (state !== "unlocked" || guest !== true || !windowAt) return false;
         try {
-          return !!window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+          const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+          if (opened) beginSignIn(opened);
+          return !!opened;
         } catch {
           return false;
         }
@@ -16903,6 +16956,7 @@ ${e.o.says}`;
         });
       },
       dispose() {
+        endSignIn();
         disposed = true;
         for (const go2 of [...firstAnswer]) go2();
         clearTimeout(waiting3);
@@ -20341,9 +20395,12 @@ ${e.o.says}`;
     const at = typeof document !== "undefined" ? document.activeElement : null;
     return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
   };
+  function reloadWouldBreak(controls2, busy) {
+    return controls2.view().chat.ready || writing() || signingIn() || busy?.() === true;
+  }
   function freshAction(controls2, opts = {}) {
     const fresh = opts.fresh ?? watchFresh({
-      busy: () => controls2.view().chat.ready || writing() || opts.busy?.() === true,
+      busy: () => reloadWouldBreak(controls2, opts.busy),
       onStale: () => {
         controls2.say("This place has been updated since you opened it. Reload for the latest: it is on your bar, and under Help.");
         controls2.signal("fresh");
@@ -20363,14 +20420,14 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/ui/headset.ts
-  var granted = false;
+  var grants = 0;
   var waitingForGrant = /* @__PURE__ */ new Set();
   try {
     if (typeof navigator !== "undefined" && navigator.xr && !/WebXRViewer\//i.test(navigator.userAgent)) {
       navigator.xr.addEventListener("sessiongranted", () => {
-        granted = true;
-        for (const fn of [...waitingForGrant]) fn();
-        waitingForGrant.clear();
+        const again = grants > 0;
+        grants++;
+        for (const fn of [...waitingForGrant]) fn(again);
       });
     }
   } catch {

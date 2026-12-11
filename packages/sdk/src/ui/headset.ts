@@ -11,26 +11,34 @@
  */
 import { holdFullscreen } from "./fullscreen.js";
 
-let granted = false;
-const waitingForGrant = new Set<() => void>();
+/** How many times the browser has said a session may start with no press, on this page. */
+let grants = 0;
+const waitingForGrant = new Set<(again: boolean) => void>();
 // Where a browser does carry a session on (a headset's own may, between two pages of one site), it says so with
 // this event, and says it early: before a world is built. So it is listened for from the moment this is loaded.
+// And it may say it again later on the same page: BitBrowser does when a sign-in window it opened over the world
+// in VR closes itself (docs/backlog/phone-sign-in-reliable.md). So it is listened for for as long as the page lives.
 // (One browser stops running the page altogether when asked to listen: it is left alone.)
 try {
   if (typeof navigator !== "undefined" && navigator.xr && !/WebXRViewer\//i.test(navigator.userAgent)) {
     (navigator.xr as unknown as EventTarget).addEventListener("sessiongranted", () => {
-      granted = true;
-      for (const fn of [...waitingForGrant]) fn();
-      waitingForGrant.clear();
+      const again = grants > 0;
+      grants++;
+      for (const fn of [...waitingForGrant]) fn(again);
     });
   }
 } catch {
   /* not offered here */
 }
-/** Run this when the browser says a session may start with no press at all: now, if it already has. */
-export function whenSessionGranted(fn: () => void): void {
-  if (granted) fn();
-  else waitingForGrant.add(fn);
+/**
+ * Run this each time the browser says a session may start with no press at all, and now if it already has.
+ * `again` is false for the first time on this page (a session carried through a door) and true for each after it (a
+ * session given back on the same page, as after a sign-in window over it closed). Returns how to stop.
+ */
+export function whenSessionGranted(fn: (again: boolean) => void): () => void {
+  waitingForGrant.add(fn);
+  if (grants > 0) fn(false);
+  return () => void waitingForGrant.delete(fn);
 }
 
 export interface HeadsetOffer {

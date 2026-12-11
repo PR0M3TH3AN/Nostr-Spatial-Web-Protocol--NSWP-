@@ -29,6 +29,26 @@
   word; his Quest check 54 is open.
   Earlier state: fix 1 on beta (0a36e717); its release to main said yes by the owner, 2026-12-07 ("Yes to all"). The
   rest on beta next; each release to main is his word for its commit.
+## Kept through a paused headset (the orchestrator, 2026-12-11)
+
+- **Why:** the owner's sign-in failed after the headset paused BitBrowser mid-sign-in. The kit makes its signer frame
+  once and keeps it when VR ends (identity.ts `signerInUse`; BitBrowser read the same). One trap was found on the
+  way: a world updated while its page was open reloads the whole page when the page is shown again (fresh.ts), and
+  signing in did not count as busy, so BitLogin's grant could go to a page that was gone. BitBrowser's log shows no
+  reload that time, so this was not what bit him, but it could.
+- **Built (NSWP, 2026-12-11):**
+  - Signing in counts as busy. The signer's `signingIn` runs from the press that opened BitLogin's window, panel or
+    phone page (`unlock`, `signInFromPhone`, `createFromPhone`, `secureInWindow`) until they are signed in as an
+    account, the window has been shut 3 seconds, or 5 minutes pass. fresh.ts asks `signingIn()` (signing-in.ts)
+    before any reload, and the signer's frame is never loaded again by itself meanwhile.
+  - Every `sessiongranted`, not only the first: `whenSessionGranted` (ui/headset.ts) runs its callback on each word,
+    told whether it is a later one. The kit's worlds enter VR then, as if Enter VR were pressed, facing as they were.
+    BitBrowser's next build says it again when a sign-in window it opened in VR closes itself.
+  - Unit tests: signer-vr-way.test.ts, fresh.test.ts, session-granted.test.ts.
+- **Next (queued, the orchestrator):** when VR ends without the kit causing it (the headset paused, the Meta button)
+  while a window the kit opened is up (BitLogin's sign-in, `windowsShownInVr`), offer "Back into VR" when that window
+  closes. Today it is offered only where the kit ended VR itself.
+
 ## The other way round: the phone shows a QR, the headset reads it (the owner, 2026-12-11)
 
 - **The owner:** "im wondering if phone signin could go the other way? Where we signing on phone and display a QR that
