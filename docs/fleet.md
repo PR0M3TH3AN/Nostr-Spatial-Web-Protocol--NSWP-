@@ -46,7 +46,8 @@ the same way. The orchestrator says what is live.
    and one mid-rebase stopped the first deploy of 0.89.0.
    And they stay on the machine: a test that opens a WebSocket or fetches
    anything but loopback fails, naming the address, and nothing is sent
-   (`scripts/vitest-loopback-only.mjs`, set up for every test). Hand the code
+   (`scripts/vitest-loopback-only.mjs`, set up for every test, the Forge's
+   own `npm run test:forge` too). Hand the code
    a stand-in for every relay and service it would use. Until 2026-12-11 the
    front room's test read people's names from public relays on every run.
 4. **A report says what was seen and what wasn't.** "Passed here", "the

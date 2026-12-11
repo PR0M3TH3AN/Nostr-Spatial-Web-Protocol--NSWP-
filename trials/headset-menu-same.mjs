@@ -117,15 +117,17 @@ const flatBoxes = () => {
     pin: (() => { const p = sheet.querySelector(".pin-it"); return p && !p.hidden ? at(p) : null; })(),
     close: at(sheet.querySelector(".foot .close")),
     keys: [...bar.querySelectorAll(".key")].map((e) => at(e, b)),
+    // The line said now, as the sheet's strip shows it (its newest), for the drawing to give the strip the same height.
+    says: (() => { const l = sheet.querySelector(":scope > .says .say:last-child"); return l && l.getBoundingClientRect().height > 0 ? (l.title || l.textContent || "") : ""; })(),
   };
 };
 
 /** The headset's layout of the same view, by the kit's own code, in the same page. */
-const drawnBoxes = ([tab, width, before, most]) => {
+const drawnBoxes = ([tab, width, before, most, says]) => {
   const g = document.createElement("canvas").getContext("2d");
   const measure = (text, f) => { g.font = f; return g.measureText(text).width; };
   const view = window.__nswpTest.controls.view();
-  const L = window.__menuDrawing.laySheet(view, tab, { measure, width, most, title: view.title, tabsScroll: before, bring: true });
+  const L = window.__menuDrawing.laySheet(view, tab, { measure, width, most, title: view.title, tabsScroll: before, bring: true, ...(says ? { says } : {}) });
   const B = window.__menuDrawing.layBar(view, { measure });
   const pick = (b) => ({ x: b.x, y: b.y, w: b.w, h: b.h });
   return {
@@ -228,7 +230,7 @@ try {
         // Up, laid out, and its motion done: the rows arrive over a few hundred milliseconds.
         await page.waitForTimeout(700);
         const flat = await page.evaluate(flatBoxes);
-        const drawn = await page.evaluate(drawnBoxes, [tab, flat.sheet.w, slid, sheetMost(pass.viewport.width, pass.viewport.height)]);
+        const drawn = await page.evaluate(drawnBoxes, [tab, flat.sheet.w, slid, sheetMost(pass.viewport.width, pass.viewport.height), flat.says]);
         slid = drawn.scroll;
         const got = compare(flat, drawn, pass.width >= 780);
         if (PICTURES && pass.name === "desk") {

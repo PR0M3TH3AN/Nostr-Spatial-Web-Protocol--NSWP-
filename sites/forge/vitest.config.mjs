@@ -11,5 +11,8 @@ export default defineConfig({
   test: {
     include: ["sites/forge/test/**/*.test.ts"],
     exclude: ["**/node_modules/**", "**/.git/**"],
+    // Nothing beyond this machine, as for the kit's own tests (vitest.config.mjs, docs/fleet.md rule 3): a test that
+    // opens a WebSocket or fetches anything but loopback is refused at once and fails.
+    setupFiles: ["scripts/vitest-loopback-only.mjs"],
   },
 });
