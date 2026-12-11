@@ -71,6 +71,14 @@
   is no stopped message). Its thread in rumor time, each reply under the message it answers. A field to type into,
   where BitBrowser's speech-to-text writes too. A message with no reply after a few minutes is shown "not answered
   yet: is the session past its first prompt?". Pictures and reading aloud come after (the format's "Later").
+- **The owner's word on 1 (2026-12-11):** "Yes, that one relay". BitLogin is writing it on its beta: it signs 22242
+  only for the one relay address he sets in BitLogin, granted once, together with sealing to his sessions. That
+  address is the one the tab connects to, `wss://<site>/sessions-relay` (nswp-agents 166: the relay takes it through
+  `NSWP_RELAY_URLS`, and BitLogin's check compares against the same).
+- **Built:** (a) core keeps `replyTo`, `subject` and `session`, and a session thread's reader takes 8,000 characters
+  (NSWP 1557, vectors `people.json` `sessionThreads`). (b) the local server carries the relay at `/sessions-relay`
+  on each site, passing the page's `Origin` through unchanged, and names it in `/.well-known/nswp-local.json` as
+  `sessionsRelay` (`--sessions-relay ws://…`, docs/local-server.md, "The Sessions relay, carried").
 - **Order:** core's tags and limit (NSWP), then the dev server's relay path (NSWP, with nswp-agents for the relay's
   origin list), then BitLogin's ability (BitLogin, his word), then the tab (NSWP). Part 1, keeping one's place
   through a change, stands on its own and can go first.
