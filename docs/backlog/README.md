@@ -29,21 +29,26 @@ request that does the work. The page of what is in motion (the board,
 What is being worked on now and what comes next, in order, kept by the orchestrator and changed the day it moves.
 The owner's backlog page reads this list. Each line: the item, who has it, and where it stands.
 
-1. `bitlogin-window-in-vr-where-windows-work`: the owner's "Yes, build it now" (2026-12-10). BitBrowser's build that
-   answers `can("windows")` and gives the page its window (which is also why signing in by phone fails there today),
-   then the kit's half (the NSWP builder) and BitLogin's window as a headset panel. Then the owner's Quest.
-2. `bitlogin-site-my-account`: BitLogin, on its branch feat/my-account (the name, the site's copy, the mint button);
-   its PR to beta next; live on the owner's word.
-3. `performance-whole-stack`: kit 0.151.0 is live (2026-12-10) with the Cathedral at 27 draws, the far Docent in one
-   draw and the "Sound comes late? Nudge" row; hypot next; instancing for crowds when the Framework is back.
-4. `forge-hash-to-world`: the Worlds session's proof of concept (sculpt, undo, a hash, reopen from it), local only.
-5. `headset-menu-on-the-arm`: live since kit 0.149.0; the owner's Quest check 77; the arm in a Godot world is the
-   NSWP builder's follow-up.
-6. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08); then BitPortal, BitFeed and
+The owner's word (2026-12-11): the HUD and sign-in (phone login above all) solid and verified reliable before much
+effort goes into new worlds. Since 2026-12-11 checks run on the owner's desktop ("Bitportal test session").
+
+1. `bitlogin-window-in-vr-where-windows-work`: BitLogin's window as a headset panel is live (BitLogin release
+   e328f0d, 2026-12-11, the owner's yes). BitBrowser's engine build is running on the ThinkPad (about 20 hours, in
+   turns); then Quest check 76. The guest's "Create an account" in that window (NSWP 1510, the NSWP builder) merges
+   once BitLogin's live check confirms #secure.
+2. `bitlogin-site-my-account`: live on bitlogin.network since 2026-12-11 (BitLogin 169 in release e328f0d).
+3. Phone sign-in in the Quest's own browser: BitPortal 477 live since 2026-12-11 (the room waits for the phone, no
+   false refusal); the owner's Quest check 54.
+4. `headset-menu-on-the-arm`: live since kit 0.149.0 (Quest check 77); the arm in a Godot world merged (NSWP 1506)
+   and goes live with the next kit release.
+5. `performance-whole-stack` with `cathedral-over-budget-near-the-stage`: hypot merged (NSWP 1507); a near Docent in
+   one draw next (Performance), then the band's instruments batched; then the Messiah's band (Worlds).
+6. `forge-hash-to-world`: the next pass merged (NSWP 1503); the owner's Quest check 78; the ground hook
+   (`a-worlds-own-ground`) waits for the NSWP builder.
+7. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08); then BitPortal, BitFeed and
    BitRoad take their parts.
-7. `door-title-and-world-details`: every door alike first (BitPortal), then the door title and the world's details
+8. `door-title-and-world-details`: every door alike first (BitPortal), then the door title and the world's details
    (the NSWP builder).
-8. `the-cyberspace-door`: the NSWP builder, beside every door alike.
 9. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
    settings are switched on.
 10. `move-to-bitportal-network`: switch day.
