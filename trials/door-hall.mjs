@@ -13,7 +13,7 @@
 // Nothing is fetched from anywhere but this script.
 //
 //   npm run trial -- trials/door-hall.mjs [desk|phone|headset] [neon]
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
@@ -23,7 +23,15 @@ const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
 const PAGE = "https://hall.test";
 const PICTURES = "https://pictures.test";
-const PREVIEWS = readdirSync(join(NSWP, "sites", "previews")).filter((f) => /^[0-9a-f]{64}\.webp$/.test(f));
+/**
+ * The worlds' 360° pictures (sites/previews/index.json; not the small soft ones beside them, 53c313ed). A hall keeps
+ * at most `HALL_PICTURES_KEPT` pictures that no doorway shows, by their hash, and lets the oldest go past that. How
+ * many are shown at a moment depends on how fast the page draws (on a slow machine few may be, and all are idle), so
+ * the doors are given at most that many different pictures: then none is ever let go, and each is fetched once.
+ * Given more, a picture fetched again is the hall keeping to its limit, not a fault (seen at 6x slower drawing).
+ */
+const PANOS = Object.values(JSON.parse(readFileSync(join(NSWP, "sites", "previews", "index.json"), "utf8"))).map((p) => `${p.sha256}.webp`);
+let PREVIEWS = PANOS;
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 /** `neon`: the hall in the neon look (its doorways as lit edges), for its picture. */
 const NEON = process.argv.includes("neon");
@@ -39,7 +47,7 @@ const check = (name, ok, got) => {
 
 // ---- The page, bundled for this run only.
 const work = mkdtempSync(join(tmpdir(), "door-hall-"));
-const { HALL_DOORS_MOST, HALL_PICTURES_MOST } = await import(`${NSWP}/packages/sdk/src/door-hall.ts`).catch(() => ({}));
+const { HALL_DOORS_MOST, HALL_PICTURES_MOST, HALL_PICTURES_KEPT } = await import(`${NSWP}/packages/sdk/src/door-hall.ts`).catch(() => ({}));
 try {
   await build({ entryPoints: [join(NSWP, "trials", "door-hall", "page.ts")], bundle: true, format: "esm", target: "es2022", outfile: join(work, "page.js"), logLevel: "warning", alias: { "@nswp/core": join(NSWP, "packages", "core", "src", "index.ts") } });
   const PAGE_JS = readFileSync(join(work, "page.js"));
@@ -52,6 +60,7 @@ try {
   const devices = process.argv.slice(2).filter((a) => ["desk", "phone", "headset"].includes(a));
   for (const device of devices.length ? devices : ["desk", "phone", "headset"]) {
     const n = (s) => `${device}: ${s}`;
+    PREVIEWS = PANOS.slice(0, HALL_PICTURES_KEPT ?? 8);
     const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
     try {
       const viewport = device === "phone" ? { width: 390, height: 844 } : { width: 1100, height: 700 };
