@@ -117,8 +117,11 @@ describe("what another engine takes from the kit", () => {
     // "B or Y"), which a Godot world doesn't say yet, so there it is the menu on either hand, as before.
     expect(readFileSync(join(root, "packages", "sdk", "src", "actions.ts"), "utf8")).toMatch(/const now = p\.pad\.secondary;[\s\S]{0,400}intent\.menu = true;/);
     expect(readFileSync(join(root, "packages", "sdk", "src", "engine-hands.ts"), "utf8")).toContain("loco.frame(num(o.dt, 0, 0.25), readPads(o.pads), comfort);");
-    // The kit says the button went down, and the console comes up or is put away. It no longer leaves the session.
-    expect(visitor).toMatch(/if bool\(meant\.get\("menu", false\)\):\n\t\t_console_set\(not _console_open\)/);
+    // Where the kit puts the menu on the arm (it answers `arm`, given the grips), the button is the world's: the arch
+    // opens the console (trials/godot-arm.mjs). Only where it doesn't (an older script, an engine with no grips) does
+    // the kit's "the button went down" bring the console up or put it away. It no longer leaves the session.
+    expect(visitor).toMatch(/_arm_way = meant\.has\("arm"\)/);
+    expect(visitor).toMatch(/else:\n\t\t_arm = ""\n\t\tif bool\(meant\.get\("menu", false\)\):\n\t\t\t_console_set\(not _console_open\)/);
     expect(visitor).not.toContain("_on_hand_button");
     // The picture and the rows are the kit's: asked for, never made here.
     const addon = godot("nswp.gd");
@@ -139,7 +142,7 @@ describe("what another engine takes from the kit", () => {
     // told the sticks are at rest meanwhile: they don't walk or turn the visitor.
     expect(visitor).toMatch(/_console_scrolls = bool\(now\.get\("scrolls", false\)\)/);
     expect(visitor).toMatch(/Nswp\.console\(\{"scroll": -push \* delta \* 600\.0, "have": _console_stamp\}\)/);
-    expect(visitor).toMatch(/if _console_scrolls and _console_open and not _console_holding\.is_empty\(\):[\s\S]{0,320}calm\["stick"\] = \[0\.0, 0\.0\][\s\S]{0,120}var meant := Nswp\.hands\(told, delta, _stepped\)/);
+    expect(visitor).toMatch(/if _console_scrolls and _console_open and not _console_holding\.is_empty\(\):[\s\S]{0,320}calm\["stick"\] = \[0\.0, 0\.0\][\s\S]{0,420}var meant := Nswp\.hands\(told, delta, _stepped, \{"at": /);
     // The box's look is what the kit said for that row, and a row the kit gives no light for is not lit.
     expect(visitor).toMatch(/var look: Variant = row\.get\("lit"\)\n\t\tif typeof\(look\) != TYPE_DICTIONARY:\n\t\t\treturn/);
     for (const part of ["fill", "fillAlpha", "stroke", "strokeAlpha", "line", "corners"]) expect(visitor, part).toContain(`look.get("${part}"`);
