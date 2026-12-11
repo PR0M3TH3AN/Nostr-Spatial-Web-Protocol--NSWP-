@@ -44,8 +44,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **75. Singers in step with your Bluetooth headphones** (five minutes; live since kit 0.150.0): see 75 below.
 - **77. The menu on your arm, and the same HUD everywhere** (five minutes; live since kit 0.149.0): what you asked for on
   2026-12-09. See 77 below.
-- **76. Signing in by phone in BitBrowser, kept when VR ends** (six minutes; build bitbrowser-paneltyping, not yet tried
-  in a headset): see 76 below.
+- **76. Signing in by phone in BitBrowser, kept when VR ends**: on hold until the Framework is back; see 76 below.
+- **78. Sculpting in the Forge** (ten minutes; your proof of concept of 2026-12-10, served from your own computer, never
+  deployed): see 78 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1526,3 +1527,32 @@ In the Quest's own browser (or BitBrowser), in VR, in the Gallery or the Cathedr
 - Say: anything that still opened BitPortal's menu other than the arch.
 - Known and not yet done: in a Godot world (The Foundry) the headset menu still opens on B.
 
+## 78. Sculpting in the Forge (ten minutes; served from your own computer, 2026-12-11)
+
+**Why:** the Forge is the proof of concept you asked for on 2026-12-10, from your hash-to-world design: a world kept as
+a recipe and named by its hash, sculpted in a headset or at a desk, its ground meshed on your own device. On this laptop
+a stroke takes about 70 to 90 ms at a desk; only your Quest can say whether it keeps up with your hand. It is never
+deployed: you serve it from your NSWP checkout. The first `--lan --https` run makes this computer's certificate, which
+is your own step.
+
+```bash
+cd ~/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP- && git pull && npm run build -w @nswp/core && node sites/forge/build.mjs
+```
+
+```bash
+npm run serve:local -- --lan --https --site sites/forge/dist
+```
+
+On the Quest's browser, open the address it prints (on this laptop's Wi-Fi today, https://192.168.68.85:4300/). Then:
+
+1. Read the two signs ahead. Both should be whole and side by side.
+2. Choose **Add ground** from the bar (a mound with a plus), point at the hills, hold the trigger and sweep. A hill
+   should grow where you point, and you shouldn't move.
+3. Let go. If the ground under you changed, you should settle onto it in one smooth move.
+4. Add ground under the welcome sign. The sign should rise with it. Press B or Y, and it should come back down.
+5. Choose **Dig** (a shovel) and dig into a hill, and then into the ground under you. Your view should never go inside
+   rock.
+6. Point at the sky and pull the trigger. A short line should say why nothing happened, and the brush should flash red.
+
+- Say: whether a stroke keeps up with your hand, whether the settle after a stroke is comfortable, whether the trigger
+  ever moved you, and whether the line in step 6 is readable in the headset.
