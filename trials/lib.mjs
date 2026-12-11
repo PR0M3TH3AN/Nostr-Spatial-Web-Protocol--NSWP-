@@ -76,3 +76,26 @@ export const JOIN_ROOM = async () => {
   for (let i = 0; i < 40 && !window.__nswpTest?.state?.room; i++) await new Promise((done) => setTimeout(done, 250));
   if (!window.__nswpTest?.state?.room) window.__nswpTest.controls.run("room-join");
 };
+
+/**
+ * A sealed browser's arguments: no name resolves but the hosts given, the ones a trial serves for real (`HOST`,
+ * `127.0.0.1`), and WebRTC offers this machine's own addresses, not mDNS names a sealed browser can't look up. A
+ * trial that routes its page (`ctx.route`) gives no host: nothing is resolved for a routed page. A page served on
+ * `127.0.0.1` without it there doesn't load at all (nswp-agents D286).
+ */
+export const SEALED = (...hosts) => [`--host-resolver-rules=MAP * ~NOTFOUND${hosts.map((h) => `, EXCLUDE ${h}`).join("")}`, "--disable-features=WebRtcHideLocalIpsWithMdns"];
+/**
+ * Set before a page's own scripts (`ctx.addInitScript(NO_ICE)`): its rooms ask nowhere for TURN servers (room.ts,
+ * `ICE_FROM`), so a sealed trial can say nothing at all was asked of anywhere. Read only on a local address.
+ */
+export const NO_ICE = "window.__nswpTrial = Object.assign(window.__nswpTrial ?? {}, { iceFrom: null });";
+/** Below this many frames a second a page's motion is too coarse to judge (two pages in software draw 4 to 5). */
+export const MOTION_FPS = 20;
+/** How many frames a second a world's page draws now, over `ms` (`__nswpTest.framesDrawn`). */
+export const drawRate = async (page, ms = 2000) => {
+  const a = await page.evaluate(() => window.__nswpTest.framesDrawn());
+  const t = Date.now();
+  await page.waitForTimeout(ms);
+  const b = await page.evaluate(() => window.__nswpTest.framesDrawn());
+  return Math.round(((b - a) * 10000) / (Date.now() - t)) / 10;
+};

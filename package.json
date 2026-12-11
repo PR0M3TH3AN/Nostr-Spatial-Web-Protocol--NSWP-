@@ -8,6 +8,7 @@
   "scripts": {
     "build": "npm run build -w @nswp/core && npm run build -w @nswp/cli && npm run build -w nswp-bridge && node scripts/build-sites.mjs",
     "test": "node scripts/check-test-files.mjs && vitest run",
+    "test:forge": "vitest run --config sites/forge/vitest.config.mjs",
     "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/sdk && tsc -p packages/bridge && tsc -p sites",
     "gate": "sh scripts/heavy.sh node scripts/gate.mjs",
     "check:changed": "node scripts/check-changed.mjs",
