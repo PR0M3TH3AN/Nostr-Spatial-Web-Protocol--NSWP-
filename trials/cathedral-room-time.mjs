@@ -144,6 +144,9 @@ try {
   const waitedS = Math.round((Date.now() - lateFrom) / 1000);
   const [ca, cb] = await Promise.all(both.map((v) => v.choir()));
   results[`B: Ben less Ada (ms; his clock ${SKEW} ms ahead), as both sing, and after 12 s more`] = { early, late, waitedS, starved, adaInStep: ca?.inStep, benInStep: cb?.inStep, benAheadMs: cb?.aheadMs, sameWork: ca?.work === cb?.work };
+  // A choir that never comes within WITHIN_MS of its own clock in those 90 s is a fault of its own: a visitor whose
+  // choir never catches up. It fails here, saying how far behind each was, and is never skipped.
+  check(`B: each choir within ${WITHIN_MS} ms of its own room clock within 90 s`, late !== null, { waitedS, ada: ca?.inStep?.gapMs ?? null, ben: cb?.inStep?.gapMs ?? null, starved });
   check(`B: Ben's choir within ${WITHIN_MS} ms of Ada's after 12 s, his clock ${SKEW} ms ahead`, late !== null && Math.abs(late) <= WITHIN_MS && ca?.work === cb?.work, { early, late });
   for (const v of both) check(`C: ${v.name}: no page errors, and no shader or WebGL line`, v.errors.length === 0, v.errors);
   for (const v of both) await v.ctx.close();
