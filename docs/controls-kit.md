@@ -1291,6 +1291,12 @@ It asks them once, in their sign-in address's window, before your world can
 send or read anything. You add nothing; and there is nothing for your code
 to read: the kit holds the messages, and shows them to the visitor.
 
+A **Sessions** tab is there only in a world served from a laptop whose
+local server carries its owner's Sessions relay (docs/local-server.md, "The
+Sessions relay, carried"): his Claude Code sessions, each a thread with him,
+in the same panel, written to with the headset's keyboard and its microphone
+key. You add nothing here either. A deployed world never has it.
+
 Where they haven't let your world yet, call `worldSigner().want(["follows"])`
 and then `worldSigner().unlock()`, both from the same press. Don't ask on
 arrival: ask when they press the thing that needs it.

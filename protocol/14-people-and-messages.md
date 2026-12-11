@@ -152,6 +152,29 @@ sender's key and name only until the visitor opens it, and never counted in
 anything that asks for their attention. Someone the visitor has blocked is
 never shown.
 
+## A person's own Claude Code sessions
+
+A page served from the address of its visitor's own Sessions relay (a
+development server that carries it: docs/local-server.md) may talk to their
+Claude Code sessions there (nswp-agents `docs/sessions-thread-format.md`;
+BitLogin's `docs/sessions-relay.md`). Their sign-in address signs and seals
+for that one relay, which the visitor set in it, and for no other page. Three
+asks, each answered by the signer making the event itself:
+
+- `sessionsAuth { relay, challenge }`: the relay's sign-in (NIP-42, kind
+  22242), for the address the page connected to, answered `signed`.
+- `sessionsSeal { to, text, replyTo? }`: a message to a session that has
+  announced itself there, sealed to it and to the visitor, answered
+  `sessionsSealed`; the page wraps and sends, as for a person.
+- `sessionsOpen { event }`: a wrap opened, answered `sessionsMessage` with
+  the message whole, or `refused` with `why: "not-sessions"` for one that
+  isn't a session's (a friend's private message is never read there).
+
+The page checks each answer (`isSessionsAuthAsked`, `isSessionsSealAsked`,
+`readSessionsMessage`) and reads a thread at its own length (8,000
+characters). 22242, 13, 14 and 1059 stay among the kinds a world may never
+have signed: none of this goes through `sign`.
+
 ## Following from inside a world
 
 A world shows a card about a person ([NSWP-10](10-identity.md), "Who

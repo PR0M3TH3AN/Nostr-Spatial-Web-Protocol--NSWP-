@@ -610,6 +610,8 @@ const STANDARD: UiSection[] = [
   { id: "following", label: "Following", icon: "list" },
   // Their private messages (messaging.ts). Empty, and not shown, for a guest.
   { id: "messages", label: "Messages", icon: "chat" },
+  // The owner's Claude Code sessions (sessions-tab.ts): only where this page's own server carries his Sessions relay.
+  { id: "sessions", label: "Sessions", icon: "chat" },
   // A world's boards, where it keeps score (scoring.ts). Added by the world; empty, and not shown, otherwise.
   { id: "scores", label: "Scores", icon: "list" },
   // What a world marks, and which of it the visitor has earned (achieving.ts). Added by the world, like Scores.
