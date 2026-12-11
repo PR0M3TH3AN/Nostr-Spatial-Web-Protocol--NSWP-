@@ -126,6 +126,14 @@ function sheetFor(controls: Controls): NonNullable<typeof sheetMade> {
   // Something asks for the controls on one of their sections ("show:<section>": the kit's first-time question,
   // someone's picture pressed): in a headset the menu opens there, and the engine is told to show it.
   const stopSignals = controls.onSignal((name) => {
+    // Put away again by what brought it up ("hide:<section>": the first-time note, gone by itself), if still there.
+    if (name.startsWith("hide:")) {
+      if (open && d.section === name.slice(5)) {
+        setOpen(false);
+        tellEngine({ type: "console", open: false });
+      }
+      return;
+    }
     if (!name.startsWith("show:") || !engineParts()?.presenting) return;
     d.section = name.slice(5);
     setOpen(true);

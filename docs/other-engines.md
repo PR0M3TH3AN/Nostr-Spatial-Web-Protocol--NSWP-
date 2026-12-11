@@ -234,7 +234,7 @@ VR or Leave VR), `jump` (they pressed Jump, which is how it is asked for
 where there is no keyboard), `home`, `doors`, `door`, `changed`
 (something in the console changed: an engine drawing its own reads
 `NSWP.view()` again), and `console` (in a headset, the kit brought the
-console up itself, for its one-time question or because something pressed
+console up itself, for its first-time note on how they move or because something pressed
 opens the controls on one of their sections: show it, as `NSWP.console`
 now says it is).
 

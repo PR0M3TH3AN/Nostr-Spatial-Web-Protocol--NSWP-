@@ -110,8 +110,14 @@ visitor's doors.
   let a stick turn or move the visitor, a grip pick things up, a button open
   its menu. Anything a visitor must be able to do stays possible with one
   `select`, for the person with a single button, tracked hands or their gaze.
-- **Nothing slides unless the visitor asked.** Turning and moving are in steps
-  until they choose smooth, and that choice is theirs to keep or undo.
+- **Nothing slides unless the visitor was told, with steps one press away.**
+  At a desk and on a touch screen nothing slides until they choose it. In a
+  headset a world may start them walking and turning smoothly (the reference
+  SDK does: the intense way is its default there) only if, the first time,
+  it tells them so, with one press that puts them in steps instead. Steps
+  stay one press away in its menu, and the visitor's choice, either way, is
+  theirs to keep or undo ([NSWP-11](11-the-visitors-console.md), "Asked
+  once").
 - **No request says what a visitor is holding.** A world draws controllers and
   hands itself, or loads their models from its own site. Fetching a
   controller's model from somewhere else tells that place which headset each
