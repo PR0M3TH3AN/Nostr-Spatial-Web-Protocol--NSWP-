@@ -41,7 +41,7 @@ import type { Controls, UiView } from "./ui/model.js";
 import { createSaidLine } from "./said-line.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
-import { ARM_MENU, ARM_TILE, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand } from "./arm-up.js";
+import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmPlace } from "./arm-up.js";
 
 export interface XrConsole {
   /** Add this to the scene (not to the camera or the rig). */
@@ -203,6 +203,33 @@ export function createConsole(
   const along = new THREE.Vector3();
   const across = new THREE.Vector3();
   const turned = new THREE.Quaternion();
+  const menuTurn = new THREE.Quaternion();
+  const basis = new THREE.Matrix4();
+  const gripZ = new THREE.Vector3();
+  const menuUp = new THREE.Vector3();
+  const part = new THREE.Box3();
+  /** The lowest edge of what the menu shows, below the group's middle at its own size: its sheet, its bar, its chat. */
+  const menuFoot = () => {
+    let low = 0;
+    sm.root.updateMatrix();
+    for (const c of sm.root.children) {
+      const g = (c as THREE.Mesh).geometry;
+      if (!c.visible || !g) continue;
+      if (!g.boundingBox) g.computeBoundingBox();
+      c.updateMatrix();
+      part.copy(g.boundingBox!).applyMatrix4(c.matrix).applyMatrix4(sm.root.matrix);
+      low = Math.min(low, part.min.y);
+    }
+    return low;
+  };
+  /** Where the arch and the menu go on the arm's forearm this frame (arm-up.ts `armPlace`). */
+  const placeOnArm = (grip: THREE.Object3D, side: "left" | "right"): ArmPlace => {
+    grip.getWorldPosition(hand);
+    grip.getWorldQuaternion(turned);
+    palmOf(grip, side, palm);
+    gripZ.set(0, 0, 1).applyQuaternion(turned);
+    return armPlace({ at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], z: [gripZ.x, gripZ.y, gripZ.z] }, side, [head.x, head.y, head.z], [facing.x, facing.y, facing.z]);
+  };
 
   /**
    * The way a hand's palm faces, in the room. A grip space's x runs across the palm (WebXR, "grip space"): out of
@@ -381,16 +408,23 @@ export function createConsole(
       worldTile.mesh.visible = showTiles && !!armGrip && !!view.world;
 
       const flat = hypot(facing.x, facing.z) || 1;
-      if (open && mount === "wrist" && armGrip) {
-        // The menu above the forearm, turned to the eyes, moving with the arm: eased, so a shaky hand doesn't shake it.
-        armGrip.getWorldPosition(hand);
-        want.copy(hand).addScaledVector(along, 0.1);
-        want.y += ARM_MENU.above;
-        want.lerp(head, ARM_MENU.towardEyes);
-        if (!placed) group.position.copy(want);
-        else group.position.lerp(want, Math.min(1, dt * 14));
+      const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
+      if (open && mount === "wrist" && onForearm) {
+        // The menu standing on the forearm, its lower edge at `foot`, facing the eyes and turned with the arm as it is
+        // seen, half a metre or more off (`armPlace`): moving with the arm, eased, so a shaky hand doesn't shake it.
+        const m = onForearm.menu;
+        menuUp.set(...m.up);
+        want.set(...m.foot).addScaledVector(menuUp, -menuFoot() * ARM_MENU.scale);
+        basis.makeBasis(new THREE.Vector3(...m.right), menuUp, new THREE.Vector3(...m.face));
+        menuTurn.setFromRotationMatrix(basis);
+        if (!placed) {
+          group.position.copy(want);
+          group.quaternion.copy(menuTurn);
+        } else {
+          group.position.lerp(want, Math.min(1, dt * 14));
+          group.quaternion.slerp(menuTurn, Math.min(1, dt * 14));
+        }
         placed = true;
-        group.lookAt(head);
         group.scale.setScalar(ARM_MENU.scale);
       } else if (!open && armGrip) {
         // Put away on the arm: the group is where the arch is, and the arch is placed from it.
@@ -420,16 +454,13 @@ export function createConsole(
         }
         group.rotation.set(0, Math.atan2(head.x - group.position.x, head.z - group.position.z), 0);
       }
-      // The tiles, placed once the group is: along the forearm from the wrist, a little off the skin, turned to the
-      // eyes, the arch nearer the wrist and the world's tile beside it towards the elbow. The grip's z runs back along
-      // the forearm. Their size is their own, whatever the menu's.
+      // The tiles, placed once the group is: up the forearm from the wrist, on the side of it the eyes see, turned to
+      // the eyes, the arch nearer the wrist and the world's tile beside it towards the elbow (`armPlace`). Their size
+      // is their own, whatever the menu's.
       group.updateMatrixWorld(true);
-      if (armGrip) {
-        armGrip.getWorldPosition(hand);
-        armGrip.getWorldQuaternion(turned);
-        along.set(0, 0, 1).applyQuaternion(turned);
-        palmOf(armGrip, arm as "left" | "right", palm);
-        want.copy(hand).addScaledVector(along, 0.1).addScaledVector(palm, 0.035);
+      if (armGrip && onForearm) {
+        along.set(...onForearm.elbow);
+        want.set(...onForearm.tiles);
         onArm.position.copy(group.worldToLocal(want));
         onArm.scale.setScalar(1 / group.scale.x);
         onArm.lookAt(head);

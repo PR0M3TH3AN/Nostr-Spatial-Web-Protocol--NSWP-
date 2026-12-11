@@ -20830,6 +20830,81 @@ ${e.o.says}`;
   };
   var ARM_TILE = { width: 0.045, gap: 0.01 };
   var ARM_MENU = { scale: 0.5, above: 0.12, towardEyes: 0.2 };
+  var FOREARM = {
+    /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
+    wrist: { back: 0.038, y: 0.056, z: 8e-3 },
+    /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
+    elbow: { back: 0.122, y: 0.702, z: 0.702 },
+    /** The arch: this far up the forearm from the wrist, and this far off its middle, on the side the eyes see. */
+    tiles: { up: 0.05, off: 0.035 },
+    /**
+     * The menu: over the point this far up the forearm from the wrist and this far off it, on the side seen, pushed out
+     * along the line from the eyes to at least `reach` from them (nearer is hard to read in a headset, and was too near
+     * the owner's face); its lower edge raised in view to `gap` (at that distance) over that point, the arch, and the
+     * hand (`hand` over the grip, on the side seen), whichever is seen highest. `half` is about half the kit's menu's
+     * height on the arm, to face its middle to the eyes.
+     */
+    menu: { up: 0.12, off: 0.04, reach: 0.5, gap: 0.03, hand: 0.06, half: 0.17 }
+  };
+  var armSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  var armDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  var armCross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  var armNorm = (a, or) => {
+    const n = hypot3(a[0], a[1], a[2]);
+    return n > 1e-6 ? [a[0] / n, a[1] / n, a[2] / n] : [or[0], or[1], or[2]];
+  };
+  var armOff = (from, by, k) => [from[0] + by[0] * k, from[1] + by[1] * k, from[2] + by[2] * k];
+  var armAcross = (v2, along, or) => armNorm(armOff(v2, along, -armDot(v2, along)), or);
+  var ARM_LEAN = 40 * Math.PI / 180;
+  function armPlace(grip, side, head, facing) {
+    const x = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
+    const z = grip.z;
+    const y = armNorm(armCross(z, x), [0, 1, 0]);
+    const w = FOREARM.wrist;
+    const wrist = armOff(armOff(armOff(grip.at, grip.palm, -w.back), y, w.y), z, w.z);
+    const e = FOREARM.elbow;
+    const elbow = armNorm(armOff(armOff(armOff([0, 0, 0], grip.palm, -e.back), y, e.y), z, e.z), y);
+    const top = armAcross(armSub(head, wrist), elbow, grip.palm);
+    const tiles = armOff(armOff(wrist, elbow, FOREARM.tiles.up), top, FOREARM.tiles.off);
+    const m = FOREARM.menu;
+    const over = armOff(armOff(wrist, elbow, m.up), top, m.off);
+    const sight = armSub(over, head);
+    const far = hypot3(sight[0], sight[1], sight[2]);
+    const out = far > 1e-6 ? armOff(head, sight, Math.max(far, m.reach) / far) : over;
+    const lean = armLean(elbow, armNorm(armSub(head, out), [0, 0, 1]), facing);
+    const first = armTurned(armNorm(armSub(head, out), [0, 0, 1]), facing, lean);
+    const seenAt = (p) => Math.asin(Math.max(-1, Math.min(1, armDot(armNorm(armSub(p, head), first.face), first.up))));
+    const highest = Math.max(seenAt(over), seenAt(tiles), seenAt(armOff(grip.at, top, m.hand)));
+    const reach = hypot3(...armSub(out, head));
+    const raise = Math.max(0, highest - seenAt(out)) + Math.atan(m.gap / Math.max(reach, 1e-6));
+    const foot = armOff(out, first.up, reach * Math.tan(Math.min(raise, Math.PI / 3)));
+    let turned = first;
+    for (let i = 0; i < 2; i++) turned = armTurned(armNorm(armSub(head, armOff(foot, turned.up, m.half)), first.face), facing, lean);
+    return { wrist, elbow, top, tiles, menu: { foot, ...turned } };
+  }
+  function armLean(elbow, face, facing) {
+    const { level: level2, levelUp } = armLevel(face, facing);
+    const seen = armOff(elbow, face, -armDot(elbow, face));
+    const seenLong = hypot3(seen[0], seen[1], seen[2]);
+    if (seenLong < 1e-6) return 0;
+    let a = Math.atan2(armDot(seen, levelUp), armDot(seen, level2));
+    if (a > Math.PI / 2) a -= Math.PI;
+    if (a < -Math.PI / 2) a += Math.PI;
+    const steep = Math.abs(a);
+    const most = steep <= ARM_LEAN ? steep : ARM_LEAN * (Math.PI / 2 - steep) / (Math.PI / 2 - ARM_LEAN);
+    return Math.sign(a) * most * Math.min(1, Math.max(0, (seenLong - 0.3) / 0.3));
+  }
+  function armLevel(face, facing) {
+    const level2 = armAcross(armNorm([-facing[2], 0, facing[0]], [1, 0, 0]), face, [1, 0, 0]);
+    return { level: level2, levelUp: armCross(face, level2) };
+  }
+  function armTurned(face, facing, lean) {
+    const { level: level2, levelUp } = armLevel(face, facing);
+    const c = Math.cos(lean);
+    const sn = Math.sin(lean);
+    const right = armNorm([level2[0] * c + levelUp[0] * sn, level2[1] * c + levelUp[1] * sn, level2[2] * c + levelUp[2] * sn], level2);
+    return { right, up: armNorm(armCross(face, right), levelUp), face };
+  }
   var FIND_ARM_LINE = "Turn a hand palm up to find your menu.";
   var FOUND_ARM = "nswp.console.found-arm";
   function palmUpNow(hands2, head, facing, arm) {
@@ -20945,7 +21020,9 @@ ${e.o.says}`;
       const n = palm ? hypot3(palm[0], palm[1], palm[2]) : 0;
       if (!at || !palm || n < 0.5) continue;
       const busy = num3(p.trigger, 0, 1) > 0.5 || num3(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
-      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy });
+      const along = vec(g.along);
+      const zn = along ? hypot3(along[0], along[1], along[2]) : 0;
+      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null });
     }
     return out;
   }
@@ -20970,6 +21047,8 @@ ${e.o.says}`;
       const step = armKeeper.frame(num3(o.dt, 0, 0.25), palmUpNow(grips, head, facing, armKeeper.arm));
       answer.arm = step.arm;
       answer.armDropped = step.dropped;
+      const g = step.arm ? grips.find((x) => x.side === step.arm) : void 0;
+      if (g?.z) answer.armPlace = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, facing);
       tellOfArm();
     }
     return JSON.stringify(answer);
@@ -67917,8 +67996,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       stepReach: STEP_REACH,
       backStep: BACK_STEP,
       // The arch and the world's tile on a forearm turned palm up (`hands()` says which, `arm`): each `armTile.width`
-      // metres wide and `armTile.gap` apart; the menu opened there at `armMenu.scale` of its size, `armMenu.above` metres
-      // above the forearm and `armMenu.towardEyes` of the way to the eyes.
+      // metres wide and `armTile.gap` apart; the menu opened there at `armMenu.scale` of its size, where `hands()` says
+      // (`armPlace`, engine script 30). `armMenu.above` and `towardEyes` are for an add-on from before it.
       armTile: ARM_TILE,
       armMenu: ARM_MENU,
       jumpHeight: JUMP_HEIGHT,
@@ -73428,7 +73507,7 @@ ${who2}`;
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 29;
+  var VERSION = 30;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {

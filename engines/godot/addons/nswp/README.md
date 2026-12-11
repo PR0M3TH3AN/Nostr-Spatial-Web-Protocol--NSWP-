@@ -165,7 +165,9 @@ func _ready() -> void:
   near and in view, held a moment, shows BitPortal's arch on that forearm,
   and the world's own tile beside it where the world has one
   (`Nswp.world_menu`). The other hand's trigger on the arch opens the kit's
-  own console above the forearm, at half size, moving with the arm; on the
+  own console standing on the forearm as they see it, at half size, moving
+  with the arm, where the kit says (`armPlace`, engine script 30, from each
+  grip's `along`); on the
   world's tile, the world's own tabs, or the world's press
   (`world_menu_pressed`). The arch again, or Close, puts it away, and so does
   turning the palm back down. No controller button opens it: B, Y and every

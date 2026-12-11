@@ -121,6 +121,34 @@
 - **Who:** the NSWP builder, the kit's arm placement, and the Godot add-on's the same. A trial puts the made-up
   headset's hand palm up and checks where the arch and the open menu sit against the forearm and the eyes.
 
+- **State: building** (2026-12-11), below.
+
+## Built (2026-12-11): where it sits, on top of the forearm
+
+- **Why it was under the wrist.** The kit took the grip's z for the forearm and went 10 cm along it. In WebXR's grip
+  space (Meta's for the Quest's Touch Plus, as iwer carries it, and the artist's hands) the wrist is 5.6 cm along the
+  grip's y and the forearm runs back along the controller's ray, half y and half z. The grip's z is the pinky side. On
+  a Quest, whose grip is turned 45° from its ray, the old spot was beside the forearm palm up, and below the grip, by
+  the knuckles, as the hand rolls toward thumb up: the owner's screenshots. The made-up headset has the same grip
+  offset, so the trials now work the grip out from the ray and Meta's offset themselves.
+- **Now** (`armPlace` in `arm-up.ts`, used by the kit's own worlds and answered by `hands()` to an engine):
+  - **The arch:** 5 cm up the forearm from the wrist, 3.5 cm off its middle on the side the eyes see: on top of it,
+    palm up, and still on top rolled 50° toward thumb up. Turned to the eyes, as before.
+  - **The menu:** standing on the forearm as the eyes see it, its lower edge just over the forearm, the arch and the
+    hand, whichever is seen highest, so none of it is behind them. Half a metre or more from the eyes, pushed out
+    along their line of sight, never between the arm and the face. It faces the eyes and is turned in view to lie
+    along the forearm as it is seen (the Pip-Boy way, the arm across the body), up to 40°. It eases back to level as
+    the forearm is seen more upright, and is level with the forearm held straight out. It never flips. Half the
+    floating menu's size, as before: 0.5 m wide at 0.5 to 0.6 m, 45° to 53° across, against 51° floating.
+  - **Thumb up alone shows nothing.** The arch comes with the palm within 53° of straight up and stays until it is
+    past 69°, so a hand turned palm up and then rolled toward thumb up keeps it. Unchanged.
+- **The Godot add-on** draws both where `hands()` says (`armPlace`, engine script 30), given each grip's `along` (its
+  z), which the add-on already handed in. An older engine script places them as before.
+- **Trials:** `trials/arm-place.mjs` (in the Gallery, the made-up Quest 3, whose Touch Plus grip is the 3S's: the arch
+  and the open menu measured against the forearm and the eyes, palm up, rolled, held out and across the body; 21
+  checks), and `trials/godot-arm.mjs` with a grip turned as a Quest's is.
+- **Not yet:** the owner's word from his Quest 3S.
+
 ## Done looks like
 
 - In the made-up headset, then the owner's Quest 3S: palm up, the arch on the forearm; pressed, the same menu with its
@@ -149,7 +177,8 @@
   own worlds (console.ts) and by the engine script's `hands()`: an engine that gives each pad its `grip` (where it is,
   the way its palm faces) and the `head` is answered with `arm` and `armDropped`. `armTiles()` and `armTilesPixels()`
   hand it the arch and the world's tile, painted by the same code (`arm-tiles.ts`), and take their presses. `kit()`
-  gives `armTile` and `armMenu`. Engine script version 29.
+  gives `armTile` and `armMenu`. Engine script version 29. Since version 30, `hands()` also answers `armPlace`, where
+  they go on the forearm (above, "where it sits").
 - **The Godot add-on** hands its grips (Godot's default pose is WebXR's grip space) and the head, draws the two tiles
   on the forearm turned up, opens the console above it at half size from the arch, the world's tabs from its tile,
   and puts it away when the palm turns down. B is the world's. With an older engine script, or an engine that gives
