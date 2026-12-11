@@ -143,6 +143,15 @@ open on the device and read out.
   to explain away from the trial's comments. A reader at a load of 16
   should know from the output what a red line means. `menu-client.mjs` and
   `menu-rows.mjs` do this.
+- **A sealed trial resolves nothing but what it serves.** Launch with `SEALED(...hosts)` from `lib.mjs`: every
+  name refused but the hosts given, the ones the trial serves for real (`SEALED(HOST)`, `SEALED("127.0.0.1")`).
+  A trial that routes its page gives none. Without its own host there, a page served on `127.0.0.1` doesn't load
+  (nswp-agents D286). `ctx.addInitScript(NO_ICE)` tells the page's rooms to ask nowhere for TURN servers (only on
+  a local address), so such a trial can check that nothing was asked of anywhere: `room-heads.mjs` does.
+- **A trial with two or more pages that judges motion runs on the GPU or says its frame rate.** In software two
+  pages draw 4 to 5 frames a second (nswp-agents D286), too few to judge how anything moves. Measure each page with
+  `drawRate(page)` from `lib.mjs`, print it with the results, and below `MOTION_FPS` say NOT JUDGED rather than
+  failed: `others-steps.mjs` does.
 - A trial found failing is fixed or deleted, not left: a folder of scripts
   nobody trusts is worse than none.
 - What a trial proved goes in the plan it belongs to, with the date and who

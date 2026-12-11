@@ -15,7 +15,7 @@ import { createServer } from "node:https";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as K, siteRules, JOIN_ROOM } from "./lib.mjs";
+import { HOST, ROOT as K, siteRules, JOIN_ROOM, SEALED, drawRate, MOTION_FPS } from "./lib.mjs";
 const pw = await import(`${K}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${K}/packages/core/dist/index.js`);
 
@@ -40,7 +40,7 @@ const subs = new Set();
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
 // Sealed before anything runs: no name resolves but this machine's own address. Sound may start without a press here:
 // it is what is counted.
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [`--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${HOST}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-features=WebRtcHideLocalIpsWithMdns", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
 const visitor = async (name) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 800, height: 500 } });
   // The relays: this script's stand-in, for every wss address.
@@ -113,10 +113,13 @@ await ben.page.waitForTimeout(1500);
 at = await heard();
 await walk(bx + 18, bz, 6, 1, 1, 0);
 r.walkingFrom18m = (await heard()) - at;
+// How fast each page drew, said with every run: steps come from poses, and too few frames make too few poses.
+r.framesASecond = { ada: await drawRate(ada.page), ben: await drawRate(ben.page) };
 r.errors = [...ada.errors, ...ben.errors];
 console.log(JSON.stringify(r, null, 1));
 await browser.close();
 server.close();
 const ok = r.soundsRunning && r.standingStill === 0 && r.walking6m >= 5 && r.walking6m <= 9 && r.aJump === 0 && r.walkingMuted === 0 && r.walkingTo13m >= 8 && r.walkingTo13m <= 13 && r.walkingFrom18m === 0 && r.errors.length === 0;
+if (!ok && Math.min(r.framesASecond.ada, r.framesASecond.ben) < MOTION_FPS) { console.error(`others-steps: NOT JUDGED, the pages drew ${r.framesASecond.ada} and ${r.framesASecond.ben} frames a second (under ${MOTION_FPS}): run it on the GPU`); process.exit(3); }
 if (!ok) { console.error("others-steps: not as expected"); process.exit(1); }
 console.log("others-steps: as expected");

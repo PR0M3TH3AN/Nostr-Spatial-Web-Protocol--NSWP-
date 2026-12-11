@@ -12,6 +12,7 @@
 import { schnorr } from "@noble/curves/secp256k1.js";
 import {
   buildHello,
+  isLocalHost,
   buildSay,
   buildSignal,
   CHAT_LIMITS,
@@ -374,6 +375,15 @@ const DEFAULT_ICE: RTCIceServer[] = [{ urls: ["stun:stun.cloudflare.com:3478", "
  * rooms go on with STUN alone, as before. A world with a TURN service of its own names it in `iceFrom`.
  */
 export const ICE_FROM: string | null = "https://bitblocks-ice.bitunlock.workers.dev/";
+/**
+ * A sealed trial on the maker's own machine may say a room asks nowhere for TURN servers, so nothing leaves the page
+ * for them: `window.__nswpTrial = { iceFrom: null }`, set before the page's own scripts. Read only on a local address
+ * (localhost, a loopback or a private one), never by a link, and all it can do is turn the lookup off.
+ */
+function trialAsksNoIce(): boolean {
+  if (typeof window === "undefined" || typeof location === "undefined") return false;
+  return (window as { __nswpTrial?: { iceFrom?: unknown } }).__nswpTrial?.iceFrom === null && isLocalHost(String(location.hostname ?? ""));
+}
 /** How long a room waits for its TURN servers as it is joined, in milliseconds, before going on with STUN alone. */
 const ICE_FROM_WAIT_MS = 3000;
 
@@ -661,7 +671,7 @@ export class RoomSession {
     this.relays = opts.relays ?? [...ROOM_RELAYS];
     this.maxMembers = opts.maxMembers ?? ROOM_LIMITS.defaultMaxMembers;
     this.iceServers = opts.iceServers ?? DEFAULT_ICE;
-    this.iceFrom = opts.iceFrom === undefined ? ICE_FROM : opts.iceFrom;
+    this.iceFrom = trialAsksNoIce() ? null : opts.iceFrom === undefined ? ICE_FROM : opts.iceFrom;
     for (const k of opts.blocked ?? []) if (/^[0-9a-f]{64}$/.test(k)) this.blocked.add(k);
     for (const k of opts.ownerBlocked ?? []) if (/^[0-9a-f]{64}$/.test(k)) this.ownerBlocked.add(k);
     this.invited = opts.invited ? new Set([...opts.invited].filter((k) => /^[0-9a-f]{64}$/.test(k))) : null;
