@@ -29,20 +29,24 @@ request that does the work. The page of what is in motion (the board,
 What is being worked on now and what comes next, in order, kept by the orchestrator and changed the day it moves.
 The owner's backlog page reads this list. Each line: the item, who has it, and where it stands.
 
-1. `performance-whole-stack`: the Cathedral's memory fix is merged (NSWP 1327: 896 MB at the worst, against the
-   1.24 GB bar); kit 0.148.0 is live (2026-12-09). The performance session's item 4 PR is next.
-2. `headset-menu-on-the-arm`, with today's HUD on every device (the world's tile beside the arch, the step in, the
-   game's menu first): the owner's priority (2026-12-09), next for the NSWP builder once Wavlake is done. Then every
-   world takes it up, and that is the trial of how well a HUD change reaches other worlds.
-3. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08), out with the next kit release;
-   then BitPortal, BitFeed and BitRoad take their parts.
-4. `door-title-and-world-details`: every door alike first (BitPortal, now that the feed fix, the BitBrowser shell
-   skip and the #q= search are live, 2026-12-08); the door title and the world's details after the kit release (the
-   NSWP builder).
-5. `the-cyberspace-door`: the NSWP builder, after the kit release, beside every door alike.
-6. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
+1. `bitlogin-window-in-vr-where-windows-work`: the owner's "Yes, build it now" (2026-12-10). BitBrowser's build that
+   answers `can("windows")` and gives the page its window (which is also why signing in by phone fails there today),
+   then the kit's half (the NSWP builder) and BitLogin's window as a headset panel. Then the owner's Quest.
+2. `bitlogin-site-my-account`: BitLogin, on its branch feat/my-account (the name, the site's copy, the mint button);
+   its PR to beta next; live on the owner's word.
+3. `performance-whole-stack`: kit 0.151.0 is live (2026-12-10) with the Cathedral at 27 draws, the far Docent in one
+   draw and the "Sound comes late? Nudge" row; hypot next; instancing for crowds when the Framework is back.
+4. `forge-hash-to-world`: the Worlds session's proof of concept (sculpt, undo, a hash, reopen from it), local only.
+5. `headset-menu-on-the-arm`: live since kit 0.149.0; the owner's Quest check 77; the arm in a Godot world is the
+   NSWP builder's follow-up.
+6. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08); then BitPortal, BitFeed and
+   BitRoad take their parts.
+7. `door-title-and-world-details`: every door alike first (BitPortal), then the door title and the world's details
+   (the NSWP builder).
+8. `the-cyberspace-door`: the NSWP builder, beside every door alike.
+9. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
    settings are switched on.
-7. `move-to-bitportal-network`: switch day, with the kit release after the next.
+10. `move-to-bitportal-network`: switch day.
 
 ## The order unbriefed items are taken in
 
@@ -180,6 +184,7 @@ urgent (a live fault), it goes first.
 | [everything-in-vr](everything-in-vr.md) | Every tab and function of the flat screen in a headset too: files, purchases, sending and receiving bitcoin | the builder; BitLogin; BitPortal; BitBrowser | chosen: 2D (safer) or VR (riskier), the visitor's choice; BitBrowser's trusted panel in parallel; no purse |
 | [bitlogin-from-a-headset](bitlogin-from-a-headset.md) | In a headset, BitLogin needed rarely, and then one press out to its real panel and one press back into VR; BitBrowser to show it in VR as its own | the NSWP builder; BitPortal; BitBrowser (TODO) | asked (the owner, 2026-11-25) |
 | [bitlogin-account-at-its-own-site](bitlogin-account-at-its-own-site.md) | Your BitLogin account (wallet, files, purchases) reached at bitlogin.network itself, where "Try it" is today | BitLogin | asked 2026-12-03; briefed, a plan first |
+| [forge-hash-to-world](forge-hash-to-world.md) | The Forge: a world stored as a signed recipe and addressed by its hash, sculpted in VR or at a desk, its meshes built on the visitor's device | Worlds (proof of concept) | asked 2026-12-10; building the proof |
 | [bitlogin-site-my-account](bitlogin-site-my-account.md) | BitLogin's site says what is live, and its account page is "My account" (was "Try it", then "Your account") | BitLogin; the builder for the kit's row | asked 2026-12-10; briefed, a plan first |
 | [bitlogin-window-in-vr-where-windows-work](bitlogin-window-in-vr-where-windows-work.md) | In BitBrowser in a headset, BitLogin's ordinary sign-in window (passkey or password) over the world in place of the phone page | BitLogin; the kit (`identity.ts`, `windowsShownInVr`) | building (owner, 2026-12-10: "Yes, build it now") |
 | [sign-in-inside-a-headset](sign-in-inside-a-headset.md) | Signing in without leaving a headset: a guest needs none; or a short code approved on your phone | BitLogin; the kit (`outOfVr`, device keys) | Way 1 live (BitLogin 6983e66); in-world pairing paused; device keys' core to be built |
