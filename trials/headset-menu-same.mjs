@@ -23,6 +23,17 @@ import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const PICTURES = process.argv.includes("--pictures");
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
+const { SHEET_LOOK } = await import(`${NSWP}/packages/sdk/src/ui/sheet-look.ts`);
+/**
+ * The flat sheet's own cap on its height at this size of page (ui/hud.ts's rule: a share of the page's height, and
+ * never more than its own most), which the drawing is given as its `most`: in a headset the kit gives its own
+ * (console-sheet.ts). Left out, the drawing took the desk's most at a phone's width too.
+ */
+const sheetMost = (width, height) => {
+  const { tall, desk } = SHEET_LOOK.sheet;
+  const atDesk = width >= desk.width && height >= desk.height;
+  return Math.min(((atDesk ? tall.deskShare : tall.narrowShare) * height) / 100, atDesk ? tall.desk : tall.narrow);
+};
 
 const SIGN_IN = "https://bitlogin.network";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg" };
@@ -110,11 +121,11 @@ const flatBoxes = () => {
 };
 
 /** The headset's layout of the same view, by the kit's own code, in the same page. */
-const drawnBoxes = ([tab, width, before]) => {
+const drawnBoxes = ([tab, width, before, most]) => {
   const g = document.createElement("canvas").getContext("2d");
   const measure = (text, f) => { g.font = f; return g.measureText(text).width; };
   const view = window.__nswpTest.controls.view();
-  const L = window.__menuDrawing.laySheet(view, tab, { measure, width, title: view.title, tabsScroll: before, bring: true });
+  const L = window.__menuDrawing.laySheet(view, tab, { measure, width, most, title: view.title, tabsScroll: before, bring: true });
   const B = window.__menuDrawing.layBar(view, { measure });
   const pick = (b) => ({ x: b.x, y: b.y, w: b.w, h: b.h });
   return {
@@ -217,7 +228,7 @@ try {
         // Up, laid out, and its motion done: the rows arrive over a few hundred milliseconds.
         await page.waitForTimeout(700);
         const flat = await page.evaluate(flatBoxes);
-        const drawn = await page.evaluate(drawnBoxes, [tab, flat.sheet.w, slid]);
+        const drawn = await page.evaluate(drawnBoxes, [tab, flat.sheet.w, slid, sheetMost(pass.viewport.width, pass.viewport.height)]);
         slid = drawn.scroll;
         const got = compare(flat, drawn, pass.width >= 780);
         if (PICTURES && pass.name === "desk") {
@@ -246,7 +257,9 @@ try {
       await ctx.close();
     }
   }
-  check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
+  // The room's ICE servers are asked for as a world arrives (0c1e2d81: the room joins on arrival), and refused here.
+  const ICE = "https://bitblocks-ice.bitunlock.workers.dev";
+  check("nothing was asked of anywhere else (but the room's ICE servers, refused)", [...elsewhere].every((o) => o === ICE), [...elsewhere]);
 } finally {
   await browser.close();
 }
