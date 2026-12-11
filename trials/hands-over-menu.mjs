@@ -50,14 +50,29 @@ const check = (name, ok, got) => {
 // whether it was the world's own canvas is said in the failure, with the console's WebGL lines, so the cause is named
 // rather than the made-up headset's error being let through.
 const WATCH_CONTEXTS = `(() => {
-  window.__contexts = { made: 0, lost: [] };
+  window.__contexts = { made: 0, lost: [], loseCalls: [], errorsAt: [] };
+  const xrNow = () => window.__nswpTest?.state?.xr ?? null;
+  // Who asks for a loss on purpose (WEBGL_lose_context, three.js's forceContextLoss among them), with where from.
+  const ext = WebGL2RenderingContext.prototype.getExtension;
+  WebGL2RenderingContext.prototype.getExtension = function (name, ...rest) {
+    const got = ext.call(this, name, ...rest);
+    if (got && /lose_context/i.test(String(name)) && !got.__nswpWatched) {
+      got.__nswpWatched = true;
+      const lose = got.loseContext.bind(got);
+      got.loseContext = () => { window.__contexts.loseCalls.push({ atMs: Math.round(performance.now()), world: this.canvas === document.querySelector("canvas"), stack: (new Error().stack ?? "").split("\\n").slice(2, 8).map((l) => l.trim().slice(0, 160)) }); return lose(); };
+    }
+    return got;
+  };
+  // When each error on the page happened, and what the world was doing then (the first 40).
+  addEventListener("error", (e) => { if (window.__contexts.errorsAt.length < 40) window.__contexts.errorsAt.push({ atMs: Math.round(performance.now()), xr: xrNow(), lost: document.querySelector("canvas")?.__nswpGl?.isContextLost?.() ?? null, what: String(e.message).slice(0, 80) }); });
   const get = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
     const made = get.call(this, kind, ...rest);
     if (made && /webgl/.test(String(kind)) && !this.__nswpWatched) {
       this.__nswpWatched = true;
+      this.__nswpGl = made;
       const n = ++window.__contexts.made;
-      this.addEventListener("webglcontextlost", () => window.__contexts.lost.push({ n, atMs: Math.round(performance.now()), world: this === document.querySelector("canvas"), inPage: this.isConnected, size: [this.width, this.height], xr: window.__nswpTest?.state?.xr ?? null }));
+      this.addEventListener("webglcontextlost", (e) => window.__contexts.lost.push({ n, atMs: Math.round(performance.now()), why: e.statusMessage ?? "", world: this === document.querySelector("canvas"), inPage: this.isConnected, size: [this.width, this.height], xr: xrNow() }));
       this.addEventListener("webglcontextrestored", () => window.__contexts.lost.push({ n, restoredAtMs: Math.round(performance.now()) }));
     }
     return made;
