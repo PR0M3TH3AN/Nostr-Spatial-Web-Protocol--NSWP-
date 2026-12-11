@@ -37,6 +37,7 @@ const PLACES = [
   ["ui/vr-way.ts", "phone"],
   ["ui/vr-way.ts", "phone"],
   ["ui/vr-way.ts", "sign-in"],
+  ["ui/vr-way.ts", "secure"],
 ];
 
 describe("going out of VR, kept to a few", () => {
