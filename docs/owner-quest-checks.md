@@ -1473,6 +1473,12 @@ this check says how far the Quest's browser gets it right. In the Cathedral (htt
 
 ## 76. Signing in by phone in BitBrowser, kept when VR ends (six minutes; build bitbrowser-paneltyping, 2026-12-10)
 
+**On hold until the Framework is back (2026-12-11).** The build this check needs, the one where BitBrowser gives the world
+its window and sign-in stays in VR, can't be linked on the ThinkPad: its engine needs more than 8 GB to link, and a try
+on 2026-12-10 ran this laptop out of memory and took every session down. The source is ready; on the Framework it is
+one short build. The download address below (.84) no longer answers; this check will be rewritten with the new build
+and its address. Skip it until then.
+
 **Why:** you couldn't sign in by phone in BitBrowser. BitBrowser's log showed why: the world ended its own VR a moment
 after BitLogin's page opened over it, and BitBrowser closed the page with VR, so your phone could never finish. Coming
 back into VR then left you with no hands. This build keeps BitLogin's page open in the flat browser when VR ends, and
