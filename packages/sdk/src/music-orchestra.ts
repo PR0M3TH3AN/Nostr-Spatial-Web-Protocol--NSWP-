@@ -15,6 +15,7 @@
  * placed the same way whichever work is playing: by what they are and their names, not by where a work lists them.
  */
 import type { InstrumentDecl } from "./music-instruments.js";
+import { hypot } from "@nswp/core";
 
 export interface PlayerPlace {
   x: number;
@@ -70,7 +71,7 @@ export function orchestraLayout(stage: Rows & { players?: Record<string, PlayerP
   const seated = sorted.filter((p) => p.instrument.kind !== "keys");
   const keys = sorted.filter((p) => p.instrument.kind === "keys");
   const taken: { x: number; z: number }[] = [...Object.values(own)];
-  const free = (x: number, z: number) => taken.every((t) => Math.hypot(t.x - x, t.z - z) >= ORCHESTRA.apart - 1e-9);
+  const free = (x: number, z: number) => taken.every((t) => hypot(t.x - x, t.z - z) >= ORCHESTRA.apart - 1e-9);
 
   /** A ring's free places, from the audience's left, within `spread` either side, or further round if none fit. */
   const placesOn = (r: number): { x: number; z: number }[] => {

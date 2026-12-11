@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { addCrystal, addGyro, addLamp, MeshBuilder } from "nswp-sdk/home";
 import { worldSaves, worldSigner } from "nswp-sdk/three";
 import { startWorld } from "../../shared/world.js";
+import { hypot } from "@nswp/core";
 
 const COUNT = 12;
 const BEST = "arcade:best";
@@ -160,7 +161,7 @@ void startWorld({
           l.group.rotation.set(t * 0.4 + l.phase, t * 0.7 + l.phase, 0);
           l.group.position.set(l.home.x + Math.sin(t * 0.5 + l.phase) * 1.4, l.home.y + Math.sin(t * 0.9 + l.phase) * 0.25, l.home.z + Math.cos(t * 0.4 + l.phase) * 1.4);
           // Close enough, measured along the ground so height doesn't matter.
-          if (Math.hypot(l.group.position.x - kit.head.x, l.group.position.z - kit.head.z) > 0.8) continue;
+          if (hypot(l.group.position.x - kit.head.x, l.group.position.z - kit.head.z) > 0.8) continue;
           l.caught = true;
           // Heard: the kit's own sound for taking hold of something.
           kit.sound("grab");

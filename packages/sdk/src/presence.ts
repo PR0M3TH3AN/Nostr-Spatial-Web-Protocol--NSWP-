@@ -9,7 +9,7 @@
 import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import { letPinchGo, takePinch } from "./pinch-taken.js";
 import * as THREE from "three";
-import { bubbleSeconds, canBeWorn, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, isTryingItem, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
+import { hypot, bubbleSeconds, canBeWorn, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, isTryingItem, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { createStandIn } from "./stand-in.js";
 import { createDocent, DOCENT_STANDING_EYES, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
@@ -972,11 +972,11 @@ export function createPresence(d: PresenceOptions): Presence {
     if (!arriving) return;
     const head = d.camera.getWorldPosition(new THREE.Vector3());
     // Gone, or walked off on their own: they are not arriving any more.
-    if (clock > arriving.until || Math.hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
+    if (clock > arriving.until || hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
     // Those already here when they joined. Anyone who joined after them is the one arriving there, and steps aside
     // themselves: this visitor is never moved for them.
     const others = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou).map((a) => { const h = a.head.getWorldPosition(new THREE.Vector3()); return [h.x, h.z] as [number, number]; });
-    if (!others.some(([x, z]) => Math.hypot(x - head.x, z - head.z) < ENTRY_CLEAR)) return;
+    if (!others.some(([x, z]) => hypot(x - head.x, z - head.z) < ENTRY_CLEAR)) return;
     // Never mid-step or mid-turn: wait for them to be still.
     if (arriving.moving?.()) return;
     const i = pickEntryPlace(arriving.places, others, arriving.canStand);
@@ -1120,7 +1120,7 @@ export function createPresence(d: PresenceOptions): Presence {
   const walked = { at: new THREE.Vector3(), has: false, far: 0, k: 0 };
   const sway = (dt: number, still: boolean): void => {
     const at = d.rig.getWorldPosition(new THREE.Vector3());
-    const moved = walked.has ? Math.hypot(at.x - walked.at.x, at.z - walked.at.z) : 0;
+    const moved = walked.has ? hypot(at.x - walked.at.x, at.z - walked.at.z) : 0;
     walked.at.copy(at);
     walked.has = true;
     // A jump from one place to another is not walking.
@@ -2077,7 +2077,7 @@ export function createPresence(d: PresenceOptions): Presence {
     d.camera.getWorldPosition(v);
     const dx = v.x - pose.head.position[0];
     const dz = v.z - pose.head.position[2];
-    const dist = Math.hypot(dx, dz);
+    const dist = hypot(dx, dz);
     if (dist >= TOO_CLOSE) return;
     const ux = dist > 0.01 ? dx / dist : 1;
     const uz = dist > 0.01 ? dz / dist : 0;
@@ -2847,7 +2847,7 @@ export function createPresence(d: PresenceOptions): Presence {
         // stride and a half at once), or slower than walking: not walking, and the count starts again.
         // Kept in the one object each person has, written over each frame: a hall of sixty makes none new.
         const was = a.stepWas;
-        const moved = was ? Math.hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
+        const moved = was ? hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
         if (was) {
           was.x = a.head.position.x;
           was.z = a.head.position.z;

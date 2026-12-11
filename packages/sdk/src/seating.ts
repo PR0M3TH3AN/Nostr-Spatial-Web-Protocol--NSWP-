@@ -11,6 +11,7 @@
  * - They stand up just in front of it (`SEAT_FRONT_M`), facing as they sat.
  */
 import { seatPlaces, type Seat } from "./solids.js";
+import { hypot } from "@nswp/core";
 
 /** A place someone else's head is within this of, over the floor, is taken. */
 export const SEAT_TAKEN_M = 0.3;
@@ -42,7 +43,7 @@ export function facingStep(facing: number): [number, number] {
 
 /** Whether someone (at one of `others`, over the floor) is on this place. */
 export function taken(place: SeatPlace, others: readonly (readonly [number, number])[]): boolean {
-  return others.some(([x, z]) => Math.hypot(x - place.at[0], z - place.at[2]) <= SEAT_TAKEN_M);
+  return others.some(([x, z]) => hypot(x - place.at[0], z - place.at[2]) <= SEAT_TAKEN_M);
 }
 
 /**
@@ -55,7 +56,7 @@ export function freePlace(seats: readonly Seat[], others: readonly (readonly [nu
   for (const p of placesOf(seats)) {
     if (seat !== undefined && p.seat !== seat) continue;
     if (taken(p, others)) continue;
-    const far = Math.hypot(p.at[0] - from[0], p.at[2] - from[1]);
+    const far = hypot(p.at[0] - from[0], p.at[2] - from[1]);
     if (far < bestFar) {
       best = p;
       bestFar = far;
