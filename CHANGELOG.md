@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- Tests: the Forge's own tests (`npm run test:forge`) stay on the machine too: the loopback-only guard is set up in sites/forge/vitest.config.mjs, as in the root config.
 - **Trials: stale menu checks brought up to date** (`trials/menu-client.mjs`, `trials/headset-menu-same.mjs`, `trials/door-hall.mjs`, `trials/hands-over-menu.mjs`). These were the reds of the 2026-12-11 triage that were the trials', not the kit's.
   - **menu-client, launch visit:** it answers none of the world's sockets, since an answered socket presses its page and the room opens its relays on arrival (0c1e2d81). The seal keeps them off the network.
   - **menu-client, music:** it wheels the music bar into view before pressing along it, as the Sound tab is now longer than the sheet.
