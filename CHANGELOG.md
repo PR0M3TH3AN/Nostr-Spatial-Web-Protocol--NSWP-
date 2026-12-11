@@ -5,6 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **A band's held instruments and bows drawn in one call** (new `packages/sdk/src/music-held-batch.ts`, `music-choir.ts`; docs/backlog/cathedral-over-budget-near-the-stage.md, item 2): each held instrument and each bow was a draw call of its own, twelve for the Messiah's band of seven. A choir now makes its players' instruments and bows when it is made and draws every one of them in one `THREE.BatchedMesh`, in the stand-ins' one material. Each copy is put where its own object is in its player's hands just before it is drawn, and is shown only while that object and everything holding it are. Each model keeps its name (`held-<id>`, `bow-<id>`) and place, so whatever placed, moved, hid or found it does as before. Each copy is still kept or left out by the view on its own, as before. `trials/choir-draws.mjs`: 50 → 39 calls at its desk-front view and 34 → 23 at desk-back, with the same triangles and the band drawn identically; its check B now wants one draw for all of them.
+- **Kit: "Back into VR" after VR ends from outside while a window is up** (`packages/sdk/src/ui/vr-aside.ts`; docs/backlog/phone-sign-in-reliable.md): where the browser shows windows in VR (BitBrowser) and the session was kept for BitLogin's window, VR ending without the kit (the headset paused the page, or its own button) now puts up "Back into VR", pressable once the window has gone, as where the kit ended VR itself. Engine script rebuilt.
 
 ## 0.153.0
 

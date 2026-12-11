@@ -113,14 +113,45 @@ export function windowsShownInVr(): boolean {
   }
 }
 
+/** How often a window shown in VR checks that the session is still on, while the window is up. */
+export const OUTSIDE_END_LOOK_MS = 500;
+
+/**
+ * A window shown in VR, the session kept (`windowsShownInVr`): VR may still end without the kit ending it while the
+ * window is up, when the headset pauses the page or the visitor presses its own button (the owner, signing in from
+ * BitBrowser, 2026-12-11). Then "Back into VR" is put up, as where the kit took them out itself, and it can be
+ * pressed once the window has gone. It is put up when the window closes too, if VR ended just then. A session given
+ * back by the browser (`sessiongranted`) takes it away again.
+ */
+const backAfterOutsideEnd = (host: VrAsideHost, gone: Promise<void>): void => {
+  let offered = false;
+  const offer = () => {
+    if (offered) return;
+    offered = true;
+    host.back(gone);
+  };
+  const look = setInterval(() => {
+    if (host.presenting()) return;
+    clearInterval(look);
+    offer();
+  }, OUTSIDE_END_LOOK_MS);
+  void gone.then(
+    () => {
+      clearInterval(look);
+      if (!host.presenting()) offer();
+    },
+    () => clearInterval(look),
+  );
+};
+
 /** A way out already on its way, for these controls: a second press in the hold goes with it. */
 const leaving = new WeakMap<Controls, Opened>();
 
 /**
  * Open BitLogin's screen for `why`, from the visitor's press. Out of a headset it just opens, and in one where the
  * browser shows a page's window in the headset (`windowsShownInVr`) it opens there, the session kept, and says so
- * (`VR_WINDOW_SAYS`). In one
- * elsewhere, it says why in VR (`VR_ASIDE_SAYS`) and holds that line up (`VR_ASIDE_HOLD`); then the screen is
+ * (`VR_WINDOW_SAYS`); should VR end there without the kit (the headset paused), "Back into VR" is put up, pressable once
+ * the window has gone. In one elsewhere, it says why in VR (`VR_ASIDE_SAYS`) and holds that line up (`VR_ASIDE_HOLD`); then the screen is
  * opened, still from the press, the session ended, and "Back into VR" put up. Where a window was refused, one press on the flat page opens it. In a
  * headset what comes back says `shown: true` at once (it is on its way), and `gone` when the screen opened has gone.
  */
@@ -139,6 +170,7 @@ export function outOfVr(controls: Controls, open: () => Opened, why: VrAsideWhy)
     if (opened.shown) {
       // Said a moment after the press, as the line for going out is: the window's own words, not leaving's.
       setTimeout(() => controls.say(VR_WINDOW_SAYS[why]), 0);
+      backAfterOutsideEnd(host, opened.gone);
       return opened;
     }
     setTimeout(() => controls.say(VR_ASIDE_SAYS[why]), 0);
