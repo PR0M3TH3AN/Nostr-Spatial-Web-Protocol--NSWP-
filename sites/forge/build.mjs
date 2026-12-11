@@ -3,7 +3,7 @@
 //
 //   node sites/forge/build.mjs
 import { build } from "esbuild";
-import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,6 +25,8 @@ writeFileSync(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>The Forge</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="mark-tile-180.png">
 <meta name="description" content="A world kept as a recipe and named by its hash: sculpt it, undo it, reopen it from its hash.">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
@@ -38,6 +40,13 @@ writeFileSync(
 </html>
 `,
 );
+// The mark as the page's icon, in the Forge's own accent, as every world's (scripts/build-sites.mjs): the kit's
+// `markSvg`, bundled from its source, and the kit's tile for a phone's home screen.
+const markModule = await build({ entryPoints: [join(root, "packages", "sdk", "src", "ui", "mark.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+const { markSvg } = await import(`data:text/javascript;base64,${Buffer.from(markModule.outputFiles[0].text).toString("base64")}`);
+const accent = readFileSync(join(dir, "src", "main.ts"), "utf8").match(/accent:\s*0x([0-9a-fA-F]{6})\b/)?.[1]?.toLowerCase();
+writeFileSync(join(out, "mark.svg"), `${markSvg({ accent: accent ? `#${accent}` : undefined, tile: false })}\n`);
+cpSync(join(root, "packages", "sdk", "assets", "mark", "mark-tile-180.png"), join(out, "mark-tile-180.png"));
 // The kit's own sounds, held hands and Docent, as every world serves them itself.
 const sound = /\.(ogg|oga|opus|mp3|m4a|aac|wav|webm|flac|json)$/;
 const copySounds = (from, to) => {
