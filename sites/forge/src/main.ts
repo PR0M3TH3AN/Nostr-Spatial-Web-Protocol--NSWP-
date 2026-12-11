@@ -69,8 +69,8 @@ void startWorld({
     const rows = (f: Forge) => {
       const section = "forge";
       kit.controls.add(
-        { id: "forge-add", section, icon: "check", label: "Add ground", hotbar: true, on: () => f.mode === "add", act: () => f.setMode(f.mode === "add" ? "off" : "add") },
-        { id: "forge-dig", section, icon: "step", label: "Dig", hotbar: true, on: () => f.mode === "dig", act: () => f.setMode(f.mode === "dig" ? "off" : "dig") },
+        { id: "forge-add", section, icon: "raise", label: "Add ground", hotbar: true, on: () => f.mode === "add", act: () => f.setMode(f.mode === "add" ? "off" : "add") },
+        { id: "forge-dig", section, icon: "dig", label: "Dig", hotbar: true, on: () => f.mode === "dig", act: () => f.setMode(f.mode === "dig" ? "off" : "dig") },
         { id: "forge-undo", section, icon: "rewind", label: "Undo the last stroke", hotbar: true, act: () => void f.undo() },
         { id: "forge-redo", section, icon: "forward", label: "Redo", hotbar: true, act: () => void f.redo() },
         { id: "forge-bigger", section, icon: "size", label: () => `Bigger brush (${f.radiusM} m)`, act: () => f.resize(0.25) },

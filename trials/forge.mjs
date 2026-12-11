@@ -135,6 +135,8 @@ try {
     await shot("desk-0");
     const where0 = await ev(() => window.__nswpTest.where());
     // Ground added under the welcome sign, by a real drag where its foot is on the screen: the sign rises with it.
+    const rowIcons = await ev(() => Object.fromEntries(window.__nswpTest.controls.view().sections.flatMap((x) => x.items).filter((i) => i.id === "forge-add" || i.id === "forge-dig").map((i) => [i.id, i.icon])));
+    check("desk: Add ground and Dig wear the kit's raise and dig icons", rowIcons["forge-add"] === "raise" && rowIcons["forge-dig"] === "dig", rowIcons);
     check("desk: Add ground pressed on its bar", await press(/Add ground/), null);
     const addMode = await d.until(async () => (await forge())?.mode === "add", 5000);
     check("desk: in add mode", !!addMode, await forge());
