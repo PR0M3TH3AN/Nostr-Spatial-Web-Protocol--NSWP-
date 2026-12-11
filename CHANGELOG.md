@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The write-a-scene skill says how a scene shares values with its room** (`plugins/bitportal-kit/skills/write-a-scene/SKILL.md`): `ctx.say` and `ctx.heard` (template 255, kit 0.150.0), their limits, and that `who` is a session key.
 ## 0.151.0
 
 - **The kit's plugin, cut for kit 0.151.0** (`plugins/bitportal-kit/`, version 0.151.0): changed since kit 0.150.0: add-the-kit-to-an-existing-site, controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
