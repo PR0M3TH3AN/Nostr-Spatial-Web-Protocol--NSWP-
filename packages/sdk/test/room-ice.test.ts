@@ -58,6 +58,21 @@ describe("a room's TURN servers", () => {
     none.leave();
   });
 
+  it("are asked nowhere where a sealed trial on the maker's own machine says so (__nswpTrial.iceFrom: null), and only there", async () => {
+    answer = good();
+    vi.stubGlobal("window", { __nswpTrial: { iceFrom: null } });
+    vi.stubGlobal("location", { origin: "https://127.0.0.1:5300", hostname: "127.0.0.1", pathname: "/" });
+    const sealed = await room.join({ world: "https://world.example/", relays: [] });
+    connect(sealed);
+    expect(asked).toEqual([]);
+    sealed.leave();
+    // The same words on a page out on the web change nothing.
+    vi.stubGlobal("location", { origin: "https://world.example", hostname: "world.example", pathname: "/" });
+    const out = await room.join({ world: "https://world.example/", relays: [] });
+    expect(asked).toEqual([ICE_FROM]);
+    out.leave();
+  });
+
   it("go on with STUN alone, at once, for a page the service refuses (any page not of bitblocks.network)", async () => {
     answer = async () => new Response("", { status: 403 });
     const s = await room.join({ world: "https://world.example/", relays: [] });
