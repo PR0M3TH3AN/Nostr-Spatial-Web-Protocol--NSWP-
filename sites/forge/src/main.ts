@@ -93,6 +93,7 @@ void startWorld({
         terrainDigest: () => forge?.terrainDigest() ?? null,
         recipe: () => forge?.recipe() ?? null,
         offset: () => forge?.groundOffset ?? null,
+        groundHere: () => forge?.groundHere() ?? null,
       },
     });
     return {

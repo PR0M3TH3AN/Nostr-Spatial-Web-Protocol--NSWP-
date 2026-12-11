@@ -183,8 +183,19 @@ try {
     await drag(page, [550, 420], [552, 418], 2);
     const b = await settled(3);
     check("desk: an add over their own head brings them up out of the rock", !!b && b.respawns > before && b.groundOffset > offBefore, { before, offBefore, b });
+    // Undone, the mound goes from under them: standing still, they are settled onto the ground beneath, once, eased.
+    await d.until(async () => !(await forge())?.settling, 5000);
+    const s0 = (await forge()).settles;
+    const top = await ev(() => window.__forge.offset());
     await page.keyboard.press("Control+KeyZ");
     await settled(2);
+    await d.until(async () => !(await forge())?.settling, 5000);
+    const s1 = await forge();
+    const here = await ev(() => ({ off: window.__forge.offset(), ground: window.__forge.groundHere() }));
+    check("desk: an undo under a visitor standing still settles them onto the ground beneath, once", s1.settles === s0 + 1 && here.ground !== null && Math.abs(here.off - here.ground) < 0.03 && here.off < top - 0.5, { s0, s1: s1.settles, top, here });
+    // Eased over 0.3 s of the page's own frame time: more than one frame unless a frame here took longer than that.
+    const ls = s1.lastSettle;
+    check("desk: the settle is eased over about 0.3 s, not a jump", !!ls && ls.ms >= 290 && ls.ms < 1500 && ls.m < 0, ls);
     check("desk: no page errors", errors.length === 0, errors);
     timing = (await forge()).ms;
   }
@@ -252,13 +263,16 @@ try {
       await aim(i / 10);
       await frames(3);
     }
+    const offHeld = await ev(() => window.__forge.offset());
     await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
     const f1 = await settled(1);
+    await h.until(async () => !(await forge())?.settling, 5000);
     const where1 = await ev(() => window.__nswpTest.where());
-    const off1 = await ev(() => window.__forge.offset());
+    const after = await ev(() => ({ off: window.__forge.offset(), ground: window.__forge.groundHere() }));
     check("headset: one held trigger sweep is one stroke", !!f1 && f1.strokes === 1, f1);
     check("headset: the trigger on the hills is the Forge's: no step to where it points", Math.hypot(where1[0] - where0[0], where1[2] - where0[2]) < 0.05, { where0, where1 });
-    check("headset: standing and sculpting, the ground they stand on is kept", Math.abs(off1 - off0) < 1e-6 || (f1?.respawns ?? 0) > 0, { off0, off1 });
+    check("headset: while the trigger is held, the ground they stand on is kept", Math.abs(offHeld - off0) < 1e-6 || (f1?.respawns ?? 0) > 0, { off0, offHeld });
+    check("headset: once the stroke is done, their feet are on the ground", after.ground !== null && Math.abs(after.off - after.ground) < 0.03, { after, lastSettle: (await forge())?.lastSettle });
     await h.shot("headset-stroke");
     check("headset: no page errors", h.errors.length === 0, h.errors);
     timing = { desk: timing, headset: (await forge())?.ms };

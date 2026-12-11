@@ -22,6 +22,8 @@ const BRUSH_MIN_M = 0.5, BRUSH_MAX_M = 4, POINT_SPACING = 0.25;
 const WALKING = 0.35;
 /** How far above their feet a spot may be clear for them to step there (m): no walking into a wall. */
 const STEP_UP = 1.2;
+/** How long a standing visitor takes to settle onto ground an edit changed under them (s): one eased move. */
+const SETTLE_S = 0.3;
 const pct = (a: number[], p: number) => (a.length ? Math.round([...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))]! * 10) / 10 : null);
 
 export class Forge {
@@ -44,7 +46,13 @@ export class Forge {
   /** The terrain's height at the visitor's feet (m, the recipe's frame): the group sits this far down. */
   groundOffset = 0;
   respawns = 0;
+  /** Times a visitor standing still was settled onto ground an edit changed under them. */
+  settles = 0;
   private lastFoot: THREE.Vector2 | null = null;
+  private lastHead: THREE.Vector3 | null = null;
+  private settle: { from: number; to: number; t: number; ms: number; frames: number } | null = null;
+  private lastSettle: { ms: number; frames: number; m: number } | null = null;
+  private built = false;
   private renderer: THREE.WebGLRenderer | null = null;
   private camera: THREE.Camera | null = null;
   private readonly ray = new THREE.Raycaster();
@@ -87,8 +95,11 @@ export class Forge {
     const t0 = performance.now();
     await this.remesh(this.recipe(), candidateChunks(this.recipe()).map(keyOf), "load");
     this.stats.loadMs = Math.round(performance.now() - t0);
-    this.groundOffset = this.groundBelow(this.recipe(), 0, 0, 20) ?? 0;
+    // On the ground where they stand (from high above it: nobody starts in rock), before anything follows it.
+    const h = this.lastHead;
+    this.groundOffset = this.groundBelow(this.recipe(), h?.x ?? 0, h?.z ?? 0, this.base.boundsMm[4] / 1000) ?? 0;
     this.group.position.y = -this.groundOffset;
+    this.built = true;
     await this.changed();
   }
 
@@ -237,6 +248,7 @@ export class Forge {
     } catch {
       /* kept nowhere: the world still works */
     }
+    this.settleOnto(r);
     this.rootSign?.removeFromParent();
     this.rootSign = this.kit.sign("This world's hash", `${this.root.slice(0, 32)} ${this.root.slice(32)} (${this.cursor} ${this.cursor === 1 ? "stroke" : "strokes"})`, [0, 2.4, -3], 2.6);
     this.note();
@@ -261,6 +273,9 @@ export class Forge {
       stroking: !!this.stroke,
       groundOffset: Math.round(this.groundOffset * 1000) / 1000,
       respawns: this.respawns,
+      settles: this.settles,
+      settling: !!this.settle,
+      lastSettle: this.lastSettle,
       // Laptop timings, milliseconds: each chunk's field and mesh, each stroke's chunks made again (commit), each preview.
       ms: {
         load: this.stats.loadMs,
@@ -308,15 +323,38 @@ export class Forge {
   }
 
   /**
+   * After an edit (a stroke ended, an undo, a redo): a visitor standing still is settled onto the ground as it is now
+   * under their feet, once, eased over SETTLE_S. One move for each edit, never the ground followed while they stand.
+   */
+  private settleOnto(r: Recipe): void {
+    const h = this.lastHead;
+    if (!h) return;
+    const to = this.groundBelow(r, h.x, h.z, this.groundOffset + h.y);
+    if (to === null || Math.abs(to - this.groundOffset) < 0.005) return;
+    this.settle = { from: this.groundOffset, to, t: 0, ms: 0, frames: 0 };
+    this.settles++;
+  }
+
+  /** The top of the ground under the visitor's feet now (m, the recipe's frame), or null in rock: for a trial. */
+  groundHere(): number | null {
+    const h = this.lastHead;
+    return h ? this.groundBelow(this.recipe(), h.x, h.z, this.groundOffset + h.y) : null;
+  }
+
+  /**
    * Each frame: where the visitor's head is (world space). Walking, the terrain is eased so their feet are on its top;
-   * standing (sculpting), it is kept as it is, however a stroke changed the ground. In rock, they come up out of it.
+   * standing (sculpting), it is kept as it is while a stroke is made, and settled onto once the edit is done
+   * (`settleOnto`). In rock, they come up out of it at once.
    */
   follow(head: THREE.Vector3, dt: number): void {
+    this.lastHead = head.clone();
+    if (!this.built) return;
     const r = this.showing();
     const headY = head.y + this.groundOffset;
     if (fieldAt(r, Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)) < 0) {
       this.groundOffset = this.clearAbove(r, head.x, head.z, headY);
       this.respawns++;
+      this.settle = null;
       this.kit.sound("land");
       this.note();
     } else {
@@ -324,8 +362,21 @@ export class Forge {
       const speed = this.lastFoot && dt > 0 ? foot.distanceTo(this.lastFoot) / dt : 0;
       this.lastFoot = foot;
       if (speed > WALKING && !this.stroke) {
+        this.settle = null;
         const target = this.groundBelow(r, head.x, head.z, headY);
         if (target !== null) this.groundOffset += (target - this.groundOffset) * Math.min(1, dt * 6);
+      } else if (this.settle) {
+        const st = this.settle;
+        st.t = Math.min(1, st.t + dt / SETTLE_S);
+        st.ms += dt * 1000;
+        st.frames++;
+        const e = st.t * st.t * (3 - 2 * st.t);
+        this.groundOffset = st.from + (st.to - st.from) * e;
+        if (st.t >= 1) {
+          this.settle = null;
+          this.lastSettle = { ms: Math.round(st.ms), frames: st.frames, m: Math.round((st.to - st.from) * 1000) / 1000 };
+          this.note();
+        }
       }
     }
     this.group.position.y = -this.groundOffset;

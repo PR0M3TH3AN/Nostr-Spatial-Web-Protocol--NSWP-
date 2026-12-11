@@ -32,7 +32,9 @@ at a desk.
 - It must not be called Foundry: that is our Godot world.
 - The kit has no way for a world to raise the visitor onto its own ground; the proof lowers its terrain under the
   visitor instead (`sites/forge/src/forge.ts`, `follow`), eased only while they walk (faster than 0.35 m/s along the
-  ground) and never while they stand and sculpt. **The kit hook that would replace it:** a world-supplied ground
+  ground) and never while they stand and sculpt. When an edit (a stroke ended, an undo, a redo) changes the ground
+  under someone standing still, they are settled onto it once, eased over 0.3 s (the orchestrator, 2026-12-11): one
+  move for each edit, never the ground followed while they stand. Buried by a stroke, they come up at once. **The kit hook that would replace it:** a world-supplied ground
   height for the rig, `WorldHandle.groundAt?(x: number, z: number): number | null` (metres; null where there is no
   ground, so `canStand` says no), read by the kit's walk, its step-to-a-point and its seat drop wherever it now puts
   the feet at y = 0, with the rig's own easing.
