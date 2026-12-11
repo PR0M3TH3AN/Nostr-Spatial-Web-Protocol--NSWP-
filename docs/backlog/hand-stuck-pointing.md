@@ -6,7 +6,8 @@
   dart blaster held, the right hand in a pointing pose.
 - **Who:** the NSWP-Agents session reproduces it in the playground and says whose it is (the playground's hand code or
   the kit's hand pose); the NSWP builder fixes it if it is the kit's.
-- **State:** briefed (2026-12-09).
+- **State:** the trial done (2026-12-11, `trials/press-pose.mjs`): it doesn't reproduce the fault in a made-up
+  headset. Waiting on the owner's Quest 3S check, below.
 
 ## Must
 
@@ -24,3 +25,18 @@
   hand let go), with `packages/sdk/test/hold-own-palm.test.ts` and a blur, restore and let-go step in
   `trials/hold-own.mjs`. It is likely a part of the owner's report, not yet shown to be all of it: the button-press
   trial above is still to do.
+- 2026-12-11, the NSWP builder: the button-press trial, `trials/press-pose.mjs`. The dart blaster in the right
+  hand, in the Grove, in a made-up Quest 3. Every tab, the Sound tab's Effects row (twice) and each bar key that stays
+  in VR (Mic, Fire, Reload) are pressed with a controller's trigger, first with the free left hand, then with the
+  right that holds it: 42 presses. Then a Quest's own prompt over the session (blurred, controllers taken), given
+  back, and given back the left first. After every one, the right hand was closed round the blaster by its grip
+  (`trigger`) and its controller wasn't drawn: 10 of 10 checks. A copy of the trial that forced the hand open after
+  the Mic press failed both press checks, so the checks see an open hand. That copy also showed the hand stays open
+  for every press after. The kit poses the hand only when it first takes the thing (`holdInOwnHand`,
+  `if (!ownHeld)`), so anything that opens the held hand while the thing stays in its palm would never be undone.
+  Nothing the trial does opens it.
+- Not covered by a made-up headset: what a real Quest's microphone prompt does to the session and its input
+  sources, beyond a blur with the controllers taken. The owner's check: in the agents playground, hold the dart
+  blaster in the right hand, open the menu and press Mic (the first time on that site, so the Quest asks), then a
+  tab or two with each hand. The right hand should go back to holding the blaster each time, never stay open and
+  pointing.
