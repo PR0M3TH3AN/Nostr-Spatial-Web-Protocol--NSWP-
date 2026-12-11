@@ -8,6 +8,9 @@
 //   B. This checkout's hall as built, at a desk in a fresh profile, after a real press: while the first work sings,
 //      every singer's face changes with its singing, through the faces singing shows (read from each Docent's eye: the
 //      tile of the artist's face set it shows, `docent-faces.json`), over 20 s of the work.
+//   C. The same in a made-up headset (iwer, a Quest 3): the session started by a real press on the menu's Enter VR,
+//      as a visitor starts it, and every singer's face following its singing over 20 s, as at a desk (the
+//      orchestrator's look of 2026-12-09 for the faces fault, owed since NSWP 1449).
 //
 // Each Docent's eye is read in the page through three.js's own devtools hook (the scenes it announces), so the hall
 // needs nothing added for it.
@@ -15,6 +18,7 @@
 // Sealed: no name resolves; nothing but the hall's build is answered; relays are closed.
 //
 //   node scripts/build-sites.mjs cathedral && npm run trial -- trials/cathedral-choir-faces.mjs
+//   WAYS=desk or WAYS=headset runs one of B and C (both if not said).
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
@@ -37,9 +41,9 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
 };
 setTimeout(() => {
-  console.error("cathedral-choir-faces: over five minutes, stopped");
+  console.error("cathedral-choir-faces: over nine minutes, stopped");
   process.exit(2);
-}, 5 * 60 * 1000).unref();
+}, 9 * 60 * 1000).unref();
 
 // A. Every singer of every work served: its notes and its syllables.
 const empty = [];
@@ -53,9 +57,13 @@ check(`A. every singer of the ${ORDER.length} works served has its notes and syl
 const faceSet = JSON.parse(readFileSync(join(DIST, "docent", "kit", "docent-faces.json"), "utf8")).faces;
 const nameOf = {};
 for (const [name, f] of Object.entries(faceSet)) for (const t of f.tiles ?? []) (nameOf[t] ??= []).push(name);
+const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-try {
+/** One way of being in the hall (B at a desk, C in a made-up headset): a real press, then the faces watched. */
+async function watch(way) {
+  const L = way === "headset" ? "C. in a made-up headset:" : "B.";
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  if (way === "headset") await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -80,10 +88,22 @@ try {
   const until = async (ask, ms) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
   await page.goto(`${SITE}/`, { timeout: 180000 });
   await until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.crossing?.() === "none"), 180000);
-  // A real press on the floor ahead: the browser lets sound start, and the hall's own music with it.
-  await page.mouse.click(300, 470);
+  if (way === "headset") {
+    // The menu's Enter VR, pressed with the mouse as a visitor presses it: the session starts, and with that press the
+    // browser lets sound start, and the hall's own music with it.
+    await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
+    const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
+    await until(() => enter.isVisible(), 15000);
+    const box = await enter.boundingBox();
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const presenting = await until(() => ev(() => window.__nswpTest.state.xr === "presenting"), 30000);
+    check(`${L} a real press on Enter VR starts a session`, !!presenting, await ev(() => window.__nswpTest.state.xr));
+  } else {
+    // A real press on the floor ahead: the browser lets sound start, and the hall's own music with it.
+    await page.mouse.click(300, 470);
+  }
   const singing = await until(() => ev(() => { const c = window.__nswpTest.state.choir; return c?.singing && c.at > 1 ? c : null; }), 120000);
-  check("B. the first work sings", !!singing, singing);
+  check(`${L} the first work sings`, !!singing, singing);
   // Each Docent's eye (its 24-dot screen, one material shared by its three levels of detail), by where it stands.
   const seen = new Map();
   const end = Date.now() + WATCH * 1000;
@@ -108,12 +128,15 @@ try {
   }
   const choir = await ev(() => window.__nswpTest.state.choir);
   const faces = [...seen].map(([at, s]) => ({ at, changes: s.changes, faces: [...new Set(s.tiles)].map((t) => (nameOf[t] ?? [`tile ${t}`]).join("/")) }));
-  results[`B. each Docent's faces over ${WATCH} s of ${choir?.work}`] = faces.map((f) => `${f.at}: ${f.changes} changes, ${f.faces.join(" ")}`);
+  results[`${L} each Docent's faces over ${WATCH} s of ${choir?.work}`] = faces.map((f) => `${f.at}: ${f.changes} changes, ${f.faces.join(" ")}`);
   // The singers: those whose faces move with the music; a choir of twelve.
   const following = faces.filter((f) => f.changes >= 3 && f.faces.filter((n) => SINGING.some((s) => n.split("/").includes(s))).length >= 2);
-  check(`B. twelve singers' faces follow their singing: three changes or more in ${WATCH} s, through two or more of the singing faces`, following.length >= 12, { following: following.length, of: faces.length });
-  check("B. no page errors, and no shader or WebGL line", errors.length === 0, errors);
+  check(`${L} twelve singers' faces follow their singing: three changes or more in ${WATCH} s, through two or more of the singing faces`, following.length >= 12, { following: following.length, of: faces.length });
+  check(`${L} no page errors, and no shader or WebGL line`, errors.length === 0, errors);
   await ctx.close();
+}
+try {
+  for (const way of (process.env.WAYS ?? "desk,headset").split(",")) await watch(way);
 } finally {
   await browser.close();
 }
