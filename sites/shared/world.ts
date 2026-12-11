@@ -21,6 +21,7 @@ import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWal
 import { floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
+import { cutAcross } from "./cut-across.js";
 
 type V3 = [number, number, number];
 /**
@@ -149,6 +150,13 @@ export interface WorldKit {
    */
   play: WorldPlay | null;
   /**
+   * Draw `object` only while some of `box` (in its own space: its geometry's `boundingBox`, say) is in view: tested
+   * each frame, through the object's place in the world, against the camera about to
+   * draw, both eyes at once in a headset, and drawn again for everything else (a preview). For a big merged piece
+   * whose bounding sphere, all three.js tests a mesh by, is too large to ever leave the view (`cutAcross`).
+   */
+  cullByBox(object: THREE.Object3D, box: THREE.Box3): void;
+  /**
    * Make something a visitor in a headset can pick up: with a controller's
    * grip, or a pinch of tracked fingers. Give the object a `name` to tell it
    * apart. Nobody needs to pick anything up to get around.
@@ -230,6 +238,12 @@ export interface WorldConfig {
    */
   doorGlow?: "picture" | "accent";
   sharedMusic?: boolean;
+  /**
+   * Where the world's own built mesh (`kit.builder`) is cut in two across the hall (a z, `cut-across.ts`): what lies
+   * wholly beyond it, toward +z, is drawn only while it is in view (`kit.cullByBox`). For a long hall a visitor
+   * stands at one end of and faces from. Nothing seen changes. Left out, one mesh.
+   */
+  cutAcross?: number;
   /**
    * The boards this world keeps score on, if it keeps score at all (protocol/15-scores.md). Optional: left out,
    * there is no Scores tab and nothing about scores anywhere.
@@ -899,6 +913,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const soft = builder.tone.clone().lerp(accent, 0.03);
   // The world's glowing walls (`kit.glowWalls`), kept in time each frame.
   const glowWalls = new Set<GlowWalls>();
+  // What `kit.cullByBox` was given, and what the test each frame uses.
+  const culledByBox: { object: THREE.Object3D; box: THREE.Box3 }[] = [];
+  const cullView = new THREE.Frustum();
+  const cullMatrix = new THREE.Matrix4();
+  const cullBox = new THREE.Box3();
   // Whether the world's one mesh is built: a bench asked for after it is drawn into a mesh of its own.
   let builderBuilt = false;
   /** The room's presence, once it is made (after the world builds): `kit.say` and `kit.heard` go to it. */
@@ -939,6 +958,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       sprite.position.set(...at);
       scene.add(sprite);
       return sprite;
+    },
+    cullByBox(object, box) {
+      culledByBox.push({ object, box: box.clone() });
     },
     glowWalls(options) {
       const made = createGlowWalls({ ...options, motion: () => controls.theme.motion });
@@ -990,7 +1012,18 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
   };
   const handle = cfg.build(kit) ?? {};
-  scene.add(builder.build(alloy()));
+  {
+    const built = builder.build(alloy());
+    if (cfg.cutAcross === undefined) scene.add(built);
+    else {
+      // Cut across the hall: the far piece drawn only while some of it is in view.
+      const { near, beyond } = cutAcross(built.geometry, cfg.cutAcross);
+      built.geometry.dispose();
+      const far = new THREE.Mesh(beyond, built.material);
+      scene.add(new THREE.Mesh(near, built.material), far);
+      if (beyond.boundingBox) kit.cullByBox(far, beyond.boundingBox);
+    }
+  }
   builderBuilt = true;
 
   // What this place is for, where a visitor first looks: ahead and a little to the left.
@@ -2761,7 +2794,27 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       for (const h of halls) h.hall.update(dt, head);
     });
     guard("drawing", () => {
-      renderer.render(scene, camera);
+      // What a world gave `cullByBox`: left out of this frame where none of its box is in view of the camera about
+      // to draw (in a headset, both eyes' at once, brought to this frame's pose first), and back straight after.
+      const hidden: THREE.Object3D[] = [];
+      if (culledByBox.length) {
+        let seeing: THREE.Camera = camera;
+        if (renderer.xr.isPresenting) {
+          renderer.xr.updateCamera(camera);
+          seeing = renderer.xr.getCamera();
+        } else camera.updateMatrixWorld();
+        cullView.setFromProjectionMatrix(cullMatrix.multiplyMatrices(seeing.projectionMatrix, seeing.matrixWorldInverse));
+        for (const c of culledByBox) {
+          if (!c.object.visible || cullView.intersectsBox(cullBox.copy(c.box).applyMatrix4(c.object.matrixWorld))) continue;
+          c.object.visible = false;
+          hidden.push(c.object);
+        }
+      }
+      try {
+        renderer.render(scene, camera);
+      } finally {
+        for (const o of hidden) o.visible = true;
+      }
       drawn++;
     });
   });
