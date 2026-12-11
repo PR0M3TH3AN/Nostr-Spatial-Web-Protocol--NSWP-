@@ -66013,13 +66013,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* Each row keeps its own height whatever room the list is given: when long words take room from the list's foot,
    the rows are scrolled out of sight there, and none is squeezed (a squeezed row moves every row under it). */
 .rows { display: grid; gap: ${SHEET_LOOK.rows.gap}px; grid-auto-rows: max-content; padding: ${SHEET_LOOK.rows.pad}px; overflow-y: auto; border-top: 1px solid rgba(var(--accent), ${alpha(SHEET_LOOK.rows.line)});
+  scrollbar-width: thin; scrollbar-color: rgba(var(--accent), .5) transparent; }
 /* More of the list above or below what shows: that edge fades into the glass, as the tab strip's ends do. */
 .rows.more-above { --above: ${SHEET_LOOK.rows.fade}px; }
 .rows.more-below { --below: ${SHEET_LOOK.rows.fade}px; }
 .rows.more-above, .rows.more-below {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent 100%); }
-  scrollbar-width: thin; scrollbar-color: rgba(var(--accent), .5) transparent; }
 /* A choice of colour is a row of small doorways, each lit in its own. */
 .swatches { display: flex; flex-wrap: wrap; gap: ${SHEET_LOOK.swatches.gap[0]}px ${SHEET_LOOK.swatches.gap[1]}px; padding: ${lengths(SHEET_LOOK.swatches.pad)}; }
 .swatch { width: ${SHEET_LOOK.swatch.width}px; display: grid; justify-items: center; gap: ${SHEET_LOOK.swatch.gap}px; font-size: ${alpha(SHEET_LOOK.swatch.text)}em; color: rgba(var(--ink), ${alpha(SHEET_LOOK.swatch.ink)}); }
