@@ -58478,7 +58478,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     if (!paint2 || !eyeLed || !screenLed) return null;
     const m = body.clone();
     m.userData = {};
-    m.name = "far";
+    m.name = "one";
     const own2 = (p, led, of) => ({
       [`${p}Atlas`]: led.ledAtlas,
       [`${p}Grid`]: led.ledGrid,
@@ -58552,14 +58552,15 @@ if (vPart > 0.5) {
 }`
       );
     };
-    m.customProgramCacheKey = () => "nswp-docent-far";
+    m.customProgramCacheKey = () => "nswp-docent-one";
     return m;
   }
   function oneFarMesh(level2, material) {
+    const partOf = (o) => PARTS[o.material.name];
     const parts4 = level2.children.filter((o) => {
       const m = o.material;
       return !!o.isSkinnedMesh && !Array.isArray(m) && m.name in PARTS;
-    });
+    }).sort((a, b) => partOf(a) - partOf(b));
     if (parts4.length !== 3) return null;
     const first = parts4[0];
     if (!parts4.every((p) => p.skeleton === first.skeleton && p.bindMatrix.equals(first.bindMatrix) && p.matrix.equals(first.matrix) && p.geometry.index)) return null;
@@ -59524,11 +59525,15 @@ if (fuv.x <= 1.0) {
     for (const r of Object.values(file.ranges)) for (const o of moved2(r)) rests.set(o, o.position.clone());
     const eye = own2.get("eye") ? ledPanel(own2.get("eye"), EYE_DOTS, 0.75, new Color(look.light)) : null;
     const chest = own2.get("screen") ? ledPanel(own2.get("screen"), CHEST_DOTS) : null;
-    const farLevel = model2.getObjectByName("LOD2");
     let far = null;
-    if (farLevel && eye && chest && own2.get("body") instanceof MeshPhysicalMaterial) {
+    if (eye && chest && own2.get("body") instanceof MeshPhysicalMaterial) {
       far = farDocentMaterial(own2.get("body"), own2.get("eye"), own2.get("screen"));
-      if (far && !oneFarMesh(farLevel, far)) {
+      let joined = 0;
+      for (const name of ["LOD0", "LOD1", "LOD2"]) {
+        const level2 = model2.getObjectByName(name);
+        if (far && level2 && oneFarMesh(level2, far)) joined++;
+      }
+      if (far && !joined) {
         far.dispose();
         far = null;
       }
@@ -72846,12 +72851,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return base642(new Uint8Array(out.buffer));
   }
   function screenOf(state, f, material) {
-    const found2 = [];
-    f.model.traverse((o) => {
-      const m = o.material;
-      if (!found2.length && m && !Array.isArray(m) && m.name === material && m.userData.led) found2.push(m.userData.led);
-    });
-    const led = found2[0];
+    const led = f.materials.find((m) => m.name === material && m.userData.led)?.userData.led;
     const shown5 = led?.ledAtlas.value ?? null;
     if (!led || !shown5) return null;
     const image = shown5.image;
