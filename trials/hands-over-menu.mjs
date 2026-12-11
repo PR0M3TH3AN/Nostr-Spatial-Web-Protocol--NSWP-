@@ -44,10 +44,30 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
 };
 
+// Every WebGL context the page makes, numbered, and any of them lost: the desktop runner's red (34 times "Cannot read
+// properties of null (reading '0') at onDeviceFrame") is the made-up headset's own frame reading the clear colour of
+// the world's context, which WebGL answers with null only once that context is lost. Which one was lost, when, and
+// whether it was the world's own canvas is said in the failure, with the console's WebGL lines, so the cause is named
+// rather than the made-up headset's error being let through.
+const WATCH_CONTEXTS = `(() => {
+  window.__contexts = { made: 0, lost: [] };
+  const get = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+    const made = get.call(this, kind, ...rest);
+    if (made && /webgl/.test(String(kind)) && !this.__nswpWatched) {
+      this.__nswpWatched = true;
+      const n = ++window.__contexts.made;
+      this.addEventListener("webglcontextlost", () => window.__contexts.lost.push({ n, atMs: Math.round(performance.now()), world: this === document.querySelector("canvas"), inPage: this.isConnected, size: [this.width, this.height], xr: window.__nswpTest?.state?.xr ?? null }));
+      this.addEventListener("webglcontextrestored", () => window.__contexts.lost.push({ n, restoredAtMs: Math.round(performance.now()) }));
+    }
+    return made;
+  };
+})();`;
+
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); ${WATCH_CONTEXTS}`);
   const sockets = new Set();
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => { sockets.add(new URL(ws.url()).host); ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); }); });
   await ctx.route("**/*", (route) => {
@@ -64,6 +84,8 @@ try {
   const errors = [];
   // With where it was thrown: one seen only on the desktop runner (a null read at [0], 32 times) was found by its stack.
   page.on("pageerror", (e) => errors.push(`${String(e).slice(0, 200)} at ${(e.stack ?? "").split("\n").find((l) => l.trim().startsWith("at "))?.trim().slice(3, 200) ?? "?"}`));
+  const glSaid = [];
+  page.on("console", (m) => { if (/webgl|gpu|context lost/i.test(m.text()) && glSaid.length < 20) glSaid.push(`${m.type()}: ${m.text().slice(0, 200)}`); });
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
   await page.bringToFront();
   await page.goto(`${WORLD}/${SHEET ? "?menu=sheet" : ""}`, { timeout: 60000 });
@@ -329,7 +351,10 @@ try {
     }
   }
 
-  check("nothing went wrong on the page", errors.length === 0, errors);
+  const contexts = await page.evaluate(() => window.__contexts).catch(() => null);
+  check("nothing went wrong on the page", errors.length === 0, { errors: [...new Set(errors)], times: errors.length, contexts, glSaid });
+  results["WebGL contexts the page made (said, not judged)"] = contexts?.made ?? null;
+  check("no WebGL context of the page was lost", !!contexts && contexts.lost.length === 0, { contexts, glSaid });
   results["relays asked for, and answered here with nothing"] = [...sockets];
   await ctx.close();
 } finally {
