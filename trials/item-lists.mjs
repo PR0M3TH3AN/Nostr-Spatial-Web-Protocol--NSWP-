@@ -14,7 +14,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -37,7 +37,7 @@ const check = (name, ok, got) => {
   if (!ok) (fail.push(name), console.error(`item-lists: failed: ${name}: ${JSON.stringify(got ?? null)}`));
 };
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const visit = async (itemLists) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.addInitScript((o) => (window.__nswpTrial = { gate: true, itemLists: o.itemLists, itemsOffered: [o.offered] }), { itemLists, offered: COORD });

@@ -19,7 +19,7 @@
 // headset draws it (`drawSheet`), to look at side by side. Never committed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const PICTURES = process.argv.includes("--pictures");
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
@@ -172,7 +172,7 @@ const PASSES = [
   { name: "desk, text larger", viewport: { width: 1400, height: 900 }, width: 780, worlds: ["gallery"], scale: 1.25 },
 ];
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const elsewhere = new Set();
 let tabsChecked = 0;
 try {

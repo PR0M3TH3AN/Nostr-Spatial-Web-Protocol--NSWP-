@@ -14,5 +14,7 @@ export default defineConfig({
     include: TEST_FILES,
     // Never into another checkout, wherever this is run from.
     exclude: ["**/node_modules/**", "**/.git/**", "**/.claude/**"],
+    // Nothing beyond this machine: a test that opens a WebSocket or fetches anything but loopback fails.
+    setupFiles: ["scripts/vitest-loopback-only.mjs"],
   },
 });

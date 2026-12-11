@@ -19,7 +19,7 @@
 //   npm run build:godot && node trials/godot-hands.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const DIST = join(NSWP, "engines", "godot", "dist");
@@ -37,7 +37,7 @@ const check = (name, ok, got) => {
 const refused = new Set();
 const errors = [];
 // Drawn with this machine's own graphics card, so that Godot keeps its pace: drawn without one it falls behind time.
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
 
 /** A visit to the example by someone who moves this way in a headset, with made-up hands. */
 async function visit(name, comfort) {
