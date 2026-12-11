@@ -23,7 +23,7 @@ import { createServer } from "node:https";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, SEALED, siteRules } from "./lib.mjs";
+import { ROOT as NSWP, HOST, NO_ICE, SEALED, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const DIST = join(NSWP, "engines", "godot", "dist");
@@ -65,6 +65,8 @@ try {
     return route.abort();
   });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
+  // Its rooms ask nowhere for TURN servers: then the one thing asked of anywhere else is the hidden sign-in frame.
+  await ctx.addInitScript(NO_ICE);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -167,7 +169,7 @@ try {
   rightExtra = {};
   await send();
   const rows = await page.evaluate(() => JSON.parse(window.NSWP.console("{}")).rows?.map((r) => r.id) ?? []);
-  check("E. the world's tile pressed opens the world's own tab on the arm, with its row", !!e && (await arm()).mount === "wrist" && rows.includes("world-loadout-rifle"), { console: e, rows });
+  check("E. the world's tile pressed opens the world's own tab on the arm, with its row", !!e && (await arm()).mount === "wrist" && rows.includes("act:world-loadout-rifle"), { console: e, rows });
 
   // ---- F. The palm turned back down: the tiles go, and the menu with them.
   aimAt = null;
@@ -189,7 +191,7 @@ try {
 
   await page.evaluate(() => { window.nswpPretendHands = "[]"; });
   check("nothing went wrong on the page", errors.length === 0, errors);
-  check("nothing was asked of anywhere else", asked.length === 0, [...new Set(asked)]);
+  check("nothing was asked of anywhere but the page and its sign-in frame (refused here): no TURN lookup", asked.every((o) => o === "https://bitlogin.network"), [...new Set(asked)]);
   await ctx.close();
 } finally {
   await browser.close();

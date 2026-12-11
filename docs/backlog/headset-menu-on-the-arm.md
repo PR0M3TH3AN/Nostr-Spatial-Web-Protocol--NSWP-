@@ -13,8 +13,8 @@
   add-on); the template's README and RULES.md (worlds own every face button); BitPortal (its own room on the kit's
   menu); BitBrowser (its left Menu button stays "Where to?").
 - **State:** live since kit 0.149.0 (2026-12-09; the one-HUD PR, NSWP 1460) for the kit's own worlds and the
-  template's, in a headset, at a desk and on a phone; the owner's Quest check 77. Not yet built: the arm in a Godot
-  world's headset (it still opens on B there), a follow-up for the builder.
+  template's, in a headset, at a desk and on a phone; the owner's Quest check 77. The arm in a Godot world's
+  headset built after (NSWP, the Godot arm, 2026-12-11); see "Built (2026-12-11)".
 
 ## It changes earlier answers
 
@@ -129,7 +129,19 @@
   - Where no hand is tracked at all (gaze and pinch with no hands), the floating arch stays, since there is no
     forearm to put it on.
   - Above a framed world the tile shows its icon: a world's picture isn't carried across the port.
-- **Not yet:** the arm in a Godot world's headset. The Godot add-on draws its own headset console from the kit's
-  pixels, and it still opens on B there. Moving it to the arm needs the grips' turn handed to `Nswp.hands()` and the
-  tiles drawn in Godot. That is a follow-up for the builder. Until it is done, a Godot world's visitors keep B in a
-  headset.
+- **Not yet** (at the time): the arm in a Godot world's headset. Built 2026-12-11, below.
+
+## Built (2026-12-11): the arm in a Godot world's headset
+
+- **The kit decides, the engine draws.** The palm-up test and its timing moved into `arm-up.ts`, used by the kit's
+  own worlds (console.ts) and by the engine script's `hands()`: an engine that gives each pad its `grip` (where it is,
+  the way its palm faces) and the `head` is answered with `arm` and `armDropped`. `armTiles()` and `armTilesPixels()`
+  hand it the arch and the world's tile, painted by the same code (`arm-tiles.ts`), and take their presses. `kit()`
+  gives `armTile` and `armMenu`. Engine script version 29.
+- **The Godot add-on** hands its grips (Godot's default pose is WebXR's grip space) and the head, draws the two tiles
+  on the forearm turned up, opens the console above it at half size from the arch, the world's tabs from its tile,
+  and puts it away when the palm turns down. B is the world's. With an older engine script, or an engine that gives
+  no grips, there is no `arm` and B opens the console as before.
+- **Trial:** `trials/godot-arm.mjs`, made-up hands with grips in the Godot example.
+- **Not yet:** where no hand is tracked at all, the floating arch (a Three.js world has it); and in a Godot world BitPortal's
+  console shows the world's tabs beside its own, where a Three.js world shows them only from the world's tile.
