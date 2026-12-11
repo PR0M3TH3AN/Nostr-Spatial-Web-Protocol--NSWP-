@@ -1,0 +1,60 @@
+/**
+ * The Forge's mesher, off the page's thread: given a recipe and chunk names, each chunk's field and surface, timed.
+ * Each answer carries the job it was for, so the page drops one that comes after a newer job for the same chunk (a
+ * stroke moving on, an undo). Colours are chosen here too, from the slope: grass where the ground lies flat, rock
+ * where it is steep. They are drawing only, never part of the world's state.
+ *
+ * No world, kit or DOM dependency beyond a worker's own `postMessage`: this file can move into the kit as it is.
+ */
+import { sha256Hex } from "./canonical.js";
+import { chunkField, parseKey } from "./field.js";
+import { meshChunk } from "./mc.js";
+import type { Recipe } from "./recipe.js";
+
+export interface MeshJob {
+  job: number;
+  recipe: Recipe;
+  keys: string[];
+  /** Also give each chunk's field digest (SHA-256 of its samples): for a trial comparing two loads. */
+  digest?: boolean;
+}
+
+export interface MeshAnswer {
+  job: number;
+  key: string;
+  /** Null where the chunk holds no surface. */
+  mesh: { positions: Float32Array; normals: Float32Array; colors: Float32Array; indices: Uint32Array } | null;
+  fieldMs: number;
+  meshMs: number;
+  digest: string | null;
+}
+
+const GRASS = [0.33, 0.47, 0.22], ROCK = [0.42, 0.38, 0.33], STEEP = 0.72;
+
+const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void };
+
+scope.onmessage = async (e) => {
+  const { job, recipe, keys, digest } = e.data;
+  for (const key of keys) {
+    const t0 = performance.now();
+    const f = chunkField(recipe, parseKey(key));
+    const t1 = performance.now();
+    const m = f.crosses ? meshChunk(f, recipe.grid.cellMm) : null;
+    const t2 = performance.now();
+    let mesh: MeshAnswer["mesh"] = null;
+    const transfer: Transferable[] = [];
+    if (m && m.indices.length) {
+      const colors = new Float32Array(m.normals.length);
+      for (let i = 0; i < m.normals.length; i += 3) {
+        const c = m.normals[i + 1]! > STEEP ? GRASS : ROCK;
+        colors[i] = c[0]!;
+        colors[i + 1] = c[1]!;
+        colors[i + 2] = c[2]!;
+      }
+      mesh = { positions: m.positions, normals: m.normals, colors, indices: m.indices };
+      transfer.push(m.positions.buffer, m.normals.buffer, colors.buffer, m.indices.buffer);
+    }
+    const answer: MeshAnswer = { job, key, mesh, fieldMs: t1 - t0, meshMs: t2 - t1, digest: digest ? await sha256Hex(new Uint8Array(f.values.buffer)) : null };
+    scope.postMessage(answer, transfer);
+  }
+};
