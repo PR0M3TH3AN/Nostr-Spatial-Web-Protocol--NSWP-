@@ -161,13 +161,21 @@ func _ready() -> void:
   Pointing a hand at a door within reach lights it, and the trigger goes
   through.
 
-  **The console comes up on the menu button:** B on the right hand or Y on
-  the left, the button every world's comes up on. It is the kit's own
-  console, the same controls as the page's menu, on a panel that floats
-  about a metre in front of them and stays there. A hand pointed at a row
-  lights it, and that hand's trigger presses it. The button again, or its
-  Close, puts it away, and so does walking off from it. Home is in it, under
-  Travel, and so is the way out of the headset.
+  **The menu is on the arm, as in every world.** A hand turned palm up,
+  near and in view, held a moment, shows BitPortal's arch on that forearm,
+  and the world's own tile beside it where the world has one
+  (`Nswp.world_menu`). The other hand's trigger on the arch opens the kit's
+  own console above the forearm, at half size, moving with the arm; on the
+  world's tile, the world's own tabs, or the world's press
+  (`world_menu_pressed`). The arch again, or Close, puts it away, and so does
+  turning the palm back down. No controller button opens it: B, Y and every
+  other button are your world's. Home is in it, under Travel, and so is the
+  way out of the headset. The kit decides which forearm is up, by the same
+  test as its own worlds (`Nswp.hands`, given each grip and the head, answers
+  `arm`), and paints the two tiles (`Nswp.arm_tiles`,
+  `Nswp.arm_tiles_pixels`): the visitor node places and presses them. With an
+  engine script older than version 29 there is no `arm`, and the console
+  comes up on B or Y as it did, floating about a metre in front of them.
 
   The kit draws the console's picture and says where each row is and how it
   is lit (`Nswp.console`, `Nswp.console_pixels`): the visitor node shows what
@@ -468,8 +476,8 @@ screen, a real purchase.
 - **A screen someone shares** in a room: it is watched on one of the kit's
   panels, and there are none of those here yet.
 - **In a headset:** what is in a visitor's hand (`NswpItems`) is not held or
-  used there yet, and the console doesn't sit on a raised wrist as it can in
-  a Three.js world: it floats in front of them.
+  used there yet. Where no hand is tracked at all (gaze and pinch), a
+  Three.js world floats the arch low in front; here there is no arch then.
 - **The view through a door** of where it leads: a doorway here shows its
   field of light.
 - **A room of its own shape to cross in.** The crossing's room is there, at

@@ -41,6 +41,7 @@ import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, lookScale, visitorFov } from "./desk.js";
 import { BACK_STEP, FADE_S, STEP_REACH } from "./actions.js";
 import { handsPresenting, meetHands } from "./engine-hands.js";
+import { ARM_MENU, ARM_TILE } from "./arm-up.js";
 import { reportSettings } from "./settings.js";
 import { enginePresence } from "./engine-presence.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
@@ -154,6 +155,11 @@ export function kit(): string {
     fadeSeconds: FADE_S,
     stepReach: STEP_REACH,
     backStep: BACK_STEP,
+    // The arch and the world's tile on a forearm turned palm up (`hands()` says which, `arm`): each `armTile.width`
+    // metres wide and `armTile.gap` apart; the menu opened there at `armMenu.scale` of its size, `armMenu.above` metres
+    // above the forearm and `armMenu.towardEyes` of the way to the eyes.
+    armTile: ARM_TILE,
+    armMenu: ARM_MENU,
     jumpHeight: JUMP_HEIGHT,
     jumpGravity: JUMP_GRAVITY,
     gateWidth: PORTAL_WIDTH,

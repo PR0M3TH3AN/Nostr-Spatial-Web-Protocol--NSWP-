@@ -25,6 +25,7 @@ import type { Controls } from "./ui/model.js";
 import { boxAt, createMenuDrawing, type MenuBox, type MenuDrawing } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
+import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 
 /**
  * The flat menu's own drawing, for an engine (docs/plans/headset-menu.md, step 4): one picture, the sheet with the
@@ -236,6 +237,91 @@ function sheetConsole(controls: Controls, presenting: boolean, input?: string): 
   return JSON.stringify({ open, stamp, w: m.canvas.width, h: m.canvas.height, ...place, scrolls: true, ...(fresh ? { rows: m.rows } : {}) });
 }
 
+/**
+ * The two tiles on the forearm, for an engine that draws the menu on the arm (`hands()` answers `arm`): the arch, and
+ * the world's own tile beside it where the world has one. `input` is JSON, every part optional:
+ *
+ * - `aimed`: `"open"` (the arch) or `"world"` (the world's tile) while a hand points at it, else `""`: it is lit.
+ * - `press`: `"open"` or `"world"`, at a trigger on it. The arch opens BitPortal's menu, or puts it away; the world's
+ *   tile opens the world's own tabs, or is the world's press (`world_menu_pressed`).
+ * - `have`: the `stamp` of the picture the engine already holds.
+ *
+ * It answers with JSON: `stamp` (take `NSWP.armTilesPixels()` again when it changes), `w` and `h` (the picture: the
+ * arch's tile on the left half, the world's on the right), `world` (whether there is a world's tile to show) and `open`
+ * (whether the menu is open now, after a press: open it on the arm, as `armMenu` says).
+ */
+export function armTiles(input?: string): string {
+  let ask: { aimed?: unknown; press?: unknown } = {};
+  try {
+    const read: unknown = input ? JSON.parse(input) : {};
+    if (read && typeof read === "object") ask = read as typeof ask;
+  } catch {
+    /* nothing asked */
+  }
+  const parts = engineParts();
+  const w = ARM_TILE_PX.w * 2;
+  const h = ARM_TILE_PX.h;
+  if (!parts) return JSON.stringify({ stamp: tilesStamp, w, h, world: false, open });
+  const { controls } = parts;
+  const view = controls.view();
+  if (ask.press === "open" || ask.press === "world") {
+    const m = sheetFor(controls);
+    const tile = controls.worldTile;
+    if (ask.press === "world" && tile?.press) tile.press();
+    else if (ask.press === "world" && !view.world) {
+      /* no world's tile: nothing to press */
+    } else {
+      const section = ask.press === "world" ? (view.world?.tabs[0] ?? "") : "";
+      // Pressed again on what is open: put away. Else open there.
+      if (open && (ask.press === "open" ? !onWorldTab(m) : onWorldTab(m))) setOpen(false);
+      else {
+        m.d.section = section;
+        m.d.rowsScroll = 0;
+        if (open) m.d.again();
+        else setOpen(true);
+      }
+    }
+  }
+  const aimed = ask.aimed === "open" || ask.aimed === "world" ? ask.aimed : "";
+  const world = view.world;
+  const sig = JSON.stringify([view.theme.accent, view.theme.ink, view.theme.glass, world?.name, world?.icon, world?.accent, world?.picture?.() ? 1 : 0, aimed]);
+  if (sig !== tilesSig) {
+    tilesSig = sig;
+    tilesAimed = aimed;
+    tilesStamp++;
+  }
+  return JSON.stringify({ stamp: tilesStamp, w, h, world: !!world, open });
+}
+
+/** The two tiles' picture as it now is: `w` by `h` pixels, four bytes each, from the top row down. About 570 kB. */
+export function armTilesPixels(): Uint8ClampedArray | null {
+  const parts = engineParts();
+  if (!parts) return null;
+  tilesCanvas ??= document.createElement("canvas");
+  const c = tilesCanvas;
+  c.width = ARM_TILE_PX.w * 2;
+  c.height = ARM_TILE_PX.h;
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  const half = document.createElement("canvas");
+  half.width = ARM_TILE_PX.w;
+  half.height = ARM_TILE_PX.h;
+  const hg = half.getContext("2d")!;
+  const view = parts.controls.view();
+  g.clearRect(0, 0, c.width, c.height);
+  paintArchTile(hg, half.width, half.height, view.theme, tilesAimed === "open");
+  g.drawImage(half, 0, 0);
+  paintWorldTile(hg, half.width, half.height, view, tilesAimed === "world");
+  g.drawImage(half, ARM_TILE_PX.w, 0);
+  return g.getImageData(0, 0, c.width, c.height).data;
+}
+
+let tilesStamp = 0;
+let tilesSig = "";
+let tilesAimed: "open" | "world" | "" = "";
+let tilesCanvas: HTMLCanvasElement | null = null;
+/** Whether the console shows one of the world's own tabs now. */
+const onWorldTab = (m: NonNullable<typeof sheetMade>): boolean => !!m.controls.view().sections.find((x) => x.id === m.d.section)?.world;
+
 /** For tests: forget the console that was made. */
 export function resetConsole(): void {
   sheetMade?.stop();
@@ -243,4 +329,7 @@ export function resetConsole(): void {
   open = false;
   stamp = 0;
   asked = false;
+  tilesStamp = 0;
+  tilesSig = "";
+  tilesAimed = "";
 }
