@@ -13,6 +13,7 @@ import { getTags, isHex64, type EventTemplate, type NostrEvent } from "./event.j
 import { ITEM_KIND } from "./layout.js";
 import type { Issue } from "./result.js";
 import { saleProblem, thingForSaleTags, type ItemSale } from "./selling-terms.js";
+import { hypot3 } from "./hypot.js";
 
 export const ITEM_LIMITS = {
   title: 60,
@@ -389,7 +390,7 @@ type ItemBoxOf = ReturnType<typeof itemBox>;
 const itemPoint = (point: unknown): point is [number, number, number] => Array.isArray(point) && point.length === 3 && point.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres);
 /** A point no further than `gripReach` outside the box. */
 const nearItemBox = (p: [number, number, number], box: ItemBoxOf) => p.every((x, i) => x >= box.min[i]! - ITEM_LIMITS.gripReach - 1e-9 && x <= box.max[i]! + ITEM_LIMITS.gripReach + 1e-9);
-const gripLength = (way: [number, number, number]) => Math.hypot(way[0], way[1], way[2]);
+const gripLength = (way: [number, number, number]) => hypot3(way[0], way[1], way[2]);
 /** Two ways, each not of length 0, at least `gripApart` degrees apart. */
 const gripsApart = (a: [number, number, number], b: [number, number, number]) => {
   const la = gripLength(a);

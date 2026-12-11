@@ -18,6 +18,7 @@
 import * as THREE from "three";
 import { sayStays, type Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
+import { hypot } from "@nswp/core";
 
 export const SAID_LINE = {
   /** How far ahead of the eyes, and how far below them, in metres. */
@@ -201,14 +202,14 @@ export function createSaidLine(controls: Controls): SaidLine {
         // low in front of the eyes again.
         size = Math.max(
           0.5,
-          Math.hypot(beside.at.x - head.x, beside.at.z - head.z) /
+          hypot(beside.at.x - head.x, beside.at.z - head.z) /
             SAID_LINE.ahead,
         );
         at.copy(beside.at);
         if (beside.up) at.y += painted * tall * size;
         placed = false;
       } else {
-        const flat = Math.hypot(facing.x, facing.z) || 1;
+        const flat = hypot(facing.x, facing.z) || 1;
         want.set(
           head.x + (facing.x / flat) * SAID_LINE.ahead,
           head.y - SAID_LINE.below,

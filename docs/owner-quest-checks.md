@@ -1106,6 +1106,9 @@ its own link back to the world, so a phone sign-in could never finish, for anyon
 slower headset is no longer turned away. Since later on 2026-12-08 (your "Yes to all", BitLogin dfdf89f) it takes one
 Allow on the phone, with no second step in the headset, and the phone says how it ended.
 
+Since 2026-12-11 (your "Yes to the deployments", BitPortal 477) the Quest's own browser no longer says it can't sign
+you in from a phone: the room waits for the phone in VR, and once you allow it, You says who you are signed in as.
+
 1. On your phone, be signed in at https://bitlogin.network first.
 2. In your Quest, in any of our worlds (the Gallery, say), signed out or as a guest, open the menu, You, and press
    **Sign In using Phone**.
@@ -1117,7 +1120,7 @@ Allow on the phone, with no second step in the headset, and the phone says how i
 - Say: whether it ended signed in, and how long from the press.
 - Say: whether anything asked you a second question inside the headset after you allowed it on the phone (it
   shouldn't now), and what the phone said at the end.
-- Say: anything that said "This page finds the world that opened it", "The world didn't take it", or "No headset is
+- Say: anything that said you can't sign in from a phone here, or "This page finds the world that opened it", "The world didn't take it", or "No headset is
   showing that code".
 - Try once more with the Quest's Wi-Fi turned off for a few seconds just after typing the code, then on again. Say
   whether it still ended signed in.
