@@ -35,7 +35,8 @@ const relay = [];
 const subs = new Set();
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
 const errors = [];
-// What was asked of anywhere but the Gallery: nothing, with the rooms told to ask nowhere for TURN (NO_ICE).
+// What was asked of anywhere but the Gallery, all refused: only the hidden sign-in frame (BitLogin's,
+// bitlogin.network), with the rooms told to ask nowhere for TURN (NO_ICE).
 const askedElsewhere = [];
 const visit = async (name, { phone = false, headset = false, room = false } = {}) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: phone ? { width: 390, height: 844 } : { width: 1100, height: 700 }, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
@@ -130,7 +131,7 @@ const visit = async (name, { phone = false, headset = false, room = false } = {}
 }
 
 check("no page errors", errors.length === 0, errors);
-check("nothing asked of anywhere but the Gallery", askedElsewhere.length === 0, [...new Set(askedElsewhere)]);
+check("nothing asked of anywhere but the Gallery and its signer (refused here): no TURN lookup", askedElsewhere.every((o) => o === "https://bitlogin.network"), [...new Set(askedElsewhere)]);
 await browser.close();
 console.log(JSON.stringify(results, null, 1));
 if (fail.length) {
