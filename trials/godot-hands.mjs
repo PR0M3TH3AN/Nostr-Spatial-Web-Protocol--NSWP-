@@ -84,7 +84,8 @@ async function visit(name, comfort) {
 try {
   // ---- Casual, which is how everyone starts: steps, a step back, notches.
   {
-    const v = await visit("casual", null);
+    // Casual, as someone who chose it has it kept (the default is intense since 2026-12-11).
+    const v = await visit("casual", { move: "steps", turn: "steps", turnStep: 30, narrow: true, fade: true, moveHand: "left" });
     check("casual/the Godot example comes up, and says what its hands mean", !!v.up, v.up && v.up.hands);
     await v.hands();
     await v.settle();
@@ -190,7 +191,8 @@ try {
 
   // ---- Intense: one stick walks, the other turns, smoothly.
   {
-    const v = await visit("intense", { move: "smooth", turn: "smooth", turnStep: 30, narrow: false, fade: false, moveHand: "left" });
+    // Intense, as a visitor who never chose has it: the default since 2026-12-11.
+    const v = await visit("intense", null);
     check("intense/the Godot example comes up", !!v.up);
     await v.hands();
     await v.settle();

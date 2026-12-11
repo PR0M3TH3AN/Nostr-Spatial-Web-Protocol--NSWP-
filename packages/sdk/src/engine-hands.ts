@@ -47,10 +47,10 @@ export function meetHands(controls: Controls | undefined, arrivedIntense = false
   keeper?.dispose();
   starts.clear();
   handsControls = controls;
-  // The one question ("casual or intense?") is asked in the headset's console, the first time they are in a headset.
-  // So it is asked once an engine shows that it draws the console (`askHowTheyMove`, called from engine-console.ts),
-  // and never by a world whose engine draws none: there it would be asked where nobody could answer. Such a
-  // visitor moves the casual way unless they chose otherwise, here or where they came from.
+  // The first-time note ("you move smoothly; steps are a press away") is shown in the headset's console, the first
+  // time they are in a headset. So it is shown once an engine shows that it draws the console (`askHowTheyMove`,
+  // called from engine-console.ts), and never by a world whose engine draws none: there nobody could press it. Such
+  // a visitor moves the intense way, the default, unless they chose otherwise, here or where they came from.
   keeper = keepComfort({
     ...(controls ? { controls } : {}),
     ...(arrivedIntense ? { arrivedIntense: true } : {}),

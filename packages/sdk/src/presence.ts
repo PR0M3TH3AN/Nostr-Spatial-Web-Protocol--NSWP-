@@ -1168,6 +1168,12 @@ export function createPresence(d: PresenceOptions): Presence {
     if (!ownHeld) {
       heldHand?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
       ownHeld = { palm, model: heldHand };
+    } else if (heldHand && !heldHand.closed) {
+      // Found open while the thing is still in its palm: closed round it again (docs/backlog/hand-stuck-pointing.md;
+      // the owner's Quest 3S, 2026-12-09: the hand stayed pointing after a press, holding the dart blaster). The hand
+      // was posed only when it first took the thing, so whatever opened it was never undone. One test a frame, no
+      // copy; the hand is posed again only when it is open.
+      heldHand.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
     }
     return true;
   };

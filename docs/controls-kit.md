@@ -263,11 +263,14 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   nothing here knows a make or a model. A wand with a touchpad and no stick
   uses the touchpad, counted only while it is clicked. With one stick, that
   stick turns and steps.
-- **Comfortable unless asked.** The defaults turn and move in steps. Under
-  **Moving** a visitor can choose to walk and turn smoothly, change how far a
-  turn goes, swap which hand moves them, and keep or drop the darkened edge
+- **Smooth, with steps one press away.** The default is the intense way: one
+  stick walks and the other turns, smoothly (the owner, 2026-12-11). The first
+  time in a headset the menu comes up at a note saying so, with **Move in steps
+  instead** and **Keep moving smoothly**; it goes by itself after 15 seconds
+  (`MOVE_NOTE`). Under **Moving** a visitor can go back to steps, change how far
+  a turn goes, swap which hand moves them, and keep or drop the darkened edge
   that goes with moving smoothly. Their choices are kept in their browser, for
-  that site.
+  that site, and someone who chose before keeps their choice.
 - **A buzz** in the hand on a turn, a step, a grab and a press, where the
   controller can. `input.pulse(slot, strength, ms)` sends one.
 - **What is drawn.** A plain controller in the kit's own style, the same for
@@ -293,12 +296,14 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   own, and `points` the way the holding hand points. It turns the main hand's
   grip over for the left, aims a thing carried `aimed` along `points`, hangs
   anything else upright, and gives the grip used, for the hand to close round
-  (`heldModelOn(grip)?.hold(...)`). `heldInPalm`, `heldTurn`, `mirroredGrip`
-  and `palmOnGrip` are there too.
+  (`heldModelOn(grip)?.hold(...)`); its `closed` says whether it holds
+  anything now, cheaply enough to ask each frame. `heldInPalm`, `heldTurn`,
+  `mirroredGrip` and `palmOnGrip` are there too.
 - **A world's own held thing, as a Bag item is.** `presence.holdOwn(thing,
   how, does)` does all of it for you: in a headset it puts the thing in the
   holding hand's palm by its grip each frame, aimed along that hand's ray, the
-  hand closed round it; the free hand's grip (or bare hand's pinch) on it takes
+  hand closed round it (and closed again the frame it is found open while the
+  thing is still in its palm, whatever opened it); the free hand's grip (or bare hand's pinch) on it takes
   it, as "Swap hands" in the Bag tab does at a desk and on a phone; the room is
   told which hand; the tag over the hand says its presses; and B (Y on the
   left) on the holding hand is its second press, the menu the free hand's.

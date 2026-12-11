@@ -421,11 +421,20 @@ is only ever present can't.
 
 ### Asked once
 
-The first time a visitor is in a place at a desk with a mouse, or in a
-headset, with nothing said about how they move there (no `intense`, or no
-`headset`, in what they arrived with) and nothing kept by that site, the
-place asks them once: casual or intense, and that it can be changed later.
-Put away without an answer, it is casual. Their answer is then a setting like
+The first time a visitor is in a place at a desk with a mouse, with nothing
+said about how they move there (no `intense` in what they arrived with) and
+nothing kept by that site, the place asks them once: casual or intense, and
+that it can be changed later. Put away without an answer, it is casual.
+
+In a headset, with nothing said (no `headset`) and nothing kept, they are
+not asked: the reference SDK starts them the intense way, walking and
+turning smoothly, and the first time tells them so, in the console, with
+one press that puts them in steps instead and one that keeps it. It goes
+by itself after a while; gone, or put away, it is the intense way, kept
+(the owner, 2026-12-11). A world that starts a headset in steps needs no
+note.
+
+Either way, their answer is then a setting like
 the rest: it goes through every door, so no place they reach that way asks
 again, and their client may keep it with their other settings for their next
 device. Until they have answered, a place says nothing about it. On a touch

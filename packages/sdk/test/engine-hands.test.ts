@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BACK_STEP, deadzone, DEFAULT_COMFORT, FADE_S, INTENSE_COMFORT, Locomotion, STEP_REACH, type HeldPad, type PadState } from "../src/actions.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MOVE_NOTE } from "../src/comfort-controls.js";
+import { BACK_STEP, CASUAL_COMFORT, deadzone, DEFAULT_COMFORT, FADE_S, INTENSE_COMFORT, Locomotion, STEP_REACH, type HeldPad, type PadState } from "../src/actions.js";
 import { askHowTheyMove, hands, handsPresenting, meetHands, resetHands } from "../src/engine-hands.js";
 import { resetSettings } from "../src/settings.js";
 import { createControls } from "../src/ui/model.js";
@@ -35,7 +36,14 @@ const right = (stick: [number, number] = [0, 0], more: Partial<Read> = {}): Read
 const pad = (stick: [number, number], more: Partial<PadState> = {}): PadState => ({ stick, from: "thumbstick", trigger: 0, squeeze: 0, primary: false, secondary: false, press: false, ...more });
 
 describe("what the hands mean, asked by an engine", () => {
-  it("is the casual way to start with: a stick held forward chooses where to step, and letting go steps", () => {
+  it("is the intense way to start with, for someone who never chose: one stick walks, the other turns, no fade", () => {
+    expect(ask([left(), right()])).toMatchObject({ fade: false, intense: true, stepping: false });
+    expect((ask([left([0, 1]), right()]).walk as number[])[1]).toBeGreaterThan(0);
+    expect(ask([left(), right([1, 0])]).turn).toBeLessThan(0);
+  });
+
+  it("is the casual way once chosen: a stick held forward chooses where to step, and letting go steps", () => {
+    kept.set("nswp:comfort", JSON.stringify({ ...DEFAULT_COMFORT, ...CASUAL_COMFORT }));
     expect(ask([left(), right()])).toMatchObject({ turn: 0, walk: [0, 0], aiming: [], stepFrom: [], fade: true, mayStep: true, intense: false, narrow: 0 });
     expect(ask([left([0, 1]), right()])).toMatchObject({ aiming: [0], stepFrom: [] });
     expect(ask([left([0, 1]), right()])).toMatchObject({ aiming: [0], stepFrom: [] });
@@ -44,6 +52,7 @@ describe("what the hands mean, asked by an engine", () => {
   });
 
   it("turns a notch for each flick of the other stick, to the right for a push to the right", () => {
+    kept.set("nswp:comfort", JSON.stringify({ ...DEFAULT_COMFORT, ...CASUAL_COMFORT }));
     expect(ask([left(), right([1, 0])]).turn).toBe(-DEFAULT_COMFORT.turnStep);
     // Held, it is still one notch.
     expect(ask([left(), right([1, 0])]).turn).toBe(0);
@@ -52,6 +61,7 @@ describe("what the hands mean, asked by an engine", () => {
   });
 
   it("steps back a metre for a stick pulled back, once, and paces it like any other step", () => {
+    kept.set("nswp:comfort", JSON.stringify({ ...DEFAULT_COMFORT, ...CASUAL_COMFORT }));
     expect(ask([left([0, -1]), right()]).walk).toEqual([0, -BACK_STEP]);
     expect(ask([left([0, -1]), right()]).walk).toEqual([0, 0]);
     // Let go and pulled again at once: too soon, as someone running would not have covered a metre yet.
@@ -106,6 +116,7 @@ describe("what the hands mean, asked by an engine", () => {
   });
 
   it("takes whatever an engine hands it without throwing, and means nothing by what it can't read", () => {
+    kept.set("nswp:comfort", JSON.stringify({ ...DEFAULT_COMFORT, ...CASUAL_COMFORT }));
     const nothing = { turn: 0, walk: [0, 0], aiming: [], stepFrom: [], menu: false, jump: false };
     for (const bad of ["", "nothing", "[]", "null", '{"pads":"two"}', '{"dt":"fast","pads":[null,5,{"index":7},{"index":0,"stick":"up"}]}']) expect(JSON.parse(hands(bad)), bad).toMatchObject(nothing);
     // Out of range, and more than two: clamped, and the first in each slot is the one read.
@@ -132,8 +143,14 @@ describe("what the hands mean, asked by an engine", () => {
       meetHands(controls);
       await new Promise((r) => setTimeout(r, 0));
       const moving = () => controls.view().sections.find((s) => s.id === "moving")!.items;
-      expect(moving().map((i) => i.id)).toEqual(["move-style", "move-mode", "turn-mode", "move-hand", "move-fade"]);
+      // The default is intense, so the narrowing row is there too.
+      expect(moving().map((i) => i.id)).toEqual(["move-style", "move-mode", "turn-mode", "move-hand", "move-narrow", "move-fade"]);
+      expect(moving()[0]!.label).toBe("In a headset: intense");
+      controls.run("move-style");
+      await new Promise((r) => setTimeout(r, 0));
       expect(moving()[0]!.label).toBe("In a headset: casual");
+      expect(ask([left([0, 1]), right()])).toMatchObject({ intense: false, fade: true, stepping: true });
+      expect(JSON.parse(kept.get("nswp:comfort")!)).toMatchObject({ move: "steps", turn: "steps" });
       controls.run("move-style");
       await new Promise((r) => setTimeout(r, 0));
       expect(moving()[0]!.label).toBe("In a headset: intense");
@@ -182,6 +199,64 @@ describe("the numbers a headset needs, beside the others", () => {
       askHowTheyMove();
       expect(shown).toHaveLength(1);
     });
+  });
+
+  it("tell them the first time that they move smoothly, with a press for steps; the press switches and puts it away", async () => {
+    const controls = createControls({ title: "The Foundry" });
+    const signals: string[] = [];
+    controls.onSignal((name) => void signals.push(name));
+    meetHands(controls);
+    handsPresenting(true);
+    askHowTheyMove();
+    expect(signals).toContain("show:how-you-move");
+    const note = controls.view().sections.find((x) => x.id === "how-you-move")!;
+    expect(typeof note.note === "function" ? note.note() : note.note).toBe(MOVE_NOTE.says);
+    expect(note.items.filter((i) => !(typeof i.hidden === "function" ? i.hidden() : i.hidden)).map((i) => i.label)).toEqual([MOVE_NOTE.steps, MOVE_NOTE.smooth]);
+    controls.run("how-casual");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(signals).toContain("hide:how-you-move");
+    expect(ask([left(), right()])).toMatchObject({ intense: false, stepping: true, fade: true });
+    expect(JSON.parse(kept.get("nswp:comfort")!)).toMatchObject({ move: "steps", turn: "steps" });
+  });
+
+  it("let the note go by itself after a while, keeping the smooth way, and never show it again", () => {
+    vi.useFakeTimers();
+    try {
+      const controls = createControls({ title: "The Foundry" });
+      const signals: string[] = [];
+      controls.onSignal((name) => void signals.push(name));
+      meetHands(controls);
+      handsPresenting(true);
+      askHowTheyMove();
+      vi.advanceTimersByTime(MOVE_NOTE.stays * 1000 - 100);
+      expect(signals).not.toContain("hide:how-you-move");
+      vi.advanceTimersByTime(200);
+      expect(signals).toContain("hide:how-you-move");
+      expect(JSON.parse(kept.get("nswp:comfort")!)).toMatchObject({ move: "smooth", turn: "smooth" });
+      // The next session, the next world: not shown again.
+      handsPresenting(false);
+      handsPresenting(true);
+      const next = createControls({ title: "The next world" });
+      const later: string[] = [];
+      next.onSignal((name) => void later.push(name));
+      meetHands(next);
+      askHowTheyMove();
+      expect(later).not.toContain("show:how-you-move");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keep a visitor's own earlier choice: casual stays casual, and no note", () => {
+    kept.set("nswp:comfort", JSON.stringify({ ...DEFAULT_COMFORT, ...CASUAL_COMFORT }));
+    const controls = createControls({ title: "The Foundry" });
+    const signals: string[] = [];
+    controls.onSignal((name) => void signals.push(name));
+    meetHands(controls);
+    handsPresenting(true);
+    askHowTheyMove();
+    expect(signals).not.toContain("show:how-you-move");
+    expect(ask([left(), right()])).toMatchObject({ intense: false, stepping: true });
   });
 
   it("come with a new version of the script, since an engine can see them", async () => {
