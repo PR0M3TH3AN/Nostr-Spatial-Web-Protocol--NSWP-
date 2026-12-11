@@ -18683,6 +18683,19 @@ ${e.o.says}`;
     nudgeMs = cleanSoundNudge(ms) ?? 0;
   }
 
+  // packages/sdk/src/sound-note.ts
+  var SOUND_PLACE_WORDS = {
+    none: "This place has no music of its own.",
+    world: "This place plays its own music.",
+    kit: "This place plays the music every world starts with.",
+    made: "This place's music is made by your browser, from its name."
+  };
+  var SOUND_OWN_WORDS = "Your own music is kept in this browser, for this site, and only you hear it.";
+  var SOUND_OFF_WORDS = "All sound is off.";
+  function soundNote(music, off) {
+    return `${off ? `${SOUND_OFF_WORDS} ` : ""}${SOUND_PLACE_WORDS[music]} ${SOUND_OWN_WORDS}`;
+  }
+
   // packages/sdk/src/file-store.ts
   var DB = "nswp-panels";
   function files() {
@@ -19979,7 +19992,8 @@ ${e.o.says}`;
         id: "sound",
         label: "Sound",
         icon: "sound",
-        note: () => `${sounds2.levels.off ? "All sound is off. " : ""}${sounds2.music === "none" ? "This place has no music of its own." : sounds2.music === "world" ? "This place plays its own music." : sounds2.music === "kit" ? "This place plays the music every world starts with." : "This place's music is made by your browser, from its name."} Your own music is kept in this browser, for this site, and only you hear it.`
+        // Under a client's menu, the client's own page and the world each keep only their own part (sound-note.ts).
+        note: () => soundNote(sounds2.music, sounds2.levels.off)
       });
       songs.forEach(
         (s, i) => controls2.add({
@@ -64814,9 +64828,12 @@ if (fuv.x <= 1.0) {
     "sound-hum",
     "sound-words",
     // "Sound comes late? Nudge" travels as the volumes do, so it is the client's too; its line goes with it. How long
-    // sound takes to reach them stays the world's: it is what this world's page hears.
+    // sound takes to reach them is the client's to show as well: the same browser, the same speakers or headphones and
+    // the same nudge, so one row says it. Said by the world too, it stood twice under a client (f97218dc, found
+    // 2026-12-11); a world still keeps its own figure for its singers, and only stops describing the row.
     "sound-nudge",
     "sound-nudge-hint",
+    "sound-delay",
     "juke-add",
     "juke-play",
     "juke-next",
@@ -68363,6 +68380,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return unreachable(item.kind);
     }
   }
+  var SAYS_MOST_LINES = 4;
   function rowParts(measure, scale, item, w) {
     const P = SHEET_LOOK.row;
     const icon2 = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
@@ -68494,6 +68512,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const now = card.now.length ? C.gap[0] + 5 + 0.9 * S * scale * LH : 0;
     return { id: "card", kind: "card", card, h: 2 + 2 * C.pad + top + quote + now, lines: text2 };
   }
+  var SAY_PAD = [8, 12];
+  var SAY_EDGE = 2;
   function laySheet(view2, sectionId, o) {
     useSkin(view2, "console");
     const scale = (view2.theme.scale || 1) * skinNow.size;
@@ -68539,6 +68559,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return { r, h: 1 + 2 * SHEET_LOOK.rows.pad + r.height + noteH(noteLines(s)) + noteH(saidLines(s)) };
     };
     const saysH = S * scale * LH + SHEET_LOOK.says.pad;
+    const saysW = width - 2 - 2 * SHEET_LOOK.rows.pad;
+    const saysLines = o.says ? wrapWords2(m, o.says, font(scale), saysW - 2 * SAY_PAD[1] - SAY_EDGE).slice(0, SAYS_MOST_LINES) : [];
+    const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + saysLines.length * S * scale * LH);
     const footH = Math.max(SHEET_LOOK.foot.close.height, 2 + 2 * SHEET_LOOK.foot.pin.pad[0] + Math.max(SHEET_LOOK.foot.pin.icon, SHEET_LOOK.foot.pin.text * S * scale * LH)) + SHEET_LOOK.foot.pad[2];
     const around = stripBottom + saysH + SHEET_LOOK.says.after + footH + 1;
     const tallest = Math.max(0, ...view2.sections.map((s) => needs(s).h));
@@ -68547,7 +68570,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const nLines = section ? noteLines(section) : [];
     const sLines = section ? saidLines(section) : [];
     const footTop = height - 1 - footH;
-    const saysTop = footTop - SHEET_LOOK.says.after - saysH;
+    const saysTop = footTop - SHEET_LOOK.says.after - saysNow;
     const room3 = saysTop - stripBottom - noteH(nLines) - noteH(sLines);
     const rowsH = Math.max(0, Math.min(1 + 2 * SHEET_LOOK.rows.pad + here.r.height, room3));
     const rowsAt = { y: stripBottom, h: rowsH };
@@ -68577,7 +68600,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       rows,
       note,
       said: said3,
-      says: { id: "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: width - 2 - 2 * SHEET_LOOK.rows.pad, h: saysH },
+      says: { id: "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...saysLines.length ? { lines: saysLines } : {} },
       pin,
       close
     };
@@ -69192,6 +69215,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let sheetLayout = null;
     let shownTab = "";
     let barLayout = null;
+    let says = "";
+    let saysUntil = 0;
+    controls2.onSay((text2) => {
+      says = String(text2 ?? "");
+      saysUntil = performance.now() + sayStays(says);
+    });
+    const saidNow = () => says && performance.now() < saysUntil ? says : "";
     const d = {
       sheet,
       bar,
@@ -69214,11 +69244,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (!view2.sections.some((s) => s.id === d.section)) d.section = view2.sections[0]?.id ?? "";
         const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
         const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
-        const sig = JSON.stringify([view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, view2.sections.map(slid), look]);
+        const now = saidNow();
+        const sig = JSON.stringify([view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, view2.sections.map(slid), look, now]);
         let drew = false;
         if (sig !== sheetDrawn) {
           sheetDrawn = sig;
-          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab });
+          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now } : {} });
           shownTab = d.section;
           d.tabsScroll = sheetLayout.tabsScroll;
           sheet.width = Math.round(sheetLayout.width * k);
