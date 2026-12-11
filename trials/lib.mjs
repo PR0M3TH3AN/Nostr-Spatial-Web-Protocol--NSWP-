@@ -117,43 +117,41 @@ export const onMachine = (url) => {
     return false;
   }
 };
-/** The off-machine relays a stand-in answered, said when the trial ends. */
-export const sealedSockets = { standIn: new Set() };
+/** The sockets a page asked for off this machine, which the seal left nowhere to go: said when the trial ends. */
+export const sealedSockets = { refused: new Set() };
 process.on("exit", () => {
-  if (sealedSockets.standIn.size) console.error(`sealed: relays answered by the stand-in: ${[...sealedSockets.standIn].join(", ")}`);
+  if (sealedSockets.refused.size) console.error(`sealed: sockets asked for off this machine, and refused by the seal: ${[...sealedSockets.refused].join(", ")}`);
 });
 const guardPage = (page) =>
   page.on("websocket", (ws) => {
     if (onMachine(ws.url())) return;
-    console.error(`sealed: FAILED: a WebSocket to ${ws.url()} got past the trial's routes and the stand-in (one opened in a worker, which routeWebSocket doesn't see); stopped`);
-    process.exit(3);
+    let origin = ws.url();
+    try {
+      origin = new URL(ws.url()).origin;
+    } catch {}
+    sealedSockets.refused.add(origin);
+    // Asked for is not gone out: under the seal an off-machine name finds no address. One that carries a frame has.
+    const out = () => {
+      console.error(`sealed: FAILED: a WebSocket to ${ws.url()} got past the seal and carried a frame; stopped`);
+      process.exit(3);
+    };
+    ws.once("framesent", out);
+    ws.once("framereceived", out);
   });
 /**
  * Every context a trial's browser makes is watched as it is made (Playwright's own `chromium`, `firefox` and
- * `webkit`, patched once when this file is imported; every trial that launches a browser imports `SEALED` from it):
- * - a WebSocket to anywhere off this machine is answered by a stand-in relay that keeps nothing (EOSE to a REQ, OK to
- *   an EVENT), unless the trial's own `routeWebSocket` answers it (registered later, so it wins); one to this
- *   machine goes through;
- * - a WebSocket that still goes out to anywhere off this machine (opened in a worker, which `routeWebSocket` doesn't
- *   see: nswp-agents' finding, 2026-12-11) stops the trial at once, exit 3.
- * The seal's resolver rules already leave such a socket nowhere to go; this says it was tried.
+ * `webkit`, patched once when this file is imported; every trial that launches a browser imports `SEALED` from it).
+ * A WebSocket a page opens to anywhere off this machine that carries a frame, one opened in a worker (which
+ * `routeWebSocket` doesn't see: nswp-agents' finding, 2026-12-11) included, stops the trial at once, exit 3. Those
+ * the seal refused are listed when the trial ends. A socket the trial's own `routeWebSocket` answers never reaches
+ * the network, and isn't seen here.
+ *
+ * Nothing here answers a socket: any `routeWebSocket` on a context makes the page that opened the socket count as
+ * pressed (`navigator.userActivation`), with no input at all, so a stand-in on every context would press every page
+ * of every trial before the trial does (menu-client's launch, 2026-12-11). A trial about presses routes no socket of
+ * the page it presses in: the seal keeps them off the network.
  */
 export async function sealContext(ctx) {
-  await ctx.routeWebSocket(/.*/, (ws) => {
-    if (onMachine(ws.url())) return ws.connectToServer();
-    sealedSockets.standIn.add(new URL(ws.url()).origin);
-    ws.onMessage((raw) => {
-      let m;
-      try {
-        m = JSON.parse(String(raw));
-      } catch {
-        return;
-      }
-      if (!Array.isArray(m)) return;
-      if (m[0] === "EVENT") ws.send(JSON.stringify(["OK", m[1]?.id ?? "", true, ""]));
-      else if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]]));
-    });
-  });
   for (const page of ctx.pages()) guardPage(page);
   ctx.on("page", guardPage);
   return ctx;
