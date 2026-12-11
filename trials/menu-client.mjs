@@ -34,7 +34,7 @@
 // never 1, which is a failed check.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 

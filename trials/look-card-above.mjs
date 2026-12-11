@@ -12,7 +12,7 @@
 //   npm run build && npm run trial -- trials/look-card-above.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, HOST, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -42,7 +42,7 @@ const rules = siteRules(DIST, { "https://portal.bitblocks.network": CLIENT });
 // Drawn with this machine's graphics card, as a visitor's page is (menu-client.mjs says why): drawn without one, the
 // world renders a frame or two a second, and the preview with it. `--software` draws that way, and says the rate.
 const SOFTWARE = process.argv.includes("--software");
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: SOFTWARE ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] : ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), ...(SOFTWARE ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] : ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"])] });
 {
   const probe = await browser.newPage();
   results["what drew the pages"] = await probe.evaluate(() => {
