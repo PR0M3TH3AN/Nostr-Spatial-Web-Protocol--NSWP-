@@ -527,11 +527,10 @@ describe("the Docent's screens", () => {
     await d.ready;
     expect(d.showing).toMatchObject({ face: "set", chest: "mark" });
     expect(d.model.getObjectByName("docent")).toBeTruthy();
-    // Its own eye and chest are the panels.
-    const mats: THREE.Material[] = [];
-    d.model.traverse((o) => (o as THREE.Mesh).isMesh && mats.push((o as THREE.Mesh).material as THREE.Material));
-    const eye = mats.find((m) => m.name === "eye")!;
-    const chest = mats.find((m) => m.name === "screen")!;
+    // Its own eye and chest are the panels: their materials hold the pictures, which the one material every level
+    // draws with reads.
+    const eye = d.materials.find((m) => m.name === "eye")!;
+    const chest = d.materials.find((m) => m.name === "screen")!;
     expect(eye.userData.led).toBeDefined();
     expect(chest.userData.led).toBeDefined();
     d.setFace(null);
