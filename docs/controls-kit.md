@@ -1294,8 +1294,10 @@ to read: the kit holds the messages, and shows them to the visitor.
 A **Sessions** tab is there only in a world served from a laptop whose
 local server carries its owner's Sessions relay (docs/local-server.md, "The
 Sessions relay, carried"): his Claude Code sessions, each a thread with him,
-in the same panel, written to with the headset's keyboard and its microphone
-key. You add nothing here either. A deployed world never has it.
+in the same panel, each reply under what it answers, written to with the
+headset's keyboard and its microphone key. Each row says when the session
+last started, and whether its owner's last message is still not answered.
+You add nothing here either. A deployed world never has it.
 
 Where they haven't let your world yet, call `worldSigner().want(["follows"])`
 and then `worldSigner().unlock()`, both from the same press. Don't ask on

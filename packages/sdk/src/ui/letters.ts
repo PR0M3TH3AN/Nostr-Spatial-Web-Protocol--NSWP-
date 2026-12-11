@@ -54,6 +54,8 @@ export interface LettersOptions {
   title?(name: string): string;
   /** What it says where they write, given who it is with: who can read it. */
   lead?(name: string): string;
+  /** `lines` comes in the order to draw it (a session's replies under what they answer), not to be put in time order. */
+  ordered?: boolean;
 }
 
 export interface UiLetters {
@@ -123,7 +125,17 @@ export function createUiLetters(changed: () => void, now: () => number = () => D
     view() {
       const name = typeof opts?.with === "function" ? opts.with() : (opts?.with ?? "");
       // What is on its way, or didn't go, stands where it was written: not after everything that came later.
-      const lines: LetterLine[] = opts ? [...opts.lines().map((l) => ({ ...l, state: "out" as const })), ...waiting].sort((a, b) => a.at - b.at) : [];
+      const given: LetterLine[] = opts ? opts.lines().map((l) => ({ ...l, state: "out" as const })) : [];
+      let lines: LetterLine[];
+      if (opts?.ordered) {
+        // In the order given, and what is on its way after the last line that isn't later than it.
+        lines = given;
+        for (const w of waiting) {
+          let i = lines.length;
+          while (i > 0 && lines[i - 1]!.at > w.at) i--;
+          lines.splice(i, 0, w);
+        }
+      } else lines = opts ? [...given, ...waiting].sort((a, b) => a.at - b.at) : [];
       return {
         ready: !!opts,
         title: name && opts?.title ? opts.title(name) : name ? `${name}, privately` : "Private messages",

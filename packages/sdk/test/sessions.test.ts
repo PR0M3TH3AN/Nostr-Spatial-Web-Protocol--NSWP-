@@ -82,6 +82,30 @@ const sessionsFor = async (r: ReturnType<typeof relay>, url = RELAY) => {
   });
 };
 
+describe("a thread, as it is drawn", () => {
+  const m = (id: string, from: string, at: number, replyTo?: string) => ({ id: id.repeat(64), from, to: [], text: id, at, ...(replyTo ? { replyTo: replyTo.repeat(64) } : {}) });
+  it("puts each reply under the message it answers, oldest first throughout", async () => {
+    const { threaded } = await import("../src/sessions.js");
+    const me = "1".repeat(64);
+    const it2 = "2".repeat(64);
+    // He asks two things; it answers the second first, then the first; a reply to something not here stands in time.
+    const thread = [m("a", me, 10), m("b", me, 20), m("c", it2, 30, "b"), m("d", it2, 40, "a"), m("e", it2, 50, "f"), m("g", me, 60, "d")];
+    expect(threaded(thread).map((x) => x.text)).toEqual(["a", "d", "g", "b", "c", "e"]);
+  });
+
+  it("says a message is not answered yet only after a few minutes with nothing from the session since", async () => {
+    const { notAnswered, NOT_ANSWERED_SEC } = await import("../src/sessions.js");
+    const me = "1".repeat(64);
+    const it2 = "2".repeat(64);
+    expect(notAnswered([m("a", me, 100)], it2, 100 + NOT_ANSWERED_SEC - 1)).toBeNull();
+    expect(notAnswered([m("a", me, 100)], it2, 100 + NOT_ANSWERED_SEC)).toBe(100);
+    expect(notAnswered([m("a", me, 100), m("b", it2, 150)], it2, 1000)).toBeNull();
+    // Answered by a reply stamped a moment earlier on the session's clock, which marks what it answers.
+    expect(notAnswered([m("a", me, 100), m("b", it2, 90, "a")], it2, 1000)).toBeNull();
+    expect(notAnswered([m("b", it2, 90)], it2, 1000)).toBeNull();
+  });
+});
+
 describe("the owner's sessions, through his own relay and the world's signer", () => {
   it("signs in for the address it connected to, reads a session's thread whatever order it comes in, and leaves a friend's message unread", async () => {
     const r = relay();
@@ -112,7 +136,7 @@ describe("the owner's sessions, through his own relay and the world's signer", (
     for (const w of [reply.wrap, friends.wrap, announced.wrap]) r.say("EVENT", "sessions", w);
     r.say("EOSE", "sessions");
     await settle();
-    expect(s.sessions()).toEqual([{ key: sk, name: "grove-door", folder: "/home/owner/worlds/grove", branch: "wider-door", at: T + 20, unread: 0 }]);
+    expect(s.sessions()).toEqual([{ key: sk, name: "grove-door", folder: "/home/owner/worlds/grove", branch: "wider-door", started: T + 10, at: T + 20, unread: 0 }]);
     const thread = s.thread(sk);
     expect(thread.map((m) => m.text)).toEqual(["grove-door is here.", "Done: the door is wider."]);
     expect(thread[1]).toMatchObject({ id: reply.id, replyTo: "a".repeat(64), subject: "grove-door" });
@@ -125,6 +149,12 @@ describe("the owner's sessions, through his own relay and the world's signer", (
     expect(s.sessions()[0]!.unread).toBe(1);
     s.seen(sk);
     expect(s.sessions()[0]!.unread).toBe(0);
+
+    // Started again, on another branch: its latest announcement says what it is now; an older one doesn't undo it.
+    r.say("EVENT", "sessions", writeTo(session, me, { text: "grove-door is here again.", tags: [["nswp-session", "start", "grove-door", "/home/owner/worlds/grove", "next-door"]], at: T + 40 }).wrap);
+    r.say("EVENT", "sessions", writeTo(session, me, { text: "an old start", tags: [["nswp-session", "start", "grove-door", "/home/owner/worlds/grove", "old-door"]], at: T + 1 }).wrap);
+    await settle();
+    expect(s.sessions()[0]).toMatchObject({ branch: "next-door", started: T + 40 });
   });
 
   it("writes to a session: the signer writes and seals, this page wraps and sends both, and the session can read it", async () => {

@@ -3,12 +3,14 @@
  * docs/backlog/build-from-inside-a-world.md, part 3). On the arm in a headset, as every tab is.
  *
  * There only where this page's own server carries his Sessions relay (`sessionsRelayHere`). The tab lists each
- * session that has announced itself, the latest to speak first, with what came since he last looked. Choosing one
- * puts its thread up in the panel a private conversation is in (ui/letters.ts), written to with the headset's
- * keyboard, whose microphone key types what is said (speech.ts).
+ * session that has announced itself, the latest to speak first: its name and branch, when it last started, what came
+ * since he last looked, and whether his last message to it is still not answered after a few minutes. Choosing one
+ * puts its thread up in the panel a private conversation is in (ui/letters.ts), each reply under the message it
+ * answers, written to with the headset's keyboard, whose microphone key types what is said (speech.ts).
  */
 import { SESSION_LIMITS } from "@nswp/core";
-import type { Sessions } from "./sessions.js";
+import { notAnswered, NOT_ANSWERED_SEC, threaded, type Sessions } from "./sessions.js";
+import { ago } from "./ui/feed.js";
 import type { Controls, UiAction } from "./ui/model.js";
 import { guestHere, signInFirst } from "./ui/sign-in-here.js";
 
@@ -17,8 +19,12 @@ export interface SessionsTab {
   refresh(): void;
 }
 
-export function addSessionsControls(controls: Controls, o: { sessions: Sessions; pubkey(): string | null }): SessionsTab {
+export function addSessionsControls(controls: Controls, o: { sessions: Sessions; pubkey(): string | null; now?: () => number }): SessionsTab {
   const s = o.sessions;
+  const nowSec = () => Math.floor((o.now?.() ?? Date.now()) / 1000);
+  const waitingOn = (key: string) => notAnswered(s.thread(key), key, nowSec());
+  /** Drawn again when the next message to a session crosses the time it is said to be not answered. */
+  let crossing: ReturnType<typeof setTimeout> | null = null;
   let shown: string[] = [];
   let withWhom: string | null = null;
   let wasMe: string | null = null;
@@ -28,7 +34,8 @@ export function addSessionsControls(controls: Controls, o: { sessions: Sessions;
     withWhom = key;
     controls.letters.attach({
       with: () => nameOf(key),
-      lines: () => s.thread(key).map((m) => ({ key: m.id, mine: m.from !== key, who: m.from === key ? nameOf(key) : "You", text: m.text, at: m.at })),
+      lines: () => threaded(s.thread(key)).map((m) => ({ key: m.id, mine: m.from !== key, who: m.from === key ? nameOf(key) : "You", text: m.text, at: m.at })),
+      ordered: true,
       send: (text) => s.send(key, text),
       seen: () => s.seen(key),
       limit: SESSION_LIMITS.chars,
@@ -36,7 +43,9 @@ export function addSessionsControls(controls: Controls, o: { sessions: Sessions;
       lead: (name) => {
         const one = s.sessions().find((x) => x.key === key);
         const where = one ? [one.folder, one.branch ? `on ${one.branch}` : ""].filter(Boolean).join(" ") : "";
-        return `Your Claude Code session ${name}${where ? `, ${where}` : ""}. What is written here goes to it alone, through your own relay.`;
+        const started = one ? ` Last started ${ago(one.started, nowSec())}.` : "";
+        const waiting = waitingOn(key) !== null ? " Not answered yet: is the session past its first prompt?" : "";
+        return `Your Claude Code session ${name}${where ? `, ${where}` : ""}. What is written here goes to it alone, through your own relay.${started}${waiting}`;
       },
     });
     controls.signal("open:letters");
@@ -86,10 +95,21 @@ export function addSessionsControls(controls: Controls, o: { sessions: Sessions;
       id: `sessions-${one.key.slice(0, 16)}`,
       icon: "chat",
       on: () => withWhom === one.key,
-      label: () => `${one.name}${one.branch ? ` (${one.branch})` : ""}${one.unread ? `, ${one.unread} new` : ""}`,
+      label: () => `${one.name}${one.branch ? ` (${one.branch})` : ""}, started ${ago(one.started, nowSec())}${one.unread ? `, ${one.unread} new` : ""}${waitingOn(one.key) !== null ? ", not answered yet" : ""}`,
       act: () => open(one.key),
     });
     add(...all.slice(0, 40).map(row));
+    // When the soonest message still waiting crosses NOT_ANSWERED_SEC, everything is drawn again.
+    if (crossing) clearTimeout(crossing);
+    crossing = null;
+    let soonest = Infinity;
+    for (const one of all) {
+      const thread = s.thread(one.key);
+      const mine = thread.filter((m) => m.from !== one.key).sort((a, b) => b.at - a.at)[0];
+      if (!mine || waitingOn(one.key) !== null || thread.some((m) => m.from === one.key && (m.at >= mine.at || m.replyTo === mine.id))) continue;
+      soonest = Math.min(soonest, mine.at + NOT_ANSWERED_SEC - nowSec());
+    }
+    if (Number.isFinite(soonest) && typeof setTimeout === "function") crossing = setTimeout(soon, Math.max(1, soonest) * 1000 + 50);
   };
 
   let drawing = false;

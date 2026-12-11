@@ -45,12 +45,14 @@ export interface SessionsOptions {
   againMs?: (times: number) => number;
 }
 
-/** One Claude Code session, as it announced itself. */
+/** One Claude Code session, as it last announced itself. */
 export interface Session {
   key: string;
   name: string;
   folder: string;
   branch: string;
+  /** When it last announced itself, in seconds: "last started" (never "running": nothing says a session stopped). */
+  started: number;
   /** When it last said anything, in seconds. */
   at: number;
   /** How many of its messages came since the visitor last looked. */
@@ -110,7 +112,7 @@ export function createSessions(o: SessionsOptions): Sessions {
   /** Read up to the end of what the relay had when asked: only what comes after counts as new. */
   let caughtUp = false;
   const messages = new Map<string, Message>();
-  const announced = new Map<string, { name: string; folder: string; branch: string }>();
+  const announced = new Map<string, { name: string; folder: string; branch: string; started: number }>();
   const seenAt = new Map<string, number>();
   let since = 0;
   const wrapsSeen = new Set<string>();
@@ -125,7 +127,9 @@ export function createSessions(o: SessionsOptions): Sessions {
     if (messages.has(m.id)) return;
     if (messages.size >= SESSIONS_KEPT.messages) messages.delete(messages.keys().next().value as string);
     messages.set(m.id, m);
-    if (m.session && !announced.has(m.from)) announced.set(m.from, m.session);
+    // Its latest announcement says what it is now: started again, perhaps on another branch.
+    const was = announced.get(m.from);
+    if (m.session && (!was || m.at >= was.started)) announced.set(m.from, { ...m.session, started: m.at });
   };
 
   const openAll = async () => {
@@ -142,7 +146,7 @@ export function createSessions(o: SessionsOptions): Sessions {
           keep(read);
           changed();
         }
-        // A session has just announced itself: what was waiting for it is tried again.
+        // A new session has just announced itself: what was waiting for it is tried again.
         if (announced.size > known && waiting.length) {
           queue.push(...waiting);
           waiting = [];
@@ -333,4 +337,47 @@ export function createSessions(o: SessionsOptions): Sessions {
       set("off");
     },
   };
+}
+
+/**
+ * A thread in the order it is drawn: each message, then what answers it (and what answers those), oldest first
+ * throughout. A reply to something not in the thread stands in time order.
+ */
+export function threaded(messages: readonly Message[]): Message[] {
+  const byTime = [...messages].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  const ids = new Set(byTime.map((m) => m.id));
+  const answers = new Map<string, Message[]>();
+  const first: Message[] = [];
+  for (const m of byTime) {
+    if (m.replyTo && m.replyTo !== m.id && ids.has(m.replyTo)) {
+      const under = answers.get(m.replyTo) ?? [];
+      under.push(m);
+      answers.set(m.replyTo, under);
+    } else first.push(m);
+  }
+  const out: Message[] = [];
+  const placed = new Set<string>();
+  const put = (m: Message) => {
+    if (placed.has(m.id)) return;
+    placed.add(m.id);
+    out.push(m);
+    for (const a of answers.get(m.id) ?? []) put(a);
+  };
+  for (const m of first) put(m);
+  for (const m of byTime) put(m);
+  return out;
+}
+
+/** How long a message to a session waits before it is said to be not answered yet, in seconds. */
+export const NOT_ANSWERED_SEC = 180;
+
+/**
+ * When the visitor's latest message to a session was written, if the session hasn't answered it (nothing from it
+ * since, and nothing marked a reply to it) and it has waited `NOT_ANSWERED_SEC` or more. Null otherwise.
+ */
+export function notAnswered(thread: readonly Message[], session: string, nowSec: number): number | null {
+  const mine = thread.filter((m) => m.from !== session).sort((a, b) => b.at - a.at)[0];
+  if (!mine) return null;
+  if (thread.some((m) => m.from === session && (m.at >= mine.at || m.replyTo === mine.id))) return null;
+  return nowSec - mine.at >= NOT_ANSWERED_SEC ? mine.at : null;
 }
