@@ -15,6 +15,18 @@ const stops: [string, string][] = [
   ["5 of 5: Home", "The menu always has a way back to the room you came from. Your headset's own button always gets you out, too."],
 ];
 const at = (i: number) => 1 - i * 4.2; // how far along the path each stop is
+/**
+ * Where each stop's sign hangs beside its ring (across, up): staggered, so that from where a visitor arrives the
+ * first is read whole and each one after shows past the one before it, instead of all five in one line, each
+ * hiding the next.
+ */
+const SIGN_AT: [number, number][] = [
+  [2.7, 1.4],
+  [3.2, 2.4],
+  [3.2, 1.4],
+  [3.2, 2.7],
+  [2.7, 2.05],
+];
 
 void startWorld({
   site: "tour",
@@ -39,7 +51,7 @@ void startWorld({
     stops.forEach(([heading, text], i) => {
       const z = at(i);
       path.lathe([[1.05, 0.014], [0.9, 0.014]], [0, 0, z], 32, () => ({ glow: 0.45 }));
-      kit.sign(heading, text, [2.7, 1.7, z - 0.4], 2.2);
+      kit.sign(heading, text, [SIGN_AT[i][0], SIGN_AT[i][1], z - 0.4], 2.2);
       for (const x of [-3.9, 3.9]) {
         addLamp(path.at([x, 0, z + 2.1]));
         kit.halo([x, 1.64, z + 2.1], 1.2);
