@@ -21,7 +21,7 @@ import { createSaves, type Saves } from "../saves.js";
 import { createWorldSigner, type WorldSigner } from "../signer.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
 import { offerSignIn } from "./sign-in-here.js";
-import { outOfVr, whenScreenGone } from "./vr-aside.js";
+import { outOfVr, whenScreenGone, windowsShownInVr } from "./vr-aside.js";
 
 /**
  * Whether signing in here means unlocking a signer: the visitor's client named one
@@ -437,9 +437,10 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
   onHereAs(() => controls.signal("signer"));
   /** What it says signed out: whose window will open, or that it is being asked again, or didn't answer. */
   const signedOut = () =>
-    // In a headset, signing in is from their phone: the owner's words for the press.
+    // In a headset, signing in is from their phone (the owner's words for the press), or, where the browser shows
+    // windows in VR (BitBrowser), in BitLogin's own window, as at a desk.
     opts.presenting?.() && !signer.asking && !signer.unanswered
-      ? "Sign In using Phone"
+      ? headsetSignInLabel()
       : signer.asking ? `Asking ${signer.host ?? "your signer"} again…` : signer.unanswered ? `${signer.host ?? "Your signer"} didn't answer. Press to ask again` : `Sign in${signer.host ? `, at ${signer.host}` : ""}`;
   /** Signing in, from signed out: this row's press, and the "Sign in" row of any tab that says to (signInHere). */
   const signIn = () => {
@@ -450,9 +451,14 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
       if (signer.retry()) return controls.say(`Asking ${host} again. It has ten seconds to answer.`);
       return controls.say(unansweredWords(signer));
     }
-    // A headset draws nothing but the world, so no window or panel of the client's can be seen in one.
-    // In a headset: their phone (BitLogin's "Way 1"), its page outside VR for a moment, and back in one press. In a
-    // browser that shows windows in VR (BitBrowser), the page opens over the world and VR goes on (ui/vr-aside.ts).
+    // In a headset: their phone (BitLogin's "Way 1"), its page outside VR for a moment, and back in one press. Where
+    // the browser shows windows in VR (BitBrowser), BitLogin's own sign-in window instead, as a desk gets it (passkey
+    // or password, or making an account), over the world with VR going on; it closes itself once they are signed in
+    // (ui/vr-aside.ts; docs/backlog/bitlogin-window-in-vr-where-windows-work.md).
+    if (opts.presenting?.() && windowsShownInVr()) {
+      outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
+      return;
+    }
     if (opts.presenting?.()) {
       outOfVr(
         controls,
@@ -503,6 +509,14 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
     hidden: () => signer.state === "none" && !signer.unanswered && !signer.asking,
     act: () => (isGuest() ? secure() : signer.state === "unlocked" ? signer.lock() : signIn()),
   };
+}
+
+/**
+ * What signing in reads in a headset: "Sign In", BitLogin's own window over the world, where the browser shows windows
+ * in VR (BitBrowser, `windowsShownInVr`); "Sign In using Phone" where it doesn't (the Quest's own browser).
+ */
+function headsetSignInLabel(): string {
+  return windowsShownInVr() ? "Sign In" : "Sign In using Phone";
 }
 
 /** What a guest account is told as it is signed in (BitLogin's docs/guest-accounts.md, G8). */

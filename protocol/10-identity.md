@@ -418,7 +418,9 @@ guest is the same guest wherever they go there, and their pass says so:
   phone: "Sign In using Phone", where their own account takes the guest's
   place, and "Create an account using Phone", where the guest becomes an
   account with the same key (the kit: `signer.signInFromPhone()`,
-  `signer.createFromPhone()`).
+  `signer.createFromPhone()`). A browser that shows windows in a headset
+  (BitBrowser) is a desk for signing in: the sign-in address's own window is
+  offered there, over the world, and its phone page is not.
 
 ## Signed in everywhere
 

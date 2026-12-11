@@ -15919,8 +15919,9 @@ postMessage({ t: "started" });
     });
     onHereAs(() => controls2.signal("signer"));
     const signedOut = () => (
-      // In a headset, signing in is from their phone: the owner's words for the press.
-      opts.presenting?.() && !signer.asking && !signer.unanswered ? "Sign In using Phone" : signer.asking ? `Asking ${signer.host ?? "your signer"} again\u2026` : signer.unanswered ? `${signer.host ?? "Your signer"} didn't answer. Press to ask again` : `Sign in${signer.host ? `, at ${signer.host}` : ""}`
+      // In a headset, signing in is from their phone (the owner's words for the press), or, where the browser shows
+      // windows in VR (BitBrowser), in BitLogin's own window, as at a desk.
+      opts.presenting?.() && !signer.asking && !signer.unanswered ? headsetSignInLabel() : signer.asking ? `Asking ${signer.host ?? "your signer"} again\u2026` : signer.unanswered ? `${signer.host ?? "Your signer"} didn't answer. Press to ask again` : `Sign in${signer.host ? `, at ${signer.host}` : ""}`
     );
     const signIn2 = () => {
       const host = signer.host ?? "your own client";
@@ -15928,6 +15929,10 @@ postMessage({ t: "started" });
       if (signer.unanswered) {
         if (signer.retry()) return controls2.say(`Asking ${host} again. It has ten seconds to answer.`);
         return controls2.say(unansweredWords(signer));
+      }
+      if (opts.presenting?.() && windowsShownInVr()) {
+        outOfVr(controls2, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
+        return;
       }
       if (opts.presenting?.()) {
         outOfVr(
@@ -15976,6 +15981,9 @@ postMessage({ t: "started" });
       hidden: () => signer.state === "none" && !signer.unanswered && !signer.asking,
       act: () => isGuest() ? secure() : signer.state === "unlocked" ? signer.lock() : signIn2()
     };
+  }
+  function headsetSignInLabel() {
+    return windowsShownInVr() ? "Sign In" : "Sign In using Phone";
   }
   var GUEST_WORDS = "You're a guest. Every world in BitPortal knows it's the same guest. This account lives in this browser only: secure it, under You, to keep it.";
   function accountAction(controls2, opts = {}) {
@@ -16316,11 +16324,16 @@ postMessage({ t: "started" });
         id: "sign-in-from-phone",
         section: "you",
         icon: "key",
-        label: "Sign In using Phone",
+        // BitLogin's own window over the world where the browser shows windows in VR (BitBrowser), else the phone.
+        label: () => windowsShownInVr() ? "Sign In" : "Sign In using Phone",
         short: "Sign in",
         // For the guest a headset is using, who has an account of their own already: it takes the guest's place here.
         hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
         act: () => {
+          if (windowsShownInVr()) {
+            outOfVr(controls2, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
+            return;
+          }
           outOfVr(
             controls2,
             () => {

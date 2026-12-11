@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset where the browser shows windows (BitBrowser), Sign In opens BitLogin's own window** (`packages/sdk/src/ui/identity.ts`, `ui/vr-way.ts`; the owner, 2026-12-10, docs/backlog/bitlogin-window-in-vr-where-windows-work.md): You's row reads "Sign In" and opens the desk's sign-in window (passkey or password, or making an account) over the world, VR going on, and a guest's Sign In the same; where `windowsShownInVr()` is false (the Quest's own browser) both phone rows stay as they were. Trial `trials/vr-sign-in-window.mjs`.
 ## 0.151.0
 
 - **The kit's plugin, cut for kit 0.151.0** (`plugins/bitportal-kit/`, version 0.151.0): changed since kit 0.150.0: add-the-kit-to-an-existing-site, controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

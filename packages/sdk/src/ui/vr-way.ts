@@ -14,7 +14,7 @@
 import { VR_CONFIRM, type VrConfirm, type VrPart } from "@nswp/core";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
 import { worldSigner } from "./identity.js";
-import { outOfVr, whenScreenGone, type Opened, type VrAsideWhy } from "./vr-aside.js";
+import { outOfVr, whenScreenGone, windowsShownInVr, type Opened, type VrAsideWhy } from "./vr-aside.js";
 
 /** The tab a question is drawn in, there only while one is up. */
 // Twelve letters at most, as a client's menu takes a tab's id (core menu.ts, `TAB_NAME`): "bl" for BitLogin.
@@ -356,11 +356,16 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
       id: "sign-in-from-phone",
       section: "you",
       icon: "key",
-      label: "Sign In using Phone",
+      // BitLogin's own window over the world where the browser shows windows in VR (BitBrowser), else the phone.
+      label: () => (windowsShownInVr() ? "Sign In" : "Sign In using Phone"),
       short: "Sign in",
       // For the guest a headset is using, who has an account of their own already: it takes the guest's place here.
       hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
       act: () => {
+        if (windowsShownInVr()) {
+          outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
+          return;
+        }
         outOfVr(
           controls,
           () => {
