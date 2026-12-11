@@ -1502,9 +1502,10 @@ addBagControls(controls, {
   pieces, its levels of detail). The renderer works out each skeleton's bones and sends them to the graphics card
   once a frame for every one in view, so a figure of three pieces does it three times. `shareSkeletons` gives the
   meshes that move with the same bones at the same rests one skeleton between them; what is drawn is the same. The
-  Docent and every wearer's look do it already (the Cathedral's twelve singers went from 36 sends a frame to 12). Far
-  off (its furthest level of detail), a Docent is also one draw, not three: its body, eye and chest are one mesh in
-  one material, and look as they did (200 Docents far off: 600 draws before, 200 now).
+  Docent and every wearer's look do it already (the Cathedral's twelve singers went from 36 sends a frame to 12). At
+  every level of detail a Docent is also one draw, not three: its body, eye and chest are one mesh in one material,
+  and look as they did (200 Docents far off: 600 draws before, 200 now; the Cathedral at a desk by the stage, 59 draws
+  before, 35 now). Its look's accessory, worn at the near two levels, is a draw of its own.
 - **Is anything in the way of the floor? `floorIsClear(raycaster, floorPoint, roots, { skip })`** (from `nswp-sdk/three`),
   for a ring on the floor under a hovering pointer, where a press would take the visitor. Pointing at a pillar is not
   pointing at the floor behind it. It tries each shown, opaque mesh under `roots` (nothing in a hidden group) by its

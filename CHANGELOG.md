@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A Docent in one draw up close too** (`packages/sdk/src/docent.ts`, `docent-far.ts`, `engine-people.ts`; `trials/cathedral-stands.mjs`; Worlds' count of the Cathedral, 2026-12-11, `docs/backlog/cathedral-over-budget-near-the-stage.md`): the near two levels of detail are joined as the far one is, body, eye and chest one mesh in one material, so a Docent is one draw at every distance (its look's accessory one more, up close). The Cathedral at a desk facing the stage: 59 draws at z -18 before, 35 now; 58 to 34 at z -21; on a phone 44 to 28. Triangles are the same. A Godot world's Docent reads its eye and chest pictures from the figure's materials. New `trials/cathedral-stands.mjs` counts the hall's draws and triangles where a visitor stands, each draw's triangles with `PARTS=1`; `trials/docent-far.mjs` `LENS=1` sets the middle and far levels side by side as a visitor's lens sees them. Nothing a visitor sees changes.
 - **A guest's "Create an account" in BitLogin's own window, where windows are shown in VR** (`signer.secureInWindow()`,
   `ui/vr-way.ts`): in BitBrowser a guest in a headset presses **Create an account** and BitLogin's window opens at
   `<its window>#secure` (BitLogin 170), securing the guest that opened it with VR going on, in place of the phone's
