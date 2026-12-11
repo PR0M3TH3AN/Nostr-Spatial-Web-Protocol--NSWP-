@@ -12,7 +12,9 @@
 - **Who:** the NSWP builder (the kit's headset menu, `console.ts` and the menu drawing, and the same in the Godot
   add-on); the template's README and RULES.md (worlds own every face button); BitPortal (its own room on the kit's
   menu); BitBrowser (its left Menu button stays "Where to?").
-- **State:** built for the kit's own worlds, the template's and a Godot world at a desk and on a phone, in the one-HUD PR (2026-12-09; `trials/one-hud.mjs`); waiting for the merge, then the owner's Quest 3S. Not yet built: the arm in a Godot world's headset (below).
+- **State:** live since kit 0.149.0 (2026-12-09; the one-HUD PR, NSWP 1460) for the kit's own worlds and the
+  template's, in a headset, at a desk and on a phone; the owner's Quest check 77. Not yet built: the arm in a Godot
+  world's headset (it still opens on B there), a follow-up for the builder.
 
 ## It changes earlier answers
 
