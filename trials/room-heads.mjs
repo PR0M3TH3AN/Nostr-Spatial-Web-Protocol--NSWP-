@@ -10,7 +10,7 @@
 //   node scripts/build-sites.mjs gallery && npm run trial -- trials/room-heads.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, JOIN_ROOM, fulfill, SEALED, NO_ICE } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://gallery.localhost";
@@ -29,15 +29,19 @@ setTimeout(() => {
   process.exit(2);
 }, 6 * 60 * 1000).unref();
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-features=WebRtcHideLocalIpsWithMdns"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 // The stand-in relay for two visitors: what one says, the other hears.
 const relay = [];
 const subs = new Set();
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
 const errors = [];
+// What was asked of anywhere but the Gallery, all refused: only the hidden sign-in frame (BitLogin's,
+// bitlogin.network), with the rooms told to ask nowhere for TURN (NO_ICE).
+const askedElsewhere = [];
 const visit = async (name, { phone = false, headset = false, room = false } = {}) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: phone ? { width: 390, height: 844 } : { width: 1100, height: 700 }, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
   if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); window.__nswpTrial = { gate: true };`);
+  await ctx.addInitScript(NO_ICE);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
     if (!room) return ws.close();
     ws.onMessage((raw) => {
@@ -51,7 +55,7 @@ const visit = async (name, { phone = false, headset = false, room = false } = {}
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin !== WORLD) return route.abort();
+    if (url.origin !== WORLD) return (askedElsewhere.push(url.origin), route.abort());
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
@@ -127,6 +131,7 @@ const visit = async (name, { phone = false, headset = false, room = false } = {}
 }
 
 check("no page errors", errors.length === 0, errors);
+check("nothing asked of anywhere but the Gallery and its signer (refused here): no TURN lookup", askedElsewhere.every((o) => o === "https://bitlogin.network"), [...new Set(askedElsewhere)]);
 await browser.close();
 console.log(JSON.stringify(results, null, 1));
 if (fail.length) {
