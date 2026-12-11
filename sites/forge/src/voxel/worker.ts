@@ -27,6 +27,8 @@ export interface MeshAnswer {
   fieldMs: number;
   meshMs: number;
   digest: string | null;
+  /** Why this chunk couldn't be made, where it couldn't: the answer still comes, so nothing waits for it forever. */
+  error?: string;
 }
 
 const GRASS = [0.33, 0.47, 0.22], ROCK = [0.42, 0.38, 0.33], STEEP = 0.72;
@@ -36,6 +38,17 @@ const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => voi
 scope.onmessage = async (e) => {
   const { job, recipe, keys, digest } = e.data;
   for (const key of keys) {
+    try {
+      scope.postMessage(...(await make(job, recipe, key, digest)));
+    } catch (err) {
+      scope.postMessage({ job, key, mesh: null, fieldMs: 0, meshMs: 0, digest: null, error: String((err as Error)?.message ?? err).slice(0, 200) } satisfies MeshAnswer, []);
+    }
+  }
+};
+
+/** One chunk: its field, its surface, timed, and what to hand over without copying. */
+async function make(job: number, recipe: Recipe, key: string, digest?: boolean): Promise<[MeshAnswer, Transferable[]]> {
+  {
     const t0 = performance.now();
     const f = chunkField(recipe, parseKey(key));
     const t1 = performance.now();
@@ -55,6 +68,6 @@ scope.onmessage = async (e) => {
       transfer.push(m.positions.buffer, m.normals.buffer, colors.buffer, m.indices.buffer);
     }
     const answer: MeshAnswer = { job, key, mesh, fieldMs: t1 - t0, meshMs: t2 - t1, digest: digest ? await sha256Hex(new Uint8Array(f.values.buffer)) : null };
-    scope.postMessage(answer, transfer);
+    return [answer, transfer];
   }
-};
+}

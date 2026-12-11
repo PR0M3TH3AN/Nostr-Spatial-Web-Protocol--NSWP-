@@ -24,6 +24,12 @@ const WALKING = 0.35;
 const STEP_UP = 1.2;
 /** How long a standing visitor takes to settle onto ground an edit changed under them (s): one eased move. */
 const SETTLE_S = 0.3;
+/** Air kept round the eye (m): the eye and a point this far each way along each axis. The camera's near plane is 0.05 m. */
+const EYE_CLEAR = 0.3;
+/** How far above the ground under it a sign hangs (m), and where each stands (the recipe's frame, m: x, z). */
+const SIGN_LIFT = 1.7;
+export const WELCOME_AT: [number, number] = [-1.6, -3];
+const HASH_AT: [number, number] = [1.5, -3];
 /** How a ray is stepped through the field to find the ground (m), and how far it looks. */
 const AIM_STEP_M = 0.125, AIM_FAR_M = 60;
 const pct = (a: number[], p: number) => (a.length ? Math.round([...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))]! * 10) / 10 : null);
@@ -63,9 +69,15 @@ export class Forge {
   private readonly brush: THREE.Mesh;
   private means: { done(): void } | null = null;
   private rootSign: THREE.Object3D | null = null;
+  /** Signs held above the ground under them, wherever a stroke puts it: each with the top of that ground (m). */
+  private readonly signs: { sprite: THREE.Object3D; x: number; z: number; top: number }[] = [];
   private readonly hands: (XRInputSource | null)[] = [null, null];
   /** Whether each hand's B or Y was down last frame: a press is its going down. */
   private readonly upper = [false, false];
+  /** Whether each hand's trigger was down last frame: a stroke begins, or is refused, as it goes down. */
+  private readonly triggerWas = [false, false];
+  /** The last press the Forge would not make a stroke of, and why (said to the visitor), and how many. */
+  private refused: { why: string; n: number } = { why: "", n: 0 };
   readonly stats = { chunkMs: [] as number[], fieldMs: [] as number[], meshMs: [] as number[], strokeMs: [] as number[], previewMs: [] as number[], loadMs: 0, chunks: 0 };
 
   constructor(private readonly kit: WorldKit, recipe: Recipe) {
@@ -82,6 +94,13 @@ export class Forge {
     for (let i = 0; i < n; i++) {
       const w = new Worker(new URL("./forge-worker.js", document.baseURI), { type: "module" });
       w.onmessage = (e: MessageEvent<MeshAnswer>) => this.answer(e.data);
+      w.onerror = (e) => {
+        this.refuse(`The ground maker stopped: ${e.message || "an error"}. Reload the page to go on.`);
+        for (const [job, info] of [...this.running]) {
+          this.running.delete(job);
+          info.done();
+        }
+      };
       this.workers.push(w);
     }
   }
@@ -132,6 +151,7 @@ export class Forge {
       this.stats.chunkMs.push(a.fieldMs + a.meshMs);
     }
     if (a.digest) info?.digests.set(a.key, a.digest);
+    if (a.error) this.refuse(`Part of the ground couldn't be made (chunk ${a.key}): ${a.error}`);
     // Drawn only if no newer job has been asked for this chunk since (a generation token per chunk).
     if (info?.kind !== "digest" && this.latest.get(a.key) === a.job) this.draw(a);
     if (info && --info.left === 0) {
@@ -172,13 +192,30 @@ export class Forge {
     return [c(p.x, b[0], b[3]), c(p.y, b[1], b[4]), c(p.z, b[2], b[5])];
   };
 
-  begin(at: THREE.Vector3, hand: number | "mouse"): void {
-    if (this.mode === "off" || this.stroke) return;
+  /**
+   * A press the Forge won't make a stroke of is never quietly nothing: the visitor is told why in a few words (the
+   * kit's `say`, in a headset too), with the kit's notice sound, and the brush flashes. Kept in the note for a trial.
+   */
+  refuse(why: string): void {
+    this.refused = { why, n: this.refused.n + 1 };
+    this.kit.controls.say(why);
+    this.kit.sound("notice");
+    const m = this.brush.material as THREE.MeshBasicMaterial;
+    m.color.set(0xff4a4a);
+    setTimeout(() => m.color.set(this.mode === "dig" ? 0xff9a3c : 0x8cff6a), 450);
+    this.note();
+  }
+
+  begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
+    if (this.mode === "off") return false;
+    if (this.stroke) return this.refuse("One stroke at a time: finish this one first."), false;
+    if (this.cursor >= LIMITS.strokes) return this.refuse(`This world holds ${LIMITS.strokes} strokes at most: undo some to make more.`), false;
     const id = (this.edits.length ? this.edits[this.edits.length - 1]!.id : 0) + 1;
     // A stroke after an undo takes the place of what was undone: there is no redo past it.
     this.edits.length = this.cursor;
     this.stroke = { s: { id, op: this.mode, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.toMm(at)] }, hand, sent: 0 };
     this.preview(chunksTouched(this.showing(), this.stroke.s).map(keyOf));
+    return true;
   }
 
   extend(at: THREE.Vector3): void {
@@ -255,8 +292,15 @@ export class Forge {
       /* kept nowhere: the world still works */
     }
     this.settleOnto(r);
-    this.rootSign?.removeFromParent();
-    this.rootSign = this.kit.sign("This world's hash", `${this.root.slice(0, 32)} ${this.root.slice(32)} (${this.cursor} ${this.cursor === 1 ? "stroke" : "strokes"})`, [0, 2.4, -3], 2.6);
+    const old = this.rootSign;
+    this.rootSign = this.kit.sign("This world's hash", `${this.root.slice(0, 32)} ${this.root.slice(32)} (${this.cursor} ${this.cursor === 1 ? "stroke" : "strokes"})`, [HASH_AT[0], 2.4, HASH_AT[1]], 2.4);
+    if (old) {
+      old.removeFromParent();
+      const i = this.signs.findIndex((s) => s.sprite === old);
+      if (i >= 0) this.signs.splice(i, 1);
+    }
+    this.signs.push({ sprite: this.rootSign, x: HASH_AT[0], z: HASH_AT[1], top: 0 });
+    this.liftSigns(r);
     this.note();
   }
 
@@ -280,6 +324,7 @@ export class Forge {
       groundOffset: Math.round(this.groundOffset * 1000) / 1000,
       respawns: this.respawns,
       lastRespawn: this.lastRespawn,
+      refused: this.refused,
       settles: this.settles,
       settling: !!this.settle,
       lastSettle: this.lastSettle,
@@ -319,12 +364,15 @@ export class Forge {
   }
 
   /** The first place above `fromY` with room to stand (2 m of air): where someone buried comes up. */
-  private clearAbove(r: Recipe, x: number, z: number, fromY: number): number {
+  private clearAbove(r: Recipe, x: number, z: number, fromY: number, eyeH: number): number {
     const xm = Math.round(x * 1000), zm = Math.round(z * 1000);
     for (let y = Math.round(fromY * 1000); y < r.boundsMm[4]; y += 125) {
       let clear = true;
       for (let h = 0; h <= 2000 && clear; h += 250) if (fieldAt(r, xm, y + h, zm) < 0) clear = false;
-      if (clear) return this.groundBelow(r, x, z, y / 1000 + 0.5) ?? y / 1000;
+      if (!clear) continue;
+      // Their feet on the ground there, and air round the eye above them.
+      const feet = this.groundBelow(r, x, z, y / 1000 + 0.5) ?? y / 1000;
+      if (this.eyeClear(r, x, feet + eyeH, z)) return feet;
     }
     return r.boundsMm[4] / 1000;
   }
@@ -358,14 +406,15 @@ export class Forge {
     if (!this.built) return;
     const r = this.showing();
     const headY = head.y + this.groundOffset;
-    if (fieldAt(r, Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)) < 0) {
+    // Rock at the eye, or nearer it than EYE_CLEAR (a stroke over them, a dig leaving a wall at their face): up out of it.
+    if (!this.eyeClear(r, head.x, headY, head.z)) {
       this.lastRespawn = {
         headMm: [Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)],
         f: fieldAt(r, Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)),
         offset: this.groundOffset,
         stroking: this.stroke ? { ...this.stroke.s, pointsMm: this.stroke.s.pointsMm.slice() } : null,
       };
-      this.groundOffset = this.clearAbove(r, head.x, head.z, headY);
+      this.groundOffset = this.clearAbove(r, head.x, head.z, headY, head.y);
       this.respawns++;
       this.settle = null;
       this.kit.sound("land");
@@ -393,13 +442,58 @@ export class Forge {
       }
     }
     this.group.position.y = -this.groundOffset;
+    this.placeSigns();
   }
 
-  /** May they step to (x, z)? Inside the patch, and clear of rock up to STEP_UP above their feet. */
+  /**
+   * May they step to (x, z)? Inside the patch, clear of rock up to STEP_UP above their feet, and with air round the eye
+   * once they stand there.
+   */
   canStand(x: number, z: number): boolean {
     const b = this.base.boundsMm;
     if (x * 1000 < b[0] + 500 || x * 1000 > b[3] - 500 || z * 1000 < b[2] + 500 || z * 1000 > b[5] - 500) return false;
-    return this.groundBelow(this.recipe(), x, z, this.groundOffset + STEP_UP) !== null;
+    const r = this.recipe();
+    const ground = this.groundBelow(r, x, z, this.groundOffset + STEP_UP);
+    return ground !== null && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z);
+  }
+
+  /** Air at (x, y, z) (the recipe's frame, m) and EYE_CLEAR from it each way along each axis. */
+  eyeClear(r: Recipe, x: number, y: number, z: number): boolean {
+    const c = EYE_CLEAR;
+    for (const [dx, dy, dz] of [[0, 0, 0], [c, 0, 0], [-c, 0, 0], [0, c, 0], [0, -c, 0], [0, 0, c], [0, 0, -c]] as const)
+      if (fieldAt(r, Math.round((x + dx) * 1000), Math.round((y + dy) * 1000), Math.round((z + dz) * 1000)) < 0) return false;
+    return true;
+  }
+
+  /** Whether the visitor's eye has air round it now: for a trial. */
+  eyeClearNow(): boolean | null {
+    const h = this.lastHead;
+    return h ? this.eyeClear(this.recipe(), h.x, h.y + this.groundOffset, h.z) : null;
+  }
+
+  /** A sign of the world's, held SIGN_LIFT above the ground at (x, z) however it is sculpted. */
+  holdSign(sprite: THREE.Object3D, x: number, z: number): void {
+    this.signs.push({ sprite, x, z, top: 0 });
+    this.liftSigns(this.recipe());
+  }
+
+  /** The ground's top under each sign, found again after an edit (from the top of the patch down). */
+  private liftSigns(r: Recipe): void {
+    for (const s of this.signs) s.top = this.groundBelow(r, s.x, s.z, r.boundsMm[4] / 1000) ?? 0;
+    this.placeSigns();
+  }
+
+  /** Each held sign: whether its middle is in air, and how far above the ground under it it hangs (m): for a trial. */
+  signTops(): { x: number; z: number; air: boolean; lift: number; top: number; ground: [number, number, number] }[] {
+    const r = this.recipe();
+    return this.signs.map((s) => {
+      const y = s.sprite.position.y + this.groundOffset;
+      return { x: s.x, z: s.z, air: fieldAt(r, Math.round(s.x * 1000), Math.round(y * 1000), Math.round(s.z * 1000)) >= 0, lift: Math.round((y - s.top) * 1000) / 1000, top: s.top, ground: [s.x, s.top - this.groundOffset, s.z] };
+    });
+  }
+
+  private placeSigns(): void {
+    for (const s of this.signs) s.sprite.position.y = s.top - this.groundOffset + SIGN_LIFT;
   }
 
   // ---- Input.
@@ -472,8 +566,9 @@ export class Forge {
     addEventListener("pointerdown", (e) => {
       if (!mine(e) || e.button !== 0) return;
       const at = aim(e);
-      if (!at) return;
+      // A brush is chosen: a press on the view is a stroke, or is told why it isn't (never a walk, never nothing).
       e.stopPropagation();
+      if (!at) return this.refuse("Point at the ground to sculpt it: that is sky, or too far away.");
       this.begin(at, "mouse");
     }, { capture: true });
     addEventListener("pointermove", (e) => {
@@ -546,10 +641,15 @@ export class Forge {
       c.getWorldQuaternion(q);
       const at = this.mode === "off" ? null : this.hit(o.clone(), new THREE.Vector3(0, 0, -1).applyQuaternion(q));
       if (at && (this.stroke?.hand === i || !aimed)) aimed = at;
+      const pressed = held && !this.triggerWas[i];
+      this.triggerWas[i] = held;
       if (this.stroke?.hand === i) {
         if (!held) void this.end();
         else if (at) this.extend(at);
-      } else if (held && at && !this.stroke) this.begin(at, i);
+      } else if (pressed && this.mode !== "off") {
+        if (!at) this.refuse("Point at the ground to sculpt it: that is sky, or too far away.");
+        else this.begin(at, i);
+      }
     }
     this.showBrush(aimed);
   }
