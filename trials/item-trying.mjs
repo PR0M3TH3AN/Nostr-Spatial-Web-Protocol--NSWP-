@@ -12,7 +12,7 @@
 //   npm run build && npm run trial -- trials/item-trying.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
+import { SEALED, HOST, ROOT as NSWP, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const DIST = join(NSWP, "sites", "grove", "dist");
@@ -28,7 +28,7 @@ const check = (name, ok, got) => {
 };
 const MUG = `37303:${"0".repeat(64)}:my-mug`;
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST, "127.0.0.2"), "--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
 try {
   for (const [where, origin] of [["at this machine's network address", `https://${HOST}:4396`], ["at 127.0.0.2, which the kit's local serving never uses", "https://127.0.0.2:4396"]]) {
     const trying = [{ d: "my-mug", title: "My mug", model: { url: `${origin}/try/${mugWords.model.sha256}.glb`, sha256: mugWords.model.sha256 }, size: mugWords.size, behaviors: ["holdable"], fits: ["hand-right", "hand-left", "place"] }];

@@ -68,7 +68,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { brotliCompress } from "node:zlib";
-import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const flag = (name, dflt) => {
@@ -263,8 +263,6 @@ const ARGS = [
   "--enable-precise-memory-info",
   "--js-flags=--expose-gc",
   ...(CAPPED ? [] : ["--disable-frame-rate-limit", "--disable-gpu-vsync"]),
-  // Sealed: no host but the site (when live) and this machine resolves, whatever the page or the route below does.
-  `--host-resolver-rules=MAP * ~NOTFOUND${LIVE ? `, EXCLUDE ${new URL(LIVE).hostname}` : ""}, EXCLUDE 127.0.0.1, EXCLUDE localhost`,
 ];
 const DEVICE = {
   desk: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
@@ -272,7 +270,7 @@ const DEVICE = {
   headset: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
 };
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ARGS });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(...(LIVE ? [new URL(LIVE).hostname] : []), "127.0.0.1", "localhost"), ...ARGS] });
 const gpu = await (async () => {
   const p = await browser.newPage();
   const r = await p.evaluate(() => { const c = document.createElement("canvas").getContext("webgl2"); const e = c?.getExtension("WEBGL_debug_renderer_info"); return e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : "none"; }).catch(() => "unknown");

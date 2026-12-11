@@ -10,7 +10,7 @@
 //   npm run build && node trials/menu-rows.mjs
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { mkdirSync } = await import("node:fs");
 
@@ -50,7 +50,7 @@ class NoPlace extends Error {}
 // Chrome draws with this machine's graphics card, as a visitor's does and as the client's-menu trial does. Drawn
 // without one (`--software`) the page manages a frame or two a second, and everything on it waits behind a frame.
 const SOFTWARE = process.argv.includes("--software");
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: SOFTWARE ? [] : ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(SOFTWARE ? [] : ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"])] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: WORLD });

@@ -16,7 +16,7 @@
 //   npm run build && PW_OTHER=… npm run trial -- trials/pointer-for-typing.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED_LAUNCH, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const pwOther = process.env.PW_OTHER ? await import(`${process.env.PW_OTHER}/index.mjs`) : null;
 
@@ -38,7 +38,7 @@ const ENGINES = [
 
 for (const engine of ENGINES) {
   const n = (s) => `${engine.name}: ${s}`;
-  const browser = await engine.type.launch(engine.opts);
+  const browser = await engine.type.launch(SEALED_LAUNCH(engine.type, engine.opts));
   try {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
     await ctx.addInitScript(() => {

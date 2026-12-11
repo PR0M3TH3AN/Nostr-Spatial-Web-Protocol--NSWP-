@@ -19,7 +19,7 @@
 //   npm run build && PW_OTHER=… npm run trial -- trials/fullscreen-in-frame.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED_LAUNCH, HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const pwOther = process.env.PW_OTHER ? await import(`${process.env.PW_OTHER}/index.mjs`) : null;
 
@@ -50,7 +50,7 @@ const CASES = [
 ];
 
 for (const engine of ENGINES) {
-  const browser = await engine.type.launch(engine.opts);
+  const browser = await engine.type.launch(SEALED_LAUNCH(engine.type, engine.opts, HOST));
   try {
     for (const c of CASES) {
       const n = (s) => `${engine.name}, ${c.say}: ${s}`;
