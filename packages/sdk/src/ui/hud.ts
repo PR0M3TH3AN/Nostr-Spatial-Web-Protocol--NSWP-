@@ -690,6 +690,18 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // A small way to fill the screen, top centre, on a desk while the screen isn't filled (the owner's ask, 2026-11-21).
   const full = el("button", { class: "full glass", type: "button", hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
   const tabs = el("div", { class: "tabs", role: "tablist" });
+  // A tab pressed: the row's one listener, for tabs built anew at each change to them.
+  tabs.addEventListener("click", (e) => {
+    const b = (e.target as Element | null)?.closest?.("button[data-tab]") as HTMLElement | null;
+    const id = b?.dataset.tab;
+    if (!b || id === undefined || !tabs.contains(b)) return;
+    // The visitor has chosen a tab: whatever was asked for and hasn't come is no longer waited for.
+    wanted = null;
+    section = id;
+    chose = true;
+    draw();
+    (tabs.querySelector('[aria-selected="true"]') as HTMLElement | null)?.focus();
+  });
   // The sections may not all fit. Nothing said so: the strip scrolled sideways with no bar and no sign of it.
   const tabsBack = el("button", { class: "more left", type: "button", "aria-label": "Earlier sections", hidden: "" }, "‹");
   const tabsOn = el("button", { class: "more right", type: "button", "aria-label": "More sections", hidden: "" }, "›");
@@ -1879,6 +1891,14 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       toldTab = section;
       controls.signal("menuTab");
     } else if (!open) toldTab = "";
+    // No menu on the page to build: the chat's pane alone (the client above draws the menu), or put away (crossing
+    // to another place, in a headset). Its tabs and rows were built anew at every change regardless, each with its own
+    // listener: hundreds a minute inside a client's shell as a hall's doors came and went (BitPortal's Cyberspace
+    // soak, 2026-12-11). Built once it is shown again (`setHidden`).
+    if (chatOnly || host.hidden) {
+      drawn = "";
+      return;
+    }
     // Rebuilding the buttons would drop the keyboard's place among them, so only do it when something they show has changed.
     // A picture is not text, so a new one is told from the old by which thing it is: where the menu is up, the
     // pictures of the tab in sight are each given a number the first time they are seen.
@@ -1971,16 +1991,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       ...switchTab(whole),
       ...view.sections.map((s) => {
         // One stop for the Tab key, on the tab that is up: left and right go along the rest (below).
-        const b = el("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
-        b.addEventListener("click", () => {
-          // The visitor has chosen a tab: whatever was asked for and hasn't come is no longer waited for.
-          wanted = null;
-          section = s.id;
-          chose = true;
-          draw();
-          (tabs.querySelector('[aria-selected="true"]') as HTMLElement | null)?.focus();
-        });
-        return b;
+        // Pressed through the row's one listener (below), by its `data-tab`: none of its own to make each time.
+        return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
       }),
     );
     // The section that is up is brought into sight when it is chosen or the menu comes up, and not otherwise: a
@@ -2505,11 +2517,12 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     },
     pressKey,
     setHidden(hidden) {
+      const was = host.hidden;
       host.hidden = hidden;
       if (hidden) {
         setOpen(false);
         setChatOpen(false);
-      }
+      } else if (was) draw();
     },
     remove() {
       clearInterval(tick);
