@@ -89,7 +89,7 @@ describe("outOfVr", () => {
     let inVr = presenting;
     const host = { presenting: () => inVr, end: vi.fn(async () => void (order.push("end"), (inVr = false))), back: vi.fn(() => void order.push("back")), openFromHere: vi.fn(() => void order.push("open from here")) };
     hostVrAside(c, host);
-    return { c, said, order, host, outOfVr, VR_ASIDE_SAYS, VR_ASIDE_HOLD };
+    return { c, said, order, host, outOfVr, VR_ASIDE_SAYS, VR_ASIDE_HOLD, setInVr: (on: boolean) => void (inVr = on) };
   };
 
   it("just opens, out of a headset, saying nothing", async () => {
@@ -216,6 +216,48 @@ describe("outOfVr", () => {
       expect(/phone/i.test(VR_WINDOW_SAYS[why]), why).toBe(why === "phone");
       expect(VR_WINDOW_SAYS[why].length, why).toBeLessThanOrEqual(110);
     }
+  });
+
+  it("there, VR ended by the headset while the window is up: Back into VR at once, pressable when the window has gone", async () => {
+    vi.stubGlobal("nswp", { can: (name: string) => name === "windows" });
+    const k = await setUp(true);
+    const { OUTSIDE_END_LOOK_MS } = await import("../src/ui/vr-aside.js");
+    let close = (): void => {};
+    const gone = new Promise<void>((done) => (close = done));
+    k.outOfVr(k.c, () => ({ shown: true, gone }), "sign-in");
+    // Signing in, in the window over the world: nothing offered while VR goes on.
+    await vi.advanceTimersByTimeAsync(5 * OUTSIDE_END_LOOK_MS);
+    expect(k.host.back).not.toHaveBeenCalled();
+    // The headset paused the page: the session ended, not by the kit.
+    k.setInVr(false);
+    await vi.advanceTimersByTimeAsync(OUTSIDE_END_LOOK_MS);
+    expect(k.host.back.mock.calls).toEqual([[gone]]);
+    expect(k.host.end).not.toHaveBeenCalled();
+    // The window closes: nothing more is put up.
+    close();
+    await vi.advanceTimersByTimeAsync(5 * OUTSIDE_END_LOOK_MS);
+    expect(k.host.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("there, VR ended just as the window closed: Back into VR then; and none where VR went on, or came back", async () => {
+    vi.stubGlobal("nswp", { can: (name: string) => name === "windows" });
+    const k = await setUp(true);
+    let close = (): void => {};
+    const gone = new Promise<void>((done) => (close = done));
+    k.outOfVr(k.c, () => ({ shown: true, gone }), "phone");
+    k.setInVr(false);
+    close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(k.host.back.mock.calls).toEqual([[gone]]);
+    // A window closed with VR still on: nothing, and nothing later.
+    const kept = await setUp(true);
+    let shut = (): void => {};
+    kept.outOfVr(kept.c, () => ({ shown: true, gone: new Promise<void>((done) => (shut = done)) }), "sign-in");
+    shut();
+    await vi.advanceTimersByTimeAsync(0);
+    kept.setInVr(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(kept.host.back).not.toHaveBeenCalled();
   });
 
   it("there, a window it refused all the same: says why, goes out, and offers the one press on the flat page", async () => {

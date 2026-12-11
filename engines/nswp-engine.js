@@ -104,7 +104,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.152.0";
+  var KIT_VERSION = "0.153.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -17022,6 +17022,27 @@ ${e.o.says}`;
       return false;
     }
   }
+  var OUTSIDE_END_LOOK_MS = 500;
+  var backAfterOutsideEnd = (host, gone) => {
+    let offered = false;
+    const offer = () => {
+      if (offered) return;
+      offered = true;
+      host.back(gone);
+    };
+    const look = setInterval(() => {
+      if (host.presenting()) return;
+      clearInterval(look);
+      offer();
+    }, OUTSIDE_END_LOOK_MS);
+    void gone.then(
+      () => {
+        clearInterval(look);
+        if (!host.presenting()) offer();
+      },
+      () => clearInterval(look)
+    );
+  };
   var leaving2 = /* @__PURE__ */ new WeakMap();
   function outOfVr(controls2, open3, why) {
     if (!VR_ASIDE.includes(why)) throw new Error(`outOfVr: ${why} is not one of VR_ASIDE`);
@@ -17033,6 +17054,7 @@ ${e.o.says}`;
       const opened = open3();
       if (opened.shown) {
         setTimeout(() => controls2.say(VR_WINDOW_SAYS[why]), 0);
+        backAfterOutsideEnd(host, opened.gone);
         return opened;
       }
       setTimeout(() => controls2.say(VR_ASIDE_SAYS[why]), 0);
