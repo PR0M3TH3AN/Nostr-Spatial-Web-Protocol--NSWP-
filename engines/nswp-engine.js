@@ -72462,7 +72462,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           for (const m of messages.values()) {
             if (m.from !== key && !(m.from === me && m.to.includes(key))) continue;
             at = Math.max(at, m.at);
-            if (m.from === key && caughtUp && m.at > looked) unread++;
+            if (m.from === key && !m.session && caughtUp && m.at > looked) unread++;
           }
           out.push({ key, ...s, at, unread });
         }
@@ -72504,7 +72504,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       seen(key) {
         let latest = Math.floor(now() / 1e3);
         for (const m of messages.values()) if (m.from === key) latest = Math.max(latest, m.at);
-        const unread = [...messages.values()].some((m) => m.from === key && m.at > (seenAt.get(key) ?? 0));
+        const unread = [...messages.values()].some((m) => m.from === key && !m.session && m.at > (seenAt.get(key) ?? 0));
         seenAt.set(key, Math.max(latest, seenAt.get(key) ?? 0));
         if (unread) changed();
       },
@@ -72631,8 +72631,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const row = (one) => ({
         id: `sessions-${one.key.slice(0, 16)}`,
         icon: "chat",
-        on: () => withWhom === one.key,
-        label: () => `${one.name}${one.branch ? ` (${one.branch})` : ""}, started ${ago(one.started, nowSec())}${one.unread ? `, ${one.unread} new` : ""}${waitingOn(one.key) !== null ? ", not answered yet" : ""}`,
+        // No on/off state: drawn as a switch, a row said "Off", which read as the session being off (2026-12-11). The
+        // thread that is up says so in its words.
+        label: () => `${one.name}${one.branch ? ` (${one.branch})` : ""}, started ${ago(one.started, nowSec())}${one.unread ? `, ${one.unread} new` : ""}${waitingOn(one.key) !== null ? ", not answered yet" : ""}${withWhom === one.key ? ", open" : ""}`,
         act: () => open3(one.key)
       });
       add(...all.slice(0, 40).map(row));

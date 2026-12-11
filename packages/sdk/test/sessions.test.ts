@@ -166,6 +166,11 @@ describe("the owner's sessions, through his own relay and the world's signer", (
     r.say("EVENT", "sessions", writeTo(session, me, { text: "an old start", tags: [["nswp-session", "start", "grove-door", "/home/owner/worlds/grove", "old-door"]], at: T + 1 }).wrap);
     await settle();
     expect(s.sessions()[0]).toMatchObject({ branch: "next-door", started: T + 40 });
+    // Started again after he has looked: in the thread, and not counted as new.
+    r.say("EVENT", "sessions", writeTo(session, me, { text: "grove-door started again.", tags: [["nswp-session", "start", "grove-door", "/home/owner/worlds/grove", "wider-door"]], at: Math.floor(Date.now() / 1000) + 6 }).wrap);
+    await settle();
+    expect(s.thread(sk).map((m) => m.text)).toContain("grove-door started again.");
+    expect(s.sessions()[0]!.unread).toBe(0);
   });
 
   it("writes to a session: the signer writes and seals, this page wraps and sends both, and the session can read it", async () => {

@@ -43,6 +43,18 @@ export function relayAsked(argv, env) {
 }
 
 /**
+ * What the relay is to be told, for sites served on `ports`: `NSWP_RELAY_ORIGINS` (the pages' addresses) and
+ * `NSWP_RELAY_URLS` (the addresses a page signs in to it with). Null over plain http: the kit's Sessions tab is only
+ * on a secure page, so no page could use the relay. With --https alone a page is at localhost or 127.0.0.1 (both
+ * answered); with --lan --https only at this machine's `address` on its network.
+ */
+export function relayLists({ https, address, ports }) {
+  if (!https) return null;
+  const at = ports.flatMap((port) => (address ? [address] : ["localhost", "127.0.0.1"]).map((host) => `${host}:${port}`));
+  return { origins: at.map((h) => `https://${h}`).join(","), urls: at.map((h) => `wss://${h}${SESSIONS_RELAY_PATH}`).join(",") };
+}
+
+/**
  * Carry one upgrade (`req`, its `socket` and what came after its head) to the relay at `target`. The request line
  * names the relay's own path, Host names the relay, and every other header goes on as it came, Origin included.
  * Then the two sides are joined both ways, and either closing closes the other.
