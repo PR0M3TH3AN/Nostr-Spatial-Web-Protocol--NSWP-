@@ -116,7 +116,7 @@ describe("a hall of doors", () => {
     const { createDoorHall, HALL_WORDS } = await import("../src/door-hall.js");
     let clock = 0;
     const slow = feeder({ hold: true, size: 4, pages: 2 });
-    const hall = createDoorHall({ feed: slow.feed, now: () => clock });
+    const hall = createDoorHall({ fetch: counting().fetchFn, feed: slow.feed, now: () => clock });
     hall.update(0.016, head(0));
     await settled(hall, slow);
     expect(hall.info().says).toBe(HALL_WORDS.coming);
@@ -143,7 +143,7 @@ describe("a hall of doors", () => {
 
     // A page that fails: said, and asked again after a second, then two.
     const failing = feeder({ fail: 2, size: 4, pages: 1 });
-    const again = createDoorHall({ feed: failing.feed, now: () => clock });
+    const again = createDoorHall({ fetch: counting().fetchFn, feed: failing.feed, now: () => clock });
     again.update(0.016, head(0));
     await settled(again);
     again.update(0.016, head(0));
@@ -170,7 +170,7 @@ describe("a hall of doors", () => {
     const { createDoorHall, HALL_WORDS } = await import("../src/door-hall.js");
     for (const [size, pages] of [[13, 1], [10, 2], [5, 3]] as const) {
       const f = feeder({ size, pages, doorOf: (i) => door(i, { pictureNow: false }) });
-      const hall = createDoorHall({ feed: f.feed });
+      const hall = createDoorHall({ fetch: counting().fetchFn, feed: f.feed });
       const said = `${size}×${pages}`;
       // Stepped while the pages come, then not again: a page that stands still until the visitor moves.
       for (let k = 0; k < pages; k++) {
@@ -215,7 +215,7 @@ describe("a hall of doors", () => {
   it("takes from a feeder only a door's label and why, cut, with the rest the kit's", async () => {
     const { createDoorHall } = await import("../src/door-hall.js");
     const odd = feeder({ size: 3, pages: 1, doorOf: (i) => ({ ...door(i), label: `  World\n${i}  ${"x".repeat(100)}`, why: "Here because you follow them" }) });
-    const hall = createDoorHall({ feed: odd.feed });
+    const hall = createDoorHall({ fetch: counting().fetchFn, feed: odd.feed });
     hall.update(0.016, head(0));
     await settled(hall);
     hall.update(0.016, head(0));
@@ -368,7 +368,7 @@ describe("a hall whose doors arrive (docs/plans/doors-come-to-be-seen.md §5a)",
 
   it("stands a first page nearest first, each door pressable once it has settled, the end arch travelling back meanwhile", async () => {
     const { createDoorHall, HALL_ARRIVING } = await import("../src/door-hall.js");
-    const hall = createDoorHall({ feed: feeder({ size: 8, pages: 1 }).feed, arriving: true });
+    const hall = createDoorHall({ fetch: counting().fetchFn, feed: feeder({ size: 8, pages: 1 }).feed, arriving: true });
     hall.update(0.016, head(0));
     await settled(hall);
     hall.update(0.016, head(0));
@@ -393,7 +393,7 @@ describe("a hall whose doors arrive (docs/plans/doors-come-to-be-seen.md §5a)",
 
   it("puts everything in place at once where motion is turned down", async () => {
     const { createDoorHall } = await import("../src/door-hall.js");
-    const hall = createDoorHall({ feed: feeder({ size: 8, pages: 1 }).feed, arriving: true, motion: () => false });
+    const hall = createDoorHall({ fetch: counting().fetchFn, feed: feeder({ size: 8, pages: 1 }).feed, arriving: true, motion: () => false });
     hall.update(0.016, head(0));
     await settled(hall);
     hall.update(0.016, head(0));
@@ -404,7 +404,7 @@ describe("a hall whose doors arrive (docs/plans/doors-come-to-be-seen.md §5a)",
   it("starts over with again(): what stood leaves, the first page is asked again, the arch comes back, and nobody is left off the floor", async () => {
     const { createDoorHall } = await import("../src/door-hall.js");
     const f = feeder({ size: 8, pages: 1 });
-    const hall = createDoorHall({ feed: f.feed, arriving: true });
+    const hall = createDoorHall({ fetch: counting().fetchFn, feed: f.feed, arriving: true });
     hall.update(0.016, head(0));
     await settled(hall);
     await step(hall, 4);
@@ -430,7 +430,7 @@ describe("a hall whose doors arrive (docs/plans/doors-come-to-be-seen.md §5a)",
     const { createDoorHall, HALL_WORDS } = await import("../src/door-hall.js");
     let pages: HallPage[] = [{ doors: [], next: null }];
     const words = (n: number) => (n === 0 ? "Search above" : undefined);
-    const hall = createDoorHall({ feed: async () => pages.shift() ?? { doors: [], next: null }, arriving: true, endWords: words });
+    const hall = createDoorHall({ fetch: counting().fetchFn, feed: async () => pages.shift() ?? { doors: [], next: null }, arriving: true, endWords: words });
     // Not settled before it has taken its first page (the trial read a hall stood a moment before its first frame).
     expect(hall.info().settled).toBe(false);
     hall.update(0.016, head(0));
@@ -446,7 +446,7 @@ describe("a hall whose doors arrive (docs/plans/doors-come-to-be-seen.md §5a)",
     expect(hall.info()).toMatchObject({ doors: 2, says: HALL_WORDS.end, settled: true });
     expect(hall.info().end.at).toBeGreaterThan(3);
     hall.dispose();
-    const none = createDoorHall({ feed: async () => ({ doors: [], next: null }), endWords: () => null });
+    const none = createDoorHall({ fetch: counting().fetchFn, feed: async () => ({ doors: [], next: null }), endWords: () => null });
     none.update(0.016, head(0));
     await settled(none);
     none.update(0.016, head(0));
@@ -567,7 +567,7 @@ describe("soft pictures, and full ones as the visitor nears (docs/plans/doors-co
 
   it("keeps moving water on the nearest few and still water beyond", async () => {
     const { createDoorHall } = await import("../src/door-hall.js");
-    const hall = createDoorHall({ feed: feeder({ size: 20, pages: 1 }).feed, waterMost: 6 });
+    const hall = createDoorHall({ fetch: counting().fetchFn, feed: feeder({ size: 20, pages: 1 }).feed, waterMost: 6 });
     hall.update(0.016, head(0));
     await settled(hall);
     hall.update(0.016, head(0));
@@ -645,7 +645,7 @@ describe("a hall, and worlds found only through doors", () => {
     const doorOf = (i: number) => door(i, { announcement: events[i]! });
     for (const [through, want] of [["feed", 2], [undefined, 4]] as const) {
       const f = feeder({ size: 4, pages: 1, doorOf });
-      const hall = createDoorHall({ feed: f.feed, ...(through ? { through } : {}) });
+      const hall = createDoorHall({ fetch: counting().fetchFn, feed: f.feed, ...(through ? { through } : {}) });
       hall.update(0.016, head(0));
       await settled(hall);
       hall.update(0.016, head(0));

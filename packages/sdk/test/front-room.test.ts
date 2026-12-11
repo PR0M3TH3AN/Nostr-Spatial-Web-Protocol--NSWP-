@@ -95,6 +95,8 @@ const query = vi.fn(async (relays: string[], filter: Filter): Promise<QueryResul
   const events = relayHolds.filter((e) => (filter.kinds ?? [e.kind]).includes(e.kind) && (filter["#d"] ?? []).some((d) => e.tags.some((t) => t[0] === "d" && t[1] === d)));
   return { events, relays: Object.fromEntries(relays.map((r) => [r, "eose"])) };
 });
+/** The relays asked for the names of the people on the owner's screen (`addGateControls`' profiles): none known. */
+const names = vi.fn(async (relays: string[], _filter: Filter): Promise<QueryResult> => ({ events: [], relays: Object.fromEntries(relays.map((r) => [r, "eose"])) }));
 /** What the selling service answers when asked whether a receipt still stands. */
 let serviceSays: "stands" | "taken-back" | "unknown" = "stands";
 const status = vi.fn(async (_r: Receipt) => serviceSays);
@@ -115,7 +117,7 @@ const consoleFor = (gate: ReturnType<typeof make>, o: { presenting?: boolean; he
   controls.onSay((text) => said.push(text));
   const signIn = vi.fn(() => true);
   controls.add({ id: "home", section: "travel", label: "Go home", hotbar: true, act: () => {} });
-  const rows = addGateControls(controls, gate, { presenting: () => !!o.presenting, signIn, ...(o.here ? { here: () => o.here! } : {}), ...(o.follows ? { follows: () => o.follows! } : {}), ...(o.copied !== undefined ? { copied: async () => o.copied! } : {}) });
+  const rows = addGateControls(controls, gate, { presenting: () => !!o.presenting, signIn, names, ...(o.here ? { here: () => o.here! } : {}), ...(o.follows ? { follows: () => o.follows! } : {}), ...(o.copied !== undefined ? { copied: async () => o.copied! } : {}) });
   const travel = () => controls.view().sections.find((s) => s.id === "travel")?.items ?? [];
   return { controls, said, signIn, rows, travel, labels: () => travel().map((i) => i.label) };
 };
