@@ -113,12 +113,17 @@ try {
   const hosts = (await Promise.all(both.map((v) => v.choir()))).map((c) => c?.hosting ?? null);
   check("A: Ada hosts, Ben follows", hosts[0] === true && hosts[1] === false, hosts);
   // B. Ben less Ada, by the trial's clock: each choir's position at one moment, from its note's frame.
-  const gap = async () => {
+  // `settled`: only looks where each choir is in step with its own page's room clock (its InStep gap within
+  // WITHIN_MS). On a loaded machine a page starved of time falls behind its own clock and InStep pulls it back, move
+  // after move; that is the machine, not the clock Ben is off by. A choir following Ben's own clock instead of the
+  // room's would be in step with the wrong time and still show his 400 ms here.
+  const inStep = (c) => typeof c?.inStep?.gapMs === "number" && Math.abs(c.inStep.gapMs) <= WITHIN_MS;
+  const gap = async (settled = false) => {
     const looks = [];
     for (let i = 0; i < 8; i++) {
       const [a, b] = await Promise.all(both.map((v) => v.choir()));
       const t = Date.now();
-      if (whole(a) && whole(b) && a.work === b.work) looks.push(b.atMs + (t - (b.wallMs - SKEW)) - (a.atMs + (t - a.wallMs)));
+      if (whole(a) && whole(b) && a.work === b.work && (!settled || (inStep(a) && inStep(b)))) looks.push(b.atMs + (t - (b.wallMs - SKEW)) - (a.atMs + (t - a.wallMs)));
       await ada.page.waitForTimeout(250);
     }
     looks.sort((x, y) => x - y);
@@ -127,11 +132,18 @@ try {
   const early = await gap();
   await ada.page.waitForTimeout(12000);
   // After 12 s: read as soon as both sing one work again (the work may have ended meanwhile, and the hall rests between
-  // works), for at most 90 s more.
-  let late = await gap();
-  for (const end = Date.now() + 90000; late === null && Date.now() < end; ) late = await gap();
+  // works) and each is in step with its own clock, for at most 90 s more. What each was like before is kept.
+  const lateFrom = Date.now();
+  const starved = [];
+  let late = await gap(true);
+  for (const end = Date.now() + 90000; late === null && Date.now() < end; ) {
+    const [a, b] = await Promise.all(both.map((v) => v.choir()));
+    if (starved.length < 6) starved.push({ ada: a?.inStep?.gapMs ?? null, ben: b?.inStep?.gapMs ?? null, sameWork: a?.work === b?.work });
+    late = await gap(true);
+  }
+  const waitedS = Math.round((Date.now() - lateFrom) / 1000);
   const [ca, cb] = await Promise.all(both.map((v) => v.choir()));
-  results[`B: Ben less Ada (ms; his clock ${SKEW} ms ahead), as both sing, and after 12 s more`] = { early, late, adaInStep: ca?.inStep, benInStep: cb?.inStep, benAheadMs: cb?.aheadMs, sameWork: ca?.work === cb?.work };
+  results[`B: Ben less Ada (ms; his clock ${SKEW} ms ahead), as both sing, and after 12 s more`] = { early, late, waitedS, starved, adaInStep: ca?.inStep, benInStep: cb?.inStep, benAheadMs: cb?.aheadMs, sameWork: ca?.work === cb?.work };
   check(`B: Ben's choir within ${WITHIN_MS} ms of Ada's after 12 s, his clock ${SKEW} ms ahead`, late !== null && Math.abs(late) <= WITHIN_MS && ca?.work === cb?.work, { early, late });
   for (const v of both) check(`C: ${v.name}: no page errors, and no shader or WebGL line`, v.errors.length === 0, v.errors);
   for (const v of both) await v.ctx.close();

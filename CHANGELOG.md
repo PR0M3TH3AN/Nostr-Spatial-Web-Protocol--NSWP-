@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Cathedral's choir keeps the room's time** (`sites/cathedral/src/choir.ts`; NSWP 1467, 1483): the jukebox's `keep` (where the work is, read from the host's clock) is forwarded to `Choir.start`, and the hall's own clock reads it too, so a visitor whose own clock is off still sings with the room. New trial `trials/cathedral-room-time.mjs`: two sealed visitors, one clock 400 ms off, the gap read in one frame on each page; on main it stayed 375 to 1,505 ms off, here it came back within 100 ms. The note gains `atMs` and `wallMs` beside `aheadMs`. The look trial (`trials/cathedral-look.mjs`) is back at the kit's 50 draw calls (the carols draw 28 at a desk, 27 on a phone), its pew check reports instead of throwing, and `WAYS=` runs some of its three ways.
+
 ## 0.151.0
 
 - **The kit's plugin, cut for kit 0.151.0** (`plugins/bitportal-kit/`, version 0.151.0): changed since kit 0.150.0: add-the-kit-to-an-existing-site, controls-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
