@@ -11,6 +11,7 @@
 import * as THREE from "three";
 import { MeshBuilder, type Paint } from "nswp-sdk/home";
 import { startWorld } from "../../shared/world.js";
+import { cutAcross } from "../../shared/cut-across.js";
 import world from "../world.json";
 import { FRONT, FRONT_LINE } from "./acoustics.js";
 import { openChoir, type HallChoir } from "./choir.js";
@@ -20,6 +21,12 @@ type V3 = [number, number, number];
 
 /** The hall: half its width, half its length, how high its walls stand and how high its ridge. */
 const HALL = { x: 15, z: 30, wall: 15, ridge: 24 };
+/**
+ * Where the hall's big merged meshes are cut in two (`cut-across.ts`): a visitor near the stage, facing it, has the
+ * nave behind them, and the piece beyond this line (38,577 triangles of 50,294) isn't drawn then. A stand at −14
+ * still has it wholly behind; at −10 some of it is in view, and it is drawn.
+ */
+const HALL_CUT = -12;
 /** The nave's columns: two rows at this x, one at each of these z. */
 const ROW_X = 6;
 const ROWS = [21, 14, 7, 0, -7, -14];
@@ -92,6 +99,8 @@ void startWorld({
   middle: [0, 0],
   reach: 40,
   welcome: [-3.6, 2.6, 20.5],
+  // The hall built with the kit cut in two there too (HALL_CUT).
+  cutAcross: HALL_CUT,
   build(kit) {
     const hall = kit.builder;
     // Everything that glows in a colour of its own (glass, tubes, stars, marks): one mesh, lit by nothing, and drawn
@@ -482,24 +491,20 @@ void startWorld({
       both.set(b, a.length);
       allLit.setAttribute(name, new THREE.BufferAttribute(both, 3));
     }
-    allLit.computeBoundingSphere();
-    const mirrored = new THREE.BufferGeometry();
-    for (const name of ["position", "color"]) mirrored.setAttribute(name, allLit.getAttribute(name));
-    mirrored.setDrawRange(0, glow.getAttribute("position").count);
-    mirrored.boundingSphere = glow.boundingSphere!.clone();
+    // Cut in two across the hall, each piece still the lights first: the near one, and the one beyond the line, drawn
+    // only while some of it is in view. No triangle is cut; each goes whole to one piece, in its order.
+    const lightTriangles = glow.getAttribute("position").count / 3;
+    const { near, beyond, nearFirst, beyondFirst } = cutAcross(allLit, HALL_CUT, lightTriangles);
+    allLit.dispose();
     glow.dispose();
     rest.dispose();
-    const lightsMesh = new THREE.Mesh(allLit, lit);
-    lightsMesh.name = "cathedral-lit";
     // The mirror: the same lit things upside down. It is drawn straight after the kit's ground and only where it lies
     // behind what is already drawn, which is then only the ground: so it shows on the floor as a reflection, and
     // everything drawn after it (trees, pews, walls) stands in front. No second view is made, so a headset pays
     // nothing extra for it.
     // Dimmed, and fading the further below the floor a thing lies (which is the higher it stands), so the floor reads
     // as polished stone that holds the light near it, and not as a second hall hung beneath.
-    const mirror = new THREE.Mesh(
-      mirrored,
-      new THREE.ShaderMaterial({
+    const mirrorMaterial = new THREE.ShaderMaterial({
         vertexColors: true,
         side: THREE.DoubleSide,
         depthFunc: THREE.GreaterDepth,
@@ -507,12 +512,28 @@ void startWorld({
         blending: THREE.AdditiveBlending,
         vertexShader: "varying vec3 vShine; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vShine = color * 0.62 * exp(w.y * 0.14); gl_Position = projectionMatrix * viewMatrix * w; }",
         fragmentShader: "varying vec3 vShine; void main(){ gl_FragColor = vec4(vShine, 1.0);\n#include <colorspace_fragment>\n}",
-      }),
-    );
-    mirror.name = "cathedral-mirror";
-    mirror.scale.y = -1;
-    mirror.renderOrder = -1;
-    kit.scene.add(lightsMesh, mirror);
+    });
+    // Each piece of the lights, and its mirror: the same buffers, drawn only as far as the piece's lights go.
+    const both = ([piece, lightsIn]: [THREE.BufferGeometry, number], name: string): THREE.Mesh[] => {
+      const lightsMesh = new THREE.Mesh(piece, lit);
+      lightsMesh.name = `cathedral-lit${name}`;
+      const mirrored = new THREE.BufferGeometry();
+      for (const n of ["position", "color"]) mirrored.setAttribute(n, piece.getAttribute(n));
+      mirrored.setDrawRange(0, lightsIn * 3);
+      mirrored.computeBoundingBox();
+      mirrored.computeBoundingSphere();
+      const mirror = new THREE.Mesh(mirrored, mirrorMaterial);
+      mirror.name = `cathedral-mirror${name}`;
+      mirror.scale.y = -1;
+      mirror.renderOrder = -1;
+      return [lightsMesh, mirror];
+    };
+    const [lightsNear, mirrorNear] = both([near, nearFirst], "");
+    const [lightsBeyond, mirrorBeyond] = both([beyond, beyondFirst], "-beyond");
+    kit.scene.add(lightsNear!, mirrorNear!, lightsBeyond!, mirrorBeyond!);
+    // The whole box of the far piece, lights and the rest, for both: its mirror is the same box upside down.
+    kit.cullByBox(lightsBeyond!, beyond.boundingBox!);
+    kit.cullByBox(mirrorBeyond!, beyond.boundingBox!);
 
     // ---- Light lying on things, and haze. No pass is made over the picture (a headset's frame has no room for one),
     // so the spread of each light is drawn: added light that falls away to nothing at its edge. A pool on the floor
