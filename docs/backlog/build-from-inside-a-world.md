@@ -45,6 +45,12 @@
   built page has settled), and the kit listens on a local host only (`localBuilds`). Not busy: the new build loads at
   once and he is put back where he stood. Busy (in a headset, signing in, in a room, writing): told, and Reload on
   the bar.
+- **Head height (2026-12-11):** a rig's height is the floor of the entrance it started at, and a jump, a crouch or a
+  seat go on top; in a headset the head is the headset's own reading above that floor, at a desk a fixed 1.6 m. So
+  the one thing a reload lost was the floor: someone who came in by an entrance at another height was put back at
+  the main entrance's. `createStay` now keeps the floor's height (`y`), and our worlds keep and restore it; the
+  template's `boot.ts` follows with the next release. A crouch (a held key) and a seat (taken by a press) are not
+  kept: they start again standing.
 - **Still to come:** in a headset the reload is his press, since a reload ends VR. A BitBrowser Dev build that
   re-enters VR on a same-page reload (its `sessiongranted`, which the kit already enters VR on, NSWP 1551) would let
   it go at once there too: the kit would need a way to know it will. Swapping the scene without a reload is a larger

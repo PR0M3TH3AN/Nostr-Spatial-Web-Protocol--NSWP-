@@ -398,9 +398,16 @@ panel.setPinned(true);                        // it comes along, where it now si
 
 ```js
 const stay = createStay();
-const stood = cameThroughADoor ? null : stay.before;   // { x, z, yaw, headset } after a refresh, null on any arrival
-// now and then, and on pagehide:  stay.keep({ x, z, yaw, headset: renderer.xr.isPresenting })
+const stood = cameThroughADoor ? null : stay.before;   // { x, y?, z, yaw, headset } after a refresh, null on any arrival
+// now and then, and on pagehide:  stay.keep({ x, y: floor, z, yaw, headset: renderer.xr.isPresenting })
 ```
+
+`y` is the height of the floor they stood on: the rig's, without a jump, a
+crouch or a seat on top. Their head is that floor and their own height above
+it (in a headset, as it reads them), so keeping the floor keeps their head
+where it was. An entrance may be higher than the main one, and a refresh
+must not drop them to the main one's height. Kept by a page that says it;
+left out, they are put on the world's own floor, as before.
 
 Someone building a world refreshes it all day, and being sent back to the
 entrance each time makes every change feel like starting again. It is kept
