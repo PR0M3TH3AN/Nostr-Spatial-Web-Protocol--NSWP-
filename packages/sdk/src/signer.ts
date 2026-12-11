@@ -20,6 +20,7 @@ import { markSigningIn } from "./signing-in.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { tellRefused } from "./refused.js";
 import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
+import { cleanChallenge, cleanSessionsText, isSessionsAuthAsked, isSessionsSealAsked, readSessionsMessage, type SessionsRumor } from "@nswp/core";
 
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
@@ -325,6 +326,25 @@ export interface WorldSigner {
   /** Have the list of where their private messages reach them signed. Null as for `seal`. */
   reach(relays: readonly string[]): Promise<NostrEvent | null>;
   /**
+   * The owner's Sessions relay (BitLogin's `docs/sessions-relay.md`, R5a; sessions.ts), for a page served from the
+   * relay's own address. Its sign-in (NIP-42) for `relay`, the address this page connected to, and its challenge:
+   * the signed kind 22242 to send as `["AUTH", event]`. Null if it is locked, or refused (the relay isn't the one
+   * their person set, or is off, or this isn't its site), or what came back isn't exactly that.
+   */
+  sessionsAuth(relay: string, challenge: string): Promise<NostrEvent | null>;
+  /**
+   * A message to one of their sessions, written and sealed by the signer: to the session, and to the visitor for
+   * their own copy. This page wraps each (kind 1059) and sends them. Null as for `sessionsAuth`, or for a session
+   * the signer hasn't seen announce itself.
+   */
+  sessionsSeal(to: string, text: string, replyTo?: string): Promise<{ message: SessionsRumor; seals: [NostrEvent, NostrEvent] } | null>;
+  /**
+   * A wrap from the Sessions relay, opened: the message read at a session thread's length, with its reply, subject
+   * and start. "not-sessions" for a wrap that isn't of the threads (or a reply whose session hasn't been opened yet:
+   * open the announcements first, or ask again). Null as for `sessionsAuth`.
+   */
+  sessionsOpen(wrap: NostrEvent): Promise<Message | "not-sessions" | null>;
+  /**
    * Have the visitor's score signed (protocol/15-scores.md): for this world, on one of its boards. Any world its
    * visitor has unlocked may ask; a score is public, so ask only when the visitor has said to post it. What
    * comes back is for this page to send to relays. Null if it is locked, or it refused, or it is a signer that
@@ -442,6 +462,9 @@ const NONE: WorldSigner = {
   seal: async () => null,
   unwrap: async () => null,
   reach: async () => null,
+  sessionsAuth: async () => null,
+  sessionsSeal: async () => null,
+  sessionsOpen: async () => null,
   score: async () => null,
   achieve: async () => null,
   bagAdd: async () => ({ refused: null }),
@@ -1171,6 +1194,25 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (state !== "unlocked" || !frame || !more.includes("messages")) return Promise.resolve(null);
       return askAbout({ t: "reach", id: `m${++n}`, relays: [...relays] }, (reply) => (reply.t === "signed" && isReachAsked(reply.event, { pubkey, relays }) ? reply.event : null));
     },
+    sessionsAuth(relay, challenge) {
+      if (state !== "unlocked" || !frame || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge)) return Promise.resolve(null);
+      // Signed by the key it holds, for exactly that relay and challenge, and nothing else: checked before it is sent.
+      return askAbout({ t: "sessionsAuth", id: `s${++n}`, relay, challenge }, (reply) => (reply.t === "signed" && isSessionsAuthAsked(reply.event, { pubkey, relay, challenge }) ? reply.event : null));
+    },
+    sessionsSeal(to, text, replyTo) {
+      const words = cleanSessionsText(text);
+      if (state !== "unlocked" || !frame || !isHex64(to) || !words || (replyTo !== undefined && !isHex64(replyTo))) return Promise.resolve(null);
+      const asked = { pubkey, to, text: words, ...(replyTo ? { replyTo } : {}) };
+      return askAbout({ t: "sessionsSeal", id: `s${++n}`, to, text: words, ...(replyTo ? { replyTo } : {}) }, (reply) => (reply.t === "sessionsSealed" && isSessionsSealAsked(reply, asked) ? { message: reply.message, seals: reply.seals } : null));
+    },
+    sessionsOpen(wrap) {
+      if (state !== "unlocked" || !frame || !looksLikeWrap(wrap, pubkey ?? "")) return Promise.resolve(null);
+      // A message is taken only read as any is, and only to or from the key it holds.
+      return askAbout({ t: "sessionsOpen", id: `s${++n}`, event: wrap }, (reply) => {
+        if (reply.t === "refused") return reply.why === "not-sessions" ? ("not-sessions" as const) : null;
+        return reply.t === "sessionsMessage" && pubkey ? readSessionsMessage(reply.message, pubkey) : null;
+      });
+    },
     score(world, board, score, said = {}) {
       if (state !== "unlocked" || !frame) return Promise.resolve(null);
       // What the board is called and how it counts go with the score, so it can be shown where the world isn't.
@@ -1183,7 +1225,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       // The signer asks relays for the newest bag before it signs: longer than a plain question.
       return askAbout<BagAdded>(
         { t: "bagAdd", id: `ba${++n}`, item: asked, ...(bag ? { bag } : {}) },
-        (reply) => (reply.t === "bagAdded" ? (isBagAdded(reply.event, { pubkey, item: asked }) ? { event: reply.event, had: reply.had === true } : { refused: null }) : reply.t === "refused" ? { refused: reply.why ?? null } : null),
+        (reply) => (reply.t === "bagAdded" ? (isBagAdded(reply.event, { pubkey, item: asked }) ? { event: reply.event, had: reply.had === true } : { refused: null }) : reply.t === "refused" ? { refused: reply.why === "not-sessions" ? null : (reply.why ?? null) } : null),
         BAG_ADD_WAIT_MS,
       ).then((got) => got ?? { refused: null });
     },

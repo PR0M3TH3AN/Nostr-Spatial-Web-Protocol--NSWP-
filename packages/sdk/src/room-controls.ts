@@ -26,6 +26,9 @@ import { addFollowingControls, type Following, type FollowingHand } from "./foll
 import { createMessages } from "./messages.js";
 import type { PersonLines } from "./person-lines.js";
 import { addMessagingControls, type Messaging, type MessagingHand } from "./messaging.js";
+import { createSessions } from "./sessions.js";
+import { addSessionsControls, type SessionsTab } from "./sessions-tab.js";
+import { sessionsRelayHere } from "@nswp/core";
 import { hereAs, onHereAs, signerNamed, unansweredWords, worldPeople, worldSigner } from "./ui/identity.js";
 import type { Panel, Panels } from "./panels.js";
 import type { Sounds } from "./sound.js";
@@ -342,11 +345,30 @@ export function addRoomControls(
     panels: opts.panels ?? null,
     ...(opts.presenting ? { presenting: opts.presenting } : {}),
   });
+  // The owner's Claude Code sessions, where this page's own server carries his Sessions relay, and only through
+  // this page's own signer: BitLogin signs for that one relay address, and for a page served from it (sessions.ts).
+  let sessionsTab: SessionsTab | null = null;
+  if (signerNamed() && !opts.messages) {
+    void sessionsRelayHere().then((url) => {
+      if (!url) return;
+      const sessions = createSessions({
+        url,
+        hand: {
+          pubkey: signedInHere,
+          auth: (relay, challenge) => worldSigner().sessionsAuth(relay, challenge),
+          seal: (to, text, replyTo) => worldSigner().sessionsSeal(to, text, replyTo),
+          open: (wrap) => worldSigner().sessionsOpen(wrap),
+        },
+      });
+      sessionsTab = addSessionsControls(controls, { sessions, pubkey: signedInHere });
+    });
+  }
   // Signed in, signed out, or let do more: what the tabs offer changes with it.
   if (signerNamed()) {
     worldSigner().onChange(() => {
       if (!opts.follows) following.refresh();
       if (!opts.messages) messaging.refresh();
+      sessionsTab?.refresh();
     });
   }
   const followPress = (key: string, name: string, adding: boolean) => following.press(key, name, adding);

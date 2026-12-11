@@ -64,6 +64,11 @@ server prints the two lists the relay needs: `NSWP_RELAY_ORIGINS`, the
 sites' addresses, and `NSWP_RELAY_URLS`, the addresses a page signs in to
 it with.
 
+A world served this way, to a visitor signed in with BitLogin whose sessions
+relay is set to that address (BitLogin, My account), has a **Sessions** tab:
+the kit signs in to the relay through BitLogin and reads and writes the
+threads there (`packages/sdk/src/sessions.ts`, `sessions-tab.ts`).
+
 Only plain `ws://` on this machine or its own network is carried. Anything
 else starts nothing and says why. Without the flag, nothing is carried and
 the map names no relay.

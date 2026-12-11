@@ -48,6 +48,12 @@ export interface LettersOptions {
   send(text: string): Promise<{ ok: boolean; said: string }>;
   /** The visitor is looking at it. */
   seen?(): void;
+  /** The most characters a message may have: a person's 2,000 (`MESSAGE_LIMITS`), unless said (a session's 8,000). */
+  limit?: number;
+  /** What the panel is called, given who it is with: "Ada, privately" unless said. */
+  title?(name: string): string;
+  /** What it says where they write, given who it is with: who can read it. */
+  lead?(name: string): string;
 }
 
 export interface UiLetters {
@@ -95,7 +101,7 @@ export function createUiLetters(changed: () => void, now: () => number = () => D
     send(text) {
       const mine = opts;
       if (!mine) return "There is nobody to write to: choose someone first.";
-      const words = cleanMessage(text);
+      const words = cleanMessage(text, mine.limit ?? MESSAGE_LIMITS.chars);
       if (!words) return null;
       const line: LetterLine = { key: `new-${++count}`, mine: true, who: "You", text: words, at: Math.floor(now() / 1000), state: "sending" };
       waiting.push(line);
@@ -120,12 +126,12 @@ export function createUiLetters(changed: () => void, now: () => number = () => D
       const lines: LetterLine[] = opts ? [...opts.lines().map((l) => ({ ...l, state: "out" as const })), ...waiting].sort((a, b) => a.at - b.at) : [];
       return {
         ready: !!opts,
-        title: name ? `${name}, privately` : "Private messages",
+        title: name && opts?.title ? opts.title(name) : name ? `${name}, privately` : "Private messages",
         with: name,
         lines,
         said,
-        lead: name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
-        limit: MESSAGE_LIMITS.chars,
+        lead: name && opts?.lead ? opts.lead(name) : name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
+        limit: opts?.limit ?? MESSAGE_LIMITS.chars,
         version,
       };
     },
