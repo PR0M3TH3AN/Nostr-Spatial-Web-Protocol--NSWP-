@@ -48,7 +48,7 @@ void startWorld({
   site: "forge",
   title: "The Forge",
   items: "none",
-  purpose: "A world kept as a recipe and named by its hash. Choose Add ground or Dig, then drag on the hills (hold the trigger in a headset). Every stroke can be undone.",
+  purpose: "A world kept as a recipe and named by its hash. Choose Add ground or Dig, then drag on the hills (hold the trigger in a headset). Every stroke can be undone: Ctrl+Z, or B or Y in a headset.",
   palette: { ground: 0x0a0d0a, accent: 0x8cff6a, text: "#eaffe0" },
   environment: { skyline: false, constellations: false, dust: false },
   entryPoints: { "main-entrance": { position: [0, 0, 4], yaw: 0, places: [{ position: [-1.2, 0, 4], yaw: 0 }, { position: [1.2, 0, 4], yaw: 0 }, { position: [0, 0, 5.2], yaw: 0 }] } },

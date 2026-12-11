@@ -60,6 +60,8 @@ export class Forge {
   private means: { done(): void } | null = null;
   private rootSign: THREE.Object3D | null = null;
   private readonly hands: (XRInputSource | null)[] = [null, null];
+  /** Whether each hand's B or Y was down last frame: a press is its going down. */
+  private readonly upper = [false, false];
   readonly stats = { chunkMs: [] as number[], fieldMs: [] as number[], meshMs: [] as number[], strokeMs: [] as number[], previewMs: [] as number[], loadMs: 0, chunks: 0 };
 
   constructor(private readonly kit: WorldKit, recipe: Recipe) {
@@ -502,6 +504,10 @@ export class Forge {
     for (const i of [0, 1]) {
       const src = this.hands[i];
       const held = !!src?.gamepad?.buttons[0]?.pressed;
+      // B or Y (xr-standard's sixth button), while a brush is chosen: undo. The kit reads it only for a held item.
+      const up = !!src?.gamepad?.buttons[5]?.pressed;
+      if (up && !this.upper[i] && this.mode !== "off" && !this.stroke) void this.undo();
+      this.upper[i] = up;
       const c = x.getController(i);
       c.getWorldPosition(o);
       c.getWorldQuaternion(q);

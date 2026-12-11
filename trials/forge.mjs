@@ -126,7 +126,7 @@ try {
     const { page, errors, ev, forge, frames, settled, press, shot } = d;
     const f0 = await forge();
     check("desk: the Forge is made from seed 7, its root shown", !!f0 && /^[0-9a-f]{64}$/.test(f0.root) && f0.strokes === 0 && f0.chunks > 0, f0);
-    await ev(() => window.__nswpTest.face(0, -25));
+    await ev(() => window.__nswpTest.face(0, -15));
     await frames(8);
     await shot("desk-0");
     const where0 = await ev(() => window.__nswpTest.where());
@@ -134,20 +134,23 @@ try {
     const addMode = await d.until(async () => (await forge())?.mode === "add", 5000);
     check("desk: in add mode", !!addMode, await forge());
     // A hill: a sweep across the hills ahead.
-    await drag(page, [430, 470], [670, 440]);
+    await drag(page, [430, 410], [670, 400]);
     const f1 = await settled(1);
     const where1 = await ev(() => window.__nswpTest.where());
     check("desk: a drag adds one stroke, a new root", !!f1 && f1.root !== f0.root, f1);
-    check("desk: sculpting is not a walk: they stand where they stood", Math.hypot(where1[0] - where0[0], where1[2] - where0[2]) < 0.05, { where0, where1 });
+    check("desk: sculpting is not a walk: they stand where they stood", Math.hypot(where1[0] - where0[0], where1[1] - where0[1]) < 0.05, { where0, where1 });
     await frames(8);
     await shot("desk-hill");
     // A cave: dig into the same ground.
     check("desk: Dig pressed on its bar", await press(/^Dig/), null);
     await d.until(async () => (await forge())?.mode === "dig", 5000);
+    // The wheel over the view (the mouse is still on the bar's Dig).
+    await page.mouse.move(550, 380);
     for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100);
-    await drag(page, [520, 460], [580, 455], 8);
+    await drag(page, [520, 405], [580, 402], 8);
     const f2 = await settled(2);
     check("desk: a dig is a second stroke, another root", !!f2 && f2.root !== f1.root && f2.radiusM > f1.radiusM, { f1: f1?.radiusM, f2 });
+    check("desk: a hill and a cave made a few metres ahead bury nobody", f0?.respawns === 0 && f1?.respawns === 0 && f2?.respawns === 0, { f0: f0?.respawns, f1: f1?.respawns, f2: f2?.respawns });
     await frames(8);
     await shot("desk-cave");
     // Undo and redo, by the keys.
@@ -175,6 +178,7 @@ try {
     // Buried: the biggest add over their own head brings them up out of it.
     await press(/Add ground/);
     await d.until(async () => (await forge())?.mode === "add", 5000);
+    await page.mouse.move(550, 380);
     for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -100);
     await ev(() => window.__nswpTest.face(0, -70));
     await frames(8);
@@ -244,6 +248,7 @@ try {
     await ev(() => window.__xr.position.set(0, 1.6, 0));
     await frames(10);
     const m = await forge();
+    const f0h = m;
     check("headset: in add mode", m?.mode === "add", m);
     const where0 = await ev(() => window.__nswpTest.where());
     const off0 = await ev(() => window.__forge.offset());
@@ -270,10 +275,16 @@ try {
     const where1 = await ev(() => window.__nswpTest.where());
     const after = await ev(() => ({ off: window.__forge.offset(), ground: window.__forge.groundHere() }));
     check("headset: one held trigger sweep is one stroke", !!f1 && f1.strokes === 1, f1);
-    check("headset: the trigger on the hills is the Forge's: no step to where it points", Math.hypot(where1[0] - where0[0], where1[2] - where0[2]) < 0.05, { where0, where1 });
+    check("headset: the trigger on the hills is the Forge's: no step to where it points", Math.hypot(where1[0] - where0[0], where1[1] - where0[1]) < 0.05, { where0, where1 });
     check("headset: while the trigger is held, the ground they stand on is kept", Math.abs(offHeld - off0) < 1e-6 || (f1?.respawns ?? 0) > 0, { off0, offHeld });
     check("headset: once the stroke is done, their feet are on the ground", after.ground !== null && Math.abs(after.off - after.ground) < 0.03, { after, lastSettle: (await forge())?.lastSettle });
     await h.shot("headset-stroke");
+    // B on the right hand, with a brush chosen: the stroke undone.
+    await ev(() => window.__xr.controllers.right.updateButtonValue("b-button", 1));
+    await frames(4);
+    await ev(() => window.__xr.controllers.right.updateButtonValue("b-button", 0));
+    const u = await settled(0);
+    check("headset: B undoes the stroke", !!u && u.redoable === 1 && u.root === f0h.root, { u, f0h: f0h?.root });
     check("headset: no page errors", h.errors.length === 0, h.errors);
     timing = { desk: timing, headset: (await forge())?.ms };
     await ctx.close();
@@ -284,7 +295,9 @@ try {
   await browser.close();
 }
 
-check("sealed: nothing asked of anywhere else", asked.size === 0, [...asked]);
+// The kit asks for its own two (a visitor's signer in a frame, the room's ICE service): refused here like any other.
+const KIT_ASKS = new Set(["https://bitlogin.network", "https://bitblocks-ice.bitunlock.workers.dev"]);
+check("sealed: nothing reached anywhere; asked of nowhere but the kit's own two", [...asked].every((o) => KIT_ASKS.has(o)), [...asked]);
 console.log(JSON.stringify({ results, timing, shots, asked: [...asked] }, null, 2));
 if (fail.length) {
   console.error(`forge: ${fail.length} failed:\n  ${fail.join("\n  ")}`);
