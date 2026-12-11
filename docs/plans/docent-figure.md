@@ -78,10 +78,12 @@ mirror; the tell; the fallback to today's figure.
 - **One file for everyone.** Each person is a `SkeletonUtils.clone` of the
   loaded scene, sharing its geometry. Per person: three materials (body, eye,
   chest) whose programs are shared (one `customProgramCacheKey`), so a new
-  person compiles nothing. Three draw calls each at the near two levels of
-  detail; one far off (level 2), where body, eye and chest are one mesh in one
-  material that paints each part as its own does (`docent-far.ts`, its shape
-  made once for every Docent; 2026-12-10).
+  person compiles nothing. One draw call at every level of detail: body, eye
+  and chest are one mesh in one material that paints each part as its own
+  does (`docent-far.ts`, each level's shape made once for every Docent; far off
+  first, 2026-12-10, the near two 2026-12-11). The eye's and chest's own
+  materials stay, holding their pictures, which that one material reads. The
+  look's accessory, at the near two levels, is a draw of its own.
 - **The look's colours** (NSWP-05): `color` is the shell, `accent` the trim,
   `light` the glow (the atlas keeps trim and glow in separate quadrants, so
   the three stay three). `finish`: `matte` is matte, `gloss` is gloss, `sheen`

@@ -1060,10 +1060,11 @@ browser/spec.md section 4), signing in in a headset is a desk's: You's row
 reads **Sign In**, and opens BitLogin's own sign-in window over the world
 (passkey or password, or making an account there), with VR going on; signed
 in, the window closes itself and the visitor is where they stood. A guest's
-**Sign In** opens the same window. **Create an account using Phone** stays the
-phone's way there too: BitLogin secures a guest only where the guest is kept,
-which its window is not. The Quest's own browser keeps both phone rows, as
-above (docs/backlog/bitlogin-window-in-vr-where-windows-work.md).
+**Sign In** opens the same window. A guest's **Create an account** opens
+BitLogin's window at `#secure` (`signer.secureInWindow()`, BitLogin 170): it
+finds the guest through the world that opened it and makes it an account with
+the same key and everything it has, VR going on. The Quest's own browser keeps
+both phone rows, as above (docs/backlog/bitlogin-window-in-vr-where-windows-work.md).
 Every way out of VR (`outOfVr`, `ui/vr-aside.ts`) first says why in VR, every
 time, in its reason's own line (`VR_ASIDE_SAYS`: what to do out there, and that
 Back into VR brings them back), and holds it up to be read: 2.5 s the first
@@ -1501,9 +1502,10 @@ addBagControls(controls, {
   pieces, its levels of detail). The renderer works out each skeleton's bones and sends them to the graphics card
   once a frame for every one in view, so a figure of three pieces does it three times. `shareSkeletons` gives the
   meshes that move with the same bones at the same rests one skeleton between them; what is drawn is the same. The
-  Docent and every wearer's look do it already (the Cathedral's twelve singers went from 36 sends a frame to 12). Far
-  off (its furthest level of detail), a Docent is also one draw, not three: its body, eye and chest are one mesh in
-  one material, and look as they did (200 Docents far off: 600 draws before, 200 now).
+  Docent and every wearer's look do it already (the Cathedral's twelve singers went from 36 sends a frame to 12). At
+  every level of detail a Docent is also one draw, not three: its body, eye and chest are one mesh in one material,
+  and look as they did (200 Docents far off: 600 draws before, 200 now; the Cathedral at a desk by the stage, 59 draws
+  before, 35 now). Its look's accessory, worn at the near two levels, is a draw of its own.
 - **Is anything in the way of the floor? `floorIsClear(raycaster, floorPoint, roots, { skip })`** (from `nswp-sdk/three`),
   for a ring on the floor under a hovering pointer, where a press would take the visitor. Pointing at a pillar is not
   pointing at the floor behind it. It tries each shown, opaque mesh under `roots` (nothing in a hidden group) by its
