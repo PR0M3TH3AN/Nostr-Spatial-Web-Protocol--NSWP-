@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BACK_STEP, deadzone, DEFAULT_COMFORT, FADE_S, INTENSE_COMFORT, Locomotion, STEP_REACH, type HeldPad, type PadState } from "../src/actions.js";
+import { armPlace } from "../src/arm-up.js";
 import { askHowTheyMove, hands, handsPresenting, meetHands, resetHands } from "../src/engine-hands.js";
 import { resetSettings } from "../src/settings.js";
 import { createControls } from "../src/ui/model.js";
@@ -186,7 +187,7 @@ describe("the numbers a headset needs, beside the others", () => {
 
   it("come with a new version of the script, since an engine can see them", async () => {
     const engine = await import("../src/engine.js");
-    expect([engine.VERSION, typeof engine.hands, typeof engine.armTiles]).toEqual([29, "function", "function"]);
+    expect([engine.VERSION, typeof engine.hands, typeof engine.armTiles]).toEqual([30, "function", "function"]);
   });
 });
 
@@ -202,6 +203,28 @@ describe("the menu on the arm, for an engine that gives its grips", () => {
     expect(ask([pad("left", -1)], 0.25).arm).toBe("left");
     const gone = ask([pad("left", -1)], 0.25);
     expect(gone).toMatchObject({ arm: "", armDropped: true });
+  });
+
+  it("answers where the arch and the menu go on that forearm (`armPlace`), where the grip came with its `along`", () => {
+    const along = [0, -Math.SQRT1_2, Math.SQRT1_2];
+    const up = (more: Record<string, unknown> = {}) => {
+      const p = pad("left", 1);
+      return { ...p, grip: { ...p.grip, ...more } };
+    };
+    // Without its `along`: the arm, but no place for it (an engine places it as before).
+    ask([up()]);
+    expect(ask([up()])).toMatchObject({ arm: "left" });
+    expect(ask([up()]).armPlace).toBeUndefined();
+    const a = ask([up({ along })]);
+    const grip = up({ along }).grip as { at: [number, number, number]; palm: [number, number, number] };
+    // The same as the kit's own worlds work out, to a millionth of a metre.
+    const round = (v: unknown) => JSON.stringify(v, (_k, n: unknown) => (typeof n === "number" ? Math.round(n * 1e6) / 1e6 : n));
+    expect(round(a.armPlace)).toBe(round(armPlace({ at: grip.at, palm: grip.palm, z: [0, -Math.SQRT1_2, Math.SQRT1_2] }, "left", [0, 1.6, 0], [0, 0, -1])));
+    expect(Object.keys(a.armPlace.menu).sort()).toEqual(["face", "foot", "right", "up"]);
+    // Palm down, gone: no place either.
+    ask([pad("left", -1)], 0.25);
+    ask([pad("left", -1)], 0.25);
+    expect(ask([pad("left", -1)], 0.25).armPlace).toBeUndefined();
   });
 
   it("answers no arm at all to an engine that gives no grips: there B opens the menu, as before", () => {
