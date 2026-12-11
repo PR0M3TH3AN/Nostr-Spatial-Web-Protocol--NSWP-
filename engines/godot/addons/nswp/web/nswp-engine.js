@@ -14954,6 +14954,7 @@ postMessage({ t: "started" });
     unlock: () => false,
     signInFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
     createFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
+    secureInWindow: () => false,
     propose: () => Promise.resolve(null),
     wallet: () => Promise.resolve(null),
     pay: () => Promise.resolve(null),
@@ -15345,6 +15346,14 @@ postMessage({ t: "started" });
       createFromPhone() {
         if (state !== "unlocked" || guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
         return fromPhone("#create", () => state === "unlocked" && guest !== true);
+      },
+      secureInWindow() {
+        if (state !== "unlocked" || guest !== true || !windowAt) return false;
+        try {
+          return !!window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+        } catch {
+          return false;
+        }
       },
       get vr() {
         return vr2;
@@ -16355,11 +16364,17 @@ postMessage({ t: "started" });
         id: "create-from-phone",
         section: "you",
         icon: "key",
-        label: "Create an account using Phone",
+        // BitLogin's own window over the world, securing this guest, where the browser shows windows in VR (BitBrowser);
+        // else the phone.
+        label: () => windowsShownInVr() ? "Create an account" : "Create an account using Phone",
         short: "Create",
         // For the guest a headset is using: the pairing is one of the two things that leave VR.
         hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
         act: () => {
+          if (windowsShownInVr()) {
+            outOfVr(controls2, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
+            return;
+          }
           outOfVr(
             controls2,
             () => {
