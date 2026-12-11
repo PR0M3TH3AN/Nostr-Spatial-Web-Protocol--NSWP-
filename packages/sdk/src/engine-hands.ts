@@ -29,13 +29,15 @@ import { keepComfort, type ComfortKeeper } from "./comfort-controls.js";
 import { createStepPace, type StepPace } from "./stroll.js";
 import type { Controls } from "./ui/model.js";
 import { hypot, hypot3 } from "@nswp/core";
-import { createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type Vec3 } from "./arm-up.js";
+import { armPlace, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmKept, type ArmPlace, type Vec3 } from "./arm-up.js";
 
 let keeper: ComfortKeeper | null = null;
 let loco = new Locomotion();
 let pace: StepPace = createStepPace();
 let inSession = false;
 let armKeeper = createArmKeeper();
+/** The face of the arm's forearm seen in the last answer and the edge its menu was beside, and on which arm (`armPlace`'s `was`). */
+let armSeen: { on: string; kept: ArmKept } | undefined;
 let saidArm = false;
 let handsControls: Controls | undefined;
 
@@ -76,6 +78,7 @@ export function handsPresenting(on: boolean): void {
   // Nothing held over from the last session: a stick that was forward then steps nobody now, no arm turned up.
   loco = new Locomotion();
   armKeeper = createArmKeeper();
+  armSeen = undefined;
 }
 
 const num = (v: unknown, least: number, most: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(most, Math.max(least, v)) : 0);
@@ -98,9 +101,12 @@ function readPads(input: unknown): HeldPad[] {
 
 const vec = (v: unknown): Vec3 | null => (Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number" && Number.isFinite(n)) ? [v[0], v[1], v[2]] : null);
 
-/** Each pad's grip, where the engine gave one: its side, where it is, the way its palm faces, whether it is busy. */
-function readGrips(input: unknown): ArmHand[] {
-  const out: ArmHand[] = [];
+/**
+ * Each pad's grip, where the engine gave one: its side, where it is, the way its palm faces, whether it is busy; and
+ * its own z axis (`along`), where given, for `armPlace`.
+ */
+function readGrips(input: unknown): (ArmHand & { z: Vec3 | null })[] {
+  const out: (ArmHand & { z: Vec3 | null })[] = [];
   for (const raw of Array.isArray(input) ? input.slice(0, 4) : []) {
     if (!raw || typeof raw !== "object") continue;
     const p = raw as Record<string, unknown>;
@@ -111,7 +117,9 @@ function readGrips(input: unknown): ArmHand[] {
     const n = palm ? hypot3(palm[0], palm[1], palm[2]) : 0;
     if (!at || !palm || n < 0.5) continue;
     const busy = num(p.trigger, 0, 1) > 0.5 || num(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
-    out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy });
+    const along = vec(g.along);
+    const zn = along ? hypot3(along[0], along[1], along[2]) : 0;
+    out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null });
   }
   return out;
 }
@@ -133,6 +141,15 @@ export interface HandsAnswer extends Intent {
   arm?: "left" | "right" | "";
   /** Given grips: the arch went this frame, and a menu opened on that arm is put away. */
   armDropped?: boolean;
+  /**
+   * Where the arch and the menu go on that forearm (arm-up.ts `armPlace`; engine script 30), where the arm's grip
+   * came with its `along` (the grip's own z). Everything lies flat on the face of the forearm the eyes see (`seen`,
+   * its way out `top`) and turns with it, never toward the eyes: the arch at `tiles` and the world's tile at `world`,
+   * each turned by `arch` (`right`, `up` toward the thumb's side, `face`); the menu beside the forearm, its lower
+   * edge's middle at `menu.foot`, turned by `menu.right`, `up` and `face`, at `kit().armMenu.scale`. Draw them there,
+   * as every world of the kit's own does.
+   */
+  armPlace?: ArmPlace;
 }
 
 /**
@@ -164,6 +181,12 @@ export function hands(input: string): string {
     const step = armKeeper.frame(num(o.dt, 0, 0.25), palmUpNow(grips, head, facing, armKeeper.arm));
     answer.arm = step.arm;
     answer.armDropped = step.dropped;
+    const g = step.arm ? grips.find((x) => x.side === step.arm) : undefined;
+    if (g?.z) {
+      const place = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, armSeen?.on === g.side ? armSeen.kept : undefined);
+      armSeen = { on: g.side, kept: { seen: place.seen, edge: place.edge } };
+      answer.armPlace = place;
+    } else armSeen = undefined;
     tellOfArm();
   }
   return JSON.stringify(answer);
@@ -188,6 +211,7 @@ export function resetHands(now?: () => number): void {
   keeper = null;
   loco = new Locomotion();
   armKeeper = createArmKeeper();
+  armSeen = undefined;
   saidArm = false;
   pace = createStepPace(now ? { now } : {});
   inSession = false;

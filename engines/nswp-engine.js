@@ -7455,12 +7455,12 @@ ${roomName}`)));
     let device = "";
     let until = expiresAt;
     if (opts.device !== void 0) {
-      const granted2 = checkDeviceGrant(opts.device, { origin: expectedOrigin, now, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
-      if (granted2) {
-        pubkey = granted2.identity;
+      const granted = checkDeviceGrant(opts.device, { origin: expectedOrigin, now, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
+      if (granted) {
+        pubkey = granted.identity;
         device = event.pubkey;
-        until = Math.min(expiresAt, granted2.until);
-        if (session2 === granted2.identity)
+        until = Math.min(expiresAt, granted.until);
+        if (session2 === granted.identity)
           c.error("invalid_session", "tags.nswp:session", "A pass can't name the identity key as its own session key.");
       }
     }
@@ -7480,10 +7480,10 @@ ${roomName}`)));
     chars: 2e3
   };
   var FAMILY = /^https:\/\/\*\.([a-z0-9-]+(\.[a-z0-9-]+)+)$/;
-  function deviceOriginCovers(granted2, reader) {
-    if (granted2 === reader)
+  function deviceOriginCovers(granted, reader) {
+    if (granted === reader)
       return true;
-    const family = FAMILY.exec(granted2)?.[1];
+    const family = FAMILY.exec(granted)?.[1];
     if (!family)
       return false;
     try {
@@ -16219,6 +16219,16 @@ ${e.o.says}`;
     return { load: load3, save: save2, clear: (slot) => save2("", slot) };
   }
 
+  // packages/sdk/src/signing-in.ts
+  var signingInWho = /* @__PURE__ */ new Set();
+  function markSigningIn(who2, on4) {
+    if (on4) signingInWho.add(who2);
+    else signingInWho.delete(who2);
+  }
+  function signingIn() {
+    return signingInWho.size > 0;
+  }
+
   // packages/sdk/src/signer.ts
   var BAG_ADD_WAIT_MS = 2e4;
   var NONE2 = {
@@ -16253,6 +16263,7 @@ ${e.o.says}`;
     offers: null,
     unanswered: false,
     asking: false,
+    signingIn: false,
     retry: () => false,
     copy: null,
     unlock: () => false,
@@ -16303,6 +16314,7 @@ ${e.o.says}`;
     }
   }
   var ASK_PERSON_MS = 5 * 6e4;
+  var SIGN_IN_GRACE_MS = 3e3;
   function createWorldSigner(opts) {
     const real = opts.at ? namedAddresses(opts.at) : signerAt(opts.under) ?? signerAddresses(opts.airlock);
     if (!real || typeof document === "undefined") return NONE2;
@@ -16360,6 +16372,34 @@ ${e.o.says}`;
     let asking = false;
     let again = 0;
     let waiting3;
+    const signInToken = {};
+    let signingInNow = false;
+    let signInCap;
+    let signInLook;
+    let signInGrace;
+    const endSignIn = () => {
+      clearTimeout(signInCap);
+      clearInterval(signInLook);
+      clearTimeout(signInGrace);
+      markSigningIn(signInToken, false);
+      if (!signingInNow) return;
+      signingInNow = false;
+      changed();
+    };
+    const beginSignIn = (opened) => {
+      if (disposed) return;
+      endSignIn();
+      signingInNow = true;
+      markSigningIn(signInToken, true);
+      signInCap = setTimeout(endSignIn, ASK_PERSON_MS);
+      if (opened)
+        signInLook = setInterval(() => {
+          if (!opened.closed) return;
+          clearInterval(signInLook);
+          signInGrace = setTimeout(endSignIn, SIGN_IN_GRACE_MS);
+        }, 400);
+      changed();
+    };
     let signerUrl = "";
     const reload = () => {
       if (frame2 && signerUrl) frame2.src = signerUrl;
@@ -16369,6 +16409,7 @@ ${e.o.says}`;
       clearTimeout(waiting3);
       waiting3 = setTimeout(() => {
         if (state !== "none" || disposed) return;
+        if (signingInNow) return wait();
         if (again === 0) {
           again = 1;
           reload();
@@ -16387,11 +16428,16 @@ ${e.o.says}`;
       for (const fn of watchers10) fn();
     };
     const tell2 = (message) => frame2?.contentWindow?.postMessage(signerMessage(message), origin);
-    const showPage = () => {
+    const showPage = (signIn2 = false) => {
       if (!windowAt) return false;
-      if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) return true;
+      if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) {
+        if (signIn2) beginSignIn(null);
+        return true;
+      }
       try {
-        return !!window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
+        const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
+        if (opened && signIn2) beginSignIn(opened);
+        return !!opened;
       } catch {
         return false;
       }
@@ -16442,6 +16488,7 @@ ${e.o.says}`;
         if (typeof reply.familyTaken === "boolean") family = reply.familyTaken;
         guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
         device = reply.unlocked && reply.device === true;
+        if (state === "unlocked" && guest !== true) endSignIn();
         vr2 = reply.unlocked ? [...reply.vr ?? []] : [];
         allowInVr = reply.allowInVr === true;
         if (confirming && !vr2.length && !(allowInVr && confirming.what === "allow")) confirming = null;
@@ -16554,6 +16601,7 @@ ${e.o.says}`;
       }
       if (!win) return nothing;
       const opened = win;
+      beginSignIn(opened);
       const done = new Promise((answer) => {
         const look = setInterval(() => {
           if (!opened.closed || disposed) return;
@@ -16617,6 +16665,9 @@ ${e.o.says}`;
       get asking() {
         return asking && state === "none" && !disposed;
       },
+      get signingIn() {
+        return signingInNow && !disposed;
+      },
       retry() {
         if (!named2 || state !== "none" || disposed || !frame2) return false;
         again++;
@@ -16641,7 +16692,7 @@ ${e.o.says}`;
         return !test && clientSignsInAt() === real.origin;
       },
       unlock() {
-        return state !== "none" && showPage();
+        return state !== "none" && showPage(true);
       },
       signInFromPhone() {
         if (state === "none" || state === "unlocked" && guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
@@ -16654,7 +16705,9 @@ ${e.o.says}`;
       secureInWindow() {
         if (state !== "unlocked" || guest !== true || !windowAt) return false;
         try {
-          return !!window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+          const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+          if (opened) beginSignIn(opened);
+          return !!opened;
         } catch {
           return false;
         }
@@ -16903,6 +16956,7 @@ ${e.o.says}`;
         });
       },
       dispose() {
+        endSignIn();
         disposed = true;
         for (const go2 of [...firstAnswer]) go2();
         clearTimeout(waiting3);
@@ -20341,9 +20395,12 @@ ${e.o.says}`;
     const at = typeof document !== "undefined" ? document.activeElement : null;
     return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
   };
+  function reloadWouldBreak(controls2, busy) {
+    return controls2.view().chat.ready || writing() || signingIn() || busy?.() === true;
+  }
   function freshAction(controls2, opts = {}) {
     const fresh = opts.fresh ?? watchFresh({
-      busy: () => controls2.view().chat.ready || writing() || opts.busy?.() === true,
+      busy: () => reloadWouldBreak(controls2, opts.busy),
       onStale: () => {
         controls2.say("This place has been updated since you opened it. Reload for the latest: it is on your bar, and under Help.");
         controls2.signal("fresh");
@@ -20363,14 +20420,14 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/ui/headset.ts
-  var granted = false;
+  var grants = 0;
   var waitingForGrant = /* @__PURE__ */ new Set();
   try {
     if (typeof navigator !== "undefined" && navigator.xr && !/WebXRViewer\//i.test(navigator.userAgent)) {
       navigator.xr.addEventListener("sessiongranted", () => {
-        granted = true;
-        for (const fn of [...waitingForGrant]) fn();
-        waitingForGrant.clear();
+        const again = grants > 0;
+        grants++;
+        for (const fn of [...waitingForGrant]) fn(again);
       });
     }
   } catch {
@@ -20832,14 +20889,76 @@ ${e.o.says}`;
     far: 0.7,
     inView: 0.5,
     up: 0.6,
-    keep: { far: 0.8, inView: 0.35, up: 0.35 },
+    back: 0.5,
+    inside: 0.75,
+    keep: { far: 0.8, inView: 0.35, up: 0.35, back: 0.35, inside: 0.35 },
     /** Seconds a palm is up before the arch comes, and down before it goes. */
     showAfter: 0.3,
     hideAfter: 0.5
   };
   var ARM_TILE = { width: 0.045, gap: 0.01 };
-  var ARM_MENU = { scale: 0.5, above: 0.12, towardEyes: 0.2 };
-  var FIND_ARM_LINE = "Turn a hand palm up to find your menu.";
+  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2 };
+  var FOREARM = {
+    /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
+    wrist: { back: 0.038, y: 0.056, z: 8e-3 },
+    /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
+    elbow: { back: 0.122, y: 0.702, z: 0.702 },
+    /**
+     * The arch, a watch face just behind the wrist: this far up the forearm from the wrist, and this far off its
+     * middle, on the face seen.
+     */
+    tiles: { up: 0.05, off: 0.035 },
+    /**
+     * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
+     * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
+     * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
+     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+     */
+    menu: { along: 0.14, edge: 0.045, lift: 0.02 },
+    /**
+     * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
+     * other edge must be seen above the one the menu is on before it moves there.
+     */
+    turnOver: 0.2
+  };
+  var armSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  var armDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  var armCross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  var armNorm = (a, or) => {
+    const n = hypot3(a[0], a[1], a[2]);
+    return n > 1e-6 ? [a[0] / n, a[1] / n, a[2] / n] : [or[0], or[1], or[2]];
+  };
+  var armOff = (from, by, k) => [from[0] + by[0] * k, from[1] + by[1] * k, from[2] + by[2] * k];
+  var armAcross = (v2, along, or) => armNorm(armOff(v2, along, -armDot(v2, along)), or);
+  function armPlace(grip, side, head, was) {
+    const x = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
+    const z = grip.z;
+    const y = armNorm(armCross(z, x), [0, 1, 0]);
+    const w = FOREARM.wrist;
+    const wrist = armOff(armOff(armOff(grip.at, grip.palm, -w.back), y, w.y), z, w.z);
+    const e = FOREARM.elbow;
+    const elbow = armNorm(armOff(armOff(armOff([0, 0, 0], grip.palm, -e.back), y, e.y), z, e.z), y);
+    const back = armAcross([-grip.palm[0], -grip.palm[1], -grip.palm[2]], elbow, y);
+    const toEyes = armNorm(armSub(head, wrist), back);
+    const turned = armDot(back, toEyes);
+    const t = FOREARM.turnOver;
+    const seen = was?.seen === "inside" ? turned > t ? "back" : "inside" : was?.seen === "back" ? turned < -t ? "inside" : "back" : turned >= 0 ? "back" : "inside";
+    const top = seen === "back" ? back : [-back[0], -back[1], -back[2]];
+    const across = armNorm(armCross(top, elbow), y);
+    const thumb = armDot(across, z) <= 0 ? across : [-across[0], -across[1], -across[2]];
+    const seenUp = armAcross([0, 1, 0], toEyes, [0, 1, 0]);
+    const thumbUp = armDot(thumb, seenUp);
+    const edge = was?.edge === "little" ? thumbUp > t ? "thumb" : "little" : was?.edge === "thumb" ? thumbUp < -t ? "little" : "thumb" : thumbUp >= 0 ? "thumb" : "little";
+    const out = edge === "thumb" ? thumb : [-thumb[0], -thumb[1], -thumb[2]];
+    const right = armCross(out, top);
+    const flat = { right, up: out, face: top };
+    const tiles = armOff(armOff(wrist, elbow, FOREARM.tiles.up), top, FOREARM.tiles.off);
+    const world2 = armOff(tiles, elbow, ARM_TILE.width + ARM_TILE.gap);
+    const m = FOREARM.menu;
+    const foot = armOff(armOff(armOff(wrist, elbow, m.along), out, m.edge), top, m.lift);
+    return { wrist, elbow, top, seen, out, edge, tiles, world: world2, arch: flat, menu: { foot, ...flat } };
+  }
+  var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
   var FOUND_ARM = "nswp.console.found-arm";
   function palmUpNow(hands2, head, facing, arm) {
     let now = "";
@@ -20849,8 +20968,9 @@ ${e.o.says}`;
       const far = hypot3(to[0], to[1], to[2]);
       const inView = far > 0 ? (to[0] * facing[0] + to[1] * facing[1] + to[2] * facing[2]) / far : 0;
       const up = h.palm[1];
+      const back = far > 0 ? (h.palm[0] * to[0] + h.palm[1] * to[1] + h.palm[2] * to[2]) / far : 0;
       const t = keep7 ? ARM_UP.keep : ARM_UP;
-      if (far < t.far && inView > t.inView && up > t.up && !(!keep7 && h.busy)) {
+      if (far < t.far && inView > t.inView && (up > t.up || back > t.back || -back > t.inside) && !(!keep7 && h.busy)) {
         now = h.side;
         if (keep7) break;
       }
@@ -20900,6 +21020,7 @@ ${e.o.says}`;
   var pace = createStepPace();
   var inSession = false;
   var armKeeper = createArmKeeper();
+  var armSeen;
   var saidArm = false;
   var handsControls;
   function meetHands(controls2, arrivedIntense = false) {
@@ -20925,6 +21046,7 @@ ${e.o.says}`;
     inSession = on4;
     loco = new Locomotion();
     armKeeper = createArmKeeper();
+    armSeen = void 0;
   }
   var num3 = (v2, least, most) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(most, Math.max(least, v2)) : 0;
   function readPads(input) {
@@ -20954,7 +21076,9 @@ ${e.o.says}`;
       const n = palm ? hypot3(palm[0], palm[1], palm[2]) : 0;
       if (!at || !palm || n < 0.5) continue;
       const busy = num3(p.trigger, 0, 1) > 0.5 || num3(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
-      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy });
+      const along = vec(g.along);
+      const zn = along ? hypot3(along[0], along[1], along[2]) : 0;
+      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null });
     }
     return out;
   }
@@ -20979,6 +21103,12 @@ ${e.o.says}`;
       const step = armKeeper.frame(num3(o.dt, 0, 0.25), palmUpNow(grips, head, facing, armKeeper.arm));
       answer.arm = step.arm;
       answer.armDropped = step.dropped;
+      const g = step.arm ? grips.find((x) => x.side === step.arm) : void 0;
+      if (g?.z) {
+        const place = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, armSeen?.on === g.side ? armSeen.kept : void 0);
+        armSeen = { on: g.side, kept: { seen: place.seen, edge: place.edge } };
+        answer.armPlace = place;
+      } else armSeen = void 0;
       tellOfArm();
     }
     return JSON.stringify(answer);
@@ -65665,7 +65795,8 @@ if (fuv.x <= 1.0) {
     /** The strip of tabs: its room, and each tab. A tab brought into sight is kept `clear` of the arrows at the ends. */
     tabs: { pad: [12, 12, 0], gap: 4, clear: 46, more: { width: 40, inset: 9, fade: 45 }, tab: { pad: [9, 13, 8], gap: 7, corners: 14, under: 2, ink: 0.72, on: 0.1 } },
     /** The list of rows under the strip: its gap, its room, and the line over it. */
-    rows: { gap: 6, pad: 12, line: 0.22 },
+    /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
+    rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
     /** A row to press. */
     row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.16, primaryEdge: 0.75, state: 0.86, stateInk: 0.6 },
     /** A line to read. */
@@ -65699,6 +65830,10 @@ if (fuv.x <= 1.0) {
   var alpha = (a) => String(a).replace(/^0\./, ".");
   var lengths = (p) => p.map((n) => n ? `${n}px` : "0").join(" ");
   var FAINT_KEY = 0.45;
+  var scrollMore = (scroll, room3, content) => {
+    const most = Math.max(0, content - room3);
+    return { above: most > 0.5 && scroll > 0.5, below: most > 0.5 && scroll < most - 0.5 };
+  };
 
   // packages/sdk/src/ui/skin.ts
   var skinnable = (css) => css.replace(
@@ -66020,6 +66155,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
    the rows are scrolled out of sight there, and none is squeezed (a squeezed row moves every row under it). */
 .rows { display: grid; gap: ${SHEET_LOOK.rows.gap}px; grid-auto-rows: max-content; padding: ${SHEET_LOOK.rows.pad}px; overflow-y: auto; border-top: 1px solid rgba(var(--accent), ${alpha(SHEET_LOOK.rows.line)});
   scrollbar-width: thin; scrollbar-color: rgba(var(--accent), .5) transparent; }
+/* More of the list above or below what shows: that edge fades into the glass, as the tab strip's ends do. */
+.rows.more-above { --above: ${SHEET_LOOK.rows.fade}px; }
+.rows.more-below { --below: ${SHEET_LOOK.rows.fade}px; }
+.rows.more-above, .rows.more-below {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent 100%); }
 /* A choice of colour is a row of small doorways, each lit in its own. */
 .swatches { display: flex; flex-wrap: wrap; gap: ${SHEET_LOOK.swatches.gap[0]}px ${SHEET_LOOK.swatches.gap[1]}px; padding: ${lengths(SHEET_LOOK.swatches.pad)}; }
 .swatch { width: ${SHEET_LOOK.swatch.width}px; display: grid; justify-items: center; gap: ${SHEET_LOOK.swatch.gap}px; font-size: ${alpha(SHEET_LOOK.swatch.text)}em; color: rgba(var(--ink), ${alpha(SHEET_LOOK.swatch.ink)}); }
@@ -66414,6 +66555,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let barLed = "";
     let barDrawn = "";
     const rows = el("div", { class: "rows" });
+    const cue = () => {
+      const more = scrollMore(rows.scrollTop, rows.clientHeight, rows.scrollHeight);
+      rows.classList.toggle("more-above", more.above);
+      rows.classList.toggle("more-below", more.below);
+    };
+    rows.addEventListener("scroll", cue, { passive: true });
+    const rowsSized = typeof ResizeObserver === "function" ? new ResizeObserver(cue) : null;
+    rowsSized?.observe(rows);
     const note = el("p", { class: "note" });
     const said3 = el("p", { class: "note said", hidden: "" });
     const close = el("button", { class: "close", type: "button" }, "Close");
@@ -67140,6 +67289,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       sheet.style.height = `${heldTall}px`;
       if (inSheet) says.classList.remove("one");
       rows.scrollTop = scrolled;
+      cue();
     };
     let resized = null;
     const onWindowSize = () => {
@@ -67459,6 +67609,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const anotherTab = section !== rowsFor || !rowsOpen;
       placeAll(rows, [...current?.card ? [drawCard2(current.card, beside)] : [], ...laid].filter((n) => typeof n !== "string"));
       rows.scrollTop = anotherTab ? 0 : scrolled;
+      cue();
       if (open3 && (section !== rowsFor || !rowsOpen) && controls2.theme.motion) {
         [...rows.children].forEach((row, n) => row.style.setProperty("--n", String(n)));
         rows.classList.remove("arriving");
@@ -67810,6 +67961,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         document.removeEventListener("fullscreenchange", draw);
         removeEventListener("keydown", onSummonKey, listening);
         removeEventListener("pointerdown", onGamePress, true);
+        rowsSized?.disconnect();
         removeEventListener("keydown", onTabKey, true);
         removeEventListener("keyup", swallow, listening);
         for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) removeEventListener(type, onTouch, watching3);
@@ -67927,9 +68079,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       fadeSeconds: FADE_S,
       stepReach: STEP_REACH,
       backStep: BACK_STEP,
-      // The arch and the world's tile on a forearm turned palm up (`hands()` says which, `arm`): each `armTile.width`
-      // metres wide and `armTile.gap` apart; the menu opened there at `armMenu.scale` of its size, `armMenu.above` metres
-      // above the forearm and `armMenu.towardEyes` of the way to the eyes.
+      // The arch and the world's tile on a forearm turned to the eyes (`hands()` says which, `arm`): each `armTile.width`
+      // metres wide and `armTile.gap` apart; the menu opened there at `armMenu.scale` of its size, where `hands()` says
+      // (`armPlace`, engine script 30). `armMenu.above` and `towardEyes` are for an add-on from before it.
       armTile: ARM_TILE,
       armMenu: ARM_MENU,
       jumpHeight: JUMP_HEIGHT,
@@ -68849,6 +69001,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       g.translate(0, -scroll);
       for (const b of L2.rows) drawBox(g, view2, b, o, { acc, ink, glass, warn: (a) => `rgba(${Wn}, ${a})`, box, textAt, scale });
       g.restore();
+      const more = scrollMore(scroll, L2.rowsAt.h, L2.rowsContent);
+      const F = Math.min(SHEET_LOOK.rows.fade, (L2.rowsAt.h - 1) / 2);
+      for (const edge of ["above", "below"]) {
+        if (!more[edge]) continue;
+        const y0 = edge === "above" ? L2.rowsAt.y + 1 : L2.rowsAt.y + L2.rowsAt.h - F;
+        const fade = g.createLinearGradient(0, y0, 0, y0 + F);
+        fade.addColorStop(0, glass(edge === "above" ? 1 : 0));
+        fade.addColorStop(1, glass(edge === "above" ? 0 : 1));
+        g.fillStyle = fade;
+        g.fillRect(1, y0, L2.width - 2, F);
+      }
       if (L2.rowsContent > L2.rowsAt.h + 0.5) {
         const room3 = L2.rowsAt.h - 2;
         const bh = Math.max(24, room3 * room3 / L2.rowsContent);
@@ -73446,7 +73609,7 @@ ${who2}`;
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 29;
+  var VERSION = 30;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {

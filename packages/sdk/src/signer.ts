@@ -16,6 +16,7 @@
  * is the client's own page, which this page can't read.
  */
 import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
+import { markSigningIn } from "./signing-in.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { tellRefused } from "./refused.js";
 import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
@@ -129,6 +130,13 @@ export interface WorldSigner {
   readonly unanswered: boolean;
   /** True while it is being asked again because the visitor pressed for it (`retry`), and hasn't answered yet. */
   readonly asking: boolean;
+  /**
+   * True while the visitor is signing in here: from the press that opened the sign-in address's window, its panel or
+   * its phone page (`unlock`, `signInFromPhone`, `createFromPhone`, `secureInWindow`), until they are signed in as an
+   * account, the window it opened has been shut a few seconds, or five minutes pass. Meanwhile the page is not to be
+   * reloaded (fresh.ts asks `signingIn()` in signing-in.ts), and this signer's frame is never loaded again by itself.
+   */
+  readonly signingIn: boolean;
   /**
    * Where the signer is being asked for on this page, when that is a
    * development server's copy and not the real address: something to name
@@ -405,6 +413,7 @@ const NONE: WorldSigner = {
   offers: null,
   unanswered: false,
   asking: false,
+  signingIn: false,
   retry: () => false,
   copy: null,
   unlock: () => false,
@@ -455,6 +464,8 @@ function namedAddresses(at: { signer: string; window: string }): { origin: strin
 
 /** How long the visitor has to answer a question put to them: as long as the sign-in address keeps it. */
 const ASK_PERSON_MS = 5 * 60_000;
+/** How long after the sign-in window it opened is shut signing in is still counted: the signer's answer comes then. */
+const SIGN_IN_GRACE_MS = 3000;
 
 /** A signer for this page, from the visitor's client. With no client, or off a browser, one that is always "none". */
 export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
@@ -533,6 +544,42 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   /** How many times its frame has been loaded again because it said nothing. Once by itself; then on a press. */
   let again = 0;
   let waiting: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * Signing in, from a press (`signingIn`): until when at the latest, and the look at the window it opened. What it
+   * marks in signing-in.ts is this token, not the signer, so that nothing there holds the signer.
+   */
+  const signInToken = {};
+  let signingInNow = false;
+  let signInCap: ReturnType<typeof setTimeout> | undefined;
+  let signInLook: ReturnType<typeof setInterval> | undefined;
+  let signInGrace: ReturnType<typeof setTimeout> | undefined;
+  const endSignIn = () => {
+    clearTimeout(signInCap);
+    clearInterval(signInLook);
+    clearTimeout(signInGrace);
+    markSigningIn(signInToken, false);
+    if (!signingInNow) return;
+    signingInNow = false;
+    changed();
+  };
+  /**
+   * The visitor pressed to sign in, and `opened` is the window it opened (null where it is a panel the client draws).
+   * A window shut is given a few seconds for the signer's answer, which ends it sooner if they are signed in.
+   */
+  const beginSignIn = (opened: Window | null) => {
+    if (disposed) return;
+    endSignIn();
+    signingInNow = true;
+    markSigningIn(signInToken, true);
+    signInCap = setTimeout(endSignIn, ASK_PERSON_MS);
+    if (opened)
+      signInLook = setInterval(() => {
+        if (!opened.closed) return;
+        clearInterval(signInLook);
+        signInGrace = setTimeout(endSignIn, SIGN_IN_GRACE_MS);
+      }, 400);
+    changed();
+  };
   /** Where the frame was sent, to send it there again. */
   let signerUrl = "";
   const reload = () => {
@@ -548,6 +595,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     clearTimeout(waiting);
     waiting = setTimeout(() => {
       if (state !== "none" || disposed) return;
+      // Never loaded again under someone signing in: the grant would go to a frame that is gone. Waited on instead.
+      if (signingInNow) return wait();
       if (again === 0) {
         again = 1;
         reload();
@@ -572,13 +621,18 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
    * Show the sign-in address's own page, at the visitor's press: its panel, where this world is in the frame of a
    * client that has one for this address (client-frame.ts), and otherwise its window. False if neither could be.
    */
-  const showPage = (): boolean => {
+  const showPage = (signIn = false): boolean => {
     if (!windowAt) return false;
-    if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) return true;
+    if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) {
+      if (signIn) beginSignIn(null);
+      return true;
+    }
     try {
       // A window of its own, never a tab the visitor would lose the world behind. It must keep its link to this
       // page: that is how it finds the signer here. So no "noopener".
-      return !!window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
+      const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
+      if (opened && signIn) beginSignIn(opened);
+      return !!opened;
     } catch {
       return false;
     }
@@ -637,6 +691,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (typeof reply.familyTaken === "boolean") family = reply.familyTaken;
       guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
       device = reply.unlocked && reply.device === true;
+      // Signed in as an account: whatever sign-in was going on is done.
+      if (state === "unlocked" && guest !== true) endSignIn();
       vr = reply.unlocked ? [...(reply.vr ?? [])] : [];
       allowInVr = reply.allowInVr === true;
       // A question up stays only while the signer still lets it be drawn: its VR way, or for an Allow, allowInVr.
@@ -773,6 +829,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     }
     if (!win) return nothing;
     const opened = win;
+    beginSignIn(opened);
     const done = new Promise<boolean>((answer) => {
       const look = setInterval(() => {
         if (!opened.closed || disposed) return;
@@ -840,6 +897,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     get asking() {
       return asking && state === "none" && !disposed;
     },
+    get signingIn() {
+      return signingInNow && !disposed;
+    },
     retry() {
       if (!named || state !== "none" || disposed || !frame) return false;
       again++;
@@ -865,7 +925,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       return !test && clientSignsInAt() === real.origin;
     },
     unlock() {
-      return state !== "none" && showPage();
+      return state !== "none" && showPage(true);
     },
     signInFromPhone() {
       // A guest can sign in to their real account from their phone too (BitLogin's own client offers it to one): only
@@ -883,7 +943,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       // this page so that it finds the signer here.
       if (state !== "unlocked" || guest !== true || !windowAt) return false;
       try {
-        return !!window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+        const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+        if (opened) beginSignIn(opened);
+        return !!opened;
       } catch {
         return false;
       }
@@ -1146,6 +1208,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       });
     },
     dispose() {
+      endSignIn();
       disposed = true;
       for (const go of [...firstAnswer]) go();
       clearTimeout(waiting);

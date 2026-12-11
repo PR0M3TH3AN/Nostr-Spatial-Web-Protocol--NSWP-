@@ -257,7 +257,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
 | Presses B or Y | The world's: no controller button opens the console. On a free hand it is `onUpper(slot)` (`createXrInput`), for the world to use. While a hand holds something with a second press, that hand's B or Y is the press (Reload). A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
-| Turns a hand palm up and holds it a moment (a controller, or a bare hand) | The arch, and the world's own tile if it has one, stand on that forearm. The other hand's trigger or pinch on the arch opens BitPortal's menu above the forearm, smaller, with its bar, moving with the arm; on the world's tile, the world's menu. The palm turned down puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Turn a hand palm up to find your menu." Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all |
+| Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.3 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts); on the world's tile, the world's menu. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
   nothing here knows a make or a model. A wand with a touchpad and no stick
@@ -734,7 +734,15 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   much. A page with its own way into VR asks the kit's
   `whenSessionGranted(fn)` (from `nswp-sdk/three`) instead of listening itself:
   the kit hears the event from the moment it loads, so it is never missed for
-  coming first.
+  coming first. It runs `fn` at each word, not only the first, with `again`
+  true after the first: BitBrowser says it again when a sign-in window it
+  opened in VR closes itself, and the kit's worlds then go back into VR as if
+  Enter VR were pressed, not turned. It returns how to stop.
+- **A world is never reloaded under someone signing in.** A world updated
+  while its page was open loads the latest when the page is shown again with
+  nothing in hand; signing in counts as something in hand, from the press that
+  opened BitLogin's window or phone page until they are signed in, the window
+  is shut, or five minutes pass (`signer.signingIn`, `reloadWouldBreak`).
 - **Asked for from a menu above the world,** the same screen comes up, saying
   **Launch**. Where a visitor's client draws the menu above a world in its frame,
   their press on **Enter VR** is a press in the client's page, and a browser
@@ -1720,7 +1728,7 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   theirs in every world ([NSWP-11](../protocol/11-the-visitors-console.md)):
   the key left of 1 at a desk (alone: Shift with it is yours, for a console
   of your own), a tap on the mark or two fingers held still on a touch
-  screen, a hand turned palm up in a headset. `mountHud` and the headset's
+  screen, a hand turned palm up (or a wrist to the eyes) in a headset. `mountHud` and the headset's
   console listen for them before your page hears anything, so you can't
   take them by accident, and there is nothing to wire. Every controller
   button is yours. Never bind the summons to something of your own.

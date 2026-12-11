@@ -272,11 +272,12 @@ try {
     const worldOpen = await described();
     check("on the world's tile, the world's own menu, in the same place", worldOpen.open && worldOpen.menu === "world" && JSON.stringify(worldOpen.sections) === JSON.stringify(["Loadout", "Range"]), worldOpen);
     await shot(page, "headset-arm-world-menu");
-    // The palm turned back down: the arch goes, and the menu with it.
-    await page.evaluate(() => window.__xr.controllers.left.quaternion.set(0, 0, -Math.SQRT1_2, Math.SQRT1_2));
+    // Turned back to palm in, as a controller is held: the arch goes, and the menu with it. (Palm down shows the back of
+    // the wrist to the eyes, a watch check, which keeps it since 2026-12-11.)
+    await page.evaluate(() => window.__xr.controllers.left.quaternion.set(0, 0, 0, 1));
     await page.waitForTimeout(1000);
     const down = await described();
-    check("turned back down, the arch goes, and the menu with it", !down.open && down.buttons.length === 0, down);
+    check("turned back to palm in, the arch goes, and the menu with it", !down.open && down.buttons.length === 0, down);
     check("the headset session goes on through all of it", await page.evaluate(() => window.__nswpTest.state.xr === "presenting"), null);
     await ctx.close();
   }
