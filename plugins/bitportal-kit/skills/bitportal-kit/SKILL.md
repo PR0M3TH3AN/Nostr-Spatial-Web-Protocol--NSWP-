@@ -27,7 +27,7 @@ A world made or last updated before the template had `RULES.md` holds the kit's 
 
 ## The kit version
 
-This plugin was cut for kit **0.150.0**. Before you start, read the world's own kit version and compare. In the world's folder:
+This plugin was cut for kit **0.151.0**. Before you start, read the world's own kit version and compare. In the world's folder:
 
 ```sh
 grep -m1 -o 'KIT_VERSION = "[0-9.]*"' vendor/nswp/nswp-core.js
