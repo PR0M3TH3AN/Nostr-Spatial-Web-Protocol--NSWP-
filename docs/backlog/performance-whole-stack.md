@@ -79,6 +79,11 @@ keeps now.
   and reading it again from 3 to 5 s to under 0.05 s. BitGate and BitFeed have the same pattern.
 - **A new relay connection for every question.** Cyberspace opened 142 to 197 connections in its first quarter
   minute, most for one item each. A kept connection per relay, and items asked together, would cut that about tenfold.
+- **A door's picture walked past as its bytes came was thrown away** (Worlds, 2026-12-11). The door hall dropped the
+  fetch once no doorway wanted it, even after the server had answered, and the next door with that picture fetched it
+  again (door 11's dropped after its answer, door 19's fetched 10 s later; door-hall's headset view asked 12 times for
+  its 10 pictures). Fixed in the kit: once answered, a fetch is finished, checked and kept for the next doorway; a
+  slow one is still given up on.
 - **Sounds and scripts fetched before they are needed:** about 1.7 MB of sound in the Grove and in Cyberspace before
   any press. (Struck, 2026-12-08: "Cyberspace's two pages each load the same scripts". The BitPortal session measured
   the live site in a real Chrome. The shell and the room share one set of chunks; the room's second request for each
