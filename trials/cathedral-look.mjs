@@ -7,6 +7,7 @@
 // Made up: the headset, and the phone (a desktop Chrome told it is one).
 //
 //   node scripts/build-sites.mjs cathedral --before-pictures && npm run trial -- trials/cathedral-look.mjs
+//   WAYS=desk,phone npm run trial -- trials/cathedral-look.mjs     (some of the three ways: each fits a short hold on a slow machine)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
@@ -87,7 +88,7 @@ async function open(way) {
 }
 
 try {
-  for (const way of ["desk", "phone", "headset"]) {
+  for (const way of (process.env.WAYS ?? "desk,phone,headset").split(",").filter((w) => ["desk", "phone", "headset"].includes(w))) {
     const { ctx, page, errors, until, ev, look } = await open(way);
     if (way === "headset") {
       await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
@@ -119,7 +120,7 @@ try {
       if (at) await (way === "phone" ? page.touchscreen.tap(at[0], at[1]) : page.mouse.click(at[0], at[1]));
       const sat = await until(() => ev(() => { const g = window.__nswpTest.seating(); return g.place && g.drop >= 0.25 ? g : null; }), 40000) ?? (await ev(() => window.__nswpTest.seating()));
       results[`${way}: a press on a pew`] = { i, at, sat, where: await ev(() => window.__nswpTest.where()) };
-      check(`${way}: a press on a pew sits the visitor in it, the view lower`, !!sat && sat.place.seat === i && sat.drop >= 0.25, results[`${way}: a press on a pew`]);
+      check(`${way}: a press on a pew sits the visitor in it, the view lower`, sat?.place?.seat === i && sat.drop >= 0.25, results[`${way}: a press on a pew`]);
       await look(["11-seated", null, 0, 2]);
       // "Stand up" leads the bar while they sit: pressed as a visitor presses it (a click, a tap on the key), never run by
       // script. (Putting them elsewhere with the test's teleport is no walk, and stands nobody.)
