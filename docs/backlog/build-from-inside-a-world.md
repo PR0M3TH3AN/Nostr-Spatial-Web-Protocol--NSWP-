@@ -51,10 +51,15 @@
   the main entrance's. `createStay` now keeps the floor's height (`y`), and our worlds keep and restore it; the
   template's `boot.ts` follows with the next release. A crouch (a held key) and a seat (taken by a press) are not
   kept: they start again standing.
-- **Still to come:** in a headset the reload is his press, since a reload ends VR. A BitBrowser Dev build that
-  re-enters VR on a same-page reload (its `sessiongranted`, which the kit already enters VR on, NSWP 1551) would let
-  it go at once there too: the kit would need a way to know it will. Swapping the scene without a reload is a larger
-  piece, after.
+- **Still to come:** in a headset the reload is his press, since a reload ends VR.
+  - **BitBrowser's answer (2026-12-11, through the orchestrator):** it already carries every navigation of the VR
+    frame, a reload included, in all its builds. So a reload should arrive with `sessiongranted`, and the kit (since
+    0.153.0, NSWP 1551) enters VR on it. Untried on a headset: the owner's Quest check 80 first.
+  - **A probe, in BitBrowser's backlog, not in its current build:** `nswp.can("vr-reload") === true`. Once it ships,
+    the kit reloads a new build by itself in a headset where `nswp.can("vr-reload")` is true (`fresh.ts`: a headset
+    no longer counts as busy there), and keeps the press everywhere else. **Not to be built until the probe
+    exists.**
+  - Swapping the scene without a reload is a larger piece, after.
 
 ## Part 3, the Sessions tab: what the kit needs (the NSWP builder, 2026-12-11)
 
