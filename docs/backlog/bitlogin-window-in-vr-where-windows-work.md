@@ -10,9 +10,10 @@
   panel went with it). Briefed to the builder (the kit), BitLogin (its window as a panel) and BitBrowser (typing,
   passkeys and the opener in a panel over a session); BitPortal fixes the session being ended.
 - **The kit's half, built** (NSWP branch `bitlogin-window-in-vr`): You's row and a guest's Sign In choose by
-  `windowsShownInVr()`. "Create an account using Phone" stays the phone's for a guest in every browser: BitLogin's
-  docs/guest-accounts.md says a window it opens is a page apart from the guest's storage, so a guest is secured only
-  where it is kept. `ACCOUNT_NAME` for "Account and more" waits for BitLogin's feat/my-account release. The template's
+  `windowsShownInVr()`. A guest's "Create an account" followed once BitLogin 170 let its window secure the guest
+  that opened it (`<its window>#secure`, on BitLogin's beta 2026-12-11): where windows are shown in VR it reads
+  **Create an account** and opens that window (`signer.secureInWindow()`), VR going on; elsewhere it stays
+  "Create an account using Phone". Live with the next kit release, once BitLogin's main has 170. `ACCOUNT_NAME` for "Account and more" waits for BitLogin's feat/my-account release. The template's
   README and RULES follow once a kit release carries it.
 
 ## Today

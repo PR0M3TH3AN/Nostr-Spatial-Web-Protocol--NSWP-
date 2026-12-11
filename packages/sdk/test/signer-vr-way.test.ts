@@ -150,6 +150,14 @@ describe("the VR way", () => {
     expect(opened).toHaveBeenCalledWith(`${SIGN_IN}/headset/#create`, "bitlogin-headset", "popup");
   });
 
+  it("opens BitLogin's own window to secure the guest that opened it (#secure), only for a guest", () => {
+    expect(signer.secureInWindow()).toBe(false);
+    expect(opened).not.toHaveBeenCalled();
+    say({ t: "state", unlocked: true, pubkey: getPublicKey(key(2)), guest: true });
+    expect(signer.secureInWindow()).toBe(true);
+    expect(opened).toHaveBeenCalledWith(`${SIGN_IN}/connect/#secure`, "nswp-connect", "popup,width=460,height=660");
+  });
+
   describe("signing in from the phone (signInFromPhone)", () => {
     /** Its window, closed by the visitor after pairing (or not), and the signer's answer to "how do you stand?". */
     const closeAfter = async (win: { closed: boolean }, answer: Record<string, unknown>) => {

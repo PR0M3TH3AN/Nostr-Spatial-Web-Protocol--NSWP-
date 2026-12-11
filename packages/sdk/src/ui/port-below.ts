@@ -23,10 +23,18 @@ import { BAR_FIRST, STANDARD_TABS, standardTab, type Controls, type UiAction, ty
 import type { WorldPort } from "./port.js";
 import { sheetOf } from "./sheet-box.js";
 import { addViewCover } from "../view-covers.js";
+import { soundNoteAbove } from "../sound-note.js";
 import { coloursFromLook, mixHex, type WorldColours } from "./theme.js";
 
 /** Before the id of everything that is the world's, in what the menu draws: so a world's id can never be one of the client's own. */
 export const WORLDS = "world:";
+
+/**
+ * Rows a world of an earlier kit describes that are the visitor's own, and so drawn by the client itself in the same
+ * tab: left out of the world's where the client has its own, so the tab has one. A world of this kit no longer says
+ * them (visitor-switches.ts). "Sound reaches you after" (since 2026-12-10, f97218dc) stood twice under the BitPortal client.
+ */
+export const KEPT_ABOVE: readonly string[] = ["sound-delay"];
 
 /** How long a world is given to say that what the visitor took up is in their hand, before it is taken not to be. */
 const HOLD_MS = 4000;
@@ -121,17 +129,27 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     const standard = standardTab(said.id);
     // In a tab the menu has its own name for, a world's rows carry the world's name, and stand below the menu's own.
     const whose = world.title || from.address;
-    const items = said.rows.map((row) => itemOf(row, from.pictures?.get(row.id), standard ? whose : undefined, from.micLent !== false, whose));
-    for (const [i, row] of said.rows.entries()) if (row.bar) onBar.push(items[i]!);
+    const there = sections.find((s) => s.id === said.id);
+    // A row a world of an older kit still describes that is the visitor's own, and so this client's: it is drawn once,
+    // the client's (`KEPT_ABOVE`).
+    const rows = there ? said.rows.filter((row) => !(KEPT_ABOVE.includes(row.id) && there.items.some((i) => i.id === row.id))) : said.rows;
+    const items = rows.map((row) => itemOf(row, from.pictures?.get(row.id), standard ? whose : undefined, from.micLent !== false, whose));
+    for (const [i, row] of rows.entries()) if (row.bar) onBar.push(items[i]!);
     const cardKey = `${MENU_CARD_PICTURE}${said.id}`;
     // A card of the world's says whose it is, as the world's rows do, wherever it stands.
     const card = said.card ? { ...cardOf(said.card, from.pictures?.get(cardKey), () => from.pictures?.get(cardKey)), world: whose } : null;
-    const there = sections.find((s) => s.id === said.id);
     if (there) {
       there.items.push(...items);
       there.card ??= card;
       // A world's words are never the menu's own: kept apart, to be shown after them under the world's name.
-      if (said.note) there.said = { from: whose, note: said.note };
+      if (said.note && there.id === "sound") {
+        // Sound's note is in two parts, each said by the page it is true of (sound-note.ts): what the place plays is
+        // the world's, and where the visitor's own music is kept is the client's. Both said it all, and the client's
+        // "no music of its own" stood over the world's "plays its own music" (found 2026-12-11, Worlds' triage).
+        const split = soundNoteAbove(there.note, said.note);
+        there.note = split.clients;
+        if (split.worlds) there.said = { from: whose, note: split.worlds };
+      } else if (said.note) there.said = { from: whose, note: said.note };
       continue;
     }
     const section: UiSectionView = {

@@ -104,7 +104,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.151.0";
+  var KIT_VERSION = "0.152.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -11945,13 +11945,1255 @@ postMessage({ t: "started" });
     };
   }
 
+  // packages/sdk/src/means.ts
+  var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
+  var MEAN_REACH = PRESS.meanReach;
+  var MEANT_THINGS_MOST = 200;
+  var ctrlCrouching = /* @__PURE__ */ new Set();
+  var isCtrl = (code) => code === "ControlLeft" || code === "ControlRight";
+  var crouchOnCtrl = () => ctrlCrouching.size > 0;
+  var plainPress = (e) => !e.metaKey && !e.altKey && (!e.ctrlKey || crouchOnCtrl());
+  function createMeansHub(o) {
+    const sets = /* @__PURE__ */ new Set();
+    const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
+    const tell2 = (meaning, value) => {
+      for (const s of [...sets]) {
+        if (!s.said.some((m) => m.meaning === meaning)) continue;
+        const kind = MEANINGS[meaning];
+        if (kind === "hold" || kind === "amount") {
+          if (s.held.get(meaning) === value || !s.held.has(meaning) && (value === false || value === 0)) continue;
+          if (value === false || value === 0) s.held.delete(meaning);
+          else s.held.set(meaning, value);
+        }
+        for (const fn of [...s.fns.get(meaning) ?? []]) {
+          try {
+            fn(value);
+          } catch {
+          }
+        }
+      }
+    };
+    let listening = false;
+    let barPaused = false;
+    const down = /* @__PURE__ */ new Map();
+    const keyWay = () => {
+      const way = o.way();
+      return way === "intense" || way === "casual" ? way : null;
+    };
+    const onDown = (e) => {
+      if (e.repeat || e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl() || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
+      const way = keyWay();
+      if (!way) return;
+      const gives = meaningsOfKey(e.code, way, meant());
+      if (!gives.length) return;
+      down.set(e.code, gives);
+      if (isCtrl(e.code) && gives.includes("crouch")) ctrlCrouching.add(down);
+      for (const m of gives) {
+        if (m === "choose") tell2(m, CHOOSE_KEYS.indexOf(e.code) + 1);
+        else tell2(m, true);
+      }
+    };
+    const onUp = (e) => {
+      const gave = down.get(e.code);
+      if (!gave) return;
+      down.delete(e.code);
+      if (![...down].some(([code, ms]) => isCtrl(code) && ms.includes("crouch"))) ctrlCrouching.delete(down);
+      const still = new Set([...down.values()].flat());
+      for (const m of gave) if ((MEANINGS[m] === "hold" || MEANINGS[m] === "release") && !still.has(m)) tell2(m, false);
+    };
+    const letAllUp = () => {
+      for (const [code] of down) onUp({ code });
+    };
+    const tend = () => {
+      const want2 = sets.size > 0 && typeof addEventListener === "function";
+      if (want2 && !listening) {
+        addEventListener("keydown", onDown);
+        addEventListener("keyup", onUp);
+        addEventListener("blur", letAllUp);
+        listening = true;
+      } else if (!want2 && listening) {
+        letAllUp();
+        removeEventListener("keydown", onDown);
+        removeEventListener("keyup", onUp);
+        removeEventListener("blur", letAllUp);
+        listening = false;
+      }
+      const choosing = meant().includes("choose");
+      if (choosing !== barPaused) {
+        barPaused = choosing;
+        o.pauseBar(choosing);
+      }
+    };
+    let saidTooMany = false;
+    const thingsOf = (m) => {
+      const all = [...m.things ?? []];
+      if (all.length > MEANT_THINGS_MOST && !saidTooMany) {
+        saidTooMany = true;
+        console.warn(`[nswp] means: "${m.meaning}" was said of ${all.length} things; the first ${MEANT_THINGS_MOST} are taken, and a click on the rest gives nothing.`);
+      }
+      return all.slice(0, MEANT_THINGS_MOST);
+    };
+    return {
+      meant,
+      held(meaning) {
+        for (const s of sets) {
+          const v2 = s.held.get(meaning);
+          if (v2 !== void 0 && v2 !== false && v2 !== 0) return true;
+        }
+        return false;
+      },
+      things() {
+        const out = [];
+        const seen = /* @__PURE__ */ new Set();
+        for (const s of sets)
+          for (const m of s.said) {
+            if (!m.things || !CLICKED_MEANINGS.includes(m.meaning)) continue;
+            for (const thing of m.things) {
+              if (thing == null || seen.has(thing)) continue;
+              seen.add(thing);
+              out.push({ meaning: m.meaning, ...m.says ? { says: m.says } : {}, thing });
+            }
+          }
+        return out;
+      },
+      give(meaning, value) {
+        if (!isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
+        tell2(meaning, value);
+      },
+      meanOn(meaning, thing) {
+        if (!isMeaning(meaning) || !CLICKED_MEANINGS.includes(meaning)) return;
+        for (const s of [...sets]) {
+          if (!s.said.some((m) => m.meaning === meaning && m.things?.includes(thing))) continue;
+          const values = MEANINGS[meaning] === "hold" ? [true, false] : [true];
+          for (const value of values)
+            for (const fn of [...s.fns.get(meaning) ?? []]) {
+              try {
+                fn(value, thing);
+              } catch {
+              }
+            }
+        }
+      },
+      means(list) {
+        const said3 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}, ...Array.isArray(m.things) && m.things.length ? { things: thingsOf(m) } : {} }));
+        const set = { said: said3, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
+        sets.add(set);
+        tend();
+        let gone = false;
+        return {
+          said: said3,
+          on(meaning, fn) {
+            if (!isMeaning(meaning) || gone) return () => {
+            };
+            let fns = set.fns.get(meaning);
+            if (!fns) set.fns.set(meaning, fns = /* @__PURE__ */ new Set());
+            fns.add(fn);
+            return () => void fns.delete(fn);
+          },
+          is(meaning) {
+            return set.held.has(meaning);
+          },
+          mean(meaning, value = true) {
+            if (gone || !isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
+            tell2(meaning, value);
+          },
+          done() {
+            if (gone) return;
+            for (const [m] of set.held) for (const fn of [...set.fns.get(m) ?? []]) fn(MEANINGS[m] === "amount" ? 0 : false);
+            gone = true;
+            sets.delete(set);
+            tend();
+          }
+        };
+      }
+    };
+  }
+
+  // packages/sdk/src/offer.ts
+  var OFFER_WORDS = { pad: "Show game controls", padShort: "Controls", intense: "Play the intense way", notNow: "Not now" };
+  var wordsOf = (kind) => kind === "pad" ? { label: OFFER_WORDS.pad, short: OFFER_WORDS.padShort } : { label: OFFER_WORDS.intense, short: OFFER_WORDS.intense };
+  var OFFER_ROW = "offer-";
+  var OFFER_WAITS_MS = 2e3;
+  var OFFER_AFTER_TABS = ["how-you-move-desk", "how-you-move", "bl-asks"];
+  function createOffers(host, now = () => Date.now()) {
+    const startedAt = now();
+    const queue2 = [];
+    const said3 = /* @__PURE__ */ new Set();
+    const declined = /* @__PURE__ */ new Set();
+    let next = 1;
+    const padsTaken = /* @__PURE__ */ new Set();
+    const tellPad = () => host.setPad?.(padsTaken.size > 0);
+    let timer = null;
+    let stopWatching = null;
+    const ids = (e) => ({ show: `${OFFER_ROW}${e.n}-show`, notNow: `${OFFER_ROW}${e.n}-not-now` });
+    const answer = (e, taken) => {
+      e.taken = taken;
+      for (const fn of [...e.fns]) {
+        try {
+          fn(taken);
+        } catch {
+        }
+      }
+    };
+    const take = (e) => {
+      if (e.kind === "intense" && host.moving() === "casual" && !host.run("fps")) return;
+      const id2 = ids(e);
+      host.remove(id2.show);
+      host.remove(id2.notNow);
+      if (e.kind) declined.delete(e.kind);
+      if (e.kind === "pad") {
+        padsTaken.add(e.n);
+        tellPad();
+      }
+      answer(e, true);
+      settle(e);
+    };
+    const askRow = (e) => host.add({ id: ids(e).show, section: "moving", icon: "play", label: wordsOf(e.kind ?? "pad").label, act: () => take(e) });
+    const decline = (e) => {
+      host.remove(ids(e).notNow);
+      askRow(e);
+      if (e.kind) declined.add(e.kind);
+      answer(e, false);
+      settle(e);
+    };
+    const settle = (e) => {
+      const i = queue2.indexOf(e);
+      if (i >= 0 && (e.gone || e.taken !== null)) queue2.splice(i, 1);
+      tend();
+    };
+    const show = (e) => {
+      e.up = true;
+      const id2 = ids(e);
+      const words2 = wordsOf(e.kind);
+      host.add(
+        // In Moving, and leading the bar where the kit draws the menu (menu-above.ts never says it upward as the bar's).
+        { id: id2.show, section: "moving", icon: "play", tone: "primary", hotbar: true, lead: true, label: words2.label, short: words2.short, act: () => take(e) },
+        { id: id2.notNow, section: "moving", icon: "close", label: OFFER_WORDS.notNow, act: () => decline(e) }
+      );
+      const key = `${e.kind}
+${e.o.says}`;
+      if (!said3.has(key)) {
+        said3.add(key);
+        host.say(e.o.says);
+      }
+    };
+    const askingFirst = () => now() - startedAt < OFFER_WAITS_MS || host.showing().some((t) => OFFER_AFTER_TABS.includes(t));
+    const tend = () => {
+      const first = queue2[0];
+      if (first && !first.up && !askingFirst()) show(first);
+      const waiting3 = queue2.length > 0 && !queue2[0].up;
+      if (waiting3 && !stopWatching) stopWatching = host.subscribe(() => tend());
+      if (!waiting3 && stopWatching) {
+        stopWatching();
+        stopWatching = null;
+      }
+      if (waiting3 && !timer && now() - startedAt < OFFER_WAITS_MS) {
+        timer = setTimeout(() => {
+          timer = null;
+          tend();
+        }, OFFER_WAITS_MS - (now() - startedAt) + 10);
+      }
+    };
+    return (o) => {
+      const e = { n: next++, o: { ...o, says: String(o?.says ?? "").slice(0, 200) }, kind: null, taken: null, up: false, gone: false, fns: /* @__PURE__ */ new Set() };
+      const way = host.moving();
+      e.kind = way === "touch" && o?.pad ? "pad" : way === "casual" && o?.intense ? "intense" : null;
+      const made = {
+        get taken() {
+          return e.taken;
+        },
+        onAnswer(fn) {
+          e.fns.add(fn);
+          return () => void e.fns.delete(fn);
+        },
+        done() {
+          if (e.gone) return;
+          e.gone = true;
+          const id2 = ids(e);
+          host.remove(id2.show);
+          host.remove(id2.notNow);
+          if (e.taken === null) answer(e, false);
+          if (padsTaken.delete(e.n)) tellPad();
+          settle(e);
+        }
+      };
+      if (!e.kind) {
+        const taken = way === "intense" && !!o?.intense;
+        queueMicrotask(() => !e.gone && answer(e, taken));
+        e.taken = taken;
+        return made;
+      }
+      if (declined.has(e.kind)) {
+        askRow(e);
+        e.taken = false;
+        queueMicrotask(() => !e.gone && answer(e, false));
+        return made;
+      }
+      queue2.push(e);
+      tend();
+      return made;
+    };
+  }
+
+  // packages/sdk/src/ui/chat.ts
+  var CHAT_KEY = "nswp:chat";
+  var shown2 = null;
+  var watchers3 = /* @__PURE__ */ new Set();
+  function showsChat() {
+    if (shown2 !== null) return shown2;
+    const came = arrivedSettings().chat;
+    let kept2 = null;
+    try {
+      kept2 = localStorage.getItem(CHAT_KEY);
+    } catch {
+    }
+    shown2 = came ?? kept2 !== "0";
+    if (came !== void 0) keep2(shown2);
+    reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
+    return shown2;
+  }
+  var keep2 = (on4) => {
+    try {
+      if (on4) localStorage.removeItem(CHAT_KEY);
+      else localStorage.setItem(CHAT_KEY, "0");
+    } catch {
+    }
+  };
+  function setShowsChat(on4) {
+    showsChat();
+    shown2 = on4;
+    keep2(on4);
+    for (const w of watchers3) w();
+  }
+  function onChatChange(cb) {
+    watchers3.add(cb);
+    return () => void watchers3.delete(cb);
+  }
+  var LINK = /https:\/\/[^\s<>"'`]+/g;
+  function chatParts(text2) {
+    const out = [];
+    let at = 0;
+    for (const m of text2.matchAll(LINK)) {
+      let url = m[0];
+      for (; ; ) {
+        const last = url.at(-1);
+        const opens = { ")": "(", "]": "[", "}": "{" }[last];
+        if (/[.,;:!?]/.test(last)) url = url.slice(0, -1);
+        else if (opens && url.split(opens).length - 1 < url.split(last).length - 1) url = url.slice(0, -1);
+        else break;
+      }
+      if (!checkDestination(url).ok) continue;
+      if (m.index > at) out.push({ text: text2.slice(at, m.index) });
+      out.push({ text: url, link: url });
+      at = m.index + url.length;
+    }
+    if (at < text2.length) out.push({ text: text2.slice(at) });
+    return out;
+  }
+  function createUiChat(changed) {
+    let send = null;
+    let follow = null;
+    let title = "Room chat";
+    let lines = [];
+    let unread = 0;
+    let version = 0;
+    let count3 = 0;
+    const bump2 = () => {
+      version++;
+      changed();
+    };
+    onChatChange(() => {
+      if (!showsChat()) {
+        lines = [];
+        unread = 0;
+      }
+      bump2();
+    });
+    return {
+      attach(fn, opts = {}) {
+        send = fn;
+        title = opts.title ?? "Room chat";
+        lines = [];
+        unread = 0;
+        bump2();
+      },
+      detach() {
+        if (!send && !lines.length) return;
+        send = null;
+        lines = [];
+        unread = 0;
+        bump2();
+      },
+      add(line3) {
+        if (!send || !showsChat()) return;
+        const text2 = cleanChat(line3.text);
+        if (!text2) return;
+        lines.push({ key: `${line3.id ?? "n"}-${++count3}`, who: line3.note ? "" : cleanChat(line3.who ?? "").slice(0, 48), text: text2, mine: !!line3.mine, note: !!line3.note, color: line3.color ?? "", at: Date.now() });
+        if (lines.length > CHAT_LIMITS.kept) lines = lines.slice(-CHAT_LIMITS.kept);
+        if (!line3.mine && !line3.note) unread++;
+        bump2();
+      },
+      send(text2) {
+        if (!send || !showsChat()) return "There is nobody to write to: join the room first.";
+        if (!cleanChat(text2)) return null;
+        return send(text2) ?? null;
+      },
+      seen() {
+        if (!unread) return;
+        unread = 0;
+        bump2();
+      },
+      follow(url) {
+        const chk = checkDestination(url);
+        if (follow && chk.ok) follow(chk.value.url);
+      },
+      onFollow(fn) {
+        follow = fn;
+        bump2();
+      },
+      view() {
+        return { ready: !!send && showsChat(), title, lines, unread, limit: CHAT_LIMITS.chars, follows: !!follow, version };
+      }
+    };
+  }
+  function wrapWords(text2, measure, width, rows) {
+    const out = [];
+    let row = "";
+    const push = (word) => {
+      let rest = [...word];
+      while (rest.length) {
+        let n = rest.length;
+        while (n > 1 && measure(rest.slice(0, n).join("")) > width) n--;
+        const piece = rest.slice(0, n).join("");
+        rest = rest.slice(n);
+        if (rest.length) out.push(piece);
+        else row = piece;
+      }
+    };
+    for (const word of text2.split(" ").filter(Boolean)) {
+      const tried = row ? `${row} ${word}` : word;
+      if (measure(tried) <= width) row = tried;
+      else {
+        if (row) out.push(row);
+        row = "";
+        if (measure(word) <= width) row = word;
+        else push(word);
+      }
+    }
+    if (row) out.push(row);
+    if (out.length <= rows) return out;
+    const kept2 = out.slice(0, rows);
+    let last = [...kept2[rows - 1]];
+    while (last.length > 1 && measure(`${last.join("")}\u2026`) > width) last.pop();
+    kept2[rows - 1] = `${last.join("").trimEnd()}\u2026`;
+    return kept2;
+  }
+
+  // packages/sdk/src/ui/feed.ts
+  var FEED_LIMITS = { shown: 420, kept: 30 };
+  function createUiFeed(changed, now = () => Date.now()) {
+    let opts = null;
+    let posts = [];
+    let loading4 = false;
+    let said3 = "";
+    let version = 0;
+    let count3 = 0;
+    let asked2 = 0;
+    const bump2 = () => {
+      version++;
+      changed();
+    };
+    const sort = () => {
+      posts.sort((a, b) => b.at - a.at);
+      const kept2 = posts.filter((p, i) => p.state !== "out" || i < FEED_LIMITS.kept);
+      posts = kept2;
+    };
+    return {
+      attach(next) {
+        opts = next;
+        posts = [];
+        loading4 = false;
+        said3 = "";
+        asked2 = 0;
+        bump2();
+      },
+      detach() {
+        if (!opts) return;
+        opts = null;
+        posts = [];
+        loading4 = false;
+        said3 = "";
+        bump2();
+      },
+      opened() {
+        const mine = opts;
+        if (!mine?.load || loading4 || asked2 && now() - asked2 < 6e4) return;
+        asked2 = now();
+        loading4 = true;
+        bump2();
+        void mine.load().catch(() => null).then((got) => {
+          if (opts !== mine) return;
+          loading4 = false;
+          if (!got) said3 = "Your earlier posts couldn't be fetched just now.";
+          else {
+            const seen = new Set(posts.map((p) => p.key));
+            for (const p of got) {
+              const text2 = cleanLine(p.text, FEED_LIMITS.shown);
+              if (!text2 || seen.has(p.id) || !Number.isFinite(p.at)) continue;
+              seen.add(p.id);
+              posts.push({ key: p.id, text: text2, at: p.at, state: "out", id: p.id });
+            }
+            sort();
+          }
+          bump2();
+        });
+      },
+      send(text2) {
+        const mine = opts;
+        if (!mine) return "There is nothing to post with: sign in first.";
+        const words2 = cleanChat(text2);
+        if (!words2) return null;
+        const post = { key: `new-${++count3}`, text: words2, at: Math.floor(now() / 1e3), state: "sending" };
+        posts.unshift(post);
+        said3 = "";
+        bump2();
+        void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
+          if (opts !== mine) return;
+          post.state = how.ok ? "out" : "failed";
+          if (how.ok && how.id) post.id = how.id;
+          said3 = how.said;
+          bump2();
+        });
+        return null;
+      },
+      remove(key) {
+        const mine = opts;
+        const post = posts.find((p) => p.key === key);
+        if (!mine?.remove || !post?.id || post.state !== "out") return "That post can't be deleted from here.";
+        const id2 = post.id;
+        post.state = "removing";
+        said3 = "";
+        bump2();
+        void mine.remove(id2).catch(() => ({ ok: false, said: "That wasn't deleted." })).then((how) => {
+          if (opts !== mine) return;
+          if (how.ok) posts = posts.filter((p) => p !== post);
+          else post.state = "out";
+          said3 = how.said;
+          bump2();
+        });
+        return null;
+      },
+      view() {
+        const who2 = typeof opts?.who === "function" ? opts.who() : opts?.who ?? "";
+        const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
+        const lead = `Public, like a tweet: anyone can read what you send out here, as ${who2}, ${back}.${opts?.marked ? ` Each post is marked as sent from ${opts.marked}.` : ""}`;
+        return { ready: !!opts, title: "My public feed", who: who2, posts, loading: loading4, said: said3, lead, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
+      }
+    };
+  }
+  function ago(at, nowSec) {
+    const s = Math.max(0, nowSec - at);
+    if (s < 60) return "just now";
+    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+    const days = Math.floor(s / 86400);
+    if (days < 30) return days === 1 ? "1 day ago" : `${days} days ago`;
+    return new Date(at * 1e3).toISOString().slice(0, 10);
+  }
+
+  // packages/sdk/src/ui/letters.ts
+  function createUiLetters(changed, now = () => Date.now()) {
+    let opts = null;
+    let waiting3 = [];
+    let said3 = "";
+    let version = 0;
+    let count3 = 0;
+    const bump2 = () => {
+      version++;
+      changed();
+    };
+    return {
+      attach(next) {
+        opts = next;
+        waiting3 = [];
+        said3 = "";
+        bump2();
+      },
+      detach() {
+        if (!opts) return;
+        opts = null;
+        waiting3 = [];
+        said3 = "";
+        bump2();
+      },
+      touch: bump2,
+      seen() {
+        opts?.seen?.();
+      },
+      send(text2) {
+        const mine = opts;
+        if (!mine) return "There is nobody to write to: choose someone first.";
+        const words2 = cleanMessage(text2);
+        if (!words2) return null;
+        const line3 = { key: `new-${++count3}`, mine: true, who: "You", text: words2, at: Math.floor(now() / 1e3), state: "sending" };
+        waiting3.push(line3);
+        said3 = "";
+        bump2();
+        void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
+          if (opts !== mine) return;
+          if (how.ok) waiting3 = waiting3.filter((l) => l !== line3);
+          else line3.state = "failed";
+          said3 = how.said;
+          bump2();
+        });
+        return null;
+      },
+      view() {
+        const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
+        const lines = opts ? [...opts.lines().map((l) => ({ ...l, state: "out" })), ...waiting3].sort((a, b) => a.at - b.at) : [];
+        return {
+          ready: !!opts,
+          title: name ? `${name}, privately` : "Private messages",
+          with: name,
+          lines,
+          said: said3,
+          lead: name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
+          limit: MESSAGE_LIMITS.chars,
+          version
+        };
+      }
+    };
+  }
+
+  // packages/sdk/src/ui/own-look.ts
+  var KEY4 = "nswp:own-look";
+  var watchers4 = /* @__PURE__ */ new Set();
+  var on = null;
+  var keep3 = (yes) => {
+    try {
+      if (yes) globalThis.localStorage?.setItem(KEY4, "on");
+      else globalThis.localStorage?.removeItem(KEY4);
+    } catch {
+    }
+  };
+  function ownLookOn() {
+    if (on !== null) return on;
+    const came = arrivedSettings().ownLook;
+    let kept2 = null;
+    try {
+      kept2 = globalThis.localStorage?.getItem(KEY4) ?? null;
+    } catch {
+    }
+    on = came === true || kept2 === "on";
+    if (came === true) keep3(true);
+    reportSettings(
+      "own-look",
+      () => ownLookOn() ? { ownLook: true } : {},
+      (now) => void (now.ownLook === true && on !== true && setOwnLook(true))
+    );
+    return on;
+  }
+  function setOwnLook(yes) {
+    const was = ownLookOn();
+    on = yes;
+    keep3(yes);
+    if (was !== yes) for (const fn of watchers4) fn();
+  }
+  function onOwnLookChange(fn) {
+    watchers4.add(fn);
+    return () => void watchers4.delete(fn);
+  }
+
+  // packages/sdk/src/ui/model.ts
+  var KIT_QUESTION_TABS = ["how-you-move-desk", "how-you-move"];
+  var WORLD_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 };
+  var worldTileRefusal = (m, standard) => {
+    const name = typeof m?.name === "string" ? m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim() : "";
+    if (!name) return "a world's tile needs a name";
+    if (WORLD_TILE_REFUSED.names.includes(name.toLowerCase().replace(/\s+/g, " "))) return `"${name}" is BitPortal's menu's name, and a world's tile can't take it`;
+    if (m.icon && WORLD_TILE_REFUSED.icons.includes(m.icon)) return `the "${m.icon}" icon is the arch's, and a world's tile can't take it`;
+    const taken = (m.tabs ?? []).filter((t) => standard.includes(t));
+    if (taken.length) return `${taken.map((t) => `"${t}"`).join(", ")} ${taken.length === 1 ? "is" : "are"} BitPortal's own tab${taken.length === 1 ? "" : "s"}, and stay${taken.length === 1 ? "s" : ""} behind the arch`;
+    if (!m.press && !(m.tabs ?? []).length) return "a world's tile needs tabs of its own, or a press";
+    return "";
+  };
+  var CONTROLS_MOVING = ["headset", "intense", "casual", "touch"];
+  var PRESENCES = ["full", "quiet", "hidden"];
+  var CORNERS2 = ["top-left", "top-right", "bottom-left", "bottom-right"];
+  function cleanKeys2(now, k) {
+    const out = { ...now };
+    if (k && (k.menu === null || typeof k.menu === "string" && k.menu.length === 1)) out.menu = k.menu === null ? null : k.menu.toLowerCase();
+    if (k && typeof k.hotbar === "boolean") out.hotbar = k.hotbar;
+    if (k && (k.chat === null || typeof k.chat === "string" && k.chat.length === 1)) out.chat = k.chat === null ? null : k.chat.toLowerCase();
+    return out;
+  }
+  var read2 = (t) => typeof t === "function" ? t() : t ?? "";
+  var STANDARD = [
+    { id: "travel", label: "Travel", icon: "door" },
+    // Who the visitor is here. It has something in it only for one who came through a client (ui/identity.ts).
+    { id: "you", label: "You", icon: "you" },
+    // How other people see them. A visitor's own client fills this in, in its own place: a look is changed there and
+    // nowhere else (ui/identity.ts, protocol/05-looks.md). In a world it is empty, and isn't shown.
+    { id: "figure", label: "Your look", icon: "look" },
+    { id: "room", label: "Room", icon: "room" },
+    { id: "people", label: "People", icon: "people" },
+    // Who the visitor follows (following.ts). Empty, and not shown, for a guest.
+    { id: "following", label: "Following", icon: "list" },
+    // Their private messages (messaging.ts). Empty, and not shown, for a guest.
+    { id: "messages", label: "Messages", icon: "chat" },
+    // A world's boards, where it keeps score (scoring.ts). Added by the world; empty, and not shown, otherwise.
+    { id: "scores", label: "Scores", icon: "list" },
+    // What a world marks, and which of it the visitor has earned (achieving.ts). Added by the world, like Scores.
+    { id: "achievements", label: "Achievements", icon: "check" },
+    // The items a visitor has, and the one in their hand (bagging.ts). Empty, and not shown, for a guest.
+    { id: "bag", label: "Bag", icon: "save" },
+    { id: "camera", label: "Camera", icon: "camera" },
+    { id: "panels", label: "Panels", icon: "panel" },
+    { id: "view", label: "View", icon: "vr" },
+    { id: "moving", label: "Moving", icon: "step" },
+    { id: "sound", label: "Sound", icon: "sound" },
+    // How the controls themselves look. Called "Display", since "your look" is how other people see you.
+    { id: "look", label: "Display", icon: "look", note: "How these controls look to you: their colour, the size of their text, whether things move. They go with you from world to world." },
+    { id: "help", label: "Help", icon: "help" }
+  ];
+  var KEEPERS = { id: "guests", label: "Who comes in", icon: "people" };
+  var STANDARD_TABS = STANDARD.flatMap((s) => s.id === "people" ? [s.id, KEEPERS.id] : [s.id]);
+  var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
+  var rank = (id2) => {
+    const i = STANDARD_ORDER.indexOf(id2);
+    return i === -1 ? STANDARD_ORDER.length : i;
+  };
+  var inOrder = (list) => list.map((a, i) => [a, i]).sort((x, y) => rank(x[0].id) - rank(y[0].id) || x[1] - y[1]).map((x) => x[0]);
+  var PINS_KEY = "nswp:ui:pins";
+  function loadPins() {
+    try {
+      const kept2 = globalThis.localStorage?.getItem(PINS_KEY);
+      return kept2 === null || kept2 === void 0 ? null : cleanSettings({ pins: JSON.parse(kept2) }).pins ?? null;
+    } catch {
+      return null;
+    }
+  }
+  function savePins(pins) {
+    try {
+      globalThis.localStorage?.setItem(PINS_KEY, JSON.stringify(pins));
+    } catch {
+    }
+  }
+  var LOADING_WORDS = 80;
+  var SAY_STAYS = { least: 4200, most: 1e4, easy: 60, each: 70 };
+  var sayStays = (text2) => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text2].length - SAY_STAYS.easy) * SAY_STAYS.each);
+  function cleanLoading(state) {
+    if (!state || typeof state !== "object") return null;
+    const raw = typeof state.words === "string" ? state.words : "";
+    const words2 = [...raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, LOADING_WORDS).join("").trim();
+    const f = state.fraction;
+    const fraction = typeof f === "number" && Number.isFinite(f) ? Math.min(1, Math.max(0, f)) : null;
+    return { fraction, words: words2 };
+  }
+  var SELF = /* @__PURE__ */ Symbol("nswp-controls");
+  var controlsOf = (controls2) => controls2[SELF] ?? controls2;
+  var hubs = /* @__PURE__ */ new WeakMap();
+  var BAR_FIRST = ["main", "home", "go-home", "room-join", "room-mic"];
+  function barInOrder(keys) {
+    const first = BAR_FIRST.flatMap((id2) => keys.filter((k) => k.id === id2 && !k.lead));
+    const hand = keys.filter((k) => k.lead);
+    return [...first, ...hand, ...keys.filter((k) => !first.includes(k) && !k.lead)];
+  }
+  function createControls(opts) {
+    const sections = STANDARD.map((s) => ({ ...s }));
+    for (const s of opts.sections ?? []) addSection(s);
+    const actions = [];
+    const listeners = /* @__PURE__ */ new Set();
+    const sayers = /* @__PURE__ */ new Set();
+    const signals = /* @__PURE__ */ new Set();
+    let covered = { top: 0, bottom: 0, left: 0, right: 0 };
+    let movingAs = "casual";
+    let barKeysBefore = null;
+    let menuUp = false;
+    const typingIn = (e) => {
+      const t = e?.composedPath?.()[0] ?? e?.target;
+      return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+    };
+    const meansHub = createMeansHub({
+      way: () => movingAs,
+      quiet: (e) => menuUp || typingIn(e),
+      pauseBar: (paused) => {
+        if (paused) {
+          barKeysBefore = keys.hotbar;
+          keys = cleanKeys2(keys, { hotbar: false });
+        } else {
+          keys = cleanKeys2(keys, { hotbar: barKeysBefore ?? keys.hotbar });
+          barKeysBefore = null;
+        }
+        changed();
+      }
+    });
+    const movingFns = /* @__PURE__ */ new Set();
+    const coverFns = /* @__PURE__ */ new Set();
+    let visitor = loadVisitorTheme();
+    const came = arrivedSettings();
+    const brought = { ...came.text !== void 0 ? { scale: came.text } : {}, ...came.motion !== void 0 ? { motion: came.motion } : {}, ...came.wrist !== void 0 ? { wrist: came.wrist } : {} };
+    if (Object.keys(brought).length) {
+      visitor = { ...visitor, ...brought };
+      saveVisitorTheme(visitor);
+    }
+    reportSettings(
+      "look",
+      () => ({ ...visitor.scale !== void 0 ? { text: visitor.scale } : {}, ...visitor.motion !== void 0 ? { motion: visitor.motion } : {}, ...visitor.wrist !== void 0 ? { wrist: visitor.wrist } : {} }),
+      // Their client's menu changed one (settings.ts, `changeSettings`): as their own hand on it here would.
+      (now) => {
+        const patch = { ...now.text !== void 0 ? { scale: now.text } : {}, ...now.motion !== void 0 ? { motion: now.motion } : {}, ...now.wrist !== void 0 ? { wrist: now.wrist } : {} };
+        if (!Object.keys(patch).length) return;
+        visitor = { ...visitor, ...patch };
+        saveVisitorTheme(visitor);
+        theme = resolveTheme(opts.theme, visitor);
+        changed();
+      }
+    );
+    let pins = loadPins();
+    if (came.pins !== void 0) {
+      pins = [...came.pins];
+      savePins(pins);
+    }
+    reportSettings(
+      "pins",
+      () => pins ? { pins } : {},
+      (now) => {
+        if (now.pins === void 0) return;
+        pins = [...now.pins];
+        savePins(pins);
+        changed();
+      }
+    );
+    let skin = cleanUi(opts.ui);
+    const skinColours = () => {
+      const out = {};
+      for (const k of UI_SKIN.colours) if (skin.skin[k]) out[k] = skin.skin[k];
+      return out;
+    };
+    let worldPatch = {};
+    const worldAsk = () => ({ ...opts.theme, ...skinColours(), ...worldPatch });
+    const drawnAsk = () => {
+      const ask = worldAsk();
+      if (!ownLookOn()) return ask;
+      const { accent: _a, ink: _i, glass: _g, warn: _w, ...rest } = ask;
+      return rest;
+    };
+    let theme = resolveTheme(drawnAsk(), visitor);
+    const worldColours = () => {
+      const w = resolveTheme(worldAsk(), {});
+      return { accent: w.accent, ink: w.ink, glass: w.glass, warn: w.warn };
+    };
+    let hudGiven = false;
+    const hudNow = () => hudGiven ? skin.hud : uiHudNow(skin, meansHub.meant().length);
+    let toldOfOwnHud = false;
+    const tellOfOwnHud = () => {
+      if (toldOfOwnHud || hudGiven || skin.hud !== "own") return;
+      setTimeout(() => {
+        if (toldOfOwnHud || skin.hud !== "own" || meansHub.meant().length > 0) return;
+        toldOfOwnHud = true;
+        console.warn(`NSWP: this world's ui.hud is "own", but it means no action (controls.means), so the client's bar stays, drawn in its skin: the bar is then the only place a visitor finds its keys. Say what a player can do with controls.means, and the bar steps aside.`);
+      }, 4e3);
+    };
+    tellOfOwnHud();
+    const looksNow = () => {
+      if (ownLookOn()) return { whole: {}, pieces: {} };
+      const h = hudNow();
+      const visitorColours = UI_SKIN.colours.some((k) => visitor[k] !== void 0);
+      const pick = (l, colours) => {
+        const out2 = {};
+        for (const [k, v2] of Object.entries(l ?? {})) {
+          const colour2 = UI_SKIN.colours.includes(k);
+          if (colour2 ? colours && !visitorColours : h !== "full") out2[k] = v2;
+        }
+        return out2;
+      };
+      const { pieces, bar: _bar, ...whole2 } = skin.skin;
+      const out = { whole: pick(whole2, false), pieces: {} };
+      for (const p of UI_SKIN.pieces) {
+        const one = pick(pieces?.[p], true);
+        if (Object.keys(one).length) out.pieces[p] = one;
+      }
+      return out;
+    };
+    const skinSaid = () => skin.hud === "full" && !Object.keys(skin.skin).length && skin.mark.dim === 1 && skin.mark.corner === "top-right" ? void 0 : { ...skin, hud: hudNow() };
+    sayWorldLook(worldColours(), skinSaid());
+    let target2 = "";
+    let detail = [];
+    let loading4 = null;
+    let presence3 = PRESENCES.includes(opts.presence) ? opts.presence : "full";
+    let playing = false;
+    let padUp = false;
+    let heldSide = "right";
+    const drawnAs = () => presence3 === "hidden" ? "hidden" : playing || hudNow() === "own" ? "quiet" : "full";
+    let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
+    let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
+    let claimed = false;
+    const changed = () => {
+      for (const fn of listeners) fn();
+    };
+    const chat = createUiChat(changed);
+    const feed = createUiFeed(changed);
+    const letters = createUiLetters(changed);
+    const toldOfTabs = /* @__PURE__ */ new Set();
+    const tellOfTab = (id2) => {
+      if (toldOfTabs.has(id2) || KIT_QUESTION_TABS.includes(id2)) return;
+      toldOfTabs.add(id2);
+      if (cleanMenuWorld({ sections: [{ id: id2, label: "a tab", rows: [] }] }, { own: true })?.sections.length) return;
+      console.warn(`NSWP: the tab "${id2}" is in this world's own menu, but will not be in a client's (BitPortal's): a tab's id is a lowercase word of letters, digits and hyphens, beginning with a letter, twelve at most. Its rows go with it.`);
+    };
+    function addSection(s) {
+      tellOfTab(s.id);
+      const i = sections.findIndex((x) => x.id === s.id);
+      if (i === -1) sections.push({ ...s });
+      else sections[i] = { ...sections[i], ...s };
+    }
+    let worldTile = null;
+    let menuOf = "kit";
+    const worldTabs = () => worldTile && !worldTile.press ? worldTile.tabs ?? [] : [];
+    let offers3 = null;
+    const controls2 = {
+      get theme() {
+        return theme;
+      },
+      get worldColours() {
+        return worldColours();
+      },
+      add(...more) {
+        for (const a of more) {
+          const i = actions.findIndex((x) => x.id === a.id);
+          if (i === -1) actions.push(a);
+          else actions[i] = a;
+        }
+        changed();
+      },
+      has: (id2) => actions.some((x) => x.id === id2),
+      remove(id2) {
+        const i = actions.findIndex((x) => x.id === id2);
+        if (i !== -1) actions.splice(i, 1);
+        changed();
+      },
+      worldMenu(m) {
+        if (m === null) {
+          if (!worldTile) return true;
+          worldTile = null;
+          menuOf = "kit";
+          changed();
+          return true;
+        }
+        const why = worldTileRefusal(m, STANDARD_TABS);
+        if (why) {
+          console.warn(`NSWP: controls.worldMenu refused: ${why}. The arch beside it is the visitor's way out of any world, and nothing may pass for it.`);
+          return false;
+        }
+        const name = m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim().slice(0, WORLD_TILE_REFUSED.nameMost);
+        worldTile = { ...m, name, ...m.tabs ? { tabs: [...new Set(m.tabs)] } : {} };
+        for (const id2 of worldTile.tabs ?? []) tellOfTab(id2);
+        changed();
+        return true;
+      },
+      get worldTile() {
+        return worldTile;
+      },
+      get menuOf() {
+        return menuOf;
+      },
+      set menuOf(next) {
+        const to = next === "world" && worldTile ? "world" : "kit";
+        if (to === menuOf) return;
+        menuOf = to;
+        changed();
+      },
+      addSection(s) {
+        addSection(s);
+        changed();
+      },
+      get presence() {
+        return drawnAs();
+      },
+      get skin() {
+        return skin;
+      },
+      get hud() {
+        return hudNow();
+      },
+      setSkin(ui, how) {
+        skin = cleanUi(ui);
+        hudGiven = how?.drawnNow === true;
+        theme = resolveTheme(drawnAsk(), visitor);
+        sayWorldLook(worldColours(), skinSaid());
+        tellOfOwnHud();
+        changed();
+      },
+      openMenu() {
+        controls2.signal("openMenu");
+      },
+      setPlaying(on4) {
+        if (on4 === playing) return;
+        playing = on4;
+        if (on4 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: your controls are behind the mark.");
+        changed();
+      },
+      setPresence(next) {
+        if (!PRESENCES.includes(next) || next === presence3) return;
+        presence3 = next;
+        changed();
+      },
+      setCorner(next) {
+        if (!CORNERS2.includes(next) || next === corner) return;
+        corner = next;
+        changed();
+      },
+      setTitle(title, sub) {
+        if (typeof title !== "string" || sub !== void 0 && typeof sub !== "string") return;
+        if (title === opts.title && (sub === void 0 || sub === (opts.address ?? ""))) return;
+        opts.title = title;
+        if (sub !== void 0) opts.address = sub;
+        changed();
+      },
+      setKeys(next) {
+        keys = cleanKeys2(keys, next);
+        changed();
+      },
+      claimInput(next) {
+        if (claimed === next) return;
+        claimed = next;
+        changed();
+      },
+      setLoading(state) {
+        const next = cleanLoading(state);
+        if (JSON.stringify(next) === JSON.stringify(loading4)) return;
+        loading4 = next;
+        changed();
+      },
+      setTarget(text2, more = []) {
+        const next = text2 ? more.filter((line3) => typeof line3 === "string" && line3.trim()).slice(0, 4) : [];
+        if (text2 === target2 && next.join("\n") === detail.join("\n")) return;
+        target2 = text2;
+        detail = next;
+        changed();
+      },
+      say(text2) {
+        for (const fn of sayers) fn(text2);
+      },
+      run(id2, typed, file) {
+        const a = actions.find((x) => x.id === id2);
+        if (!a || a.hidden?.() || a.kind === "line") return false;
+        for (const fn of signals) fn("press");
+        void Promise.resolve().then(() => a.kind === "file" ? a.act(void 0, file) : a.act(a.kind === "field" || a.kind === "slider" ? typed : void 0)).catch(() => {
+        }).finally(changed);
+        return true;
+      },
+      setTheme(patch, keep8 = false) {
+        if (keep8) {
+          visitor = { ...visitor, ...patch };
+          saveVisitorTheme(visitor);
+        }
+        worldPatch = keep8 ? {} : patch;
+        theme = resolveTheme(drawnAsk(), visitor);
+        sayWorldLook(worldColours(), skinSaid());
+        changed();
+      },
+      get pins() {
+        return pins ?? [];
+      },
+      setPinned(section, pinned) {
+        const now = pins ?? [];
+        if (pinned === now.includes(section)) return true;
+        if (pinned && (now.length >= PINS_MOST || cleanSettings({ pins: [section] }).pins?.length !== 1)) return false;
+        pins = pinned ? [...now, section] : now.filter((id2) => id2 !== section);
+        savePins(pins);
+        changed();
+        return true;
+      },
+      view() {
+        const showing2 = inOrder(actions.filter((a) => !a.hidden?.()));
+        const pressable = showing2.filter((a) => a.kind !== "line" && a.kind !== "slider");
+        const own2 = pressable.filter((a) => !a.kept);
+        const bar = [...barInOrder(own2.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
+        const item = (a) => {
+          const slot = bar.indexOf(a);
+          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
+        };
+        const known = new Set(sections.map((s) => s.id));
+        const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
+        const shown5 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card);
+        return {
+          title: opts.title,
+          address: opts.address ?? "",
+          target: target2,
+          detail,
+          loading: loading4,
+          sections: shown5,
+          hotbar: bar.map(item),
+          // Only tabs this place has: a tab pinned in another world that isn't here is kept, and not shown.
+          pins: (pins ?? []).flatMap((id2, i) => {
+            const tab = shown5.find((x) => x.id === id2);
+            const n = bar.length + i + 1;
+            return tab ? [{ id: id2, label: tab.label, icon: tab.icon, key: n <= 9 ? String(n) : "" }] : [];
+          }),
+          pinsFull: (pins ?? []).length >= PINS_MOST,
+          theme,
+          presence: drawnAs(),
+          level: presence3,
+          playing,
+          hud: hudNow(),
+          skin,
+          looks: looksNow(),
+          barTop: !ownLookOn() && hudNow() === "restyled" && skin.skin.bar === "top",
+          pad: padUp,
+          heldSide,
+          // A HUD of its own: the mark in the corner its skin says.
+          corner: hudNow() === "own" ? skin.mark.corner : corner,
+          // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
+          keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
+          world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press } : null,
+          chat: chat.view(),
+          feed: feed.view(),
+          letters: letters.view()
+        };
+      },
+      subscribe(fn) {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+      offer(o) {
+        offers3 ?? (offers3 = createOffers({
+          add: (...a) => controls2.add(...a),
+          remove: (id2) => controls2.remove(id2),
+          say: (text2) => controls2.say(text2),
+          run: (id2) => controls2.run(id2),
+          moving: () => movingAs,
+          showing: () => controls2.view().sections.map((x) => x.id),
+          subscribe: (fn) => controls2.subscribe(fn),
+          setPad: (on4) => controls2.setPad(on4)
+        }));
+        return offers3(o);
+      },
+      means(list) {
+        const m = meansHub.means(list);
+        sayWorldLook(worldColours(), skinSaid());
+        changed();
+        return {
+          ...m,
+          done() {
+            m.done();
+            sayWorldLook(worldColours(), skinSaid());
+            changed();
+          }
+        };
+      },
+      meantThings() {
+        return meansHub.things();
+      },
+      setPad(on4) {
+        if (on4 === padUp) return;
+        padUp = on4;
+        changed();
+      },
+      setHeldSide(side) {
+        const next = side === "left" ? "left" : "right";
+        if (next === heldSide) return;
+        heldSide = next;
+        changed();
+      },
+      get pad() {
+        return padUp;
+      },
+      meanOn(meaning, thing) {
+        meansHub.meanOn(meaning, thing);
+      },
+      signal(name) {
+        if (name === "menuOpen") menuUp = true;
+        else if (name === "menuClose") menuUp = false;
+        for (const fn of signals) {
+          try {
+            fn(name);
+          } catch {
+          }
+        }
+      },
+      onSignal(fn) {
+        signals.add(fn);
+        return () => signals.delete(fn);
+      },
+      cover() {
+        return { ...covered };
+      },
+      onCover(fn) {
+        coverFns.add(fn);
+        return () => coverFns.delete(fn);
+      },
+      moving() {
+        return movingAs;
+      },
+      onMoving(fn) {
+        movingFns.add(fn);
+        return () => movingFns.delete(fn);
+      },
+      setMoving(next) {
+        if (!CONTROLS_MOVING.includes(next) || next === movingAs) return;
+        movingAs = next;
+        for (const fn of movingFns) fn(movingAs);
+      },
+      setCover(next) {
+        const was = covered;
+        const px = (n) => typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+        covered = { top: px(next?.top), bottom: px(next?.bottom), left: px(next?.left), right: px(next?.right) };
+        if (covered.top === was.top && covered.bottom === was.bottom && covered.left === was.left && covered.right === was.right) return;
+        const root = typeof document === "undefined" ? null : document.documentElement;
+        if (root?.style) for (const edge of ["top", "bottom", "left", "right"]) root.style.setProperty(`--nswp-cover-${edge}`, `${covered[edge]}px`);
+        for (const fn of coverFns) fn({ ...covered });
+      },
+      onSay(fn) {
+        sayers.add(fn);
+        return () => sayers.delete(fn);
+      },
+      chat,
+      feed,
+      letters
+    };
+    onOwnLookChange(() => {
+      theme = resolveTheme(drawnAsk(), visitor);
+      changed();
+    });
+    const keep7 = (patch) => controls2.setTheme(patch, true);
+    controls2.add(
+      ...UI_PRESETS.map(
+        (p) => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep7({ accent: p.accent }) })
+      ),
+      { id: "look-size", section: "look", icon: "size", label: () => theme.scale > 1 ? "Text: larger" : "Text: normal", on: () => theme.scale > 1, act: () => keep7({ scale: theme.scale > 1 ? 1 : 1.25 }) },
+      { id: "look-motion", section: "look", icon: "motion", label: () => theme.motion ? "Motion: on" : "Motion: off", on: () => theme.motion, act: () => keep7({ motion: !theme.motion }) },
+      // Every world's console in the client's own look (D2): theirs, and on goes with them.
+      { id: "look-own", section: "look", icon: "look", short: "Own look", label: () => ownLookOn() ? "Use BitPortal's look in every world: on" : "Use BitPortal's look in every world: off", on: () => ownLookOn(), act: () => setOwnLook(!ownLookOn()) },
+      {
+        id: "look-wrist",
+        section: "look",
+        icon: "menu",
+        // In a headset the menu is on the arm, on either hand turned palm up (console.ts): on, or off. "left" and
+        // "right" are both on, as they are kept in every world's settings (settings.ts).
+        label: () => theme.wrist === "off" ? "Menu on your arm: off" : "Menu on your arm: on",
+        on: () => theme.wrist !== "off",
+        act: () => keep7({ wrist: theme.wrist === "off" ? "left" : "off" })
+      },
+      { id: "look-reset", section: "look", icon: "turn", label: "Back to this world's look", hidden: () => Object.keys(visitor).length === 0, act: () => {
+        visitor = {};
+        saveVisitorTheme({});
+        theme = resolveTheme(drawnAsk(), visitor);
+      } }
+    );
+    hubs.set(controls2, meansHub);
+    Object.defineProperty(controls2, SELF, { value: controls2 });
+    return controls2;
+  }
+
   // packages/sdk/src/ui/sign-in-here.ts
   var offers = /* @__PURE__ */ new WeakMap();
   function offerSignIn(controls2, offer) {
-    offers.set(controls2, offer);
+    offers.set(controlsOf(controls2), offer);
   }
   function signInHere(controls2, section) {
-    const offer = () => offers.get(controls2);
+    const offer = () => offers.get(controlsOf(controls2));
     return {
       id: `sign-in-${section}`,
       section,
@@ -11964,7 +13206,7 @@ postMessage({ t: "started" });
     };
   }
   function signInFirst(controls2, line3) {
-    const offer = offers.get(controls2);
+    const offer = offers.get(controlsOf(controls2));
     if (offer?.guest()) {
       controls2.say("Secure this account first.");
       offer.secure();
@@ -11974,7 +13216,7 @@ postMessage({ t: "started" });
     if (offer?.wanted()) offer.press();
   }
   function guestHere(controls2) {
-    return !!offers.get(controls2)?.guest();
+    return !!offers.get(controlsOf(controls2))?.guest();
   }
 
   // packages/sdk/src/following.ts
@@ -12421,7 +13663,7 @@ postMessage({ t: "started" });
   var DEVICES_OUT_EVERY_MS = 24 * 3600 * 1e3;
   var DEVICES_OUT_RETRY_MS = 3600 * 1e3;
   var DEVICES_OUT_KEPT = 200;
-  var KEY4 = "nswp:devices-out";
+  var KEY5 = "nswp:devices-out";
   function createDevicesOut(opts = {}) {
     const now = opts.now ?? (() => Date.now());
     const store2 = () => {
@@ -12436,7 +13678,7 @@ postMessage({ t: "started" });
     const read6 = () => {
       if (kept2) return kept2;
       try {
-        const got = JSON.parse(store2()?.getItem(KEY4) ?? "{}");
+        const got = JSON.parse(store2()?.getItem(KEY5) ?? "{}");
         kept2 = got && typeof got === "object" && !Array.isArray(got) ? got : {};
       } catch {
         kept2 = {};
@@ -12450,7 +13692,7 @@ postMessage({ t: "started" });
         for (const name of names.sort((a, b) => all[a].at - all[b].at).slice(0, names.length - DEVICES_OUT_KEPT)) delete all[name];
       }
       try {
-        store2()?.setItem(KEY4, JSON.stringify(all));
+        store2()?.setItem(KEY5, JSON.stringify(all));
       } catch {
       }
     };
@@ -12534,9 +13776,9 @@ postMessage({ t: "started" });
 
   // packages/sdk/src/file-hosts.ts
   var OWN_HOSTS_KEY = "nswp:files-own-hosts";
-  var watchers3 = /* @__PURE__ */ new Set();
+  var watchers5 = /* @__PURE__ */ new Set();
   var ownOnly = null;
-  var keep2 = (on4) => {
+  var keep4 = (on4) => {
     try {
       if (on4) globalThis.localStorage?.setItem(OWN_HOSTS_KEY, "on");
       else globalThis.localStorage?.removeItem(OWN_HOSTS_KEY);
@@ -12552,7 +13794,7 @@ postMessage({ t: "started" });
     } catch {
     }
     ownOnly = came === true || kept2 === "on";
-    if (came === true) keep2(true);
+    if (came === true) keep4(true);
     reportSettings(
       "files-own-hosts",
       () => ownHostsOnly() ? { filesOwnHosts: true } : {},
@@ -12563,12 +13805,12 @@ postMessage({ t: "started" });
   function setOwnHostsOnly(on4) {
     const was = ownHostsOnly();
     ownOnly = on4;
-    keep2(on4);
-    if (was !== on4) for (const fn of watchers3) fn();
+    keep4(on4);
+    if (was !== on4) for (const fn of watchers5) fn();
   }
   function onFileHostsChange(fn) {
-    watchers3.add(fn);
-    return () => void watchers3.delete(fn);
+    watchers5.add(fn);
+    return () => void watchers5.delete(fn);
   }
   var own = null;
   function learnFileHosts(pubkey, opts = {}) {
@@ -12582,7 +13824,7 @@ postMessage({ t: "started" });
       hosts: [],
       asked: askWell({ kinds: [FILE_HOST_LIST_KIND], authors: [pubkey], limit: 4 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, timeoutMs: 4e3, ...opts.now ? { now: opts.now } : {} }).then((got) => parseFileHostList(got.events, pubkey)).catch(() => []).then((hosts2) => {
         mine.hosts = hosts2;
-        if (own === mine) for (const fn of watchers3) fn();
+        if (own === mine) for (const fn of watchers5) fn();
         return hosts2;
       })
     };
@@ -15015,6 +16257,7 @@ postMessage({ t: "started" });
     unlock: () => false,
     signInFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
     createFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
+    secureInWindow: () => false,
     propose: () => Promise.resolve(null),
     wallet: () => Promise.resolve(null),
     pay: () => Promise.resolve(null),
@@ -15407,6 +16650,14 @@ postMessage({ t: "started" });
         if (state !== "unlocked" || guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
         return fromPhone("#create", () => state === "unlocked" && guest !== true);
       },
+      secureInWindow() {
+        if (state !== "unlocked" || guest !== true || !windowAt) return false;
+        try {
+          return !!window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+        } catch {
+          return false;
+        }
+      },
       get vr() {
         return vr2;
       },
@@ -15676,7 +16927,7 @@ postMessage({ t: "started" });
   var VR_ASIDE = ["sign-in", "phone", "secure", "wallet", "files", "buy", "allow", "file"];
   var hosts = /* @__PURE__ */ new WeakMap();
   function hostVrAside(controls2, host) {
-    hosts.set(controls2, host);
+    hosts.set(controlsOf(controls2), host);
   }
   var VR_ASIDE_SAYS = {
     // BitLogin's sign-in window, as a desk gets it: the visitor signs in in that window, on this device.
@@ -15719,9 +16970,9 @@ postMessage({ t: "started" });
   var leaving2 = /* @__PURE__ */ new WeakMap();
   function outOfVr(controls2, open3, why) {
     if (!VR_ASIDE.includes(why)) throw new Error(`outOfVr: ${why} is not one of VR_ASIDE`);
-    const host = hosts.get(controls2);
+    const host = hosts.get(controlsOf(controls2));
     if (!host || !host.presenting()) return open3();
-    const already = leaving2.get(controls2);
+    const already = leaving2.get(controlsOf(controls2));
     if (already) return already;
     if (why !== "file" && windowsShownInVr()) {
       const opened = open3();
@@ -15737,10 +16988,10 @@ postMessage({ t: "started" });
     let gone = () => {
     };
     const going = { shown: true, gone: new Promise((done) => gone = done) };
-    leaving2.set(controls2, going);
+    leaving2.set(controlsOf(controls2), going);
     setTimeout(() => controls2.say(VR_ASIDE_SAYS[why]), 0);
     setTimeout(() => {
-      leaving2.delete(controls2);
+      leaving2.delete(controlsOf(controls2));
       const opened = open3();
       void opened.gone.then(gone, gone);
       void (host.presenting() ? host.end() : Promise.resolve()).then(() => opened.shown ? host.back(opened.gone) : host.openFromHere(open3));
@@ -16416,11 +17667,17 @@ postMessage({ t: "started" });
         id: "create-from-phone",
         section: "you",
         icon: "key",
-        label: "Create an account using Phone",
+        // BitLogin's own window over the world, securing this guest, where the browser shows windows in VR (BitBrowser);
+        // else the phone.
+        label: () => windowsShownInVr() ? "Create an account" : "Create an account using Phone",
         short: "Create",
         // For the guest a headset is using: the pairing is one of the two things that leave VR.
         hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
         act: () => {
+          if (windowsShownInVr()) {
+            outOfVr(controls2, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
+            return;
+          }
           outOfVr(
             controls2,
             () => {
@@ -17127,7 +18384,7 @@ postMessage({ t: "started" });
     const refresh = () => {
       const now = people2();
       if (now.length && !profiles) {
-        profiles = createProfiles();
+        profiles = createProfiles(opts.names ? { query: opts.names } : {});
         profiles.onChange(() => controls2.signal("gate"));
       }
       if (now.length) void profiles?.fetch(now);
@@ -17247,8 +18504,8 @@ postMessage({ t: "started" });
   var clampLook = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? Math.round(Math.min(LOOK_RANGE[1], Math.max(LOOK_RANGE[0], v2)) * 100) / 100 : 1;
   var clampFov = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? Math.round(Math.min(FOV_RANGE[1], Math.max(FOV_RANGE[0], v2))) : null;
   var prefs = null;
-  var watchers4 = /* @__PURE__ */ new Set();
-  var keep3 = (p) => {
+  var watchers6 = /* @__PURE__ */ new Set();
+  var keep5 = (p) => {
     try {
       localStorage.setItem(DESK_PREFS_KEY, JSON.stringify(p));
     } catch {
@@ -17263,7 +18520,7 @@ postMessage({ t: "started" });
     }
     const came = arrivedSettings();
     prefs = { look: clampLook(came.look ?? kept2.look), fov: came.fov !== void 0 ? clampFov(came.fov) : clampFov(kept2.fov) };
-    if (came.look !== void 0 || came.fov !== void 0) keep3(prefs);
+    if (came.look !== void 0 || came.fov !== void 0) keep5(prefs);
     reportSettings(
       "desk",
       () => ({ look: load().look, ...load().fov === null ? {} : { fov: load().fov } }),
@@ -17277,8 +18534,8 @@ postMessage({ t: "started" });
   }
   var change = (next) => {
     prefs = next;
-    keep3(next);
-    for (const w of watchers4) w();
+    keep5(next);
+    for (const w of watchers6) w();
   };
   var lookScale = () => load().look;
   var aimScaleNow = 1;
@@ -17287,8 +18544,8 @@ postMessage({ t: "started" });
   var visitorFov = () => currentForm() === "desk" ? load().fov : null;
   var setVisitorFov = (v2) => change({ ...load(), fov: v2 === null ? null : clampFov(v2) });
   function onDeskChange(cb) {
-    watchers4.add(cb);
-    return () => void watchers4.delete(cb);
+    watchers6.add(cb);
+    return () => void watchers6.delete(cb);
   }
   var after = (steps, at) => steps[(at + 1) % steps.length];
   function addDeskControls(controls2, o) {
@@ -17331,170 +18588,6 @@ postMessage({ t: "started" });
     onDeskChange(() => controls2.setTarget(""));
   }
 
-  // packages/sdk/src/means.ts
-  var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
-  var MEAN_REACH = PRESS.meanReach;
-  var MEANT_THINGS_MOST = 200;
-  var ctrlCrouching = /* @__PURE__ */ new Set();
-  var isCtrl = (code) => code === "ControlLeft" || code === "ControlRight";
-  var crouchOnCtrl = () => ctrlCrouching.size > 0;
-  var plainPress = (e) => !e.metaKey && !e.altKey && (!e.ctrlKey || crouchOnCtrl());
-  function createMeansHub(o) {
-    const sets = /* @__PURE__ */ new Set();
-    const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
-    const tell2 = (meaning, value) => {
-      for (const s of [...sets]) {
-        if (!s.said.some((m) => m.meaning === meaning)) continue;
-        const kind = MEANINGS[meaning];
-        if (kind === "hold" || kind === "amount") {
-          if (s.held.get(meaning) === value || !s.held.has(meaning) && (value === false || value === 0)) continue;
-          if (value === false || value === 0) s.held.delete(meaning);
-          else s.held.set(meaning, value);
-        }
-        for (const fn of [...s.fns.get(meaning) ?? []]) {
-          try {
-            fn(value);
-          } catch {
-          }
-        }
-      }
-    };
-    let listening = false;
-    let barPaused = false;
-    const down = /* @__PURE__ */ new Map();
-    const keyWay = () => {
-      const way = o.way();
-      return way === "intense" || way === "casual" ? way : null;
-    };
-    const onDown = (e) => {
-      if (e.repeat || e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl() || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
-      const way = keyWay();
-      if (!way) return;
-      const gives = meaningsOfKey(e.code, way, meant());
-      if (!gives.length) return;
-      down.set(e.code, gives);
-      if (isCtrl(e.code) && gives.includes("crouch")) ctrlCrouching.add(down);
-      for (const m of gives) {
-        if (m === "choose") tell2(m, CHOOSE_KEYS.indexOf(e.code) + 1);
-        else tell2(m, true);
-      }
-    };
-    const onUp = (e) => {
-      const gave = down.get(e.code);
-      if (!gave) return;
-      down.delete(e.code);
-      if (![...down].some(([code, ms]) => isCtrl(code) && ms.includes("crouch"))) ctrlCrouching.delete(down);
-      const still = new Set([...down.values()].flat());
-      for (const m of gave) if ((MEANINGS[m] === "hold" || MEANINGS[m] === "release") && !still.has(m)) tell2(m, false);
-    };
-    const letAllUp = () => {
-      for (const [code] of down) onUp({ code });
-    };
-    const tend = () => {
-      const want2 = sets.size > 0 && typeof addEventListener === "function";
-      if (want2 && !listening) {
-        addEventListener("keydown", onDown);
-        addEventListener("keyup", onUp);
-        addEventListener("blur", letAllUp);
-        listening = true;
-      } else if (!want2 && listening) {
-        letAllUp();
-        removeEventListener("keydown", onDown);
-        removeEventListener("keyup", onUp);
-        removeEventListener("blur", letAllUp);
-        listening = false;
-      }
-      const choosing = meant().includes("choose");
-      if (choosing !== barPaused) {
-        barPaused = choosing;
-        o.pauseBar(choosing);
-      }
-    };
-    let saidTooMany = false;
-    const thingsOf = (m) => {
-      const all = [...m.things ?? []];
-      if (all.length > MEANT_THINGS_MOST && !saidTooMany) {
-        saidTooMany = true;
-        console.warn(`[nswp] means: "${m.meaning}" was said of ${all.length} things; the first ${MEANT_THINGS_MOST} are taken, and a click on the rest gives nothing.`);
-      }
-      return all.slice(0, MEANT_THINGS_MOST);
-    };
-    return {
-      meant,
-      held(meaning) {
-        for (const s of sets) {
-          const v2 = s.held.get(meaning);
-          if (v2 !== void 0 && v2 !== false && v2 !== 0) return true;
-        }
-        return false;
-      },
-      things() {
-        const out = [];
-        const seen = /* @__PURE__ */ new Set();
-        for (const s of sets)
-          for (const m of s.said) {
-            if (!m.things || !CLICKED_MEANINGS.includes(m.meaning)) continue;
-            for (const thing of m.things) {
-              if (thing == null || seen.has(thing)) continue;
-              seen.add(thing);
-              out.push({ meaning: m.meaning, ...m.says ? { says: m.says } : {}, thing });
-            }
-          }
-        return out;
-      },
-      give(meaning, value) {
-        if (!isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
-        tell2(meaning, value);
-      },
-      meanOn(meaning, thing) {
-        if (!isMeaning(meaning) || !CLICKED_MEANINGS.includes(meaning)) return;
-        for (const s of [...sets]) {
-          if (!s.said.some((m) => m.meaning === meaning && m.things?.includes(thing))) continue;
-          const values = MEANINGS[meaning] === "hold" ? [true, false] : [true];
-          for (const value of values)
-            for (const fn of [...s.fns.get(meaning) ?? []]) {
-              try {
-                fn(value, thing);
-              } catch {
-              }
-            }
-        }
-      },
-      means(list) {
-        const said3 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}, ...Array.isArray(m.things) && m.things.length ? { things: thingsOf(m) } : {} }));
-        const set = { said: said3, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
-        sets.add(set);
-        tend();
-        let gone = false;
-        return {
-          said: said3,
-          on(meaning, fn) {
-            if (!isMeaning(meaning) || gone) return () => {
-            };
-            let fns = set.fns.get(meaning);
-            if (!fns) set.fns.set(meaning, fns = /* @__PURE__ */ new Set());
-            fns.add(fn);
-            return () => void fns.delete(fn);
-          },
-          is(meaning) {
-            return set.held.has(meaning);
-          },
-          mean(meaning, value = true) {
-            if (gone || !isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
-            tell2(meaning, value);
-          },
-          done() {
-            if (gone) return;
-            for (const [m] of set.held) for (const fn of [...set.fns.get(m) ?? []]) fn(MEANINGS[m] === "amount" ? 0 : false);
-            gone = true;
-            sets.delete(set);
-            tend();
-          }
-        };
-      }
-    };
-  }
-
   // packages/sdk/src/ask-once.ts
   function mayAskHowTheyMove() {
     try {
@@ -17503,1081 +18596,6 @@ postMessage({ t: "started" });
     } catch {
       return false;
     }
-  }
-
-  // packages/sdk/src/offer.ts
-  var OFFER_WORDS = { pad: "Show game controls", padShort: "Controls", intense: "Play the intense way", notNow: "Not now" };
-  var wordsOf = (kind) => kind === "pad" ? { label: OFFER_WORDS.pad, short: OFFER_WORDS.padShort } : { label: OFFER_WORDS.intense, short: OFFER_WORDS.intense };
-  var OFFER_ROW = "offer-";
-  var OFFER_WAITS_MS = 2e3;
-  var OFFER_AFTER_TABS = ["how-you-move-desk", "how-you-move", "bl-asks"];
-  function createOffers(host, now = () => Date.now()) {
-    const startedAt = now();
-    const queue2 = [];
-    const said3 = /* @__PURE__ */ new Set();
-    const declined = /* @__PURE__ */ new Set();
-    let next = 1;
-    const padsTaken = /* @__PURE__ */ new Set();
-    const tellPad = () => host.setPad?.(padsTaken.size > 0);
-    let timer = null;
-    let stopWatching = null;
-    const ids = (e) => ({ show: `${OFFER_ROW}${e.n}-show`, notNow: `${OFFER_ROW}${e.n}-not-now` });
-    const answer = (e, taken) => {
-      e.taken = taken;
-      for (const fn of [...e.fns]) {
-        try {
-          fn(taken);
-        } catch {
-        }
-      }
-    };
-    const take = (e) => {
-      if (e.kind === "intense" && host.moving() === "casual" && !host.run("fps")) return;
-      const id2 = ids(e);
-      host.remove(id2.show);
-      host.remove(id2.notNow);
-      if (e.kind) declined.delete(e.kind);
-      if (e.kind === "pad") {
-        padsTaken.add(e.n);
-        tellPad();
-      }
-      answer(e, true);
-      settle(e);
-    };
-    const askRow = (e) => host.add({ id: ids(e).show, section: "moving", icon: "play", label: wordsOf(e.kind ?? "pad").label, act: () => take(e) });
-    const decline = (e) => {
-      host.remove(ids(e).notNow);
-      askRow(e);
-      if (e.kind) declined.add(e.kind);
-      answer(e, false);
-      settle(e);
-    };
-    const settle = (e) => {
-      const i = queue2.indexOf(e);
-      if (i >= 0 && (e.gone || e.taken !== null)) queue2.splice(i, 1);
-      tend();
-    };
-    const show = (e) => {
-      e.up = true;
-      const id2 = ids(e);
-      const words2 = wordsOf(e.kind);
-      host.add(
-        // In Moving, and leading the bar where the kit draws the menu (menu-above.ts never says it upward as the bar's).
-        { id: id2.show, section: "moving", icon: "play", tone: "primary", hotbar: true, lead: true, label: words2.label, short: words2.short, act: () => take(e) },
-        { id: id2.notNow, section: "moving", icon: "close", label: OFFER_WORDS.notNow, act: () => decline(e) }
-      );
-      const key = `${e.kind}
-${e.o.says}`;
-      if (!said3.has(key)) {
-        said3.add(key);
-        host.say(e.o.says);
-      }
-    };
-    const askingFirst = () => now() - startedAt < OFFER_WAITS_MS || host.showing().some((t) => OFFER_AFTER_TABS.includes(t));
-    const tend = () => {
-      const first = queue2[0];
-      if (first && !first.up && !askingFirst()) show(first);
-      const waiting3 = queue2.length > 0 && !queue2[0].up;
-      if (waiting3 && !stopWatching) stopWatching = host.subscribe(() => tend());
-      if (!waiting3 && stopWatching) {
-        stopWatching();
-        stopWatching = null;
-      }
-      if (waiting3 && !timer && now() - startedAt < OFFER_WAITS_MS) {
-        timer = setTimeout(() => {
-          timer = null;
-          tend();
-        }, OFFER_WAITS_MS - (now() - startedAt) + 10);
-      }
-    };
-    return (o) => {
-      const e = { n: next++, o: { ...o, says: String(o?.says ?? "").slice(0, 200) }, kind: null, taken: null, up: false, gone: false, fns: /* @__PURE__ */ new Set() };
-      const way = host.moving();
-      e.kind = way === "touch" && o?.pad ? "pad" : way === "casual" && o?.intense ? "intense" : null;
-      const made = {
-        get taken() {
-          return e.taken;
-        },
-        onAnswer(fn) {
-          e.fns.add(fn);
-          return () => void e.fns.delete(fn);
-        },
-        done() {
-          if (e.gone) return;
-          e.gone = true;
-          const id2 = ids(e);
-          host.remove(id2.show);
-          host.remove(id2.notNow);
-          if (e.taken === null) answer(e, false);
-          if (padsTaken.delete(e.n)) tellPad();
-          settle(e);
-        }
-      };
-      if (!e.kind) {
-        const taken = way === "intense" && !!o?.intense;
-        queueMicrotask(() => !e.gone && answer(e, taken));
-        e.taken = taken;
-        return made;
-      }
-      if (declined.has(e.kind)) {
-        askRow(e);
-        e.taken = false;
-        queueMicrotask(() => !e.gone && answer(e, false));
-        return made;
-      }
-      queue2.push(e);
-      tend();
-      return made;
-    };
-  }
-
-  // packages/sdk/src/ui/chat.ts
-  var CHAT_KEY = "nswp:chat";
-  var shown2 = null;
-  var watchers5 = /* @__PURE__ */ new Set();
-  function showsChat() {
-    if (shown2 !== null) return shown2;
-    const came = arrivedSettings().chat;
-    let kept2 = null;
-    try {
-      kept2 = localStorage.getItem(CHAT_KEY);
-    } catch {
-    }
-    shown2 = came ?? kept2 !== "0";
-    if (came !== void 0) keep4(shown2);
-    reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
-    return shown2;
-  }
-  var keep4 = (on4) => {
-    try {
-      if (on4) localStorage.removeItem(CHAT_KEY);
-      else localStorage.setItem(CHAT_KEY, "0");
-    } catch {
-    }
-  };
-  function setShowsChat(on4) {
-    showsChat();
-    shown2 = on4;
-    keep4(on4);
-    for (const w of watchers5) w();
-  }
-  function onChatChange(cb) {
-    watchers5.add(cb);
-    return () => void watchers5.delete(cb);
-  }
-  var LINK = /https:\/\/[^\s<>"'`]+/g;
-  function chatParts(text2) {
-    const out = [];
-    let at = 0;
-    for (const m of text2.matchAll(LINK)) {
-      let url = m[0];
-      for (; ; ) {
-        const last = url.at(-1);
-        const opens = { ")": "(", "]": "[", "}": "{" }[last];
-        if (/[.,;:!?]/.test(last)) url = url.slice(0, -1);
-        else if (opens && url.split(opens).length - 1 < url.split(last).length - 1) url = url.slice(0, -1);
-        else break;
-      }
-      if (!checkDestination(url).ok) continue;
-      if (m.index > at) out.push({ text: text2.slice(at, m.index) });
-      out.push({ text: url, link: url });
-      at = m.index + url.length;
-    }
-    if (at < text2.length) out.push({ text: text2.slice(at) });
-    return out;
-  }
-  function createUiChat(changed) {
-    let send = null;
-    let follow = null;
-    let title = "Room chat";
-    let lines = [];
-    let unread = 0;
-    let version = 0;
-    let count3 = 0;
-    const bump2 = () => {
-      version++;
-      changed();
-    };
-    onChatChange(() => {
-      if (!showsChat()) {
-        lines = [];
-        unread = 0;
-      }
-      bump2();
-    });
-    return {
-      attach(fn, opts = {}) {
-        send = fn;
-        title = opts.title ?? "Room chat";
-        lines = [];
-        unread = 0;
-        bump2();
-      },
-      detach() {
-        if (!send && !lines.length) return;
-        send = null;
-        lines = [];
-        unread = 0;
-        bump2();
-      },
-      add(line3) {
-        if (!send || !showsChat()) return;
-        const text2 = cleanChat(line3.text);
-        if (!text2) return;
-        lines.push({ key: `${line3.id ?? "n"}-${++count3}`, who: line3.note ? "" : cleanChat(line3.who ?? "").slice(0, 48), text: text2, mine: !!line3.mine, note: !!line3.note, color: line3.color ?? "", at: Date.now() });
-        if (lines.length > CHAT_LIMITS.kept) lines = lines.slice(-CHAT_LIMITS.kept);
-        if (!line3.mine && !line3.note) unread++;
-        bump2();
-      },
-      send(text2) {
-        if (!send || !showsChat()) return "There is nobody to write to: join the room first.";
-        if (!cleanChat(text2)) return null;
-        return send(text2) ?? null;
-      },
-      seen() {
-        if (!unread) return;
-        unread = 0;
-        bump2();
-      },
-      follow(url) {
-        const chk = checkDestination(url);
-        if (follow && chk.ok) follow(chk.value.url);
-      },
-      onFollow(fn) {
-        follow = fn;
-        bump2();
-      },
-      view() {
-        return { ready: !!send && showsChat(), title, lines, unread, limit: CHAT_LIMITS.chars, follows: !!follow, version };
-      }
-    };
-  }
-  function wrapWords(text2, measure, width, rows) {
-    const out = [];
-    let row = "";
-    const push = (word) => {
-      let rest = [...word];
-      while (rest.length) {
-        let n = rest.length;
-        while (n > 1 && measure(rest.slice(0, n).join("")) > width) n--;
-        const piece = rest.slice(0, n).join("");
-        rest = rest.slice(n);
-        if (rest.length) out.push(piece);
-        else row = piece;
-      }
-    };
-    for (const word of text2.split(" ").filter(Boolean)) {
-      const tried = row ? `${row} ${word}` : word;
-      if (measure(tried) <= width) row = tried;
-      else {
-        if (row) out.push(row);
-        row = "";
-        if (measure(word) <= width) row = word;
-        else push(word);
-      }
-    }
-    if (row) out.push(row);
-    if (out.length <= rows) return out;
-    const kept2 = out.slice(0, rows);
-    let last = [...kept2[rows - 1]];
-    while (last.length > 1 && measure(`${last.join("")}\u2026`) > width) last.pop();
-    kept2[rows - 1] = `${last.join("").trimEnd()}\u2026`;
-    return kept2;
-  }
-
-  // packages/sdk/src/ui/feed.ts
-  var FEED_LIMITS = { shown: 420, kept: 30 };
-  function createUiFeed(changed, now = () => Date.now()) {
-    let opts = null;
-    let posts = [];
-    let loading4 = false;
-    let said3 = "";
-    let version = 0;
-    let count3 = 0;
-    let asked2 = 0;
-    const bump2 = () => {
-      version++;
-      changed();
-    };
-    const sort = () => {
-      posts.sort((a, b) => b.at - a.at);
-      const kept2 = posts.filter((p, i) => p.state !== "out" || i < FEED_LIMITS.kept);
-      posts = kept2;
-    };
-    return {
-      attach(next) {
-        opts = next;
-        posts = [];
-        loading4 = false;
-        said3 = "";
-        asked2 = 0;
-        bump2();
-      },
-      detach() {
-        if (!opts) return;
-        opts = null;
-        posts = [];
-        loading4 = false;
-        said3 = "";
-        bump2();
-      },
-      opened() {
-        const mine = opts;
-        if (!mine?.load || loading4 || asked2 && now() - asked2 < 6e4) return;
-        asked2 = now();
-        loading4 = true;
-        bump2();
-        void mine.load().catch(() => null).then((got) => {
-          if (opts !== mine) return;
-          loading4 = false;
-          if (!got) said3 = "Your earlier posts couldn't be fetched just now.";
-          else {
-            const seen = new Set(posts.map((p) => p.key));
-            for (const p of got) {
-              const text2 = cleanLine(p.text, FEED_LIMITS.shown);
-              if (!text2 || seen.has(p.id) || !Number.isFinite(p.at)) continue;
-              seen.add(p.id);
-              posts.push({ key: p.id, text: text2, at: p.at, state: "out", id: p.id });
-            }
-            sort();
-          }
-          bump2();
-        });
-      },
-      send(text2) {
-        const mine = opts;
-        if (!mine) return "There is nothing to post with: sign in first.";
-        const words2 = cleanChat(text2);
-        if (!words2) return null;
-        const post = { key: `new-${++count3}`, text: words2, at: Math.floor(now() / 1e3), state: "sending" };
-        posts.unshift(post);
-        said3 = "";
-        bump2();
-        void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
-          if (opts !== mine) return;
-          post.state = how.ok ? "out" : "failed";
-          if (how.ok && how.id) post.id = how.id;
-          said3 = how.said;
-          bump2();
-        });
-        return null;
-      },
-      remove(key) {
-        const mine = opts;
-        const post = posts.find((p) => p.key === key);
-        if (!mine?.remove || !post?.id || post.state !== "out") return "That post can't be deleted from here.";
-        const id2 = post.id;
-        post.state = "removing";
-        said3 = "";
-        bump2();
-        void mine.remove(id2).catch(() => ({ ok: false, said: "That wasn't deleted." })).then((how) => {
-          if (opts !== mine) return;
-          if (how.ok) posts = posts.filter((p) => p !== post);
-          else post.state = "out";
-          said3 = how.said;
-          bump2();
-        });
-        return null;
-      },
-      view() {
-        const who2 = typeof opts?.who === "function" ? opts.who() : opts?.who ?? "";
-        const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
-        const lead = `Public, like a tweet: anyone can read what you send out here, as ${who2}, ${back}.${opts?.marked ? ` Each post is marked as sent from ${opts.marked}.` : ""}`;
-        return { ready: !!opts, title: "My public feed", who: who2, posts, loading: loading4, said: said3, lead, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
-      }
-    };
-  }
-  function ago(at, nowSec) {
-    const s = Math.max(0, nowSec - at);
-    if (s < 60) return "just now";
-    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-    const days = Math.floor(s / 86400);
-    if (days < 30) return days === 1 ? "1 day ago" : `${days} days ago`;
-    return new Date(at * 1e3).toISOString().slice(0, 10);
-  }
-
-  // packages/sdk/src/ui/letters.ts
-  function createUiLetters(changed, now = () => Date.now()) {
-    let opts = null;
-    let waiting3 = [];
-    let said3 = "";
-    let version = 0;
-    let count3 = 0;
-    const bump2 = () => {
-      version++;
-      changed();
-    };
-    return {
-      attach(next) {
-        opts = next;
-        waiting3 = [];
-        said3 = "";
-        bump2();
-      },
-      detach() {
-        if (!opts) return;
-        opts = null;
-        waiting3 = [];
-        said3 = "";
-        bump2();
-      },
-      touch: bump2,
-      seen() {
-        opts?.seen?.();
-      },
-      send(text2) {
-        const mine = opts;
-        if (!mine) return "There is nobody to write to: choose someone first.";
-        const words2 = cleanMessage(text2);
-        if (!words2) return null;
-        const line3 = { key: `new-${++count3}`, mine: true, who: "You", text: words2, at: Math.floor(now() / 1e3), state: "sending" };
-        waiting3.push(line3);
-        said3 = "";
-        bump2();
-        void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
-          if (opts !== mine) return;
-          if (how.ok) waiting3 = waiting3.filter((l) => l !== line3);
-          else line3.state = "failed";
-          said3 = how.said;
-          bump2();
-        });
-        return null;
-      },
-      view() {
-        const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
-        const lines = opts ? [...opts.lines().map((l) => ({ ...l, state: "out" })), ...waiting3].sort((a, b) => a.at - b.at) : [];
-        return {
-          ready: !!opts,
-          title: name ? `${name}, privately` : "Private messages",
-          with: name,
-          lines,
-          said: said3,
-          lead: name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
-          limit: MESSAGE_LIMITS.chars,
-          version
-        };
-      }
-    };
-  }
-
-  // packages/sdk/src/ui/own-look.ts
-  var KEY5 = "nswp:own-look";
-  var watchers6 = /* @__PURE__ */ new Set();
-  var on = null;
-  var keep5 = (yes) => {
-    try {
-      if (yes) globalThis.localStorage?.setItem(KEY5, "on");
-      else globalThis.localStorage?.removeItem(KEY5);
-    } catch {
-    }
-  };
-  function ownLookOn() {
-    if (on !== null) return on;
-    const came = arrivedSettings().ownLook;
-    let kept2 = null;
-    try {
-      kept2 = globalThis.localStorage?.getItem(KEY5) ?? null;
-    } catch {
-    }
-    on = came === true || kept2 === "on";
-    if (came === true) keep5(true);
-    reportSettings(
-      "own-look",
-      () => ownLookOn() ? { ownLook: true } : {},
-      (now) => void (now.ownLook === true && on !== true && setOwnLook(true))
-    );
-    return on;
-  }
-  function setOwnLook(yes) {
-    const was = ownLookOn();
-    on = yes;
-    keep5(yes);
-    if (was !== yes) for (const fn of watchers6) fn();
-  }
-  function onOwnLookChange(fn) {
-    watchers6.add(fn);
-    return () => void watchers6.delete(fn);
-  }
-
-  // packages/sdk/src/ui/model.ts
-  var KIT_QUESTION_TABS = ["how-you-move-desk", "how-you-move"];
-  var WORLD_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 };
-  var worldTileRefusal = (m, standard) => {
-    const name = typeof m?.name === "string" ? m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim() : "";
-    if (!name) return "a world's tile needs a name";
-    if (WORLD_TILE_REFUSED.names.includes(name.toLowerCase().replace(/\s+/g, " "))) return `"${name}" is BitPortal's menu's name, and a world's tile can't take it`;
-    if (m.icon && WORLD_TILE_REFUSED.icons.includes(m.icon)) return `the "${m.icon}" icon is the arch's, and a world's tile can't take it`;
-    const taken = (m.tabs ?? []).filter((t) => standard.includes(t));
-    if (taken.length) return `${taken.map((t) => `"${t}"`).join(", ")} ${taken.length === 1 ? "is" : "are"} BitPortal's own tab${taken.length === 1 ? "" : "s"}, and stay${taken.length === 1 ? "s" : ""} behind the arch`;
-    if (!m.press && !(m.tabs ?? []).length) return "a world's tile needs tabs of its own, or a press";
-    return "";
-  };
-  var CONTROLS_MOVING = ["headset", "intense", "casual", "touch"];
-  var PRESENCES = ["full", "quiet", "hidden"];
-  var CORNERS2 = ["top-left", "top-right", "bottom-left", "bottom-right"];
-  function cleanKeys2(now, k) {
-    const out = { ...now };
-    if (k && (k.menu === null || typeof k.menu === "string" && k.menu.length === 1)) out.menu = k.menu === null ? null : k.menu.toLowerCase();
-    if (k && typeof k.hotbar === "boolean") out.hotbar = k.hotbar;
-    if (k && (k.chat === null || typeof k.chat === "string" && k.chat.length === 1)) out.chat = k.chat === null ? null : k.chat.toLowerCase();
-    return out;
-  }
-  var read2 = (t) => typeof t === "function" ? t() : t ?? "";
-  var STANDARD = [
-    { id: "travel", label: "Travel", icon: "door" },
-    // Who the visitor is here. It has something in it only for one who came through a client (ui/identity.ts).
-    { id: "you", label: "You", icon: "you" },
-    // How other people see them. A visitor's own client fills this in, in its own place: a look is changed there and
-    // nowhere else (ui/identity.ts, protocol/05-looks.md). In a world it is empty, and isn't shown.
-    { id: "figure", label: "Your look", icon: "look" },
-    { id: "room", label: "Room", icon: "room" },
-    { id: "people", label: "People", icon: "people" },
-    // Who the visitor follows (following.ts). Empty, and not shown, for a guest.
-    { id: "following", label: "Following", icon: "list" },
-    // Their private messages (messaging.ts). Empty, and not shown, for a guest.
-    { id: "messages", label: "Messages", icon: "chat" },
-    // A world's boards, where it keeps score (scoring.ts). Added by the world; empty, and not shown, otherwise.
-    { id: "scores", label: "Scores", icon: "list" },
-    // What a world marks, and which of it the visitor has earned (achieving.ts). Added by the world, like Scores.
-    { id: "achievements", label: "Achievements", icon: "check" },
-    // The items a visitor has, and the one in their hand (bagging.ts). Empty, and not shown, for a guest.
-    { id: "bag", label: "Bag", icon: "save" },
-    { id: "camera", label: "Camera", icon: "camera" },
-    { id: "panels", label: "Panels", icon: "panel" },
-    { id: "view", label: "View", icon: "vr" },
-    { id: "moving", label: "Moving", icon: "step" },
-    { id: "sound", label: "Sound", icon: "sound" },
-    // How the controls themselves look. Called "Display", since "your look" is how other people see you.
-    { id: "look", label: "Display", icon: "look", note: "How these controls look to you: their colour, the size of their text, whether things move. They go with you from world to world." },
-    { id: "help", label: "Help", icon: "help" }
-  ];
-  var KEEPERS = { id: "guests", label: "Who comes in", icon: "people" };
-  var STANDARD_TABS = STANDARD.flatMap((s) => s.id === "people" ? [s.id, KEEPERS.id] : [s.id]);
-  var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
-  var rank = (id2) => {
-    const i = STANDARD_ORDER.indexOf(id2);
-    return i === -1 ? STANDARD_ORDER.length : i;
-  };
-  var inOrder = (list) => list.map((a, i) => [a, i]).sort((x, y) => rank(x[0].id) - rank(y[0].id) || x[1] - y[1]).map((x) => x[0]);
-  var PINS_KEY = "nswp:ui:pins";
-  function loadPins() {
-    try {
-      const kept2 = globalThis.localStorage?.getItem(PINS_KEY);
-      return kept2 === null || kept2 === void 0 ? null : cleanSettings({ pins: JSON.parse(kept2) }).pins ?? null;
-    } catch {
-      return null;
-    }
-  }
-  function savePins(pins) {
-    try {
-      globalThis.localStorage?.setItem(PINS_KEY, JSON.stringify(pins));
-    } catch {
-    }
-  }
-  var LOADING_WORDS = 80;
-  var SAY_STAYS = { least: 4200, most: 1e4, easy: 60, each: 70 };
-  var sayStays = (text2) => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text2].length - SAY_STAYS.easy) * SAY_STAYS.each);
-  function cleanLoading(state) {
-    if (!state || typeof state !== "object") return null;
-    const raw = typeof state.words === "string" ? state.words : "";
-    const words2 = [...raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, LOADING_WORDS).join("").trim();
-    const f = state.fraction;
-    const fraction = typeof f === "number" && Number.isFinite(f) ? Math.min(1, Math.max(0, f)) : null;
-    return { fraction, words: words2 };
-  }
-  var hubs = /* @__PURE__ */ new WeakMap();
-  var BAR_FIRST = ["main", "home", "go-home", "room-join", "room-mic"];
-  function barInOrder(keys) {
-    const first = BAR_FIRST.flatMap((id2) => keys.filter((k) => k.id === id2 && !k.lead));
-    const hand = keys.filter((k) => k.lead);
-    return [...first, ...hand, ...keys.filter((k) => !first.includes(k) && !k.lead)];
-  }
-  function createControls(opts) {
-    const sections = STANDARD.map((s) => ({ ...s }));
-    for (const s of opts.sections ?? []) addSection(s);
-    const actions = [];
-    const listeners = /* @__PURE__ */ new Set();
-    const sayers = /* @__PURE__ */ new Set();
-    const signals = /* @__PURE__ */ new Set();
-    let covered = { top: 0, bottom: 0, left: 0, right: 0 };
-    let movingAs = "casual";
-    let barKeysBefore = null;
-    let menuUp = false;
-    const typingIn = (e) => {
-      const t = e?.composedPath?.()[0] ?? e?.target;
-      return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
-    };
-    const meansHub = createMeansHub({
-      way: () => movingAs,
-      quiet: (e) => menuUp || typingIn(e),
-      pauseBar: (paused) => {
-        if (paused) {
-          barKeysBefore = keys.hotbar;
-          keys = cleanKeys2(keys, { hotbar: false });
-        } else {
-          keys = cleanKeys2(keys, { hotbar: barKeysBefore ?? keys.hotbar });
-          barKeysBefore = null;
-        }
-        changed();
-      }
-    });
-    const movingFns = /* @__PURE__ */ new Set();
-    const coverFns = /* @__PURE__ */ new Set();
-    let visitor = loadVisitorTheme();
-    const came = arrivedSettings();
-    const brought = { ...came.text !== void 0 ? { scale: came.text } : {}, ...came.motion !== void 0 ? { motion: came.motion } : {}, ...came.wrist !== void 0 ? { wrist: came.wrist } : {} };
-    if (Object.keys(brought).length) {
-      visitor = { ...visitor, ...brought };
-      saveVisitorTheme(visitor);
-    }
-    reportSettings(
-      "look",
-      () => ({ ...visitor.scale !== void 0 ? { text: visitor.scale } : {}, ...visitor.motion !== void 0 ? { motion: visitor.motion } : {}, ...visitor.wrist !== void 0 ? { wrist: visitor.wrist } : {} }),
-      // Their client's menu changed one (settings.ts, `changeSettings`): as their own hand on it here would.
-      (now) => {
-        const patch = { ...now.text !== void 0 ? { scale: now.text } : {}, ...now.motion !== void 0 ? { motion: now.motion } : {}, ...now.wrist !== void 0 ? { wrist: now.wrist } : {} };
-        if (!Object.keys(patch).length) return;
-        visitor = { ...visitor, ...patch };
-        saveVisitorTheme(visitor);
-        theme = resolveTheme(opts.theme, visitor);
-        changed();
-      }
-    );
-    let pins = loadPins();
-    if (came.pins !== void 0) {
-      pins = [...came.pins];
-      savePins(pins);
-    }
-    reportSettings(
-      "pins",
-      () => pins ? { pins } : {},
-      (now) => {
-        if (now.pins === void 0) return;
-        pins = [...now.pins];
-        savePins(pins);
-        changed();
-      }
-    );
-    let skin = cleanUi(opts.ui);
-    const skinColours = () => {
-      const out = {};
-      for (const k of UI_SKIN.colours) if (skin.skin[k]) out[k] = skin.skin[k];
-      return out;
-    };
-    let worldPatch = {};
-    const worldAsk = () => ({ ...opts.theme, ...skinColours(), ...worldPatch });
-    const drawnAsk = () => {
-      const ask = worldAsk();
-      if (!ownLookOn()) return ask;
-      const { accent: _a, ink: _i, glass: _g, warn: _w, ...rest } = ask;
-      return rest;
-    };
-    let theme = resolveTheme(drawnAsk(), visitor);
-    const worldColours = () => {
-      const w = resolveTheme(worldAsk(), {});
-      return { accent: w.accent, ink: w.ink, glass: w.glass, warn: w.warn };
-    };
-    let hudGiven = false;
-    const hudNow = () => hudGiven ? skin.hud : uiHudNow(skin, meansHub.meant().length);
-    let toldOfOwnHud = false;
-    const tellOfOwnHud = () => {
-      if (toldOfOwnHud || hudGiven || skin.hud !== "own") return;
-      setTimeout(() => {
-        if (toldOfOwnHud || skin.hud !== "own" || meansHub.meant().length > 0) return;
-        toldOfOwnHud = true;
-        console.warn(`NSWP: this world's ui.hud is "own", but it means no action (controls.means), so the client's bar stays, drawn in its skin: the bar is then the only place a visitor finds its keys. Say what a player can do with controls.means, and the bar steps aside.`);
-      }, 4e3);
-    };
-    tellOfOwnHud();
-    const looksNow = () => {
-      if (ownLookOn()) return { whole: {}, pieces: {} };
-      const h = hudNow();
-      const visitorColours = UI_SKIN.colours.some((k) => visitor[k] !== void 0);
-      const pick = (l, colours) => {
-        const out2 = {};
-        for (const [k, v2] of Object.entries(l ?? {})) {
-          const colour2 = UI_SKIN.colours.includes(k);
-          if (colour2 ? colours && !visitorColours : h !== "full") out2[k] = v2;
-        }
-        return out2;
-      };
-      const { pieces, bar: _bar, ...whole2 } = skin.skin;
-      const out = { whole: pick(whole2, false), pieces: {} };
-      for (const p of UI_SKIN.pieces) {
-        const one = pick(pieces?.[p], true);
-        if (Object.keys(one).length) out.pieces[p] = one;
-      }
-      return out;
-    };
-    const skinSaid = () => skin.hud === "full" && !Object.keys(skin.skin).length && skin.mark.dim === 1 && skin.mark.corner === "top-right" ? void 0 : { ...skin, hud: hudNow() };
-    sayWorldLook(worldColours(), skinSaid());
-    let target2 = "";
-    let detail = [];
-    let loading4 = null;
-    let presence3 = PRESENCES.includes(opts.presence) ? opts.presence : "full";
-    let playing = false;
-    let padUp = false;
-    let heldSide = "right";
-    const drawnAs = () => presence3 === "hidden" ? "hidden" : playing || hudNow() === "own" ? "quiet" : "full";
-    let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
-    let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
-    let claimed = false;
-    const changed = () => {
-      for (const fn of listeners) fn();
-    };
-    const chat = createUiChat(changed);
-    const feed = createUiFeed(changed);
-    const letters = createUiLetters(changed);
-    const toldOfTabs = /* @__PURE__ */ new Set();
-    const tellOfTab = (id2) => {
-      if (toldOfTabs.has(id2) || KIT_QUESTION_TABS.includes(id2)) return;
-      toldOfTabs.add(id2);
-      if (cleanMenuWorld({ sections: [{ id: id2, label: "a tab", rows: [] }] }, { own: true })?.sections.length) return;
-      console.warn(`NSWP: the tab "${id2}" is in this world's own menu, but will not be in a client's (BitPortal's): a tab's id is a lowercase word of letters, digits and hyphens, beginning with a letter, twelve at most. Its rows go with it.`);
-    };
-    function addSection(s) {
-      tellOfTab(s.id);
-      const i = sections.findIndex((x) => x.id === s.id);
-      if (i === -1) sections.push({ ...s });
-      else sections[i] = { ...sections[i], ...s };
-    }
-    let worldTile = null;
-    let menuOf = "kit";
-    const worldTabs = () => worldTile && !worldTile.press ? worldTile.tabs ?? [] : [];
-    let offers3 = null;
-    const controls2 = {
-      get theme() {
-        return theme;
-      },
-      get worldColours() {
-        return worldColours();
-      },
-      add(...more) {
-        for (const a of more) {
-          const i = actions.findIndex((x) => x.id === a.id);
-          if (i === -1) actions.push(a);
-          else actions[i] = a;
-        }
-        changed();
-      },
-      has: (id2) => actions.some((x) => x.id === id2),
-      remove(id2) {
-        const i = actions.findIndex((x) => x.id === id2);
-        if (i !== -1) actions.splice(i, 1);
-        changed();
-      },
-      worldMenu(m) {
-        if (m === null) {
-          if (!worldTile) return true;
-          worldTile = null;
-          menuOf = "kit";
-          changed();
-          return true;
-        }
-        const why = worldTileRefusal(m, STANDARD_TABS);
-        if (why) {
-          console.warn(`NSWP: controls.worldMenu refused: ${why}. The arch beside it is the visitor's way out of any world, and nothing may pass for it.`);
-          return false;
-        }
-        const name = m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim().slice(0, WORLD_TILE_REFUSED.nameMost);
-        worldTile = { ...m, name, ...m.tabs ? { tabs: [...new Set(m.tabs)] } : {} };
-        for (const id2 of worldTile.tabs ?? []) tellOfTab(id2);
-        changed();
-        return true;
-      },
-      get worldTile() {
-        return worldTile;
-      },
-      get menuOf() {
-        return menuOf;
-      },
-      set menuOf(next) {
-        const to = next === "world" && worldTile ? "world" : "kit";
-        if (to === menuOf) return;
-        menuOf = to;
-        changed();
-      },
-      addSection(s) {
-        addSection(s);
-        changed();
-      },
-      get presence() {
-        return drawnAs();
-      },
-      get skin() {
-        return skin;
-      },
-      get hud() {
-        return hudNow();
-      },
-      setSkin(ui, how) {
-        skin = cleanUi(ui);
-        hudGiven = how?.drawnNow === true;
-        theme = resolveTheme(drawnAsk(), visitor);
-        sayWorldLook(worldColours(), skinSaid());
-        tellOfOwnHud();
-        changed();
-      },
-      openMenu() {
-        controls2.signal("openMenu");
-      },
-      setPlaying(on4) {
-        if (on4 === playing) return;
-        playing = on4;
-        if (on4 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: your controls are behind the mark.");
-        changed();
-      },
-      setPresence(next) {
-        if (!PRESENCES.includes(next) || next === presence3) return;
-        presence3 = next;
-        changed();
-      },
-      setCorner(next) {
-        if (!CORNERS2.includes(next) || next === corner) return;
-        corner = next;
-        changed();
-      },
-      setTitle(title, sub) {
-        if (typeof title !== "string" || sub !== void 0 && typeof sub !== "string") return;
-        if (title === opts.title && (sub === void 0 || sub === (opts.address ?? ""))) return;
-        opts.title = title;
-        if (sub !== void 0) opts.address = sub;
-        changed();
-      },
-      setKeys(next) {
-        keys = cleanKeys2(keys, next);
-        changed();
-      },
-      claimInput(next) {
-        if (claimed === next) return;
-        claimed = next;
-        changed();
-      },
-      setLoading(state) {
-        const next = cleanLoading(state);
-        if (JSON.stringify(next) === JSON.stringify(loading4)) return;
-        loading4 = next;
-        changed();
-      },
-      setTarget(text2, more = []) {
-        const next = text2 ? more.filter((line3) => typeof line3 === "string" && line3.trim()).slice(0, 4) : [];
-        if (text2 === target2 && next.join("\n") === detail.join("\n")) return;
-        target2 = text2;
-        detail = next;
-        changed();
-      },
-      say(text2) {
-        for (const fn of sayers) fn(text2);
-      },
-      run(id2, typed, file) {
-        const a = actions.find((x) => x.id === id2);
-        if (!a || a.hidden?.() || a.kind === "line") return false;
-        for (const fn of signals) fn("press");
-        void Promise.resolve().then(() => a.kind === "file" ? a.act(void 0, file) : a.act(a.kind === "field" || a.kind === "slider" ? typed : void 0)).catch(() => {
-        }).finally(changed);
-        return true;
-      },
-      setTheme(patch, keep8 = false) {
-        if (keep8) {
-          visitor = { ...visitor, ...patch };
-          saveVisitorTheme(visitor);
-        }
-        worldPatch = keep8 ? {} : patch;
-        theme = resolveTheme(drawnAsk(), visitor);
-        sayWorldLook(worldColours(), skinSaid());
-        changed();
-      },
-      get pins() {
-        return pins ?? [];
-      },
-      setPinned(section, pinned) {
-        const now = pins ?? [];
-        if (pinned === now.includes(section)) return true;
-        if (pinned && (now.length >= PINS_MOST || cleanSettings({ pins: [section] }).pins?.length !== 1)) return false;
-        pins = pinned ? [...now, section] : now.filter((id2) => id2 !== section);
-        savePins(pins);
-        changed();
-        return true;
-      },
-      view() {
-        const showing2 = inOrder(actions.filter((a) => !a.hidden?.()));
-        const pressable = showing2.filter((a) => a.kind !== "line" && a.kind !== "slider");
-        const own2 = pressable.filter((a) => !a.kept);
-        const bar = [...barInOrder(own2.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
-        const item = (a) => {
-          const slot = bar.indexOf(a);
-          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
-        };
-        const known = new Set(sections.map((s) => s.id));
-        const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
-        const shown5 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card);
-        return {
-          title: opts.title,
-          address: opts.address ?? "",
-          target: target2,
-          detail,
-          loading: loading4,
-          sections: shown5,
-          hotbar: bar.map(item),
-          // Only tabs this place has: a tab pinned in another world that isn't here is kept, and not shown.
-          pins: (pins ?? []).flatMap((id2, i) => {
-            const tab = shown5.find((x) => x.id === id2);
-            const n = bar.length + i + 1;
-            return tab ? [{ id: id2, label: tab.label, icon: tab.icon, key: n <= 9 ? String(n) : "" }] : [];
-          }),
-          pinsFull: (pins ?? []).length >= PINS_MOST,
-          theme,
-          presence: drawnAs(),
-          level: presence3,
-          playing,
-          hud: hudNow(),
-          skin,
-          looks: looksNow(),
-          barTop: !ownLookOn() && hudNow() === "restyled" && skin.skin.bar === "top",
-          pad: padUp,
-          heldSide,
-          // A HUD of its own: the mark in the corner its skin says.
-          corner: hudNow() === "own" ? skin.mark.corner : corner,
-          // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
-          keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
-          world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press } : null,
-          chat: chat.view(),
-          feed: feed.view(),
-          letters: letters.view()
-        };
-      },
-      subscribe(fn) {
-        listeners.add(fn);
-        return () => listeners.delete(fn);
-      },
-      offer(o) {
-        offers3 ?? (offers3 = createOffers({
-          add: (...a) => controls2.add(...a),
-          remove: (id2) => controls2.remove(id2),
-          say: (text2) => controls2.say(text2),
-          run: (id2) => controls2.run(id2),
-          moving: () => movingAs,
-          showing: () => controls2.view().sections.map((x) => x.id),
-          subscribe: (fn) => controls2.subscribe(fn),
-          setPad: (on4) => controls2.setPad(on4)
-        }));
-        return offers3(o);
-      },
-      means(list) {
-        const m = meansHub.means(list);
-        sayWorldLook(worldColours(), skinSaid());
-        changed();
-        return {
-          ...m,
-          done() {
-            m.done();
-            sayWorldLook(worldColours(), skinSaid());
-            changed();
-          }
-        };
-      },
-      meantThings() {
-        return meansHub.things();
-      },
-      setPad(on4) {
-        if (on4 === padUp) return;
-        padUp = on4;
-        changed();
-      },
-      setHeldSide(side) {
-        const next = side === "left" ? "left" : "right";
-        if (next === heldSide) return;
-        heldSide = next;
-        changed();
-      },
-      get pad() {
-        return padUp;
-      },
-      meanOn(meaning, thing) {
-        meansHub.meanOn(meaning, thing);
-      },
-      signal(name) {
-        if (name === "menuOpen") menuUp = true;
-        else if (name === "menuClose") menuUp = false;
-        for (const fn of signals) {
-          try {
-            fn(name);
-          } catch {
-          }
-        }
-      },
-      onSignal(fn) {
-        signals.add(fn);
-        return () => signals.delete(fn);
-      },
-      cover() {
-        return { ...covered };
-      },
-      onCover(fn) {
-        coverFns.add(fn);
-        return () => coverFns.delete(fn);
-      },
-      moving() {
-        return movingAs;
-      },
-      onMoving(fn) {
-        movingFns.add(fn);
-        return () => movingFns.delete(fn);
-      },
-      setMoving(next) {
-        if (!CONTROLS_MOVING.includes(next) || next === movingAs) return;
-        movingAs = next;
-        for (const fn of movingFns) fn(movingAs);
-      },
-      setCover(next) {
-        const was = covered;
-        const px = (n) => typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
-        covered = { top: px(next?.top), bottom: px(next?.bottom), left: px(next?.left), right: px(next?.right) };
-        if (covered.top === was.top && covered.bottom === was.bottom && covered.left === was.left && covered.right === was.right) return;
-        const root = typeof document === "undefined" ? null : document.documentElement;
-        if (root?.style) for (const edge of ["top", "bottom", "left", "right"]) root.style.setProperty(`--nswp-cover-${edge}`, `${covered[edge]}px`);
-        for (const fn of coverFns) fn({ ...covered });
-      },
-      onSay(fn) {
-        sayers.add(fn);
-        return () => sayers.delete(fn);
-      },
-      chat,
-      feed,
-      letters
-    };
-    onOwnLookChange(() => {
-      theme = resolveTheme(drawnAsk(), visitor);
-      changed();
-    });
-    const keep7 = (patch) => controls2.setTheme(patch, true);
-    controls2.add(
-      ...UI_PRESETS.map(
-        (p) => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep7({ accent: p.accent }) })
-      ),
-      { id: "look-size", section: "look", icon: "size", label: () => theme.scale > 1 ? "Text: larger" : "Text: normal", on: () => theme.scale > 1, act: () => keep7({ scale: theme.scale > 1 ? 1 : 1.25 }) },
-      { id: "look-motion", section: "look", icon: "motion", label: () => theme.motion ? "Motion: on" : "Motion: off", on: () => theme.motion, act: () => keep7({ motion: !theme.motion }) },
-      // Every world's console in the client's own look (D2): theirs, and on goes with them.
-      { id: "look-own", section: "look", icon: "look", short: "Own look", label: () => ownLookOn() ? "Use BitPortal's look in every world: on" : "Use BitPortal's look in every world: off", on: () => ownLookOn(), act: () => setOwnLook(!ownLookOn()) },
-      {
-        id: "look-wrist",
-        section: "look",
-        icon: "menu",
-        // In a headset the menu is on the arm, on either hand turned palm up (console.ts): on, or off. "left" and
-        // "right" are both on, as they are kept in every world's settings (settings.ts).
-        label: () => theme.wrist === "off" ? "Menu on your arm: off" : "Menu on your arm: on",
-        on: () => theme.wrist !== "off",
-        act: () => keep7({ wrist: theme.wrist === "off" ? "left" : "off" })
-      },
-      { id: "look-reset", section: "look", icon: "turn", label: "Back to this world's look", hidden: () => Object.keys(visitor).length === 0, act: () => {
-        visitor = {};
-        saveVisitorTheme({});
-        theme = resolveTheme(drawnAsk(), visitor);
-      } }
-    );
-    hubs.set(controls2, meansHub);
-    return controls2;
   }
 
   // packages/sdk/src/stroll.ts
@@ -18666,6 +18684,19 @@ ${e.o.says}`;
   var nudgeMs = 0;
   function setSoundNudge(ms) {
     nudgeMs = cleanSoundNudge(ms) ?? 0;
+  }
+
+  // packages/sdk/src/sound-note.ts
+  var SOUND_PLACE_WORDS = {
+    none: "This place has no music of its own.",
+    world: "This place plays its own music.",
+    kit: "This place plays the music every world starts with.",
+    made: "This place's music is made by your browser, from its name."
+  };
+  var SOUND_OWN_WORDS = "Your own music is kept in this browser, for this site, and only you hear it.";
+  var SOUND_OFF_WORDS = "All sound is off.";
+  function soundNote(music, off) {
+    return `${off ? `${SOUND_OFF_WORDS} ` : ""}${SOUND_PLACE_WORDS[music]} ${SOUND_OWN_WORDS}`;
   }
 
   // packages/sdk/src/file-store.ts
@@ -19964,7 +19995,8 @@ ${e.o.says}`;
         id: "sound",
         label: "Sound",
         icon: "sound",
-        note: () => `${sounds2.levels.off ? "All sound is off. " : ""}${sounds2.music === "none" ? "This place has no music of its own." : sounds2.music === "world" ? "This place plays its own music." : sounds2.music === "kit" ? "This place plays the music every world starts with." : "This place's music is made by your browser, from its name."} Your own music is kept in this browser, for this site, and only you hear it.`
+        // Under a client's menu, the client's own page and the world each keep only their own part (sound-note.ts).
+        note: () => soundNote(sounds2.music, sounds2.levels.off)
       });
       songs.forEach(
         (s, i) => controls2.add({
@@ -58478,7 +58510,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     if (!paint2 || !eyeLed || !screenLed) return null;
     const m = body.clone();
     m.userData = {};
-    m.name = "far";
+    m.name = "one";
     const own2 = (p, led, of) => ({
       [`${p}Atlas`]: led.ledAtlas,
       [`${p}Grid`]: led.ledGrid,
@@ -58552,14 +58584,15 @@ if (vPart > 0.5) {
 }`
       );
     };
-    m.customProgramCacheKey = () => "nswp-docent-far";
+    m.customProgramCacheKey = () => "nswp-docent-one";
     return m;
   }
   function oneFarMesh(level2, material) {
+    const partOf = (o) => PARTS[o.material.name];
     const parts4 = level2.children.filter((o) => {
       const m = o.material;
       return !!o.isSkinnedMesh && !Array.isArray(m) && m.name in PARTS;
-    });
+    }).sort((a, b) => partOf(a) - partOf(b));
     if (parts4.length !== 3) return null;
     const first = parts4[0];
     if (!parts4.every((p) => p.skeleton === first.skeleton && p.bindMatrix.equals(first.bindMatrix) && p.matrix.equals(first.matrix) && p.geometry.index)) return null;
@@ -59524,11 +59557,15 @@ if (fuv.x <= 1.0) {
     for (const r of Object.values(file.ranges)) for (const o of moved2(r)) rests.set(o, o.position.clone());
     const eye = own2.get("eye") ? ledPanel(own2.get("eye"), EYE_DOTS, 0.75, new Color(look.light)) : null;
     const chest = own2.get("screen") ? ledPanel(own2.get("screen"), CHEST_DOTS) : null;
-    const farLevel = model2.getObjectByName("LOD2");
     let far = null;
-    if (farLevel && eye && chest && own2.get("body") instanceof MeshPhysicalMaterial) {
+    if (eye && chest && own2.get("body") instanceof MeshPhysicalMaterial) {
       far = farDocentMaterial(own2.get("body"), own2.get("eye"), own2.get("screen"));
-      if (far && !oneFarMesh(farLevel, far)) {
+      let joined = 0;
+      for (const name of ["LOD0", "LOD1", "LOD2"]) {
+        const level2 = model2.getObjectByName(name);
+        if (far && level2 && oneFarMesh(level2, far)) joined++;
+      }
+      if (far && !joined) {
         far.dispose();
         far = null;
       }
@@ -64794,9 +64831,12 @@ if (fuv.x <= 1.0) {
     "sound-hum",
     "sound-words",
     // "Sound comes late? Nudge" travels as the volumes do, so it is the client's too; its line goes with it. How long
-    // sound takes to reach them stays the world's: it is what this world's page hears.
+    // sound takes to reach them is the client's to show as well: the same browser, the same speakers or headphones and
+    // the same nudge, so one row says it. Said by the world too, it stood twice under a client (f97218dc, found
+    // 2026-12-11); a world still keeps its own figure for its singers, and only stops describing the row.
     "sound-nudge",
     "sound-nudge-hint",
+    "sound-delay",
     "juke-add",
     "juke-play",
     "juke-next",
@@ -68343,6 +68383,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return unreachable(item.kind);
     }
   }
+  var SAYS_MOST_LINES = 4;
   function rowParts(measure, scale, item, w) {
     const P = SHEET_LOOK.row;
     const icon2 = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
@@ -68474,6 +68515,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const now = card.now.length ? C.gap[0] + 5 + 0.9 * S * scale * LH : 0;
     return { id: "card", kind: "card", card, h: 2 + 2 * C.pad + top + quote + now, lines: text2 };
   }
+  var SAY_PAD = [8, 12];
+  var SAY_EDGE = 2;
   function laySheet(view2, sectionId, o) {
     useSkin(view2, "console");
     const scale = (view2.theme.scale || 1) * skinNow.size;
@@ -68519,6 +68562,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return { r, h: 1 + 2 * SHEET_LOOK.rows.pad + r.height + noteH(noteLines(s)) + noteH(saidLines(s)) };
     };
     const saysH = S * scale * LH + SHEET_LOOK.says.pad;
+    const saysW = width - 2 - 2 * SHEET_LOOK.rows.pad;
+    const saysLines = o.says ? wrapWords2(m, o.says, font(scale), saysW - 2 * SAY_PAD[1] - SAY_EDGE).slice(0, SAYS_MOST_LINES) : [];
+    const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + saysLines.length * S * scale * LH);
     const footH = Math.max(SHEET_LOOK.foot.close.height, 2 + 2 * SHEET_LOOK.foot.pin.pad[0] + Math.max(SHEET_LOOK.foot.pin.icon, SHEET_LOOK.foot.pin.text * S * scale * LH)) + SHEET_LOOK.foot.pad[2];
     const around = stripBottom + saysH + SHEET_LOOK.says.after + footH + 1;
     const tallest = Math.max(0, ...view2.sections.map((s) => needs(s).h));
@@ -68527,7 +68573,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const nLines = section ? noteLines(section) : [];
     const sLines = section ? saidLines(section) : [];
     const footTop = height - 1 - footH;
-    const saysTop = footTop - SHEET_LOOK.says.after - saysH;
+    const saysTop = footTop - SHEET_LOOK.says.after - saysNow;
     const room3 = saysTop - stripBottom - noteH(nLines) - noteH(sLines);
     const rowsH = Math.max(0, Math.min(1 + 2 * SHEET_LOOK.rows.pad + here.r.height, room3));
     const rowsAt = { y: stripBottom, h: rowsH };
@@ -68557,7 +68603,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       rows,
       note,
       said: said3,
-      says: { id: "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: width - 2 - 2 * SHEET_LOOK.rows.pad, h: saysH },
+      says: { id: "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...saysLines.length ? { lines: saysLines } : {} },
       pin,
       close
     };
@@ -68575,7 +68621,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const keys = [];
     let x = B.pad[1];
     const name = font(scale, K.name);
-    const lines = (words2) => wrapWords2(o.measure, words2, name, K.width);
+    const wide = (words2) => Math.max(K.width, K.arch[0], K.sill[0], ...words2.split(/\s+/).map((w) => o.measure(w, name)));
     const all = [...view2.hotbar.map((h) => ({ id: `act:${h.id}`, words: h.short || h.label, item: h })), ...view2.pins.map((p) => ({ id: `tab:${p.id}`, words: p.label, item: void 0 }))];
     let theirs = null;
     all.forEach((k, i) => {
@@ -68583,9 +68629,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         theirs = x + 2;
         x += 1 + 4 + B.gap;
       }
-      const l = lines(k.words);
-      keys.push({ id: k.id, kind: "key", x, y: B.pad[0], w: K.width, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...k.item ? { item: k.item } : {} });
-      x += K.width + B.gap;
+      const w = wide(k.words);
+      const l = wrapWords2(o.measure, k.words, name, w);
+      keys.push({ id: k.id, kind: "key", x, y: B.pad[0], w, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...k.item ? { item: k.item } : {} });
+      x += w + B.gap;
     });
     const width = x - B.gap + B.pad[1];
     const height = B.pad[0] + Math.max(0, ...keys.map((k) => k.h)) + B.pad[2];
@@ -69118,7 +69165,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const hot = o.hot === key.id;
       const primary = item?.tone === "primary";
       const warn2 = item?.tone === "warn";
-      const ax = key.x + (K.width - K.arch[0]) / 2;
+      const ax = key.x + (key.w - K.arch[0]) / 2;
       const ay = key.y - (hot ? 2 : 0);
       box(ax, ay, K.arch[0], K.arch[1], [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
       g.fillStyle = primary ? acc(1) : on4 ? acc(K.onFill) : hot ? acc(K.hoverFill) : warn2 ? `rgba(${Wn}, 0.08)` : acc(K.fill);
@@ -69130,19 +69177,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const name = pin ? view2.pins.find((p) => `tab:${p.id}` === key.id)?.icon ?? "menu" : item?.icon ?? null;
       iconAt(g, name, ax + (K.arch[0] - icon2) / 2, ay + (K.arch[1] - icon2) / 2, icon2, primary ? `rgba(${Gl}, 1)` : on4 ? acc(1) : warn2 ? `rgba(${Wn}, 1)` : ink(1));
       g.fillStyle = on4 || hot ? acc(1) : ink(K.sillInk);
-      g.fillRect(key.x + (K.width - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
+      g.fillRect(key.x + (key.w - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
       g.textAlign = "center";
       g.textBaseline = "top";
       g.font = font(scale, K.name);
       g.fillStyle = ink(K.ink);
-      (key.lines ?? []).forEach((line3, i) => g.fillText(line3, key.x + K.width / 2, key.y + K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + i * K.name * S * scale * K.line));
+      (key.lines ?? []).forEach((line3, i) => g.fillText(line3, key.x + key.w / 2, key.y + K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + i * K.name * S * scale * K.line));
       g.textAlign = "left";
       const num5 = item?.key ?? view2.pins.find((p) => `tab:${p.id}` === key.id)?.key ?? "";
       if (num5) {
         const f = font(scale, 0.82, 400, true);
         g.font = f;
         const nw = Math.max(1.6 * 0.82 * S * scale, g.measureText(num5).width + 10);
-        box(key.x + K.width + 2 - nw, key.y - 6, nw, 18, [5, 5, 5, 5]);
+        box(key.x + key.w + 2 - nw, key.y - 6, nw, 18, [5, 5, 5, 5]);
         g.fillStyle = `rgba(${Gl}, 1)`;
         g.fill();
         g.strokeStyle = ink(0.3);
@@ -69150,7 +69197,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         g.textAlign = "center";
         g.textBaseline = "middle";
         g.fillStyle = ink(0.85);
-        g.fillText(num5, key.x + K.width + 2 - nw / 2, key.y + 3 + 0.5);
+        g.fillText(num5, key.x + key.w + 2 - nw / 2, key.y + 3 + 0.5);
         g.textAlign = "left";
       }
     }
@@ -69172,6 +69219,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let sheetLayout = null;
     let shownTab = "";
     let barLayout = null;
+    let says = "";
+    let saysUntil = 0;
+    controls2.onSay((text2) => {
+      says = String(text2 ?? "");
+      saysUntil = performance.now() + sayStays(says);
+    });
+    const saidNow = () => says && performance.now() < saysUntil ? says : "";
     const d = {
       sheet,
       bar,
@@ -69194,11 +69248,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (!view2.sections.some((s) => s.id === d.section)) d.section = view2.sections[0]?.id ?? "";
         const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
         const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
-        const sig = JSON.stringify([view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, view2.sections.map(slid), look]);
+        const now = saidNow();
+        const sig = JSON.stringify([view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, view2.sections.map(slid), look, now]);
         let drew = false;
         if (sig !== sheetDrawn) {
           sheetDrawn = sig;
-          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab });
+          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now } : {} });
           shownTab = d.section;
           d.tabsScroll = sheetLayout.tabsScroll;
           sheet.width = Math.round(sheetLayout.width * k);
@@ -71449,7 +71504,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   // packages/sdk/src/signer-ask.ts
   var askers = /* @__PURE__ */ new WeakMap();
   function askWorldSigner(controls2, opts) {
-    const made = askers.get(controls2);
+    const made = askers.get(controlsOf(controls2));
     if (made) return made;
     const waitingFor = /* @__PURE__ */ new Map();
     let watchingSigner = false;
@@ -71484,7 +71539,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (inVr) return `This world needs your say before it can ${to}: once. ${where} asks it outside VR for a moment.`;
       return shown5 ? here ? `This world needs your say before it can ${to}: once. ${where} is asking, here.` : `This world needs your say before it can ${to}: once, in the window of ${where} that has opened.` : `The window of ${where} couldn't be opened. Allow this site to open windows, and press again.`;
     };
-    askers.set(controls2, askSigner);
+    askers.set(controlsOf(controls2), askSigner);
     return askSigner;
   }
 
@@ -72846,12 +72901,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return base642(new Uint8Array(out.buffer));
   }
   function screenOf(state, f, material) {
-    const found2 = [];
-    f.model.traverse((o) => {
-      const m = o.material;
-      if (!found2.length && m && !Array.isArray(m) && m.name === material && m.userData.led) found2.push(m.userData.led);
-    });
-    const led = found2[0];
+    const led = f.materials.find((m) => m.name === material && m.userData.led)?.userData.led;
     const shown5 = led?.ledAtlas.value ?? null;
     if (!led || !shown5) return null;
     const image = shown5.image;
