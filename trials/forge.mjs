@@ -150,7 +150,7 @@ try {
     await drag(page, [520, 405], [580, 402], 8);
     const f2 = await settled(2);
     check("desk: a dig is a second stroke, another root", !!f2 && f2.root !== f1.root && f2.radiusM > f1.radiusM, { f1: f1?.radiusM, f2 });
-    check("desk: a hill and a cave made a few metres ahead bury nobody", f0?.respawns === 0 && f1?.respawns === 0 && f2?.respawns === 0, { f0: f0?.respawns, f1: f1?.respawns, f2: f2?.respawns });
+    check("desk: a hill and a cave made a few metres ahead bury nobody", f0?.respawns === 0 && f1?.respawns === 0 && f2?.respawns === 0, { f0: f0?.respawns, f1: f1?.respawns, f2: f2?.respawns, lastRespawn: f2?.lastRespawn, recipe: await ev(() => window.__forge.recipe()) });
     await frames(8);
     await shot("desk-cave");
     // Undo and redo, by the keys.

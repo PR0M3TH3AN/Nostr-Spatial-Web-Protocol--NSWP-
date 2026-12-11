@@ -48,6 +48,8 @@ export class Forge {
   respawns = 0;
   /** Times a visitor standing still was settled onto ground an edit changed under them. */
   settles = 0;
+  /** Where the last respawn was (the recipe's frame, mm), what the field read there, and the stroke being made. */
+  private lastRespawn: { headMm: number[]; f: number; offset: number; stroking: unknown } | null = null;
   private lastFoot: THREE.Vector2 | null = null;
   private lastHead: THREE.Vector3 | null = null;
   private settle: { from: number; to: number; t: number; ms: number; frames: number } | null = null;
@@ -275,6 +277,7 @@ export class Forge {
       stroking: !!this.stroke,
       groundOffset: Math.round(this.groundOffset * 1000) / 1000,
       respawns: this.respawns,
+      lastRespawn: this.lastRespawn,
       settles: this.settles,
       settling: !!this.settle,
       lastSettle: this.lastSettle,
@@ -354,6 +357,12 @@ export class Forge {
     const r = this.showing();
     const headY = head.y + this.groundOffset;
     if (fieldAt(r, Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)) < 0) {
+      this.lastRespawn = {
+        headMm: [Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)],
+        f: fieldAt(r, Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)),
+        offset: this.groundOffset,
+        stroking: this.stroke ? { ...this.stroke.s, pointsMm: this.stroke.s.pointsMm.slice() } : null,
+      };
       this.groundOffset = this.clearAbove(r, head.x, head.z, headY);
       this.respawns++;
       this.settle = null;
