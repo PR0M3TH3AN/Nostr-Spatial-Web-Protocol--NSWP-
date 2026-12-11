@@ -40,9 +40,12 @@ export const VISITOR_SWITCHES: readonly string[] = [
   "sound-hum",
   "sound-words",
   // "Sound comes late? Nudge" travels as the volumes do, so it is the client's too; its line goes with it. How long
-  // sound takes to reach them stays the world's: it is what this world's page hears.
+  // sound takes to reach them is the client's to show as well: the same browser, the same speakers or headphones and
+  // the same nudge, so one row says it. Said by the world too, it stood twice under a client (f97218dc, found
+  // 2026-12-11); a world still keeps its own figure for its singers, and only stops describing the row.
   "sound-nudge",
   "sound-nudge-hint",
+  "sound-delay",
   "juke-add",
   "juke-play",
   "juke-next",
