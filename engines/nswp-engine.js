@@ -17142,7 +17142,7 @@ postMessage({ t: "started" });
     const refresh = () => {
       const now = people2();
       if (now.length && !profiles) {
-        profiles = createProfiles();
+        profiles = createProfiles(opts.names ? { query: opts.names } : {});
         profiles.onChange(() => controls2.signal("gate"));
       }
       if (now.length) void profiles?.fetch(now);
