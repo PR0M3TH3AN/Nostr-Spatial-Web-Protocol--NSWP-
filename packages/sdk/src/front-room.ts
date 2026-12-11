@@ -921,7 +921,7 @@ const SCREEN_MOST = 40;
  * (a world by invitation), block or unblock. Each is one change, asked on their sign-in address's own page every time.
  * In a headset that page can't be seen, so the rows say to step out, as buying does.
  */
-function addOwnersScreen(controls: Controls, gate: PaidGate, opts: { presenting?: () => boolean; here?: () => readonly string[]; follows?: () => readonly string[] | null; copied?: () => Promise<string> }): void {
+function addOwnersScreen(controls: Controls, gate: PaidGate, opts: { presenting?: () => boolean; here?: () => readonly string[]; follows?: () => readonly string[] | null; copied?: () => Promise<string>; names?: ProfilesOptions["query"] }): void {
   let profiles: Profiles | null = null;
   const nameOf = (key: string): string => profiles?.get(key)?.name || shortNpub(key);
   const typed: string[] = [];
