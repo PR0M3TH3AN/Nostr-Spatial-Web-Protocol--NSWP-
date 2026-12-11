@@ -261,6 +261,59 @@ describe("a hall of doors", () => {
     expect(hallPicturesInfo().kept).toBe(hallPicturesInfo().idle);
   });
 
+  it("keeps a picture whose bytes were coming as the visitor walked past: the next door with it fetches nothing", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    // Its own addresses: the hall's pictures are kept across halls, by hash, for the whole page.
+    const at = (i: number) => `https://pictures.example/walked-past-${i}.webp`;
+    const asked: string[] = [];
+    let aborted = false;
+    let letBodyCome: () => void = () => {};
+    const bodyHeld = new Promise<void>((ok) => (letBodyCome = ok));
+    // Door 0's picture is answered at once, and its bytes come only when the test says: as a large one does.
+    const fetchFn = ((url: string, init?: RequestInit) => {
+      asked.push(String(url));
+      const bytes = bytesOf(String(url)).buffer;
+      if (String(url) !== at(0)) return Promise.resolve({ ok: true, arrayBuffer: async () => bytes });
+      init?.signal?.addEventListener("abort", () => (aborted = true));
+      return Promise.resolve({
+        ok: true,
+        arrayBuffer: () =>
+          new Promise((ok, no) => {
+            init?.signal?.addEventListener("abort", () => no(new Error("aborted")));
+            void bodyHeld.then(() => ok(bytes));
+          }),
+      });
+    }) as unknown as typeof fetch;
+    // Door 12 shows the same picture as door 0, as Worlds found doors 11 and 19 do.
+    const doorOf = (i: number) => {
+      const url = at(i === 12 ? 0 : i);
+      return door(i, { picture: { url, sha256: bytesToHex(sha256(bytesOf(url))) } });
+    };
+    const hall = createDoorHall({ feed: feeder({ size: 20, pages: 3, doorOf }).feed, fetch: fetchFn });
+    // Door 0's bytes are held, so the hall is moved along frame by frame rather than waited on.
+    const walk = async (from: number, to: number) => {
+      for (let along = from; from < to ? along <= to : along >= to; along += from < to ? 1 : -1) {
+        for (let i = 0; i < 3; i++) {
+          hall.update(0.016, head(along));
+          await new Promise((ok) => setImmediate(ok));
+        }
+      }
+    };
+    await walk(0, 0);
+    expect(asked).toContain(at(0));
+    // Walked on past it while its bytes are still coming: the door is let go of by row 9 (where the kit before this
+    // let the fetch go too), and its fetch is not.
+    await walk(0, 10);
+    expect(aborted).toBe(false);
+    letBodyCome();
+    await settled(hall);
+    // On to door 12, which shows the same picture: shown, and not fetched again.
+    await walk(10, 24);
+    await settled(hall);
+    expect(asked.filter((u) => u === at(0))).toHaveLength(1);
+    hall.dispose();
+  });
+
   it("fetches a picture only on a public name and port, with no redirect followed: one that fails leaves the doorway as it was", async () => {
     const { createDoorHall } = await import("../src/door-hall.js");
     const local = ["https://127.0.0.1/", "https://pictures.local/", "https://pictures.example:8443/", "https://nas/", "https://pictures.example./", "http://pictures.example/"];
