@@ -104,7 +104,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.151.0";
+  var KIT_VERSION = "0.152.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -15015,6 +15015,7 @@ postMessage({ t: "started" });
     unlock: () => false,
     signInFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
     createFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
+    secureInWindow: () => false,
     propose: () => Promise.resolve(null),
     wallet: () => Promise.resolve(null),
     pay: () => Promise.resolve(null),
@@ -15406,6 +15407,14 @@ postMessage({ t: "started" });
       createFromPhone() {
         if (state !== "unlocked" || guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
         return fromPhone("#create", () => state === "unlocked" && guest !== true);
+      },
+      secureInWindow() {
+        if (state !== "unlocked" || guest !== true || !windowAt) return false;
+        try {
+          return !!window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+        } catch {
+          return false;
+        }
       },
       get vr() {
         return vr2;
@@ -16416,11 +16425,17 @@ postMessage({ t: "started" });
         id: "create-from-phone",
         section: "you",
         icon: "key",
-        label: "Create an account using Phone",
+        // BitLogin's own window over the world, securing this guest, where the browser shows windows in VR (BitBrowser);
+        // else the phone.
+        label: () => windowsShownInVr() ? "Create an account" : "Create an account using Phone",
         short: "Create",
         // For the guest a headset is using: the pairing is one of the two things that leave VR.
         hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
         act: () => {
+          if (windowsShownInVr()) {
+            outOfVr(controls2, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
+            return;
+          }
           outOfVr(
             controls2,
             () => {
@@ -17127,7 +17142,7 @@ postMessage({ t: "started" });
     const refresh = () => {
       const now = people2();
       if (now.length && !profiles) {
-        profiles = createProfiles();
+        profiles = createProfiles(opts.names ? { query: opts.names } : {});
         profiles.onChange(() => controls2.signal("gate"));
       }
       if (now.length) void profiles?.fetch(now);
@@ -58478,7 +58493,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     if (!paint2 || !eyeLed || !screenLed) return null;
     const m = body.clone();
     m.userData = {};
-    m.name = "far";
+    m.name = "one";
     const own2 = (p, led, of) => ({
       [`${p}Atlas`]: led.ledAtlas,
       [`${p}Grid`]: led.ledGrid,
@@ -58552,14 +58567,15 @@ if (vPart > 0.5) {
 }`
       );
     };
-    m.customProgramCacheKey = () => "nswp-docent-far";
+    m.customProgramCacheKey = () => "nswp-docent-one";
     return m;
   }
   function oneFarMesh(level2, material) {
+    const partOf = (o) => PARTS[o.material.name];
     const parts4 = level2.children.filter((o) => {
       const m = o.material;
       return !!o.isSkinnedMesh && !Array.isArray(m) && m.name in PARTS;
-    });
+    }).sort((a, b) => partOf(a) - partOf(b));
     if (parts4.length !== 3) return null;
     const first = parts4[0];
     if (!parts4.every((p) => p.skeleton === first.skeleton && p.bindMatrix.equals(first.bindMatrix) && p.matrix.equals(first.matrix) && p.geometry.index)) return null;
@@ -59524,11 +59540,15 @@ if (fuv.x <= 1.0) {
     for (const r of Object.values(file.ranges)) for (const o of moved2(r)) rests.set(o, o.position.clone());
     const eye = own2.get("eye") ? ledPanel(own2.get("eye"), EYE_DOTS, 0.75, new Color(look.light)) : null;
     const chest = own2.get("screen") ? ledPanel(own2.get("screen"), CHEST_DOTS) : null;
-    const farLevel = model2.getObjectByName("LOD2");
     let far = null;
-    if (farLevel && eye && chest && own2.get("body") instanceof MeshPhysicalMaterial) {
+    if (eye && chest && own2.get("body") instanceof MeshPhysicalMaterial) {
       far = farDocentMaterial(own2.get("body"), own2.get("eye"), own2.get("screen"));
-      if (far && !oneFarMesh(farLevel, far)) {
+      let joined = 0;
+      for (const name of ["LOD0", "LOD1", "LOD2"]) {
+        const level2 = model2.getObjectByName(name);
+        if (far && level2 && oneFarMesh(level2, far)) joined++;
+      }
+      if (far && !joined) {
         far.dispose();
         far = null;
       }
@@ -72846,12 +72866,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return base642(new Uint8Array(out.buffer));
   }
   function screenOf(state, f, material) {
-    const found2 = [];
-    f.model.traverse((o) => {
-      const m = o.material;
-      if (!found2.length && m && !Array.isArray(m) && m.name === material && m.userData.led) found2.push(m.userData.led);
-    });
-    const led = found2[0];
+    const led = f.materials.find((m) => m.name === material && m.userData.led)?.userData.led;
     const shown5 = led?.ledAtlas.value ?? null;
     if (!led || !shown5) return null;
     const image = shown5.image;

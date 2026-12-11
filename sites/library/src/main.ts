@@ -40,11 +40,13 @@ void startWorld({
     notes.forEach(([heading, text], i) => {
       const side = i % 2 ? 1 : -1;
       const z = 1.4 - Math.floor(i / 2) * 4;
-      kit.sign(heading, text, [side * 4.6, 1.75, z], 2.3);
+      // The third pair hangs higher, so from the door each note shows past the one before it on its wall.
+      const lift = Math.floor(i / 2) === 2 ? 1.05 : 0;
+      kit.sign(heading, text, [side * 4.6, 1.75 + lift, z], 2.3);
       // A small light under each note.
       hall.at([side * 5.2, 0, z], side < 0 ? 90 : -90);
-      hall.box([1.6, 0.05, 0.14], [0, 0.82, 0.1], { bevel: 0.015, shade: 1.2 });
-      hall.line([-0.7, 0.848, 0.1], [0.7, 0.848, 0.1], 0.04, [0, 1, 0], { glow: 0.9 });
+      hall.box([1.6, 0.05, 0.14], [0, 0.82 + lift, 0.1], { bevel: 0.015, shade: 1.2 });
+      hall.line([-0.7, 0.848 + lift, 0.1], [0.7, 0.848 + lift, 0.1], 0.04, [0, 1, 0], { glow: 0.9 });
     });
     for (const z of [0.9, -7.5]) {
       addTable(hall.at([0, 0, z], 90), kit.soft);

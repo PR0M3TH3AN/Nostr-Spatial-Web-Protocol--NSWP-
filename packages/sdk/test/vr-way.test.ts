@@ -38,7 +38,16 @@ const fake = {
     this.unlocks++;
     return true;
   },
-  createFromPhone: () => ({ opened: true, done: Promise.resolve(true) }),
+  createFromPhone() {
+    this.phoneCreates++;
+    return { opened: true, done: Promise.resolve(true) };
+  },
+  phoneCreates: 0,
+  secures: 0,
+  secureInWindow() {
+    this.secures++;
+    return true;
+  },
   name: "Test Person" as string | null,
   phoneSignIns: 0,
   signInFromPhone() {
@@ -58,7 +67,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  Object.assign(fake, { state: "unlocked", guest: null, phoneSignIns: 0, unlocks: 0, vr: ["wallet", "files", "buy", "post", "lists"], confirming: null, presses: [], watchers: new Set(), words: new Set() });
+  Object.assign(fake, { state: "unlocked", guest: null, phoneSignIns: 0, unlocks: 0, phoneCreates: 0, secures: 0, vr: ["wallet", "files", "buy", "post", "lists"], confirming: null, presses: [], watchers: new Set(), words: new Set() });
   vi.doMock("../src/ui/identity.js", () => ({ worldSigner: () => fake }));
   mod = await import("../src/ui/vr-way.js");
   ({ createControls } = await import("../src/ui/model.js"));
@@ -199,8 +208,18 @@ describe("BitLogin's question, drawn in the menu", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(fake.unlocks).toBe(1);
     expect(fake.phoneSignIns).toBe(0);
-    // Making the guest an account stays the phone's way: BitLogin secures a guest only where the guest's storage is.
-    expect(m.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "create-from-phone")?.label).toBe("Create an account using Phone");
+  });
+
+  it("where the browser shows windows in VR, the guest's Create an account opens BitLogin's own window securing this guest (BitLogin 170), not the phone's page", async () => {
+    vi.stubGlobal("nswp", { can: (name: string) => name === "windows" });
+    fake.guest = true;
+    const m = menu(true);
+    const row = () => m.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "create-from-phone");
+    expect(row()?.label).toBe("Create an account");
+    m.controls.run("create-from-phone");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.secures).toBe(1);
+    expect(fake.phoneCreates).toBe(0);
   });
 
   it("where the browser doesn't say it shows windows (the Quest's own browser), the guest's row stays Sign In using Phone", () => {
@@ -208,5 +227,16 @@ describe("BitLogin's question, drawn in the menu", () => {
     fake.guest = true;
     const m = menu(true);
     expect(m.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "sign-in-from-phone")?.label).toBe("Sign In using Phone");
+  });
+
+  it("where it doesn't, the guest's Create an account stays the phone's page", async () => {
+    vi.stubGlobal("nswp", { can: () => false });
+    fake.guest = true;
+    const m = menu(true);
+    expect(m.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "create-from-phone")?.label).toBe("Create an account using Phone");
+    m.controls.run("create-from-phone");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.phoneCreates).toBe(1);
+    expect(fake.secures).toBe(0);
   });
 });
