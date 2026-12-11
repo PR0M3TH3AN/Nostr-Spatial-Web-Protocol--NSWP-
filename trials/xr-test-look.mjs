@@ -1,8 +1,8 @@
 // The new headset test page on the local Gallery: it loads with no error, and sends nothing by itself. Every relay
 // connection is refused and counted, and the guided button is NOT pressed: nothing is posted anywhere.
-import { ROOT as NSWP, HOST, SHOTS } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 800 } });
 let sockets = 0; const errors = [];
 await ctx.routeWebSocket(/^wss?:\/\//, (ws) => { sockets++; ws.close(); });

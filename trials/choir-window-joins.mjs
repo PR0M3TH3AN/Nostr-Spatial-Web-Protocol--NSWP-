@@ -27,7 +27,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, normalize } from "node:path";
-import { ROOT as NSWP, fulfill } from "./lib.mjs";
+import { SEALED_LAUNCH, ROOT as NSWP, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const other = process.env.PW_OTHER ? await import(`${process.env.PW_OTHER}/index.mjs`) : null;
 
@@ -51,7 +51,7 @@ setTimeout(() => {
 }, 9 * 60 * 1000).unref();
 
 const ENGINES = [
-  { name: "chrome", type: pw.chromium, opts: { channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND"] } },
+  { name: "chrome", type: pw.chromium, opts: { channel: "chrome", headless: true } },
   ...(other
     ? [
         { name: "firefox", type: other.firefox, opts: { headless: true } },
@@ -67,7 +67,7 @@ const seen = {};
 try {
   execFileSync(join(NSWP, "node_modules", ".bin", "esbuild"), [join(NSWP, "trials", "choir-window-joins-entry.ts"), "--bundle", "--format=esm", "--log-level=warning", `--outfile=${join(work, "entry.js")}`], { stdio: "inherit" });
   for (const e of ENGINES) {
-    const browser = await e.type.launch(e.opts);
+    const browser = await e.type.launch(SEALED_LAUNCH(e.type, e.opts));
     try {
       const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
       await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());

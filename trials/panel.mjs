@@ -1,8 +1,8 @@
 // BitLogin's REAL panel (its local copy), shown by the local page that keeps the screen over the local Gallery,
 // at a desk's size and a phone's. Nobody signs in and no account is made; websockets are refused.
-import { ROOT as NSWP, HOST, SHOTS } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const r = {}; const bad = [];
 const want = (name, got, expected) => { r[name] = got; if (JSON.stringify(got) !== JSON.stringify(expected)) bad.push(`${name}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(expected)}`); };
 const WHERE = process.env.WHERE ?? "world";

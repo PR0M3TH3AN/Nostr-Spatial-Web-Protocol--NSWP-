@@ -14,7 +14,7 @@
 //   npm run build:engine && npm run trial -- trials/engine-item-lists.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT as NSWP, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://hall.test";
@@ -29,7 +29,7 @@ const check = (name, ok, got) => {
   results[name] = ok ? "ok" : { failed: got ?? null };
   if (!ok) (fail.push(name), console.error(`engine-item-lists: failed: ${name}: ${JSON.stringify(got ?? null)}`));
 };
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true });
+const browser = await pw.chromium.launch({ args: [...SEALED()], channel: "chrome", headless: true });
 const visit = async (options) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>

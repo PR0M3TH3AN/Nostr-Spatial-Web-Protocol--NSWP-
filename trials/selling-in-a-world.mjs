@@ -14,7 +14,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { createHash } from "node:crypto";
-import { HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -49,7 +49,7 @@ const receiptFor = (listing) => {
   return core.finalizeEvent({ kind: 30078, created_at: T, tags: [["d", `bitunlock:entitlement:v2:${fulfillmentId}`]], content: JSON.stringify(doc) }, SERVICE_KEY);
 };
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
 const origin = `https://${HOST}:4396`;
 const bought = [];
 /** One visit to the Grove, with selling handed in by the trial (`open`) or not: as every world is while SELLING_OPEN is false. */

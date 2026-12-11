@@ -39,7 +39,7 @@
 //
 //   node trials/presses-handed-over.mjs
 //   xvfb-run -a -s "-screen 0 1280x900x24" node trials/presses-handed-over.mjs --shown
-import { ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { mkdirSync, rmSync, writeFileSync } = await import("node:fs");
 const { execFileSync } = await import("node:child_process");
@@ -194,12 +194,12 @@ const dotFile = join(SHOTS, "presses-handed-over-dot.png");
 writeFileSync(bigFile, Buffer.alloc(BIG, 7));
 writeFileSync(dotFile, DOT);
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true });
+const browser = await pw.chromium.launch({ args: [...SEALED()], channel: "chrome", headless: true });
 // For sharing the screen: a Chrome of its own, with a window where `--shown` says so, and started without the
 // scripting tool's test switches, so that it is as near a person's Chrome as a scripted one gets.
-const screens = await pw.chromium.launch({ channel: "chrome", headless: !SHOWN, args: SHOWN ? ["--window-position=0,0", "--window-size=1000,760"] : [], ignoreDefaultArgs: ["--enable-automation", "--disable-popup-blocking", "--disable-field-trial-config", "--test-type="] });
+const screens = await pw.chromium.launch({ channel: "chrome", headless: !SHOWN, args: [...SEALED(), ...(SHOWN ? ["--window-position=0,0", "--window-size=1000,760"] : [])], ignoreDefaultArgs: ["--enable-automation", "--disable-popup-blocking", "--disable-field-trial-config", "--test-type="] });
 // And one with a made-up yes at the browser's chooser, for the page above sharing the screen itself.
-const yes = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--auto-select-desktop-capture-source=Entire screen"] });
+const yes = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--auto-select-desktop-capture-source=Entire screen"] });
 /** A picture of the whole screen, where there is one: the browser's own chooser is not part of any page. */
 const pictureOfTheScreen = (name) => {
   if (!SHOWN || !process.env.DISPLAY) return null;
