@@ -20540,7 +20540,7 @@ ${e.o.says}`;
     const scale = Math.min(1, (far - inner) / (1 - inner)) / far;
     return [x * scale, y * scale];
   }
-  var DEFAULT_COMFORT = { move: "steps", turn: "steps", turnStep: 30, narrow: true, fade: true, moveHand: "left" };
+  var DEFAULT_COMFORT = { move: "smooth", turn: "smooth", turnStep: 30, narrow: false, fade: false, moveHand: "left" };
   var CASUAL_COMFORT = { move: "steps", turn: "steps", narrow: true, fade: true };
   var INTENSE_COMFORT = { move: "smooth", turn: "smooth", narrow: false, fade: false };
   var isIntense = (comfort) => comfort.move === "smooth" && comfort.turn === "smooth";
@@ -20688,9 +20688,11 @@ ${e.o.says}`;
   };
 
   // packages/sdk/src/comfort-controls.ts
-  var MOVE_QUESTION = {
-    casual: "Casual: point to step, turn in notches",
-    intense: "Intense: walk and turn smoothly with the sticks"
+  var MOVE_NOTE = {
+    says: "You walk and turn smoothly with the sticks. If that makes you feel unwell, move in steps: point at the floor to step there, and turn a notch at a time. Moving, in this menu, changes it whenever you like.",
+    steps: "Move in steps instead",
+    smooth: "Keep moving smoothly",
+    stays: 15
   };
   function keepComfort(o) {
     const came = arrivedSettings();
@@ -20780,31 +20782,38 @@ ${e.o.says}`;
           act: () => change2({ fade: !comfort.fade })
         }
       );
-      let asking = false;
-      const answer = (intense) => {
-        asking = false;
+      let telling = false;
+      let goesBy;
+      const answer = (intense, said3 = true) => {
+        if (!telling) return;
+        telling = false;
+        clearTimeout(goesBy);
         setComfort(intense ? INTENSE_COMFORT : CASUAL_COMFORT, true);
-        controls2.say(intense ? "Intense: one stick walks, the other turns, smoothly. You can change it in Moving." : "Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+        if (!intense) controls2.say("Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+        else if (said3) controls2.say("Moving smoothly. You can change it in Moving.");
+        controls2.signal("hide:how-you-move");
       };
-      controls2.addSection({ id: "how-you-move", label: "How you move", icon: "step", note: () => asking ? "You can change this whenever you like, in Moving." : "" });
+      controls2.addSection({ id: "how-you-move", label: "How you move", icon: "motion", note: () => telling ? MOVE_NOTE.says : "" });
       controls2.add(
-        { id: "how-casual", section: "how-you-move", icon: "step", hidden: () => !asking, label: MOVE_QUESTION.casual, act: () => answer(false) },
-        { id: "how-intense", section: "how-you-move", icon: "motion", hidden: () => !asking, label: MOVE_QUESTION.intense, act: () => answer(true) }
+        { id: "how-casual", section: "how-you-move", icon: "step", hidden: () => !telling, label: MOVE_NOTE.steps, act: () => answer(false) },
+        { id: "how-intense", section: "how-you-move", icon: "motion", hidden: () => !telling, label: MOVE_NOTE.smooth, act: () => answer(true) }
       );
-      let askedAt = 0;
-      const stopAsking = controls2.onSignal((name) => {
-        if (name === "menuClose" && asking && o.presenting() && performance.now() - askedAt > 1500) answer(false);
+      let toldAt = 0;
+      const stopTelling = controls2.onSignal((name) => {
+        if (name === "menuClose" && telling && o.presenting() && performance.now() - toldAt > 1500) answer(true, false);
       });
-      const ask = () => {
-        if (answered || asking || !mayAskHowTheyMove()) return;
-        asking = true;
-        askedAt = performance.now();
+      const tell2 = () => {
+        if (answered || telling || !mayAskHowTheyMove()) return;
+        telling = true;
+        toldAt = performance.now();
         controls2.signal("show:how-you-move");
+        goesBy = setTimeout(() => answer(true, false), MOVE_NOTE.stays * 1e3);
       };
-      const stopStart = o.onSessionStart?.(ask);
+      const stopStart = o.onSessionStart?.(tell2);
       stops.push(() => {
         stopStart?.();
-        stopAsking();
+        stopTelling();
+        clearTimeout(goesBy);
       });
     }
     return {
@@ -69622,6 +69631,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const d = createMenuDrawing(controls2, { width: SHEET_LOOK.sheet.wide, scale: SHEET_IN_ENGINES.scale, glass: 0.95, most: SHEET_IN_ENGINES.most, shown: () => open2 });
     const stopView = controls2.subscribe(() => d.again());
     const stopSignals = controls2.onSignal((name) => {
+      if (name.startsWith("hide:")) {
+        if (open2 && d.section === name.slice(5)) {
+          setOpen(false);
+          tellEngine({ type: "console", open: false });
+        }
+        return;
+      }
       if (!name.startsWith("show:") || !engineParts()?.presenting) return;
       d.section = name.slice(5);
       setOpen(true);

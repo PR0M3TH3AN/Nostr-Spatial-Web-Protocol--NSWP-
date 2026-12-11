@@ -187,9 +187,10 @@ func _ready() -> void:
   press, a tab, a page), never for pointing: the row pointed at is lit by a
   box the node draws over it, in the colours and corners the kit gives.
 
-  **The one-time question is asked in it.** A visitor's first headset
-  session asks them once which way they would like to move, casual or
-  intense, as in every other world: the console comes up with the question.
+  **The first-time note is shown in it.** A visitor's first headset session
+  starts them walking and turning smoothly, as in every other world, and the
+  console comes up with a note saying so, with a press for steps instead. It
+  goes by itself after 15 seconds.
 
   **Not tried in a real headset.** It is tried on a flat page with made-up
   hands, which shows everything but a real controller: its names for its

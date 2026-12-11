@@ -5,7 +5,7 @@ import { CASUAL_COMFORT, cleanComfort, DEFAULT_COMFORT, INTENSE_COMFORT } from "
 
 /**
  * The fade for jumps the kit makes (docs/plans/seated-mode.md, 3.4; docs/backlog/headset-casual-and-intense.md, "A
- * fade for jumps the kit makes"): in a headset, for someone whose `fade` is on (casual's default), the view goes
+ * fade for jumps the kit makes"): in a headset, for someone whose `fade` is on (casual's; intense, the default since 2026-12-11, cuts), the view goes
  * dark, the jump is made while it is, and the view comes back. Intense keeps the instant cut. A headset is stood in
  * for: what the input asks of the renderer, and whether a session is running.
  */
@@ -63,8 +63,8 @@ describe("how they move in a headset, changed in their client's menu", () => {
 });
 
 describe("the fade for a jump", () => {
-  it("is casual's, and not intense's: each kept with the other comfort settings", () => {
-    expect([DEFAULT_COMFORT.fade, CASUAL_COMFORT.fade, INTENSE_COMFORT.fade]).toEqual([true, true, false]);
+  it("is casual's, and not intense's (the default's): each kept with the other comfort settings", () => {
+    expect([DEFAULT_COMFORT.fade, CASUAL_COMFORT.fade, INTENSE_COMFORT.fade]).toEqual([false, true, false]);
     expect(cleanComfort({ fade: false })).toEqual({ fade: false });
     expect(cleanComfort({ fade: "yes" })).toEqual({});
     // And it travels, beside turn, hand and narrow (NSWP-11).
@@ -74,6 +74,7 @@ describe("the fade for a jump", () => {
 
   it("makes the jump only once the view is wholly dark, then brings it back", async () => {
     const { input, rig } = await make();
+    input.setComfort(CASUAL_COMFORT);
     const jump = vi.fn(() => void (rig.position.x += 2));
     input.jump(jump);
     expect(jump).not.toHaveBeenCalled();
@@ -108,6 +109,7 @@ describe("the fade for a jump", () => {
 
   it("makes a second jump in the dark too, going dark again from where it was", async () => {
     const { input } = await make();
+    input.setComfort(CASUAL_COMFORT);
     const first = vi.fn();
     const second = vi.fn();
     input.jump(first);
@@ -123,6 +125,7 @@ describe("the fade for a jump", () => {
 
   it("makes a jump asked for by a jump in the same dark: a step there that ends by taking a seat (seats part 3)", async () => {
     const { input } = await make();
+    input.setComfort(CASUAL_COMFORT);
     const seat = vi.fn();
     const step = vi.fn(() => input.jump(seat));
     input.jump(step);
@@ -134,6 +137,7 @@ describe("the fade for a jump", () => {
 
   it("makes a waiting jump at once when the headset session ends, and leaves nothing dark", async () => {
     const { input } = await make();
+    input.setComfort(CASUAL_COMFORT);
     const jump = vi.fn();
     input.jump(jump);
     input.update(0.05);

@@ -345,8 +345,10 @@ The menu calls them the same thing wherever the visitor is:
 | At a desk | Click where you want to stand, drag to look round | The mouse looks, keys walk and run, a key uses what is in front of you |
 | In a headset | Point at the floor to step there, turn a notch at a time, the view narrowed while moving, and fading to black and back when the client jumps them | One stick walks and the other turns, smoothly, with the whole view; a jump is an instant cut |
 
-Casual is what a visitor gets. Having chosen intense, nobody wants to choose
-it again at every door.
+At a desk, casual is what a visitor gets. In a headset the reference SDK
+starts a visitor who has never chosen the intense way, and tells them so
+once, with one press for steps ([NSWP-11](11-the-visitors-console.md),
+"Asked once"). Having chosen, nobody wants to choose again at every door.
 
 - **A world says** `moving=intense` on the link when its visitor is moving
   that way, on the device they are using.
