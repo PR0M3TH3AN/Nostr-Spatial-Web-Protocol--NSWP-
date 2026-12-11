@@ -295,6 +295,13 @@ Each to be written as an incident when the graybox meets it.
    (`controls.moving()`), which changes when a headset goes on. The levels of branching are chosen once, at the
    build. To be seen.
 5. **Agents in a world of ours** (the studio page's gap 2), for the choir itself.
+6. **Leaving out a big merged piece that's behind the visitor,** for every builder (2026-12-11, NSWP 1522). Our
+   worlds' page has it: `cutAcross` (`sites/shared/cut-across.ts`) cuts a merged mesh across a line, every triangle
+   whole, and `kit.cullByBox` leaves the far piece out of a frame while none of its box is in view, against both
+   eyes at once in a headset. The template's scene has the camera and renderer and could do it itself, but would
+   have to get the headset's camera right on its own. Both belong in nswp-sdk/three, used by both pages, with the
+   template's README saying when a world wants them (a long hall built as one mesh, seen from one end). Written
+   down in scripts/template-parity.json until then. The NSWP builder, when the orchestrator briefs it.
 
 ## What done looks like
 
