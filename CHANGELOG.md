@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- Kit: a row that takes a file, pressed in the headset's menu, takes the visitor out of VR again (says why, holds it, opens the chooser, ends the session, then Back into VR). Since the one-HUD console (56ee554c, 2026-12-09) showed the controls through a Proxy, `outOfVr` found no headset host for them and opened the chooser with the session left running. What the kit keeps for each controls (the way out of VR, the signer's asking, the sign-in offer, the touch pad's meanings) is now found through any wrapper of them (`controlsOf`). Found by menu-in-headset, 2 of 23 red at main.
 ## 0.152.0
 
 - **The kit's plugin, cut for kit 0.152.0** (`plugins/bitportal-kit/`, version 0.152.0): changed since kit 0.151.0: check-in-every-mode, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
