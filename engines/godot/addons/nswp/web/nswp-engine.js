@@ -72504,8 +72504,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       seen(key) {
         let latest = Math.floor(now() / 1e3);
         for (const m of messages.values()) if (m.from === key) latest = Math.max(latest, m.at);
-        seenAt.set(key, latest);
-        changed();
+        const unread = [...messages.values()].some((m) => m.from === key && m.at > (seenAt.get(key) ?? 0));
+        seenAt.set(key, Math.max(latest, seenAt.get(key) ?? 0));
+        if (unread) changed();
       },
       onChange(fn) {
         watchers10.add(fn);
