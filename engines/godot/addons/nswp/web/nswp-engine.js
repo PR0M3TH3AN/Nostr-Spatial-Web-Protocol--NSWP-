@@ -18264,7 +18264,8 @@ ${e.o.says}`;
       has: (id2) => actions.some((x) => x.id === id2),
       remove(id2) {
         const i = actions.findIndex((x) => x.id === id2);
-        if (i !== -1) actions.splice(i, 1);
+        if (i === -1) return;
+        actions.splice(i, 1);
         changed();
       },
       worldMenu(m) {
@@ -66242,6 +66243,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const asWho = el("div", { class: "as glass", role: "status" }, asFace, el("span", { class: "who" }, asLead, asName));
     const full = el("button", { class: "full glass", type: "button", hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
     const tabs = el("div", { class: "tabs", role: "tablist" });
+    tabs.addEventListener("click", (e) => {
+      const b = e.target?.closest?.("button[data-tab]");
+      const id3 = b?.dataset.tab;
+      if (!b || id3 === void 0 || !tabs.contains(b)) return;
+      wanted = null;
+      section = id3;
+      chose = true;
+      draw();
+      tabs.querySelector('[aria-selected="true"]')?.focus();
+    });
     const tabsBack = el("button", { class: "more left", type: "button", "aria-label": "Earlier sections", hidden: "" }, "\u2039");
     const tabsOn = el("button", { class: "more right", type: "button", "aria-label": "More sections", hidden: "" }, "\u203A");
     const tabbar = el("div", { class: "tabbar" }, tabsBack, tabs, tabsOn);
@@ -67162,6 +67173,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         toldTab = section;
         controls2.signal("menuTab");
       } else if (!open3) toldTab = "";
+      if (chatOnly || host.hidden) {
+        drawn2 = "";
+        return;
+      }
       const inSight = open3 ? view2.sections.find((s) => s.id === section) : void 0;
       const pictured = inSight ? [inSight.card?.face ? markOf2(inSight.card.face) : 0, ...inSight.items.map((i) => i.picture ? markOf2(i.picture()) : 0)] : [];
       const now = JSON.stringify([view2.hotbar, view2.pins, view2.pinsFull, view2.sections, section, open3, view2.presence, pictured, controls2.menuOf, whole2.world?.name ?? "", whole2.world?.tabs ?? []]);
@@ -67234,15 +67249,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       tabs.replaceChildren(
         ...switchTab(whole2),
         ...view2.sections.map((s) => {
-          const b = el("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
-          b.addEventListener("click", () => {
-            wanted = null;
-            section = s.id;
-            chose = true;
-            draw();
-            tabs.querySelector('[aria-selected="true"]')?.focus();
-          });
-          return b;
+          return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
         })
       );
       const showing2 = open3 ? section : "";
@@ -67672,11 +67679,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       pressKey,
       setHidden(hidden2) {
+        const was = host.hidden;
         host.hidden = hidden2;
         if (hidden2) {
           setOpen2(false);
           setChatOpen(false);
-        }
+        } else if (was) draw();
       },
       remove() {
         clearInterval(tick);
