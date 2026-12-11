@@ -11,6 +11,7 @@ import type { Frame, MeshBuilder, P2, V3 } from "./mesh.js";
 import type { Footprint, Seat } from "./solids.js";
 
 import { PORTAL_HEIGHT, PORTAL_SPRING as SPRING, PORTAL_WIDTH } from "./gate-size.js";
+import { hypot } from "@nswp/core";
 
 /** The doorway's opening, in metres. */
 export { PORTAL_HEIGHT, PORTAL_WIDTH };
@@ -63,7 +64,7 @@ export function addArchFrame(b: MeshBuilder): void {
   let t = 0;
   const add = (p: V3, x: V3) => {
     const prev = frames[frames.length - 1];
-    if (prev) t += Math.hypot(p[0] - prev.p[0], p[1] - prev.p[1]);
+    if (prev) t += hypot(p[0] - prev.p[0], p[1] - prev.p[1]);
     frames.push({ p, x, y: [0, 0, 1], t });
   };
   add([-R, foot, 0], [-1, 0, 0]);

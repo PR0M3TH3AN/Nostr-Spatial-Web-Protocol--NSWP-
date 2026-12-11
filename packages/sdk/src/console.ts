@@ -41,6 +41,7 @@ import type { Controls, UiView } from "./ui/model.js";
 import { ICONS } from "./ui/icons.js";
 import { MARK, paintMark } from "./ui/mark.js";
 import { createSaidLine } from "./said-line.js";
+import { hypot } from "@nswp/core";
 
 export interface XrConsole {
   /** Add this to the scene (not to the camera or the rig). */
@@ -441,7 +442,7 @@ export function createConsole(
       arch.mesh.visible = showTiles;
       worldTile.mesh.visible = showTiles && !!armGrip && !!view.world;
 
-      const flat = Math.hypot(facing.x, facing.z) || 1;
+      const flat = hypot(facing.x, facing.z) || 1;
       if (open && mount === "wrist" && armGrip) {
         // The menu above the forearm, turned to the eyes, moving with the arm: eased, so a shaky hand doesn't shake it.
         armGrip.getWorldPosition(hand);
@@ -470,7 +471,7 @@ export function createConsole(
           settling = false;
         } else if (open) {
           // Open, it stays where it opened, so it can be aimed at. Walk away and it closes.
-          if (Math.hypot(head.x - group.position.x, head.z - group.position.z) > 2.6) setOpen(false);
+          if (hypot(head.x - group.position.x, head.z - group.position.z) > 2.6) setOpen(false);
         } else {
           // Closed, the arch keeps to the visitor's side, but lazily: it moves once they have turned or walked well away.
           if (group.position.distanceTo(want) > 0.6) settling = true;

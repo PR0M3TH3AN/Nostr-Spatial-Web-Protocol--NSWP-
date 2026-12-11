@@ -1,3 +1,4 @@
+import { hypot, hypot3 } from "@nswp/core";
 /**
  * What is held, swung, in a headset (docs/plans/intent-in-every-mode.md, step 4): a strike is the held thing meeting
  * a shape of the world fast enough to be one, and how hard is its speed where it met; a block is holding it across
@@ -26,8 +27,8 @@ type V3 = readonly [number, number, number];
  * `facing` is the way the head faces, any length; only its level part counts.
  */
 export function isBlocking(eyes: V3, facing: V3, middle: V3, length: V3): boolean {
-  const fl = Math.hypot(facing[0], facing[2]);
-  const ll = Math.hypot(length[0], length[1], length[2]);
+  const fl = hypot(facing[0], facing[2]);
+  const ll = hypot3(length[0], length[1], length[2]);
   if (fl < 1e-6 || ll < 1e-6) return false;
   const ahead: V3 = [facing[0] / fl, 0, facing[2] / fl];
   const across: V3 = [-ahead[2], 0, ahead[0]];
@@ -54,7 +55,7 @@ export interface Strike {
 export function strikeOf(from: V3, to: V3, dt: number, hit: V3): Strike | null {
   if (!(dt > 1e-4)) return null;
   const velocity: [number, number, number] = [(to[0] - from[0]) / dt, (to[1] - from[1]) / dt, (to[2] - from[2]) / dt];
-  const speed = Math.hypot(...velocity);
+  const speed = hypot3(velocity[0], velocity[1], velocity[2]);
   if (!Number.isFinite(speed) || speed < STRIKE_LEAST) return null;
   return { at: [hit[0], hit[1], hit[2]], speed, velocity };
 }

@@ -21,6 +21,7 @@ import { BACK_STEP, deadzone, isIntense, Locomotion, type Comfort, type Handedne
 import { keepComfort, type ComfortKeeper } from "./comfort-controls.js";
 import { createStepPace, type StepPace } from "./stroll.js";
 import type { Controls } from "./ui/model.js";
+import { hypot } from "@nswp/core";
 
 let keeper: ComfortKeeper | null = null;
 let loco = new Locomotion();
@@ -115,7 +116,7 @@ export function hands(input: string): string {
   if (stepped > 0) pace.take(stepped);
   const intent = loco.frame(num(o.dt, 0, 0.25), readPads(o.pads), comfort);
   // Stepping, what is walked is one step backwards, landing at once: paced like any other step.
-  if (comfort.move === "steps" && (intent.walk[0] !== 0 || intent.walk[1] !== 0) && !pace.take(Math.hypot(intent.walk[0], intent.walk[1]))) intent.walk = [0, 0];
+  if (comfort.move === "steps" && (intent.walk[0] !== 0 || intent.walk[1] !== 0) && !pace.take(hypot(intent.walk[0], intent.walk[1]))) intent.walk = [0, 0];
   const answer: HandsAnswer = { ...intent, fade: comfort.fade, mayStep: pace.ready, intense: isIntense(comfort), stepping: comfort.move === "steps" };
   return JSON.stringify(answer);
 }

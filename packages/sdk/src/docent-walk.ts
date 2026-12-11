@@ -13,6 +13,7 @@
  * and not taken in. None of its code is here.
  */
 import * as THREE from "three";
+import { hypot, hypot3 } from "@nswp/core";
 
 export interface Vec {
   x: number;
@@ -77,7 +78,7 @@ const WALK_BOB = 0.018;
 const vAdd = (a: Vec, b: Vec): Vec => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 const vSub = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const vMul = (a: Vec, k: number): Vec => ({ x: a.x * k, y: a.y * k, z: a.z * k });
-const vLen = (a: Vec) => Math.hypot(a.x, a.y, a.z);
+const vLen = (a: Vec) => hypot3(a.x, a.y, a.z);
 const vMix = (a: Vec, b: Vec, t: number): Vec => vAdd(a, vMul(vSub(b, a), t));
 const walkClamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const walkSmooth = (lo: number, hi: number, v: number) => {
@@ -186,13 +187,13 @@ export class Walker {
     return vAdd(this.position, vMul(this.left, side * this.shape.hipWidth));
   }
   get speed() {
-    return Math.hypot(this.velocity.x, this.velocity.z);
+    return hypot(this.velocity.x, this.velocity.z);
   }
   /** Whether both feet are on the ground under their hips: standing still. */
   get settled(): boolean {
     return this.legs.every((l) => {
       const home = this.homeOf(l.side);
-      return l.planted && Math.hypot(l.at.x - home.x, l.at.z - home.z) <= 0.07;
+      return l.planted && hypot(l.at.x - home.x, l.at.z - home.z) <= 0.07;
     });
   }
 
@@ -230,7 +231,7 @@ export class Walker {
       if (moving) {
         // A planted foot left too far behind (the body set off at once, or turned) is lifted now, if the other is
         // down: the clock is moved on to match, so the rhythm carries on from this step.
-        if (leg.planted && other.planted && local < gait.duty && Math.hypot(leg.at.x - home.x, leg.at.z - home.z) > Math.min(half + 0.12, outOfReach)) {
+        if (leg.planted && other.planted && local < gait.duty && hypot(leg.at.x - home.x, leg.at.z - home.z) > Math.min(half + 0.12, outOfReach)) {
           this.phase = (gait.duty - leg.offset + 1) % 1;
           local = gait.duty;
         }
@@ -247,7 +248,7 @@ export class Walker {
         }
       } else if (leg.planted) {
         // Standing: a foot away from under its hip is brought home, one at a time.
-        if (Math.hypot(leg.at.x - home.x, leg.at.z - home.z) > 0.06 && other.planted) this.lift(leg);
+        if (hypot(leg.at.x - home.x, leg.at.z - home.z) > 0.06 && other.planted) this.lift(leg);
       } else {
         leg.swing = Math.min(1, leg.swing + dt / swingTime);
         if (leg.swing >= 1) this.plant(leg, home);
