@@ -44,7 +44,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **75. Singers in step with your Bluetooth headphones** (five minutes; live since kit 0.150.0): see 75 below.
 - **77. The menu on your arm, and the same HUD everywhere** (five minutes; live since kit 0.149.0): what you asked for on
   2026-12-09. See 77 below.
-- **76. Signing in by phone in BitBrowser, kept when VR ends**: on hold until the Framework is back; see 76 below.
+- **76. Signing in by phone in BitBrowser, staying in VR**: ready, build bitbrowser-windows from your desktop; see 76 below.
 - **78. Sculpting in the Forge** (ten minutes; your proof of concept of 2026-12-10, served from your own computer, never
   deployed): see 78 below.
 
@@ -1475,35 +1475,39 @@ this check says how far the Quest's browser gets it right. In the Cathedral (htt
 
 - Say: the nudge that made mouths match with your headphones, or that none was needed.
 
-## 76. Signing in by phone in BitBrowser, kept when VR ends (six minutes; build bitbrowser-paneltyping, 2026-12-10)
+## 76. Signing in by phone in BitBrowser, staying in VR (six minutes; build bitbrowser-windows, 2026-12-11)
 
-**On hold until the Framework is back (2026-12-11).** The build this check needs, the one where BitBrowser gives the world
-its window and sign-in stays in VR, can't be linked on the ThinkPad: its engine needs more than 8 GB to link, and a try
-on 2026-12-10 ran this laptop out of memory and took every session down. The source is ready; on the Framework it is
-one short build. The download address below (.84) no longer answers; this check will be rewritten with the new build
-and its address. Skip it until then.
+**Why:** you couldn't sign in by phone in BitBrowser. The world left VR the moment BitLogin's page opened over it,
+BitBrowser closed the page with VR, and coming back into VR left you with no hands. In this build BitBrowser gives the
+world the window it opens, so BitLogin's sign-in shows as a panel over the world and VR doesn't end. If VR does end
+with the window open, the window stays in the flat browser, the sign-in isn't lost, and Back into VR gives your hands
+back.
 
-**Why:** you couldn't sign in by phone in BitBrowser. BitBrowser's log showed why: the world ended its own VR a moment
-after BitLogin's page opened over it, and BitBrowser closed the page with VR, so your phone could never finish. Coming
-back into VR then left you with no hands. This build keeps BitLogin's page open in the flat browser when VR ends, and
-gives your hands back. Why VR ends at all was found later the same day: BitBrowser doesn't yet give the world back the
-window it opened, so the world can't tell BitLogin's page is showing and leaves VR on purpose. That is BitBrowser's next
-build; until then you will still be taken out of VR at step 2.
+Install bitbrowser-windows-2026-12-11 from http://192.168.68.119:8898/apk (your desktop, while it serves it; the file is
+bitbrowser-windows-2026-12-11.apk, 178 MB, SHA-256 begins 84a8fa64). It is signed with a test key made on the desktop,
+not the laptop's, so the Quest refuses it as an update to the BitBrowser you have. Uninstall the old BitBrowser first
+(its settings, saved sign-ins, site storage and tabs go with it), then install this one; later desktop builds install
+over it. Then:
 
-Install bitbrowser-paneltyping-2026-12-10 from http://192.168.68.84:8898/apk/bitbrowser-paneltyping-2026-12-10.apk (its
-SHA-256 begins d3bbea50; it also draws BitBrowser's keyboard under a window shown over a world, for the sign-in
-without a phone that is being built). Then:
+1. Open BitBrowser and its home page, and press the door into Cyberspace. You arrive in the BitPortal room, in VR.
+2. Open the room's menu, You, and press **Sign in** (or "Already have a BitLogin account?").
+   - Expect: VR stays on, the room stays there, dimmed, and BitLogin's sign-in page shows as a tall panel in front of
+     you.
+3. Look above the panel.
+   - Expect: a dark strip drawn by the browser: a lock, the site's name in bold (login.bitportal.network or
+     bitlogin.network) and the path in grey. That strip is meant to be there: it shows which site you are typing into.
+4. Point at a text box on the panel and press the trigger.
+   - Expect: a keyboard just under the panel, tilted toward you. Both controllers can point at its keys, and the
+     letters appear in the box.
+5. Finish signing in, by phone or by typing, or press Back on the panel.
+   - Expect: the panel closes (by itself after a sign-in) and you are back in the room, in VR, with your hands; after
+     a sign-in the room shows you signed in.
+6. Optional: open the sign-in panel again, then leave VR with the headset's menu button.
+   - Expect: the sign-in page is still there in the flat browser, nothing lost. Go back into the room (its door, or
+     Back into VR): VR starts, with your hands and controllers.
 
-1. On your phone, be signed in at https://bitlogin.network.
-2. In BitBrowser, in a world (Cyberspace, say), in VR, signed out or as a guest: open the menu, You, and press
-   **Sign In using Phone**.
-3. BitLogin's "finish on your phone" page should stay open, on the flat screen, with its 8-letter code. On your phone
-   open https://bitlogin.network/pair/, type the code, and Allow.
-4. Go back to the world, and press **Back into VR**.
-
-- Say: whether BitLogin's page stayed open at step 3, and whether it ended signed in.
-- Say: whether going back reached the world's page cleanly, and whether you had your hands and could move in VR.
-- Say: anything the phone said at the end.
+- Say: what you saw at each Expect, and where it differed.
+- If anything goes wrong, notes and screenshots can go from the drop page at http://192.168.68.119:8898/.
 
 One more, for the sign-in without a phone: in BitBrowser's flat browser, open https://webauthn.io and press
 **Register** with any name. Say whether a passkey was offered and made, or nothing happened or it failed. If it fails,
