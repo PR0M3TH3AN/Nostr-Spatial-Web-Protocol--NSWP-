@@ -1474,10 +1474,17 @@ VISITS.file = async () => {
       // open for unsaid (ten). The world says at once that it is making it; the client holds that one press open
       // for longer, tells the visitor, and saves the picture when it comes.
       const SLOW = 12000;
+      const MAKING_LINE = "The Gallery is making it. It will be saved when it is ready.";
       await world6().evaluate((ms) => { window.__slowMs = ms; }, SLOW);
       await page6.evaluate(() => { window.__said.length = 0; window.__making.length = 0; });
-      const pressedAt = (await pressUntil6("Take a picture", async () => (await toldOf("camera-picture")) >= 2)) || Date.now();
-      const MAKING = "The Gallery is making it. It will be saved when it is ready.";
+      // What this press did is judged by itself: the saves and the world's presses counted from here, and of what
+      // the client says only its own lines about this picture. An earlier picture's save can land late or twice (a
+      // press made again when nothing showed for it), and other lines (the arrival's) can be said meanwhile.
+      const savedBefore = saved6.length;
+      const toldBefore = await toldOf("camera-picture");
+      const pressedAt = (await pressUntil6("Take a picture", async () => (await toldOf("camera-picture")) > toldBefore)) || Date.now();
+      const ofThisPicture = async () => (await said6()).filter((t) => t === MAKING_LINE || /^Nothing came from The Gallery to save|^A picture from The Gallery was saved/.test(t));
+      const MAKING = MAKING_LINE;
       // Told well within the ten seconds. How soon the word itself goes is timed further down, against the
       // drawing and not against a clock: a busy machine is slow at everything, and that isn't the kit's.
       check("making/the world says at once that it is making it, and the client tells the visitor", await until6(async () => (await said6()).includes(MAKING), 9000), { said: await said6(), after: Date.now() - pressedAt });
@@ -1488,14 +1495,14 @@ VISITS.file = async () => {
       const drawnThen = await world6().evaluate(() => ({ ...window.__drawn }));
       // Looked at again just past the ten seconds: nothing has come yet, and nothing has been said to have failed.
       await page6.waitForTimeout(Math.max(0, 10500 - (Date.now() - pressedAt)));
-      check("making/ten seconds on, nothing has come and nothing is said to have failed", saved6.length === 1 && (await said6()).join("|") === MAKING, { saved6, said: await said6() });
+      check("making/ten seconds on, nothing has come and nothing is said to have failed", saved6.length === savedBefore && (await ofThisPicture()).join("|") === MAKING, { savedBefore, saved6, ofThisPicture: await ofThisPicture(), said: await said6() });
       const drawnNow = await world6().evaluate(() => ({ ...window.__drawn }));
       const meanwhile = { toTheScreen: drawnNow.screen - drawnThen.screen, elsewhere: drawnNow.elsewhere - drawnThen.elsewhere };
       results["making/what the world drew while the file was being made: draws to the screen, and elsewhere"] = meanwhile;
       check("making/while the file is being made, the world's own frames still go to the screen", meanwhile.toTheScreen > 0, meanwhile);
-      const came = await until6(() => saved6.length === 2, 30000);
+      const came = await until6(() => saved6.length === savedBefore + 1, 30000);
       const took = Date.now() - pressedAt;
-      check("making/the picture is saved when it comes, more than ten seconds after the press", came && took > 10000 && /^the-gallery-[0-9-]+\.jpg$/.test(saved6[1] ?? ""), { saved6, took });
+      check("making/the picture is saved when it comes, more than ten seconds after the press", came && took > 10000 && /^the-gallery-[0-9-]+\.jpg$/.test(saved6[savedBefore] ?? ""), { savedBefore, saved6, took });
       results["making/how long after the press the slow picture was saved, in ms"] = took;
       check("making/and the client says so", await until6(async () => (await said6()).includes("A picture from The Gallery was saved to this device."), 5000), await said6());
       check("making/said once for the press, by the world", JSON.stringify((await page6.evaluate(() => window.__making)).map((w) => Object.entries(JSON.parse(w)).sort())) === '[[["making","camera-picture"],["nswp","menu"]]]', await page6.evaluate(() => window.__making));
