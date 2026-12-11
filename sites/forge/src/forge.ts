@@ -454,11 +454,11 @@ export class Forge {
   }
 
   /** Each held sign: whether its middle is in air, and how far above the ground under it it hangs (m): for a trial. */
-  signTops(): { x: number; z: number; air: boolean; lift: number; ground: [number, number, number] }[] {
+  signTops(): { x: number; z: number; air: boolean; lift: number; top: number; ground: [number, number, number] }[] {
     const r = this.recipe();
     return this.signs.map((s) => {
       const y = s.sprite.position.y + this.groundOffset;
-      return { x: s.x, z: s.z, air: fieldAt(r, Math.round(s.x * 1000), Math.round(y * 1000), Math.round(s.z * 1000)) >= 0, lift: Math.round((y - s.top) * 1000) / 1000, ground: [s.x, s.top - this.groundOffset, s.z] };
+      return { x: s.x, z: s.z, air: fieldAt(r, Math.round(s.x * 1000), Math.round(y * 1000), Math.round(s.z * 1000)) >= 0, lift: Math.round((y - s.top) * 1000) / 1000, top: s.top, ground: [s.x, s.top - this.groundOffset, s.z] };
     });
   }
 

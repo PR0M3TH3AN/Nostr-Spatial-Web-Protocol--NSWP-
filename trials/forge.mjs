@@ -134,9 +134,29 @@ try {
     await frames(8);
     await shot("desk-0");
     const where0 = await ev(() => window.__nswpTest.where());
+    // Ground added under the welcome sign, by a real drag where its foot is on the screen: the sign rises with it.
     check("desk: Add ground pressed on its bar", await press(/Add ground/), null);
     const addMode = await d.until(async () => (await forge())?.mode === "add", 5000);
     check("desk: in add mode", !!addMode, await forge());
+    const foot = await ev(() => {
+      const s = window.__forge.signs().find((s) => s.x < 0);
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      let cam = null;
+      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+      cam.updateMatrixWorld(true);
+      const p = new cam.position.constructor(...s.ground).project(cam);
+      return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, ahead: p.z < 1, before: s };
+    });
+    await drag(page, [foot.x, foot.y], [foot.x + 2, foot.y - 1], 2);
+    const fs = await settled(1);
+    await eye("the add under the sign");
+    const lifted = (await ev(() => window.__forge.signs())).find((s) => s.x < 0);
+    check("desk: ground added under the welcome sign lifts it: still in air, 1.7 m above the new ground", !!fs && foot.ahead && lifted.air && Math.abs(lifted.lift - 1.7) < 0.01 && lifted.top > foot.before.top + 0.2, { foot, lifted });
+    await page.keyboard.press("Control+KeyZ");
+    await settled(0);
+    const down = (await ev(() => window.__forge.signs())).find((s) => s.x < 0);
+    check("desk: undone, the sign comes down with the ground", down.air && Math.abs(down.lift - 1.7) < 0.01 && Math.abs(down.top - foot.before.top) < 0.01, { down, before: foot.before });
     // A hill: a sweep across the hills ahead.
     await drag(page, [430, 410], [670, 400]);
     const f1 = await settled(1);
@@ -170,32 +190,8 @@ try {
     const kept = await ev((root) => ({ text: localStorage.getItem(`forge:${root}`), last: localStorage.getItem("forge:last") }), f2.root);
     check("desk: the recipe kept on this device under its hash", !!kept.text && kept.last === f2.root, { last: kept.last, has: !!kept.text });
     files.set(`/recipes/${f2.root}.json`, kept.text ?? "");
-    // Ground added under the welcome sign, by a real drag where its foot is on the screen: the sign rises with it.
-    await press(/Add ground/);
-    await d.until(async () => (await forge())?.mode === "add", 5000);
-    const foot = await ev(() => {
-      const s = window.__forge.signs().find((s) => s.x < 0);
-      let top = window.__nswpTest.console.group;
-      while (top.parent) top = top.parent;
-      let cam = null;
-      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
-      cam.updateMatrixWorld(true);
-      const p = new cam.position.constructor(...s.ground).project(cam);
-      return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, ahead: p.z < 1, before: s };
-    });
-    await page.mouse.move(550, 380);
-    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -100);
-    await drag(page, [foot.x, foot.y], [foot.x + 2, foot.y - 1], 2);
-    const fs = await settled(3);
-    await eye("the add under the sign");
-    const lifted = (await ev(() => window.__forge.signs())).find((s) => s.x < 0);
-    check("desk: ground added under the welcome sign lifts it: still in air, 1.7 m above the new ground", !!fs && foot.ahead && lifted.air && Math.abs(lifted.lift - 1.7) < 0.01 && lifted.ground[1] > foot.before.ground[1] + 0.2, { foot, lifted });
-    await page.keyboard.press("Control+KeyZ");
-    await settled(2);
-    const down = (await ev(() => window.__forge.signs())).find((s) => s.x < 0);
-    check("desk: undone, the sign comes down with the ground", down.air && Math.abs(down.lift - 1.7) < 0.01 && Math.abs(down.ground[1] - foot.before.ground[1]) < 0.3, { down, before: foot.before });
-    // Walking: the terrain followed, eased, while they move.
-    await press(/Add ground/);
+    // Walking: the terrain followed, eased, while they move (the brush put away: Dig again, as the cave left it on).
+    await press(/^Dig/);
     await d.until(async () => (await forge())?.mode === "off", 5000);
     const off0 = await ev(() => window.__forge.offset());
     await ev(() => window.__nswpTest.teleport(-6, -6));
@@ -218,7 +214,7 @@ try {
     const b = await settled(3);
     await d.until(async () => !(await forge())?.settling, 5000);
     await eye("the add over their head");
-    check("desk: an add over their own head brings them up out of the rock", !!b && b.respawns > before && b.groundOffset > offBefore, { before, offBefore, b });
+    check("desk: an add over their own head brings them up out of the rock", !!b && b.respawns > before && b.groundOffset > offBefore, { before, offBefore, b, now: b ? null : await forge(), under: await ev(() => { const e = document.elementFromPoint(550, 420); return e ? `${e.tagName}${e.id ? `#${e.id}` : ""}` : null; }) });
     // Undone, the mound goes from under them: standing still, they are settled onto the ground beneath, once, eased.
     await d.until(async () => !(await forge())?.settling, 5000);
     const s0 = (await forge()).settles;
@@ -240,6 +236,7 @@ try {
 
   // ---- The same page again, from its hash (this device).
   const root2 = (await d.forge()).root;
+  files.set(`/recipes/${root2}.json`, (await d.ev((root) => localStorage.getItem(`forge:${root}`), root2)) ?? "");
   {
     const again = await open(deskCtx, `?root=${root2}`);
     const f = await again.forge();
