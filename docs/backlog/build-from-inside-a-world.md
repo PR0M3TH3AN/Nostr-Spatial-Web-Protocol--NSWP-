@@ -83,9 +83,10 @@
   `docs/sessions-relay.md` R5a (`sessionsAuth`, `sessionsSeal`, `sessionsOpen`). The kit signs in to the relay,
   reads every wrap to him, has the signer open them (announcements first, then what was waiting), lists each
   session (name, branch, what is new) and puts its thread in the private-conversation panel at 8,000 characters,
-  written to with the headset keyboard and its microphone key. Still to come: each reply under the message it
-  answers (the thread is in rumor time), "not answered yet" after a few minutes, "last started", and a trial
-  against nswp-agents' `relay.mjs` once BitLogin's PR 178 is merged.
+  written to with the headset keyboard and its microphone key (NSWP 1559). Then each reply drawn under the message
+  it answers, "started … ago" from a session's latest announcement, and "not answered yet" three minutes after his
+  last message with nothing from the session since. Still to come: a trial against nswp-agents' `relay.mjs` once
+  BitLogin's PR 178 is merged into its beta.
 - **Order:** core's tags and limit (NSWP), then the dev server's relay path (NSWP, with nswp-agents for the relay's
   origin list), then BitLogin's ability (BitLogin, his word), then the tab (NSWP). Part 1, keeping one's place
   through a change, stands on its own and can go first.

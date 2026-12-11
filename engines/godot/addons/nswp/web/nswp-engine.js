@@ -12648,7 +12648,16 @@ ${e.o.says}`;
       },
       view() {
         const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
-        const lines = opts ? [...opts.lines().map((l) => ({ ...l, state: "out" })), ...waiting3].sort((a, b) => a.at - b.at) : [];
+        const given = opts ? opts.lines().map((l) => ({ ...l, state: "out" })) : [];
+        let lines;
+        if (opts?.ordered) {
+          lines = given;
+          for (const w of waiting3) {
+            let i = lines.length;
+            while (i > 0 && lines[i - 1].at > w.at) i--;
+            lines.splice(i, 0, w);
+          }
+        } else lines = opts ? [...given, ...waiting3].sort((a, b) => a.at - b.at) : [];
         return {
           ready: !!opts,
           title: name && opts?.title ? opts.title(name) : name ? `${name}, privately` : "Private messages",
@@ -72301,7 +72310,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (messages.has(m.id)) return;
       if (messages.size >= SESSIONS_KEPT.messages) messages.delete(messages.keys().next().value);
       messages.set(m.id, m);
-      if (m.session && !announced.has(m.from)) announced.set(m.from, m.session);
+      const was = announced.get(m.from);
+      if (m.session && (!was || m.at >= was.started)) announced.set(m.from, { ...m.session, started: m.at });
     };
     const openAll = async () => {
       if (opening) return;
@@ -72502,10 +72512,44 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
     };
   }
+  function threaded(messages) {
+    const byTime = [...messages].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+    const ids = new Set(byTime.map((m) => m.id));
+    const answers = /* @__PURE__ */ new Map();
+    const first = [];
+    for (const m of byTime) {
+      if (m.replyTo && m.replyTo !== m.id && ids.has(m.replyTo)) {
+        const under = answers.get(m.replyTo) ?? [];
+        under.push(m);
+        answers.set(m.replyTo, under);
+      } else first.push(m);
+    }
+    const out = [];
+    const placed2 = /* @__PURE__ */ new Set();
+    const put = (m) => {
+      if (placed2.has(m.id)) return;
+      placed2.add(m.id);
+      out.push(m);
+      for (const a of answers.get(m.id) ?? []) put(a);
+    };
+    for (const m of first) put(m);
+    for (const m of byTime) put(m);
+    return out;
+  }
+  var NOT_ANSWERED_SEC = 180;
+  function notAnswered(thread, session2, nowSec) {
+    const mine = thread.filter((m) => m.from !== session2).sort((a, b) => b.at - a.at)[0];
+    if (!mine) return null;
+    if (thread.some((m) => m.from === session2 && (m.at >= mine.at || m.replyTo === mine.id))) return null;
+    return nowSec - mine.at >= NOT_ANSWERED_SEC ? mine.at : null;
+  }
 
   // packages/sdk/src/sessions-tab.ts
   function addSessionsControls(controls2, o) {
     const s = o.sessions;
+    const nowSec = () => Math.floor((o.now?.() ?? Date.now()) / 1e3);
+    const waitingOn = (key) => notAnswered(s.thread(key), key, nowSec());
+    let crossing2 = null;
     let shown5 = [];
     let withWhom = null;
     let wasMe = null;
@@ -72514,7 +72558,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       withWhom = key;
       controls2.letters.attach({
         with: () => nameOf(key),
-        lines: () => s.thread(key).map((m) => ({ key: m.id, mine: m.from !== key, who: m.from === key ? nameOf(key) : "You", text: m.text, at: m.at })),
+        lines: () => threaded(s.thread(key)).map((m) => ({ key: m.id, mine: m.from !== key, who: m.from === key ? nameOf(key) : "You", text: m.text, at: m.at })),
+        ordered: true,
         send: (text2) => s.send(key, text2),
         seen: () => s.seen(key),
         limit: SESSION_LIMITS.chars,
@@ -72522,7 +72567,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         lead: (name) => {
           const one = s.sessions().find((x) => x.key === key);
           const where = one ? [one.folder, one.branch ? `on ${one.branch}` : ""].filter(Boolean).join(" ") : "";
-          return `Your Claude Code session ${name}${where ? `, ${where}` : ""}. What is written here goes to it alone, through your own relay.`;
+          const started = one ? ` Last started ${ago(one.started, nowSec())}.` : "";
+          const waiting3 = waitingOn(key) !== null ? " Not answered yet: is the session past its first prompt?" : "";
+          return `Your Claude Code session ${name}${where ? `, ${where}` : ""}. What is written here goes to it alone, through your own relay.${started}${waiting3}`;
         }
       });
       controls2.signal("open:letters");
@@ -72558,10 +72605,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         id: `sessions-${one.key.slice(0, 16)}`,
         icon: "chat",
         on: () => withWhom === one.key,
-        label: () => `${one.name}${one.branch ? ` (${one.branch})` : ""}${one.unread ? `, ${one.unread} new` : ""}`,
+        label: () => `${one.name}${one.branch ? ` (${one.branch})` : ""}, started ${ago(one.started, nowSec())}${one.unread ? `, ${one.unread} new` : ""}${waitingOn(one.key) !== null ? ", not answered yet" : ""}`,
         act: () => open3(one.key)
       });
       add(...all.slice(0, 40).map(row));
+      if (crossing2) clearTimeout(crossing2);
+      crossing2 = null;
+      let soonest = Infinity;
+      for (const one of all) {
+        const thread = s.thread(one.key);
+        const mine = thread.filter((m) => m.from !== one.key).sort((a, b) => b.at - a.at)[0];
+        if (!mine || waitingOn(one.key) !== null || thread.some((m) => m.from === one.key && (m.at >= mine.at || m.replyTo === mine.id))) continue;
+        soonest = Math.min(soonest, mine.at + NOT_ANSWERED_SEC - nowSec());
+      }
+      if (Number.isFinite(soonest) && typeof setTimeout === "function") crossing2 = setTimeout(soon2, Math.max(1, soonest) * 1e3 + 50);
     };
     let drawing = false;
     const soon2 = () => {
