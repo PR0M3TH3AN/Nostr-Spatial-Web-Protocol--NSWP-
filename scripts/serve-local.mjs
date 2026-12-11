@@ -34,6 +34,11 @@
 //
 // What an Airlock checks is still the real site and its real announcement, however these copies are served.
 //
+// Each site says when its build changes, at /.well-known/nswp-build (server-sent events, `built`): a page on a local
+// address listens (packages/sdk/src/fresh.ts, localBuilds) and loads the new build at once where the visitor isn't busy,
+// put back where they stood; in a headset, or mid-sign-in, it says so and leaves the reload to them. A change is the
+// site's built page (dist/index.html, which every build writes again), the same for half a second.
+//
 // With --sessions-relay (or NSWP_SESSIONS_RELAY), the owner's Sessions relay, which listens on plain ws on this machine
 // or its own network, is carried on every site's own address at /sessions-relay, and the map names it
 // (`sessionsRelay`): a page's browser would refuse plain ws, and this way it is wss with the certificate already
@@ -159,6 +164,37 @@ for (const { name, dist, note, headers, port: here, built } of served) {
     continue;
   }
   const extra = headersOf(dist, headers);
+  // Who is listening for this site's next build, and the watch on it, kept only while someone is.
+  const listening = new Set();
+  let watching = null;
+  const buildMark = () => {
+    try {
+      const st = statSync(join(dist, "index.html"));
+      return `${st.mtimeMs}:${st.size}`;
+    } catch {
+      return null;
+    }
+  };
+  const watchBuild = () => {
+    if (watching) return;
+    let last = buildMark();
+    let settling = null;
+    let beats = 0;
+    watching = setInterval(() => {
+      const mark = buildMark();
+      // A build half written is not a build: the same new mark twice running, half a second apart, is.
+      if (mark && mark !== last) {
+        if (settling === mark) {
+          last = mark;
+          settling = null;
+          for (const res of listening) res.write("event: built\ndata: {}\n\n");
+        } else settling = mark;
+      }
+      // Now and then a line of nothing, so nothing between closes a quiet connection.
+      if (++beats % 50 === 0) for (const res of listening) res.write(": still here\n\n");
+    }, 500);
+    watching.unref();
+  };
   // With --lan --https there is one address for each site, and it is the one every device on the network uses:
   // https at this machine's network address. Anything else (plain http, localhost, 127.0.0.1) is sent on to it.
   // Two addresses for one site were two different sites to a browser: a different sign-in, a different room, and
@@ -179,6 +215,20 @@ for (const { name, dist, note, headers, port: here, built } of served) {
       // addresses leaves alone (it is not one).
       const said = { ...localMap(req.headers.host, !!req.socket.encrypted), ...(relay ? { sessionsRelay: SESSIONS_RELAY_PATH } : {}) };
       return res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }).end(JSON.stringify(said, null, 1));
+    }
+    if (path === "/.well-known/nswp-build") {
+      res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive" });
+      res.write(": watching this site's build\n\n");
+      listening.add(res);
+      watchBuild();
+      req.on("close", () => {
+        listening.delete(res);
+        if (listening.size === 0 && watching) {
+          clearInterval(watching);
+          watching = null;
+        }
+      });
+      return;
     }
     // A trial's page, under the one site that answers for them: from trials/pages/, and never from a build.
     const trial = trialPage(name, path, trialPages);

@@ -188,6 +188,14 @@ npm run serve:local -- --lan --https --site ../my-world/dist
   certificate (made on the first run, in `~/.config/nswp/dev-https/`), its
   fingerprint to check on each device, and each port let through a firewall.
   Running it is yours: no agent runs it for you.
+- **Each new build reaches the page by itself.** Every site says when its
+  built page changes, at `/.well-known/nswp-build`, and a page served here
+  listens. Build again (`npm run build`) and a page nobody is busy in loads
+  the new build at once, putting them back where they stood, facing the same
+  way (the template keeps that through a reload). In a headset, while signing
+  in, in a room or while writing, it says the world has been updated and
+  puts Reload on the bar, for when they choose. A deployed world never
+  listens.
 
 ### A page for a real device to try
 

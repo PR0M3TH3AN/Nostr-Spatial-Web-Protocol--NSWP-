@@ -36,6 +36,20 @@
 4. **In the meantime:** "Your computers" in every world (your-computers-in-every-world.md) gives a terminal on the
    laptop inside a world, with the Bridge's speech-to-text, so `claude` can be run and spoken to there already.
 
+## Part 1, first piece: a new build reaches the page (the NSWP builder, 2026-12-11)
+
+- **What there was:** the template keeps x, z and facing through a reload (`createStay`, `src/plumbing/boot.ts`), and
+  the kit's `fresh.ts` reloads a page for the latest. But a page served from the laptop never heard of a new build:
+  the local server sends no file marks, so `fresh.ts` had nothing to compare.
+- **Built:** the local server says each new build at `/.well-known/nswp-build` (server-sent events, `built`, once the
+  built page has settled), and the kit listens on a local host only (`localBuilds`). Not busy: the new build loads at
+  once and he is put back where he stood. Busy (in a headset, signing in, in a room, writing): told, and Reload on
+  the bar.
+- **Still to come:** in a headset the reload is his press, since a reload ends VR. A BitBrowser Dev build that
+  re-enters VR on a same-page reload (its `sessiongranted`, which the kit already enters VR on, NSWP 1551) would let
+  it go at once there too: the kit would need a way to know it will. Swapping the scene without a reload is a larger
+  piece, after.
+
 ## Part 3, the Sessions tab: what the kit needs (the NSWP builder, 2026-12-11)
 
 - **What it builds on:** the channel was proven live with the owner (nswp-agents D315, D316). Its thread format is
