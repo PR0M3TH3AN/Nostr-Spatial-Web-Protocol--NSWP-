@@ -44,6 +44,8 @@ export interface HeldModel {
   hold(grip: { pose: "wrap" | "pinch" | "flat" | "trigger"; amount: number } | null): void;
   /** What it holds by, for tests: the clip and how far, or null. */
   readonly holding: { pose: string; amount: number; clip: boolean } | null;
+  /** Whether it is closed round something now: `holding !== null`, with no copy made, to be asked every frame. */
+  readonly closed: boolean;
 }
 
 /** Which control the thumb is on, from the xr-standard buttons: A/X lower, B/Y upper, the stick, the thumb rest, or none. */
@@ -162,6 +164,9 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
     palm: hand.scene.getObjectByName("palm") ?? null,
     get holding() {
       return holding ? { ...holding } : null;
+    },
+    get closed() {
+      return holding !== null;
     },
     hold(grip) {
       ctl.scene.visible = !grip;

@@ -942,7 +942,9 @@ export function createControls(opts: ControlsOptions): Controls {
     has: (id) => actions.some((x) => x.id === id),
     remove(id) {
       const i = actions.findIndex((x) => x.id === id);
-      if (i !== -1) actions.splice(i, 1);
+      // Nothing there, nothing changed: no one is told.
+      if (i === -1) return;
+      actions.splice(i, 1);
       changed();
     },
     worldMenu(m) {

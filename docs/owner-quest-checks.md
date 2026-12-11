@@ -1483,11 +1483,10 @@ world the window it opens, so BitLogin's sign-in shows as a panel over the world
 with the window open, the window stays in the flat browser, the sign-in isn't lost, and Back into VR gives your hands
 back.
 
-Install bitbrowser-windows-2026-12-11 from http://192.168.68.119:8898/apk (your desktop, while it serves it; the file is
-bitbrowser-windows-2026-12-11.apk, 178 MB, SHA-256 begins 84a8fa64). It is signed with a test key made on the desktop,
-not the laptop's, so the Quest refuses it as an update to the BitBrowser you have. Uninstall the old BitBrowser first
-(its settings, saved sign-ins, site storage and tabs go with it), then install this one; later desktop builds install
-over it. Then:
+Install the newest test build from http://192.168.68.85:8898/apk (the laptop's page; any build from
+bitbrowser-windows-2026-12-11 on has these steps). Builds since then are signed with the desktop's test key, so if
+the BitBrowser you have came from the laptop, uninstall it first (its settings, saved sign-ins, site storage and tabs
+go with it); a desktop build installs over another. Then:
 
 1. Open BitBrowser and its home page, and press the door into Cyberspace. You arrive in the BitPortal room, in VR.
 2. Open the room's menu, You, and press **Sign in** (or "Already have a BitLogin account?").
@@ -1510,7 +1509,7 @@ over it. Then:
    - Expect: BitLogin's window opens over the room as in step 2, without leaving VR, on its account page.
 
 - Say: what you saw at each Expect, and where it differed.
-- If anything goes wrong, notes and screenshots can go from the drop page at http://192.168.68.119:8898/.
+- If anything goes wrong, notes and screenshots can go from the drop page at http://192.168.68.85:8898/.
 
 One more, for the sign-in without a phone: in BitBrowser's flat browser, open https://webauthn.io and press
 **Register** with any name. Say whether a passkey was offered and made, or nothing happened or it failed. If it fails,

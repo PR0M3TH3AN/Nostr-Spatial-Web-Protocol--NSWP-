@@ -92,6 +92,14 @@ keeps now.
   whether /chunks/ may be marked immutable: both the owner's, through the orchestrator.)
 - **Headsets draw each thing twice** (once an eye): 2.4 to 4.2 times a desk's draw calls. Drawing both eyes at once
   needs three.js's newer renderer: a large change, for the plan.
+- **The menu built anew for every door, as a visitor walks a hall** (found 2026-12-11 by BitPortal's Cyberspace soak,
+  whose "listeners stay level" check failed at a desk, on a phone and in a headset: 800 to 1,000 click listeners a
+  minute made and thrown away). A hall's change refreshed the door list, which took every row out and put each back,
+  and each of those changes drew the kit's HTML menu again, every tab a new button with a listener of its own, even
+  inside a client's shell where that menu isn't shown: about 2×N menu draws for N doors at every change. Fixed in the
+  kit (perf-menu-churn): a refresh changes only the rows that changed, in one go; the HTML menu builds nothing while
+  it is put away or is the chat's pane alone; one listener on the row of tabs. BitPortal re-runs cyberspace-soak once
+  the kit is vendored.
 
 ## The Cathedral, measured (2026-12-08)
 

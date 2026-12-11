@@ -23,6 +23,7 @@
 import { MENU_LIMITS, MENU_SHOW_KEEP_MS, menuFileKind, type MenuFileKind } from "@nswp/core";
 import { onClientSignIn, setMenuPlace } from "../client-frame.js";
 import { plainPress } from "../means.js";
+import { placeAll, rowsKept } from "./rows-kept.js";
 import { ICONS, type IconName } from "./icons.js";
 import { portHere, type WorldPort } from "./port.js";
 import { keepSheet } from "./sheet-box.js";
@@ -690,6 +691,18 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // A small way to fill the screen, top centre, on a desk while the screen isn't filled (the owner's ask, 2026-11-21).
   const full = el("button", { class: "full glass", type: "button", hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
   const tabs = el("div", { class: "tabs", role: "tablist" });
+  // A tab pressed: the row's one listener, for tabs built anew at each change to them.
+  tabs.addEventListener("click", (e) => {
+    const b = (e.target as Element | null)?.closest?.("button[data-tab]") as HTMLElement | null;
+    const id = b?.dataset.tab;
+    if (!b || id === undefined || !tabs.contains(b)) return;
+    // The visitor has chosen a tab: whatever was asked for and hasn't come is no longer waited for.
+    wanted = null;
+    section = id;
+    chose = true;
+    draw();
+    (tabs.querySelector('[aria-selected="true"]') as HTMLElement | null)?.focus();
+  });
   // The sections may not all fit. Nothing said so: the strip scrolled sideways with no bar and no sign of it.
   const tabsBack = el("button", { class: "more left", type: "button", "aria-label": "Earlier sections", hidden: "" }, "‹");
   const tabsOn = el("button", { class: "more right", type: "button", "aria-label": "More sections", hidden: "" }, "›");
@@ -1028,6 +1041,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
    * A thing's model is fetched on looking in a bag (protocol/17-items.md), and looking is the Bag tab being up.
    */
   let measuringOnly = false;
+  // The rows drawn last time, by what each shows: one that shows the same is the same element (`rows-kept.ts`).
+  const kept = rowsKept<HTMLElement>();
+  const keepRow = (item: UiItemView, make: () => HTMLElement, also = ""): HTMLElement =>
+    measuringOnly ? make() : kept.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", also]), make);
   const drawField = (item: UiItemView, whose: string): HTMLElement => {
     // Its shape and its words, and not the row's own box, which stays where it is with whatever is typed in it.
     if (measuringOnly) return el("form", { class: "field" }, el("input", { type: "text" }), el("button", { type: "submit" }, item.label), el("p", { class: "to" }, whose ? `What you type here goes to ${whose}.` : ""));
@@ -1656,6 +1673,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const sizeSheet = (view: UiView, layOut: LayOut) => {
     lastView = view;
     lastLayOut = layOut;
+    // Measured, the sheet is let go of its size for a moment, and the list of rows is then as tall as all it holds,
+    // with nothing to scroll: the browser takes its scroll back to the top, and it stayed there once the size came
+    // back. So the list is put back where the visitor had it (Performance, 2026-12-11: drawn again under the pointer,
+    // a list scrolled down went back up, and the row aimed at slid away).
+    const scrolled = rows.scrollTop;
     sheet.style.height = "";
     says.classList.remove("one");
     if (sheet.hidden) {
@@ -1707,6 +1729,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // How tall it may be still holds: a sheet told to be taller than that is that tall.
     sheet.style.height = `${heldTall}px`;
     if (inSheet) says.classList.remove("one");
+    rows.scrollTop = scrolled;
   };
   // The window changed size with the menu up: what fits has changed, and no drawing follows a window's change by
   // itself. The size held is let go at once, so the sheet is never left taller or shorter than its tab needs at
@@ -1879,6 +1902,14 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       toldTab = section;
       controls.signal("menuTab");
     } else if (!open) toldTab = "";
+    // No menu on the page to build: the chat's pane alone (the client above draws the menu), or put away (crossing
+    // to another place, in a headset). Its tabs and rows were built anew at every change regardless, each with its own
+    // listener: hundreds a minute inside a client's shell as a hall's doors came and went (BitPortal's Cyberspace
+    // soak, 2026-12-11). Built once it is shown again (`setHidden`).
+    if (chatOnly || host.hidden) {
+      drawn = "";
+      return;
+    }
     // Rebuilding the buttons would drop the keyboard's place among them, so only do it when something they show has changed.
     // A picture is not text, so a new one is told from the old by which thing it is: where the menu is up, the
     // pictures of the tab in sight are each given a number the first time they are seen.
@@ -1971,16 +2002,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       ...switchTab(whole),
       ...view.sections.map((s) => {
         // One stop for the Tab key, on the tab that is up: left and right go along the rest (below).
-        const b = el("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
-        b.addEventListener("click", () => {
-          // The visitor has chosen a tab: whatever was asked for and hasn't come is no longer waited for.
-          wanted = null;
-          section = s.id;
-          chose = true;
-          draw();
-          (tabs.querySelector('[aria-selected="true"]') as HTMLElement | null)?.focus();
-        });
-        return b;
+        // Pressed through the row's one listener (below), by its `data-tab`: none of its own to make each time.
+        return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
       }),
     );
     // The section that is up is brought into sight when it is chosen or the menu comes up, and not otherwise: a
@@ -2065,17 +2088,17 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         const alone = ((kind: UiItemView["kind"]): HTMLElement | null => {
           switch (kind) {
             case "line":
-              return drawLine(item);
+              return keepRow(item, () => drawLine(item));
             case "field":
               return drawField(item, view.title);
             case "file":
-              return drawFile(item, view.title);
+              return keepRow(item, () => drawFile(item, view.title), view.title);
             case "slider":
               return drawSlider(item);
             case "button":
             case "copy":
             case "save":
-              return drawRow(item);
+              return keepRow(item, () => drawRow(item));
             case "swatch":
             case "tile":
               return null;
@@ -2100,8 +2123,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     };
     // What is about the card's own thing goes inside the card, beside its picture; the rest is the list under it.
     const inCard = new Set(current?.card?.draw ? (current.card.acts ?? []) : []);
+    kept.begin();
     const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
     const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
+    kept.end();
     // A card about something else than before: it is at the top of the list, so the list is taken back there.
     const about = current?.card ? `${section}:${current.card.title}` : "";
     const fresh = about !== cardShown;
@@ -2109,7 +2134,13 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // A box being typed in keeps the keys, and where the visitor was in it, though the list is laid out afresh.
     const typingIn = typingNow();
     const at = typingIn ? ([typingIn.input.selectionStart, typingIn.input.selectionEnd] as const) : null;
-    rows.replaceChildren(current?.card ? drawCard(current.card, beside) : "", ...laid);
+    // Changed in place, not emptied and filled: a row that is still there stays the same element, where it was, and
+    // the list stays scrolled where the visitor left it (`rows-kept.ts`). Back at the top for another tab, the menu
+    // come up again, or a card about something else (below).
+    const scrolled = rows.scrollTop;
+    const anotherTab = section !== rowsFor || !rowsOpen;
+    placeAll(rows, [...(current?.card ? [drawCard(current.card, beside)] : []), ...laid].filter((n): n is HTMLElement => typeof n !== "string") as ChildNode[]);
+    rows.scrollTop = anotherTab ? 0 : scrolled;
     // Rows come in when a tab is chosen or the menu comes up, and only then: drawn again for any other reason (a world
     // saying something changed), they are simply there.
     if (open && (section !== rowsFor || !rowsOpen) && controls.theme.motion) {
@@ -2505,11 +2536,12 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     },
     pressKey,
     setHidden(hidden) {
+      const was = host.hidden;
       host.hidden = hidden;
       if (hidden) {
         setOpen(false);
         setChatOpen(false);
-      }
+      } else if (was) draw();
     },
     remove() {
       clearInterval(tick);

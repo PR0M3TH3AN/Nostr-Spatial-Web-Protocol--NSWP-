@@ -12870,7 +12870,8 @@ ${e.o.says}`;
       has: (id2) => actions.some((x) => x.id === id2),
       remove(id2) {
         const i = actions.findIndex((x) => x.id === id2);
-        if (i !== -1) actions.splice(i, 1);
+        if (i === -1) return;
+        actions.splice(i, 1);
         changed();
       },
       worldMenu(m) {
@@ -20539,7 +20540,7 @@ ${e.o.says}`;
     const scale = Math.min(1, (far - inner) / (1 - inner)) / far;
     return [x * scale, y * scale];
   }
-  var DEFAULT_COMFORT = { move: "steps", turn: "steps", turnStep: 30, narrow: true, fade: true, moveHand: "left" };
+  var DEFAULT_COMFORT = { move: "smooth", turn: "smooth", turnStep: 30, narrow: false, fade: false, moveHand: "left" };
   var CASUAL_COMFORT = { move: "steps", turn: "steps", narrow: true, fade: true };
   var INTENSE_COMFORT = { move: "smooth", turn: "smooth", narrow: false, fade: false };
   var isIntense = (comfort) => comfort.move === "smooth" && comfort.turn === "smooth";
@@ -20687,9 +20688,11 @@ ${e.o.says}`;
   };
 
   // packages/sdk/src/comfort-controls.ts
-  var MOVE_QUESTION = {
-    casual: "Casual: point to step, turn in notches",
-    intense: "Intense: walk and turn smoothly with the sticks"
+  var MOVE_NOTE = {
+    says: "You walk and turn smoothly with the sticks. If that makes you feel unwell, move in steps: point at the floor to step there, and turn a notch at a time. Moving, in this menu, changes it whenever you like.",
+    steps: "Move in steps instead",
+    smooth: "Keep moving smoothly",
+    stays: 15
   };
   function keepComfort(o) {
     const came = arrivedSettings();
@@ -20779,31 +20782,38 @@ ${e.o.says}`;
           act: () => change2({ fade: !comfort.fade })
         }
       );
-      let asking = false;
-      const answer = (intense) => {
-        asking = false;
+      let telling = false;
+      let goesBy;
+      const answer = (intense, said3 = true) => {
+        if (!telling) return;
+        telling = false;
+        clearTimeout(goesBy);
         setComfort(intense ? INTENSE_COMFORT : CASUAL_COMFORT, true);
-        controls2.say(intense ? "Intense: one stick walks, the other turns, smoothly. You can change it in Moving." : "Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+        if (!intense) controls2.say("Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+        else if (said3) controls2.say("Moving smoothly. You can change it in Moving.");
+        controls2.signal("hide:how-you-move");
       };
-      controls2.addSection({ id: "how-you-move", label: "How you move", icon: "step", note: () => asking ? "You can change this whenever you like, in Moving." : "" });
+      controls2.addSection({ id: "how-you-move", label: "How you move", icon: "motion", note: () => telling ? MOVE_NOTE.says : "" });
       controls2.add(
-        { id: "how-casual", section: "how-you-move", icon: "step", hidden: () => !asking, label: MOVE_QUESTION.casual, act: () => answer(false) },
-        { id: "how-intense", section: "how-you-move", icon: "motion", hidden: () => !asking, label: MOVE_QUESTION.intense, act: () => answer(true) }
+        { id: "how-casual", section: "how-you-move", icon: "step", hidden: () => !telling, label: MOVE_NOTE.steps, act: () => answer(false) },
+        { id: "how-intense", section: "how-you-move", icon: "motion", hidden: () => !telling, label: MOVE_NOTE.smooth, act: () => answer(true) }
       );
-      let askedAt = 0;
-      const stopAsking = controls2.onSignal((name) => {
-        if (name === "menuClose" && asking && o.presenting() && performance.now() - askedAt > 1500) answer(false);
+      let toldAt = 0;
+      const stopTelling = controls2.onSignal((name) => {
+        if (name === "menuClose" && telling && o.presenting() && performance.now() - toldAt > 1500) answer(true, false);
       });
-      const ask = () => {
-        if (answered || asking || !mayAskHowTheyMove()) return;
-        asking = true;
-        askedAt = performance.now();
+      const tell2 = () => {
+        if (answered || telling || !mayAskHowTheyMove()) return;
+        telling = true;
+        toldAt = performance.now();
         controls2.signal("show:how-you-move");
+        goesBy = setTimeout(() => answer(true, false), MOVE_NOTE.stays * 1e3);
       };
-      const stopStart = o.onSessionStart?.(ask);
+      const stopStart = o.onSessionStart?.(tell2);
       stops.push(() => {
         stopStart?.();
-        stopAsking();
+        stopTelling();
+        clearTimeout(goesBy);
       });
     }
     return {
@@ -62774,6 +62784,8 @@ if (fuv.x <= 1.0) {
       if (!ownHeld) {
         heldHand?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
         ownHeld = { palm, model: heldHand };
+      } else if (heldHand && !heldHand.closed) {
+        heldHand.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
       }
       return true;
     };
@@ -65496,6 +65508,43 @@ if (fuv.x <= 1.0) {
     return made;
   }
 
+  // packages/sdk/src/ui/rows-kept.ts
+  function rowsKept() {
+    let last = /* @__PURE__ */ new Map();
+    let now = /* @__PURE__ */ new Map();
+    return {
+      begin() {
+        now = /* @__PURE__ */ new Map();
+      },
+      keep(key, make) {
+        const had = now.has(key) ? void 0 : last.get(key);
+        const made = had ?? make();
+        if (!now.has(key)) now.set(key, made);
+        return made;
+      },
+      end() {
+        last = now;
+      }
+    };
+  }
+  function placeAll(parent, want2) {
+    const wanted = new Set(want2);
+    for (let i = parent.childNodes.length - 1; i >= 0; i--) {
+      const child = parent.childNodes[i];
+      if (!wanted.has(child)) parent.removeChild(child);
+    }
+    let moved2 = 0;
+    for (let i = 0; i < want2.length; i++) {
+      const node = want2[i];
+      const at = parent.childNodes[i] ?? null;
+      if (at === node) continue;
+      parent.insertBefore(node, at);
+      moved2++;
+    }
+    while (parent.childNodes.length > want2.length) parent.removeChild(parent.childNodes[parent.childNodes.length - 1]);
+    return moved2;
+  }
+
   // packages/sdk/src/ui/port.ts
   function portHere(controls2) {
     return {
@@ -66282,6 +66331,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const asWho = el("div", { class: "as glass", role: "status" }, asFace, el("span", { class: "who" }, asLead, asName));
     const full = el("button", { class: "full glass", type: "button", hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
     const tabs = el("div", { class: "tabs", role: "tablist" });
+    tabs.addEventListener("click", (e) => {
+      const b = e.target?.closest?.("button[data-tab]");
+      const id3 = b?.dataset.tab;
+      if (!b || id3 === void 0 || !tabs.contains(b)) return;
+      wanted = null;
+      section = id3;
+      chose = true;
+      draw();
+      tabs.querySelector('[aria-selected="true"]')?.focus();
+    });
     const tabsBack = el("button", { class: "more left", type: "button", "aria-label": "Earlier sections", hidden: "" }, "\u2039");
     const tabsOn = el("button", { class: "more right", type: "button", "aria-label": "More sections", hidden: "" }, "\u203A");
     const tabbar = el("div", { class: "tabbar" }, tabsBack, tabs, tabsOn);
@@ -66541,6 +66600,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return [...fields.values()].find((f) => f.input === at);
     };
     let measuringOnly = false;
+    const kept2 = rowsKept();
+    const keepRow = (item, make, also = "") => measuringOnly ? make() : kept2.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", also]), make);
     const drawField = (item, whose) => {
       if (measuringOnly) return el("form", { class: "field" }, el("input", { type: "text" }), el("button", { type: "submit" }, item.label), el("p", { class: "to" }, whose ? `What you type here goes to ${whose}.` : ""));
       let f = fields.get(item.id);
@@ -67031,6 +67092,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const sizeSheet = (view2, layOut) => {
       lastView = view2;
       lastLayOut = layOut;
+      const scrolled = rows.scrollTop;
       sheet.style.height = "";
       says.classList.remove("one");
       if (sheet.hidden) {
@@ -67077,6 +67139,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       heldTall = Math.max(heldTall, Math.ceil(around + most));
       sheet.style.height = `${heldTall}px`;
       if (inSheet) says.classList.remove("one");
+      rows.scrollTop = scrolled;
     };
     let resized = null;
     const onWindowSize = () => {
@@ -67202,6 +67265,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         toldTab = section;
         controls2.signal("menuTab");
       } else if (!open3) toldTab = "";
+      if (chatOnly || host.hidden) {
+        drawn2 = "";
+        return;
+      }
       const inSight = open3 ? view2.sections.find((s) => s.id === section) : void 0;
       const pictured = inSight ? [inSight.card?.face ? markOf2(inSight.card.face) : 0, ...inSight.items.map((i) => i.picture ? markOf2(i.picture()) : 0)] : [];
       const now = JSON.stringify([view2.hotbar, view2.pins, view2.pinsFull, view2.sections, section, open3, view2.presence, pictured, controls2.menuOf, whole2.world?.name ?? "", whole2.world?.tabs ?? []]);
@@ -67274,15 +67341,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       tabs.replaceChildren(
         ...switchTab(whole2),
         ...view2.sections.map((s) => {
-          const b = el("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
-          b.addEventListener("click", () => {
-            wanted = null;
-            section = s.id;
-            chose = true;
-            draw();
-            tabs.querySelector('[aria-selected="true"]')?.focus();
-          });
-          return b;
+          return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
         })
       );
       const showing2 = open3 ? section : "";
@@ -67353,17 +67412,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const alone = ((kind) => {
             switch (kind) {
               case "line":
-                return drawLine(item);
+                return keepRow(item, () => drawLine(item));
               case "field":
                 return drawField(item, view2.title);
               case "file":
-                return drawFile(item, view2.title);
+                return keepRow(item, () => drawFile(item, view2.title), view2.title);
               case "slider":
                 return drawSlider(item);
               case "button":
               case "copy":
               case "save":
-                return drawRow(item);
+                return keepRow(item, () => drawRow(item));
               case "swatch":
               case "tile":
                 return null;
@@ -67387,14 +67446,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return laid2;
       };
       const inCard = new Set(current?.card?.draw ? current.card.acts ?? [] : []);
+      kept2.begin();
       const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
       const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
+      kept2.end();
       const about = current?.card ? `${section}:${current.card.title}` : "";
       const fresh = about !== cardShown;
       cardShown = about;
       const typingIn = typingNow();
       const at = typingIn ? [typingIn.input.selectionStart, typingIn.input.selectionEnd] : null;
-      rows.replaceChildren(current?.card ? drawCard2(current.card, beside) : "", ...laid);
+      const scrolled = rows.scrollTop;
+      const anotherTab = section !== rowsFor || !rowsOpen;
+      placeAll(rows, [...current?.card ? [drawCard2(current.card, beside)] : [], ...laid].filter((n) => typeof n !== "string"));
+      rows.scrollTop = anotherTab ? 0 : scrolled;
       if (open3 && (section !== rowsFor || !rowsOpen) && controls2.theme.motion) {
         [...rows.children].forEach((row, n) => row.style.setProperty("--n", String(n)));
         rows.classList.remove("arriving");
@@ -67712,11 +67776,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       pressKey,
       setHidden(hidden2) {
+        const was = host.hidden;
         host.hidden = hidden2;
         if (hidden2) {
           setOpen2(false);
           setChatOpen(false);
-        }
+        } else if (was) draw();
       },
       remove() {
         clearInterval(tick);
@@ -69487,6 +69552,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const d = createMenuDrawing(controls2, { width: SHEET_LOOK.sheet.wide, scale: SHEET_IN_ENGINES.scale, glass: 0.95, most: SHEET_IN_ENGINES.most, shown: () => open2 });
     const stopView = controls2.subscribe(() => d.again());
     const stopSignals = controls2.onSignal((name) => {
+      if (name.startsWith("hide:")) {
+        if (open2 && d.section === name.slice(5)) {
+          setOpen(false);
+          tellEngine({ type: "console", open: false });
+        }
+        return;
+      }
       if (!name.startsWith("show:") || !engineParts()?.presenting) return;
       d.section = name.slice(5);
       setOpen(true);
