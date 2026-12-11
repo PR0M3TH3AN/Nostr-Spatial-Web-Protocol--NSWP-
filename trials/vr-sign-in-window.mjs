@@ -10,6 +10,10 @@
 //   - signed in there, the window closes itself, and the visitor is signed in, still in VR, where they were.
 // And the same press without the stand-in (the Quest's own browser): "Sign In using Phone", the /headset/ page, and the
 // session ended for it, as today.
+// And a guest, with the stand-in (BitLogin 170, "secure the guest that opened it"): You's "Create an account" opens
+// BitLogin's own window at /connect/#secure, never the phone's /headset/#create, the session goes on, and once the
+// window has made the guest an account (the same key, the signer says guest: false) the visitor is that account, still
+// in VR, where they were.
 //
 // What is real: this checkout's build of the Grove, its kit, a real Chrome, a real mouse press into VR. Made up: the
 // headset (iwer), the browser's `nswp.can` (an init script), and BitLogin (a stand-in signer that says nobody is
@@ -37,24 +41,29 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
 };
 
-/** BitLogin's hidden signer, stood in: nobody is signed in, and every question it is asked is noted. */
-const signerPage = `<!doctype html><meta charset="utf-8"><script>
+/**
+ * BitLogin's hidden signer, stood in: nobody is signed in (or, for a guest, this browser's guest is), and every
+ * question it is asked is noted. `__signIn` is what BitLogin's window would have it say once done there: signed in, or
+ * for a guest, the same key now an account.
+ */
+const signerPage = (guest) => `<!doctype html><meta charset="utf-8"><script>
 const WORLD = ${JSON.stringify(WORLD)};
+const KEY = "${"a".repeat(64)}";
 const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, WORLD);
-// Signed in, in BitLogin's window: this script calls it, as the real window would have the signer say so.
-window.__signIn = () => say({ t: "state", unlocked: true, pubkey: "${"a".repeat(64)}", name: "Ada" });
+let now = ${guest ? `{ unlocked: true, pubkey: KEY, guest: true }` : `{ unlocked: false }`};
+window.__signIn = () => { now = { unlocked: true, pubkey: KEY, name: "Ada", guest: false }; say({ t: "state", ...now }); };
 addEventListener("message", (e) => {
   const d = e.data;
   if (e.origin !== WORLD || !d || d.nswp !== "nswp-signer") return;
   window.__asked?.(d.t);
-  if (d.t === "state") say({ t: "state", ...(d.id ? { id: d.id } : {}), unlocked: false });
+  if (d.t === "state") say({ t: "state", ...(d.id ? { id: d.id } : {}), ...now });
 });
 say({ t: "ready" });
 </script>`;
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--host-resolver-rules=MAP * ~NOTFOUND"] });
-const run = async (STAND_IN) => {
-  const LABEL = STAND_IN ? "windows" : "Quest browser";
+const run = async (STAND_IN, GUEST = false) => {
+  const LABEL = STAND_IN ? (GUEST ? "windows, a guest" : "windows") : "Quest browser";
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
   // The stand-in browser: it says it shows a page's windows where the visitor is, a headset included, as BitBrowser
@@ -68,7 +77,7 @@ const run = async (STAND_IN) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === SIGN_IN) {
-      if (url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
+      if (url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage(GUEST) });
       if (url.pathname === "/headset/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>stand-in phone page</title><p>A stand-in for BitLogin's page for signing in from a phone." });
       if (url.pathname === "/connect/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>stand-in sign-in window</title>" });
     }
@@ -91,7 +100,8 @@ const run = async (STAND_IN) => {
   await page.goto(`${WORLD}/`, { timeout: 60000 });
   await until(() => page.evaluate(() => window.__nswpTest?.state?.ready === true), 60000);
   await page.evaluate(() => window.__nswpTest.controls.onSay((t) => window.__said(t)));
-  await until(() => page.evaluate(() => window.__nswpTest.signer?.()?.state === "locked"), 20000);
+  const startedAs = await until(() => page.evaluate((guest) => { const s = window.__nswpTest.signer?.(); return guest ? s?.state === "unlocked" && s.guest === true : s?.state === "locked"; }, GUEST), 20000);
+  if (GUEST) check("windows, a guest: the signer says this browser's guest is signed in", !!startedAs, await page.evaluate(() => ({ state: window.__nswpTest.signer?.()?.state, guest: window.__nswpTest.signer?.()?.guest })));
 
   const presenting = () => page.evaluate(() => window.__nswpTest.state.xr === "presenting");
   const enterByPress = async () => {
@@ -107,51 +117,57 @@ const run = async (STAND_IN) => {
   const offer = () => page.evaluate(() => { const go = document.getElementById("nswp-enter-vr"); return go ? { go: go.textContent, disabled: go.disabled, hint: document.getElementById("nswp-enter-hint")?.textContent ?? "" } : null; });
   const pressOffer = async () => { const box = await page.locator("#nswp-enter-vr").boundingBox(); if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); };
 
-  const timer = setTimeout(() => { console.error("vr-sign-in-window: out of time"); process.exit(2); }, 200000);
+  const timer = setTimeout(() => { console.error("vr-sign-in-window: out of time"); process.exit(2); }, 280000);
   timer.unref();
   check(`${LABEL}: a real press starts a session in the made-up headset`, await enterByPress(), await page.evaluate(() => window.__nswpTest.state.xr));
   await page.evaluate(() => { let top = window.__nswpTest.console.group; while (top.parent) top = top.parent; let cam = null; top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; }); cam.parent.position.x += 1.5; cam.parent.position.z -= 2; });
   const before = await rigAt();
-  const youLabel = () => page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "signer")?.label ?? null);
-  const youRow = await youLabel();
-  const wantRow = STAND_IN ? "Sign In" : "Sign In using Phone";
-  check(`${LABEL}: in a headset, You's sign-in reads ${wantRow}`, youRow === wantRow, youRow);
+  const rowLabel = (id) => page.evaluate((id) => window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === id)?.label ?? null, id);
+  const youLabel = () => rowLabel("signer");
+  // A guest's row is "Create an account" (vr-way.ts, create-from-phone); everyone else's is the sign-in row.
+  const ROW = GUEST ? "create-from-phone" : "signer";
+  if (GUEST) check("windows, a guest: Sign In reads Sign In, beside it", (await rowLabel("sign-in-from-phone")) === "Sign In", await rowLabel("sign-in-from-phone"));
+  const youRow = await rowLabel(ROW);
+  const wantRow = GUEST ? "Create an account" : STAND_IN ? "Sign In" : "Sign In using Phone";
+  check(`${LABEL}: in a headset, You's ${GUEST ? "account row" : "sign-in"} reads ${wantRow}`, youRow === wantRow, youRow);
   asked.length = 0;
   said.length = 0;
   const pressedAt = Date.now();
-  await page.evaluate(() => window.__nswpTest.controls.run("signer"));
+  await page.evaluate((id) => window.__nswpTest.controls.run(id), ROW);
   await until(() => popups.length > 0, 8000);
   const openedIn = Date.now() - pressedAt;
   const win = popups.at(-1);
-  const wantPage = STAND_IN ? `${SIGN_IN}/connect/` : `${SIGN_IN}/headset/`;
-  check(`${LABEL}: the press opens ${STAND_IN ? "BitLogin's own sign-in window (/connect/)" : "BitLogin's /headset/ page"} as a window`, popups.length === 1 && win?.url() === wantPage, popups.map((p) => p.url()));
+  const wantPage = GUEST ? `${SIGN_IN}/connect/#secure` : STAND_IN ? `${SIGN_IN}/connect/` : `${SIGN_IN}/headset/`;
+  const pageSaid = GUEST ? "BitLogin's own window securing this guest (/connect/#secure)" : STAND_IN ? "BitLogin's own sign-in window (/connect/)" : "BitLogin's /headset/ page";
+  check(`${LABEL}: the press opens ${pageSaid} as a window`, popups.length === 1 && win?.url() === wantPage, popups.map((p) => p.url()));
   if (STAND_IN) {
-    check("windows: it opens at the press, with no hold to read a line about leaving VR", openedIn < 1000, openedIn);
+    check(`${LABEL}: it opens at the press, with no hold to read a line about leaving VR`, openedIn < 1000, openedIn);
     // Looked at every tenth of a second for four seconds: a session the kit ended, even for a moment, is caught.
     const looks = [];
     for (let i = 0; i < 40; i++) {
       looks.push(await presenting());
       await page.waitForTimeout(100);
     }
-    check("windows: the session is never ended, looked at every tenth of a second for four seconds", looks.every(Boolean), { ended: looks.filter((x) => !x).length, xr: await page.evaluate(() => window.__nswpTest.state.xr) });
+    check(`${LABEL}: the session is never ended, looked at every tenth of a second for four seconds`, looks.every(Boolean), { ended: looks.filter((x) => !x).length, xr: await page.evaluate(() => window.__nswpTest.state.xr) });
     const drawn = () => page.evaluate(() => window.__nswpTest.framesDrawn?.() ?? -1);
     const was = await drawn();
     await page.waitForTimeout(1500);
     const frames = (await drawn()) - was;
-    check("windows: the world is still drawn behind the window (the headset's frames go on)", frames > 0, frames);
-    check("windows: nothing is said about leaving VR", !said.some((t) => t.startsWith("Taking you out of VR")), said);
-    // The window's own line (ui/vr-aside.ts, VR_WINDOW_SAYS["sign-in"]): open here in VR, and they stay where they are.
-    check("windows: the window's own line is said: sign in there, and stay where you are", said.includes("BitLogin's window is open, here in VR. Sign in there, and you stay where you are."), said);
-    check("windows: no Back into VR over the page", (await offer()) === null || (await page.locator("#nswp-enter-vr").isVisible().catch(() => false)) === false, await offer());
+    check(`${LABEL}: the world is still drawn behind the window (the headset's frames go on)`, frames > 0, frames);
+    check(`${LABEL}: nothing is said about leaving VR`, !said.some((t) => t.startsWith("Taking you out of VR")), said);
+    // The window's own line (ui/vr-aside.ts, VR_WINDOW_SAYS): open here in VR; for a guest, to secure their account.
+    const windowLine = GUEST ? "BitLogin's page is open, here in VR, to secure your account. Close it when you're done." : "BitLogin's window is open, here in VR. Sign in there, and you stay where you are.";
+    check(`${LABEL}: the window's own line is said`, said.includes(windowLine), said);
+    check(`${LABEL}: no Back into VR over the page`, (await offer()) === null || (await page.locator("#nswp-enter-vr").isVisible().catch(() => false)) === false, await offer());
     // Signed in there: the signer says so, and the window closes itself, as BitLogin's does.
     const signerFrame = page.frames().find((f) => f.url().startsWith(`${SIGN_IN}/signer/`));
     await signerFrame?.evaluate(() => window.__signIn());
     await win.evaluate(() => window.close()).catch(() => {});
-    const signedIn = await until(() => page.evaluate(() => window.__nswpTest.signer?.()?.state === "unlocked"), 8000);
-    check("windows: signed in there, the window gone, the visitor is signed in here", !!signedIn && win.isClosed(), { state: await page.evaluate(() => window.__nswpTest.signer?.()?.state), closed: win.isClosed() });
+    const signedIn = await until(() => page.evaluate(() => { const s = window.__nswpTest.signer?.(); return s?.state === "unlocked" && s.guest !== true; }), 8000);
+    check(`${LABEL}: signed in there, the window gone, the visitor is signed in here`, !!signedIn && win.isClosed(), { state: await page.evaluate(() => window.__nswpTest.signer?.()?.state), closed: win.isClosed() });
     const rowAfter = await until(async () => { const l = await youLabel(); return l?.startsWith("Signed in as Ada") ? l : null; }, 8000);
-    check("windows: You's row says who they are signed in as", !!rowAfter, await youLabel());
-    check("windows: and the visitor is still in VR, where they were", (await presenting()) && JSON.stringify(await rigAt()) === JSON.stringify(before), { xr: await page.evaluate(() => window.__nswpTest.state.xr), before, after: await rigAt() });
+    check(`${LABEL}: You's row says who they are signed in as`, !!rowAfter, await youLabel());
+    check(`${LABEL}: and the visitor is still in VR, where they were`, (await presenting()) && JSON.stringify(await rigAt()) === JSON.stringify(before), { xr: await page.evaluate(() => window.__nswpTest.state.xr), before, after: await rigAt() });
   } else {
     await until(async () => !(await presenting()), 8000);
     check("Quest browser: the session is ended for the window, as before", !(await presenting()), await page.evaluate(() => window.__nswpTest.state.xr));
@@ -163,6 +179,7 @@ const run = async (STAND_IN) => {
 };
 try {
   await run(true);
+  await run(true, true);
   await run(false);
 } finally {
   await browser.close();
