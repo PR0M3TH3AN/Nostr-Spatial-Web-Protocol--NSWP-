@@ -1449,7 +1449,7 @@ http://192.168.68.84:8898 (BitBrowser's page there; its SHA-256 begins 5565a05d)
 
 - Say: any question that still came up (what it asked), and whether Go back worked.
 
-## 75. Singers in step with your Bluetooth headphones (five minutes; live since kit 0.150.0)
+## 75. Singers in step with your Bluetooth headphones (five minutes; live since kit 0.150.0, the nudge since 0.151.0)
 
 Since kit 0.150.0 a singer's mouth waits for the sound to reach you, as far as your browser says how long that is, and
 everyone in a room keeps one clock for the music. Bluetooth adds about 100 to 300 ms that some browsers under-report;
@@ -1465,8 +1465,11 @@ this check says how far the Quest's browser gets it right. In the Cathedral (htt
 
 - Say: the two figures from steps 1 and 2, and for steps 3 and 4 whether mouths were with the sound, ahead of it
   (by about how much), or behind it.
-- If mouths are still ahead with the headphones, a "Sound comes late? Nudge" control on the Sound row is the planned
-  fix (docs/backlog/music-in-sync.md); your answer sets its starting point.
+5. Since kit 0.151.0 (2026-12-10) the Sound tab has **Sound comes late? Nudge** under "Sound reaches you after". With
+   the headphones on, if mouths still move before you hear them, press it (50 ms a press) until they match. It is kept
+   on this device and goes with you into every world.
+
+- Say: the nudge that made mouths match with your headphones, or that none was needed.
 
 ## 76. Signing in by phone in BitBrowser, kept when VR ends (six minutes; build bitbrowser-paneltyping, 2026-12-10)
 
