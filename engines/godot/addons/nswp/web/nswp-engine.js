@@ -4778,21 +4778,21 @@ var NSWP = (() => {
   function createChatGate(limits = CHAT_LIMITS) {
     const ids = [];
     let times = [];
-    const recent = (now2) => times = times.filter((t) => now2 - t < limits.perMs);
+    const recent = (now) => times = times.filter((t) => now - t < limits.perMs);
     return {
-      take(id2, now2) {
+      take(id2, now) {
         if (ids.includes(id2))
           return false;
         ids.push(id2);
         if (ids.length > limits.remembered)
           ids.shift();
-        if (recent(now2).length >= limits.burst)
+        if (recent(now).length >= limits.burst)
           return false;
-        times.push(now2);
+        times.push(now);
         return true;
       },
-      room(now2) {
-        return recent(now2).length < limits.burst;
+      room(now) {
+        return recent(now).length < limits.burst;
       }
     };
   }
@@ -5148,7 +5148,7 @@ var NSWP = (() => {
     return !!v2 && typeof v2 === "object" && isHex64(v2.id) && isHex64(v2.pubkey) && typeof v2.sig === "string" && HEX1282.test(v2.sig) && Number.isInteger(v2.kind) && Number.isInteger(v2.created_at) && typeof v2.content === "string" && Array.isArray(v2.tags) && v2.tags.every((t) => Array.isArray(t) && t.every((x) => typeof x === "string"));
   };
   function readOwnerList(event, o = {}) {
-    const now2 = o.now ?? Math.floor(Date.now() / 1e3);
+    const now = o.now ?? Math.floor(Date.now() / 1e3);
     if (!shaped(event))
       return no3("not_an_event");
     const e = event;
@@ -5179,7 +5179,7 @@ var NSWP = (() => {
     const people2 = e.tags.filter((t) => t[0] === "p");
     if (people2.length > OWNER_LIST_LIMITS.read)
       return no3("too_many_entries");
-    if (e.created_at > now2 + OWNER_LIST_LIMITS.ahead)
+    if (e.created_at > now + OWNER_LIST_LIMITS.ahead)
       return no3("from_the_future");
     let signed = false;
     try {
@@ -5202,7 +5202,7 @@ var NSWP = (() => {
     return { ok: true, scope, subject, signer: e.pubkey, entries, skipped };
   }
   function resolveOwnerList(events2, q2) {
-    const now2 = q2.now ?? Math.floor(Date.now() / 1e3);
+    const now = q2.now ?? Math.floor(Date.now() / 1e3);
     const d = listD(q2.scope, q2.subject, q2.namespace ?? LIST_NAMESPACE);
     const root = q2.root === void 0 ? isListSubject(q2.subject) ? [q2.subject.split(":")[1]] : null : cleanRoot(q2.root);
     if (!root)
@@ -5225,7 +5225,7 @@ var NSWP = (() => {
       if (!signed)
         continue;
       seen.add(e.id);
-      if (e.created_at > now2 + OWNER_LIST_LIMITS.ahead)
+      if (e.created_at > now + OWNER_LIST_LIMITS.ahead)
         futureDated.push(e.id);
       else
         candidates.push(e);
@@ -5233,7 +5233,7 @@ var NSWP = (() => {
     if (!candidates.length)
       return { ok: false, reason: "not_found", futureDated };
     candidates.sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1));
-    return { ...readOwnerList(candidates[0], { root, now: now2 }), futureDated };
+    return { ...readOwnerList(candidates[0], { root, now }), futureDated };
   }
   function ownerListTemplate(o) {
     const people2 = [...new Set(o.people)].sort();
@@ -5799,7 +5799,7 @@ var NSWP = (() => {
       c.warn("unknown_value", w, `Ignoring an unknown value for "${w}".`);
     return c.result({ look, seed });
   }
-  function docentScreens(look, member, now2, shown5 = {}) {
+  function docentScreens(look, member, now, shown5 = {}) {
     const pictures = shown5.pictures !== false && !member.guest;
     const chat = shown5.chat !== false;
     const mark = { shows: "mark" };
@@ -5815,7 +5815,7 @@ var NSWP = (() => {
     };
     const has = { picture: !!member.picture, banner: !!member.banner };
     const said3 = (value) => typeof value === "string" && emojiOnly(value)?.length === 1 ? emojiOnly(value)[0] : "";
-    const written = member.written && member.written.until > now2 ? said3(member.written.emoji) : "";
+    const written = member.written && member.written.until > now ? said3(member.written.emoji) : "";
     const face = said3(member.face);
     const eye = chat && written ? { shows: "emoji", emoji: written } : chat && face ? { shows: "emoji", emoji: face } : screen(cleanEye(look.eye) || LOOK_EYES[0], has);
     return { eye, chest: screen(cleanChest(look.chest) || LOOK_CHESTS[0], has) };
@@ -6142,22 +6142,22 @@ var NSWP = (() => {
      */
     graceMs: 1e3
   };
-  function relayClosed(note, to, now2) {
+  function relayClosed(note, to, now) {
     const at = note?.closed?.[to];
-    return at !== void 0 && now2 - at <= RELAY_PICK.staleMs;
+    return at !== void 0 && now - at <= RELAY_PICK.staleMs;
   }
-  function relayScore(note, now2) {
-    if (!note || now2 - note.at > RELAY_PICK.staleMs)
+  function relayScore(note, now) {
+    if (!note || now - note.at > RELAY_PICK.staleMs)
       return 0.5;
     return (note.ok + 1) / (note.ok + note.failed + 2);
   }
-  function learnRelays(notes2, results, now2) {
+  function learnRelays(notes2, results, now) {
     const next = { ...notes2 };
     for (const [url, said3] of Object.entries(results)) {
       const clean3 = cleanRelayUrl(url);
       if (!clean3)
         continue;
-      const had = next[clean3] && now2 - next[clean3].at <= RELAY_PICK.staleMs ? next[clean3] : { ok: 0, failed: 0, at: now2 };
+      const had = next[clean3] && now - next[clean3].at <= RELAY_PICK.staleMs ? next[clean3] : { ok: 0, failed: 0, at: now };
       let { ok, failed: failed2 } = had;
       if (said3 === "ok" || said3 === "eose")
         ok++;
@@ -6169,10 +6169,10 @@ var NSWP = (() => {
       }
       const closed = { ...had.closed ?? {} };
       if (/^closed: (auth-required|restricted):/.test(said3))
-        closed.read = now2;
+        closed.read = now;
       if (/^rejected: (auth-required|restricted):/.test(said3))
-        closed.write = now2;
-      next[clean3] = { ok, failed: failed2, at: now2, ...closed.read !== void 0 || closed.write !== void 0 ? { closed } : {} };
+        closed.write = now;
+      next[clean3] = { ok, failed: failed2, at: now, ...closed.read !== void 0 || closed.write !== void 0 ? { closed } : {} };
     }
     const kept2 = Object.entries(next).sort((a, b) => b[1].at - a[1].at).slice(0, RELAY_PICK.kept);
     return Object.fromEntries(kept2);
@@ -6317,10 +6317,10 @@ var NSWP = (() => {
             return;
           asked2 = true;
           conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
-          const now2 = Date.now();
-          hardest = now2 + timeoutMs + fair;
-          if (now2 + fair > deadline) {
-            deadline = now2 + fair;
+          const now = Date.now();
+          hardest = now + timeoutMs + fair;
+          if (now + fair > deadline) {
+            deadline = now + fair;
             clearTimeout(timer);
             timer = setTimeout(due, fair);
           }
@@ -6984,12 +6984,12 @@ ${roomName}`)));
       selfMemo = { digest, self: getPublicKey(sessionKey) };
     return selfMemo.self;
   };
-  function openSignal(event, sessionKey, topic, now2 = nowSeconds()) {
+  function openSignal(event, sessionKey, topic, now = nowSeconds()) {
     if (!hasEventShape(event) || event.kind !== ROOM_SIGNAL_KIND)
       return null;
     if (getTagValue(event, "x") !== topic)
       return null;
-    if (Math.abs(now2 - event.created_at) > ROOM_LIMITS.signalMaxAgeSec)
+    if (Math.abs(now - event.created_at) > ROOM_LIMITS.signalMaxAgeSec)
       return null;
     const self2 = selfOf(sessionKey);
     if (event.pubkey === self2)
@@ -7388,7 +7388,7 @@ ${roomName}`)));
       c.error("bad_signature", "", "The pass is not a validly signed Nostr event.");
       return c.result(null);
     }
-    const now2 = opts.now ?? nowSeconds();
+    const now = opts.now ?? nowSeconds();
     if (event.kind !== ROOM_PASS_KIND)
       c.error("wrong_kind", "kind", `Expected kind ${ROOM_PASS_KIND}.`);
     const one = (name2) => {
@@ -7424,13 +7424,13 @@ ${roomName}`)));
       if (!/^\d+$/.test(exp) || !Number.isSafeInteger(expiresAt))
         c.error("invalid_expiration", "tags.expiration", "expiration must be an integer timestamp.");
       else {
-        if (expiresAt <= now2)
+        if (expiresAt <= now)
           c.error("pass_expired", "tags.expiration", "The pass has expired.");
         if (expiresAt - event.created_at > PASS_LIMITS.maxTtlSec)
           c.error("ttl_too_long", "tags.expiration", `A pass may live at most ${PASS_LIMITS.maxTtlSec / 3600} hours.`);
       }
     }
-    if (event.created_at > now2 + PASS_LIMITS.skewSec)
+    if (event.created_at > now + PASS_LIMITS.skewSec)
       c.error("created_in_future", "created_at", "The pass is dated in the future.");
     const names = getTags(event, "name");
     if (names.length > 1)
@@ -7455,7 +7455,7 @@ ${roomName}`)));
     let device = "";
     let until = expiresAt;
     if (opts.device !== void 0) {
-      const granted = checkDeviceGrant(opts.device, { origin: expectedOrigin, now: now2, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
+      const granted = checkDeviceGrant(opts.device, { origin: expectedOrigin, now, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
       if (granted) {
         pubkey = granted.identity;
         device = event.pubkey;
@@ -7686,11 +7686,11 @@ ${roomName}`)));
     const text2 = cleanMessage(m.text);
     return to.length && text2 ? { id: m.id, from: m.from, to, text: text2, at: m.at } : null;
   }
-  function buildMessageRelays(relays, now2) {
+  function buildMessageRelays(relays, now) {
     const clean3 = [...new Set(relays.map(cleanRelayUrl).filter(Boolean))].slice(0, MESSAGE_LIMITS.relays);
     if (clean3.length === 0)
       return null;
-    return { kind: MESSAGE_RELAYS_KIND, created_at: Math.floor(now2), tags: clean3.map((url) => ["relay", url]), content: "" };
+    return { kind: MESSAGE_RELAYS_KIND, created_at: Math.floor(now), tags: clean3.map((url) => ["relay", url]), content: "" };
   }
 
   // packages/core/dist/score.js
@@ -7873,14 +7873,14 @@ ${roomName}`)));
     }
     return { ok: true, list: { issuer, part, signedAt: e.created_at, issuedAt, validUntil, marks, event: e } };
   }
-  function cancelledAnswer(list, mark, now2) {
+  function cancelledAnswer(list, mark, now) {
     const m = cleanMark(mark);
     if (!list || !m || list.part !== null && m[0] !== list.part)
       return "unknown";
     const ends = list.marks.get(m);
-    if (ends !== void 0 && (ends === null || ends > now2))
+    if (ends !== void 0 && (ends === null || ends > now))
       return "cancelled";
-    return now2 < list.validUntil ? "clear" : "unknown";
+    return now < list.validUntil ? "clear" : "unknown";
   }
 
   // packages/core/dist/proof.js
@@ -8349,9 +8349,9 @@ ${roomName}`)));
     if (typeof raw.color === "string" && COLOR.test(raw.color))
       card.color = raw.color;
     if (Array.isArray(raw.now)) {
-      const now2 = raw.now.slice(0, 8).flatMap((n) => line2(n, MENU_LIMITS.label) ?? []);
-      if (now2.length)
-        card.now = now2;
+      const now = raw.now.slice(0, 8).flatMap((n) => line2(n, MENU_LIMITS.label) ?? []);
+      if (now.length)
+        card.now = now;
     }
     if (Array.isArray(raw.acts)) {
       const acts = raw.acts.slice(0, 8).flatMap((a) => id(a) ?? []);
@@ -11371,12 +11371,12 @@ postMessage({ t: "started" });
   function arrivedSettings() {
     return arrived;
   }
-  function reportSettings(part, now2, take) {
-    parts2.set(part, now2);
+  function reportSettings(part, now, take) {
+    parts2.set(part, now);
     if (take) takers.set(part, take);
     else takers.delete(part);
     return () => {
-      if (parts2.get(part) !== now2) return;
+      if (parts2.get(part) !== now) return;
       parts2.delete(part);
       takers.delete(part);
     };
@@ -11394,10 +11394,10 @@ postMessage({ t: "started" });
   }
   function currentSettings() {
     let out = cleanSettings(arrived);
-    for (const now2 of parts2.values()) {
+    for (const now of parts2.values()) {
       let said3 = {};
       try {
-        said3 = cleanSettings(now2());
+        said3 = cleanSettings(now());
       } catch {
       }
       out = { ...out, ...said3, ...said3.sound || out.sound ? { sound: { ...out.sound, ...said3.sound } } : {} };
@@ -11420,7 +11420,7 @@ postMessage({ t: "started" });
     }
     shown = came ?? kept2 !== "0";
     if (came !== void 0) keep(shown);
-    reportSettings("pictures", () => ({ pictures: showsPictures() }), (now2) => void (now2.pictures !== void 0 && now2.pictures !== shown && setShowsPictures(now2.pictures)));
+    reportSettings("pictures", () => ({ pictures: showsPictures() }), (now) => void (now.pictures !== void 0 && now.pictures !== shown && setShowsPictures(now.pictures)));
     return shown;
   }
   var keep = (on4) => {
@@ -11529,16 +11529,16 @@ postMessage({ t: "started" });
 
   // packages/sdk/src/no-answer.ts
   var NO_ANSWER_HOLD = { first: 30, most: 600 };
-  function createNoAnswer(now2, hold = NO_ANSWER_HOLD) {
+  function createNoAnswer(now, hold = NO_ANSWER_HOLD) {
     const kept2 = /* @__PURE__ */ new Map();
     return {
       held: (key) => {
         const k = kept2.get(key);
-        return !!k && now2() < k.until;
+        return !!k && now() < k.until;
       },
       due: (key) => {
         const k = kept2.get(key);
-        return !!k && now2() >= k.until;
+        return !!k && now() >= k.until;
       },
       has: (key) => kept2.has(key),
       asking: (key) => kept2.get(key)?.until === Number.POSITIVE_INFINITY,
@@ -11549,7 +11549,7 @@ postMessage({ t: "started" });
       noAnswer(key) {
         const last = kept2.get(key)?.hold ?? 0;
         const next = last ? Math.min(hold.most, last * 2) : hold.first;
-        kept2.set(key, { until: now2() + next * 1e3, hold: next });
+        kept2.set(key, { until: now() + next * 1e3, hold: next });
       },
       forget: (key) => void kept2.delete(key)
     };
@@ -11568,15 +11568,15 @@ postMessage({ t: "started" });
     }
     return notes;
   };
-  function learnFrom(results, now2 = Date.now()) {
-    notes = learnRelays(read(), results, now2);
+  function learnFrom(results, now = Date.now()) {
+    notes = learnRelays(read(), results, now);
     try {
       globalThis.localStorage?.setItem(KEY2, JSON.stringify(notes));
     } catch {
     }
   }
-  function relaysWell(o, now2 = Date.now()) {
-    return pickRelays({ ...o, notes: withMonitors(read()), now: now2 });
+  function relaysWell(o, now = Date.now()) {
+    return pickRelays({ ...o, notes: withMonitors(read()), now });
   }
   var openOf = (urls, to, at) => {
     const notes2 = withMonitors(read());
@@ -11590,29 +11590,29 @@ postMessage({ t: "started" });
   };
   async function sendWell(event, o) {
     const publish = o.publish ?? publishEvent;
-    const now2 = o.now ?? (() => Date.now());
+    const now = o.now ?? (() => Date.now());
     const wrapped2 = event.kind === WRAP_KIND;
-    const first = relaysWell({ own: o.own, usual: o.usual, for: "write", ...wrapped2 ? {} : { usualAtLeast: RELAY_PICK.usual } }, now2());
+    const first = relaysWell({ own: o.own, usual: o.usual, for: "write", ...wrapped2 ? {} : { usualAtLeast: RELAY_PICK.usual } }, now());
     const sent = await publish(first.relays, event).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
-    learnFrom(sent.relays, now2());
+    learnFrom(sent.relays, now());
     let took = Object.values(sent.relays).filter((said3) => said3 === "ok").length;
     const tried = [...first.relays];
     if (took < RELAY_PICK.took && !(wrapped2 && took > 0)) {
-      const rest = openOf(o.usual.filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now2());
+      const rest = openOf(o.usual.filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
       if (rest.length) {
         const again = await publish(rest, event).catch(() => ({ relays: Object.fromEntries(rest.map((r) => [r, "error: not sent"])) }));
-        learnFrom(again.relays, now2());
+        learnFrom(again.relays, now());
         took += Object.values(again.relays).filter((said3) => said3 === "ok").length;
         tried.push(...rest);
       }
     }
     if (took === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
-      const more = (await foundRelays({ not: tried, now: now2, ...o.query ? { query: o.query } : {} })).open;
+      const more = (await foundRelays({ not: tried, now, ...o.query ? { query: o.query } : {} })).open;
       for (let round2 = 0; round2 < BACKUP_ROUNDS && took === 0; round2++) {
         const batch = more.slice(round2 * BACKUP_AT_ONCE, (round2 + 1) * BACKUP_AT_ONCE);
         if (!batch.length) break;
         const last = await publish(batch, event).catch(() => ({ relays: Object.fromEntries(batch.map((r) => [r, "error: not sent"])) }));
-        learnFrom(last.relays, now2());
+        learnFrom(last.relays, now());
         took = Object.values(last.relays).filter((said3) => said3 === "ok").length;
         tried.push(...batch);
       }
@@ -11620,9 +11620,9 @@ postMessage({ t: "started" });
     return { took, relays: tried, own: first.own };
   }
   async function askWell(filter, o) {
-    const now2 = o.now ?? (() => Date.now());
-    const asked2 = relaysWell(o, now2()).relays;
-    return queryBacked(asked2, filter, o.timeoutMs ?? 4e3, { ...o.query ? { query: o.query } : {}, now: now2, ...o.onEvent ? { onEvent: o.onEvent } : {} });
+    const now = o.now ?? (() => Date.now());
+    const asked2 = relaysWell(o, now()).relays;
+    return queryBacked(asked2, filter, o.timeoutMs ?? 4e3, { ...o.query ? { query: o.query } : {}, now, ...o.onEvent ? { onEvent: o.onEvent } : {} });
   }
   var LIST_KEY = "nswp:relays:list";
   var MENDED_KEY = "nswp:relays:mended";
@@ -11653,11 +11653,11 @@ postMessage({ t: "started" });
   };
   var refusedReading = (said3) => /^closed: (auth-required|restricted):/.test(said3);
   var ASK_WIDER = 2;
-  var askEach = async (urls, filter, ms, query, now2, into, events2) => {
+  var askEach = async (urls, filter, ms, query, now, into, events2) => {
     await Promise.all(
       urls.map(async (url) => {
         const got = await query([url], filter, ms).catch(() => ({ events: [], relays: { [url]: "error: not asked" } }));
-        learnFrom(got.relays, now2());
+        learnFrom(got.relays, now());
         const ids = /* @__PURE__ */ new Set();
         for (const e of got.events) {
           if (!verifyEvent(e)) continue;
@@ -11687,7 +11687,7 @@ postMessage({ t: "started" });
     }
     void (o.publish ?? publishEvent)(to, note).then((sent) => learnFrom(sent.relays, o.now())).catch(() => null);
   };
-  var askFirst = (urls, filter, most, grace, query, now2, into, events2, pending) => new Promise((done) => {
+  var askFirst = (urls, filter, most, grace, query, now, into, events2, pending) => new Promise((done) => {
     let left = urls.length;
     let graceTimer = null;
     let finished = false;
@@ -11701,7 +11701,7 @@ postMessage({ t: "started" });
     const cap = setTimeout(finish, most);
     if (!left) return finish();
     for (const url of urls) {
-      const asking = askEach([url], filter, most, query, now2, into, events2).then(() => {
+      const asking = askEach([url], filter, most, query, now, into, events2).then(() => {
         left--;
         if (events2.size && !graceTimer) graceTimer = setTimeout(finish, grace);
         if (left === 0) finish();
@@ -11731,24 +11731,24 @@ postMessage({ t: "started" });
   }
   async function askOwn(filter, who2, o) {
     const query = o.query ?? queryRelays;
-    const now2 = o.now ?? (() => Date.now());
+    const now = o.now ?? (() => Date.now());
     const mine = !!o.mine;
     const first = o.timeoutMs ?? 4e3;
     const asked2 = /* @__PURE__ */ new Map();
     const events2 = /* @__PURE__ */ new Map();
     const pending = [];
-    const ask = (urls, ms) => askFirst(urls.filter((u) => !asked2.has(u)), filter, ms, RELAY_PICK.graceMs, query, now2, asked2, events2, pending);
+    const ask = (urls, ms) => askFirst(urls.filter((u) => !asked2.has(u)), filter, ms, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
     const answered = () => [...asked2.values()].filter((a) => a.said === "eose").length;
     const counted = () => [...asked2.values()].filter((a) => !refusedReading(a.said)).length;
     const known = mine ? keptList(who2) : lists.get(who2) ?? null;
-    const coming = listOf(who2, { usual: o.usual, mine, query, ...o.publish ? { publish: o.publish } : {}, now: now2 });
+    const coming = listOf(who2, { usual: o.usual, mine, query, ...o.publish ? { publish: o.publish } : {}, now });
     const ownOf = (list2) => readRelayList(list2 ? [list2] : [], who2)?.write ?? [];
-    const firstPick = relaysWell({ own: ownOf(known), usual: o.usual, for: "read", usualAtLeast: 1 }, now2()).relays;
+    const firstPick = relaysWell({ own: ownOf(known), usual: o.usual, for: "read", usualAtLeast: 1 }, now()).relays;
     const list = await Promise.all([ask(firstPick, first), coming]).then(([, l]) => l ?? known);
     const own2 = ownOf(list);
-    await ask(relaysWell({ own: own2, usual: [], for: "read" }, now2()).relays, first);
+    await ask(relaysWell({ own: own2, usual: [], for: "read" }, now()).relays, first);
     if (mine && events2.size === 0) {
-      const rest = openOf(own2, "read", now2()).filter((u) => !asked2.has(u));
+      const rest = openOf(own2, "read", now()).filter((u) => !asked2.has(u));
       const askedOfOwn = () => own2.filter((u) => asked2.has(u)).length;
       for (let i = 0, wave = 1; i < rest.length && events2.size === 0; i += RELAY_PICK.wave, wave++) {
         const batch = rest.slice(i, i + RELAY_PICK.wave);
@@ -11756,17 +11756,17 @@ postMessage({ t: "started" });
         await ask(batch, RELAY_PICK.waveMs);
       }
       if (events2.size === 0 && answered() < Math.max(RELAY_PICK.least, Math.ceil(counted() / 2))) {
-        const wider = openOf(o.usual, "read", now2()).filter((u) => !asked2.has(u)).slice(0, ASK_WIDER);
+        const wider = openOf(o.usual, "read", now()).filter((u) => !asked2.has(u)).slice(0, ASK_WIDER);
         if (wider.length) await ask(wider, RELAY_PICK.waveMs);
       }
       const late = [...asked2.entries()].filter(([, a]) => a.said === "timeout").map(([url]) => url);
       for (let i = 0, wave = 1; i < late.length && events2.size === 0; i += RELAY_PICK.wave, wave++) {
         o.onWave?.(wave, askedOfOwn(), own2.length);
-        await askFirst(late.slice(i, i + RELAY_PICK.wave), filter, RELAY_PICK.lateMs, RELAY_PICK.graceMs, query, now2, asked2, events2, pending);
+        await askFirst(late.slice(i, i + RELAY_PICK.wave), filter, RELAY_PICK.lateMs, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
       }
     }
     if (answered() === 0 && events2.size === 0 && mayAskBackUp([...asked2.keys()], o)) {
-      const more = (await foundRelays({ not: [...asked2.keys()], ...o.query ? { query: o.query } : {}, now: now2 })).open.slice(0, BACKUP_AT_ONCE);
+      const more = (await foundRelays({ not: [...asked2.keys()], ...o.query ? { query: o.query } : {}, now })).open.slice(0, BACKUP_AT_ONCE);
       if (more.length) await ask(more, first);
     }
     const all = [...events2.values()];
@@ -11775,7 +11775,7 @@ postMessage({ t: "started" });
     if (!all.length) {
       const n = counted();
       const need = Math.min(n, Math.max(3, Math.ceil(n / 2)));
-      const everyOne = !mine || openOf(own2, "read", now2()).every((u) => asked2.has(u));
+      const everyOne = !mine || openOf(own2, "read", now()).every((u) => asked2.has(u));
       state = n > 0 && answered() >= need && everyOne ? "none" : "unreached";
     }
     const ownDevice = o.mine;
@@ -11787,7 +11787,7 @@ postMessage({ t: "started" });
         o.onNewer({ events: everything, state: "found", relays: Object.fromEntries([...asked2.entries()].map(([url, a]) => [url, a.said])), own: own2 });
       if (ownDevice) {
         const note = newest([...everything, ...ownDevice.kept ? [ownDevice.kept] : []]);
-        if (note && note.pubkey === who2) putBack(note, asked2, { ...o.publish ? { publish: o.publish } : {}, now: now2, first: own2 });
+        if (note && note.pubkey === who2) putBack(note, asked2, { ...o.publish ? { publish: o.publish } : {}, now, first: own2 });
       }
     });
     return { events: all, state, relays, own: own2 };
@@ -11804,7 +11804,7 @@ postMessage({ t: "started" });
     return backup;
   }
   function foundRelays(o = {}) {
-    const now2 = o.now ?? (() => Date.now());
+    const now = o.now ?? (() => Date.now());
     const without = (all) => ({ open: all.open.filter((r) => !(o.not ?? []).includes(r)), closed: all.closed });
     if (!found) {
       try {
@@ -11814,18 +11814,18 @@ postMessage({ t: "started" });
       } catch {
       }
     }
-    if (found && now2() - found.at < FOUND_FOR_MS) return Promise.resolve(without(found));
-    discoveryNow = now2;
+    if (found && now() - found.at < FOUND_FOR_MS) return Promise.resolve(without(found));
+    discoveryNow = now;
     if (!finding && discoveryMiss.held("discovery")) return Promise.resolve(without(found ?? { open: [], closed: [] }));
     finding ?? (finding = (async () => {
       discoveryMiss.ask("discovery");
-      const since = Math.floor(now2() / 1e3) - DISCOVERY.freshSec;
+      const since = Math.floor(now() / 1e3) - DISCOVERY.freshSec;
       const got = await (o.query ?? queryRelays)([...DISCOVERY_RELAYS], { kinds: [RELAY_DISCOVERY_KIND], since, limit: 500 }, 5e3).catch(() => null);
-      const picked = pickDiscovered(got?.events ?? [], { now: Math.floor(now2() / 1e3), most: 24 });
+      const picked = pickDiscovered(got?.events ?? [], { now: Math.floor(now() / 1e3), most: 24 });
       if (!picked.open.length && !picked.closed.length) discoveryMiss.noAnswer("discovery");
       else {
         discoveryMiss.forget("discovery");
-        found = { at: now2(), ...picked };
+        found = { at: now(), ...picked };
         try {
           globalThis.localStorage?.setItem(FOUND_KEY, JSON.stringify(found));
         } catch {
@@ -11843,16 +11843,16 @@ postMessage({ t: "started" });
   var maySendBackUp = (relays, o) => backup && relays.length > 0 && (o.publish ? !!o.query : !o.query && typeof document !== "undefined");
   async function queryBacked(relays, filter, timeoutMs = 4e3, o = {}) {
     const query = o.query ?? queryRelays;
-    const now2 = o.now ?? (() => Date.now());
+    const now = o.now ?? (() => Date.now());
     const each = o.onEvent ? { onEvent: o.onEvent } : {};
     const got = await query(relays, filter, timeoutMs, each);
-    learnFrom(got.relays, now2());
+    learnFrom(got.relays, now());
     if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said3) => said3 === "eose")) return got;
     const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
     if (!more.length) return got;
     const again = await query(more, filter, timeoutMs, each).catch(() => null);
     if (!again) return got;
-    learnFrom(again.relays, now2());
+    learnFrom(again.relays, now());
     const byId = new Map([...got.events, ...again.events].map((e) => [e.id, e]));
     return { events: [...byId.values()], relays: { ...got.relays, ...again.relays } };
   }
@@ -11876,7 +11876,7 @@ postMessage({ t: "started" });
     return { name, picture: cleanPicture(meta.picture), about: cleanAbout(meta.about), at: event.created_at };
   }
   function createProfiles(opts = {}) {
-    const now2 = opts.now ?? (() => Date.now());
+    const now = opts.now ?? (() => Date.now());
     const query = opts.query ?? queryRelays;
     const store2 = (() => {
       if (opts.storage !== void 0) return opts.storage;
@@ -11887,7 +11887,7 @@ postMessage({ t: "started" });
       }
     })();
     const watchers10 = /* @__PURE__ */ new Set();
-    const noAnswer = createNoAnswer(now2);
+    const noAnswer = createNoAnswer(now);
     let kept2 = null;
     const all = () => {
       if (kept2) return kept2;
@@ -11916,22 +11916,22 @@ postMessage({ t: "started" });
       get: (pubkey) => all()[pubkey] ?? null,
       async fetch(pubkeys, o = {}) {
         const book = all();
-        const wanted = [...new Set(pubkeys)].filter((k) => isHex64(k) && !noAnswer.asking(k) && (o.fresh || now2() - (book[k]?.asked ?? 0) > FRESH_MS && !noAnswer.held(k))).slice(0, AT_ONCE);
+        const wanted = [...new Set(pubkeys)].filter((k) => isHex64(k) && !noAnswer.asking(k) && (o.fresh || now() - (book[k]?.asked ?? 0) > FRESH_MS && !noAnswer.held(k))).slice(0, AT_ONCE);
         if (wanted.length === 0) return;
         for (const k of wanted) noAnswer.ask(k);
-        const got = await askWell({ kinds: [0], authors: wanted, limit: wanted.length * 2 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4e3, now: now2 }).catch(() => null);
+        const got = await askWell({ kinds: [0], authors: wanted, limit: wanted.length * 2 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4e3, now }).catch(() => null);
         const answered = !!got && Object.values(got.relays).some((said3) => said3 === "eose");
         let changed = false;
         for (const e of got?.events ?? []) {
           if (e.kind !== 0 || !wanted.includes(e.pubkey) || !verifyEvent(e)) continue;
           const had = book[e.pubkey];
           if (had && had.at >= e.created_at) continue;
-          book[e.pubkey] = { ...readProfile(e), asked: now2() };
+          book[e.pubkey] = { ...readProfile(e), asked: now() };
           changed = true;
         }
         for (const k of wanted) {
           if (answered) {
-            book[k] = { ...book[k] ?? { name: "", picture: "", about: "", at: 0 }, asked: now2() };
+            book[k] = { ...book[k] ?? { name: "", picture: "", about: "", at: 0 }, asked: now() };
             noAnswer.forget(k);
           } else noAnswer.noAnswer(k);
         }
@@ -12115,8 +12115,8 @@ postMessage({ t: "started" });
   var OFFER_ROW = "offer-";
   var OFFER_WAITS_MS = 2e3;
   var OFFER_AFTER_TABS = ["how-you-move-desk", "how-you-move", "bl-asks"];
-  function createOffers(host, now2 = () => Date.now()) {
-    const startedAt = now2();
+  function createOffers(host, now = () => Date.now()) {
+    const startedAt = now();
     const queue2 = [];
     const said3 = /* @__PURE__ */ new Set();
     const declined = /* @__PURE__ */ new Set();
@@ -12177,7 +12177,7 @@ ${e.o.says}`;
         host.say(e.o.says);
       }
     };
-    const askingFirst = () => now2() - startedAt < OFFER_WAITS_MS || host.showing().some((t) => OFFER_AFTER_TABS.includes(t));
+    const askingFirst = () => now() - startedAt < OFFER_WAITS_MS || host.showing().some((t) => OFFER_AFTER_TABS.includes(t));
     const tend = () => {
       const first = queue2[0];
       if (first && !first.up && !askingFirst()) show(first);
@@ -12187,11 +12187,11 @@ ${e.o.says}`;
         stopWatching();
         stopWatching = null;
       }
-      if (waiting3 && !timer && now2() - startedAt < OFFER_WAITS_MS) {
+      if (waiting3 && !timer && now() - startedAt < OFFER_WAITS_MS) {
         timer = setTimeout(() => {
           timer = null;
           tend();
-        }, OFFER_WAITS_MS - (now2() - startedAt) + 10);
+        }, OFFER_WAITS_MS - (now() - startedAt) + 10);
       }
     };
     return (o) => {
@@ -12249,7 +12249,7 @@ ${e.o.says}`;
     }
     shown2 = came ?? kept2 !== "0";
     if (came !== void 0) keep2(shown2);
-    reportSettings("chat", () => ({ chat: showsChat() }), (now2) => void (now2.chat !== void 0 && now2.chat !== shown2 && setShowsChat(now2.chat)));
+    reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
     return shown2;
   }
   var keep2 = (on4) => {
@@ -12391,7 +12391,7 @@ ${e.o.says}`;
 
   // packages/sdk/src/ui/feed.ts
   var FEED_LIMITS = { shown: 420, kept: 30 };
-  function createUiFeed(changed, now2 = () => Date.now()) {
+  function createUiFeed(changed, now = () => Date.now()) {
     let opts = null;
     let posts = [];
     let loading4 = false;
@@ -12427,8 +12427,8 @@ ${e.o.says}`;
       },
       opened() {
         const mine = opts;
-        if (!mine?.load || loading4 || asked2 && now2() - asked2 < 6e4) return;
-        asked2 = now2();
+        if (!mine?.load || loading4 || asked2 && now() - asked2 < 6e4) return;
+        asked2 = now();
         loading4 = true;
         bump2();
         void mine.load().catch(() => null).then((got) => {
@@ -12453,7 +12453,7 @@ ${e.o.says}`;
         if (!mine) return "There is nothing to post with: sign in first.";
         const words2 = cleanChat(text2);
         if (!words2) return null;
-        const post = { key: `new-${++count3}`, text: words2, at: Math.floor(now2() / 1e3), state: "sending" };
+        const post = { key: `new-${++count3}`, text: words2, at: Math.floor(now() / 1e3), state: "sending" };
         posts.unshift(post);
         said3 = "";
         bump2();
@@ -12502,7 +12502,7 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/ui/letters.ts
-  function createUiLetters(changed, now2 = () => Date.now()) {
+  function createUiLetters(changed, now = () => Date.now()) {
     let opts = null;
     let waiting3 = [];
     let said3 = "";
@@ -12535,7 +12535,7 @@ ${e.o.says}`;
         if (!mine) return "There is nobody to write to: choose someone first.";
         const words2 = cleanMessage(text2);
         if (!words2) return null;
-        const line3 = { key: `new-${++count3}`, mine: true, who: "You", text: words2, at: Math.floor(now2() / 1e3), state: "sending" };
+        const line3 = { key: `new-${++count3}`, mine: true, who: "You", text: words2, at: Math.floor(now() / 1e3), state: "sending" };
         waiting3.push(line3);
         said3 = "";
         bump2();
@@ -12589,7 +12589,7 @@ ${e.o.says}`;
     reportSettings(
       "own-look",
       () => ownLookOn() ? { ownLook: true } : {},
-      (now2) => void (now2.ownLook === true && on !== true && setOwnLook(true))
+      (now) => void (now.ownLook === true && on !== true && setOwnLook(true))
     );
     return on;
   }
@@ -12620,8 +12620,8 @@ ${e.o.says}`;
   var CONTROLS_MOVING = ["headset", "intense", "casual", "touch"];
   var PRESENCES = ["full", "quiet", "hidden"];
   var CORNERS2 = ["top-left", "top-right", "bottom-left", "bottom-right"];
-  function cleanKeys2(now2, k) {
-    const out = { ...now2 };
+  function cleanKeys2(now, k) {
+    const out = { ...now };
     if (k && (k.menu === null || typeof k.menu === "string" && k.menu.length === 1)) out.menu = k.menu === null ? null : k.menu.toLowerCase();
     if (k && typeof k.hotbar === "boolean") out.hotbar = k.hotbar;
     if (k && (k.chat === null || typeof k.chat === "string" && k.chat.length === 1)) out.chat = k.chat === null ? null : k.chat.toLowerCase();
@@ -12741,8 +12741,8 @@ ${e.o.says}`;
       "look",
       () => ({ ...visitor.scale !== void 0 ? { text: visitor.scale } : {}, ...visitor.motion !== void 0 ? { motion: visitor.motion } : {}, ...visitor.wrist !== void 0 ? { wrist: visitor.wrist } : {} }),
       // Their client's menu changed one (settings.ts, `changeSettings`): as their own hand on it here would.
-      (now2) => {
-        const patch = { ...now2.text !== void 0 ? { scale: now2.text } : {}, ...now2.motion !== void 0 ? { motion: now2.motion } : {}, ...now2.wrist !== void 0 ? { wrist: now2.wrist } : {} };
+      (now) => {
+        const patch = { ...now.text !== void 0 ? { scale: now.text } : {}, ...now.motion !== void 0 ? { motion: now.motion } : {}, ...now.wrist !== void 0 ? { wrist: now.wrist } : {} };
         if (!Object.keys(patch).length) return;
         visitor = { ...visitor, ...patch };
         saveVisitorTheme(visitor);
@@ -12758,9 +12758,9 @@ ${e.o.says}`;
     reportSettings(
       "pins",
       () => pins ? { pins } : {},
-      (now2) => {
-        if (now2.pins === void 0) return;
-        pins = [...now2.pins];
+      (now) => {
+        if (now.pins === void 0) return;
+        pins = [...now.pins];
         savePins(pins);
         changed();
       }
@@ -12999,10 +12999,10 @@ ${e.o.says}`;
         return pins ?? [];
       },
       setPinned(section, pinned) {
-        const now2 = pins ?? [];
-        if (pinned === now2.includes(section)) return true;
-        if (pinned && (now2.length >= PINS_MOST || cleanSettings({ pins: [section] }).pins?.length !== 1)) return false;
-        pins = pinned ? [...now2, section] : now2.filter((id2) => id2 !== section);
+        const now = pins ?? [];
+        if (pinned === now.includes(section)) return true;
+        if (pinned && (now.length >= PINS_MOST || cleanSettings({ pins: [section] }).pins?.length !== 1)) return false;
+        pins = pinned ? [...now, section] : now.filter((id2) => id2 !== section);
         savePins(pins);
         changed();
         return true;
@@ -13243,15 +13243,15 @@ ${e.o.says}`;
     const nameOf = (pubkey) => profiles.get(pubkey)?.name || shortNpub(pubkey);
     const say3 = (text2) => controls2.say(text2);
     const press2 = (pubkey, name, adding) => {
-      const now2 = async () => {
+      const now = async () => {
         const done = await (adding ? f.people.follow(pubkey, name) : f.people.unfollow(pubkey, name));
         say3(done.said);
         if (done.ok && adding) void profiles.fetch([pubkey], { fresh: true });
         refresh();
       };
       if (!f.pubkey() || guestHere(controls2)) return signInFirst(controls2, "Sign in to follow people.");
-      if (f.allowed()) return void now2();
-      say3(f.ask(() => void now2()));
+      if (f.allowed()) return void now();
+      say3(f.ask(() => void now()));
     };
     const byKey = async (typed) => {
       const me = f.pubkey();
@@ -13666,7 +13666,7 @@ ${e.o.says}`;
   var DEVICES_OUT_KEPT = 200;
   var KEY5 = "nswp:devices-out";
   function createDevicesOut(opts = {}) {
-    const now2 = opts.now ?? (() => Date.now());
+    const now = opts.now ?? (() => Date.now());
     const store2 = () => {
       if (opts.storage !== void 0) return opts.storage;
       try {
@@ -13708,11 +13708,11 @@ ${e.o.says}`;
       known,
       ask(identity) {
         if (!isHex64(identity)) return Promise.resolve(void 0);
-        const at = now2();
+        const at = now();
         if (at - (read6()[identity]?.at ?? 0) < DEVICES_OUT_EVERY_MS || at - (tried.get(identity) ?? -Infinity) < DEVICES_OUT_RETRY_MS) return Promise.resolve(known(identity));
         const already = asking.get(identity);
         if (already) return already;
-        const going = askOwn({ kinds: [DEVICES_OUT_KIND], authors: [identity], "#d": [DEVICES_OUT_D] }, identity, { usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now: now2 }).then((got) => {
+        const going = askOwn({ kinds: [DEVICES_OUT_KIND], authors: [identity], "#d": [DEVICES_OUT_D] }, identity, { usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now }).then((got) => {
           if (got.state === "unreached") {
             tried.set(identity, at);
             return known(identity);
@@ -13799,7 +13799,7 @@ ${e.o.says}`;
     reportSettings(
       "files-own-hosts",
       () => ownHostsOnly() ? { filesOwnHosts: true } : {},
-      (now2) => void (now2.filesOwnHosts === true && ownOnly !== true && setOwnHostsOnly(true))
+      (now) => void (now.filesOwnHosts === true && ownOnly !== true && setOwnHostsOnly(true))
     );
     return ownOnly;
   }
@@ -14488,10 +14488,10 @@ ${e.o.says}`;
         if (typeof e.data === "string") {
           if (e.data.startsWith("avatar:")) {
             const text2 = e.data.slice(7);
-            const now2 = Date.now();
-            if (text2.length <= LOOK_NOTE_LIMIT && text2 !== peer.avatar && now2 - (peer.avatarAt ?? -AVATAR_EVERY_MS) >= AVATAR_EVERY_MS) {
+            const now = Date.now();
+            if (text2.length <= LOOK_NOTE_LIMIT && text2 !== peer.avatar && now - (peer.avatarAt ?? -AVATAR_EVERY_MS) >= AVATAR_EVERY_MS) {
               peer.avatar = text2;
-              peer.avatarAt = now2;
+              peer.avatarAt = now;
               this.redraw(peer);
             }
           } else if (e.data.startsWith("look:")) {
@@ -14511,30 +14511,30 @@ ${e.o.says}`;
           else if (e.data.startsWith("device:")) this.takeGrant(peer, e.data.slice(7));
           else if (e.data.startsWith("face:")) {
             const emoji = emojiOnly(e.data.slice(5))?.[0] ?? "";
-            const now2 = Date.now();
-            if ((peer.member.face ?? "") !== emoji && now2 - (peer.faceAt ?? -FACE_EVERY_MS) >= FACE_EVERY_MS) {
-              peer.faceAt = now2;
+            const now = Date.now();
+            if ((peer.member.face ?? "") !== emoji && now - (peer.faceAt ?? -FACE_EVERY_MS) >= FACE_EVERY_MS) {
+              peer.faceAt = now;
               if (emoji) peer.member.face = emoji;
               else delete peer.member.face;
               this.emit("face", peer.member, emoji);
             }
           } else if (e.data.startsWith("size:")) {
             const said3 = parseSize(e.data);
-            const now2 = Date.now();
+            const now = Date.now();
             const was = peer.member.size;
             const same = said3 === "" ? !was : !!said3 && !!was && said3.eye === was.eye && said3.reach === was.reach && said3.sitting === was.sitting;
-            if (said3 !== null && !same && now2 - (peer.sizeAt ?? -SIZE_EVERY_MS) >= SIZE_EVERY_MS) {
-              peer.sizeAt = now2;
+            if (said3 !== null && !same && now - (peer.sizeAt ?? -SIZE_EVERY_MS) >= SIZE_EVERY_MS) {
+              peer.sizeAt = now;
               if (said3) peer.member.size = said3;
               else delete peer.member.size;
               this.emit("size", peer.member, said3 || null);
             }
           } else if (e.data.startsWith("hands:")) {
             const said3 = parseHands(e.data);
-            const now2 = Date.now();
+            const now = Date.now();
             const was = buildHands(peer.member.hands ?? null);
-            if (said3 && e.data !== was && now2 - (peer.handsAt ?? -HANDS_SAID.everyMs) >= HANDS_SAID.everyMs / 2) {
-              peer.handsAt = now2;
+            if (said3 && e.data !== was && now - (peer.handsAt ?? -HANDS_SAID.everyMs) >= HANDS_SAID.everyMs / 2) {
+              peer.handsAt = now;
               if (handsClosedAny(said3)) peer.member.hands = said3;
               else delete peer.member.hands;
               this.emit("hands", peer.member, said3);
@@ -14551,11 +14551,11 @@ ${e.o.says}`;
             const word = e.data.slice(6);
             const had = peer.member.proofs ?? [];
             if (!had.includes(word) && parseProofWord(word)) {
-              const now2 = Date.now();
-              const gate2 = peer.proofsLeft ?? (peer.proofsLeft = { left: PROOFS_SAID.burst, at: now2 });
-              const steps = Math.floor((now2 - gate2.at) / PROOFS_SAID.everyMs);
+              const now = Date.now();
+              const gate2 = peer.proofsLeft ?? (peer.proofsLeft = { left: PROOFS_SAID.burst, at: now });
+              const steps = Math.floor((now - gate2.at) / PROOFS_SAID.everyMs);
               gate2.left = Math.min(PROOFS_SAID.burst, gate2.left + steps);
-              gate2.at = gate2.left === PROOFS_SAID.burst ? now2 : gate2.at + steps * PROOFS_SAID.everyMs;
+              gate2.at = gate2.left === PROOFS_SAID.burst ? now : gate2.at + steps * PROOFS_SAID.everyMs;
               if (gate2.left > 0) {
                 gate2.left--;
                 peer.member.proofs = [word, ...had].slice(0, PROOFS_SAID.kept);
@@ -14564,9 +14564,9 @@ ${e.o.says}`;
             }
           } else if (e.data === "hand:left" || e.data === "hand:right") {
             const side = e.data === "hand:left" ? "left" : "right";
-            const now2 = Date.now();
-            if ((peer.member.heldSide ?? "right") !== side && now2 - (peer.handAt ?? -HAND_SAID_MS) >= HAND_SAID_MS) {
-              peer.handAt = now2;
+            const now = Date.now();
+            if ((peer.member.heldSide ?? "right") !== side && now - (peer.handAt ?? -HAND_SAID_MS) >= HAND_SAID_MS) {
+              peer.handAt = now;
               if (side === "left") peer.member.heldSide = "left";
               else delete peer.member.heldSide;
               this.emit("hand", peer.member, side);
@@ -14597,8 +14597,8 @@ ${e.o.says}`;
             }
           } else if (e.data.startsWith("say:")) {
             const line3 = parseSay(e.data);
-            const now2 = Date.now();
-            if (line3 && peer.words.take(line3.id, now2)) this.emit("said", peer.member, { ...line3, at: now2 });
+            const now = Date.now();
+            if (line3 && peer.words.take(line3.id, now)) this.emit("said", peer.member, { ...line3, at: now });
           }
           return;
         }
@@ -14686,9 +14686,9 @@ ${e.o.says}`;
       this.redraw(peer);
     }
     /** A pass that has run out leaves a guest behind. */
-    expire(now2) {
+    expire(now) {
       for (const peer of [...this.peers.values()]) {
-        if (!peer.passUntil || now2 < peer.passUntil) continue;
+        if (!peer.passUntil || now < peer.passUntil) continue;
         if (this.namedOnly) {
           this.turnAway(peer.member.pubkey);
           continue;
@@ -14705,7 +14705,7 @@ ${e.o.says}`;
         this.emit("identity", peer.member);
         this.redraw(peer);
       }
-      if (this.pass && now2 >= this.passUntil) {
+      if (this.pass && now >= this.passUntil) {
         this.pass = null;
         delete this.self.identity;
         delete this.self.picture;
@@ -15282,12 +15282,12 @@ ${e.o.says}`;
      * on, and the newcomer takes their place. Otherwise the newcomer is told.
      */
     tellFull(from, at) {
-      const now2 = Math.floor(Date.now() / 1e3);
+      const now = Math.floor(Date.now() / 1e3);
       const later = (k, t) => t > at || t === at && k > from;
       let last = null;
       for (const p of this.peers.values()) {
         const t = this.joinedAtOf.get(p.member.pubkey);
-        if (t === void 0 || now2 - t > FULL_WINDOW_S || !later(p.member.pubkey, t)) continue;
+        if (t === void 0 || now - t > FULL_WINDOW_S || !later(p.member.pubkey, t)) continue;
         if (!last || t > last.at || t === last.at && p.member.pubkey > last.pubkey) last = { pubkey: p.member.pubkey, at: t };
       }
       const go2 = last ? last.pubkey : from;
@@ -15351,19 +15351,19 @@ ${e.o.says}`;
       if (got) this.iceTimer = setTimeout(() => void this.askForIce(), got.ttl * 800);
     }
     sweep() {
-      const now2 = Date.now();
+      const now = Date.now();
       for (const [pubkey, peer] of this.peers) {
         this.markRecording(peer);
         this.markSharing(peer);
         void this.feed(peer);
         this.markTune(peer);
         void this.feedTune(peer);
-        if (!peer.open && peer.attempt === 1 && now2 - peer.startedAt > RETRY_AT_MS && shouldInitiate(this.self.pubkey, pubkey)) this.notOpened(pubkey, peer);
-        else if (!peer.open && now2 - peer.startedAt > CONNECT_TIMEOUT_MS) this.notOpened(pubkey, peer);
-        else if (this.namedOnly && peer.open && !this.announced.has(pubkey) && now2 - (peer.openedAt ?? now2) > NAMED_WAIT_MS) this.turnAway(pubkey);
-        else if (peer.open && now2 - peer.lastSeen > SILENT_TIMEOUT_MS) this.drop(pubkey, true);
+        if (!peer.open && peer.attempt === 1 && now - peer.startedAt > RETRY_AT_MS && shouldInitiate(this.self.pubkey, pubkey)) this.notOpened(pubkey, peer);
+        else if (!peer.open && now - peer.startedAt > CONNECT_TIMEOUT_MS) this.notOpened(pubkey, peer);
+        else if (this.namedOnly && peer.open && !this.announced.has(pubkey) && now - (peer.openedAt ?? now) > NAMED_WAIT_MS) this.turnAway(pubkey);
+        else if (peer.open && now - peer.lastSeen > SILENT_TIMEOUT_MS) this.drop(pubkey, true);
       }
-      this.expire(Math.floor(now2 / 1e3));
+      this.expire(Math.floor(now / 1e3));
     }
     /** Send your pose to everyone. Call 10–20 times a second, from a timer rather than the render loop. */
     /**
@@ -15376,11 +15376,11 @@ ${e.o.says}`;
       const word = buildSay(text2);
       const line3 = word ? parseSay(word) : null;
       if (!word || !line3 || this.closed) return "nothing";
-      const now2 = Date.now();
-      if (!this.words.take(line3.id, now2)) return "slow";
+      const now = Date.now();
+      if (!this.words.take(line3.id, now)) return "slow";
       this.tellAll(word);
       for (let i = 1; i < CHAT_LIMITS.repeats; i++) setTimeout(() => !this.closed && this.tellAll(word), i * CHAT_LIMITS.repeatGapMs);
-      this.emit("said", this.self, { ...line3, at: now2 });
+      this.emit("said", this.self, { ...line3, at: now });
       return "said";
     }
     sendPose(pose) {
@@ -16014,7 +16014,7 @@ ${e.o.says}`;
   var FRESH_MS2 = 6e4;
   function createPeople(opts) {
     const { hand } = opts;
-    const now2 = opts.now ?? (() => Date.now());
+    const now = opts.now ?? (() => Date.now());
     const query = opts.query ?? queryRelays;
     const publish = opts.publish ?? publishEvent;
     const usual = () => opts.relays ?? DEFAULT_RELAYS;
@@ -16047,7 +16047,7 @@ ${e.o.says}`;
       } catch {
       }
     };
-    const ownRelays = (key) => relaysOf(key, { usual: usual(), mine: true, query, publish, now: now2 });
+    const ownRelays = (key) => relaysOf(key, { usual: usual(), mine: true, query, publish, now });
     let known = null;
     let looking = null;
     let offered = null;
@@ -16060,15 +16060,15 @@ ${e.o.says}`;
         known = { ...known, list: newer, answered: true };
         changed();
       };
-      const got = await askOwn({ kinds: [FOLLOWS_KIND], authors: [who2], limit: 4 }, who2, { usual: usual(), mine: { kept: kept2 }, query, publish, timeoutMs: 4e3, now: now2, onNewer }).catch(() => null);
+      const got = await askOwn({ kinds: [FOLLOWS_KIND], authors: [who2], limit: 4 }, who2, { usual: usual(), mine: { kept: kept2 }, query, publish, timeoutMs: 4e3, now, onNewer }).catch(() => null);
       const answered = !!got && got.state !== "unreached";
       const own2 = got?.own ?? [];
       const found2 = newestFollows((got?.events ?? []).filter((e) => verifyEvent(e)), who2);
       const list = found2 && kept2 ? kept2.created_at > found2.created_at ? kept2 : found2 : found2 ?? kept2;
-      if (kept2 && list === kept2 && answered && (!found2 || found2.id !== kept2.id)) void sendWell(kept2, { own: own2, usual: usual(), publish, query, now: now2 }).catch(() => null);
+      if (kept2 && list === kept2 && answered && (!found2 || found2.id !== kept2.id)) void sendWell(kept2, { own: own2, usual: usual(), publish, query, now }).catch(() => null);
       if (list && list !== kept2) keep7(list);
       if (hand.pubkey() !== who2) return;
-      known = { who: who2, list, answered, own: own2, at: now2() };
+      known = { who: who2, list, answered, own: own2, at: now() };
       changed();
     };
     const load3 = async (fresh = false) => {
@@ -16081,7 +16081,7 @@ ${e.o.says}`;
         return null;
       }
       if (known && known.who !== who2) known = null;
-      if (!fresh && known && now2() - known.at < FRESH_MS2) return followsIn(known.list);
+      if (!fresh && known && now() - known.at < FRESH_MS2) return followsIn(known.list);
       looking ?? (looking = look(who2).finally(() => {
         looking = null;
       }));
@@ -16101,8 +16101,8 @@ ${e.o.says}`;
       if (!list) {
         if (!at.answered) return { ok: false, why: "unreachable", said: "No relay could be reached to find who you follow, so nothing was changed. Try again in a moment." };
         if (!adding) return { ok: false, why: "already", said: `You don't follow ${them}.` };
-        if (!offered || offered.who !== pubkey || now2() - offered.at > 12e4) {
-          offered = { who: pubkey, at: now2() };
+        if (!offered || offered.who !== pubkey || now() - offered.at > 12e4) {
+          offered = { who: pubkey, at: now() };
           return { ok: false, why: "no-list", said: `No follow list of yours was found. If you follow nobody yet, press again to start one with ${them}.` };
         }
       }
@@ -16113,9 +16113,9 @@ ${e.o.says}`;
       const signed = await hand.change(list, asked2).catch(() => null);
       if (!signed || !isFollowAsked(signed, { list, ...asked2, pubkey: who2 })) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Who you follow is as it was." : refusedWords("It couldn't be signed. Who you follow is as it was.") };
       keep7(signed);
-      known = { who: who2, list: signed, answered: true, own: known?.own ?? [], at: now2() };
+      known = { who: who2, list: signed, answered: true, own: known?.own ?? [], at: now() };
       changed();
-      const sent = await sendWell(signed, { own: await ownRelays(who2), usual: usual(), publish, query, now: now2 }).catch(() => null);
+      const sent = await sendWell(signed, { own: await ownRelays(who2), usual: usual(), publish, query, now }).catch(() => null);
       if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: `Signed, but no relay took it. It is kept on this device and will be sent again.` };
       return { ok: true, said: adding ? `You follow ${them}. Anyone can see who you follow.` : `You no longer follow ${them}.` };
     };
@@ -16136,7 +16136,7 @@ ${e.o.says}`;
 
   // packages/sdk/src/saves.ts
   function createSaves(opts = {}) {
-    const now2 = opts.now ?? (() => Date.now());
+    const now = opts.now ?? (() => Date.now());
     const query = opts.query ?? queryRelays;
     const publish = opts.publish ?? publishEvent;
     const usual = () => opts.relays ?? DEFAULT_RELAYS;
@@ -16167,14 +16167,14 @@ ${e.o.says}`;
         return false;
       }
     };
-    const ownRelays = (key) => relaysOf(key, { usual: usual(), mine: true, query, publish, now: now2 });
+    const ownRelays = (key) => relaysOf(key, { usual: usual(), mine: true, query, publish, now });
     const fromAccount = async (slot) => {
       const s = signer();
       const who2 = s?.state === "unlocked" ? s.pubkey : null;
       if (!s || !who2) return null;
       const d = await s.find(slot);
       if (!d) return null;
-      const got = await askOwn({ kinds: [SAVE_KIND], authors: [who2], "#d": [d], limit: 4 }, who2, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now: now2 }).catch(() => null);
+      const got = await askOwn({ kinds: [SAVE_KIND], authors: [who2], "#d": [d], limit: 4 }, who2, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now }).catch(() => null);
       const newest2 = (got?.events ?? []).filter((e) => e.kind === SAVE_KIND && e.pubkey === who2 && e.tags.some((t) => t[0] === "d" && t[1] === d) && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
       if (!newest2) return null;
       const opened = await s.open(newest2);
@@ -16202,7 +16202,7 @@ ${e.o.says}`;
       const signed = await s.save(slot, data).catch(() => null);
       if (!signed) return false;
       writeLocal(who2, slot, { data, at: signed.created_at });
-      const sent = await sendWell(signed, { own: await ownRelays(who2), usual: usual(), publish, query, now: now2 }).catch(() => null);
+      const sent = await sendWell(signed, { own: await ownRelays(who2), usual: usual(), publish, query, now }).catch(() => null);
       return !!sent && sent.took > 0;
     };
     const save2 = async (data, slotIn) => {
@@ -16210,7 +16210,7 @@ ${e.o.says}`;
       if (!slot || !fitsInSave(data)) return { kept: "nowhere", said: "That is too much to save, or not a slot's name." };
       const s = signer();
       const who2 = s?.state === "unlocked" ? s.pubkey : null;
-      const at = Math.floor(now2() / 1e3);
+      const at = Math.floor(now() / 1e3);
       const here = writeLocal(who2, slot, { data, at });
       if (!s || !who2) return here ? { kept: "device", said: "Saved on this device. Sign in to keep it with your account." } : { kept: "nowhere", said: "This browser wouldn't keep it." };
       if (await toAccount(data, slot, who2).catch(() => false)) return { kept: "account", said: "Saved to your account." };
@@ -16220,13 +16220,13 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/signing-in.ts
-  var now = /* @__PURE__ */ new Set();
+  var signingInWho = /* @__PURE__ */ new Set();
   function markSigningIn(who2, on4) {
-    if (on4) now.add(who2);
-    else now.delete(who2);
+    if (on4) signingInWho.add(who2);
+    else signingInWho.delete(who2);
   }
   function signingIn() {
-    return now.size > 0;
+    return signingInWho.size > 0;
   }
 
   // packages/sdk/src/signer.ts
@@ -17555,9 +17555,9 @@ ${e.o.says}`;
     const up = () => signer.confirming;
     const lay = () => {
       const c = up();
-      const now2 = c ? c.confirm : null;
-      if (now2 === shown5) return;
-      shown5 = now2;
+      const now = c ? c.confirm : null;
+      if (now === shown5) return;
+      shown5 = now;
       for (const id2 of rows) controls2.remove(id2);
       rows = [];
       if (!c) return;
@@ -17583,8 +17583,8 @@ ${e.o.says}`;
               label: `As ${a.name}${a.short && a.short !== a.name ? ` \xB7 ${a.short}` : ""}`,
               on: () => up() ? allowingAs(up()) === a.n : false,
               act: () => {
-                const now3 = up();
-                if (now3?.confirm !== c.confirm) return;
+                const now2 = up();
+                if (now2?.confirm !== c.confirm) return;
                 allowAs = { confirm: c.confirm, n: a.n };
                 controls2.signal("signer");
               }
@@ -17828,8 +17828,8 @@ ${e.o.says}`;
     }
   }
   function createPaidGate(opts) {
-    const now2 = opts.now ?? (() => Date.now());
-    const sec = () => Math.floor(now2() / 1e3);
+    const now = opts.now ?? (() => Date.now());
+    const sec = () => Math.floor(now() / 1e3);
     const watchers10 = /* @__PURE__ */ new Set();
     let state = opts.listings && opts.listings.length === 0 ? "free" : "checking";
     let reason = "";
@@ -17893,14 +17893,14 @@ ${e.o.says}`;
       const read6 = readReceipt(event, { listing, buyer, now: sec() });
       return read6.ok && !takenBack.has(read6.receipt.fulfillment) ? { ...read6.receipt, event } : null;
     };
-    const lasts = (r) => r.expiresAt === null || r.expiresAt * 1e3 > now2();
+    const lasts = (r) => r.expiresAt === null || r.expiresAt * 1e3 > now();
     const best = (all) => all.filter((r) => !!r && lasts(r)).sort((a, b) => a.expiresAt === null ? -1 : b.expiresAt === null ? 1 : b.expiresAt - a.expiresAt)[0] ?? null;
     const openUp = (r) => {
       held2 = r;
       clearTimeout(endTimer);
       clearTimeout(graceTimer);
       endsAt = 0;
-      if (r.expiresAt !== null) endTimer = setTimeout(() => void look(true), Math.max(0, Math.min(r.expiresAt * 1e3 - now2(), 2 ** 31 - 1)));
+      if (r.expiresAt !== null) endTimer = setTimeout(() => void look(true), Math.max(0, Math.min(r.expiresAt * 1e3 - now(), 2 ** 31 - 1)));
       const was = state;
       set("open", "");
       if (was === "open") changed();
@@ -17909,30 +17909,30 @@ ${e.o.says}`;
       held2 = null;
       clearTimeout(endTimer);
       clearTimeout(graceTimer);
-      endsAt = now2() + GATE_TIMES.grace * 1e3;
+      endsAt = now() + GATE_TIMES.grace * 1e3;
       graceTimer = setTimeout(() => {
         if (state === "ending") shut("run-out");
       }, GATE_TIMES.grace * 1e3);
       set("ending", "run-out");
     };
     const askAbout = async (r) => {
-      asked2.set(r.fulfillment, now2());
+      asked2.set(r.fulfillment, now());
       const said3 = await (opts.status ?? askService)(r).catch(() => "unknown");
-      if (said3 === "stands") keepGood(r.fulfillment, now2());
+      if (said3 === "stands") keepGood(r.fulfillment, now());
       if (said3 === "taken-back") takenBack.add(r.fulfillment);
       return said3;
     };
     const take = async (r, mine) => {
       const last = Math.max(goodAt()[r.fulfillment] ?? 0, r.issuedAt * 1e3);
-      const fresh = now2() - last < GATE_TIMES.goodFor * 1e3;
-      const due = now2() - (asked2.get(r.fulfillment) ?? 0) >= GATE_TIMES.look * 1e3;
+      const fresh = now() - last < GATE_TIMES.goodFor * 1e3;
+      const due = now() - (asked2.get(r.fulfillment) ?? 0) >= GATE_TIMES.look * 1e3;
       if (fresh) {
         openUp(r);
         if (!due) return;
         const said4 = await askAbout(r);
         if (disposed || held2?.fulfillment !== r.fulfillment) return;
         if (said4 === "taken-back") return shut("taken-back");
-        if (said4 === "unknown" && now2() - Math.max(goodAt()[r.fulfillment] ?? 0, r.issuedAt * 1e3) >= GATE_TIMES.goodFor * 1e3) shut("unchecked");
+        if (said4 === "unknown" && now() - Math.max(goodAt()[r.fulfillment] ?? 0, r.issuedAt * 1e3) >= GATE_TIMES.goodFor * 1e3) shut("unchecked");
         return;
       }
       const said3 = due ? await askAbout(r) : "unknown";
@@ -17977,7 +17977,7 @@ ${e.o.says}`;
       if (!want2.length || disposed) return;
       const name = (l) => l.slice(71);
       const filter = { kinds: [LISTING_KIND], authors: [...new Set(want2.map(listingSeller))], "#d": want2.map(name) };
-      const got = await askWell(filter, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now: now2 }).catch(() => null);
+      const got = await askWell(filter, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now }).catch(() => null);
       if (disposed) return;
       const answered = !!got && Object.values(got.relays).some((said3) => said3 === "eose");
       for (const l of want2) {
@@ -18040,7 +18040,7 @@ ${e.o.says}`;
       if (!lists2 || disposed) return;
       const scopes = byInvitation ? ["user-deny", "user-allow"] : ["user-deny"];
       const filter = { kinds: [LIST_KIND], authors: [...new Set(lists2.subjects.flatMap(rootOf))], "#d": lists2.subjects.flatMap((s) => scopes.map((scope) => listD(scope, s))) };
-      const got = await askWell(filter, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now: now2 }).catch(() => null);
+      const got = await askWell(filter, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now }).catch(() => null);
       if (disposed) return;
       const answered = !!got && Object.values(got.relays).some((said3) => said3 === "eose");
       applyLists(got?.events ?? [], answered);
@@ -18226,7 +18226,7 @@ ${e.o.says}`;
         rememberList(d, signed);
         applyLists([signed]);
         void look();
-        const sent = await sendWell(signed, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...opts.publish ? { publish: opts.publish } : {}, ...opts.query ? { query: opts.query } : {}, now: now2 }).catch(() => null);
+        const sent = await sendWell(signed, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...opts.publish ? { publish: opts.publish } : {}, ...opts.query ? { query: opts.query } : {}, now }).catch(() => null);
         const done = change2 === "allow" ? "Invited." : change2 === "unallow" ? "Taken off the list." : change2 === "block" ? "Kept out." : "No longer kept out.";
         if (!sent || sent.took === 0) return { ok: true, said: `${done} It holds here, but no relay took the list yet, so nobody else sees the change.` };
         return { ok: true, said: `${done} Anyone can read this list.` };
@@ -18249,8 +18249,8 @@ ${e.o.says}`;
           shut("blocked");
           return false;
         }
-        keepGood(receipt.fulfillment, now2());
-        asked2.set(receipt.fulfillment, now2());
+        keepGood(receipt.fulfillment, now());
+        asked2.set(receipt.fulfillment, now());
         round2++;
         openUp(receipt);
         return true;
@@ -18437,19 +18437,19 @@ ${e.o.says}`;
       }
     });
     const refresh = () => {
-      const now2 = people2();
-      if (now2.length && !profiles) {
+      const now = people2();
+      if (now.length && !profiles) {
         profiles = createProfiles(opts.names ? { query: opts.names } : {});
         profiles.onChange(() => controls2.signal("gate"));
       }
-      if (now2.length) void profiles?.fetch(now2);
+      if (now.length) void profiles?.fetch(now);
       for (const key of [...rows]) {
-        if (now2.includes(key)) continue;
+        if (now.includes(key)) continue;
         controls2.remove(`guests-allow-${key}`);
         controls2.remove(`guests-block-${key}`);
         rows.delete(key);
       }
-      for (const key of now2) {
+      for (const key of now) {
         if (rows.has(key)) continue;
         addRows(key);
         rows.add(key);
@@ -18580,9 +18580,9 @@ ${e.o.says}`;
       "desk",
       () => ({ look: load().look, ...load().fov === null ? {} : { fov: load().fov } }),
       // Their client's menu changed one (settings.ts, `changeSettings`).
-      (now2) => {
-        if (now2.look !== void 0) setLookScale(now2.look);
-        if (now2.fov !== void 0) setVisitorFov(now2.fov);
+      (now) => {
+        if (now.look !== void 0) setLookScale(now.look);
+        if (now.fov !== void 0) setVisitorFov(now.fov);
       }
     );
     return prefs;
@@ -18605,10 +18605,10 @@ ${e.o.says}`;
   var after = (steps, at) => steps[(at + 1) % steps.length];
   function addDeskControls(controls2, o) {
     const lookAt = () => {
-      const now2 = lookScale();
+      const now = lookScale();
       let best = 0;
       LOOK_STEPS.forEach((s, i) => {
-        if (Math.abs(s.value - now2) < Math.abs(LOOK_STEPS[best].value - now2)) best = i;
+        if (Math.abs(s.value - now) < Math.abs(LOOK_STEPS[best].value - now)) best = i;
       });
       return best;
     };
@@ -18666,21 +18666,21 @@ ${e.o.says}`;
   var LEVEL_RATE = 1.6;
   function createStepPace(o = {}) {
     const speed = o.speed && o.speed > 0 ? o.speed : TOP_SPEED;
-    const now2 = o.now ?? (() => performance.now());
+    const now = o.now ?? (() => performance.now());
     let readyAt = -Infinity;
     return {
       take(metres) {
-        const t = now2();
+        const t = now();
         if (t < readyAt) return false;
         const far = Number.isFinite(metres) ? Math.max(0, metres) : 0;
         readyAt = t + far / speed * 1e3;
         return true;
       },
       get ready() {
-        return now2() >= readyAt;
+        return now() >= readyAt;
       },
       get wait() {
-        return Math.max(0, (readyAt - now2()) / 1e3);
+        return Math.max(0, (readyAt - now()) / 1e3);
       }
     };
   }
@@ -18786,9 +18786,9 @@ ${e.o.says}`;
     const dry = ctx.createGain();
     input.connect(dry).connect(output);
     let made = null;
-    let now2 = null;
+    let now = null;
     let heard = true;
-    const wetLevel = () => now2 && heard ? now2.wet : 0;
+    const wetLevel = () => now && heard ? now.wet : 0;
     const build = (r) => {
       const pre = ctx.createDelay(1);
       pre.delayTime.value = r.predelay;
@@ -18859,14 +18859,14 @@ ${e.o.says}`;
       input,
       output,
       get reverb() {
-        return now2;
+        return now;
       },
       get heard() {
         return heard;
       },
       set(r) {
         const old = made;
-        now2 = r;
+        now = r;
         made = r ? build(r) : null;
         if (made) fadeTo(made, wetLevel());
         if (old) {
@@ -19140,8 +19140,8 @@ ${e.o.says}`;
   }
   function nextNudge(ms) {
     const { least, most, step } = SOUND_NUDGE;
-    const now2 = cleanSoundNudge(ms) ?? 0;
-    return now2 >= most ? least : now2 + step;
+    const now = cleanSoundNudge(ms) ?? 0;
+    return now >= most ? least : now + step;
   }
   function nudgeWords(ms) {
     return ms > 0 ? `+${ms} ms` : ms < 0 ? `\u2212${-ms} ms` : "0 ms";
@@ -19300,9 +19300,9 @@ ${e.o.says}`;
       "sound",
       () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo, words: levels.words, nudge: levels.nudge } }),
       // Their client's menu changed a volume (settings.ts, `changeSettings`): as their own hand on it here would.
-      (now2) => {
-        if (!now2.sound || disposed) return;
-        levels = cleanLevels({ ...levels, ...now2.sound });
+      (now) => {
+        if (!now.sound || disposed) return;
+        levels = cleanLevels({ ...levels, ...now.sound });
         write(levelsKey, levels);
         apply();
         changed();
@@ -19483,13 +19483,13 @@ ${e.o.says}`;
     const play2 = (cue, from) => {
       if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
       if (theme.cues[cue] === null) return;
-      const now2 = ctx.currentTime;
-      if (now2 - (last.get(cue) ?? -1) < (GAP[cue] ?? 0.03)) return;
-      last.set(cue, now2);
-      sound(cue, now2, from);
+      const now = ctx.currentTime;
+      if (now - (last.get(cue) ?? -1) < (GAP[cue] ?? 0.03)) return;
+      last.set(cue, now);
+      sound(cue, now, from);
     };
     const sound = (cue, at, from, louder = 1) => {
-      const now2 = at;
+      const now = at;
       const stepped = cue === "step" ? stepShape(foot++) : null;
       const shape = stepped ? from ? stepHeardFrom(stepped, from) : { ...stepped, gain: stepped.gain * louder } : from ? heardFrom(from) : null;
       const out = shape ? shaped2(shape) : DRY_CUES.includes(cue) ? ui : effects;
@@ -19504,18 +19504,18 @@ ${e.o.says}`;
         level2.gain.value = files2[which].gain;
         src.connect(level2);
         level2.connect(out);
-        src.start(now2);
+        src.start(now);
         return;
       }
-      for (const part of cueRecipe(cue)) playPart(part, now2 + 5e-3, out, shape?.rate ?? 1);
+      for (const part of cueRecipe(cue)) playPart(part, now + 5e-3, out, shape?.rate ?? 1);
     };
     const jumped2 = () => {
       if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
       if (theme.cues.step === null) return;
-      const now2 = ctx.currentTime;
-      sound("step", now2, void 0, JUMP_STEPS.louder);
-      sound("step", now2 + JUMP_STEPS.gap, void 0, JUMP_STEPS.louder);
-      last.set("step", now2 + JUMP_STEPS.gap);
+      const now = ctx.currentTime;
+      sound("step", now, void 0, JUMP_STEPS.louder);
+      sound("step", now + JUMP_STEPS.gap, void 0, JUMP_STEPS.louder);
+      last.set("step", now + JUMP_STEPS.gap);
     };
     let walked = 0;
     let stepsFrom = 0;
@@ -20323,7 +20323,7 @@ ${e.o.says}`;
   }
   function watchFresh(o = {}) {
     const stamp2 = o.stamp ?? pageStamp;
-    const now2 = o.now ?? (() => Date.now());
+    const now = o.now ?? (() => Date.now());
     const reload = o.reload ?? reloadAfresh;
     let first;
     let stale = false;
@@ -20338,8 +20338,8 @@ ${e.o.says}`;
         return Promise.resolve(true);
       }
       if (asking) return asking;
-      if (now2() - asked2 < LEAST_MS && first !== void 0) return Promise.resolve(false);
-      asked2 = now2();
+      if (now() - asked2 < LEAST_MS && first !== void 0) return Promise.resolve(false);
+      asked2 = now();
       asking = stamp2().catch(() => null).then((mark) => {
         asking = null;
         if (stopped) return stale;
@@ -20480,9 +20480,9 @@ ${e.o.says}`;
       const onStay = !!at && flat.contains(at);
       if (onStay && (e.type !== "keydown" || key === "Enter" || key === " ")) return;
       if (at && !scrim.contains(at) && at !== document.body && at !== document.documentElement && !(at instanceof HTMLCanvasElement)) return;
-      const now2 = performance.now();
-      if (now2 - tried < TRYING_MS) return;
-      tried = now2;
+      const now = performance.now();
+      if (now - tried < TRYING_MS) return;
+      tried = now;
       hint2.textContent = "Starting VR\u2026";
       clearTimeout(gaveUp);
       gaveUp = setTimeout(failed2, GIVE_UP_MS);
@@ -20721,10 +20721,10 @@ ${e.o.says}`;
       if (!pushed) this.running = false;
       intent.running = this.running;
       for (const p of pads) {
-        const now2 = p.pad.secondary;
+        const now = p.pad.secondary;
         const was = this.secondaryWas.get(p.index) ?? false;
-        this.secondaryWas.set(p.index, now2);
-        if (!now2 || was) continue;
+        this.secondaryWas.set(p.index, now);
+        if (!now || was) continue;
         if (p.index === holding2) intent.second.push(p.index);
         else {
           intent.menu = true;
@@ -20756,9 +20756,9 @@ ${e.o.says}`;
     let answered = came.headset !== void 0 || hasComfort() || o.arrivedIntense === true;
     let comfort = { ...loadComfort(), ...came.headset === "intense" ? INTENSE_COMFORT : came.headset === "casual" ? CASUAL_COMFORT : {}, ...came.turn !== void 0 ? { turnStep: came.turn } : {}, ...came.hand !== void 0 ? { moveHand: came.hand } : {}, ...came.narrow !== void 0 ? { narrow: came.narrow } : {}, ...came.fade !== void 0 ? { fade: came.fade } : {} };
     if (came.turn !== void 0 || came.hand !== void 0 || came.narrow !== void 0 || came.fade !== void 0 || came.headset !== void 0) saveComfort(comfort);
-    reportSettings("hands", () => ({ turn: comfort.turnStep, hand: comfort.moveHand, narrow: comfort.narrow, fade: comfort.fade, ...answered ? { headset: isIntense(comfort) ? "intense" : "casual" } : {} }), (now2) => {
-      const patch = { ...now2.headset === "intense" ? INTENSE_COMFORT : now2.headset === "casual" ? CASUAL_COMFORT : {}, ...now2.turn !== void 0 ? { turnStep: now2.turn } : {}, ...now2.hand !== void 0 ? { moveHand: now2.hand } : {}, ...now2.narrow !== void 0 ? { narrow: now2.narrow } : {}, ...now2.fade !== void 0 ? { fade: now2.fade } : {} };
-      if (now2.headset !== void 0) answered = true;
+    reportSettings("hands", () => ({ turn: comfort.turnStep, hand: comfort.moveHand, narrow: comfort.narrow, fade: comfort.fade, ...answered ? { headset: isIntense(comfort) ? "intense" : "casual" } : {} }), (now) => {
+      const patch = { ...now.headset === "intense" ? INTENSE_COMFORT : now.headset === "casual" ? CASUAL_COMFORT : {}, ...now.turn !== void 0 ? { turnStep: now.turn } : {}, ...now.hand !== void 0 ? { moveHand: now.hand } : {}, ...now.narrow !== void 0 ? { narrow: now.narrow } : {}, ...now.fade !== void 0 ? { fade: now.fade } : {} };
+      if (now.headset !== void 0) answered = true;
       if (Object.keys(patch).length) setComfort(patch, true);
     });
     const stops = [];
@@ -20961,7 +20961,7 @@ ${e.o.says}`;
   var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
   var FOUND_ARM = "nswp.console.found-arm";
   function palmUpNow(hands2, head, facing, arm) {
-    let now2 = "";
+    let now = "";
     for (const h of hands2) {
       const keep7 = h.side === arm;
       const to = [h.at[0] - head[0], h.at[1] - head[1], h.at[2] - head[2]];
@@ -20971,11 +20971,11 @@ ${e.o.says}`;
       const back = far > 0 ? (h.palm[0] * to[0] + h.palm[1] * to[1] + h.palm[2] * to[2]) / far : 0;
       const t = keep7 ? ARM_UP.keep : ARM_UP;
       if (far < t.far && inView > t.inView && (up > t.up || back > t.back || -back > t.inside) && !(!keep7 && h.busy)) {
-        now2 = h.side;
+        now = h.side;
         if (keep7) break;
       }
     }
-    return now2;
+    return now;
   }
   function createArmKeeper() {
     let arm = "";
@@ -21148,7 +21148,7 @@ ${e.o.says}`;
   function createCancelled(o = {}) {
     const issuers = o.issuers ?? RECEIPT_ISSUERS;
     const source = o.source ?? fetchCancelled;
-    const now2 = o.now ?? (() => Math.floor(Date.now() / 1e3));
+    const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
     const kept2 = /* @__PURE__ */ new Map();
     const nextTry = /* @__PURE__ */ new Map();
     const fetching = /* @__PURE__ */ new Map();
@@ -21181,8 +21181,8 @@ ${e.o.says}`;
       const key = `${issuer.pubkey} ${part ?? "*"}`;
       const under = fetching.get(key);
       if (under) return under;
-      if (now2() < (nextTry.get(key) ?? 0)) return Promise.resolve();
-      nextTry.set(key, now2() + CANCELLED_RETRY_SEC);
+      if (now() < (nextTry.get(key) ?? 0)) return Promise.resolve();
+      nextTry.set(key, now() + CANCELLED_RETRY_SEC);
       const going = (async () => {
         let got = null;
         try {
@@ -21213,7 +21213,7 @@ ${e.o.says}`;
       answer(mark, issuer) {
         const m = cleanMark(mark);
         if (!m || !issuers.some((i) => i.pubkey === issuer)) return "unknown";
-        const at = now2();
+        const at = now();
         const known = said3(m, issuer, at);
         if (known.said !== "cancelled" && (known.said === "unknown" || known.issued === null || at - known.issued >= CANCELLED_FRESH_SECONDS)) void refresh(issuer, m);
         return known.said;
@@ -21235,7 +21235,7 @@ ${e.o.says}`;
   var CHECKED_MOST = 512;
   function createPaidShown(o) {
     const open3 = o.open ?? SELLING_OPEN;
-    const now2 = o.now ?? (() => Math.floor(Date.now() / 1e3));
+    const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
     const issuers = o.issuers;
     const checked = /* @__PURE__ */ new Map();
     const listeners = /* @__PURE__ */ new Set();
@@ -21257,7 +21257,7 @@ ${e.o.says}`;
       wake = setTimeout(() => {
         wakeAt = Infinity;
         changed();
-      }, Math.max(0, Math.min(2147e6, (ends - now2()) * 1e3 + 50)));
+      }, Math.max(0, Math.min(2147e6, (ends - now()) * 1e3 + 50)));
     };
     const paid = (thing) => {
       if (!open3) return false;
@@ -21282,7 +21282,7 @@ ${word}`;
         if (!paid(thing)) return true;
         const holder = member.identity;
         if (!holder) return false;
-        const at = now2();
+        const at = now();
         for (const word of member.proofs ?? []) {
           const proof = signed(word, thing, holder);
           if (!proof || proof.ends !== null && at >= proof.ends) continue;
@@ -42041,15 +42041,15 @@ ${word}`;
      * @return {AnimationAction} A reference to this animation action.
      */
     warp(startTimeScale, endTimeScale, duration) {
-      const mixer = this._mixer, now2 = mixer.time, timeScale = this.timeScale;
+      const mixer = this._mixer, now = mixer.time, timeScale = this.timeScale;
       let interpolant = this._timeScaleInterpolant;
       if (interpolant === null) {
         interpolant = mixer._lendControlInterpolant();
         this._timeScaleInterpolant = interpolant;
       }
       const times = interpolant.parameterPositions, values = interpolant.sampleValues;
-      times[0] = now2;
-      times[1] = now2 + duration;
+      times[0] = now;
+      times[1] = now + duration;
       values[0] = startTimeScale / timeScale;
       values[1] = endTimeScale / timeScale;
       return this;
@@ -42274,16 +42274,16 @@ ${word}`;
       }
     }
     _scheduleFading(duration, weightNow, weightThen) {
-      const mixer = this._mixer, now2 = mixer.time;
+      const mixer = this._mixer, now = mixer.time;
       let interpolant = this._weightInterpolant;
       if (interpolant === null) {
         interpolant = mixer._lendControlInterpolant();
         this._weightInterpolant = interpolant;
       }
       const times = interpolant.parameterPositions, values = interpolant.sampleValues;
-      times[0] = now2;
+      times[0] = now;
       values[0] = weightNow;
-      times[1] = now2 + duration;
+      times[1] = now + duration;
       values[1] = weightThen;
       return this;
     }
@@ -57284,7 +57284,7 @@ void main() {
   }
   function createItemKeep(o = {}) {
     const allowed = o.allowed ?? (() => true);
-    const now2 = o.now ?? (() => Date.now());
+    const now = o.now ?? (() => Date.now());
     const ready2 = o.memory ? Promise.resolve(keepInMemory()) : keepInIndexedDb(globalThis.indexedDB).catch(() => null);
     const use = async (fn, otherwise) => {
       if (!allowed()) return otherwise;
@@ -57314,12 +57314,12 @@ void main() {
     const read6 = (store2, key) => use(async (b) => {
       const e = await b.get(store2, key);
       if (!e) return null;
-      if (store2 !== "files" || now2() - e.used > ITEM_KEEP_FILE_TOUCH_MS) void b.put(store2, { ...e, used: now2() }).catch(() => {
+      if (store2 !== "files" || now() - e.used > ITEM_KEEP_FILE_TOUCH_MS) void b.put(store2, { ...e, used: now() }).catch(() => {
       });
       return e.value;
     }, null);
     const write = (store2, key, value, size) => use(async (b) => {
-      await b.put(store2, { key, value, used: now2(), size });
+      await b.put(store2, { key, value, used: now(), size });
       await trim(b, store2);
       return true;
     }, false);
@@ -57403,7 +57403,7 @@ void main() {
     }
     shown4 = came ?? kept2 !== "off";
     if (came !== void 0) keep6(shown4);
-    reportSettings("items", () => ({ items: showsItems() }), (now2) => void (now2.items !== void 0 && now2.items !== shown4 && setShowsItems(now2.items)));
+    reportSettings("items", () => ({ items: showsItems() }), (now) => void (now.items !== void 0 && now.items !== shown4 && setShowsItems(now.items)));
     return shown4;
   }
   function setShowsItems(on4) {
@@ -57440,9 +57440,9 @@ void main() {
   }
   function createItemStore(opts = {}) {
     const query = opts.query ?? queryRelays;
-    const now2 = opts.now ?? (() => Date.now());
+    const now = opts.now ?? (() => Date.now());
     const viewer = opts.viewer ?? (() => arrival.identity()?.pubkey ?? null);
-    const hosts2 = { ...opts.relays ? { relays: opts.relays } : {}, query, now: now2 };
+    const hosts2 = { ...opts.relays ? { relays: opts.relays } : {}, query, now };
     const refused = /* @__PURE__ */ new Set();
     const faults = /* @__PURE__ */ new Map();
     const askedBy = /* @__PURE__ */ new Map();
@@ -57468,7 +57468,7 @@ void main() {
           usual,
           query,
           timeoutMs: 4e3,
-          now: now2,
+          now,
           onEvent: (e) => {
             for (const a of group) if (isFor(a, e)) a.heard(e);
           }
@@ -57575,7 +57575,7 @@ void main() {
       for (const c of tell2) changed(c);
     });
     const again = /* @__PURE__ */ new Map();
-    const notFound = createNoAnswer(now2, ITEM_ASK_AGAIN.hold);
+    const notFound = createNoAnswer(now, ITEM_ASK_AGAIN.hold);
     const askAgain = (coordinate2) => {
       const n = (again.get(coordinate2) ?? 0) + 1;
       if (n > ITEM_ASK_AGAIN.times) return;
@@ -57618,7 +57618,7 @@ void main() {
               // The first valid note is taken the moment it comes; the rest are heard out for a newer one.
               askItem(maker, rest.join(":"), (e) => heard(e)),
               // A kept note its maker has since deleted (kind 5 naming it) is dropped: asked only where one was kept.
-              kept2.then((was) => was ? askWell({ kinds: [5], authors: [maker], "#a": [coordinate2], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now: now2 }).catch(() => null) : null)
+              kept2.then((was) => was ? askWell({ kinds: [5], authors: [maker], "#a": [coordinate2], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now }).catch(() => null) : null)
             ]).then(([got, deletions]) => {
               for (const e of got.events) heard(e);
               const note = newest2.get(coordinate2);
@@ -58968,8 +58968,8 @@ else diffuseColor.rgb = pGlow * 0.3;`
     /** The body is here now, facing this way: where its legs are, `dt` seconds on. */
     follow(at, heading, dt) {
       if (dt > 0) {
-        const now2 = { x: (at.x - this.position.x) / dt, y: 0, z: (at.z - this.position.z) / dt };
-        this.velocity = vMix(this.velocity, now2, walkClamp(dt / 0.12, 0, 1));
+        const now = { x: (at.x - this.position.x) / dt, y: 0, z: (at.z - this.position.z) / dt };
+        this.velocity = vMix(this.velocity, now, walkClamp(dt / 0.12, 0, 1));
         const turned = Math.atan2(Math.sin(heading - this.heading), Math.cos(heading - this.heading));
         const spin = Math.min(1.4, Math.abs(turned) / dt * this.shape.hipWidth);
         this.spin += (spin - this.spin) * walkClamp(dt / 0.12, 0, 1);
@@ -59887,8 +59887,8 @@ if (fuv.x <= 1.0) {
       showChest();
       return true;
     };
-    const now2 = docentFileNow(options.at);
-    const ready2 = now2 !== void 0 ? Promise.resolve(now2 !== null) : docentFile(options.at).then(dress);
+    const now = docentFileNow(options.at);
+    const ready2 = now !== void 0 ? Promise.resolve(now !== null) : docentFile(options.at).then(dress);
     const local2 = (v2, at, rise) => docVec(v2).sub(at).setY(v2.y - rise).applyAxisAngle(Object3D.DEFAULT_UP, -heading).divideScalar(scale);
     let performWant = null;
     const performNow = { sway: 0, breath: 0, nod: 0, lean: 0 };
@@ -60233,7 +60233,7 @@ if (fuv.x <= 1.0) {
         for (const h of hands2) h.geometry.dispose();
       }
     };
-    if (now2) dress(now2);
+    if (now) dress(now);
     return figure2;
   }
   function docentStance(figure2) {
@@ -60336,7 +60336,7 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/room-say.ts
   function createRoomSay(o = {}) {
-    const now2 = o.now ?? (() => Date.now());
+    const now = o.now ?? (() => Date.now());
     const later = o.later ?? ((fn, ms) => setTimeout(fn, ms));
     const cancel = o.cancel ?? ((t) => clearTimeout(t));
     let count3 = 0;
@@ -60359,12 +60359,12 @@ if (fuv.x <= 1.0) {
       pending.delete(name);
       if (!line3) return;
       const mine = own2.get(name);
-      sentAt.set(name, now2());
+      sentAt.set(name, now());
       line3.tellValue(valueWord(++count3, name, mine ? mine.json : "null"));
     };
     const soon2 = (name) => {
       if (pending.has(name)) return;
-      const wait = (sentAt.get(name) ?? -Infinity) + VALUE_EVERY_MS - now2();
+      const wait = (sentAt.get(name) ?? -Infinity) + VALUE_EVERY_MS - now();
       if (wait <= 0) return send(name);
       pending.set(name, later(() => send(name), wait));
     };
@@ -60388,7 +60388,7 @@ if (fuv.x <= 1.0) {
           own2.delete(name);
         } else {
           if (was?.json === json) return true;
-          own2.set(name, { json, changedAt: now2() });
+          own2.set(name, { json, changedAt: now() });
         }
         soon2(name);
         return true;
@@ -60423,7 +60423,7 @@ if (fuv.x <= 1.0) {
             return;
           }
           held2.set(name, members);
-          members.set(m.pubkey, { value, at: now2() });
+          members.set(m.pubkey, { value, at: now() });
           if (members.size > VALUE_MEMBERS) {
             let oldest = null;
             let at = Infinity;
@@ -60546,11 +60546,11 @@ if (fuv.x <= 1.0) {
     return {
       group,
       update(dt, o) {
-        const now2 = o.grip && o.side ? heldTagLines(o.does, o.side) : [];
-        const key = now2.length ? `${o.side}|${JSON.stringify(now2)}` : "";
-        state = stepHeldTag(state, { dt, key, touching: !!o.touching && now2.length > 0 });
-        if (now2.length) {
-          lines = now2;
+        const now = o.grip && o.side ? heldTagLines(o.does, o.side) : [];
+        const key = now.length ? `${o.side}|${JSON.stringify(now)}` : "";
+        state = stepHeldTag(state, { dt, key, touching: !!o.touching && now.length > 0 });
+        if (now.length) {
+          lines = now;
           side = o.side;
         }
         material.opacity = state.k;
@@ -60695,8 +60695,8 @@ if (fuv.x <= 1.0) {
       const mesh = o;
       if (!mesh.isMesh || !mesh.material) return;
       const one = (m) => drawOver ? madeFrom.has(m) || m.isRawShaderMaterial ? m : made(m) : undone(m);
-      const now2 = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      if (now2.every((m) => madeFrom.has(m) === drawOver || drawOver && m.isRawShaderMaterial)) return;
+      const now = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      if (now.every((m) => madeFrom.has(m) === drawOver || drawOver && m.isRawShaderMaterial)) return;
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(one) : one(mesh.material);
     });
   }
@@ -60774,9 +60774,9 @@ if (fuv.x <= 1.0) {
     }
     return out;
   }
-  function withBlocked(list, who2, now2 = Math.floor(Date.now() / 1e3)) {
+  function withBlocked(list, who2, now = Math.floor(Date.now() / 1e3)) {
     if (!HEX4.test(who2.key) || list.some((b) => b.key === who2.key)) return list;
-    return cleanBlocked([{ key: who2.key, name: who2.name ?? "", at: now2 }, ...list]);
+    return cleanBlocked([{ key: who2.key, name: who2.name ?? "", at: now }, ...list]);
   }
   function withoutBlocked(list, key) {
     return list.filter((b) => b.key !== key);
@@ -62364,13 +62364,13 @@ if (fuv.x <= 1.0) {
           const d = hypot3(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R.wrist;
           if (d > 0.1 && d < 1.2) reaches.add(d);
         });
-        const now2 = reading();
-        if (!now2) return;
-        const differs = !said3 || Math.abs(now2.eye - said3.eye) > R.changeMetres || Math.abs(now2.reach - said3.reach) > R.changeMetres || now2.sitting !== said3.sitting;
+        const now = reading();
+        if (!now) return;
+        const differs = !said3 || Math.abs(now.eye - said3.eye) > R.changeMetres || Math.abs(now.reach - said3.reach) > R.changeMetres || now.sitting !== said3.sitting;
         if (!differs || clock - saidAt < R.changeSeconds) return;
-        said3 = now2;
+        said3 = now;
         saidAt = clock;
-        for (const fn of [...fns]) fn(now2);
+        for (const fn of [...fns]) fn(now);
       },
       get size() {
         return said3;
@@ -62403,7 +62403,7 @@ if (fuv.x <= 1.0) {
     }
     showing = came ?? kept2 !== "off";
     if (came !== void 0) keepModels(showing);
-    reportSettings("models", () => ({ models: showsModels() }), (now2) => void (now2.models !== void 0 && now2.models !== showing && setShowsModels(now2.models)));
+    reportSettings("models", () => ({ models: showsModels() }), (now) => void (now.models !== void 0 && now.models !== showing && setShowsModels(now.models)));
     return showing;
   }
   function setShowsModels(on4) {
@@ -62712,9 +62712,9 @@ if (fuv.x <= 1.0) {
   function createPresence(d) {
     const rulesNow = () => d.worldRules?.() ?? pageRules();
     const takeRules = () => {
-      const now2 = rulesNow();
-      session2?.setOwnerBlocked(now2.blocked);
-      session2?.setInvited(now2.invited ?? null);
+      const now = rulesNow();
+      session2?.setOwnerBlocked(now.blocked);
+      session2?.setInvited(now.invited ?? null);
     };
     if (!d.worldRules) onPageRules(takeRules);
     const labelColor = d.labelColor ?? "#ffffff";
@@ -62944,9 +62944,9 @@ if (fuv.x <= 1.0) {
       const sources2 = [...d.renderer.xr.getSession()?.inputSources ?? []];
       for (const side of ["left", "right"]) {
         const pad = sources2.find((x) => x.handedness === side)?.gamepad;
-        const now2 = !!pad?.buttons[1]?.pressed;
-        const began = now2 && !squeezedWas[side];
-        squeezedWas[side] = now2;
+        const now = !!pad?.buttons[1]?.pressed;
+        const began = now && !squeezedWas[side];
+        squeezedWas[side] = now;
         const pinched = pinchBegan[side];
         pinchBegan[side] = null;
         if (!began && !pinched || side === heldSide || !heldThing() || !ownHeld) continue;
@@ -63009,21 +63009,21 @@ if (fuv.x <= 1.0) {
       inHand = -2;
       changed();
     };
-    const placeOwn = (now2) => {
+    const placeOwn = (now) => {
       if (!own2) return;
-      drawnOver(own2.thing, now2 < 0);
-      if (now2 >= 0 && holdInOwnHand(now2, own2.thing, own2.how)) return;
+      drawnOver(own2.thing, now < 0);
+      if (now >= 0 && holdInOwnHand(now, own2.thing, own2.how)) return;
       outOfHand(own2.thing);
       letGoOwn();
     };
     const placeMine = (dt = 0) => {
-      const now2 = hand();
-      sway(dt, now2 >= 0);
-      if (own2) return void placeOwn(now2);
+      const now = hand();
+      sway(dt, now >= 0);
+      if (own2) return void placeOwn(now);
       if (!mineModel) return;
-      drawnOver(mineModel, now2 < 0);
+      drawnOver(mineModel, now < 0);
       const described = mine ? d.items?.known(mine) ?? null : null;
-      if (now2 < 0) {
+      if (now < 0) {
         const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
         const view2 = { fov: fovBase ?? d.camera.fov, aspect: d.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
         const placed2 = heldPlaceInView(view2, described, { hold: d.heldHold?.() ?? null, covers: d.heldClearOf?.() ?? null, side: heldSide });
@@ -63048,21 +63048,21 @@ if (fuv.x <= 1.0) {
         mineModel.position.y += bob.y * far;
         mineModel.rotation.set(hold.turn[0] * (1 - sightK), hold.turn[1] * (1 - sightK), hold.turn[2] * (1 - sightK));
       }
-      if (now2 >= 0) {
-        if (now2 !== inHand) endSight();
-        inHand = now2;
-        if (described && holdInOwnHand(now2, mineModel, howHeld(described))) return;
+      if (now >= 0) {
+        if (now !== inHand) endSight();
+        inHand = now;
+        if (described && holdInOwnHand(now, mineModel, howHeld(described))) return;
         letGoOwn();
-        if (mineModel.parent !== d.controllers[now2]) {
+        if (mineModel.parent !== d.controllers[now]) {
           mineModel.rotation.set(0, 0, 0);
           mineModel.scale.setScalar(1);
           mineModel.position.set(0, -0.06, 0.02);
-          d.controllers[now2].add(mineModel);
+          d.controllers[now].add(mineModel);
         }
         return;
       }
-      if (now2 === inHand) return;
-      inHand = now2;
+      if (now === inHand) return;
+      inHand = now;
       letGoOwn();
       mineModel.scale.setScalar(1);
       d.camera.add(mineModel);
@@ -65050,7 +65050,7 @@ if (fuv.x <= 1.0) {
     }
     unseen2 = came ?? kept2 === "1";
     if (came !== void 0) keepUnseen(unseen2);
-    reportSettings("unseen", () => ({ unseen: arrivesUnseen() }), (now2) => void (now2.unseen !== void 0 && now2.unseen !== unseen2 && setArrivesUnseen(now2.unseen)));
+    reportSettings("unseen", () => ({ unseen: arrivesUnseen() }), (now) => void (now.unseen !== void 0 && now.unseen !== unseen2 && setArrivesUnseen(now.unseen)));
     return unseen2;
   }
   var keepUnseen = (on4) => {
@@ -65087,8 +65087,8 @@ if (fuv.x <= 1.0) {
     let gone = false;
     const chatIfNeeded = () => {
       if (gone || !above2.has || own2 || chatPane || chatComing) return;
-      const now2 = controls2.view();
-      if (!now2.chat.ready && !now2.feed.ready && !now2.letters.ready) return;
+      const now = controls2.view();
+      if (!now.chat.ready && !now.feed.ready && !now.letters.ready) return;
       chatComing = true;
       void Promise.resolve(mount("chat")).then(
         (pane) => {
@@ -65391,9 +65391,9 @@ if (fuv.x <= 1.0) {
     const comfortNow = () => JSON.stringify(reportedSettings(currentSettings()));
     const reportBack = () => {
       if (taking) return;
-      const now2 = opts.state?.().headset?.presenting === true;
-      if (now2 !== presenting) {
-        presenting = now2;
+      const now = opts.state?.().headset?.presenting === true;
+      if (now !== presenting) {
+        presenting = now;
         reported = comfortNow();
         return;
       }
@@ -65476,11 +65476,11 @@ if (fuv.x <= 1.0) {
       if (!has || !open3 || !tabAbove || turnMaking) return;
       if (leftOutAbove(opts.own === true).includes(tabAbove)) return;
       const card = controls2.view().sections.find((s) => s.id === tabAbove)?.card;
-      const now2 = card?.draw?.();
-      if (!now2) return;
+      const now = card?.draw?.();
+      if (!now) return;
       const tab = tabAbove;
       turnMaking = true;
-      void makePicture(now2).then(
+      void makePicture(now).then(
         (picture2) => {
           turnMaking = false;
           if (!picture2 || !has || !open3 || tabAbove !== tab) return;
@@ -65641,19 +65641,19 @@ if (fuv.x <= 1.0) {
   // packages/sdk/src/ui/rows-kept.ts
   function rowsKept() {
     let last = /* @__PURE__ */ new Map();
-    let now2 = /* @__PURE__ */ new Map();
+    let now = /* @__PURE__ */ new Map();
     return {
       begin() {
-        now2 = /* @__PURE__ */ new Map();
+        now = /* @__PURE__ */ new Map();
       },
       keep(key, make) {
-        const had = now2.has(key) ? void 0 : last.get(key);
+        const had = now.has(key) ? void 0 : last.get(key);
         const made = had ?? make();
-        if (!now2.has(key)) now2.set(key, made);
+        if (!now.has(key)) now.set(key, made);
         return made;
       },
       end() {
-        last = now2;
+        last = now;
       }
     };
   }
@@ -65713,8 +65713,8 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/ui/sheet-box.ts
   var sheets = /* @__PURE__ */ new WeakMap();
-  function keepSheet(menu2, now2) {
-    sheets.set(menu2, now2);
+  function keepSheet(menu2, now) {
+    sheets.set(menu2, now);
   }
 
   // packages/sdk/src/ui/mark.ts
@@ -66849,10 +66849,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         let had = false;
         const tick2 = () => {
           if (had && (!canvas.isConnected || sheet.hidden || !open3)) return;
-          const now3 = paint2();
-          if (now3 && g) {
+          const now2 = paint2();
+          if (now2 && g) {
             g.clearRect(0, 0, 256, 256);
-            g.drawImage(now3, 0, 0, 256, 256);
+            g.drawImage(now2, 0, 0, 256, 256);
             if (!had) face.replaceChildren(canvas);
             had = true;
           }
@@ -66896,18 +66896,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const head = el("h3", {}, card.title, card.tag && el("span", { class: card.proven ? "tag proven" : "tag" }, card.tag));
       const key = el("div", { class: "keyline" }, el("span", { class: card.copy ? "mono" : "" }, card.sub), copyKey);
       const words2 = card.text && el("blockquote", {}, card.text);
-      const now2 = card.now.length > 0 && el("p", { class: "now" }, card.now.join(", "));
+      const now = card.now.length > 0 && el("p", { class: "now" }, card.now.join(", "));
       if (card.draw) {
         return el(
           "div",
           { class: `person thing${card.world ? " world" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` },
           card.world ? el("p", { class: "from" }, card.world) : null,
           face,
-          el("div", { class: "about" }, head, key, words2, now2),
+          el("div", { class: "about" }, head, key, words2, now),
           acts.length > 0 && el("div", { class: "acts" }, ...acts)
         );
       }
-      return el("div", { class: `person${card.world ? " world" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` }, card.world ? el("p", { class: "from" }, card.world) : null, face, head, key, words2, now2);
+      return el("div", { class: `person${card.world ? " world" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` }, card.world ? el("p", { class: "from" }, card.world) : null, face, head, key, words2, now);
     };
     let chatState = "closed";
     let dockTab = "room";
@@ -66949,9 +66949,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         chatWhose.hidden = false;
         chatWhose.textContent = controls2.view().title;
       }
-      const now2 = JSON.stringify([chatState, showing2, c.version, c.ready, f.version, f.ready, l.version, l.ready, showing2 === "feed" ? [Math.floor(Date.now() / 6e4), f.lead] : showing2 === "letters" ? [Math.floor(Date.now() / 6e4), l.title] : 0]);
-      if (now2 === chatDrawn) return;
-      chatDrawn = now2;
+      const now = JSON.stringify([chatState, showing2, c.version, c.ready, f.version, f.ready, l.version, l.ready, showing2 === "feed" ? [Math.floor(Date.now() / 6e4), f.lead] : showing2 === "letters" ? [Math.floor(Date.now() / 6e4), l.title] : 0]);
+      if (now === chatDrawn) return;
+      chatDrawn = now;
       chat.dataset.state = chatState;
       chat.dataset.tab = showing2;
       chat.setAttribute("aria-label", showing2 === "feed" ? f.title : showing2 === "letters" ? l.title : "Room chat");
@@ -67421,9 +67421,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       const inSight = open3 ? view2.sections.find((s) => s.id === section) : void 0;
       const pictured = inSight ? [inSight.card?.face ? markOf2(inSight.card.face) : 0, ...inSight.items.map((i) => i.picture ? markOf2(i.picture()) : 0)] : [];
-      const now2 = JSON.stringify([view2.hotbar, view2.pins, view2.pinsFull, view2.sections, section, open3, view2.presence, pictured, controls2.menuOf, whole2.world?.name ?? "", whole2.world?.tabs ?? []]);
-      if (now2 === drawn2) return;
-      drawn2 = now2;
+      const now = JSON.stringify([view2.hotbar, view2.pins, view2.pinsFull, view2.sections, section, open3, view2.presence, pictured, controls2.menuOf, whole2.world?.name ?? "", whole2.world?.tabs ?? []]);
+      if (now === drawn2) return;
+      drawn2 = now;
       const here = view2.sections.find((s) => s.id === section);
       pinIt.hidden = !here || !barShown(view2.presence, view2.pad);
       pinIt.setAttribute("aria-pressed", String(!!here?.pinned));
@@ -67820,17 +67820,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
       }
       const ids = ofSheet(controls2.view()).sections.map((x) => x.id);
-      const now2 = Math.max(0, ids.indexOf(section));
-      if (toOther && (e.key === "Home" || e.key === "ArrowLeft" && now2 === 0)) {
+      const now = Math.max(0, ids.indexOf(section));
+      if (toOther && (e.key === "Home" || e.key === "ArrowLeft" && now === 0)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         return toOther.focus();
       }
       if (ids.length < 2) return;
-      const to = step ? (now2 + step + ids.length) % ids.length : e.key === "Home" ? 0 : ids.length - 1;
+      const to = step ? (now + step + ids.length) % ids.length : e.key === "Home" ? 0 : ids.length - 1;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (to === now2) return;
+      if (to === now) return;
       wanted = null;
       section = ids[to];
       chose = true;
@@ -68269,9 +68269,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         "moving",
         () => ({ intense: moving === "intense" }),
         // Their client's menu changed how they move at a desk (settings.ts, `changeSettings`).
-        (now2) => {
-          if (typeof now2.intense !== "boolean" || (now2.intense ? "intense" : "casual") === moving) return;
-          moving = now2.intense ? "intense" : "casual";
+        (now) => {
+          if (typeof now.intense !== "boolean" || (now.intense ? "intense" : "casual") === moving) return;
+          moving = now.intense ? "intense" : "casual";
           keepIntense(moving === "intense");
           tell({ type: "moving", moving });
         }
@@ -68326,9 +68326,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     });
     let told = 0;
     c.subscribe(() => {
-      const now2 = performance.now();
-      if (now2 - told < 120) return;
-      told = now2;
+      const now = performance.now();
+      if (now - told < 120) return;
+      told = now;
       tell({ type: "changed" });
     });
     let closedAt = -1;
@@ -68384,9 +68384,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const g = gated = worldGate();
       let told = "";
       g.onChange(() => {
-        const now2 = JSON.stringify(gateNow());
-        if (now2 === told) return;
-        told = now2;
+        const now = JSON.stringify(gateNow());
+        if (now === told) return;
+        told = now;
         tell({ type: "gate", ...gateNow() });
       });
       rowsForGate();
@@ -68729,8 +68729,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const text2 = card.text ? wrapWords2(m, card.text, font(scale), content - 12) : [];
     const top = Math.max(C.face, head + C.gap[0] + keyline);
     const quote = text2.length ? C.gap[0] + C.quote + 2 + text2.length * line3 : 0;
-    const now2 = card.now.length ? C.gap[0] + 5 + 0.9 * S * scale * LH : 0;
-    return { id: "card", kind: "card", card, h: 2 + 2 * C.pad + top + quote + now2, lines: text2 };
+    const now = card.now.length ? C.gap[0] + 5 + 0.9 * S * scale * LH : 0;
+    return { id: "card", kind: "card", card, h: 2 + 2 * C.pad + top + quote + now, lines: text2 };
   }
   var SAY_PAD = [8, 12];
   var SAY_EDGE = 2;
@@ -69476,12 +69476,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (!view2.sections.some((s) => s.id === d.section)) d.section = view2.sections[0]?.id ?? "";
         const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
         const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
-        const now2 = saidNow();
-        const sig = JSON.stringify([view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, view2.sections.map(slid), look, now2]);
+        const now = saidNow();
+        const sig = JSON.stringify([view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, view2.sections.map(slid), look, now]);
         let drew = false;
         if (sig !== sheetDrawn) {
           sheetDrawn = sig;
-          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now2 ? { says: now2 } : {} });
+          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now } : {} });
           shownTab = d.section;
           d.tabsScroll = sheetLayout.tabsScroll;
           sheet.width = Math.round(sheetLayout.width * k);
@@ -69896,7 +69896,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     slow: "Try again later."
   };
   function createBag(opts) {
-    const now2 = opts.now ?? (() => Date.now());
+    const now = opts.now ?? (() => Date.now());
     const query = opts.query ?? queryRelays;
     const publish = opts.publish ?? publishEvent;
     const usual = () => opts.relays ?? DEFAULT_RELAYS;
@@ -69959,16 +69959,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         progress = { asked: asked2, of };
         changed();
       };
-      const got = await askOwn({ kinds: [BAG_KIND], authors: [who2], limit: 4 }, who2, { usual: usual(), mine: { kept: kept2 }, query, publish, timeoutMs: 4e3, now: now2, onNewer, onWave }).catch(() => null).finally(() => progress = null);
+      const got = await askOwn({ kinds: [BAG_KIND], authors: [who2], limit: 4 }, who2, { usual: usual(), mine: { kept: kept2 }, query, publish, timeoutMs: 4e3, now, onNewer, onWave }).catch(() => null).finally(() => progress = null);
       const answered = !!got && got.state !== "unreached";
       const own2 = got?.own ?? [];
       const found2 = newestBag((got?.events ?? []).filter((e) => verifyEvent(e)), who2);
       const bag = found2 && kept2 ? kept2.created_at > found2.created_at ? kept2 : found2 : found2 ?? kept2;
       if (kept2 && bag === kept2 && (unsent(who2) === kept2.id || answered && (!found2 || found2.id !== kept2.id)))
-        void sendWell(kept2, { own: own2, usual: usual(), publish, query, now: now2 }).then((sent) => markSent(kept2, sent.took)).catch(() => null);
+        void sendWell(kept2, { own: own2, usual: usual(), publish, query, now }).then((sent) => markSent(kept2, sent.took)).catch(() => null);
       if (bag && bag !== kept2) keep7(bag);
       if (opts.me() !== who2) return;
-      known = { who: who2, bag, answered, own: own2, at: now2(), none: !bag && got?.state === "none" };
+      known = { who: who2, bag, answered, own: own2, at: now(), none: !bag && got?.state === "none" };
       changed();
     };
     const inBag = (at) => at.bag || at.answered ? bagIn(at.bag) : null;
@@ -69982,7 +69982,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return null;
       }
       if (known && known.who !== who2) known = null;
-      if (!fresh && known && now2() - known.at < FRESH_MS3) return inBag(known);
+      if (!fresh && known && now() - known.at < FRESH_MS3) return inBag(known);
       looking ?? (looking = look(who2).finally(() => {
         looking = null;
       }));
@@ -70008,14 +70008,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       const has = bagIn(at.bag).includes(item);
       if (adding === has) return { ok: true, why: "already", said: adding ? `${it} is already in your bag.` : `${it} isn't in your bag.` };
-      const made = changeBag(at.bag, { ...adding ? { add: item } : { remove: item }, now: now2() / 1e3, fromNothing: at.bag === null });
+      const made = changeBag(at.bag, { ...adding ? { add: item } : { remove: item }, now: now() / 1e3, fromNothing: at.bag === null });
       const signed = made ? await opts.hand.sign(made).catch(() => null) : null;
       const same = signed && verifyEvent(signed) && signed.pubkey === who2 && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
       if (!signed || !same) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Your bag is as it was." : refusedWords("It couldn't be signed. Your bag is as it was.") };
       keep7(signed);
-      known = { who: who2, bag: signed, answered: true, own: at.own, at: now2() };
+      known = { who: who2, bag: signed, answered: true, own: at.own, at: now() };
       changed();
-      const sent = await sendWell(signed, { own: at.own, usual: usual(), publish, query, now: now2 }).catch(() => null);
+      const sent = await sendWell(signed, { own: at.own, usual: usual(), publish, query, now }).catch(() => null);
       markSent(signed, sent?.took ?? 0);
       if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: "Signed, but no relay took it. It is kept on this device and will be sent again." };
       const done = adding ? `${it} is in your bag. Anyone can see what is in it.` : `${it} is out of your bag.`;
@@ -70029,10 +70029,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if ("refused" in got) return { ok: false, why: "refused", said: got.refused ? ADD_REFUSED[got.refused] : "It wasn't put in your bag. Your bag is as it was." };
       if (got.event.pubkey !== who2) return { ok: false, why: "refused", said: "It wasn't put in your bag. Your bag is as it was." };
       keep7(got.event);
-      known = { who: who2, bag: got.event, answered: true, own: known?.own ?? [], at: now2() };
+      known = { who: who2, bag: got.event, answered: true, own: known?.own ?? [], at: now() };
       changed();
       if (got.had) return { ok: true, why: "already", said: `${it} is already in your bag.` };
-      const sent = await sendWell(got.event, { own: known.own, usual: usual(), publish, query, now: now2 }).catch(() => null);
+      const sent = await sendWell(got.event, { own: known.own, usual: usual(), publish, query, now }).catch(() => null);
       markSent(got.event, sent?.took ?? 0);
       if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: "Signed, but no relay took it. It is kept on this device and will be sent again." };
       const done = `${it} is in your bag. Anyone can see what is in it.`;
@@ -70053,16 +70053,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (at.bag) return { ok: false, why: "already", said: "You have a bag already. Nothing was put in it." };
       if (!at.none) return { ok: false, why: "unreachable", said: "Too few of your relays answered to be sure you have no bag, so none was started." };
       let made = null;
-      for (const item of items2) made = changeBag(made, { add: item, now: now2() / 1e3, fromNothing: made === null }) ?? made;
+      for (const item of items2) made = changeBag(made, { add: item, now: now() / 1e3, fromNothing: made === null }) ?? made;
       if (!made) return { ok: false, why: "refused", said: "There was nothing to put in your bag." };
-      made = { ...made, created_at: Math.floor(now2() / 1e3) };
+      made = { ...made, created_at: Math.floor(now() / 1e3) };
       const signed = await opts.hand.sign(made).catch(() => null);
       const same = signed && verifyEvent(signed) && signed.pubkey === who2 && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
       if (!signed || !same) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. No bag was started." : refusedWords("It couldn't be signed. No bag was started.") };
       keep7(signed);
-      known = { who: who2, bag: signed, answered: true, own: at.own, at: now2() };
+      known = { who: who2, bag: signed, answered: true, own: at.own, at: now() };
       changed();
-      const sent = await sendWell(signed, { own: at.own, usual: usual(), publish, query, now: now2 }).catch(() => null);
+      const sent = await sendWell(signed, { own: at.own, usual: usual(), publish, query, now }).catch(() => null);
       markSent(signed, sent?.took ?? 0);
       const many = items2.length === 1 ? "1 thing" : `${items2.length} things`;
       if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: `Your bag was started with ${many}, but no relay took it yet. It is kept on this device and will be sent again.` };
@@ -70083,14 +70083,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!who2 || !opts.hand?.ready()) return;
       await load3(true);
       const at = known && known.who === who2 ? known : null;
-      const made = at?.bag ? tintBag(at.bag, { item, tints: keptTints()[item] ?? {}, now: now2() / 1e3 }) : null;
+      const made = at?.bag ? tintBag(at.bag, { item, tints: keptTints()[item] ?? {}, now: now() / 1e3 }) : null;
       const signed = made ? await opts.hand.sign(made).catch(() => null) : null;
       const same = signed && verifyEvent(signed) && signed.pubkey === who2 && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
       if (!signed || !same) return;
       keep7(signed);
-      known = { who: who2, bag: signed, answered: true, own: at?.own ?? [], at: now2() };
+      known = { who: who2, bag: signed, answered: true, own: at?.own ?? [], at: now() };
       changed();
-      const sent = await sendWell(signed, { own: at?.own ?? [], usual: usual(), publish, query, now: now2 }).catch(() => null);
+      const sent = await sendWell(signed, { own: at?.own ?? [], usual: usual(), publish, query, now }).catch(() => null);
       markSent(signed, sent?.took ?? 0);
     };
     return {
@@ -70174,7 +70174,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function keptStills(inner, o = {}) {
     const keep7 = o.keep === void 0 ? pageItemKeep() : o.keep;
     const grace = o.graceMs ?? KEPT_STILL_GRACE_MS;
-    const now2 = () => typeof performance === "undefined" ? Date.now() : performance.now();
+    const now = () => typeof performance === "undefined" ? Date.now() : performance.now();
     const idle = o.idle ?? keptStillIdle;
     const decode = o.decode ?? keptStillDecode(o.size ?? 256);
     const encode = o.encode ?? keptStillEncode;
@@ -70195,10 +70195,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (o.refused?.(item) || inner.gaveUp?.(item, tints)) return null;
       let since = thumbSince.get(key);
       if (since === void 0) {
-        thumbSince.set(key, since = now2());
+        thumbSince.set(key, since = now());
         setTimeout(tell2, thumbMs + 1);
       }
-      if (now2() - since > thumbMs) return null;
+      if (now() - since > thumbMs) return null;
       if (thumbs.has(named2.sha256)) return thumbs.get(named2.sha256) ?? null;
       thumbs.set(named2.sha256, null);
       void o.thumb(item).then((bytes) => bytes ? decode(new Blob([bytes])) : null).then((canvas) => {
@@ -70223,9 +70223,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const key = keyOf(item, tints);
       const had = kept2.get(key);
       if (had) return had;
-      if (keep7 && had === void 0 && keep7.mayHaveStills() && !(looking.has(key) && now2() - looking.get(key) > grace)) {
+      if (keep7 && had === void 0 && keep7.mayHaveStills() && !(looking.has(key) && now() - looking.get(key) > grace)) {
         if (!looking.has(key)) {
-          looking.set(key, now2());
+          looking.set(key, now());
           if (grace > 0) setTimeout(() => looking.has(key) && tell2(), grace + 1);
           void keep7.still(item.model.sha256, tints ?? {}).then((blob) => blob ? decode(blob) : null).catch(() => null).then((canvas) => {
             looking.delete(key);
@@ -70263,7 +70263,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
   function createSelling(o) {
     const open3 = o.open ?? SELLING_OPEN;
-    const now2 = o.now ?? (() => Math.floor(Date.now() / 1e3));
+    const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
     const answered = /* @__PURE__ */ new Map();
     const asking = /* @__PURE__ */ new Set();
     const listeners = /* @__PURE__ */ new Set();
@@ -70285,7 +70285,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const check2 = (thing, event) => {
       const me = o.me();
       if (!event || !me) return null;
-      const r = readReceipt(event, { listing: thing, buyer: me, now: now2(), ...o.issuers ? { issuers: o.issuers } : {} });
+      const r = readReceipt(event, { listing: thing, buyer: me, now: now(), ...o.issuers ? { issuers: o.issuers } : {} });
       return r.ok ? { until: r.receipt.expiresAt } : null;
     };
     const key = (thing) => `${o.me() ?? ""} ${thing}`;
@@ -70420,9 +70420,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       wantQueued = true;
       queueMicrotask(() => {
         wantQueued = false;
-        const now2 = [...wanted];
+        const now = [...wanted];
         wanted.clear();
-        for (const thing of now2) void items2.describe(thing).then((found2) => found2 && soon2());
+        for (const thing of now) void items2.describe(thing).then((found2) => found2 && soon2());
       });
     };
     const previews = opts.previews ? keptStills(opts.previews, { ...opts.keep !== void 0 ? { keep: opts.keep } : {}, ...items2.thumb ? { thumb: (item) => items2.thumb(item) } : {}, ...items2.elsewhere ? { refused: (item) => items2.elsewhere({ model: item.model, script: null }) } : {} }) : null;
@@ -70438,14 +70438,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     const inUse = (item) => opts.holding() === item || !!item && wearing() === item;
     const change2 = (item, adding) => {
-      const now2 = async () => {
+      const now = async () => {
         const done = await (adding ? bag.add(item, titleOf(item)) : bag.remove(item, titleOf(item)));
         say3(done.said);
         refresh();
       };
       if (!(adding ? bag.canAdd() : bag.canChange())) return say3("Your bag is changed at your home, not from here.");
-      if (opts.allowed && !opts.allowed() && opts.ask) return say3(opts.ask(() => void now2()));
-      void now2();
+      if (opts.allowed && !opts.allowed() && opts.ask) return say3(opts.ask(() => void now()));
+      void now();
     };
     const saleOf = (item) => opts.selling?.answer(item) ?? { is: "free" };
     const priced = (item) => {
@@ -70883,12 +70883,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           });
         }
         for (const tint of items2.known(item)?.tints ?? []) {
-          const now2 = bag.tints(item)[tint.slot] ?? tint.color;
-          const at = TINT_PALETTE.findIndex((c) => c.color === now2);
+          const now = bag.tints(item)[tint.slot] ?? tint.color;
+          const at = TINT_PALETTE.findIndex((c) => c.color === now);
           add({
             id: `bag-tint-${tint.slot}`,
             kind: "swatch",
-            color: now2,
+            color: now,
             icon: "check",
             label: `${tint.label}: ${TINT_PALETTE[at]?.name ?? "its maker's own"}`,
             short: tint.label,
@@ -71394,26 +71394,26 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let padSaid = controls2.pad;
     const refresh = () => {
       controls2.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
-      const now2 = does();
+      const now = does();
       const onTouch = touch();
-      thumbs.show(now2 && onTouch && !menuOpen && !o.presenting?.() && !controls2.pad ? now2 : null, thumbSide(), controls2.theme);
+      thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls2.pad ? now : null, thumbSide(), controls2.theme);
       if (controls2.pad !== padSaid) {
         padSaid = controls2.pad;
-        if (now2?.use && onTouch && !o.presenting?.()) controls2.say(touchHint(now2.use));
+        if (now?.use && onTouch && !o.presenting?.()) controls2.say(touchHint(now.use));
       }
-      const key = now2 ? `${now2.use}|${now2.second}|${onTouch}` : "";
+      const key = now ? `${now.use}|${now.second}|${onTouch}` : "";
       if (key === shown5) return;
-      const taken = !shown5.startsWith(`${now2?.use ?? ""}|${now2?.second ?? ""}|`) || !shown5;
+      const taken = !shown5.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown5;
       shown5 = key;
       controls2.remove("item-use");
       controls2.remove("item-second");
-      if (!now2) return void sight(false);
-      if (now2.use) controls2.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now2.use, short: now2.use, act: () => o.play()?.use() });
-      if (now2.second) controls2.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now2.second, short: now2.second, act: () => o.play()?.second() });
-      if (now2.use && taken) {
+      if (!now) return void sight(false);
+      if (now.use) controls2.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => o.play()?.use() });
+      if (now.second) controls2.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
+      if (now.use && taken) {
         if (o.presenting?.()) return;
-        if (onTouch) controls2.say(touchHint(now2.use));
-        else controls2.say(`Click where you want to ${now2.use.toLowerCase()}. Hold a press to walk.`);
+        if (onTouch) controls2.say(touchHint(now.use));
+        else controls2.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
       }
     };
     if (o.swap) {
@@ -71665,9 +71665,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const theirs = person.holding && person.held ? store2.known(person.holding) : null;
       if (theirs) wantAll(theirs);
     }
-    const now2 = state.play.snapshot();
-    for (const thing of now2.things) if (!models.has(thing.model)) models.set(thing.model, "!");
-    if (state.overlay) paint(state.overlay, now2.own, state.accent, presenting);
+    const now = state.play.snapshot();
+    for (const thing of now.things) if (!models.has(thing.model)) models.set(thing.model, "!");
+    if (state.overlay) paint(state.overlay, now.own, state.accent, presenting);
     const tints = state.presence.tints;
     const placed2 = item ? heldPlaceInView({ fov: state.world.camera.fov, aspect: state.world.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 }, item) : null;
     const bob = state.presence.heldBob;
@@ -71677,7 +71677,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       held: item ? { id: item.id, title: item.title, model: item.model.sha256, size: item.size, tints: Object.fromEntries(item.tints.map((t) => [t.slot, tints[t.slot] ?? t.color])), aim: item.aim, acts: !!state.play.does, bob, at } : null,
       sight: state.wantSight && !!item?.aim && !presenting,
       files: filesAt,
-      ...now2
+      ...now
     };
   }
   function model(sha) {
@@ -71783,7 +71783,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   var FRESH_MS4 = 45e3;
   function createMessages(opts) {
     const { hand } = opts;
-    const now2 = opts.now ?? (() => Date.now());
+    const now = opts.now ?? (() => Date.now());
     const query = opts.query ?? queryRelays;
     const publish = opts.publish ?? publishEvent;
     const usual = () => opts.relays ?? DEFAULT_RELAYS;
@@ -71850,8 +71850,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const knownTo = (peer, list) => !!opts.known?.(peer) || list.some((m) => m.from === who2);
     const look = async (me) => {
       const [lists2, inboxNote] = await Promise.all([
-        askWell({ kinds: [RELAY_LIST_KIND], authors: [me], limit: 4 }, { own: [], usual: usual(), query, timeoutMs: 3500, now: now2 }).catch(() => null),
-        askOwn({ kinds: [MESSAGE_RELAYS_KIND], authors: [me], limit: 4 }, me, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now: now2 }).catch(() => null)
+        askWell({ kinds: [RELAY_LIST_KIND], authors: [me], limit: 4 }, { own: [], usual: usual(), query, timeoutMs: 3500, now }).catch(() => null),
+        askOwn({ kinds: [MESSAGE_RELAYS_KIND], authors: [me], limit: 4 }, me, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now }).catch(() => null)
       ]);
       if (hand.pubkey() !== me) return;
       const answered = inboxNote?.state === "none" || inboxNote?.state === "found";
@@ -71860,15 +71860,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const found2 = readMessageRelays(inboxNote?.events ?? [], me);
       if (found2.length) inbox = found2;
       if (!inbox.length) {
-        if (answered && relayBackup()) monitors = await foundRelays({ query, now: now2 }).catch(() => monitors);
+        if (answered && relayBackup()) monitors = await foundRelays({ query, now }).catch(() => monitors);
         if (hand.pubkey() !== me) return;
         state = answered ? "no-inbox" : "unreachable";
-        looked = now2();
+        looked = now();
         return changed();
       }
       const got = await query(inbox, { kinds: [WRAP_KIND], "#p": [me], limit: MOST2 }, 5e3).catch(() => null);
       if (hand.pubkey() !== me) return;
-      if (got) learnFrom(got.relays, now2());
+      if (got) learnFrom(got.relays, now());
       const wraps = (got?.events ?? []).filter((e) => !tried.has(e.id) && looksLikeWrap(e, me)).slice(0, MOST2);
       for (const wrap of wraps) {
         tried.add(wrap.id);
@@ -71880,7 +71880,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       first = false;
       state = got && Object.values(got.relays).some((said3) => said3 === "eose") ? "ready" : read6.size ? "ready" : "unreachable";
-      looked = now2();
+      looked = now();
       changed();
     };
     const load3 = async (fresh = false) => {
@@ -71890,7 +71890,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         changed();
       }
       if (!me) return;
-      if (!fresh && looked && now2() - looked < FRESH_MS4) return;
+      if (!fresh && looked && now() - looked < FRESH_MS4) return;
       looking ?? (looking = look(me).finally(() => {
         looking = null;
       }));
@@ -71913,7 +71913,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const relays = offered();
         const signed = await hand.reach(relays).catch(() => null);
         if (!signed) return { ok: false, said: refusedWords("It couldn't be signed. Nothing was changed.") };
-        const sent = await sendWell(signed, { own: own2.write, usual: usual(), publish, query, now: now2 }).catch(() => null);
+        const sent = await sendWell(signed, { own: own2.write, usual: usual(), publish, query, now }).catch(() => null);
         if (!sent || sent.took === 0) return { ok: false, said: "No relay took it. Try again in a moment." };
         inbox = relays;
         state = "ready";
@@ -71933,7 +71933,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (!me || !hand.ready()) return { ok: false, said: "Sign in to write to people." };
         if (!isHex64(to) || to === me) return { ok: false, said: "That isn't someone who can be written to." };
         if (!inbox.length) return { ok: false, said: "Say where your own messages reach you first: without that you couldn't read back what you sent, or be answered." };
-        const asked2 = await askWell({ kinds: [MESSAGE_RELAYS_KIND], authors: [to], limit: 4 }, { own: inbox, usual: usual(), query, timeoutMs: 3500, now: now2 }).catch(() => null);
+        const asked2 = await askWell({ kinds: [MESSAGE_RELAYS_KIND], authors: [to], limit: 4 }, { own: inbox, usual: usual(), query, timeoutMs: 3500, now }).catch(() => null);
         const theirs = readMessageRelays(asked2?.events ?? [], to);
         if (!theirs.length) {
           const answered = !!asked2 && Object.values(asked2.relays).some((said3) => said3 === "eose");
@@ -71941,15 +71941,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         const sealed = await hand.seal(to, text2).catch(() => null);
         if (!sealed) return { ok: false, said: refusedWords("It couldn't be signed. Nothing was sent.") };
-        const t = now2() / 1e3;
+        const t = now() / 1e3;
         const forThem = wrapSeal(sealed.seals[0], to, { now: t });
         const forMe = wrapSeal(sealed.seals[1], me, { now: t });
         if (!forThem || !forMe) return { ok: false, said: "It couldn't be wrapped. Nothing was sent." };
         const sent = await publish(theirs, forThem).catch(() => null);
-        if (sent) learnFrom(sent.relays, now2());
+        if (sent) learnFrom(sent.relays, now());
         if (!sent || !Object.values(sent.relays).some((said3) => said3 === "ok")) return { ok: false, said: `None of the relays ${them === "them" ? "they use" : `${them} uses`} for messages took it. It wasn't sent.` };
         tried.add(forMe.id);
-        void publish(inbox, forMe).then((kept2) => learnFrom(kept2.relays, now2())).catch(() => void 0);
+        void publish(inbox, forMe).then((kept2) => learnFrom(kept2.relays, now())).catch(() => void 0);
         const m = sealed.message;
         read6.set(m.id, { id: m.id, from: me, to: [to], text: m.content, at: m.created_at });
         changed();
@@ -72174,8 +72174,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const s = presence3.session;
       if (!s) return last;
       const others = s.members.length;
-      const now2 = Date.now();
-      const lost = [...unreachedAt.values()].filter((at) => now2 - at < UNREACHED_HELD_MS).length;
+      const now = Date.now();
+      const lost = [...unreachedAt.values()].filter((at) => now - at < UNREACHED_HELD_MS).length;
       const reached = s.status === "no-relays" ? "can't reach any relay" : others === 0 ? lost ? "nobody else connected" : "nobody else here yet" : others === 1 ? "1 other person here" : `${others} other people here`;
       const who2 = lost && s.status !== "no-relays" ? `${reached}, and ${lost === 1 ? "1 person" : `${lost} people`} couldn't be reached` : reached;
       const thin = thinRelays && s.status !== "no-relays" && s.relays.length >= 2 && s.relayCount < 2 ? ` ${relaysWords(s)}` : "";
@@ -72522,9 +72522,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             on: () => presence3.isSimple(who2.pubkey),
             label: () => presence3.isSimple(who2.pubkey) ? `Show ${who2.name}'s own model` : `Show ${who2.name} as their simple look`,
             act: () => {
-              const now2 = !presence3.isSimple(who2.pubkey);
-              presence3.showSimple(who2.pubkey, now2);
-              controls2.say(now2 ? `${who2.name} is drawn as their simple look for you. They aren't told.` : `${who2.name} is drawn as their own model again.`);
+              const now = !presence3.isSimple(who2.pubkey);
+              presence3.showSimple(who2.pubkey, now);
+              controls2.say(now ? `${who2.name} is drawn as their simple look for you. They aren't told.` : `${who2.name} is drawn as their own model again.`);
             }
           });
         }
@@ -72536,9 +72536,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             on: () => presence3.isMuted(who2.pubkey),
             label: () => presence3.isMuted(who2.pubkey) ? `Unmute ${who2.name}'s voice` : `Mute ${who2.name}'s voice`,
             act: () => {
-              const now2 = !presence3.isMuted(who2.pubkey);
-              presence3.mute(who2.pubkey, now2);
-              controls2.say(now2 ? `You no longer hear ${who2.name} speak. They still see and hear you, and aren't told.` : `You hear ${who2.name} speak again.`);
+              const now = !presence3.isMuted(who2.pubkey);
+              presence3.mute(who2.pubkey, now);
+              controls2.say(now ? `You no longer hear ${who2.name} speak. They still see and hear you, and aren't told.` : `You hear ${who2.name} speak again.`);
             }
           },
           ...sounds2 ? [
@@ -72549,10 +72549,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               on: () => presence3.isMusicMuted(who2.pubkey),
               label: () => presence3.isMusicMuted(who2.pubkey) ? `Unmute ${who2.name}'s music` : `Mute ${who2.name}'s music`,
               act: () => {
-                const now2 = !presence3.isMusicMuted(who2.pubkey);
-                presence3.muteMusic(who2.pubkey, now2);
+                const now = !presence3.isMusicMuted(who2.pubkey);
+                presence3.muteMusic(who2.pubkey, now);
                 controls2.say(
-                  now2 ? `You won't hear music ${who2.name} shares. You still hear them speak.` : sounds2.levels.hearShared ? `You hear ${who2.name}'s music again when they share it and you are near.` : `${who2.name}'s music is no longer muted. To hear anyone's shared music, turn it on in Sound.`
+                  now ? `You won't hear music ${who2.name} shares. You still hear them speak.` : sounds2.levels.hearShared ? `You hear ${who2.name}'s music again when they share it and you are near.` : `${who2.name}'s music is no longer muted. To hear anyone's shared music, turn it on in Sound.`
                 );
               }
             }
@@ -72565,9 +72565,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               on: () => presence3.isItemsMuted(who2.pubkey),
               label: () => presence3.isItemsMuted(who2.pubkey) ? `Unmute ${who2.name}'s items` : `Mute ${who2.name}'s items`,
               act: () => {
-                const now2 = !presence3.isItemsMuted(who2.pubkey);
-                presence3.muteItems(who2.pubkey, now2);
-                controls2.say(now2 ? `What ${who2.name}'s items do can't reach you, and you won't see or hear it. They aren't told.` : `${who2.name}'s items are no longer muted.`);
+                const now = !presence3.isItemsMuted(who2.pubkey);
+                presence3.muteItems(who2.pubkey, now);
+                controls2.say(now ? `What ${who2.name}'s items do can't reach you, and you won't see or hear it. They aren't told.` : `${who2.name}'s items are no longer muted.`);
               }
             }
           ] : [],

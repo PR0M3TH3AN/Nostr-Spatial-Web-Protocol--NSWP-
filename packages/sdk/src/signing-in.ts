@@ -5,15 +5,15 @@
  * gone (docs/backlog/phone-sign-in-reliable.md). Kept apart from signer.ts so that what asks (fresh.ts) loads
  * nothing of the signer's.
  */
-const now = new Set<object>();
+const signingInWho = new Set<object>();
 
 /** Say that `who` (a signer) is signing in, or no longer is. */
 export function markSigningIn(who: object, on: boolean): void {
-  if (on) now.add(who);
-  else now.delete(who);
+  if (on) signingInWho.add(who);
+  else signingInWho.delete(who);
 }
 
 /** Whether anyone on this page is signing in now. */
 export function signingIn(): boolean {
-  return now.size > 0;
+  return signingInWho.size > 0;
 }
