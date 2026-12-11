@@ -81,6 +81,9 @@ const standIns = () => {
     { id: "stand-in-song", section: "sound", kind: "slider", label: "Night Market", icon: "music", slider: { value: () => 72, max: () => 220, text: () => "1:12 of 3:40" }, act() {} },
     { id: "stand-in-line-1", section: "following", kind: "line", label: "Juniper is in the Grove now.", icon: "people", on: () => true, act() {} },
     { id: "stand-in-line-2", section: "following", kind: "line", label: "Rook was last here two days ago, in the Workshop, by the long bench under the windows where the light comes in.", icon: "people", on: () => false, act() {} },
+    // Conversations as messaging.ts makes them: rows, not switches (no "Off"), the one that is up saying so.
+    { id: "stand-in-conversation-1", section: "messages", label: "Juniper, 2 new, open", icon: "chat", act() {} },
+    { id: "stand-in-conversation-2", section: "messages", label: "Rook", icon: "chat", act() {} },
     { id: "stand-in-field", section: "messages", kind: "field", label: "Send", icon: "chat", act() {} },
     { id: "stand-in-copy", section: "you", kind: "copy", label: "Copy your key", icon: "key", copy: "npub1stand-in", act() {} },
     { id: "stand-in-primary", section: "you", label: "A wide press, the kind that stands alone", icon: "check", tone: "primary", act() {} },
