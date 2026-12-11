@@ -14,7 +14,7 @@
  */
 import * as THREE from "three";
 import { startWorld } from "../../shared/world.js";
-import { Forge } from "./forge.js";
+import { Forge, WELCOME_AT } from "./forge.js";
 import { normalize, stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
 
 /** The recipe to open, from the address or this device, and where it came from. */
@@ -55,7 +55,7 @@ void startWorld({
   doors: [],
   middle: [0, 0],
   reach: 31,
-  welcome: [-2.6, 2.4, -3],
+  welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
   build(kit) {
     // The kit's own floor is a plane at y = 0 across everything; the Forge's ground is its terrain. Hidden here, as a
     // world can't ask for none (a kit hook to come: `environment: { floor: false }`).
@@ -85,6 +85,9 @@ void startWorld({
       rows(forge);
       kit.note("forge-open", { from: o.from, ...(o.asked ? { asked: o.asked } : {}), ...(o.refused ? { refused: o.refused } : {}) });
       await forge.build();
+      // The kit's welcome sign (drawn at `welcome`), held above the ground like the hash's: nothing sculpted buries it.
+      const welcome = kit.scene.children.find((o) => o instanceof THREE.Sprite && Math.abs(o.position.x - WELCOME_AT[0]) < 1e-6 && Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6);
+      if (welcome) forge.holdSign(welcome, WELCOME_AT[0], WELCOME_AT[1]);
       kit.note("forge-ready", true);
     });
     // A trial's: the terrain's digest, and where a point of the terrain (the recipe's frame, m) is on the screen.
@@ -94,6 +97,8 @@ void startWorld({
         recipe: () => forge?.recipe() ?? null,
         offset: () => forge?.groundOffset ?? null,
         groundHere: () => forge?.groundHere() ?? null,
+        eyeClear: () => forge?.eyeClearNow() ?? null,
+        signs: () => forge?.signTops() ?? null,
       },
     });
     return {

@@ -19,12 +19,11 @@
 //   node sites/forge/build.mjs && npm run trial -- trials/forge.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://forge.test";
 const DIST = join(NSWP, "sites", "forge", "dist");
-const SHOTS = process.env.SHOTS ?? join(NSWP, "trial-shots");
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp" };
 if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Forge first: node sites/forge/build.mjs");
@@ -126,6 +125,11 @@ try {
     const { page, errors, ev, forge, frames, settled, press, shot } = d;
     const f0 = await forge();
     check("desk: the Forge is made from seed 7, its root shown", !!f0 && /^[0-9a-f]{64}$/.test(f0.root) && f0.strokes === 0 && f0.chunks > 0, f0);
+    const signs0 = await ev(() => window.__forge.signs());
+    check("desk: its two signs (what it is for, its hash) hang 1.7 m above the ground under them, in air", signs0?.length === 2 && signs0.every((s) => s.air && Math.abs(s.lift - 1.7) < 0.01), signs0);
+    /** After each stroke: the eye, and 0.3 m from it each way, in air. */
+    const eyes = [];
+    const eye = async (when) => eyes.push([when, await ev(() => window.__forge.eyeClear())]);
     await ev(() => window.__nswpTest.face(0, -15));
     await frames(8);
     await shot("desk-0");
@@ -139,6 +143,7 @@ try {
     const where1 = await ev(() => window.__nswpTest.where());
     check("desk: a drag adds one stroke, a new root", !!f1 && f1.root !== f0.root, f1);
     check("desk: sculpting is not a walk: they stand where they stood", Math.hypot(where1[0] - where0[0], where1[1] - where0[1]) < 0.05, { where0, where1 });
+    await eye("the hill");
     await frames(8);
     await shot("desk-hill");
     // A cave: dig into the same ground.
@@ -151,6 +156,7 @@ try {
     const f2 = await settled(2);
     check("desk: a dig is a second stroke, another root", !!f2 && f2.root !== f1.root && f2.radiusM > f1.radiusM, { f1: f1?.radiusM, f2 });
     check("desk: a hill and a cave made a few metres ahead bury nobody", f0?.respawns === 0 && f1?.respawns === 0 && f2?.respawns === 0, { f0: f0?.respawns, f1: f1?.respawns, f2: f2?.respawns, lastRespawn: f2?.lastRespawn, recipe: await ev(() => window.__forge.recipe()) });
+    await eye("the cave");
     await frames(8);
     await shot("desk-cave");
     // Undo and redo, by the keys.
@@ -164,8 +170,32 @@ try {
     const kept = await ev((root) => ({ text: localStorage.getItem(`forge:${root}`), last: localStorage.getItem("forge:last") }), f2.root);
     check("desk: the recipe kept on this device under its hash", !!kept.text && kept.last === f2.root, { last: kept.last, has: !!kept.text });
     files.set(`/recipes/${f2.root}.json`, kept.text ?? "");
+    // Ground added under the welcome sign, by a real drag where its foot is on the screen: the sign rises with it.
+    await press(/Add ground/);
+    await d.until(async () => (await forge())?.mode === "add", 5000);
+    const foot = await ev(() => {
+      const s = window.__forge.signs().find((s) => s.x < 0);
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      let cam = null;
+      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+      cam.updateMatrixWorld(true);
+      const p = new cam.position.constructor(...s.ground).project(cam);
+      return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, ahead: p.z < 1, before: s };
+    });
+    await page.mouse.move(550, 380);
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -100);
+    await drag(page, [foot.x, foot.y], [foot.x + 2, foot.y - 1], 2);
+    const fs = await settled(3);
+    await eye("the add under the sign");
+    const lifted = (await ev(() => window.__forge.signs())).find((s) => s.x < 0);
+    check("desk: ground added under the welcome sign lifts it: still in air, 1.7 m above the new ground", !!fs && foot.ahead && lifted.air && Math.abs(lifted.lift - 1.7) < 0.01 && lifted.ground[1] > foot.before.ground[1] + 0.2, { foot, lifted });
+    await page.keyboard.press("Control+KeyZ");
+    await settled(2);
+    const down = (await ev(() => window.__forge.signs())).find((s) => s.x < 0);
+    check("desk: undone, the sign comes down with the ground", down.air && Math.abs(down.lift - 1.7) < 0.01 && Math.abs(down.ground[1] - foot.before.ground[1]) < 0.3, { down, before: foot.before });
     // Walking: the terrain followed, eased, while they move.
-    await press(/^Dig/);
+    await press(/Add ground/);
     await d.until(async () => (await forge())?.mode === "off", 5000);
     const off0 = await ev(() => window.__forge.offset());
     await ev(() => window.__nswpTest.teleport(-6, -6));
@@ -186,6 +216,8 @@ try {
     const offBefore = await ev(() => window.__forge.offset());
     await drag(page, [550, 420], [552, 418], 2);
     const b = await settled(3);
+    await d.until(async () => !(await forge())?.settling, 5000);
+    await eye("the add over their head");
     check("desk: an add over their own head brings them up out of the rock", !!b && b.respawns > before && b.groundOffset > offBefore, { before, offBefore, b });
     // Undone, the mound goes from under them: standing still, they are settled onto the ground beneath, once, eased.
     await d.until(async () => !(await forge())?.settling, 5000);
@@ -195,11 +227,13 @@ try {
     await settled(2);
     await d.until(async () => !(await forge())?.settling, 5000);
     const s1 = await forge();
+    await eye("the undo of it");
     const here = await ev(() => ({ off: window.__forge.offset(), ground: window.__forge.groundHere() }));
     check("desk: an undo under a visitor standing still settles them onto the ground beneath, once", s1.settles === s0 + 1 && here.ground !== null && Math.abs(here.off - here.ground) < 0.03 && here.off < top - 0.5, { s0, s1: s1.settles, top, here });
     // Eased over 0.3 s of the page's own frame time: more than one frame unless a frame here took longer than that.
     const ls = s1.lastSettle;
     check("desk: the settle is eased over about 0.3 s, not a jump", !!ls && ls.ms >= 290 && ls.ms < 1500 && ls.m < 0, ls);
+    check("desk: after every stroke and undo, air round the eye (0.3 m each way)", eyes.length >= 6 && eyes.every(([, ok]) => ok === true), eyes);
     check("desk: no page errors", errors.length === 0, errors);
     timing = (await forge()).ms;
   }
@@ -278,6 +312,8 @@ try {
     check("headset: the trigger on the hills is the Forge's: no step to where it points", Math.hypot(where1[0] - where0[0], where1[1] - where0[1]) < 0.05, { where0, where1 });
     check("headset: while the trigger is held, the ground they stand on is kept", Math.abs(offHeld - off0) < 1e-6 || (f1?.respawns ?? 0) > 0, { off0, offHeld });
     check("headset: once the stroke is done, their feet are on the ground", after.ground !== null && Math.abs(after.off - after.ground) < 0.03, { after, lastSettle: (await forge())?.lastSettle });
+    const eyeH = await ev(() => window.__forge.eyeClear());
+    check("headset: after the stroke, air round the eye", eyeH === true, eyeH);
     await h.shot("headset-stroke");
     // B on the right hand, with a brush chosen: the stroke undone.
     await ev(() => window.__xr.controllers.right.updateButtonValue("b-button", 1));
