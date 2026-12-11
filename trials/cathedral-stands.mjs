@@ -9,6 +9,8 @@
 //
 //   node scripts/build-sites.mjs cathedral && npm run trial -- trials/cathedral-stands.mjs
 //   STANDS=-14,-18 WAYS=desk npm run trial -- trials/cathedral-stands.mjs
+//   PARTS=1 ...   also each stand's draws by size: every call's triangles in one frame, largest first, as the page sends
+//                 them to WebGL (a Docent is its level's 11,652, 5,513 or 1,504; the hall's own merged meshes show too)
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
@@ -33,6 +35,25 @@ try {
       if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
       return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
     });
+    // Each call's triangles in one frame, when asked: WebGL's own draw calls, counted as the page makes them.
+    if (process.env.PARTS) await ctx.addInitScript(() => {
+      const w = window;
+      w.__parts = null;
+      // A mark at each frame's start: this page's first animation callback, so it runs before the world's own each frame.
+      const mark = () => { if (w.__parts) w.__parts.push("frame"); requestAnimationFrame(mark); };
+      requestAnimationFrame(mark);
+      const tri = (mode, count) => (mode === 4 ? count / 3 : mode === 5 || mode === 6 ? Math.max(0, count - 2) : 0);
+      for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
+        const de = C.prototype.drawElements, da = C.prototype.drawArrays;
+        C.prototype.drawElements = function (mode, count, ...rest) { if (w.__parts) w.__parts.push(tri(mode, count)); return de.call(this, mode, count, ...rest); };
+        C.prototype.drawArrays = function (mode, first, count) { if (w.__parts) w.__parts.push(tri(mode, count)); return da.call(this, mode, first, count); };
+        for (const n of ["drawElementsInstanced", "drawArraysInstanced"]) {
+          const f = C.prototype[n];
+          if (!f) continue;
+          C.prototype[n] = function (...a) { if (w.__parts) w.__parts.push(n === "drawElementsInstanced" ? tri(a[0], a[1]) * a[4] : tri(a[0], a[2]) * a[3]); return f.apply(this, a); };
+        }
+      }
+    });
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -49,6 +70,14 @@ try {
       const d = await ev(() => window.__nswpTest.framesDrawn());
       await until(() => ev((d) => window.__nswpTest.framesDrawn() > d + 12, d), 30000);
       out[`${way} z ${z}`] = await ev(() => window.__nswpTest.drawn?.());
+      if (process.env.PARTS) {
+        await ev(() => (window.__parts = []));
+        await until(() => ev(() => window.__parts.filter((x) => x === "frame").length >= 3), 15000);
+        const parts = await ev(() => { const p = window.__parts; window.__parts = null; return p; });
+        // The calls between the first two whole frames' marks.
+        const a = parts.indexOf("frame"), b = parts.indexOf("frame", a + 1);
+        out[`${way} z ${z} parts`] = parts.slice(a + 1, b).map(Math.round).sort((x, y) => y - x);
+      }
       if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${way}-z${z}.png` });
     }
     out[`${way} errors`] = errors;
