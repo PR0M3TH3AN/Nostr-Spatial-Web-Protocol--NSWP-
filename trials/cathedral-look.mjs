@@ -7,6 +7,7 @@
 // Made up: the headset, and the phone (a desktop Chrome told it is one).
 //
 //   node scripts/build-sites.mjs cathedral --before-pictures && npm run trial -- trials/cathedral-look.mjs
+//   WAYS=desk,phone npm run trial -- trials/cathedral-look.mjs     (some of the three ways: each fits a short hold on a slow machine)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
@@ -19,11 +20,6 @@ if (!existsSync(join(DIST, "app.js"))) throw new Error("Build it first: node scr
 mkdirSync(SHOTS, { recursive: true });
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 
-// The kit's budget is 50 draw calls at a desk and on a phone. WAIVED to 67 for the hall (the orchestrator, 2026-12-10):
-// the carols' organ (NSWP 1463) draws 66, 67 at a desk while the kit's floor marks show under the pointer; its organist
-// is a Docent of three calls and its console thirteen primitives, one call each. Waived until the kit's merged
-// instrument meshes and one-call far Docents land; back to 50 then.
-const DRAW_CALLS = 67;
 const results = {};
 const fail = [];
 const asked = new Set();
@@ -92,7 +88,7 @@ async function open(way) {
 }
 
 try {
-  for (const way of ["desk", "phone", "headset"]) {
+  for (const way of (process.env.WAYS ?? "desk,phone,headset").split(",").filter((w) => ["desk", "phone", "headset"].includes(w))) {
     const { ctx, page, errors, until, ev, look } = await open(way);
     if (way === "headset") {
       await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
@@ -124,7 +120,7 @@ try {
       if (at) await (way === "phone" ? page.touchscreen.tap(at[0], at[1]) : page.mouse.click(at[0], at[1]));
       const sat = await until(() => ev(() => { const g = window.__nswpTest.seating(); return g.place && g.drop >= 0.25 ? g : null; }), 40000) ?? (await ev(() => window.__nswpTest.seating()));
       results[`${way}: a press on a pew`] = { i, at, sat, where: await ev(() => window.__nswpTest.where()) };
-      check(`${way}: a press on a pew sits the visitor in it, the view lower`, !!sat && sat.place.seat === i && sat.drop >= 0.25, results[`${way}: a press on a pew`]);
+      check(`${way}: a press on a pew sits the visitor in it, the view lower`, sat?.place?.seat === i && sat.drop >= 0.25, results[`${way}: a press on a pew`]);
       await look(["11-seated", null, 0, 2]);
       // "Stand up" leads the bar while they sit: pressed as a visitor presses it (a click, a tap on the key), never run by
       // script. (Putting them elsewhere with the test's teleport is no walk, and stands nobody.)
@@ -148,7 +144,7 @@ try {
     // In a headset the frame's count takes in what the kit itself draws there (its hands, rays and menu button, and
     // each eye), so it says nothing of the hall alone: printed, and not judged.
     if (way === "headset") results[`${way}: within the kit's budget`] = "NOT JUDGED: the count includes the kit's own headset drawing";
-    else check(`${way}: within the kit's budget (100,000 triangles, ${DRAW_CALLS} draw calls${DRAW_CALLS > 50 ? ", waived from 50" : ""})`, !drawn || (drawn.triangles <= 100000 && drawn.calls <= DRAW_CALLS), drawn);
+    else check(`${way}: within the kit's budget (100,000 triangles, 50 draw calls)`, !drawn || (drawn.triangles <= 100000 && drawn.calls <= 50), drawn);
     check(`${way}: no page errors, and no shader or WebGL line in the console`, errors.length === 0, errors);
     await ctx.close();
   }

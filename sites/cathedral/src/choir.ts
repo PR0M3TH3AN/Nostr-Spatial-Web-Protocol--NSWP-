@@ -250,7 +250,11 @@ export async function openChoir(kit: {
   // The audio can only start once the visitor has pressed something (the browser's rule). A work the jukebox began
   // before then is begun where it has got to by then, by the wall clock, so the visitor still hears the room's bar.
   const running = () => ctx.state === undefined || ctx.state === "running";
-  let playing: { work: string; startedWall: number; begun: boolean } | null = null;
+  // The work playing: when it began here by the wall clock, and where it is by the room's time (the host's clock, as the
+  // jukebox reads it; null once it no longer plays here).
+  let playing: { work: string; startedWall: number; keep: () => number | null; begun: boolean } | null = null;
+  /** Where `p`'s work is by the room's time, in seconds: the jukebox's word, else by when it began here. */
+  const roomAt = (p: { startedWall: number; keep: () => number | null }) => p.keep() ?? (Date.now() - p.startedWall) / 1000;
   let letGo: (() => void) | null = null;
   /** The next work, as the board has it (asked for, or the jukebox's own choice), unless it is the one the choir has. */
   const nextWork = (): string | null => jukebox.board.next.map((q) => q.work).find((w) => w !== shownWork && works.has(w)) ?? null;
@@ -305,11 +309,10 @@ export async function openChoir(kit: {
       for (const [id, part] of h.parts) choir.usePart(id, part);
       h.parts.clear();
     }
-    // Kept to the room's timeline (where the work has got to by the wall clock, the same for everyone in the room) for as
-    // long as this work plays: a stalled device's sound moves back to it, not on behind everyone to the work's end.
-    const sung = playing;
-    const where = () => (playing === sung ? (Date.now() - sung.startedWall) / 1000 : null);
-    choir.start(kit.audio.context, kit.audio.music, Math.max(0, where() ?? 0), { echo: true, keep: where });
+    // Kept to the room's timeline (where the work has got to by the host's clock, each new reading of it followed: the
+    // jukebox's `keep`) for as long as this work plays: a stalled device's sound moves back to it, not on behind everyone
+    // to the work's end, and a clock read better after the work began is taken up.
+    choir.start(kit.audio.context, kit.audio.music, Math.max(0, roomAt(playing)), { echo: true, keep: playing.keep });
     playing.begun = true;
     letGo ??= kit.holdMusicBack("the Cathedral's choir");
     want();
@@ -324,8 +327,8 @@ export async function openChoir(kit: {
   const jukebox = new Jukebox(
     { id: "cathedral", title: "The Cathedral's programme", works: listed, interval: REST, loop: true },
     {
-      begin: (work, from) => {
-        playing = { work, startedWall: Date.now() - from * 1000, begun: false };
+      begin: (work, from, keep) => {
+        playing = { work, startedWall: Date.now() - from * 1000, keep, begun: false };
         want();
         sing();
       },
@@ -487,7 +490,11 @@ export async function openChoir(kit: {
         startedWall: playing ? Math.round(playing.startedWall) : null,
         at: choir.at === null ? null : Math.round(choir.at * 10) / 10,
         // Where it is against the room's timeline, read in this frame (milliseconds; behind is less than 0).
-        aheadMs: playing?.begun && choir.at !== null ? Math.round(choir.at * 1000 - (Date.now() - playing.startedWall)) : null,
+        aheadMs: playing?.begun && choir.at !== null ? Math.round(choir.at * 1000 - roomAt(playing) * 1000) : null,
+        // Where it is, and the wall clock as this page reads it, in the same frame (milliseconds): two pages set side by
+        // side by a trial, each by its own clock.
+        atMs: choir.at === null ? null : Math.round(choir.at * 1000),
+        wallMs: Date.now(),
         // How it keeps to the room's timeline: its last reading (milliseconds ahead of the room), its moves and their sum.
         inStep: choir.inStep && { gapMs: choir.inStep.gap === null ? null : Math.round(choir.inStep.gap * 1000), moves: choir.inStep.moves, movedMs: Math.round(choir.inStep.moved * 1000) },
         ready: choir.partsReady,
