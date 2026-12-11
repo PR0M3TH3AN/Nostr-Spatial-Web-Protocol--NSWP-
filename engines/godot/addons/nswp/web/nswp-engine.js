@@ -62854,6 +62854,8 @@ if (fuv.x <= 1.0) {
       if (!ownHeld) {
         heldHand?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
         ownHeld = { palm, model: heldHand };
+      } else if (heldHand && !heldHand.closed) {
+        heldHand.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
       }
       return true;
     };
