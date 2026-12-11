@@ -82,7 +82,9 @@
   it performs), so every work fits it; world.json says so, `"musicCast": "singers"` (the CLI's, in its own PR before this one),
   and the check holds only the singing parts to the first work's. The band's PR builds the hall with every work's
   cast and says `"every"`.
-- **The organ over the kit's 50 draw calls: waived to 67 for now (the orchestrator, 2026-12-10).** The carols' organ
+- **The organ over the kit's 50 draw calls: waived to 67 (the orchestrator, 2026-12-10); lifted the same day, back to
+  50, once NSWP 1470 and 1473 merged: the carols then draw 28 at a desk and 27 on a
+  phone (`trials/cathedral-look.mjs`, back to its "50 draw calls" check).** The carols' organ
   (NSWP 1463) draws 66 at a desk and on a phone (67 at a desk while the kit's floor marks show), against main's 49 and
   the kit's budget of 50 (NSWP 1403): its organist is a Docent of three calls (body, eye and chest each a material)
   and its console thirteen primitives, one call each. The Messiah's band would draw 205: its seven Docents and their
