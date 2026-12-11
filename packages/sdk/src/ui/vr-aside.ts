@@ -13,7 +13,7 @@
  * that, the wallet's, Files', buying's and an Allow's go away from here. Handed on from `nswp-sdk/three` (`outOfVr`,
  * `whenWindowGone`, `Opened`, `VrAsideWhy`), for a world's own presses that need BitLogin's screens.
  */
-import type { Controls } from "./model.js";
+import { controlsOf, type Controls } from "./model.js";
 import { onClientSignIn } from "../client-frame.js";
 
 /** Why a press goes out of VR: the few things only BitLogin's own screens can do. */
@@ -49,7 +49,7 @@ const hosts = new WeakMap<Controls, VrAsideHost>();
 
 /** Said by `addViewControls` for the controls of a page that can be in a headset. */
 export function hostVrAside(controls: Controls, host: VrAsideHost): void {
-  hosts.set(controls, host);
+  hosts.set(controlsOf(controls), host);
 }
 
 /**
@@ -126,9 +126,9 @@ const leaving = new WeakMap<Controls, Opened>();
  */
 export function outOfVr(controls: Controls, open: () => Opened, why: VrAsideWhy): Opened {
   if (!(VR_ASIDE as readonly string[]).includes(why)) throw new Error(`outOfVr: ${why} is not one of VR_ASIDE`);
-  const host = hosts.get(controls);
+  const host = hosts.get(controlsOf(controls));
   if (!host || !host.presenting()) return open();
-  const already = leaving.get(controls);
+  const already = leaving.get(controlsOf(controls));
   if (already) return already;
   // A browser that shows the window where the visitor is (BitBrowser): opened at the press, and the session left
   // running, the world drawn behind it. Ending it there took the visitor out of VR and the window with it (BitBrowser's
@@ -148,11 +148,11 @@ export function outOfVr(controls: Controls, open: () => Opened, why: VrAsideWhy)
   const hold = toldBefore() ? VR_ASIDE_HOLD.laterMs : VR_ASIDE_HOLD.firstMs;
   let gone = (): void => {};
   const going: Opened = { shown: true, gone: new Promise<void>((done) => (gone = done)) };
-  leaving.set(controls, going);
+  leaving.set(controlsOf(controls), going);
   // Said a moment after the press, so that whatever the press itself says doesn't take its place.
   setTimeout(() => controls.say(VR_ASIDE_SAYS[why]), 0);
   setTimeout(() => {
-    leaving.delete(controls);
+    leaving.delete(controlsOf(controls));
     // Opened first, while the press is still a press: a window is let open only from one.
     const opened = open();
     void opened.gone.then(gone, gone);

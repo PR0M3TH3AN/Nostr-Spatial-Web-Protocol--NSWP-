@@ -3,7 +3,7 @@
 // "Paper". Then the offered item taken, and one put away, to see the tiles follow without the menu reopening.
 // `SHOTS_ONLY=1` takes the pictures and checks nothing (for a "before" from a build without the marks).
 // Nothing is fetched from anywhere: the page and its script are served by this script.
-import { ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { execFileSync } = await import("node:child_process");
 const { mkdirSync, mkdtempSync, readFileSync } = await import("node:fs");
@@ -21,7 +21,7 @@ const page = `<!doctype html><meta charset="utf-8"><title>Bag</title><body style
 const r = {};
 const bad = [];
 const want = (name, got, expected) => { r[name] = got; if (!SHOTS_ONLY && JSON.stringify(got) !== JSON.stringify(expected)) bad.push(`${name}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(expected)}`); };
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true });
+const browser = await pw.chromium.launch({ args: [...SEALED()], channel: "chrome", headless: true });
 mkdirSync(SHOTS, { recursive: true });
 // The console has no light theme: its looks are accents on dark glass. "Paper", the near-white one, is the hardest
 // for a mark drawn in the accent, so it is the second look pictured.

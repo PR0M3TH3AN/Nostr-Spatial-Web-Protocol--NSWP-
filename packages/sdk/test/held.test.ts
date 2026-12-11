@@ -393,9 +393,12 @@ describe("a held thing and a closed hand, with one skeleton for the whole figure
     d.model.traverse((o) => {
       const mesh = o as THREE.SkinnedMesh;
       if (!mesh.isSkinnedMesh) return;
-      // The far level's one mesh (body, eye and chest put together) against the file's three, one after another.
+      // A level's one mesh (body, eye and chest put together) against the file's three, one after another, in the
+      // order it puts them: the body, the eye, the chest.
       const level = mesh.name.endsWith("-one") ? named.get(mesh.name.slice(0, -"-one".length)) : undefined;
-      const theirsAll = level ? (level.children.filter((c) => (c as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh[]) : [named.get(mesh.name) as THREE.SkinnedMesh];
+      const order = ["body", "eye", "screen"];
+      const partOf = (m: THREE.SkinnedMesh) => order.indexOf((m.material as THREE.Material).name);
+      const theirsAll = level ? (level.children.filter((c) => (c as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh[]).sort((a, b) => partOf(a) - partOf(b)) : [named.get(mesh.name) as THREE.SkinnedMesh];
       if (level) expect(theirsAll).toHaveLength(3);
       mesh.skeleton.update();
       const at = mesh.geometry.attributes.position as THREE.BufferAttribute;
@@ -427,8 +430,8 @@ describe("a held thing and a closed hand, with one skeleton for the whole figure
       if (level < 2) expect(d.closing.right).toEqual({ pose: "trigger", amount: 1 });
       expect(d.held?.thing).toBeDefined();
       const { most, meshes } = againstOwnSkeletons(d);
-      // Three pieces at each of the near two levels, one far off.
-      expect(meshes).toBe(7);
+      // One mesh at each level: its body, eye and chest put together.
+      expect(meshes).toBe(3);
       expect(most).toBeLessThan(1e-5);
     });
   it("moves every mesh as its own would with the thing swapped to the other hand", () => {

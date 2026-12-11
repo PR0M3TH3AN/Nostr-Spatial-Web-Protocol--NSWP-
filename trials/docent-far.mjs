@@ -12,6 +12,10 @@
 // Sealed: nothing but the page's own site is answered. SOFTWARE=1 draws without the graphics card.
 //
 //   npm run build && npm run trial -- trials/docent-far.mjs
+//   LENS=1 ...  also: the middle and far levels as a visitor's own lens sees them (fov 70; a desk 1100 by 700, a phone
+//               390 by 844 at 2 pixels to each; a Quest 3's eye, roughly), at each of LENS_AT metres (default 6,8,10,12): how many of the
+//               figures' pixels differ between the two levels, beside how many differ at today's switch (12 m).
+//               Printed, not judged; pictures to OUT (lens-<device>-<metres>m-level-<n>.png).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -94,6 +98,17 @@ try {
       return { pixelsOff: n, figurePixels: figure, share: +(n / Math.max(1, figure)).toFixed(4) };
     };
     const off = await page.evaluate(diff, [seen.levels[0].png, seen.levels[1].png]);
+    if (process.env.LENS) {
+      const at = (process.env.LENS_AT ?? "6,8,10,12").split(",").map(Number);
+      // A Quest 3's eye, roughly: 2064 by 2208 pixels over about 96 degrees up and down.
+      for (const [device, size] of [["desk", { width: 1100, height: 700, ratio: 1, fov: 70 }], ["phone", { width: 390, height: 844, ratio: 2, fov: 70 }], ["headset-eye", { width: 1032, height: 1104, ratio: 2, fov: 96 }]]) {
+        const views = await page.evaluate((o) => window.lens(o), { ...size, distances: at });
+        for (const v of views) {
+          for (const level of [1, 2]) writeFileSync(join(OUT, `lens-${device}-${v.distance}m-level-${level}.png`), Buffer.from(v.png[level].split(",")[1], "base64"));
+          results[`lens, ${device}, ${v.distance} m: a figure ${v.figurePx} px tall; the middle and far levels differ in (not judged)`] = await page.evaluate(diff, [v.png[1], v.png[2]]);
+        }
+      }
+    }
     results["the middle and far levels' pictures, at the switch (not judged)"] = off;
     const before = process.env.FAR_BEFORE && existsSync(process.env.FAR_BEFORE) ? `data:image/png;base64,${readFileSync(process.env.FAR_BEFORE).toString("base64")}` : null;
     const offBefore = before ? await page.evaluate(diff, [before, seen.levels[1].png]) : null;

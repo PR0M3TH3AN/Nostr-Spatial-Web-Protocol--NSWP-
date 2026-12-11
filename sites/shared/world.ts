@@ -23,6 +23,20 @@ import previews from "../previews/index.json";
 import sites from "../sites.json";
 
 type V3 = [number, number, number];
+
+/**
+ * Where a world's welcome sign may hang when the world names no spot of its own, from where a visitor arrives
+ * (across, up from the floor, ahead), in the order tried: ahead and a little to the left first, as it always was.
+ */
+const WELCOME_SPOTS: V3[] = [
+  [-1.75, 1.85, -3.4],
+  [1.75, 1.85, -3.4],
+  [-1.75, 2.6, -3.4],
+  [1.75, 2.6, -3.4],
+  [-2.4, 1.85, -2.9],
+  [2.4, 1.85, -2.9],
+  [0, 3, -3.6],
+];
 /**
  * `category` is what kind of place it is, as its own announcement says (the build checks the two agree). `modes`,
  * `capabilities` and `items` are what it offers, word for word from the same announcement and checked the same way:
@@ -275,7 +289,10 @@ export interface WorldConfig {
   reach?: number;
   middle?: [number, number];
   environment?: EnvironmentOptions;
-  /** Where the sign that says what this place is for hangs. Left out: ahead of the visitor and a little to the left. */
+  /**
+   * Where the sign that says what this place is for hangs. Left out: ahead of where the visitor arrives, at the first
+   * of `WELCOME_SPOTS` (a little to the left first) that covers no door's name or other sign as they see it from there.
+   */
   welcome?: V3;
   /** How much room the controls take: a game asks for "quiet". */
   quiet?: boolean;
@@ -999,7 +1016,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const away = cfg.welcome ? hypot(cfg.welcome[0] - spawn.position[0], cfg.welcome[2] - spawn.position[2]) : 0;
   const welcome = kit.sign(cfg.title, cfg.purpose, [0, 0, 0], Math.max(2.1, away * 0.36));
   if (cfg.welcome) welcome.position.set(...cfg.welcome);
-  else welcome.position.set(...spawn.position).add(new THREE.Vector3(-1.75, 1.85, -3.4).applyAxisAngle(yawAxis, rig.rotation.y));
 
   // ------------------------------------------------------------- the doors
   // The standard doorway, with the destination's preview inside it when this
@@ -1044,6 +1060,46 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         }
       })();
     }
+  }
+  // A world that names no spot for its welcome sign has it hung at the first of a few, ahead of where a visitor
+  // arrives, that covers no door's name and no other sign as they see it from there. Read whole, with what is next
+  // to read beside it. Where every spot covers something, the one that covers least.
+  if (!cfg.welcome) {
+    const eye = new THREE.Vector3(...spawn.position).add(camera.position);
+    scene.updateMatrixWorld(true);
+    const seen = (sprite: THREE.Object3D) => {
+      const at = sprite.getWorldPosition(new THREE.Vector3());
+      const size = sprite.getWorldScale(new THREE.Vector3());
+      const d = at.sub(eye).applyAxisAngle(yawAxis, -rig.rotation.y);
+      const far = d.length();
+      return { yaw: Math.atan2(d.x, -d.z), pitch: Math.atan2(d.y, hypot(d.x, d.z)), w: Math.atan(size.x / 2 / far), h: Math.atan(size.y / 2 / far), ahead: -d.z > 0 };
+    };
+    const others: ReturnType<typeof seen>[] = [];
+    scene.traverse((o) => {
+      if (o instanceof THREE.Sprite && o !== welcome && o.visible) others.push(seen(o));
+    });
+    // A little room round each, so two signs are never read as one.
+    const GAP = 0.02;
+    const covered = () => {
+      const w = seen(welcome);
+      let most = 0;
+      for (const o of others) {
+        if (!o.ahead) continue;
+        const across = Math.min(w.yaw + w.w, o.yaw + o.w + GAP) - Math.max(w.yaw - w.w, o.yaw - o.w - GAP);
+        const up = Math.min(w.pitch + w.h, o.pitch + o.h + GAP) - Math.max(w.pitch - w.h, o.pitch - o.h - GAP);
+        if (across > 0 && up > 0) most = Math.max(most, (across * up) / (4 * o.w * o.h));
+      }
+      return most;
+    };
+    let best: { spot: V3; covers: number } | null = null;
+    for (const spot of WELCOME_SPOTS) {
+      welcome.position.set(...spawn.position).add(new THREE.Vector3(...spot).applyAxisAngle(yawAxis, rig.rotation.y));
+      welcome.updateMatrixWorld(true);
+      const covers = covered();
+      if (!best || covers < best.covers) best = { spot, covers };
+      if (covers === 0) break;
+    }
+    welcome.position.set(...spawn.position).add(new THREE.Vector3(...best!.spot).applyAxisAngle(yawAxis, rig.rotation.y));
   }
   hooks.doors = () =>
     gates.map((g) => ({
@@ -2044,7 +2100,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const about = scores || achievements ? worldPersonLines({ scores, achievements }) : null;
   about?.onChange(() => refreshRoom());
   let followingTab: ReturnType<typeof addRoomControls>["following"];
-  ({ refresh: refreshRoom, travelling, following: followingTab } = addRoomControls(controls, presence, { about, onState: (room) => (state.room = room), arrived: context, panels, sounds, presenting: () => renderer.xr.isPresenting, ...(cfg.sharedMusic === false ? { sharedMusic: false } : {}) }));
+  // A world not in sites.json (the Forge, which is only ever served on this machine) has no `.well-known/nswp.json`
+  // of its own, and so takes no tips: not asked for a file that isn't there.
+  ({ refresh: refreshRoom, travelling, following: followingTab } = addRoomControls(controls, presence, { about, onState: (room) => (state.room = room), arrived: context, panels, sounds, presenting: () => renderer.xr.isPresenting, ...(cfg.sharedMusic === false ? { sharedMusic: false } : {}), ...(cfg.site in sites.worlds ? {} : { tipsWorld: false }) }));
   // Its boards, where it keeps score: a tab of the menu, with the way to post and who else is on each.
   if (scores) {
     const scoring = addScoreControls(controls, {

@@ -23,7 +23,7 @@
 // trials use (iwer) is a script in the page and asks for no press at all, so it can't answer this.
 //
 // Nothing is fetched from anywhere: both pages are served by this script, and nothing else is reached.
-import { ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { mkdirSync, writeFileSync } = await import("node:fs");
 const { join } = await import("node:path");
@@ -108,7 +108,7 @@ if (location.hash === "#hold") document.getElementById("c").addEventListener("cl
 document.addEventListener("pointerlockchange", () => parent.postMessage({ pointer: document.pointerLockElement ? "held" : "free" }, "${CLIENT}"));
 </script>`;
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
 /** Where the buttons are on the screen: the page above's, and (60 px lower, in the frame) the frame's own. */
 const AT = { ask: [90, 30], back: [270, 30], own: [90, 90], canvas: [160, 230] };
 /** A fresh pair of pages, and everything the page above says on its console. */
@@ -177,7 +177,7 @@ for (const what of ["headset", "pointer", "microphone", "sound", "window", "copy
 
 // ---- A window. The scripting tool starts Chrome with its window blocker off, so this is a second Chrome with it on.
 {
-  const blocking = await pw.chromium.launch({ channel: "chrome", headless: true, ignoreDefaultArgs: ["--disable-popup-blocking"] });
+  const blocking = await pw.chromium.launch({ args: [...SEALED()], channel: "chrome", headless: true, ignoreDefaultArgs: ["--disable-popup-blocking"] });
   r.windowWithTheBlockerOn = {};
   for (const by of ["none", "above", "own"]) {
     const { ctx, wait, press } = await fresh("window", by, blocking);

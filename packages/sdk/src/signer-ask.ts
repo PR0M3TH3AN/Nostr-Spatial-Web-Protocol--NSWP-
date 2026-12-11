@@ -5,7 +5,7 @@
  * headset, where the sign-in address says `allowInVr`, it is asked inside VR instead (NSWP-10, "The VR way").
  */
 import type { SignerMore } from "@nswp/core";
-import type { Controls } from "./ui/model.js";
+import { controlsOf, type Controls } from "./ui/model.js";
 import { worldSigner } from "./ui/identity.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 
@@ -15,7 +15,7 @@ const askers = new WeakMap<Controls, SignerAsk>();
 
 /** The asking for these controls, made once. `presenting` says whether the visitor is in a headset now. Kit-internal. */
 export function askWorldSigner(controls: Controls, opts: { presenting: () => boolean }): SignerAsk {
-  const made = askers.get(controls);
+  const made = askers.get(controlsOf(controls));
   if (made) return made;
   const waitingFor = new Map<SignerMore, { then: () => void; at: number }>();
   let watchingSigner = false;
@@ -56,6 +56,6 @@ export function askWorldSigner(controls: Controls, opts: { presenting: () => boo
     if (inVr) return `This world needs your say before it can ${to}: once. ${where} asks it outside VR for a moment.`;
     return shown ? (here ? `This world needs your say before it can ${to}: once. ${where} is asking, here.` : `This world needs your say before it can ${to}: once, in the window of ${where} that has opened.`) : `The window of ${where} couldn't be opened. Allow this site to open windows, and press again.`;
   };
-  askers.set(controls, askSigner);
+  askers.set(controlsOf(controls), askSigner);
   return askSigner;
 }
