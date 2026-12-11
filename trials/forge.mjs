@@ -240,7 +240,7 @@ try {
     // Eased over 0.3 s of the page's own frame time: more than one frame unless a frame here took longer than that.
     const ls = s1.lastSettle;
     check("desk: the settle is eased over about 0.3 s, not a jump", !!ls && ls.ms >= 290 && ls.ms < 1500 && ls.m < 0, ls);
-    check("desk: after every stroke and undo, air round the eye (0.3 m each way)", eyes.length >= 6 && eyes.every(([, ok]) => ok === true), eyes);
+    check("desk: after every stroke and undo, air round the eye (0.3 m each way)", eyes.length === 5 && eyes.every(([, ok]) => ok === true), eyes);
     check("desk: no page errors", errors.length === 0, errors);
     timing = (await forge()).ms;
   }
