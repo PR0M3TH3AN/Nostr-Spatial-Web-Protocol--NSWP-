@@ -62,7 +62,8 @@ try {
   // A second page, blank, only to count pixels in the pictures taken of the first.
   const counter = await ctx.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  // With where it was thrown: one seen only on the desktop runner (a null read at [0], 32 times) was found by its stack.
+  page.on("pageerror", (e) => errors.push(`${String(e).slice(0, 200)} at ${(e.stack ?? "").split("\n").find((l) => l.trim().startsWith("at "))?.trim().slice(3, 200) ?? "?"}`));
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
   await page.bringToFront();
   await page.goto(`${WORLD}/${SHEET ? "?menu=sheet" : ""}`, { timeout: 60000 });

@@ -25,8 +25,10 @@ const PAGE = "https://hall.test";
 const PICTURES = "https://pictures.test";
 /**
  * The worlds' 360° pictures (sites/previews/index.json; not the small soft ones beside them, 53c313ed). A hall keeps
- * the pictures it shows and `HALL_PICTURES_KEPT` more by their hash, so each device's doors are given at most
- * that many different pictures: past it, a picture fetched again is the hall keeping to its limit, not a fault.
+ * at most `HALL_PICTURES_KEPT` pictures that no doorway shows, by their hash, and lets the oldest go past that. How
+ * many are shown at a moment depends on how fast the page draws (on a slow machine few may be, and all are idle), so
+ * the doors are given at most that many different pictures: then none is ever let go, and each is fetched once.
+ * Given more, a picture fetched again is the hall keeping to its limit, not a fault (seen at 6x slower drawing).
  */
 const PANOS = Object.values(JSON.parse(readFileSync(join(NSWP, "sites", "previews", "index.json"), "utf8"))).map((p) => `${p.sha256}.webp`);
 let PREVIEWS = PANOS;
@@ -58,7 +60,7 @@ try {
   const devices = process.argv.slice(2).filter((a) => ["desk", "phone", "headset"].includes(a));
   for (const device of devices.length ? devices : ["desk", "phone", "headset"]) {
     const n = (s) => `${device}: ${s}`;
-    PREVIEWS = PANOS.slice(0, most.pictures[device] + (HALL_PICTURES_KEPT ?? 8));
+    PREVIEWS = PANOS.slice(0, HALL_PICTURES_KEPT ?? 8);
     const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
     try {
       const viewport = device === "phone" ? { width: 390, height: 844 } : { width: 1100, height: 700 };
