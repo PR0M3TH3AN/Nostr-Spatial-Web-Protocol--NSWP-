@@ -149,6 +149,17 @@ describe("the owner's sessions, through his own relay and the world's signer", (
     expect(s.sessions()[0]!.unread).toBe(1);
     s.seen(sk);
     expect(s.sessions()[0]!.unread).toBe(0);
+    // Seen again with nothing new: nothing has changed, so nothing is said to have. The panel says "seen" each time it
+    // is drawn, and the tab draws it again on every change, so saying so held the page in that loop (2026-12-11).
+    let told = 0;
+    const off = s.onChange(() => {
+      told++;
+      if (told < 50) s.seen(sk);
+    });
+    s.seen(sk);
+    s.seen(sk);
+    expect(told).toBe(0);
+    off();
 
     // Started again, on another branch: its latest announcement says what it is now; an older one doesn't undo it.
     r.say("EVENT", "sessions", writeTo(session, me, { text: "grove-door is here again.", tags: [["nswp-session", "start", "grove-door", "/home/owner/worlds/grove", "next-door"]], at: T + 40 }).wrap);

@@ -110,8 +110,18 @@
   session (name, branch, what is new) and puts its thread in the private-conversation panel at 8,000 characters,
   written to with the headset keyboard and its microphone key (NSWP 1559). Then each reply drawn under the message
   it answers, "started … ago" from a session's latest announcement, and "not answered yet" three minutes after his
-  last message with nothing from the session since. Still to come: a trial against nswp-agents' `relay.mjs` once
-  BitLogin's PR 178 is merged into its beta.
+  last message with nothing from the session since.
+- **The real trial (2026-12-11, the ThinkPad, sealed):** BitLogin beta at 31d5fb8 built locally and answered as
+  bitlogin.network (never the live site); nswp-agents main's `relay.mjs`, and its `server.mjs` as two sessions
+  driven over stdio as Claude Code drives them; the Gallery and Grove from NSWP main, served with `--https
+  --sessions-relay`; scratch keys only. A throwaway account sets the relay on BitLogin's account page; the world is
+  signed in with the window's Allow, pressed with the mouse; the tab signs in to `relay.mjs` through the dev
+  server; both sessions are listed; a press opens one's thread; words typed there reach that session alone, and its
+  reply tool's answer is drawn under them. The Grove, at another port of the same machine and signed in all the
+  same, is refused by BitLogin, and its tab says why. Found and fixed: opening a thread held the page (`seen()`
+  said a change every time, and the panel says "seen" each time it is drawn). Found for BitLogin: where a browser
+  allows third-party cookies (Chrome's default), its window finds no frame in the world ("No BitLogin signer was
+  found"); the trial runs with them blocked, as Brave and the Quest browser have them.
 - **Order:** core's tags and limit (NSWP), then the dev server's relay path (NSWP, with nswp-agents for the relay's
   origin list), then BitLogin's ability (BitLogin, his word), then the tab (NSWP). Part 1, keeping one's place
   through a change, stands on its own and can go first.

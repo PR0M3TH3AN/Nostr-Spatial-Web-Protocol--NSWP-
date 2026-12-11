@@ -303,8 +303,11 @@ export function createSessions(o: SessionsOptions): Sessions {
       // Everything in the thread is seen, even one stamped a moment ahead of this clock.
       let latest = Math.floor(now() / 1000);
       for (const m of messages.values()) if (m.from === key) latest = Math.max(latest, m.at);
-      seenAt.set(key, latest);
-      changed();
+      // Said to have changed only where something new was unread. The panel says "seen" each time it is drawn, and
+      // the tab draws it again on every change: saying so every time held the page in that loop (2026-12-11).
+      const unread = [...messages.values()].some((m) => m.from === key && m.at > (seenAt.get(key) ?? 0));
+      seenAt.set(key, Math.max(latest, seenAt.get(key) ?? 0));
+      if (unread) changed();
     },
     onChange(fn) {
       watchers.add(fn);
