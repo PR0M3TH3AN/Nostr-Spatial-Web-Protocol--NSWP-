@@ -74,6 +74,10 @@ export class Forge {
   private readonly hands: (XRInputSource | null)[] = [null, null];
   /** Whether each hand's B or Y was down last frame: a press is its going down. */
   private readonly upper = [false, false];
+  /** Whether each hand's trigger was down last frame: a stroke begins, or is refused, as it goes down. */
+  private readonly triggerWas = [false, false];
+  /** The last press the Forge would not make a stroke of, and why (said to the visitor), and how many. */
+  private refused: { why: string; n: number } = { why: "", n: 0 };
   readonly stats = { chunkMs: [] as number[], fieldMs: [] as number[], meshMs: [] as number[], strokeMs: [] as number[], previewMs: [] as number[], loadMs: 0, chunks: 0 };
 
   constructor(private readonly kit: WorldKit, recipe: Recipe) {
@@ -90,6 +94,13 @@ export class Forge {
     for (let i = 0; i < n; i++) {
       const w = new Worker(new URL("./forge-worker.js", document.baseURI), { type: "module" });
       w.onmessage = (e: MessageEvent<MeshAnswer>) => this.answer(e.data);
+      w.onerror = (e) => {
+        this.refuse(`The ground maker stopped: ${e.message || "an error"}. Reload the page to go on.`);
+        for (const [job, info] of [...this.running]) {
+          this.running.delete(job);
+          info.done();
+        }
+      };
       this.workers.push(w);
     }
   }
@@ -140,6 +151,7 @@ export class Forge {
       this.stats.chunkMs.push(a.fieldMs + a.meshMs);
     }
     if (a.digest) info?.digests.set(a.key, a.digest);
+    if (a.error) this.refuse(`Part of the ground couldn't be made (chunk ${a.key}): ${a.error}`);
     // Drawn only if no newer job has been asked for this chunk since (a generation token per chunk).
     if (info?.kind !== "digest" && this.latest.get(a.key) === a.job) this.draw(a);
     if (info && --info.left === 0) {
@@ -180,13 +192,30 @@ export class Forge {
     return [c(p.x, b[0], b[3]), c(p.y, b[1], b[4]), c(p.z, b[2], b[5])];
   };
 
-  begin(at: THREE.Vector3, hand: number | "mouse"): void {
-    if (this.mode === "off" || this.stroke) return;
+  /**
+   * A press the Forge won't make a stroke of is never quietly nothing: the visitor is told why in a few words (the
+   * kit's `say`, in a headset too), with the kit's notice sound, and the brush flashes. Kept in the note for a trial.
+   */
+  refuse(why: string): void {
+    this.refused = { why, n: this.refused.n + 1 };
+    this.kit.controls.say(why);
+    this.kit.sound("notice");
+    const m = this.brush.material as THREE.MeshBasicMaterial;
+    m.color.set(0xff4a4a);
+    setTimeout(() => m.color.set(this.mode === "dig" ? 0xff9a3c : 0x8cff6a), 450);
+    this.note();
+  }
+
+  begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
+    if (this.mode === "off") return false;
+    if (this.stroke) return this.refuse("One stroke at a time: finish this one first."), false;
+    if (this.cursor >= LIMITS.strokes) return this.refuse(`This world holds ${LIMITS.strokes} strokes at most: undo some to make more.`), false;
     const id = (this.edits.length ? this.edits[this.edits.length - 1]!.id : 0) + 1;
     // A stroke after an undo takes the place of what was undone: there is no redo past it.
     this.edits.length = this.cursor;
     this.stroke = { s: { id, op: this.mode, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.toMm(at)] }, hand, sent: 0 };
     this.preview(chunksTouched(this.showing(), this.stroke.s).map(keyOf));
+    return true;
   }
 
   extend(at: THREE.Vector3): void {
@@ -295,6 +324,7 @@ export class Forge {
       groundOffset: Math.round(this.groundOffset * 1000) / 1000,
       respawns: this.respawns,
       lastRespawn: this.lastRespawn,
+      refused: this.refused,
       settles: this.settles,
       settling: !!this.settle,
       lastSettle: this.lastSettle,
@@ -536,8 +566,9 @@ export class Forge {
     addEventListener("pointerdown", (e) => {
       if (!mine(e) || e.button !== 0) return;
       const at = aim(e);
-      if (!at) return;
+      // A brush is chosen: a press on the view is a stroke, or is told why it isn't (never a walk, never nothing).
       e.stopPropagation();
+      if (!at) return this.refuse("Point at the ground to sculpt it: that is sky, or too far away.");
       this.begin(at, "mouse");
     }, { capture: true });
     addEventListener("pointermove", (e) => {
@@ -610,10 +641,15 @@ export class Forge {
       c.getWorldQuaternion(q);
       const at = this.mode === "off" ? null : this.hit(o.clone(), new THREE.Vector3(0, 0, -1).applyQuaternion(q));
       if (at && (this.stroke?.hand === i || !aimed)) aimed = at;
+      const pressed = held && !this.triggerWas[i];
+      this.triggerWas[i] = held;
       if (this.stroke?.hand === i) {
         if (!held) void this.end();
         else if (at) this.extend(at);
-      } else if (held && at && !this.stroke) this.begin(at, i);
+      } else if (pressed && this.mode !== "off") {
+        if (!at) this.refuse("Point at the ground to sculpt it: that is sky, or too far away.");
+        else this.begin(at, i);
+      }
     }
     this.showBrush(aimed);
   }

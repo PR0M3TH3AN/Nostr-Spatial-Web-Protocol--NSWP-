@@ -157,6 +157,17 @@ try {
     await settled(0);
     const down = (await ev(() => window.__forge.signs())).find((s) => s.x < 0);
     check("desk: undone, the sign comes down with the ground", down.air && Math.abs(down.lift - 1.7) < 0.01 && Math.abs(down.top - foot.before.top) < 0.01, { down, before: foot.before });
+    // A press at the sky with a brush chosen: no stroke, no walk, and never nothing: told why, in a few words.
+    await ev(() => window.__nswpTest.face(0, 35));
+    await frames(6);
+    const r0 = (await forge()).refused.n;
+    const w0 = await ev(() => window.__nswpTest.where());
+    await page.mouse.click(550, 300);
+    const told = await d.until(async () => { const f = await forge(); return f.refused.n > r0 ? f : null; }, 5000);
+    const w1 = await ev(() => window.__nswpTest.where());
+    check("desk: a press at the sky makes no stroke and no walk, and says why", !!told && told.strokes === 0 && /Point at the ground/.test(told.refused.why) && Math.hypot(w1[0] - w0[0], w1[1] - w0[1]) < 0.05, { told: told?.refused, strokes: told?.strokes, w0, w1 });
+    await ev(() => window.__nswpTest.face(0, -15));
+    await frames(6);
     // A hill: a sweep across the hills ahead.
     await drag(page, [430, 410], [670, 400]);
     const f1 = await settled(1);
