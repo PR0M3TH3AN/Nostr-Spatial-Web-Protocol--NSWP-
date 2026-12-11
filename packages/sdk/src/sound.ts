@@ -28,6 +28,7 @@
  */
 import { cleanAcoustics } from "@nswp/core";
 import { heardLatency, saidLatency, setSoundNudge } from "./audio-latency.js";
+import { soundNote } from "./sound-note.js";
 import { fileStore } from "./file-store.js";
 import { createRoomBus, type RoomBus } from "./room-echo.js";
 import {
@@ -1154,16 +1155,8 @@ export function addSoundControls(controls: Controls, sounds: Sounds, opts: Sound
       id: "sound",
       label: "Sound",
       icon: "sound",
-      note: () =>
-        `${sounds.levels.off ? "All sound is off. " : ""}${
-          sounds.music === "none"
-            ? "This place has no music of its own."
-            : sounds.music === "world"
-              ? "This place plays its own music."
-              : sounds.music === "kit"
-                ? "This place plays the music every world starts with."
-                : "This place's music is made by your browser, from its name."
-        } Your own music is kept in this browser, for this site, and only you hear it.`,
+      // Under a client's menu, the client's own page and the world each keep only their own part (sound-note.ts).
+      note: () => soundNote(sounds.music, sounds.levels.off),
     });
     songs.forEach((s, i) =>
       controls.add({
