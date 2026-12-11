@@ -10,8 +10,8 @@
   session and add or send text, voice to text or screenshots to and get text or voice to text back. IDK what the best
   path is but there are ways."
 - **Who:** the NSWP builder (the kit's dev mode and the Sessions tab), BitBrowser (Dev builds re-enter VR on a reload),
-  BitPortal (Your computers, already being built), and a Nostr channel for Claude Code sessions (owner to say who
-  builds it; a conversation first, per his rule on new agent sessions).
+  BitPortal (Your computers, already being built), and the Nostr channel for Claude Code sessions: the nswp-agents
+  session (the owner, 2026-12-11: "Agents session"), a design note and a proof first.
 - **State:** asked; the orchestrator's recommended shape below. After the HUD and sign-in work.
 
 ## The shape (the orchestrator's recommendation)
