@@ -49,6 +49,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   deployed): see 78 below.
 - **79. The menu lying along your arm** (five minutes; live since kit 0.153.0): your drawings and "aligned
   with the arm. Not angled to the face" of 2026-12-11. See 79 below.
+- **80. A new build while you stand in VR** (ten minutes; served from your own computer): part 1 of building from
+  inside a world. Whether a reload in BitBrowser brings you back into VR, where you stood. See 80 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1589,4 +1591,25 @@ Try it in the Quest's own browser or BitBrowser, in VR, in the Gallery:
 - Say: whether the arch ever came up while you were only pointing (step 4); the threshold for the thumb-up pose may need
   raising.
 - Say: whether losing "palm down puts it away" bothers you.
+
+## 80. A new build while you stand in VR (ten minutes; served from your own computer, 2026-12-11)
+
+**Why:** your ask of 2026-12-11, to "walk around in a world while we are building in it" with "my position and head
+height carried over after the changes and a refresh". Your laptop's server now tells a world each time it is built
+again, and a reload puts you back where you stood, facing the same way, at the same height (NSWP 1561, 1562). BitBrowser
+says it carries a reload of the VR page in every build, so the kit should take you straight back into VR (since kit
+0.153.0). Nobody has tried that on a headset yet. In BitBrowser, on your Quest:
+
+1. On the laptop, in the NSWP checkout, up to date with main: `npm run build`, then
+   `npm run serve:local -- --lan --https`. Open the Gallery's address it prints in BitBrowser, and enter VR.
+2. Walk a few steps away from where you arrived, and turn to face something you'll know again.
+3. On the laptop, `npm run build` again. Within a few seconds, the world should say it has been updated, and
+   **Reload** should be on your bar. (In a headset the reload waits for your press, on purpose.)
+4. Press **Reload**.
+
+- Say: whether you came straight back into VR with no press, or saw "Enter VR" (or nothing) and had to press.
+- Say: whether you were where you stood, facing the same way, and at the same height. Compare the thing you faced in
+  step 2.
+- Say: about how long you were out of VR, and whether that would be fine every time you build. If it is, the kit can
+  reload by itself in BitBrowser once BitBrowser tells it that it may (`nswp.can("vr-reload")`).
 
