@@ -37,6 +37,20 @@ export const MESSAGE_LIMITS = {
   relays: 4,
 } as const;
 
+/**
+ * A session thread (nswp-agents docs/sessions-thread-format.md; docs/backlog/build-from-inside-a-world.md, part 3):
+ * the owner's messages to one Claude Code session and its replies. A reply is often longer than a message between
+ * two people, so a reader of these threads takes more of it: 8,000 characters, which keeps a message, sealed and
+ * wrapped, inside what NIP-44 can encrypt in one piece (65,535 bytes) whatever the characters are.
+ */
+export const SESSION_LIMITS = {
+  chars: 8000,
+  /** The most characters of a session's name, its folder and its branch, as a reader keeps them. */
+  name: 100,
+  folder: 300,
+  branch: 200,
+} as const;
+
 /** Code points never shown in a message: controls other than a new line, and the invisible ones that reorder or hide text. */
 const UNSEEN: readonly (readonly [number, number])[] = [
   [0x00, 0x09],
@@ -54,10 +68,10 @@ const UNSEEN: readonly (readonly [number, number])[] = [
  * A message's words, as they may be sent and shown: plain text, new lines kept (no more than two together),
  * nothing invisible that reorders or hides text, at most `MESSAGE_LIMITS.chars`. "" when nothing is left.
  */
-export function cleanMessage(text: unknown): string {
+export function cleanMessage(text: unknown, chars: number = MESSAGE_LIMITS.chars): string {
   if (typeof text !== "string") return "";
   let out = "";
-  for (const ch of text.slice(0, MESSAGE_LIMITS.chars * 8).normalize("NFC")) {
+  for (const ch of text.slice(0, chars * 8).normalize("NFC")) {
     const code = ch.codePointAt(0)!;
     out += UNSEEN.some(([from, to]) => code >= from && code <= to) ? " " : ch;
   }
@@ -66,8 +80,11 @@ export function cleanMessage(text: unknown): string {
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  return [...out].slice(0, MESSAGE_LIMITS.chars).join("").trim();
+  return [...out].slice(0, chars).join("").trim();
 }
+
+/** One line of a tag, as a reader keeps it: cleaned as a message's words are, on one line, at most `chars`. */
+const oneLine = (text: unknown, chars: number): string => cleanMessage(text, chars).replace(/\n+/g, " ");
 
 /** A message, written and not signed: what is sealed. It has an id so that it can be told from another. */
 export type WrittenMessage = UnsignedEvent & { id: string };
@@ -143,6 +160,19 @@ export interface Message {
   text: string;
   /** When they say they wrote it, in seconds. */
   at: number;
+  /** The id of the message this one answers (an `e` tag marked "reply"), where it says. A session's replies do. */
+  replyTo?: string;
+  /** Its subject (a `subject` tag), on one line, where it has one. A session names itself here. */
+  subject?: string;
+  /** A session saying it has started (`["nswp-session", "start", name, folder, branch]`): its name, where it runs. */
+  session?: SessionStart;
+}
+
+/** A session's announcement, once each time it starts: its name, its folder, and its git branch ("" if none). */
+export interface SessionStart {
+  name: string;
+  folder: string;
+  branch: string;
 }
 
 /**
@@ -152,7 +182,7 @@ export interface Message {
  * The first of those is the one that matters. A message that says it is from one person, sealed by another, is
  * somebody passing themselves off: it is dropped.
  */
-export function readMessage(opened: string, seal: Pick<NostrEvent, "pubkey">, reader: string): Message | null {
+export function readMessage(opened: string, seal: Pick<NostrEvent, "pubkey">, reader: string, o: { chars?: number } = {}): Message | null {
   let m: { kind?: unknown; pubkey?: unknown; created_at?: unknown; tags?: unknown; content?: unknown };
   try {
     m = JSON.parse(opened) as typeof m;
@@ -163,10 +193,16 @@ export function readMessage(opened: string, seal: Pick<NostrEvent, "pubkey">, re
   if (typeof m.content !== "string" || typeof m.created_at !== "number" || !Number.isInteger(m.created_at) || !Array.isArray(m.tags)) return null;
   if (!m.tags.every((t): t is string[] => Array.isArray(t) && t.every((item) => typeof item === "string"))) return null;
   const to = [...new Set(m.tags.filter((t) => t[0] === "p" && isHex64(t[1])).map((t) => t[1]!))];
-  const text = cleanMessage(m.content);
+  const text = cleanMessage(m.content, o.chars);
   if (to.length === 0 || !text || (m.pubkey !== reader && !to.includes(reader))) return null;
   const id = getEventHash({ kind: MESSAGE_KIND, pubkey: m.pubkey, created_at: m.created_at, tags: m.tags, content: m.content });
-  return { id, from: m.pubkey, to, text, at: m.created_at };
+  // What a session thread says beside the words: the first of each, and only in its one form. Nothing else is kept.
+  const replyTo = m.tags.find((t) => t[0] === "e" && t[3] === "reply" && isHex64(t[1]))?.[1];
+  const subject = oneLine(m.tags.find((t) => t[0] === "subject")?.[1], SESSION_LIMITS.name);
+  const started = m.tags.find((t) => t[0] === "nswp-session" && t[1] === "start");
+  const name = started ? oneLine(started[2], SESSION_LIMITS.name) : "";
+  const session = name ? { name, folder: oneLine(started![3], SESSION_LIMITS.folder), branch: oneLine(started![4], SESSION_LIMITS.branch) } : null;
+  return { id, from: m.pubkey, to, text, at: m.created_at, ...(replyTo ? { replyTo } : {}), ...(subject ? { subject } : {}), ...(session ? { session } : {}) };
 }
 
 /** The other person in a message between two, as the reader sees it; "" for a message among several. */
@@ -179,13 +215,13 @@ export function writtenWith(message: Pick<Message, "from" | "to">, reader: strin
  * Open a wrap with the reader's key in hand: every check `readSeal` and `readMessage` make. For a client that
  * holds a key, and for the test vectors. A client whose key is in a signer asks the signer to open each layer.
  */
-export function openWrap(wrap: NostrEvent | null | undefined, secretKey: Uint8Array): Message | null {
+export function openWrap(wrap: NostrEvent | null | undefined, secretKey: Uint8Array, o: { chars?: number } = {}): Message | null {
   const reader = getPublicKey(secretKey);
   if (!looksLikeWrap(wrap, reader)) return null;
   try {
     const seal = readSeal(nip44Decrypt(wrap.content, getConversationKey(secretKey, wrap.pubkey)));
     if (!seal) return null;
-    return readMessage(nip44Decrypt(seal.content, getConversationKey(secretKey, seal.pubkey)), seal, reader);
+    return readMessage(nip44Decrypt(seal.content, getConversationKey(secretKey, seal.pubkey)), seal, reader, o);
   } catch {
     return null;
   }

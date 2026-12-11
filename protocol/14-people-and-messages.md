@@ -86,6 +86,19 @@ message this way, and a client says so, never falling back to somewhere the
 reader isn't looking. A client offers to write its visitor's list the first
 time they open their messages, from their own relays, with their say.
 
+**What a reader keeps beside the words,** where a message says it, each
+the first of its kind and only in its one form: the message it answers
+(`replyTo`, an `e` tag with an id, marked `reply`), its subject (`subject`,
+on one line), and a Claude Code session's start (`session`, from
+`["nswp-session", "start", name, folder, branch]`, its name not empty).
+These are a session thread's: the owner's messages to one session and its
+replies (nswp-agents `docs/sessions-thread-format.md`;
+docs/backlog/build-from-inside-a-world.md, part 3). A reader of such a
+thread takes up to 8,000 characters of a message (`SESSION_LIMITS`), which
+keeps a message, sealed and wrapped, inside what NIP-44 encrypts in one
+piece; every other reader keeps to 2,000. Anything else a message carries is
+left out.
+
 **Not here:** the older kind of message (NIP-04, kind 4), which tells every
 relay who is writing to whom; files in messages (kind 15); and a
 conversation among several, which a reader recognises and this version
