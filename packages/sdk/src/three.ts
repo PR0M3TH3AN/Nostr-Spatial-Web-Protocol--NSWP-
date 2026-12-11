@@ -577,8 +577,10 @@ export async function addViewControls(
     }
   };
   // Where a browser lets a headset session carry on from the page before, it says so, and nothing need be asked
-  // at all. Few do, and none between two sites: everywhere else, nothing happens.
-  whenSessionGranted(() => void enter(true));
+  // at all. Few do, and none between two sites: everywhere else, nothing happens. A browser may say so again on this
+  // page (BitBrowser, when a sign-in window it opened in VR closes): then it is as if Enter VR were pressed, facing
+  // as they were. `enter` does nothing while a session is on.
+  whenSessionGranted((again) => void enter(!again));
   propose();
   // Out of VR for a moment, for BitLogin's own screens, and back in one press (ui/vr-aside.ts).
   const title = () => controls.view().title || "this world";
@@ -699,10 +701,12 @@ export { arrivedSettings, arriveWith, currentSettings, reportSettings, type Trav
 export { fullscreenWaiting, prefersFullscreen, resumeFullscreen } from "./ui/fullscreen.js";
 export { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "./door-stayed.js";
 /**
- * Run something when the browser says a headset session may start with no press (`sessiongranted`, as a browser that
- * carries the session from one page to the next says it): at once if it already has. The kit listens from the moment
- * it is loaded, since the event comes early; a page with its own way into VR (BitPortal's way home) calls this rather
- * than listening itself, so the event is never missed for having come first.
+ * Run something each time the browser says a headset session may start with no press (`sessiongranted`, as a browser
+ * that carries the session from one page to the next says it, and BitBrowser again when a sign-in window it opened
+ * in VR closes): at once if it already has. The kit listens from the moment it is loaded, since the event comes
+ * early, and for as long as the page lives; a page with its own way into VR (BitPortal's way home) calls this rather
+ * than listening itself, so the event is never missed for having come first. Given `again`: false for the first word
+ * on the page, true after. Returns how to stop. Starting a session while one is on is the caller's to skip.
  */
 export { whenSessionGranted } from "./ui/headset.js";
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";

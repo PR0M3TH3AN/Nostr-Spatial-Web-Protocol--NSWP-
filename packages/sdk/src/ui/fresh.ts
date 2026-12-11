@@ -5,6 +5,7 @@
  * something newer to load.
  */
 import { watchFresh, type Fresh } from "../fresh.js";
+import { signingIn } from "../signing-in.js";
 import type { Controls, UiAction } from "./model.js";
 
 /** Whether they are writing something a reload would lose. */
@@ -14,15 +15,23 @@ const writing = (): boolean => {
 };
 
 /**
+ * Whether a reload now would break what they are doing: in a room, writing, signing in (BitLogin's grant would go to a
+ * page that is gone), or what `busy` adds (in a headset, say).
+ */
+export function reloadWouldBreak(controls: Pick<Controls, "view">, busy?: () => boolean): boolean {
+  return controls.view().chat.ready || writing() || signingIn() || busy?.() === true;
+}
+
+/**
  * Watch for the site being updated, and return the control for it: "This place has been updated. Reload for the
  * latest", on the bar and under Help while it is so, and absent otherwise. `busy` says when a reload would break
- * what they are doing, beyond being in a room or writing, which are known here: in a headset, say.
+ * what they are doing, beyond being in a room, writing or signing in, which are known here: in a headset, say.
  */
 export function freshAction(controls: Controls, opts: { busy?: () => boolean; fresh?: Fresh } = {}): UiAction {
   const fresh =
     opts.fresh ??
     watchFresh({
-      busy: () => controls.view().chat.ready || writing() || opts.busy?.() === true,
+      busy: () => reloadWouldBreak(controls, opts.busy),
       onStale: () => {
         controls.say("This place has been updated since you opened it. Reload for the latest: it is on your bar, and under Help.");
         controls.signal("fresh");

@@ -245,9 +245,11 @@ and one where the browser allows it. Each party keeps its own count down:
   flat panel. The one other thing there is the way to stay on the screen.
 - Asks nothing else on arriving. No splash, no "click to begin", no consent
   wall, no sign-in.
-- Listens for `sessiongranted`, from the moment the page loads. Where a
-  browser gives it, the session carries over and there is nothing to ask
-  at all. Few browsers do, and none between two sites, which is what two
+- Listens for `sessiongranted`, from the moment the page loads and for as
+  long as it lives. Where a browser gives it, the session carries over and
+  there is nothing to ask at all; given again later on the same page (as a
+  browser may when a window it opened over the world closes), the session
+  starts again as if Enter VR were pressed. Few browsers do, and none between two sites, which is what two
   worlds are: so the press above is what a visitor meets.
 - Where a browser has a control of its own for starting a session
   (`offerSession`), gives it the world to start.

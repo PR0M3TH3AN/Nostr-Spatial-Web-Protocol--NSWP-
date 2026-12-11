@@ -158,6 +158,56 @@ describe("the VR way", () => {
     expect(opened).toHaveBeenCalledWith(`${SIGN_IN}/connect/#secure`, "nswp-connect", "popup,width=460,height=660");
   });
 
+  describe("signing in counts as busy (signingIn; docs/backlog/phone-sign-in-reliable.md)", () => {
+    const windowOpened = () => opened.mock.results.at(-1)?.value as { closed: boolean };
+
+    it("from the phone: from the press until they are signed in as an account, and marked for the page", async () => {
+      const { signingIn } = await import("../src/signing-in.js");
+      say({ t: "state", unlocked: false });
+      expect([signer.signingIn, signingIn()]).toEqual([false, false]);
+      expect(signer.signInFromPhone().opened).toBe(true);
+      expect([signer.signingIn, signingIn()]).toEqual([true, true]);
+      // A minute on the phone, the window still open: still signing in.
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(signer.signingIn).toBe(true);
+      say({ t: "state", unlocked: true, pubkey: me, name: "Test Person", guest: false });
+      expect([signer.signingIn, signingIn()]).toEqual([false, false]);
+    });
+
+    it("in the sign-in window: ends a few seconds after it is shut without signing in, and not sooner", async () => {
+      const { signingIn } = await import("../src/signing-in.js");
+      say({ t: "state", unlocked: false });
+      expect(signer.unlock()).toBe(true);
+      expect(signingIn()).toBe(true);
+      windowOpened().closed = true;
+      await vi.advanceTimersByTimeAsync(400 + 2500);
+      expect(signer.signingIn).toBe(true);
+      await vi.advanceTimersByTimeAsync(600);
+      expect([signer.signingIn, signingIn()]).toEqual([false, false]);
+    });
+
+    it("a guest securing their account: still a guest is still signing in; five minutes at the most", async () => {
+      say({ t: "state", unlocked: true, pubkey: getPublicKey(key(2)), guest: true });
+      expect(signer.secureInWindow()).toBe(true);
+      say({ t: "state", unlocked: true, pubkey: getPublicKey(key(2)), guest: true });
+      expect(signer.signingIn).toBe(true);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(signer.signingIn).toBe(false);
+    });
+
+    it("a press that opened nothing is no signing in; nor is a signer let go", async () => {
+      const { signingIn } = await import("../src/signing-in.js");
+      say({ t: "state", unlocked: false });
+      opened.mockReturnValueOnce(null);
+      expect(signer.unlock()).toBe(false);
+      expect(signer.signingIn).toBe(false);
+      expect(signer.signInFromPhone().opened).toBe(true);
+      vi.stubGlobal("removeEventListener", () => {});
+      signer.dispose();
+      expect([signer.signingIn, signingIn()]).toEqual([false, false]);
+    });
+  });
+
   describe("signing in from the phone (signInFromPhone)", () => {
     /** Its window, closed by the visitor after pairing (or not), and the signer's answer to "how do you stand?". */
     const closeAfter = async (win: { closed: boolean }, answer: Record<string, unknown>) => {
