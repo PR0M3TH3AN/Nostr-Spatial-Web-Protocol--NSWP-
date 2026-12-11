@@ -51,6 +51,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   with the arm. Not angled to the face" of 2026-12-11. See 79 below.
 - **80. A new build while you stand in VR** (ten minutes; served from your own computer): part 1 of building from
   inside a world. Whether a reload in BitBrowser brings you back into VR, where you stood. See 80 below.
+- **81. Phone sign-in back into VR, and tabs in VR** (eight minutes; build bitbrowser-signin-vr-2026-12-11 with kit
+  0.153.0, live): the fixes for this afternoon's failed sign-in. See 81 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1612,4 +1614,27 @@ says it carries a reload of the VR page in every build, so the kit should take y
   step 2.
 - Say: about how long you were out of VR, and whether that would be fine every time you build. If it is, the kit can
   reload by itself in BitBrowser once BitBrowser tells it that it may (`nswp.can("vr-reload")`).
+
+## 81. Phone sign-in back into VR, and tabs in VR (eight minutes; build bitbrowser-signin-vr-2026-12-11, kit 0.153.0)
+
+**Why:** at 15:20 a phone sign-in in BitBrowser failed when the headset paused. Kit 0.153.0 (live) no longer reloads a
+world during a sign-in and goes back into VR whenever BitBrowser hands VR back; this build keeps the world awake under
+BitLogin's window, hands VR back after a sign-in, logs each step of the hand-off, and adds Tabs inside a world.
+
+Install the build from http://192.168.68.85:8898/apk (bitbrowser-signin-vr-2026-12-11.apk, SHA-256 2043e460…fcd86,
+signed with the desktop's test key, so it installs over your current build). Then:
+
+1. Open BitBrowser, press the door into Cyberspace, and in the room's menu, You, press **Sign in**. Sign in by phone.
+   - Expect: after "You're signed in" the window closes and you are back in the room, in VR, with your hands, signed
+     in. No press needed to get back.
+2. Sign out and sign in by phone again.
+   - Expect: back in VR the second time too.
+3. Open the sign-in again, take the headset off for ten seconds with the window up, put it back on, and finish.
+   - Expect: the sign-in still finishes. If VR ended, "Back into VR" is there once the window closes (arrives with
+     the next kit release; if it isn't there yet, say so).
+4. In a world, open BitBrowser's menu (☰) and **Tabs**.
+   - Expect: your tabs show over the world. The world's own tab closes the panel; another tab leaves VR for it.
+
+- Say: what you saw at each Expect, and where it differed.
+- If a sign-in fails, say the time. The headset's log now records each step and reaches this laptop by itself.
 
