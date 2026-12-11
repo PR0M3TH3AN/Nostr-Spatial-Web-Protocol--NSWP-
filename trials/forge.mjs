@@ -1,0 +1,279 @@
+// The Forge (sites/forge), as built by its own build (node sites/forge/build.mjs), under its own rules: sculpted at a
+// desk by real mouse presses and in a made-up headset (iwer) by its trigger, undone and redone, and reopened from
+// its hash, on this device and in a clean one.
+//
+//   - Desk: Add ground and Dig by real presses on its bar; a drag on the hills adds a hill, another digs a cave; the
+//     state root changes with each stroke and goes back with Ctrl+Z, forward with Ctrl+Y; a big stroke over the
+//     visitor's own head brings them up out of the rock.
+//   - Walking: the terrain is followed (eased) while they move, and kept while they stand and sculpt.
+//   - Headset: into it by a real press of Enter VR; the right hand points at the hills and its trigger is held while
+//     it sweeps: one stroke, and the visitor is not stepped to where it points.
+//   - Reopen: the same page again with ?root=<hash> (kept on this device) gives the same root; a clean context given
+//     the recipe as a file (?recipe=) gives the same root and the same terrain, sample for sample (a digest of every
+//     chunk's field).
+//   - No page errors anywhere; the laptop's mesh times are printed (each chunk, each stroke).
+//
+// What is real: the Forge as built, its rules, the kit, the presses. Made up: the headset, and every relay (nothing
+// is sent anywhere: every address but the made-up site is refused, every socket answered here).
+//
+//   node sites/forge/build.mjs && npm run trial -- trials/forge.mjs
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+
+const WORLD = "https://forge.test";
+const DIST = join(NSWP, "sites", "forge", "dist");
+const SHOTS = process.env.SHOTS ?? join(NSWP, "trial-shots");
+const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp" };
+if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Forge first: node sites/forge/build.mjs");
+mkdirSync(SHOTS, { recursive: true });
+
+const results = {};
+const fail = [];
+const shots = [];
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  if (!ok) fail.push(name);
+};
+const asked = new Set();
+/** Recipes served as files, by path: what a clean context is given. */
+const files = new Map();
+
+setTimeout(() => {
+  console.error("forge: over nine minutes, stopped: something waited with no end");
+  process.exit(2);
+}, 9 * 60 * 1000).unref();
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+
+async function context(headset = false) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
+    ws.onMessage((m) => {
+      let msg;
+      try { msg = JSON.parse(String(m)); } catch { return; }
+      if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]]));
+    }),
+  );
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin !== WORLD) {
+      asked.add(url.origin);
+      return route.abort();
+    }
+    if (files.has(url.pathname)) return fulfill(route, { status: 200, contentType: "application/json", headers: siteRules(DIST)(url.pathname), body: files.get(url.pathname) });
+    const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+  });
+  return ctx;
+}
+
+async function open(ctx, query = "") {
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  page.on("console", (m) => (m.type() === "error" || m.type() === "warning") && (m.text().includes("[nswp]") || /shader|WebGL|GLSL|Content Security|^(TypeError|ReferenceError|RangeError|Error):/i.test(m.text())) && errors.push(m.text().slice(0, 300)));
+  const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  await page.goto(`${WORLD}/${query}`, { timeout: 60000 });
+  await until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.state?.["forge-ready"] === true), 120000);
+  const d0 = await ev(() => window.__nswpTest.framesDrawn());
+  await until(() => ev((d) => window.__nswpTest.framesDrawn() > d + 20, d0), 90000);
+  const forge = () => ev(() => window.__nswpTest.state.forge ?? null);
+  /** Frames drawn since now: what is pointed at, a walk and a mesh arriving all go by frames. */
+  const frames = async (n) => {
+    const d = await ev(() => window.__nswpTest.framesDrawn());
+    await until(() => ev(([d, n]) => window.__nswpTest.framesDrawn() > d + n, [d, n]), 30000);
+  };
+  /** Wait until the Forge has this many strokes and nothing being made. */
+  const settled = (strokes) => until(async () => { const f = await forge(); return f && f.strokes === strokes && !f.stroking ? f : null; }, 30000);
+  const press = async (name) => {
+    const b = await page.locator("nswp-hud").getByRole("button", { name }).first().boundingBox({ timeout: 10000 }).catch(() => null);
+    if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    return !!b;
+  };
+  const shot = async (name) => {
+    const path = join(SHOTS, `forge-${name}.png`);
+    await page.screenshot({ path });
+    shots.push(path);
+  };
+  return { page, errors, until, ev, forge, frames, settled, press, shot };
+}
+
+/** A drag across the view by real mouse presses, from (x0, y0) to (x1, y1) in steps. */
+async function drag(page, [x0, y0], [x1, y1], steps = 12) {
+  await page.mouse.move(x0, y0);
+  await page.waitForTimeout(150);
+  await page.mouse.down();
+  for (let i = 1; i <= steps; i++) {
+    await page.mouse.move(x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps);
+    await page.waitForTimeout(60);
+  }
+  await page.mouse.up();
+}
+
+let timing = null;
+try {
+  // ---- A desk.
+  const deskCtx = await context();
+  const d = await open(deskCtx, "?seed=7");
+  {
+    const { page, errors, ev, forge, frames, settled, press, shot } = d;
+    const f0 = await forge();
+    check("desk: the Forge is made from seed 7, its root shown", !!f0 && /^[0-9a-f]{64}$/.test(f0.root) && f0.strokes === 0 && f0.chunks > 0, f0);
+    await ev(() => window.__nswpTest.face(0, -25));
+    await frames(8);
+    await shot("desk-0");
+    const where0 = await ev(() => window.__nswpTest.where());
+    check("desk: Add ground pressed on its bar", await press(/Add ground/), null);
+    const addMode = await d.until(async () => (await forge())?.mode === "add", 5000);
+    check("desk: in add mode", !!addMode, await forge());
+    // A hill: a sweep across the hills ahead.
+    await drag(page, [430, 470], [670, 440]);
+    const f1 = await settled(1);
+    const where1 = await ev(() => window.__nswpTest.where());
+    check("desk: a drag adds one stroke, a new root", !!f1 && f1.root !== f0.root, f1);
+    check("desk: sculpting is not a walk: they stand where they stood", Math.hypot(where1[0] - where0[0], where1[2] - where0[2]) < 0.05, { where0, where1 });
+    await frames(8);
+    await shot("desk-hill");
+    // A cave: dig into the same ground.
+    check("desk: Dig pressed on its bar", await press(/^Dig/), null);
+    await d.until(async () => (await forge())?.mode === "dig", 5000);
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100);
+    await drag(page, [520, 460], [580, 455], 8);
+    const f2 = await settled(2);
+    check("desk: a dig is a second stroke, another root", !!f2 && f2.root !== f1.root && f2.radiusM > f1.radiusM, { f1: f1?.radiusM, f2 });
+    await frames(8);
+    await shot("desk-cave");
+    // Undo and redo, by the keys.
+    await page.keyboard.press("Control+KeyZ");
+    const u = await settled(1);
+    check("desk: Ctrl+Z undoes the cave: the hill's root again", !!u && u.root === f1.root && u.redoable === 1, u);
+    await page.keyboard.press("Control+KeyY");
+    const r = await settled(2);
+    check("desk: Ctrl+Y redoes it: the cave's root again", !!r && r.root === f2.root && r.redoable === 0, r);
+    // Kept on this device under its hash.
+    const kept = await ev((root) => ({ text: localStorage.getItem(`forge:${root}`), last: localStorage.getItem("forge:last") }), f2.root);
+    check("desk: the recipe kept on this device under its hash", !!kept.text && kept.last === f2.root, { last: kept.last, has: !!kept.text });
+    files.set(`/recipes/${f2.root}.json`, kept.text ?? "");
+    // Walking: the terrain followed, eased, while they move.
+    await press(/^Dig/);
+    await d.until(async () => (await forge())?.mode === "off", 5000);
+    const off0 = await ev(() => window.__forge.offset());
+    await ev(() => window.__nswpTest.teleport(-6, -6));
+    await page.keyboard.down("KeyW");
+    await page.waitForTimeout(1500);
+    await page.keyboard.up("KeyW");
+    await frames(30);
+    const walked = await ev(() => ({ off: window.__forge.offset(), where: window.__nswpTest.where() }));
+    check("desk: walking elsewhere, the ground under them is followed", walked.off !== off0, { off0, walked });
+    // Buried: the biggest add over their own head brings them up out of it.
+    await press(/Add ground/);
+    await d.until(async () => (await forge())?.mode === "add", 5000);
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -100);
+    await ev(() => window.__nswpTest.face(0, -70));
+    await frames(8);
+    const before = (await forge()).respawns;
+    const offBefore = await ev(() => window.__forge.offset());
+    await drag(page, [550, 420], [552, 418], 2);
+    const b = await settled(3);
+    check("desk: an add over their own head brings them up out of the rock", !!b && b.respawns > before && b.groundOffset > offBefore, { before, offBefore, b });
+    await page.keyboard.press("Control+KeyZ");
+    await settled(2);
+    check("desk: no page errors", errors.length === 0, errors);
+    timing = (await forge()).ms;
+  }
+
+  // ---- The same page again, from its hash (this device).
+  const root2 = (await d.forge()).root;
+  {
+    const again = await open(deskCtx, `?root=${root2}`);
+    const f = await again.forge();
+    const from = await again.ev(() => window.__nswpTest.state["forge-open"]);
+    check("again: ?root= opens what is kept under it: the same root", !!f && f.root === root2 && from?.from === "root", { f: f?.root, from, root2 });
+    check("again: no page errors", again.errors.length === 0, again.errors);
+    await again.page.close();
+  }
+  const digest1 = await d.ev(() => window.__forge.terrainDigest());
+  await deskCtx.close();
+
+  // ---- A clean context, given the recipe as a file: the same root, the same terrain.
+  {
+    const ctx = await context();
+    const c = await open(ctx, `?recipe=/recipes/${root2}.json`);
+    const f = await c.forge();
+    const from = await c.ev(() => window.__nswpTest.state["forge-open"]);
+    const digest2 = await c.ev(() => window.__forge.terrainDigest());
+    const nothingKept = await c.ev(() => localStorage.length);
+    check("clean: a clean context given the recipe file: the same root", !!f && f.root === root2 && from?.from === "recipe", { f: f?.root, from, root2, nothingKept });
+    check("clean: the same terrain, sample for sample (every chunk's field digest)", !!digest1 && digest1 === digest2, { digest1, digest2 });
+    await c.shot("clean-reopened");
+    check("clean: no page errors", c.errors.length === 0, c.errors);
+    await ctx.close();
+  }
+
+  // ---- A made-up headset.
+  {
+    const ctx = await context(true);
+    const h = await open(ctx, "?seed=7");
+    const { page, ev, forge, frames, settled, press } = h;
+    // Add mode from the page's bar first: in a headset the bar is the console's.
+    check("headset: Add ground pressed on its bar", await press(/Add ground/), null);
+    await h.until(async () => (await forge())?.mode === "add", 5000);
+    await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
+    const box = await page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first().boundingBox({ timeout: 15000 }).catch(() => null);
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const presenting = await h.until(() => ev(() => window.__nswpTest.state.xr === "presenting"), 30000);
+    check("headset: in, by a real press", !!presenting, await ev(() => window.__nswpTest.state.xr));
+    await ev(() => window.__xr.position.set(0, 1.6, 0));
+    await frames(10);
+    const m = await forge();
+    check("headset: in add mode", m?.mode === "add", m);
+    const where0 = await ev(() => window.__nswpTest.where());
+    const off0 = await ev(() => window.__forge.offset());
+    /** The right hand ahead and low, pointing down and ahead at the hills, swept from left to right by `s`. */
+    const aim = (s) => ev((s) => {
+      const c = window.__xr.controllers.right;
+      c.position.set(0.1, 1.2, -0.3);
+      // Down 35 degrees, turned from 20 left to 20 right.
+      const yaw = (-20 + 40 * s) * (Math.PI / 180), pitch = -35 * (Math.PI / 180);
+      const cy = Math.cos(-yaw / 2), sy = Math.sin(-yaw / 2), cp = Math.cos(pitch / 2), sp = Math.sin(pitch / 2);
+      c.quaternion.set(cy * sp, sy * cp, -sy * sp, cy * cp);
+    }, s);
+    await aim(0);
+    await frames(6);
+    await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
+    for (let i = 1; i <= 10; i++) {
+      await aim(i / 10);
+      await frames(3);
+    }
+    await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    const f1 = await settled(1);
+    const where1 = await ev(() => window.__nswpTest.where());
+    const off1 = await ev(() => window.__forge.offset());
+    check("headset: one held trigger sweep is one stroke", !!f1 && f1.strokes === 1, f1);
+    check("headset: the trigger on the hills is the Forge's: no step to where it points", Math.hypot(where1[0] - where0[0], where1[2] - where0[2]) < 0.05, { where0, where1 });
+    check("headset: standing and sculpting, the ground they stand on is kept", Math.abs(off1 - off0) < 1e-6 || (f1?.respawns ?? 0) > 0, { off0, off1 });
+    await h.shot("headset-stroke");
+    check("headset: no page errors", h.errors.length === 0, h.errors);
+    timing = { desk: timing, headset: (await forge())?.ms };
+    await ctx.close();
+  }
+} catch (e) {
+  fail.push(`threw: ${String(e?.stack ?? e).slice(0, 600)}`);
+} finally {
+  await browser.close();
+}
+
+check("sealed: nothing asked of anywhere else", asked.size === 0, [...asked]);
+console.log(JSON.stringify({ results, timing, shots, asked: [...asked] }, null, 2));
+if (fail.length) {
+  console.error(`forge: ${fail.length} failed:\n  ${fail.join("\n  ")}`);
+  process.exit(1);
+}
+console.log(`forge: all ${Object.keys(results).length} checks passed`);
