@@ -47,7 +47,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **76. Signing in by phone in BitBrowser, staying in VR**: ready, build bitbrowser-windows from your desktop; see 76 below.
 - **78. Sculpting in the Forge** (ten minutes; your proof of concept of 2026-12-10, served from your own computer, never
   deployed): see 78 below.
-- **79. The menu lying along your arm** (five minutes; in the next kit release, not live yet): your drawings and "aligned
+- **79. The menu lying along your arm** (five minutes; live since kit 0.153.0): your drawings and "aligned
   with the arm. Not angled to the face" of 2026-12-11. See 79 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
@@ -1570,12 +1570,12 @@ On the Quest's browser, open the address it prints (on this laptop's Wi-Fi today
 - Say: whether a stroke keeps up with your hand, whether the settle after a stroke is comfortable, whether the trigger
   ever moved you, and whether the line in step 6 is readable in the headset.
 
-## 79. The menu lying along your arm (five minutes; in the next kit release, not live yet)
+## 79. The menu lying along your arm (five minutes; live since kit 0.153.0)
 
 **Why:** your drawings of 2026-12-11 and your words "it should be aligned with the arm. Not angled to the face". The arch
 is now a watch face just up from your wrist, and the menu lies flat beside your forearm in the forearm's own plane, on
 whichever side of the wrist you are looking at. It turns with your arm and never tilts round to your eyes (NSWP 1544).
-Once the release is live, try it in the Quest's own browser or BitBrowser, in VR, in the Gallery:
+Try it in the Quest's own browser or BitBrowser, in VR, in the Gallery:
 
 1. Hold your hand thumb up and look at the back of your wrist, as in your drawing. The arch should show there, like a
    watch face. A watch check (back of the wrist turned to you) should show it too, and so should palm up.
