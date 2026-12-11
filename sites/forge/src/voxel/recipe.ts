@@ -1,0 +1,127 @@
+/**
+ * The Forge's recipe: what a world is, as an editable list, not as triangles (the owner's hash-to-world design, v0.2,
+ * sections 3 and 5). A seed and a base terrain, then sculpt strokes in order. Every number is a whole millimetre or a
+ * whole count. Its state root is the SHA-256 of its canonical form, every default written out (`normalize`).
+ *
+ * No world, kit or DOM dependency: this file can move into the kit as it is.
+ */
+import { canonical, sha256Hex } from "./canonical.js";
+
+export const SCHEMA = "bp.forge/0";
+
+/** One stroke: a union (`add`) or a difference (`dig`) of capsules joining its points in order (one point: a sphere). */
+export interface Stroke {
+  /** Stable, increasing: the n-th stroke made in this world's history. */
+  id: number;
+  op: "add" | "dig";
+  radiusMm: number;
+  /** Integer millimetres, in order; consecutive equal points are one. */
+  pointsMm: [number, number, number][];
+}
+
+export interface Recipe {
+  schema: typeof SCHEMA;
+  seed: number;
+  units: "mm";
+  /** [minX, minY, minZ, maxX, maxY, maxZ]: nothing is made or edited outside. */
+  boundsMm: [number, number, number, number, number, number];
+  grid: { cellMm: number; chunkCells: number; fieldEncoding: "i16-mm-v1" };
+  terrain: { preset: "rolling-hills"; baseMm: number; heightMm: number };
+  edits: Stroke[];
+}
+
+/**
+ * What every recipe says unless it says otherwise: a 64 × 32 × 64 m patch, 250 mm cells, 32-cell chunks, and hills
+ * from 1.5 to 6.5 m high, inside one layer of chunks (0 to 8 m), so a column needs one chunk, not two.
+ */
+export const DEFAULTS: Omit<Recipe, "seed" | "edits"> = {
+  schema: SCHEMA,
+  units: "mm",
+  boundsMm: [-32000, -8000, -32000, 32000, 24000, 32000],
+  grid: { cellMm: 250, chunkCells: 32, fieldEncoding: "i16-mm-v1" },
+  terrain: { preset: "rolling-hills", baseMm: 4000, heightMm: 4000 },
+};
+
+/** The most strokes, points in one stroke, and the widest brush a recipe may hold (a bound before hashing). */
+export const LIMITS = { strokes: 4096, points: 512, radiusMm: 8000 };
+
+const int = (v: unknown, what: string, lo = Number.MIN_SAFE_INTEGER, hi = Number.MAX_SAFE_INTEGER): number => {
+  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < lo || v > hi) throw new Error(`${what}: ${JSON.stringify(v)} is not a whole number from ${lo} to ${hi}`);
+  return v;
+};
+
+/**
+ * The recipe with every default written out, checked, and its strokes made canonical: consecutive equal points
+ * merged, and a stroke that changes nothing (no points, or a radius of 0) left out. Throws on anything out of bounds,
+ * fractional or unknown. Two recipes that make the same world by these rules normalize to the same bytes.
+ */
+export function normalize(input: unknown): Recipe {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error("a recipe is an object");
+  const r = input as Record<string, unknown>;
+  for (const k of Object.keys(r)) if (!["schema", "seed", "units", "boundsMm", "grid", "terrain", "edits"].includes(k)) throw new Error(`unknown key "${k}"`);
+  const schema = r.schema ?? SCHEMA;
+  if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
+  if ((r.units ?? "mm") !== "mm") throw new Error("units must be mm");
+  const seed = int(r.seed, "seed", 0, 0xffffffff);
+  const b = (r.boundsMm ?? DEFAULTS.boundsMm) as unknown[];
+  if (!Array.isArray(b) || b.length !== 6) throw new Error("boundsMm is six whole numbers");
+  const boundsMm = b.map((v, i) => int(v, `boundsMm[${i}]`, -1_000_000, 1_000_000)) as Recipe["boundsMm"];
+  if (!(boundsMm[0] < boundsMm[3] && boundsMm[1] < boundsMm[4] && boundsMm[2] < boundsMm[5])) throw new Error("boundsMm: each min below its max");
+  const g = (r.grid ?? {}) as Record<string, unknown>;
+  const grid: Recipe["grid"] = {
+    cellMm: int(g.cellMm ?? DEFAULTS.grid.cellMm, "grid.cellMm", 50, 2000),
+    chunkCells: int(g.chunkCells ?? DEFAULTS.grid.chunkCells, "grid.chunkCells", 4, 64),
+    fieldEncoding: "i16-mm-v1",
+  };
+  if ((g.fieldEncoding ?? "i16-mm-v1") !== "i16-mm-v1") throw new Error("grid.fieldEncoding must be i16-mm-v1");
+  for (const v of boundsMm) if (v % (grid.cellMm * grid.chunkCells) !== 0) throw new Error("boundsMm must fall on chunk borders");
+  const t = (r.terrain ?? {}) as Record<string, unknown>;
+  if ((t.preset ?? "rolling-hills") !== "rolling-hills") throw new Error("terrain.preset must be rolling-hills");
+  const terrain: Recipe["terrain"] = {
+    preset: "rolling-hills",
+    baseMm: int(t.baseMm ?? DEFAULTS.terrain.baseMm, "terrain.baseMm", boundsMm[1], boundsMm[4]),
+    heightMm: int(t.heightMm ?? DEFAULTS.terrain.heightMm, "terrain.heightMm", 0, 16000),
+  };
+  const e = (r.edits ?? []) as unknown[];
+  if (!Array.isArray(e) || e.length > LIMITS.strokes) throw new Error(`edits: a list of at most ${LIMITS.strokes}`);
+  const edits: Stroke[] = [];
+  let lastId = 0;
+  e.forEach((s, i) => {
+    const o = s as Record<string, unknown>;
+    if (typeof o !== "object" || o === null) throw new Error(`edits[${i}] is an object`);
+    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm"].includes(k)) throw new Error(`edits[${i}]: unknown key "${k}"`);
+    const id = int(o.id, `edits[${i}].id`, 1);
+    if (id <= lastId) throw new Error(`edits[${i}].id: ids rise in order`);
+    lastId = id;
+    if (o.op !== "add" && o.op !== "dig") throw new Error(`edits[${i}].op: add or dig`);
+    const radiusMm = int(o.radiusMm, `edits[${i}].radiusMm`, 0, LIMITS.radiusMm);
+    const pts = o.pointsMm as unknown[];
+    if (!Array.isArray(pts) || pts.length > LIMITS.points) throw new Error(`edits[${i}].pointsMm: at most ${LIMITS.points} points`);
+    const pointsMm: Stroke["pointsMm"] = [];
+    pts.forEach((p, j) => {
+      if (!Array.isArray(p) || p.length !== 3) throw new Error(`edits[${i}].pointsMm[${j}]: three whole numbers`);
+      const q = p.map((v, k) => int(v, `edits[${i}].pointsMm[${j}][${k}]`, boundsMm[k]!, boundsMm[k + 3]!)) as [number, number, number];
+      const last = pointsMm[pointsMm.length - 1];
+      if (!last || last[0] !== q[0] || last[1] !== q[1] || last[2] !== q[2]) pointsMm.push(q);
+    });
+    // A stroke that changes nothing is not part of the world.
+    if (radiusMm === 0 || pointsMm.length === 0) return;
+    edits.push({ id, op: o.op, radiusMm, pointsMm });
+  });
+  return { schema: SCHEMA, seed, units: "mm", boundsMm, grid, terrain, edits };
+}
+
+/** The recipe's canonical bytes (UTF-8 of its JCS text), normalized first. */
+export function recipeText(r: unknown): string {
+  return canonical(normalize(r));
+}
+
+/** SHA-256 of the recipe's canonical bytes: the name of exactly this world. */
+export function stateRoot(r: unknown): Promise<string> {
+  return sha256Hex(recipeText(r));
+}
+
+/** A new, empty recipe from a seed, every default written. */
+export function newRecipe(seed: number): Recipe {
+  return normalize({ seed });
+}
