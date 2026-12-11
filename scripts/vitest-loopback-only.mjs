@@ -1,5 +1,5 @@
 // Every test of the kit's packages stays on this machine: a test that opens a WebSocket, or fetches, to anything but
-// loopback fails (vitest.config.mjs, `setupFiles`). On 2026-12-11 the owner's test machine, watching every node
+// loopback fails (vitest.config.mjs, `setupFiles`; the Forge's own sites/forge/vitest.config.mjs too). On 2026-12-11 the owner's test machine, watching every node
 // process's connections, saw packages/sdk/test/front-room.test.ts reach public relays on every run (f512.nos.lol,
 // an lnvps host, Cloudflare): the owner's screen read people's names through the real relays, though the test stood
 // in for every other relay use. Every `npm run gate`, on any machine, touched them. BitLogin's e2e has the same rule.
