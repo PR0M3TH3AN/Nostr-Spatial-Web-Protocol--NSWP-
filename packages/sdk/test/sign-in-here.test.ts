@@ -244,3 +244,33 @@ describe("a guest account, where a tab needs more than a guest may do", () => {
   });
 });
 
+
+describe("You's Sign in in a headset", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const inHeadset = () => {
+    const phone = vi.fn(() => ({ opened: true, done: new Promise<boolean>(() => {}) }));
+    Object.assign(fake, signedOut(), { signInFromPhone: phone });
+    const c = createControls({ title: "A world" });
+    c.add(signerAction(c, { presenting: () => true }));
+    const you = () => c.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "signer");
+    return { c, you, phone };
+  };
+
+  it("where the browser shows windows in VR (BitBrowser), reads Sign In and opens BitLogin's own window, not the phone's page", () => {
+    vi.stubGlobal("nswp", { can: (name: string) => name === "windows" });
+    const { c, you, phone } = inHeadset();
+    expect(you()?.label).toBe("Sign In");
+    c.run("signer");
+    expect(fake.unlock).toHaveBeenCalledTimes(1);
+    expect(phone).not.toHaveBeenCalled();
+  });
+
+  it("where it doesn't say so (the Quest's own browser), reads Sign In using Phone and opens the phone's page, as before", () => {
+    vi.stubGlobal("nswp", { can: () => false });
+    const { c, you, phone } = inHeadset();
+    expect(you()?.label).toBe("Sign In using Phone");
+    c.run("signer");
+    expect(phone).toHaveBeenCalledTimes(1);
+    expect(fake.unlock).not.toHaveBeenCalled();
+  });
+});
