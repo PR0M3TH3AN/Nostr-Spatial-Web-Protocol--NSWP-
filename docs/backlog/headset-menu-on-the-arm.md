@@ -109,6 +109,18 @@
   to read on the arm (a long list, the keyboard), it may come forward to read and go back, but the arm is home.
 - A world can never cover or take the arch: it is the visitor's way out of any world.
 
+## Where it sits, from the owner's Quest (2026-12-11)
+
+- **The owner, from his Quest in BitBrowser (voice-typed):** "this floating a menu for bit portal is in the wrong
+  location on the underside of my wrist and also once it's open the panel is too close and on the close side of my
+  race when it should be at an angle aligned with my arm above the wrist". He sent four screenshots with it, which he
+  is drawing on; they will be added here.
+- **The fault:** the arch shows under the wrist, and the open menu sits too near the face, on the side nearest it.
+- **Wanted:** the arch and the menu on the top of the forearm, above the wrist, the menu laid at an angle along the
+  arm (the Pip-Boy shape asked for on 2026-12-09), at a comfortable reading distance, not near the face.
+- **Who:** the NSWP builder, the kit's arm placement, and the Godot add-on's the same. A trial puts the made-up
+  headset's hand palm up and checks where the arch and the open menu sit against the forearm and the eyes.
+
 ## Done looks like
 
 - In the made-up headset, then the owner's Quest 3S: palm up, the arch on the forearm; pressed, the same menu with its

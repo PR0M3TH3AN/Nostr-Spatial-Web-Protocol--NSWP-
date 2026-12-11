@@ -117,6 +117,19 @@ cut for intense. A door needs none, since a new page starts the headset
 session again with nothing seen to move. Engine worlds come with the
 plan's section 4.
 
+## Intense by default, with a floating note the first time (the owner, 2026-12-11)
+
+- **The owner, from his Quest in BitBrowser (voice-typed):** "also let's make smooth turning and the more intense
+  motion controls the default for bit browser and then people can tone it down with the teleport and turn if they
+  prefer maybe the first time they've log in they should have a float up like a floating pop up tell them that that
+  they can adjust that in the settings".
+- **The orchestrator's decision:** the kit's default in a headset becomes intense (smooth walking and turning) for
+  every visitor, not only in BitBrowser, so the kit is the same everywhere. A visitor who has already chosen keeps
+  their choice. The first time in a headset, a small floating note says they move and turn smoothly and that
+  Settings has steps instead, with a button that switches there and then. It replaces the one-time question, and it
+  closes by itself or with a press. A phone stays as it is.
+- **Who:** the NSWP builder, after the arm placement fix.
+
 ## Done looks like
 
 The owner, on the Quest, switches to intense in BitPortal's room, walks
