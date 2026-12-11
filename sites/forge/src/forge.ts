@@ -24,6 +24,8 @@ const WALKING = 0.35;
 const STEP_UP = 1.2;
 /** How long a standing visitor takes to settle onto ground an edit changed under them (s): one eased move. */
 const SETTLE_S = 0.3;
+/** How a ray is stepped through the field to find the ground (m), and how far it looks. */
+const AIM_STEP_M = 0.125, AIM_FAR_M = 60;
 const pct = (a: number[], p: number) => (a.length ? Math.round([...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))]! * 10) / 10 : null);
 
 export class Forge {
@@ -402,12 +404,34 @@ export class Forge {
 
   // ---- Input.
 
-  /** Where a ray meets the terrain, in the recipe's frame (m), or null. */
+  /**
+   * Where a ray (world space) meets the ground as the recipe has it, in the recipe's frame (m), or null: stepped
+   * through the field itself (AIM_STEP_M, then halved down to a few millimetres), never through what is drawn. So a
+   * stroke aims at the ground as it was before the stroke began: aimed at its own preview, an add climbed its own
+   * mound towards the eye, point after point, until it buried the visitor (the Forge's trial, 2026-12-11).
+   */
   hit(origin: THREE.Vector3, dir: THREE.Vector3): THREE.Vector3 | null {
-    this.ray.set(origin, dir);
-    this.ray.far = 60;
-    const h = this.ray.intersectObjects([...this.meshes.values()], false)[0];
-    return h ? this.group.worldToLocal(h.point.clone()) : null;
+    const r = this.recipe();
+    const o = origin.clone();
+    o.y += this.groundOffset;
+    const d = dir.clone().normalize();
+    const at = (t: number) => o.clone().addScaledVector(d, t);
+    const solid = (t: number) => {
+      const p = at(t);
+      return fieldAt(r, Math.round(p.x * 1000), Math.round(p.y * 1000), Math.round(p.z * 1000)) < 0;
+    };
+    if (solid(0)) return null;
+    for (let t = AIM_STEP_M; t <= AIM_FAR_M; t += AIM_STEP_M) {
+      if (!solid(t)) continue;
+      let lo = t - AIM_STEP_M, hi = t;
+      for (let k = 0; k < 6; k++) {
+        const mid = (lo + hi) / 2;
+        if (solid(mid)) hi = mid;
+        else lo = mid;
+      }
+      return at(hi);
+    }
+    return null;
   }
 
   setMode(mode: Mode): void {
