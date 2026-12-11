@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A guest's "Create an account" in BitLogin's own window, where windows are shown in VR** (`signer.secureInWindow()`,
+  `ui/vr-way.ts`): in BitBrowser a guest in a headset presses **Create an account** and BitLogin's window opens at
+  `<its window>#secure` (BitLogin 170), securing the guest that opened it with VR going on, in place of the phone's
+  `/headset/#create`. The Quest's own browser keeps "Create an account using Phone". `trials/vr-sign-in-window.mjs`
+  gains a guest run.
 - **The kit's tests stay on the machine** (`scripts/vitest-loopback-only.mjs`, a vitest setup file for every test of
   core and sdk): a test that opens a WebSocket or fetches anything but loopback is refused at once and fails, naming
   the address. It found `front-room.test.ts` reading people's names from public relays on every run (the owner's
