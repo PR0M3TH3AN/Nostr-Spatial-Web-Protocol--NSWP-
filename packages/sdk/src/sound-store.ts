@@ -7,6 +7,7 @@
  * Kept apart from the part that makes noise (sound.ts) so every rule here
  * can be tested without one.
  */
+import { cleanSoundNudge, SOUND_NUDGE } from "@nswp/core";
 
 /**
  * Every sound the kit makes for something that happened. A closed list: a
@@ -426,9 +427,15 @@ export interface SoundLevels {
    * they are sung, on the screen and in a headset. On unless they turned it off, and it goes with them.
    */
   words: boolean;
+  /**
+   * "Sound comes late? Nudge", in milliseconds (core's `SOUND_NUDGE`): how much later this device's sound reaches them
+   * than their browser says, so mouths and hands drawn to go with it wait that much more. 0 until they nudge it; kept
+   * in this browser, and it goes with them, so it stays this device's.
+   */
+  nudge: number;
 }
 
-export const DEFAULT_LEVELS: SoundLevels = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true, words: true };
+export const DEFAULT_LEVELS: SoundLevels = { off: false, effects: 0.7, music: 0.45, voices: 1, hearShared: false, shared: 0.7, hum: true, echo: true, words: true, nudge: 0 };
 /** The steps a volume goes through when its control is pressed. */
 export const LEVEL_STEPS = [0, 0.35, 0.7, 1] as const;
 export const LEVEL_WORDS = ["off", "low", "medium", "high"] as const;
@@ -447,7 +454,20 @@ export function cleanLevels(input: unknown): SoundLevels {
     hum: i.hum !== false,
     echo: i.echo !== false,
     words: i.words !== false,
+    nudge: cleanSoundNudge(i.nudge) ?? 0,
   };
+}
+
+/** The next nudge up, a step at a time, going round to the least after the most. */
+export function nextNudge(ms: number): number {
+  const { least, most, step } = SOUND_NUDGE;
+  const now = cleanSoundNudge(ms) ?? 0;
+  return now >= most ? least : now + step;
+}
+
+/** A nudge in words: "+150 ms", "0 ms", "−50 ms". */
+export function nudgeWords(ms: number): string {
+  return ms > 0 ? `+${ms} ms` : ms < 0 ? `\u2212${-ms} ms` : "0 ms";
 }
 
 /** Which step a volume is nearest, from 0 to 3. */

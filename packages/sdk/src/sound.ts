@@ -27,7 +27,7 @@
  * nothing here is heard before their first tap or key.
  */
 import { cleanAcoustics } from "@nswp/core";
-import { heardLatency } from "./audio-latency.js";
+import { heardLatency, saidLatency, setSoundNudge } from "./audio-latency.js";
 import { fileStore } from "./file-store.js";
 import { createRoomBus, type RoomBus } from "./room-echo.js";
 import {
@@ -52,6 +52,8 @@ import {
   LEVEL_WORDS,
   levelStep,
   nextLevel,
+  nextNudge,
+  nudgeWords,
   seeded,
   songRefusal,
   songTitle,
@@ -293,7 +295,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   if (came) write(levelsKey, levels);
   const stopReporting = reportSettings(
     "sound",
-    () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo, words: levels.words } }),
+    () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo, words: levels.words, nudge: levels.nudge } }),
     // Their client's menu changed a volume (settings.ts, `changeSettings`): as their own hand on it here would.
     (now) => {
       if (!now.sound || disposed) return;
@@ -358,6 +360,8 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
     effects.gain.setTargetAtTime(levels.effects, t, 0.05);
     ui.gain.setTargetAtTime(levels.effects, t, 0.05);
     room.setHeard(levels.echo);
+    // Their nudge, for every performer's figures on this page (audio-latency.ts).
+    setSoundNudge(levels.nudge);
     // The place's music steps back while the visitor's own plays: here, or in their client's page above.
     placeMusic.gain.setTargetAtTime(levels.music * (juke.playing || holds.held ? 0.1 : 1), t, 0.4);
     ownMusic.gain.setTargetAtTime(levels.music, t, 0.05);
@@ -1215,13 +1219,42 @@ export function addSoundControls(controls: Controls, sounds: Sounds, opts: Sound
     },
     level("sound-voices", "Voices", "voices"),
     {
-      // How long sound takes to reach this visitor's ears, as their browser says (Bluetooth adds much): one number
-      // they can read to us. The kit's figures already wait for it; pressing says so.
+      // How long sound takes to reach this visitor's ears, as their browser says (Bluetooth adds much) and with their
+      // nudge: one number they can read to us. The kit's figures already wait for it; pressing says so.
       id: "sound-delay",
       section: "sound",
       icon: "sound",
       label: () => `Sound reaches you after: ${Math.round(heardLatency(sounds.context) * 1000)} ms`,
-      act: () => controls.say(`Your browser says sound takes ${Math.round(heardLatency(sounds.context) * 1000)} ms to reach you. Singers' mouths and hands wait that long, so you see them as you hear them.`),
+      act: () => {
+        const said = Math.round(saidLatency(sounds.context) * 1000);
+        const all = Math.round(heardLatency(sounds.context) * 1000);
+        const nudge = sounds.levels.nudge;
+        controls.say(
+          nudge
+            ? `Your browser says sound takes ${said} ms to reach you, and you nudged it ${nudgeWords(nudge)}: ${all} ms. Singers' mouths and hands wait that long, so you see them as you hear them.`
+            : `Your browser says sound takes ${said} ms to reach you. Singers' mouths and hands wait that long, so you see them as you hear them.`,
+        );
+      },
+    },
+    {
+      // For a browser that says too little (Bluetooth headphones, often): the visitor's own nudge on top of what it
+      // says, a step a press, round to the least after the most. Kept in this browser, and it goes with them.
+      id: "sound-nudge",
+      section: "sound",
+      icon: "sound",
+      label: () => `Sound comes late? Nudge: ${nudgeWords(sounds.levels.nudge)}`,
+      act: () => {
+        sounds.setLevels({ nudge: nextNudge(sounds.levels.nudge) });
+        controls.say(`Sound nudged ${nudgeWords(sounds.levels.nudge)}: singers' mouths and hands now wait ${Math.round(heardLatency(sounds.context) * 1000)} ms.`);
+      },
+    },
+    {
+      id: "sound-nudge-hint",
+      section: "sound",
+      kind: "line",
+      icon: "sound",
+      label: "Mouths and hands move before you hear them? Nudge until they match.",
+      act: () => {},
     },
     {
       id: "sound-hum",

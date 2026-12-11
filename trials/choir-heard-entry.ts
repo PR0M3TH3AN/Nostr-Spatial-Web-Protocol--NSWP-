@@ -4,11 +4,11 @@
 // at that moment as it leaves the speakers (the browser's own `getOutputTimestamp`, not the scheduled `currentTime`).
 import { parsePerformance } from "@nswp/core";
 import * as THREE from "three";
-import { Choir, type StageLayout } from "../packages/sdk/src/music.js";
+import { Choir, setSoundNudge, type StageLayout } from "../packages/sdk/src/music.js";
 
 declare global {
   interface Window {
-    go(o: { performance: unknown; seconds: number; delayMs?: number; saysMs?: number }): Promise<{
+    go(o: { performance: unknown; seconds: number; delayMs?: number; saysMs?: number; nudgeMs?: number }): Promise<{
       changes: { singer: number; heard: number; scheduled: number }[];
       edges: number[][];
       latency: { base: number | null; output: number | null; outputTimestampMs: number[] };
@@ -25,8 +25,10 @@ const STAGE: StageLayout = {
 
 // Bluetooth, made up (`delayMs`): the sound held that long more on its way out, as a headset's radio holds it, and the
 // browser's `outputLatency` saying `saysMs` more than it did (all of it where it tells the truth; less where it
-// under-reports). What is heard is then later by `delayMs`, whatever the browser says.
-window.go = async ({ performance: perf, seconds, delayMs = 0, saysMs = 0 }) => {
+// under-reports). What is heard is then later by `delayMs`, whatever the browser says. `nudgeMs`: the visitor's
+// "Sound comes late? Nudge", as the Sound row sets it for the page (0 unless given).
+window.go = async ({ performance: perf, seconds, delayMs = 0, saysMs = 0, nudgeMs = 0 }) => {
+  setSoundNudge(nudgeMs);
   const read = parsePerformance(perf);
   if (!read.ok) throw new Error("the performance doesn't read");
   const ctx = new AudioContext();

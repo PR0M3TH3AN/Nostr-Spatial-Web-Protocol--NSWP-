@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanMenuWorld } from "@nswp/core";
 import { describeWorld } from "../src/menu-above.js";
 import { addSoundControls, type JukeHow, type Jukebox, type Song, type Sounds } from "../src/sound.js";
-import { cleanHow, DEFAULT_LEVELS } from "../src/sound-store.js";
+import { setSoundNudge } from "../src/audio-latency.js";
+import { cleanHow, DEFAULT_LEVELS, type SoundLevels } from "../src/sound-store.js";
 import { createControls } from "../src/ui/model.js";
 import { visitorsOwnRow } from "../src/visitor-switches.js";
 
@@ -59,10 +60,17 @@ const make = (o: { songs?: Song[]; current?: Song | null } = {}) => {
     setHow: (patch) => ((state.how = cleanHow({ ...state.how, ...patch })), changed()),
     output: () => ({}) as MediaStreamTrack,
   };
+  // The visitor's levels, kept, and their nudge set for the page's performers as `createSounds` does.
+  let levels: SoundLevels = DEFAULT_LEVELS;
   const sounds = {
     jukebox,
-    levels: DEFAULT_LEVELS,
-    setLevels: () => {},
+    get levels() {
+      return levels;
+    },
+    setLevels: (patch: Partial<SoundLevels>) => {
+      levels = { ...levels, ...patch };
+      setSoundNudge(levels.nudge);
+    },
     onChange: (fn: () => void) => (listeners.add(fn), fn(), () => listeners.delete(fn)),
     play: () => {},
     music: "none",
@@ -92,6 +100,43 @@ describe("how long sound takes to reach the visitor", () => {
     m.controls.onSay((w) => said.push(w));
     await m.press("sound-delay");
     expect(said.at(-1)).toMatch(/^Your browser says sound takes 51 ms to reach you\./);
+  });
+});
+
+describe("a visitor's nudge to their sound", () => {
+  afterEach(() => setSoundNudge(0));
+  it("is the row after how long sound takes, then a line saying what it is for", () => {
+    const m = make();
+    const ids = m.sound().map((i) => i.id);
+    expect(ids.slice(ids.indexOf("sound-delay"), ids.indexOf("sound-delay") + 3)).toEqual(["sound-delay", "sound-nudge", "sound-nudge-hint"]);
+    expect(m.row("sound-nudge")!.label).toBe("Sound comes late? Nudge: 0 ms");
+    const hint = m.row("sound-nudge-hint")!;
+    expect([hint.kind, hint.label]).toEqual(["line", "Mouths and hands move before you hear them? Nudge until they match."]);
+  });
+  it("goes up a step a press, the time sound reaches you with it, and says both apart", async () => {
+    const m = make();
+    const said: string[] = [];
+    m.controls.onSay((w) => said.push(w));
+    for (let i = 0; i < 3; i++) await m.press("sound-nudge");
+    expect(m.row("sound-nudge")!.label).toBe("Sound comes late? Nudge: +150 ms");
+    expect(said.at(-1)).toBe("Sound nudged +150 ms: singers' mouths and hands now wait 201 ms.");
+    expect(m.row("sound-delay")!.label).toBe("Sound reaches you after: 201 ms");
+    await m.press("sound-delay");
+    expect(said.at(-1)).toMatch(/^Your browser says sound takes 51 ms to reach you, and you nudged it \+150 ms: 201 ms\./);
+  });
+  it("is the visitor's own, as their volumes are: a world never describes it to a client, which draws it itself", () => {
+    const m = make();
+    expect([visitorsOwnRow("sound-nudge"), visitorsOwnRow("sound-nudge-hint"), visitorsOwnRow("sound-delay")]).toEqual([true, true, false]);
+    const sound = cleanMenuWorld(describeWorld(m.controls.view()))?.sections.find((s) => s.id === "sound")?.rows.map((r) => r.id) ?? [];
+    expect(sound).toContain("sound-delay");
+    expect(sound).not.toContain("sound-nudge");
+    expect(sound).not.toContain("sound-nudge-hint");
+  });
+  it("goes round from the most to the least, which takes what the browser says down to no less than 0", async () => {
+    const m = make();
+    for (let i = 0; i < 9; i++) await m.press("sound-nudge");
+    expect(m.row("sound-nudge")!.label).toBe("Sound comes late? Nudge: \u2212100 ms");
+    expect(m.row("sound-delay")!.label).toBe("Sound reaches you after: 0 ms");
   });
 });
 

@@ -51,10 +51,12 @@ export interface WornThrough {
 /** What goes with a visitor. Every part is optional: what isn't said is the next world's to decide. */
 export interface TravelSettings {
   /**
-   * Their volumes, each from 0 to 1, and whether everything is off; the room's hum and echo; and `words`, "Words of what
-   * is sung" (protocol/18-performances.md, "The words on screen"): false where they turned the words off.
+   * Their volumes, each from 0 to 1, and whether everything is off; the room's hum and echo; `words`, "Words of what
+   * is sung" (protocol/18-performances.md, "The words on screen"): false where they turned the words off; and `nudge`,
+   * "Sound comes late? Nudge", in milliseconds (`SOUND_NUDGE`): what this device's sound takes to reach them beyond
+   * what their browser says, which mouths and hands drawn to go with a sound wait for as well.
    */
-  sound?: { off?: boolean; effects?: number; music?: number; voices?: number; hum?: boolean; echo?: boolean; words?: boolean };
+  sound?: { off?: boolean; effects?: number; music?: number; voices?: number; hum?: boolean; echo?: boolean; words?: boolean; nudge?: number };
   /** The size of text and controls, 1 being normal. */
   text?: number;
   /** Whether things move when they open and close. */
@@ -197,6 +199,20 @@ export const SETTINGS_LINK_LIMIT = 900;
 const TINT_SLOT = /^[a-z][a-z0-9-]{0,15}$/;
 const TINT_COLOR = /^#[0-9a-f]{6}$/;
 
+/**
+ * "Sound comes late? Nudge" (protocol/11-the-visitors-console.md): milliseconds added to what the visitor's browser says
+ * its sound takes to reach them, for a browser that says too little (Bluetooth headphones, often). From `least` to
+ * `most`, in steps of `step`.
+ */
+export const SOUND_NUDGE = { least: -100, most: 400, step: 50 } as const;
+
+/** A nudge as it was said, on its nearest step within its range; undefined for anything not a number. */
+export function cleanSoundNudge(v: unknown): number | undefined {
+  if (typeof v !== "number" || !Number.isFinite(v)) return undefined;
+  const { least, most, step } = SOUND_NUDGE;
+  return Math.min(most, Math.max(least, Math.round(v / step) * step)) || 0;
+}
+
 const level = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 : undefined);
 
 /** A thing carried through a door, as a link says it: its coordinate and its colours. Null for anything else. */
@@ -234,6 +250,8 @@ export function cleanSettings(input: unknown): TravelSettings {
     if (typeof from.hum === "boolean") sound.hum = from.hum;
     if (typeof from.echo === "boolean") sound.echo = from.echo;
     if (typeof from.words === "boolean") sound.words = from.words;
+    const nudge = cleanSoundNudge(from.nudge);
+    if (nudge !== undefined) sound.nudge = nudge;
     if (Object.keys(sound).length) out.sound = sound;
   }
   if (typeof s.text === "number" && Number.isFinite(s.text)) out.text = Math.round(Math.min(1.5, Math.max(0.85, s.text)) * 100) / 100;
