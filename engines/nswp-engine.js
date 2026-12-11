@@ -7617,16 +7617,16 @@ ${roomName}`)));
     [65279, 65279],
     [65529, 65531]
   ];
-  function cleanMessage(text2) {
+  function cleanMessage(text2, chars = MESSAGE_LIMITS.chars) {
     if (typeof text2 !== "string")
       return "";
     let out = "";
-    for (const ch of text2.slice(0, MESSAGE_LIMITS.chars * 8).normalize("NFC")) {
+    for (const ch of text2.slice(0, chars * 8).normalize("NFC")) {
       const code = ch.codePointAt(0);
       out += UNSEEN2.some(([from, to]) => code >= from && code <= to) ? " " : ch;
     }
     out = out.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-    return [...out].slice(0, MESSAGE_LIMITS.chars).join("").trim();
+    return [...out].slice(0, chars).join("").trim();
   }
   function wrapSeal(seal, to, o) {
     if (!isHex64(to) || !seal || seal.kind !== SEAL_KIND || seal.tags.length !== 0 || !verifyEvent(seal))
