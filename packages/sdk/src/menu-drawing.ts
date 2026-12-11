@@ -15,7 +15,7 @@
 import { ICONS, type IconName } from "./ui/icons.js";
 import { chatParts } from "./ui/chat.js";
 import { sayStays, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
-import { FAINT_KEY, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
+import { FAINT_KEY, scrollMore, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
 import { skinOf } from "./ui/skin.js";
 import type { UiPiece } from "@nswp/core";
@@ -636,6 +636,19 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
     g.translate(0, -scroll);
     for (const b of L.rows) drawBox(g, view, b, o, { acc, ink, glass, warn: (a: number) => `rgba(${Wn}, ${a})`, box, textAt, scale });
     g.restore();
+    // More of the list above or below what shows: that edge fades into the glass, as the flat list's does, and as
+    // the tab strip's ends do here. A thumbstick's scroll isn't a thing a visitor looks for; a list cut off is.
+    const more = scrollMore(scroll, L.rowsAt.h, L.rowsContent);
+    const F = Math.min(LOOK.rows.fade, (L.rowsAt.h - 1) / 2);
+    for (const edge of ["above", "below"] as const) {
+      if (!more[edge]) continue;
+      const y0 = edge === "above" ? L.rowsAt.y + 1 : L.rowsAt.y + L.rowsAt.h - F;
+      const fade = g.createLinearGradient(0, y0, 0, y0 + F);
+      fade.addColorStop(0, glass(edge === "above" ? 1 : 0));
+      fade.addColorStop(1, glass(edge === "above" ? 0 : 1));
+      g.fillStyle = fade;
+      g.fillRect(1, y0, L.width - 2, F);
+    }
     if (L.rowsContent > L.rowsAt.h + 0.5) {
       // A longer tab: a thin bar at the right says where in it they are, as the flat list's does.
       const room = L.rowsAt.h - 2;

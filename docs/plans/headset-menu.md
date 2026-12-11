@@ -80,7 +80,10 @@ the summons from a controller.
 - **The same measures as at a desk.** The flat sheet is 780 of a page's
   pixels wide. The headset's is 1.0 m, so one of those pixels is 1.28 mm.
 - **One size on every tab,** as at a desk: the tallest tab's, so that the
-  sheet doesn't jump as tabs change. A longer tab's rows scroll inside it.
+  sheet doesn't jump as tabs change. A longer tab's rows scroll inside it,
+  and the list's edge fades into the glass where more of it is above or
+  below, at a desk and in a headset alike (`scrollMore`, ui/sheet-look.ts),
+  so a row cut off at the foot reads as "more below".
 - **1.05 m away,** where today's console opens. Its middle is a little
   below the eyes. It stays where it opened, and closes once the visitor
   has walked 2.6 m from it, as today's does.
