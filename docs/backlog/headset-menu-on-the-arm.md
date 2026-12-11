@@ -121,32 +121,60 @@
 - **Who:** the NSWP builder, the kit's arm placement, and the Godot add-on's the same. A trial puts the made-up
   headset's hand palm up and checks where the arch and the open menu sit against the forearm and the eyes.
 
-- **State: building** (2026-12-11), below.
+- **State: building** (2026-12-11): the first build faced the eyes; rebuilt aligned with the arm, below.
 
-## Built (2026-12-11): where it sits, on top of the forearm
+## Aligned with the arm, from his drawings (the owner, 2026-12-11)
 
-- **Why it was under the wrist.** The kit took the grip's z for the forearm and went 10 cm along it. In WebXR's grip
-  space (Meta's for the Quest's Touch Plus, as iwer carries it, and the artist's hands) the wrist is 5.6 cm along the
-  grip's y and the forearm runs back along the controller's ray, half y and half z. The grip's z is the pinky side. On
-  a Quest, whose grip is turned 45° from its ray, the old spot was beside the forearm palm up, and below the grip, by
-  the knuckles, as the hand rolls toward thumb up: the owner's screenshots. The made-up headset has the same grip
-  offset, so the trials now work the grip out from the ray and Meta's offset themselves.
+- **The owner:** "it should be aligned with the arm. Not angled to the face." The first build stood the menu on the
+  forearm facing the eyes; that is not wanted.
+- **His drawings** (left hand held thumb up): the arch just behind the wrist, where a watch face sits; the open menu
+  beside the forearm, as long as it, its bar along the forearm's edge between the arm and the sheet, the sheet beyond.
+  Mirror it for the right hand. Thumb up shows the arch, not only palm up.
+- **The orchestrator's ruling:** the open panel lies flat in the forearm's own plane and follows its roll, like a
+  screen strapped along the arm: no facing the eyes, no tilt toward them, no turning to them. Small smoothing is fine.
+  It goes on whichever face of the wrist the eyes see, the back or the inside (palm up was his first ask; his drawing
+  was the back), so both are his.
+
+## Built (2026-12-11): aligned with the arm
+
+- **Where the forearm is** (unchanged from the first build): in WebXR's grip space (Meta's for the Quest's Touch
+  Plus, as iwer carries it, and the artist's hands) the wrist is 5.6 cm along the grip's y and 3.8 cm toward the back
+  of the hand, and the forearm runs back along the controller's ray. The kit took the grip's z before, which put the
+  arch under the wrist on a Quest.
 - **Now** (`armPlace` in `arm-up.ts`, used by the kit's own worlds and answered by `hands()` to an engine):
-  - **The arch:** 5 cm up the forearm from the wrist, 3.5 cm off its middle on the side the eyes see: on top of it,
-    palm up, and still on top rolled 50° toward thumb up. Turned to the eyes, as before.
-  - **The menu:** standing on the forearm as the eyes see it, its lower edge just over the forearm, the arch and the
-    hand, whichever is seen highest, so none of it is behind them. Half a metre or more from the eyes, pushed out
-    along their line of sight, never between the arm and the face. It faces the eyes and is turned in view to lie
-    along the forearm as it is seen (the Pip-Boy way, the arm across the body), up to 40°. It eases back to level as
-    the forearm is seen more upright, and is level with the forearm held straight out. It never flips. Half the
-    floating menu's size, as before: 0.5 m wide at 0.5 to 0.6 m, 45° to 53° across, against 51° floating.
-  - **Thumb up alone shows nothing.** The arch comes with the palm within 53° of straight up and stays until it is
-    past 69°, so a hand turned palm up and then rolled toward thumb up keeps it. Unchanged.
-- **The Godot add-on** draws both where `hands()` says (`armPlace`, engine script 30), given each grip's `along` (its
-  z), which the add-on already handed in. An older engine script places them as before.
-- **Trials:** `trials/arm-place.mjs` (in the Gallery, the made-up Quest 3, whose Touch Plus grip is the 3S's: the arch
-  and the open menu measured against the forearm and the eyes, palm up, rolled, held out and across the body; 21
-  checks), and `trials/godot-arm.mjs` with a grip turned as a Quest's is.
+  - **The face:** whichever face of the forearm the eyes see, the back of the wrist or the inside. The other is
+    taken only once it is turned well past edge-on (0.2), so nothing flickers between them.
+  - **The arch:** a watch face 5 cm up the forearm from the wrist, flat on that face, 3.5 cm off the forearm's middle
+    (about its surface), turning with it. The world's tile beside it, toward the elbow.
+  - **The menu:** flat on the same face, in the forearm's plane, turning with its roll and never toward the eyes. Its
+    bar runs along the forearm's edge and its sheet lies beyond, the middle of its lower edge 14 cm up the forearm
+    from the wrist and 4.5 cm off its middle across it. 0.3 of its floating size: 0.3 m wide, about the forearm's
+    length; at the 40 to 50 cm a forearm is from the eyes, 34° to 40° across, its words about seven tenths the size of
+    the floating menu's.
+  - **Which edge:** the one that is up as the eyes see it, so its words are upright. That is the edge in his drawing
+    and needs no other choice. The inside of the wrist to the eyes (the forearm across the body, thumb up) makes it
+    the thumb's edge. A watch checked (the back of the wrist up) makes it the far edge, the little finger's, since
+    the thumb then points at the body. Kept until the other edge is seen well above it. Its words run toward the hand
+    on the left arm and toward the elbow on the right.
+  - **What brings the arch:** the palm up (within 53° of straight up), or the back of the wrist half turned to the
+    eyes (0.5: held thumb up with the back of the hand seen, as in his drawing, or a watch checked), or the inside
+    of it turned to them (0.75, since a hand held naturally a little left of the eyes is about 0.4 that way). Once
+    it is up, either face at 0.35 keeps it, so the menu stays as the arm is turned to be read. The first-time line
+    says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu."
+- **The Godot add-on** draws both there too: the tiles flat by the arch's ways, the console by the menu's
+  (`armPlace`, engine script 30). An older engine script places them as before.
+- **The trial's checks** (`trials/arm-place.mjs`, the Gallery in the made-up Quest 3, whose Touch Plus grip is the
+  3S's). The grip and the forearm are worked out from the ray and Meta's offset in the trial itself, and everything is
+  measured from the forearm and the wrist, not the head:
+  - A: held as a controller is held, palm in: nothing shows.
+  - B: palm up: the arch 3 to 8 cm up the forearm from the wrist, its normal within 3° of the forearm's own.
+  - B2: thumb up, the back of the hand seen: the arch flat on the back of the wrist.
+  - C: the menu opened, palm up: its normal within 3° of the forearm's, its lower edge along the forearm within 3°,
+    11 to 17 cm up from the wrist, 3 to 6 cm off the forearm's middle and within 4 cm of its surface, at 0.3 size.
+  - D: turned across the body to read, the inside of the wrist to the eyes: the same, its words upright and toward
+    the hand.
+  - E: a watch checked: the same on the back of the wrist.
+  - `trials/godot-arm.mjs` checks the same plane and offsets in the Godot example; unit tests in `arm-up.test.ts`.
 - **Not yet:** the owner's word from his Quest 3S.
 
 ## Done looks like

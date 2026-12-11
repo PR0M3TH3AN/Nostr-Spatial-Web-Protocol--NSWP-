@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { ARM_LEAN, ARM_UP, armPlace, FOREARM, createArmKeeper, palmUpNow, type ArmHand } from "../src/arm-up.js";
+import { ARM_TILE, ARM_UP, armPlace, FOREARM, createArmKeeper, palmUpNow, type ArmHand } from "../src/arm-up.js";
 
 /**
  * Which forearm the arch is on in a headset (docs/backlog/headset-menu-on-the-arm.md): the same test and timing in
@@ -13,7 +13,8 @@ const hand = (side: "left" | "right", o: Partial<ArmHand> = {}): ArmHand => ({ s
 describe("a palm turned up", () => {
   it("is near, in view and up: a hand held out in front, palm up", () => {
     expect(palmUpNow([hand("left")], head, facing, "")).toBe("left");
-    expect(palmUpNow([hand("left", { palm: [0, -1, 0] })], head, facing, "")).toBe("");
+    // Palm in, as a controller is held: not up, and neither face of the wrist to the eyes.
+    expect(palmUpNow([hand("left", { palm: [1, 0, 0] })], head, facing, "")).toBe("");
     expect(palmUpNow([hand("left", { at: [0, 1.3, -0.9] })], head, facing, ""), "too far").toBe("");
     expect(palmUpNow([hand("left", { at: [0, 1.3, 0.35] })], head, facing, ""), "behind").toBe("");
   });
@@ -21,10 +22,27 @@ describe("a palm turned up", () => {
   it("isn't a busy hand, unless it is the arm already; and the arm already is held on to more loosely", () => {
     expect(palmUpNow([hand("left", { busy: true })], head, facing, "")).toBe("");
     expect(palmUpNow([hand("left", { busy: true })], head, facing, "left")).toBe("left");
-    const tilted = hand("left", { palm: [0, 0.5, 0.866] });
+    // Tilted away: half up, and the inside of the wrist turned from the eyes.
+    const tilted = hand("left", { palm: [0, 0.5, -0.866] });
     expect(tilted.palm[1]).toBeLessThan(ARM_UP.up);
     expect(palmUpNow([tilted], head, facing, "")).toBe("");
     expect(palmUpNow([tilted], head, facing, "left")).toBe("left");
+  });
+  it("is also a face of the wrist turned to the eyes, its back as to read a watch or its inside; not a hand pointing ahead, palm down", () => {
+    // 30 cm ahead and 30 cm below the eyes: the eyes are up and back from it.
+    const toEyes = new THREE.Vector3(0, 0.3, 0.3).normalize();
+    const watch = hand("left", { palm: toEyes.clone().negate().toArray() as [number, number, number] });
+    expect(palmUpNow([watch], head, facing, "")).toBe("left");
+    expect(palmUpNow([hand("left", { palm: toEyes.toArray() as [number, number, number] })], head, facing, ""), "the inside").toBe("left");
+    // Held naturally, pointing ahead, palm in: neither face to the eyes, and not taken.
+    expect(palmUpNow([hand("left", { palm: [1, 0, 0] })], head, facing, "")).toBe("");
+    // A little to the left of the eyes, palm in: the inside about 0.4 to the eyes, not taken; the arm already, kept.
+    const leftOf = hand("left", { at: [-0.2, 1.3, -0.35], palm: [1, 0, 0] });
+    expect(palmUpNow([leftOf], head, facing, "")).toBe("");
+    expect(palmUpNow([leftOf], head, facing, "left")).toBe("left");
+    // The back half turned to the eyes, as held thumb up in the owner's drawing: taken.
+    const half = new THREE.Vector3(0, 0.3, 0.3).normalize().multiplyScalar(-0.6).add(new THREE.Vector3(0.8, 0, 0)).normalize();
+    expect(palmUpNow([hand("left", { palm: half.toArray() as [number, number, number] })], head, facing, "")).toBe("left");
   });
 });
 
@@ -63,96 +81,141 @@ const palmUpRay = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0
 const leftPalmUp = questLeftGrip(new THREE.Vector3(-0.1, 1.3, -0.35), palmUpRay);
 const looking = v([0, -0.6, -0.8]).normalize().toArray() as [number, number, number];
 
-describe("where the arch and the menu sit on the forearm (the owner's Quest, 2026-12-11)", () => {
-  it("palm up on a Quest's grip: the palm faces up, as the arm test needs", () => {
+/**
+ * Two ways the left forearm is turned to read the menu, across the body, the hand to the right of the elbow; each a
+ * Quest's own grip from where its ray is, as `questLeftGrip` makes it. The inside of the wrist to the eyes, thumb up
+ * (the owner's drawing, 2026-12-11): the ray turned 70° right, rolled 30°. And a watch checked: the back of the wrist
+ * up and tilted to the eyes, the ray turned 90° right, 30° up, rolled 120°.
+ */
+const ray = (yaw: number, pitch: number, roll: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * (Math.PI / 180), yaw * (Math.PI / 180), roll * (Math.PI / 180), "YXZ"));
+const leftReading = questLeftGrip(new THREE.Vector3(-0.05, 1.3, -0.35), ray(-70, 0, 30));
+const leftWatch = questLeftGrip(new THREE.Vector3(0.05, 1.3, -0.35), ray(-90, 30, -120));
+const mirror = (a: readonly number[]): [number, number, number] => [-a[0]!, a[1]!, a[2]!];
+/** A right grip mirrored across the middle from a left one: x is into the right palm, so the palm's way mirrors too. */
+const mirrored = (g: { at: number[]; palm: number[]; z: number[] }) => ({ at: mirror(g.at), palm: mirror(g.palm), z: mirror(g.z) });
+/** The forearm's own face normal from a grip: the palm's way, square to the forearm. */
+const faceOf = (palm: readonly number[], elbow: readonly number[]) => {
+  const n = v(palm);
+  return n.addScaledVector(v(elbow), -n.dot(v(elbow))).normalize();
+};
+/** Up as the eyes see a point: the room's up, square to the line of sight. */
+const seenUp = (at: readonly number[]) => {
+  const sight = v(at).sub(eyes).normalize();
+  return new THREE.Vector3(0, 1, 0).addScaledVector(sight, -sight.y).normalize();
+};
+const DEG = Math.PI / 180;
+const kept = (p: ReturnType<typeof armPlace>) => ({ seen: p.seen, edge: p.edge });
+
+describe("where the arch and the menu sit on the forearm (the owner's Quest and drawings, 2026-12-11)", () => {
+  it("the poses are what they say: palm up; the inside of the wrist, and its back, to the eyes; each brings the arch", () => {
     expect(leftPalmUp.palm[1]).toBeGreaterThan(0.95);
+    for (const [g, sign] of [
+      [leftReading, 1],
+      [leftWatch, -1],
+    ] as const) {
+      const toEyes = eyes.clone().sub(v(g.at)).normalize();
+      expect(sign * v(g.palm).dot(toEyes), "that face to the eyes").toBeGreaterThan(sign > 0 ? ARM_UP.inside : ARM_UP.back);
+      const look = v(g.at).sub(eyes).normalize().toArray() as [number, number, number];
+      expect(palmUpNow([{ side: "left", at: g.at, palm: g.palm, busy: false }], eyes.toArray(), look, "")).toBe("left");
+    }
   });
 
-  it("the arch is on the forearm above the wrist, on the side the eyes see: not under the knuckles", () => {
-    const p = armPlace(leftPalmUp, "left", eyes.toArray(), looking);
-    const grip = v(leftPalmUp.at);
-    // The forearm runs back along the ray, level with it: the ray here is level, and so is the forearm.
-    expect(v(p.elbow).z, "the forearm runs back toward the visitor").toBeGreaterThan(0.95);
-    expect(Math.abs(v(p.elbow).y), "level, as the ray is").toBeLessThan(0.05);
-    // The arch: up the forearm from the wrist, on the side of it the eyes see (palm up: the upper side).
-    expect(v(p.top).y, "the side seen is the upper side").toBeGreaterThan(0.6);
-    const fromWrist = v(p.tiles).sub(v(p.wrist));
-    expect(fromWrist.dot(v(p.elbow)), "5 cm up the forearm from the wrist").toBeCloseTo(0.05, 3);
-    expect(fromWrist.dot(v(p.top)), "3.5 cm off its middle, on the side seen").toBeCloseTo(0.035, 3);
-    expect(v(p.tiles).sub(grip).dot(v(p.elbow)), "further up the arm than the hand").toBeGreaterThan(0.08);
-    // Where the kit put it before: the grip's +z, 10 cm, and 3.5 cm off the palm. On a Quest's grip that is off the
-    // forearm altogether, by the hand (the owner's screenshots: below and outside the knuckles).
-    const before = grip.clone().addScaledVector(v(leftPalmUp.z), 0.1).addScaledVector(v(leftPalmUp.palm), 0.035);
-    const offArm = before.clone().sub(v(p.wrist));
-    offArm.addScaledVector(v(p.elbow), -offArm.dot(v(p.elbow)));
-    expect(offArm.length(), "where it was: well off the forearm").toBeGreaterThan(0.06);
+  for (const [name, grip, seen] of [
+    ["palm up", leftPalmUp, "inside"],
+    ["the inside of the wrist to the eyes", leftReading, "inside"],
+    ["a watch checked", leftWatch, "back"],
+  ] as const) {
+    it(`${name}: everything lies flat on the face seen (${seen}), within 2° of the forearm's own plane, beside it`, () => {
+      const p = armPlace(grip, "left", eyes.toArray());
+      expect(p.seen).toBe(seen);
+      const face = faceOf(grip.palm, p.elbow).multiplyScalar(seen === "inside" ? 1 : -1);
+      for (const [what, n] of [["menu", p.menu.face], ["arch", p.arch.face]] as const) {
+        expect(v(n).angleTo(face), `the ${what}'s normal is the forearm's`).toBeLessThan(2 * DEG);
+        expect(Math.abs(v(n).dot(v(p.elbow))), `the ${what} lies along the forearm`).toBeLessThan(Math.sin(2 * DEG));
+      }
+      // Its words along the forearm, their up across it in its plane; a right-handed frame.
+      expect(Math.abs(v(p.menu.right).dot(v(p.elbow)))).toBeGreaterThan(Math.cos(2 * DEG));
+      expect(Math.abs(v(p.menu.up).dot(v(p.elbow)))).toBeLessThan(1e-6);
+      expect(v(p.menu.right).cross(v(p.menu.up)).angleTo(v(p.menu.face))).toBeLessThan(1e-6);
+      // The arch a watch face just behind the wrist on that face; the world's tile beside it toward the elbow.
+      const arch = v(p.tiles).sub(v(p.wrist));
+      expect(arch.dot(v(p.elbow))).toBeCloseTo(FOREARM.tiles.up, 3);
+      expect(arch.dot(v(p.top))).toBeCloseTo(FOREARM.tiles.off, 3);
+      expect(v(p.world).sub(v(p.tiles)).dot(v(p.elbow))).toBeCloseTo(ARM_TILE.width + ARM_TILE.gap, 3);
+      // The menu beside the forearm: its lower edge along the forearm's edge, measured from the wrist and the
+      // forearm, not from the eyes.
+      const foot = v(p.menu.foot).sub(v(p.wrist));
+      expect(foot.dot(v(p.elbow)), "up the forearm").toBeCloseTo(FOREARM.menu.along, 3);
+      expect(foot.dot(v(p.out)), "beside it, past its edge").toBeCloseTo(FOREARM.menu.edge, 3);
+      expect(foot.dot(v(p.top)), "about its surface on the face seen").toBeCloseTo(FOREARM.menu.lift, 3);
+    });
+  }
+
+  it("turned to read, it is beside the forearm's upper edge as seen, its words upright and toward the hand", () => {
+    for (const [grip, edge] of [
+      [leftReading, "thumb"],
+      [leftWatch, "little"],
+    ] as const) {
+      const p = armPlace(grip, "left", eyes.toArray());
+      // The inside to the eyes, the thumb is up; the back up, the thumb is toward the body, so the far edge is up.
+      expect(p.edge).toBe(edge);
+      expect(v(p.menu.up).dot(seenUp(p.menu.foot)), "its up is up as seen").toBeGreaterThan(0.5);
+      expect(v(p.menu.right).dot(v(p.elbow)), "on the left arm, read toward the hand").toBeLessThan(-0.9);
+    }
   });
 
-  it("the menu stands on the forearm: its lower edge just over it as seen, half a metre or more off, facing the eyes", () => {
-    const p = armPlace(leftPalmUp, "left", eyes.toArray(), looking);
-    const foot = v(p.menu.foot);
-    const up = v(p.menu.up);
-    // Facing the eyes from its middle, about FOREARM.menu.half over its lower edge.
-    const middle = foot.clone().addScaledVector(up, FOREARM.menu.half);
-    expect(v(p.menu.face).dot(eyes.clone().sub(middle).normalize()), "facing the eyes, within 5°").toBeGreaterThan(0.996);
-    // Its right to the visitor's right, turned from level by no more than ARM_LEAN.
-    const level = new THREE.Vector3(-looking[2], 0, looking[0]).normalize();
-    level.addScaledVector(v(p.menu.face), -level.dot(v(p.menu.face))).normalize();
-    expect(v(p.menu.right).angleTo(level), "within ARM_LEAN of level").toBeLessThanOrEqual(ARM_LEAN + 1e-6);
-    expect(up.y, "upright").toBeGreaterThan(0.3);
-    // Its lower edge just over the forearm as the eyes see it (a point 12 cm up it from the wrist), the arch and the
-    // hand, whichever is seen highest: above them all in view, by no more than 8°, so none of the menu is behind them.
-    const over = v(p.wrist).addScaledVector(v(p.elbow), 0.12).addScaledVector(v(p.top), 0.04);
-    const hand = v(leftPalmUp.at).addScaledVector(v(p.top), FOREARM.menu.hand);
-    const seenAt = (x: THREE.Vector3) => Math.asin(x.clone().sub(eyes).normalize().dot(up));
-    const highest = Math.max(seenAt(over), seenAt(v(p.tiles)), seenAt(hand));
-    expect(seenAt(foot) - highest, "over the forearm, the arch and the hand in view").toBeGreaterThan(0);
-    expect(seenAt(foot) - highest, "and just over them").toBeLessThan((8 * Math.PI) / 180);
-    expect(foot.distanceTo(eyes), "no nearer the eyes than half a metre").toBeGreaterThanOrEqual(0.5);
-    expect(foot.distanceTo(eyes), "and further than the forearm: not on the near side").toBeGreaterThan(over.distanceTo(eyes));
-    // Its axes a frame: right, up and face at right angles.
-    expect(Math.abs(v(p.menu.right).dot(up))).toBeLessThan(1e-6);
-    expect(Math.abs(v(p.menu.face).dot(up))).toBeLessThan(1e-6);
+  it("follows the forearm's roll: turned 30° about the forearm, the menu turns 30° with it, not toward the eyes", () => {
+    const p = armPlace(leftReading, "left", eyes.toArray());
+    const roll = new THREE.Quaternion().setFromAxisAngle(v(p.elbow), 30 * DEG);
+    const turn = (a: readonly number[]) => v(a).applyQuaternion(roll).toArray() as [number, number, number];
+    const wrist = v(p.wrist);
+    const rolled = { at: v(leftReading.at).sub(wrist).applyQuaternion(roll).add(wrist).toArray() as [number, number, number], palm: turn(leftReading.palm), z: turn(leftReading.z) };
+    const q = armPlace(rolled, "left", eyes.toArray(), kept(p));
+    expect(v(q.menu.face).angleTo(v(p.menu.face))).toBeCloseTo(30 * DEG, 2);
+    expect(v(q.menu.face).angleTo(v(p.menu.face).applyQuaternion(roll))).toBeLessThan(0.5 * DEG);
+    expect(v(q.menu.up).angleTo(v(p.menu.up).applyQuaternion(roll))).toBeLessThan(0.5 * DEG);
   });
 
-  it("the right hand mirrored: the forearm and the side seen are the same, the menu's right still to the right", () => {
-    const right = questLeftGrip(new THREE.Vector3(-0.1, 1.3, -0.35), palmUpRay);
-    // A right grip mirrored across x from the left one: its palm faces the way the left's does here, x into the palm.
-    const mirror = (a: [number, number, number]): [number, number, number] => [-a[0], a[1], a[2]];
-    const r = { at: mirror(right.at), palm: mirror(right.palm), z: mirror(right.z) };
-    const p = armPlace(r, "right", eyes.toArray(), looking);
-    expect(v(p.elbow).z).toBeGreaterThan(0.95);
-    expect(v(p.top).y).toBeGreaterThan(0.6);
-    expect(v(p.menu.right).x).toBeGreaterThan(0);
+  it("the right hand mirrored: the same places on its forearm; its words still read, toward the elbow", () => {
+    for (const left of [leftPalmUp, leftReading, leftWatch]) {
+      const l = armPlace(left, "left", eyes.toArray());
+      const r = armPlace(mirrored(left), "right", eyes.toArray());
+      expect([r.seen, r.edge]).toEqual([l.seen, l.edge]);
+      expect(v(r.menu.foot).distanceTo(v(mirror(l.menu.foot)))).toBeLessThan(1e-6);
+      expect(v(r.tiles).distanceTo(v(mirror(l.tiles)))).toBeLessThan(1e-6);
+      expect(v(r.menu.face).angleTo(v(mirror(l.menu.face)))).toBeLessThan(1e-6);
+      expect(v(r.menu.up).angleTo(v(mirror(l.menu.up)))).toBeLessThan(1e-6);
+      // Not mirrored words: a right-handed frame, so its right is the mirror's opposite.
+      expect(v(r.menu.right).cross(v(r.menu.up)).angleTo(v(r.menu.face))).toBeLessThan(1e-6);
+    }
+    for (const left of [leftReading, leftWatch]) {
+      const r = armPlace(mirrored(left), "right", eyes.toArray());
+      expect(v(r.menu.right).dot(v(r.elbow)), "its right toward the elbow").toBeGreaterThan(0.9);
+      expect(v(r.menu.up).dot(seenUp(r.menu.foot))).toBeGreaterThan(0.5);
+    }
   });
 
-  it("the forearm across the body (the Pip-Boy way): the menu lies along it as seen, turned no more than ARM_LEAN", () => {
-    // The left forearm across the chest, the hand to the right, the ray pointing right and a little up: thumb up.
-    const across = (rise: number) => questLeftGrip(new THREE.Vector3(0.05, 1.25, -0.4), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rise)));
-    const flat = armPlace(across(0), "left", eyes.toArray(), looking);
-    const seen = (p: ReturnType<typeof armPlace>) => { const f = v(p.menu.face); const e = v(p.elbow); return e.addScaledVector(f, -e.dot(f)).normalize(); };
-    expect(Math.abs(v(flat.menu.right).dot(seen(flat))), "along the forearm as seen").toBeCloseTo(1, 5);
-    expect(v(flat.menu.up).y, "upright").toBeGreaterThan(0.5);
-    // Raised steeply at the hand: turned with it as far as ARM_LEAN, no further.
-    const steep = armPlace(across(Math.PI / 3), "left", eyes.toArray(), looking);
-    const level = armPlace(across(0), "left", eyes.toArray(), looking);
-    expect(v(steep.menu.right).angleTo(v(level.menu.right))).toBeLessThanOrEqual(ARM_LEAN + 0.05);
-    expect(v(steep.menu.up).y, "still upright").toBeGreaterThan(0.3);
-  });
-
-  it("held straight out, seen upright: the menu is level; and it never flips as the forearm turns", () => {
-    const p = armPlace(leftPalmUp, "left", eyes.toArray(), looking);
-    const level = new THREE.Vector3(-looking[2], 0, looking[0]).normalize();
-    level.addScaledVector(v(p.menu.face), -level.dot(v(p.menu.face))).normalize();
-    // The hand is 10 cm left of the eyes, so the forearm is seen a little off upright: level within 10°.
-    expect(v(p.menu.right).angleTo(level), "level, near enough").toBeLessThan(0.175);
-    // Turned a degree at a time about the upright, all the way round: the menu's right never jumps.
-    let was = p.menu.right;
-    for (let deg = 1; deg <= 360; deg++) {
-      const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (deg * Math.PI) / 180).multiply(palmUpRay);
-      const now = armPlace(questLeftGrip(new THREE.Vector3(-0.1, 1.3, -0.35), turn), "left", eyes.toArray(), looking).menu.right;
-      expect(v(now).angleTo(v(was)), `at ${deg}°`).toBeLessThan(0.06);
+  it("keeps the face it had until the other is well turned to the eyes, so nothing flickers edge-on", () => {
+    // Rolled from palm up toward the back, a degree at a time: the face changes once each way, past edge-on.
+    const at = new THREE.Vector3(-0.1, 1.3, -0.35);
+    const place = (deg: number, was?: ReturnType<typeof kept>) => armPlace(questLeftGrip(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, -1), (-90 + deg) * DEG)), "left", eyes.toArray(), was);
+    let was = kept(place(0));
+    expect(was.seen).toBe("inside");
+    const flips: number[] = [];
+    for (let deg = 1; deg <= 180; deg++) {
+      const now = kept(place(deg, was));
+      if (now.seen !== was.seen) flips.push(deg);
       was = now;
     }
+    expect(flips.length, "once").toBe(1);
+    expect(was.seen).toBe("back");
+    const flipsBack: number[] = [];
+    for (let deg = 179; deg >= 0; deg--) {
+      const now = kept(place(deg, was));
+      if (now.seen !== was.seen) flipsBack.push(deg);
+      was = now;
+    }
+    expect(flipsBack.length).toBe(1);
+    expect(flips[0]! - flipsBack[0]!, "later each way than edge-on").toBeGreaterThan(10);
   });
 });

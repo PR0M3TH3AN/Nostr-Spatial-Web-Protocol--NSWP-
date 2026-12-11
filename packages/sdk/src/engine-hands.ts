@@ -29,13 +29,15 @@ import { keepComfort, type ComfortKeeper } from "./comfort-controls.js";
 import { createStepPace, type StepPace } from "./stroll.js";
 import type { Controls } from "./ui/model.js";
 import { hypot, hypot3 } from "@nswp/core";
-import { armPlace, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmPlace, type Vec3 } from "./arm-up.js";
+import { armPlace, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmKept, type ArmPlace, type Vec3 } from "./arm-up.js";
 
 let keeper: ComfortKeeper | null = null;
 let loco = new Locomotion();
 let pace: StepPace = createStepPace();
 let inSession = false;
 let armKeeper = createArmKeeper();
+/** The face of the arm's forearm seen in the last answer and the edge its menu was beside, and on which arm (`armPlace`'s `was`). */
+let armSeen: { on: string; kept: ArmKept } | undefined;
 let saidArm = false;
 let handsControls: Controls | undefined;
 
@@ -76,6 +78,7 @@ export function handsPresenting(on: boolean): void {
   // Nothing held over from the last session: a stick that was forward then steps nobody now, no arm turned up.
   loco = new Locomotion();
   armKeeper = createArmKeeper();
+  armSeen = undefined;
 }
 
 const num = (v: unknown, least: number, most: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(most, Math.max(least, v)) : 0);
@@ -140,9 +143,11 @@ export interface HandsAnswer extends Intent {
   armDropped?: boolean;
   /**
    * Where the arch and the menu go on that forearm (arm-up.ts `armPlace`; engine script 30), where the arm's grip
-   * came with its `along` (the grip's own z): `tiles` for the arch, the world's tile beside it toward `elbow`; `menu`
-   * with its `at`, `right`, `up` and `face` (toward the eyes), at `kit().armMenu.scale`. Draw them there, as every
-   * world of the kit's own does.
+   * came with its `along` (the grip's own z). Everything lies flat on the face of the forearm the eyes see (`seen`,
+   * its way out `top`) and turns with it, never toward the eyes: the arch at `tiles` and the world's tile at `world`,
+   * each turned by `arch` (`right`, `up` toward the thumb's side, `face`); the menu beside the forearm, its lower
+   * edge's middle at `menu.foot`, turned by `menu.right`, `up` and `face`, at `kit().armMenu.scale`. Draw them there,
+   * as every world of the kit's own does.
    */
   armPlace?: ArmPlace;
 }
@@ -177,7 +182,11 @@ export function hands(input: string): string {
     answer.arm = step.arm;
     answer.armDropped = step.dropped;
     const g = step.arm ? grips.find((x) => x.side === step.arm) : undefined;
-    if (g?.z) answer.armPlace = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, facing);
+    if (g?.z) {
+      const place = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, armSeen?.on === g.side ? armSeen.kept : undefined);
+      armSeen = { on: g.side, kept: { seen: place.seen, edge: place.edge } };
+      answer.armPlace = place;
+    } else armSeen = undefined;
     tellOfArm();
   }
   return JSON.stringify(answer);
@@ -202,6 +211,7 @@ export function resetHands(now?: () => number): void {
   keeper = null;
   loco = new Locomotion();
   armKeeper = createArmKeeper();
+  armSeen = undefined;
   saidArm = false;
   pace = createStepPace(now ? { now } : {});
   inSession = false;

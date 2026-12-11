@@ -2,16 +2,21 @@
 // owner's Quest"), in the Gallery, in a made-up Quest 3 (iwer), whose controllers are the Touch Plus of the Quest 3 and
 // 3S. The grip is worked out here on its own, from where the controller's ray is and Meta's grip offset for the Touch
 // Plus (as iwer carries it), not read from the kit, and the forearm from the grip, so the kit's sums aren't checked
-// against themselves. What should hold:
-//   A. The left hand held out thumb up, as one holds a controller: nothing of the menu shows.
-//   B. Turned palm up: the arch comes onto the forearm, 3 to 8 cm up it from the wrist, on top of it (above its
-//      middle, on the side the eyes see), turned to the eyes. Where the kit put it before 2026-12-11 (10 cm along the
-//      grip's z) is off the forearm, beside it; and with the hand rolled 50° toward thumb up, which still shows the
-//      arch, below the grip, by the knuckles (the owner's Quest 3S): there the arch is still on top of the forearm.
-//   C. The other hand's trigger on it: BitPortal's menu, standing on the forearm as the eyes see it (its lower edge
-//      over it, the hand and the arch, none of it hidden behind them), half a metre or more from them and further
-//      than the wrist, facing them, upright, at half size; level with the forearm held straight out.
-//   D. The forearm across the body, the Pip-Boy way: the menu lies along it as it is seen.
+// against themselves. Everything is measured from the forearm and the wrist, never from the eyes, except which face
+// and which edge of the forearm is the one seen. What should hold (the owner, 2026-12-11: "it should be aligned with
+// the arm. Not angled to the face"; and his drawings):
+//   A. The left hand held out as one holds a controller, palm in: nothing of the menu shows.
+//   B. Turned palm up: the arch comes onto the forearm, a watch face 3 to 8 cm up it from the wrist, flat on the
+//      face of it seen (the inside, palm up), its normal within 3° of the forearm's own. Where the kit put it before
+//      2026-12-11 (10 cm along the grip's z) is off the forearm, beside it.
+//   B2. Held thumb up with the back of the hand seen (his drawing): the arch shows, flat on the back of the wrist.
+//   C. The other hand's trigger on it: BitPortal's menu, lying flat beside the forearm in its plane: its normal within
+//      3° of the forearm's, its lower edge along the forearm (within 3°), the middle of that edge 11 to 17 cm up the
+//      forearm from the wrist, beside it (3 to 6 cm off its middle, in its plane) and on its surface (within 4 cm of
+//      it), at 0.3 of its floating size: about the forearm's length.
+//   D. The forearm turned across the body to read it, the inside of the wrist to the eyes: the menu stays open, flat
+//      on that face, beside the edge seen uppermost, its words upright and running toward the hand.
+//   E. A watch checked, the back of the wrist up: the menu moves to the back, flat on it, beside its far edge, upright.
 // Pictures go to SHOTS (arm-place-*.png). What is real: this checkout's build of the Gallery under its own content
 // rules, its kit, a real Chrome. Made up: the headset and its hands (iwer), and the world's tile. Sealed: nothing but
 // this machine's own address resolves.
@@ -21,6 +26,9 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const THREE = await import(`${NSWP}/node_modules/three/build/three.module.js`);
+/** A ray's turn in the room from its yaw, pitch and roll, in degrees: as arm-up.test.ts makes them. */
+const rayTurn = (yaw, pitch, roll) => new THREE.Quaternion().setFromEuler(new THREE.Euler((pitch * Math.PI) / 180, (yaw * Math.PI) / 180, (roll * Math.PI) / 180, "YXZ")).toArray();
 
 const WORLD = "https://gallery.test";
 const SIGN_IN = "https://bitlogin.network";
@@ -197,15 +205,22 @@ try {
   };
   v.unit = (a) => v.by(a, 1 / (v.len(a) || 1));
   v.deg = (a, b) => (Math.acos(Math.max(-1, Math.min(1, v.dot(v.unit(a), v.unit(b))))) * 180) / Math.PI;
-  /** The forearm, from the grip as worked out here: the wrist, the way up it, and its side facing the eyes. */
+  /**
+   * The forearm, from the grip as worked out here: the wrist, the way up it (the ray's +z, which Meta lines up with
+   * it), and its face seen, square to it: the palm's way or the back's, whichever is toward the eyes.
+   */
   const forearmOf = (m) => {
     const { at, x, y, z } = m.grip;
     const wrist = v.add(at, v.by(x, -0.038), v.by(y, 0.056), v.by(z, 0.008));
-    const toEyes = v.sub(m.eyes, wrist);
-    const top = v.unit(v.sub(toEyes, v.by(m.forearm, v.dot(toEyes, m.forearm))));
-    return { wrist, up: m.forearm, top };
+    const up = m.forearm;
+    const palm = v.unit(v.sub(x, v.by(up, v.dot(x, up))));
+    const toEyes = v.unit(v.sub(m.eyes, wrist));
+    const inside = v.dot(palm, toEyes) >= 0;
+    return { wrist, up, palm, face: inside ? palm : v.by(palm, -1), inside };
   };
   const r3 = (a) => a?.map((n) => Math.round(n * 1000) / 1000);
+  /** How far a drawn thing's normal is from the forearm's own (either face), and whether it is on the inside. */
+  const flatOn = (f, normal) => ({ fromPlane: Math.min(v.deg(normal, f.palm), v.deg(normal, v.by(f.palm, -1))), onInside: v.dot(normal, f.palm) > 0 });
   /** Where the arch is on the forearm, and where the kit put it before 2026-12-11 (the grip's z, 10 cm; 3.5 cm off the palm). */
   const archFacts = (m) => {
     const f = forearmOf(m);
@@ -215,17 +230,40 @@ try {
     const before = v.add(m.grip.at, v.by(m.grip.z, 0.1), v.by(m.grip.x, 0.035));
     const relBefore = v.sub(before, f.wrist);
     const beforeOff = v.sub(relBefore, v.by(f.up, v.dot(relBefore, f.up)));
-    return { arch: r3(m.arch.at), grip: r3(m.grip.at), wrist: r3(f.wrist), upIt, offIt: v.len(offIt), seenSide: v.dot(offIt, f.top), aboveMiddle: offIt[1], beforeOffIt: v.len(beforeOff), beforeAboveGrip: before[1] - m.grip.at[1], toEyes: v.len(v.sub(m.eyes, m.arch.at)) };
+    return { arch: r3(m.arch.at), wrist: r3(f.wrist), upIt, offIt: v.len(offIt), onFaceSeen: v.dot(offIt, f.face), beforeOffIt: v.len(beforeOff), faceSeen: f.inside ? "inside" : "back", ...flatOn(f, m.arch.face) };
+  };
+  /** Where the open menu lies against the forearm. */
+  const menuFacts = (m) => {
+    const f = forearmOf(m);
+    const rel = v.sub(m.menu.lower, f.wrist);
+    const upIt = v.dot(rel, f.up);
+    const across = v.sub(rel, v.by(f.up, upIt));
+    const offFace = v.dot(across, f.face);
+    const beside = v.len(v.sub(across, v.by(f.face, offFace)));
+    const sight = v.unit(v.sub(m.menu.lower, m.eyes));
+    const seenUp = v.unit(v.sub([0, 1, 0], v.by(sight, sight[1])));
+    return {
+      ...flatOn(f, m.menu.face),
+      faceSeen: f.inside ? "inside" : "back",
+      onFaceSeen: v.dot(m.menu.face, f.face) > 0,
+      alongForearm: Math.min(v.deg(m.menu.right, f.up), v.deg(m.menu.right, v.by(f.up, -1))),
+      upIt,
+      beside,
+      offFace,
+      upSeen: v.dot(m.menu.up, seenUp),
+      towardHand: -v.dot(m.menu.right, f.up),
+      scale: m.menu.scale,
+    };
   };
 
-  // ---- A. Thumb up, held out: nothing shows.
+  // ---- A. Held out as a controller is held, palm in: nothing shows.
   const ahead = [-0.06, -0.3, 0.32];
   await pose(ahead, [0, 0, 0, 1]);
   await page.waitForTimeout(1200);
   const a = await described();
-  check("A. the left hand held out thumb up: nothing of the menu shows", a.buttons.length === 0 && !a.open, a);
+  check("A. the left hand held out as a controller is held, palm in: nothing of the menu shows", a.buttons.length === 0 && !a.open, a);
 
-  // ---- B. Palm up: the arch on top of the forearm, up it from the wrist, turned to the eyes.
+  // ---- B. Palm up: the arch a watch face on the forearm, flat on the face seen.
   const palmUp = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
   await pose(ahead, palmUp);
   const b = await until(async () => {
@@ -239,24 +277,28 @@ try {
     const facts = archFacts(mb);
     console.log("arch, palm up:", JSON.stringify(facts));
     check("B. the arch is 3 to 8 cm up the forearm from the wrist, within 6 cm of its middle", facts.upIt > 0.03 && facts.upIt < 0.08 && facts.offIt < 0.06, facts);
-    check("B. it is on top: above the forearm's middle, on the side the eyes see", facts.aboveMiddle > 0.02 && facts.seenSide > 0.02, facts);
+    check("B. it lies flat on the face seen (the inside, palm up): its normal within 3° of the forearm's", facts.fromPlane < 3 && facts.onInside && facts.faceSeen === "inside" && facts.onFaceSeen > 0.02, facts);
     check("B. where the kit put it before 2026-12-11 is off the forearm, beside it", facts.beforeOffIt > 0.06, facts);
-    check("B. the arch is turned to the eyes", v.dot(mb.arch.face, v.unit(v.sub(mb.eyes, mb.arch.at))) > 0.9, { face: mb.arch.face });
   } else check("B. the arch is drawn", false, mb);
   await shot("arch");
-  // Rolled 50° toward thumb up (40° from it): the palm still up enough to show the arch.
-  await pose(ahead, [0, 0, Math.sin(Math.PI / 9), Math.cos(Math.PI / 9)]);
-  await page.waitForTimeout(800);
-  const mr = await measure();
-  if (mr.arch) {
-    const facts = archFacts(mr);
-    console.log("arch, rolled toward thumb up:", JSON.stringify(facts));
-    check("B. rolled 50° toward thumb up: the arch still shows, on top of the forearm, on the side seen", facts.aboveMiddle > 0.015 && facts.seenSide > 0.02 && facts.upIt > 0.03 && facts.upIt < 0.08, facts);
-    check("B. there, where the kit put it before is below the grip, by the knuckles (the owner's screenshots)", facts.beforeAboveGrip < -0.02, facts);
-  } else check("B. rolled 50° toward thumb up, the arch still shows", false, await described());
-  await shot("arch-rolled");
+
+  // ---- B2. Thumb up, the back of the hand seen (his drawing): the hand right of the eyes, the forearm down to the
+  // left, the ray turned 30° left, 15° up and rolled 45°.
+  await pose([0.15, -0.3, 0.3], rayTurn(-30, 15, -45));
+  const b2 = await until(async () => {
+    const d = await described();
+    const m = d.arm === "left" ? await measure() : null;
+    return m?.arch && archFacts(m).faceSeen === "back" && !archFacts(m).onInside ? m : null;
+  }, 5000);
+  if (b2) {
+    const facts = archFacts(b2);
+    console.log("arch, thumb up:", JSON.stringify(facts));
+    check("B2. thumb up, the back of the hand seen: the arch shows, flat on the back of the wrist (within 3°)", facts.fromPlane < 3 && !facts.onInside && facts.upIt > 0.03 && facts.upIt < 0.08 && facts.onFaceSeen > 0.02, facts);
+  } else check("B2. thumb up, the back of the hand seen: the arch shows on the back of the wrist", false, { described: await described(), measured: await measure().then((m) => (m.arch ? archFacts(m) : m)) });
+  await shot("arch-thumb-up");
   await pose(ahead, palmUp);
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(800);
+  const mb2 = await measure();
 
   /** Point the right controller at a place in the room, from beside the eyes, and pull its trigger. */
   const pressAt = async (target) => {
@@ -293,55 +335,43 @@ try {
     });
   };
 
-  // ---- C. The menu opened there: over the forearm, half a metre or more off, facing the eyes, upright, level.
-  if (mb.arch) await pressAt(mb.arch.at);
+  // ---- C. The menu opened there: flat beside the forearm, in its plane.
+  if (mb2.arch) await pressAt(mb2.arch.at);
   const c = await until(async () => {
     const d = await described();
     return d.open && d.mount === "wrist" ? d : null;
   }, 5000);
   check("C. the other hand's trigger on the arch opens BitPortal's menu on the arm", !!c && c.menu === "kit", await described());
   await page.waitForTimeout(1000);
-  const mc = await measure();
-  const fc = forearmOf(mc);
-  {
-    const over = v.add(fc.wrist, v.by(fc.up, 0.12), v.by(fc.top, 0.04));
-    const toLower = v.unit(v.sub(mc.menu.lower, mc.eyes));
-    const far = v.len(v.sub(mc.menu.lower, mc.eyes));
-    const wristFar = v.len(v.sub(fc.wrist, mc.eyes));
-    /** How high in view, up the menu, a place in the room is seen: the sine of its angle over the eyes' line. */
-    const high = (p) => v.dot(v.unit(v.sub(p, mc.eyes)), mc.menu.up);
-    // Level: the visitor's right, where the head faces, across the menu's face.
-    const right = v.unit([-mc.facing[2], 0, mc.facing[0]]);
-    const level = v.sub(right, v.by(mc.menu.face, v.dot(right, mc.menu.face)));
-    const facts = { lower: r3(mc.menu.lower), far, wristFar, overForearm: v.deg(toLower, v.sub(over, mc.eyes)), lowerHigh: high(mc.menu.lower), forearmHigh: high(over), archHigh: high(mb.arch?.at ?? over), gripHigh: high(mc.grip.at), facing: v.dot(mc.menu.face, v.unit(v.sub(mc.eyes, mc.menu.at))), up: r3(mc.menu.up), fromLevel: v.deg(mc.menu.right, level), scale: mc.menu.scale };
-    console.log("menu, held out:", JSON.stringify(facts));
-    check("C. the menu stands on the forearm as the eyes see it: its lower edge over it, within 35°", facts.overForearm < 35 && facts.lowerHigh > facts.forearmHigh, facts);
-    check("C. the hand and the arch are under its lower edge in view: none of it hidden behind them", facts.archHigh < facts.lowerHigh && facts.gripHigh < facts.lowerHigh, facts);
-    check("C. half a metre or more from the eyes, and further than the wrist: not on the near side", far > 0.49 && far < 0.75 && far > wristFar, facts);
-    check("C. it faces the eyes, upright, at half size", facts.facing > 0.97 && mc.menu.up[1] > 0.3 && Math.abs(mc.menu.scale - 0.5) < 0.01, facts);
-    check("C. with the forearm held straight out, the menu is level, near enough (within 12°)", facts.fromLevel < 12, facts);
-  }
-  await shot("menu-held-out");
+  const menuChecks = (tag, m, face) => {
+    const facts = menuFacts(m);
+    console.log(`menu, ${tag}:`, JSON.stringify(facts));
+    check(`${tag}: the menu lies flat on the ${face} of the forearm, its normal within 3° of the forearm's`, facts.fromPlane < 3 && facts.faceSeen === face && facts.onFaceSeen && facts.onInside === (face === "inside"), facts);
+    check(`${tag}: its lower edge along the forearm (within 3°), 11 to 17 cm up it from the wrist`, facts.alongForearm < 3 && facts.upIt > 0.11 && facts.upIt < 0.17, facts);
+    check(`${tag}: beside the forearm, in its plane: 3 to 6 cm off its middle across it, within 4 cm of its surface`, facts.beside > 0.03 && facts.beside < 0.06 && Math.abs(facts.offFace) < 0.04, facts);
+    check(`${tag}: at 0.3 of its floating size, about the forearm's length`, Math.abs(facts.scale - 0.3) < 0.01, facts);
+    return facts;
+  };
+  menuChecks("C, palm up", await measure(), "inside");
+  await shot("menu-palm-up");
 
-  // ---- D. The forearm across the body, the Pip-Boy way: the hand to the right, the ray pointing right, palm up.
-  // A quarter turn about the ray (palm up), then a quarter turn about the upright (the ray from ahead to the right).
-  const across = [-0.5, -0.5, 0.5, 0.5]; // (0, -√½, 0, √½) times (0, 0, √½, √½)
-  await pose([0.08, -0.32, 0.36], across);
-  await page.waitForTimeout(1200);
+  // ---- D. Turned across the body to read it: the inside of the wrist to the eyes, thumb up.
+  await pose([-0.05, -0.3, 0.35], rayTurn(-70, 0, 30));
+  await page.waitForTimeout(1500);
   const d = await described();
-  check("D. the forearm across the body, palm up: the menu stays open on it", d.open && d.mount === "wrist" && d.arm === "left", d);
-  const md = await measure();
-  {
-    const face = v.unit(md.menu.face);
-    const seen = v.sub(md.forearm, v.by(face, v.dot(md.forearm, face)));
-    const along = Math.min(v.deg(md.menu.right, seen), v.deg(md.menu.right, v.by(seen, -1)));
-    const facts = { forearm: r3(md.forearm), menuRight: r3(md.menu.right), along, far: v.len(v.sub(md.menu.lower, md.eyes)), palmUp: md.grip.x[1] };
-    console.log("menu, across the body:", JSON.stringify(facts));
-    check("D. the forearm runs from the hand toward the left, across the body", md.forearm[0] < -0.8 && md.grip.x[1] > 0.9, facts);
-    check("D. the menu lies along the forearm as it is seen (within 6°)", along < 6, facts);
-    check("D. and still half a metre or more from the eyes", facts.far > 0.49, facts);
-  }
-  await shot("menu-across");
+  check("D. turned across the body to read it: the menu stays open on the arm", d.open && d.mount === "wrist" && d.arm === "left", d);
+  const fd = menuChecks("D, read", await measure(), "inside");
+  check("D. its words upright as seen, running toward the hand", fd.upSeen > 0.5 && fd.towardHand > 0.9, fd);
+  await shot("menu-read");
+
+  // ---- E. A watch checked: the back of the wrist up and tilted to the eyes.
+  await pose([0.05, -0.3, 0.35], rayTurn(-90, 30, -120));
+  await page.waitForTimeout(1500);
+  const e = await described();
+  check("E. a watch checked: the menu stays open on the arm", e.open && e.mount === "wrist" && e.arm === "left", e);
+  const fe = menuChecks("E, watch", await measure(), "back");
+  check("E. beside the far edge, its words upright as seen, running toward the hand", fe.upSeen > 0.5 && fe.towardHand > 0.9, fe);
+  await shot("menu-watch");
   check("the headset session goes on through all of it", await page.evaluate(() => window.__nswpTest.state.xr === "presenting"), null);
   check("no page errors", errors.length === 0, errors);
   await ctx.close();
@@ -351,5 +381,5 @@ try {
 await browser.close();
 console.log(`\narm-place: ${Object.keys(results).length - fail.length} of ${Object.keys(results).length} passed${elsewhere.size ? `; asked of elsewhere and refused: ${[...elsewhere].join(", ")}` : ""}`);
 if (fail.length) console.log(`failed: ${fail.join(" | ")}`);
-console.log(`pictures: ${["arch", "arch-rolled", "menu-held-out", "menu-across"].map((n) => join(SHOTS, `arm-place-${n}.png`)).join(" ")}`);
+console.log(`pictures: ${["arch", "arch-thumb-up", "menu-palm-up", "menu-read", "menu-watch"].map((n) => join(SHOTS, `arm-place-${n}.png`)).join(" ")}`);
 process.exit(fail.length ? 1 : 0);

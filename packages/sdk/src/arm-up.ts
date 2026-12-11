@@ -1,6 +1,6 @@
 /**
- * Which forearm the arch is on in a headset: the one hand turned palm up, near and in view, held a moment
- * (docs/backlog/headset-menu-on-the-arm.md). The same test and the same timing in every world: the kit's own
+ * Which forearm the arch is on in a headset: the one hand turned palm up, or with the back of its wrist turned to the
+ * eyes as to read a watch, near and in view, held a moment (docs/backlog/headset-menu-on-the-arm.md). The same test and the same timing in every world: the kit's own
  * (console.ts) and a world of another engine, which hands its grips to `hands()` (engine-hands.ts) and draws what
  * comes back. Nothing here draws or touches a headset: it is numbers in, a side out.
  */
@@ -20,14 +20,20 @@ export interface ArmHand {
 }
 
 /**
- * How near, how much in view and how far turned up a hand must be. A hand that is the arm already is held on to a
- * little less up and a little further (`keep`), so the arch doesn't flicker at the edge.
+ * How near, how much in view and how far turned a hand must be: its palm up (`up`, of the palm's way, straight up being
+ * 1), or the back of its wrist to the eyes (`back`, straight at them being 1: held thumb up with the back of the hand
+ * seen, the owner's drawing, about 0.4 to 0.6; a watch checked, 0.8 or more), or the inside of it (`inside`: held
+ * further, since a hand held naturally a little to the left of the eyes, palm in, is about 0.4 that way). A hand that
+ * is the arm already is held on to more loosely (`keep`, either face), so the arch doesn't flicker at the edge, and the
+ * menu stays as the forearm is turned from palm up to be read.
  */
 export const ARM_UP = {
   far: 0.7,
   inView: 0.5,
   up: 0.6,
-  keep: { far: 0.8, inView: 0.35, up: 0.35 },
+  back: 0.5,
+  inside: 0.75,
+  keep: { far: 0.8, inView: 0.35, up: 0.35, back: 0.35, inside: 0.35 },
   /** Seconds a palm is up before the arch comes, and down before it goes. */
   showAfter: 0.3,
   hideAfter: 0.5,
@@ -40,14 +46,13 @@ export const ARM_UP = {
  */
 export const ARM_TILE = { width: 0.045, gap: 0.01 } as const;
 /**
- * The menu opened on the arm: the same horizontal menu with its bar, at 0.5 of its floating size, laid along the
- * forearm and over it, at least half a metre from the eyes (`armPlace`). Floating, it is 1.0 m wide at about 1.05 m:
- * 51° across. On the arm it is 0.5 m wide at 0.5 m or a little more: about 53° across, read as the floating menu is,
- * which was sized for a Quest 3S (SHEET_LOOK; docs/plans/headset-menu.md). `above` and `towardEyes` are what an engine
- * script before version 30 placed it by (12 cm above the forearm, a fifth of the way to the eyes, which put it near the
- * face); `hands()` now answers `armPlace` instead.
+ * The menu opened on the arm: the same horizontal menu with its bar, at 0.3 of its floating size, so 0.3 m wide, about
+ * the forearm's length (the owner's drawing, 2026-12-11), lying flat beside the forearm in its own plane (`armPlace`).
+ * At the 40 to 50 cm a forearm turned to the eyes is from them, that is 34° to 40° across: its words about seven
+ * tenths the size of the floating menu's. `above` and `towardEyes` are what an engine script before version 30 placed
+ * it by (12 cm above the forearm, a fifth of the way to the eyes); `hands()` now answers `armPlace` instead.
  */
-export const ARM_MENU = { scale: 0.5, above: 0.12, towardEyes: 0.2 } as const;
+export const ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2 } as const;
 
 /**
  * The forearm, from a hand's grip (docs/backlog/headset-menu-on-the-arm.md, "Where it sits, from the owner's Quest").
@@ -58,22 +63,33 @@ export const ARM_MENU = { scale: 0.5, above: 0.12, towardEyes: 0.2 } as const;
  * (its grip turned 45° down from its ray) that is 0.70 of +y and 0.70 of +z, a little toward the back of the hand.
  * Until 2026-12-11 the kit started from the grip and went 10 cm along +z: that put the arch below the knuckles, on the
  * controller's underside (the owner's Quest 3S, in BitBrowser), and pulled the menu toward the face.
+ *
+ * Everything on the arm lies in the forearm's own plane, on the face of it the eyes see (the back of the wrist, or
+ * the inside of it turned up), and turns with the forearm's roll, like a screen strapped along the arm: never turned
+ * to the eyes (the owner, 2026-12-11: "it should be aligned with the arm. Not angled to the face").
  */
 export const FOREARM = {
   /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
   wrist: { back: 0.038, y: 0.056, z: 0.008 },
   /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
   elbow: { back: 0.122, y: 0.702, z: 0.702 },
-  /** The arch: this far up the forearm from the wrist, and this far off its middle, on the side the eyes see. */
+  /**
+   * The arch, a watch face just behind the wrist: this far up the forearm from the wrist, and this far off its
+   * middle, on the face seen.
+   */
   tiles: { up: 0.05, off: 0.035 },
   /**
-   * The menu: over the point this far up the forearm from the wrist and this far off it, on the side seen, pushed out
-   * along the line from the eyes to at least `reach` from them (nearer is hard to read in a headset, and was too near
-   * the owner's face); its lower edge raised in view to `gap` (at that distance) over that point, the arch, and the
-   * hand (`hand` over the grip, on the side seen), whichever is seen highest. `half` is about half the kit's menu's
-   * height on the arm, to face its middle to the eyes.
+   * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
+   * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
+   * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
+   * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
    */
-  menu: { up: 0.12, off: 0.04, reach: 0.5, gap: 0.03, hand: 0.06, half: 0.17 },
+  menu: { along: 0.14, edge: 0.045, lift: 0.02 },
+  /**
+   * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
+   * other edge must be seen above the one the menu is on before it moves there.
+   */
+  turnOver: 0.2,
 } as const;
 
 /** A grip, as `armPlace` needs it: where it is, the way its palm faces (unit), and its own z axis (unit). */
@@ -83,22 +99,40 @@ export interface ArmGrip {
   z: Vec3;
 }
 
+/** Which face of the forearm the eyes see: the back of the wrist (a watch's side), or the inside of it. */
+export type ArmFace = "back" | "inside";
+/** Which edge of the forearm the menu is beside: its thumb's, or its little finger's. */
+export type ArmEdge = "thumb" | "little";
+/** What `armPlace` keeps from one frame to the next, so that neither the face nor the edge flickers. */
+export interface ArmKept {
+  seen: ArmFace;
+  edge: ArmEdge;
+}
+
 /** Where the arch and the menu go on a forearm, in the room. Every way is a unit vector. */
 export interface ArmPlace {
   /** The wrist, and the way up the forearm from it, toward the elbow. */
   wrist: Vec3;
   elbow: Vec3;
-  /** The side of the forearm the eyes see: across it, toward the eyes. */
+  /** The face of the forearm the eyes see (`seen`): the way out of it, square to the forearm. */
   top: Vec3;
-  /** Where the arch goes (the world's tile beside it, toward the elbow). */
+  seen: ArmFace;
+  /** Across the forearm, in its plane, toward the edge the menu is beside (`edge`): up, as the eyes see it. */
+  out: Vec3;
+  edge: ArmEdge;
+  /** Where the arch goes, and where the world's tile goes beside it, toward the elbow. */
   tiles: Vec3;
+  world: Vec3;
   /**
-   * The menu standing on the forearm (the owner's Pip-Boy shape, 2026-12-09): its lower edge just over the forearm as
-   * the eyes see it, half a metre or more from them, so the hand and the arch are below it and nothing of it is
-   * hidden; facing the eyes, so it can be read; and turned in view to lie along the forearm as it is seen, up to
-   * `ARM_LEAN` either way, back toward level as the forearm is seen more upright than that, and level with the
-   * forearm held straight out. `foot` is the middle of its lower edge: a world puts its own menu there, its lower
-   * edge along `right`. Then its right, its up, and its face (toward the eyes).
+   * The arch's own ways, and the world's tile's: flat on the face seen (`face` is `top`), its up `out`, as a watch
+   * face is read.
+   */
+  arch: { right: Vec3; up: Vec3; face: Vec3 };
+  /**
+   * The menu lying beside the forearm in its plane (the owner's drawing, 2026-12-11): flat on the face seen, its
+   * bar along the forearm's edge that is up as seen and its sheet beyond, its words upright. `foot` is the middle of
+   * its lower edge: a world puts its own menu there, its lower edge along `right`. Then its right (along the
+   * forearm), its up (`out`), and its face (`top`).
    */
   menu: { foot: Vec3; right: Vec3; up: Vec3; face: Vec3 };
 }
@@ -114,14 +148,14 @@ const armOff = (from: Vec3, by: Vec3, k: number): [number, number, number] => [f
 /** `v` with its share along the unit `along` taken out, made unit: or `or`. */
 const armAcross = (v: Vec3, along: Vec3, or: Vec3) => armNorm(armOff(v, along, -armDot(v, along)), or);
 
-/** The most the menu on the arm is turned in view to follow the forearm, either way: past it, words are hard to read. */
-export const ARM_LEAN = (40 * Math.PI) / 180;
-
 /**
- * Where the arch and the menu go on the forearm of the hand whose grip this is, seen from `head` looking along
- * `facing`. The same in every world: console.ts places by it, and `hands()` answers it to an engine.
+ * Where the arch and the menu go on the forearm of the hand whose grip this is, seen from `head`. The same in every
+ * world: console.ts places by it, and `hands()` answers it to an engine. `was` is what it chose last frame (`seen`
+ * and `edge`): the other face is taken only once it is turned `turnOver` past edge-on to the eyes, and the other edge
+ * once it is seen that much higher, so nothing flickers between them. Which face and which edge are the only things
+ * the eyes choose: the plane and its turn are the forearm's.
  */
-export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, facing: Vec3): ArmPlace {
+export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept): ArmPlace {
   // The grip's x, out of the left palm and into the right; its y from z and x (x × y = z).
   const x: Vec3 = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
   const z = grip.z;
@@ -130,68 +164,40 @@ export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, faci
   const wrist = armOff(armOff(armOff(grip.at, grip.palm, -w.back), y, w.y), z, w.z);
   const e = FOREARM.elbow;
   const elbow = armNorm(armOff(armOff(armOff([0, 0, 0], grip.palm, -e.back), y, e.y), z, e.z), y);
-  const top = armAcross(armSub(head, wrist), elbow, grip.palm);
+  // The back of the wrist, square to the forearm; and how far it is turned to the eyes.
+  const back = armAcross([-grip.palm[0], -grip.palm[1], -grip.palm[2]], elbow, y);
+  const toEyes = armNorm(armSub(head, wrist), back);
+  const turned = armDot(back, toEyes);
+  const t = FOREARM.turnOver;
+  const seen: ArmFace = was?.seen === "inside" ? (turned > t ? "back" : "inside") : was?.seen === "back" ? (turned < -t ? "inside" : "back") : turned >= 0 ? "back" : "inside";
+  const top: Vec3 = seen === "back" ? back : [-back[0], -back[1], -back[2]];
+  // Across the forearm in its plane, toward the thumb (-z, the way the thumb points along the fist); and how far up
+  // that edge is as the eyes see it (up, made square to the line of sight).
+  const across = armNorm(armCross(top, elbow), y);
+  const thumb: Vec3 = armDot(across, z) <= 0 ? across : [-across[0], -across[1], -across[2]];
+  const seenUp = armAcross([0, 1, 0], toEyes, [0, 1, 0]);
+  const thumbUp = armDot(thumb, seenUp);
+  const edge: ArmEdge = was?.edge === "little" ? (thumbUp > t ? "thumb" : "little") : was?.edge === "thumb" ? (thumbUp < -t ? "little" : "thumb") : thumbUp >= 0 ? "thumb" : "little";
+  const out: Vec3 = edge === "thumb" ? thumb : [-thumb[0], -thumb[1], -thumb[2]];
+  // Flat on that face, up toward that edge: right is up × face.
+  const right = armCross(out, top);
+  const flat = { right, up: out, face: top };
   const tiles = armOff(armOff(wrist, elbow, FOREARM.tiles.up), top, FOREARM.tiles.off);
-  // Over the forearm, seen from the eyes, and no nearer them than `reach`.
+  const world = armOff(tiles, elbow, ARM_TILE.width + ARM_TILE.gap);
   const m = FOREARM.menu;
-  const over = armOff(armOff(wrist, elbow, m.up), top, m.off);
-  const sight = armSub(over, head);
-  const far = hypot3(sight[0], sight[1], sight[2]);
-  const out = far > 1e-6 ? armOff(head, sight, Math.max(far, m.reach) / far) : over;
-  // How far it is turned from level, facing the eyes from there: the forearm as seen turns it as far as ARM_LEAN;
-  // seen steeper, less, back to level when it is seen upright (held straight out) or end on. Smooth all the way, so
-  // the menu never flips.
-  const lean = armLean(elbow, armNorm(armSub(head, out), [0, 0, 1]), facing);
-  // Its lower edge `gap` over that, the arch and the hand as seen, whichever is highest; and its face turned to the eyes
-  // from its middle, about `half` higher.
-  const first = armTurned(armNorm(armSub(head, out), [0, 0, 1]), facing, lean);
-  const seenAt = (p: Vec3) => Math.asin(Math.max(-1, Math.min(1, armDot(armNorm(armSub(p, head), first.face), first.up))));
-  const highest = Math.max(seenAt(over), seenAt(tiles), seenAt(armOff(grip.at, top, m.hand)));
-  const reach = hypot3(...armSub(out, head));
-  const raise = Math.max(0, highest - seenAt(out)) + Math.atan(m.gap / Math.max(reach, 1e-6));
-  const foot = armOff(out, first.up, reach * Math.tan(Math.min(raise, Math.PI / 3)));
-  // Twice, so its middle is found from its own up, near enough.
-  let turned = first;
-  for (let i = 0; i < 2; i++) turned = armTurned(armNorm(armSub(head, armOff(foot, turned.up, m.half)), first.face), facing, lean);
-  return { wrist, elbow, top, tiles, menu: { foot, ...turned } };
-}
-
-/** The seen forearm's angle from level on a face, eased to level past ARM_LEAN and when seen short (see `armPlace`). */
-function armLean(elbow: Vec3, face: Vec3, facing: Vec3): number {
-  const { level, levelUp } = armLevel(face, facing);
-  const seen = armOff(elbow, face, -armDot(elbow, face));
-  const seenLong = hypot3(seen[0], seen[1], seen[2]);
-  if (seenLong < 1e-6) return 0;
-  // Either way along it: -90° to 90°.
-  let a = Math.atan2(armDot(seen, levelUp), armDot(seen, level));
-  if (a > Math.PI / 2) a -= Math.PI;
-  if (a < -Math.PI / 2) a += Math.PI;
-  const steep = Math.abs(a);
-  const most = steep <= ARM_LEAN ? steep : (ARM_LEAN * (Math.PI / 2 - steep)) / (Math.PI / 2 - ARM_LEAN);
-  return Math.sign(a) * most * Math.min(1, Math.max(0, (seenLong - 0.3) / 0.3));
-}
-
-/** Level on a face: the visitor's right (from where the head faces) across it, and up on it. */
-function armLevel(face: Vec3, facing: Vec3) {
-  const level = armAcross(armNorm([-facing[2], 0, facing[0]], [1, 0, 0]), face, [1, 0, 0]);
-  return { level, levelUp: armCross(face, level) };
-}
-
-/** A face's right and up, turned `lean` from level. */
-function armTurned(face: Vec3, facing: Vec3, lean: number): { right: Vec3; up: Vec3; face: Vec3 } {
-  const { level, levelUp } = armLevel(face, facing);
-  const c = Math.cos(lean);
-  const sn = Math.sin(lean);
-  const right = armNorm([level[0] * c + levelUp[0] * sn, level[1] * c + levelUp[1] * sn, level[2] * c + levelUp[2] * sn], level);
-  return { right, up: armNorm(armCross(face, right), levelUp), face };
+  const foot = armOff(armOff(armOff(wrist, elbow, m.along), out, m.edge), top, m.lift);
+  return { wrist, elbow, top, seen, out, edge, tiles, world, arch: flat, menu: { foot, ...flat } };
 }
 
 /** The line said once, the first time a visitor is in a headset: how to find the menu. */
-export const FIND_ARM_LINE = "Turn a hand palm up to find your menu.";
+export const FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
 /** Where it is kept that it was said, so it is said once. */
 export const FOUND_ARM = "nswp.console.found-arm";
 
-/** The hand turned palm up this frame, or "": `arm` is the one the arch is on now, held on to more loosely. */
+/**
+ * The hand turned palm up, or with a face of its wrist to the eyes, this frame, or "": `arm` is the one the arch is
+ * on now, held on to more loosely.
+ */
 export function palmUpNow(hands: readonly ArmHand[], head: Vec3, facing: Vec3, arm: "left" | "right" | ""): "left" | "right" | "" {
   let now: "left" | "right" | "" = "";
   for (const h of hands) {
@@ -200,8 +206,10 @@ export function palmUpNow(hands: readonly ArmHand[], head: Vec3, facing: Vec3, a
     const far = hypot3(to[0], to[1], to[2]);
     const inView = far > 0 ? (to[0] * facing[0] + to[1] * facing[1] + to[2] * facing[2]) / far : 0;
     const up = h.palm[1];
+    // The back of the wrist toward the eyes (against the palm: -palm · -to), over the distance; the inside, the other way.
+    const back = far > 0 ? (h.palm[0] * to[0] + h.palm[1] * to[1] + h.palm[2] * to[2]) / far : 0;
     const t = keep ? ARM_UP.keep : ARM_UP;
-    if (far < t.far && inView > t.inView && up > t.up && !(!keep && h.busy)) {
+    if (far < t.far && inView > t.inView && (up > t.up || back > t.back || -back > t.inside) && !(!keep && h.busy)) {
       now = h.side;
       if (keep) break;
     }

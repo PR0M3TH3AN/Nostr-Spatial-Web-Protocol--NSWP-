@@ -41,7 +41,7 @@ import type { Controls, UiView } from "./ui/model.js";
 import { createSaidLine } from "./said-line.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
-import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmPlace } from "./arm-up.js";
+import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
 
 export interface XrConsole {
   /** Add this to the scene (not to the camera or the rig). */
@@ -208,6 +208,11 @@ export function createConsole(
   const gripZ = new THREE.Vector3();
   const menuUp = new THREE.Vector3();
   const part = new THREE.Box3();
+  /** The face of the forearm seen last frame and the edge the menu was beside, and on which arm, so neither flickers. */
+  let armSeen: ArmKept | undefined;
+  let armSeenOn = "";
+  const flatTurn = new THREE.Quaternion();
+  const groupTurn = new THREE.Quaternion();
   /** The lowest edge of what the menu shows, below the group's middle at its own size: its sheet, its bar, its chat. */
   const menuFoot = () => {
     let low = 0;
@@ -228,7 +233,11 @@ export function createConsole(
     grip.getWorldQuaternion(turned);
     palmOf(grip, side, palm);
     gripZ.set(0, 0, 1).applyQuaternion(turned);
-    return armPlace({ at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], z: [gripZ.x, gripZ.y, gripZ.z] }, side, [head.x, head.y, head.z], [facing.x, facing.y, facing.z]);
+    if (armSeenOn !== side) armSeen = undefined;
+    const place = armPlace({ at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], z: [gripZ.x, gripZ.y, gripZ.z] }, side, [head.x, head.y, head.z], armSeen);
+    armSeen = { seen: place.seen, edge: place.edge };
+    armSeenOn = side;
+    return place;
   };
 
   /**
@@ -410,8 +419,8 @@ export function createConsole(
       const flat = hypot(facing.x, facing.z) || 1;
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
       if (open && mount === "wrist" && onForearm) {
-        // The menu standing on the forearm, its lower edge at `foot`, facing the eyes and turned with the arm as it is
-        // seen, half a metre or more off (`armPlace`): moving with the arm, eased, so a shaky hand doesn't shake it.
+        // The menu lying flat beside the forearm in its plane, its lower edge at `foot`, turning with the arm's roll and
+        // never to the eyes (`armPlace`): moving with the arm, eased, so a shaky hand doesn't shake it.
         const m = onForearm.menu;
         menuUp.set(...m.up);
         want.set(...m.foot).addScaledVector(menuUp, -menuFoot() * ARM_MENU.scale);
@@ -454,23 +463,25 @@ export function createConsole(
         }
         group.rotation.set(0, Math.atan2(head.x - group.position.x, head.z - group.position.z), 0);
       }
-      // The tiles, placed once the group is: up the forearm from the wrist, on the side of it the eyes see, turned to
-      // the eyes, the arch nearer the wrist and the world's tile beside it towards the elbow (`armPlace`). Their size
-      // is their own, whatever the menu's.
+      // The tiles, placed once the group is: a watch face just behind the wrist, flat on the face of the forearm the
+      // eyes see and turning with it, its up toward the thumb's side, and the world's tile beside it towards the elbow
+      // (`armPlace`). Their size is their own, whatever the menu's.
       group.updateMatrixWorld(true);
       if (armGrip && onForearm) {
         along.set(...onForearm.elbow);
         want.set(...onForearm.tiles);
         onArm.position.copy(group.worldToLocal(want));
         onArm.scale.setScalar(1 / group.scale.x);
-        onArm.lookAt(head);
+        const a = onForearm.arch;
+        basis.makeBasis(across.set(...a.right), menuUp.set(...a.up), new THREE.Vector3(...a.face));
+        flatTurn.setFromRotationMatrix(basis);
+        group.getWorldQuaternion(groupTurn);
+        onArm.quaternion.copy(groupTurn.invert().multiply(flatTurn));
         const archW = ARM_TILE.width;
         arch.mesh.scale.setScalar(archW * (aimedTile === "open" ? 1.08 : 1));
         worldTile.mesh.scale.setScalar(archW * (aimedTile === "world" ? 1.08 : 1));
-        // Beside each other across the view, the world's tile on the elbow's side of the arch.
-        across.copy(along).projectOnPlane(facing).normalize();
-        onArm.updateMatrixWorld(true);
-        const elbowSide = Math.sign(across.dot(new THREE.Vector3(1, 0, 0).applyQuaternion(onArm.getWorldQuaternion(new THREE.Quaternion())))) || 1;
+        // The world's tile on the elbow's side of the arch, along the forearm.
+        const elbowSide = Math.sign(along.dot(across)) || 1;
         arch.mesh.position.set(0, 0, 0);
         worldTile.mesh.position.set(elbowSide * (archW + ARM_TILE.gap), 0, 0);
       } else {

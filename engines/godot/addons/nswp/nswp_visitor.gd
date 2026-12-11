@@ -680,26 +680,32 @@ func _arm_frame(delta: float, pads: Array) -> Array:
 	var size: Dictionary = Nswp.kit.get("armTile", {"width": 0.045, "gap": 0.01})
 	var wide := float(size.get("width", 0.045))
 	var gap := float(size.get("gap", 0.01))
-	# The tiles: up the forearm from the wrist, on the side of it the eyes see, turned to the eyes;
-	# the arch nearer the wrist and the world's tile beside it towards the elbow. Where the kit says
-	# (`armPlace`, engine script 30), as console.ts does; an older script, the old place.
+	# The tiles: a watch face just behind the wrist, flat on the face of the forearm the eyes see and
+	# turning with it, its up toward the thumb's side, the world's tile beside it towards the elbow.
+	# Where the kit says (`armPlace`, engine script 30), as console.ts does; an older script, the old
+	# place, turned to the eyes.
 	var place := _arm_place_said()
-	var at: Vector3 = place.tiles if not place.is_empty() else grip.at + grip.along * 0.1 + grip.palm * 0.035
-	var toward_elbow: Vector3 = place.elbow if not place.is_empty() else grip.along
-	var head := _head()
-	var away := at - head
-	var face := Basis.looking_at(away.normalized() if away.length() > 0.001 else -_ahead(), Vector3.UP)
-	var eyes: Node3D = headset_camera if _presenting else flat_camera
-	var facing := -eyes.global_transform.basis.z
-	var across: Vector3 = toward_elbow - facing * toward_elbow.dot(facing)
-	var elbow_side := signf(across.dot(face.x))
-	if elbow_side == 0.0:
-		elbow_side = 1.0
 	var tall := wide * 280.0 / 256.0
 	(_arm_arch.mesh as QuadMesh).size = Vector2(wide, tall)
 	(_arm_world.mesh as QuadMesh).size = Vector2(wide, tall)
-	_arm_arch.global_transform = Transform3D(face.scaled(Vector3.ONE * (1.08 if _arm_aimed == "open" else 1.0)), at)
-	_arm_world.global_transform = Transform3D(face.scaled(Vector3.ONE * (1.08 if _arm_aimed == "world" else 1.0)), at + face.x * elbow_side * (wide + gap))
+	if not place.is_empty() and place.has("arch_face"):
+		var flat := Basis(place.arch_right, place.arch_up, place.arch_face).orthonormalized()
+		_arm_arch.global_transform = Transform3D(flat.scaled(Vector3.ONE * (1.08 if _arm_aimed == "open" else 1.0)), place.tiles)
+		_arm_world.global_transform = Transform3D(flat.scaled(Vector3.ONE * (1.08 if _arm_aimed == "world" else 1.0)), place.world)
+	else:
+		var at: Vector3 = grip.at + grip.along * 0.1 + grip.palm * 0.035
+		var head := _head()
+		var away := at - head
+		var face := Basis.looking_at(away.normalized() if away.length() > 0.001 else -_ahead(), Vector3.UP)
+		var eyes: Node3D = headset_camera if _presenting else flat_camera
+		var facing := -eyes.global_transform.basis.z
+		var toward_elbow: Vector3 = grip.along
+		var across: Vector3 = toward_elbow - facing * toward_elbow.dot(facing)
+		var elbow_side := signf(across.dot(face.x))
+		if elbow_side == 0.0:
+			elbow_side = 1.0
+		_arm_arch.global_transform = Transform3D(face.scaled(Vector3.ONE * (1.08 if _arm_aimed == "open" else 1.0)), at)
+		_arm_world.global_transform = Transform3D(face.scaled(Vector3.ONE * (1.08 if _arm_aimed == "world" else 1.0)), at + face.x * elbow_side * (wide + gap))
 	# What the other hand points at, and its trigger.
 	var aimed := ""
 	var pressed := ""
@@ -795,13 +801,20 @@ func _arm_place_said() -> Dictionary:
 	var v := func(a: Variant) -> Vector3:
 		return Vector3(float(a[0]), float(a[1]), float(a[2])) if typeof(a) == TYPE_ARRAY and (a as Array).size() == 3 else Vector3.ZERO
 	var m: Dictionary = said.menu
-	return {"tiles": v.call(said.get("tiles")), "elbow": v.call(said.get("elbow")), "foot": v.call(m.get("foot")), "right": v.call(m.get("right")), "up": v.call(m.get("up")), "face": v.call(m.get("face"))}
+	var place := {"tiles": v.call(said.get("tiles")), "elbow": v.call(said.get("elbow")), "foot": v.call(m.get("foot")), "right": v.call(m.get("right")), "up": v.call(m.get("up")), "face": v.call(m.get("face"))}
+	if typeof(said.get("arch")) == TYPE_DICTIONARY:
+		var a: Dictionary = said.arch
+		place.world = v.call(said.get("world"))
+		place.arch_right = v.call(a.get("right"))
+		place.arch_up = v.call(a.get("up"))
+		place.arch_face = v.call(a.get("face"))
+	return place
 
 
-## The console opened on the arm: standing on the forearm, its lower edge at the kit's `foot`,
-## facing the eyes and turned with the arm as it is seen, half a metre or more off, at the kit's
-## size for it (`armPlace`); moving with the arm, eased so that a shaky hand doesn't shake it. As
-## console.ts does.
+## The console opened on the arm: lying flat beside the forearm in its plane, its lower edge at
+## the kit's `foot`, turning with the arm's roll and never to the eyes, at the kit's size for it
+## (`armPlace`); moving with the arm, eased so that a shaky hand doesn't shake it. As console.ts
+## does.
 func _arm_place_console(delta: float, pads: Array) -> void:
 	if not _console_open or _console_mount != "wrist":
 		return
@@ -1503,6 +1516,7 @@ func hands_report() -> Dictionary:
 		"stamp": _arm_stamp,
 		"arch_at": [snappedf(_arm_arch.global_position.x, 0.001), snappedf(_arm_arch.global_position.y, 0.001), snappedf(_arm_arch.global_position.z, 0.001)],
 		"world_at": [snappedf(_arm_world.global_position.x, 0.001), snappedf(_arm_world.global_position.y, 0.001), snappedf(_arm_world.global_position.z, 0.001)],
+		"arch_face": [snappedf(_arm_arch.global_transform.basis.z.normalized().x, 0.001), snappedf(_arm_arch.global_transform.basis.z.normalized().y, 0.001), snappedf(_arm_arch.global_transform.basis.z.normalized().z, 0.001)],
 		"mount": _console_mount,
 		"scale": snappedf(_console.scale.x, 0.001),
 		"console_at": [snappedf(_console.global_position.x, 0.001), snappedf(_console.global_position.y, 0.001), snappedf(_console.global_position.z, 0.001)],

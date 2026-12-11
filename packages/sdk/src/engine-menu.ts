@@ -155,7 +155,7 @@ export function kit(): string {
     fadeSeconds: FADE_S,
     stepReach: STEP_REACH,
     backStep: BACK_STEP,
-    // The arch and the world's tile on a forearm turned palm up (`hands()` says which, `arm`): each `armTile.width`
+    // The arch and the world's tile on a forearm turned to the eyes (`hands()` says which, `arm`): each `armTile.width`
     // metres wide and `armTile.gap` apart; the menu opened there at `armMenu.scale` of its size, where `hands()` says
     // (`armPlace`, engine script 30). `armMenu.above` and `towardEyes` are for an add-on from before it.
     armTile: ARM_TILE,
