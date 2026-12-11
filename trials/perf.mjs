@@ -38,6 +38,7 @@
 //   --out=file.json keeps the whole result; --profile=N takes a CPU profile of N seconds in the window and prints
 //   the functions that cost most (build with NSWP_MINIFY=0 for their names).
 //   --soak=M stands still M minutes after the window, recording each minute (frames, heap, GL objects, sockets).
+//   --live=<https://a.site> measures the live site, read only and sealed; --press-nothing presses nothing at all.
 //   --refuse=<pattern> answers the paths it matches with 404: what a part costs, by its absence.
 //   --try=<file> runs that script in the drawing frame once it has settled (an expression, awaited): a change measured
 //   in the page before it is written, the same harness before and after. With --ab, each device is visited without it
@@ -55,10 +56,15 @@ const flag = (name, dflt) => {
   return a.includes("=") ? a.slice(a.indexOf("=") + 1) : "1";
 };
 const SITE = flag("site");
-const DIST = flag("dist") ?? (SITE ? join(NSWP, "sites", SITE, "dist") : null);
-if (!DIST || !existsSync(join(DIST, "index.html")) && !existsSync(join(DIST, flag("path", "/").replace(/^\//, ""), "index.html")))
-  throw new Error(`Nothing built to serve at ${DIST}: npm run build, or --dist=<a build folder>`);
-const ORIGIN = flag("origin", `https://${SITE ?? "site"}.test`);
+// --live=<https://a.site>: the live site itself, read only (GET and HEAD), sealed: Chrome resolves no other host, and
+// relays are this script's stand-ins. Nothing is built or served from here.
+const LIVE = flag("live") ? new URL(flag("live")).origin : null;
+const DIST = LIVE ? null : flag("dist") ?? (SITE ? join(NSWP, "sites", SITE, "dist") : null);
+if (!LIVE && (!DIST || !existsSync(join(DIST, "index.html")) && !existsSync(join(DIST, flag("path", "/").replace(/^\//, ""), "index.html"))))
+  throw new Error(`Nothing built to serve at ${DIST}: npm run build, or --dist=<a build folder>, or --live=<a site>`);
+const ORIGIN = LIVE ?? flag("origin", `https://${SITE ?? "site"}.test`);
+// --press-nothing: no tap on the phone, no Enter VR in the made-up headset (which then stands by, with no session).
+const PRESS_NOTHING = !!flag("press-nothing");
 const PATH = flag("path", "/");
 const DEVICES = flag("devices", "desk,phone,headset").split(",");
 const RUNS = Number(flag("runs", 3));
@@ -76,6 +82,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 // A build folder's own content rules: this checkout's sites through the kit's reader; another's (BitPortal's) from its vercel.json.
 const rulesFor = (() => {
+  if (LIVE) return () => ({});
   if (!existsSync(join(DIST, "vercel.json"))) return siteRules(DIST);
   const v = JSON.parse(readFileSync(join(DIST, "vercel.json"), "utf8"));
   const kept = (v.headers ?? []).map((r) => ({ fits: new RegExp(`^${r.source}$`), headers: Object.fromEntries((r.headers ?? []).filter((h) => !/^cache-control$/i.test(h.key)).map((h) => [h.key, h.value])) }));
@@ -228,6 +235,8 @@ const ARGS = [
   "--enable-precise-memory-info",
   "--js-flags=--expose-gc",
   ...(CAPPED ? [] : ["--disable-frame-rate-limit", "--disable-gpu-vsync"]),
+  // Sealed: no host but the site (when live) and this machine resolves, whatever the page or the route below does.
+  `--host-resolver-rules=MAP * ~NOTFOUND${LIVE ? `, EXCLUDE ${new URL(LIVE).hostname}` : ""}, EXCLUDE 127.0.0.1, EXCLUDE localhost`,
 ];
 const DEVICE = {
   desk: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
@@ -298,6 +307,23 @@ async function visit(device, tryScript = TRY) {
       net.refused.add(url.origin);
       return route.abort();
     }
+    if (LIVE) {
+      // Read only: anything but GET and HEAD is refused, and counted.
+      const method = route.request().method();
+      if (method !== "GET" && method !== "HEAD") { net.refused.add(`${method} ${url.pathname}`); return route.abort(); }
+      if (method === "HEAD") { net.heads = (net.heads ?? 0) + 1; return route.continue(); }
+      return route.fetch().then(async (resp) => {
+        const body = await resp.body();
+        const kind = extname(url.pathname).slice(1) || "html";
+        net.requests++;
+        net.bytes += body.length;
+        const k = (net.byKind[kind] ??= { n: 0, bytes: 0, brotli: 0 });
+        k.n++; k.bytes += body.length;
+        net.lastAt = Date.now();
+        net.list.push({ at: Date.now() - t0, path: url.pathname, bytes: body.length, encoding: resp.headers()["content-encoding"] ?? null });
+        return route.fulfill({ response: resp, body });
+      }, () => route.abort());
+    }
     // --refuse=<pattern>: what a part costs, by its absence (the paths it matches answered 404).
     if (REFUSE && REFUSE.test(url.pathname)) { net.refusedPaths = (net.refusedPaths ?? 0) + 1; return route.fulfill({ status: 404, contentType: "text/plain", body: "refused by --refuse" }); }
     const path = rulesFor.rewrite ? rulesFor.rewrite(url.pathname) : url.pathname;
@@ -334,7 +360,9 @@ async function visit(device, tryScript = TRY) {
     return page.mainFrame();
   };
   await page.goto(`${ORIGIN}${PATH}`, { timeout: 180000, waitUntil: "commit" });
-  const readyOk = await until(async () => { const fr = await drawing(); return fr.evaluate(() => window.__perf?.ready != null); }, 180000);
+  // Ready: the world's own word where it gives one; a page with no test hook (a live site may have none) is taken as
+  // ready ten seconds after its first frame.
+  const readyOk = await until(async () => { const fr = await drawing(); return fr.evaluate(() => window.__perf?.ready != null || (window.__perf?.firstDraw != null && !window.__nswpTest && performance.now() - window.__perf.firstDraw > 10000 && ((window.__perf.ready = window.__perf.firstDraw), true))); }, 180000);
   let fr = await drawing();
   // Settled: no request for three seconds (60 at most).
   await until(() => Date.now() - net.lastAt > 3000, 60000);
@@ -349,7 +377,9 @@ async function visit(device, tryScript = TRY) {
     if (said !== undefined) errors.length || console.log(`  --try said: ${JSON.stringify(said)}`);
   }
   const loaded = { heads: net.heads ?? 0, requests: net.requests, bytes: net.bytes, brotli: net.brotli, byKind: JSON.parse(JSON.stringify(net.byKind)), biggest: [...net.list].sort((a, b) => b.bytes - a.bytes).slice(0, 12), lastAt: net.list.at(-1)?.at ?? null };
-  if (device === "headset") {
+  if (PRESS_NOTHING) {
+    // Nothing pressed: the page as it stands for someone who has only arrived.
+  } else if (device === "headset") {
     const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
     const b = await enter.boundingBox({ timeout: 15000 }).catch(() => null);
     if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
@@ -504,7 +534,7 @@ function topFunctions(profile, n) {
   return [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, us]) => ({ fn: k, ms: r1(us / 1000), share: r1((100 * us) / total) }));
 }
 
-const results = { dist: DIST, origin: ORIGIN, path: PATH, gpu, capped: CAPPED, seconds: SECONDS, runs: [] };
+const results = { live: LIVE, pressNothing: PRESS_NOTHING, dist: DIST, origin: ORIGIN, path: PATH, gpu, capped: CAPPED, seconds: SECONDS, runs: [] };
 const watchdog = setTimeout(() => { console.error("perf: over the time allowed, stopped"); process.exit(2); }, (RUNS * WAYS.length * (SECONDS + 120 + SOAK * 65) + 120) * 1000);
 watchdog.unref();
 try {

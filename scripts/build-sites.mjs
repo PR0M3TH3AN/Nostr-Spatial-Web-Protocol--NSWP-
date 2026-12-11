@@ -237,7 +237,7 @@ for (const s of sites) {
     splitting: true,
     format: "esm",
     target: "es2022",
-    // NSWP_MINIFY=0: names kept, for a CPU profile's functions (trials/perf.mjs --profile). Never deployed so.
+    // NSWP_MINIFY=0: names kept, so a CPU profile names its functions. Never deployed so.
     minify: process.env.NSWP_MINIFY !== "0",
     sourcemap: false,
     outdir: out,
