@@ -42,7 +42,7 @@ effort goes into new worlds. Since 2026-12-11 checks run on the owner's desktop 
 4. `headset-menu-on-the-arm`: live since kit 0.149.0 (Quest check 77); the arm in a Godot world merged (NSWP 1506)
    and goes live with the next kit release.
 5. `performance-whole-stack` with `cathedral-over-budget-near-the-stage`: hypot merged (NSWP 1507); a near Docent in
-   one draw next (Performance), then the band's instruments batched; then the Messiah's band (Worlds).
+   one draw merged (NSWP 1516); the band's instruments batched in review (Performance); then the Messiah's band (Worlds).
 6. `forge-hash-to-world`: the next pass merged (NSWP 1503); the owner's Quest check 78; the ground hook
    (`a-worlds-own-ground`) waits for the NSWP builder.
 7. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08); then BitPortal, BitFeed and

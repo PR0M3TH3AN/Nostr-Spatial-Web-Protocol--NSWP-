@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A band's held instruments and bows drawn in one call** (new `packages/sdk/src/music-held-batch.ts`, `music-choir.ts`; docs/backlog/cathedral-over-budget-near-the-stage.md, item 2): each held instrument and each bow was a draw call of its own, twelve for the Messiah's band of seven. A choir now makes its players' instruments and bows when it is made and draws every one of them in one `THREE.BatchedMesh`, in the stand-ins' one material. Each copy is put where its own object is in its player's hands just before it is drawn, and is shown only while that object and everything holding it are. Each model keeps its name (`held-<id>`, `bow-<id>`) and place, so whatever placed, moved, hid or found it does as before. Each copy is still kept or left out by the view on its own, as before. `trials/choir-draws.mjs`: 50 → 39 calls at its desk-front view and 34 → 23 at desk-back, with the same triangles and the band drawn identically; its check B now wants one draw for all of them.
+
 ## 0.153.0
 
 - **The kit's plugin, cut for kit 0.153.0** (`plugins/bitportal-kit/`, version 0.153.0): changed since kit 0.152.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

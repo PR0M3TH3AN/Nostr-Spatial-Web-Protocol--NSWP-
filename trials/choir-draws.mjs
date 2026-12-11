@@ -5,7 +5,7 @@
 // draws by what they are. A picture of each, to set beside another checkout's.
 //
 //   A. The stage's still pieces (risers, stands, seats) are a few draws, however big the band (at most 4).
-//   B. Each held instrument and each bow is one draw.
+//   B. Every held instrument and bow, in every player's hands, is one draw together (`music-held-batch.ts`).
 //
 // Sealed: nothing but the page's own site is answered. A software-drawn Chrome (no graphics card needed for counts).
 //
@@ -70,7 +70,8 @@ try {
     const front = seen[0];
     check("A. the stage's still pieces are a few draws (at most 4)", front.meshes.stage <= 4, front.meshes);
     const players = performance.parts.filter((p) => p.kind === "instrument").length;
-    check("B. each held instrument and each bow is one draw", front.meshes.held <= players && front.meshes.bow <= players, front.meshes);
+    // The batch is named held-batch, so it counts as held: one mesh in all, no bow drawn on its own.
+    check("B. every held instrument and bow together is one draw", players > 0 && front.meshes.held === 1 && front.meshes.bow === 0, front.meshes);
     check("no page errors, and no shader or WebGL line", errors.length === 0, errors);
   } finally {
     await browser.close();
