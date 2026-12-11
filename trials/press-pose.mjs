@@ -6,7 +6,8 @@
 // it. After every press the right hand is closed round the blaster, by the blaster's grip, its controller not drawn.
 // Then what a Quest does when its own prompt comes up over the session (the microphone's, the first time it is
 // asked): blurred, the controllers taken; given back, and given back the other way round (the left first). After
-// each, the blaster is in the right hand again, the hand closed round it. Pictures in SHOTS/press-pose/ (never
+// each, the blaster is in the right hand again, the hand closed round it. And the hand forced open while the blaster
+// is still in its palm, which is what the owner saw: it closes round it again. Pictures in SHOTS/press-pose/ (never
 // committed).
 //
 // Set up as trials/hand-swap.mjs: this checkout's Grove under its built rules, entered with a real press of Enter VR,
@@ -213,6 +214,21 @@ try {
   }
   await ev(() => window.__nswpTest.console.setOpen(false));
   await page.waitForTimeout(500);
+
+  // ---- The hand opened by anything at all while the blaster is still in its palm (what the owner saw: the hand left
+  // pointing): the kit closes it round the blaster again, by the same grip, within a few frames.
+  await place("right", [0.2, 1.2, -0.35]);
+  await place("left", [-0.35, 1.0, -0.2]);
+  await page.waitForTimeout(300);
+  const opened = await ev(() => {
+    let top = window.__nswpTest.console.group;
+    while (top.parent) top = top.parent;
+    let n = 0;
+    top.traverse((o) => { const m = o.userData?.nswpHeldModel; if (m?.closed) { m.hold(null); n++; } });
+    return n;
+  });
+  const reclosed = await until(async () => { const o = await own(); return holding(o) && o.hand.pose === pose0 ? o : null; }, 3000);
+  check("the right hand, forced open while it holds the blaster, closes round it again", opened === 1 && !!reclosed, { opened, own: heldAfter(await own()) });
 
   // ---- A Quest's own prompt over the session (the microphone's, the first time): blurred, the controllers taken.
   await place("right", [0.2, 1.2, -0.35]);
