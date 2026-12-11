@@ -47,6 +47,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **76. Signing in by phone in BitBrowser, staying in VR**: ready, build bitbrowser-windows from your desktop; see 76 below.
 - **78. Sculpting in the Forge** (ten minutes; your proof of concept of 2026-12-10, served from your own computer, never
   deployed): see 78 below.
+- **79. The menu lying along your arm** (five minutes; in the next kit release, not live yet): your drawings and "aligned
+  with the arm. Not angled to the face" of 2026-12-11. See 79 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1567,3 +1569,24 @@ On the Quest's browser, open the address it prints (on this laptop's Wi-Fi today
 
 - Say: whether a stroke keeps up with your hand, whether the settle after a stroke is comfortable, whether the trigger
   ever moved you, and whether the line in step 6 is readable in the headset.
+
+## 79. The menu lying along your arm (five minutes; in the next kit release, not live yet)
+
+**Why:** your drawings of 2026-12-11 and your words "it should be aligned with the arm. Not angled to the face". The arch
+is now a watch face just up from your wrist, and the menu lies flat beside your forearm in the forearm's own plane, on
+whichever side of the wrist you are looking at. It turns with your arm and never tilts round to your eyes (NSWP 1544).
+Once the release is live, try it in the Quest's own browser or BitBrowser, in VR, in the Gallery:
+
+1. Hold your hand thumb up and look at the back of your wrist, as in your drawing. The arch should show there, like a
+   watch face. A watch check (back of the wrist turned to you) should show it too, and so should palm up.
+2. Press the arch. The menu should open lying flat beside your forearm, its bar along the forearm's edge, about as long
+   as your forearm. Turn your forearm across your body to read it; it should stay in the arm's plane, not face you.
+3. Turn your wrist away (palm in, as you hold a controller) or let your arm down. The menu and arch should go.
+   Palm down no longer puts it away, because palm down shows the back of the wrist, which is the watch check.
+4. Point at something across the room with that hand, as you would to press a door.
+
+- Say: whether the menu is easy to read lying along your arm, and which way of turning the arm reads best.
+- Say: whether the arch ever came up while you were only pointing (step 4); the threshold for the thumb-up pose may need
+  raising.
+- Say: whether losing "palm down puts it away" bothers you.
+

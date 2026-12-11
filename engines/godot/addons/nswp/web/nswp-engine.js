@@ -20889,14 +20889,76 @@ ${e.o.says}`;
     far: 0.7,
     inView: 0.5,
     up: 0.6,
-    keep: { far: 0.8, inView: 0.35, up: 0.35 },
+    back: 0.5,
+    inside: 0.75,
+    keep: { far: 0.8, inView: 0.35, up: 0.35, back: 0.35, inside: 0.35 },
     /** Seconds a palm is up before the arch comes, and down before it goes. */
     showAfter: 0.3,
     hideAfter: 0.5
   };
   var ARM_TILE = { width: 0.045, gap: 0.01 };
-  var ARM_MENU = { scale: 0.5, above: 0.12, towardEyes: 0.2 };
-  var FIND_ARM_LINE = "Turn a hand palm up to find your menu.";
+  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2 };
+  var FOREARM = {
+    /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
+    wrist: { back: 0.038, y: 0.056, z: 8e-3 },
+    /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
+    elbow: { back: 0.122, y: 0.702, z: 0.702 },
+    /**
+     * The arch, a watch face just behind the wrist: this far up the forearm from the wrist, and this far off its
+     * middle, on the face seen.
+     */
+    tiles: { up: 0.05, off: 0.035 },
+    /**
+     * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
+     * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
+     * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
+     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+     */
+    menu: { along: 0.14, edge: 0.045, lift: 0.02 },
+    /**
+     * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
+     * other edge must be seen above the one the menu is on before it moves there.
+     */
+    turnOver: 0.2
+  };
+  var armSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  var armDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  var armCross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  var armNorm = (a, or) => {
+    const n = hypot3(a[0], a[1], a[2]);
+    return n > 1e-6 ? [a[0] / n, a[1] / n, a[2] / n] : [or[0], or[1], or[2]];
+  };
+  var armOff = (from, by, k) => [from[0] + by[0] * k, from[1] + by[1] * k, from[2] + by[2] * k];
+  var armAcross = (v2, along, or) => armNorm(armOff(v2, along, -armDot(v2, along)), or);
+  function armPlace(grip, side, head, was) {
+    const x = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
+    const z = grip.z;
+    const y = armNorm(armCross(z, x), [0, 1, 0]);
+    const w = FOREARM.wrist;
+    const wrist = armOff(armOff(armOff(grip.at, grip.palm, -w.back), y, w.y), z, w.z);
+    const e = FOREARM.elbow;
+    const elbow = armNorm(armOff(armOff(armOff([0, 0, 0], grip.palm, -e.back), y, e.y), z, e.z), y);
+    const back = armAcross([-grip.palm[0], -grip.palm[1], -grip.palm[2]], elbow, y);
+    const toEyes = armNorm(armSub(head, wrist), back);
+    const turned = armDot(back, toEyes);
+    const t = FOREARM.turnOver;
+    const seen = was?.seen === "inside" ? turned > t ? "back" : "inside" : was?.seen === "back" ? turned < -t ? "inside" : "back" : turned >= 0 ? "back" : "inside";
+    const top = seen === "back" ? back : [-back[0], -back[1], -back[2]];
+    const across = armNorm(armCross(top, elbow), y);
+    const thumb = armDot(across, z) <= 0 ? across : [-across[0], -across[1], -across[2]];
+    const seenUp = armAcross([0, 1, 0], toEyes, [0, 1, 0]);
+    const thumbUp = armDot(thumb, seenUp);
+    const edge = was?.edge === "little" ? thumbUp > t ? "thumb" : "little" : was?.edge === "thumb" ? thumbUp < -t ? "little" : "thumb" : thumbUp >= 0 ? "thumb" : "little";
+    const out = edge === "thumb" ? thumb : [-thumb[0], -thumb[1], -thumb[2]];
+    const right = armCross(out, top);
+    const flat = { right, up: out, face: top };
+    const tiles = armOff(armOff(wrist, elbow, FOREARM.tiles.up), top, FOREARM.tiles.off);
+    const world2 = armOff(tiles, elbow, ARM_TILE.width + ARM_TILE.gap);
+    const m = FOREARM.menu;
+    const foot = armOff(armOff(armOff(wrist, elbow, m.along), out, m.edge), top, m.lift);
+    return { wrist, elbow, top, seen, out, edge, tiles, world: world2, arch: flat, menu: { foot, ...flat } };
+  }
+  var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
   var FOUND_ARM = "nswp.console.found-arm";
   function palmUpNow(hands2, head, facing, arm) {
     let now2 = "";
@@ -20906,8 +20968,9 @@ ${e.o.says}`;
       const far = hypot3(to[0], to[1], to[2]);
       const inView = far > 0 ? (to[0] * facing[0] + to[1] * facing[1] + to[2] * facing[2]) / far : 0;
       const up = h.palm[1];
+      const back = far > 0 ? (h.palm[0] * to[0] + h.palm[1] * to[1] + h.palm[2] * to[2]) / far : 0;
       const t = keep7 ? ARM_UP.keep : ARM_UP;
-      if (far < t.far && inView > t.inView && up > t.up && !(!keep7 && h.busy)) {
+      if (far < t.far && inView > t.inView && (up > t.up || back > t.back || -back > t.inside) && !(!keep7 && h.busy)) {
         now2 = h.side;
         if (keep7) break;
       }
@@ -20957,6 +21020,7 @@ ${e.o.says}`;
   var pace = createStepPace();
   var inSession = false;
   var armKeeper = createArmKeeper();
+  var armSeen;
   var saidArm = false;
   var handsControls;
   function meetHands(controls2, arrivedIntense = false) {
@@ -20982,6 +21046,7 @@ ${e.o.says}`;
     inSession = on4;
     loco = new Locomotion();
     armKeeper = createArmKeeper();
+    armSeen = void 0;
   }
   var num3 = (v2, least, most) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(most, Math.max(least, v2)) : 0;
   function readPads(input) {
@@ -21011,7 +21076,9 @@ ${e.o.says}`;
       const n = palm ? hypot3(palm[0], palm[1], palm[2]) : 0;
       if (!at || !palm || n < 0.5) continue;
       const busy = num3(p.trigger, 0, 1) > 0.5 || num3(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
-      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy });
+      const along = vec(g.along);
+      const zn = along ? hypot3(along[0], along[1], along[2]) : 0;
+      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null });
     }
     return out;
   }
@@ -21036,6 +21103,12 @@ ${e.o.says}`;
       const step = armKeeper.frame(num3(o.dt, 0, 0.25), palmUpNow(grips, head, facing, armKeeper.arm));
       answer.arm = step.arm;
       answer.armDropped = step.dropped;
+      const g = step.arm ? grips.find((x) => x.side === step.arm) : void 0;
+      if (g?.z) {
+        const place = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, armSeen?.on === g.side ? armSeen.kept : void 0);
+        armSeen = { on: g.side, kept: { seen: place.seen, edge: place.edge } };
+        answer.armPlace = place;
+      } else armSeen = void 0;
       tellOfArm();
     }
     return JSON.stringify(answer);
@@ -68006,9 +68079,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       fadeSeconds: FADE_S,
       stepReach: STEP_REACH,
       backStep: BACK_STEP,
-      // The arch and the world's tile on a forearm turned palm up (`hands()` says which, `arm`): each `armTile.width`
-      // metres wide and `armTile.gap` apart; the menu opened there at `armMenu.scale` of its size, `armMenu.above` metres
-      // above the forearm and `armMenu.towardEyes` of the way to the eyes.
+      // The arch and the world's tile on a forearm turned to the eyes (`hands()` says which, `arm`): each `armTile.width`
+      // metres wide and `armTile.gap` apart; the menu opened there at `armMenu.scale` of its size, where `hands()` says
+      // (`armPlace`, engine script 30). `armMenu.above` and `towardEyes` are for an add-on from before it.
       armTile: ARM_TILE,
       armMenu: ARM_MENU,
       jumpHeight: JUMP_HEIGHT,
@@ -73536,7 +73609,7 @@ ${who2}`;
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 29;
+  var VERSION = 30;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
