@@ -640,8 +640,8 @@ interface Limb {
 
 function makeDocentBody(file: DocentFile, look: Look): Body {
   const model = cloneSkinned(file.scene);
-  // Its nine skinned meshes (three levels of detail, three pieces each) move with the same bones: one skeleton for
-  // them all, so the bones are worked out and sent to the graphics card once a frame, not three times.
+  // Its skinned meshes (three levels of detail, each one mesh once its body, eye and chest are joined below) move with
+  // the same bones: one skeleton for them all, so the bones are worked out and sent to the graphics card once a frame, not three times.
   shareSkeletons(model);
   model.name = "docent";
   model.userData.nswpNoHit = true;
@@ -738,12 +738,19 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
   // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
   const eye = own.get("eye") ? ledPanel(own.get("eye") as THREE.MeshStandardMaterial, EYE_DOTS, 0.75, new THREE.Color(look.light)) : null;
   const chest = own.get("screen") ? ledPanel(own.get("screen") as THREE.MeshStandardMaterial, CHEST_DOTS) : null;
-  // Far off (level 2), its body, eye and chest in one draw: one mesh, one material painting each as its own does.
-  const farLevel = model.getObjectByName("LOD2");
+  // At every level of detail, its body, eye and chest in one draw: one mesh, one material painting each as its own
+  // does (the far level first, 2026-12-10; the near two since Worlds' count of the Cathedral's stage, 2026-12-11, where
+  // a near Docent was three draws). The eye's and the chest's own materials stay, holding their pictures' uniforms,
+  // which the one material reads.
   let far: THREE.MeshPhysicalMaterial | null = null;
-  if (farLevel && eye && chest && own.get("body") instanceof THREE.MeshPhysicalMaterial) {
+  if (eye && chest && own.get("body") instanceof THREE.MeshPhysicalMaterial) {
     far = farDocentMaterial(own.get("body") as THREE.MeshPhysicalMaterial, own.get("eye") as THREE.MeshStandardMaterial, own.get("screen") as THREE.MeshStandardMaterial);
-    if (far && !oneFarMesh(farLevel, far)) {
+    let joined = 0;
+    for (const name of ["LOD0", "LOD1", "LOD2"]) {
+      const level = model.getObjectByName(name);
+      if (far && level && oneFarMesh(level, far)) joined++;
+    }
+    if (far && !joined) {
       far.dispose();
       far = null;
     }
