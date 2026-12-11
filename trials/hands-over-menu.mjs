@@ -308,8 +308,14 @@ try {
     // In front of the face and a little down, as a wrist is raised to be looked at.
     const ahead = [w.eyes[0] + w.facing[0] * 0.36, w.eyes[1] + w.facing[1] * 0.36 - 0.07, w.eyes[2] + w.facing[2] * 0.36];
     await hold("controller", { left: ahead, right: [w.eyes[0] + w.facing[0] * 0.3 + 0.35, w.eyes[1] - 0.6, w.eyes[2] + w.facing[2] * 0.3] });
+    // Since the menu went on the arm (packages/sdk/src/arm-up.ts), a palm turned up brings the arch onto that forearm,
+    // and the menu opens there when asked (the other hand's press on the arch): it no longer opens by itself.
+    // Turned palm up, as trials/one-hud.mjs turns it: a quarter turn about the forward line, x (out of a left palm) to up.
+    await page.evaluate(() => window.__xr.controllers.left.quaternion.set(0, 0, Math.SQRT1_2, Math.SQRT1_2));
+    const arch = await until(async () => ((await page.evaluate(() => window.__nswpTest.console.describe().arm)) === "left" ? true : null), 6000);
+    if (arch) await page.evaluate(() => window.__nswpTest.console.setOpen(true));
     const up = await until(async () => { const d = await page.evaluate(() => window.__nswpTest.console.describe()); return d.open && d.mount === "wrist" ? d : null; }, 6000);
-    check("the wrist's console comes up when the left wrist is raised", !!up, await page.evaluate(() => { const d = window.__nswpTest.console.describe(); return { open: d.open, mount: d.mount }; }));
+    check("the left wrist raised brings the arch onto it, and the menu opened then is on the wrist", !!arch && !!up, await page.evaluate(() => { const d = window.__nswpTest.console.describe(); return { arm: d.arm, open: d.open, mount: d.mount }; }));
     if (up) {
       await page.waitForTimeout(700);
       const w2 = await where();

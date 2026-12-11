@@ -4,14 +4,15 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **Trials: stale menu checks brought up to date** (`trials/menu-client.mjs`, `trials/headset-menu-same.mjs`, `trials/door-hall.mjs`). These were the reds of the 2026-12-11 triage that were the trials', not the kit's.
+- **Trials: stale menu checks brought up to date** (`trials/menu-client.mjs`, `trials/headset-menu-same.mjs`, `trials/door-hall.mjs`, `trials/hands-over-menu.mjs`). These were the reds of the 2026-12-11 triage that were the trials', not the kit's.
   - **menu-client, launch visit:** it answers none of the world's sockets, since an answered socket presses its page and the room opens its relays on arrival (0c1e2d81). The seal keeps them off the network.
   - **menu-client, music:** it wheels the music bar into view before pressing along it, as the Sound tab is now longer than the sheet.
   - **menu-client, question:** it lets the world keep its chat pane, drawing nothing, as menu-keeper intends.
   - **menu-client, main visit:** it drops "Load people's files from anywhere" (gone since 832a0e31), which had stopped the visit part-way since 2026-12-04. It finds the world's tile by its new name ("…, from The Gallery", e1b55f41). It tries "nothing to write to" with a visitor who arrives unseen, the only one who has nothing since the room joins on arrival.
   - **headset-menu-same:** it gives the drawing the flat sheet's own height cap at each size, and lets the room's ICE servers be asked for (refused).
   - **door-hall:** it shows only the worlds' 360° pictures, at most as many as a hall keeps.
-  - **Still red, as kit faults for the builder:** menu-client's world `sound-delay` row, a second "Sound reaches you after" under the world's name (f97218dc); headset-menu-same's note under a two-line said strip.
+  - **hands-over-menu:** it turns the left controller palm up, as one-hud does, waits for the arch on that forearm, and then opens the menu, which goes on the wrist. Since the menu went on the arm (`arm-up.ts`), a raised wrist brings only the arch, and the menu opens when asked. The trial waited for it to open by itself, and so never reached its hands-not-covered check on the wrist, which now passes.
+  - **Still red, as kit faults for the builder:** menu-client's world `sound-delay` row, a second "Sound reaches you after" under the world's name (f97218dc); headset-menu-same's note under a two-line said strip; menu-in-headset's row that takes a file, whose session stays in VR with the device's chooser up (since `outOfVr` opens the chooser first and then ends the session, 49efa3b3), and so never offers Back into VR.
 - **The kit's tests stay on the machine** (`scripts/vitest-loopback-only.mjs`, a vitest setup file for every test of
   core and sdk): a test that opens a WebSocket or fetches anything but loopback is refused at once and fails, naming
   the address. It found `front-room.test.ts` reading people's names from public relays on every run (the owner's
