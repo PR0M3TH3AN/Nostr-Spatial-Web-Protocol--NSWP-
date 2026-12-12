@@ -13,5 +13,7 @@
   - **BitBrowser's own first-launch screens.** A first launch still shows Wolvic's Terms of Service and Privacy
     Policy.
   - **Licences.** Wolvic's and Chromium's notices, and where their source is, on the page or with the download.
-- **State:** asked (2026-12-11). The orchestrator's reading: the page can be built now, saying what BitBrowser is and
+- **State:** briefed (2026-12-11): the owner, to "build the page now, the download later": "Yes, build it now". BitBrowser
+  builds a static page in its own look, with "coming soon" for the download and no APK link; no deploy until the
+  owner adds the address in Cloudflare and says so. Earlier: asked (2026-12-11). The orchestrator's reading: the page can be built now, saying what BitBrowser is and
   showing it; its download waits for the four points above.
