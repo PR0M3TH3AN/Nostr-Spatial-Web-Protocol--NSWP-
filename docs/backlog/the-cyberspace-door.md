@@ -16,3 +16,6 @@
   version 31), and Godot's `NswpGate` draws the same door, its hyperspace a live shader rather than a still picture.
   `DOOR_LOOK` is not in the kit yet, so nothing has to keep this door out of it. Trials: `trials/main-door.mjs` (desk,
   phone, made-up headset, frame budget) and `trials/godot-main-door.mjs`.
+- **The owner on the look (2026-12-11):** shown the trial's pictures (desk straight on, at an angle and close; the
+  made-up headset and a phone straight on), and asked through the orchestrator whether the inside should be darker,
+  as in his picture: "It looks right". The look stays as it is.
