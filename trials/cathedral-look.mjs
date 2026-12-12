@@ -4,7 +4,8 @@
 // Sealed: the page is served to the browser at a made-up private address from sites/cathedral/dist, every other
 // request refused and every socket answered here with nothing. Nothing is sent anywhere. A console line about a
 // shader or WebGL is a failure: the hall draws with programs of its own (the snow, the mirror).
-// Made up: the headset, and the phone (a desktop Chrome told it is one).
+// Made up: the headset, and the phone (a desktop Chrome told it is one). The kit's draw budget (100,000 triangles, 50
+// calls) is judged at z 12 and at each stand near the stage (z -10, -14, -18, -21), at a desk and on a phone.
 //
 //   node scripts/build-sites.mjs cathedral --before-pictures && npm run trial -- trials/cathedral-look.mjs
 //   WAYS=desk,phone npm run trial -- trials/cathedral-look.mjs     (some of the three ways: each fits a short hold on a slow machine)
@@ -18,6 +19,8 @@ const DIST = join(NSWP, "sites", "cathedral", "dist");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp" };
 if (!existsSync(join(DIST, "app.js"))) throw new Error("Build it first: node scripts/build-sites.mjs cathedral --before-pictures");
 mkdirSync(SHOTS, { recursive: true });
+// Where the budget is judged as well as z 12, at a desk and on a phone: from the front pews to the stage.
+const NEAR_THE_STAGE = [-10, -14, -18, -21];
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 
 const results = {};
@@ -145,6 +148,20 @@ try {
     // each eye), so it says nothing of the hall alone: printed, and not judged.
     if (way === "headset") results[`${way}: within the kit's budget`] = "NOT JUDGED: the count includes the kit's own headset drawing";
     else check(`${way}: within the kit's budget (100,000 triangles, 50 draw calls)`, !drawn || (drawn.triangles <= 100000 && drawn.calls <= 50), drawn);
+    // And near the stage, in the aisle facing it, where the hall was over the budget unseen while only z 12 was judged
+    // (docs/backlog/cathedral-over-budget-near-the-stage.md): z -10 is the "6-stage" view's stand; the stage's front
+    // edge is at about z -24.35. Counted as trials/cathedral-stands.mjs counts, once a dozen frames have been drawn there.
+    if (way !== "headset") {
+      for (const z of NEAR_THE_STAGE) {
+        await ev((z) => (window.__nswpTest.teleport(0, z), window.__nswpTest.face(0, 4)), z);
+        const d = await ev(() => window.__nswpTest.framesDrawn());
+        await until(() => ev((d) => window.__nswpTest.framesDrawn() > d + 12, d), 30000);
+        const near = await ev(() => window.__nswpTest.drawn?.());
+        results[`${way}: drawn at z ${z}`] = near ?? null;
+        check(`${way}: within the kit's budget at z ${z}, facing the stage (100,000 triangles, 50 draw calls)`, !!near && near.triangles <= 100000 && near.calls <= 50, near);
+      }
+      await ev(() => window.__nswpTest.teleport(0, 12));
+    }
     check(`${way}: no page errors, and no shader or WebGL line in the console`, errors.length === 0, errors);
     await ctx.close();
   }
