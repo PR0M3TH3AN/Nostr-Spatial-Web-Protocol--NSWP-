@@ -8,7 +8,8 @@ This is version 0.153.0, cut for kit 0.153.0, from what is written down today.
 
 In it: starting a world from the template, writing a scene, doors and announcing, checking at a desk, on a phone and
 in a headset, keeping up with the kit, adding the kit to a site that already exists, and, new in 0.2.0, making an
-item, a game with items, and controls in every way of playing. The three new skills are written from the kit's guides
+item, a game with items, and controls in every way of playing. Since 2026-12-11 it has `port-a-game`, the one place to
+start porting an existing game (the guide beside it is `docs/port-a-game.md`). The three new skills are written from the kit's guides
 (`docs/making-an-item.md`, `docs/a-game-with-items.md`, `docs/controls-in-every-mode.md`), each of which a test holds
 to the kit.
 
