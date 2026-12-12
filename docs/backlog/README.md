@@ -351,3 +351,4 @@ urgent (a live fault), it goes first.
 | [guest-card-says-what-is-true](guest-card-says-what-is-true.md) | BitPortal's guest card says what is true: the same guest in every world, not "nothing about you is kept" | BitPortal | merged |
 | [bitblocks-home-bitportal-beside-tessera](bitblocks-home-bitportal-beside-tessera.md) | bitblocks.network gives BitPortal the same place as Tessera, with a current description | the orchestrator; the owner's word to deploy | live |
 | [directors-on-tessera](directors-on-tessera.md) | Directors published and installed through Tessera like skills, so a world becomes a different experience | nswp-agents | briefed |
+| [agents-local-first-upgradeable-intelligence](agents-local-first-upgradeable-intelligence.md) | Agents run on the device first; the same character gets smarter as models get cheaper, by swapping its decision-maker, never the world | NSWP-Agents | asked |
