@@ -88,6 +88,10 @@
   straight away, with the HUD in its places around it and the arch beside the world's tile to switch to BitPortal's.
   BitPortal's menu, once chosen, is drawn over everything, the world's own panels included. A world with no tile of
   its own: the step opens BitPortal's menu, as today. In a headset the visitor picks on the arm, as above.
+- **Confirmed (the owner, 2026-12-11):** "i think in our worlds were we want to use bitportals HUD as the default we
+  can keep it visable and in a world where they want their own HUD we share behind a picker". So the reading below
+  stands: a world that uses BitPortal's HUD keeps it in view; a world with its own HUD has the screen, and the two are
+  reached through the step in, the world's menu first with the arch beside it to switch.
 - Worlds at `"full"` keep the HUD up as today; the step is for a world that has taken the screen. The world's tile is
   everywhere. This is the orchestrator's reading (2026-12-09), to make the owner's "same HUD, only reached
   differently" true without hiding the HUD in rooms that show it now.
