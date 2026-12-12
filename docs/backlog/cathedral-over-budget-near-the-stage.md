@@ -6,8 +6,9 @@
   changes), then Worlds (widen the look trial … when they land, then the band)."
 - **Who:** Performance, for the two kit changes below. Then the Worlds session: widen `trials/cathedral-look.mjs` to
   judge the calls from z −10 to −21, then the Messiah's band (branch `messiah-band-2`).
-- **State:** asked. The band is parked on `messiah-band-2` (296a0c4f, from main 0489ac13, no PR) until both kit
-  changes land.
+- **State:** item 1 merged (NSWP 1516, kit 0.152.0); item 2 in review (Performance's branch `perf-held-batch`):
+  `trials/choir-draws.mjs` measured 50 → 39 calls at its desk-front view and 34 → 23 at desk-back, the same
+  triangles. The band is parked on `messiah-band-2` (296a0c4f, from main 0489ac13, no PR) until item 2 lands.
 
 ## What was measured
 
