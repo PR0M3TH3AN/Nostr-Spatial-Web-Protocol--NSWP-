@@ -59,6 +59,7 @@ It contacts the relays and each linked world's own server from this machine, so 
 - A door given as a plain https address has no picture to fetch.
 - A world that announced no picture keeps a field of light in its doorway. That is not a fault.
 - `npm run check` says, with a `!`, when a door in `home.json` has no picture.
+- A door to the visitor's main place (the place their client names first in the Travel tab, such as Cyberspace) is drawn by the kit as its own door: taller, warm neon, hyperspace inside. Nothing to set. It keeps its own light, not its picture's.
 - Each door's light is its picture's colour once the picture has come. `doorGlow` set to `"accent"` in `world.json` lights every door in the home's own colour instead. It is the owner's choice.
 
 ## Announcing a world made from the template

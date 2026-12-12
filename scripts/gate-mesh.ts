@@ -1,5 +1,6 @@
-// Writes the standard doorway's frame, as the reference kit models it (packages/sdk/src/models.ts, addArchFrame),
-// to a Wavefront OBJ on standard output, for an engine that can't run the kit's own modelling code.
+// Writes the standard doorway's frame, as the reference kit models it (packages/sdk/src/models.ts, addArchFrame), or with
+// `main` the door to the visitor's main place (addMainDoorFrame), to a Wavefront OBJ on standard output, for an engine
+// that can't run the kit's own modelling code.
 //
 // What the kit's surface (alloy.ts) needs of each corner goes in the places an OBJ has for it:
 //   v  x y z r g b    where it is, and its tone (the metal's own colour), as sRGB: an importer may keep a colour in
@@ -9,10 +10,12 @@
 //
 // Run by scripts/build-engine.mjs. Not for running by hand.
 import { MeshBuilder } from "../packages/sdk/src/mesh.js";
-import { addArchFrame } from "../packages/sdk/src/models.js";
+import { addArchFrame, addMainDoorFrame } from "../packages/sdk/src/models.js";
 
+const main = process.argv.includes("main");
 const b = new MeshBuilder().at();
-addArchFrame(b);
+if (main) addMainDoorFrame(b);
+else addArchFrame(b);
 const g = b.geometry();
 const at = (name: string) => g.getAttribute(name).array as ArrayLike<number>;
 const [p, n, tone, glow, flow] = [at("position"), at("normal"), at("tone"), at("glow"), at("flow")];
@@ -24,9 +27,9 @@ const f = (x: number) => {
 const srgb = (x: number) => (x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055);
 const count = p.length / 3;
 const out: string[] = [
-  "# The standard NSWP doorway's frame. Made from packages/sdk/src/models.ts by scripts/build-engine.mjs: change it there, not here.",
+  `# ${main ? "The NSWP door to a visitor's main place: its frame" : "The standard NSWP doorway's frame"}. Made from packages/sdk/src/models.ts by scripts/build-engine.mjs: change it there, not here.`,
   "# v: place and tone (sRGB). vt: glow, flow. vn: facing. Metres, y up, the opening facing +z and -z.",
-  "o nswp_gate_frame",
+  main ? "o nswp_main_door_frame" : "o nswp_gate_frame",
 ];
 for (let i = 0; i < count; i++) out.push(`v ${f(p[i * 3]!)} ${f(p[i * 3 + 1]!)} ${f(p[i * 3 + 2]!)} ${f(srgb(tone[i * 3]!))} ${f(srgb(tone[i * 3 + 1]!))} ${f(srgb(tone[i * 3 + 2]!))}`);
 for (let i = 0; i < count; i++) out.push(`vt ${f(glow[i]!)} ${f(flow[i]!)}`);

@@ -170,6 +170,7 @@ var kit: Dictionary = {
 	"gateHeight": 2.1,
 	"gateSpring": 1.35,
 	"gateSignHeight": 2.82,
+	"mainDoor": {"height": 2.625, "spring": 1.875, "signHeight": 3.745, "neon": "#ffb45c", "hyperspace": "#5aa8ff"},
 	"doorReach": 3.05,
 	"doorSpacing": 2.5,
 	"doorGlowStrength": 1.8,
@@ -867,6 +868,23 @@ func door_glow(door: Node, url: String, sha256: String) -> void:
 	var id := str(door.get_instance_id())
 	_glowing[id] = door
 	_js.doorGlow(JSON.stringify({"id": id, "picture": {"url": url, "sha256": sha256}}))
+
+
+## Whether a door to `url` is the door to the visitor's main place (their client's, or this world's
+## own), to be drawn as that door and no other: taller, warm neon, hyperspace inside (`kit.mainDoor`).
+## `NswpGate` asks this itself. False in the editor, where there is no visitor.
+func main_door(url: String) -> bool:
+	if _js == null or url == "":
+		return false
+	return bool(_js.mainDoor(url))
+
+
+## Whether the visitor wants things still: their look's Motion is off, or their system asks for
+## less motion. What moves by itself holds still while this is true. Ask it a few times a second at most.
+func still() -> bool:
+	if _js == null:
+		return false
+	return bool(_js.still())
 
 
 ## How a door's address should be read on its sign: `domain` is the part that says whose site

@@ -5,6 +5,7 @@
 //   engines/godot/addons/nswp/web/sounds/kit/        the kit's sound files, to go beside it too
 //   engines/godot/addons/nswp/web/docent/kit/        the kit's Docent, served by the world itself (NSWP.docent())
 //   engines/godot/addons/nswp/gate/frame.obj         the standard doorway's frame, as the kit models it
+//   engines/godot/addons/nswp/gate/main-frame.obj    the main place's door's frame, likewise
 //
 //   node scripts/build-engine.mjs           build
 //   node scripts/build-engine.mjs --check   fail if what is in the repository isn't what the source builds
@@ -43,6 +44,8 @@ const maker = join(work, "gate-mesh.mjs");
 execFileSync(esbuild, [join(root, "scripts/gate-mesh.ts"), "--bundle", "--platform=node", "--format=esm", "--log-level=warning", `--outfile=${maker}`], { stdio: "inherit", cwd: root });
 const frame = join(work, "frame.obj");
 writeFileSync(frame, execFileSync(process.execPath, [maker], { maxBuffer: 64 * 1024 * 1024 }));
+const mainFrame = join(work, "main-frame.obj");
+writeFileSync(mainFrame, execFileSync(process.execPath, [maker, "main"], { maxBuffer: 64 * 1024 * 1024 }));
 
 /** Every file under a folder, as paths from it. */
 function filesIn(dir, from = dir) {
@@ -66,6 +69,7 @@ const wanted = [
   [script, join(root, "engines", "nswp-engine.js")],
   [script, join(addon, "web", "nswp-engine.js")],
   [frame, join(addon, "gate", "frame.obj")],
+  [mainFrame, join(addon, "gate", "main-frame.obj")],
   ...filesIn(sounds).map((f) => [join(sounds, f), join(soundsCopy, f)]),
   ...filesIn(docentFiles).map((f) => [join(docentFiles, f), join(docentCopy, f)]),
 ];
@@ -80,7 +84,7 @@ if (check) {
     console.error(`Out of date, run node scripts/build-engine.mjs:\n${stale.map((f) => `  ${relative(root, f)}`).join("\n")}`);
     process.exit(1);
   }
-  console.log("engines/ is what the source builds: the script, the doorway's frame, the sounds and the Docent");
+  console.log("engines/ is what the source builds: the script, the doorways' frames, the sounds and the Docent");
 } else {
   for (const [from, to] of wanted) {
     if (same(from, to)) continue;

@@ -10,6 +10,12 @@ extends NswpPortal
 ## The frame is the reference kit's own model (`gate/frame.obj`, made from its modelling code)
 ## and the three surfaces are its own shaders, written for Godot (`gate/*.gdshader`). To draw a
 ## door your own way, use `NswpPortal` and draw what you like: this is only the default.
+##
+## A door to the visitor's main place (their client's, as the kit's Travel tab offers first) is
+## drawn as no other: 1.25 times as tall, a warm neon art-deco frame with wings and spires
+## (`gate/main-frame.obj`), and hyperspace inside, drawn as depth that turns as you walk round it
+## (`gate/hyperspace.gdshader`). The kit says which door that is (`Nswp.main_door`), so it is the
+## same door from home and from any world that links there, as the kit's own doors draw it.
 
 ## The door's colour: its light, and the seams in its frame.
 @export var accent: Color = Color("4cc9f0"):
@@ -18,6 +24,9 @@ extends NswpPortal
 		_colour()
 ## The colour of the words on its sign.
 @export var ink: Color = Color("f2f3f6")
+## Whether it is drawn as the door to the visitor's main place: as the kit says by its address
+## (the default), always, or never.
+@export_enum("By its address", "Always", "Never") var main_place: int = 0
 ## The colour of the ground it stands on, which its metal reflects and fades into with distance.
 @export var ground: Color = Color("04070b"):
 	set(value):
@@ -54,6 +63,10 @@ const FRAME := preload("res://addons/nswp/gate/frame.obj")
 const ALLOY := preload("res://addons/nswp/gate/alloy.gdshader")
 const VEIL := preload("res://addons/nswp/gate/veil.gdshader")
 const GLOW := preload("res://addons/nswp/gate/glow.gdshader")
+const MAIN_FRAME := preload("res://addons/nswp/gate/main-frame.obj")
+const HYPERSPACE := preload("res://addons/nswp/gate/hyperspace.gdshader")
+## The main place's door's sign: warm, as its neon is.
+const MAIN_INK := Color("ffd9a6")
 ## The sign is drawn 1024 pixels wide and hung 2.2 metres wide, as the kit's is.
 const SIGN_PIXELS := 1024
 const SIGN_METRES := 2.2
@@ -70,13 +83,26 @@ var _glow_from: Color
 var _glow_to: Color
 var _glow_s: float = 0.0
 var _glow_left: float = 0.0
+## Whether this is the door to the visitor's main place (`main_place`), decided when it is made.
+var main: bool = false
+var _pool: ShaderMaterial
+## The hyperspace's own clock, held while the visitor wants things still, and when that was last asked.
+var _clock: float = 0.0
+var _asked: float = 1.0
+var _still: bool = false
 
 
 func _ready() -> void:
 	super()
+	main = main_place == 1 or (main_place == 0 and Nswp.main_door(url))
 	var width := float(Nswp.kit.gateWidth)
 	var height := float(Nswp.kit.gateHeight)
 	var spring := float(Nswp.kit.gateSpring)
+	var sheet_height := height + 1.7
+	if main:
+		var m: Dictionary = Nswp.kit.mainDoor
+		height = float(m.height)
+		spring = float(m.spring)
 
 	# The shape a visitor walks into, if the scene gave it none.
 	if not _has_shape():
@@ -90,18 +116,25 @@ func _ready() -> void:
 	# The frame, in the kit's metal.
 	_alloy = ShaderMaterial.new()
 	_alloy.shader = ALLOY
-	_alloy.set_shader_parameter("gloss", 0.75)
+	_alloy.set_shader_parameter("gloss", 0.9 if main else 0.75)
 	var frame := MeshInstance3D.new()
 	frame.name = "Frame"
-	frame.mesh = FRAME
+	frame.mesh = MAIN_FRAME if main else FRAME
 	frame.material_override = _alloy
 	add_child(frame)
 
 	# The field of light that fills it.
 	_veil = ShaderMaterial.new()
-	_veil.shader = VEIL
-	_veil.set_shader_parameter("size", Vector2(width, height))
-	_veil.set_shader_parameter("spring", spring)
+	if main:
+		_veil.shader = HYPERSPACE
+		_veil.set_shader_parameter("height", height)
+		_veil.set_shader_parameter("spring", spring)
+		_veil.set_shader_parameter("half_width", width / 2.0)
+		_veil.set_shader_parameter("blue", Color(str(Nswp.kit.mainDoor.hyperspace)))
+	else:
+		_veil.shader = VEIL
+		_veil.set_shader_parameter("size", Vector2(width, height))
+		_veil.set_shader_parameter("spring", spring)
 	var veil := MeshInstance3D.new()
 	veil.name = "Veil"
 	var opening := QuadMesh.new()
@@ -112,7 +145,7 @@ func _ready() -> void:
 	add_child(veil)
 
 	# The light it gives off: a sheet either side of it, and a pool on the floor.
-	var sheet_size := Vector2(width + 2.6, height + 1.7)
+	var sheet_size := Vector2(width + 2.6, sheet_height)
 	for z: float in [0.125, -0.125]:
 		var sheet := QuadMesh.new()
 		sheet.size = sheet_size
@@ -121,6 +154,7 @@ func _ready() -> void:
 	var pool := QuadMesh.new()
 	pool.size = Vector2(3.4, 4.8)
 	var on_floor := _glow_mesh(pool, true, spring, width / 2.0 + 0.09)
+	_pool = on_floor.material_override
 	# Its corners are laid on the floor by its shader, so say where it really is.
 	on_floor.custom_aabb = AABB(Vector3(-1.7, 0.0, -2.4), Vector3(3.4, 0.05, 4.8))
 	add_child(on_floor)
@@ -128,7 +162,8 @@ func _ready() -> void:
 	_colour()
 	_hang_sign()
 	Nswp.add_door(self, label if label != "" else "A door")
-	if picture_url != "" and picture_sha256 != "":
+	# The main place's door keeps its own light: hyperspace needs no picture's colour.
+	if not main and picture_url != "" and picture_sha256 != "":
 		Nswp.door_glow(self, picture_url, picture_sha256)
 
 
@@ -136,6 +171,8 @@ func _ready() -> void:
 ## (`DOOR_GLOW_FADE_S`, 0.6 s, where the visitor's Motion is on). Its frame, veil and sign keep
 ## `accent`. `Nswp.door_glow` calls this with its picture's colour.
 func set_glow(colour: Color, fade: float = 0.6) -> void:
+	if main:
+		return
 	_glow_own = true
 	_glow_from = glow_colour
 	_glow_to = colour
@@ -146,6 +183,8 @@ func set_glow(colour: Color, fade: float = 0.6) -> void:
 
 
 func _process(delta: float) -> void:
+	if main:
+		_hyperspace(delta)
 	if _glow_left > 0.0:
 		_glow_left = maxf(0.0, _glow_left - delta)
 		var k := 1.0 - _glow_left / _glow_s
@@ -198,20 +237,43 @@ func _glow_mesh(mesh: Mesh, on_floor: bool, spring: float, radius: float) -> Mes
 	return instance
 
 
+## The hyperspace's streaks move on unless the visitor wants things still, and draw lighter on a
+## phone outside a headset, as the kit's do.
+func _hyperspace(delta: float) -> void:
+	_asked += delta
+	if _asked >= 1.0:
+		_asked = 0.0
+		_still = Nswp.still()
+		var phone := OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile")
+		_veil.set_shader_parameter("layers", 2.0 if phone and not get_viewport().use_xr else 3.0)
+	if not _still:
+		_clock = fmod(_clock + delta, 3600.0)
+		_veil.set_shader_parameter("clock", _clock)
+
+
+## The colour of its edges: `accent`, or the main place's door's own warm neon.
+func edge() -> Color:
+	return Color(str(Nswp.kit.mainDoor.neon)) if main else accent
+
+
 func _colour() -> void:
 	if _alloy == null:
 		return
-	_alloy.set_shader_parameter("accent", accent)
+	_alloy.set_shader_parameter("accent", edge())
 	_alloy.set_shader_parameter("ground", ground)
-	_veil.set_shader_parameter("accent", accent)
+	if not main:
+		_veil.set_shader_parameter("accent", accent)
 	# Its light follows `accent` until it has a colour of its own.
-	_light(glow_colour if _glow_own else accent)
+	_light(glow_colour if _glow_own else edge())
 
 
 func _light(colour: Color) -> void:
 	glow_colour = colour
 	for glow in _glows:
 		glow.set_shader_parameter("accent", colour)
+	# The main place's door's pool on the floor is the hyperspace's blue, spilling out of it.
+	if main and _pool != null:
+		_pool.set_shader_parameter("accent", Color(str(Nswp.kit.mainDoor.hyperspace)))
 
 
 ## The sign: a dark panel with the door's name and, under it, where it leads. Drawn once, as
@@ -240,7 +302,7 @@ func _hang_sign() -> void:
 	name_line.size = Vector2(size.x - 80.0, 72.0)
 	name_line.clip_text = true
 	name_line.add_theme_font_size_override("font_size", 56)
-	name_line.add_theme_color_override("font_color", ink)
+	name_line.add_theme_color_override("font_color", MAIN_INK if main else ink)
 	# A heavier cut of the font a web export carries, since a browser gives a game no fonts of its own.
 	var bold := FontVariation.new()
 	bold.base_font = ThemeDB.fallback_font
@@ -254,7 +316,7 @@ func _hang_sign() -> void:
 	where_line.size = Vector2(size.x - 80.0, 72.0)
 	where_line.clip_text = true
 	where_line.add_theme_font_size_override("font_size", 44)
-	where_line.add_theme_color_override("font_color", ink)
+	where_line.add_theme_color_override("font_color", MAIN_INK if main else ink)
 	panel.add_child(where_line)
 	add_child(view)
 
@@ -265,5 +327,5 @@ func _hang_sign() -> void:
 	_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_sign.shaded = false
 	_sign.no_depth_test = false
-	_sign.position.y = float(Nswp.kit.gateSignHeight)
+	_sign.position.y = float(Nswp.kit.mainDoor.signHeight) if main else float(Nswp.kit.gateSignHeight)
 	add_child(_sign)
