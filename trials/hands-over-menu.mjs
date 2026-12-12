@@ -44,10 +44,45 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
 };
 
+// Every WebGL context the page makes, numbered, and any of them lost: the desktop runner's red (34 times "Cannot read
+// properties of null (reading '0') at onDeviceFrame") is the made-up headset's own frame reading the clear colour of
+// the world's context, which WebGL answers with null only once that context is lost. Which one was lost, when, and
+// whether it was the world's own canvas is said in the failure, with the console's WebGL lines, so the cause is named
+// rather than the made-up headset's error being let through.
+const WATCH_CONTEXTS = `(() => {
+  window.__contexts = { made: 0, lost: [], loseCalls: [], errorsAt: [] };
+  const xrNow = () => window.__nswpTest?.state?.xr ?? null;
+  // Who asks for a loss on purpose (WEBGL_lose_context, three.js's forceContextLoss among them), with where from.
+  const ext = WebGL2RenderingContext.prototype.getExtension;
+  WebGL2RenderingContext.prototype.getExtension = function (name, ...rest) {
+    const got = ext.call(this, name, ...rest);
+    if (got && /lose_context/i.test(String(name)) && !got.__nswpWatched) {
+      got.__nswpWatched = true;
+      const lose = got.loseContext.bind(got);
+      got.loseContext = () => { window.__contexts.loseCalls.push({ atMs: Math.round(performance.now()), world: this.canvas === document.querySelector("canvas"), stack: (new Error().stack ?? "").split("\\n").slice(2, 8).map((l) => l.trim().slice(0, 160)) }); return lose(); };
+    }
+    return got;
+  };
+  // When each error on the page happened, and what the world was doing then (the first 40).
+  addEventListener("error", (e) => { if (window.__contexts.errorsAt.length < 40) window.__contexts.errorsAt.push({ atMs: Math.round(performance.now()), xr: xrNow(), lost: document.querySelector("canvas")?.__nswpGl?.isContextLost?.() ?? null, what: String(e.message).slice(0, 80) }); });
+  const get = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+    const made = get.call(this, kind, ...rest);
+    if (made && /webgl/.test(String(kind)) && !this.__nswpWatched) {
+      this.__nswpWatched = true;
+      this.__nswpGl = made;
+      const n = ++window.__contexts.made;
+      this.addEventListener("webglcontextlost", (e) => window.__contexts.lost.push({ n, atMs: Math.round(performance.now()), why: e.statusMessage ?? "", world: this === document.querySelector("canvas"), inPage: this.isConnected, size: [this.width, this.height], xr: xrNow() }));
+      this.addEventListener("webglcontextrestored", () => window.__contexts.lost.push({ n, restoredAtMs: Math.round(performance.now()) }));
+    }
+    return made;
+  };
+})();`;
+
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); ${WATCH_CONTEXTS}`);
   const sockets = new Set();
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => { sockets.add(new URL(ws.url()).host); ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); }); });
   await ctx.route("**/*", (route) => {
@@ -64,6 +99,8 @@ try {
   const errors = [];
   // With where it was thrown: one seen only on the desktop runner (a null read at [0], 32 times) was found by its stack.
   page.on("pageerror", (e) => errors.push(`${String(e).slice(0, 200)} at ${(e.stack ?? "").split("\n").find((l) => l.trim().startsWith("at "))?.trim().slice(3, 200) ?? "?"}`));
+  const glSaid = [];
+  page.on("console", (m) => { if (/webgl|gpu|context lost/i.test(m.text()) && glSaid.length < 20) glSaid.push(`${m.type()}: ${m.text().slice(0, 200)}`); });
   const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
   await page.bringToFront();
   await page.goto(`${WORLD}/${SHEET ? "?menu=sheet" : ""}`, { timeout: 60000 });
@@ -71,6 +108,14 @@ try {
   await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
   const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
   await until(() => enter.isVisible(), 10000);
+  // The world's context live, and so for a moment, before VR is entered. On the owner's desktop (NVIDIA's OpenGL path
+  // with a driver and library that don't match) Chrome's GPU process drops the context about 0.2 s after the page
+  // starts and gives it back about a second later, with no page code asking (2 runs in 3, at f2380e29). Entered in
+  // that gap, the made-up headset read its clear colour from the lost context every frame until it came back. That
+  // loss is the machine's: said below, not judged. A loss once the session has begun still fails.
+  const live = () => page.evaluate(() => { const g = document.querySelector("canvas")?.__nswpGl; return !!g && !g.isContextLost(); });
+  await until(async () => (await live()) && (await page.waitForTimeout(300), await live()), 15000);
+  const enteredAtMs = await page.evaluate(() => Math.round(performance.now()));
   await enter.click({ timeout: 15000 }).catch(() => undefined);
   check("the Gallery starts a session in the made-up headset", await until(() => page.evaluate(() => window.__nswpTest.state.xr === "presenting"), 30000), await page.evaluate(() => window.__nswpTest.state.xr));
 
@@ -329,7 +374,12 @@ try {
     }
   }
 
-  check("nothing went wrong on the page", errors.length === 0, errors);
+  const contexts = await page.evaluate(() => window.__contexts).catch(() => null);
+  check("nothing went wrong on the page", errors.length === 0, { errors: [...new Set(errors)], times: errors.length, contexts, glSaid });
+  results["WebGL contexts the page made (said, not judged)"] = contexts?.made ?? null;
+  const before = (contexts?.lost ?? []).filter((l) => (l.atMs ?? l.restoredAtMs) < enteredAtMs);
+  if (before.length) results["a WebGL context lost and given back before VR was entered (the machine's: said, not judged)"] = before;
+  check("no WebGL context of the page was lost once VR was entered", !!contexts && contexts.lost.every((l) => (l.atMs ?? l.restoredAtMs) < enteredAtMs) && !before.some((l, i) => l.atMs !== undefined && !before.slice(i + 1).some((r) => r.n === l.n && r.restoredAtMs !== undefined)), { enteredAtMs, contexts, glSaid });
   results["relays asked for, and answered here with nothing"] = [...sockets];
   await ctx.close();
 } finally {
