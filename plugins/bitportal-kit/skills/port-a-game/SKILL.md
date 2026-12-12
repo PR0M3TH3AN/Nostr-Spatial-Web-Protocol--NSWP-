@@ -1,0 +1,49 @@
+---
+name: port-a-game
+description: Start here when asked to port a game that already exists (Three.js, Godot, or another engine with a web export) into BitPortal, or to add BitPortal support to a game. Gives the steps in order, each with the skill or guide that does it, the bar the port must pass before it is called done, and which steps are the human's.
+---
+
+# Port a game into BitPortal
+
+A ported game is a world: a website with the kit's menu, controls, sign-in, saves, items and rooms, reached through doors. This skill is the order of the work and the bar at the end. Each step names where the how is written: another skill here, or a guide in the NSWP repository. Read that before you write code, and do not guess a call it does not name. The same steps, with every link, are `docs/port-a-game.md` in the NSWP repository.
+
+**Nobody has followed this yet.** No game from outside the kit's own project has been ported with it. Tell the owner so before you begin, and write down each place you had to guess.
+
+## Before you start
+
+- **Which way in.** Three.js uses the kit itself: skill `add-the-kit-to-an-existing-site` says how to copy it in. Godot 4 uses the addon, `engines/godot/addons/nswp/`. Another engine with a web export uses the engine script, `engines/nswp-engine.js`, and Unity and Unreal are not done: say so. The engine's calls are in `docs/other-engines.md`.
+- **The agreement.** Read "The agreement" in skill `add-the-kit-to-an-existing-site`. A ported game gives up its own login, its own way of sending a player to another site, and the key left of 1.
+- **What the kit replaces.** List what the game does for itself that the kit does instead: login, menu and settings, pause screen, leaderboard pages, saves, multiplayer. Each is taken out at the step that replaces it, never left beside the kit's.
+
+## The steps, in order
+
+Each step leaves a game that still runs. Check it at a desk before the next.
+
+| # | Step | Where the how is |
+|---|---|---|
+| 1 | Arrival and doors: how they arrived, the Airlock, the way home | Skill `add-the-kit-to-an-existing-site`; skill `doors-and-announcing`, "Doors out of a world"; for an engine, `docs/other-engines.md`, "The crossing's room" |
+| 2 | The shared menu and HUD; the game's own menu in the world's tile or gone | `docs/controls-kit.md`, "Using it" and "Sharing the screen with a world's own interface"; skill `controls-in-every-mode`, "Your world's own menu, beside the arch"; for an engine, `docs/other-engines.md`, "The same menu and the same sounds" |
+| 3 | Controls in every mode: meanings, not keys | Skill `controls-in-every-mode`; for an engine, `docs/other-engines.md`, whose meanings are fewer: say which the game misses |
+| 4 | Saves: the game's progress kept on the device and with their account | `docs/controls-kit.md`, "Keeping their progress"; for an engine, `docs/other-engines.md`, "Keeping a visitor's progress" |
+| 5 | Sign-in: the kit's one row, never the game's login | `docs/controls-kit.md`, "Who the visitor is, and signing in"; for an engine, `docs/other-engines.md`, "The same sign-in" |
+| 6 | Items: what a visitor carries works in the game, where it has a use for it | Skills `make-an-item` and `a-game-with-items`; for an engine, `docs/other-engines.md`, "Things visitors carry" |
+| 7 | Other people: the kit's room; a game's own multiplayer still connects nobody to someone they blocked | `docs/controls-kit.md`, "People and the camera"; for an engine, `docs/other-engines.md`, "Other people" |
+| 8 | The paid gate, only where the owner sells entry or keeps lists | `docs/integrating.md`, its row for a gate; for an engine, `docs/other-engines.md`, "A paid world's gate" |
+| 9 | Announcing: the manifest, a signed note, a door to it | Skill `doors-and-announcing` |
+
+Skill `a-game-with-items` says plainly where a world's code can't reach yet. Leave those parts out and say so.
+
+## Done means this
+
+Do not call the port done until each line holds and you can say how you know. What only a person holding a device can see, hand them as a list of exact things to look for. Never report it as seen.
+
+- **Smooth on a Quest 3S.** Within "Keeping it fast" in skill `write-a-scene`, or say by how much it is over. Then the owner's own headset.
+- **Works in VR, at a desk and on a phone.** Skill `check-in-every-mode`, all three.
+- **The kit's menu and controls.** The key left of 1 brings up the visitor's console and does nothing else. Every action has a meaning in all three modes: "What to check" in skill `controls-in-every-mode`.
+- **No flat pages of its own mid-game.** Nothing opens a page, tab or window of the game's own while playing.
+- **Saves kept.** Play, reload, and it is where it was. Signed in, on a second device, the same.
+- **A way home.** Home in the menu, every door through the Airlock, and "The agreement, by hand" in skill `check-in-every-mode`.
+
+## What is the human's
+
+Keys, announcing and deploys, as skill `bitportal-kit` says under "Making ready, and the human's steps": stop there, say what will be sent and where, and give the exact command. Prices, and what a paid gate sells, are the owner's too.

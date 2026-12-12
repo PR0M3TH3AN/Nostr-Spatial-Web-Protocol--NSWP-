@@ -87,6 +87,51 @@ describe("noticing that a world was updated while its page was open", () => {
   });
 });
 
+describe("a new build, said by the development server (localBuilds; scripts/serve-local.mjs)", () => {
+  /** A watcher whose word of builds the test gives. */
+  const building = (busy: () => boolean = () => false) => {
+    const held = { reloads: 0, told: 0, stopped: 0, built: () => {} };
+    const fresh = watchFresh({
+      manual: true,
+      stamp: async () => null,
+      reload: () => held.reloads++,
+      onStale: () => held.told++,
+      busy,
+      builds: (fn) => {
+        held.built = fn;
+        return () => held.stopped++;
+      },
+    });
+    return { fresh, held };
+  };
+  it("is taken at once by someone who isn't busy, with no mark to compare: the server sends none", () => {
+    const { fresh, held } = building();
+    held.built();
+    expect(fresh.stale).toBe(true);
+    expect(held.reloads).toBe(1);
+    expect(held.told).toBe(0);
+  });
+  it("is told once to someone busy (in a headset, signing in, writing), who reloads when they choose", async () => {
+    let busy = true;
+    const { fresh, held } = building(() => busy);
+    held.built();
+    held.built();
+    expect(held.reloads).toBe(0);
+    expect(held.told).toBe(1);
+    expect(fresh.stale).toBe(true);
+    busy = false;
+    expect(await fresh.check(true)).toBe(true);
+    expect(held.reloads).toBe(1);
+  });
+  it("is no longer heard once stopped", () => {
+    const { fresh, held } = building();
+    fresh.stop();
+    expect(held.stopped).toBe(1);
+    held.built();
+    expect(held.reloads).toBe(0);
+  });
+});
+
 describe("what a reload would break (reloadWouldBreak)", () => {
   const out = { view: () => ({ chat: { ready: false } }) } as unknown as Parameters<typeof reloadWouldBreak>[0];
   it("signing in, as well as being in a room or what the world adds (docs/backlog/phone-sign-in-reliable.md)", () => {

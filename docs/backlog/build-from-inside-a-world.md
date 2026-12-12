@@ -12,7 +12,8 @@
 - **Who:** the NSWP builder (the kit's dev mode and the Sessions tab), BitBrowser (Dev builds re-enter VR on a reload),
   BitPortal (Your computers, already being built), and the Nostr channel for Claude Code sessions: the nswp-agents
   session (the owner, 2026-12-11: "Agents session"), a design note and a proof first.
-- **State:** asked; the orchestrator's recommended shape below. After the HUD and sign-in work.
+- **State:** asked; the orchestrator's recommended shape below. After the HUD and sign-in work. The channel is live
+  (nswp-agents D315, D316); what the kit needs for part 3 is below (2026-12-11).
 
 ## The shape (the orchestrator's recommendation)
 
@@ -34,6 +35,96 @@
    picture as an attachment, and replies read aloud if he turns that on. Reading uses the arm menu's panel.
 4. **In the meantime:** "Your computers" in every world (your-computers-in-every-world.md) gives a terminal on the
    laptop inside a world, with the Bridge's speech-to-text, so `claude` can be run and spoken to there already.
+
+## Part 1, first piece: a new build reaches the page (the NSWP builder, 2026-12-11)
+
+- **What there was:** the template keeps x, z and facing through a reload (`createStay`, `src/plumbing/boot.ts`), and
+  the kit's `fresh.ts` reloads a page for the latest. But a page served from the laptop never heard of a new build:
+  the local server sends no file marks, so `fresh.ts` had nothing to compare.
+- **Built:** the local server says each new build at `/.well-known/nswp-build` (server-sent events, `built`, once the
+  built page has settled), and the kit listens on a local host only (`localBuilds`). Not busy: the new build loads at
+  once and he is put back where he stood. Busy (in a headset, signing in, in a room, writing): told, and Reload on
+  the bar.
+- **Head height (2026-12-11):** a rig's height is the floor of the entrance it started at, and a jump, a crouch or a
+  seat go on top; in a headset the head is the headset's own reading above that floor, at a desk a fixed 1.6 m. So
+  the one thing a reload lost was the floor: someone who came in by an entrance at another height was put back at
+  the main entrance's. `createStay` now keeps the floor's height (`y`), and our worlds keep and restore it; the
+  template's `boot.ts` follows with the next release. A crouch (a held key) and a seat (taken by a press) are not
+  kept: they start again standing.
+- **Still to come:** in a headset the reload is his press, since a reload ends VR.
+  - **BitBrowser's answer (2026-12-11, through the orchestrator):** it already carries every navigation of the VR
+    frame, a reload included, in all its builds. So a reload should arrive with `sessiongranted`, and the kit (since
+    0.153.0, NSWP 1551) enters VR on it. Untried on a headset: the owner's Quest check 80 first.
+  - **A probe, in BitBrowser's backlog, not in its current build:** `nswp.can("vr-reload") === true`. Once it ships,
+    the kit reloads a new build by itself in a headset where `nswp.can("vr-reload")` is true (`fresh.ts`: a headset
+    no longer counts as busy there), and keeps the press everywhere else. **Not to be built until the probe
+    exists.**
+  - Swapping the scene without a reload is a larger piece, after.
+
+## Part 3, the Sessions tab: what the kit needs (the NSWP builder, 2026-12-11)
+
+- **What it builds on:** the channel was proven live with the owner (nswp-agents D315, D316). Its thread format is
+  nswp-agents `docs/sessions-thread-format.md`: NIP-17 messages between his key and one key per session, on his own
+  relay, which asks every connection to sign in (NIP-42) and lets in only browser pages from origins it lists.
+  A session must be past its first prompt in its terminal before a message to it is acted on (D315).
+- **What the kit has already:** NIP-17 messages (protocol/14-people-and-messages.md; core `message.ts`), sealed and
+  opened by the signer (`seal`, `unwrap`), so the tab never holds his key. Messages from the owner to a session carry
+  only a `p` tag, which `seal` already writes.
+- **Five things it doesn't have, found against the format:**
+  1. **Signing in to the relay.** The relay wants a kind 22242 signed by the owner's key. The kit never has that
+     kind signed for a world (core `NEVER_KINDS`: anything that proves who someone is to a relay), and that rule
+     is right for worlds. So BitLogin needs one narrow new ability: sign 22242 only for the one relay address its
+     owner has set in BitLogin itself, never one a world names. That is BitLogin's to build, and his keys: his word.
+  2. **The relay's address.** The format gives it as a `ws://` address on his network. A world's page is https, so
+     its browser refuses `ws://` (mixed content), and every world's content rules allow `wss:` only. Recommended:
+     the laptop's dev server (`scripts/serve-local.mjs --lan --https`, the one address he already accepts in the
+     headset) carries the relay on each site's own address, at `/sessions-relay`, as wss with the same certificate,
+     and names it in the map it already publishes (`/.well-known/nswp-local.json`). Then nothing is set in any
+     world, the tab appears only in worlds served from the laptop (which is where building happens), and the
+     relay's origin list is the dev server's addresses.
+  3. **Replies and announcements carry tags the kit drops.** `readMessage` keeps only who, to whom, the words and
+     the time. The tab needs the `e` (which message a reply answers), `subject` (the session's name), and
+     `nswp-session` (its start: name, folder, branch). Core's `Message` gains them, with cases added in
+     `scripts/generate-vectors.ts`.
+  4. **Length.** The kit cuts a message at 2,000 characters (`MESSAGE_LIMITS.chars`); a session's reply is often
+     longer. Session threads get their own limit (the relay takes 256 KB), and the tab scrolls.
+  5. **Asking.** `seal` and `unwrap` need the world to have been let send messages. For his own sessions that must
+     not be a question in every world (his first rule): it comes with BitLogin's ability in 1, granted once, in
+     BitLogin, for the relay he set.
+- **The tab itself (the kit, in the arm menu):** shown only where the dev server names a relay and he is signed in.
+  One row per session, from its latest announcement: name, folder, branch, "last started" (never "running": there
+  is no stopped message). Its thread in rumor time, each reply under the message it answers. A field to type into,
+  where BitBrowser's speech-to-text writes too. A message with no reply after a few minutes is shown "not answered
+  yet: is the session past its first prompt?". Pictures and reading aloud come after (the format's "Later").
+- **The owner's word on 1 (2026-12-11):** "Yes, that one relay". BitLogin is writing it on its beta: it signs 22242
+  only for the one relay address he sets in BitLogin, granted once, together with sealing to his sessions. That
+  address is the one the tab connects to, `wss://<site>/sessions-relay` (nswp-agents 166: the relay takes it through
+  `NSWP_RELAY_URLS`, and BitLogin's check compares against the same).
+- **Built:** (a) core keeps `replyTo`, `subject` and `session`, and a session thread's reader takes 8,000 characters
+  (NSWP 1557, vectors `people.json` `sessionThreads`). (b) the local server carries the relay at `/sessions-relay`
+  on each site, passing the page's `Origin` through unchanged, and names it in `/.well-known/nswp-local.json` as
+  `sessionsRelay` (`--sessions-relay ws://…`, docs/local-server.md, "The Sessions relay, carried").
+- **(d), the tab, first part (2026-12-11):** built against a stand-in for BitLogin's frame, by the names in its
+  `docs/sessions-relay.md` R5a (`sessionsAuth`, `sessionsSeal`, `sessionsOpen`). The kit signs in to the relay,
+  reads every wrap to him, has the signer open them (announcements first, then what was waiting), lists each
+  session (name, branch, what is new) and puts its thread in the private-conversation panel at 8,000 characters,
+  written to with the headset keyboard and its microphone key (NSWP 1559). Then each reply drawn under the message
+  it answers, "started … ago" from a session's latest announcement, and "not answered yet" three minutes after his
+  last message with nothing from the session since.
+- **The real trial (2026-12-11, the ThinkPad, sealed):** BitLogin beta at 31d5fb8 built locally and answered as
+  bitlogin.network (never the live site); nswp-agents main's `relay.mjs`, and its `server.mjs` as two sessions
+  driven over stdio as Claude Code drives them; the Gallery and Grove from NSWP main, served with `--https
+  --sessions-relay`; scratch keys only. A throwaway account sets the relay on BitLogin's account page; the world is
+  signed in with the window's Allow, pressed with the mouse; the tab signs in to `relay.mjs` through the dev
+  server; both sessions are listed; a press opens one's thread; words typed there reach that session alone, and its
+  reply tool's answer is drawn under them. The Grove, at another port of the same machine and signed in all the
+  same, is refused by BitLogin, and its tab says why. Found and fixed: opening a thread held the page (`seen()`
+  said a change every time, and the panel says "seen" each time it is drawn). Found for BitLogin: where a browser
+  allows third-party cookies (Chrome's default), its window finds no frame in the world ("No BitLogin signer was
+  found"); the trial runs with them blocked, as Brave and the Quest browser have them.
+- **Order:** core's tags and limit (NSWP), then the dev server's relay path (NSWP, with nswp-agents for the relay's
+  origin list), then BitLogin's ability (BitLogin, his word), then the tab (NSWP). Part 1, keeping one's place
+  through a change, stands on its own and can go first.
 
 ## Done looks like
 

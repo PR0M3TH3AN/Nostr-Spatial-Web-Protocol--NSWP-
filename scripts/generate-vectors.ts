@@ -112,6 +112,8 @@ import {
   followForWorld,
   followsIn,
   sealMessage,
+  SESSION_LIMITS,
+  getEventHash,
   nip44Encrypt,
   openWrap,
   sealTemplate,
@@ -1528,9 +1530,49 @@ const files: Record<string, unknown> = {
   const forAWorld = sealMessage({ secretKey: KEY1, to: PK2, text: "Sent from a world.", now: T0, nonces: [N1, N2], auxRand: AUX })!;
   expectEqual("people/sealed_reader", openWrap(wrapSeal(forAWorld.seals[0], PK2, { now: T0, secretKey: ONCE, nonce: N2, random: 0, auxRand: AUX })!, KEY2)?.text, "Sent from a world.");
   expectEqual("people/sealed_writer", openWrap(wrapSeal(forAWorld.seals[1], PK1, { now: T0, secretKey: ONCE, nonce: N2, random: 0, auxRand: AUX })!, KEY1)?.to, [PK2]);
+  // A session thread (nswp-agents docs/sessions-thread-format.md): the first key is the owner, the session key a
+  // Claude Code session. Its replies and its announcement carry tags a reader keeps; a long reply is read with
+  // SESSION_LIMITS.chars by the tab, and as an ordinary message elsewhere.
+  const rumor = (from: string, tags: string[][], content: string, at = T0) => {
+    const unsigned = { kind: 14, pubkey: from, created_at: at, tags, content };
+    return { ...unsigned, id: getEventHash(unsigned) };
+  };
+  const toOwner = (r: ReturnType<typeof rumor>) => wrapped(sealed(r, KEY3, PK1), PK1);
+  const owners = rumor(PK1, [["p", PK3]], "Make the door in the Grove a little wider.");
+  const started = rumor(PK3, [["p", PK1], ["subject", "grove-door"], ["nswp-session", "start", "grove-door", "/home/owner/worlds/grove", "wider-door"]], 'Session "grove-door" started in /home/owner/worlds/grove on wider-door.');
+  const reply = rumor(PK3, [["p", PK1], ["e", owners.id, "", "reply"], ["subject", "grove-door"]], "Done: the door is 1.4 m wide now. Reload to see it.", T0 + 60);
+  const long = "The plan, in full. ".repeat(500).trim();
+  const longReply = rumor(PK3, [["p", PK1], ["e", owners.id, "", "reply"], ["subject", "grove-door"]], long, T0 + 120);
+  const odd = rumor(PK3, [["p", PK1], ["e", owners.id], ["e", "not an id", "", "reply"], ["subject", "line one\nline two"], ["nswp-session", "stop", "grove-door"], ["nswp-session", "start", "", "/somewhere", "main"]], "Tags out of their one form.", T0 + 180);
+  const noBranch = rumor(PK3, [["p", PK1], ["nswp-session", "start", "notes", "/home/owner/notes"]], 'Session "notes" started in /home/owner/notes on .');
+  const thread = (name: string, description: string, wrap: NostrEvent, readerKey: Uint8Array, reader: string) => ({
+    name,
+    description,
+    wrap,
+    reader,
+    expect: openWrap(wrap, readerKey, { chars: SESSION_LIMITS.chars }),
+    expectAsAMessage: openWrap(wrap, readerKey),
+  });
+  const sessionThreads = [
+    thread("owners_message", "The owner to a session: only a `p` tag, nothing more to keep.", wrapped(sealed(owners, KEY1, PK3), PK3), KEY3, "session"),
+    thread("announcement", "A session says it has started: its name in `subject`, and `session` from its `nswp-session` tag.", toOwner(started), KEY1, "key1"),
+    thread("reply", "A session's reply: `replyTo` is the owner's message it answers (an `e` tag marked reply).", toOwner(reply), KEY1, "key1"),
+    thread("long_reply", "A reply of 9,499 characters: 8,000 kept in a session thread, 2,000 as an ordinary message.", toOwner(longReply), KEY1, "key1"),
+    thread("tags_out_of_form", "An `e` with no reply mark, and one that isn't an id: no `replyTo`. A subject over two lines: one. A `stop`, and a start with no name: no `session`.", toOwner(odd), KEY1, "key1"),
+    thread("no_branch", "A start in a folder that isn't a git checkout: `branch` is empty.", toOwner(noBranch), KEY1, "key1"),
+  ];
+  expectEqual("people/session_owners", sessionThreads[0]!.expect, { id: owners.id, from: PK1, to: [PK3], text: owners.content, at: T0 });
+  expectEqual("people/session_started", sessionThreads[1]!.expect?.session, { name: "grove-door", folder: "/home/owner/worlds/grove", branch: "wider-door" });
+  expectEqual("people/session_subject", sessionThreads[1]!.expect?.subject, "grove-door");
+  expectEqual("people/session_reply", sessionThreads[2]!.expect?.replyTo, owners.id);
+  expectEqual("people/session_long", [sessionThreads[3]!.expect?.text.length, sessionThreads[3]!.expectAsAMessage?.text.length], [SESSION_LIMITS.chars, 2000]);
+  expectEqual("people/session_odd", [sessionThreads[4]!.expect?.replyTo, sessionThreads[4]!.expect?.subject, sessionThreads[4]!.expect?.session], [undefined, "line one line two", undefined]);
+  expectEqual("people/session_no_branch", sessionThreads[5]!.expect?.session, { name: "notes", folder: "/home/owner/notes", branch: "" });
+  // Each id is worked out from what the message says, never taken from it: the same as its writer's.
+  [owners, started, reply, longReply, odd, noBranch].forEach((r, n) => expectEqual(`people/session_${sessionThreads[n]!.name}_id`, sessionThreads[n]!.expect?.id, r.id));
   files["people.json"] = {
     description:
-      "People and messages (protocol/14-people-and-messages.md; NIP-02 and NIP-17). `follows`: `list` is the follow list a change starts from (`followList`, or null where none was found), `change` is what was asked, `expect` is the list to be signed, or null where nothing is signed, and `follows` is who it names. `fromAWorld`: what a signer does when a world it was let asks for one change (`followForWorld`): `list` is what the world handed over, `seen` the time of the newest list the signer has seen, and `expect` the list it signs for the first key, or null where it refuses. `sealedForAWorld`: what `sealMessage` gives for the first key writing to the second, with those nonces: the message as written, a seal the second key can open and one the first can. `messages`: `wrap` is a kind 1059 event and `reader` names the test key that tries to open it; `expect` is the message, or null where a reader must drop it. The wraps here are signed by a fixed throwaway key with fixed nonces so that they are reproducible: a real one uses a new key each time.",
+      "People and messages (protocol/14-people-and-messages.md; NIP-02 and NIP-17). `follows`: `list` is the follow list a change starts from (`followList`, or null where none was found), `change` is what was asked, `expect` is the list to be signed, or null where nothing is signed, and `follows` is who it names. `fromAWorld`: what a signer does when a world it was let asks for one change (`followForWorld`): `list` is what the world handed over, `seen` the time of the newest list the signer has seen, and `expect` the list it signs for the first key, or null where it refuses. `sealedForAWorld`: what `sealMessage` gives for the first key writing to the second, with those nonces: the message as written, a seal the second key can open and one the first can. `messages`: `wrap` is a kind 1059 event and `reader` names the test key that tries to open it; `expect` is the message, or null where a reader must drop it. The wraps here are signed by a fixed throwaway key with fixed nonces so that they are reproducible: a real one uses a new key each time. `sessionThreads`: a Claude Code session's thread with the owner (nswp-agents docs/sessions-thread-format.md), the first key the owner and the session key the session. `expect` is the message as a session thread's reader takes it (`openWrap(wrap, key, { chars: limits.chars })`), and `expectAsAMessage` as anyone else does. Beside the words a reader keeps `replyTo` (the first `e` tag marked reply, with an id), `subject` (the first `subject`, on one line) and `session` (the first `[\"nswp-session\", \"start\", name, folder, branch]` with a name), each cleaned as words are, on one line, at most `limits.name`, `limits.folder` and `limits.branch` characters; anything else is left out.",
     testKeys: { ...testKeys, throwaway: { label: "nswp test vector throwaway key", secretKey: hex(ONCE), pubkey: getPublicKey(ONCE) } },
     followList: had,
     follows,
@@ -1538,6 +1580,7 @@ const files: Record<string, unknown> = {
     written,
     messages,
     sealedForAWorld: { to: PK2, text: "Sent from a world.", now: T0, nonces: [hex(N1), hex(N2)], expect: forAWorld },
+    sessionThreads: { limits: SESSION_LIMITS, cases: sessionThreads },
   };
 }
 

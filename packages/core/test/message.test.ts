@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   buildMessage,
@@ -17,6 +20,7 @@ import {
   looksLikeWrap,
   MESSAGE_KIND,
   MESSAGE_LIMITS,
+  SESSION_LIMITS,
   MESSAGE_RELAYS_KIND,
   nip44Decrypt,
   nip44Encrypt,
@@ -253,5 +257,26 @@ describe("a signer that says what it offers", () => {
     expect(readSignerReply(signerMessage({ t: "state", id: "s1", unlocked: false, offers: [] }))).toEqual({ t: "state", id: "s1", unlocked: false, offers: [] });
     // One that doesn't say is not taken to offer nothing.
     expect(readSignerReply(signerMessage({ t: "state", id: "s1", unlocked: false }))).toEqual({ t: "state", id: "s1", unlocked: false });
+  });
+});
+
+describe("a session thread (nswp-agents docs/sessions-thread-format.md)", () => {
+  const people = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../vectors/people.json"), "utf8")) as {
+    sessionThreads: { limits: typeof SESSION_LIMITS; cases: { name: string; wrap: NostrEvent; reader: string; expect: unknown; expectAsAMessage: unknown }[] };
+  };
+  const keys: Record<string, Uint8Array> = { key1: sha256(utf8ToBytes("nswp test vector key 1")), session: sha256(utf8ToBytes("nswp test vector session key")) };
+
+  it("keeps a reply's message, a session's name and its start, and takes more words, as the vectors say", () => {
+    expect(people.sessionThreads.limits).toEqual(SESSION_LIMITS);
+    expect(people.sessionThreads.cases.length).toBeGreaterThanOrEqual(6);
+    for (const c of people.sessionThreads.cases) {
+      expect(openWrap(c.wrap, keys[c.reader]!, { chars: SESSION_LIMITS.chars }), c.name).toEqual(c.expect);
+      expect(openWrap(c.wrap, keys[c.reader]!), c.name).toEqual(c.expectAsAMessage);
+    }
+  });
+
+  it("an ordinary message's reader still stops at 2,000 characters, and cleanMessage at what it is asked", () => {
+    expect(cleanMessage("a".repeat(9000)).length).toBe(MESSAGE_LIMITS.chars);
+    expect(cleanMessage("a".repeat(9000), SESSION_LIMITS.chars).length).toBe(SESSION_LIMITS.chars);
   });
 });
