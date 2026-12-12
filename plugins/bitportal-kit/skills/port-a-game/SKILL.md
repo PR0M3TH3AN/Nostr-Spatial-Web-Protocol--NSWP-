@@ -12,7 +12,7 @@ A ported game is a world: a website with the kit's menu, controls, sign-in, save
 ## Before you start
 
 - **Which way in.** Three.js uses the kit itself: skill `add-the-kit-to-an-existing-site` says how to copy it in. Godot 4 uses the addon, `engines/godot/addons/nswp/`. Another engine with a web export uses the engine script, `engines/nswp-engine.js`, and Unity and Unreal are not done: say so. The engine's calls are in `docs/other-engines.md`.
-- **The agreement.** Read "The agreement" in skill `add-the-kit-to-an-existing-site`. A ported game gives up its own login, its own way of sending a player to another site, and the key left of 1.
+- **The agreement.** Read "The agreement" in skill `add-the-kit-to-an-existing-site`. A ported game gives up its own login, its own way of sending a player to another site, and the key left of 1 alone. Shift with the key left of 1 stays the game's, for a console of its own: keep a game's console there, don't strip it.
 - **What the kit replaces.** List what the game does for itself that the kit does instead: login, menu and settings, pause screen, leaderboard pages, saves, multiplayer. Each is taken out at the step that replaces it, never left beside the kit's.
 
 ## The steps, in order
@@ -39,7 +39,7 @@ Do not call the port done until each line holds and you can say how you know. Wh
 
 - **Smooth on a Quest 3S.** Within "Keeping it fast" in skill `write-a-scene`, or say by how much it is over. Then the owner's own headset.
 - **Works in VR, at a desk and on a phone.** Skill `check-in-every-mode`, all three.
-- **The kit's menu and controls.** The key left of 1 brings up the visitor's console and does nothing else. Every action has a meaning in all three modes: "What to check" in skill `controls-in-every-mode`.
+- **The kit's menu and controls.** The key left of 1 alone brings up the visitor's console and does nothing else. Shift with it stays the game's, for its own console. Every action has a meaning in all three modes: "What to check" in skill `controls-in-every-mode`.
 - **No flat pages of its own mid-game.** Nothing opens a page, tab or window of the game's own while playing.
 - **Saves kept.** Play, reload, and it is where it was. Signed in, on a second device, the same.
 - **A way home.** Home in the menu, every door through the Airlock, and "The agreement, by hand" in skill `check-in-every-mode`.
