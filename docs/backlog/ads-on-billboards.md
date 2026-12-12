@@ -128,3 +128,12 @@ What a world adds that a web page doesn't:
   billboards off: still the owner's, as above.
 
 State unchanged: asked; next after revenue splits; a design first.
+
+**An outside review (Astra 6.3, 2026-12-11)** read AdZap's serving and click code and agrees: AdZap kept apart from
+BitUnlock, pay by click (as AdZap does today, 5% fee, 3% for publishers who join in), never by a world's own report of
+what was seen, since a world's code can say anything. Its list for the kit's billboard: images that can be WebGL
+textures (cross-origin), several shapes of board, each shown ad tied to its own click so rotation can't send a visitor
+to the wrong advertiser, ads fetched only near the visitor, a visitor's switch to turn sponsored boards off, nothing of
+gaze, head movement, identity or purchases in any ad profile, and "save the sponsor for later" in VR, unpaid until
+they visit. Its best idea: boards that advertise BitPortal's own worlds, events and items (step 6 of the order in
+`bitunlock-revenue-splits`). State unchanged: asked; after revenue splits; a design first.

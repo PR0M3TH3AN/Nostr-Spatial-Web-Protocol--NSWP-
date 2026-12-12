@@ -118,3 +118,26 @@ checks its receipt the same way everywhere, desk, phone, headset and other engin
 - **State:** decided. The road's stages 1 (measure) and 2 (the shape, with pretend sats) are briefed to BitLogin's,
   BitUnlock's and the kit's sessions. Nothing is built, and nothing with real money is switched on.
 
+
+## An outside review of the creator economy (Astra 6.3, 2026-12-11)
+
+- **Shared by the owner** with no ask of his own beyond the review. Read-only on its side: it ran the three split
+  calculations locally, nothing real.
+- **Agrees with the decided model:** BitPortal the seller, BitUnlock orders, splits and receipts, BitLogin approval
+  and receipts, NSWP how worlds read them. Its 1,000-sat worked case through the shop: creator 820, shop's world 100,
+  BitPortal 70, BitUnlock 10 (920 to the creator when sold directly).
+- **A real gap, checked by the orchestrator the same night:** BitLogin's copy of the split
+  (`packages/widget/src/pay/shares.ts`, last changed 2026-11-21, on beta) has no shop share, where BitUnlock's and
+  NSWP's (both 2026-12-03) do; the review also found it places a rounding remainder differently on a 999-sat case
+  (not yet reproduced here). BitLogin's purchase reader (`pay/listing.ts`) reads only kind 30078 listings, where the
+  final form lets an item's or a world's own signed announcement be its listing. **One split, one vector set, in all
+  three** before any real money: briefed to BitLogin after `remembered`, using NSWP's vectors as the reference
+  (`vectors-come-from-the-generator`).
+- **Its order, which the orchestrator takes as the plan:** 1 the three agree (split and listing); 2 one whole paid
+  world in sandbox; 3 one paid item carried across three worlds; 4 a shop selling another maker's item, with its
+  commission; 5 an NSWP billboard showing an AdZap campaign; 6 a billboard for another BitPortal world or item; 7 real
+  money, only after payment tests, a legal review and the owner's word. "Resist adding more ways to earn until those
+  work beautifully."
+- **Also noted:** today's paid-world gate is soft (a world's public files can still be fetched); for costly worlds,
+  content handed out on a receipt or a server that admits players. Later, not now.
+- All of it sits behind the owner's 2026-12-11 word: sign-in and the HUD solid first, then `close-the-loop`.
