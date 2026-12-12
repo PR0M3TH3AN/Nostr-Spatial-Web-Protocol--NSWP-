@@ -6,7 +6,7 @@
 import { arrival } from "./index.js";
 
 /** An address's place: its site and its path (a trailing `/` and `index.html` aside), and its `#` where it has one. */
-function placeOf(url: string): { origin: string; path: string; hash: string } | null {
+function mainPlaceParts(url: string): { origin: string; path: string; hash: string } | null {
   try {
     const u = new URL(url);
     if (u.protocol !== "https:" && u.protocol !== "http:") return null;
@@ -22,7 +22,7 @@ function placeOf(url: string): { origin: string; path: string; hash: string } | 
  */
 export function leadsToMainPlace(url: string | null | undefined, main: string | null | undefined = arrival.mainPlace()?.url): boolean {
   if (!url || !main) return false;
-  const a = placeOf(url);
-  const b = placeOf(main);
+  const a = mainPlaceParts(url);
+  const b = mainPlaceParts(main);
   return !!a && !!b && a.origin === b.origin && a.path === b.path && (!b.hash || a.hash === b.hash);
 }

@@ -90,7 +90,7 @@ var NSWP = (() => {
     say: () => say2,
     signIn: () => signIn,
     start: () => start,
-    still: () => still,
+    still: () => wantsStill,
     target: () => target,
     view: () => view,
     who: () => who,
@@ -12099,8 +12099,8 @@ postMessage({ t: "started" });
       if (!gave) return;
       down.delete(e.code);
       if (![...down].some(([code, ms]) => isCtrl(code) && ms.includes("crouch"))) ctrlCrouching.delete(down);
-      const still2 = new Set([...down.values()].flat());
-      for (const m of gave) if ((MEANINGS[m] === "hold" || MEANINGS[m] === "release") && !still2.has(m)) tell2(m, false);
+      const still = new Set([...down.values()].flat());
+      for (const m of gave) if ((MEANINGS[m] === "hold" || MEANINGS[m] === "release") && !still.has(m)) tell2(m, false);
     };
     const letAllUp = () => {
       for (const [code] of down) onUp({ code });
@@ -63060,7 +63060,7 @@ if (fuv.x <= 1.0) {
     };
     const bob = { x: 0, y: 0 };
     const walked = { at: new Vector3(), has: false, far: 0, k: 0 };
-    const sway = (dt, still2) => {
+    const sway = (dt, still) => {
       const at = d.rig.getWorldPosition(new Vector3());
       const moved2 = walked.has ? hypot(at.x - walked.at.x, at.z - walked.at.z) : 0;
       walked.at.copy(at);
@@ -63068,7 +63068,7 @@ if (fuv.x <= 1.0) {
       const speed = dt > 0 ? moved2 / dt : 0;
       const walking = speed > 0.25 && speed < 14;
       if (walking) walked.far += moved2;
-      walked.k += ((walking && !still2 ? 1 : 0) - walked.k) * (dt > 0 ? Math.min(1, dt * 7) : 0);
+      walked.k += ((walking && !still ? 1 : 0) - walked.k) * (dt > 0 ? Math.min(1, dt * 7) : 0);
       const swing = d.theme?.().motion === false ? 0 : walked.k * (1 - sightK);
       const step = walked.far / STRIDE * Math.PI;
       bob.x = Math.sin(step) * 0.012 * swing;
@@ -67335,7 +67335,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let heldFor = "";
     let heldTall = 0;
     const tallOf = (r, n, w) => r.scrollHeight + (r.offsetHeight - r.clientHeight) + n.getBoundingClientRect().height + w.getBoundingClientRect().height;
-    const placeOf2 = (wide) => `${wide}|${host.style.getPropertyValue("--s")}|`;
+    const placeOf = (wide) => `${wide}|${host.style.getPropertyValue("--s")}|`;
     const keyOf = (at, s) => `${at}${s.id}|${JSON.stringify([s.note ?? "", s.said ?? null, s.card ? [s.card.title, s.card.sub, s.card.text, s.card.now, !!s.card.draw, s.card.acts ?? []] : null, s.items.map((i) => [i.id, i.kind, i.label, i.short, i.on, i.from ?? "", i.tone])])}`;
     const measureTab = (s, layOut) => {
       let made;
@@ -67383,7 +67383,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         aheadWaiting = false;
         if (!lastView || !lastLayOut || !sheet.hidden || host.hidden) return;
         measure.style.width = "";
-        const at = placeOf2(Math.round(measure.getBoundingClientRect().width));
+        const at = placeOf(Math.round(measure.getBoundingClientRect().width));
         const next = lastView.sections.find((s) => !measured.has(keyOf(at, s)));
         if (!next) return;
         if (doing() || left() < AHEAD_ROOM_MS) return void setTimeout(measureAhead, doing() ? AHEAD_QUIET_MS : 50);
@@ -67446,12 +67446,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       measure.style.width = `${across}px`;
       const here = tallOf(rows, note, said3);
       const around = sheet.getBoundingClientRect().height - here;
-      const at = placeOf2(wide);
+      const at = placeOf(wide);
       let most = here;
-      const still2 = /* @__PURE__ */ new Set();
+      const still = /* @__PURE__ */ new Set();
       for (const s of view2.sections) {
         const key = keyOf(at, s);
-        still2.add(key);
+        still.add(key);
         if (s.id === section) {
           measured.set(key, here);
           continue;
@@ -67464,7 +67464,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         most = Math.max(most, tall);
       }
       measure.replaceChildren();
-      for (const key of [...measured.keys()]) if (!still2.has(key)) measured.delete(key);
+      for (const key of [...measured.keys()]) if (!still.has(key)) measured.delete(key);
       sheet.style.maxHeight = `${tallest}px`;
       if (heldFor !== at) {
         heldFor = at;
@@ -67809,8 +67809,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         typingIn.input.focus();
         if (at && at[0] !== null && at[1] !== null) typingIn.input.setSelectionRange(at[0], at[1]);
       }
-      const still2 = new Set((wholeView ?? view2).sections.flatMap((s) => s.items.filter((i) => i.kind === "field").map((i) => i.id)));
-      for (const id3 of [...fields.keys()]) if (!still2.has(id3)) fields.delete(id3);
+      const still = new Set((wholeView ?? view2).sections.flatMap((s) => s.items.filter((i) => i.kind === "field").map((i) => i.id)));
+      for (const id3 of [...fields.keys()]) if (!still.has(id3)) fields.delete(id3);
       const bars = new Set((wholeView ?? view2).sections.flatMap((s) => s.items.filter((i) => i.kind === "slider").map((i) => i.id)));
       for (const id3 of [...sliders.keys()]) if (!bars.has(id3)) sliders.delete(id3);
       if (fresh && about) rows.scrollTop = 0;
@@ -70352,9 +70352,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return null;
     }
   };
-  var keptStillEncode = (still2) => new Promise((done) => {
+  var keptStillEncode = (still) => new Promise((done) => {
     try {
-      still2.toBlob((blob) => done(blob), "image/webp", 0.9);
+      still.toBlob((blob) => done(blob), "image/webp", 0.9);
     } catch {
       done(null);
     }
@@ -70406,7 +70406,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         })
       );
     };
-    const still2 = (item, tints) => {
+    const still = (item, tints) => {
       if (!showsItems()) return null;
       const key = keyOf(item, tints);
       const had = kept2.get(key);
@@ -70432,9 +70432,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return thumbOf(item, tints, key);
     };
     return {
-      still: still2,
+      still,
       // The chosen thing turns, drawn from its model; until it can be, it is shown still, as kept.
-      turning: (item, tints, moving2) => showsItems() ? inner.turning(item, tints, moving2) ?? still2(item, tints) : null,
+      turning: (item, tints, moving2) => showsItems() ? inner.turning(item, tints, moving2) ?? still(item, tints) : null,
       onChange(fn) {
         watchers10.add(fn);
         inner.onChange(fn);
@@ -70614,7 +70614,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       });
     };
     const previews = opts.previews ? keptStills(opts.previews, { ...opts.keep !== void 0 ? { keep: opts.keep } : {}, ...items2.thumb ? { thumb: (item) => items2.thumb(item) } : {}, ...items2.elsewhere ? { refused: (item) => items2.elsewhere({ model: item.model, script: null }) } : {} }) : null;
-    const still2 = (item) => () => {
+    const still = (item) => () => {
       const described = items2.known(item);
       return described && previews && showsItems() ? previews.still(described, bag.tints(item)) : null;
     };
@@ -70835,7 +70835,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           id: `bag-kept-${item.split(":")[1].slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
           kept: true,
           icon: "save",
-          picture: still2(item),
+          picture: still(item),
           on: () => inUse(item),
           faint: () => opts.rule() === "none" || !allowedHere(item),
           label: () => `${titleOf(item)}${opts.holding() === item ? ", in your hand: press to put it away" : wearing() === item ? ", on your head: press to take it off" : ""}, kept on your bar${refusedHere(item)}`,
@@ -70890,7 +70890,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               id: `bag-try-${item.d}`.slice(0, 60),
               kind: "tile",
               icon: "save",
-              picture: still2(item.id),
+              picture: still(item.id),
               on: () => chosen === item.id,
               label: () => `Try: ${item.title}${opts.holding() === item.id ? ", in your hand" : ""}. ${TRYING_WORDS}`,
               short: () => `Try: ${item.title}`,
@@ -70907,7 +70907,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               id: `bag-offer-${item.split(":")[1].slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
               kind: "tile",
               icon: "save",
-              picture: still2(item),
+              picture: still(item),
               on: () => chosen === item,
               // Not theirs yet: greyed, and still theirs to take with a press.
               faint: () => !inUse(item),
@@ -71140,7 +71140,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             id: `bag-${item.split(":")[1].slice(0, 8)}-${item.split(":")[2]}`.slice(0, 60),
             kind: "tile",
             icon: "save",
-            picture: still2(item),
+            picture: still(item),
             on: () => chosen === item,
             // In the bag (and in hand, which is in the bag): the bag in its corner. One this place refuses: dimmed, and said.
             mark: "bag",
@@ -74188,7 +74188,7 @@ ${who2}`;
   }
 
   // packages/sdk/src/main-place.ts
-  function placeOf(url) {
+  function mainPlaceParts(url) {
     try {
       const u = new URL(url);
       if (u.protocol !== "https:" && u.protocol !== "http:") return null;
@@ -74199,8 +74199,8 @@ ${who2}`;
   }
   function leadsToMainPlace(url, main2 = arrival.mainPlace()?.url) {
     if (!url || !main2) return false;
-    const a = placeOf(url);
-    const b = placeOf(main2);
+    const a = mainPlaceParts(url);
+    const b = mainPlaceParts(main2);
     return !!a && !!b && a.origin === b.origin && a.path === b.path && (!b.hash || a.hash === b.hash);
   }
 
@@ -74365,7 +74365,7 @@ ${who2}`;
   function mainDoor(url) {
     return leadsToMainPlace(typeof url === "string" ? url : "");
   }
-  function still() {
+  function wantsStill() {
     return prefersStill2() || engineParts()?.controls.theme.motion === false;
   }
   function home(state) {

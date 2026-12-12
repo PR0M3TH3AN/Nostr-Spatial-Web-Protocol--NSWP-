@@ -318,9 +318,10 @@ export function mainDoor(url: string): boolean {
  * moves by itself, as the hyperspace in the main place's door does, holds still while this is true. Cheap to ask; ask
  * it a few times a second at most.
  */
-export function still(): boolean {
+function wantsStill(): boolean {
   return prefersStill() || engineParts()?.controls.theme.motion === false;
 }
+export { wantsStill as still };
 
 /** Take the visitor home: their own client's start. Returns false, and does nothing, when there is no way there. */
 export function home(state?: string): boolean {
