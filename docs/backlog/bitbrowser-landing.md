@@ -13,7 +13,12 @@
   - **BitBrowser's own first-launch screens.** A first launch still shows Wolvic's Terms of Service and Privacy
     Policy.
   - **Licences.** Wolvic's and Chromium's notices, and where their source is, on the page or with the download.
-- **State:** briefed (2026-12-11): the owner, to "build the page now, the download later": "Yes, build it now". BitBrowser
+  - **BitBrowser's source published.** Its repository is private, and Wolvic's MPL-2.0 means BitBrowser's changes to
+    Wolvic's files must be published with the first download (BitBrowser's note, 2026-12-11; the page says they "come
+    with the download"). The two fork repositories in the owner's GitHub (on hold in BitBrowser's TODO) are the likely
+    way.
+- **State:** built, not live (2026-12-11): BitBrowser PR 72 merged (site/index.html, one static page, nothing loaded
+  from elsewhere, "coming soon" for the download). Live needs the owner's Cloudflare record and his word. Earlier: briefed (2026-12-11): the owner, to "build the page now, the download later": "Yes, build it now". BitBrowser
   builds a static page in its own look, with "coming soon" for the download and no APK link; no deploy until the
   owner adds the address in Cloudflare and says so. Earlier: asked (2026-12-11). The orchestrator's reading: the page can be built now, saying what BitBrowser is and
   showing it; its download waits for the four points above.
