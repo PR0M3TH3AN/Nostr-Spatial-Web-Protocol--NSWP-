@@ -25,7 +25,14 @@
     is not yet measured.
 - **Who:** NSWP-Agents (nswp-agents). BitBrowser later, for a model kept loaded between worlds; BitPortal's content
   rules (no WebAssembly today) would have to change for in-page local models, which is the owner's word.
-- **State:** asked (2026-12-11). "Eventually": behind the HUD, sign-in and `close-the-loop`, and after the portable
+- **The owner's decision, the same night:** "Yes i think local LLM is not something we need to do yet. But API driven
+  LLM is something i want in. And keys stored in the bitlogin vault so its seamless across worlds. lets just document
+  all this advice from astra and get back to getting bitlogin and our user experience working well." So: no on-device
+  models for now; models reached by API are wanted, with the visitor's keys kept in BitLogin's vault and used in every
+  world without being typed again (`agents-6-keys-in-bitlogin`); the agents' local rules, senses and memory stay the
+  base every model builds on. For now only the advice is written down (NSWP-Agents, a plan in nswp-agents); the two
+  fixes and the comparison wait with it, and the work goes back to BitLogin and the visitor's experience.
+- **State:** documenting (2026-12-11), on the owner's word above; then waits. Earlier: asked (2026-12-11). "Eventually": behind the HUD, sign-in and `close-the-loop`, and after the portable
   Director design (`directors-on-tessera`). First, at no cost: the two fixes above and a written plan for the layers.
   A paid comparison of the ways of seeing and deciding waits for the owner's word, with its cost said first.
 - **Related:** `agents-4-what-it-remembers`, `agents-5-thinking-deciding-speaking`, `agents-7-shared-and-always-on`,
