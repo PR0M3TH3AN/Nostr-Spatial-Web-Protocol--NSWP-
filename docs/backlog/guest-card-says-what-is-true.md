@@ -5,7 +5,7 @@
   figure on every visit", while You says "Every world in BitPortal knows it's the same guest", which is what happens
   (`guest-accounts`, `bitportal-is-one-place`).
 - **Who:** BitPortal.
-- **State:** briefed (2026-12-11): the card's words only, plain and true ("Go as a guest", the same guest in every
+- **State:** merged (2026-12-11, BitPortal 486); live with BitPortal's next release. Briefed the same day: the card's words only, plain and true ("Go as a guest", the same guest in every
   world with what you carry, sign in whenever you like), and the same promise fixed wherever else it appears.
   Not done, by the owner's standing rules: no new screen or prompt before the first entry, which the review
   suggested, and no change to the room or to Arrive unseen.

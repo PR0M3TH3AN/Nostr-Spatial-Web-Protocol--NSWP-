@@ -6,4 +6,5 @@
   BitPortal what they do for people. Its BitPortal row is also out of date ("a lobby … a room of doors"; "the other
   two blocks are not wired in yet").
 - **Who:** the orchestrator drafts it in `bitblocks`; a merge there deploys the public site.
-- **State:** asked (2026-12-11); the change to the public page waits for the owner's word.
+- **State:** live (2026-12-11): bitblocks PR 4, merged at 7d1e94b on the owner's "Yes, put it live", and read back from
+  bitblocks.network the same minute.
