@@ -2785,6 +2785,22 @@ category is the destination's own word, from its announcement
 ([NSWP-01](../protocol/01-worlds.md), "What kind of place it is"): copy it
 when you place the door, as you copy its picture.
 
+**The door to the visitor's main place** is drawn as no other
+([the design](plans/the-cyberspace-door.md)): 1.25 times as tall
+(`MAIN_DOOR_SCALE`), a warm neon art-deco frame with a lower arch either
+side and three spires on its crown, and hyperspace inside, drawn as depth
+behind the opening, so walking round it turns the tunnel and in a headset
+each eye sees its own. Its sign is warm too. Which door that is goes by
+address alone: the main place the Travel tab offers first
+(`arrival.mainPlace()`, the visitor's client's, or `configure({ defaultMain })`
+for someone no client brought). `createPortalGate` does it by itself, for
+the Room's doors, a hall's and a world's own; `{ main: false }` keeps a door
+plain, `{ main: true }` makes one the main place's door. Its light keeps its
+own colours, never its picture's; on a phone its tunnel draws fewer streaks,
+and where the visitor wants things still its streaks stand still. The engine
+script asks the same (`NSWP.mainDoor`), so a Godot `NswpGate` draws the same
+door.
+
 - **On a flat screen,** say what is pointed at beside the controls:
   `controls.setTarget("The Tour, at tour.example", ["Five stops that teach
   looking and moving.", "Click to visit"])`. It is a small card, always the

@@ -11,3 +11,11 @@
   same day: the door to a client's main place, 1.25 times as tall, a tunnel drawn as depth along the eye's line,
   warm neon edges, outside `DOOR_LOOK`.
 - **State (2026-12-08):** written down. With the builder after the kit release, beside `DOOR_LOOK`.
+- **State (2026-12-11):** building, by the builder. The kit draws it for any door to the main place
+  (`createPortalGate`, packages/sdk/src/main-door.ts), the engine script says which door it is (`NSWP.mainDoor`,
+  version 31), and Godot's `NswpGate` draws the same door, its hyperspace a live shader rather than a still picture.
+  `DOOR_LOOK` is not in the kit yet, so nothing has to keep this door out of it. Trials: `trials/main-door.mjs` (desk,
+  phone, made-up headset, frame budget) and `trials/godot-main-door.mjs`.
+- **The owner on the look (2026-12-11):** shown the trial's pictures (desk straight on, at an angle and close; the
+  made-up headset and a phone straight on), and asked through the orchestrator whether the inside should be darker,
+  as in his picture: "It looks right". The look stays as it is.

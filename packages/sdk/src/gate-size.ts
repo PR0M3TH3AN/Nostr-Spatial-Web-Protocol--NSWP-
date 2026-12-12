@@ -34,3 +34,21 @@ export const DOOR_GLOW_FADE_S = 0.6;
  * neighbour while its picture comes.
  */
 export const DOOR_GLOW_STRENGTH = 1.8;
+
+/**
+ * The door to the visitor's main place (docs/plans/the-cyberspace-door.md): taller than every other door by this, the
+ * same width, in every engine. The owner, 2026-12-08: "a bit taller by default than the other doors".
+ */
+export const MAIN_DOOR_SCALE = 1.25;
+/** Its opening's height, in metres. */
+export const MAIN_DOOR_HEIGHT = PORTAL_HEIGHT * MAIN_DOOR_SCALE;
+/** Where its straight sides end and its round top begins. */
+export const MAIN_DOOR_SPRING = MAIN_DOOR_HEIGHT - PORTAL_WIDTH / 2;
+/** How far above the floor the middle of its sign hangs: over the spires on its crown. */
+export const MAIN_DOOR_SIGN_HEIGHT = MAIN_DOOR_HEIGHT + 1.12;
+/**
+ * Its colours: the warm neon of its edges ("with the warm neon": amber to soft gold, never the cool cyan of the rest
+ * of Cyberspace), and the blue-white of the hyperspace inside. Its own, whatever a world's colours or a door's picture.
+ */
+export const MAIN_DOOR_NEON = "#ffb45c";
+export const MAIN_DOOR_HYPERSPACE = "#5aa8ff";

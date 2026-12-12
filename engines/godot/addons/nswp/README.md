@@ -100,7 +100,11 @@ func _ready() -> void:
   the sound volumes and the visitor's own music. `Nswp.play("cross")` plays
   a cue by name; `Nswp.say("...")` shows a few words.
 - **Doors.** An `NswpGate` is the standard doorway: set its `url`, `label`
-  and `accent`. It makes its own shape to walk into, lists itself in the
+  and `accent`. The one whose `url` is the visitor's main place (the kit
+  says, `Nswp.main_door`) draws itself as that door, as the kit's own worlds
+  do: 1.25 times as tall, a warm neon art-deco frame, and hyperspace inside
+  that turns as you walk round it. `main_place` makes it always or never
+  that door instead. It makes its own shape to walk into, lists itself in the
   menu, and lights when a visitor points at it from within ten feet. Moving
   the casual way, a press then goes through; moving the intense way, it is
   walked into. Walking in always goes through. From further off a door
@@ -400,7 +404,8 @@ yours to decide, and worth deciding on purpose.
 | `docent/*.gdshader` | The Docent's paint (`docent_paint`) and its eye and chest screens (`docent_screen`): the kit's own, written for Godot. |
 | `nswp_item_model.gd` | Writes a scene out as an item's model. Run it from a terminal. |
 | `gate/frame.obj` | The doorway's frame. Made from the reference kit's modelling code; don't edit it here. |
-| `gate/*.gdshader` | The kit's metal, the field of light in a doorway and its glow, written for Godot. |
+| `gate/main-frame.obj` | The frame of the door to the visitor's main place, likewise. |
+| `gate/*.gdshader` | The kit's metal, the field of light in a doorway and its glow, and the hyperspace in the main place's door (`hyperspace`), written for Godot. |
 | `web/` | What goes beside the exported page: the kit's script, its sounds and the Docent's files. Godot ignores this folder. |
 
 ## The example

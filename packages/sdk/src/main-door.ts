@@ -1,0 +1,149 @@
+/**
+ * The door to the visitor's main place, drawn as no other door is (docs/plans/the-cyberspace-door.md). The owner,
+ * 2026-12-08: "a cyber art-deco hyperspace door", "with the warm neon".
+ *
+ * Which door: the one whose address is the main place the kit already offers as the Travel tab's first row
+ * (`arrival.mainPlace()`: the client's, as its arrival said, or this world's own `configure({ defaultMain })`). The kit
+ * never names a client: whatever a client's main place is gets this door, wherever a door leads there.
+ *
+ * What it is: a round arch of brushed metal, 1.25 times as tall as a standard door (`MAIN_DOOR_SCALE`), with a lower
+ * arch standing either side of it like wings and three stepped spires on its crown, every edge a line of warm neon.
+ * Inside, hyperspace: streaks of blue-white light rushing out of a dark centre. The tunnel is drawn as depth behind the
+ * opening, found along each eye's own line through it, so walking round the door turns the tunnel, and in a headset
+ * the depth is each eye's own.
+ */
+import * as THREE from "three";
+import { MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_SPRING, PORTAL_WIDTH } from "./gate-size.js";
+import { MAIN_DOOR_NEON } from "./gate-size.js";
+import { MeshBuilder } from "./mesh.js";
+import { addMainDoorFrame } from "./models.js";
+import { resolveTheme } from "./ui/theme.js";
+import { leadsToMainPlace } from "./main-place.js";
+
+export { leadsToMainPlace };
+export { MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SCALE, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING } from "./gate-size.js";
+
+/** How much of the tunnel is drawn: `full` at a desk and in a headset, `light` on a phone (fewer streaks, the same look). */
+export type MainDoorDetail = "full" | "light";
+
+/** A phone's touch screen with nothing to hover: the lighter tunnel, unless in a headset. */
+export function mainDoorDetail(presenting = false): MainDoorDetail {
+  if (presenting) return "full";
+  try {
+    return globalThis.matchMedia?.("(hover: none) and (pointer: coarse)").matches ? "light" : "full";
+  } catch {
+    return "full";
+  }
+}
+
+let frameGeometry: THREE.BufferGeometry | null = null;
+/**
+ * The main place's door frame, built once and shared (`addMainDoorFrame`, models.ts): one shape, with its neon as the
+ * alloy's lights, so the whole frame is one draw. Draw it in alloy (alloy.ts), lit warm.
+ */
+export function mainDoorFrameGeometry(): THREE.BufferGeometry {
+  if (frameGeometry) return frameGeometry;
+  const b = new MeshBuilder().at();
+  addMainDoorFrame(b);
+  frameGeometry = b.geometry();
+  return frameGeometry;
+}
+
+/**
+ * Hyperspace, for the opening (a plane `PORTAL_WIDTH` by `MAIN_DOOR_HEIGHT`, centred on its own origin): streaks of
+ * light on the inside of a tunnel behind it, found along the eye's line through each point, so the tunnel turns as the
+ * visitor walks round and runs away from whichever side they look from. Its uniforms: `uTime` (held while the visitor
+ * wants things still), `uAim`, and `uLayers`, how many walls of streaks (3 full, 2 light).
+ */
+export function hyperspaceMaterial(detail: MainDoorDetail = "full"): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uAim: { value: 0 },
+      uLayers: { value: detail === "light" ? 2 : 3 },
+      uBlue: { value: new THREE.Color(MAIN_DOOR_HYPERSPACE) },
+      uH: { value: MAIN_DOOR_HEIGHT },
+      uSpring: { value: MAIN_DOOR_SPRING },
+    },
+    // Where the eye is, in the opening's own space, from the view it is drawn for: each eye's own in a headset.
+    vertexShader: `varying vec3 vP; varying vec3 vEye;
+      void main(){
+        vP = position;
+        vEye = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `uniform float uTime; uniform float uAim; uniform float uLayers; uniform vec3 uBlue; uniform float uH; uniform float uSpring;
+      varying vec3 vP; varying vec3 vEye;
+      float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
+      void main(){
+        // The opening: straight sides, then the round head.
+        vec2 p = vec2(vP.x, vP.y + uH * 0.5);
+        float half_ = ${(PORTAL_WIDTH / 2).toFixed(3)};
+        float d = p.y < uSpring ? half_ - abs(p.x) : half_ - length(p - vec2(0.0, uSpring));
+        if (d < 0.0) discard;
+        // The eye's line through this point, with the tunnel running away from the eye, whichever side it is on.
+        vec3 D = normalize(vP - vEye);
+        float into = abs(D.z) + 1e-4;
+        vec2 o = vec2(p.x, p.y - uH * 0.5); // from the tunnel's axis, at the middle of the opening
+        vec2 dxy = D.xy;
+        vec3 c = uBlue * 0.05;
+        float a = dot(dxy, dxy) + 1e-6;
+        for (int i = 0; i < 3; i++) {
+          if (float(i) >= uLayers) break;
+          float fi = float(i);
+          float R = 1.5 + fi * 0.75;
+          float b = dot(o, dxy);
+          float cc = dot(o, o) - R * R;
+          float t = (-b + sqrt(max(b * b - a * cc, 0.0))) / a;
+          vec2 q = o + dxy * t;
+          float w = t * into; // how deep into the tunnel it meets this wall
+          float ang = atan(q.y, q.x) / 6.2831853 + 0.5;
+          float N = 70.0 + fi * 40.0;
+          float cell = floor(ang * N);
+          float h = hash(cell + fi * 101.0);
+          float across = abs(fract(ang * N) - 0.5);
+          float line = smoothstep(0.18, 0.0, across);
+          float seg = fract(w * (0.07 + 0.05 * h) + uTime * (0.55 + 0.6 * h) + h * 9.0);
+          float streak = smoothstep(0.42, 0.0, seg) * smoothstep(0.0, 0.03, seg) * step(0.35, h);
+          float fade = exp(-w * 0.045) * smoothstep(0.0, 1.2, w);
+          vec3 tint = mix(uBlue * 1.25, vec3(0.85, 0.94, 1.0), streak * streak * 0.6 + 0.1 * h);
+          c += tint * line * streak * fade * (1.1 - fi * 0.22);
+          // A haze of the same blue along each wall, so the tunnel reads as a place between the streaks.
+          c += uBlue * 0.05 * fade * (1.0 - fi * 0.3);
+        }
+        // Far away, down the axis: a dark heart with a few still stars.
+        float far = 1.0 - smoothstep(0.0, 0.35, length(dxy) / into);
+        vec2 sp = D.xy / into * 45.0;
+        vec2 sc = floor(sp);
+        float star = step(0.9, hash(sc.x + sc.y * 57.0)) * smoothstep(0.12, 0.0, length(fract(sp) - 0.5));
+        c = mix(c, vec3(0.0, 0.005, 0.02) + star * vec3(0.55, 0.7, 1.0) * 0.5, far * 0.85);
+        // Light along the rim of the opening, and the blue glow where it meets the floor.
+        c += uBlue * (exp(-d * 22.0) * 0.45 + exp(-p.y * 7.0) * 0.6);
+        c *= 1.0 + uAim * 0.45;
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** Whether the visitor wants things still (`prefers-reduced-motion`, or the motion setting in their look): asked a few times a second at most. */
+export function mainDoorStill(): () => boolean {
+  let asked = -Infinity;
+  let still = false;
+  return () => {
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (now - asked > 1000) {
+      asked = now;
+      try {
+        still = !resolveTheme().motion;
+      } catch {
+        still = false;
+      }
+    }
+    return still;
+  };
+}
+
+/** The warm neon, as a colour. */
+export const mainDoorNeon = (): THREE.Color => new THREE.Color(MAIN_DOOR_NEON);

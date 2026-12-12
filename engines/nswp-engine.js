@@ -66,6 +66,7 @@ var NSWP = (() => {
     loaded: () => loaded2,
     loading: () => loading3,
     main: () => main,
+    mainDoor: () => mainDoor,
     menu: () => menu,
     model: () => model,
     moved: () => moved,
@@ -89,6 +90,7 @@ var NSWP = (() => {
     say: () => say2,
     signIn: () => signIn,
     start: () => start,
+    still: () => wantsStill,
     target: () => target,
     view: () => view,
     who: () => who,
@@ -18875,6 +18877,12 @@ ${e.o.says}`;
   var DOOR_SPACING = 2.5;
   var DOOR_GLOW_FADE_S = 0.6;
   var DOOR_GLOW_STRENGTH = 1.8;
+  var MAIN_DOOR_SCALE = 1.25;
+  var MAIN_DOOR_HEIGHT = PORTAL_HEIGHT * MAIN_DOOR_SCALE;
+  var MAIN_DOOR_SPRING = MAIN_DOOR_HEIGHT - PORTAL_WIDTH / 2;
+  var MAIN_DOOR_SIGN_HEIGHT = MAIN_DOOR_HEIGHT + 1.12;
+  var MAIN_DOOR_NEON = "#ffb45c";
+  var MAIN_DOOR_HYPERSPACE = "#5aa8ff";
 
   // packages/sdk/src/audio-latency.ts
   var LATENCY_MOST_S = 1;
@@ -68267,6 +68275,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       gateHeight: PORTAL_HEIGHT,
       gateSpring: PORTAL_SPRING,
       gateSignHeight: PORTAL_SIGN_HEIGHT,
+      // The door to the visitor's main place (`mainDoor(url)` says which): its height, where its head begins and its sign
+      // hangs, and its colours, the warm neon of its edges and the blue of the hyperspace inside.
+      mainDoor: { height: MAIN_DOOR_HEIGHT, spring: MAIN_DOOR_SPRING, signHeight: MAIN_DOOR_SIGN_HEIGHT, neon: MAIN_DOOR_NEON, hyperspace: MAIN_DOOR_HYPERSPACE },
       doorReach: DOOR_REACH,
       // The least distance between two doors' middles: lay doors out no nearer than this.
       doorSpacing: DOOR_SPACING,
@@ -74176,8 +74187,25 @@ ${who2}`;
     return out;
   }
 
+  // packages/sdk/src/main-place.ts
+  function mainPlaceParts(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+      return { origin: u.origin, path: u.pathname.replace(/\/index\.html$/, "/").replace(/\/+$/, ""), hash: u.hash };
+    } catch {
+      return null;
+    }
+  }
+  function leadsToMainPlace(url, main2 = arrival.mainPlace()?.url) {
+    if (!url || !main2) return false;
+    const a = mainPlaceParts(url);
+    const b = mainPlaceParts(main2);
+    return !!a && !!b && a.origin === b.origin && a.path === b.path && (!b.hash || a.hash === b.hash);
+  }
+
   // packages/sdk/src/engine.ts
-  var VERSION = 30;
+  var VERSION = 31;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
@@ -74333,6 +74361,12 @@ ${who2}`;
     const st = stateOf(state);
     leaveThen({ title: place.title, address: hostOf2(place.url) }, () => void portal.main(st));
     return true;
+  }
+  function mainDoor(url) {
+    return leadsToMainPlace(typeof url === "string" ? url : "");
+  }
+  function wantsStill() {
+    return prefersStill2() || engineParts()?.controls.theme.motion === false;
   }
   function home(state) {
     const airlock = portal.airlockFor();
