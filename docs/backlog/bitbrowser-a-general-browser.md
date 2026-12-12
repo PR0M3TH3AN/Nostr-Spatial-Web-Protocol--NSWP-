@@ -28,6 +28,11 @@
      doors, for as long as the visitor stays in it. Embedded storage for BitLogin's family (bitlogin.network,
      login.bitportal.network) is part of the same place. Any other website asks once, as browsers do, and its answer is
      kept for that site.
+     **Then, the same night:** "Bitportal worlds should be treated as all one location. Any other website that is not
+     bitportal complient should be a per-site basis for permissions." Asked how the browser knows a site is BitPortal
+     (listed in Cyberspace, or any site saying so itself), his answer: "it should be : Listed in Cyberspace". So a
+     BitPortal world is one listed in Cyberspace's world list, which his official key controls, wherever it is hosted,
+     plus bitportal.network itself. A kit world not listed yet asks once for its own site until it is listed.
 - **Also from the review:** the BitLogin client BitPortal uses can say a sign-in worked without saying whether it was
   kept, and BitPortal then reads the room again and can lose a sign-in kept for this visit only. BitLogin passing
   `remembered` on, and BitPortal signing in in place where it isn't kept
