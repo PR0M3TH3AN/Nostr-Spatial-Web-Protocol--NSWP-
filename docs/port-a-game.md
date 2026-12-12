@@ -22,7 +22,8 @@ other result.
 - **Read the agreement** every world keeps:
   [integrating.md](integrating.md), "The agreement: required". A ported game
   gives up its own sign-in, its own way of sending a player to another site,
-  and the key left of 1.
+  and the key left of 1 alone. Shift with the key left of 1 stays the
+  game's, for a console of its own: keep a game's console there, don't strip it.
 - **Read the game.** List what it does for itself that the kit does
   instead: its login screen, its menu and settings, its pause screen, its
   leaderboard pages, its own saves, its own multiplayer. Each one is taken
@@ -59,7 +60,7 @@ look for (skill `check-in-every-mode`); never report it as seen.
 |---|---|
 | Smooth on a Quest 3S | Within the budget in skill `write-a-scene`, "Keeping it fast" (about 100,000 triangles, 50 draw calls, four lights, no real-time shadows or post-processing), or say by how much it is over. Then the owner's headset: [headset-checklist.md](headset-checklist.md) |
 | Works in VR, at a desk and on a phone | Skill `check-in-every-mode`; `node scripts/probe-world.mjs <address>` ([integrating.md](integrating.md), "Saying what devices a world is for") |
-| The kit's menu and controls, the same as every world | The key left of 1 brings up the visitor's console and does nothing else; every action of the game has a meaning in all three modes (skill `controls-in-every-mode`, "What to check") |
+| The kit's menu and controls, the same as every world | The key left of 1 alone brings up the visitor's console and does nothing else, and Shift with it stays the game's, for its own console; every action of the game has a meaning in all three modes (skill `controls-in-every-mode`, "What to check") |
 | No flat pages of its own mid-game | Nothing opens a page, a tab or a window of the game's own while playing; the game's menus are in the world's tile or gone |
 | Saves kept | Play, reload, and it is where it was; signed in, on a second device, the same |
 | A way home | Home in the menu, and every door through the Airlock: skill `check-in-every-mode`, "The agreement, by hand" |
