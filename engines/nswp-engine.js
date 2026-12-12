@@ -7606,6 +7606,13 @@ ${roomName}`)));
     /** No more than this many relays are taken from someone's list. */
     relays: 4
   };
+  var SESSION_LIMITS = {
+    chars: 8e3,
+    /** The most characters of a session's name, its folder and its branch, as a reader keeps them. */
+    name: 100,
+    folder: 300,
+    branch: 200
+  };
   var UNSEEN2 = [
     [0, 9],
     [11, 31],
@@ -7617,17 +7624,18 @@ ${roomName}`)));
     [65279, 65279],
     [65529, 65531]
   ];
-  function cleanMessage(text2) {
+  function cleanMessage(text2, chars = MESSAGE_LIMITS.chars) {
     if (typeof text2 !== "string")
       return "";
     let out = "";
-    for (const ch of text2.slice(0, MESSAGE_LIMITS.chars * 8).normalize("NFC")) {
+    for (const ch of text2.slice(0, chars * 8).normalize("NFC")) {
       const code = ch.codePointAt(0);
       out += UNSEEN2.some(([from, to]) => code >= from && code <= to) ? " " : ch;
     }
     out = out.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-    return [...out].slice(0, MESSAGE_LIMITS.chars).join("").trim();
+    return [...out].slice(0, chars).join("").trim();
   }
+  var oneLine = (text2, chars) => cleanMessage(text2, chars).replace(/\n+/g, " ");
   function wrapSeal(seal, to, o) {
     if (!isHex64(to) || !seal || seal.kind !== SEAL_KIND || seal.tags.length !== 0 || !verifyEvent(seal))
       return null;
@@ -7642,6 +7650,31 @@ ${roomName}`)));
   }
   function looksLikeWrap(event, reader) {
     return !!event && event.kind === WRAP_KIND && typeof event.content === "string" && event.tags.some((t) => t[0] === "p" && t[1] === reader) && verifyEvent(event);
+  }
+  function readMessage(opened, seal, reader, o = {}) {
+    let m;
+    try {
+      m = JSON.parse(opened);
+    } catch {
+      return null;
+    }
+    if (!m || typeof m !== "object" || m.kind !== MESSAGE_KIND || m.pubkey !== seal.pubkey || !isHex64(m.pubkey))
+      return null;
+    if (typeof m.content !== "string" || typeof m.created_at !== "number" || !Number.isInteger(m.created_at) || !Array.isArray(m.tags))
+      return null;
+    if (!m.tags.every((t) => Array.isArray(t) && t.every((item) => typeof item === "string")))
+      return null;
+    const to = [...new Set(m.tags.filter((t) => t[0] === "p" && isHex64(t[1])).map((t) => t[1]))];
+    const text2 = cleanMessage(m.content, o.chars);
+    if (to.length === 0 || !text2 || m.pubkey !== reader && !to.includes(reader))
+      return null;
+    const id2 = getEventHash({ kind: MESSAGE_KIND, pubkey: m.pubkey, created_at: m.created_at, tags: m.tags, content: m.content });
+    const replyTo = m.tags.find((t) => t[0] === "e" && t[3] === "reply" && isHex64(t[1]))?.[1];
+    const subject = oneLine(m.tags.find((t) => t[0] === "subject")?.[1], SESSION_LIMITS.name);
+    const started = m.tags.find((t) => t[0] === "nswp-session" && t[1] === "start");
+    const name = started ? oneLine(started[2], SESSION_LIMITS.name) : "";
+    const session2 = name ? { name, folder: oneLine(started[3], SESSION_LIMITS.folder), branch: oneLine(started[4], SESSION_LIMITS.branch) } : null;
+    return { id: id2, from: m.pubkey, to, text: text2, at: m.created_at, ...replyTo ? { replyTo } : {}, ...subject ? { subject } : {}, ...session2 ? { session: session2 } : {} };
   }
   function writtenWith(message, reader) {
     const others = [.../* @__PURE__ */ new Set([message.from, ...message.to])].filter((k) => k !== reader);
@@ -7692,6 +7725,45 @@ ${roomName}`)));
       return null;
     return { kind: MESSAGE_RELAYS_KIND, created_at: Math.floor(now), tags: clean3.map((url) => ["relay", url]), content: "" };
   }
+
+  // packages/core/dist/sessions.js
+  var RELAY_AUTH_KIND = 22242;
+  function cleanChallenge(input) {
+    return typeof input === "string" && input.length >= 1 && input.length <= 256 && /^[\x20-\x7e]+$/.test(input) ? input : "";
+  }
+  function isSessionsAuthAsked(signed, o) {
+    if (!o.pubkey || !verifyEvent(signed) || signed.kind !== RELAY_AUTH_KIND || signed.pubkey !== o.pubkey || signed.content !== "")
+      return false;
+    const tags = signed.tags;
+    return tags.length === 2 && tags.some((t) => t.length === 2 && t[0] === "relay" && t[1] === o.relay) && tags.some((t) => t.length === 2 && t[0] === "challenge" && t[1] === o.challenge);
+  }
+  function isSessionsSealAsked(sealed, o) {
+    const s = sealed;
+    if (!o.pubkey || !s || typeof s !== "object" || !Array.isArray(s.seals) || s.seals.length !== 2)
+      return false;
+    const m = s.message;
+    if (!m || typeof m !== "object" || m.kind !== MESSAGE_KIND || m.pubkey !== o.pubkey || !m.content || m.content !== o.text || typeof m.created_at !== "number")
+      return false;
+    const want2 = [["p", o.to], ...o.replyTo ? [["e", o.replyTo, "", "reply"]] : []];
+    if (JSON.stringify(m.tags) !== JSON.stringify(want2))
+      return false;
+    if (m.id !== getEventHash({ kind: MESSAGE_KIND, pubkey: o.pubkey, created_at: m.created_at, tags: m.tags, content: m.content }))
+      return false;
+    return s.seals.every((seal) => verifyEvent(seal) && seal.kind === SEAL_KIND && seal.pubkey === o.pubkey && seal.tags.length === 0);
+  }
+  function readSessionsMessage(rumor, reader) {
+    const r = rumor;
+    if (!r || typeof r !== "object" || !isHex64(r.pubkey) || !isHex64(r.id))
+      return null;
+    let read6;
+    try {
+      read6 = readMessage(JSON.stringify(r), { pubkey: r.pubkey }, reader, { chars: SESSION_LIMITS.chars });
+    } catch {
+      return null;
+    }
+    return read6 && read6.id === r.id ? read6 : null;
+  }
+  var cleanSessionsText = (text2) => cleanMessage(text2, SESSION_LIMITS.chars);
 
   // packages/core/dist/score.js
   var SCORE_KIND = 37306;
@@ -8078,7 +8150,7 @@ ${roomName}`)));
       return asked2 ? { t: "confirm", id: d.id, ...asked2 } : null;
     }
     if (d.t === "refused")
-      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : {} };
+      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" ? { why: "not-sessions" } : {} };
     if (d.t === "bagAdded" && hasEventShape(d.event))
       return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
     if (d.t === "asking")
@@ -8106,6 +8178,10 @@ ${roomName}`)));
       return { t: "found", id: d.id, d: d.d };
     if (d.t === "sealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2)
       return { t: "sealed", id: d.id, message: d.message, seals: d.seals };
+    if (d.t === "sessionsSealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2 && d.seals.every(hasEventShape))
+      return { t: "sessionsSealed", id: d.id, message: d.message, seals: d.seals };
+    if (d.t === "sessionsMessage" && d.message && typeof d.message === "object")
+      return { t: "sessionsMessage", id: d.id, message: d.message };
     if (d.t === "message" && cleanRead(d.message))
       return { t: "message", id: d.id, message: cleanRead(d.message) };
     if (d.t === "opened" && cleanSlot(d.slot) && fitsInSave(d.data) && typeof d.at === "number" && Number.isFinite(d.at))
@@ -10420,6 +10496,7 @@ postMessage({ t: "started" });
 
   // packages/core/dist/local.js
   var LOCAL_MAP_PATH = "/.well-known/nswp-local.json";
+  var LOCAL_BUILD_PATH = "/.well-known/nswp-build";
   var LOCAL_MAP_WAIT = 2e3;
   var LOCAL_MAP_LIMIT = 64;
   var FOLLOWED_MOST = 16384;
@@ -10498,6 +10575,22 @@ postMessage({ t: "started" });
   }
   var NONE = /* @__PURE__ */ new Map();
   var loading;
+  var localServerSaid;
+  function localSaid() {
+    if (localServerSaid)
+      return localServerSaid;
+    if (!onLocalHost() || typeof fetch !== "function")
+      return localServerSaid = Promise.resolve(null);
+    localServerSaid = (async () => {
+      try {
+        const res = await fetch(LOCAL_MAP_PATH, { cache: "no-store", credentials: "omit" });
+        return res.ok ? await res.json() : null;
+      } catch {
+        return null;
+      }
+    })();
+    return localServerSaid;
+  }
   function onLocalHost() {
     try {
       return typeof location !== "undefined" && (location.protocol === "http:" || location.protocol === "https:") && isLocalHost(location.hostname);
@@ -10508,17 +10601,23 @@ postMessage({ t: "started" });
   function localMap() {
     if (loading)
       return loading;
-    if (!onLocalHost() || typeof fetch !== "function")
-      return loading = Promise.resolve(NONE);
-    loading = (async () => {
-      try {
-        const res = await fetch(LOCAL_MAP_PATH, { cache: "no-store", credentials: "omit" });
-        return res.ok ? cleanLocalMap(await res.json()) : NONE;
-      } catch {
-        return NONE;
-      }
-    })();
-    return loading;
+    return loading = localSaid().then((d) => d ? cleanLocalMap(d) : NONE);
+  }
+  function sessionsRelayAt(served, page) {
+    const path = served && typeof served === "object" && !Array.isArray(served) ? served.sessionsRelay : void 0;
+    if (typeof path !== "string" || !/^\/[a-z0-9-]{1,40}$/.test(path))
+      return null;
+    if (page.protocol !== "https:" || !isLocalHost(page.hostname))
+      return null;
+    return `wss://${page.host}${path}`;
+  }
+  async function sessionsRelayHere() {
+    const d = await localSaid();
+    try {
+      return sessionsRelayAt(d, location);
+    } catch {
+      return null;
+    }
   }
   function mapSoon() {
     const asked2 = localMap();
@@ -12533,7 +12632,7 @@ ${e.o.says}`;
       send(text2) {
         const mine = opts;
         if (!mine) return "There is nobody to write to: choose someone first.";
-        const words2 = cleanMessage(text2);
+        const words2 = cleanMessage(text2, mine.limit ?? MESSAGE_LIMITS.chars);
         if (!words2) return null;
         const line3 = { key: `new-${++count3}`, mine: true, who: "You", text: words2, at: Math.floor(now() / 1e3), state: "sending" };
         waiting3.push(line3);
@@ -12550,15 +12649,24 @@ ${e.o.says}`;
       },
       view() {
         const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
-        const lines = opts ? [...opts.lines().map((l) => ({ ...l, state: "out" })), ...waiting3].sort((a, b) => a.at - b.at) : [];
+        const given = opts ? opts.lines().map((l) => ({ ...l, state: "out" })) : [];
+        let lines;
+        if (opts?.ordered) {
+          lines = given;
+          for (const w of waiting3) {
+            let i = lines.length;
+            while (i > 0 && lines[i - 1].at > w.at) i--;
+            lines.splice(i, 0, w);
+          }
+        } else lines = opts ? [...given, ...waiting3].sort((a, b) => a.at - b.at) : [];
         return {
           ready: !!opts,
-          title: name ? `${name}, privately` : "Private messages",
+          title: name && opts?.title ? opts.title(name) : name ? `${name}, privately` : "Private messages",
           with: name,
           lines,
           said: said3,
-          lead: name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
-          limit: MESSAGE_LIMITS.chars,
+          lead: name && opts?.lead ? opts.lead(name) : name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
+          limit: opts?.limit ?? MESSAGE_LIMITS.chars,
           version
         };
       }
@@ -12641,6 +12749,8 @@ ${e.o.says}`;
     { id: "following", label: "Following", icon: "list" },
     // Their private messages (messaging.ts). Empty, and not shown, for a guest.
     { id: "messages", label: "Messages", icon: "chat" },
+    // The owner's Claude Code sessions (sessions-tab.ts): only where this page's own server carries his Sessions relay.
+    { id: "sessions", label: "Sessions", icon: "chat" },
     // A world's boards, where it keeps score (scoring.ts). Added by the world; empty, and not shown, otherwise.
     { id: "scores", label: "Scores", icon: "list" },
     // What a world marks, and which of it the visitor has earned (achieving.ts). Added by the world, like Scores.
@@ -16293,6 +16403,9 @@ ${e.o.says}`;
     seal: async () => null,
     unwrap: async () => null,
     reach: async () => null,
+    sessionsAuth: async () => null,
+    sessionsSeal: async () => null,
+    sessionsOpen: async () => null,
     score: async () => null,
     achieve: async () => null,
     bagAdd: async () => ({ refused: null }),
@@ -16921,6 +17034,23 @@ ${e.o.says}`;
         if (state !== "unlocked" || !frame2 || !more.includes("messages")) return Promise.resolve(null);
         return askAbout({ t: "reach", id: `m${++n}`, relays: [...relays] }, (reply) => reply.t === "signed" && isReachAsked(reply.event, { pubkey, relays }) ? reply.event : null);
       },
+      sessionsAuth(relay, challenge2) {
+        if (state !== "unlocked" || !frame2 || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge2)) return Promise.resolve(null);
+        return askAbout({ t: "sessionsAuth", id: `s${++n}`, relay, challenge: challenge2 }, (reply) => reply.t === "signed" && isSessionsAuthAsked(reply.event, { pubkey, relay, challenge: challenge2 }) ? reply.event : null);
+      },
+      sessionsSeal(to, text2, replyTo) {
+        const words2 = cleanSessionsText(text2);
+        if (state !== "unlocked" || !frame2 || !isHex64(to) || !words2 || replyTo !== void 0 && !isHex64(replyTo)) return Promise.resolve(null);
+        const asked2 = { pubkey, to, text: words2, ...replyTo ? { replyTo } : {} };
+        return askAbout({ t: "sessionsSeal", id: `s${++n}`, to, text: words2, ...replyTo ? { replyTo } : {} }, (reply) => reply.t === "sessionsSealed" && isSessionsSealAsked(reply, asked2) ? { message: reply.message, seals: reply.seals } : null);
+      },
+      sessionsOpen(wrap) {
+        if (state !== "unlocked" || !frame2 || !looksLikeWrap(wrap, pubkey ?? "")) return Promise.resolve(null);
+        return askAbout({ t: "sessionsOpen", id: `s${++n}`, event: wrap }, (reply) => {
+          if (reply.t === "refused") return reply.why === "not-sessions" ? "not-sessions" : null;
+          return reply.t === "sessionsMessage" && pubkey ? readSessionsMessage(reply.message, pubkey) : null;
+        });
+      },
       score(world2, board2, score, said3 = {}) {
         if (state !== "unlocked" || !frame2) return Promise.resolve(null);
         const more2 = { ...said3.title ? { title: said3.title } : {}, ...said3.format === "time" ? { format: "time" } : {} };
@@ -16931,7 +17061,7 @@ ${e.o.says}`;
         if (state !== "unlocked" || !frame2 || !asked2 || !(guest === true || more.includes("items"))) return Promise.resolve({ refused: null });
         return askAbout(
           { t: "bagAdd", id: `ba${++n}`, item: asked2, ...bag ? { bag } : {} },
-          (reply) => reply.t === "bagAdded" ? isBagAdded(reply.event, { pubkey, item: asked2 }) ? { event: reply.event, had: reply.had === true } : { refused: null } : reply.t === "refused" ? { refused: reply.why ?? null } : null,
+          (reply) => reply.t === "bagAdded" ? isBagAdded(reply.event, { pubkey, item: asked2 }) ? { event: reply.event, had: reply.had === true } : { refused: null } : reply.t === "refused" ? { refused: reply.why === "not-sessions" ? null : reply.why ?? null } : null,
           BAG_ADD_WAIT_MS
         ).then((got) => got ?? { refused: null });
       },
@@ -20310,6 +20440,19 @@ ${e.o.says}`;
   var JUMP_SPEED = Math.sqrt(2 * JUMP_GRAVITY * JUMP_HEIGHT);
 
   // packages/sdk/src/fresh.ts
+  function localBuilds(fn) {
+    if (!onLocalHost() || typeof EventSource !== "function") return () => {
+    };
+    let heard;
+    try {
+      heard = new EventSource(LOCAL_BUILD_PATH);
+    } catch {
+      return () => {
+      };
+    }
+    heard.addEventListener("built", fn);
+    return () => heard.close();
+  }
   function reloadAfresh() {
     let gone = false;
     const go2 = () => {
@@ -20380,6 +20523,15 @@ ${e.o.says}`;
       });
       return asking;
     };
+    const built = () => {
+      if (stopped) return;
+      stale = true;
+      if (!o.busy?.()) return reload();
+      if (!told) {
+        told = true;
+        o.onStale?.();
+      }
+    };
     const onVisible = () => {
       if (document.visibilityState === "visible") void check2(true);
     };
@@ -20387,6 +20539,8 @@ ${e.o.says}`;
       if (e.persisted) void check2(true);
     };
     let timer;
+    const unhear = o.builds ? o.builds(built) : !o.manual ? localBuilds(built) : () => {
+    };
     if (!o.manual && typeof document !== "undefined") {
       document.addEventListener("visibilitychange", onVisible);
       addEventListener("pageshow", onShow);
@@ -20403,6 +20557,7 @@ ${e.o.says}`;
       reload,
       stop() {
         stopped = true;
+        unhear();
         clearInterval(timer);
         if (typeof document !== "undefined") {
           document.removeEventListener("visibilitychange", onVisible);
@@ -72143,6 +72298,379 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return { refresh, write };
   }
 
+  // packages/sdk/src/sessions.ts
+  var SESSIONS_KEPT = { messages: 2e3, waiting: 300, wrapChars: 2e5 };
+  var SUB = "sessions";
+  var TAKEN_MS = 8e3;
+  function createSessions(o) {
+    const now = o.now ?? (() => Date.now());
+    const open3 = o.socket ?? ((url) => new WebSocket(url));
+    const againMs = o.againMs ?? ((times2) => Math.min(6e4, 2e3 * 2 ** Math.min(times2, 5)));
+    const watchers10 = /* @__PURE__ */ new Set();
+    const changed = () => {
+      for (const fn of watchers10) fn();
+    };
+    let state = "off";
+    const set = (next) => {
+      if (state === next) return;
+      state = next;
+      changed();
+    };
+    let socket = null;
+    let me = null;
+    let authId = "";
+    let wanted = false;
+    let times = 0;
+    let again = null;
+    let caughtUp = false;
+    const messages = /* @__PURE__ */ new Map();
+    const announced = /* @__PURE__ */ new Map();
+    const seenAt = /* @__PURE__ */ new Map();
+    let since = 0;
+    const wrapsSeen = /* @__PURE__ */ new Set();
+    let waiting3 = [];
+    const queue2 = [];
+    let opening = false;
+    const taken = /* @__PURE__ */ new Map();
+    const keep7 = (m) => {
+      if (messages.has(m.id)) return;
+      if (messages.size >= SESSIONS_KEPT.messages) messages.delete(messages.keys().next().value);
+      messages.set(m.id, m);
+      const was = announced.get(m.from);
+      if (m.session && (!was || m.at >= was.started)) announced.set(m.from, { ...m.session, started: m.at });
+    };
+    const openAll = async () => {
+      if (opening) return;
+      opening = true;
+      try {
+        while (queue2.length) {
+          const known = announced.size;
+          const wrap = queue2.shift();
+          const read6 = await o.hand.open(wrap);
+          if (read6 === "not-sessions") {
+            if (waiting3.length < SESSIONS_KEPT.waiting) waiting3.push(wrap);
+          } else if (read6) {
+            keep7(read6);
+            changed();
+          }
+          if (announced.size > known && waiting3.length) {
+            queue2.push(...waiting3);
+            waiting3 = [];
+          }
+        }
+      } finally {
+        opening = false;
+      }
+    };
+    const send = (frame2) => {
+      if (socket && socket.readyState === 1) socket.send(JSON.stringify(frame2));
+    };
+    const hear = async (raw) => {
+      let frame2;
+      try {
+        frame2 = JSON.parse(String(raw));
+      } catch {
+        return;
+      }
+      if (!Array.isArray(frame2) || typeof frame2[0] !== "string") return;
+      const [what] = frame2;
+      if (what === "AUTH" && typeof frame2[1] === "string") {
+        if (!me) return;
+        set("signing-in");
+        const here = socket;
+        const event = await o.hand.auth(o.url, frame2[1]);
+        if (socket !== here) return;
+        if (!event) {
+          wanted = false;
+          set("refused");
+          return socket?.close();
+        }
+        authId = event.id;
+        return send(["AUTH", event]);
+      }
+      if (what === "OK" && typeof frame2[1] === "string") {
+        const ok = frame2[2] === true;
+        if (frame2[1] === authId) {
+          if (!ok) {
+            wanted = false;
+            set("refused");
+            return socket?.close();
+          }
+          times = 0;
+          set("ready");
+          return send(["REQ", SUB, { kinds: [WRAP_KIND], "#p": [me] }]);
+        }
+        taken.get(frame2[1])?.(ok);
+        return;
+      }
+      if (what === "EVENT" && frame2[1] === SUB) {
+        const e = frame2[2];
+        if (!e || typeof e !== "object" || e.kind !== WRAP_KIND || !isHex64(e.id) || wrapsSeen.has(e.id) || typeof e.content !== "string" || e.content.length > SESSIONS_KEPT.wrapChars) return;
+        wrapsSeen.add(e.id);
+        queue2.push(e);
+        if (caughtUp) void openAll();
+        return;
+      }
+      if (what === "EOSE" && frame2[1] === SUB) {
+        await openAll();
+        if (!caughtUp) {
+          caughtUp = true;
+          since = Math.floor(now() / 1e3);
+          changed();
+        }
+      }
+    };
+    const connect = () => {
+      if (again) clearTimeout(again);
+      again = null;
+      me = o.hand.pubkey();
+      if (!me) return set("off");
+      if (!wanted || socket) return;
+      set("connecting");
+      let s;
+      try {
+        s = open3(o.url);
+      } catch {
+        return gone();
+      }
+      socket = s;
+      s.onmessage = (e) => void hear(e.data);
+      s.onclose = () => {
+        if (socket !== s) return;
+        socket = null;
+        for (const fn of taken.values()) fn(false);
+        taken.clear();
+        if (state !== "refused") gone();
+      };
+      s.onerror = () => {
+      };
+    };
+    const gone = () => {
+      if (!wanted) return set("off");
+      set("gone");
+      again = setTimeout(connect, againMs(times++));
+    };
+    return {
+      url: o.url,
+      state: () => state,
+      sessions() {
+        const out = [];
+        for (const [key, s] of announced) {
+          let at = 0;
+          let unread = 0;
+          const looked = Math.max(seenAt.get(key) ?? 0, since);
+          for (const m of messages.values()) {
+            if (m.from !== key && !(m.from === me && m.to.includes(key))) continue;
+            at = Math.max(at, m.at);
+            if (m.from === key && !m.session && caughtUp && m.at > looked) unread++;
+          }
+          out.push({ key, ...s, at, unread });
+        }
+        return out.sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : 1));
+      },
+      thread(key) {
+        return [...messages.values()].filter((m) => m.from === key || m.from === me && m.to.includes(key)).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+      },
+      async send(key, text2, replyTo) {
+        if (state !== "ready" || !me) return { ok: false, said: "Not connected to your sessions relay." };
+        if (!announced.has(key)) return { ok: false, said: "That session hasn't announced itself here." };
+        const sealed = await o.hand.seal(key, text2, replyTo);
+        if (!sealed) return { ok: false, said: "Your sign-in address wouldn't write that." };
+        const t = Math.floor(now() / 1e3);
+        const forThem = wrapSeal(sealed.seals[0], key, { now: t });
+        const forMe = wrapSeal(sealed.seals[1], me, { now: t });
+        if (!forThem || !forMe) return { ok: false, said: "That couldn't be wrapped to send." };
+        const went = new Promise((done) => {
+          const timer = setTimeout(() => {
+            taken.delete(forThem.id);
+            done(false);
+          }, TAKEN_MS);
+          taken.set(forThem.id, (ok) => {
+            clearTimeout(timer);
+            taken.delete(forThem.id);
+            done(ok);
+          });
+        });
+        wrapsSeen.add(forThem.id);
+        wrapsSeen.add(forMe.id);
+        send(["EVENT", forThem]);
+        send(["EVENT", forMe]);
+        if (!await went) return { ok: false, said: "Your sessions relay didn't take it." };
+        const mine = { id: sealed.message.id, from: me, to: [key], text: sealed.message.content, at: sealed.message.created_at, ...replyTo ? { replyTo } : {} };
+        keep7(mine);
+        changed();
+        return { ok: true, said: "" };
+      },
+      seen(key) {
+        let latest = Math.floor(now() / 1e3);
+        for (const m of messages.values()) if (m.from === key) latest = Math.max(latest, m.at);
+        const unread = [...messages.values()].some((m) => m.from === key && !m.session && m.at > (seenAt.get(key) ?? 0));
+        seenAt.set(key, Math.max(latest, seenAt.get(key) ?? 0));
+        if (unread) changed();
+      },
+      onChange(fn) {
+        watchers10.add(fn);
+        return () => watchers10.delete(fn);
+      },
+      start() {
+        wanted = true;
+        const who2 = o.hand.pubkey();
+        if (who2 !== me && me !== null) {
+          messages.clear();
+          announced.clear();
+          seenAt.clear();
+          wrapsSeen.clear();
+          waiting3 = [];
+          queue2.length = 0;
+          caughtUp = false;
+          socket?.close();
+          socket = null;
+        }
+        connect();
+      },
+      stop() {
+        wanted = false;
+        if (again) clearTimeout(again);
+        again = null;
+        const s = socket;
+        socket = null;
+        s?.close();
+        set("off");
+      }
+    };
+  }
+  function threaded(messages) {
+    const byTime = [...messages].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+    const ids = new Set(byTime.map((m) => m.id));
+    const answers = /* @__PURE__ */ new Map();
+    const first = [];
+    for (const m of byTime) {
+      if (m.replyTo && m.replyTo !== m.id && ids.has(m.replyTo)) {
+        const under = answers.get(m.replyTo) ?? [];
+        under.push(m);
+        answers.set(m.replyTo, under);
+      } else first.push(m);
+    }
+    const out = [];
+    const placed2 = /* @__PURE__ */ new Set();
+    const put = (m) => {
+      if (placed2.has(m.id)) return;
+      placed2.add(m.id);
+      out.push(m);
+      for (const a of answers.get(m.id) ?? []) put(a);
+    };
+    for (const m of first) put(m);
+    for (const m of byTime) put(m);
+    return out;
+  }
+  var NOT_ANSWERED_SEC = 180;
+  function notAnswered(thread, session2, nowSec) {
+    const mine = thread.filter((m) => m.from !== session2).sort((a, b) => b.at - a.at)[0];
+    if (!mine) return null;
+    if (thread.some((m) => m.from === session2 && (m.at >= mine.at || m.replyTo === mine.id))) return null;
+    return nowSec - mine.at >= NOT_ANSWERED_SEC ? mine.at : null;
+  }
+
+  // packages/sdk/src/sessions-tab.ts
+  function addSessionsControls(controls2, o) {
+    const s = o.sessions;
+    const nowSec = () => Math.floor((o.now?.() ?? Date.now()) / 1e3);
+    const waitingOn = (key) => notAnswered(s.thread(key), key, nowSec());
+    let crossing2 = null;
+    let shown5 = [];
+    let withWhom = null;
+    let wasMe = null;
+    const nameOf = (key) => s.sessions().find((x) => x.key === key)?.name ?? "a session";
+    const open3 = (key) => {
+      withWhom = key;
+      controls2.letters.attach({
+        with: () => nameOf(key),
+        lines: () => threaded(s.thread(key)).map((m) => ({ key: m.id, mine: m.from !== key, who: m.from === key ? nameOf(key) : "You", text: m.text, at: m.at })),
+        ordered: true,
+        send: (text2) => s.send(key, text2),
+        seen: () => s.seen(key),
+        limit: SESSION_LIMITS.chars,
+        title: (name) => `${name}, a session`,
+        lead: (name) => {
+          const one = s.sessions().find((x) => x.key === key);
+          const where = one ? [one.folder, one.branch ? `on ${one.branch}` : ""].filter(Boolean).join(" ") : "";
+          const started = one ? ` Last started ${ago(one.started, nowSec())}.` : "";
+          const waiting3 = waitingOn(key) !== null ? " Not answered yet: is the session past its first prompt?" : "";
+          return `Your Claude Code session ${name}${where ? `, ${where}` : ""}. What is written here goes to it alone, through your own relay.${started}${waiting3}`;
+        }
+      });
+      controls2.signal("open:letters");
+      refresh();
+    };
+    const refresh = () => {
+      for (const id2 of shown5) controls2.remove(id2);
+      shown5 = [];
+      const me = o.pubkey();
+      if (me !== wasMe) {
+        wasMe = me;
+        if (withWhom) controls2.letters.detach();
+        withWhom = null;
+        if (me) s.start();
+        else s.stop();
+      }
+      const state = s.state();
+      const all = s.sessions();
+      const add = (...actions) => {
+        for (const a of actions) shown5.push(a.id);
+        controls2.add(...actions.map((a) => ({ section: "sessions", ...a })));
+      };
+      controls2.addSection({
+        id: "sessions",
+        label: "Sessions",
+        icon: "chat",
+        note: () => !me ? "Sign in to talk to your Claude Code sessions." : state === "connecting" || state === "signing-in" ? "Signing in to your sessions relay." : state === "refused" ? "Your sign-in address wouldn't sign in to this sessions relay. Set it as your sessions relay on BitLogin's own page (My account), and sign this world in." : state === "gone" ? "Your sessions relay can't be reached just now. It is tried again." : state !== "ready" ? "Your sessions relay isn't connected." : all.length === 0 ? "No session has said it is here yet. A Claude Code session joins once it is past its first prompt." : "Your Claude Code sessions, through your own relay. Only you and each session can read what is written."
+      });
+      if (!me) return add({ id: "sessions-sign-in", icon: "key", tone: "primary", label: "Sign in", act: () => signInFirst(controls2, "Sign in to talk to your sessions.") });
+      if (guestHere(controls2)) return;
+      if (state === "refused" || state === "off") add({ id: "sessions-again", icon: "turn", label: "Try your sessions relay again", short: "Again", act: () => s.start() });
+      const row = (one) => ({
+        id: `sessions-${one.key.slice(0, 16)}`,
+        icon: "chat",
+        // No on/off state: drawn as a switch, a row said "Off", which read as the session being off (2026-12-11). The
+        // thread that is up says so in its words.
+        label: () => `${one.name}${one.branch ? ` (${one.branch})` : ""}, started ${ago(one.started, nowSec())}${one.unread ? `, ${one.unread} new` : ""}${waitingOn(one.key) !== null ? ", not answered yet" : ""}${withWhom === one.key ? ", open" : ""}`,
+        act: () => open3(one.key)
+      });
+      add(...all.slice(0, 40).map(row));
+      if (crossing2) clearTimeout(crossing2);
+      crossing2 = null;
+      let soonest = Infinity;
+      for (const one of all) {
+        const thread = s.thread(one.key);
+        const mine = thread.filter((m) => m.from !== one.key).sort((a, b) => b.at - a.at)[0];
+        if (!mine || waitingOn(one.key) !== null || thread.some((m) => m.from === one.key && (m.at >= mine.at || m.replyTo === mine.id))) continue;
+        soonest = Math.min(soonest, mine.at + NOT_ANSWERED_SEC - nowSec());
+      }
+      if (Number.isFinite(soonest) && typeof setTimeout === "function") crossing2 = setTimeout(soon2, Math.max(1, soonest) * 1e3 + 50);
+    };
+    let drawing = false;
+    const soon2 = () => {
+      if (drawing) return;
+      drawing = true;
+      queueMicrotask(() => {
+        drawing = false;
+        refresh();
+        controls2.letters.touch();
+      });
+    };
+    let told = /* @__PURE__ */ new Map();
+    s.onChange(() => {
+      for (const one of s.sessions()) {
+        if (one.unread > (told.get(one.key) ?? 0) && one.key !== withWhom) controls2.say(`${one.name} wrote to you. It is in Sessions.`);
+        told.set(one.key, one.unread);
+      }
+      if (s.sessions().length === 0) told = /* @__PURE__ */ new Map();
+      soon2();
+    });
+    refresh();
+    return { refresh };
+  }
+
   // packages/sdk/src/stay.ts
   function wasRefreshed() {
     try {
@@ -72299,10 +72827,27 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       panels: opts.panels ?? null,
       ...opts.presenting ? { presenting: opts.presenting } : {}
     });
+    let sessionsTab = null;
+    if (signerNamed() && !opts.messages) {
+      void sessionsRelayHere().then((url) => {
+        if (!url) return;
+        const sessions = createSessions({
+          url,
+          hand: {
+            pubkey: signedInHere,
+            auth: (relay, challenge2) => worldSigner().sessionsAuth(relay, challenge2),
+            seal: (to, text2, replyTo) => worldSigner().sessionsSeal(to, text2, replyTo),
+            open: (wrap) => worldSigner().sessionsOpen(wrap)
+          }
+        });
+        sessionsTab = addSessionsControls(controls2, { sessions, pubkey: signedInHere });
+      });
+    }
     if (signerNamed()) {
       worldSigner().onChange(() => {
         if (!opts.follows) following.refresh();
         if (!opts.messages) messaging.refresh();
+        sessionsTab?.refresh();
       });
     }
     const followPress = (key, name, adding) => following.press(key, name, adding);

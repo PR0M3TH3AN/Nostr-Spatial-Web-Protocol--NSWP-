@@ -49,6 +49,10 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   deployed): see 78 below.
 - **79. The menu lying along your arm** (five minutes; live since kit 0.153.0): your drawings and "aligned
   with the arm. Not angled to the face" of 2026-12-11. See 79 below.
+- **80. A new build while you stand in VR** (ten minutes; served from your own computer): part 1 of building from
+  inside a world. Whether a reload in BitBrowser brings you back into VR, where you stood. See 80 below.
+- **81. Phone sign-in back into VR, and tabs in VR** (eight minutes; build bitbrowser-signin-vr-2026-12-11 with kit
+  0.153.0, live): the fixes for this afternoon's failed sign-in. See 81 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1589,4 +1593,48 @@ Try it in the Quest's own browser or BitBrowser, in VR, in the Gallery:
 - Say: whether the arch ever came up while you were only pointing (step 4); the threshold for the thumb-up pose may need
   raising.
 - Say: whether losing "palm down puts it away" bothers you.
+
+## 80. A new build while you stand in VR (ten minutes; served from your own computer, 2026-12-11)
+
+**Why:** your ask of 2026-12-11, to "walk around in a world while we are building in it" with "my position and head
+height carried over after the changes and a refresh". Your laptop's server now tells a world each time it is built
+again, and a reload puts you back where you stood, facing the same way, at the same height (NSWP 1561, 1562). BitBrowser
+says it carries a reload of the VR page in every build, so the kit should take you straight back into VR (since kit
+0.153.0). Nobody has tried that on a headset yet. In BitBrowser, on your Quest:
+
+1. On the laptop, in the NSWP checkout, up to date with main: `npm run build`, then
+   `npm run serve:local -- --lan --https`. Open the Gallery's address it prints in BitBrowser, and enter VR.
+2. Walk a few steps away from where you arrived, and turn to face something you'll know again.
+3. On the laptop, `npm run build` again. Within a few seconds, the world should say it has been updated, and
+   **Reload** should be on your bar. (In a headset the reload waits for your press, on purpose.)
+4. Press **Reload**.
+
+- Say: whether you came straight back into VR with no press, or saw "Enter VR" (or nothing) and had to press.
+- Say: whether you were where you stood, facing the same way, and at the same height. Compare the thing you faced in
+  step 2.
+- Say: about how long you were out of VR, and whether that would be fine every time you build. If it is, the kit can
+  reload by itself in BitBrowser once BitBrowser tells it that it may (`nswp.can("vr-reload")`).
+
+## 81. Phone sign-in back into VR, and tabs in VR (eight minutes; build bitbrowser-signin-vr-2026-12-11, kit 0.153.0)
+
+**Why:** at 15:20 a phone sign-in in BitBrowser failed when the headset paused. Kit 0.153.0 (live) no longer reloads a
+world during a sign-in and goes back into VR whenever BitBrowser hands VR back; this build keeps the world awake under
+BitLogin's window, hands VR back after a sign-in, logs each step of the hand-off, and adds Tabs inside a world.
+
+Install the build from http://192.168.68.85:8898/apk (bitbrowser-signin-vr-2026-12-11.apk, SHA-256 2043e460…fcd86,
+signed with the desktop's test key, so it installs over your current build). Then:
+
+1. Open BitBrowser, press the door into Cyberspace, and in the room's menu, You, press **Sign in**. Sign in by phone.
+   - Expect: after "You're signed in" the window closes and you are back in the room, in VR, with your hands, signed
+     in. No press needed to get back.
+2. Sign out and sign in by phone again.
+   - Expect: back in VR the second time too.
+3. Open the sign-in again, take the headset off for ten seconds with the window up, put it back on, and finish.
+   - Expect: the sign-in still finishes. If VR ended, "Back into VR" is there once the window closes (arrives with
+     the next kit release; if it isn't there yet, say so).
+4. In a world, open BitBrowser's menu (☰) and **Tabs**.
+   - Expect: your tabs show over the world. The world's own tab closes the panel; another tab leaves VR for it.
+
+- Say: what you saw at each Expect, and where it differed.
+- If a sign-in fails, say the time. The headset's log now records each step and reaches this laptop by itself.
 

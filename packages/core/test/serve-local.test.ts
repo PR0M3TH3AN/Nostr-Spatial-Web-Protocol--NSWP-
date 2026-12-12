@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { get } from "node:http";
+import { LOCAL_BUILD_PATH } from "../src/local.js";
 // @ts-expect-error: a script of the repository's, in plain JavaScript.
 import { realOrigin, servedSites, worldTitle } from "../../../scripts/served-sites.mjs";
 
@@ -94,6 +96,37 @@ describe("the local server, serving a builder's own world (this machine only, pl
       // world.json beside the folder is not in it, and isn't served.
       expect((await fetch(`http://127.0.0.1:${port}/world.json`)).status).toBe(404);
     } finally {
+      child.kill();
+    }
+  }, 30_000);
+
+  it("says when the world's build changes, once a build, to a page listening at LOCAL_BUILD_PATH", async () => {
+    const mine = world("rebuilt", { settings: { world: { title: "Rebuilt", url: "https://rebuilt.world/" } } });
+    const port = 45_000 + Math.floor(Math.random() * 900);
+    const child = spawn(process.execPath, [join(root, "scripts", "serve-local.mjs"), "--site", mine], { env: { ...process.env, PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"] });
+    let said = "";
+    child.stdout.on("data", (b) => (said += String(b)));
+    let heard = "";
+    let req: ReturnType<typeof get> | null = null;
+    try {
+      for (let i = 0; i < 100 && !said.includes("Serving to this machine only"); i++) await new Promise((ok) => setTimeout(ok, 100));
+      req = get(`http://127.0.0.1:${port}${LOCAL_BUILD_PATH}`, (res) => {
+        expect(res.headers["content-type"]).toContain("text/event-stream");
+        res.on("data", (b) => (heard += String(b)));
+      });
+      req.on("error", () => {});
+      for (let i = 0; i < 50 && !heard.includes("watching"); i++) await new Promise((ok) => setTimeout(ok, 100));
+      expect(heard).toContain(": watching this site's build");
+      // Nothing changes: nothing is said.
+      await new Promise((ok) => setTimeout(ok, 1200));
+      expect(heard).not.toContain("event: built");
+      // A build writes the page again: said once, when it has settled.
+      writeFileSync(join(mine, "index.html"), "<!doctype html><title>Mine</title><p>My world, rebuilt</p>\n");
+      for (let i = 0; i < 60 && !heard.includes("event: built"); i++) await new Promise((ok) => setTimeout(ok, 100));
+      await new Promise((ok) => setTimeout(ok, 1500));
+      expect(heard.split("event: built").length - 1).toBe(1);
+    } finally {
+      req?.destroy();
       child.kill();
     }
   }, 30_000);

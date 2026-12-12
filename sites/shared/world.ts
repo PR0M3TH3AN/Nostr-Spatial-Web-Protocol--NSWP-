@@ -667,11 +667,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const stay = createStay();
   const stood = context ? null : stay.before;
   if (stood) {
-    rig.position.set(stood.x, spawn.position[1], stood.z);
+    // On the floor they stood on, which may not be the main entrance's: their head is that and their own height.
+    rig.position.set(stood.x, stood.y ?? spawn.position[1], stood.z);
     rig.rotation.y = THREE.MathUtils.degToRad(stood.yaw);
   }
   state.stood = !!stood;
-  const keepPlace = () => stay.keep({ x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting });
+  /** The height of the floor they stand on: the rig's, with no jump, crouch or seat on top (set where the floor is). */
+  let standingOn = rig.position.y;
+  const keepPlace = () => stay.keep({ x: rig.position.x, y: standingOn, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting });
   addEventListener("pagehide", keepPlace);
   setInterval(keepPlace, 1000);
 
@@ -2585,6 +2588,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let padShown = "";
   // A jump, the same however they are moving: Space, the Jump control where there is no keyboard, A or X in a headset.
   const floorY = rig.position.y;
+  standingOn = floorY;
   const jump = addJump(controls, { presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open });
   hooks.jump = jump;
   /** How the visitor plays now, told to the controls for a world's own code (`controls.moving()`). */

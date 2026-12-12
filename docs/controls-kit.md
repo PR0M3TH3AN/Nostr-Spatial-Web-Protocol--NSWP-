@@ -398,9 +398,16 @@ panel.setPinned(true);                        // it comes along, where it now si
 
 ```js
 const stay = createStay();
-const stood = cameThroughADoor ? null : stay.before;   // { x, z, yaw, headset } after a refresh, null on any arrival
-// now and then, and on pagehide:  stay.keep({ x, z, yaw, headset: renderer.xr.isPresenting })
+const stood = cameThroughADoor ? null : stay.before;   // { x, y?, z, yaw, headset } after a refresh, null on any arrival
+// now and then, and on pagehide:  stay.keep({ x, y: floor, z, yaw, headset: renderer.xr.isPresenting })
 ```
+
+`y` is the height of the floor they stood on: the rig's, without a jump, a
+crouch or a seat on top. Their head is that floor and their own height above
+it (in a headset, as it reads them), so keeping the floor keeps their head
+where it was. An entrance may be higher than the main one, and a refresh
+must not drop them to the main one's height. Kept by a page that says it;
+left out, they are put on the world's own floor, as before.
 
 Someone building a world refreshes it all day, and being sent back to the
 entrance each time makes every change feel like starting again. It is kept
@@ -1290,6 +1297,16 @@ A person's card and the Following tab each have "Write to them, privately".
 It asks them once, in their sign-in address's window, before your world can
 send or read anything. You add nothing; and there is nothing for your code
 to read: the kit holds the messages, and shows them to the visitor.
+
+A **Sessions** tab is there only in a world served from a laptop whose
+local server carries its owner's Sessions relay (docs/local-server.md, "The
+Sessions relay, carried"): his Claude Code sessions, each a thread with him,
+in the same panel, each reply under what it answers, written to with the
+headset's keyboard and its microphone key. Each row says when the session
+last started, what is new (a session saying it has started is never
+counted), whether its owner's last message is still not answered, and
+"open" for the thread that is up.
+You add nothing here either. A deployed world never has it.
 
 Where they haven't let your world yet, call `worldSigner().want(["follows"])`
 and then `worldSigner().unlock()`, both from the same press. Don't ask on

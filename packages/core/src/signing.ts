@@ -20,6 +20,7 @@ import { cleanVr, cleanVrFile, readVrConfirm, readVrWallet, VR_CONFIRM, type VrC
 import { cleanAbout, cleanPicture } from "./pass.js";
 import { cleanSlot, fitsInSave } from "./save.js";
 import { cleanMessage, cleanRead, type Message, type SealedMessage } from "./message.js";
+import { cleanChallenge, cleanSessionsText, type SessionsRumor } from "./sessions.js";
 import { worldCoordinate } from "./rating.js";
 import { BAG_ADD_REFUSALS, itemCoordinate, type BagAddRefusal } from "./bag.js";
 import { cleanBoard, cleanScore, SCORE_LIMITS } from "./score.js";
@@ -306,7 +307,17 @@ export type SignerRequest =
   | { t: "walletTake"; id: string; token: string }
   | { t: "filesList"; id: string }
   | { t: "fileOpen"; id: string; file: string }
-  | { t: "fileSave"; id: string; name: string; type: string; bytes: Uint8Array; private: boolean };
+  | { t: "fileSave"; id: string; name: string; type: string; bytes: Uint8Array; private: boolean }
+  /**
+   * The owner's Sessions relay (BitLogin's `docs/sessions-relay.md`, R5a; sessions.ts), for a page served from the
+   * relay's own address and nothing else. The signer makes each event itself: the relay's sign-in for that relay and
+   * challenge (answered `signed`), a message to a session it has seen announce itself, sealed to it and to the
+   * visitor (answered `sessionsSealed`; this page wraps and sends), and a wrap of the threads opened (answered
+   * `sessionsMessage`, or `refused` with `why: "not-sessions"` for one that isn't of them).
+   */
+  | { t: "sessionsAuth"; id: string; relay: string; challenge: string }
+  | { t: "sessionsSeal"; id: string; to: string; text: string; replyTo?: string }
+  | { t: "sessionsOpen"; id: string; event: NostrEvent };
 
 /**
  * The careful kinds a world may put to its visitor, to be signed at their own press on the sign-in address's page:
@@ -391,7 +402,7 @@ export type SignerReply =
    * It said no. Never why, except where it may say in `words` what to do instead: a signer holding only a device key
    * (NSWP-10, "A device's own key": "Do this from your phone"), and the VR way ("Do this on BitLogin's own page.").
    */
-  | { t: "refused"; id: string; words?: string; why?: BagAddRefusal }
+  | { t: "refused"; id: string; words?: string; why?: BagAddRefusal | "not-sessions" }
   /**
    * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
    * it already, and this is their bag as it is.
@@ -404,7 +415,11 @@ export type SignerReply =
   /** The VR way: an invoice for the visitor's own wallet to be paid by, and its quote to claim it with. */
   | { t: "invoice"; id: string; invoice: string; quote: string; sats: number }
   /** The VR way: the visitor's files, as BitLogin lists them. */
-  | { t: "files"; id: string; files: VrFile[] };
+  | { t: "files"; id: string; files: VrFile[] }
+  /** Answers `sessionsSeal`: the message as written (never signed), and its two seals, for the session and then for the visitor. */
+  | { t: "sessionsSealed"; id: string; message: SessionsRumor; seals: [NostrEvent, NostrEvent] }
+  /** Answers `sessionsOpen`: a message of the threads, whole. */
+  | { t: "sessionsMessage"; id: string; message: SessionsRumor };
 
 const ID = /^[0-9a-z-]{1,40}$/i;
 const wrapped = (data: unknown): Record<string, unknown> | null => {
@@ -449,6 +464,9 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   const listing = d.t === "buy" || d.t === "have" ? cleanListing(d.listing) || cleanThingSold(d.listing) : "";
   if ((d.t === "buy" || d.t === "have") && listing) return { t: d.t, id: d.id, listing };
   if (d.t === "file-save" && cleanFileName(d.name) && cleanFileBytes(d.bytes)) return { t: "file-save", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes)!, private: d.private !== false };
+  if (d.t === "sessionsAuth" && typeof d.relay === "string" && d.relay.length <= 300 && cleanChallenge(d.challenge)) return { t: "sessionsAuth", id: d.id, relay: d.relay, challenge: d.challenge as string };
+  if (d.t === "sessionsSeal" && isHex64(d.to) && cleanSessionsText(d.text) && (d.replyTo === undefined || isHex64(d.replyTo))) return { t: "sessionsSeal", id: d.id, to: d.to, text: cleanSessionsText(d.text), ...(isHex64(d.replyTo) ? { replyTo: d.replyTo } : {}) };
+  if (d.t === "sessionsOpen" && hasEventShape(d.event)) return { t: "sessionsOpen", id: d.id, event: d.event };
   if (d.t === "follow" && (d.list === null || (d.list && typeof d.list === "object")) && isHex64(d.add) !== isHex64(d.remove)) {
     return { t: "follow", id: d.id, list: d.list as NostrEvent | null, ...(isHex64(d.add) ? { add: d.add } : { remove: d.remove as string }) };
   }
@@ -510,7 +528,7 @@ export function readSignerReply(data: unknown): SignerReply | null {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : {}) };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : d.why === "not-sessions" ? { why: "not-sessions" as const } : {}) };
   // A bag is taken as a signed note and nothing more here: whoever asked checks it (`isBagAdded`).
   if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...(d.had === true ? { had: true as const } : {}) };
   if (d.t === "asking") return { t: "asking", id: d.id };
@@ -534,6 +552,8 @@ export function readSignerReply(data: unknown): SignerReply | null {
   if (d.t === "signed" && d.event && typeof d.event === "object") return { t: "signed", id: d.id, event: d.event as NostrEvent, ...(hasEventShape(d.device) ? { device: d.device } : {}) };
   if (d.t === "found" && isHex64(d.d)) return { t: "found", id: d.id, d: d.d };
   if (d.t === "sealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2) return { t: "sealed", id: d.id, message: d.message as SealedMessage["message"], seals: d.seals as SealedMessage["seals"] };
+  if (d.t === "sessionsSealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2 && d.seals.every(hasEventShape)) return { t: "sessionsSealed", id: d.id, message: d.message as SessionsRumor, seals: d.seals as [NostrEvent, NostrEvent] };
+  if (d.t === "sessionsMessage" && d.message && typeof d.message === "object") return { t: "sessionsMessage", id: d.id, message: d.message as SessionsRumor };
   if (d.t === "message" && cleanRead(d.message)) return { t: "message", id: d.id, message: cleanRead(d.message)! };
   if (d.t === "opened" && cleanSlot(d.slot) && fitsInSave(d.data) && typeof d.at === "number" && Number.isFinite(d.at)) return { t: "opened", id: d.id, slot: cleanSlot(d.slot), data: d.data, at: d.at };
   return null;
