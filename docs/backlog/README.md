@@ -52,6 +52,8 @@ effort goes into new worlds. Since 2026-12-11 checks run on the owner's desktop 
 9. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
    settings are switched on.
 10. `move-to-bitportal-network`: switch day.
+11. `first-five-minutes`: the new visitor's walk, once the phone sign-in fix is live; with it
+    `guest-card-says-what-is-true` (BitPortal, briefed).
 
 ## The order unbriefed items are taken in
 
@@ -344,3 +346,9 @@ urgent (a live fault), it goes first.
 | [vr-aside-says-the-path](vr-aside-says-the-path.md) | Leaving VR's line matches the path: BitLogin's window is not "finish on your phone"; `"phone"` only for pairing a phone; a window open in VR says so | the NSWP builder (kit); BitPortal (passes `"phone"`) | building |
 | [a-worlds-own-ground](a-worlds-own-ground.md) | A world's own ground: the kit's step ring, floor marks, steps and the visitor's feet on the world's ground (`groundAt`), not on y = 0; and no kit floor where a world brings its own | the NSWP builder; then Worlds (the Forge) | asked 2026-12-11 |
 | [cathedral-over-budget-near-the-stage](cathedral-over-budget-near-the-stage.md) | The Cathedral draws 57–59 calls and 124k triangles near the stage (the look trial counts at z 12 only), 67–76 with the Messiah's band; a near Docent in one call and the band's instruments batched close it | Performance (the kit changes); then Worlds (the look trial widened, then the band) | asked 2026-12-11 |
+| [first-five-minutes](first-five-minutes.md) | A new visitor's first five minutes, walked and made smooth: enter, find a world, keep something, carry it through a door, meet someone, come home to it | the orchestrator's walk; each stop's owner | asked |
+| [ten-outside-creators](ten-outside-creators.md) | Ten worlds by outside creators on their own addresses and keys, the proof the kit works beyond our machines | the owner; the NSWP builder; BitPortal and BitFeed | asked |
+| [guest-card-says-what-is-true](guest-card-says-what-is-true.md) | BitPortal's guest card says what is true: the same guest in every world, not "nothing about you is kept" | BitPortal | merged |
+| [bitblocks-home-bitportal-beside-tessera](bitblocks-home-bitportal-beside-tessera.md) | bitblocks.network gives BitPortal the same place as Tessera, with a current description | the orchestrator; the owner's word to deploy | live |
+| [directors-on-tessera](directors-on-tessera.md) | Directors published and installed through Tessera like skills, so a world becomes a different experience | nswp-agents | designed |
+| [agents-local-first-upgradeable-intelligence](agents-local-first-upgradeable-intelligence.md) | Agents run on the device first; the same character gets smarter as models get cheaper, by swapping its decision-maker, never the world | NSWP-Agents | asked |
