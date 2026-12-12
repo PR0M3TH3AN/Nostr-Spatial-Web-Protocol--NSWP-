@@ -108,6 +108,14 @@ try {
   await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
   const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
   await until(() => enter.isVisible(), 10000);
+  // The world's context live, and so for a moment, before VR is entered. On the owner's desktop (NVIDIA's OpenGL path
+  // with a driver and library that don't match) Chrome's GPU process drops the context about 0.2 s after the page
+  // starts and gives it back about a second later, with no page code asking (2 runs in 3, at f2380e29). Entered in
+  // that gap, the made-up headset read its clear colour from the lost context every frame until it came back. That
+  // loss is the machine's: said below, not judged. A loss once the session has begun still fails.
+  const live = () => page.evaluate(() => { const g = document.querySelector("canvas")?.__nswpGl; return !!g && !g.isContextLost(); });
+  await until(async () => (await live()) && (await page.waitForTimeout(300), await live()), 15000);
+  const enteredAtMs = await page.evaluate(() => Math.round(performance.now()));
   await enter.click({ timeout: 15000 }).catch(() => undefined);
   check("the Gallery starts a session in the made-up headset", await until(() => page.evaluate(() => window.__nswpTest.state.xr === "presenting"), 30000), await page.evaluate(() => window.__nswpTest.state.xr));
 
@@ -369,7 +377,9 @@ try {
   const contexts = await page.evaluate(() => window.__contexts).catch(() => null);
   check("nothing went wrong on the page", errors.length === 0, { errors: [...new Set(errors)], times: errors.length, contexts, glSaid });
   results["WebGL contexts the page made (said, not judged)"] = contexts?.made ?? null;
-  check("no WebGL context of the page was lost", !!contexts && contexts.lost.length === 0, { contexts, glSaid });
+  const before = (contexts?.lost ?? []).filter((l) => (l.atMs ?? l.restoredAtMs) < enteredAtMs);
+  if (before.length) results["a WebGL context lost and given back before VR was entered (the machine's: said, not judged)"] = before;
+  check("no WebGL context of the page was lost once VR was entered", !!contexts && contexts.lost.every((l) => (l.atMs ?? l.restoredAtMs) < enteredAtMs) && !before.some((l, i) => l.atMs !== undefined && !before.slice(i + 1).some((r) => r.n === l.n && r.restoredAtMs !== undefined)), { enteredAtMs, contexts, glSaid });
   results["relays asked for, and answered here with nothing"] = [...sockets];
   await ctx.close();
 } finally {

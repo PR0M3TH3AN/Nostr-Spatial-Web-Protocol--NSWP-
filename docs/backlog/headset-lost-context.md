@@ -27,6 +27,15 @@ probe lost the world's context with `WEBGL_lose_context`, restored it, and read 
   likely outcome is a black view, or a session that ends, until the visitor leaves VR and enters again. This is
   unseen, and needs a Quest check.
 
+## Entering VR while the context is lost
+
+The desktop runner's machine (NVIDIA's OpenGL path, with a driver and library that don't match) loses the world's
+only context about 0.2 s after the page starts, for about a second, in 2 runs of 3, with no page code asking.
+The kit let the made-up headset's session begin inside that gap: Enter VR was shown and worked, and the session
+drew nothing until the context came back. A slow phone or a Quest restoring its context could meet the same thing.
+The kit should not start a session (or should hold Enter VR) while its context is lost, and should start it once the
+context is restored.
+
 ## Done looks like
 
 - **Flat:** while the context is lost, the world says so and doesn't show a white page. It might show "The world
