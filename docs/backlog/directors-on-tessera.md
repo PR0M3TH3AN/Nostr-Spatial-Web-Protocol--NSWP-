@@ -8,5 +8,7 @@
   capabilities, agent skills and items it needs, so a world that has them becomes a different experience by loading
   it. People who make things, people who make behaviours, people who make experiences. With it, the companion that
   travels with you (`agents-8-a-companion-across-worlds`).
+- **The owner, the same night, after reading the idea:** "Portable an publishable directors is also a really cool
+  idea".
 - **Who:** nswp-agents, when it is taken up.
 - **State:** asked (2026-12-11). Not a priority over the HUD, sign-in and `close-the-loop`; written down so it is not lost.
