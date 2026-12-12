@@ -89,6 +89,20 @@ until they press Join. A visitor holding an invitation to a private room is
 asked about it, as before, and one who pressed Leave in this tab stays out of
 the room there, a refresh included.
 
+**Signing in or out while in the room** changes who the room sees, so the
+room is left and joined again as whoever signs for them now: the same room,
+open or private, screens they were watching let go, their microphone turned
+on again if it was on, and they are told "The room sees you as Ada now." (or
+"a guest", signing out). The kit does it by itself when the world's own
+signer changes. A page that signs a visitor in or out itself without a reload,
+as a client does in its own room, asks for it after each change with what
+`addRoomControls` returns: `const room = addRoomControls(controls, presence);`
+then `await room.rejoinAsSignedIn()`. It is true once joined again; false,
+doing nothing, where they are in no room or one is being joined or left
+already; false too where joining again didn't work, and they are told so. A
+microphone the browser doesn't give back is said, one press away. Don't
+copy the steps: they change with the room.
+
 **Arriving still in the room** (protocol/02-doors.md, "Staying joined"):
 given the arrival (`addRoomControls(controls, presence, { arrived: context })`),
 a visitor who came joined is in the open room at once, and told so. Their

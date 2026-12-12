@@ -183,7 +183,7 @@ export function addRoomControls(
      */
     tipsWorld?: boolean;
   } = {},
-): { refresh(): void; travelling(): Travelling; following: Following; messaging: Messaging } {
+): { refresh(): void; travelling(): Travelling; following: Following; messaging: Messaging; rejoinAsSignedIn(): Promise<boolean> } {
   const useTone = new URLSearchParams(opts.search ?? location.search).get("mic") === "tone";
   // For tests: a drawn picture that changes, in place of the browser's screen picker.
   const useTestScreen = new URLSearchParams(opts.search ?? location.search).get("screen") === "test";
@@ -962,23 +962,14 @@ export function addRoomControls(
   // ---- Signing in or out here changes who the room sees. A room joined as one is left and joined again as the
   // other: a pass can't be shown late or taken back, and saying one thing while the room sees another is worse.
   let turning = false;
-  const asWhoTheyAre = async () => {
+  /** Leave and join again as whoever signs for them now (`joinAgain`). `asked`: the page said who changed, so no test of the world's signer. */
+  const asWhoTheyAre = async (asked = false): Promise<boolean> => {
     const s = presence.session;
-    if (!s || busy || turning) return;
-    const who = hereAs();
-    if (!!who === !s.self.guest) return;
+    if (!s || busy || turning) return false;
+    if (!asked && !!hereAs() === !s.self.guest) return false;
     turning = busy = true;
-    const mic = presence.micOn;
-    const name = presence.roomName;
-    const open = !!name && !presence.roomPrivate;
-    for (const key of [...watching.keys()]) stopWatching(key);
-    presence.leave();
     try {
-      await presence.join(name, open ? { open } : {});
-      if (mic) await microphone();
-      tell(presence.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${presence.session?.self.name} now.`);
-    } catch {
-      tell("You left the room, and joining it again didn't work. Join it again from here.");
+      return await joinAgain(presence, { stopWatching: () => [...watching.keys()].forEach((key) => stopWatching(key)), microphone, tell });
     } finally {
       turning = busy = false;
       refresh();
@@ -1293,10 +1284,47 @@ export function addRoomControls(
     refresh,
     following,
     messaging,
+    /**
+     * After the page signs the visitor in or out without a reload (a client signing in its own room, say): the room
+     * they are in is left and joined again as whoever signs for them now, as the kit does by itself when a world's own
+     * signer changes. Screens they were watching are let go, their microphone is turned on again if it was on, and
+     * they are told who the room sees: "The room sees you as Ada now." Resolves true once joined again; false, doing
+     * nothing, where they are in no room or one is being joined or left already; false too, with words saying so, where
+     * joining again didn't work.
+     */
+    rejoinAsSignedIn: () => asWhoTheyAre(true),
     // An open room travels as the world's does (Cyberspace's, by name, included): the next place's open room. A private
     // room doesn't: its people are not the next place's.
     travelling: () => ({ joined: !!presence.session && !presence.roomPrivate, mic: !!presence.session && !presence.roomPrivate && presence.micOn, blocked: presence.newlyBlocked() }),
   };
+}
+
+/** What `joinAgain` needs of the room: the visitor's place in it, and leaving and joining. */
+export type RoomToJoinAgain = Pick<Presence, "session" | "micOn" | "roomName" | "roomPrivate" | "leave" | "join">;
+
+/**
+ * Leave the room the visitor is in and join it again, as whoever signs for them now: the same room, open or private,
+ * the screens they were watching let go first, and their microphone turned on again if it was on. Says who the room
+ * sees now, or that the microphone couldn't come back, or that joining again didn't work. False where they are in no
+ * room, or joining again failed.
+ */
+export async function joinAgain(room: RoomToJoinAgain, steps: { stopWatching: () => void; microphone: () => Promise<boolean>; tell: (words: string) => void }): Promise<boolean> {
+  if (!room.session) return false;
+  const mic = room.micOn;
+  const name = room.roomName;
+  const open = !!name && !room.roomPrivate;
+  steps.stopWatching();
+  room.leave();
+  try {
+    await room.join(name, open ? { open } : {});
+  } catch {
+    steps.tell("You left the room, and joining it again didn't work. Join it again from here.");
+    return false;
+  }
+  const heard = mic ? await steps.microphone().catch(() => false) : true;
+  const seen = room.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${room.session?.self.name} now.`;
+  steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
+  return true;
 }
 
 /** How a visitor came into this page still among people: from the world before (`there`), or a refresh of this one. */
