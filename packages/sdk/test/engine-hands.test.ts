@@ -262,7 +262,7 @@ describe("the numbers a headset needs, beside the others", () => {
 
   it("come with a new version of the script, since an engine can see them", async () => {
     const engine = await import("../src/engine.js");
-    expect([engine.VERSION, typeof engine.hands, typeof engine.armTiles]).toEqual([30, "function", "function"]);
+    expect([engine.VERSION, typeof engine.hands, typeof engine.armTiles]).toEqual([31, "function", "function"]);
   });
 });
 
