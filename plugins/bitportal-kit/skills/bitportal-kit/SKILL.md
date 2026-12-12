@@ -1,6 +1,6 @@
 ---
 name: bitportal-kit
-description: Start here when asked to build, change, check, announce or update a 3D world on the BitPortal / NSWP kit, or to make an item or a game for one. It says what a world is, which skill covers which job, which steps belong to the human, and what this plugin leaves out.
+description: Start here when asked to build, change, check, announce or update a 3D world on the BitPortal / NSWP kit, to make an item or a game for one, or to port an existing game into BitPortal. It says what a world is, which skill covers which job, which steps belong to the human, and what this plugin leaves out.
 ---
 
 # The BitPortal kit: start here
@@ -47,8 +47,11 @@ If the world's kit is older than this plugin's, something a skill names may be m
 
 ## The skills
 
+Asked to port a game that already exists, or to add BitPortal support to one? Start with `port-a-game`: it gives the order, names the other skills as it needs them, and sets the bar the port must pass.
+
 | Job | Skill |
 |---|---|
+| Port an existing game into BitPortal, from start to the bar it must pass | `port-a-game` |
 | From nothing to a world running on this machine | `start-a-world` |
 | Change the scene or the home, and keep the rules | `write-a-scene` |
 | Add doors, sign, publish, get listed | `doors-and-announcing` |
