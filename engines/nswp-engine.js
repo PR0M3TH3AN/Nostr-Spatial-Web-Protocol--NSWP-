@@ -72247,8 +72247,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         // A row each, in order: the people they would expect, then, under their own heading, anyone else.
         id: `messages-${c.with.slice(0, 16)}`,
         icon: "chat",
-        on: () => withWhom === c.with,
-        label: () => `${nameOf(c.with)}${c.unread ? `, ${c.unread} new` : ""}`,
+        // No on/off state: drawn as a switch, a row said "Off" beside a person's name. The conversation that is up says
+        // so in its words, as a session's row does (sessions-tab.ts).
+        label: () => `${nameOf(c.with)}${c.unread ? `, ${c.unread} new` : ""}${withWhom === c.with ? ", open" : ""}`,
         act: () => open3(c.with)
       });
       add(...known.slice(0, 40).map(row));
