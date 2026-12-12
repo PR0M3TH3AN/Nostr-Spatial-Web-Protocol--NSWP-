@@ -3,6 +3,9 @@
 - **Asked:** 2026-11-23. The owner handed over a design pack ("NSWP Agent
   Platform, Modular Design Pack", 0.3 draft) and said of it: "This is not a
   priority. Id like for each to be added to the backlog."
+- **The owner again, 2026-12-11:** "API driven LLM is something i want in. And keys stored in the bitlogin vault so
+  its seamless across worlds." (With `agents-local-first-upgradeable-intelligence`; after BitLogin and the
+  visitor's experience work well, by his word the same night.)
 - **State:** asked; **wanted soon** (the owner, 2026-11-30, having read
   the agents session's plan for a playground world: "I think we will need
   a AI API key store vault soon in BitLogin for accounts that want to use
