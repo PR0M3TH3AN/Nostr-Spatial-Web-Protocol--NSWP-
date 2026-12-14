@@ -18,7 +18,15 @@ hand round the controller with the squeeze not pressed. Clip names, joints, tria
   1c6fa0967cd9).
 - Before them, from 195af75 (2026-12-01, "Yes, ship them"), and from c30f660 before that.
 
-**The controllers, from c30f660** (2026-11-25), copied the same way.
+**The controllers, from c30f660** (2026-11-25), copied the same way, then made plainer here on 2026-12-14 (the
+orchestrator's word that day, from the Cathedral's count in a headset) by `scripts/plainer-controllers.mjs`, which
+reads them from this repository's history (git blobs 21de3d1925e5 left, 96b491bd34e4 right) and writes the same bytes
+each time: the shell (`controller_mesh`) from 2,400 triangles to 800 and the stick (`thumbstick`) from 491 to 200 by
+meshoptimizer, on their own points and normals (the most a surface moves: 1.47 mm on the shell, 0.43 mm on the
+stick), each with the edges of its full shape as lines beside it (three's at 35°, as `held-hands.ts` draws them).
+Every other node, part, material and number is unchanged.
+- `controller-left.glb`: 86,384 bytes, sha256 `eed0a787956276363fdc1f0bc950d1bd12653439f14d76bc3d078e4c22db2176`.
+- `controller-right.glb`: 86,316 bytes, sha256 `af5de07b1dee23eeb2e8aff236458e762d8be8bbc1a8c82871e9f1ce56f9a683`.
 
 **Nothing here carries a texture, a logo or a maker's mark.** Checked on 2026-12-01, and the hands again on 2026-12-04, by reading each file's own glTF
 description: no images, textures or samplers; one material (`bitportal-hand` on the hands); and no name of a node,

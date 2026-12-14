@@ -224,7 +224,7 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
 function mergedController(root: THREE.Object3D, shell: THREE.Material, edgeLook: THREE.LineBasicMaterial): void {
   const parts: THREE.Mesh[] = [];
   root.traverse((o) => (o as THREE.Mesh).isMesh && parts.push(o as THREE.Mesh));
-  const pieces = parts.map((mesh) => ({ g: mesh.geometry, edges: new THREE.EdgesGeometry(mesh.geometry, 35) }));
+  const pieces = parts.map((mesh) => ({ g: mesh.geometry, edges: ownEdges(mesh) ?? new THREE.EdgesGeometry(mesh.geometry, 35) }));
   const count = (g: THREE.BufferGeometry) => g.getAttribute("position").count;
   const points = pieces.reduce((n, p) => n + count(p.g), 0);
   const edgePoints = pieces.reduce((n, p) => n + count(p.edges), 0);
@@ -251,6 +251,7 @@ function mergedController(root: THREE.Object3D, shell: THREE.Material, edgeLook:
     edgeFrom += count(p.edges);
     p.edges.dispose();
   });
+  root.traverse((o) => (o as THREE.LineSegments).isLineSegments && (o.visible = false));
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
@@ -283,6 +284,19 @@ function mergedController(root: THREE.Object3D, shell: THREE.Material, edgeLook:
   root.add(one);
   root.updateMatrixWorld(true);
   place();
+}
+
+/**
+ * A part's edges as its file gives them: lines beside it in the same mesh (the shell and the stick, made plainer by
+ * scripts/plainer-controllers.mjs, keep the edges of their full shapes so). Their points are in the part's own space.
+ * Null where the file has none: they are worked out from the part's shape then.
+ */
+function ownEdges(mesh: THREE.Mesh): THREE.BufferGeometry | null {
+  const lines = mesh.parent?.children.find((o) => (o as THREE.LineSegments).isLineSegments && o.position.equals(mesh.position) && o.quaternion.equals(mesh.quaternion) && o.scale.equals(mesh.scale)) as THREE.LineSegments | undefined;
+  if (!lines) return null;
+  const edges = new THREE.BufferGeometry();
+  edges.setAttribute("position", lines.geometry.getAttribute("position"));
+  return edges;
 }
 
 /** A material whose points are each moved by its part's matrix (`heldPart`, `at`), on the graphics card. */
