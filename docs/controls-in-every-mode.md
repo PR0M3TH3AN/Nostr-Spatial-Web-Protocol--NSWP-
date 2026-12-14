@@ -1,5 +1,7 @@
 # Controls in every way of playing
 
+**Games** follow the [game interface standard](world-owned-interface.md). Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 A world is visited in a headset, at a desk and on a phone, and it should play
 the same in all three. This guide is for anyone writing a world's own code
 with the kit: what the kit already does for every way of playing, what your
@@ -148,8 +150,8 @@ The hands are the controls, with no help.
 - **The trigger** of the hand that holds a thing uses it. The other hand's
   trigger selects.
 - **A or X** jumps.
-- **B or Y** is the menu, except the holding hand's while what it holds has a
-  second press, when it is that press.
+- **B or Y** stays with the world or the held item's secondary action.
+  Turn a palm up and select the forearm Arch to open visitor controls.
 - **The kit says which is which.** A tag over the holding hand reads "Trigger
   Fire" and "B Reload" (Y on the left), in the item's own words, for a few
   seconds when it is taken up and again while the thumb rests on B or Y. The

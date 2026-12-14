@@ -781,9 +781,10 @@ Plain data. Nothing in it is run, and every word is shown as text.
   - a tile with neither `tabs` nor `press`.
 
   A picture, where a client draws one, stays inside the world-coloured frame,
-  never full-bleed. While a world has a tile, the client's way in (the
-  summons, or a tap on the mark) opens the world's menu first. The client's
-  own menu is one step away beside it, at the head of the world's tabs. A
+  never full-bleed. For a game with a tile, route the desk summons and
+  two-finger hold to the game menu first. The actual Arch must go directly
+  to the visitor interface. Return via the game tile or dismissal and
+  restore the previous view. See [NSWP-11](11-the-visitors-console.md). A
   client that doesn't know `tile` ignores it, and the world's tabs stand in
   its menu as before.
 

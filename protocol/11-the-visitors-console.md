@@ -48,14 +48,20 @@ whatever the world has done with the keys:
 | A touch screen | A tap on the mark, or two fingers held still for a little over half a second |
 | A headset | A hand turned palm up and held a moment: the mark stands on that forearm, and the other hand presses it |
 
-At a desk and on a touch screen, while the world has the screen (a quiet
-console, a round being played, or the mouse taken), the summons brings the
-whole console up in its own places at once and lets the mouse go. It never
-leaves fullscreen, and its words say the key, not Escape, which a browser
-keeps for leaving fullscreen. Then Enter, the arrows or a click move between
-its menus, and the number keys press its bar. A world with a tile of its own
-([NSWP-02](02-doors.md), "A world's description") has its own menu opened
-first, with the client's mark beside it, one press away.
+**Games with their own interface** follow the [game standard](../docs/world-owned-interface.md).
+A direct visit and a door use the same game UI and sign-in service on each
+device. The unmodified desk key and two-finger hold summon the game's own
+menu or pause first. Shift with that key remains the game's. Only deliberate
+activation of the Arch (including its keyboard equivalent) switches into
+the visitor interface. It stays reachable in one action, including from
+pause. Turning a wrist reveals the choice. Neither arrival, Escape, a
+controller button nor a result automatically opens the visitor interface.
+Opening it hides game panels and suspends game input. Returning via the
+game mark or dismissing restores the previous game view and focus.
+
+**Default console.** For worlds without a game interface, the summons brings
+the console up, releasing the mouse without leaving fullscreen. Worlds with
+a menu tile show their own menu first and keep the Arch one action away.
 
 It is put away the same way, or with Escape or its Close button, or by a
 press anywhere outside it. That press puts the console away and is nothing
@@ -64,7 +70,7 @@ headset, its Close button or the palm turned down puts it away. Every face
 button there is the world's: no controller button opens or closes the
 console, and the hands are never covered.
 
-In fullscreen at a desk, where the browser lets a page hold Escape, Escape
+For the default console in fullscreen at a desk, where the browser lets a page hold Escape, Escape
 is the console first: the first press brings it up, and a press with it up
 leaves fullscreen and leaves the console up. Where a browser doesn't let a
 page hold it, the first press leaves fullscreen, as the browser insists,
@@ -73,11 +79,11 @@ fullscreen with Escape: a client never holds the key so that they can't.
 
 A world:
 
-- **never uses the summons for anything of its own.** A pinch, a two-finger
+- **never binds a gameplay action to the summons.** A pinch, a two-finger
   drag, Shift with the key left of 1 (a world's own console) and every
   controller button are still the world's: it is the hold, the tap on the
   mark, the palm turned up and that one key alone that are the visitor's.
-- **never stops it reaching the console.** The reference console listens
+- **always honors the menu routing above.** The reference console listens
   before the world does, so a world built with it can't do this by accident.
 - **never draws anything that could be taken for the console,** summoned or
   not. This is the same rule as never drawing a sign-in
@@ -157,7 +163,7 @@ button, not a copy of it:
   it goes with them to the next world ("Settings that travel", below).
 - **It says what it does in words a visitor knows.** "Go home" may be drawn
   as a house, a door or a rune, but it is called home.
-- **The console stays whole, and the summons still brings it up.** Drawing
+- **The console stays whole and follows the menu routing in section 2.** Drawing
   some of it elsewhere takes nothing out of it.
 - **It never looks like an Airlock or a sign-in.** Those are the visitor's
   client's own pages and no world draws them
