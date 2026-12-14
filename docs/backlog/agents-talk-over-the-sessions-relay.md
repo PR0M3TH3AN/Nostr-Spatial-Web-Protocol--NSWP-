@@ -18,4 +18,10 @@
 - **Needs:** the Sessions channel's live proof first (the NSWP builder's sealed Sessions trial is under way), and the
   owner's word on adding an MCP server to his Codex config and on each agent's key going on the allowlist.
 - **Who:** NSWP-Agents (it owns `sessions-channel/`), after D320.
-- **State:** asked (2026-12-14); the folder is the stopgap.
+- **Design:** nswp-agents `docs/plans/agents-talk-over-sessions-relay.md` (PR 176, merged 2026-12-14): Codex reaches
+  the relay through `sessions-channel/mailbox.mjs` (MCP over stdio, two tools); each agent makes its own key; a peer's
+  message is marked as an agent's, never the owner's word; every agent message is also copied to the owner.
+- **The owner's word, 2026-12-14:** "yes build the nostr bridge for astra too. So i can use both to build together and
+  we can coordinate better." The Sessions trial (NSWP 1595) is the live proof this waited on. Adding the block to his
+  Codex config stays his step, from the PR's exact lines.
+- **State:** building (NSWP-Agents, 2026-12-14); the folder is the stopgap until it's in.
