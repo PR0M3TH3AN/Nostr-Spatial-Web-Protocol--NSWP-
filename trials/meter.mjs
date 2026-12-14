@@ -3,7 +3,7 @@
 // browser's grant stood in for), the run counts from 5 s for 10 s, and one `NSWP-METER {...}` line comes to the console
 // with frames counted, calls and triangles from the kit's renderer, the run ended by time, and the "Send meter report"
 // button on the page, whose address is the laptop's /meter page with that same line after the "#". The button is not
-// pressed: nothing leaves. Then the Grove without ?meter: no meter, no line.
+// pressed: nothing is asked of the laptop, and no host the Grove doesn't ask without the meter. Then the Grove without ?meter: no meter, no line.
 //
 // Sealed: no host resolves, every request answered here, no relay answered. Real: the Grove as built, the kit.
 // Made up: the headset (iwer), so frame times are SwiftShader's and mean nothing; only that they were counted.
@@ -67,6 +67,7 @@ const open = async (query) => {
   return { ctx, page, errors, lines, asked, until, ev, presenting };
 };
 
+let meterAsked = new Set();
 try {
   {
     const { ctx, page, errors, lines, asked, until, presenting } = await open("?meter=10&meterTo=192.168.68.85:8898");
@@ -86,17 +87,22 @@ try {
     }
     const href = await until(() => page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent === "Send meter report")), 5000);
     check("meter: the Send meter report button is up", !!href);
-    check("meter: nothing asked off the page", asked.length === 0, [...new Set(asked)]);
+    check("meter: nothing asked of the laptop (the button wasn't pressed)", !asked.some((o) => o.includes("192.168.68.85")), [...new Set(asked)]);
+    meterAsked = new Set(asked);
     check("meter: VR still on, nothing thrown", (await page.evaluate(() => window.__nswpTest.state.xr)) === "presenting" && errors.length === 0, errors);
     console.log(JSON.stringify({ report }, null, 1));
     await ctx.close();
   }
   {
-    const { ctx, page, errors, lines, presenting } = await open("");
+    const { ctx, page, errors, lines, asked, presenting } = await open("");
     await page.waitForTimeout(8000);
     check("no meter: VR starts", !!presenting);
     check("no meter: no meter line", !lines.some((l) => l.startsWith("NSWP meter on") || l.startsWith("NSWP-METER")), lines);
     check("no meter: nothing thrown", errors.length === 0, errors);
+    // The world asks its own hosts either way (the sign-in address, the ICE worker), and the seal refuses them: the
+    // meter adds none.
+    const plain = new Set(asked);
+    check("the meter asks no host the world doesn't ask without it", [...meterAsked].every((o) => plain.has(o)), { meter: [...meterAsked], plain: [...plain] });
     await ctx.close();
   }
 } finally {
