@@ -15,32 +15,7 @@
 import * as THREE from "three";
 import { startWorld } from "../../shared/world.js";
 import { Forge, WELCOME_AT } from "./forge.js";
-import { normalize, stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
-
-/** The recipe to open, from the address or this device, and where it came from. */
-async function opening(): Promise<{ recipe: Recipe; from: string; asked?: string; refused?: string }> {
-  const q = new URLSearchParams(location.search);
-  const root = q.get("root");
-  if (root) {
-    const text = localStorage.getItem(`forge:${root}`);
-    if (!text) return { recipe: newRecipe(1), from: "new", asked: root, refused: "nothing kept on this device under that hash" };
-    const recipe = normalize(JSON.parse(text));
-    if ((await stateRoot(recipe)) !== root) return { recipe: newRecipe(1), from: "new", asked: root, refused: "what was kept under that hash isn't that world" };
-    return { recipe, from: "root" };
-  }
-  const file = q.get("recipe");
-  if (file) {
-    const url = new URL(file, location.href);
-    if (url.origin !== location.origin) return { recipe: newRecipe(1), from: "new", refused: "a recipe from another site" };
-    const recipe = normalize(await (await fetch(url)).json());
-    return { recipe, from: "recipe" };
-  }
-  const seed = q.get("seed");
-  if (seed !== null) return { recipe: newRecipe(Number(seed) >>> 0), from: "seed" };
-  const last = localStorage.getItem("forge:last");
-  const kept = last ? localStorage.getItem(`forge:${last}`) : null;
-  return kept ? { recipe: normalize(JSON.parse(kept)), from: "last" } : { recipe: newRecipe(1), from: "new" };
-}
+import { opening } from "./opening.js";
 
 let forge: Forge | null = null;
 
@@ -79,14 +54,15 @@ void startWorld({
         { id: "forge-smaller", section, icon: "size", label: "Smaller brush", act: () => f.resize(-0.25) },
       );
     };
-    void opening().then(async (o) => {
+    void opening(new URL(location.href)).then(async (o) => {
       forge = new Forge(kit, o.recipe);
       forge.watch();
       forge.listenDesk();
       forge.listenHeadset();
       rows(forge);
-      kit.note("forge-open", { from: o.from, ...(o.asked ? { asked: o.asked } : {}), ...(o.refused ? { refused: o.refused } : {}) });
-      await forge.build();
+      kit.note("forge-open", { from: o.from, refused: o.refused });
+      if (!await forge.build(o.from !== "recovery")) return;
+      if (o.refused) forge.refuse(o.refused);
       // The kit's welcome sign (drawn at `welcome`), held above the ground like the hash's: nothing sculpted buries it.
       const welcome = kit.scene.children.find((o) => o instanceof THREE.Sprite && Math.abs(o.position.x - WELCOME_AT[0]) < 1e-6 && Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6);
       if (welcome) forge.holdSign(welcome, WELCOME_AT[0], WELCOME_AT[1]);
@@ -96,7 +72,7 @@ void startWorld({
     Object.assign(window, {
       __forge: {
         terrainDigest: () => forge?.terrainDigest() ?? null,
-        recipe: () => forge?.recipe() ?? null,
+        recipe: () => forge ? structuredClone(forge.recipe()) : null,
         offset: () => forge?.groundOffset ?? null,
         groundHere: () => forge?.groundHere() ?? null,
         eyeClear: () => forge?.eyeClearNow() ?? null,

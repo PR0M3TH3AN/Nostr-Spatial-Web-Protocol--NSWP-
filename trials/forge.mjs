@@ -45,11 +45,15 @@ setTimeout(() => {
   process.exit(2);
 }, 9 * 60 * 1000).unref();
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+// Optional local GPU run. Keep the same origin seal and assertions on either backend.
+const graphics = process.argv.includes("--vulkan")
+  ? ["--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu"]
+  : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...graphics, "--ignore-gpu-blocklist"] });
 
 async function context(headset = false) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-  if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: ${process.argv.includes("--stereo")} }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((m) => {
       let msg;
@@ -90,7 +94,7 @@ async function open(ctx, query = "") {
     await until(() => ev(([d, n]) => window.__nswpTest.framesDrawn() > d + n, [d, n]), 30000);
   };
   /** Wait until the Forge has this many strokes and nothing being made. */
-  const settled = (strokes) => until(async () => { const f = await forge(); return f && f.strokes === strokes && !f.stroking ? f : null; }, 30000);
+  const settled = (strokes) => until(async () => { const f = await forge(); return f && f.ready && f.strokes === strokes && !f.stroking ? f : null; }, 30000);
   const press = async (name) => {
     const b = await page.locator("nswp-hud").getByRole("button", { name }).first().boundingBox({ timeout: 10000 }).catch(() => null);
     if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
@@ -124,6 +128,7 @@ try {
   {
     const { page, errors, ev, forge, frames, settled, press, shot } = d;
     const f0 = await forge();
+    check("desk: a complete saved revision is ready before drawing", f0?.revision === 1 && f0.ready && f0.saved, f0);
     check("desk: the Forge is made from seed 7, its root shown", !!f0 && /^[0-9a-f]{64}$/.test(f0.root) && f0.strokes === 0 && f0.chunks > 0, f0);
     const signs0 = await ev(() => window.__forge.signs());
     check("desk: its two signs (what it is for, its hash) hang 1.7 m above the ground under them, in air", signs0?.length === 2 && signs0.every((s) => s.air && Math.abs(s.lift - 1.7) < 0.01), signs0);
@@ -192,6 +197,7 @@ try {
     await eye("the cave");
     await frames(8);
     await shot("desk-cave");
+    check("desk: edits reuse cached hill samples and report applied geometry", f2?.meshing?.hillHits > 0 && f2.meshing.bytes > 0 && f2.meshing.triangles > 0, f2?.meshing);
     // Undo and redo, by the keys.
     await page.keyboard.press("Control+KeyZ");
     const u = await settled(1);
@@ -244,7 +250,7 @@ try {
     check("desk: the settle is eased over about 0.3 s, not a jump", !!ls && ls.ms >= 290 && ls.ms < 1500 && ls.m < 0, ls);
     check("desk: after every stroke and undo, air round the eye (0.3 m each way)", eyes.length === 5 && eyes.every(([, ok]) => ok === true), eyes);
     check("desk: no page errors", errors.length === 0, errors);
-    timing = (await forge()).ms;
+    timing = { ...(await forge()).ms, meshing: (await forge()).meshing };
   }
 
   // ---- The same page again, from its hash (this device).
@@ -259,6 +265,15 @@ try {
     await again.page.close();
   }
   const digest1 = await d.ev(() => window.__forge.terrainDigest());
+  // Corruption must not silently replace an existing save with the default hills.
+  await d.ev(root => localStorage.setItem(`forge:${root}`, JSON.stringify({ seed: 42 })), root2);
+  const recovery = await open(deskCtx);
+  const recovered = await recovery.ev(() => ({
+    from: window.__nswpTest.state["forge-open"].from,
+    saved: window.__nswpTest.state.forge.saved,
+    last: localStorage.getItem("forge:last"),
+  }));
+  check("damaged last entry opens an unsaved recovery view without overwriting history", recovered.from === "recovery" && !recovered.saved && recovered.last === root2 && !recovery.errors.length, recovered);
   await deskCtx.close();
 
   // ---- A clean context, given the recipe as a file: the same root, the same terrain.
@@ -332,7 +347,7 @@ try {
     const u = await settled(0);
     check("headset: B undoes the stroke", !!u && u.redoable === 1 && u.root === f0h.root, { u, f0h: f0h?.root });
     check("headset: no page errors", h.errors.length === 0, h.errors);
-    timing = { desk: timing, headset: (await forge())?.ms };
+    timing = { desk: timing, headset: { ...(await forge())?.ms, meshing: (await forge())?.meshing } };
     await ctx.close();
   }
 } catch (e) {

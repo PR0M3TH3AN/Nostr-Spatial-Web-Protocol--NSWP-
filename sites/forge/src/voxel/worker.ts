@@ -1,14 +1,13 @@
 /**
  * The Forge's mesher, off the page's thread: given a recipe and chunk names, each chunk's field and surface, timed.
- * Each answer carries the job it was for, so the page drops one that comes after a newer job for the same chunk (a
- * stroke moving on, an undo). Colours are chosen here too, from the slope: grass where the ground lies flat, rock
+ * Each answer names its job. The page stages the full batch and ignores canceled previews. Colours are chosen here too, from the slope: grass where the ground lies flat, rock
  * where it is steep. They are drawing only, never part of the world's state.
  *
  * No world, kit or DOM dependency beyond a worker's own `postMessage`: this file can move into the kit as it is.
  */
 import { sha256Hex } from "./canonical.js";
-import { chunkField, parseKey } from "./field.js";
-import { meshChunk } from "./mc.js";
+import { chunkField, HillCache, parseKey } from "./field.js";
+import { meshChunk, type ChunkMesh } from "./mc.js";
 import type { Recipe } from "./recipe.js";
 
 export interface MeshJob {
@@ -23,7 +22,8 @@ export interface MeshAnswer {
   job: number;
   key: string;
   /** Null where the chunk holds no surface. */
-  mesh: { positions: Float32Array; normals: Float32Array; colors: Float32Array; indices: Uint32Array } | null;
+  mesh: { positions: Float32Array; normals: Float32Array; colors: Float32Array; indices: ChunkMesh["indices"] } | null;
+  hillHit?: boolean;
   fieldMs: number;
   meshMs: number;
   digest: string | null;
@@ -31,6 +31,7 @@ export interface MeshAnswer {
   error?: string;
 }
 
+const hills = new HillCache();
 const GRASS = [0.33, 0.47, 0.22], ROCK = [0.42, 0.38, 0.33], STEEP = 0.72;
 
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void };
@@ -41,7 +42,7 @@ scope.onmessage = async (e) => {
     try {
       scope.postMessage(...(await make(job, recipe, key, digest)));
     } catch (err) {
-      scope.postMessage({ job, key, mesh: null, fieldMs: 0, meshMs: 0, digest: null, error: String((err as Error)?.message ?? err).slice(0, 200) } satisfies MeshAnswer, []);
+      scope.postMessage({ job, key, mesh: null, fieldMs: 0, meshMs: 0, digest: null, error: String((err as Error)?.message ?? err).slice(0, 200) || "Worker error" } satisfies MeshAnswer, []);
     }
   }
 };
@@ -50,9 +51,10 @@ scope.onmessage = async (e) => {
 async function make(job: number, recipe: Recipe, key: string, digest?: boolean): Promise<[MeshAnswer, Transferable[]]> {
   {
     const t0 = performance.now();
-    const f = chunkField(recipe, parseKey(key));
+    const before = hills.hits;
+    const f = chunkField(recipe, parseKey(key), hills);
     const t1 = performance.now();
-    const m = f.crosses ? meshChunk(f, recipe.grid.cellMm) : null;
+    const m = !digest && f.crosses ? meshChunk(f, recipe.grid.cellMm) : null;
     const t2 = performance.now();
     let mesh: MeshAnswer["mesh"] = null;
     const transfer: Transferable[] = [];
@@ -67,7 +69,7 @@ async function make(job: number, recipe: Recipe, key: string, digest?: boolean):
       mesh = { positions: m.positions, normals: m.normals, colors, indices: m.indices };
       transfer.push(m.positions.buffer, m.normals.buffer, colors.buffer, m.indices.buffer);
     }
-    const answer: MeshAnswer = { job, key, mesh, fieldMs: t1 - t0, meshMs: t2 - t1, digest: digest ? await sha256Hex(new Uint8Array(f.values.buffer)) : null };
+    const answer: MeshAnswer = { job, key, mesh, hillHit: hills.hits !== before, fieldMs: t1 - t0, meshMs: t2 - t1, digest: digest ? await sha256Hex(new Uint8Array(f.values.buffer)) : null };
     return [answer, transfer];
   }
 }
