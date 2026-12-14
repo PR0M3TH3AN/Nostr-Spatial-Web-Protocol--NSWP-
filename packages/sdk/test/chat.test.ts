@@ -47,6 +47,24 @@ describe("the lines the controls hold", () => {
     expect(chat.view().lines).toEqual([]);
   });
 
+  it("says whether they have company in the room, as the room tells it, chat shown or not", () => {
+    const chat = createUiChat(() => {});
+    expect(chat.view().company).toBe(false);
+    let others = 0;
+    chat.attach(() => null, { company: () => others > 0 });
+    expect(chat.view().company).toBe(false);
+    others = 1;
+    expect(chat.view().company).toBe(true);
+    setShowsChat(false);
+    expect(chat.view().ready).toBe(false);
+    expect(chat.view().company).toBe(true);
+    setShowsChat(true);
+    chat.detach();
+    expect(chat.view().company).toBe(false);
+    // A room that says nothing of it is company, as before.
+    chat.attach(() => null);
+    expect(chat.view().company).toBe(true);
+  });
   it("says what the visitor wrote, and passes back why it couldn't", () => {
     const { chat, sent } = made();
     let trouble: string | null = null;

@@ -12841,6 +12841,7 @@ ${e.o.says}`;
   }
   function createUiChat(changed) {
     let send = null;
+    let company = () => true;
     let follow = null;
     let title = "Room chat";
     let lines = [];
@@ -12862,6 +12863,7 @@ ${e.o.says}`;
       attach(fn, opts = {}) {
         send = fn;
         title = opts.title ?? "Room chat";
+        company = opts.company ?? (() => true);
         lines = [];
         unread = 0;
         bump2();
@@ -12901,7 +12903,7 @@ ${e.o.says}`;
         bump2();
       },
       view() {
-        return { ready: !!send && showsChat(), title, lines, unread, limit: CHAT_LIMITS.chars, follows: !!follow, version };
+        return { ready: !!send && showsChat(), company: !!send && company(), title, lines, unread, limit: CHAT_LIMITS.chars, follows: !!follow, version };
       }
     };
   }
@@ -21029,7 +21031,7 @@ ${e.o.says}`;
     return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
   };
   function reloadWouldBreak(controls2, busy) {
-    return controls2.view().chat.ready || writing() || signingIn() || busy?.() === true;
+    return controls2.view().chat.company || writing() || signingIn() || busy?.() === true;
   }
   function freshAction(controls2, opts = {}) {
     const fresh = opts.fresh ?? watchFresh({
@@ -73702,7 +73704,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (how === "said" && s.members.length === 0) controls2.chat.add({ note: true, text: "Nobody else is in the room yet, so nobody read that." });
           return null;
         },
-        { title: presence3.roomPrivate ? "Private room chat" : "Room chat" }
+        {
+          title: presence3.roomPrivate ? "Private room chat" : "Room chat",
+          // Someone would notice them go and come back: anyone else here, or their own microphone open. Alone with it
+          // shut, a reload puts them back in the room as they were (JOINED_KEY), and nobody is any the wiser.
+          company: () => (presence3.session?.members.length ?? 0) > 0 || presence3.people().length > 0 || presence3.micOn
+        }
       );
       chatStops.push(
         s.on("said", (m, line3) => {

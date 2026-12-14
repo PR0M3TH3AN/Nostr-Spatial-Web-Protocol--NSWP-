@@ -116,6 +116,11 @@ export interface ChatLine {
 export interface ChatView {
   /** There is somewhere to write: a room is joined, and the visitor sees chat. */
   ready: boolean;
+  /**
+   * A room is joined and they aren't alone in it as far as anyone could tell: someone else is there, or their
+   * microphone is open (what the room says, `attach`). A reload now would be noticed. Whether they see chat or not.
+   */
+  company: boolean;
   /** What the panel is called. */
   title: string;
   lines: ChatLine[];
@@ -135,7 +140,7 @@ export interface UiChat {
    * visitor wrote and says it; it returns a few words for them if it couldn't
    * be said, or nothing.
    */
-  attach(send: (text: string) => string | null | void, opts?: { title?: string }): void;
+  attach(send: (text: string) => string | null | void, opts?: { title?: string; company?: () => boolean }): void;
   /** The room was left: there is nowhere to write, and what was written is forgotten. */
   detach(): void;
   /** A line arrived, or was said. A note is a line nobody wrote: someone came, someone left. */
@@ -157,6 +162,8 @@ export interface UiChat {
 /** The chat a set of controls holds. `changed` is called whenever a renderer should draw again. */
 export function createUiChat(changed: () => void): UiChat {
   let send: ((text: string) => string | null | void) | null = null;
+  // Unsaid, a room joined is company: what it was before a room said otherwise.
+  let company: () => boolean = () => true;
   let follow: ((url: string) => void) | null = null;
   let title = "Room chat";
   let lines: ChatLine[] = [];
@@ -179,6 +186,7 @@ export function createUiChat(changed: () => void): UiChat {
     attach(fn, opts = {}) {
       send = fn;
       title = opts.title ?? "Room chat";
+      company = opts.company ?? (() => true);
       lines = [];
       unread = 0;
       bump();
@@ -218,7 +226,7 @@ export function createUiChat(changed: () => void): UiChat {
       bump();
     },
     view() {
-      return { ready: !!send && showsChat(), title, lines, unread, limit: CHAT_LIMITS.chars, follows: !!follow, version };
+      return { ready: !!send && showsChat(), company: !!send && company(), title, lines, unread, limit: CHAT_LIMITS.chars, follows: !!follow, version };
     },
   };
 }
