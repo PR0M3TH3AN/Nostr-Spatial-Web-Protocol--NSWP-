@@ -1,5 +1,7 @@
 # The Forge: a world stored as a recipe and addressed by its hash
 
+Read the [Forge authoring specification](../plans/forge-authoring.md) and [implementation plan](../plans/forge-implementation.md) for the proposed editor, building tools, asset library and playable worlds. The proof described below remains the starting point.
+
 - **Asked:** 2026-12-10, by the owner, after sharing a design of his own ("Hash-to-world procedural construction
   system", v0.2, kept by him). First: "Is this even possible? ... I just want to talk." Then: "can we get the world
   builder to do a proof of concept on this voxel forge world editor idea?"
