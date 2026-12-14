@@ -9,7 +9,7 @@
 // every relay. Nothing leaves this machine; nothing on disk is changed but the pictures.
 //
 //   npm run trial -- trials/held-view.mjs
-import { ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { existsSync, mkdirSync, readFileSync } = await import("node:fs");
 const { extname, join, normalize } = await import("node:path");
@@ -49,7 +49,7 @@ const TRIED = [
   { name: "nearer-and-lower", hold: { across: 0.75, down: 0.95, depth: 0.32, widest: 0.34, tallest: 0.7, turn: [0.05, 0.07, 0.02] } },
 ];
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const errors = [];
 try {
   for (const screen of SCREENS) {

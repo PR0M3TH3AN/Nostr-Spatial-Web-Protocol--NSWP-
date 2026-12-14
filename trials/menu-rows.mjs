@@ -10,7 +10,7 @@
 //   npm run build && node trials/menu-rows.mjs
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { mkdirSync } = await import("node:fs");
 
@@ -50,7 +50,7 @@ class NoPlace extends Error {}
 // Chrome draws with this machine's graphics card, as a visitor's does and as the client's-menu trial does. Drawn
 // without one (`--software`) the page manages a frame or two a second, and everything on it waits behind a frame.
 const SOFTWARE = process.argv.includes("--software");
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: SOFTWARE ? [] : ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(SOFTWARE ? [] : ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"])] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: WORLD });
@@ -158,6 +158,9 @@ try {
       [...root.querySelectorAll('section.sheet [role="tab"]')].find((t) => /Sound/.test(t.textContent))?.click();
       const row = [...root.querySelectorAll(".rows button")].find((b) => /Pressed as it comes in/.test(b.textContent));
       if (!row) return { found: false };
+      // The sheet is held at its height cap (NSWP 1531) and this row, added last, can be below its fold: brought
+      // into the rows' own view in the same frame, as a visitor's wheel would, before its place is read.
+      row.scrollIntoView({ block: "nearest" });
       const r = row.getBoundingClientRect();
       const top = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       const running = row.getAnimations().length;
@@ -294,6 +297,8 @@ try {
         sheet: sheet.hidden ? null : box(sheet),
         strip: strip ? box(strip) : null,
         rows: [...sheet.querySelectorAll(".rows button")].filter(seen).map(box),
+        // The part of each row in the rows' own view: one scrolled below the fold is under the strip, and not there.
+        rowsInSight: [...sheet.querySelectorAll(".rows button")].filter(seen).map(part).filter(Boolean),
         tabs: [...sheet.querySelectorAll('[role="tab"]')].filter(seen).map(box),
         foot: [...sheet.querySelectorAll(".foot button")].filter(seen).map(box),
       };
@@ -326,7 +331,7 @@ try {
     await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "room"));
     await noLines();
     const blank = await sayAndRead([]);
-    check(`at ${at}, the strip is there with nothing said: one line high, between the rows and the foot, and blank`, !!blank.strip && blank.shown.length === 0 && blank.strip[3] - blank.strip[1] >= 24 && blank.strip[3] - blank.strip[1] <= 60 && blank.rows.every((r) => r[3] <= blank.strip[1] + 1) && blank.foot.every((f) => f[1] >= blank.strip[3] - 1), { strip: blank.strip, rows: blank.rows.length, foot: blank.foot });
+    check(`at ${at}, the strip is there with nothing said: one line high, between the rows in sight and the foot, and blank`, !!blank.strip && blank.shown.length === 0 && blank.strip[3] - blank.strip[1] >= 24 && blank.strip[3] - blank.strip[1] <= 60 && blank.rowsInSight.length > 0 && blank.rowsInSight.every((r) => r[3] <= blank.strip[1] + 1) && blank.foot.every((f) => f[1] >= blank.strip[3] - 1), { strip: blank.strip, rows: blank.rows.length, rowsInSight: blank.rowsInSight, foot: blank.foot });
     await page.screenshot({ path: join(SHOTS, `menu-rows-strip-blank-${width}.png`) });
     for (const n of [1, 2, 3]) {
       await noLines();

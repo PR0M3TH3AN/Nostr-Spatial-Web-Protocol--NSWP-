@@ -13,7 +13,7 @@
 //   npm run trial -- trials/world-frame-guard.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.test";
@@ -30,7 +30,7 @@ const check = (name, ok, got) => {
   if (!ok) fail.push(name);
 };
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 /** A page of the Grove, its world's update made to throw every frame once it is ready. */
 async function open(headset) {

@@ -29,7 +29,7 @@
 import { ACCESS_MOST, accessFor, cleanAccess, cleanListing, DEFAULT_RELAYS, isHex64, LIST_KIND, listD, LISTING_KIND, listingSeller, OWNER_LIST_LIMITS, parseManifest, priceWords, publishEvent, readListing, readReceipt, isOwnerListAsked, resolveOwnerList, scopeOfChange, shortNpub, worldSubject, WORLD_KIND, type OwnerListChange, type Filter, type Listing, type ListingRefusal, type NostrEvent, type QueryResult, type Receipt } from "@nswp/core";
 import { keyIn } from "./following.js";
 import { copiedRefused } from "./client-frame.js";
-import { createProfiles, type Profiles } from "./profiles.js";
+import { createProfiles, type Profiles, type ProfilesOptions } from "./profiles.js";
 import { askWell, sendWell } from "./relay-book.js";
 import type { WorldSigner } from "./signer.js";
 import type { Controls } from "./ui/model.js";
@@ -828,6 +828,8 @@ export function addGateControls(
     follows?: () => readonly string[] | null;
     /** For tests: what reads what the visitor copied. Left out, the browser's clipboard. */
     copied?: () => Promise<string>;
+    /** For tests: what asks relays for the names of the people on the owner's screen. Left out, the relays. */
+    names?: ProfilesOptions["query"];
   } = {},
 ): { refresh(): void; press(listing?: string): void } {
   const section = opts.section ?? "travel";
@@ -919,7 +921,7 @@ const SCREEN_MOST = 40;
  * (a world by invitation), block or unblock. Each is one change, asked on their sign-in address's own page every time.
  * In a headset that page can't be seen, so the rows say to step out, as buying does.
  */
-function addOwnersScreen(controls: Controls, gate: PaidGate, opts: { presenting?: () => boolean; here?: () => readonly string[]; follows?: () => readonly string[] | null; copied?: () => Promise<string> }): void {
+function addOwnersScreen(controls: Controls, gate: PaidGate, opts: { presenting?: () => boolean; here?: () => readonly string[]; follows?: () => readonly string[] | null; copied?: () => Promise<string>; names?: ProfilesOptions["query"] }): void {
   let profiles: Profiles | null = null;
   const nameOf = (key: string): string => profiles?.get(key)?.name || shortNpub(key);
   const typed: string[] = [];
@@ -1020,7 +1022,7 @@ function addOwnersScreen(controls: Controls, gate: PaidGate, opts: { presenting?
   const refresh = (): void => {
     const now = people();
     if (now.length && !profiles) {
-      profiles = createProfiles();
+      profiles = createProfiles(opts.names ? { query: opts.names } : {});
       profiles.onChange(() => controls.signal("gate"));
     }
     if (now.length) void profiles?.fetch(now);

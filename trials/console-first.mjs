@@ -13,7 +13,7 @@
 // Nothing leaves this machine: the pages are served from the build, every other request is refused and listed, and no
 // WebSocket reaches anything. Godot's two audio worklets come from the local sites service at the Foundry's own port,
 // where the page is served (a scripted browser lets them past its interception). Nothing on disk is changed.
-import { ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { existsSync, mkdirSync, readFileSync } = await import("node:fs");
 const { extname, join, normalize } = await import("node:path");
@@ -26,7 +26,7 @@ const bad = [];
 const want = (name, got, expected) => { r[name] = got; if (JSON.stringify(got) !== JSON.stringify(expected)) bad.push(`${name}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(expected)}`); };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png", ".ogg": "audio/ogg", ".wasm": "application/wasm", ".pck": "application/octet-stream", ".webp": "image/webp" };
 const BARE = `<!doctype html><html><head><meta charset="utf-8"><title>A bare page</title><meta name="nswp:title" content="The Bare Hall"><meta name="nswp:accent" content="#7bd88f"><script src="nswp-engine.js"></script></head><body style="margin:0;background:#111"></body></html>`;
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const refused = new Set();
 const errors = [];
 mkdirSync(SHOTS, { recursive: true });

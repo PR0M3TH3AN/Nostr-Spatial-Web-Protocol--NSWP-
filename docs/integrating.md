@@ -1,5 +1,7 @@
 # Integrating a world
 
+**Games** follow the [game interface standard](world-owned-interface.md). Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 Everything a world needs to join the open spatial web and be good to arrive
 in, in one place: what is required, what comes ready-made, and what you may
 replace with your own.

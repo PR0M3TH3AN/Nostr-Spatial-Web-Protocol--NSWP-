@@ -16,9 +16,11 @@
  * is the client's own page, which this page can't read.
  */
 import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
+import { markSigningIn } from "./signing-in.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { tellRefused } from "./refused.js";
 import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
+import { cleanChallenge, cleanSessionsText, isSessionsAuthAsked, isSessionsSealAsked, readSessionsMessage, type SessionsRumor } from "@nswp/core";
 
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
@@ -130,6 +132,13 @@ export interface WorldSigner {
   /** True while it is being asked again because the visitor pressed for it (`retry`), and hasn't answered yet. */
   readonly asking: boolean;
   /**
+   * True while the visitor is signing in here: from the press that opened the sign-in address's window, its panel or
+   * its phone page (`unlock`, `signInFromPhone`, `createFromPhone`, `secureInWindow`), until they are signed in as an
+   * account, the window it opened has been shut a few seconds, or five minutes pass. Meanwhile the page is not to be
+   * reloaded (fresh.ts asks `signingIn()` in signing-in.ts), and this signer's frame is never loaded again by itself.
+   */
+  readonly signingIn: boolean;
+  /**
    * Where the signer is being asked for on this page, when that is a
    * development server's copy and not the real address: something to name
    * when it didn't answer. Null on a real site.
@@ -158,6 +167,14 @@ export interface WorldSigner {
    * same key and everything it has. `done` says whether they are signed in now, and no longer a guest.
    */
   createFromPhone(): { opened: boolean; done: Promise<boolean> };
+  /**
+   * Make an account for the guest in the sign-in address's own window, `<its window>#secure` (BitLogin's "secure the
+   * guest that opened it", BitLogin 170): for a browser that shows windows over a headset's world (BitBrowser), where
+   * the phone isn't needed. The window finds this signer through its opener, as `unlock()`'s does, and makes the
+   * guest it uses an account with the same key and everything it has. Call it from a press. False for anyone but a
+   * guest, where there is no signer, or where no window could be opened. The signer says when they are an account.
+   */
+  secureInWindow(): boolean;
   /**
    * Put a note of a careful kind to the visitor themselves: their profile
    * (0), a deletion (5) or their relay list (10002). The signer signs none
@@ -309,6 +326,25 @@ export interface WorldSigner {
   /** Have the list of where their private messages reach them signed. Null as for `seal`. */
   reach(relays: readonly string[]): Promise<NostrEvent | null>;
   /**
+   * The owner's Sessions relay (BitLogin's `docs/sessions-relay.md`, R5a; sessions.ts), for a page served from the
+   * relay's own address. Its sign-in (NIP-42) for `relay`, the address this page connected to, and its challenge:
+   * the signed kind 22242 to send as `["AUTH", event]`. Null if it is locked, or refused (the relay isn't the one
+   * their person set, or is off, or this isn't its site), or what came back isn't exactly that.
+   */
+  sessionsAuth(relay: string, challenge: string): Promise<NostrEvent | null>;
+  /**
+   * A message to one of their sessions, written and sealed by the signer: to the session, and to the visitor for
+   * their own copy. This page wraps each (kind 1059) and sends them. Null as for `sessionsAuth`, or for a session
+   * the signer hasn't seen announce itself.
+   */
+  sessionsSeal(to: string, text: string, replyTo?: string): Promise<{ message: SessionsRumor; seals: [NostrEvent, NostrEvent] } | null>;
+  /**
+   * A wrap from the Sessions relay, opened: the message read at a session thread's length, with its reply, subject
+   * and start. "not-sessions" for a wrap that isn't of the threads (or a reply whose session hasn't been opened yet:
+   * open the announcements first, or ask again). Null as for `sessionsAuth`.
+   */
+  sessionsOpen(wrap: NostrEvent): Promise<Message | "not-sessions" | null>;
+  /**
    * Have the visitor's score signed (protocol/15-scores.md): for this world, on one of its boards. Any world its
    * visitor has unlocked may ask; a score is public, so ask only when the visitor has said to post it. What
    * comes back is for this page to send to relays. Null if it is locked, or it refused, or it is a signer that
@@ -397,11 +433,13 @@ const NONE: WorldSigner = {
   offers: null,
   unanswered: false,
   asking: false,
+  signingIn: false,
   retry: () => false,
   copy: null,
   unlock: () => false,
   signInFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
   createFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
+  secureInWindow: () => false,
   propose: () => Promise.resolve(null),
   wallet: () => Promise.resolve(null),
   pay: () => Promise.resolve(null),
@@ -424,6 +462,9 @@ const NONE: WorldSigner = {
   seal: async () => null,
   unwrap: async () => null,
   reach: async () => null,
+  sessionsAuth: async () => null,
+  sessionsSeal: async () => null,
+  sessionsOpen: async () => null,
   score: async () => null,
   achieve: async () => null,
   bagAdd: async () => ({ refused: null }),
@@ -446,6 +487,8 @@ function namedAddresses(at: { signer: string; window: string }): { origin: strin
 
 /** How long the visitor has to answer a question put to them: as long as the sign-in address keeps it. */
 const ASK_PERSON_MS = 5 * 60_000;
+/** How long after the sign-in window it opened is shut signing in is still counted: the signer's answer comes then. */
+const SIGN_IN_GRACE_MS = 3000;
 
 /** A signer for this page, from the visitor's client. With no client, or off a browser, one that is always "none". */
 export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
@@ -524,6 +567,42 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   /** How many times its frame has been loaded again because it said nothing. Once by itself; then on a press. */
   let again = 0;
   let waiting: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * Signing in, from a press (`signingIn`): until when at the latest, and the look at the window it opened. What it
+   * marks in signing-in.ts is this token, not the signer, so that nothing there holds the signer.
+   */
+  const signInToken = {};
+  let signingInNow = false;
+  let signInCap: ReturnType<typeof setTimeout> | undefined;
+  let signInLook: ReturnType<typeof setInterval> | undefined;
+  let signInGrace: ReturnType<typeof setTimeout> | undefined;
+  const endSignIn = () => {
+    clearTimeout(signInCap);
+    clearInterval(signInLook);
+    clearTimeout(signInGrace);
+    markSigningIn(signInToken, false);
+    if (!signingInNow) return;
+    signingInNow = false;
+    changed();
+  };
+  /**
+   * The visitor pressed to sign in, and `opened` is the window it opened (null where it is a panel the client draws).
+   * A window shut is given a few seconds for the signer's answer, which ends it sooner if they are signed in.
+   */
+  const beginSignIn = (opened: Window | null) => {
+    if (disposed) return;
+    endSignIn();
+    signingInNow = true;
+    markSigningIn(signInToken, true);
+    signInCap = setTimeout(endSignIn, ASK_PERSON_MS);
+    if (opened)
+      signInLook = setInterval(() => {
+        if (!opened.closed) return;
+        clearInterval(signInLook);
+        signInGrace = setTimeout(endSignIn, SIGN_IN_GRACE_MS);
+      }, 400);
+    changed();
+  };
   /** Where the frame was sent, to send it there again. */
   let signerUrl = "";
   const reload = () => {
@@ -539,6 +618,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     clearTimeout(waiting);
     waiting = setTimeout(() => {
       if (state !== "none" || disposed) return;
+      // Never loaded again under someone signing in: the grant would go to a frame that is gone. Waited on instead.
+      if (signingInNow) return wait();
       if (again === 0) {
         again = 1;
         reload();
@@ -563,13 +644,18 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
    * Show the sign-in address's own page, at the visitor's press: its panel, where this world is in the frame of a
    * client that has one for this address (client-frame.ts), and otherwise its window. False if neither could be.
    */
-  const showPage = (): boolean => {
+  const showPage = (signIn = false): boolean => {
     if (!windowAt) return false;
-    if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) return true;
+    if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) {
+      if (signIn) beginSignIn(null);
+      return true;
+    }
     try {
       // A window of its own, never a tab the visitor would lose the world behind. It must keep its link to this
       // page: that is how it finds the signer here. So no "noopener".
-      return !!window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
+      const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
+      if (opened && signIn) beginSignIn(opened);
+      return !!opened;
     } catch {
       return false;
     }
@@ -628,6 +714,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (typeof reply.familyTaken === "boolean") family = reply.familyTaken;
       guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
       device = reply.unlocked && reply.device === true;
+      // Signed in as an account: whatever sign-in was going on is done.
+      if (state === "unlocked" && guest !== true) endSignIn();
       vr = reply.unlocked ? [...(reply.vr ?? [])] : [];
       allowInVr = reply.allowInVr === true;
       // A question up stays only while the signer still lets it be drawn: its VR way, or for an Allow, allowInVr.
@@ -764,6 +852,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     }
     if (!win) return nothing;
     const opened = win;
+    beginSignIn(opened);
     const done = new Promise<boolean>((answer) => {
       const look = setInterval(() => {
         if (!opened.closed || disposed) return;
@@ -831,6 +920,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     get asking() {
       return asking && state === "none" && !disposed;
     },
+    get signingIn() {
+      return signingInNow && !disposed;
+    },
     retry() {
       if (!named || state !== "none" || disposed || !frame) return false;
       again++;
@@ -856,7 +948,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       return !test && clientSignsInAt() === real.origin;
     },
     unlock() {
-      return state !== "none" && showPage();
+      return state !== "none" && showPage(true);
     },
     signInFromPhone() {
       // A guest can sign in to their real account from their phone too (BitLogin's own client offers it to one): only
@@ -868,6 +960,18 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       // Only for a guest: it is the guest that becomes the account.
       if (state !== "unlocked" || guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
       return fromPhone("#create", () => state === "unlocked" && guest !== true);
+    },
+    secureInWindow() {
+      // Only for a guest: it is the guest that becomes the account. A window of its own, as `unlock()`'s, linked to
+      // this page so that it finds the signer here.
+      if (state !== "unlocked" || guest !== true || !windowAt) return false;
+      try {
+        const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+        if (opened) beginSignIn(opened);
+        return !!opened;
+      } catch {
+        return false;
+      }
     },
     get vr() {
       return vr;
@@ -1090,6 +1194,25 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (state !== "unlocked" || !frame || !more.includes("messages")) return Promise.resolve(null);
       return askAbout({ t: "reach", id: `m${++n}`, relays: [...relays] }, (reply) => (reply.t === "signed" && isReachAsked(reply.event, { pubkey, relays }) ? reply.event : null));
     },
+    sessionsAuth(relay, challenge) {
+      if (state !== "unlocked" || !frame || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge)) return Promise.resolve(null);
+      // Signed by the key it holds, for exactly that relay and challenge, and nothing else: checked before it is sent.
+      return askAbout({ t: "sessionsAuth", id: `s${++n}`, relay, challenge }, (reply) => (reply.t === "signed" && isSessionsAuthAsked(reply.event, { pubkey, relay, challenge }) ? reply.event : null));
+    },
+    sessionsSeal(to, text, replyTo) {
+      const words = cleanSessionsText(text);
+      if (state !== "unlocked" || !frame || !isHex64(to) || !words || (replyTo !== undefined && !isHex64(replyTo))) return Promise.resolve(null);
+      const asked = { pubkey, to, text: words, ...(replyTo ? { replyTo } : {}) };
+      return askAbout({ t: "sessionsSeal", id: `s${++n}`, to, text: words, ...(replyTo ? { replyTo } : {}) }, (reply) => (reply.t === "sessionsSealed" && isSessionsSealAsked(reply, asked) ? { message: reply.message, seals: reply.seals } : null));
+    },
+    sessionsOpen(wrap) {
+      if (state !== "unlocked" || !frame || !looksLikeWrap(wrap, pubkey ?? "")) return Promise.resolve(null);
+      // A message is taken only read as any is, and only to or from the key it holds.
+      return askAbout({ t: "sessionsOpen", id: `s${++n}`, event: wrap }, (reply) => {
+        if (reply.t === "refused") return reply.why === "not-sessions" ? ("not-sessions" as const) : null;
+        return reply.t === "sessionsMessage" && pubkey ? readSessionsMessage(reply.message, pubkey) : null;
+      });
+    },
     score(world, board, score, said = {}) {
       if (state !== "unlocked" || !frame) return Promise.resolve(null);
       // What the board is called and how it counts go with the score, so it can be shown where the world isn't.
@@ -1102,7 +1225,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       // The signer asks relays for the newest bag before it signs: longer than a plain question.
       return askAbout<BagAdded>(
         { t: "bagAdd", id: `ba${++n}`, item: asked, ...(bag ? { bag } : {}) },
-        (reply) => (reply.t === "bagAdded" ? (isBagAdded(reply.event, { pubkey, item: asked }) ? { event: reply.event, had: reply.had === true } : { refused: null }) : reply.t === "refused" ? { refused: reply.why ?? null } : null),
+        (reply) => (reply.t === "bagAdded" ? (isBagAdded(reply.event, { pubkey, item: asked }) ? { event: reply.event, had: reply.had === true } : { refused: null }) : reply.t === "refused" ? { refused: reply.why === "not-sessions" ? null : (reply.why ?? null) } : null),
         BAG_ADD_WAIT_MS,
       ).then((got) => got ?? { refused: null });
     },
@@ -1127,6 +1250,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       });
     },
     dispose() {
+      endSignIn();
       disposed = true;
       for (const go of [...firstAnswer]) go();
       clearTimeout(waiting);

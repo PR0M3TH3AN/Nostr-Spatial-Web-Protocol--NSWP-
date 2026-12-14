@@ -3,7 +3,9 @@ import { LEAVE_MS, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS } from "@nswp/core"
 import { describeWorld } from "../src/menu-above.js";
 import { resetSettings } from "../src/settings.js";
 import { createControls } from "../src/ui/model.js";
-import { mergeView, portBelow, WORLDS, type MenuBelowOptions, type SavedAbout } from "../src/ui/port-below.js";
+import { KEPT_ABOVE, mergeView, portBelow, WORLDS, type MenuBelowOptions, type SavedAbout } from "../src/ui/port-below.js";
+import { SOUND_OFF_WORDS, SOUND_OWN_WORDS, soundNote } from "../src/sound-note.js";
+import { visitorsOwnRow } from "../src/visitor-switches.js";
 
 /**
  * The client's end of the menu's port (protocol/02-doors.md, "The client has the menu"): the client's own controls
@@ -425,6 +427,47 @@ describe("a tab both fill", () => {
   it("leaves a tab of the world's own as it is: the world's name is on the tab", () => {
     const { tab } = drawn();
     expect([tab("shop").label, tab("shop").note, tab("shop").said, tab("shop").items.map((i) => i.from)]).toEqual(["Shop · The Gallery", "Open till late.", undefined, [undefined]]);
+  });
+});
+
+describe("Sound, where the client's own page and the world both fill it", () => {
+  /** The client's own Sound tab, as its kit makes it (it plays no place's music), and a world's, as a world says it. */
+  const drawn = (worldNote: string, worldRows: { id: string; label: string }[] = [], off = false) => {
+    const c = make();
+    c.controls.addSection({ id: "sound", label: "Sound", icon: "sound", note: () => soundNote("none", off) });
+    c.controls.add({ id: "sound-all", section: "sound", label: "All sound: on", act: () => {} });
+    c.controls.add({ id: "sound-delay", section: "sound", label: "Sound reaches you after: 180 ms", act: () => {} });
+    c.here();
+    c.from({ nswp: "menu", world: { title: "The Cathedral", sections: [{ id: "sound", note: worldNote, rows: [{ id: "sound-piece", label: "Playing here: The organ" }, ...worldRows] }] } });
+    return c.below.port.view().sections.find((s) => s.id === "sound")!;
+  };
+
+  it("has one true note on the place's music: the world's, never the client's own page's \"no music of its own\"", () => {
+    const tab = drawn(soundNote("world", false));
+    expect(tab.note).toBe(SOUND_OWN_WORDS);
+    expect(tab.said).toEqual({ from: "The Cathedral", note: "This place plays its own music." });
+    expect(`${tab.note} ${tab.said!.note}`).not.toContain("no music of its own");
+  });
+
+  it("says that all sound is off once, as the client's, as it says where the visitor's own music is kept", () => {
+    const tab = drawn(soundNote("kit", true), [], true);
+    expect(tab.note).toBe(`${SOUND_OFF_WORDS} ${SOUND_OWN_WORDS}`);
+    expect(tab.said).toEqual({ from: "The Cathedral", note: "This place plays the music every world starts with." });
+  });
+
+  it("keeps a world's own words that are not the kit's, under its name", () => {
+    const tab = drawn(`${soundNote("world", false)} The organ is played live on Sundays.`);
+    expect(tab.said).toEqual({ from: "The Cathedral", note: "This place plays its own music. The organ is played live on Sundays." });
+  });
+
+  it("draws \"Sound reaches you after\" once, the client's, where a world of an earlier kit still describes it", () => {
+    const tab = drawn(soundNote("world", false), [{ id: "sound-delay", label: "Sound reaches you after: 182 ms" }]);
+    expect(tab.items.map((i) => i.id)).toEqual(["sound-all", "sound-delay", "world:sound-piece"]);
+    expect(KEPT_ABOVE).toContain("sound-delay");
+  });
+
+  it("is never described by a world of this kit: its figure is the visitor's, drawn by the client", () => {
+    expect(visitorsOwnRow("sound-delay")).toBe(true);
   });
 });
 

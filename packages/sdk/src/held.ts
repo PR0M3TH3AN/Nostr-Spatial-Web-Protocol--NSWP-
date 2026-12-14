@@ -8,6 +8,7 @@
  */
 import * as THREE from "three";
 import type { HeldGrip, HowHeld } from "@nswp/core";
+import { hypot } from "@nswp/core";
 
 export { howHeld, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "@nswp/core";
 
@@ -50,7 +51,7 @@ export function heldInPalm(thing: THREE.Object3D, palm: THREE.Object3D, grip: He
   if (o.along && o.along.lengthSq() > 1e-9) {
     const front = new THREE.Vector3(0, 0, -1).applyQuaternion(turn);
     turn = new THREE.Quaternion().setFromUnitVectors(front, o.along.clone().normalize()).multiply(turn);
-  } else if (o.facing && Math.hypot(o.facing.x, o.facing.z) > 1e-6) {
+  } else if (o.facing && hypot(o.facing.x, o.facing.z) > 1e-6) {
     turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-o.facing.x, -o.facing.z));
   }
   const at = inPalmP.clone().sub(new THREE.Vector3(...grip.at).applyQuaternion(turn));

@@ -13,7 +13,7 @@
 // code would call them. Nothing leaves this machine; nothing on disk is changed but the pictures.
 //
 //   npm run trial -- trials/body-fires.mjs
-import { ROOT as NSWP, HOST, SHOTS, JOIN_ROOM, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { existsSync, mkdirSync, readFileSync } = await import("node:fs");
 const { extname, join, normalize } = await import("node:path");
@@ -45,7 +45,7 @@ const serve = (route, url) => {
   return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: { ...headersFor(url.pathname), "access-control-allow-origin": "*" }, body: readFileSync(on) });
 };
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"] });
 const refused = new Set();
 const errors = [];
 const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });

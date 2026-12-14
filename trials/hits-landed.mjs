@@ -17,7 +17,7 @@
 //   npm run trial -- trials/hits-landed.mjs
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const GROVE = "https://grove.localhost";
@@ -63,7 +63,7 @@ const LAG = `(() => {
 const relay = [...itemEvents];
 const subs = new Set();
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const visitor = async (name, o = {}) => {
     const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 900, height: 600 } });

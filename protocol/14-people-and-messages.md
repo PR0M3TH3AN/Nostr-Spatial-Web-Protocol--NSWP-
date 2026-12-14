@@ -86,6 +86,19 @@ message this way, and a client says so, never falling back to somewhere the
 reader isn't looking. A client offers to write its visitor's list the first
 time they open their messages, from their own relays, with their say.
 
+**What a reader keeps beside the words,** where a message says it, each
+the first of its kind and only in its one form: the message it answers
+(`replyTo`, an `e` tag with an id, marked `reply`), its subject (`subject`,
+on one line), and a Claude Code session's start (`session`, from
+`["nswp-session", "start", name, folder, branch]`, its name not empty).
+These are a session thread's: the owner's messages to one session and its
+replies (nswp-agents `docs/sessions-thread-format.md`;
+docs/backlog/build-from-inside-a-world.md, part 3). A reader of such a
+thread takes up to 8,000 characters of a message (`SESSION_LIMITS`), which
+keeps a message, sealed and wrapped, inside what NIP-44 encrypts in one
+piece; every other reader keeps to 2,000. Anything else a message carries is
+left out.
+
 **Not here:** the older kind of message (NIP-04, kind 4), which tells every
 relay who is writing to whom; files in messages (kind 15); and a
 conversation among several, which a reader recognises and this version
@@ -138,6 +151,29 @@ as messages. Everything else waits apart, as a request: shown by the
 sender's key and name only until the visitor opens it, and never counted in
 anything that asks for their attention. Someone the visitor has blocked is
 never shown.
+
+## A person's own Claude Code sessions
+
+A page served from the address of its visitor's own Sessions relay (a
+development server that carries it: docs/local-server.md) may talk to their
+Claude Code sessions there (nswp-agents `docs/sessions-thread-format.md`;
+BitLogin's `docs/sessions-relay.md`). Their sign-in address signs and seals
+for that one relay, which the visitor set in it, and for no other page. Three
+asks, each answered by the signer making the event itself:
+
+- `sessionsAuth { relay, challenge }`: the relay's sign-in (NIP-42, kind
+  22242), for the address the page connected to, answered `signed`.
+- `sessionsSeal { to, text, replyTo? }`: a message to a session that has
+  announced itself there, sealed to it and to the visitor, answered
+  `sessionsSealed`; the page wraps and sends, as for a person.
+- `sessionsOpen { event }`: a wrap opened, answered `sessionsMessage` with
+  the message whole, or `refused` with `why: "not-sessions"` for one that
+  isn't a session's (a friend's private message is never read there).
+
+The page checks each answer (`isSessionsAuthAsked`, `isSessionsSealAsked`,
+`readSessionsMessage`) and reads a thread at its own length (8,000
+characters). 22242, 13, 14 and 1059 stay among the kinds a world may never
+have signed: none of this goes through `sign`.
 
 ## Following from inside a world
 

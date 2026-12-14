@@ -175,6 +175,11 @@
       "name": "import.viewCovers",
       "reason": "A trial's hook in our page (hooks.viewCovers). The kit's own bar, thumb buttons, touch pad and a client's menu say what they cover themselves, in both pages: the template's page passes nothing for it.",
       "accepted": "2026-12-04"
+    },
+    {
+      "name": "kit.cullByBox",
+      "reason": "Our worlds' own building kit (NSWP 1522, the Cathedral's hall cut in two, with sites/shared/cut-across.ts and the cutAcross option). The template's scene is handed the scene, camera and renderer, and can leave a piece out itself. A kit piece for every builder (cutAcross and the per-frame test in nswp-sdk/three, then in both pages) is written in docs/plans/worlds-cathedral.md, What the kit lacks, for the orchestrator to brief.",
+      "accepted": "2026-12-11"
     }
   ]
 }

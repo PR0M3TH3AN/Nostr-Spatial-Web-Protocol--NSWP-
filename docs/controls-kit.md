@@ -89,6 +89,20 @@ until they press Join. A visitor holding an invitation to a private room is
 asked about it, as before, and one who pressed Leave in this tab stays out of
 the room there, a refresh included.
 
+**Signing in or out while in the room** changes who the room sees, so the
+room is left and joined again as whoever signs for them now: the same room,
+open or private, screens they were watching let go, their microphone turned
+on again if it was on, and they are told "The room sees you as Ada now." (or
+"a guest", signing out). The kit does it by itself when the world's own
+signer changes. A page that signs a visitor in or out itself without a reload,
+as a client does in its own room, asks for it after each change with what
+`addRoomControls` returns: `const room = addRoomControls(controls, presence);`
+then `await room.rejoinAsSignedIn()`. It is true once joined again; false,
+doing nothing, where they are in no room or one is being joined or left
+already; false too where joining again didn't work, and they are told so. A
+microphone the browser doesn't give back is said, one press away. Don't
+copy the steps: they change with the room.
+
 **Arriving still in the room** (protocol/02-doors.md, "Staying joined"):
 given the arrival (`addRoomControls(controls, presence, { arrived: context })`),
 a visitor who came joined is in the open room at once, and told so. Their
@@ -257,17 +271,20 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
 | Presses B or Y | The world's: no controller button opens the console. On a free hand it is `onUpper(slot)` (`createXrInput`), for the world to use. While a hand holds something with a second press, that hand's B or Y is the press (Reload). A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
-| Turns a hand palm up and holds it a moment (a controller, or a bare hand) | The arch, and the world's own tile if it has one, stand on that forearm. The other hand's trigger or pinch on the arch opens BitPortal's menu above the forearm, smaller, with its bar, moving with the arm; on the world's tile, the world's menu. The palm turned down puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Turn a hand palm up to find your menu." Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all |
+| Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.3 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts); on the world's tile, the world's menu. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
   nothing here knows a make or a model. A wand with a touchpad and no stick
   uses the touchpad, counted only while it is clicked. With one stick, that
   stick turns and steps.
-- **Comfortable unless asked.** The defaults turn and move in steps. Under
-  **Moving** a visitor can choose to walk and turn smoothly, change how far a
-  turn goes, swap which hand moves them, and keep or drop the darkened edge
+- **Smooth, with steps one press away.** The default is the intense way: one
+  stick walks and the other turns, smoothly (the owner, 2026-12-11). The first
+  time in a headset the menu comes up at a note saying so, with **Move in steps
+  instead** and **Keep moving smoothly**; it goes by itself after 15 seconds
+  (`MOVE_NOTE`). Under **Moving** a visitor can go back to steps, change how far
+  a turn goes, swap which hand moves them, and keep or drop the darkened edge
   that goes with moving smoothly. Their choices are kept in their browser, for
-  that site.
+  that site, and someone who chose before keeps their choice.
 - **A buzz** in the hand on a turn, a step, a grab and a press, where the
   controller can. `input.pulse(slot, strength, ms)` sends one.
 - **What is drawn.** A plain controller in the kit's own style, the same for
@@ -293,12 +310,14 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   own, and `points` the way the holding hand points. It turns the main hand's
   grip over for the left, aims a thing carried `aimed` along `points`, hangs
   anything else upright, and gives the grip used, for the hand to close round
-  (`heldModelOn(grip)?.hold(...)`). `heldInPalm`, `heldTurn`, `mirroredGrip`
-  and `palmOnGrip` are there too.
+  (`heldModelOn(grip)?.hold(...)`); its `closed` says whether it holds
+  anything now, cheaply enough to ask each frame. `heldInPalm`, `heldTurn`,
+  `mirroredGrip` and `palmOnGrip` are there too.
 - **A world's own held thing, as a Bag item is.** `presence.holdOwn(thing,
   how, does)` does all of it for you: in a headset it puts the thing in the
   holding hand's palm by its grip each frame, aimed along that hand's ray, the
-  hand closed round it; the free hand's grip (or bare hand's pinch) on it takes
+  hand closed round it (and closed again the frame it is found open while the
+  thing is still in its palm, whatever opened it); the free hand's grip (or bare hand's pinch) on it takes
   it, as "Swap hands" in the Bag tab does at a desk and on a phone; the room is
   told which hand; the tag over the hand says its presses; and B (Y on the
   left) on the holding hand is its second press, the menu the free hand's.
@@ -393,9 +412,16 @@ panel.setPinned(true);                        // it comes along, where it now si
 
 ```js
 const stay = createStay();
-const stood = cameThroughADoor ? null : stay.before;   // { x, z, yaw, headset } after a refresh, null on any arrival
-// now and then, and on pagehide:  stay.keep({ x, z, yaw, headset: renderer.xr.isPresenting })
+const stood = cameThroughADoor ? null : stay.before;   // { x, y?, z, yaw, headset } after a refresh, null on any arrival
+// now and then, and on pagehide:  stay.keep({ x, y: floor, z, yaw, headset: renderer.xr.isPresenting })
 ```
+
+`y` is the height of the floor they stood on: the rig's, without a jump, a
+crouch or a seat on top. Their head is that floor and their own height above
+it (in a headset, as it reads them), so keeping the floor keeps their head
+where it was. An entrance may be higher than the main one, and a refresh
+must not drop them to the main one's height. Kept by a page that says it;
+left out, they are put on the world's own floor, as before.
 
 Someone building a world refreshes it all day, and being sent back to the
 entrance each time makes every change feel like starting again. It is kept
@@ -729,7 +755,15 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   much. A page with its own way into VR asks the kit's
   `whenSessionGranted(fn)` (from `nswp-sdk/three`) instead of listening itself:
   the kit hears the event from the moment it loads, so it is never missed for
-  coming first.
+  coming first. It runs `fn` at each word, not only the first, with `again`
+  true after the first: BitBrowser says it again when a sign-in window it
+  opened in VR closes itself, and the kit's worlds then go back into VR as if
+  Enter VR were pressed, not turned. It returns how to stop.
+- **A world is never reloaded under someone signing in.** A world updated
+  while its page was open loads the latest when the page is shown again with
+  nothing in hand; signing in counts as something in hand, from the press that
+  opened BitLogin's window or phone page until they are signed in, the window
+  is shut, or five minutes pass (`signer.signingIn`, `reloadWouldBreak`).
 - **Asked for from a menu above the world,** the same screen comes up, saying
   **Launch**. Where a visitor's client draws the menu above a world in its frame,
   their press on **Enter VR** is a press in the client's page, and a browser
@@ -1060,10 +1094,11 @@ browser/spec.md section 4), signing in in a headset is a desk's: You's row
 reads **Sign In**, and opens BitLogin's own sign-in window over the world
 (passkey or password, or making an account there), with VR going on; signed
 in, the window closes itself and the visitor is where they stood. A guest's
-**Sign In** opens the same window. **Create an account using Phone** stays the
-phone's way there too: BitLogin secures a guest only where the guest is kept,
-which its window is not. The Quest's own browser keeps both phone rows, as
-above (docs/backlog/bitlogin-window-in-vr-where-windows-work.md).
+**Sign In** opens the same window. A guest's **Create an account** opens
+BitLogin's window at `#secure` (`signer.secureInWindow()`, BitLogin 170): it
+finds the guest through the world that opened it and makes it an account with
+the same key and everything it has, VR going on. The Quest's own browser keeps
+both phone rows, as above (docs/backlog/bitlogin-window-in-vr-where-windows-work.md).
 Every way out of VR (`outOfVr`, `ui/vr-aside.ts`) first says why in VR, every
 time, in its reason's own line (`VR_ASIDE_SAYS`: what to do out there, and that
 Back into VR brings them back), and holds it up to be read: 2.5 s the first
@@ -1084,7 +1119,11 @@ press and keeps the session: the browser shows the window over the world, and
 the world goes on being drawn behind it (`windowsShownInVr()`). What it says is
 the window's own line, nothing about leaving (`VR_WINDOW_SAYS`: "BitLogin's
 window is open, here in VR. Sign in there, and you stay where you are." for
-`"sign-in"`; only `"phone"` says to finish on the phone). Only a window that browser refused, or a file from the
+`"sign-in"`; only `"phone"` says to finish on the phone). Should VR end there
+while the window is up, without the kit ending it (the headset paused the
+page, or the visitor pressed its own button), "Back into VR" is put up as
+above, pressable once the window has gone; the session is looked at every
+half second while the window is up (`OUTSIDE_END_LOOK_MS`). Only a window that browser refused, or a file from the
 device (`"file"`, which is no window), goes out as above.
 
 When who they are here changes, the HUD says so once at the top centre of
@@ -1268,10 +1307,21 @@ signed in, and asks them once before it shows anything.
 
 There is a **Messages** tab as well: their private messages (NIP-17), and a
 conversation with one person on a panel of its own, beside the room's chat.
-A person's card and the Following tab each have "Write to them, privately".
+Each conversation is a row with the person's name and what is new; the one
+that is up says "open". A person's card and the Following tab each have "Write to them, privately".
 It asks them once, in their sign-in address's window, before your world can
 send or read anything. You add nothing; and there is nothing for your code
 to read: the kit holds the messages, and shows them to the visitor.
+
+A **Sessions** tab is there only in a world served from a laptop whose
+local server carries its owner's Sessions relay (docs/local-server.md, "The
+Sessions relay, carried"): his Claude Code sessions, each a thread with him,
+in the same panel, each reply under what it answers, written to with the
+headset's keyboard and its microphone key. Each row says when the session
+last started, what is new (a session saying it has started is never
+counted), whether its owner's last message is still not answered, and
+"open" for the thread that is up.
+You add nothing here either. A deployed world never has it.
 
 Where they haven't let your world yet, call `worldSigner().want(["follows"])`
 and then `worldSigner().unlock()`, both from the same press. Don't ask on
@@ -1501,9 +1551,10 @@ addBagControls(controls, {
   pieces, its levels of detail). The renderer works out each skeleton's bones and sends them to the graphics card
   once a frame for every one in view, so a figure of three pieces does it three times. `shareSkeletons` gives the
   meshes that move with the same bones at the same rests one skeleton between them; what is drawn is the same. The
-  Docent and every wearer's look do it already (the Cathedral's twelve singers went from 36 sends a frame to 12). Far
-  off (its furthest level of detail), a Docent is also one draw, not three: its body, eye and chest are one mesh in
-  one material, and look as they did (200 Docents far off: 600 draws before, 200 now).
+  Docent and every wearer's look do it already (the Cathedral's twelve singers went from 36 sends a frame to 12). At
+  every level of detail a Docent is also one draw, not three: its body, eye and chest are one mesh in one material,
+  and look as they did (200 Docents far off: 600 draws before, 200 now; the Cathedral at a desk by the stage, 59 draws
+  before, 35 now). Its look's accessory, worn at the near two levels, is a draw of its own.
 - **Is anything in the way of the floor? `floorIsClear(raycaster, floorPoint, roots, { skip })`** (from `nswp-sdk/three`),
   for a ring on the floor under a hovering pointer, where a press would take the visitor. Pointing at a pillar is not
   pointing at the floor behind it. It tries each shown, opaque mesh under `roots` (nothing in a hidden group) by its
@@ -1704,7 +1755,7 @@ controls.setPlaying(false);     // the round is over: the bar is back at once
 | `"full"` | Name, hotbar, the menu's button (the mark, no words; "Menu, M" on hover with a mouse), and the world's own tile beside it if it has one | The arch on a forearm turned palm up |
 | `"quiet"` | The same as `"full"`, in every world. The keyboard is the world's: the bar's number keys, M and T are off (the summons stays) | The same as `"full"` |
 | `"hidden"` | Nothing | Nothing, until the visitor summons it or the world calls `xrConsole.setOpen(true)` or `hud.setOpen(true)` |
-| While a round is played (`setPlaying(true)`, any level but hidden), or `"quiet"`, or the mouse taken | Only the faint mark in the chosen corner. The summons (`~`) brings the whole HUD up in its own places, lets the mouse go and leaves full screen alone; Enter, the arrows or a click move between its menus and the number keys press its bar; `~` or Escape puts it all away. With a free mouse, moving it into the mark's corner does the same. On a phone the mark floats alone, smaller, with no tile behind it: a tap brings the HUD up, a tap on the game puts it away | The arch on a forearm turned palm up |
+| While a round is played (`setPlaying(true)`, any level but hidden), or `"quiet"`, or the mouse taken | Keep the Arch clear. In games, the menu key and two-finger hold summon the game's UI. Only activating the Arch opens the visitor interface. The default renderer can expand on hover and show a full bar, so verify both behaviors when adapting it for a game. | Select the Arch on the forearm |
 
 The menu's button is the mark in every form: a lit doorway in a glass tile, in the world's colours, with no words. Its name, "Menu", is read aloud, and its key opens it; with a mouse, a hint says both on hover. `markSvg()` (from `nswp-sdk/ui`) gives the same mark as a picture, from the same numbers, for a page's or an app's icon: `markSvg({ accent: "#4fd08b" })` in a place's own colour, `markSvg({ tile: false })` for the doorway alone. The kit's own pictures of it are in `packages/sdk/assets/mark/` (`mark.svg`, `mark-tile.svg`, and the tile at 180, 192 and 512, and 512 maskable), made by `sh scripts/heavy.sh npx tsx scripts/make-mark.mjs`; `--accent '#rrggbb' --out <dir>` makes a set in another colour. Each reference site's page has the mark as its icon, in its own accent, and the tile for a phone's home screen.
 
@@ -1713,10 +1764,10 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   theirs in every world ([NSWP-11](../protocol/11-the-visitors-console.md)):
   the key left of 1 at a desk (alone: Shift with it is yours, for a console
   of your own), a tap on the mark or two fingers held still on a touch
-  screen, a hand turned palm up in a headset. `mountHud` and the headset's
+  screen, a hand turned palm up (or a wrist to the eyes) in a headset. `mountHud` and the headset's
   console listen for them before your page hears anything, so you can't
   take them by accident, and there is nothing to wire. Every controller
-  button is yours. Never bind the summons to something of your own.
+  button is yours. Never bind a gameplay action to the summons.
 - **The world's tile.** A world with a menu of its own puts its tile beside
   the arch, and the visitor's summons opens the world's menu first (below).
 - **Coming and going.** The sheet is drawn over everything while it is up.
@@ -1886,13 +1937,13 @@ controls.worldMenu({ name: "The Range", picture: () => badge, tabs: ["loadout"] 
 controls.worldMenu(null); // gone
 ```
 
-- **The world's menu first.** While a world has a tile, the summons (`~` at a
-  desk, the tap on a phone) opens the world's menu. The arch stands at the head
-  of its tabs: one press, or ← then Enter, and BitPortal's menu, drawn over
-  everything, the world's own panels included. The tile stands at the head of
-  BitPortal's tabs to go back. The first time, a line says "BitPortal's menu:
-  the arch, or ← then Enter." In a headset both stand on the forearm, and the
-  visitor picks.
+- **Game interfaces.** Follow [the game standard](world-owned-interface.md).
+  The desk key and two-finger hold open game pause first. Only activation of
+  the Arch switches to the visitor controls. Keep the two interfaces mutually
+  exclusive. Return to the game with its mark or dismiss. The default tab
+  renderer can place the game tile and Arch beside one another. In a headset
+  both stand on the forearm.
+
 - **It never passes for the arch.** `worldMenu` returns false (and says why in
   the console) for the names "BitPortal", "Menu", "BitPortal's menu" or
   "BitPortal menu" in any case, a name over 24 characters, the arch's icon or a
@@ -2238,7 +2289,19 @@ sounds.moved(metres);
   in this browser and goes with the visitor (`sound.nudge` in what
   travels), so it stays this device's. `saidLatency(ctx)` is the
   browser's part alone. Like the volumes, it is the visitor's own row:
-  under a client, the client draws it.
+  under a client, the client draws it, once. A world doesn't describe it
+  upward (it is in `VISITOR_SWITCHES`), and where a world of an earlier
+  kit still does, the client leaves the world's out (`KEPT_ABOVE`). The
+  world still reads its own figure for its singers: the same browser,
+  speakers and nudge.
+- **The Sound tab's note** has two parts (`soundNote`, from
+  `sound-note.ts`): what the place plays ("This place plays its own
+  music.") and where the visitor's own music is kept. Under a client each
+  is said by the page it is true of. The world says what it plays, under
+  its name. The client says where their music is kept, and that all sound
+  is off when it is. The client's own page plays no place's music, so its
+  "no music of its own" is never shown over a world that has some
+  (`soundNoteAbove`, used by the client's merge).
 
 - **Cues** are a closed list (`CUES`): `step`, `land`, `bump`, `grab`, `drop`,
   `hover`, `press`, `menuOpen`, `menuClose`, `cross`, `arrive`, `join`,
@@ -2735,6 +2798,22 @@ category: "game" })` reads "The Arcade" over "A game at example.com". The
 category is the destination's own word, from its announcement
 ([NSWP-01](../protocol/01-worlds.md), "What kind of place it is"): copy it
 when you place the door, as you copy its picture.
+
+**The door to the visitor's main place** is drawn as no other
+([the design](plans/the-cyberspace-door.md)): 1.25 times as tall
+(`MAIN_DOOR_SCALE`), a warm neon art-deco frame with a lower arch either
+side and three spires on its crown, and hyperspace inside, drawn as depth
+behind the opening, so walking round it turns the tunnel and in a headset
+each eye sees its own. Its sign is warm too. Which door that is goes by
+address alone: the main place the Travel tab offers first
+(`arrival.mainPlace()`, the visitor's client's, or `configure({ defaultMain })`
+for someone no client brought). `createPortalGate` does it by itself, for
+the Room's doors, a hall's and a world's own; `{ main: false }` keeps a door
+plain, `{ main: true }` makes one the main place's door. Its light keeps its
+own colours, never its picture's; on a phone its tunnel draws fewer streaks,
+and where the visitor wants things still its streaks stand still. The engine
+script asks the same (`NSWP.mainDoor`), so a Godot `NswpGate` draws the same
+door.
 
 - **On a flat screen,** say what is pointed at beside the controls:
   `controls.setTarget("The Tour, at tour.example", ["Five stops that teach

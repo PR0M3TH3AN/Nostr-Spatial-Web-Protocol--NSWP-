@@ -3,13 +3,13 @@
 // throwaway key, and records what it was asked to tip), and every relay is the stand-in relay on this machine: no
 // account is used, nothing real is signed, asked, paid or sent. What this does NOT try is BitLogin's own client and
 // page, or any payment.
-import { ROOT as NSWP, HOST, SHOTS, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 const { default: WebSocket } = await import(`${NSWP}/node_modules/ws/wrapper.mjs`);
 const SHELL = process.env.SHELL_AT ?? `https://${HOST}:4300`;
 const RELAY = "ws://127.0.0.1:4313";
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST, "127.0.0.1"), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
 const r = {};
 const bad = [];
 const want = (name, got, expected) => { r[name] = got; if (JSON.stringify(got) !== JSON.stringify(expected)) bad.push(`${name}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(expected)}`); };

@@ -26,7 +26,7 @@
 //   npm run build && npm run build:godot && npm run trial -- trials/godot-docent.mjs
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, SHOTS, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -83,7 +83,7 @@ const passFor = (origin, name) => {
   return { airlock: "https://client.example/airlock/", pass, sessionKey: hex(session) };
 };
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
 const fetchedDocent = [];
 const elsewhere = new Set();
 /** A visitor's page in a world served from a folder, its relays this script's. */

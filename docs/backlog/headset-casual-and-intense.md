@@ -25,9 +25,10 @@ since well before today), and BitPortal's room uses it:
 - The choice is kept for that device and carried through doors, so
   choosing intense once keeps it in every world.
 
-Casual stays the default for everyone (a standing rule: smooth movement
-makes some people unwell, so nobody gets it unasked). The owner's own
-preference is kept by choosing intense once.
+Casual was the default for everyone until 2026-12-11 (a standing rule then:
+smooth movement makes some people unwell, so nobody got it unasked). The
+owner then made intense the default in a headset, with a note the first
+time: see the last section.
 
 ## What to find out
 
@@ -116,6 +117,34 @@ with the stick, and stepping aside on arrival all fade for casual and
 cut for intense. A door needs none, since a new page starts the headset
 session again with nothing seen to move. Engine worlds come with the
 plan's section 4.
+
+## Intense by default, with a floating note the first time (the owner, 2026-12-11)
+
+- **The owner, from his Quest in BitBrowser (voice-typed):** "also let's make smooth turning and the more intense
+  motion controls the default for bit browser and then people can tone it down with the teleport and turn if they
+  prefer maybe the first time they've log in they should have a float up like a floating pop up tell them that that
+  they can adjust that in the settings".
+- **The orchestrator's decision:** the kit's default in a headset becomes intense (smooth walking and turning) for
+  every visitor, not only in BitBrowser, so the kit is the same everywhere. A visitor who has already chosen keeps
+  their choice. The first time in a headset, a small floating note says they move and turn smoothly and that
+  Settings has steps instead, with a button that switches there and then. It replaces the one-time question, and it
+  closes by itself or with a press. A phone stays as it is.
+- **Who:** the NSWP builder.
+- **Built (2026-12-11):** `DEFAULT_COMFORT` is the intense way (smooth walking and turning, no narrowing, no fade).
+  The one-time question is gone; in its place, the first time in a headset with nothing chosen or carried, the
+  kit's menu comes up at a "How you move" note (`MOVE_NOTE` in `comfort-controls.ts`): "You walk and turn smoothly
+  with the sticks. If that makes you feel unwell, move in steps …", with **Move in steps instead** (casual, kept,
+  and the menu goes) and **Keep moving smoothly**. Left alone it goes by itself after 15 seconds; gone, or put
+  away, is intense, kept, and it is never shown again. Every engine shows it, through the console (`show:` and
+  `hide:` signals; Godot through the engine console). A phone and the desk's question are unchanged. The protocol
+  says it too: NSWP-09 "Nothing slides unless the visitor was told, with steps one press away", NSWP-11 "Asked
+  once", NSWP-02 "How a visitor moves", NSWP-03 `moving`.
+- **The note is the kit's menu at a short tab, not a separate small card.** It works in every engine for this
+  release that way. A small card of its own is a follow-up if the owner wants one.
+- **Checked:** `trials/move-note.mjs` in the made-up headset (the Gallery): a new visitor moves smoothly; the note
+  comes up with its two presses; left alone it goes after about 15 s and intense is kept; the next visit shows no
+  note; "Move in steps instead" gives steps, notched turns and the fade, kept; someone who chose casual before
+  stays casual with no note. Unit tests in `engine-hands.test.ts`. Not yet on the owner's Quest.
 
 ## Done looks like
 

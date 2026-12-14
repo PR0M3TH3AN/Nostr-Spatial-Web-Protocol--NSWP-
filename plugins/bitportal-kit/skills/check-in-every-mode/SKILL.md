@@ -5,6 +5,8 @@ description: Use before calling a world done, or when asked how it behaves on a 
 
 # Check a world in every mode
 
+**Games** follow the game interface standard in NSWP `docs/world-owned-interface.md`. Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 A visitor can be at a desk, on a phone's touch screen, or in a headset. A world must work in all three. Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
 
 Be exact about what you checked and how. An emulated headset is not a headset. If nobody has seen the result on a real device, say so plainly.
@@ -58,7 +60,7 @@ Check each of these in a browser on this machine:
 - Intense, chosen in the menu: the mouse looks, W A S D walk, Shift runs, F or a click uses what is in the middle of the view, Escape brings up the menu. While it is on, the mouse pointer has no position. A scene that reacts to clicks must aim from the middle of the view.
 - A click on a portal leaves for the Airlock.
 - The visitor cannot walk into a wall or past an edge (`canStand`), nor through a bench or anything else made solid (`ctx.solid`), by the keys or a click on the floor beyond it.
-- The key left of 1 brings the visitor's controls up, whatever the scene has done with the keys. Do not use that key for anything else.
+- The key left of 1 summons the menu appropriate to the world, whatever the scene has done with the keys. Do not use that key for anything else.
 - Keys 1 to 6 press the row at the bottom, unless the scene freed them.
 
 ## On a phone
@@ -88,6 +90,7 @@ For a world from the template:
 | Open **Display** and choose another colour | Change the console's colour at once, and keep it on the next visit |
 | As a guest, open You and press **Sign In using Phone** (next to it is **Create an account using Phone**) | First a line in VR says why ("Taking you out of VR to finish on your phone…") and stays a moment to be read; then VR is left and BitLogin's page for the phone opens by itself; once paired and closed, **Back into VR** takes you back signed in as your own account |
 | In BitBrowser, signed out or as a guest, open You and press **Sign In** (not "using Phone") | BitLogin's own sign-in window opens over the world and VR goes on, the line "BitLogin's window is open, here in VR…"; signed in there, the window closes and you are where you stood, signed in |
+| In BitBrowser, as a guest, open You and press **Create an account** (not "using Phone") | BitLogin's window opens over the world on securing this guest, VR goes on, the line "BitLogin's page is open, here in VR, to secure your account…"; once the account is made there, the window closes and you are where you stood, signed in as it, with everything the guest had |
 
 Things to notice throughout:
 
@@ -141,4 +144,4 @@ It visits the address as any browser would, and sends nothing. "Could not be con
 
 ## The agreement, by hand
 
-One last check, in a browser: hide the menu, claim the keys, and press the key left of 1. The visitor's controls must still come up. Then go through a door with the music turned down and see that it still is.
+One last check, in a browser: hide the menu, claim the keys, and press the key left of 1. Verify the expected menu and a reachable Arch. In games verify the game menu first, then activate the Arch. Then go through a door with the music turned down and see that it still is.

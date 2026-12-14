@@ -15,7 +15,7 @@
 // Nothing leaves this machine. Every relay is the stand-in relay; every other request to anywhere but the world's
 // copy is refused and listed. Throwaway keys; nothing published but to the stand-in relay (memory only, gone when it
 // stops); nothing on disk changed but the pictures.
-import { ROOT as NSWP, HOST, SHOTS, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { generateSecretKey, getPublicKey, finalizeEvent } = await import(`${NSWP}/node_modules/nostr-tools/lib/esm/pure.js`);
 const { default: WebSocket } = await import(`${NSWP}/node_modules/ws/wrapper.mjs`);
@@ -103,7 +103,7 @@ addEventListener("message", async (e) => {
 });
 window.__trialWho().then((w) => { who = w; say({ t: "ready" }); });
 </script>`;
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST, "127.0.0.1"), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"] });
 const refused = new Set();
 const errors = [];
 const asked = [];

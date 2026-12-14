@@ -21,7 +21,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
-import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const FROM = process.argv[2];
@@ -78,7 +78,7 @@ const page = mkdtempSync(join(tmpdir(), "music-served-page-"));
 execFileSync(join(NSWP, "node_modules", ".bin", "esbuild"), [join(NSWP, "trials", "music-make-entry.ts"), "--bundle", "--format=esm", "--log-level=warning", `--outfile=${join(page, "make.js")}`], { stdio: "inherit" });
 writeFileSync(join(page, "index.html"), '<!doctype html><meta charset="utf-8"><title>loading</title><script type="module" src="/make.js"></script>');
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 /** One visit: when each section's first part came, and what was fetched. */
 async function visit(way, served, ctx = null) {
   const w = WAYS[way];

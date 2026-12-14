@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { arrival, configure } from "../src/index.js";
+import { leadsToMainPlace } from "../src/main-place.js";
 
 // The client's main place, the first row of every Travel tab (protocol/03-arrival.md, "The main place"; the owner,
 // 2026-12-03: "all travel tab UIs need to have it as the top link. Not home."). Said by the visitor's own client beside
@@ -75,5 +76,51 @@ describe("the main place, by how the visitor came", () => {
     configure({ defaultMain: null });
     start({ airlock: AIRLOCK, main: { title: "Cyberspace", url: "https://elsewhere.example/walk/" } });
     expect(arrival.mainPlace()).toBeUndefined();
+  });
+});
+
+// The door to the main place is drawn as no other (docs/plans/the-cyberspace-door.md): which door that is goes by its
+// address alone, the same answer for the kit's own doors and, through the engine script, any engine's.
+describe("which door leads to the main place", () => {
+  const MAIN = "https://portal.example/walk/cyberspace/";
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    configure({ defaultMain: null });
+  });
+
+  it("is the one to the same site and path, however its end is written", () => {
+    expect(leadsToMainPlace(MAIN, MAIN)).toBe(true);
+    expect(leadsToMainPlace("https://portal.example/walk/cyberspace", MAIN)).toBe(true);
+    expect(leadsToMainPlace("https://portal.example/walk/cyberspace/index.html", MAIN)).toBe(true);
+    expect(leadsToMainPlace("https://portal.example/walk/cyberspace/?from=hall#door", MAIN)).toBe(true);
+  });
+
+  it("is not a door to another place on the same site, or the same path on another site", () => {
+    expect(leadsToMainPlace("https://portal.example/walk/gallery/", MAIN)).toBe(false);
+    expect(leadsToMainPlace("https://portal.example/", MAIN)).toBe(false);
+    expect(leadsToMainPlace("https://elsewhere.example/walk/cyberspace/", MAIN)).toBe(false);
+    expect(leadsToMainPlace("https://portal.example:8443/walk/cyberspace/", MAIN)).toBe(false);
+  });
+
+  it("keeps to the main place's own # where its address has one", () => {
+    const room = "https://portal.example/walk/#cyberspace";
+    expect(leadsToMainPlace("https://portal.example/walk/#cyberspace", room)).toBe(true);
+    expect(leadsToMainPlace("https://portal.example/walk/#gallery", room)).toBe(false);
+    expect(leadsToMainPlace("https://portal.example/walk/", room)).toBe(false);
+  });
+
+  it("is none where there is no main place, or the address can't be read", () => {
+    expect(leadsToMainPlace(MAIN, null)).toBe(false);
+    expect(leadsToMainPlace("", MAIN)).toBe(false);
+    expect(leadsToMainPlace("not an address", MAIN)).toBe(false);
+    expect(leadsToMainPlace("nostr:naddr1xyz", MAIN)).toBe(false);
+  });
+
+  it("asks the kit for the main place when told none: this world's own, for someone no client brought", () => {
+    vi.stubGlobal("window", { sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } });
+    expect(leadsToMainPlace(MAIN)).toBe(false);
+    configure({ defaultAirlock: "https://portal.example/go/", defaultMain: { title: "Cyberspace", url: MAIN } });
+    expect(leadsToMainPlace(MAIN)).toBe(true);
+    expect(leadsToMainPlace("https://portal.example/walk/gallery/")).toBe(false);
   });
 });

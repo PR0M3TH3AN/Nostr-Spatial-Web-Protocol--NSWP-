@@ -2,7 +2,7 @@
 // make sure that users can take an item like the dart gun and move it to the other hand by grabbing it with the other
 // hand"). In a made-up Quest 3: the dart blaster in the right hand; the left hand's grip pressed far from it takes
 // nothing; pressed on it, it is in the left hand by the left's grip, the right hand open with its controller drawn
-// again, the tag over the left hand saying Y; the left trigger fires and Y reloads, the right's B opens the menu; and
+// again, the tag over the left hand saying Y; the left trigger fires and Y reloads, the right's B opens no menu (it is the world's: the menu is on the arm since NSWP 1460); and
 // the right hand takes it back. Then at a desk, the "Swap hands" press in the Bag tab draws it on the left of the view.
 // Pictures in SHOTS/hand-swap/ (never committed).
 //
@@ -149,15 +149,17 @@ try {
   await page.waitForTimeout(800);
   await shot("2-left-hand");
 
-  // ---- The left trigger fires, the left Y reloads, the right B opens the menu.
+  // ---- The left trigger fires, the left Y reloads, the right B opens no menu: it is the world's (the menu is on the
+  // arm since "One HUD on every device", NSWP 1460; as trials/hold-own.mjs checks).
   await press("left", "trigger");
   const fired = await until(async () => ((await play())?.words === "4 / 5" ? true : null), 5000);
   check("the left hand's trigger fires", !!fired, (await play())?.words);
   await press("left", "y-button");
-  check("the left hand's Y reloads", /Reloading/.test((await play())?.words ?? "") && !(await consoleOpen()), { words: (await play())?.words, console: await consoleOpen() });
+  // Reloading, or on a busy machine already reloaded: from 4 of 5 (the shot above) back to 5 of 5.
+  check("the left hand's Y reloads", /Reloading|^5 \/ 5$/.test((await play())?.words ?? "") && !(await consoleOpen()), { words: (await play())?.words, console: await consoleOpen() });
   await until(async () => (await play())?.words === "5 / 5", 5000);
   await press("right", "b-button");
-  check("the free right hand's B opens the menu", await consoleOpen(), await consoleOpen());
+  check("the free right hand's B opens no menu: it is the world's", !(await consoleOpen()), await consoleOpen());
   await press("right", "b-button");
 
   // ---- And back: the right hand on it, its grip pressed.

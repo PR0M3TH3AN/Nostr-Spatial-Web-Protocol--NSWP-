@@ -1,5 +1,5 @@
 /**
- * A Docent at its far level of detail (level 2) drawn in one call: its body, eye and chest, three skinned meshes on one
+ * A Docent drawn in one call at each level of detail (the far one, level 2, first; the near two since 2026-12-11): its body, eye and chest, three skinned meshes on one
  * skeleton, put into one mesh whose one material paints each part as its own material does. The body in its paint
  * (the shell, trim and glow its picture's quarters say, its finish's metalness and roughness, its clearcoat and sheen);
  * the eye and the chest as their LED panels, reading the same uniforms as theirs, so a new face or chest picture shows
@@ -27,7 +27,7 @@ export function farDocentMaterial(body: THREE.MeshPhysicalMaterial, eye: THREE.M
   if (!paint || !eyeLed || !screenLed) return null;
   const m = body.clone();
   m.userData = {};
-  m.name = "far";
+  m.name = "one";
   const own = (p: string, led: Uniforms, of: THREE.MeshStandardMaterial): Uniforms => ({
     [`${p}Atlas`]: led.ledAtlas!,
     [`${p}Grid`]: led.ledGrid!,
@@ -113,20 +113,25 @@ if (vPart > 0.5) {
 }`,
       );
   };
-  m.customProgramCacheKey = () => "nswp-docent-far";
+  m.customProgramCacheKey = () => "nswp-docent-one";
   return m;
 }
 
 /**
- * The far level's body, eye and chest (skinned meshes on one skeleton, in `level`) put into one skinned mesh in
- * `material`, each point told its part. The three are taken out; the new one is bound as the first was. Returns the new
- * mesh, or null where the level isn't three such meshes (it is then left as it was).
+ * A level's body, eye and chest (skinned meshes on one skeleton, in `level`) put into one skinned mesh in `material`,
+ * each point told its part: the body's points first, so the eye and the chest, which lie on it, are drawn after it (as
+ * one mesh fades, its triangles draw in their own order). The three are taken out; the new one is bound as the first
+ * was. Returns the new mesh, or null where the level isn't three such meshes (it is then left as it was). Every level
+ * of detail is joined so, the far one first (its name).
  */
 export function oneFarMesh(level: THREE.Object3D, material: THREE.Material): THREE.SkinnedMesh | null {
-  const parts = level.children.filter((o): o is THREE.SkinnedMesh => {
-    const m = (o as THREE.SkinnedMesh).material;
-    return !!(o as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(m) && m.name in PARTS;
-  });
+  const partOf = (o: THREE.SkinnedMesh) => PARTS[(o.material as THREE.Material).name as keyof typeof PARTS];
+  const parts = level.children
+    .filter((o): o is THREE.SkinnedMesh => {
+      const m = (o as THREE.SkinnedMesh).material;
+      return !!(o as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(m) && m.name in PARTS;
+    })
+    .sort((a, b) => partOf(a) - partOf(b));
   if (parts.length !== 3) return null;
   const first = parts[0]!;
   // One skeleton, one bind, one place: else the points can't simply be put together.
@@ -147,7 +152,7 @@ export function oneFarMesh(level: THREE.Object3D, material: THREE.Material): THR
   return mesh;
 }
 
-/** The far level's one shape, made once for the file's three (every Docent's copy shares them) and shared in turn. */
+/** A level's one shape, made once for the file's three (every Docent's copy shares them) and shared in turn. */
 const farShapes = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 
 function farGeometry(parts: THREE.SkinnedMesh[], names: string[]): THREE.BufferGeometry {

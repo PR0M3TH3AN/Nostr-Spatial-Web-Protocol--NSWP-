@@ -34,7 +34,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { brotliCompressSync, gzipSync } from "node:zlib";
-import { ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -75,7 +75,7 @@ const DRAWN = [
   // As many frames as the machine can draw, not as many as a screen shows: what is left over shows as frames.
   ...(flag("uncapped") ? ["--disable-frame-rate-limit", "--disable-gpu-vsync"] : []),
 ];
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: DRAWN });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), ...DRAWN] });
 const refused = new Set();
 const sockets = new Set();
 const errors = [];

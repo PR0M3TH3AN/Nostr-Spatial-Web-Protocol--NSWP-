@@ -27,7 +27,7 @@ import { addGateControls, type PaidGate } from "./front-room.js";
 import { ICONS } from "./ui/icons.js";
 import { OFFER_ICONS } from "./offer-icons.js";
 import { DESK_WORDS, hasMouse, keepIntense, LOOK_SPEED, PITCH_LIMIT, SPRINT, startsIntense } from "./fps.js";
-import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, DOOR_REACH, DOOR_SPACING, PORTAL_HEIGHT, PORTAL_SIGN_HEIGHT, PORTAL_SPRING, PORTAL_WIDTH } from "./gate-size.js";
+import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, DOOR_REACH, DOOR_SPACING, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING, PORTAL_HEIGHT, PORTAL_SIGN_HEIGHT, PORTAL_SPRING, PORTAL_WIDTH } from "./gate-size.js";
 import { arrival, portal } from "./index.js";
 import { addSoundControls, createSounds, CUES, type Cue, type Sounds, type SoundTheme } from "./sound.js";
 import { JUMP_GRAVITY, JUMP_HEIGHT } from "./jump.js";
@@ -41,6 +41,7 @@ import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, lookScale, visitorFov } from "./desk.js";
 import { BACK_STEP, FADE_S, STEP_REACH } from "./actions.js";
 import { handsPresenting, meetHands } from "./engine-hands.js";
+import { ARM_MENU, ARM_TILE } from "./arm-up.js";
 import { reportSettings } from "./settings.js";
 import { enginePresence } from "./engine-presence.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
@@ -154,12 +155,20 @@ export function kit(): string {
     fadeSeconds: FADE_S,
     stepReach: STEP_REACH,
     backStep: BACK_STEP,
+    // The arch and the world's tile on a forearm turned to the eyes (`hands()` says which, `arm`): each `armTile.width`
+    // metres wide and `armTile.gap` apart; the menu opened there at `armMenu.scale` of its size, where `hands()` says
+    // (`armPlace`, engine script 30). `armMenu.above` and `towardEyes` are for an add-on from before it.
+    armTile: ARM_TILE,
+    armMenu: ARM_MENU,
     jumpHeight: JUMP_HEIGHT,
     jumpGravity: JUMP_GRAVITY,
     gateWidth: PORTAL_WIDTH,
     gateHeight: PORTAL_HEIGHT,
     gateSpring: PORTAL_SPRING,
     gateSignHeight: PORTAL_SIGN_HEIGHT,
+    // The door to the visitor's main place (`mainDoor(url)` says which): its height, where its head begins and its sign
+    // hangs, and its colours, the warm neon of its edges and the blue of the hyperspace inside.
+    mainDoor: { height: MAIN_DOOR_HEIGHT, spring: MAIN_DOOR_SPRING, signHeight: MAIN_DOOR_SIGN_HEIGHT, neon: MAIN_DOOR_NEON, hyperspace: MAIN_DOOR_HYPERSPACE },
     doorReach: DOOR_REACH,
     // The least distance between two doors' middles: lay doors out no nearer than this.
     doorSpacing: DOOR_SPACING,

@@ -56,6 +56,8 @@ void startWorld({
   middle: [0, 0],
   reach: 31,
   welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
+  // No music of its own: the kit's recorded pieces, which its build serves with the kit's sounds.
+  sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
     // The kit's own floor is a plane at y = 0 across everything; the Forge's ground is its terrain. Hidden here, as a
     // world can't ask for none (a kit hook to come: `environment: { floor: false }`).

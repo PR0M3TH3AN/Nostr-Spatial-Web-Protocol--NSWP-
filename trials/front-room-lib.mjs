@@ -5,7 +5,7 @@
 //
 // Nothing leaves this machine: every request to anywhere but the sandbox is answered here or refused, and listed.
 // Throwaway keys, pretend sats, no account, nothing published, nothing on disk changed.
-import { ROOT as NSWP, HOST, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } = await import(`${NSWP}/node_modules/nostr-tools/lib/esm/pure.js`);
 const nip44 = await import(`${NSWP}/node_modules/nostr-tools/lib/esm/nip44.js`);
@@ -124,7 +124,7 @@ addEventListener("message", async (e) => {
 window.__trialWho().then((w) => { who = w; say({ t: "ready" }); });
 </script>`;
 
-  const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const refused = new Set();
   const errors = [];
   /**

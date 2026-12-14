@@ -1,3 +1,4 @@
+import { hypot } from "./hypot.js";
 /**
  * Places to arrive (protocol/01-worlds.md, "Places to arrive"; the owner, 2026-11-21: "We need designated spawn
  * locations in each world with a minimum number set so that the game can always find a clear area to spawn if
@@ -68,7 +69,7 @@ export function entryPlaces(point: EntryPointSpec, least = ENTRY_PLACES_LEAST): 
  */
 export function pickEntryPlace(places: readonly EntryPlace[], others: readonly (readonly [number, number])[] = [], canStand: (x: number, z: number) => boolean = () => true): number {
   if (!places.length) return -1;
-  const near = (p: EntryPlace) => others.reduce((best, [x, z]) => Math.min(best, Math.hypot(p.position[0] - x, p.position[2] - z)), Number.POSITIVE_INFINITY);
+  const near = (p: EntryPlace) => others.reduce((best, [x, z]) => Math.min(best, hypot(p.position[0] - x, p.position[2] - z)), Number.POSITIVE_INFINITY);
   const standing = places.map((p, i) => ({ i, room: near(p), ok: safe(canStand, p) })).filter((p) => p.ok);
   if (!standing.length) return 0;
   const clear = standing.find((p) => p.room >= ENTRY_CLEAR);
@@ -116,7 +117,7 @@ export function checkEntryPlaces(entryPoints: Record<string, EntryPointSpec>, op
     if (places.length < least) issues.push({ level: "error", code: "too_few", entry, message: `Entry point "${entry}" has ${places.length} place${places.length === 1 ? "" : "s"}, counting its own spot; it needs at least ${least}.` });
     for (let i = 0; i < places.length; i++) {
       for (let j = i + 1; j < places.length; j++) {
-        const d = Math.hypot(places[i]!.position[0] - places[j]!.position[0], places[i]!.position[2] - places[j]!.position[2]);
+        const d = hypot(places[i]!.position[0] - places[j]!.position[0], places[i]!.position[2] - places[j]!.position[2]);
         if (d < ENTRY_CLEAR) {
           issues.push({ level: "error", code: "too_close", entry, message: `Entry point "${entry}": places ${i + 1} and ${j + 1} are ${d.toFixed(2)} m apart; they must be at least ${ENTRY_CLEAR} m apart.` });
         }

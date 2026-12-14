@@ -23,7 +23,7 @@
 //   npm run build && node trials/menu-above.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const CLIENT = "https://client.test";
@@ -64,7 +64,7 @@ const until = async (page, ask, ms = 10000) => {
   }
 };
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true });
+const browser = await pw.chromium.launch({ args: [...SEALED()], channel: "chrome", headless: true });
 const results = {};
 const fail = [];
 const check = (name, ok, got) => {

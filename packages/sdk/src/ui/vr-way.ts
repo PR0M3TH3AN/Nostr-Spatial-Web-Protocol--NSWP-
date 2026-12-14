@@ -381,11 +381,17 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
       id: "create-from-phone",
       section: "you",
       icon: "key",
-      label: "Create an account using Phone",
+      // BitLogin's own window over the world, securing this guest, where the browser shows windows in VR (BitBrowser);
+      // else the phone.
+      label: () => (windowsShownInVr() ? "Create an account" : "Create an account using Phone"),
       short: "Create",
       // For the guest a headset is using: the pairing is one of the two things that leave VR.
       hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
       act: () => {
+        if (windowsShownInVr()) {
+          outOfVr(controls, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
+          return;
+        }
         outOfVr(
           controls,
           () => {

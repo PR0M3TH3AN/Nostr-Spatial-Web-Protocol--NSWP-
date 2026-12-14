@@ -43,6 +43,39 @@ A site that isn't being served locally still leads to the real one.
 Once a site is deployed, every link leads to the real address. Nothing has
 to be switched, because nothing in the build was changed.
 
+## The Sessions relay, carried
+
+The owner's Sessions relay (nswp-agents `sessions-channel/relay.mjs`; the
+Sessions tab, docs/backlog/build-from-inside-a-world.md, part 3) listens on
+plain `ws://` on this machine or its own network. A world's page is https,
+and its browser refuses plain `ws://`. So the server can carry the relay on
+every site's own address:
+
+```
+npm run serve:local -- --lan --https --sessions-relay ws://127.0.0.1:4374
+```
+
+`NSWP_SESSIONS_RELAY` says the same. The relay is then at `/sessions-relay`
+on each site (`wss://` with the certificate the device has already
+accepted), and `/.well-known/nswp-local.json` names it as `sessionsRelay`.
+The request goes on to the relay as it came, the page's `Origin` included,
+which the relay checks. Only `Host` and the path are the relay's own. The
+server prints the two lists the relay needs: `NSWP_RELAY_ORIGINS`, the
+sites' addresses, and `NSWP_RELAY_URLS`, the addresses a page signs in to
+it with. With `--lan --https` that is each site at this machine's network
+address; with `--https` alone, each at both `localhost` and `127.0.0.1`.
+Over plain http it prints no lists: the Sessions tab is only on a secure
+page, and it says to add `--https`.
+
+A world served this way, to a visitor signed in with BitLogin whose sessions
+relay is set to that address (BitLogin, My account), has a **Sessions** tab:
+the kit signs in to the relay through BitLogin and reads and writes the
+threads there (`packages/sdk/src/sessions.ts`, `sessions-tab.ts`).
+
+Only plain `ws://` on this machine or its own network is carried. Anything
+else starts nothing and says why. Without the flag, nothing is carried and
+the map names no relay.
+
 ## How it works
 
 The server publishes a map at `/.well-known/nswp-local.json`, real address to
@@ -158,6 +191,14 @@ npm run serve:local -- --lan --https --site ../my-world/dist
   certificate (made on the first run, in `~/.config/nswp/dev-https/`), its
   fingerprint to check on each device, and each port let through a firewall.
   Running it is yours: no agent runs it for you.
+- **Each new build reaches the page by itself.** Every site says when its
+  built page changes, at `/.well-known/nswp-build`, and a page served here
+  listens. Build again (`npm run build`) and a page nobody is busy in loads
+  the new build at once, putting them back where they stood, facing the same
+  way (the template keeps that through a reload). In a headset, while signing
+  in, in a room or while writing, it says the world has been updated and
+  puts Reload on the bar, for when they choose. A deployed world never
+  listens.
 
 ### A page for a real device to try
 

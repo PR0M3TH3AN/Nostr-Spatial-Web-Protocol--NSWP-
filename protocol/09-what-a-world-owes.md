@@ -26,12 +26,12 @@ much of its own as it likes. It may not leave one out, or bury one more than a
 single deliberate action deep. In a headset that is one `select`; on a flat
 screen, one click or key.
 
-**And they can always reach those things the same way.** One gesture on each
-kind of device brings the visitor's console up over whatever a world is
-showing, and no world takes that gesture for itself: the key left of 1 at a
-desk, a tap on the mark or two fingers held still on a touch screen, a palm
-turned up in a headset
-([NSWP-11](11-the-visitors-console.md)).
+**The visitor always has a way in.** Honor the shared summons in
+[NSWP-11](11-the-visitors-console.md). In a game the desk key and the
+two-finger hold reach game pause first. Only activating the Arch switches
+to the visitor interface. Keep it one action away on desktop, touch and
+the forearm. A game must offer the same interface and the same optional
+sign-in on a direct visit as through a door.
 
 **They arrive in the form they left in:** laid out for touch if they were
 using touch, for a mouse and keys if they were at a desk, and offered the
@@ -110,8 +110,14 @@ visitor's doors.
   let a stick turn or move the visitor, a grip pick things up, a button open
   its menu. Anything a visitor must be able to do stays possible with one
   `select`, for the person with a single button, tracked hands or their gaze.
-- **Nothing slides unless the visitor asked.** Turning and moving are in steps
-  until they choose smooth, and that choice is theirs to keep or undo.
+- **Nothing slides unless the visitor was told, with steps one press away.**
+  At a desk and on a touch screen nothing slides until they choose it. In a
+  headset a world may start them walking and turning smoothly (the reference
+  SDK does: the intense way is its default there) only if, the first time,
+  it tells them so, with one press that puts them in steps instead. Steps
+  stay one press away in its menu, and the visitor's choice, either way, is
+  theirs to keep or undo ([NSWP-11](11-the-visitors-console.md), "Asked
+  once").
 - **No request says what a visitor is holding.** A world draws controllers and
   hands itself, or loads their models from its own site. Fetching a
   controller's model from somewhere else tells that place which headset each

@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ROOT as NSWP, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const FROM = process.argv[2];
@@ -36,7 +36,7 @@ const check = (name, ok, got) => {
 const page = mkdtempSync(join(tmpdir(), "captions-follow-"));
 execFileSync(join(NSWP, "node_modules", ".bin", "esbuild"), [join(NSWP, "trials", "captions-follow-sound-entry.ts"), "--bundle", "--format=esm", "--log-level=warning", `--outfile=${join(page, "walk.js")}`], { stdio: "inherit" });
 writeFileSync(join(page, "index.html"), '<!doctype html><meta charset="utf-8"><title>loading</title><script type="module" src="/walk.js"></script>');
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"] });
 try {
   const tab = await browser.newPage();
   const errors = [];

@@ -26,6 +26,11 @@
 
 /** Where a development server publishes its map. */
 export const LOCAL_MAP_PATH = "/.well-known/nswp-local.json";
+/**
+ * Where a development server tells its pages that a site's build has changed (`scripts/serve-local.mjs`): server-sent
+ * events, one `built` each time. A deployed site has nothing there, and only a page on a local host asks.
+ */
+export const LOCAL_BUILD_PATH = "/.well-known/nswp-build";
 /** How long a door waits for a map that hasn't come, in milliseconds. */
 export const LOCAL_MAP_WAIT = 2000;
 /** The most entries a map may have. */
@@ -123,6 +128,21 @@ export function mapFromLocal(url: string, map: LocalMap): string {
 
 const NONE: LocalMap = new Map();
 let loading: Promise<LocalMap> | undefined;
+/** What this page's own server said at LOCAL_MAP_PATH, as it came: asked for once, and only on a local host. */
+let localServerSaid: Promise<unknown> | undefined;
+function localSaid(): Promise<unknown> {
+  if (localServerSaid) return localServerSaid;
+  if (!onLocalHost() || typeof fetch !== "function") return (localServerSaid = Promise.resolve(null));
+  localServerSaid = (async () => {
+    try {
+      const res = await fetch(LOCAL_MAP_PATH, { cache: "no-store", credentials: "omit" });
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
+    }
+  })();
+  return localServerSaid;
+}
 
 /** Whether this page is one that may follow a map: on a local host, over http or https. */
 export function onLocalHost(): boolean {
@@ -140,16 +160,30 @@ export function onLocalHost(): boolean {
  */
 export function localMap(): Promise<LocalMap> {
   if (loading) return loading;
-  if (!onLocalHost() || typeof fetch !== "function") return (loading = Promise.resolve(NONE));
-  loading = (async () => {
-    try {
-      const res = await fetch(LOCAL_MAP_PATH, { cache: "no-store", credentials: "omit" });
-      return res.ok ? cleanLocalMap(await res.json()) : NONE;
-    } catch {
-      return NONE;
-    }
-  })();
-  return loading;
+  return (loading = localSaid().then((d) => (d ? cleanLocalMap(d) : NONE)));
+}
+
+/**
+ * Where the owner's Sessions relay is carried on this page's own address (`scripts/serve-local.mjs
+ * --sessions-relay`; docs/local-server.md), as the map's `sessionsRelay` names it: `wss://<this host>/<path>`. Only
+ * for a page on a local host over https (a page's browser refuses plain ws), and only a short path of letters,
+ * figures and dashes. Null everywhere else, a deployed site above all.
+ */
+export function sessionsRelayAt(served: unknown, page: { protocol: string; host: string; hostname: string }): string | null {
+  const path = served && typeof served === "object" && !Array.isArray(served) ? (served as Record<string, unknown>).sessionsRelay : undefined;
+  if (typeof path !== "string" || !/^\/[a-z0-9-]{1,40}$/.test(path)) return null;
+  if (page.protocol !== "https:" || !isLocalHost(page.hostname)) return null;
+  return `wss://${page.host}${path}`;
+}
+
+/** This page's Sessions relay, if its own server carries one (`sessionsRelayAt`); null where it doesn't. */
+export async function sessionsRelayHere(): Promise<string | null> {
+  const d = await localSaid();
+  try {
+    return sessionsRelayAt(d, location);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -175,6 +209,7 @@ export async function fromLocal(url: string): Promise<string> {
 }
 
 /** For tests: forget what was loaded, or say what the map is. */
-export function setLocalMap(map: LocalMap | undefined): void {
+export function setLocalMap(map: LocalMap | undefined, o: { sessionsRelay?: string } = {}): void {
   loading = map ? Promise.resolve(map) : undefined;
+  localServerSaid = map ? Promise.resolve(o.sessionsRelay ? { sessionsRelay: o.sessionsRelay } : null) : undefined;
 }

@@ -5,6 +5,8 @@ description: Use when a website that already exists (a game, a gallery, any site
 
 # Add the kit to a site that already exists
 
+**Games** follow the game interface standard in NSWP `docs/world-owned-interface.md`. Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 The site does not have to support VR. None of its code has to change for the first two steps. If the site is new, use `start-a-world` instead: the template does all of this already.
 
 Be honest with the owner about how far this has been tried. The kit's own guide says step 2's commands and step 3's code were run against a scratch site, that `check` and publishing were not run for that site, and that **no site outside the kit's own project has followed it yet**.

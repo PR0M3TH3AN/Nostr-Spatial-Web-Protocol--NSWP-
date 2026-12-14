@@ -33,6 +33,7 @@ import * as THREE from "three";
 import { createAlloy, type Alloy } from "./alloy.js";
 import { MeshBuilder } from "./mesh.js";
 import { CARD, cardAt, createCardModel, drawCard, layCard, wrapWhole, type CardLayout, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
+import { hypot } from "@nswp/core";
 
 const R = 1.8; // from the middle to the wall
 /**
@@ -541,10 +542,10 @@ export function createCrossing(o: CrossingOptions): Crossing {
     const middle = chamber.group.position;
     const dx = at.x - middle.x;
     const dz = at.z - middle.z;
-    const far = Math.hypot(dx, dz);
+    const far = hypot(dx, dz);
     if (far <= CROSSING_HOLD.inside) return;
     // Where the head would be had the rig not moved this frame: its body's own place.
-    const own = Math.hypot(dx - moved.x, dz - moved.z);
+    const own = hypot(dx - moved.x, dz - moved.z);
     const most = Math.max(CROSSING_HOLD.inside, own);
     if (far > most + 1e-6 && (moved.x || moved.z)) {
       const back = (far - most) / far;
@@ -601,7 +602,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
     if (!cardMesh?.visible || !model.up) return;
     o.camera.getWorldPosition(at);
     o.camera.getWorldDirection(facing);
-    if (Math.hypot(facing.x, facing.z) < 1e-3) return; // looking straight up or down: no way round to follow
+    if (hypot(facing.x, facing.z) < 1e-3) return; // looking straight up or down: no way round to follow
     const want = Math.atan2(-facing.x, -facing.z);
     let off = want - cardTurn;
     off = Math.atan2(Math.sin(off), Math.cos(off));
@@ -701,7 +702,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
     allows(x, z) {
       // Up round them, or a card or Stop up in it: only inside.
       if (!chamber || (state === "none" || (state === "opening" && !model.up))) return true;
-      return Math.hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= CROSSING_HOLD.inside;
+      return hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= CROSSING_HOLD.inside;
     },
     update(tOrPart: number | Partial<CrossingCard>, dtIn?: number) {
       if (typeof tOrPart !== "number") {

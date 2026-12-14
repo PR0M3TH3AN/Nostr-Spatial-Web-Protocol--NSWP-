@@ -245,9 +245,11 @@ and one where the browser allows it. Each party keeps its own count down:
   flat panel. The one other thing there is the way to stay on the screen.
 - Asks nothing else on arriving. No splash, no "click to begin", no consent
   wall, no sign-in.
-- Listens for `sessiongranted`, from the moment the page loads. Where a
-  browser gives it, the session carries over and there is nothing to ask
-  at all. Few browsers do, and none between two sites, which is what two
+- Listens for `sessiongranted`, from the moment the page loads and for as
+  long as it lives. Where a browser gives it, the session carries over and
+  there is nothing to ask at all; given again later on the same page (as a
+  browser may when a window it opened over the world closes), the session
+  starts again as if Enter VR were pressed. Few browsers do, and none between two sites, which is what two
   worlds are: so the press above is what a visitor meets.
 - Where a browser has a control of its own for starting a session
   (`offerSession`), gives it the world to start.
@@ -345,8 +347,10 @@ The menu calls them the same thing wherever the visitor is:
 | At a desk | Click where you want to stand, drag to look round | The mouse looks, keys walk and run, a key uses what is in front of you |
 | In a headset | Point at the floor to step there, turn a notch at a time, the view narrowed while moving, and fading to black and back when the client jumps them | One stick walks and the other turns, smoothly, with the whole view; a jump is an instant cut |
 
-Casual is what a visitor gets. Having chosen intense, nobody wants to choose
-it again at every door.
+At a desk, casual is what a visitor gets. In a headset the reference SDK
+starts a visitor who has never chosen the intense way, and tells them so
+once, with one press for steps ([NSWP-11](11-the-visitors-console.md),
+"Asked once"). Having chosen, nobody wants to choose again at every door.
 
 - **A world says** `moving=intense` on the link when its visitor is moving
   that way, on the device they are using.
@@ -777,9 +781,10 @@ Plain data. Nothing in it is run, and every word is shown as text.
   - a tile with neither `tabs` nor `press`.
 
   A picture, where a client draws one, stays inside the world-coloured frame,
-  never full-bleed. While a world has a tile, the client's way in (the
-  summons, or a tap on the mark) opens the world's menu first. The client's
-  own menu is one step away beside it, at the head of the world's tabs. A
+  never full-bleed. For a game with a tile, route the desk summons and
+  two-finger hold to the game menu first. The actual Arch must go directly
+  to the visitor interface. Return via the game tile or dismissal and
+  restore the previous view. See [NSWP-11](11-the-visitors-console.md). A
   client that doesn't know `tile` ignores it, and the world's tabs stand in
   its menu as before.
 

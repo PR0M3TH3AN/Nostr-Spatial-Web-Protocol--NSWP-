@@ -126,9 +126,10 @@ describe("a visitor's nudge to their sound", () => {
   });
   it("is the visitor's own, as their volumes are: a world never describes it to a client, which draws it itself", () => {
     const m = make();
-    expect([visitorsOwnRow("sound-nudge"), visitorsOwnRow("sound-nudge-hint"), visitorsOwnRow("sound-delay")]).toEqual([true, true, false]);
+    // How long sound takes to reach them too: one row, the client's (it stood twice under a client, 2026-12-11).
+    expect([visitorsOwnRow("sound-nudge"), visitorsOwnRow("sound-nudge-hint"), visitorsOwnRow("sound-delay")]).toEqual([true, true, true]);
     const sound = cleanMenuWorld(describeWorld(m.controls.view()))?.sections.find((s) => s.id === "sound")?.rows.map((r) => r.id) ?? [];
-    expect(sound).toContain("sound-delay");
+    expect(sound).not.toContain("sound-delay");
     expect(sound).not.toContain("sound-nudge");
     expect(sound).not.toContain("sound-nudge-hint");
   });

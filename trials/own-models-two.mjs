@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as K, SHOTS, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
+import { SEALED, HOST, ROOT as K, SHOTS, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${K}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${K}/packages/core/dist/index.js`);
 const { sha256 } = await import(`${K}/node_modules/@noble/hashes/sha2.js`);
@@ -48,7 +48,7 @@ const relay = [adaNote];
 const subs = new Set();
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
 const fileHits = [];
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-features=WebRtcHideLocalIpsWithMdns", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
 const visitor = async (name, arrival) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 900, height: 600 } });
   await ctx.routeWebSocket(/^wss:\/\//, (ws) => ws.onMessage((raw) => {

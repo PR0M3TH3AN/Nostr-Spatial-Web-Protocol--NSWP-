@@ -15,6 +15,7 @@
  * call, which is what lets a detailed room run on a headset.
  */
 import * as THREE from "three";
+import { hypot3 } from "@nswp/core";
 
 export type V3 = [number, number, number];
 export type P2 = [number, number];
@@ -104,7 +105,7 @@ export class MeshBuilder {
   /** How much the frame now placed is scaled (`at`'s `scale`): a piece's size in metres is its own times this. */
   placedScale(): number {
     const e = this.matrix.elements;
-    return Math.hypot(e[0]!, e[1]!, e[2]!);
+    return hypot3(e[0]!, e[1]!, e[2]!);
   }
 
   /** A flat four-sided face. Pass `out`, roughly which way it faces, and the corners may be given in either order. */

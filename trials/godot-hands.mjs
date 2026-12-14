@@ -19,7 +19,7 @@
 //   npm run build:godot && node trials/godot-hands.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const DIST = join(NSWP, "engines", "godot", "dist");
@@ -37,7 +37,7 @@ const check = (name, ok, got) => {
 const refused = new Set();
 const errors = [];
 // Drawn with this machine's own graphics card, so that Godot keeps its pace: drawn without one it falls behind time.
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
 
 /** A visit to the example by someone who moves this way in a headset, with made-up hands. */
 async function visit(name, comfort) {
@@ -84,7 +84,8 @@ async function visit(name, comfort) {
 try {
   // ---- Casual, which is how everyone starts: steps, a step back, notches.
   {
-    const v = await visit("casual", null);
+    // Casual, as someone who chose it has it kept (the default is intense since 2026-12-11).
+    const v = await visit("casual", { move: "steps", turn: "steps", turnStep: 30, narrow: true, fade: true, moveHand: "left" });
     check("casual/the Godot example comes up, and says what its hands mean", !!v.up, v.up && v.up.hands);
     await v.hands();
     await v.settle();
@@ -190,7 +191,8 @@ try {
 
   // ---- Intense: one stick walks, the other turns, smoothly.
   {
-    const v = await visit("intense", { move: "smooth", turn: "smooth", turnStep: 30, narrow: false, fade: false, moveHand: "left" });
+    // Intense, as a visitor who never chose has it: the default since 2026-12-11.
+    const v = await visit("intense", null);
     check("intense/the Godot example comes up", !!v.up);
     await v.hands();
     await v.settle();

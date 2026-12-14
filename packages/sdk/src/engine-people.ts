@@ -150,12 +150,9 @@ export function docentPose(skin: THREE.SkinnedMesh, fitted: readonly string[]): 
 /** What a Docent's eye or chest panel shows: a picture to ask for by its board key, or a tile of the faces' atlas. */
 function screenOf(state: NonNullable<typeof on>, f: DocentFigure, material: string): Record<string, unknown> | null {
   type Led = { ledAtlas: { value: THREE.Texture | null }; ledCols: { value: number }; ledTile: { value: number } };
-  const found: Led[] = [];
-  f.model.traverse((o) => {
-    const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-    if (!found.length && m && !Array.isArray(m) && m.name === material && m.userData.led) found.push(m.userData.led as Led);
-  });
-  const led = found[0];
+  // The figure's own material of that name: its meshes no longer draw with it (a Docent's body, eye and chest are one
+  // mesh at every level, painted by one material reading the eye's and the chest's uniforms), but it holds the picture.
+  const led = f.materials.find((m) => m.name === material && m.userData.led)?.userData.led as Led | undefined;
   const shown = led?.ledAtlas.value ?? null;
   if (!led || !shown) return null;
   const image = shown.image as { toDataURL?: unknown } | undefined;

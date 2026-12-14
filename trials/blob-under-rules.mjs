@@ -20,7 +20,7 @@
 //   npm run trial -- trials/blob-under-rules.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = `https://${HOST}:4399`;
@@ -90,7 +90,7 @@ const PICTURED_AT = `${PICTURED.kind}:${PICTURED.pubkey}:pictured-triangle`;
 // A sound of the Grove's own, to play from a blob.
 const SOUND = readFileSync(join(DIST, "sounds", (await import("node:fs")).readdirSync(join(DIST, "sounds")).find((f) => f.endsWith(".ogg"))));
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--autoplay-policy=no-user-gesture-required"] });
 const tryAll = async (old) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
   await ctx.addInitScript(() => {

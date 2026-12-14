@@ -13,8 +13,8 @@
   add-on); the template's README and RULES.md (worlds own every face button); BitPortal (its own room on the kit's
   menu); BitBrowser (its left Menu button stays "Where to?").
 - **State:** live since kit 0.149.0 (2026-12-09; the one-HUD PR, NSWP 1460) for the kit's own worlds and the
-  template's, in a headset, at a desk and on a phone; the owner's Quest check 77. Not yet built: the arm in a Godot
-  world's headset (it still opens on B there), a follow-up for the builder.
+  template's, in a headset, at a desk and on a phone; the owner's Quest check 77. The arm in a Godot world's
+  headset built after (NSWP, the Godot arm, 2026-12-11); see "Built (2026-12-11)".
 
 ## It changes earlier answers
 
@@ -88,6 +88,10 @@
   straight away, with the HUD in its places around it and the arch beside the world's tile to switch to BitPortal's.
   BitPortal's menu, once chosen, is drawn over everything, the world's own panels included. A world with no tile of
   its own: the step opens BitPortal's menu, as today. In a headset the visitor picks on the arm, as above.
+- **Confirmed (the owner, 2026-12-11):** "i think in our worlds were we want to use bitportals HUD as the default we
+  can keep it visable and in a world where they want their own HUD we share behind a picker". So the reading below
+  stands: a world that uses BitPortal's HUD keeps it in view; a world with its own HUD has the screen, and the two are
+  reached through the step in, the world's menu first with the arch beside it to switch.
 - Worlds at `"full"` keep the HUD up as today; the step is for a world that has taken the screen. The world's tile is
   everywhere. This is the orchestrator's reading (2026-12-09), to make the owner's "same HUD, only reached
   differently" true without hiding the HUD in rooms that show it now.
@@ -109,6 +113,76 @@
   to read on the arm (a long list, the keyboard), it may come forward to read and go back, but the arm is home.
 - A world can never cover or take the arch: it is the visitor's way out of any world.
 
+## Where it sits, from the owner's Quest (2026-12-11)
+
+- **The owner, from his Quest in BitBrowser (voice-typed):** "this floating a menu for bit portal is in the wrong
+  location on the underside of my wrist and also once it's open the panel is too close and on the close side of my
+  race when it should be at an angle aligned with my arm above the wrist". He sent four screenshots with it, which he
+  is drawing on; they will be added here.
+- **The fault:** the arch shows under the wrist, and the open menu sits too near the face, on the side nearest it.
+- **Wanted:** the arch and the menu on the top of the forearm, above the wrist, the menu laid at an angle along the
+  arm (the Pip-Boy shape asked for on 2026-12-09), at a comfortable reading distance, not near the face.
+- **Who:** the NSWP builder, the kit's arm placement, and the Godot add-on's the same. A trial puts the made-up
+  headset's hand palm up and checks where the arch and the open menu sit against the forearm and the eyes.
+
+- **State: building** (2026-12-11): the first build faced the eyes; rebuilt aligned with the arm, below.
+
+## Aligned with the arm, from his drawings (the owner, 2026-12-11)
+
+- **The owner:** "it should be aligned with the arm. Not angled to the face." The first build stood the menu on the
+  forearm facing the eyes; that is not wanted.
+- **His drawings** (left hand held thumb up): the arch just behind the wrist, where a watch face sits; the open menu
+  beside the forearm, as long as it, its bar along the forearm's edge between the arm and the sheet, the sheet beyond.
+  Mirror it for the right hand. Thumb up shows the arch, not only palm up.
+- **The orchestrator's ruling:** the open panel lies flat in the forearm's own plane and follows its roll, like a
+  screen strapped along the arm: no facing the eyes, no tilt toward them, no turning to them. Small smoothing is fine.
+  It goes on whichever face of the wrist the eyes see, the back or the inside (palm up was his first ask; his drawing
+  was the back), so both are his.
+
+## Built (2026-12-11): aligned with the arm
+
+- **Where the forearm is** (unchanged from the first build): in WebXR's grip space (Meta's for the Quest's Touch
+  Plus, as iwer carries it, and the artist's hands) the wrist is 5.6 cm along the grip's y and 3.8 cm toward the back
+  of the hand, and the forearm runs back along the controller's ray. The kit took the grip's z before, which put the
+  arch under the wrist on a Quest.
+- **Now** (`armPlace` in `arm-up.ts`, used by the kit's own worlds and answered by `hands()` to an engine):
+  - **The face:** whichever face of the forearm the eyes see, the back of the wrist or the inside. The other is
+    taken only once it is turned well past edge-on (0.2), so nothing flickers between them.
+  - **The arch:** a watch face 5 cm up the forearm from the wrist, flat on that face, 3.5 cm off the forearm's middle
+    (about its surface), turning with it. The world's tile beside it, toward the elbow.
+  - **The menu:** flat on the same face, in the forearm's plane, turning with its roll and never toward the eyes. Its
+    bar runs along the forearm's edge and its sheet lies beyond, the middle of its lower edge 14 cm up the forearm
+    from the wrist and 4.5 cm off its middle across it. 0.3 of its floating size: 0.3 m wide, about the forearm's
+    length; at the 40 to 50 cm a forearm is from the eyes, 34° to 40° across, its words about seven tenths the size of
+    the floating menu's.
+  - **Which edge:** the one that is up as the eyes see it, so its words are upright. That is the edge in his drawing
+    and needs no other choice. The inside of the wrist to the eyes (the forearm across the body, thumb up) makes it
+    the thumb's edge. A watch checked (the back of the wrist up) makes it the far edge, the little finger's, since
+    the thumb then points at the body. Kept until the other edge is seen well above it. Its words run toward the hand
+    on the left arm and toward the elbow on the right.
+  - **What brings the arch:** the palm up (within 53° of straight up), or the back of the wrist half turned to the
+    eyes (0.5: held thumb up with the back of the hand seen, as in his drawing, or a watch checked), or the inside
+    of it turned to them (0.75, since a hand held naturally a little left of the eyes is about 0.4 that way). Once
+    it is up, either face at 0.35 keeps it, so the menu stays as the arm is turned to be read. So palm down no longer
+    puts it away (the back of the wrist is then seen): the wrist turned away does, held palm in as a controller is,
+    or the arm let down out of view. The first-time line
+    says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu."
+- **The Godot add-on** draws both there too: the tiles flat by the arch's ways, the console by the menu's
+  (`armPlace`, engine script 30). An older engine script places them as before.
+- **The trial's checks** (`trials/arm-place.mjs`, the Gallery in the made-up Quest 3, whose Touch Plus grip is the
+  3S's). The grip and the forearm are worked out from the ray and Meta's offset in the trial itself, and everything is
+  measured from the forearm and the wrist, not the head:
+  - A: held as a controller is held, palm in: nothing shows.
+  - B: palm up: the arch 3 to 8 cm up the forearm from the wrist, its normal within 3° of the forearm's own.
+  - B2: thumb up, the back of the hand seen: the arch flat on the back of the wrist.
+  - C: the menu opened, palm up: its normal within 3° of the forearm's, its lower edge along the forearm within 3°,
+    11 to 17 cm up from the wrist, 3 to 6 cm off the forearm's middle and within 4 cm of its surface, at 0.3 size.
+  - D: turned across the body to read, the inside of the wrist to the eyes: the same, its words upright and toward
+    the hand.
+  - E: a watch checked: the same on the back of the wrist.
+  - `trials/godot-arm.mjs` checks the same plane and offsets in the Godot example; unit tests in `arm-up.test.ts`.
+- **Not yet:** the owner's word from his Quest 3S.
+
 ## Done looks like
 
 - In the made-up headset, then the owner's Quest 3S: palm up, the arch on the forearm; pressed, the same menu with its
@@ -129,7 +203,20 @@
   - Where no hand is tracked at all (gaze and pinch with no hands), the floating arch stays, since there is no
     forearm to put it on.
   - Above a framed world the tile shows its icon: a world's picture isn't carried across the port.
-- **Not yet:** the arm in a Godot world's headset. The Godot add-on draws its own headset console from the kit's
-  pixels, and it still opens on B there. Moving it to the arm needs the grips' turn handed to `Nswp.hands()` and the
-  tiles drawn in Godot. That is a follow-up for the builder. Until it is done, a Godot world's visitors keep B in a
-  headset.
+- **Not yet** (at the time): the arm in a Godot world's headset. Built 2026-12-11, below.
+
+## Built (2026-12-11): the arm in a Godot world's headset
+
+- **The kit decides, the engine draws.** The palm-up test and its timing moved into `arm-up.ts`, used by the kit's
+  own worlds (console.ts) and by the engine script's `hands()`: an engine that gives each pad its `grip` (where it is,
+  the way its palm faces) and the `head` is answered with `arm` and `armDropped`. `armTiles()` and `armTilesPixels()`
+  hand it the arch and the world's tile, painted by the same code (`arm-tiles.ts`), and take their presses. `kit()`
+  gives `armTile` and `armMenu`. Engine script version 29. Since version 30, `hands()` also answers `armPlace`, where
+  they go on the forearm (above, "where it sits").
+- **The Godot add-on** hands its grips (Godot's default pose is WebXR's grip space) and the head, draws the two tiles
+  on the forearm turned up, opens the console above it at half size from the arch, the world's tabs from its tile,
+  and puts it away when the wrist turns away (since 2026-12-11; before, palm down). B is the world's. With an older engine script, or an engine that gives
+  no grips, there is no `arm` and B opens the console as before.
+- **Trial:** `trials/godot-arm.mjs`, made-up hands with grips in the Godot example.
+- **Not yet:** where no hand is tracked at all, the floating arch (a Three.js world has it); and in a Godot world BitPortal's
+  console shows the world's tabs beside its own, where a Three.js world shows them only from the world's tile.

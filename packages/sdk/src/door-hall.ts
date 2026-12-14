@@ -293,7 +293,7 @@ const hex = (bytes: ArrayBuffer): string => [...new Uint8Array(bytes)].map((b) =
  */
 function pictureStore(o: { keptMost: number; size: { width: number; height: number }; type: "pano" | "pano-soft" }) {
   const kept = new Map<string, { texture: THREE.Texture; users: number }>();
-  const coming = new Map<string, { promise: Promise<THREE.Texture | null>; wanted: number; stop: AbortController }>();
+  const coming = new Map<string, { promise: Promise<THREE.Texture | null>; wanted: number; stop: AbortController; answered: boolean }>();
   const take = (sha: string): THREE.Texture | null => {
     const k = kept.get(sha);
     if (!k) return null;
@@ -325,7 +325,7 @@ function pictureStore(o: { keptMost: number; size: { width: number; height: numb
   };
   /**
    * Fetch, check and decode a picture once, however many doorways ask for it meanwhile; null when it can't be had,
-   * took longer than `giveUpS`, or every doorway that wanted it let go (`release`).
+   * took longer than `giveUpS`, or every doorway that wanted it let go before it was answered (`release`).
    */
   const fetchOne = (picture: { url: string; sha256: string }, fetchFn: typeof fetch, giveUpS: number): Promise<THREE.Texture | null> => {
     // An address an announcement wrote, fetched as the visitor walks: a public name, and no redirect followed. Told
@@ -339,12 +339,15 @@ function pictureStore(o: { keptMost: number; size: { width: number; height: numb
     }
     const stop = new AbortController();
     const late = setTimeout(() => stop.abort(), giveUpS * 1000);
+    const on = { promise: null as unknown as Promise<THREE.Texture | null>, wanted: 1, stop, answered: false };
     const promise = (async () => {
       try {
         const res = await fetchFn(picture.url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal: stop.signal });
         if (!res.ok) return null;
+        // Answered: its bytes are on their way, and are had, checked and kept whoever still wants them (`release`).
+        on.answered = true;
         const bytes = new Uint8Array(await res.arrayBuffer());
-        if (stop.signal.aborted || !(await matches(picture.url, sha, bytes))) return null;
+        if (!(await matches(picture.url, sha, bytes))) return null;
         const texture = await decodePanorama(bytes, o.size);
         // Its light's colour, worked out once as it is decoded and kept with it (docs/plans/door-glow-from-its-picture.md).
         const average = pictureAverage(texture.image as CanvasImageSource);
@@ -365,15 +368,21 @@ function pictureStore(o: { keptMost: number; size: { width: number; height: numb
         coming.delete(sha);
       }
     })();
-    coming.set(sha, { promise, wanted: 1, stop });
+    on.promise = promise;
+    coming.set(sha, on);
     return promise;
   };
-  /** A doorway no longer wants a picture still on its way: dropped once nobody does. */
+  /**
+   * A doorway no longer wants a picture still on its way: dropped once nobody does, unless it has been answered. Its
+   * bytes are then coming already, and are finished, checked and kept for the next doorway that shows it: a walk past
+   * a door never wastes a download (Worlds, 2026-12-11: a door walked past as its bytes came had them thrown away,
+   * and the next door with that picture fetched it again). A picture too slow to come is still given up on (`late`).
+   */
   const release = (sha: string) => {
     const c = coming.get(sha.toLowerCase());
     if (!c) return;
     c.wanted--;
-    if (c.wanted <= 0) c.stop.abort();
+    if (c.wanted <= 0 && !c.answered) c.stop.abort();
   };
   return { kept, coming, take, give, fetchOne, release };
 }

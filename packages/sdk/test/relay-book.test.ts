@@ -199,13 +199,27 @@ describe("a backup from relay monitors (NIP-66)", () => {
   });
 
   it("reaches nothing from a script or a test that didn't hand in what does the sending", async () => {
-    // No browser here, and nothing injected: the real network must not be touched. If it were, this would take
-    // seconds and might send; it returns at once, with nothing sent.
-    const began = Date.now();
-    const sent = await publishBacked(["wss://nobody-at-all.invalid"], note, { publish: undefined, now: () => NOW }).catch(() => ({ relays: {} as Record<string, string> }));
-    expect(Object.values(sent.relays).filter((said) => said === "ok")).toEqual([]);
-    expect(Object.keys(sent.relays).every((r) => r === "wss://nobody-at-all.invalid")).toBe(true);
-    expect(Date.now() - began).toBeLessThan(15000);
+    // No browser here, and nothing injected: no relay but the one named is tried, and nothing backs it up. Every socket
+    // the real sending would open is refused and listed here, so nothing leaves the machine (the tests' own rule,
+    // scripts/vitest-loopback-only.mjs): it returns at once, with nothing sent.
+    const real = globalThis.WebSocket;
+    const opened: string[] = [];
+    (globalThis as { WebSocket: unknown }).WebSocket = class {
+      constructor(url: string) {
+        opened.push(String(url));
+        throw new Error("no sockets in this test");
+      }
+    };
+    try {
+      const began = Date.now();
+      const sent = await publishBacked(["wss://nobody-at-all.invalid"], note, { publish: undefined, now: () => NOW }).catch(() => ({ relays: {} as Record<string, string> }));
+      expect(Object.values(sent.relays).filter((said) => said === "ok")).toEqual([]);
+      expect(Object.keys(sent.relays).every((r) => r === "wss://nobody-at-all.invalid")).toBe(true);
+      expect(opened.every((u) => u === "wss://nobody-at-all.invalid")).toBe(true);
+      expect(Date.now() - began).toBeLessThan(15000);
+    } finally {
+      globalThis.WebSocket = real;
+    }
   });
 
   it("asks no real relay where to go, for a caller that handed in the sending and not the asking", async () => {

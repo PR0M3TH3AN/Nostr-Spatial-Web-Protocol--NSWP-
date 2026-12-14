@@ -80,7 +80,10 @@ the summons from a controller.
 - **The same measures as at a desk.** The flat sheet is 780 of a page's
   pixels wide. The headset's is 1.0 m, so one of those pixels is 1.28 mm.
 - **One size on every tab,** as at a desk: the tallest tab's, so that the
-  sheet doesn't jump as tabs change. A longer tab's rows scroll inside it.
+  sheet doesn't jump as tabs change. A longer tab's rows scroll inside it,
+  and the list's edge fades into the glass where more of it is above or
+  below, at a desk and in a headset alike (`scrollMore`, ui/sheet-look.ts),
+  so a row cut off at the foot reads as "more below".
 - **1.05 m away,** where today's console opens. Its middle is a little
   below the eyes. It stays where it opened, and closes once the visitor
   has walked 2.6 m from it, as today's does.
@@ -114,7 +117,7 @@ each one works in a headset.
 | A song's bar (`slider`) | A bar to drag | **The same bar.** Held and moved along with the pointer. Today's console leaves it out |
 | A row that takes a file (`file`) | The browser's file chooser | **For a visitor who chose the VR way, their BitLogin Files, in VR.** Otherwise it goes out of VR for a moment (`outOfVr`, reason `"file"`). No browser lets a page pick a file from the headset's own storage inside immersive VR: the same kind of limit as going from site to site. Picking a device file inside VR is on BitBrowser's list |
 | A card about a person, or about a thing | At the head of the tab | **The same** |
-| The said line in the sheet | A strip above the foot | **The same strip** |
+| The said line in the sheet | A strip above the foot, one line high, growing to four for a long line (the rows give it the room; the sheet stays its size) | **The same strip, as tall** (`laySheet`'s `says`, which the drawing follows from `controls.onSay`). The words themselves are shown just under the menu (`said-line.ts`) |
 | The world's own part, under its name (`from`) | Its name over its rows | **The same** |
 
 **Chat, posts and letters** (`ui/chat.ts`, `ui/feed.ts`, `ui/letters.ts`):

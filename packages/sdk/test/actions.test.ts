@@ -1,6 +1,6 @@
 /** Reading any controller into intent. No headset is involved: it is arithmetic. */
 import { describe, expect, it } from "vitest";
-import { BACK_STEP, cleanComfort, deadzone, DEFAULT_COMFORT, Locomotion, NO_PAD, readPad, RUN_FACTOR, stickRoles, TURN_SPEED, WALK_SPEED, type Comfort, type HeldPad, type PadState } from "../src/actions.js";
+import { BACK_STEP, CASUAL_COMFORT, cleanComfort, deadzone, DEFAULT_COMFORT, INTENSE_COMFORT, Locomotion, NO_PAD, readPad, RUN_FACTOR, stickRoles, TURN_SPEED, WALK_SPEED, type Comfort, type HeldPad, type PadState } from "../src/actions.js";
 
 const b = (value = 0) => ({ pressed: value > 0.5, touched: value > 0, value });
 /** A controller with a thumbstick, laid out as WebXR says: Quest, Pico, Index, Reverb. */
@@ -52,8 +52,8 @@ const both = (left: [number, number], right: [number, number], more: Partial<Pad
   { index: 0, hand: "left", pad: pad(left) },
   { index: 1, hand: "right", pad: pad(right, more) },
 ];
-const steps: Comfort = DEFAULT_COMFORT;
-const smooth: Comfort = { ...DEFAULT_COMFORT, move: "smooth", turn: "smooth" };
+const steps: Comfort = { ...DEFAULT_COMFORT, ...CASUAL_COMFORT };
+const smooth: Comfort = { ...steps, move: "smooth", turn: "smooth" };
 
 describe("what each stick is for", () => {
   it("gives two sticks a job each, and one stick both", () => {
@@ -64,9 +64,11 @@ describe("what each stick is for", () => {
   });
 });
 
-describe("the comfortable defaults", () => {
-  it("are steps and turns at once, with nothing sliding", () => {
-    expect(DEFAULT_COMFORT).toMatchObject({ move: "steps", turn: "steps", turnStep: 30, narrow: true });
+describe("the comfortable way, casual", () => {
+  it("is steps and turns at once, with nothing sliding; the default is the intense way (the owner, 2026-12-11)", () => {
+    expect(steps).toMatchObject({ move: "steps", turn: "steps", turnStep: 30, narrow: true, fade: true });
+    expect(DEFAULT_COMFORT).toMatchObject({ ...INTENSE_COMFORT, turnStep: 30, moveHand: "left" });
+    expect(DEFAULT_COMFORT).toMatchObject({ move: "smooth", turn: "smooth", narrow: false, fade: false });
   });
 
   it("turns once for a flick, however long the stick is held", () => {

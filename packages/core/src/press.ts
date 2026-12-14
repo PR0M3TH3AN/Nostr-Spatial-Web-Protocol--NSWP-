@@ -15,6 +15,7 @@
  * a door from a bare thing to press, so a page that forgets to mark a door fails shut, not open.
  */
 import type { Meaning } from "./meanings.js";
+import { hypot } from "./hypot.js";
 
 /** The numbers of a press, in metres and milliseconds: the same in every world and every engine. */
 export const PRESS = {
@@ -128,5 +129,5 @@ export const doorLit = (far: number): boolean => near(far, PRESS.doorReach);
  * distance with this, so none measures it differently.
  */
 export function floorFar(from: { x: number; z: number }, to: { x: number; z: number }): number {
-  return Math.hypot(to.x - from.x, to.z - from.z);
+  return hypot(to.x - from.x, to.z - from.z);
 }

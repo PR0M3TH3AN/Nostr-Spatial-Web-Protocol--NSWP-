@@ -21,7 +21,8 @@ export const SHEET_LOOK = {
   /** The strip of tabs: its room, and each tab. A tab brought into sight is kept `clear` of the arrows at the ends. */
   tabs: { pad: [12, 12, 0], gap: 4, clear: 46, more: { width: 40, inset: 9, fade: 45 }, tab: { pad: [9, 13, 8], gap: 7, corners: 14, under: 2, ink: 0.72, on: 0.1 } },
   /** The list of rows under the strip: its gap, its room, and the line over it. */
-  rows: { gap: 6, pad: 12, line: 0.22 },
+  /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
+  rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
   /** A row to press. */
   row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.16, primaryEdge: 0.75, state: 0.86, stateInk: 0.6 },
   /** A line to read. */
@@ -64,3 +65,13 @@ export const lengths = (p: readonly number[]): string => p.map((n) => (n ? `${n}
  * here; the room's keys while it is joined): at a desk (hud.ts) and on a headset's bar (menu-drawing.ts) the same.
  */
 export const FAINT_KEY = 0.45;
+
+/**
+ * Whether a list scrolled `scroll` into `content`, in a room `room` high, has more of it above and below what shows:
+ * the edge where it has fades (`SHEET_LOOK.rows.fade`), in both drawings, so a tab longer than the sheet is seen to
+ * go on. Half a pixel either way is nothing more: a browser's scroll stops a fraction short.
+ */
+export const scrollMore = (scroll: number, room: number, content: number): { above: boolean; below: boolean } => {
+  const most = Math.max(0, content - room);
+  return { above: most > 0.5 && scroll > 0.5, below: most > 0.5 && scroll < most - 0.5 };
+};

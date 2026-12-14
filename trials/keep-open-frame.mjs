@@ -17,7 +17,7 @@
 //   npm run build && npm run trial -- trials/keep-open-frame.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 // The client page's address: the one the Grove's own rules let frame it (frame-ancestors). Served by this script,
@@ -35,7 +35,7 @@ const check = (name, ok, got) => {
   if (!ok) (fail.push(name), console.error(`keep-open-frame: failed: ${name}: ${JSON.stringify(got ?? null)}`));
 };
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.addInitScript(() => {

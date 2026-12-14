@@ -106,3 +106,67 @@ describe("a door's details in the menu", () => {
     expect(travel()).toMatchObject({ label: "Travel", icon: "door" });
   });
 });
+
+// Each change to the controls draws the menu again (the HUD, a client's menu). A hall's doors are refreshed each time
+// one comes or goes as the visitor walks: BitPortal's Cyberspace soak (2026-12-11) found every refresh took every row
+// out and put each back, 2×N draws for N doors, each building every tab button anew.
+describe("a refresh draws the menu once", () => {
+  const counted = (doors: () => readonly MenuDoor[]) => {
+    const controls = createControls({ title: "A world" });
+    const menu = addDoorControls(controls, { doors, travel: () => {} });
+    let draws = 0;
+    controls.subscribe(() => draws++);
+    const travel = () => controls.view().sections.find((s) => s.id === "travel")!.items;
+    return { controls, menu, travel, draws: () => draws, reset: () => (draws = 0) };
+  };
+  const many = Array.from({ length: 12 }, (_, i): MenuDoor => ({ id: `d${i}`, title: `Door ${i}`, url: `https://d${i}.example/`, vouched: "unchecked", offers: null }));
+
+  it("the same doors: one draw, the rows as they were", () => {
+    const { menu, travel, draws } = counted(() => many);
+    const before = travel().map((i) => [i.id, i.label]);
+    menu.refresh();
+    expect(draws()).toBe(1);
+    expect(travel().map((i) => [i.id, i.label])).toEqual(before);
+  });
+
+  it("a door come or gone: one draw for one more, one for one fewer, in order", () => {
+    let doors = many.slice(0, 5);
+    const { menu, travel, draws, reset } = counted(() => doors);
+    doors = many.slice(0, 6);
+    menu.refresh();
+    expect(draws()).toBe(1);
+    expect(travel().map((i) => i.label)).toEqual(many.slice(0, 6).map((d) => d.title));
+    reset();
+    doors = many.slice(0, 4);
+    menu.refresh();
+    // Two rows taken out (one draw each) and the rest put in at once.
+    expect(draws()).toBe(3);
+    expect(travel().map((i) => i.label)).toEqual(many.slice(0, 4).map((d) => d.title));
+  });
+
+  it("doors in a new order: each row says its door, and choosing one chooses that door", async () => {
+    let doors = many.slice(0, 3);
+    const { controls, menu, travel } = counted(() => doors);
+    doors = [many[2]!, many[0]!, many[1]!];
+    menu.refresh();
+    expect(travel().map((i) => i.label)).toEqual(["Door 2", "Door 0", "Door 1"]);
+    controls.run(travel()[0]!.id);
+    await Promise.resolve();
+    expect(menu.chosen()?.id).toBe("d2");
+  });
+
+  it("from the list to a door and back: the rows in their order, none left over", async () => {
+    const { menu, travel } = counted(() => [grove, listed]);
+    menu.choose("grove");
+    expect(travel().filter((i) => i.kind !== "line").map((i) => i.label)).toEqual(["Travel here", "Back to every door"]);
+    expect(travel().some((i) => i.id.startsWith("door-detail:"))).toBe(false);
+    menu.choose(null);
+    expect(travel().map((i) => i.label)).toEqual(["The Grove", "A sample"]);
+  });
+
+  it("taking out what isn't there tells no one", () => {
+    const { controls, draws } = counted(() => many);
+    controls.remove("no-such-row");
+    expect(draws()).toBe(0);
+  });
+});

@@ -29,24 +29,31 @@ request that does the work. The page of what is in motion (the board,
 What is being worked on now and what comes next, in order, kept by the orchestrator and changed the day it moves.
 The owner's backlog page reads this list. Each line: the item, who has it, and where it stands.
 
-1. `bitlogin-window-in-vr-where-windows-work`: the owner's "Yes, build it now" (2026-12-10). BitBrowser's build that
-   answers `can("windows")` and gives the page its window (which is also why signing in by phone fails there today),
-   then the kit's half (the NSWP builder) and BitLogin's window as a headset panel. Then the owner's Quest.
-2. `bitlogin-site-my-account`: BitLogin, on its branch feat/my-account (the name, the site's copy, the mint button);
-   its PR to beta next; live on the owner's word.
-3. `performance-whole-stack`: kit 0.151.0 is live (2026-12-10) with the Cathedral at 27 draws, the far Docent in one
-   draw and the "Sound comes late? Nudge" row; hypot next; instancing for crowds when the Framework is back.
-4. `forge-hash-to-world`: the Worlds session's proof of concept (sculpt, undo, a hash, reopen from it), local only.
-5. `headset-menu-on-the-arm`: live since kit 0.149.0; the owner's Quest check 77; the arm in a Godot world is the
-   NSWP builder's follow-up.
-6. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08); then BitPortal, BitFeed and
+The owner's word (2026-12-11): the HUD and sign-in (phone login above all) solid and verified reliable before much
+effort goes into new worlds. Since 2026-12-11 checks run on the owner's desktop ("Bitportal test session").
+
+1. `bitlogin-window-in-vr-where-windows-work`: BitLogin's window as a headset panel is live (BitLogin release
+   e328f0d, 2026-12-11, the owner's yes). BitBrowser's engine build is running on the ThinkPad (about 20 hours, in
+   turns); then Quest check 76. The guest's "Create an account" in that window (NSWP 1510, the NSWP builder) merges
+   once BitLogin's live check confirms #secure.
+2. `bitlogin-site-my-account`: live on bitlogin.network since 2026-12-11 (BitLogin 169 in release e328f0d).
+3. Phone sign-in in the Quest's own browser: BitPortal 477 live since 2026-12-11 (the room waits for the phone, no
+   false refusal); the owner's Quest check 54.
+4. `headset-menu-on-the-arm`: live since kit 0.149.0 (Quest check 77); the arm in a Godot world merged (NSWP 1506)
+   and goes live with the next kit release.
+5. `performance-whole-stack` with `cathedral-over-budget-near-the-stage`: hypot merged (NSWP 1507); a near Docent in
+   one draw merged (NSWP 1516); the band's instruments batched in review (Performance); then the Messiah's band (Worlds).
+6. `forge-hash-to-world`: the next pass merged (NSWP 1503); the owner's Quest check 78; the ground hook
+   (`a-worlds-own-ground`) waits for the NSWP builder.
+7. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08); then BitPortal, BitFeed and
    BitRoad take their parts.
-7. `door-title-and-world-details`: every door alike first (BitPortal), then the door title and the world's details
+8. `door-title-and-world-details`: every door alike first (BitPortal), then the door title and the world's details
    (the NSWP builder).
-8. `the-cyberspace-door`: the NSWP builder, beside every door alike.
 9. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
    settings are switched on.
 10. `move-to-bitportal-network`: switch day.
+11. `first-five-minutes`: the new visitor's walk, once the phone sign-in fix is live; with it
+    `guest-card-says-what-is-true` (BitPortal, briefed).
 
 ## The order unbriefed items are taken in
 
@@ -152,7 +159,7 @@ urgent (a live fault), it goes first.
 | [world-maps](world-maps.md) | Maps of the connected worlds, made by travelling, private unless shared, drawn as a graph | not briefed | asked |
 | [lists-dated-in-the-future](lists-dated-in-the-future.md) | A list of worlds signed with a fast clock can pin itself | NSWP builder | live since kit 0.78.1 (NSWP 293) |
 | [gate-shut-for-a-moment](gate-shut-for-a-moment.md) | Someone just invited can be told a world is shut, for a moment, before they are let in | NSWP builder | asked |
-| [headset-casual-and-intense](headset-casual-and-intense.md) | Casual or intense, asked once in a headset and at a desk, kept in synced settings; a phone always casual | BitPortal (kit and room) | building (intense lost at every door: being fixed; offered once on entering VR) |
+| [headset-casual-and-intense](headset-casual-and-intense.md) | Casual or intense: asked once at a desk; in a headset intense by default with a note the first time (2026-12-11); kept in synced settings; a phone always casual | BitPortal (kit and room) | building (intense lost at every door: being fixed; offered once on entering VR) |
 | [rooms-stun-servers](rooms-stun-servers.md) | Every room asks Cloudflare's and Google's STUN servers, who see each joiner's address | not briefed | asked |
 | [item-file-hosts](item-file-hosts.md) | An item's files are fetched from any host its maker chose, which can learn the address of everyone in the room | BitPortal session (the rule decided 2026-11-22) | building |
 | [fullscreen-button-and-escape](fullscreen-button-and-escape.md) | A full-screen button at the top; Escape opens the menu first | NSWP builder | live (kit 0.78.0) |
@@ -223,6 +230,8 @@ urgent (a live fault), it goes first.
 | [phone-gyro-aim](phone-gyro-aim.md) | Aiming on a phone by tilting it, while something that fires is held; on by default, with a setting | NSWP builder (kit); BitPortal | asked; decided 2026-12-09 |
 | [held-thing-never-clips](held-thing-never-clips.md) | A held thing drawn over the world at a desk and on a phone, so it never goes into a wall; true to depth in a headset | NSWP builder (kit), after the UI skin | built, next release |
 | [arrive-facing-the-room](arrive-facing-the-room.md) | In a headset, arriving through a door with the room ahead and the door behind, whatever way the visitor faced (the head's yaw taken out on a granted arrival) | NSWP builder (kit), after the UI-skin kit PR, before gyro aim | building |
+| [build-from-inside-a-world](build-from-inside-a-world.md) | Building a world from inside it: talk to the sessions by voice, read them on the wrist (a Nostr channel per session), and keep your place through live changes | NSWP builder, BitBrowser, BitPortal; nswp-agents (the channel) |
+| [sound-through-walls](sound-through-walls.md) | Sound shaped by walls and rooms, cheaply: walls muffle by material (a few rays a second), areas with their own echo; no per-sound ray tracing | NSWP builder (kit), after the HUD and sign-in work |
 | [allow-in-vr](allow-in-vr.md) | BitLogin's Allow answered in VR on 1381's card, from the visitor's press, where BitLogin says `allowInVr`; the window as today otherwise | NSWP builder (kit), after arrive-facing-the-room; BitLogin (its side, after storage-access step 1) | building |
 | [touch-look-and-item-presses](touch-look-and-item-presses.md) | Looking up and down, and aiming, firing and reloading a held item, on a phone and at a casual desk | BitPortal (kit) | briefed (option B chosen) |
 | [bar-scrolls-when-too-wide](bar-scrolls-when-too-wide.md) | The bar along the bottom scrolls with arrows when it is too wide | NSWP builder | live since kit 0.79.0 (NSWP 300) |
@@ -316,7 +325,7 @@ urgent (a live fault), it goes first.
 | [hall-end-words-when-empty](hall-end-words-when-empty.md) | A hall with no doors gives its end arch the page's words, or none, in place of "That's all for now" | NSWP builder (kit); BitPortal uses it | asked |
 | [lines-kept-clear-of-a-page-part](lines-kept-clear-of-a-page-part.md) | A page can say a part of the view to keep the kit's said lines out of (a search box on an upright phone); the lines go to the top while it stands | NSWP builder (kit); BitPortal uses it | asked |
 | [door-title-and-world-details](door-title-and-world-details.md) | Every door alike under one switch, a door title with a logo above each door, and a world's details from its announcement, like a store page | BitPortal; NSWP builder (kit); BitRoad | designed; after the kit release |
-| [the-cyberspace-door](the-cyberspace-door.md) | The door to the main place (Cyberspace) is its own: hyperspace inside, drawn as depth that turns with the angle, warm neon art deco, a quarter taller, the same everywhere | NSWP builder (kit); BitPortal takes it | designed; after the kit release |
+| [the-cyberspace-door](the-cyberspace-door.md) | The door to the main place (Cyberspace) is its own: hyperspace inside, drawn as depth that turns with the angle, warm neon art deco, a quarter taller, the same everywhere | NSWP builder (kit); BitPortal takes it | merged |
 | [worlds-found-only-through-doors](worlds-found-only-through-doors.md) | A world can ask to be found only through doors (a long campaign over several sites): left out of search, feeds and shelves, reached by doors, its own lists, Saved Doors and its address | NSWP builder; BitFeed; BitPortal; BitRoad | designed; with the builder |
 | [search-cyberspace-from-the-browser](search-cyberspace-from-the-browser.md) | BitBrowser's home page search lands in Cyberspace with what was typed already searched: Cyberspace reads `#q=` | BitBrowser (built); BitPortal | live |
 | [share-with-every-site-by-choice](share-with-every-site-by-choice.md) | A visitor can choose, in their browser, to carry what they bring to every site, not only spatial web sites; NSWP-03 says a client may offer it | BitBrowser (built); NSWP builder (spec note) | asked (the spec's half) |
@@ -336,3 +345,13 @@ urgent (a live fault), it goes first.
 | [room-heads-say-facing](room-heads-say-facing.md) | `presence.roomHeads()` says where each head faces (`yaw`) and whether it is a headset's, from the pose packet, so every keeper can keep out of every headset visitor's view | the NSWP builder (kit); the template (a README line) | building |
 | [vr-aside-says-the-path](vr-aside-says-the-path.md) | Leaving VR's line matches the path: BitLogin's window is not "finish on your phone"; `"phone"` only for pairing a phone; a window open in VR says so | the NSWP builder (kit); BitPortal (passes `"phone"`) | building |
 | [a-worlds-own-ground](a-worlds-own-ground.md) | A world's own ground: the kit's step ring, floor marks, steps and the visitor's feet on the world's ground (`groundAt`), not on y = 0; and no kit floor where a world brings its own | the NSWP builder; then Worlds (the Forge) | asked 2026-12-11 |
+| [cathedral-over-budget-near-the-stage](cathedral-over-budget-near-the-stage.md) | The Cathedral draws 57–59 calls and 124k triangles near the stage (the look trial counts at z 12 only), 67–76 with the Messiah's band; a near Docent in one call and the band's instruments batched close it | Performance (the kit changes); then Worlds (the look trial widened, then the band) | asked 2026-12-11 |
+| [first-five-minutes](first-five-minutes.md) | A new visitor's first five minutes, walked and made smooth: enter, find a world, keep something, carry it through a door, meet someone, come home to it | the orchestrator's walk; each stop's owner | asked |
+| [ten-outside-creators](ten-outside-creators.md) | Ten worlds by outside creators on their own addresses and keys, the proof the kit works beyond our machines | the owner; the NSWP builder; BitPortal and BitFeed | asked |
+| [guest-card-says-what-is-true](guest-card-says-what-is-true.md) | BitPortal's guest card says what is true: the same guest in every world, not "nothing about you is kept" | BitPortal | merged |
+| [bitblocks-home-bitportal-beside-tessera](bitblocks-home-bitportal-beside-tessera.md) | bitblocks.network gives BitPortal the same place as Tessera, with a current description | the orchestrator; the owner's word to deploy | live |
+| [directors-on-tessera](directors-on-tessera.md) | Directors published and installed through Tessera like skills, so a world becomes a different experience | nswp-agents | designed |
+| [agents-local-first-upgradeable-intelligence](agents-local-first-upgradeable-intelligence.md) | Agents run on the device first; the same character gets smarter as models get cheaper, by swapping its decision-maker, never the world | NSWP-Agents | documenting |
+| [headset-lost-context](headset-lost-context.md) | A lost WebGL context: flat worlds come back by themselves (three.js) but show a white page meanwhile; in a headset the layer likely needs `makeXRCompatible` and a new layer on restore, or a clean end to flat (unseen on a Quest) | NSWP builder (kit) | asked |
+| [bitbrowser-landing](bitbrowser-landing.md) | browser.bitblocks.network: BitBrowser's landing page in its own look; the download waits for the signing key and a public build | BitBrowser; the owner (DNS, the key) | built, not live |
+| [bitbrowser-a-general-browser](bitbrowser-a-general-browser.md) | BitBrowser a general browser any store can list: the door its own setting, no address of ours in the browser, permissions for any site; BitPortal and BitLogin websites it visits | BitBrowser; BitLogin; BitPortal; the owner (permissions, key, stores) | briefed |

@@ -13,7 +13,7 @@
 //   npm run build:engine && npm run trial -- trials/engine-playing.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const CLIENT = "https://client.test";
@@ -44,7 +44,7 @@ const check = (name, ok, got) => {
   results[name] = ok ? "ok" : { failed: got ?? null };
   if (!ok) fail.push(name);
 };
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true });
+const browser = await pw.chromium.launch({ args: [...SEALED()], channel: "chrome", headless: true });
 const visit = async (start) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((m) => {

@@ -1,9 +1,11 @@
 ---
 name: bitportal-kit
-description: Start here when asked to build, change, check, announce or update a 3D world on the BitPortal / NSWP kit, or to make an item or a game for one. It says what a world is, which skill covers which job, which steps belong to the human, and what this plugin leaves out.
+description: Start here when asked to build, change, check, announce or update a 3D world on the BitPortal / NSWP kit, to make an item or a game for one, or to port an existing game into BitPortal. It says what a world is, which skill covers which job, which steps belong to the human, and what this plugin leaves out.
 ---
 
 # The BitPortal kit: start here
+
+**Games** follow the game interface standard in NSWP `docs/world-owned-interface.md`. Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
 
 ## What you are working with
 
@@ -27,7 +29,7 @@ A world made or last updated before the template had `RULES.md` holds the kit's 
 
 ## The kit version
 
-This plugin was cut for kit **0.151.0**. Before you start, read the world's own kit version and compare. In the world's folder:
+This plugin was cut for kit **0.153.0**. Before you start, read the world's own kit version and compare. In the world's folder:
 
 ```sh
 grep -m1 -o 'KIT_VERSION = "[0-9.]*"' vendor/nswp/nswp-core.js
@@ -47,8 +49,11 @@ If the world's kit is older than this plugin's, something a skill names may be m
 
 ## The skills
 
+Asked to port a game that already exists, or to add BitPortal support to one? Start with `port-a-game`: it gives the order, names the other skills as it needs them, and sets the bar the port must pass.
+
 | Job | Skill |
 |---|---|
+| Port an existing game into BitPortal, from start to the bar it must pass | `port-a-game` |
 | From nothing to a world running on this machine | `start-a-world` |
 | Change the scene or the home, and keep the rules | `write-a-scene` |
 | Add doors, sign, publish, get listed | `doors-and-announcing` |

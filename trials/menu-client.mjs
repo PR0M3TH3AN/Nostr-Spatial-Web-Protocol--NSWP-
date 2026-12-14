@@ -34,7 +34,7 @@
 // never 1, which is a failed check.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -123,7 +123,7 @@ const check = (name, ok, got) => {
 // made. `--software` draws that way, which is a fair stand-in for a slow device and how two faults in the kit were
 // first met; what they showed is now asked directly, in the `file` visit, however the pages are drawn.
 const SOFTWARE = process.argv.includes("--software");
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: SOFTWARE ? [] : ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(SOFTWARE ? [] : ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"])] });
 // What in fact drew the pages, asked of the browser: a machine with no card to use draws without one whatever is asked.
 {
   const probe = await browser.newPage();
@@ -149,7 +149,12 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 const fetched = [];
 const refused = new Set();
 const sockets = new Set();
-const serve = async (ctx) => {
+/**
+ * Every address answered here. `answerSockets: false` leaves the pages' WebSockets unanswered, for a visit about presses:
+ * any `routeWebSocket` makes the page that opened the socket count as pressed, with no input at all (trials/README),
+ * and the room opens its relays as a world arrives (0c1e2d81). The seal keeps them off the network.
+ */
+const serve = async (ctx, { answerSockets = true } = {}) => {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
@@ -166,6 +171,7 @@ const serve = async (ctx) => {
     refused.add(url.origin);
     return route.abort();
   });
+  if (!answerSockets) return;
   // No relay is reached: every WebSocket is answered here, with nothing, and its address kept to be listed.
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
     sockets.add(new URL(ws.url()).host);
@@ -333,34 +339,15 @@ VISITS.main = async () => {
   check("and the client's row says so", await until(() => hud.getByRole("button", { name: /Profile pictures: off/ }).isVisible()));
   await page.screenshot({ path: join(SHOTS, "menu-client-4-switches.png") });
 
-  // ---- "Load people's files from anywhere" is the world's own row, pressed through the client. The place keeps it;
-  // the client never holds it and never says it, on or off.
-  await world().evaluate(() => {
-    window.__down = [];
-    addEventListener("message", (e) => { if (e.data && e.data.nswp === "menu" && e.data.settings) window.__down.push(JSON.stringify(e.data.settings)); });
-  });
-  const anywhereInWorld = () => world().evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "people")?.items.find((i) => i.id === "files-anywhere")?.on);
-  check("loading files from anywhere starts off in the world", (await anywhereInWorld()) === false, await anywhereInWorld());
-  const anywhere = hud.getByRole("button", { name: /Load people's files from anywhere: off/ });
-  await until(() => anywhere.isVisible());
-  check("its row in the client's menu is the world's own, not the client's", (await client(() => window.__client.below.port.view().sections.find((s) => s.id === "people")?.items.map((i) => i.id))).includes("world:files-anywhere"));
-  await press(anywhere);
-  check("pressed through the client, it is on in the world", await until(async () => (await anywhereInWorld()) === true));
-  check("and the client's menu shows the world's word for it", await until(() => hud.getByRole("button", { name: /Load people's files from anywhere: on/ }).isVisible()));
-  // The client then says another setting down. The switch stays as the visitor set it, and was never in any word.
-  await client(() => window.__client.controls.setTheme({ scale: 1.1 }, true));
-  await until(() => world().evaluate(() => window.__nswpTest.controls.theme.scale === 1.1));
-  check("it stays on when the client says its settings again", (await anywhereInWorld()) === true);
-  const down = await world().evaluate(() => window.__down);
-  check("and the client never said it, on or off", down.length > 0 && !down.some((w) => w.includes("filesAnywhere")), down);
+  // ("Load people's files from anywhere", the world's own row the client never said, is gone since 832a0e31: an
+  // item's files come from where its maker keeps them, and "Only load files from hosts I use" travels, as a client's.)
 
   // ---- A world's part of a tab both fill is under the world's name, below the client's own.
   check("in People, the world's rows stand under the world's name, below the client's own switches", await until(() => client(() => {
     const kids = [...document.querySelector("nswp-hud").shadowRoot.querySelector(".rows").children];
     const name = kids.findIndex((k) => k.classList.contains("from") && k.textContent === "The Gallery");
     const own = kids.findIndex((k) => /Profile pictures/.test(k.textContent));
-    const worlds = kids.findIndex((k) => /Load people's files from anywhere/.test(k.textContent));
-    return own !== -1 && name > own && worlds > name;
+    return own !== -1 && name > own && kids.length > name + 1;
   })));
 
   // ---- Sound and Help: tabs both fill.
@@ -461,7 +448,8 @@ VISITS.main = async () => {
   const sizeAbove = await until(tileAbove);
   check("a tile's picture crosses to the client as a bitmap, no bigger than the limit", JSON.stringify(sizeAbove) === "[256,256]", sizeAbove);
   check("and the client's menu draws it", await until(() => client(() => {
-    const canvas = [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".tile")].find((t) => t.getAttribute("aria-label") === "A photo (trial)")?.querySelector("canvas");
+    // A world's tile is named as the world's (e1b55f41): "A photo (trial), from The Gallery".
+    const canvas = [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".tile")].find((t) => t.getAttribute("aria-label")?.startsWith("A photo (trial)"))?.querySelector("canvas");
     if (!canvas) return false;
     const [r, g, b] = canvas.getContext("2d").getImageData(96, 96, 1, 1).data;
     return r > 150 && g < 80 && b < 80;
@@ -537,7 +525,18 @@ VISITS.main = async () => {
   results["relays asked for, and answered here with nothing"] = [...sockets];
 
   // ---- The chat's pane: the world's own until a client runs chat itself (section 15, "The chat's pane").
-  check("a world with nothing to write to draws nothing at all, and still hasn't fetched the menu", (await world().evaluate(() => document.querySelectorAll("nswp-hud").length)) === 0 && !fetched.some((p) => /\/chunks\/menu-.*\.js$/.test(p)));
+  // Since the room is joined on arrival (0c1e2d81), only a visitor who arrives unseen has nothing to write to: tried
+  // in a page of its own, arriving so. (Here, the world has its room already, and with it the chat's pane.)
+  {
+    const quiet = await ctx.newPage();
+    const from = fetched.length;
+    await quiet.goto(`${CLIENT}/?unseen=1`, { timeout: 60000 });
+    const quietWorld = () => quiet.frames().find((f) => f.url().startsWith(WORLD));
+    await until(() => quietWorld()?.evaluate(() => window.__nswpTest?.state?.ready === true));
+    await quiet.waitForTimeout(1500);
+    check("a world with nothing to write to (arrived unseen) draws nothing at all, and hasn't fetched the menu", (await quietWorld().evaluate(() => document.querySelectorAll("nswp-hud").length)) === 0 && !fetched.slice(from).some((p) => /\/chunks\/menu-.*\.js$/.test(p)));
+    await quiet.close();
+  }
   // A stand-in for joining a room: somewhere to write, and a row of the world's that opens the chat.
   await world().evaluate(() => {
     window.__chatSent = [];
@@ -613,8 +612,9 @@ VISITS.launch = async () => {
     // pressed starts the session at once. This script used to read the world's page straight after the press above,
     // and on a busy machine the reading got there before the word: the world then went straight in, and two checks
     // failed by this script's own hand. (Made to happen on demand, by running something there just before the press.)
+    // Nor are the world's sockets answered in this visit: an answered socket presses its page too (`serve`).
     await ctx2.addInitScript(`if (location.origin === ${JSON.stringify(WORLD)}) addEventListener("message", (e) => { if (e.data && e.data.nswp === "menu" && e.data.press === "vr") console.log("NSWP-TRIAL heard-vr " + JSON.stringify({ pressedHere: navigator.userActivation ? navigator.userActivation.isActive : null })); }, true);`);
-    await serve(ctx2);
+    await serve(ctx2, { answerSockets: false });
     const page2 = await ctx2.newPage();
     const heardVr = [];
     page2.on("console", (m) => { const t = m.text(); if (t.startsWith("NSWP-TRIAL heard-vr ")) heardVr.push(JSON.parse(t.slice(20))); });
@@ -998,7 +998,9 @@ VISITS.question = async () => {
     const asked = await until4(async () => { const a = await clientAsking(); return a.open && a.rows.length === 2 ? a : null; }, 15000);
     check("question/a first-time visitor is asked by the client, with the kit's own words", JSON.stringify(asked?.rows) === JSON.stringify(["Casual: click to walk, drag to look", "Intense: the mouse looks, keys walk"]), await clientAsking());
     await page4.waitForTimeout(2500);
-    check("question/the world doesn't ask too, though its own address says it may", (await worldAsking(WORLD)) === false && (await frameAt(WORLD).evaluate(() => document.querySelectorAll("nswp-hud").length)) === 0);
+    // The world may keep its chat pane under a client (menu-keeper.ts), mounted as its room is joined on arrival
+    // (0c1e2d81): drawing nothing until it is used. It draws no menu, bar or mark of its own.
+    check("question/the world doesn't ask too, though its own address says it may", (await worldAsking(WORLD)) === false && (await frameAt(WORLD).evaluate(() => [...document.querySelectorAll("nswp-hud")].every((h) => [...h.shadowRoot.querySelectorAll(".bar, .sheet, .menu, .key")].every((e) => { const b = e.getBoundingClientRect(); return !(b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== "hidden"); })))) === true);
     await page4.screenshot({ path: join(SHOTS, "menu-client-9-question.png") });
     const intenseRow = hud4.getByRole("button", { name: "Intense: the mouse looks, keys walk" });
     const at = await intenseRow.boundingBox();
@@ -1118,6 +1120,16 @@ VISITS.music = async () => {
       check("controls/the rows: what is playing, before, play, after, back, on, shuffle, repeat, the bar, adding, taking out, the songs", JSON.stringify(rowsNow) === JSON.stringify(["juke-place", "juke-previous", "juke-play", "juke-next", "juke-back", "juke-forward", "juke-shuffle", "juke-repeat", "juke-bar", "juke-add", "juke-remove", "a song", "a song"]), rowsNow);
       await press5("Forward 15 seconds");
       check("controls/forward moves on a little way", await until5(async () => (await at()) >= p1.at + 14, 5000), await at());
+      // The Sound tab is longer than the sheet at this size, and the bar can sit below what is in sight: it is wheeled
+      // into view first, as a person would, with the mouse over the rows.
+      const before = await hud5.locator(".slide input").boundingBox();
+      const rowsBox = await hud5.locator("section.sheet .rows").boundingBox();
+      const under = rowsBox.y + rowsBox.height - (before.y + before.height);
+      if (under < 8) {
+        await page5.mouse.move(rowsBox.x + 20, rowsBox.y + rowsBox.height / 2);
+        await page5.mouse.wheel(0, Math.ceil(8 - under + rowsBox.height / 3));
+        await until5(async () => { const now = await hud5.locator(".slide input").boundingBox(); return now.y + now.height <= rowsBox.y + rowsBox.height - 4 && now.y >= rowsBox.y ? now : null; }, 3000);
+      }
       const range = await hud5.locator(".slide input").boundingBox();
       await page5.mouse.click(range.x + range.width * 0.75, range.y + range.height / 2);
       check("controls/a press along the bar moves to that place in the song", await until5(async () => Math.abs((await at()) - 45) < 5, 5000), await at());
@@ -1462,10 +1474,17 @@ VISITS.file = async () => {
       // open for unsaid (ten). The world says at once that it is making it; the client holds that one press open
       // for longer, tells the visitor, and saves the picture when it comes.
       const SLOW = 12000;
+      const MAKING_LINE = "The Gallery is making it. It will be saved when it is ready.";
       await world6().evaluate((ms) => { window.__slowMs = ms; }, SLOW);
       await page6.evaluate(() => { window.__said.length = 0; window.__making.length = 0; });
-      const pressedAt = (await pressUntil6("Take a picture", async () => (await toldOf("camera-picture")) >= 2)) || Date.now();
-      const MAKING = "The Gallery is making it. It will be saved when it is ready.";
+      // What this press did is judged by itself: the saves and the world's presses counted from here, and of what
+      // the client says only its own lines about this picture. An earlier picture's save can land late or twice (a
+      // press made again when nothing showed for it), and other lines (the arrival's) can be said meanwhile.
+      const savedBefore = saved6.length;
+      const toldBefore = await toldOf("camera-picture");
+      const pressedAt = (await pressUntil6("Take a picture", async () => (await toldOf("camera-picture")) > toldBefore)) || Date.now();
+      const ofThisPicture = async () => (await said6()).filter((t) => t === MAKING_LINE || /^Nothing came from The Gallery to save|^A picture from The Gallery was saved/.test(t));
+      const MAKING = MAKING_LINE;
       // Told well within the ten seconds. How soon the word itself goes is timed further down, against the
       // drawing and not against a clock: a busy machine is slow at everything, and that isn't the kit's.
       check("making/the world says at once that it is making it, and the client tells the visitor", await until6(async () => (await said6()).includes(MAKING), 9000), { said: await said6(), after: Date.now() - pressedAt });
@@ -1476,14 +1495,14 @@ VISITS.file = async () => {
       const drawnThen = await world6().evaluate(() => ({ ...window.__drawn }));
       // Looked at again just past the ten seconds: nothing has come yet, and nothing has been said to have failed.
       await page6.waitForTimeout(Math.max(0, 10500 - (Date.now() - pressedAt)));
-      check("making/ten seconds on, nothing has come and nothing is said to have failed", saved6.length === 1 && (await said6()).join("|") === MAKING, { saved6, said: await said6() });
+      check("making/ten seconds on, nothing has come and nothing is said to have failed", saved6.length === savedBefore && (await ofThisPicture()).join("|") === MAKING, { savedBefore, saved6, ofThisPicture: await ofThisPicture(), said: await said6() });
       const drawnNow = await world6().evaluate(() => ({ ...window.__drawn }));
       const meanwhile = { toTheScreen: drawnNow.screen - drawnThen.screen, elsewhere: drawnNow.elsewhere - drawnThen.elsewhere };
       results["making/what the world drew while the file was being made: draws to the screen, and elsewhere"] = meanwhile;
       check("making/while the file is being made, the world's own frames still go to the screen", meanwhile.toTheScreen > 0, meanwhile);
-      const came = await until6(() => saved6.length === 2, 30000);
+      const came = await until6(() => saved6.length === savedBefore + 1, 30000);
       const took = Date.now() - pressedAt;
-      check("making/the picture is saved when it comes, more than ten seconds after the press", came && took > 10000 && /^the-gallery-[0-9-]+\.jpg$/.test(saved6[1] ?? ""), { saved6, took });
+      check("making/the picture is saved when it comes, more than ten seconds after the press", came && took > 10000 && /^the-gallery-[0-9-]+\.jpg$/.test(saved6[savedBefore] ?? ""), { savedBefore, saved6, took });
       results["making/how long after the press the slow picture was saved, in ms"] = took;
       check("making/and the client says so", await until6(async () => (await said6()).includes("A picture from The Gallery was saved to this device."), 5000), await said6());
       check("making/said once for the press, by the world", JSON.stringify((await page6.evaluate(() => window.__making)).map((w) => Object.entries(JSON.parse(w)).sort())) === '[[["making","camera-picture"],["nswp","menu"]]]', await page6.evaluate(() => window.__making));

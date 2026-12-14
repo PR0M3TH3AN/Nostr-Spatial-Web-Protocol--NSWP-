@@ -19,6 +19,16 @@ describe("where a visitor stood", () => {
     expect(createStay({ name: "/other/", storage: s, refreshed: true, now: () => T + 5 }).before).toBeNull();
   });
 
+  it("keeps the height of the floor they stood on, where the page says it, and leaves out one nobody could stand on", () => {
+    const s = store();
+    createStay({ name: "/w/", storage: s, refreshed: false, now: () => T }).keep({ x: 1, y: 2.5, z: -1, yaw: 0, headset: true });
+    expect(createStay({ name: "/w/", storage: s, refreshed: true, now: () => T + 5 }).before).toEqual({ x: 1, y: 2.5, z: -1, yaw: 0, headset: true, at: T });
+    // A page that says no floor (an older one) is put on the world's own, as before.
+    createStay({ name: "/old/", storage: s, refreshed: false, now: () => T }).keep({ x: 1, z: -1, yaw: 0, headset: false });
+    expect(createStay({ name: "/old/", storage: s, refreshed: true, now: () => T + 5 }).before).not.toHaveProperty("y");
+    for (const y of [NaN, 1e6, "2"]) expect(cleanStood({ x: 1, y, z: 1, yaw: 0, at: T }, T), String(y)).toEqual({ x: 1, z: 1, yaw: 0, headset: false, at: T });
+  });
+
   it("is forgotten when it is old, when they leave, and when nothing can be kept", () => {
     const s = store();
     const stay = createStay({ name: "/w/", storage: s, refreshed: false, now: () => T });

@@ -33,6 +33,9 @@ const ways: Exhibit[] = [
   }],
 ];
 
+/** How high each exhibit's name stands, down each row of stands (metres). */
+const LABEL_UP = [0.62, 0.62, 0.62, 0.8, 1];
+
 void startWorld({
   site: "workshop",
   title: "The Workshop",
@@ -73,7 +76,8 @@ void startWorld({
           kit.seat(bench.seat, { says: "Try the bench" });
         }
         if (glow) kit.halo([x + glow[0], 0.1 + glow[1], z], 1.3);
-        kit.sign(name, about, [x * 0.5, 0.62, z + 0.75], 1.3);
+        // Each name a little higher than the one before it down the row, so from the way in each shows past the last.
+        kit.sign(name, about, [x * 0.5, LABEL_UP[i] ?? 1, z + 0.75], 1.3);
       });
     show(parts, -4);
     show(ways, 4);

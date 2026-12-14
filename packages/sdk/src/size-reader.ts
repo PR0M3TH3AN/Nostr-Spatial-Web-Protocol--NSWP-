@@ -18,6 +18,7 @@
  * once in 5 seconds: their Docent never jumps each time the estimate moves.
  */
 import type { PlayerSize } from "@nswp/core";
+import { hypot, hypot3 } from "@nswp/core";
 
 /** How a reader reads, as the plan has it: here so that tests can say them in one place. */
 export const SIZE_READING = {
@@ -145,7 +146,7 @@ export function createSizeReader(from: PlayerSize | null = null): SizeReader {
     // The head faces -Z; its left is -X turned by it.
     const lx = -(1 - 2 * (y * y + z * z));
     const lz = -(2 * (x * z - w * y));
-    const n = Math.hypot(lx, lz) || 1;
+    const n = hypot(lx, lz) || 1;
     return [lx / n, lz / n];
   };
 
@@ -188,7 +189,7 @@ export function createSizeReader(from: PlayerSize | null = null): SizeReader {
         const out = R.shoulder.out * k * side;
         const back = R.shoulder.back * k;
         const shoulder = [head[0] + lx * out + lz * back, head[1] - R.shoulder.down * k, head[2] + lz * out - lx * back];
-        const d = Math.hypot(hand[0] - shoulder[0]!, hand[1] - shoulder[1]!, hand[2] - shoulder[2]!) - R.wrist;
+        const d = hypot3(hand[0] - shoulder[0]!, hand[1] - shoulder[1]!, hand[2] - shoulder[2]!) - R.wrist;
         if (d > 0.1 && d < 1.2) reaches.add(d);
       });
       // Worth saying: the first reading, or one past the change, no oftener than the wait.

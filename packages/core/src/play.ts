@@ -13,6 +13,7 @@
  */
 import { isHex64 } from "./event.js";
 import { itemCoordinate } from "./bag.js";
+import { hypot3 } from "./hypot.js";
 
 /** How fast things fall, in metres a second, each second. The same everywhere, so an arc is the same for all. */
 export const GRAVITY = 9.8;
@@ -75,7 +76,7 @@ function cleanShot(o: Shot): Shot | null {
   if (!o || !Number.isInteger(o.id) || o.id < 0 || o.id > 0xffffffff || typeof o.name !== "string" || !NAME.test(o.name)) return null;
   if (!Array.isArray(o.from) || o.from.length !== 3 || !finite(o.from, PLAY_LIMITS.far)) return null;
   if (!Array.isArray(o.velocity) || o.velocity.length !== 3 || !finite(o.velocity, 1e6)) return null;
-  const speed = Math.hypot(...o.velocity);
+  const speed = hypot3(o.velocity[0], o.velocity[1], o.velocity[2]);
   if (speed < 0.01) return null;
   const k = Math.min(1, PLAY_LIMITS.speed / speed);
   const stick = Number.isFinite(o.stick) ? Math.min(PLAY_LIMITS.stick, Math.max(0, o.stick)) : 0;
@@ -282,12 +283,12 @@ export function meetsPerson(a: readonly number[], b: readonly number[], feet: re
   const d = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
   let best: number | null = null;
   // Walked in small steps: a dart's step in one frame is short, and this needs no more than that.
-  const steps = Math.max(1, Math.ceil(Math.hypot(d[0]!, d[1]!, d[2]!) / (radius / 2)));
+  const steps = Math.max(1, Math.ceil(hypot3(d[0]!, d[1]!, d[2]!) / (radius / 2)));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const p = [a[0]! + d[0]! * t, a[1]! + d[1]! * t, a[2]! + d[2]! * t];
     const y = Math.min(hi, Math.max(lo, p[1]!));
-    if (Math.hypot(p[0]! - feet[0]!, p[1]! - y, p[2]! - feet[2]!) <= radius) {
+    if (hypot3(p[0]! - feet[0]!, p[1]! - y, p[2]! - feet[2]!) <= radius) {
       best = t;
       break;
     }

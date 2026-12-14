@@ -7,6 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { hypot3 } from "@nswp/core";
 import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
@@ -223,7 +224,7 @@ export class Forge {
     if (!st) return;
     const p = this.toMm(at);
     const last = st.s.pointsMm[st.s.pointsMm.length - 1]!;
-    if (Math.hypot(p[0] - last[0], p[1] - last[1], p[2] - last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING)) return;
+    if (hypot3(p[0] - last[0], p[1] - last[1], p[2] - last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING)) return;
     st.s.pointsMm.push(p);
     // Only the chunks the newest piece reaches change.
     this.preview(chunksTouched(this.showing(), { ...st.s, pointsMm: [last, p] }).map(keyOf));

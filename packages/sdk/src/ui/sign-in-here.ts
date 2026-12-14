@@ -1,4 +1,4 @@
-import type { Controls, UiAction } from "./model.js";
+import { controlsOf, type Controls, type UiAction } from "./model.js";
 
 /**
  * A "Sign in" press wherever a tab says to sign in (the owner, 2026-11-25: "can we have a "sign in" button anywhere
@@ -29,7 +29,7 @@ const offers = new WeakMap<Controls, SignInOffer>();
 
 /** Said by You's sign-in row as it is made: how these controls sign in. */
 export function offerSignIn(controls: Controls, offer: SignInOffer): void {
-  offers.set(controls, offer);
+  offers.set(controlsOf(controls), offer);
 }
 
 /**
@@ -37,7 +37,7 @@ export function offerSignIn(controls: Controls, offer: SignInOffer): void {
  * adds it too: `controls.add(signInHere(controls, "my-tab"))`, before the tab's other rows, so it is at the top.
  */
 export function signInHere(controls: Controls, section: string): UiAction {
-  const offer = () => offers.get(controls);
+  const offer = () => offers.get(controlsOf(controls));
   return {
     id: `sign-in-${section}`,
     section,
@@ -56,7 +56,7 @@ export function signInHere(controls: Controls, section: string): UiAction {
  * Where nobody can sign in here, it only says why. The kit's own; not part of the package's entries.
  */
 export function signInFirst(controls: Controls, line: string): void {
-  const offer = offers.get(controls);
+  const offer = offers.get(controlsOf(controls));
   // A guest account is signed in already: what needs more asks them to secure it, in one press too.
   if (offer?.guest()) {
     controls.say("Secure this account first.");
@@ -69,5 +69,5 @@ export function signInFirst(controls: Controls, line: string): void {
 
 /** Whether these controls are signed in as a guest account (`SignInOffer.guest`). The kit's own; not in any entry. */
 export function guestHere(controls: Controls): boolean {
-  return !!offers.get(controls)?.guest();
+  return !!offers.get(controlsOf(controls))?.guest();
 }

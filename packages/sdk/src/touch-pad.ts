@@ -16,6 +16,7 @@
  */
 import { rgb, type UiTheme } from "./ui/theme.js";
 import { addViewCover, keepAboveBars } from "./view-covers.js";
+import { hypot } from "@nswp/core";
 
 /** Pushed this far out of the stick's reach (0 to 1), a walk is a run. */
 export const RUN_PAST = 0.85;
@@ -96,7 +97,7 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
     const reach = r.width / 2;
     let dx = (e.clientX - (r.left + reach)) / reach;
     let dy = (e.clientY - (r.top + reach)) / reach;
-    const far = Math.hypot(dx, dy);
+    const far = hypot(dx, dy);
     if (far > 1) (dx /= far), (dy /= far);
     const out = Math.min(1, far);
     knob.style.transform = `translate(${dx * reach * 0.6}px, ${dy * reach * 0.6}px)`;

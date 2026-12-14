@@ -35,7 +35,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const GROVE = "https://grove.localhost";
 const DIST = join(NSWP, "sites", "grove", "dist");
@@ -89,7 +89,7 @@ const players = [
   { name: "a 2.00 m player", height: 2.0 },
 ].map((p) => ({ ...p, size: p.size === null ? null : p.height ? { eye: Math.round(p.height * 0.936 * 1000) / 1000, reach: Math.round(p.height * 0.33 * 1000) / 1000 } : { eye: p.eye, reach: p.reach } }));
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 960, height: 640 } });
   await ctx.route("**/*", (route) => {

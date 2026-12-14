@@ -27,6 +27,8 @@ var NSWP = (() => {
     KIT: () => KIT,
     VERSION: () => VERSION,
     acoustics: () => acoustics,
+    armTiles: () => armTiles,
+    armTilesPixels: () => armTilesPixels,
     arrival: () => arrival2,
     board: () => board,
     bounds: () => bounds,
@@ -64,6 +66,7 @@ var NSWP = (() => {
     loaded: () => loaded2,
     loading: () => loading3,
     main: () => main,
+    mainDoor: () => mainDoor,
     menu: () => menu,
     model: () => model,
     moved: () => moved,
@@ -87,6 +90,7 @@ var NSWP = (() => {
     say: () => say2,
     signIn: () => signIn,
     start: () => start,
+    still: () => wantsStill,
     target: () => target,
     view: () => view,
     who: () => who,
@@ -102,7 +106,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.151.0";
+  var KIT_VERSION = "0.153.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -7054,6 +7058,67 @@ ${roomName}`)));
     return pose;
   }
 
+  // packages/core/dist/hypot.js
+  function hypot(a, b) {
+    const x = Math.abs(a), y = Math.abs(b);
+    const xNaN = x !== x, yNaN = y !== y;
+    let max = 0;
+    if (!xNaN && x > max)
+      max = x;
+    if (!yNaN && y > max)
+      max = y;
+    if (max === Infinity)
+      return Infinity;
+    if (xNaN || yNaN)
+      return NaN;
+    if (max === 0)
+      return 0;
+    let sum = 0, compensation = 0;
+    let n = x / max;
+    let summand = n * n - compensation;
+    let preliminary = sum + summand;
+    compensation = preliminary - sum - summand;
+    sum = preliminary;
+    n = y / max;
+    summand = n * n - compensation;
+    preliminary = sum + summand;
+    sum = preliminary;
+    return Math.sqrt(sum) * max;
+  }
+  function hypot3(a, b, c) {
+    const x = Math.abs(a), y = Math.abs(b), z = Math.abs(c);
+    const xNaN = x !== x, yNaN = y !== y, zNaN = z !== z;
+    let max = 0;
+    if (!xNaN && x > max)
+      max = x;
+    if (!yNaN && y > max)
+      max = y;
+    if (!zNaN && z > max)
+      max = z;
+    if (max === Infinity)
+      return Infinity;
+    if (xNaN || yNaN || zNaN)
+      return NaN;
+    if (max === 0)
+      return 0;
+    let sum = 0, compensation = 0;
+    let n = x / max;
+    let summand = n * n - compensation;
+    let preliminary = sum + summand;
+    compensation = preliminary - sum - summand;
+    sum = preliminary;
+    n = y / max;
+    summand = n * n - compensation;
+    preliminary = sum + summand;
+    compensation = preliminary - sum - summand;
+    sum = preliminary;
+    n = z / max;
+    summand = n * n - compensation;
+    preliminary = sum + summand;
+    sum = preliminary;
+    return Math.sqrt(sum) * max;
+  }
+
   // packages/core/dist/entry-places.js
   var ENTRY_PLACES_LEAST = 4;
   var ENTRY_PLACES_ROOMS = 8;
@@ -7075,7 +7140,7 @@ ${roomName}`)));
   function pickEntryPlace(places, others = [], canStand = () => true) {
     if (!places.length)
       return -1;
-    const near2 = (p) => others.reduce((best, [x, z]) => Math.min(best, Math.hypot(p.position[0] - x, p.position[2] - z)), Number.POSITIVE_INFINITY);
+    const near2 = (p) => others.reduce((best, [x, z]) => Math.min(best, hypot(p.position[0] - x, p.position[2] - z)), Number.POSITIVE_INFINITY);
     const standing = places.map((p, i) => ({ i, room: near2(p), ok: safe(canStand, p) })).filter((p) => p.ok);
     if (!standing.length)
       return 0;
@@ -7392,12 +7457,12 @@ ${roomName}`)));
     let device = "";
     let until = expiresAt;
     if (opts.device !== void 0) {
-      const granted2 = checkDeviceGrant(opts.device, { origin: expectedOrigin, now, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
-      if (granted2) {
-        pubkey = granted2.identity;
+      const granted = checkDeviceGrant(opts.device, { origin: expectedOrigin, now, maker: event.pubkey, devicesOut: opts.devicesOut }, c);
+      if (granted) {
+        pubkey = granted.identity;
         device = event.pubkey;
-        until = Math.min(expiresAt, granted2.until);
-        if (session2 === granted2.identity)
+        until = Math.min(expiresAt, granted.until);
+        if (session2 === granted.identity)
           c.error("invalid_session", "tags.nswp:session", "A pass can't name the identity key as its own session key.");
       }
     }
@@ -7417,10 +7482,10 @@ ${roomName}`)));
     chars: 2e3
   };
   var FAMILY = /^https:\/\/\*\.([a-z0-9-]+(\.[a-z0-9-]+)+)$/;
-  function deviceOriginCovers(granted2, reader) {
-    if (granted2 === reader)
+  function deviceOriginCovers(granted, reader) {
+    if (granted === reader)
       return true;
-    const family = FAMILY.exec(granted2)?.[1];
+    const family = FAMILY.exec(granted)?.[1];
     if (!family)
       return false;
     try {
@@ -7543,6 +7608,13 @@ ${roomName}`)));
     /** No more than this many relays are taken from someone's list. */
     relays: 4
   };
+  var SESSION_LIMITS = {
+    chars: 8e3,
+    /** The most characters of a session's name, its folder and its branch, as a reader keeps them. */
+    name: 100,
+    folder: 300,
+    branch: 200
+  };
   var UNSEEN2 = [
     [0, 9],
     [11, 31],
@@ -7554,17 +7626,18 @@ ${roomName}`)));
     [65279, 65279],
     [65529, 65531]
   ];
-  function cleanMessage(text2) {
+  function cleanMessage(text2, chars = MESSAGE_LIMITS.chars) {
     if (typeof text2 !== "string")
       return "";
     let out = "";
-    for (const ch of text2.slice(0, MESSAGE_LIMITS.chars * 8).normalize("NFC")) {
+    for (const ch of text2.slice(0, chars * 8).normalize("NFC")) {
       const code = ch.codePointAt(0);
       out += UNSEEN2.some(([from, to]) => code >= from && code <= to) ? " " : ch;
     }
     out = out.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-    return [...out].slice(0, MESSAGE_LIMITS.chars).join("").trim();
+    return [...out].slice(0, chars).join("").trim();
   }
+  var oneLine = (text2, chars) => cleanMessage(text2, chars).replace(/\n+/g, " ");
   function wrapSeal(seal, to, o) {
     if (!isHex64(to) || !seal || seal.kind !== SEAL_KIND || seal.tags.length !== 0 || !verifyEvent(seal))
       return null;
@@ -7579,6 +7652,31 @@ ${roomName}`)));
   }
   function looksLikeWrap(event, reader) {
     return !!event && event.kind === WRAP_KIND && typeof event.content === "string" && event.tags.some((t) => t[0] === "p" && t[1] === reader) && verifyEvent(event);
+  }
+  function readMessage(opened, seal, reader, o = {}) {
+    let m;
+    try {
+      m = JSON.parse(opened);
+    } catch {
+      return null;
+    }
+    if (!m || typeof m !== "object" || m.kind !== MESSAGE_KIND || m.pubkey !== seal.pubkey || !isHex64(m.pubkey))
+      return null;
+    if (typeof m.content !== "string" || typeof m.created_at !== "number" || !Number.isInteger(m.created_at) || !Array.isArray(m.tags))
+      return null;
+    if (!m.tags.every((t) => Array.isArray(t) && t.every((item) => typeof item === "string")))
+      return null;
+    const to = [...new Set(m.tags.filter((t) => t[0] === "p" && isHex64(t[1])).map((t) => t[1]))];
+    const text2 = cleanMessage(m.content, o.chars);
+    if (to.length === 0 || !text2 || m.pubkey !== reader && !to.includes(reader))
+      return null;
+    const id2 = getEventHash({ kind: MESSAGE_KIND, pubkey: m.pubkey, created_at: m.created_at, tags: m.tags, content: m.content });
+    const replyTo = m.tags.find((t) => t[0] === "e" && t[3] === "reply" && isHex64(t[1]))?.[1];
+    const subject = oneLine(m.tags.find((t) => t[0] === "subject")?.[1], SESSION_LIMITS.name);
+    const started = m.tags.find((t) => t[0] === "nswp-session" && t[1] === "start");
+    const name = started ? oneLine(started[2], SESSION_LIMITS.name) : "";
+    const session2 = name ? { name, folder: oneLine(started[3], SESSION_LIMITS.folder), branch: oneLine(started[4], SESSION_LIMITS.branch) } : null;
+    return { id: id2, from: m.pubkey, to, text: text2, at: m.created_at, ...replyTo ? { replyTo } : {}, ...subject ? { subject } : {}, ...session2 ? { session: session2 } : {} };
   }
   function writtenWith(message, reader) {
     const others = [.../* @__PURE__ */ new Set([message.from, ...message.to])].filter((k) => k !== reader);
@@ -7629,6 +7727,45 @@ ${roomName}`)));
       return null;
     return { kind: MESSAGE_RELAYS_KIND, created_at: Math.floor(now), tags: clean3.map((url) => ["relay", url]), content: "" };
   }
+
+  // packages/core/dist/sessions.js
+  var RELAY_AUTH_KIND = 22242;
+  function cleanChallenge(input) {
+    return typeof input === "string" && input.length >= 1 && input.length <= 256 && /^[\x20-\x7e]+$/.test(input) ? input : "";
+  }
+  function isSessionsAuthAsked(signed, o) {
+    if (!o.pubkey || !verifyEvent(signed) || signed.kind !== RELAY_AUTH_KIND || signed.pubkey !== o.pubkey || signed.content !== "")
+      return false;
+    const tags = signed.tags;
+    return tags.length === 2 && tags.some((t) => t.length === 2 && t[0] === "relay" && t[1] === o.relay) && tags.some((t) => t.length === 2 && t[0] === "challenge" && t[1] === o.challenge);
+  }
+  function isSessionsSealAsked(sealed, o) {
+    const s = sealed;
+    if (!o.pubkey || !s || typeof s !== "object" || !Array.isArray(s.seals) || s.seals.length !== 2)
+      return false;
+    const m = s.message;
+    if (!m || typeof m !== "object" || m.kind !== MESSAGE_KIND || m.pubkey !== o.pubkey || !m.content || m.content !== o.text || typeof m.created_at !== "number")
+      return false;
+    const want2 = [["p", o.to], ...o.replyTo ? [["e", o.replyTo, "", "reply"]] : []];
+    if (JSON.stringify(m.tags) !== JSON.stringify(want2))
+      return false;
+    if (m.id !== getEventHash({ kind: MESSAGE_KIND, pubkey: o.pubkey, created_at: m.created_at, tags: m.tags, content: m.content }))
+      return false;
+    return s.seals.every((seal) => verifyEvent(seal) && seal.kind === SEAL_KIND && seal.pubkey === o.pubkey && seal.tags.length === 0);
+  }
+  function readSessionsMessage(rumor, reader) {
+    const r = rumor;
+    if (!r || typeof r !== "object" || !isHex64(r.pubkey) || !isHex64(r.id))
+      return null;
+    let read6;
+    try {
+      read6 = readMessage(JSON.stringify(r), { pubkey: r.pubkey }, reader, { chars: SESSION_LIMITS.chars });
+    } catch {
+      return null;
+    }
+    return read6 && read6.id === r.id ? read6 : null;
+  }
+  var cleanSessionsText = (text2) => cleanMessage(text2, SESSION_LIMITS.chars);
 
   // packages/core/dist/score.js
   var SCORE_KIND = 37306;
@@ -8015,7 +8152,7 @@ ${roomName}`)));
       return asked2 ? { t: "confirm", id: d.id, ...asked2 } : null;
     }
     if (d.t === "refused")
-      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : {} };
+      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" ? { why: "not-sessions" } : {} };
     if (d.t === "bagAdded" && hasEventShape(d.event))
       return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
     if (d.t === "asking")
@@ -8043,6 +8180,10 @@ ${roomName}`)));
       return { t: "found", id: d.id, d: d.d };
     if (d.t === "sealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2)
       return { t: "sealed", id: d.id, message: d.message, seals: d.seals };
+    if (d.t === "sessionsSealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2 && d.seals.every(hasEventShape))
+      return { t: "sessionsSealed", id: d.id, message: d.message, seals: d.seals };
+    if (d.t === "sessionsMessage" && d.message && typeof d.message === "object")
+      return { t: "sessionsMessage", id: d.id, message: d.message };
     if (d.t === "message" && cleanRead(d.message))
       return { t: "message", id: d.id, message: cleanRead(d.message) };
     if (d.t === "opened" && cleanSlot(d.slot) && fitsInSave(d.data) && typeof d.at === "number" && Number.isFinite(d.at))
@@ -8659,7 +8800,7 @@ ${roomName}`)));
   }
   var itemPoint = (point) => Array.isArray(point) && point.length === 3 && point.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres);
   var nearItemBox = (p, box) => p.every((x, i) => x >= box.min[i] - ITEM_LIMITS.gripReach - 1e-9 && x <= box.max[i] + ITEM_LIMITS.gripReach + 1e-9);
-  var gripLength = (way) => Math.hypot(way[0], way[1], way[2]);
+  var gripLength = (way) => hypot3(way[0], way[1], way[2]);
   var gripsApart = (a, b) => {
     const la = gripLength(a);
     const lb = gripLength(b);
@@ -9411,7 +9552,7 @@ ${roomName}`)));
       return null;
     if (!Array.isArray(o.velocity) || o.velocity.length !== 3 || !finite2(o.velocity, 1e6))
       return null;
-    const speed = Math.hypot(...o.velocity);
+    const speed = hypot3(o.velocity[0], o.velocity[1], o.velocity[2]);
     if (speed < 0.01)
       return null;
     const k = Math.min(1, PLAY_LIMITS.speed / speed);
@@ -9553,12 +9694,12 @@ ${roomName}`)));
     const hi = Math.max(lo, feet[1] + height - radius);
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let best = null;
-    const steps = Math.max(1, Math.ceil(Math.hypot(d[0], d[1], d[2]) / (radius / 2)));
+    const steps = Math.max(1, Math.ceil(hypot3(d[0], d[1], d[2]) / (radius / 2)));
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const p = [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
       const y = Math.min(hi, Math.max(lo, p[1]));
-      if (Math.hypot(p[0] - feet[0], p[1] - y, p[2] - feet[2]) <= radius) {
+      if (hypot3(p[0] - feet[0], p[1] - y, p[2] - feet[2]) <= radius) {
         best = t;
         break;
       }
@@ -10357,6 +10498,7 @@ postMessage({ t: "started" });
 
   // packages/core/dist/local.js
   var LOCAL_MAP_PATH = "/.well-known/nswp-local.json";
+  var LOCAL_BUILD_PATH = "/.well-known/nswp-build";
   var LOCAL_MAP_WAIT = 2e3;
   var LOCAL_MAP_LIMIT = 64;
   var FOLLOWED_MOST = 16384;
@@ -10435,6 +10577,22 @@ postMessage({ t: "started" });
   }
   var NONE = /* @__PURE__ */ new Map();
   var loading;
+  var localServerSaid;
+  function localSaid() {
+    if (localServerSaid)
+      return localServerSaid;
+    if (!onLocalHost() || typeof fetch !== "function")
+      return localServerSaid = Promise.resolve(null);
+    localServerSaid = (async () => {
+      try {
+        const res = await fetch(LOCAL_MAP_PATH, { cache: "no-store", credentials: "omit" });
+        return res.ok ? await res.json() : null;
+      } catch {
+        return null;
+      }
+    })();
+    return localServerSaid;
+  }
   function onLocalHost() {
     try {
       return typeof location !== "undefined" && (location.protocol === "http:" || location.protocol === "https:") && isLocalHost(location.hostname);
@@ -10445,17 +10603,23 @@ postMessage({ t: "started" });
   function localMap() {
     if (loading)
       return loading;
-    if (!onLocalHost() || typeof fetch !== "function")
-      return loading = Promise.resolve(NONE);
-    loading = (async () => {
-      try {
-        const res = await fetch(LOCAL_MAP_PATH, { cache: "no-store", credentials: "omit" });
-        return res.ok ? cleanLocalMap(await res.json()) : NONE;
-      } catch {
-        return NONE;
-      }
-    })();
-    return loading;
+    return loading = localSaid().then((d) => d ? cleanLocalMap(d) : NONE);
+  }
+  function sessionsRelayAt(served, page) {
+    const path = served && typeof served === "object" && !Array.isArray(served) ? served.sessionsRelay : void 0;
+    if (typeof path !== "string" || !/^\/[a-z0-9-]{1,40}$/.test(path))
+      return null;
+    if (page.protocol !== "https:" || !isLocalHost(page.hostname))
+      return null;
+    return `wss://${page.host}${path}`;
+  }
+  async function sessionsRelayHere() {
+    const d = await localSaid();
+    try {
+      return sessionsRelayAt(d, location);
+    } catch {
+      return null;
+    }
   }
   function mapSoon() {
     const asked2 = localMap();
@@ -10670,7 +10834,7 @@ postMessage({ t: "started" });
     return { does: "nothing" };
   }
   function floorFar(from, to) {
-    return Math.hypot(to.x - from.x, to.z - from.z);
+    return hypot(to.x - from.x, to.z - from.z);
   }
 
   // packages/core/dist/performance.js
@@ -11882,13 +12046,1267 @@ postMessage({ t: "started" });
     };
   }
 
+  // packages/sdk/src/means.ts
+  var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
+  var MEAN_REACH = PRESS.meanReach;
+  var MEANT_THINGS_MOST = 200;
+  var ctrlCrouching = /* @__PURE__ */ new Set();
+  var isCtrl = (code) => code === "ControlLeft" || code === "ControlRight";
+  var crouchOnCtrl = () => ctrlCrouching.size > 0;
+  var plainPress = (e) => !e.metaKey && !e.altKey && (!e.ctrlKey || crouchOnCtrl());
+  function createMeansHub(o) {
+    const sets = /* @__PURE__ */ new Set();
+    const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
+    const tell2 = (meaning, value) => {
+      for (const s of [...sets]) {
+        if (!s.said.some((m) => m.meaning === meaning)) continue;
+        const kind = MEANINGS[meaning];
+        if (kind === "hold" || kind === "amount") {
+          if (s.held.get(meaning) === value || !s.held.has(meaning) && (value === false || value === 0)) continue;
+          if (value === false || value === 0) s.held.delete(meaning);
+          else s.held.set(meaning, value);
+        }
+        for (const fn of [...s.fns.get(meaning) ?? []]) {
+          try {
+            fn(value);
+          } catch {
+          }
+        }
+      }
+    };
+    let listening = false;
+    let barPaused = false;
+    const down = /* @__PURE__ */ new Map();
+    const keyWay = () => {
+      const way = o.way();
+      return way === "intense" || way === "casual" ? way : null;
+    };
+    const onDown = (e) => {
+      if (e.repeat || e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl() || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
+      const way = keyWay();
+      if (!way) return;
+      const gives = meaningsOfKey(e.code, way, meant());
+      if (!gives.length) return;
+      down.set(e.code, gives);
+      if (isCtrl(e.code) && gives.includes("crouch")) ctrlCrouching.add(down);
+      for (const m of gives) {
+        if (m === "choose") tell2(m, CHOOSE_KEYS.indexOf(e.code) + 1);
+        else tell2(m, true);
+      }
+    };
+    const onUp = (e) => {
+      const gave = down.get(e.code);
+      if (!gave) return;
+      down.delete(e.code);
+      if (![...down].some(([code, ms]) => isCtrl(code) && ms.includes("crouch"))) ctrlCrouching.delete(down);
+      const still = new Set([...down.values()].flat());
+      for (const m of gave) if ((MEANINGS[m] === "hold" || MEANINGS[m] === "release") && !still.has(m)) tell2(m, false);
+    };
+    const letAllUp = () => {
+      for (const [code] of down) onUp({ code });
+    };
+    const tend = () => {
+      const want2 = sets.size > 0 && typeof addEventListener === "function";
+      if (want2 && !listening) {
+        addEventListener("keydown", onDown);
+        addEventListener("keyup", onUp);
+        addEventListener("blur", letAllUp);
+        listening = true;
+      } else if (!want2 && listening) {
+        letAllUp();
+        removeEventListener("keydown", onDown);
+        removeEventListener("keyup", onUp);
+        removeEventListener("blur", letAllUp);
+        listening = false;
+      }
+      const choosing = meant().includes("choose");
+      if (choosing !== barPaused) {
+        barPaused = choosing;
+        o.pauseBar(choosing);
+      }
+    };
+    let saidTooMany = false;
+    const thingsOf = (m) => {
+      const all = [...m.things ?? []];
+      if (all.length > MEANT_THINGS_MOST && !saidTooMany) {
+        saidTooMany = true;
+        console.warn(`[nswp] means: "${m.meaning}" was said of ${all.length} things; the first ${MEANT_THINGS_MOST} are taken, and a click on the rest gives nothing.`);
+      }
+      return all.slice(0, MEANT_THINGS_MOST);
+    };
+    return {
+      meant,
+      held(meaning) {
+        for (const s of sets) {
+          const v2 = s.held.get(meaning);
+          if (v2 !== void 0 && v2 !== false && v2 !== 0) return true;
+        }
+        return false;
+      },
+      things() {
+        const out = [];
+        const seen = /* @__PURE__ */ new Set();
+        for (const s of sets)
+          for (const m of s.said) {
+            if (!m.things || !CLICKED_MEANINGS.includes(m.meaning)) continue;
+            for (const thing of m.things) {
+              if (thing == null || seen.has(thing)) continue;
+              seen.add(thing);
+              out.push({ meaning: m.meaning, ...m.says ? { says: m.says } : {}, thing });
+            }
+          }
+        return out;
+      },
+      give(meaning, value) {
+        if (!isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
+        tell2(meaning, value);
+      },
+      meanOn(meaning, thing) {
+        if (!isMeaning(meaning) || !CLICKED_MEANINGS.includes(meaning)) return;
+        for (const s of [...sets]) {
+          if (!s.said.some((m) => m.meaning === meaning && m.things?.includes(thing))) continue;
+          const values = MEANINGS[meaning] === "hold" ? [true, false] : [true];
+          for (const value of values)
+            for (const fn of [...s.fns.get(meaning) ?? []]) {
+              try {
+                fn(value, thing);
+              } catch {
+              }
+            }
+        }
+      },
+      means(list) {
+        const said3 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}, ...Array.isArray(m.things) && m.things.length ? { things: thingsOf(m) } : {} }));
+        const set = { said: said3, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
+        sets.add(set);
+        tend();
+        let gone = false;
+        return {
+          said: said3,
+          on(meaning, fn) {
+            if (!isMeaning(meaning) || gone) return () => {
+            };
+            let fns = set.fns.get(meaning);
+            if (!fns) set.fns.set(meaning, fns = /* @__PURE__ */ new Set());
+            fns.add(fn);
+            return () => void fns.delete(fn);
+          },
+          is(meaning) {
+            return set.held.has(meaning);
+          },
+          mean(meaning, value = true) {
+            if (gone || !isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
+            tell2(meaning, value);
+          },
+          done() {
+            if (gone) return;
+            for (const [m] of set.held) for (const fn of [...set.fns.get(m) ?? []]) fn(MEANINGS[m] === "amount" ? 0 : false);
+            gone = true;
+            sets.delete(set);
+            tend();
+          }
+        };
+      }
+    };
+  }
+
+  // packages/sdk/src/offer.ts
+  var OFFER_WORDS = { pad: "Show game controls", padShort: "Controls", intense: "Play the intense way", notNow: "Not now" };
+  var wordsOf = (kind) => kind === "pad" ? { label: OFFER_WORDS.pad, short: OFFER_WORDS.padShort } : { label: OFFER_WORDS.intense, short: OFFER_WORDS.intense };
+  var OFFER_ROW = "offer-";
+  var OFFER_WAITS_MS = 2e3;
+  var OFFER_AFTER_TABS = ["how-you-move-desk", "how-you-move", "bl-asks"];
+  function createOffers(host, now = () => Date.now()) {
+    const startedAt = now();
+    const queue2 = [];
+    const said3 = /* @__PURE__ */ new Set();
+    const declined = /* @__PURE__ */ new Set();
+    let next = 1;
+    const padsTaken = /* @__PURE__ */ new Set();
+    const tellPad = () => host.setPad?.(padsTaken.size > 0);
+    let timer = null;
+    let stopWatching = null;
+    const ids = (e) => ({ show: `${OFFER_ROW}${e.n}-show`, notNow: `${OFFER_ROW}${e.n}-not-now` });
+    const answer = (e, taken) => {
+      e.taken = taken;
+      for (const fn of [...e.fns]) {
+        try {
+          fn(taken);
+        } catch {
+        }
+      }
+    };
+    const take = (e) => {
+      if (e.kind === "intense" && host.moving() === "casual" && !host.run("fps")) return;
+      const id2 = ids(e);
+      host.remove(id2.show);
+      host.remove(id2.notNow);
+      if (e.kind) declined.delete(e.kind);
+      if (e.kind === "pad") {
+        padsTaken.add(e.n);
+        tellPad();
+      }
+      answer(e, true);
+      settle(e);
+    };
+    const askRow = (e) => host.add({ id: ids(e).show, section: "moving", icon: "play", label: wordsOf(e.kind ?? "pad").label, act: () => take(e) });
+    const decline = (e) => {
+      host.remove(ids(e).notNow);
+      askRow(e);
+      if (e.kind) declined.add(e.kind);
+      answer(e, false);
+      settle(e);
+    };
+    const settle = (e) => {
+      const i = queue2.indexOf(e);
+      if (i >= 0 && (e.gone || e.taken !== null)) queue2.splice(i, 1);
+      tend();
+    };
+    const show = (e) => {
+      e.up = true;
+      const id2 = ids(e);
+      const words2 = wordsOf(e.kind);
+      host.add(
+        // In Moving, and leading the bar where the kit draws the menu (menu-above.ts never says it upward as the bar's).
+        { id: id2.show, section: "moving", icon: "play", tone: "primary", hotbar: true, lead: true, label: words2.label, short: words2.short, act: () => take(e) },
+        { id: id2.notNow, section: "moving", icon: "close", label: OFFER_WORDS.notNow, act: () => decline(e) }
+      );
+      const key = `${e.kind}
+${e.o.says}`;
+      if (!said3.has(key)) {
+        said3.add(key);
+        host.say(e.o.says);
+      }
+    };
+    const askingFirst = () => now() - startedAt < OFFER_WAITS_MS || host.showing().some((t) => OFFER_AFTER_TABS.includes(t));
+    const tend = () => {
+      const first = queue2[0];
+      if (first && !first.up && !askingFirst()) show(first);
+      const waiting3 = queue2.length > 0 && !queue2[0].up;
+      if (waiting3 && !stopWatching) stopWatching = host.subscribe(() => tend());
+      if (!waiting3 && stopWatching) {
+        stopWatching();
+        stopWatching = null;
+      }
+      if (waiting3 && !timer && now() - startedAt < OFFER_WAITS_MS) {
+        timer = setTimeout(() => {
+          timer = null;
+          tend();
+        }, OFFER_WAITS_MS - (now() - startedAt) + 10);
+      }
+    };
+    return (o) => {
+      const e = { n: next++, o: { ...o, says: String(o?.says ?? "").slice(0, 200) }, kind: null, taken: null, up: false, gone: false, fns: /* @__PURE__ */ new Set() };
+      const way = host.moving();
+      e.kind = way === "touch" && o?.pad ? "pad" : way === "casual" && o?.intense ? "intense" : null;
+      const made = {
+        get taken() {
+          return e.taken;
+        },
+        onAnswer(fn) {
+          e.fns.add(fn);
+          return () => void e.fns.delete(fn);
+        },
+        done() {
+          if (e.gone) return;
+          e.gone = true;
+          const id2 = ids(e);
+          host.remove(id2.show);
+          host.remove(id2.notNow);
+          if (e.taken === null) answer(e, false);
+          if (padsTaken.delete(e.n)) tellPad();
+          settle(e);
+        }
+      };
+      if (!e.kind) {
+        const taken = way === "intense" && !!o?.intense;
+        queueMicrotask(() => !e.gone && answer(e, taken));
+        e.taken = taken;
+        return made;
+      }
+      if (declined.has(e.kind)) {
+        askRow(e);
+        e.taken = false;
+        queueMicrotask(() => !e.gone && answer(e, false));
+        return made;
+      }
+      queue2.push(e);
+      tend();
+      return made;
+    };
+  }
+
+  // packages/sdk/src/ui/chat.ts
+  var CHAT_KEY = "nswp:chat";
+  var shown2 = null;
+  var watchers3 = /* @__PURE__ */ new Set();
+  function showsChat() {
+    if (shown2 !== null) return shown2;
+    const came = arrivedSettings().chat;
+    let kept2 = null;
+    try {
+      kept2 = localStorage.getItem(CHAT_KEY);
+    } catch {
+    }
+    shown2 = came ?? kept2 !== "0";
+    if (came !== void 0) keep2(shown2);
+    reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
+    return shown2;
+  }
+  var keep2 = (on4) => {
+    try {
+      if (on4) localStorage.removeItem(CHAT_KEY);
+      else localStorage.setItem(CHAT_KEY, "0");
+    } catch {
+    }
+  };
+  function setShowsChat(on4) {
+    showsChat();
+    shown2 = on4;
+    keep2(on4);
+    for (const w of watchers3) w();
+  }
+  function onChatChange(cb) {
+    watchers3.add(cb);
+    return () => void watchers3.delete(cb);
+  }
+  var LINK = /https:\/\/[^\s<>"'`]+/g;
+  function chatParts(text2) {
+    const out = [];
+    let at = 0;
+    for (const m of text2.matchAll(LINK)) {
+      let url = m[0];
+      for (; ; ) {
+        const last = url.at(-1);
+        const opens = { ")": "(", "]": "[", "}": "{" }[last];
+        if (/[.,;:!?]/.test(last)) url = url.slice(0, -1);
+        else if (opens && url.split(opens).length - 1 < url.split(last).length - 1) url = url.slice(0, -1);
+        else break;
+      }
+      if (!checkDestination(url).ok) continue;
+      if (m.index > at) out.push({ text: text2.slice(at, m.index) });
+      out.push({ text: url, link: url });
+      at = m.index + url.length;
+    }
+    if (at < text2.length) out.push({ text: text2.slice(at) });
+    return out;
+  }
+  function createUiChat(changed) {
+    let send = null;
+    let follow = null;
+    let title = "Room chat";
+    let lines = [];
+    let unread = 0;
+    let version = 0;
+    let count3 = 0;
+    const bump2 = () => {
+      version++;
+      changed();
+    };
+    onChatChange(() => {
+      if (!showsChat()) {
+        lines = [];
+        unread = 0;
+      }
+      bump2();
+    });
+    return {
+      attach(fn, opts = {}) {
+        send = fn;
+        title = opts.title ?? "Room chat";
+        lines = [];
+        unread = 0;
+        bump2();
+      },
+      detach() {
+        if (!send && !lines.length) return;
+        send = null;
+        lines = [];
+        unread = 0;
+        bump2();
+      },
+      add(line3) {
+        if (!send || !showsChat()) return;
+        const text2 = cleanChat(line3.text);
+        if (!text2) return;
+        lines.push({ key: `${line3.id ?? "n"}-${++count3}`, who: line3.note ? "" : cleanChat(line3.who ?? "").slice(0, 48), text: text2, mine: !!line3.mine, note: !!line3.note, color: line3.color ?? "", at: Date.now() });
+        if (lines.length > CHAT_LIMITS.kept) lines = lines.slice(-CHAT_LIMITS.kept);
+        if (!line3.mine && !line3.note) unread++;
+        bump2();
+      },
+      send(text2) {
+        if (!send || !showsChat()) return "There is nobody to write to: join the room first.";
+        if (!cleanChat(text2)) return null;
+        return send(text2) ?? null;
+      },
+      seen() {
+        if (!unread) return;
+        unread = 0;
+        bump2();
+      },
+      follow(url) {
+        const chk = checkDestination(url);
+        if (follow && chk.ok) follow(chk.value.url);
+      },
+      onFollow(fn) {
+        follow = fn;
+        bump2();
+      },
+      view() {
+        return { ready: !!send && showsChat(), title, lines, unread, limit: CHAT_LIMITS.chars, follows: !!follow, version };
+      }
+    };
+  }
+  function wrapWords(text2, measure, width, rows) {
+    const out = [];
+    let row = "";
+    const push = (word) => {
+      let rest = [...word];
+      while (rest.length) {
+        let n = rest.length;
+        while (n > 1 && measure(rest.slice(0, n).join("")) > width) n--;
+        const piece = rest.slice(0, n).join("");
+        rest = rest.slice(n);
+        if (rest.length) out.push(piece);
+        else row = piece;
+      }
+    };
+    for (const word of text2.split(" ").filter(Boolean)) {
+      const tried = row ? `${row} ${word}` : word;
+      if (measure(tried) <= width) row = tried;
+      else {
+        if (row) out.push(row);
+        row = "";
+        if (measure(word) <= width) row = word;
+        else push(word);
+      }
+    }
+    if (row) out.push(row);
+    if (out.length <= rows) return out;
+    const kept2 = out.slice(0, rows);
+    let last = [...kept2[rows - 1]];
+    while (last.length > 1 && measure(`${last.join("")}\u2026`) > width) last.pop();
+    kept2[rows - 1] = `${last.join("").trimEnd()}\u2026`;
+    return kept2;
+  }
+
+  // packages/sdk/src/ui/feed.ts
+  var FEED_LIMITS = { shown: 420, kept: 30 };
+  function createUiFeed(changed, now = () => Date.now()) {
+    let opts = null;
+    let posts = [];
+    let loading4 = false;
+    let said3 = "";
+    let version = 0;
+    let count3 = 0;
+    let asked2 = 0;
+    const bump2 = () => {
+      version++;
+      changed();
+    };
+    const sort = () => {
+      posts.sort((a, b) => b.at - a.at);
+      const kept2 = posts.filter((p, i) => p.state !== "out" || i < FEED_LIMITS.kept);
+      posts = kept2;
+    };
+    return {
+      attach(next) {
+        opts = next;
+        posts = [];
+        loading4 = false;
+        said3 = "";
+        asked2 = 0;
+        bump2();
+      },
+      detach() {
+        if (!opts) return;
+        opts = null;
+        posts = [];
+        loading4 = false;
+        said3 = "";
+        bump2();
+      },
+      opened() {
+        const mine = opts;
+        if (!mine?.load || loading4 || asked2 && now() - asked2 < 6e4) return;
+        asked2 = now();
+        loading4 = true;
+        bump2();
+        void mine.load().catch(() => null).then((got) => {
+          if (opts !== mine) return;
+          loading4 = false;
+          if (!got) said3 = "Your earlier posts couldn't be fetched just now.";
+          else {
+            const seen = new Set(posts.map((p) => p.key));
+            for (const p of got) {
+              const text2 = cleanLine(p.text, FEED_LIMITS.shown);
+              if (!text2 || seen.has(p.id) || !Number.isFinite(p.at)) continue;
+              seen.add(p.id);
+              posts.push({ key: p.id, text: text2, at: p.at, state: "out", id: p.id });
+            }
+            sort();
+          }
+          bump2();
+        });
+      },
+      send(text2) {
+        const mine = opts;
+        if (!mine) return "There is nothing to post with: sign in first.";
+        const words2 = cleanChat(text2);
+        if (!words2) return null;
+        const post = { key: `new-${++count3}`, text: words2, at: Math.floor(now() / 1e3), state: "sending" };
+        posts.unshift(post);
+        said3 = "";
+        bump2();
+        void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
+          if (opts !== mine) return;
+          post.state = how.ok ? "out" : "failed";
+          if (how.ok && how.id) post.id = how.id;
+          said3 = how.said;
+          bump2();
+        });
+        return null;
+      },
+      remove(key) {
+        const mine = opts;
+        const post = posts.find((p) => p.key === key);
+        if (!mine?.remove || !post?.id || post.state !== "out") return "That post can't be deleted from here.";
+        const id2 = post.id;
+        post.state = "removing";
+        said3 = "";
+        bump2();
+        void mine.remove(id2).catch(() => ({ ok: false, said: "That wasn't deleted." })).then((how) => {
+          if (opts !== mine) return;
+          if (how.ok) posts = posts.filter((p) => p !== post);
+          else post.state = "out";
+          said3 = how.said;
+          bump2();
+        });
+        return null;
+      },
+      view() {
+        const who2 = typeof opts?.who === "function" ? opts.who() : opts?.who ?? "";
+        const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
+        const lead = `Public, like a tweet: anyone can read what you send out here, as ${who2}, ${back}.${opts?.marked ? ` Each post is marked as sent from ${opts.marked}.` : ""}`;
+        return { ready: !!opts, title: "My public feed", who: who2, posts, loading: loading4, said: said3, lead, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
+      }
+    };
+  }
+  function ago(at, nowSec) {
+    const s = Math.max(0, nowSec - at);
+    if (s < 60) return "just now";
+    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+    const days = Math.floor(s / 86400);
+    if (days < 30) return days === 1 ? "1 day ago" : `${days} days ago`;
+    return new Date(at * 1e3).toISOString().slice(0, 10);
+  }
+
+  // packages/sdk/src/ui/letters.ts
+  function createUiLetters(changed, now = () => Date.now()) {
+    let opts = null;
+    let waiting3 = [];
+    let said3 = "";
+    let version = 0;
+    let count3 = 0;
+    const bump2 = () => {
+      version++;
+      changed();
+    };
+    return {
+      attach(next) {
+        opts = next;
+        waiting3 = [];
+        said3 = "";
+        bump2();
+      },
+      detach() {
+        if (!opts) return;
+        opts = null;
+        waiting3 = [];
+        said3 = "";
+        bump2();
+      },
+      touch: bump2,
+      seen() {
+        opts?.seen?.();
+      },
+      send(text2) {
+        const mine = opts;
+        if (!mine) return "There is nobody to write to: choose someone first.";
+        const words2 = cleanMessage(text2, mine.limit ?? MESSAGE_LIMITS.chars);
+        if (!words2) return null;
+        const line3 = { key: `new-${++count3}`, mine: true, who: "You", text: words2, at: Math.floor(now() / 1e3), state: "sending" };
+        waiting3.push(line3);
+        said3 = "";
+        bump2();
+        void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
+          if (opts !== mine) return;
+          if (how.ok) waiting3 = waiting3.filter((l) => l !== line3);
+          else line3.state = "failed";
+          said3 = how.said;
+          bump2();
+        });
+        return null;
+      },
+      view() {
+        const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
+        const given = opts ? opts.lines().map((l) => ({ ...l, state: "out" })) : [];
+        let lines;
+        if (opts?.ordered) {
+          lines = given;
+          for (const w of waiting3) {
+            let i = lines.length;
+            while (i > 0 && lines[i - 1].at > w.at) i--;
+            lines.splice(i, 0, w);
+          }
+        } else lines = opts ? [...given, ...waiting3].sort((a, b) => a.at - b.at) : [];
+        return {
+          ready: !!opts,
+          title: name && opts?.title ? opts.title(name) : name ? `${name}, privately` : "Private messages",
+          with: name,
+          lines,
+          said: said3,
+          lead: name && opts?.lead ? opts.lead(name) : name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
+          limit: opts?.limit ?? MESSAGE_LIMITS.chars,
+          version
+        };
+      }
+    };
+  }
+
+  // packages/sdk/src/ui/own-look.ts
+  var KEY4 = "nswp:own-look";
+  var watchers4 = /* @__PURE__ */ new Set();
+  var on = null;
+  var keep3 = (yes) => {
+    try {
+      if (yes) globalThis.localStorage?.setItem(KEY4, "on");
+      else globalThis.localStorage?.removeItem(KEY4);
+    } catch {
+    }
+  };
+  function ownLookOn() {
+    if (on !== null) return on;
+    const came = arrivedSettings().ownLook;
+    let kept2 = null;
+    try {
+      kept2 = globalThis.localStorage?.getItem(KEY4) ?? null;
+    } catch {
+    }
+    on = came === true || kept2 === "on";
+    if (came === true) keep3(true);
+    reportSettings(
+      "own-look",
+      () => ownLookOn() ? { ownLook: true } : {},
+      (now) => void (now.ownLook === true && on !== true && setOwnLook(true))
+    );
+    return on;
+  }
+  function setOwnLook(yes) {
+    const was = ownLookOn();
+    on = yes;
+    keep3(yes);
+    if (was !== yes) for (const fn of watchers4) fn();
+  }
+  function onOwnLookChange(fn) {
+    watchers4.add(fn);
+    return () => void watchers4.delete(fn);
+  }
+
+  // packages/sdk/src/ui/model.ts
+  var KIT_QUESTION_TABS = ["how-you-move-desk", "how-you-move"];
+  var WORLD_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 };
+  var worldTileRefusal = (m, standard) => {
+    const name = typeof m?.name === "string" ? m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim() : "";
+    if (!name) return "a world's tile needs a name";
+    if (WORLD_TILE_REFUSED.names.includes(name.toLowerCase().replace(/\s+/g, " "))) return `"${name}" is BitPortal's menu's name, and a world's tile can't take it`;
+    if (m.icon && WORLD_TILE_REFUSED.icons.includes(m.icon)) return `the "${m.icon}" icon is the arch's, and a world's tile can't take it`;
+    const taken = (m.tabs ?? []).filter((t) => standard.includes(t));
+    if (taken.length) return `${taken.map((t) => `"${t}"`).join(", ")} ${taken.length === 1 ? "is" : "are"} BitPortal's own tab${taken.length === 1 ? "" : "s"}, and stay${taken.length === 1 ? "s" : ""} behind the arch`;
+    if (!m.press && !(m.tabs ?? []).length) return "a world's tile needs tabs of its own, or a press";
+    return "";
+  };
+  var CONTROLS_MOVING = ["headset", "intense", "casual", "touch"];
+  var PRESENCES = ["full", "quiet", "hidden"];
+  var CORNERS2 = ["top-left", "top-right", "bottom-left", "bottom-right"];
+  function cleanKeys2(now, k) {
+    const out = { ...now };
+    if (k && (k.menu === null || typeof k.menu === "string" && k.menu.length === 1)) out.menu = k.menu === null ? null : k.menu.toLowerCase();
+    if (k && typeof k.hotbar === "boolean") out.hotbar = k.hotbar;
+    if (k && (k.chat === null || typeof k.chat === "string" && k.chat.length === 1)) out.chat = k.chat === null ? null : k.chat.toLowerCase();
+    return out;
+  }
+  var read2 = (t) => typeof t === "function" ? t() : t ?? "";
+  var STANDARD = [
+    { id: "travel", label: "Travel", icon: "door" },
+    // Who the visitor is here. It has something in it only for one who came through a client (ui/identity.ts).
+    { id: "you", label: "You", icon: "you" },
+    // How other people see them. A visitor's own client fills this in, in its own place: a look is changed there and
+    // nowhere else (ui/identity.ts, protocol/05-looks.md). In a world it is empty, and isn't shown.
+    { id: "figure", label: "Your look", icon: "look" },
+    { id: "room", label: "Room", icon: "room" },
+    { id: "people", label: "People", icon: "people" },
+    // Who the visitor follows (following.ts). Empty, and not shown, for a guest.
+    { id: "following", label: "Following", icon: "list" },
+    // Their private messages (messaging.ts). Empty, and not shown, for a guest.
+    { id: "messages", label: "Messages", icon: "chat" },
+    // The owner's Claude Code sessions (sessions-tab.ts): only where this page's own server carries his Sessions relay.
+    { id: "sessions", label: "Sessions", icon: "chat" },
+    // A world's boards, where it keeps score (scoring.ts). Added by the world; empty, and not shown, otherwise.
+    { id: "scores", label: "Scores", icon: "list" },
+    // What a world marks, and which of it the visitor has earned (achieving.ts). Added by the world, like Scores.
+    { id: "achievements", label: "Achievements", icon: "check" },
+    // The items a visitor has, and the one in their hand (bagging.ts). Empty, and not shown, for a guest.
+    { id: "bag", label: "Bag", icon: "save" },
+    { id: "camera", label: "Camera", icon: "camera" },
+    { id: "panels", label: "Panels", icon: "panel" },
+    { id: "view", label: "View", icon: "vr" },
+    { id: "moving", label: "Moving", icon: "step" },
+    { id: "sound", label: "Sound", icon: "sound" },
+    // How the controls themselves look. Called "Display", since "your look" is how other people see you.
+    { id: "look", label: "Display", icon: "look", note: "How these controls look to you: their colour, the size of their text, whether things move. They go with you from world to world." },
+    { id: "help", label: "Help", icon: "help" }
+  ];
+  var KEEPERS = { id: "guests", label: "Who comes in", icon: "people" };
+  var STANDARD_TABS = STANDARD.flatMap((s) => s.id === "people" ? [s.id, KEEPERS.id] : [s.id]);
+  var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
+  var rank = (id2) => {
+    const i = STANDARD_ORDER.indexOf(id2);
+    return i === -1 ? STANDARD_ORDER.length : i;
+  };
+  var inOrder = (list) => list.map((a, i) => [a, i]).sort((x, y) => rank(x[0].id) - rank(y[0].id) || x[1] - y[1]).map((x) => x[0]);
+  var PINS_KEY = "nswp:ui:pins";
+  function loadPins() {
+    try {
+      const kept2 = globalThis.localStorage?.getItem(PINS_KEY);
+      return kept2 === null || kept2 === void 0 ? null : cleanSettings({ pins: JSON.parse(kept2) }).pins ?? null;
+    } catch {
+      return null;
+    }
+  }
+  function savePins(pins) {
+    try {
+      globalThis.localStorage?.setItem(PINS_KEY, JSON.stringify(pins));
+    } catch {
+    }
+  }
+  var LOADING_WORDS = 80;
+  var SAY_STAYS = { least: 4200, most: 1e4, easy: 60, each: 70 };
+  var sayStays = (text2) => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text2].length - SAY_STAYS.easy) * SAY_STAYS.each);
+  function cleanLoading(state) {
+    if (!state || typeof state !== "object") return null;
+    const raw = typeof state.words === "string" ? state.words : "";
+    const words2 = [...raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, LOADING_WORDS).join("").trim();
+    const f = state.fraction;
+    const fraction = typeof f === "number" && Number.isFinite(f) ? Math.min(1, Math.max(0, f)) : null;
+    return { fraction, words: words2 };
+  }
+  var SELF = /* @__PURE__ */ Symbol("nswp-controls");
+  var controlsOf = (controls2) => controls2[SELF] ?? controls2;
+  var hubs = /* @__PURE__ */ new WeakMap();
+  var BAR_FIRST = ["main", "home", "go-home", "room-join", "room-mic"];
+  function barInOrder(keys) {
+    const first = BAR_FIRST.flatMap((id2) => keys.filter((k) => k.id === id2 && !k.lead));
+    const hand = keys.filter((k) => k.lead);
+    return [...first, ...hand, ...keys.filter((k) => !first.includes(k) && !k.lead)];
+  }
+  function createControls(opts) {
+    const sections = STANDARD.map((s) => ({ ...s }));
+    for (const s of opts.sections ?? []) addSection(s);
+    const actions = [];
+    const listeners = /* @__PURE__ */ new Set();
+    const sayers = /* @__PURE__ */ new Set();
+    const signals = /* @__PURE__ */ new Set();
+    let covered = { top: 0, bottom: 0, left: 0, right: 0 };
+    let movingAs = "casual";
+    let barKeysBefore = null;
+    let menuUp = false;
+    const typingIn = (e) => {
+      const t = e?.composedPath?.()[0] ?? e?.target;
+      return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+    };
+    const meansHub = createMeansHub({
+      way: () => movingAs,
+      quiet: (e) => menuUp || typingIn(e),
+      pauseBar: (paused) => {
+        if (paused) {
+          barKeysBefore = keys.hotbar;
+          keys = cleanKeys2(keys, { hotbar: false });
+        } else {
+          keys = cleanKeys2(keys, { hotbar: barKeysBefore ?? keys.hotbar });
+          barKeysBefore = null;
+        }
+        changed();
+      }
+    });
+    const movingFns = /* @__PURE__ */ new Set();
+    const coverFns = /* @__PURE__ */ new Set();
+    let visitor = loadVisitorTheme();
+    const came = arrivedSettings();
+    const brought = { ...came.text !== void 0 ? { scale: came.text } : {}, ...came.motion !== void 0 ? { motion: came.motion } : {}, ...came.wrist !== void 0 ? { wrist: came.wrist } : {} };
+    if (Object.keys(brought).length) {
+      visitor = { ...visitor, ...brought };
+      saveVisitorTheme(visitor);
+    }
+    reportSettings(
+      "look",
+      () => ({ ...visitor.scale !== void 0 ? { text: visitor.scale } : {}, ...visitor.motion !== void 0 ? { motion: visitor.motion } : {}, ...visitor.wrist !== void 0 ? { wrist: visitor.wrist } : {} }),
+      // Their client's menu changed one (settings.ts, `changeSettings`): as their own hand on it here would.
+      (now) => {
+        const patch = { ...now.text !== void 0 ? { scale: now.text } : {}, ...now.motion !== void 0 ? { motion: now.motion } : {}, ...now.wrist !== void 0 ? { wrist: now.wrist } : {} };
+        if (!Object.keys(patch).length) return;
+        visitor = { ...visitor, ...patch };
+        saveVisitorTheme(visitor);
+        theme = resolveTheme(opts.theme, visitor);
+        changed();
+      }
+    );
+    let pins = loadPins();
+    if (came.pins !== void 0) {
+      pins = [...came.pins];
+      savePins(pins);
+    }
+    reportSettings(
+      "pins",
+      () => pins ? { pins } : {},
+      (now) => {
+        if (now.pins === void 0) return;
+        pins = [...now.pins];
+        savePins(pins);
+        changed();
+      }
+    );
+    let skin = cleanUi(opts.ui);
+    const skinColours = () => {
+      const out = {};
+      for (const k of UI_SKIN.colours) if (skin.skin[k]) out[k] = skin.skin[k];
+      return out;
+    };
+    let worldPatch = {};
+    const worldAsk = () => ({ ...opts.theme, ...skinColours(), ...worldPatch });
+    const drawnAsk = () => {
+      const ask = worldAsk();
+      if (!ownLookOn()) return ask;
+      const { accent: _a, ink: _i, glass: _g, warn: _w, ...rest } = ask;
+      return rest;
+    };
+    let theme = resolveTheme(drawnAsk(), visitor);
+    const worldColours = () => {
+      const w = resolveTheme(worldAsk(), {});
+      return { accent: w.accent, ink: w.ink, glass: w.glass, warn: w.warn };
+    };
+    let hudGiven = false;
+    const hudNow = () => hudGiven ? skin.hud : uiHudNow(skin, meansHub.meant().length);
+    let toldOfOwnHud = false;
+    const tellOfOwnHud = () => {
+      if (toldOfOwnHud || hudGiven || skin.hud !== "own") return;
+      setTimeout(() => {
+        if (toldOfOwnHud || skin.hud !== "own" || meansHub.meant().length > 0) return;
+        toldOfOwnHud = true;
+        console.warn(`NSWP: this world's ui.hud is "own", but it means no action (controls.means), so the client's bar stays, drawn in its skin: the bar is then the only place a visitor finds its keys. Say what a player can do with controls.means, and the bar steps aside.`);
+      }, 4e3);
+    };
+    tellOfOwnHud();
+    const looksNow = () => {
+      if (ownLookOn()) return { whole: {}, pieces: {} };
+      const h = hudNow();
+      const visitorColours = UI_SKIN.colours.some((k) => visitor[k] !== void 0);
+      const pick = (l, colours) => {
+        const out2 = {};
+        for (const [k, v2] of Object.entries(l ?? {})) {
+          const colour2 = UI_SKIN.colours.includes(k);
+          if (colour2 ? colours && !visitorColours : h !== "full") out2[k] = v2;
+        }
+        return out2;
+      };
+      const { pieces, bar: _bar, ...whole2 } = skin.skin;
+      const out = { whole: pick(whole2, false), pieces: {} };
+      for (const p of UI_SKIN.pieces) {
+        const one = pick(pieces?.[p], true);
+        if (Object.keys(one).length) out.pieces[p] = one;
+      }
+      return out;
+    };
+    const skinSaid = () => skin.hud === "full" && !Object.keys(skin.skin).length && skin.mark.dim === 1 && skin.mark.corner === "top-right" ? void 0 : { ...skin, hud: hudNow() };
+    sayWorldLook(worldColours(), skinSaid());
+    let target2 = "";
+    let detail = [];
+    let loading4 = null;
+    let presence3 = PRESENCES.includes(opts.presence) ? opts.presence : "full";
+    let playing = false;
+    let padUp = false;
+    let heldSide = "right";
+    const drawnAs = () => presence3 === "hidden" ? "hidden" : playing || hudNow() === "own" ? "quiet" : "full";
+    let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
+    let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
+    let claimed = false;
+    const changed = () => {
+      for (const fn of listeners) fn();
+    };
+    const chat = createUiChat(changed);
+    const feed = createUiFeed(changed);
+    const letters = createUiLetters(changed);
+    const toldOfTabs = /* @__PURE__ */ new Set();
+    const tellOfTab = (id2) => {
+      if (toldOfTabs.has(id2) || KIT_QUESTION_TABS.includes(id2)) return;
+      toldOfTabs.add(id2);
+      if (cleanMenuWorld({ sections: [{ id: id2, label: "a tab", rows: [] }] }, { own: true })?.sections.length) return;
+      console.warn(`NSWP: the tab "${id2}" is in this world's own menu, but will not be in a client's (BitPortal's): a tab's id is a lowercase word of letters, digits and hyphens, beginning with a letter, twelve at most. Its rows go with it.`);
+    };
+    function addSection(s) {
+      tellOfTab(s.id);
+      const i = sections.findIndex((x) => x.id === s.id);
+      if (i === -1) sections.push({ ...s });
+      else sections[i] = { ...sections[i], ...s };
+    }
+    let worldTile = null;
+    let menuOf = "kit";
+    const worldTabs = () => worldTile && !worldTile.press ? worldTile.tabs ?? [] : [];
+    let offers3 = null;
+    const controls2 = {
+      get theme() {
+        return theme;
+      },
+      get worldColours() {
+        return worldColours();
+      },
+      add(...more) {
+        for (const a of more) {
+          const i = actions.findIndex((x) => x.id === a.id);
+          if (i === -1) actions.push(a);
+          else actions[i] = a;
+        }
+        changed();
+      },
+      has: (id2) => actions.some((x) => x.id === id2),
+      remove(id2) {
+        const i = actions.findIndex((x) => x.id === id2);
+        if (i === -1) return;
+        actions.splice(i, 1);
+        changed();
+      },
+      worldMenu(m) {
+        if (m === null) {
+          if (!worldTile) return true;
+          worldTile = null;
+          menuOf = "kit";
+          changed();
+          return true;
+        }
+        const why = worldTileRefusal(m, STANDARD_TABS);
+        if (why) {
+          console.warn(`NSWP: controls.worldMenu refused: ${why}. The arch beside it is the visitor's way out of any world, and nothing may pass for it.`);
+          return false;
+        }
+        const name = m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim().slice(0, WORLD_TILE_REFUSED.nameMost);
+        worldTile = { ...m, name, ...m.tabs ? { tabs: [...new Set(m.tabs)] } : {} };
+        for (const id2 of worldTile.tabs ?? []) tellOfTab(id2);
+        changed();
+        return true;
+      },
+      get worldTile() {
+        return worldTile;
+      },
+      get menuOf() {
+        return menuOf;
+      },
+      set menuOf(next) {
+        const to = next === "world" && worldTile ? "world" : "kit";
+        if (to === menuOf) return;
+        menuOf = to;
+        changed();
+      },
+      addSection(s) {
+        addSection(s);
+        changed();
+      },
+      get presence() {
+        return drawnAs();
+      },
+      get skin() {
+        return skin;
+      },
+      get hud() {
+        return hudNow();
+      },
+      setSkin(ui, how) {
+        skin = cleanUi(ui);
+        hudGiven = how?.drawnNow === true;
+        theme = resolveTheme(drawnAsk(), visitor);
+        sayWorldLook(worldColours(), skinSaid());
+        tellOfOwnHud();
+        changed();
+      },
+      openMenu() {
+        controls2.signal("openMenu");
+      },
+      setPlaying(on4) {
+        if (on4 === playing) return;
+        playing = on4;
+        if (on4 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: your controls are behind the mark.");
+        changed();
+      },
+      setPresence(next) {
+        if (!PRESENCES.includes(next) || next === presence3) return;
+        presence3 = next;
+        changed();
+      },
+      setCorner(next) {
+        if (!CORNERS2.includes(next) || next === corner) return;
+        corner = next;
+        changed();
+      },
+      setTitle(title, sub) {
+        if (typeof title !== "string" || sub !== void 0 && typeof sub !== "string") return;
+        if (title === opts.title && (sub === void 0 || sub === (opts.address ?? ""))) return;
+        opts.title = title;
+        if (sub !== void 0) opts.address = sub;
+        changed();
+      },
+      setKeys(next) {
+        keys = cleanKeys2(keys, next);
+        changed();
+      },
+      claimInput(next) {
+        if (claimed === next) return;
+        claimed = next;
+        changed();
+      },
+      setLoading(state) {
+        const next = cleanLoading(state);
+        if (JSON.stringify(next) === JSON.stringify(loading4)) return;
+        loading4 = next;
+        changed();
+      },
+      setTarget(text2, more = []) {
+        const next = text2 ? more.filter((line3) => typeof line3 === "string" && line3.trim()).slice(0, 4) : [];
+        if (text2 === target2 && next.join("\n") === detail.join("\n")) return;
+        target2 = text2;
+        detail = next;
+        changed();
+      },
+      say(text2) {
+        for (const fn of sayers) fn(text2);
+      },
+      run(id2, typed, file) {
+        const a = actions.find((x) => x.id === id2);
+        if (!a || a.hidden?.() || a.kind === "line") return false;
+        for (const fn of signals) fn("press");
+        void Promise.resolve().then(() => a.kind === "file" ? a.act(void 0, file) : a.act(a.kind === "field" || a.kind === "slider" ? typed : void 0)).catch(() => {
+        }).finally(changed);
+        return true;
+      },
+      setTheme(patch, keep8 = false) {
+        if (keep8) {
+          visitor = { ...visitor, ...patch };
+          saveVisitorTheme(visitor);
+        }
+        worldPatch = keep8 ? {} : patch;
+        theme = resolveTheme(drawnAsk(), visitor);
+        sayWorldLook(worldColours(), skinSaid());
+        changed();
+      },
+      get pins() {
+        return pins ?? [];
+      },
+      setPinned(section, pinned) {
+        const now = pins ?? [];
+        if (pinned === now.includes(section)) return true;
+        if (pinned && (now.length >= PINS_MOST || cleanSettings({ pins: [section] }).pins?.length !== 1)) return false;
+        pins = pinned ? [...now, section] : now.filter((id2) => id2 !== section);
+        savePins(pins);
+        changed();
+        return true;
+      },
+      view() {
+        const showing2 = inOrder(actions.filter((a) => !a.hidden?.()));
+        const pressable = showing2.filter((a) => a.kind !== "line" && a.kind !== "slider");
+        const own2 = pressable.filter((a) => !a.kept);
+        const bar = [...barInOrder(own2.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
+        const item = (a) => {
+          const slot = bar.indexOf(a);
+          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
+        };
+        const known = new Set(sections.map((s) => s.id));
+        const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
+        const shown5 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card);
+        return {
+          title: opts.title,
+          address: opts.address ?? "",
+          target: target2,
+          detail,
+          loading: loading4,
+          sections: shown5,
+          hotbar: bar.map(item),
+          // Only tabs this place has: a tab pinned in another world that isn't here is kept, and not shown.
+          pins: (pins ?? []).flatMap((id2, i) => {
+            const tab = shown5.find((x) => x.id === id2);
+            const n = bar.length + i + 1;
+            return tab ? [{ id: id2, label: tab.label, icon: tab.icon, key: n <= 9 ? String(n) : "" }] : [];
+          }),
+          pinsFull: (pins ?? []).length >= PINS_MOST,
+          theme,
+          presence: drawnAs(),
+          level: presence3,
+          playing,
+          hud: hudNow(),
+          skin,
+          looks: looksNow(),
+          barTop: !ownLookOn() && hudNow() === "restyled" && skin.skin.bar === "top",
+          pad: padUp,
+          heldSide,
+          // A HUD of its own: the mark in the corner its skin says.
+          corner: hudNow() === "own" ? skin.mark.corner : corner,
+          // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
+          keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
+          world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press } : null,
+          chat: chat.view(),
+          feed: feed.view(),
+          letters: letters.view()
+        };
+      },
+      subscribe(fn) {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+      offer(o) {
+        offers3 ?? (offers3 = createOffers({
+          add: (...a) => controls2.add(...a),
+          remove: (id2) => controls2.remove(id2),
+          say: (text2) => controls2.say(text2),
+          run: (id2) => controls2.run(id2),
+          moving: () => movingAs,
+          showing: () => controls2.view().sections.map((x) => x.id),
+          subscribe: (fn) => controls2.subscribe(fn),
+          setPad: (on4) => controls2.setPad(on4)
+        }));
+        return offers3(o);
+      },
+      means(list) {
+        const m = meansHub.means(list);
+        sayWorldLook(worldColours(), skinSaid());
+        changed();
+        return {
+          ...m,
+          done() {
+            m.done();
+            sayWorldLook(worldColours(), skinSaid());
+            changed();
+          }
+        };
+      },
+      meantThings() {
+        return meansHub.things();
+      },
+      setPad(on4) {
+        if (on4 === padUp) return;
+        padUp = on4;
+        changed();
+      },
+      setHeldSide(side) {
+        const next = side === "left" ? "left" : "right";
+        if (next === heldSide) return;
+        heldSide = next;
+        changed();
+      },
+      get pad() {
+        return padUp;
+      },
+      meanOn(meaning, thing) {
+        meansHub.meanOn(meaning, thing);
+      },
+      signal(name) {
+        if (name === "menuOpen") menuUp = true;
+        else if (name === "menuClose") menuUp = false;
+        for (const fn of signals) {
+          try {
+            fn(name);
+          } catch {
+          }
+        }
+      },
+      onSignal(fn) {
+        signals.add(fn);
+        return () => signals.delete(fn);
+      },
+      cover() {
+        return { ...covered };
+      },
+      onCover(fn) {
+        coverFns.add(fn);
+        return () => coverFns.delete(fn);
+      },
+      moving() {
+        return movingAs;
+      },
+      onMoving(fn) {
+        movingFns.add(fn);
+        return () => movingFns.delete(fn);
+      },
+      setMoving(next) {
+        if (!CONTROLS_MOVING.includes(next) || next === movingAs) return;
+        movingAs = next;
+        for (const fn of movingFns) fn(movingAs);
+      },
+      setCover(next) {
+        const was = covered;
+        const px = (n) => typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+        covered = { top: px(next?.top), bottom: px(next?.bottom), left: px(next?.left), right: px(next?.right) };
+        if (covered.top === was.top && covered.bottom === was.bottom && covered.left === was.left && covered.right === was.right) return;
+        const root = typeof document === "undefined" ? null : document.documentElement;
+        if (root?.style) for (const edge of ["top", "bottom", "left", "right"]) root.style.setProperty(`--nswp-cover-${edge}`, `${covered[edge]}px`);
+        for (const fn of coverFns) fn({ ...covered });
+      },
+      onSay(fn) {
+        sayers.add(fn);
+        return () => sayers.delete(fn);
+      },
+      chat,
+      feed,
+      letters
+    };
+    onOwnLookChange(() => {
+      theme = resolveTheme(drawnAsk(), visitor);
+      changed();
+    });
+    const keep7 = (patch) => controls2.setTheme(patch, true);
+    controls2.add(
+      ...UI_PRESETS.map(
+        (p) => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep7({ accent: p.accent }) })
+      ),
+      { id: "look-size", section: "look", icon: "size", label: () => theme.scale > 1 ? "Text: larger" : "Text: normal", on: () => theme.scale > 1, act: () => keep7({ scale: theme.scale > 1 ? 1 : 1.25 }) },
+      { id: "look-motion", section: "look", icon: "motion", label: () => theme.motion ? "Motion: on" : "Motion: off", on: () => theme.motion, act: () => keep7({ motion: !theme.motion }) },
+      // Every world's console in the client's own look (D2): theirs, and on goes with them.
+      { id: "look-own", section: "look", icon: "look", short: "Own look", label: () => ownLookOn() ? "Use BitPortal's look in every world: on" : "Use BitPortal's look in every world: off", on: () => ownLookOn(), act: () => setOwnLook(!ownLookOn()) },
+      {
+        id: "look-wrist",
+        section: "look",
+        icon: "menu",
+        // In a headset the menu is on the arm, on either hand turned palm up (console.ts): on, or off. "left" and
+        // "right" are both on, as they are kept in every world's settings (settings.ts).
+        label: () => theme.wrist === "off" ? "Menu on your arm: off" : "Menu on your arm: on",
+        on: () => theme.wrist !== "off",
+        act: () => keep7({ wrist: theme.wrist === "off" ? "left" : "off" })
+      },
+      { id: "look-reset", section: "look", icon: "turn", label: "Back to this world's look", hidden: () => Object.keys(visitor).length === 0, act: () => {
+        visitor = {};
+        saveVisitorTheme({});
+        theme = resolveTheme(drawnAsk(), visitor);
+      } }
+    );
+    hubs.set(controls2, meansHub);
+    Object.defineProperty(controls2, SELF, { value: controls2 });
+    return controls2;
+  }
+
   // packages/sdk/src/ui/sign-in-here.ts
   var offers = /* @__PURE__ */ new WeakMap();
   function offerSignIn(controls2, offer) {
-    offers.set(controls2, offer);
+    offers.set(controlsOf(controls2), offer);
   }
   function signInHere(controls2, section) {
-    const offer = () => offers.get(controls2);
+    const offer = () => offers.get(controlsOf(controls2));
     return {
       id: `sign-in-${section}`,
       section,
@@ -11901,7 +13319,7 @@ postMessage({ t: "started" });
     };
   }
   function signInFirst(controls2, line3) {
-    const offer = offers.get(controls2);
+    const offer = offers.get(controlsOf(controls2));
     if (offer?.guest()) {
       controls2.say("Secure this account first.");
       offer.secure();
@@ -11911,7 +13329,7 @@ postMessage({ t: "started" });
     if (offer?.wanted()) offer.press();
   }
   function guestHere(controls2) {
-    return !!offers.get(controls2)?.guest();
+    return !!offers.get(controlsOf(controls2))?.guest();
   }
 
   // packages/sdk/src/following.ts
@@ -12358,7 +13776,7 @@ postMessage({ t: "started" });
   var DEVICES_OUT_EVERY_MS = 24 * 3600 * 1e3;
   var DEVICES_OUT_RETRY_MS = 3600 * 1e3;
   var DEVICES_OUT_KEPT = 200;
-  var KEY4 = "nswp:devices-out";
+  var KEY5 = "nswp:devices-out";
   function createDevicesOut(opts = {}) {
     const now = opts.now ?? (() => Date.now());
     const store2 = () => {
@@ -12373,7 +13791,7 @@ postMessage({ t: "started" });
     const read6 = () => {
       if (kept2) return kept2;
       try {
-        const got = JSON.parse(store2()?.getItem(KEY4) ?? "{}");
+        const got = JSON.parse(store2()?.getItem(KEY5) ?? "{}");
         kept2 = got && typeof got === "object" && !Array.isArray(got) ? got : {};
       } catch {
         kept2 = {};
@@ -12387,7 +13805,7 @@ postMessage({ t: "started" });
         for (const name of names.sort((a, b) => all[a].at - all[b].at).slice(0, names.length - DEVICES_OUT_KEPT)) delete all[name];
       }
       try {
-        store2()?.setItem(KEY4, JSON.stringify(all));
+        store2()?.setItem(KEY5, JSON.stringify(all));
       } catch {
       }
     };
@@ -12471,9 +13889,9 @@ postMessage({ t: "started" });
 
   // packages/sdk/src/file-hosts.ts
   var OWN_HOSTS_KEY = "nswp:files-own-hosts";
-  var watchers3 = /* @__PURE__ */ new Set();
+  var watchers5 = /* @__PURE__ */ new Set();
   var ownOnly = null;
-  var keep2 = (on4) => {
+  var keep4 = (on4) => {
     try {
       if (on4) globalThis.localStorage?.setItem(OWN_HOSTS_KEY, "on");
       else globalThis.localStorage?.removeItem(OWN_HOSTS_KEY);
@@ -12489,7 +13907,7 @@ postMessage({ t: "started" });
     } catch {
     }
     ownOnly = came === true || kept2 === "on";
-    if (came === true) keep2(true);
+    if (came === true) keep4(true);
     reportSettings(
       "files-own-hosts",
       () => ownHostsOnly() ? { filesOwnHosts: true } : {},
@@ -12500,12 +13918,12 @@ postMessage({ t: "started" });
   function setOwnHostsOnly(on4) {
     const was = ownHostsOnly();
     ownOnly = on4;
-    keep2(on4);
-    if (was !== on4) for (const fn of watchers3) fn();
+    keep4(on4);
+    if (was !== on4) for (const fn of watchers5) fn();
   }
   function onFileHostsChange(fn) {
-    watchers3.add(fn);
-    return () => void watchers3.delete(fn);
+    watchers5.add(fn);
+    return () => void watchers5.delete(fn);
   }
   var own = null;
   function learnFileHosts(pubkey, opts = {}) {
@@ -12519,7 +13937,7 @@ postMessage({ t: "started" });
       hosts: [],
       asked: askWell({ kinds: [FILE_HOST_LIST_KIND], authors: [pubkey], limit: 4 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, timeoutMs: 4e3, ...opts.now ? { now: opts.now } : {} }).then((got) => parseFileHostList(got.events, pubkey)).catch(() => []).then((hosts2) => {
         mine.hosts = hosts2;
-        if (own === mine) for (const fn of watchers3) fn();
+        if (own === mine) for (const fn of watchers5) fn();
         return hosts2;
       })
     };
@@ -14913,6 +16331,16 @@ postMessage({ t: "started" });
     return { load: load3, save: save2, clear: (slot) => save2("", slot) };
   }
 
+  // packages/sdk/src/signing-in.ts
+  var signingInWho = /* @__PURE__ */ new Set();
+  function markSigningIn(who2, on4) {
+    if (on4) signingInWho.add(who2);
+    else signingInWho.delete(who2);
+  }
+  function signingIn() {
+    return signingInWho.size > 0;
+  }
+
   // packages/sdk/src/signer.ts
   var BAG_ADD_WAIT_MS = 2e4;
   var NONE2 = {
@@ -14947,11 +16375,13 @@ postMessage({ t: "started" });
     offers: null,
     unanswered: false,
     asking: false,
+    signingIn: false,
     retry: () => false,
     copy: null,
     unlock: () => false,
     signInFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
     createFromPhone: () => ({ opened: false, done: Promise.resolve(false) }),
+    secureInWindow: () => false,
     propose: () => Promise.resolve(null),
     wallet: () => Promise.resolve(null),
     pay: () => Promise.resolve(null),
@@ -14975,6 +16405,9 @@ postMessage({ t: "started" });
     seal: async () => null,
     unwrap: async () => null,
     reach: async () => null,
+    sessionsAuth: async () => null,
+    sessionsSeal: async () => null,
+    sessionsOpen: async () => null,
     score: async () => null,
     achieve: async () => null,
     bagAdd: async () => ({ refused: null }),
@@ -14996,6 +16429,7 @@ postMessage({ t: "started" });
     }
   }
   var ASK_PERSON_MS = 5 * 6e4;
+  var SIGN_IN_GRACE_MS = 3e3;
   function createWorldSigner(opts) {
     const real = opts.at ? namedAddresses(opts.at) : signerAt(opts.under) ?? signerAddresses(opts.airlock);
     if (!real || typeof document === "undefined") return NONE2;
@@ -15053,6 +16487,34 @@ postMessage({ t: "started" });
     let asking = false;
     let again = 0;
     let waiting3;
+    const signInToken = {};
+    let signingInNow = false;
+    let signInCap;
+    let signInLook;
+    let signInGrace;
+    const endSignIn = () => {
+      clearTimeout(signInCap);
+      clearInterval(signInLook);
+      clearTimeout(signInGrace);
+      markSigningIn(signInToken, false);
+      if (!signingInNow) return;
+      signingInNow = false;
+      changed();
+    };
+    const beginSignIn = (opened) => {
+      if (disposed) return;
+      endSignIn();
+      signingInNow = true;
+      markSigningIn(signInToken, true);
+      signInCap = setTimeout(endSignIn, ASK_PERSON_MS);
+      if (opened)
+        signInLook = setInterval(() => {
+          if (!opened.closed) return;
+          clearInterval(signInLook);
+          signInGrace = setTimeout(endSignIn, SIGN_IN_GRACE_MS);
+        }, 400);
+      changed();
+    };
     let signerUrl = "";
     const reload = () => {
       if (frame2 && signerUrl) frame2.src = signerUrl;
@@ -15062,6 +16524,7 @@ postMessage({ t: "started" });
       clearTimeout(waiting3);
       waiting3 = setTimeout(() => {
         if (state !== "none" || disposed) return;
+        if (signingInNow) return wait();
         if (again === 0) {
           again = 1;
           reload();
@@ -15080,11 +16543,16 @@ postMessage({ t: "started" });
       for (const fn of watchers10) fn();
     };
     const tell2 = (message) => frame2?.contentWindow?.postMessage(signerMessage(message), origin);
-    const showPage = () => {
+    const showPage = (signIn2 = false) => {
       if (!windowAt) return false;
-      if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) return true;
+      if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) {
+        if (signIn2) beginSignIn(null);
+        return true;
+      }
       try {
-        return !!window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
+        const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
+        if (opened && signIn2) beginSignIn(opened);
+        return !!opened;
       } catch {
         return false;
       }
@@ -15135,6 +16603,7 @@ postMessage({ t: "started" });
         if (typeof reply.familyTaken === "boolean") family = reply.familyTaken;
         guest = reply.unlocked && typeof reply.guest === "boolean" ? reply.guest : null;
         device = reply.unlocked && reply.device === true;
+        if (state === "unlocked" && guest !== true) endSignIn();
         vr2 = reply.unlocked ? [...reply.vr ?? []] : [];
         allowInVr = reply.allowInVr === true;
         if (confirming && !vr2.length && !(allowInVr && confirming.what === "allow")) confirming = null;
@@ -15247,6 +16716,7 @@ postMessage({ t: "started" });
       }
       if (!win) return nothing;
       const opened = win;
+      beginSignIn(opened);
       const done = new Promise((answer) => {
         const look = setInterval(() => {
           if (!opened.closed || disposed) return;
@@ -15310,6 +16780,9 @@ postMessage({ t: "started" });
       get asking() {
         return asking && state === "none" && !disposed;
       },
+      get signingIn() {
+        return signingInNow && !disposed;
+      },
       retry() {
         if (!named2 || state !== "none" || disposed || !frame2) return false;
         again++;
@@ -15334,7 +16807,7 @@ postMessage({ t: "started" });
         return !test && clientSignsInAt() === real.origin;
       },
       unlock() {
-        return state !== "none" && showPage();
+        return state !== "none" && showPage(true);
       },
       signInFromPhone() {
         if (state === "none" || state === "unlocked" && guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
@@ -15343,6 +16816,16 @@ postMessage({ t: "started" });
       createFromPhone() {
         if (state !== "unlocked" || guest !== true || !windowAt) return { opened: false, done: Promise.resolve(false) };
         return fromPhone("#create", () => state === "unlocked" && guest !== true);
+      },
+      secureInWindow() {
+        if (state !== "unlocked" || guest !== true || !windowAt) return false;
+        try {
+          const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+          if (opened) beginSignIn(opened);
+          return !!opened;
+        } catch {
+          return false;
+        }
       },
       get vr() {
         return vr2;
@@ -15553,6 +17036,23 @@ postMessage({ t: "started" });
         if (state !== "unlocked" || !frame2 || !more.includes("messages")) return Promise.resolve(null);
         return askAbout({ t: "reach", id: `m${++n}`, relays: [...relays] }, (reply) => reply.t === "signed" && isReachAsked(reply.event, { pubkey, relays }) ? reply.event : null);
       },
+      sessionsAuth(relay, challenge2) {
+        if (state !== "unlocked" || !frame2 || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge2)) return Promise.resolve(null);
+        return askAbout({ t: "sessionsAuth", id: `s${++n}`, relay, challenge: challenge2 }, (reply) => reply.t === "signed" && isSessionsAuthAsked(reply.event, { pubkey, relay, challenge: challenge2 }) ? reply.event : null);
+      },
+      sessionsSeal(to, text2, replyTo) {
+        const words2 = cleanSessionsText(text2);
+        if (state !== "unlocked" || !frame2 || !isHex64(to) || !words2 || replyTo !== void 0 && !isHex64(replyTo)) return Promise.resolve(null);
+        const asked2 = { pubkey, to, text: words2, ...replyTo ? { replyTo } : {} };
+        return askAbout({ t: "sessionsSeal", id: `s${++n}`, to, text: words2, ...replyTo ? { replyTo } : {} }, (reply) => reply.t === "sessionsSealed" && isSessionsSealAsked(reply, asked2) ? { message: reply.message, seals: reply.seals } : null);
+      },
+      sessionsOpen(wrap) {
+        if (state !== "unlocked" || !frame2 || !looksLikeWrap(wrap, pubkey ?? "")) return Promise.resolve(null);
+        return askAbout({ t: "sessionsOpen", id: `s${++n}`, event: wrap }, (reply) => {
+          if (reply.t === "refused") return reply.why === "not-sessions" ? "not-sessions" : null;
+          return reply.t === "sessionsMessage" && pubkey ? readSessionsMessage(reply.message, pubkey) : null;
+        });
+      },
       score(world2, board2, score, said3 = {}) {
         if (state !== "unlocked" || !frame2) return Promise.resolve(null);
         const more2 = { ...said3.title ? { title: said3.title } : {}, ...said3.format === "time" ? { format: "time" } : {} };
@@ -15563,7 +17063,7 @@ postMessage({ t: "started" });
         if (state !== "unlocked" || !frame2 || !asked2 || !(guest === true || more.includes("items"))) return Promise.resolve({ refused: null });
         return askAbout(
           { t: "bagAdd", id: `ba${++n}`, item: asked2, ...bag ? { bag } : {} },
-          (reply) => reply.t === "bagAdded" ? isBagAdded(reply.event, { pubkey, item: asked2 }) ? { event: reply.event, had: reply.had === true } : { refused: null } : reply.t === "refused" ? { refused: reply.why ?? null } : null,
+          (reply) => reply.t === "bagAdded" ? isBagAdded(reply.event, { pubkey, item: asked2 }) ? { event: reply.event, had: reply.had === true } : { refused: null } : reply.t === "refused" ? { refused: reply.why === "not-sessions" ? null : reply.why ?? null } : null,
           BAG_ADD_WAIT_MS
         ).then((got) => got ?? { refused: null });
       },
@@ -15588,6 +17088,7 @@ postMessage({ t: "started" });
         });
       },
       dispose() {
+        endSignIn();
         disposed = true;
         for (const go2 of [...firstAnswer]) go2();
         clearTimeout(waiting3);
@@ -15613,7 +17114,7 @@ postMessage({ t: "started" });
   var VR_ASIDE = ["sign-in", "phone", "secure", "wallet", "files", "buy", "allow", "file"];
   var hosts = /* @__PURE__ */ new WeakMap();
   function hostVrAside(controls2, host) {
-    hosts.set(controls2, host);
+    hosts.set(controlsOf(controls2), host);
   }
   var VR_ASIDE_SAYS = {
     // BitLogin's sign-in window, as a desk gets it: the visitor signs in in that window, on this device.
@@ -15653,17 +17154,39 @@ postMessage({ t: "started" });
       return false;
     }
   }
+  var OUTSIDE_END_LOOK_MS = 500;
+  var backAfterOutsideEnd = (host, gone) => {
+    let offered = false;
+    const offer = () => {
+      if (offered) return;
+      offered = true;
+      host.back(gone);
+    };
+    const look = setInterval(() => {
+      if (host.presenting()) return;
+      clearInterval(look);
+      offer();
+    }, OUTSIDE_END_LOOK_MS);
+    void gone.then(
+      () => {
+        clearInterval(look);
+        if (!host.presenting()) offer();
+      },
+      () => clearInterval(look)
+    );
+  };
   var leaving2 = /* @__PURE__ */ new WeakMap();
   function outOfVr(controls2, open3, why) {
     if (!VR_ASIDE.includes(why)) throw new Error(`outOfVr: ${why} is not one of VR_ASIDE`);
-    const host = hosts.get(controls2);
+    const host = hosts.get(controlsOf(controls2));
     if (!host || !host.presenting()) return open3();
-    const already = leaving2.get(controls2);
+    const already = leaving2.get(controlsOf(controls2));
     if (already) return already;
     if (why !== "file" && windowsShownInVr()) {
       const opened = open3();
       if (opened.shown) {
         setTimeout(() => controls2.say(VR_WINDOW_SAYS[why]), 0);
+        backAfterOutsideEnd(host, opened.gone);
         return opened;
       }
       setTimeout(() => controls2.say(VR_ASIDE_SAYS[why]), 0);
@@ -15674,10 +17197,10 @@ postMessage({ t: "started" });
     let gone = () => {
     };
     const going = { shown: true, gone: new Promise((done) => gone = done) };
-    leaving2.set(controls2, going);
+    leaving2.set(controlsOf(controls2), going);
     setTimeout(() => controls2.say(VR_ASIDE_SAYS[why]), 0);
     setTimeout(() => {
-      leaving2.delete(controls2);
+      leaving2.delete(controlsOf(controls2));
       const opened = open3();
       void opened.gone.then(gone, gone);
       void (host.presenting() ? host.end() : Promise.resolve()).then(() => opened.shown ? host.back(opened.gone) : host.openFromHere(open3));
@@ -16353,11 +17876,17 @@ postMessage({ t: "started" });
         id: "create-from-phone",
         section: "you",
         icon: "key",
-        label: "Create an account using Phone",
+        // BitLogin's own window over the world, securing this guest, where the browser shows windows in VR (BitBrowser);
+        // else the phone.
+        label: () => windowsShownInVr() ? "Create an account" : "Create an account using Phone",
         short: "Create",
         // For the guest a headset is using: the pairing is one of the two things that leave VR.
         hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
         act: () => {
+          if (windowsShownInVr()) {
+            outOfVr(controls2, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
+            return;
+          }
           outOfVr(
             controls2,
             () => {
@@ -17064,7 +18593,7 @@ postMessage({ t: "started" });
     const refresh = () => {
       const now = people2();
       if (now.length && !profiles) {
-        profiles = createProfiles();
+        profiles = createProfiles(opts.names ? { query: opts.names } : {});
         profiles.onChange(() => controls2.signal("gate"));
       }
       if (now.length) void profiles?.fetch(now);
@@ -17184,8 +18713,8 @@ postMessage({ t: "started" });
   var clampLook = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? Math.round(Math.min(LOOK_RANGE[1], Math.max(LOOK_RANGE[0], v2)) * 100) / 100 : 1;
   var clampFov = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? Math.round(Math.min(FOV_RANGE[1], Math.max(FOV_RANGE[0], v2))) : null;
   var prefs = null;
-  var watchers4 = /* @__PURE__ */ new Set();
-  var keep3 = (p) => {
+  var watchers6 = /* @__PURE__ */ new Set();
+  var keep5 = (p) => {
     try {
       localStorage.setItem(DESK_PREFS_KEY, JSON.stringify(p));
     } catch {
@@ -17200,7 +18729,7 @@ postMessage({ t: "started" });
     }
     const came = arrivedSettings();
     prefs = { look: clampLook(came.look ?? kept2.look), fov: came.fov !== void 0 ? clampFov(came.fov) : clampFov(kept2.fov) };
-    if (came.look !== void 0 || came.fov !== void 0) keep3(prefs);
+    if (came.look !== void 0 || came.fov !== void 0) keep5(prefs);
     reportSettings(
       "desk",
       () => ({ look: load().look, ...load().fov === null ? {} : { fov: load().fov } }),
@@ -17214,8 +18743,8 @@ postMessage({ t: "started" });
   }
   var change = (next) => {
     prefs = next;
-    keep3(next);
-    for (const w of watchers4) w();
+    keep5(next);
+    for (const w of watchers6) w();
   };
   var lookScale = () => load().look;
   var aimScaleNow = 1;
@@ -17224,8 +18753,8 @@ postMessage({ t: "started" });
   var visitorFov = () => currentForm() === "desk" ? load().fov : null;
   var setVisitorFov = (v2) => change({ ...load(), fov: v2 === null ? null : clampFov(v2) });
   function onDeskChange(cb) {
-    watchers4.add(cb);
-    return () => void watchers4.delete(cb);
+    watchers6.add(cb);
+    return () => void watchers6.delete(cb);
   }
   var after = (steps, at) => steps[(at + 1) % steps.length];
   function addDeskControls(controls2, o) {
@@ -17268,170 +18797,6 @@ postMessage({ t: "started" });
     onDeskChange(() => controls2.setTarget(""));
   }
 
-  // packages/sdk/src/means.ts
-  var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
-  var MEAN_REACH = PRESS.meanReach;
-  var MEANT_THINGS_MOST = 200;
-  var ctrlCrouching = /* @__PURE__ */ new Set();
-  var isCtrl = (code) => code === "ControlLeft" || code === "ControlRight";
-  var crouchOnCtrl = () => ctrlCrouching.size > 0;
-  var plainPress = (e) => !e.metaKey && !e.altKey && (!e.ctrlKey || crouchOnCtrl());
-  function createMeansHub(o) {
-    const sets = /* @__PURE__ */ new Set();
-    const meant = () => [...new Set([...sets].flatMap((s) => s.said.map((m) => m.meaning)))];
-    const tell2 = (meaning, value) => {
-      for (const s of [...sets]) {
-        if (!s.said.some((m) => m.meaning === meaning)) continue;
-        const kind = MEANINGS[meaning];
-        if (kind === "hold" || kind === "amount") {
-          if (s.held.get(meaning) === value || !s.held.has(meaning) && (value === false || value === 0)) continue;
-          if (value === false || value === 0) s.held.delete(meaning);
-          else s.held.set(meaning, value);
-        }
-        for (const fn of [...s.fns.get(meaning) ?? []]) {
-          try {
-            fn(value);
-          } catch {
-          }
-        }
-      }
-    };
-    let listening = false;
-    let barPaused = false;
-    const down = /* @__PURE__ */ new Map();
-    const keyWay = () => {
-      const way = o.way();
-      return way === "intense" || way === "casual" ? way : null;
-    };
-    const onDown = (e) => {
-      if (e.repeat || e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl() || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
-      const way = keyWay();
-      if (!way) return;
-      const gives = meaningsOfKey(e.code, way, meant());
-      if (!gives.length) return;
-      down.set(e.code, gives);
-      if (isCtrl(e.code) && gives.includes("crouch")) ctrlCrouching.add(down);
-      for (const m of gives) {
-        if (m === "choose") tell2(m, CHOOSE_KEYS.indexOf(e.code) + 1);
-        else tell2(m, true);
-      }
-    };
-    const onUp = (e) => {
-      const gave = down.get(e.code);
-      if (!gave) return;
-      down.delete(e.code);
-      if (![...down].some(([code, ms]) => isCtrl(code) && ms.includes("crouch"))) ctrlCrouching.delete(down);
-      const still = new Set([...down.values()].flat());
-      for (const m of gave) if ((MEANINGS[m] === "hold" || MEANINGS[m] === "release") && !still.has(m)) tell2(m, false);
-    };
-    const letAllUp = () => {
-      for (const [code] of down) onUp({ code });
-    };
-    const tend = () => {
-      const want2 = sets.size > 0 && typeof addEventListener === "function";
-      if (want2 && !listening) {
-        addEventListener("keydown", onDown);
-        addEventListener("keyup", onUp);
-        addEventListener("blur", letAllUp);
-        listening = true;
-      } else if (!want2 && listening) {
-        letAllUp();
-        removeEventListener("keydown", onDown);
-        removeEventListener("keyup", onUp);
-        removeEventListener("blur", letAllUp);
-        listening = false;
-      }
-      const choosing = meant().includes("choose");
-      if (choosing !== barPaused) {
-        barPaused = choosing;
-        o.pauseBar(choosing);
-      }
-    };
-    let saidTooMany = false;
-    const thingsOf = (m) => {
-      const all = [...m.things ?? []];
-      if (all.length > MEANT_THINGS_MOST && !saidTooMany) {
-        saidTooMany = true;
-        console.warn(`[nswp] means: "${m.meaning}" was said of ${all.length} things; the first ${MEANT_THINGS_MOST} are taken, and a click on the rest gives nothing.`);
-      }
-      return all.slice(0, MEANT_THINGS_MOST);
-    };
-    return {
-      meant,
-      held(meaning) {
-        for (const s of sets) {
-          const v2 = s.held.get(meaning);
-          if (v2 !== void 0 && v2 !== false && v2 !== 0) return true;
-        }
-        return false;
-      },
-      things() {
-        const out = [];
-        const seen = /* @__PURE__ */ new Set();
-        for (const s of sets)
-          for (const m of s.said) {
-            if (!m.things || !CLICKED_MEANINGS.includes(m.meaning)) continue;
-            for (const thing of m.things) {
-              if (thing == null || seen.has(thing)) continue;
-              seen.add(thing);
-              out.push({ meaning: m.meaning, ...m.says ? { says: m.says } : {}, thing });
-            }
-          }
-        return out;
-      },
-      give(meaning, value) {
-        if (!isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
-        tell2(meaning, value);
-      },
-      meanOn(meaning, thing) {
-        if (!isMeaning(meaning) || !CLICKED_MEANINGS.includes(meaning)) return;
-        for (const s of [...sets]) {
-          if (!s.said.some((m) => m.meaning === meaning && m.things?.includes(thing))) continue;
-          const values = MEANINGS[meaning] === "hold" ? [true, false] : [true];
-          for (const value of values)
-            for (const fn of [...s.fns.get(meaning) ?? []]) {
-              try {
-                fn(value, thing);
-              } catch {
-              }
-            }
-        }
-      },
-      means(list) {
-        const said3 = (Array.isArray(list) ? list : []).filter((m) => m && isMeaning(m.meaning)).map((m) => ({ meaning: m.meaning, ...typeof m.says === "string" && m.says ? { says: m.says.slice(0, 60) } : {}, ...Array.isArray(m.things) && m.things.length ? { things: thingsOf(m) } : {} }));
-        const set = { said: said3, fns: /* @__PURE__ */ new Map(), held: /* @__PURE__ */ new Map() };
-        sets.add(set);
-        tend();
-        let gone = false;
-        return {
-          said: said3,
-          on(meaning, fn) {
-            if (!isMeaning(meaning) || gone) return () => {
-            };
-            let fns = set.fns.get(meaning);
-            if (!fns) set.fns.set(meaning, fns = /* @__PURE__ */ new Set());
-            fns.add(fn);
-            return () => void fns.delete(fn);
-          },
-          is(meaning) {
-            return set.held.has(meaning);
-          },
-          mean(meaning, value = true) {
-            if (gone || !isMeaning(meaning) || typeof value !== "boolean" && !Number.isFinite(value)) return;
-            tell2(meaning, value);
-          },
-          done() {
-            if (gone) return;
-            for (const [m] of set.held) for (const fn of [...set.fns.get(m) ?? []]) fn(MEANINGS[m] === "amount" ? 0 : false);
-            gone = true;
-            sets.delete(set);
-            tend();
-          }
-        };
-      }
-    };
-  }
-
   // packages/sdk/src/ask-once.ts
   function mayAskHowTheyMove() {
     try {
@@ -17440,1081 +18805,6 @@ postMessage({ t: "started" });
     } catch {
       return false;
     }
-  }
-
-  // packages/sdk/src/offer.ts
-  var OFFER_WORDS = { pad: "Show game controls", padShort: "Controls", intense: "Play the intense way", notNow: "Not now" };
-  var wordsOf = (kind) => kind === "pad" ? { label: OFFER_WORDS.pad, short: OFFER_WORDS.padShort } : { label: OFFER_WORDS.intense, short: OFFER_WORDS.intense };
-  var OFFER_ROW = "offer-";
-  var OFFER_WAITS_MS = 2e3;
-  var OFFER_AFTER_TABS = ["how-you-move-desk", "how-you-move", "bl-asks"];
-  function createOffers(host, now = () => Date.now()) {
-    const startedAt = now();
-    const queue2 = [];
-    const said3 = /* @__PURE__ */ new Set();
-    const declined = /* @__PURE__ */ new Set();
-    let next = 1;
-    const padsTaken = /* @__PURE__ */ new Set();
-    const tellPad = () => host.setPad?.(padsTaken.size > 0);
-    let timer = null;
-    let stopWatching = null;
-    const ids = (e) => ({ show: `${OFFER_ROW}${e.n}-show`, notNow: `${OFFER_ROW}${e.n}-not-now` });
-    const answer = (e, taken) => {
-      e.taken = taken;
-      for (const fn of [...e.fns]) {
-        try {
-          fn(taken);
-        } catch {
-        }
-      }
-    };
-    const take = (e) => {
-      if (e.kind === "intense" && host.moving() === "casual" && !host.run("fps")) return;
-      const id2 = ids(e);
-      host.remove(id2.show);
-      host.remove(id2.notNow);
-      if (e.kind) declined.delete(e.kind);
-      if (e.kind === "pad") {
-        padsTaken.add(e.n);
-        tellPad();
-      }
-      answer(e, true);
-      settle(e);
-    };
-    const askRow = (e) => host.add({ id: ids(e).show, section: "moving", icon: "play", label: wordsOf(e.kind ?? "pad").label, act: () => take(e) });
-    const decline = (e) => {
-      host.remove(ids(e).notNow);
-      askRow(e);
-      if (e.kind) declined.add(e.kind);
-      answer(e, false);
-      settle(e);
-    };
-    const settle = (e) => {
-      const i = queue2.indexOf(e);
-      if (i >= 0 && (e.gone || e.taken !== null)) queue2.splice(i, 1);
-      tend();
-    };
-    const show = (e) => {
-      e.up = true;
-      const id2 = ids(e);
-      const words2 = wordsOf(e.kind);
-      host.add(
-        // In Moving, and leading the bar where the kit draws the menu (menu-above.ts never says it upward as the bar's).
-        { id: id2.show, section: "moving", icon: "play", tone: "primary", hotbar: true, lead: true, label: words2.label, short: words2.short, act: () => take(e) },
-        { id: id2.notNow, section: "moving", icon: "close", label: OFFER_WORDS.notNow, act: () => decline(e) }
-      );
-      const key = `${e.kind}
-${e.o.says}`;
-      if (!said3.has(key)) {
-        said3.add(key);
-        host.say(e.o.says);
-      }
-    };
-    const askingFirst = () => now() - startedAt < OFFER_WAITS_MS || host.showing().some((t) => OFFER_AFTER_TABS.includes(t));
-    const tend = () => {
-      const first = queue2[0];
-      if (first && !first.up && !askingFirst()) show(first);
-      const waiting3 = queue2.length > 0 && !queue2[0].up;
-      if (waiting3 && !stopWatching) stopWatching = host.subscribe(() => tend());
-      if (!waiting3 && stopWatching) {
-        stopWatching();
-        stopWatching = null;
-      }
-      if (waiting3 && !timer && now() - startedAt < OFFER_WAITS_MS) {
-        timer = setTimeout(() => {
-          timer = null;
-          tend();
-        }, OFFER_WAITS_MS - (now() - startedAt) + 10);
-      }
-    };
-    return (o) => {
-      const e = { n: next++, o: { ...o, says: String(o?.says ?? "").slice(0, 200) }, kind: null, taken: null, up: false, gone: false, fns: /* @__PURE__ */ new Set() };
-      const way = host.moving();
-      e.kind = way === "touch" && o?.pad ? "pad" : way === "casual" && o?.intense ? "intense" : null;
-      const made = {
-        get taken() {
-          return e.taken;
-        },
-        onAnswer(fn) {
-          e.fns.add(fn);
-          return () => void e.fns.delete(fn);
-        },
-        done() {
-          if (e.gone) return;
-          e.gone = true;
-          const id2 = ids(e);
-          host.remove(id2.show);
-          host.remove(id2.notNow);
-          if (e.taken === null) answer(e, false);
-          if (padsTaken.delete(e.n)) tellPad();
-          settle(e);
-        }
-      };
-      if (!e.kind) {
-        const taken = way === "intense" && !!o?.intense;
-        queueMicrotask(() => !e.gone && answer(e, taken));
-        e.taken = taken;
-        return made;
-      }
-      if (declined.has(e.kind)) {
-        askRow(e);
-        e.taken = false;
-        queueMicrotask(() => !e.gone && answer(e, false));
-        return made;
-      }
-      queue2.push(e);
-      tend();
-      return made;
-    };
-  }
-
-  // packages/sdk/src/ui/chat.ts
-  var CHAT_KEY = "nswp:chat";
-  var shown2 = null;
-  var watchers5 = /* @__PURE__ */ new Set();
-  function showsChat() {
-    if (shown2 !== null) return shown2;
-    const came = arrivedSettings().chat;
-    let kept2 = null;
-    try {
-      kept2 = localStorage.getItem(CHAT_KEY);
-    } catch {
-    }
-    shown2 = came ?? kept2 !== "0";
-    if (came !== void 0) keep4(shown2);
-    reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
-    return shown2;
-  }
-  var keep4 = (on4) => {
-    try {
-      if (on4) localStorage.removeItem(CHAT_KEY);
-      else localStorage.setItem(CHAT_KEY, "0");
-    } catch {
-    }
-  };
-  function setShowsChat(on4) {
-    showsChat();
-    shown2 = on4;
-    keep4(on4);
-    for (const w of watchers5) w();
-  }
-  function onChatChange(cb) {
-    watchers5.add(cb);
-    return () => void watchers5.delete(cb);
-  }
-  var LINK = /https:\/\/[^\s<>"'`]+/g;
-  function chatParts(text2) {
-    const out = [];
-    let at = 0;
-    for (const m of text2.matchAll(LINK)) {
-      let url = m[0];
-      for (; ; ) {
-        const last = url.at(-1);
-        const opens = { ")": "(", "]": "[", "}": "{" }[last];
-        if (/[.,;:!?]/.test(last)) url = url.slice(0, -1);
-        else if (opens && url.split(opens).length - 1 < url.split(last).length - 1) url = url.slice(0, -1);
-        else break;
-      }
-      if (!checkDestination(url).ok) continue;
-      if (m.index > at) out.push({ text: text2.slice(at, m.index) });
-      out.push({ text: url, link: url });
-      at = m.index + url.length;
-    }
-    if (at < text2.length) out.push({ text: text2.slice(at) });
-    return out;
-  }
-  function createUiChat(changed) {
-    let send = null;
-    let follow = null;
-    let title = "Room chat";
-    let lines = [];
-    let unread = 0;
-    let version = 0;
-    let count3 = 0;
-    const bump2 = () => {
-      version++;
-      changed();
-    };
-    onChatChange(() => {
-      if (!showsChat()) {
-        lines = [];
-        unread = 0;
-      }
-      bump2();
-    });
-    return {
-      attach(fn, opts = {}) {
-        send = fn;
-        title = opts.title ?? "Room chat";
-        lines = [];
-        unread = 0;
-        bump2();
-      },
-      detach() {
-        if (!send && !lines.length) return;
-        send = null;
-        lines = [];
-        unread = 0;
-        bump2();
-      },
-      add(line3) {
-        if (!send || !showsChat()) return;
-        const text2 = cleanChat(line3.text);
-        if (!text2) return;
-        lines.push({ key: `${line3.id ?? "n"}-${++count3}`, who: line3.note ? "" : cleanChat(line3.who ?? "").slice(0, 48), text: text2, mine: !!line3.mine, note: !!line3.note, color: line3.color ?? "", at: Date.now() });
-        if (lines.length > CHAT_LIMITS.kept) lines = lines.slice(-CHAT_LIMITS.kept);
-        if (!line3.mine && !line3.note) unread++;
-        bump2();
-      },
-      send(text2) {
-        if (!send || !showsChat()) return "There is nobody to write to: join the room first.";
-        if (!cleanChat(text2)) return null;
-        return send(text2) ?? null;
-      },
-      seen() {
-        if (!unread) return;
-        unread = 0;
-        bump2();
-      },
-      follow(url) {
-        const chk = checkDestination(url);
-        if (follow && chk.ok) follow(chk.value.url);
-      },
-      onFollow(fn) {
-        follow = fn;
-        bump2();
-      },
-      view() {
-        return { ready: !!send && showsChat(), title, lines, unread, limit: CHAT_LIMITS.chars, follows: !!follow, version };
-      }
-    };
-  }
-  function wrapWords(text2, measure, width, rows) {
-    const out = [];
-    let row = "";
-    const push = (word) => {
-      let rest = [...word];
-      while (rest.length) {
-        let n = rest.length;
-        while (n > 1 && measure(rest.slice(0, n).join("")) > width) n--;
-        const piece = rest.slice(0, n).join("");
-        rest = rest.slice(n);
-        if (rest.length) out.push(piece);
-        else row = piece;
-      }
-    };
-    for (const word of text2.split(" ").filter(Boolean)) {
-      const tried = row ? `${row} ${word}` : word;
-      if (measure(tried) <= width) row = tried;
-      else {
-        if (row) out.push(row);
-        row = "";
-        if (measure(word) <= width) row = word;
-        else push(word);
-      }
-    }
-    if (row) out.push(row);
-    if (out.length <= rows) return out;
-    const kept2 = out.slice(0, rows);
-    let last = [...kept2[rows - 1]];
-    while (last.length > 1 && measure(`${last.join("")}\u2026`) > width) last.pop();
-    kept2[rows - 1] = `${last.join("").trimEnd()}\u2026`;
-    return kept2;
-  }
-
-  // packages/sdk/src/ui/feed.ts
-  var FEED_LIMITS = { shown: 420, kept: 30 };
-  function createUiFeed(changed, now = () => Date.now()) {
-    let opts = null;
-    let posts = [];
-    let loading4 = false;
-    let said3 = "";
-    let version = 0;
-    let count3 = 0;
-    let asked2 = 0;
-    const bump2 = () => {
-      version++;
-      changed();
-    };
-    const sort = () => {
-      posts.sort((a, b) => b.at - a.at);
-      const kept2 = posts.filter((p, i) => p.state !== "out" || i < FEED_LIMITS.kept);
-      posts = kept2;
-    };
-    return {
-      attach(next) {
-        opts = next;
-        posts = [];
-        loading4 = false;
-        said3 = "";
-        asked2 = 0;
-        bump2();
-      },
-      detach() {
-        if (!opts) return;
-        opts = null;
-        posts = [];
-        loading4 = false;
-        said3 = "";
-        bump2();
-      },
-      opened() {
-        const mine = opts;
-        if (!mine?.load || loading4 || asked2 && now() - asked2 < 6e4) return;
-        asked2 = now();
-        loading4 = true;
-        bump2();
-        void mine.load().catch(() => null).then((got) => {
-          if (opts !== mine) return;
-          loading4 = false;
-          if (!got) said3 = "Your earlier posts couldn't be fetched just now.";
-          else {
-            const seen = new Set(posts.map((p) => p.key));
-            for (const p of got) {
-              const text2 = cleanLine(p.text, FEED_LIMITS.shown);
-              if (!text2 || seen.has(p.id) || !Number.isFinite(p.at)) continue;
-              seen.add(p.id);
-              posts.push({ key: p.id, text: text2, at: p.at, state: "out", id: p.id });
-            }
-            sort();
-          }
-          bump2();
-        });
-      },
-      send(text2) {
-        const mine = opts;
-        if (!mine) return "There is nothing to post with: sign in first.";
-        const words2 = cleanChat(text2);
-        if (!words2) return null;
-        const post = { key: `new-${++count3}`, text: words2, at: Math.floor(now() / 1e3), state: "sending" };
-        posts.unshift(post);
-        said3 = "";
-        bump2();
-        void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
-          if (opts !== mine) return;
-          post.state = how.ok ? "out" : "failed";
-          if (how.ok && how.id) post.id = how.id;
-          said3 = how.said;
-          bump2();
-        });
-        return null;
-      },
-      remove(key) {
-        const mine = opts;
-        const post = posts.find((p) => p.key === key);
-        if (!mine?.remove || !post?.id || post.state !== "out") return "That post can't be deleted from here.";
-        const id2 = post.id;
-        post.state = "removing";
-        said3 = "";
-        bump2();
-        void mine.remove(id2).catch(() => ({ ok: false, said: "That wasn't deleted." })).then((how) => {
-          if (opts !== mine) return;
-          if (how.ok) posts = posts.filter((p) => p !== post);
-          else post.state = "out";
-          said3 = how.said;
-          bump2();
-        });
-        return null;
-      },
-      view() {
-        const who2 = typeof opts?.who === "function" ? opts.who() : opts?.who ?? "";
-        const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
-        const lead = `Public, like a tweet: anyone can read what you send out here, as ${who2}, ${back}.${opts?.marked ? ` Each post is marked as sent from ${opts.marked}.` : ""}`;
-        return { ready: !!opts, title: "My public feed", who: who2, posts, loading: loading4, said: said3, lead, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
-      }
-    };
-  }
-  function ago(at, nowSec) {
-    const s = Math.max(0, nowSec - at);
-    if (s < 60) return "just now";
-    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-    const days = Math.floor(s / 86400);
-    if (days < 30) return days === 1 ? "1 day ago" : `${days} days ago`;
-    return new Date(at * 1e3).toISOString().slice(0, 10);
-  }
-
-  // packages/sdk/src/ui/letters.ts
-  function createUiLetters(changed, now = () => Date.now()) {
-    let opts = null;
-    let waiting3 = [];
-    let said3 = "";
-    let version = 0;
-    let count3 = 0;
-    const bump2 = () => {
-      version++;
-      changed();
-    };
-    return {
-      attach(next) {
-        opts = next;
-        waiting3 = [];
-        said3 = "";
-        bump2();
-      },
-      detach() {
-        if (!opts) return;
-        opts = null;
-        waiting3 = [];
-        said3 = "";
-        bump2();
-      },
-      touch: bump2,
-      seen() {
-        opts?.seen?.();
-      },
-      send(text2) {
-        const mine = opts;
-        if (!mine) return "There is nobody to write to: choose someone first.";
-        const words2 = cleanMessage(text2);
-        if (!words2) return null;
-        const line3 = { key: `new-${++count3}`, mine: true, who: "You", text: words2, at: Math.floor(now() / 1e3), state: "sending" };
-        waiting3.push(line3);
-        said3 = "";
-        bump2();
-        void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
-          if (opts !== mine) return;
-          if (how.ok) waiting3 = waiting3.filter((l) => l !== line3);
-          else line3.state = "failed";
-          said3 = how.said;
-          bump2();
-        });
-        return null;
-      },
-      view() {
-        const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
-        const lines = opts ? [...opts.lines().map((l) => ({ ...l, state: "out" })), ...waiting3].sort((a, b) => a.at - b.at) : [];
-        return {
-          ready: !!opts,
-          title: name ? `${name}, privately` : "Private messages",
-          with: name,
-          lines,
-          said: said3,
-          lead: name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
-          limit: MESSAGE_LIMITS.chars,
-          version
-        };
-      }
-    };
-  }
-
-  // packages/sdk/src/ui/own-look.ts
-  var KEY5 = "nswp:own-look";
-  var watchers6 = /* @__PURE__ */ new Set();
-  var on = null;
-  var keep5 = (yes) => {
-    try {
-      if (yes) globalThis.localStorage?.setItem(KEY5, "on");
-      else globalThis.localStorage?.removeItem(KEY5);
-    } catch {
-    }
-  };
-  function ownLookOn() {
-    if (on !== null) return on;
-    const came = arrivedSettings().ownLook;
-    let kept2 = null;
-    try {
-      kept2 = globalThis.localStorage?.getItem(KEY5) ?? null;
-    } catch {
-    }
-    on = came === true || kept2 === "on";
-    if (came === true) keep5(true);
-    reportSettings(
-      "own-look",
-      () => ownLookOn() ? { ownLook: true } : {},
-      (now) => void (now.ownLook === true && on !== true && setOwnLook(true))
-    );
-    return on;
-  }
-  function setOwnLook(yes) {
-    const was = ownLookOn();
-    on = yes;
-    keep5(yes);
-    if (was !== yes) for (const fn of watchers6) fn();
-  }
-  function onOwnLookChange(fn) {
-    watchers6.add(fn);
-    return () => void watchers6.delete(fn);
-  }
-
-  // packages/sdk/src/ui/model.ts
-  var KIT_QUESTION_TABS = ["how-you-move-desk", "how-you-move"];
-  var WORLD_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 };
-  var worldTileRefusal = (m, standard) => {
-    const name = typeof m?.name === "string" ? m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim() : "";
-    if (!name) return "a world's tile needs a name";
-    if (WORLD_TILE_REFUSED.names.includes(name.toLowerCase().replace(/\s+/g, " "))) return `"${name}" is BitPortal's menu's name, and a world's tile can't take it`;
-    if (m.icon && WORLD_TILE_REFUSED.icons.includes(m.icon)) return `the "${m.icon}" icon is the arch's, and a world's tile can't take it`;
-    const taken = (m.tabs ?? []).filter((t) => standard.includes(t));
-    if (taken.length) return `${taken.map((t) => `"${t}"`).join(", ")} ${taken.length === 1 ? "is" : "are"} BitPortal's own tab${taken.length === 1 ? "" : "s"}, and stay${taken.length === 1 ? "s" : ""} behind the arch`;
-    if (!m.press && !(m.tabs ?? []).length) return "a world's tile needs tabs of its own, or a press";
-    return "";
-  };
-  var CONTROLS_MOVING = ["headset", "intense", "casual", "touch"];
-  var PRESENCES = ["full", "quiet", "hidden"];
-  var CORNERS2 = ["top-left", "top-right", "bottom-left", "bottom-right"];
-  function cleanKeys2(now, k) {
-    const out = { ...now };
-    if (k && (k.menu === null || typeof k.menu === "string" && k.menu.length === 1)) out.menu = k.menu === null ? null : k.menu.toLowerCase();
-    if (k && typeof k.hotbar === "boolean") out.hotbar = k.hotbar;
-    if (k && (k.chat === null || typeof k.chat === "string" && k.chat.length === 1)) out.chat = k.chat === null ? null : k.chat.toLowerCase();
-    return out;
-  }
-  var read2 = (t) => typeof t === "function" ? t() : t ?? "";
-  var STANDARD = [
-    { id: "travel", label: "Travel", icon: "door" },
-    // Who the visitor is here. It has something in it only for one who came through a client (ui/identity.ts).
-    { id: "you", label: "You", icon: "you" },
-    // How other people see them. A visitor's own client fills this in, in its own place: a look is changed there and
-    // nowhere else (ui/identity.ts, protocol/05-looks.md). In a world it is empty, and isn't shown.
-    { id: "figure", label: "Your look", icon: "look" },
-    { id: "room", label: "Room", icon: "room" },
-    { id: "people", label: "People", icon: "people" },
-    // Who the visitor follows (following.ts). Empty, and not shown, for a guest.
-    { id: "following", label: "Following", icon: "list" },
-    // Their private messages (messaging.ts). Empty, and not shown, for a guest.
-    { id: "messages", label: "Messages", icon: "chat" },
-    // A world's boards, where it keeps score (scoring.ts). Added by the world; empty, and not shown, otherwise.
-    { id: "scores", label: "Scores", icon: "list" },
-    // What a world marks, and which of it the visitor has earned (achieving.ts). Added by the world, like Scores.
-    { id: "achievements", label: "Achievements", icon: "check" },
-    // The items a visitor has, and the one in their hand (bagging.ts). Empty, and not shown, for a guest.
-    { id: "bag", label: "Bag", icon: "save" },
-    { id: "camera", label: "Camera", icon: "camera" },
-    { id: "panels", label: "Panels", icon: "panel" },
-    { id: "view", label: "View", icon: "vr" },
-    { id: "moving", label: "Moving", icon: "step" },
-    { id: "sound", label: "Sound", icon: "sound" },
-    // How the controls themselves look. Called "Display", since "your look" is how other people see you.
-    { id: "look", label: "Display", icon: "look", note: "How these controls look to you: their colour, the size of their text, whether things move. They go with you from world to world." },
-    { id: "help", label: "Help", icon: "help" }
-  ];
-  var KEEPERS = { id: "guests", label: "Who comes in", icon: "people" };
-  var STANDARD_TABS = STANDARD.flatMap((s) => s.id === "people" ? [s.id, KEEPERS.id] : [s.id]);
-  var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
-  var rank = (id2) => {
-    const i = STANDARD_ORDER.indexOf(id2);
-    return i === -1 ? STANDARD_ORDER.length : i;
-  };
-  var inOrder = (list) => list.map((a, i) => [a, i]).sort((x, y) => rank(x[0].id) - rank(y[0].id) || x[1] - y[1]).map((x) => x[0]);
-  var PINS_KEY = "nswp:ui:pins";
-  function loadPins() {
-    try {
-      const kept2 = globalThis.localStorage?.getItem(PINS_KEY);
-      return kept2 === null || kept2 === void 0 ? null : cleanSettings({ pins: JSON.parse(kept2) }).pins ?? null;
-    } catch {
-      return null;
-    }
-  }
-  function savePins(pins) {
-    try {
-      globalThis.localStorage?.setItem(PINS_KEY, JSON.stringify(pins));
-    } catch {
-    }
-  }
-  var LOADING_WORDS = 80;
-  var SAY_STAYS = { least: 4200, most: 1e4, easy: 60, each: 70 };
-  var sayStays = (text2) => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text2].length - SAY_STAYS.easy) * SAY_STAYS.each);
-  function cleanLoading(state) {
-    if (!state || typeof state !== "object") return null;
-    const raw = typeof state.words === "string" ? state.words : "";
-    const words2 = [...raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, LOADING_WORDS).join("").trim();
-    const f = state.fraction;
-    const fraction = typeof f === "number" && Number.isFinite(f) ? Math.min(1, Math.max(0, f)) : null;
-    return { fraction, words: words2 };
-  }
-  var hubs = /* @__PURE__ */ new WeakMap();
-  var BAR_FIRST = ["main", "home", "go-home", "room-join", "room-mic"];
-  function barInOrder(keys) {
-    const first = BAR_FIRST.flatMap((id2) => keys.filter((k) => k.id === id2 && !k.lead));
-    const hand = keys.filter((k) => k.lead);
-    return [...first, ...hand, ...keys.filter((k) => !first.includes(k) && !k.lead)];
-  }
-  function createControls(opts) {
-    const sections = STANDARD.map((s) => ({ ...s }));
-    for (const s of opts.sections ?? []) addSection(s);
-    const actions = [];
-    const listeners = /* @__PURE__ */ new Set();
-    const sayers = /* @__PURE__ */ new Set();
-    const signals = /* @__PURE__ */ new Set();
-    let covered = { top: 0, bottom: 0, left: 0, right: 0 };
-    let movingAs = "casual";
-    let barKeysBefore = null;
-    let menuUp = false;
-    const typingIn = (e) => {
-      const t = e?.composedPath?.()[0] ?? e?.target;
-      return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
-    };
-    const meansHub = createMeansHub({
-      way: () => movingAs,
-      quiet: (e) => menuUp || typingIn(e),
-      pauseBar: (paused) => {
-        if (paused) {
-          barKeysBefore = keys.hotbar;
-          keys = cleanKeys2(keys, { hotbar: false });
-        } else {
-          keys = cleanKeys2(keys, { hotbar: barKeysBefore ?? keys.hotbar });
-          barKeysBefore = null;
-        }
-        changed();
-      }
-    });
-    const movingFns = /* @__PURE__ */ new Set();
-    const coverFns = /* @__PURE__ */ new Set();
-    let visitor = loadVisitorTheme();
-    const came = arrivedSettings();
-    const brought = { ...came.text !== void 0 ? { scale: came.text } : {}, ...came.motion !== void 0 ? { motion: came.motion } : {}, ...came.wrist !== void 0 ? { wrist: came.wrist } : {} };
-    if (Object.keys(brought).length) {
-      visitor = { ...visitor, ...brought };
-      saveVisitorTheme(visitor);
-    }
-    reportSettings(
-      "look",
-      () => ({ ...visitor.scale !== void 0 ? { text: visitor.scale } : {}, ...visitor.motion !== void 0 ? { motion: visitor.motion } : {}, ...visitor.wrist !== void 0 ? { wrist: visitor.wrist } : {} }),
-      // Their client's menu changed one (settings.ts, `changeSettings`): as their own hand on it here would.
-      (now) => {
-        const patch = { ...now.text !== void 0 ? { scale: now.text } : {}, ...now.motion !== void 0 ? { motion: now.motion } : {}, ...now.wrist !== void 0 ? { wrist: now.wrist } : {} };
-        if (!Object.keys(patch).length) return;
-        visitor = { ...visitor, ...patch };
-        saveVisitorTheme(visitor);
-        theme = resolveTheme(opts.theme, visitor);
-        changed();
-      }
-    );
-    let pins = loadPins();
-    if (came.pins !== void 0) {
-      pins = [...came.pins];
-      savePins(pins);
-    }
-    reportSettings(
-      "pins",
-      () => pins ? { pins } : {},
-      (now) => {
-        if (now.pins === void 0) return;
-        pins = [...now.pins];
-        savePins(pins);
-        changed();
-      }
-    );
-    let skin = cleanUi(opts.ui);
-    const skinColours = () => {
-      const out = {};
-      for (const k of UI_SKIN.colours) if (skin.skin[k]) out[k] = skin.skin[k];
-      return out;
-    };
-    let worldPatch = {};
-    const worldAsk = () => ({ ...opts.theme, ...skinColours(), ...worldPatch });
-    const drawnAsk = () => {
-      const ask = worldAsk();
-      if (!ownLookOn()) return ask;
-      const { accent: _a, ink: _i, glass: _g, warn: _w, ...rest } = ask;
-      return rest;
-    };
-    let theme = resolveTheme(drawnAsk(), visitor);
-    const worldColours = () => {
-      const w = resolveTheme(worldAsk(), {});
-      return { accent: w.accent, ink: w.ink, glass: w.glass, warn: w.warn };
-    };
-    let hudGiven = false;
-    const hudNow = () => hudGiven ? skin.hud : uiHudNow(skin, meansHub.meant().length);
-    let toldOfOwnHud = false;
-    const tellOfOwnHud = () => {
-      if (toldOfOwnHud || hudGiven || skin.hud !== "own") return;
-      setTimeout(() => {
-        if (toldOfOwnHud || skin.hud !== "own" || meansHub.meant().length > 0) return;
-        toldOfOwnHud = true;
-        console.warn(`NSWP: this world's ui.hud is "own", but it means no action (controls.means), so the client's bar stays, drawn in its skin: the bar is then the only place a visitor finds its keys. Say what a player can do with controls.means, and the bar steps aside.`);
-      }, 4e3);
-    };
-    tellOfOwnHud();
-    const looksNow = () => {
-      if (ownLookOn()) return { whole: {}, pieces: {} };
-      const h = hudNow();
-      const visitorColours = UI_SKIN.colours.some((k) => visitor[k] !== void 0);
-      const pick = (l, colours) => {
-        const out2 = {};
-        for (const [k, v2] of Object.entries(l ?? {})) {
-          const colour2 = UI_SKIN.colours.includes(k);
-          if (colour2 ? colours && !visitorColours : h !== "full") out2[k] = v2;
-        }
-        return out2;
-      };
-      const { pieces, bar: _bar, ...whole2 } = skin.skin;
-      const out = { whole: pick(whole2, false), pieces: {} };
-      for (const p of UI_SKIN.pieces) {
-        const one = pick(pieces?.[p], true);
-        if (Object.keys(one).length) out.pieces[p] = one;
-      }
-      return out;
-    };
-    const skinSaid = () => skin.hud === "full" && !Object.keys(skin.skin).length && skin.mark.dim === 1 && skin.mark.corner === "top-right" ? void 0 : { ...skin, hud: hudNow() };
-    sayWorldLook(worldColours(), skinSaid());
-    let target2 = "";
-    let detail = [];
-    let loading4 = null;
-    let presence3 = PRESENCES.includes(opts.presence) ? opts.presence : "full";
-    let playing = false;
-    let padUp = false;
-    let heldSide = "right";
-    const drawnAs = () => presence3 === "hidden" ? "hidden" : playing || hudNow() === "own" ? "quiet" : "full";
-    let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
-    let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
-    let claimed = false;
-    const changed = () => {
-      for (const fn of listeners) fn();
-    };
-    const chat = createUiChat(changed);
-    const feed = createUiFeed(changed);
-    const letters = createUiLetters(changed);
-    const toldOfTabs = /* @__PURE__ */ new Set();
-    const tellOfTab = (id2) => {
-      if (toldOfTabs.has(id2) || KIT_QUESTION_TABS.includes(id2)) return;
-      toldOfTabs.add(id2);
-      if (cleanMenuWorld({ sections: [{ id: id2, label: "a tab", rows: [] }] }, { own: true })?.sections.length) return;
-      console.warn(`NSWP: the tab "${id2}" is in this world's own menu, but will not be in a client's (BitPortal's): a tab's id is a lowercase word of letters, digits and hyphens, beginning with a letter, twelve at most. Its rows go with it.`);
-    };
-    function addSection(s) {
-      tellOfTab(s.id);
-      const i = sections.findIndex((x) => x.id === s.id);
-      if (i === -1) sections.push({ ...s });
-      else sections[i] = { ...sections[i], ...s };
-    }
-    let worldTile = null;
-    let menuOf = "kit";
-    const worldTabs = () => worldTile && !worldTile.press ? worldTile.tabs ?? [] : [];
-    let offers3 = null;
-    const controls2 = {
-      get theme() {
-        return theme;
-      },
-      get worldColours() {
-        return worldColours();
-      },
-      add(...more) {
-        for (const a of more) {
-          const i = actions.findIndex((x) => x.id === a.id);
-          if (i === -1) actions.push(a);
-          else actions[i] = a;
-        }
-        changed();
-      },
-      has: (id2) => actions.some((x) => x.id === id2),
-      remove(id2) {
-        const i = actions.findIndex((x) => x.id === id2);
-        if (i !== -1) actions.splice(i, 1);
-        changed();
-      },
-      worldMenu(m) {
-        if (m === null) {
-          if (!worldTile) return true;
-          worldTile = null;
-          menuOf = "kit";
-          changed();
-          return true;
-        }
-        const why = worldTileRefusal(m, STANDARD_TABS);
-        if (why) {
-          console.warn(`NSWP: controls.worldMenu refused: ${why}. The arch beside it is the visitor's way out of any world, and nothing may pass for it.`);
-          return false;
-        }
-        const name = m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim().slice(0, WORLD_TILE_REFUSED.nameMost);
-        worldTile = { ...m, name, ...m.tabs ? { tabs: [...new Set(m.tabs)] } : {} };
-        for (const id2 of worldTile.tabs ?? []) tellOfTab(id2);
-        changed();
-        return true;
-      },
-      get worldTile() {
-        return worldTile;
-      },
-      get menuOf() {
-        return menuOf;
-      },
-      set menuOf(next) {
-        const to = next === "world" && worldTile ? "world" : "kit";
-        if (to === menuOf) return;
-        menuOf = to;
-        changed();
-      },
-      addSection(s) {
-        addSection(s);
-        changed();
-      },
-      get presence() {
-        return drawnAs();
-      },
-      get skin() {
-        return skin;
-      },
-      get hud() {
-        return hudNow();
-      },
-      setSkin(ui, how) {
-        skin = cleanUi(ui);
-        hudGiven = how?.drawnNow === true;
-        theme = resolveTheme(drawnAsk(), visitor);
-        sayWorldLook(worldColours(), skinSaid());
-        tellOfOwnHud();
-        changed();
-      },
-      openMenu() {
-        controls2.signal("openMenu");
-      },
-      setPlaying(on4) {
-        if (on4 === playing) return;
-        playing = on4;
-        if (on4 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: your controls are behind the mark.");
-        changed();
-      },
-      setPresence(next) {
-        if (!PRESENCES.includes(next) || next === presence3) return;
-        presence3 = next;
-        changed();
-      },
-      setCorner(next) {
-        if (!CORNERS2.includes(next) || next === corner) return;
-        corner = next;
-        changed();
-      },
-      setTitle(title, sub) {
-        if (typeof title !== "string" || sub !== void 0 && typeof sub !== "string") return;
-        if (title === opts.title && (sub === void 0 || sub === (opts.address ?? ""))) return;
-        opts.title = title;
-        if (sub !== void 0) opts.address = sub;
-        changed();
-      },
-      setKeys(next) {
-        keys = cleanKeys2(keys, next);
-        changed();
-      },
-      claimInput(next) {
-        if (claimed === next) return;
-        claimed = next;
-        changed();
-      },
-      setLoading(state) {
-        const next = cleanLoading(state);
-        if (JSON.stringify(next) === JSON.stringify(loading4)) return;
-        loading4 = next;
-        changed();
-      },
-      setTarget(text2, more = []) {
-        const next = text2 ? more.filter((line3) => typeof line3 === "string" && line3.trim()).slice(0, 4) : [];
-        if (text2 === target2 && next.join("\n") === detail.join("\n")) return;
-        target2 = text2;
-        detail = next;
-        changed();
-      },
-      say(text2) {
-        for (const fn of sayers) fn(text2);
-      },
-      run(id2, typed, file) {
-        const a = actions.find((x) => x.id === id2);
-        if (!a || a.hidden?.() || a.kind === "line") return false;
-        for (const fn of signals) fn("press");
-        void Promise.resolve().then(() => a.kind === "file" ? a.act(void 0, file) : a.act(a.kind === "field" || a.kind === "slider" ? typed : void 0)).catch(() => {
-        }).finally(changed);
-        return true;
-      },
-      setTheme(patch, keep8 = false) {
-        if (keep8) {
-          visitor = { ...visitor, ...patch };
-          saveVisitorTheme(visitor);
-        }
-        worldPatch = keep8 ? {} : patch;
-        theme = resolveTheme(drawnAsk(), visitor);
-        sayWorldLook(worldColours(), skinSaid());
-        changed();
-      },
-      get pins() {
-        return pins ?? [];
-      },
-      setPinned(section, pinned) {
-        const now = pins ?? [];
-        if (pinned === now.includes(section)) return true;
-        if (pinned && (now.length >= PINS_MOST || cleanSettings({ pins: [section] }).pins?.length !== 1)) return false;
-        pins = pinned ? [...now, section] : now.filter((id2) => id2 !== section);
-        savePins(pins);
-        changed();
-        return true;
-      },
-      view() {
-        const showing2 = inOrder(actions.filter((a) => !a.hidden?.()));
-        const pressable = showing2.filter((a) => a.kind !== "line" && a.kind !== "slider");
-        const own2 = pressable.filter((a) => !a.kept);
-        const bar = [...barInOrder(own2.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
-        const item = (a) => {
-          const slot = bar.indexOf(a);
-          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
-        };
-        const known = new Set(sections.map((s) => s.id));
-        const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
-        const shown5 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card);
-        return {
-          title: opts.title,
-          address: opts.address ?? "",
-          target: target2,
-          detail,
-          loading: loading4,
-          sections: shown5,
-          hotbar: bar.map(item),
-          // Only tabs this place has: a tab pinned in another world that isn't here is kept, and not shown.
-          pins: (pins ?? []).flatMap((id2, i) => {
-            const tab = shown5.find((x) => x.id === id2);
-            const n = bar.length + i + 1;
-            return tab ? [{ id: id2, label: tab.label, icon: tab.icon, key: n <= 9 ? String(n) : "" }] : [];
-          }),
-          pinsFull: (pins ?? []).length >= PINS_MOST,
-          theme,
-          presence: drawnAs(),
-          level: presence3,
-          playing,
-          hud: hudNow(),
-          skin,
-          looks: looksNow(),
-          barTop: !ownLookOn() && hudNow() === "restyled" && skin.skin.bar === "top",
-          pad: padUp,
-          heldSide,
-          // A HUD of its own: the mark in the corner its skin says.
-          corner: hudNow() === "own" ? skin.mark.corner : corner,
-          // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
-          keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
-          world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press } : null,
-          chat: chat.view(),
-          feed: feed.view(),
-          letters: letters.view()
-        };
-      },
-      subscribe(fn) {
-        listeners.add(fn);
-        return () => listeners.delete(fn);
-      },
-      offer(o) {
-        offers3 ?? (offers3 = createOffers({
-          add: (...a) => controls2.add(...a),
-          remove: (id2) => controls2.remove(id2),
-          say: (text2) => controls2.say(text2),
-          run: (id2) => controls2.run(id2),
-          moving: () => movingAs,
-          showing: () => controls2.view().sections.map((x) => x.id),
-          subscribe: (fn) => controls2.subscribe(fn),
-          setPad: (on4) => controls2.setPad(on4)
-        }));
-        return offers3(o);
-      },
-      means(list) {
-        const m = meansHub.means(list);
-        sayWorldLook(worldColours(), skinSaid());
-        changed();
-        return {
-          ...m,
-          done() {
-            m.done();
-            sayWorldLook(worldColours(), skinSaid());
-            changed();
-          }
-        };
-      },
-      meantThings() {
-        return meansHub.things();
-      },
-      setPad(on4) {
-        if (on4 === padUp) return;
-        padUp = on4;
-        changed();
-      },
-      setHeldSide(side) {
-        const next = side === "left" ? "left" : "right";
-        if (next === heldSide) return;
-        heldSide = next;
-        changed();
-      },
-      get pad() {
-        return padUp;
-      },
-      meanOn(meaning, thing) {
-        meansHub.meanOn(meaning, thing);
-      },
-      signal(name) {
-        if (name === "menuOpen") menuUp = true;
-        else if (name === "menuClose") menuUp = false;
-        for (const fn of signals) {
-          try {
-            fn(name);
-          } catch {
-          }
-        }
-      },
-      onSignal(fn) {
-        signals.add(fn);
-        return () => signals.delete(fn);
-      },
-      cover() {
-        return { ...covered };
-      },
-      onCover(fn) {
-        coverFns.add(fn);
-        return () => coverFns.delete(fn);
-      },
-      moving() {
-        return movingAs;
-      },
-      onMoving(fn) {
-        movingFns.add(fn);
-        return () => movingFns.delete(fn);
-      },
-      setMoving(next) {
-        if (!CONTROLS_MOVING.includes(next) || next === movingAs) return;
-        movingAs = next;
-        for (const fn of movingFns) fn(movingAs);
-      },
-      setCover(next) {
-        const was = covered;
-        const px = (n) => typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
-        covered = { top: px(next?.top), bottom: px(next?.bottom), left: px(next?.left), right: px(next?.right) };
-        if (covered.top === was.top && covered.bottom === was.bottom && covered.left === was.left && covered.right === was.right) return;
-        const root = typeof document === "undefined" ? null : document.documentElement;
-        if (root?.style) for (const edge of ["top", "bottom", "left", "right"]) root.style.setProperty(`--nswp-cover-${edge}`, `${covered[edge]}px`);
-        for (const fn of coverFns) fn({ ...covered });
-      },
-      onSay(fn) {
-        sayers.add(fn);
-        return () => sayers.delete(fn);
-      },
-      chat,
-      feed,
-      letters
-    };
-    onOwnLookChange(() => {
-      theme = resolveTheme(drawnAsk(), visitor);
-      changed();
-    });
-    const keep7 = (patch) => controls2.setTheme(patch, true);
-    controls2.add(
-      ...UI_PRESETS.map(
-        (p) => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep7({ accent: p.accent }) })
-      ),
-      { id: "look-size", section: "look", icon: "size", label: () => theme.scale > 1 ? "Text: larger" : "Text: normal", on: () => theme.scale > 1, act: () => keep7({ scale: theme.scale > 1 ? 1 : 1.25 }) },
-      { id: "look-motion", section: "look", icon: "motion", label: () => theme.motion ? "Motion: on" : "Motion: off", on: () => theme.motion, act: () => keep7({ motion: !theme.motion }) },
-      // Every world's console in the client's own look (D2): theirs, and on goes with them.
-      { id: "look-own", section: "look", icon: "look", short: "Own look", label: () => ownLookOn() ? "Use BitPortal's look in every world: on" : "Use BitPortal's look in every world: off", on: () => ownLookOn(), act: () => setOwnLook(!ownLookOn()) },
-      {
-        id: "look-wrist",
-        section: "look",
-        icon: "menu",
-        // In a headset the menu is on the arm, on either hand turned palm up (console.ts): on, or off. "left" and
-        // "right" are both on, as they are kept in every world's settings (settings.ts).
-        label: () => theme.wrist === "off" ? "Menu on your arm: off" : "Menu on your arm: on",
-        on: () => theme.wrist !== "off",
-        act: () => keep7({ wrist: theme.wrist === "off" ? "left" : "off" })
-      },
-      { id: "look-reset", section: "look", icon: "turn", label: "Back to this world's look", hidden: () => Object.keys(visitor).length === 0, act: () => {
-        visitor = {};
-        saveVisitorTheme({});
-        theme = resolveTheme(drawnAsk(), visitor);
-      } }
-    );
-    hubs.set(controls2, meansHub);
-    return controls2;
   }
 
   // packages/sdk/src/stroll.ts
@@ -18587,6 +18877,12 @@ ${e.o.says}`;
   var DOOR_SPACING = 2.5;
   var DOOR_GLOW_FADE_S = 0.6;
   var DOOR_GLOW_STRENGTH = 1.8;
+  var MAIN_DOOR_SCALE = 1.25;
+  var MAIN_DOOR_HEIGHT = PORTAL_HEIGHT * MAIN_DOOR_SCALE;
+  var MAIN_DOOR_SPRING = MAIN_DOOR_HEIGHT - PORTAL_WIDTH / 2;
+  var MAIN_DOOR_SIGN_HEIGHT = MAIN_DOOR_HEIGHT + 1.12;
+  var MAIN_DOOR_NEON = "#ffb45c";
+  var MAIN_DOOR_HYPERSPACE = "#5aa8ff";
 
   // packages/sdk/src/audio-latency.ts
   var LATENCY_MOST_S = 1;
@@ -18603,6 +18899,19 @@ ${e.o.says}`;
   var nudgeMs = 0;
   function setSoundNudge(ms) {
     nudgeMs = cleanSoundNudge(ms) ?? 0;
+  }
+
+  // packages/sdk/src/sound-note.ts
+  var SOUND_PLACE_WORDS = {
+    none: "This place has no music of its own.",
+    world: "This place plays its own music.",
+    kit: "This place plays the music every world starts with.",
+    made: "This place's music is made by your browser, from its name."
+  };
+  var SOUND_OWN_WORDS = "Your own music is kept in this browser, for this site, and only you hear it.";
+  var SOUND_OFF_WORDS = "All sound is off.";
+  function soundNote(music, off) {
+    return `${off ? `${SOUND_OFF_WORDS} ` : ""}${SOUND_PLACE_WORDS[music]} ${SOUND_OWN_WORDS}`;
   }
 
   // packages/sdk/src/file-store.ts
@@ -19901,7 +20210,8 @@ ${e.o.says}`;
         id: "sound",
         label: "Sound",
         icon: "sound",
-        note: () => `${sounds2.levels.off ? "All sound is off. " : ""}${sounds2.music === "none" ? "This place has no music of its own." : sounds2.music === "world" ? "This place plays its own music." : sounds2.music === "kit" ? "This place plays the music every world starts with." : "This place's music is made by your browser, from its name."} Your own music is kept in this browser, for this site, and only you hear it.`
+        // Under a client's menu, the client's own page and the world each keep only their own part (sound-note.ts).
+        note: () => soundNote(sounds2.music, sounds2.levels.off)
       });
       songs.forEach(
         (s, i) => controls2.add({
@@ -20138,6 +20448,19 @@ ${e.o.says}`;
   var JUMP_SPEED = Math.sqrt(2 * JUMP_GRAVITY * JUMP_HEIGHT);
 
   // packages/sdk/src/fresh.ts
+  function localBuilds(fn) {
+    if (!onLocalHost() || typeof EventSource !== "function") return () => {
+    };
+    let heard;
+    try {
+      heard = new EventSource(LOCAL_BUILD_PATH);
+    } catch {
+      return () => {
+      };
+    }
+    heard.addEventListener("built", fn);
+    return () => heard.close();
+  }
   function reloadAfresh() {
     let gone = false;
     const go2 = () => {
@@ -20208,6 +20531,15 @@ ${e.o.says}`;
       });
       return asking;
     };
+    const built = () => {
+      if (stopped) return;
+      stale = true;
+      if (!o.busy?.()) return reload();
+      if (!told) {
+        told = true;
+        o.onStale?.();
+      }
+    };
     const onVisible = () => {
       if (document.visibilityState === "visible") void check2(true);
     };
@@ -20215,6 +20547,8 @@ ${e.o.says}`;
       if (e.persisted) void check2(true);
     };
     let timer;
+    const unhear = o.builds ? o.builds(built) : !o.manual ? localBuilds(built) : () => {
+    };
     if (!o.manual && typeof document !== "undefined") {
       document.addEventListener("visibilitychange", onVisible);
       addEventListener("pageshow", onShow);
@@ -20231,6 +20565,7 @@ ${e.o.says}`;
       reload,
       stop() {
         stopped = true;
+        unhear();
         clearInterval(timer);
         if (typeof document !== "undefined") {
           document.removeEventListener("visibilitychange", onVisible);
@@ -20245,9 +20580,12 @@ ${e.o.says}`;
     const at = typeof document !== "undefined" ? document.activeElement : null;
     return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
   };
+  function reloadWouldBreak(controls2, busy) {
+    return controls2.view().chat.ready || writing() || signingIn() || busy?.() === true;
+  }
   function freshAction(controls2, opts = {}) {
     const fresh = opts.fresh ?? watchFresh({
-      busy: () => controls2.view().chat.ready || writing() || opts.busy?.() === true,
+      busy: () => reloadWouldBreak(controls2, opts.busy),
       onStale: () => {
         controls2.say("This place has been updated since you opened it. Reload for the latest: it is on your bar, and under Help.");
         controls2.signal("fresh");
@@ -20267,14 +20605,14 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/ui/headset.ts
-  var granted = false;
+  var grants = 0;
   var waitingForGrant = /* @__PURE__ */ new Set();
   try {
     if (typeof navigator !== "undefined" && navigator.xr && !/WebXRViewer\//i.test(navigator.userAgent)) {
       navigator.xr.addEventListener("sessiongranted", () => {
-        granted = true;
-        for (const fn of [...waitingForGrant]) fn();
-        waitingForGrant.clear();
+        const again = grants > 0;
+        grants++;
+        for (const fn of [...waitingForGrant]) fn(again);
       });
     }
   } catch {
@@ -20415,7 +20753,7 @@ ${e.o.says}`;
           }, hold);
           return;
         }
-        if (points.some((p, i) => Math.hypot(p.x - from[i].x, p.y - from[i].y) > slop)) cancel();
+        if (points.some((p, i) => hypot(p.x - from[i].x, p.y - from[i].y) > slop)) cancel();
       },
       cancel
     };
@@ -20439,12 +20777,12 @@ ${e.o.says}`;
   // packages/sdk/src/actions.ts
   function deadzone(x, y, inner = 0.2) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return [0, 0];
-    const far = Math.hypot(x, y);
+    const far = hypot(x, y);
     if (far <= inner) return [0, 0];
     const scale = Math.min(1, (far - inner) / (1 - inner)) / far;
     return [x * scale, y * scale];
   }
-  var DEFAULT_COMFORT = { move: "steps", turn: "steps", turnStep: 30, narrow: true, fade: true, moveHand: "left" };
+  var DEFAULT_COMFORT = { move: "smooth", turn: "smooth", turnStep: 30, narrow: false, fade: false, moveHand: "left" };
   var CASUAL_COMFORT = { move: "steps", turn: "steps", narrow: true, fade: true };
   var INTENSE_COMFORT = { move: "smooth", turn: "smooth", narrow: false, fade: false };
   var isIntense = (comfort) => comfort.move === "smooth" && comfort.turn === "smooth";
@@ -20547,7 +20885,7 @@ ${e.o.says}`;
           if (strafe !== 0 || y !== 0) {
             pushed = true;
             if (p.pad.press) this.running = true;
-            const pace2 = WALK_SPEED2 * (this.running ? RUN_FACTOR : 1) * dt / Math.max(1, Math.hypot(strafe, y));
+            const pace2 = WALK_SPEED2 * (this.running ? RUN_FACTOR : 1) * dt / Math.max(1, hypot(strafe, y));
             intent.walk[0] += strafe * pace2;
             intent.walk[1] += y * pace2;
             sliding = true;
@@ -20592,9 +20930,11 @@ ${e.o.says}`;
   };
 
   // packages/sdk/src/comfort-controls.ts
-  var MOVE_QUESTION = {
-    casual: "Casual: point to step, turn in notches",
-    intense: "Intense: walk and turn smoothly with the sticks"
+  var MOVE_NOTE = {
+    says: "You walk and turn smoothly with the sticks. If that makes you feel unwell, move in steps: point at the floor to step there, and turn a notch at a time. Moving, in this menu, changes it whenever you like.",
+    steps: "Move in steps instead",
+    smooth: "Keep moving smoothly",
+    stays: 15
   };
   function keepComfort(o) {
     const came = arrivedSettings();
@@ -20684,31 +21024,38 @@ ${e.o.says}`;
           act: () => change2({ fade: !comfort.fade })
         }
       );
-      let asking = false;
-      const answer = (intense) => {
-        asking = false;
+      let telling = false;
+      let goesBy;
+      const answer = (intense, said3 = true) => {
+        if (!telling) return;
+        telling = false;
+        clearTimeout(goesBy);
         setComfort(intense ? INTENSE_COMFORT : CASUAL_COMFORT, true);
-        controls2.say(intense ? "Intense: one stick walks, the other turns, smoothly. You can change it in Moving." : "Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+        if (!intense) controls2.say("Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+        else if (said3) controls2.say("Moving smoothly. You can change it in Moving.");
+        controls2.signal("hide:how-you-move");
       };
-      controls2.addSection({ id: "how-you-move", label: "How you move", icon: "step", note: () => asking ? "You can change this whenever you like, in Moving." : "" });
+      controls2.addSection({ id: "how-you-move", label: "How you move", icon: "motion", note: () => telling ? MOVE_NOTE.says : "" });
       controls2.add(
-        { id: "how-casual", section: "how-you-move", icon: "step", hidden: () => !asking, label: MOVE_QUESTION.casual, act: () => answer(false) },
-        { id: "how-intense", section: "how-you-move", icon: "motion", hidden: () => !asking, label: MOVE_QUESTION.intense, act: () => answer(true) }
+        { id: "how-casual", section: "how-you-move", icon: "step", hidden: () => !telling, label: MOVE_NOTE.steps, act: () => answer(false) },
+        { id: "how-intense", section: "how-you-move", icon: "motion", hidden: () => !telling, label: MOVE_NOTE.smooth, act: () => answer(true) }
       );
-      let askedAt = 0;
-      const stopAsking = controls2.onSignal((name) => {
-        if (name === "menuClose" && asking && o.presenting() && performance.now() - askedAt > 1500) answer(false);
+      let toldAt = 0;
+      const stopTelling = controls2.onSignal((name) => {
+        if (name === "menuClose" && telling && o.presenting() && performance.now() - toldAt > 1500) answer(true, false);
       });
-      const ask = () => {
-        if (answered || asking || !mayAskHowTheyMove()) return;
-        asking = true;
-        askedAt = performance.now();
+      const tell2 = () => {
+        if (answered || telling || !mayAskHowTheyMove()) return;
+        telling = true;
+        toldAt = performance.now();
         controls2.signal("show:how-you-move");
+        goesBy = setTimeout(() => answer(true, false), MOVE_NOTE.stays * 1e3);
       };
-      const stopStart = o.onSessionStart?.(ask);
+      const stopStart = o.onSessionStart?.(tell2);
       stops.push(() => {
         stopStart?.();
-        stopAsking();
+        stopTelling();
+        clearTimeout(goesBy);
       });
     }
     return {
@@ -20722,14 +21069,149 @@ ${e.o.says}`;
     };
   }
 
+  // packages/sdk/src/arm-up.ts
+  var ARM_UP = {
+    far: 0.7,
+    inView: 0.5,
+    up: 0.6,
+    back: 0.5,
+    inside: 0.75,
+    keep: { far: 0.8, inView: 0.35, up: 0.35, back: 0.35, inside: 0.35 },
+    /** Seconds a palm is up before the arch comes, and down before it goes. */
+    showAfter: 0.3,
+    hideAfter: 0.5
+  };
+  var ARM_TILE = { width: 0.045, gap: 0.01 };
+  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2 };
+  var FOREARM = {
+    /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
+    wrist: { back: 0.038, y: 0.056, z: 8e-3 },
+    /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
+    elbow: { back: 0.122, y: 0.702, z: 0.702 },
+    /**
+     * The arch, a watch face just behind the wrist: this far up the forearm from the wrist, and this far off its
+     * middle, on the face seen.
+     */
+    tiles: { up: 0.05, off: 0.035 },
+    /**
+     * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
+     * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
+     * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
+     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+     */
+    menu: { along: 0.14, edge: 0.045, lift: 0.02 },
+    /**
+     * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
+     * other edge must be seen above the one the menu is on before it moves there.
+     */
+    turnOver: 0.2
+  };
+  var armSub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  var armDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  var armCross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  var armNorm = (a, or) => {
+    const n = hypot3(a[0], a[1], a[2]);
+    return n > 1e-6 ? [a[0] / n, a[1] / n, a[2] / n] : [or[0], or[1], or[2]];
+  };
+  var armOff = (from, by, k) => [from[0] + by[0] * k, from[1] + by[1] * k, from[2] + by[2] * k];
+  var armAcross = (v2, along, or) => armNorm(armOff(v2, along, -armDot(v2, along)), or);
+  function armPlace(grip, side, head, was) {
+    const x = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
+    const z = grip.z;
+    const y = armNorm(armCross(z, x), [0, 1, 0]);
+    const w = FOREARM.wrist;
+    const wrist = armOff(armOff(armOff(grip.at, grip.palm, -w.back), y, w.y), z, w.z);
+    const e = FOREARM.elbow;
+    const elbow = armNorm(armOff(armOff(armOff([0, 0, 0], grip.palm, -e.back), y, e.y), z, e.z), y);
+    const back = armAcross([-grip.palm[0], -grip.palm[1], -grip.palm[2]], elbow, y);
+    const toEyes = armNorm(armSub(head, wrist), back);
+    const turned = armDot(back, toEyes);
+    const t = FOREARM.turnOver;
+    const seen = was?.seen === "inside" ? turned > t ? "back" : "inside" : was?.seen === "back" ? turned < -t ? "inside" : "back" : turned >= 0 ? "back" : "inside";
+    const top = seen === "back" ? back : [-back[0], -back[1], -back[2]];
+    const across = armNorm(armCross(top, elbow), y);
+    const thumb = armDot(across, z) <= 0 ? across : [-across[0], -across[1], -across[2]];
+    const seenUp = armAcross([0, 1, 0], toEyes, [0, 1, 0]);
+    const thumbUp = armDot(thumb, seenUp);
+    const edge = was?.edge === "little" ? thumbUp > t ? "thumb" : "little" : was?.edge === "thumb" ? thumbUp < -t ? "little" : "thumb" : thumbUp >= 0 ? "thumb" : "little";
+    const out = edge === "thumb" ? thumb : [-thumb[0], -thumb[1], -thumb[2]];
+    const right = armCross(out, top);
+    const flat = { right, up: out, face: top };
+    const tiles = armOff(armOff(wrist, elbow, FOREARM.tiles.up), top, FOREARM.tiles.off);
+    const world2 = armOff(tiles, elbow, ARM_TILE.width + ARM_TILE.gap);
+    const m = FOREARM.menu;
+    const foot = armOff(armOff(armOff(wrist, elbow, m.along), out, m.edge), top, m.lift);
+    return { wrist, elbow, top, seen, out, edge, tiles, world: world2, arch: flat, menu: { foot, ...flat } };
+  }
+  var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
+  var FOUND_ARM = "nswp.console.found-arm";
+  function palmUpNow(hands2, head, facing, arm) {
+    let now = "";
+    for (const h of hands2) {
+      const keep7 = h.side === arm;
+      const to = [h.at[0] - head[0], h.at[1] - head[1], h.at[2] - head[2]];
+      const far = hypot3(to[0], to[1], to[2]);
+      const inView = far > 0 ? (to[0] * facing[0] + to[1] * facing[1] + to[2] * facing[2]) / far : 0;
+      const up = h.palm[1];
+      const back = far > 0 ? (h.palm[0] * to[0] + h.palm[1] * to[1] + h.palm[2] * to[2]) / far : 0;
+      const t = keep7 ? ARM_UP.keep : ARM_UP;
+      if (far < t.far && inView > t.inView && (up > t.up || back > t.back || -back > t.inside) && !(!keep7 && h.busy)) {
+        now = h.side;
+        if (keep7) break;
+      }
+    }
+    return now;
+  }
+  function createArmKeeper() {
+    let arm = "";
+    let upHand = "";
+    let upFor = 0;
+    let downFor = 0;
+    return {
+      get arm() {
+        return arm;
+      },
+      frame(dt, nowUp) {
+        if (nowUp && nowUp === upHand) upFor += dt;
+        else upFor = nowUp ? dt : 0;
+        upHand = nowUp;
+        if (nowUp) downFor = 0;
+        else downFor += dt;
+        let dropped = false;
+        if (!arm && nowUp && upFor > ARM_UP.showAfter) arm = nowUp;
+        else if (arm && nowUp && nowUp !== arm && upFor > ARM_UP.showAfter) arm = nowUp;
+        else if (arm && !nowUp && downFor > ARM_UP.hideAfter) {
+          arm = "";
+          dropped = true;
+        }
+        return { arm, dropped };
+      },
+      /** No arm now (its hand is gone, or the session ended), the timers left as they are. */
+      drop() {
+        arm = "";
+      },
+      reset() {
+        arm = "";
+        upHand = "";
+        upFor = 0;
+        downFor = 0;
+      }
+    };
+  }
+
   // packages/sdk/src/engine-hands.ts
   var keeper = null;
   var loco = new Locomotion();
   var pace = createStepPace();
   var inSession = false;
+  var armKeeper = createArmKeeper();
+  var armSeen;
+  var saidArm = false;
+  var handsControls;
   function meetHands(controls2, arrivedIntense = false) {
     keeper?.dispose();
     starts.clear();
+    handsControls = controls2;
     keeper = keepComfort({
       ...controls2 ? { controls: controls2 } : {},
       ...arrivedIntense ? { arrivedIntense: true } : {},
@@ -20748,6 +21230,8 @@ ${e.o.says}`;
     if (on4 === inSession) return;
     inSession = on4;
     loco = new Locomotion();
+    armKeeper = createArmKeeper();
+    armSeen = void 0;
   }
   var num3 = (v2, least, most) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(most, Math.max(least, v2)) : 0;
   function readPads(input) {
@@ -20764,6 +21248,25 @@ ${e.o.says}`;
     }
     return out;
   }
+  var vec = (v2) => Array.isArray(v2) && v2.length === 3 && v2.every((n) => typeof n === "number" && Number.isFinite(n)) ? [v2[0], v2[1], v2[2]] : null;
+  function readGrips(input) {
+    const out = [];
+    for (const raw of Array.isArray(input) ? input.slice(0, 4) : []) {
+      if (!raw || typeof raw !== "object") continue;
+      const p = raw;
+      const g = p.grip;
+      if (p.hand !== "left" && p.hand !== "right" || !g || typeof g !== "object" || out.some((x) => x.side === p.hand)) continue;
+      const at = vec(g.at);
+      const palm = vec(g.palm);
+      const n = palm ? hypot3(palm[0], palm[1], palm[2]) : 0;
+      if (!at || !palm || n < 0.5) continue;
+      const busy = num3(p.trigger, 0, 1) > 0.5 || num3(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
+      const along = vec(g.along);
+      const zn = along ? hypot3(along[0], along[1], along[2]) : 0;
+      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null });
+    }
+    return out;
+  }
   function hands(input) {
     let o = {};
     try {
@@ -20775,9 +21278,35 @@ ${e.o.says}`;
     const stepped = num3(o.stepped, 0, 100);
     if (stepped > 0) pace.take(stepped);
     const intent = loco.frame(num3(o.dt, 0, 0.25), readPads(o.pads), comfort);
-    if (comfort.move === "steps" && (intent.walk[0] !== 0 || intent.walk[1] !== 0) && !pace.take(Math.hypot(intent.walk[0], intent.walk[1]))) intent.walk = [0, 0];
+    if (comfort.move === "steps" && (intent.walk[0] !== 0 || intent.walk[1] !== 0) && !pace.take(hypot(intent.walk[0], intent.walk[1]))) intent.walk = [0, 0];
     const answer = { ...intent, fade: comfort.fade, mayStep: pace.ready, intense: isIntense(comfort), stepping: comfort.move === "steps" };
+    const grips = readGrips(o.pads);
+    const h = o.head;
+    const head = h && typeof h === "object" ? vec(h.at) : null;
+    const facing = h && typeof h === "object" ? vec(h.facing) : null;
+    if (grips.length && head && facing) {
+      const step = armKeeper.frame(num3(o.dt, 0, 0.25), palmUpNow(grips, head, facing, armKeeper.arm));
+      answer.arm = step.arm;
+      answer.armDropped = step.dropped;
+      const g = step.arm ? grips.find((x) => x.side === step.arm) : void 0;
+      if (g?.z) {
+        const place = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, armSeen?.on === g.side ? armSeen.kept : void 0);
+        armSeen = { on: g.side, kept: { seen: place.seen, edge: place.edge } };
+        answer.armPlace = place;
+      } else armSeen = void 0;
+      tellOfArm();
+    }
     return JSON.stringify(answer);
+  }
+  function tellOfArm() {
+    if (saidArm || !handsControls) return;
+    saidArm = true;
+    try {
+      if (localStorage.getItem(FOUND_ARM)) return;
+      localStorage.setItem(FOUND_ARM, "1");
+    } catch {
+    }
+    handsControls.say(FIND_ARM_LINE);
   }
 
   // packages/sdk/src/cancelled.ts
@@ -57812,7 +58341,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     /** How much the frame now placed is scaled (`at`'s `scale`): a piece's size in metres is its own times this. */
     placedScale() {
       const e = this.matrix.elements;
-      return Math.hypot(e[0], e[1], e[2]);
+      return hypot3(e[0], e[1], e[2]);
     }
     /** A flat four-sided face. Pass `out`, roughly which way it faces, and the corners may be given in either order. */
     quad(a, b, c, d, paint2 = {}, out) {
@@ -58306,7 +58835,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     if (!paint2 || !eyeLed || !screenLed) return null;
     const m = body.clone();
     m.userData = {};
-    m.name = "far";
+    m.name = "one";
     const own2 = (p, led, of) => ({
       [`${p}Atlas`]: led.ledAtlas,
       [`${p}Grid`]: led.ledGrid,
@@ -58380,14 +58909,15 @@ if (vPart > 0.5) {
 }`
       );
     };
-    m.customProgramCacheKey = () => "nswp-docent-far";
+    m.customProgramCacheKey = () => "nswp-docent-one";
     return m;
   }
   function oneFarMesh(level2, material) {
+    const partOf = (o) => PARTS[o.material.name];
     const parts4 = level2.children.filter((o) => {
       const m = o.material;
       return !!o.isSkinnedMesh && !Array.isArray(m) && m.name in PARTS;
-    });
+    }).sort((a, b) => partOf(a) - partOf(b));
     if (parts4.length !== 3) return null;
     const first = parts4[0];
     if (!parts4.every((p) => p.skeleton === first.skeleton && p.bindMatrix.equals(first.bindMatrix) && p.matrix.equals(first.matrix) && p.geometry.index)) return null;
@@ -58531,7 +59061,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
   var vAdd = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
   var vSub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
   var vMul = (a, k) => ({ x: a.x * k, y: a.y * k, z: a.z * k });
-  var vLen = (a) => Math.hypot(a.x, a.y, a.z);
+  var vLen = (a) => hypot3(a.x, a.y, a.z);
   var vMix = (a, b, t) => vAdd(a, vMul(vSub(b, a), t));
   var walkClamp = (v2, lo, hi) => Math.max(lo, Math.min(hi, v2));
   var walkSmooth = (lo, hi, v2) => {
@@ -58611,13 +59141,13 @@ else diffuseColor.rgb = pGlow * 0.3;`
       return vAdd(this.position, vMul(this.left, side * this.shape.hipWidth));
     }
     get speed() {
-      return Math.hypot(this.velocity.x, this.velocity.z);
+      return hypot(this.velocity.x, this.velocity.z);
     }
     /** Whether both feet are on the ground under their hips: standing still. */
     get settled() {
       return this.legs.every((l) => {
         const home2 = this.homeOf(l.side);
-        return l.planted && Math.hypot(l.at.x - home2.x, l.at.z - home2.z) <= 0.07;
+        return l.planted && hypot(l.at.x - home2.x, l.at.z - home2.z) <= 0.07;
       });
     }
     /** The body is here now, facing this way: where its legs are, `dt` seconds on. */
@@ -58646,7 +59176,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
         const other = this.legs.find((l) => l !== leg);
         let local2 = (this.phase + leg.offset) % 1;
         if (moving2) {
-          if (leg.planted && other.planted && local2 < gait.duty && Math.hypot(leg.at.x - home2.x, leg.at.z - home2.z) > Math.min(half + 0.12, outOfReach)) {
+          if (leg.planted && other.planted && local2 < gait.duty && hypot(leg.at.x - home2.x, leg.at.z - home2.z) > Math.min(half + 0.12, outOfReach)) {
             this.phase = (gait.duty - leg.offset + 1) % 1;
             local2 = gait.duty;
           }
@@ -58661,7 +59191,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
             else leg.at = this.arc(leg.from, target2, leg.swing);
           }
         } else if (leg.planted) {
-          if (Math.hypot(leg.at.x - home2.x, leg.at.z - home2.z) > 0.06 && other.planted) this.lift(leg);
+          if (hypot(leg.at.x - home2.x, leg.at.z - home2.z) > 0.06 && other.planted) this.lift(leg);
         } else {
           leg.swing = Math.min(1, leg.swing + dt / swingTime);
           if (leg.swing >= 1) this.plant(leg, home2);
@@ -58881,7 +59411,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
     if (o.along && o.along.lengthSq() > 1e-9) {
       const front = new Vector3(0, 0, -1).applyQuaternion(turn);
       turn = new Quaternion().setFromUnitVectors(front, o.along.clone().normalize()).multiply(turn);
-    } else if (o.facing && Math.hypot(o.facing.x, o.facing.z) > 1e-6) {
+    } else if (o.facing && hypot(o.facing.x, o.facing.z) > 1e-6) {
       turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-o.facing.x, -o.facing.z));
     }
     const at = inPalmP.clone().sub(new Vector3(...grip.at).applyQuaternion(turn));
@@ -59352,11 +59882,15 @@ if (fuv.x <= 1.0) {
     for (const r of Object.values(file.ranges)) for (const o of moved2(r)) rests.set(o, o.position.clone());
     const eye = own2.get("eye") ? ledPanel(own2.get("eye"), EYE_DOTS, 0.75, new Color(look.light)) : null;
     const chest = own2.get("screen") ? ledPanel(own2.get("screen"), CHEST_DOTS) : null;
-    const farLevel = model2.getObjectByName("LOD2");
     let far = null;
-    if (farLevel && eye && chest && own2.get("body") instanceof MeshPhysicalMaterial) {
+    if (eye && chest && own2.get("body") instanceof MeshPhysicalMaterial) {
       far = farDocentMaterial(own2.get("body"), own2.get("eye"), own2.get("screen"));
-      if (far && !oneFarMesh(farLevel, far)) {
+      let joined = 0;
+      for (const name of ["LOD0", "LOD1", "LOD2"]) {
+        const level2 = model2.getObjectByName(name);
+        if (far && level2 && oneFarMesh(level2, far)) joined++;
+      }
+      if (far && !joined) {
         far.dispose();
         far = null;
       }
@@ -59598,7 +60132,7 @@ if (fuv.x <= 1.0) {
       heading = wrapTurn(heading);
       const eyes = sized ? sized.eye : DOCENT_STANDING_EYES;
       const at = new Vector3(head.position.x - Math.sin(heading) * file.eyeZ * scale, head.position.y - eyes, head.position.z - Math.cos(heading) * file.eyeZ * scale);
-      if (!walker || Math.hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
+      if (!walker || hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
         walker = new Walker({ x: at.x, z: at.z }, heading, worldLegs);
         walkedAt.copy(at);
       }
@@ -59908,7 +60442,7 @@ if (fuv.x <= 1.0) {
     return {
       knees: [knee("right"), knee("left")],
       arms: [arm("right"), arm("left")],
-      hipsOff: Math.round(Math.hypot(hips.x - feet.x, hips.z - feet.z) * 1e3) / 1e3,
+      hipsOff: Math.round(hypot(hips.x - feet.x, hips.z - feet.z) * 1e3) / 1e3,
       feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model2.userData.ankleY) || 0) * model2.scale.y - floor) * 1e3) / 1e3,
       // How high its eye is above that floor: its own height, as drawn.
       eye: Math.round((docentPlaceOf(eye).y - floor) * 1e3) / 1e3,
@@ -60967,7 +61501,7 @@ if (fuv.x <= 1.0) {
       for (let t = 0; t <= end; t += 1 / 60) {
         const [x, y, z] = shotAt(thing.shot, t);
         const dy = y < lo ? lo - y : y > hi ? y - hi : 0;
-        if (Math.hypot(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
+        if (hypot3(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
       }
       return false;
     };
@@ -61975,7 +62509,7 @@ if (fuv.x <= 1.0) {
       const [x, y, z, w] = q2;
       const lx = -(1 - 2 * (y * y + z * z));
       const lz = -(2 * (x * z - w * y));
-      const n = Math.hypot(lx, lz) || 1;
+      const n = hypot(lx, lz) || 1;
       return [lx / n, lz / n];
     };
     const reading = () => {
@@ -62012,7 +62546,7 @@ if (fuv.x <= 1.0) {
           const out = R.shoulder.out * k * side;
           const back = R.shoulder.back * k;
           const shoulder = [head[0] + lx * out + lz * back, head[1] - R.shoulder.down * k, head[2] + lz * out - lx * back];
-          const d = Math.hypot(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R.wrist;
+          const d = hypot3(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R.wrist;
           if (d > 0.1 && d < 1.2) reaches.add(d);
         });
         const now = reading();
@@ -62417,12 +62951,12 @@ if (fuv.x <= 1.0) {
     const tendArrival = () => {
       if (!arriving) return;
       const head = d.camera.getWorldPosition(new Vector3());
-      if (clock > arriving.until || Math.hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
+      if (clock > arriving.until || hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
       const others = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou).map((a) => {
         const h = a.head.getWorldPosition(new Vector3());
         return [h.x, h.z];
       });
-      if (!others.some(([x, z]) => Math.hypot(x - head.x, z - head.z) < ENTRY_CLEAR)) return;
+      if (!others.some(([x, z]) => hypot(x - head.x, z - head.z) < ENTRY_CLEAR)) return;
       if (arriving.moving?.()) return;
       const i = pickEntryPlace(arriving.places, others, arriving.canStand);
       const to = arriving.places[i];
@@ -62528,7 +63062,7 @@ if (fuv.x <= 1.0) {
     const walked = { at: new Vector3(), has: false, far: 0, k: 0 };
     const sway = (dt, still) => {
       const at = d.rig.getWorldPosition(new Vector3());
-      const moved2 = walked.has ? Math.hypot(at.x - walked.at.x, at.z - walked.at.z) : 0;
+      const moved2 = walked.has ? hypot(at.x - walked.at.x, at.z - walked.at.z) : 0;
       walked.at.copy(at);
       walked.has = true;
       const speed = dt > 0 ? moved2 / dt : 0;
@@ -62565,6 +63099,8 @@ if (fuv.x <= 1.0) {
       if (!ownHeld) {
         heldHand?.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
         ownHeld = { palm, model: heldHand };
+      } else if (heldHand && !heldHand.closed) {
+        heldHand.hold({ pose: handGrip.trigger ? "trigger" : handGrip.close, amount: handGrip.closed });
       }
       return true;
     };
@@ -63311,7 +63847,7 @@ if (fuv.x <= 1.0) {
       d.camera.getWorldPosition(v2);
       const dx = v2.x - pose.head.position[0];
       const dz = v2.z - pose.head.position[2];
-      const dist = Math.hypot(dx, dz);
+      const dist = hypot(dx, dz);
       if (dist >= TOO_CLOSE) return;
       const ux = dist > 0.01 ? dx / dist : 1;
       const uz = dist > 0.01 ? dz / dist : 0;
@@ -64017,7 +64553,7 @@ if (fuv.x <= 1.0) {
           a.placed = true;
           a.root.visible = !hiddenAll;
           const was = a.stepWas;
-          const moved2 = was ? Math.hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
+          const moved2 = was ? hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
           if (was) {
             was.x = a.head.position.x;
             was.z = a.head.position.z;
@@ -64622,9 +65158,12 @@ if (fuv.x <= 1.0) {
     "sound-hum",
     "sound-words",
     // "Sound comes late? Nudge" travels as the volumes do, so it is the client's too; its line goes with it. How long
-    // sound takes to reach them stays the world's: it is what this world's page hears.
+    // sound takes to reach them is the client's to show as well: the same browser, the same speakers or headphones and
+    // the same nudge, so one row says it. Said by the world too, it stood twice under a client (f97218dc, found
+    // 2026-12-11); a world still keeps its own figure for its singers, and only stops describing the row.
     "sound-nudge",
     "sound-nudge-hint",
+    "sound-delay",
     "juke-add",
     "juke-play",
     "juke-next",
@@ -65284,6 +65823,43 @@ if (fuv.x <= 1.0) {
     return made;
   }
 
+  // packages/sdk/src/ui/rows-kept.ts
+  function rowsKept() {
+    let last = /* @__PURE__ */ new Map();
+    let now = /* @__PURE__ */ new Map();
+    return {
+      begin() {
+        now = /* @__PURE__ */ new Map();
+      },
+      keep(key, make) {
+        const had = now.has(key) ? void 0 : last.get(key);
+        const made = had ?? make();
+        if (!now.has(key)) now.set(key, made);
+        return made;
+      },
+      end() {
+        last = now;
+      }
+    };
+  }
+  function placeAll(parent, want2) {
+    const wanted = new Set(want2);
+    for (let i = parent.childNodes.length - 1; i >= 0; i--) {
+      const child = parent.childNodes[i];
+      if (!wanted.has(child)) parent.removeChild(child);
+    }
+    let moved2 = 0;
+    for (let i = 0; i < want2.length; i++) {
+      const node = want2[i];
+      const at = parent.childNodes[i] ?? null;
+      if (at === node) continue;
+      parent.insertBefore(node, at);
+      moved2++;
+    }
+    while (parent.childNodes.length > want2.length) parent.removeChild(parent.childNodes[parent.childNodes.length - 1]);
+    return moved2;
+  }
+
   // packages/sdk/src/ui/port.ts
   function portHere(controls2) {
     return {
@@ -65343,6 +65919,52 @@ if (fuv.x <= 1.0) {
     glass: 0.7,
     edgeAlpha: 0.34
   };
+  var sillBox = () => {
+    const { arch, sill } = MARK3;
+    return [arch.x - sill.over, arch.y + arch.h + sill.below - sill.h, arch.w + sill.over * 2, sill.h];
+  };
+  var roundedPath = (c, x, y, w, h, top, bottom) => {
+    c.beginPath();
+    c.moveTo(x + top, y);
+    c.lineTo(x + w - top, y);
+    c.arcTo(x + w, y, x + w, y + top, top);
+    c.lineTo(x + w, y + h - bottom);
+    c.arcTo(x + w, y + h, x + w - bottom, y + h, bottom);
+    c.lineTo(x + bottom, y + h);
+    c.arcTo(x, y + h, x, y + h - bottom, bottom);
+    c.lineTo(x, y + top);
+    c.arcTo(x, y, x + top, y, top);
+    c.closePath();
+  };
+  function paintMark(c, o) {
+    const s = o.scale;
+    const { tile, arch } = MARK3;
+    const accent = rgb(o.accent);
+    if (o.tile !== false) {
+      roundedPath(c, o.x, o.y, tile.w * s, tile.h * s, tile.top * s, tile.bottom * s);
+      c.fillStyle = `rgba(${rgb(o.glass)}, ${o.glassAlpha ?? MARK3.glass})`;
+      c.fill();
+      c.lineWidth = Math.max(1, tile.edge * s);
+      c.strokeStyle = o.lit ? `rgb(${accent})` : `rgba(${accent}, ${MARK3.edgeAlpha})`;
+      c.stroke();
+    }
+    const ax = o.x + arch.x * s;
+    const ay = o.y + arch.y * s;
+    const fill = c.createLinearGradient(0, ay, 0, ay + arch.h * s);
+    fill.addColorStop(0, `rgba(${accent}, ${MARK3.fill.top})`);
+    fill.addColorStop(1, `rgba(${accent}, ${MARK3.fill.foot})`);
+    c.save();
+    c.shadowColor = `rgba(${accent}, ${MARK3.glowAlpha})`;
+    c.shadowBlur = MARK3.glow * s;
+    roundedPath(c, ax, ay, arch.w * s, arch.h * s, arch.top * s, arch.bottom * s);
+    c.fillStyle = fill;
+    c.fill();
+    c.restore();
+    const [lx, ly, lw, lh] = sillBox();
+    roundedPath(c, o.x + lx * s, o.y + ly * s, lw * s, lh * s, lh / 2 * s, lh / 2 * s);
+    c.fillStyle = o.ink;
+    c.fill();
+  }
 
   // packages/sdk/src/ui/sheet-look.ts
   var SHEET_LOOK = {
@@ -65358,7 +65980,8 @@ if (fuv.x <= 1.0) {
     /** The strip of tabs: its room, and each tab. A tab brought into sight is kept `clear` of the arrows at the ends. */
     tabs: { pad: [12, 12, 0], gap: 4, clear: 46, more: { width: 40, inset: 9, fade: 45 }, tab: { pad: [9, 13, 8], gap: 7, corners: 14, under: 2, ink: 0.72, on: 0.1 } },
     /** The list of rows under the strip: its gap, its room, and the line over it. */
-    rows: { gap: 6, pad: 12, line: 0.22 },
+    /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
+    rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
     /** A row to press. */
     row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.16, primaryEdge: 0.75, state: 0.86, stateInk: 0.6 },
     /** A line to read. */
@@ -65392,6 +66015,10 @@ if (fuv.x <= 1.0) {
   var alpha = (a) => String(a).replace(/^0\./, ".");
   var lengths = (p) => p.map((n) => n ? `${n}px` : "0").join(" ");
   var FAINT_KEY = 0.45;
+  var scrollMore = (scroll, room3, content) => {
+    const most = Math.max(0, content - room3);
+    return { above: most > 0.5 && scroll > 0.5, below: most > 0.5 && scroll < most - 0.5 };
+  };
 
   // packages/sdk/src/ui/skin.ts
   var skinnable = (css) => css.replace(
@@ -65713,6 +66340,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
    the rows are scrolled out of sight there, and none is squeezed (a squeezed row moves every row under it). */
 .rows { display: grid; gap: ${SHEET_LOOK.rows.gap}px; grid-auto-rows: max-content; padding: ${SHEET_LOOK.rows.pad}px; overflow-y: auto; border-top: 1px solid rgba(var(--accent), ${alpha(SHEET_LOOK.rows.line)});
   scrollbar-width: thin; scrollbar-color: rgba(var(--accent), .5) transparent; }
+/* More of the list above or below what shows: that edge fades into the glass, as the tab strip's ends do. */
+.rows.more-above { --above: ${SHEET_LOOK.rows.fade}px; }
+.rows.more-below { --below: ${SHEET_LOOK.rows.fade}px; }
+.rows.more-above, .rows.more-below {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent 100%); }
 /* A choice of colour is a row of small doorways, each lit in its own. */
 .swatches { display: flex; flex-wrap: wrap; gap: ${SHEET_LOOK.swatches.gap[0]}px ${SHEET_LOOK.swatches.gap[1]}px; padding: ${lengths(SHEET_LOOK.swatches.pad)}; }
 .swatch { width: ${SHEET_LOOK.swatch.width}px; display: grid; justify-items: center; gap: ${SHEET_LOOK.swatch.gap}px; font-size: ${alpha(SHEET_LOOK.swatch.text)}em; color: rgba(var(--ink), ${alpha(SHEET_LOOK.swatch.ink)}); }
@@ -66024,6 +66657,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const asWho = el("div", { class: "as glass", role: "status" }, asFace, el("span", { class: "who" }, asLead, asName));
     const full = el("button", { class: "full glass", type: "button", hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
     const tabs = el("div", { class: "tabs", role: "tablist" });
+    tabs.addEventListener("click", (e) => {
+      const b = e.target?.closest?.("button[data-tab]");
+      const id3 = b?.dataset.tab;
+      if (!b || id3 === void 0 || !tabs.contains(b)) return;
+      wanted = null;
+      section = id3;
+      chose = true;
+      draw();
+      tabs.querySelector('[aria-selected="true"]')?.focus();
+    });
     const tabsBack = el("button", { class: "more left", type: "button", "aria-label": "Earlier sections", hidden: "" }, "\u2039");
     const tabsOn = el("button", { class: "more right", type: "button", "aria-label": "More sections", hidden: "" }, "\u203A");
     const tabbar = el("div", { class: "tabbar" }, tabsBack, tabs, tabsOn);
@@ -66097,6 +66740,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let barLed = "";
     let barDrawn = "";
     const rows = el("div", { class: "rows" });
+    const cue = () => {
+      const more = scrollMore(rows.scrollTop, rows.clientHeight, rows.scrollHeight);
+      rows.classList.toggle("more-above", more.above);
+      rows.classList.toggle("more-below", more.below);
+    };
+    rows.addEventListener("scroll", cue, { passive: true });
+    const rowsSized = typeof ResizeObserver === "function" ? new ResizeObserver(cue) : null;
+    rowsSized?.observe(rows);
     const note = el("p", { class: "note" });
     const said3 = el("p", { class: "note said", hidden: "" });
     const close = el("button", { class: "close", type: "button" }, "Close");
@@ -66283,6 +66934,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return [...fields.values()].find((f) => f.input === at);
     };
     let measuringOnly = false;
+    const kept2 = rowsKept();
+    const keepRow = (item, make, also = "") => measuringOnly ? make() : kept2.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", also]), make);
     const drawField = (item, whose) => {
       if (measuringOnly) return el("form", { class: "field" }, el("input", { type: "text" }), el("button", { type: "submit" }, item.label), el("p", { class: "to" }, whose ? `What you type here goes to ${whose}.` : ""));
       let f = fields.get(item.id);
@@ -66773,6 +67426,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const sizeSheet = (view2, layOut) => {
       lastView = view2;
       lastLayOut = layOut;
+      const scrolled = rows.scrollTop;
       sheet.style.height = "";
       says.classList.remove("one");
       if (sheet.hidden) {
@@ -66819,6 +67473,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       heldTall = Math.max(heldTall, Math.ceil(around + most));
       sheet.style.height = `${heldTall}px`;
       if (inSheet) says.classList.remove("one");
+      rows.scrollTop = scrolled;
+      cue();
     };
     let resized = null;
     const onWindowSize = () => {
@@ -66944,6 +67600,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         toldTab = section;
         controls2.signal("menuTab");
       } else if (!open3) toldTab = "";
+      if (chatOnly || host.hidden) {
+        drawn2 = "";
+        return;
+      }
       const inSight = open3 ? view2.sections.find((s) => s.id === section) : void 0;
       const pictured = inSight ? [inSight.card?.face ? markOf2(inSight.card.face) : 0, ...inSight.items.map((i) => i.picture ? markOf2(i.picture()) : 0)] : [];
       const now = JSON.stringify([view2.hotbar, view2.pins, view2.pinsFull, view2.sections, section, open3, view2.presence, pictured, controls2.menuOf, whole2.world?.name ?? "", whole2.world?.tabs ?? []]);
@@ -67016,15 +67676,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       tabs.replaceChildren(
         ...switchTab(whole2),
         ...view2.sections.map((s) => {
-          const b = el("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
-          b.addEventListener("click", () => {
-            wanted = null;
-            section = s.id;
-            chose = true;
-            draw();
-            tabs.querySelector('[aria-selected="true"]')?.focus();
-          });
-          return b;
+          return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
         })
       );
       const showing2 = open3 ? section : "";
@@ -67095,17 +67747,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const alone = ((kind) => {
             switch (kind) {
               case "line":
-                return drawLine(item);
+                return keepRow(item, () => drawLine(item));
               case "field":
                 return drawField(item, view2.title);
               case "file":
-                return drawFile(item, view2.title);
+                return keepRow(item, () => drawFile(item, view2.title), view2.title);
               case "slider":
                 return drawSlider(item);
               case "button":
               case "copy":
               case "save":
-                return drawRow(item);
+                return keepRow(item, () => drawRow(item));
               case "swatch":
               case "tile":
                 return null;
@@ -67129,14 +67781,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return laid2;
       };
       const inCard = new Set(current?.card?.draw ? current.card.acts ?? [] : []);
+      kept2.begin();
       const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
       const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
+      kept2.end();
       const about = current?.card ? `${section}:${current.card.title}` : "";
       const fresh = about !== cardShown;
       cardShown = about;
       const typingIn = typingNow();
       const at = typingIn ? [typingIn.input.selectionStart, typingIn.input.selectionEnd] : null;
-      rows.replaceChildren(current?.card ? drawCard2(current.card, beside) : "", ...laid);
+      const scrolled = rows.scrollTop;
+      const anotherTab = section !== rowsFor || !rowsOpen;
+      placeAll(rows, [...current?.card ? [drawCard2(current.card, beside)] : [], ...laid].filter((n) => typeof n !== "string"));
+      rows.scrollTop = anotherTab ? 0 : scrolled;
+      cue();
       if (open3 && (section !== rowsFor || !rowsOpen) && controls2.theme.motion) {
         [...rows.children].forEach((row, n) => row.style.setProperty("--n", String(n)));
         rows.classList.remove("arriving");
@@ -67454,11 +68112,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       pressKey,
       setHidden(hidden2) {
+        const was = host.hidden;
         host.hidden = hidden2;
         if (hidden2) {
           setOpen2(false);
           setChatOpen(false);
-        }
+        } else if (was) draw();
       },
       remove() {
         clearInterval(tick);
@@ -67487,6 +68146,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         document.removeEventListener("fullscreenchange", draw);
         removeEventListener("keydown", onSummonKey, listening);
         removeEventListener("pointerdown", onGamePress, true);
+        rowsSized?.disconnect();
         removeEventListener("keydown", onTabKey, true);
         removeEventListener("keyup", swallow, listening);
         for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) removeEventListener(type, onTouch, watching3);
@@ -67604,12 +68264,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       fadeSeconds: FADE_S,
       stepReach: STEP_REACH,
       backStep: BACK_STEP,
+      // The arch and the world's tile on a forearm turned to the eyes (`hands()` says which, `arm`): each `armTile.width`
+      // metres wide and `armTile.gap` apart; the menu opened there at `armMenu.scale` of its size, where `hands()` says
+      // (`armPlace`, engine script 30). `armMenu.above` and `towardEyes` are for an add-on from before it.
+      armTile: ARM_TILE,
+      armMenu: ARM_MENU,
       jumpHeight: JUMP_HEIGHT,
       jumpGravity: JUMP_GRAVITY,
       gateWidth: PORTAL_WIDTH,
       gateHeight: PORTAL_HEIGHT,
       gateSpring: PORTAL_SPRING,
       gateSignHeight: PORTAL_SIGN_HEIGHT,
+      // The door to the visitor's main place (`mainDoor(url)` says which): its height, where its head begins and its sign
+      // hangs, and its colours, the warm neon of its edges and the blue of the hyperspace inside.
+      mainDoor: { height: MAIN_DOOR_HEIGHT, spring: MAIN_DOOR_SPRING, signHeight: MAIN_DOOR_SIGN_HEIGHT, neon: MAIN_DOOR_NEON, hyperspace: MAIN_DOOR_HYPERSPACE },
       doorReach: DOOR_REACH,
       // The least distance between two doors' middles: lay doors out no nearer than this.
       doorSpacing: DOOR_SPACING,
@@ -68120,6 +68788,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return unreachable(item.kind);
     }
   }
+  var SAYS_MOST_LINES = 4;
   function rowParts(measure, scale, item, w) {
     const P = SHEET_LOOK.row;
     const icon2 = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
@@ -68251,6 +68920,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const now = card.now.length ? C.gap[0] + 5 + 0.9 * S * scale * LH : 0;
     return { id: "card", kind: "card", card, h: 2 + 2 * C.pad + top + quote + now, lines: text2 };
   }
+  var SAY_PAD = [8, 12];
+  var SAY_EDGE = 2;
   function laySheet(view2, sectionId, o) {
     useSkin(view2, "console");
     const scale = (view2.theme.scale || 1) * skinNow.size;
@@ -68296,6 +68967,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return { r, h: 1 + 2 * SHEET_LOOK.rows.pad + r.height + noteH(noteLines(s)) + noteH(saidLines(s)) };
     };
     const saysH = S * scale * LH + SHEET_LOOK.says.pad;
+    const saysW = width - 2 - 2 * SHEET_LOOK.rows.pad;
+    const saysLines = o.says ? wrapWords2(m, o.says, font(scale), saysW - 2 * SAY_PAD[1] - SAY_EDGE).slice(0, SAYS_MOST_LINES) : [];
+    const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + saysLines.length * S * scale * LH);
     const footH = Math.max(SHEET_LOOK.foot.close.height, 2 + 2 * SHEET_LOOK.foot.pin.pad[0] + Math.max(SHEET_LOOK.foot.pin.icon, SHEET_LOOK.foot.pin.text * S * scale * LH)) + SHEET_LOOK.foot.pad[2];
     const around = stripBottom + saysH + SHEET_LOOK.says.after + footH + 1;
     const tallest = Math.max(0, ...view2.sections.map((s) => needs(s).h));
@@ -68304,7 +68978,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const nLines = section ? noteLines(section) : [];
     const sLines = section ? saidLines(section) : [];
     const footTop = height - 1 - footH;
-    const saysTop = footTop - SHEET_LOOK.says.after - saysH;
+    const saysTop = footTop - SHEET_LOOK.says.after - saysNow;
     const room3 = saysTop - stripBottom - noteH(nLines) - noteH(sLines);
     const rowsH = Math.max(0, Math.min(1 + 2 * SHEET_LOOK.rows.pad + here.r.height, room3));
     const rowsAt = { y: stripBottom, h: rowsH };
@@ -68334,7 +69008,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       rows,
       note,
       said: said3,
-      says: { id: "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: width - 2 - 2 * SHEET_LOOK.rows.pad, h: saysH },
+      says: { id: "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...saysLines.length ? { lines: saysLines } : {} },
       pin,
       close
     };
@@ -68352,7 +69026,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const keys = [];
     let x = B.pad[1];
     const name = font(scale, K.name);
-    const lines = (words2) => wrapWords2(o.measure, words2, name, K.width);
+    const wide = (words2) => Math.max(K.width, K.arch[0], K.sill[0], ...words2.split(/\s+/).map((w) => o.measure(w, name)));
     const all = [...view2.hotbar.map((h) => ({ id: `act:${h.id}`, words: h.short || h.label, item: h })), ...view2.pins.map((p) => ({ id: `tab:${p.id}`, words: p.label, item: void 0 }))];
     let theirs = null;
     all.forEach((k, i) => {
@@ -68360,9 +69034,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         theirs = x + 2;
         x += 1 + 4 + B.gap;
       }
-      const l = lines(k.words);
-      keys.push({ id: k.id, kind: "key", x, y: B.pad[0], w: K.width, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...k.item ? { item: k.item } : {} });
-      x += K.width + B.gap;
+      const w = wide(k.words);
+      const l = wrapWords2(o.measure, k.words, name, w);
+      keys.push({ id: k.id, kind: "key", x, y: B.pad[0], w, h: K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + l.length * K.name * S * scale * K.line, lines: l, ...k.item ? { item: k.item } : {} });
+      x += w + B.gap;
     });
     const width = x - B.gap + B.pad[1];
     const height = B.pad[0] + Math.max(0, ...keys.map((k) => k.h)) + B.pad[2];
@@ -68514,6 +69189,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       g.translate(0, -scroll);
       for (const b of L2.rows) drawBox(g, view2, b, o, { acc, ink, glass, warn: (a) => `rgba(${Wn}, ${a})`, box, textAt, scale });
       g.restore();
+      const more = scrollMore(scroll, L2.rowsAt.h, L2.rowsContent);
+      const F = Math.min(SHEET_LOOK.rows.fade, (L2.rowsAt.h - 1) / 2);
+      for (const edge of ["above", "below"]) {
+        if (!more[edge]) continue;
+        const y0 = edge === "above" ? L2.rowsAt.y + 1 : L2.rowsAt.y + L2.rowsAt.h - F;
+        const fade = g.createLinearGradient(0, y0, 0, y0 + F);
+        fade.addColorStop(0, glass(edge === "above" ? 1 : 0));
+        fade.addColorStop(1, glass(edge === "above" ? 0 : 1));
+        g.fillStyle = fade;
+        g.fillRect(1, y0, L2.width - 2, F);
+      }
       if (L2.rowsContent > L2.rowsAt.h + 0.5) {
         const room3 = L2.rowsAt.h - 2;
         const bh = Math.max(24, room3 * room3 / L2.rowsContent);
@@ -68895,7 +69581,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const hot = o.hot === key.id;
       const primary = item?.tone === "primary";
       const warn2 = item?.tone === "warn";
-      const ax = key.x + (K.width - K.arch[0]) / 2;
+      const ax = key.x + (key.w - K.arch[0]) / 2;
       const ay = key.y - (hot ? 2 : 0);
       box(ax, ay, K.arch[0], K.arch[1], [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
       g.fillStyle = primary ? acc(1) : on4 ? acc(K.onFill) : hot ? acc(K.hoverFill) : warn2 ? `rgba(${Wn}, 0.08)` : acc(K.fill);
@@ -68907,19 +69593,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const name = pin ? view2.pins.find((p) => `tab:${p.id}` === key.id)?.icon ?? "menu" : item?.icon ?? null;
       iconAt(g, name, ax + (K.arch[0] - icon2) / 2, ay + (K.arch[1] - icon2) / 2, icon2, primary ? `rgba(${Gl}, 1)` : on4 ? acc(1) : warn2 ? `rgba(${Wn}, 1)` : ink(1));
       g.fillStyle = on4 || hot ? acc(1) : ink(K.sillInk);
-      g.fillRect(key.x + (K.width - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
+      g.fillRect(key.x + (key.w - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
       g.textAlign = "center";
       g.textBaseline = "top";
       g.font = font(scale, K.name);
       g.fillStyle = ink(K.ink);
-      (key.lines ?? []).forEach((line3, i) => g.fillText(line3, key.x + K.width / 2, key.y + K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + i * K.name * S * scale * K.line));
+      (key.lines ?? []).forEach((line3, i) => g.fillText(line3, key.x + key.w / 2, key.y + K.arch[1] + K.gap + Math.max(0, K.sill[1] + K.sillAt) + K.gap + i * K.name * S * scale * K.line));
       g.textAlign = "left";
       const num5 = item?.key ?? view2.pins.find((p) => `tab:${p.id}` === key.id)?.key ?? "";
       if (num5) {
         const f = font(scale, 0.82, 400, true);
         g.font = f;
         const nw = Math.max(1.6 * 0.82 * S * scale, g.measureText(num5).width + 10);
-        box(key.x + K.width + 2 - nw, key.y - 6, nw, 18, [5, 5, 5, 5]);
+        box(key.x + key.w + 2 - nw, key.y - 6, nw, 18, [5, 5, 5, 5]);
         g.fillStyle = `rgba(${Gl}, 1)`;
         g.fill();
         g.strokeStyle = ink(0.3);
@@ -68927,7 +69613,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         g.textAlign = "center";
         g.textBaseline = "middle";
         g.fillStyle = ink(0.85);
-        g.fillText(num5, key.x + K.width + 2 - nw / 2, key.y + 3 + 0.5);
+        g.fillText(num5, key.x + key.w + 2 - nw / 2, key.y + 3 + 0.5);
         g.textAlign = "left";
       }
     }
@@ -68949,6 +69635,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let sheetLayout = null;
     let shownTab = "";
     let barLayout = null;
+    let says = "";
+    let saysUntil = 0;
+    controls2.onSay((text2) => {
+      says = String(text2 ?? "");
+      saysUntil = performance.now() + sayStays(says);
+    });
+    const saidNow = () => says && performance.now() < saysUntil ? says : "";
     const d = {
       sheet,
       bar,
@@ -68971,11 +69664,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (!view2.sections.some((s) => s.id === d.section)) d.section = view2.sections[0]?.id ?? "";
         const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
         const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
-        const sig = JSON.stringify([view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, view2.sections.map(slid), look]);
+        const now = saidNow();
+        const sig = JSON.stringify([view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, view2.sections.map(slid), look, now]);
         let drew = false;
         if (sig !== sheetDrawn) {
           sheetDrawn = sig;
-          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab });
+          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now } : {} });
           shownTab = d.section;
           d.tabsScroll = sheetLayout.tabsScroll;
           sheet.width = Math.round(sheetLayout.width * k);
@@ -69114,6 +69808,56 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     else controls2.run(id2.slice(4));
   }
 
+  // packages/sdk/src/arm-tiles.ts
+  var ARM_TILE_PX = { w: 256, h: 280 };
+  function paintArchTile(c, w, h, theme, hot) {
+    c.clearRect(0, 0, w, h);
+    const scale = Math.min((w - 8) / MARK3.tile.w, (h - 8) / MARK3.tile.h);
+    paintMark(c, { x: (w - MARK3.tile.w * scale) / 2, y: (h - MARK3.tile.h * scale) / 2, scale, accent: theme.accent, ink: theme.ink, glass: theme.glass, lit: hot, glassAlpha: 0.86 });
+  }
+  function paintWorldTile(c, w, h, v2, hot) {
+    const world2 = v2.world;
+    c.clearRect(0, 0, w, h);
+    if (!world2) return;
+    const picture2 = world2.picture?.() ?? null;
+    const scale = Math.min((w - 8) / MARK3.tile.w, (h - 8) / MARK3.tile.h);
+    const x = (w - MARK3.tile.w * scale) / 2;
+    const y = (h - MARK3.tile.h * scale) / 2;
+    paintMark(c, { x, y, scale, accent: world2.accent, ink: v2.theme.ink, glass: v2.theme.glass, lit: hot, glassAlpha: 0.86 });
+    const face = MARK3.tile.w * 0.6 * scale;
+    const fx = x + (MARK3.tile.w * scale - face) / 2;
+    const fy = y + (MARK3.tile.h * scale - face) / 2;
+    c.save();
+    c.beginPath();
+    c.roundRect(fx - 6, fy - 6, face + 12, face + 12, 10);
+    c.fillStyle = v2.theme.glass;
+    c.fill();
+    c.restore();
+    if (picture2) {
+      try {
+        c.save();
+        c.beginPath();
+        c.roundRect(fx, fy, face, face, 12);
+        c.clip();
+        c.drawImage(picture2, fx, fy, face, face);
+        c.restore();
+        return;
+      } catch {
+        c.restore();
+      }
+    }
+    const path = new Path2D(ICONS[world2.icon ?? "list"]);
+    c.save();
+    c.translate(fx, fy);
+    c.scale(face / 24, face / 24);
+    c.strokeStyle = world2.accent;
+    c.lineWidth = 1.8;
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.stroke(path);
+    c.restore();
+  }
+
   // packages/sdk/src/engine-console.ts
   var SHEET_IN_ENGINES = { scale: 1.6, wide: 1, barGap: 39, top: 0.12, most: 520 };
   var CONSOLE_PLACE = { wide: 0.84, reach: 1.05, drop: 0.18, least: 0.4, away: 2.6 };
@@ -69159,6 +69903,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const d = createMenuDrawing(controls2, { width: SHEET_LOOK.sheet.wide, scale: SHEET_IN_ENGINES.scale, glass: 0.95, most: SHEET_IN_ENGINES.most, shown: () => open2 });
     const stopView = controls2.subscribe(() => d.again());
     const stopSignals = controls2.onSignal((name) => {
+      if (name.startsWith("hide:")) {
+        if (open2 && d.section === name.slice(5)) {
+          setOpen(false);
+          tellEngine({ type: "console", open: false });
+        }
+        return;
+      }
       if (!name.startsWith("show:") || !engineParts()?.presenting) return;
       d.section = name.slice(5);
       setOpen(true);
@@ -69259,6 +70010,70 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const place = { ...CONSOLE_PLACE, wide, drop: tall * wide / SHEET_LOOK.sheet.wide / 2 - SHEET_IN_ENGINES.top };
     return JSON.stringify({ open: open2, stamp, w: m.canvas.width, h: m.canvas.height, ...place, scrolls: true, ...fresh ? { rows: m.rows } : {} });
   }
+  function armTiles(input) {
+    let ask = {};
+    try {
+      const read6 = input ? JSON.parse(input) : {};
+      if (read6 && typeof read6 === "object") ask = read6;
+    } catch {
+    }
+    const parts4 = engineParts();
+    const w = ARM_TILE_PX.w * 2;
+    const h = ARM_TILE_PX.h;
+    if (!parts4) return JSON.stringify({ stamp: tilesStamp, w, h, world: false, open: open2 });
+    const { controls: controls2 } = parts4;
+    const view2 = controls2.view();
+    if (ask.press === "open" || ask.press === "world") {
+      const m = sheetFor(controls2);
+      const tile = controls2.worldTile;
+      if (ask.press === "world" && tile?.press) tile.press();
+      else if (ask.press === "world" && !view2.world) {
+      } else {
+        const section = ask.press === "world" ? view2.world?.tabs[0] ?? "" : "";
+        if (open2 && (ask.press === "open" ? !onWorldTab(m) : onWorldTab(m))) setOpen(false);
+        else {
+          m.d.section = section;
+          m.d.rowsScroll = 0;
+          if (open2) m.d.again();
+          else setOpen(true);
+        }
+      }
+    }
+    const aimed = ask.aimed === "open" || ask.aimed === "world" ? ask.aimed : "";
+    const world2 = view2.world;
+    const sig = JSON.stringify([view2.theme.accent, view2.theme.ink, view2.theme.glass, world2?.name, world2?.icon, world2?.accent, world2?.picture?.() ? 1 : 0, aimed]);
+    if (sig !== tilesSig) {
+      tilesSig = sig;
+      tilesAimed = aimed;
+      tilesStamp++;
+    }
+    return JSON.stringify({ stamp: tilesStamp, w, h, world: !!world2, open: open2 });
+  }
+  function armTilesPixels() {
+    const parts4 = engineParts();
+    if (!parts4) return null;
+    tilesCanvas ?? (tilesCanvas = document.createElement("canvas"));
+    const c = tilesCanvas;
+    c.width = ARM_TILE_PX.w * 2;
+    c.height = ARM_TILE_PX.h;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    const half = document.createElement("canvas");
+    half.width = ARM_TILE_PX.w;
+    half.height = ARM_TILE_PX.h;
+    const hg = half.getContext("2d");
+    const view2 = parts4.controls.view();
+    g.clearRect(0, 0, c.width, c.height);
+    paintArchTile(hg, half.width, half.height, view2.theme, tilesAimed === "open");
+    g.drawImage(half, 0, 0);
+    paintWorldTile(hg, half.width, half.height, view2, tilesAimed === "world");
+    g.drawImage(half, ARM_TILE_PX.w, 0);
+    return g.getImageData(0, 0, c.width, c.height).data;
+  }
+  var tilesStamp = 0;
+  var tilesSig = "";
+  var tilesAimed = "";
+  var tilesCanvas = null;
+  var onWorldTab = (m) => !!m.controls.view().sections.find((x) => x.id === m.d.section)?.world;
 
   // packages/sdk/src/bag.ts
   var FRESH_MS3 = 6e4;
@@ -71112,7 +71927,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   // packages/sdk/src/signer-ask.ts
   var askers = /* @__PURE__ */ new WeakMap();
   function askWorldSigner(controls2, opts) {
-    const made = askers.get(controls2);
+    const made = askers.get(controlsOf(controls2));
     if (made) return made;
     const waitingFor = /* @__PURE__ */ new Map();
     let watchingSigner = false;
@@ -71147,7 +71962,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (inVr) return `This world needs your say before it can ${to}: once. ${where} asks it outside VR for a moment.`;
       return shown5 ? here ? `This world needs your say before it can ${to}: once. ${where} is asking, here.` : `This world needs your say before it can ${to}: once, in the window of ${where} that has opened.` : `The window of ${where} couldn't be opened. Allow this site to open windows, and press again.`;
     };
-    askers.set(controls2, askSigner);
+    askers.set(controlsOf(controls2), askSigner);
     return askSigner;
   }
 
@@ -71443,8 +72258,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         // A row each, in order: the people they would expect, then, under their own heading, anyone else.
         id: `messages-${c.with.slice(0, 16)}`,
         icon: "chat",
-        on: () => withWhom === c.with,
-        label: () => `${nameOf(c.with)}${c.unread ? `, ${c.unread} new` : ""}`,
+        // No on/off state: drawn as a switch, a row said "Off" beside a person's name. The conversation that is up says
+        // so in its words, as a session's row does (sessions-tab.ts).
+        label: () => `${nameOf(c.with)}${c.unread ? `, ${c.unread} new` : ""}${withWhom === c.with ? ", open" : ""}`,
         act: () => open3(c.with)
       });
       add(...known.slice(0, 40).map(row));
@@ -71492,6 +72308,379 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     if (hand.pubkey() && hand.allowed()) void m.load();
     refresh();
     return { refresh, write };
+  }
+
+  // packages/sdk/src/sessions.ts
+  var SESSIONS_KEPT = { messages: 2e3, waiting: 300, wrapChars: 2e5 };
+  var SUB = "sessions";
+  var TAKEN_MS = 8e3;
+  function createSessions(o) {
+    const now = o.now ?? (() => Date.now());
+    const open3 = o.socket ?? ((url) => new WebSocket(url));
+    const againMs = o.againMs ?? ((times2) => Math.min(6e4, 2e3 * 2 ** Math.min(times2, 5)));
+    const watchers10 = /* @__PURE__ */ new Set();
+    const changed = () => {
+      for (const fn of watchers10) fn();
+    };
+    let state = "off";
+    const set = (next) => {
+      if (state === next) return;
+      state = next;
+      changed();
+    };
+    let socket = null;
+    let me = null;
+    let authId = "";
+    let wanted = false;
+    let times = 0;
+    let again = null;
+    let caughtUp = false;
+    const messages = /* @__PURE__ */ new Map();
+    const announced = /* @__PURE__ */ new Map();
+    const seenAt = /* @__PURE__ */ new Map();
+    let since = 0;
+    const wrapsSeen = /* @__PURE__ */ new Set();
+    let waiting3 = [];
+    const queue2 = [];
+    let opening = false;
+    const taken = /* @__PURE__ */ new Map();
+    const keep7 = (m) => {
+      if (messages.has(m.id)) return;
+      if (messages.size >= SESSIONS_KEPT.messages) messages.delete(messages.keys().next().value);
+      messages.set(m.id, m);
+      const was = announced.get(m.from);
+      if (m.session && (!was || m.at >= was.started)) announced.set(m.from, { ...m.session, started: m.at });
+    };
+    const openAll = async () => {
+      if (opening) return;
+      opening = true;
+      try {
+        while (queue2.length) {
+          const known = announced.size;
+          const wrap = queue2.shift();
+          const read6 = await o.hand.open(wrap);
+          if (read6 === "not-sessions") {
+            if (waiting3.length < SESSIONS_KEPT.waiting) waiting3.push(wrap);
+          } else if (read6) {
+            keep7(read6);
+            changed();
+          }
+          if (announced.size > known && waiting3.length) {
+            queue2.push(...waiting3);
+            waiting3 = [];
+          }
+        }
+      } finally {
+        opening = false;
+      }
+    };
+    const send = (frame2) => {
+      if (socket && socket.readyState === 1) socket.send(JSON.stringify(frame2));
+    };
+    const hear = async (raw) => {
+      let frame2;
+      try {
+        frame2 = JSON.parse(String(raw));
+      } catch {
+        return;
+      }
+      if (!Array.isArray(frame2) || typeof frame2[0] !== "string") return;
+      const [what] = frame2;
+      if (what === "AUTH" && typeof frame2[1] === "string") {
+        if (!me) return;
+        set("signing-in");
+        const here = socket;
+        const event = await o.hand.auth(o.url, frame2[1]);
+        if (socket !== here) return;
+        if (!event) {
+          wanted = false;
+          set("refused");
+          return socket?.close();
+        }
+        authId = event.id;
+        return send(["AUTH", event]);
+      }
+      if (what === "OK" && typeof frame2[1] === "string") {
+        const ok = frame2[2] === true;
+        if (frame2[1] === authId) {
+          if (!ok) {
+            wanted = false;
+            set("refused");
+            return socket?.close();
+          }
+          times = 0;
+          set("ready");
+          return send(["REQ", SUB, { kinds: [WRAP_KIND], "#p": [me] }]);
+        }
+        taken.get(frame2[1])?.(ok);
+        return;
+      }
+      if (what === "EVENT" && frame2[1] === SUB) {
+        const e = frame2[2];
+        if (!e || typeof e !== "object" || e.kind !== WRAP_KIND || !isHex64(e.id) || wrapsSeen.has(e.id) || typeof e.content !== "string" || e.content.length > SESSIONS_KEPT.wrapChars) return;
+        wrapsSeen.add(e.id);
+        queue2.push(e);
+        if (caughtUp) void openAll();
+        return;
+      }
+      if (what === "EOSE" && frame2[1] === SUB) {
+        await openAll();
+        if (!caughtUp) {
+          caughtUp = true;
+          since = Math.floor(now() / 1e3);
+          changed();
+        }
+      }
+    };
+    const connect = () => {
+      if (again) clearTimeout(again);
+      again = null;
+      me = o.hand.pubkey();
+      if (!me) return set("off");
+      if (!wanted || socket) return;
+      set("connecting");
+      let s;
+      try {
+        s = open3(o.url);
+      } catch {
+        return gone();
+      }
+      socket = s;
+      s.onmessage = (e) => void hear(e.data);
+      s.onclose = () => {
+        if (socket !== s) return;
+        socket = null;
+        for (const fn of taken.values()) fn(false);
+        taken.clear();
+        if (state !== "refused") gone();
+      };
+      s.onerror = () => {
+      };
+    };
+    const gone = () => {
+      if (!wanted) return set("off");
+      set("gone");
+      again = setTimeout(connect, againMs(times++));
+    };
+    return {
+      url: o.url,
+      state: () => state,
+      sessions() {
+        const out = [];
+        for (const [key, s] of announced) {
+          let at = 0;
+          let unread = 0;
+          const looked = Math.max(seenAt.get(key) ?? 0, since);
+          for (const m of messages.values()) {
+            if (m.from !== key && !(m.from === me && m.to.includes(key))) continue;
+            at = Math.max(at, m.at);
+            if (m.from === key && !m.session && caughtUp && m.at > looked) unread++;
+          }
+          out.push({ key, ...s, at, unread });
+        }
+        return out.sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : 1));
+      },
+      thread(key) {
+        return [...messages.values()].filter((m) => m.from === key || m.from === me && m.to.includes(key)).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+      },
+      async send(key, text2, replyTo) {
+        if (state !== "ready" || !me) return { ok: false, said: "Not connected to your sessions relay." };
+        if (!announced.has(key)) return { ok: false, said: "That session hasn't announced itself here." };
+        const sealed = await o.hand.seal(key, text2, replyTo);
+        if (!sealed) return { ok: false, said: "Your sign-in address wouldn't write that." };
+        const t = Math.floor(now() / 1e3);
+        const forThem = wrapSeal(sealed.seals[0], key, { now: t });
+        const forMe = wrapSeal(sealed.seals[1], me, { now: t });
+        if (!forThem || !forMe) return { ok: false, said: "That couldn't be wrapped to send." };
+        const went = new Promise((done) => {
+          const timer = setTimeout(() => {
+            taken.delete(forThem.id);
+            done(false);
+          }, TAKEN_MS);
+          taken.set(forThem.id, (ok) => {
+            clearTimeout(timer);
+            taken.delete(forThem.id);
+            done(ok);
+          });
+        });
+        wrapsSeen.add(forThem.id);
+        wrapsSeen.add(forMe.id);
+        send(["EVENT", forThem]);
+        send(["EVENT", forMe]);
+        if (!await went) return { ok: false, said: "Your sessions relay didn't take it." };
+        const mine = { id: sealed.message.id, from: me, to: [key], text: sealed.message.content, at: sealed.message.created_at, ...replyTo ? { replyTo } : {} };
+        keep7(mine);
+        changed();
+        return { ok: true, said: "" };
+      },
+      seen(key) {
+        let latest = Math.floor(now() / 1e3);
+        for (const m of messages.values()) if (m.from === key) latest = Math.max(latest, m.at);
+        const unread = [...messages.values()].some((m) => m.from === key && !m.session && m.at > (seenAt.get(key) ?? 0));
+        seenAt.set(key, Math.max(latest, seenAt.get(key) ?? 0));
+        if (unread) changed();
+      },
+      onChange(fn) {
+        watchers10.add(fn);
+        return () => watchers10.delete(fn);
+      },
+      start() {
+        wanted = true;
+        const who2 = o.hand.pubkey();
+        if (who2 !== me && me !== null) {
+          messages.clear();
+          announced.clear();
+          seenAt.clear();
+          wrapsSeen.clear();
+          waiting3 = [];
+          queue2.length = 0;
+          caughtUp = false;
+          socket?.close();
+          socket = null;
+        }
+        connect();
+      },
+      stop() {
+        wanted = false;
+        if (again) clearTimeout(again);
+        again = null;
+        const s = socket;
+        socket = null;
+        s?.close();
+        set("off");
+      }
+    };
+  }
+  function threaded(messages) {
+    const byTime = [...messages].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+    const ids = new Set(byTime.map((m) => m.id));
+    const answers = /* @__PURE__ */ new Map();
+    const first = [];
+    for (const m of byTime) {
+      if (m.replyTo && m.replyTo !== m.id && ids.has(m.replyTo)) {
+        const under = answers.get(m.replyTo) ?? [];
+        under.push(m);
+        answers.set(m.replyTo, under);
+      } else first.push(m);
+    }
+    const out = [];
+    const placed2 = /* @__PURE__ */ new Set();
+    const put = (m) => {
+      if (placed2.has(m.id)) return;
+      placed2.add(m.id);
+      out.push(m);
+      for (const a of answers.get(m.id) ?? []) put(a);
+    };
+    for (const m of first) put(m);
+    for (const m of byTime) put(m);
+    return out;
+  }
+  var NOT_ANSWERED_SEC = 180;
+  function notAnswered(thread, session2, nowSec) {
+    const mine = thread.filter((m) => m.from !== session2).sort((a, b) => b.at - a.at)[0];
+    if (!mine) return null;
+    if (thread.some((m) => m.from === session2 && (m.at >= mine.at || m.replyTo === mine.id))) return null;
+    return nowSec - mine.at >= NOT_ANSWERED_SEC ? mine.at : null;
+  }
+
+  // packages/sdk/src/sessions-tab.ts
+  function addSessionsControls(controls2, o) {
+    const s = o.sessions;
+    const nowSec = () => Math.floor((o.now?.() ?? Date.now()) / 1e3);
+    const waitingOn = (key) => notAnswered(s.thread(key), key, nowSec());
+    let crossing2 = null;
+    let shown5 = [];
+    let withWhom = null;
+    let wasMe = null;
+    const nameOf = (key) => s.sessions().find((x) => x.key === key)?.name ?? "a session";
+    const open3 = (key) => {
+      withWhom = key;
+      controls2.letters.attach({
+        with: () => nameOf(key),
+        lines: () => threaded(s.thread(key)).map((m) => ({ key: m.id, mine: m.from !== key, who: m.from === key ? nameOf(key) : "You", text: m.text, at: m.at })),
+        ordered: true,
+        send: (text2) => s.send(key, text2),
+        seen: () => s.seen(key),
+        limit: SESSION_LIMITS.chars,
+        title: (name) => `${name}, a session`,
+        lead: (name) => {
+          const one = s.sessions().find((x) => x.key === key);
+          const where = one ? [one.folder, one.branch ? `on ${one.branch}` : ""].filter(Boolean).join(" ") : "";
+          const started = one ? ` Last started ${ago(one.started, nowSec())}.` : "";
+          const waiting3 = waitingOn(key) !== null ? " Not answered yet: is the session past its first prompt?" : "";
+          return `Your Claude Code session ${name}${where ? `, ${where}` : ""}. What is written here goes to it alone, through your own relay.${started}${waiting3}`;
+        }
+      });
+      controls2.signal("open:letters");
+      refresh();
+    };
+    const refresh = () => {
+      for (const id2 of shown5) controls2.remove(id2);
+      shown5 = [];
+      const me = o.pubkey();
+      if (me !== wasMe) {
+        wasMe = me;
+        if (withWhom) controls2.letters.detach();
+        withWhom = null;
+        if (me) s.start();
+        else s.stop();
+      }
+      const state = s.state();
+      const all = s.sessions();
+      const add = (...actions) => {
+        for (const a of actions) shown5.push(a.id);
+        controls2.add(...actions.map((a) => ({ section: "sessions", ...a })));
+      };
+      controls2.addSection({
+        id: "sessions",
+        label: "Sessions",
+        icon: "chat",
+        note: () => !me ? "Sign in to talk to your Claude Code sessions." : state === "connecting" || state === "signing-in" ? "Signing in to your sessions relay." : state === "refused" ? "Your sign-in address wouldn't sign in to this sessions relay. Set it as your sessions relay on BitLogin's own page (My account), and sign this world in." : state === "gone" ? "Your sessions relay can't be reached just now. It is tried again." : state !== "ready" ? "Your sessions relay isn't connected." : all.length === 0 ? "No session has said it is here yet. A Claude Code session joins once it is past its first prompt." : "Your Claude Code sessions, through your own relay. Only you and each session can read what is written."
+      });
+      if (!me) return add({ id: "sessions-sign-in", icon: "key", tone: "primary", label: "Sign in", act: () => signInFirst(controls2, "Sign in to talk to your sessions.") });
+      if (guestHere(controls2)) return;
+      if (state === "refused" || state === "off") add({ id: "sessions-again", icon: "turn", label: "Try your sessions relay again", short: "Again", act: () => s.start() });
+      const row = (one) => ({
+        id: `sessions-${one.key.slice(0, 16)}`,
+        icon: "chat",
+        // No on/off state: drawn as a switch, a row said "Off", which read as the session being off (2026-12-11). The
+        // thread that is up says so in its words.
+        label: () => `${one.name}${one.branch ? ` (${one.branch})` : ""}, started ${ago(one.started, nowSec())}${one.unread ? `, ${one.unread} new` : ""}${waitingOn(one.key) !== null ? ", not answered yet" : ""}${withWhom === one.key ? ", open" : ""}`,
+        act: () => open3(one.key)
+      });
+      add(...all.slice(0, 40).map(row));
+      if (crossing2) clearTimeout(crossing2);
+      crossing2 = null;
+      let soonest = Infinity;
+      for (const one of all) {
+        const thread = s.thread(one.key);
+        const mine = thread.filter((m) => m.from !== one.key).sort((a, b) => b.at - a.at)[0];
+        if (!mine || waitingOn(one.key) !== null || thread.some((m) => m.from === one.key && (m.at >= mine.at || m.replyTo === mine.id))) continue;
+        soonest = Math.min(soonest, mine.at + NOT_ANSWERED_SEC - nowSec());
+      }
+      if (Number.isFinite(soonest) && typeof setTimeout === "function") crossing2 = setTimeout(soon2, Math.max(1, soonest) * 1e3 + 50);
+    };
+    let drawing = false;
+    const soon2 = () => {
+      if (drawing) return;
+      drawing = true;
+      queueMicrotask(() => {
+        drawing = false;
+        refresh();
+        controls2.letters.touch();
+      });
+    };
+    let told = /* @__PURE__ */ new Map();
+    s.onChange(() => {
+      for (const one of s.sessions()) {
+        if (one.unread > (told.get(one.key) ?? 0) && one.key !== withWhom) controls2.say(`${one.name} wrote to you. It is in Sessions.`);
+        told.set(one.key, one.unread);
+      }
+      if (s.sessions().length === 0) told = /* @__PURE__ */ new Map();
+      soon2();
+    });
+    refresh();
+    return { refresh };
   }
 
   // packages/sdk/src/stay.ts
@@ -71650,10 +72839,27 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       panels: opts.panels ?? null,
       ...opts.presenting ? { presenting: opts.presenting } : {}
     });
+    let sessionsTab = null;
+    if (signerNamed() && !opts.messages) {
+      void sessionsRelayHere().then((url) => {
+        if (!url) return;
+        const sessions = createSessions({
+          url,
+          hand: {
+            pubkey: signedInHere,
+            auth: (relay, challenge2) => worldSigner().sessionsAuth(relay, challenge2),
+            seal: (to, text2, replyTo) => worldSigner().sessionsSeal(to, text2, replyTo),
+            open: (wrap) => worldSigner().sessionsOpen(wrap)
+          }
+        });
+        sessionsTab = addSessionsControls(controls2, { sessions, pubkey: signedInHere });
+      });
+    }
     if (signerNamed()) {
       worldSigner().onChange(() => {
         if (!opts.follows) following.refresh();
         if (!opts.messages) messaging.refresh();
+        sessionsTab?.refresh();
       });
     }
     const followPress = (key, name, adding) => following.press(key, name, adding);
@@ -72130,23 +73336,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       refresh();
     });
     let turning = false;
-    const asWhoTheyAre = async () => {
+    const asWhoTheyAre = async (asked2 = false) => {
       const s = presence3.session;
-      if (!s || busy || turning) return;
-      const who2 = hereAs();
-      if (!!who2 === !s.self.guest) return;
+      if (!s || busy || turning) return false;
+      if (!asked2 && !!hereAs() === !s.self.guest) return false;
       turning = busy = true;
-      const mic = presence3.micOn;
-      const name = presence3.roomName;
-      const open3 = !!name && !presence3.roomPrivate;
-      for (const key of [...watching3.keys()]) stopWatching(key);
-      presence3.leave();
       try {
-        await presence3.join(name, open3 ? { open: open3 } : {});
-        if (mic) await microphone();
-        tell2(presence3.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${presence3.session?.self.name} now.`);
-      } catch {
-        tell2("You left the room, and joining it again didn't work. Join it again from here.");
+        return await joinAgain(presence3, { stopWatching: () => [...watching3.keys()].forEach((key) => stopWatching(key)), microphone, tell: tell2 });
       } finally {
         turning = busy = false;
         refresh();
@@ -72417,10 +73613,37 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       refresh,
       following,
       messaging,
+      /**
+       * After the page signs the visitor in or out without a reload (a client signing in its own room, say): the room
+       * they are in is left and joined again as whoever signs for them now, as the kit does by itself when a world's own
+       * signer changes. Screens they were watching are let go, their microphone is turned on again if it was on, and
+       * they are told who the room sees: "The room sees you as Ada now." Resolves true once joined again; false, doing
+       * nothing, where they are in no room or one is being joined or left already; false too, with words saying so, where
+       * joining again didn't work.
+       */
+      rejoinAsSignedIn: () => asWhoTheyAre(true),
       // An open room travels as the world's does (Cyberspace's, by name, included): the next place's open room. A private
       // room doesn't: its people are not the next place's.
       travelling: () => ({ joined: !!presence3.session && !presence3.roomPrivate, mic: !!presence3.session && !presence3.roomPrivate && presence3.micOn, blocked: presence3.newlyBlocked() })
     };
+  }
+  async function joinAgain(room3, steps) {
+    if (!room3.session) return false;
+    const mic = room3.micOn;
+    const name = room3.roomName;
+    const open3 = !!name && !room3.roomPrivate;
+    steps.stopWatching();
+    room3.leave();
+    try {
+      await room3.join(name, open3 ? { open: open3 } : {});
+    } catch {
+      steps.tell("You left the room, and joining it again didn't work. Join it again from here.");
+      return false;
+    }
+    const heard = mic ? await steps.microphone().catch(() => false) : true;
+    const seen = room3.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${room3.session?.self.name} now.`;
+    steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
+    return true;
   }
   function carriedOver(arrived3, kept2) {
     if (arrived3?.joined) return { from: "there", mic: false, ...arrived3.mic === true ? { offerMic: true } : {} };
@@ -72509,12 +73732,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return base642(new Uint8Array(out.buffer));
   }
   function screenOf(state, f, material) {
-    const found2 = [];
-    f.model.traverse((o) => {
-      const m = o.material;
-      if (!found2.length && m && !Array.isArray(m) && m.name === material && m.userData.led) found2.push(m.userData.led);
-    });
-    const led = found2[0];
+    const led = f.materials.find((m) => m.name === material && m.userData.led)?.userData.led;
     const shown5 = led?.ledAtlas.value ?? null;
     if (!led || !shown5) return null;
     const image = shown5.image;
@@ -72986,8 +74204,25 @@ ${who2}`;
     return out;
   }
 
+  // packages/sdk/src/main-place.ts
+  function mainPlaceParts(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+      return { origin: u.origin, path: u.pathname.replace(/\/index\.html$/, "/").replace(/\/+$/, ""), hash: u.hash };
+    } catch {
+      return null;
+    }
+  }
+  function leadsToMainPlace(url, main2 = arrival.mainPlace()?.url) {
+    if (!url || !main2) return false;
+    const a = mainPlaceParts(url);
+    const b = mainPlaceParts(main2);
+    return !!a && !!b && a.origin === b.origin && a.path === b.path && (!b.hash || a.hash === b.hash);
+  }
+
   // packages/sdk/src/engine.ts
-  var VERSION = 28;
+  var VERSION = 31;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
@@ -73143,6 +74378,12 @@ ${who2}`;
     const st = stateOf(state);
     leaveThen({ title: place.title, address: hostOf2(place.url) }, () => void portal.main(st));
     return true;
+  }
+  function mainDoor(url) {
+    return leadsToMainPlace(typeof url === "string" ? url : "");
+  }
+  function wantsStill() {
+    return prefersStill2() || engineParts()?.controls.theme.motion === false;
   }
   function home(state) {
     const airlock = portal.airlockFor();

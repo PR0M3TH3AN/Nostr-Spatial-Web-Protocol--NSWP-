@@ -44,9 +44,15 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **75. Singers in step with your Bluetooth headphones** (five minutes; live since kit 0.150.0): see 75 below.
 - **77. The menu on your arm, and the same HUD everywhere** (five minutes; live since kit 0.149.0): what you asked for on
   2026-12-09. See 77 below.
-- **76. Signing in by phone in BitBrowser, kept when VR ends**: on hold until the Framework is back; see 76 below.
+- **76. Signing in by phone in BitBrowser, staying in VR**: ready, build bitbrowser-windows from your desktop; see 76 below.
 - **78. Sculpting in the Forge** (ten minutes; your proof of concept of 2026-12-10, served from your own computer, never
   deployed): see 78 below.
+- **79. The menu lying along your arm** (five minutes; live since kit 0.153.0): your drawings and "aligned
+  with the arm. Not angled to the face" of 2026-12-11. See 79 below.
+- **80. A new build while you stand in VR** (ten minutes; served from your own computer): part 1 of building from
+  inside a world. Whether a reload in BitBrowser brings you back into VR, where you stood. See 80 below.
+- **81. Phone sign-in back into VR, and tabs in VR** (eight minutes; build bitbrowser-signin-vr-2026-12-11 with kit
+  0.153.0, live): the fixes for this afternoon's failed sign-in. See 81 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -142,8 +148,7 @@ a headset.
 1. On the same visit, go to `https://192.168.68.84:4301/` (the Gallery's
    local copy), or to `https://gallery.bitblocks.network/` (the live one,
    kit 0.87.0). Either will do.
-2. Enter VR and open the menu (the Menu button low in front of you, or
-   hold B or Y for a moment, with the hand that isn't holding anything).
+2. On the current kit enter VR, raise a wrist and select the forearm Arch.
 3. Hold each hand in front of the menu, then to its edges.
 
 **Say:** whether the menu is drawn over your hands; and whether hands held
@@ -318,7 +323,7 @@ bar under it. Until kit 0.97.0 it was behind a switch in the address (`?menu=she
 menu in every world, the Godot ones too** (the Foundry), and the old headset console is gone.
 
 1. Open any world in the Quest's browser (for example `https://gallery.bitblocks.network/`), enter VR, and open the
-   menu (the Menu button, or hold B or Y with the hand that isn't holding anything). Then the same in the Foundry (`https://foundry.bitblocks.network/`).
+   menu by selecting the forearm Arch on current kits. Then the same in the Foundry (`https://foundry.bitblocks.network/`).
 2. Read a row without leaning in. Point at tabs and rows: each comes forward a little as you point at it.
 3. Press a tab, then a row (Sound, then Effects, say). Point at a key on the bar under the menu.
 4. On a long tab, point at the menu and push a thumbstick up or down: the list scrolls, and you don't move.
@@ -547,33 +552,23 @@ this one is yours.
 on the live Foundry in a headset.
 
 1. Open the Foundry on the Quest and go into VR.
-2. Open the console (B or Y). It shows its rows, not an empty sheet.
+2. Select the forearm Arch. Check that the console shows its rows.
 3. Point at a row: it lights. Press one.
 
 - Say: whether the console showed its rows, and whether it had been blank for you before.
 
-## 24. Reload on the hand that holds it (three minutes; live since kit 0.109.0)
+## 24. Forearm access with an occupied hand
 
-**Why:** in a headset an item's second press (Reload) had no button; it was only on the console. Asked which
-button, you said "B or Y". B and Y are also your menu button, so while you hold something that reloads, the
-holding hand's B or Y reloads and the other hand's is the menu (kit PR 810, live since kit 0.109.0).
-Tried only in a made-up headset.
+This replaces the old kit 0.109.0 check. Face buttons belong to games
+and held items. Leave them free for those actions.
 
-In any world (the Grove, say), in VR, take the dart blaster in hand from the Bag:
+1. In a current world, turn a free wrist toward you. Check that the Arch appears.
+2. Select it with the other hand. Verify that only visitor controls receive input.
+3. Dismiss the menu. Verify that the previous game panel and focus return.
+4. Repeat with the opposite wrist, then in a game with a menu of its own.
+   Check that game pause and the Arch lead to separate screens.
 
-1. Fire two darts with the trigger of the hand holding it.
-2. Press B (or Y, if it is in your left hand) on the hand holding the blaster. It reloads: the darts are back in
-   the clip. No menu opens.
-3. Press Y (or B) on the other hand: the menu opens. With the menu open, press the holding hand's B: it closes
-   the menu, and doesn't reload.
-4. Hold the free hand's B or Y for a moment: the menu comes to you (the summons), as before.
-5. Put the blaster away. Now B or Y on either hand opens the menu, as before.
-6. With bare hands (no controllers) nothing is different.
-
-- Say: whether reload came on the holding hand's button, and whether the other hand's opened the menu.
-- Say: whether a menu ever opened, or a reload ever happened, when you didn't mean it.
-- Known: holding something with no second press (the lantern), both hands' B or Y are still the menu. In the
-  Foundry (Godot) B or Y is the menu on either hand for now.
+Record the headset, kit version, which hand was occupied and any lost input.
 
 ## 25. Throw the Grove's ball (three minutes; live since kit 0.109.1)
 
@@ -1106,6 +1101,9 @@ its own link back to the world, so a phone sign-in could never finish, for anyon
 slower headset is no longer turned away. Since later on 2026-12-08 (your "Yes to all", BitLogin dfdf89f) it takes one
 Allow on the phone, with no second step in the headset, and the phone says how it ended.
 
+Since 2026-12-11 (your "Yes to the deployments", BitPortal 477) the Quest's own browser no longer says it can't sign
+you in from a phone: the room waits for the phone in VR, and once you allow it, You says who you are signed in as.
+
 1. On your phone, be signed in at https://bitlogin.network first.
 2. In your Quest, in any of our worlds (the Gallery, say), signed out or as a guest, open the menu, You, and press
    **Sign In using Phone**.
@@ -1117,7 +1115,7 @@ Allow on the phone, with no second step in the headset, and the phone says how i
 - Say: whether it ended signed in, and how long from the press.
 - Say: whether anything asked you a second question inside the headset after you allowed it on the phone (it
   shouldn't now), and what the phone said at the end.
-- Say: anything that said "This page finds the world that opened it", "The world didn't take it", or "No headset is
+- Say: anything that said you can't sign in from a phone here, or "This page finds the world that opened it", "The world didn't take it", or "No headset is
   showing that code".
 - Try once more with the Quest's Wi-Fi turned off for a few seconds just after typing the code, then on again. Say
   whether it still ended signed in.
@@ -1472,35 +1470,41 @@ this check says how far the Quest's browser gets it right. In the Cathedral (htt
 
 - Say: the nudge that made mouths match with your headphones, or that none was needed.
 
-## 76. Signing in by phone in BitBrowser, kept when VR ends (six minutes; build bitbrowser-paneltyping, 2026-12-10)
+## 76. Signing in by phone in BitBrowser, staying in VR (six minutes; build bitbrowser-windows, 2026-12-11)
 
-**On hold until the Framework is back (2026-12-11).** The build this check needs, the one where BitBrowser gives the world
-its window and sign-in stays in VR, can't be linked on the ThinkPad: its engine needs more than 8 GB to link, and a try
-on 2026-12-10 ran this laptop out of memory and took every session down. The source is ready; on the Framework it is
-one short build. The download address below (.84) no longer answers; this check will be rewritten with the new build
-and its address. Skip it until then.
+**Why:** you couldn't sign in by phone in BitBrowser. The world left VR the moment BitLogin's page opened over it,
+BitBrowser closed the page with VR, and coming back into VR left you with no hands. In this build BitBrowser gives the
+world the window it opens, so BitLogin's sign-in shows as a panel over the world and VR doesn't end. If VR does end
+with the window open, the window stays in the flat browser, the sign-in isn't lost, and Back into VR gives your hands
+back.
 
-**Why:** you couldn't sign in by phone in BitBrowser. BitBrowser's log showed why: the world ended its own VR a moment
-after BitLogin's page opened over it, and BitBrowser closed the page with VR, so your phone could never finish. Coming
-back into VR then left you with no hands. This build keeps BitLogin's page open in the flat browser when VR ends, and
-gives your hands back. Why VR ends at all was found later the same day: BitBrowser doesn't yet give the world back the
-window it opened, so the world can't tell BitLogin's page is showing and leaves VR on purpose. That is BitBrowser's next
-build; until then you will still be taken out of VR at step 2.
+Install the newest test build from http://192.168.68.85:8898/apk (the laptop's page; any build from
+bitbrowser-windows-2026-12-11 on has these steps). Builds since then are signed with the desktop's test key, so if
+the BitBrowser you have came from the laptop, uninstall it first (its settings, saved sign-ins, site storage and tabs
+go with it); a desktop build installs over another. Then:
 
-Install bitbrowser-paneltyping-2026-12-10 from http://192.168.68.84:8898/apk/bitbrowser-paneltyping-2026-12-10.apk (its
-SHA-256 begins d3bbea50; it also draws BitBrowser's keyboard under a window shown over a world, for the sign-in
-without a phone that is being built). Then:
+1. Open BitBrowser and its home page, and press the door into Cyberspace. You arrive in the BitPortal room, in VR.
+2. Open the room's menu, You, and press **Sign in** (or "Already have a BitLogin account?").
+   - Expect: VR stays on, the room stays there, dimmed, and BitLogin's sign-in page shows as a tall panel in front of
+     you.
+3. Look above the panel.
+   - Expect: a dark strip drawn by the browser: a lock, the site's name in bold (login.bitportal.network or
+     bitlogin.network) and the path in grey. That strip is meant to be there: it shows which site you are typing into.
+4. Point at a text box on the panel and press the trigger.
+   - Expect: a keyboard just under the panel, tilted toward you. Both controllers can point at its keys, and the
+     letters appear in the box.
+5. Finish signing in, by phone or by typing, or press Back on the panel.
+   - Expect: the panel closes (by itself after a sign-in) and you are back in the room, in VR, with your hands; after
+     a sign-in the room shows you signed in.
+6. Optional: open the sign-in panel again, then leave VR with the headset's menu button.
+   - Expect: the sign-in page is still there in the flat browser, nothing lost. Go back into the room (its door, or
+     Back into VR): VR starts, with your hands and controllers.
 
-1. On your phone, be signed in at https://bitlogin.network.
-2. In BitBrowser, in a world (Cyberspace, say), in VR, signed out or as a guest: open the menu, You, and press
-   **Sign In using Phone**.
-3. BitLogin's "finish on your phone" page should stay open, on the flat screen, with its 8-letter code. On your phone
-   open https://bitlogin.network/pair/, type the code, and Allow.
-4. Go back to the world, and press **Back into VR**.
+7. Optional, as a guest (signed out, or after Sign out): in the room's menu, You, press **Create an account**.
+   - Expect: BitLogin's window opens over the room as in step 2, without leaving VR, on its account page.
 
-- Say: whether BitLogin's page stayed open at step 3, and whether it ended signed in.
-- Say: whether going back reached the world's page cleanly, and whether you had your hands and could move in VR.
-- Say: anything the phone said at the end.
+- Say: what you saw at each Expect, and where it differed.
+- If anything goes wrong, notes and screenshots can go from the drop page at http://192.168.68.85:8898/.
 
 One more, for the sign-in without a phone: in BitBrowser's flat browser, open https://webauthn.io and press
 **Register** with any name. Say whether a passkey was offered and made, or nothing happened or it failed. If it fails,
@@ -1525,7 +1529,9 @@ In the Quest's own browser (or BitBrowser), in VR, in the Gallery or the Cathedr
 
 - Say: whether the arch and menu were easy to read on your arm, and whether anything got in the way of your hands.
 - Say: anything that still opened BitPortal's menu other than the arch.
-- Known and not yet done: in a Godot world (The Foundry) the headset menu still opens on B.
+- The Foundry (a Godot world) too, live since kit 0.152.0 (2026-12-11; NSWP 1506). In the Foundry, in VR: turn
+  your left palm up and the arch should show on that forearm. Press it with the right trigger, and the menu should open
+  just above the forearm and move with it. Palm down, and it should go. B or Y alone should open nothing.
 
 ## 78. Sculpting in the Forge (ten minutes; served from your own computer, 2026-12-11)
 
@@ -1556,3 +1562,68 @@ On the Quest's browser, open the address it prints (on this laptop's Wi-Fi today
 
 - Say: whether a stroke keeps up with your hand, whether the settle after a stroke is comfortable, whether the trigger
   ever moved you, and whether the line in step 6 is readable in the headset.
+
+## 79. The menu lying along your arm (five minutes; live since kit 0.153.0)
+
+**Why:** your drawings of 2026-12-11 and your words "it should be aligned with the arm. Not angled to the face". The arch
+is now a watch face just up from your wrist, and the menu lies flat beside your forearm in the forearm's own plane, on
+whichever side of the wrist you are looking at. It turns with your arm and never tilts round to your eyes (NSWP 1544).
+Try it in the Quest's own browser or BitBrowser, in VR, in the Gallery:
+
+1. Hold your hand thumb up and look at the back of your wrist, as in your drawing. The arch should show there, like a
+   watch face. A watch check (back of the wrist turned to you) should show it too, and so should palm up.
+2. Press the arch. The menu should open lying flat beside your forearm, its bar along the forearm's edge, about as long
+   as your forearm. Turn your forearm across your body to read it; it should stay in the arm's plane, not face you.
+3. Turn your wrist away (palm in, as you hold a controller) or let your arm down. The menu and arch should go.
+   Palm down no longer puts it away, because palm down shows the back of the wrist, which is the watch check.
+4. Point at something across the room with that hand, as you would to press a door.
+
+- Say: whether the menu is easy to read lying along your arm, and which way of turning the arm reads best.
+- Say: whether the arch ever came up while you were only pointing (step 4); the threshold for the thumb-up pose may need
+  raising.
+- Say: whether losing "palm down puts it away" bothers you.
+
+## 80. A new build while you stand in VR (ten minutes; served from your own computer, 2026-12-11)
+
+**Why:** your ask of 2026-12-11, to "walk around in a world while we are building in it" with "my position and head
+height carried over after the changes and a refresh". Your laptop's server now tells a world each time it is built
+again, and a reload puts you back where you stood, facing the same way, at the same height (NSWP 1561, 1562). BitBrowser
+says it carries a reload of the VR page in every build, so the kit should take you straight back into VR (since kit
+0.153.0). Nobody has tried that on a headset yet. In BitBrowser, on your Quest:
+
+1. On the laptop, in the NSWP checkout, up to date with main: `npm run build`, then
+   `npm run serve:local -- --lan --https`. Open the Gallery's address it prints in BitBrowser, and enter VR.
+2. Walk a few steps away from where you arrived, and turn to face something you'll know again.
+3. On the laptop, `npm run build` again. Within a few seconds, the world should say it has been updated, and
+   **Reload** should be on your bar. (In a headset the reload waits for your press, on purpose.)
+4. Press **Reload**.
+
+- Say: whether you came straight back into VR with no press, or saw "Enter VR" (or nothing) and had to press.
+- Say: whether you were where you stood, facing the same way, and at the same height. Compare the thing you faced in
+  step 2.
+- Say: about how long you were out of VR, and whether that would be fine every time you build. If it is, the kit can
+  reload by itself in BitBrowser once BitBrowser tells it that it may (`nswp.can("vr-reload")`).
+
+## 81. Phone sign-in back into VR, and tabs in VR (eight minutes; build bitbrowser-signin-vr-2026-12-11, kit 0.153.0)
+
+**Why:** at 15:20 a phone sign-in in BitBrowser failed when the headset paused. Kit 0.153.0 (live) no longer reloads a
+world during a sign-in and goes back into VR whenever BitBrowser hands VR back; this build keeps the world awake under
+BitLogin's window, hands VR back after a sign-in, logs each step of the hand-off, and adds Tabs inside a world.
+
+Install the build from http://192.168.68.85:8898/apk (bitbrowser-signin-vr-2026-12-11.apk, SHA-256 2043e460…fcd86,
+signed with the desktop's test key, so it installs over your current build). Then:
+
+1. Open BitBrowser, press the door into Cyberspace, and in the room's menu, You, press **Sign in**. Sign in by phone.
+   - Expect: after "You're signed in" the window closes and you are back in the room, in VR, with your hands, signed
+     in. No press needed to get back.
+2. Sign out and sign in by phone again.
+   - Expect: back in VR the second time too.
+3. Open the sign-in again, take the headset off for ten seconds with the window up, put it back on, and finish.
+   - Expect: the sign-in still finishes. If VR ended, "Back into VR" is there once the window closes (arrives with
+     the next kit release; if it isn't there yet, say so).
+4. In a world, open BitBrowser's menu (☰) and **Tabs**.
+   - Expect: your tabs show over the world. The world's own tab closes the panel; another tab leaves VR for it.
+
+- Say: what you saw at each Expect, and where it differed.
+- If a sign-in fails, say the time. The headset's log now records each step and reaches this laptop by itself.
+

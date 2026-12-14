@@ -84,6 +84,22 @@ surfaces. Every device gets the gloss; a device with less gets fewer levels of b
 Budget: the kit's own (about 100,000 triangles, 50 draw calls). The hall is one mesh in the world's alloy, one of
 lit glass, one mirrored copy of the lit things, one of snow, one of trees: a handful of draw calls.
 
+**The hall cut in two at z −12 (2026-12-11).** Those three big meshes (the alloy, the lit things and their mirror:
+50,294 triangles drawn) are each cut across the hall at z −12 (`HALL_CUT`, `sites/shared/cut-across.ts`). No
+triangle is cut: each goes whole to one piece, so the pieces meet exactly as before. The piece beyond the line
+(38,577 triangles) is drawn only while some of its box is in view (`kit.cullByBox`, both eyes at once in a headset).
+A visitor near the stage, facing it, has it behind them.
+
+| stand (cathedral-stands) | before: triangles, calls | after |
+|---|---|---|
+| desk z 12 | 73,106, 27 | 73,106, 30 |
+| desk z −14 | 86,281, 34 | 47,704, 34 |
+| desk z −18 | 123,844, 59 | 85,267, 59 |
+| desk z −21 | 123,380, 58 | 84,803, 58 |
+| phone z −18 | 109,434, 44 | 70,857, 44 |
+
+The calls at the stage end come from the Docents (NSWP 1516 takes them to one each).
+
 ## The front: a stage for a choir and an orchestra
 
 To the agents session's stage format (`docs/plans/live-music.md` in its repository: a `stage.json` of named rows,
@@ -279,6 +295,13 @@ Each to be written as an incident when the graybox meets it.
    (`controls.moving()`), which changes when a headset goes on. The levels of branching are chosen once, at the
    build. To be seen.
 5. **Agents in a world of ours** (the studio page's gap 2), for the choir itself.
+6. **Leaving out a big merged piece that's behind the visitor,** for every builder (2026-12-11, NSWP 1522). Our
+   worlds' page has it: `cutAcross` (`sites/shared/cut-across.ts`) cuts a merged mesh across a line, every triangle
+   whole, and `kit.cullByBox` leaves the far piece out of a frame while none of its box is in view, against both
+   eyes at once in a headset. The template's scene has the camera and renderer and could do it itself, but would
+   have to get the headset's camera right on its own. Both belong in nswp-sdk/three, used by both pages, with the
+   template's README saying when a world wants them (a long hall built as one mesh, seen from one end). Written
+   down in scripts/template-parity.json until then. The NSWP builder, when the orchestrator briefs it.
 
 ## What done looks like
 

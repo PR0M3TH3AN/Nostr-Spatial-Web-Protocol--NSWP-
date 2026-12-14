@@ -10,7 +10,9 @@ import { afterAll, describe, expect, it } from "vitest";
  * step failed, or when a site didn't come up on the kit (the orchestrator, 2026-11-22: a refusal was read as 0, which
  * was the `| tail` it was piped through answering, not the script). This runs the script where it can deploy nothing
  * and reach nothing: a stand-in `vercel` that always fails (so the script always refuses: it can't count today's
- * deployments), a `git` whose `fetch` fails, and a `fetch` that fails. It is run with `--go`, the case that matters.
+ * deployments), a `git` whose `fetch` fails, a `fetch` that fails, and a name lookup that fails (it checks that the
+ * doors' addresses have DNS records: on 2026-12-11 the owner's test machine saw that lookup leave it on every run). It
+ * is run with `--go`, the case that matters.
  */
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const work = mkdtempSync(join(tmpdir(), "nswp-release-test-"));
@@ -23,7 +25,18 @@ const stand = (name: string, body: string) => {
 };
 stand("vercel", 'echo "stand-in vercel: never deploys" >&2\nexit 1');
 stand("git", `if [ "$1" = "fetch" ]; then exit 1; fi\nexec "${realGit}" "$@"`);
-writeFileSync(join(work, "nofetch.mjs"), 'globalThis.fetch = async () => { throw new Error("no network in this test"); };\n');
+writeFileSync(
+  join(work, "nofetch.mjs"),
+  [
+    'import dns from "node:dns/promises";',
+    'import { syncBuiltinESMExports } from "node:module";',
+    'globalThis.fetch = async () => { throw new Error("no network in this test"); };',
+    // The script imports `lookup` by name: a builtin's named exports take the change once synced.
+    'dns.lookup = async () => { throw new Error("no network in this test"); };',
+    "syncBuiltinESMExports();",
+    "",
+  ].join("\n"),
+);
 
 describe("npm run release:all, by its exit code", () => {
   it("is not 0 when it refuses with --go, and says nothing was deployed", () => {
@@ -36,6 +49,8 @@ describe("npm run release:all, by its exit code", () => {
     expect(ran.stdout).toContain("Nothing was deployed. To put right first:");
     expect(ran.stdout).toContain("the Vercel CLI didn't answer");
     expect(ran.stdout).not.toContain("Deploying");
+    // The lookup was the stand-in's: every door's address is said to have no record.
+    expect(ran.stdout).toContain("has no DNS record yet");
     expect(ran.status).toBe(1);
   }, 90_000);
 });

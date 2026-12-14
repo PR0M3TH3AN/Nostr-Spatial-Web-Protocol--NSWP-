@@ -16,7 +16,7 @@
 //   npm run build && npm run trial -- trials/fire-above.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -54,7 +54,7 @@ const serve = (route, pathname) => {
 // cross-origin frame in a process of its own heard none of them (2026-11-30: the same tap on Fire fired in the world
 // alone and was never heard in the frame). A phone's own touches reach a frame as they reach any page: so the frame
 // is kept with its page for this trial, and a tap is a tap.
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-site-isolation-trials", "--disable-features=IsolateOrigins,site-per-process"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-site-isolation-trials", "--disable-features=IsolateOrigins,site-per-process,WebRtcHideLocalIpsWithMdns"] });
 const visit = async (name, contextOptions, alone = false) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...contextOptions });
   await ctx.route("**/*", (route) => {

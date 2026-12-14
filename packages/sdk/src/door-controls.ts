@@ -88,23 +88,15 @@ export function addDoorControls(controls: Controls, opts: DoorControlsOptions): 
     now: [],
   });
 
-  const refresh = () => {
-    for (const id of shown) controls.remove(id);
-    shown = [];
+  /** The rows to show now: the list, or the chosen door's details. */
+  const rows = (): UiAction[] => {
     const door = find();
     if (chosenId && !door) chosenId = null;
-    const add = (...actions: UiAction[]) => {
-      for (const a of actions) shown.push(a.id);
-      controls.add(...actions.map((a) => ({ section, ...a })));
-    };
     if (!door) {
       // The list: one row for each door. Choosing one shows its details; it doesn't take it.
-      opts.doors().forEach((d, i) =>
-        add({ id: `door-detail:${i}`, icon: "door", label: d.title, short: "Door", act: () => choose(d.id) }),
-      );
-      return;
+      return opts.doors().map((d, i): UiAction => ({ id: `door-detail:${i}`, icon: "door", label: d.title, short: "Door", act: () => choose(d.id) }));
     }
-    add(
+    return [
       { id: "door-travel", icon: "door", label: "Travel here", tone: "primary", act: () => opts.travel(door) },
       ...(opts.also?.(door) ?? []),
       { id: "door-back", icon: "list", label: "Back to every door", act: () => choose(null) },
@@ -112,7 +104,25 @@ export function addDoorControls(controls: Controls, opts: DoorControlsOptions): 
       ...(door.offers ?? []).map(
         (o): UiAction => ({ id: `door-offer:${o.id}`, kind: "line", icon: OFFER_LINE_ICONS[o.id], label: o.words, on: () => o.on, act: () => {} }),
       ),
-    );
+    ];
+  };
+
+  // Drawn again by changing only what changed: the rows that went are taken out, and the rest put in at once (a row
+  // already there is replaced where it stands). Each change to the controls draws the menu again, and a hall's doors
+  // are refreshed each time one comes or goes as the visitor walks: taking every row out and putting each back drew
+  // the whole menu twice for each door, every time (BitPortal's Cyberspace soak, 2026-12-11).
+  const refresh = () => {
+    const next = rows().map((a) => ({ section, ...a }));
+    const ids = next.map((a) => a.id);
+    const keep = new Set(ids);
+    for (const id of shown) if (!keep.has(id)) controls.remove(id);
+    // Rows kept stay where they are and new ones go after them: where that would put them out of order (a new row
+    // before a kept one), every row is taken out first, so they are drawn in this order.
+    const kept = shown.filter((id) => keep.has(id));
+    const inOrder = kept.every((id, i) => id === ids[i]);
+    if (!inOrder) for (const id of kept) controls.remove(id);
+    shown = ids;
+    if (next.length) controls.add(...next);
   };
 
   const choose = (id: string | null) => {

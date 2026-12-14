@@ -1,7 +1,7 @@
 // The live sites after a deploy, read-only: each is on the kit this repository is at (or WANT=<a version>),
 // the page that keeps the screen is the way in, and BitLogin's real panel opens and closes. Read-only: nobody signs in, no account is made, and websockets are
 // refused, so nothing reaches a relay. BitLogin's real panel is opened, looked at, and closed.
-import { ROOT as NSWP, HOST, SHOTS } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const WANT = process.env.WANT ?? (await import(`${NSWP}/packages/core/dist/index.js`)).KIT_VERSION;
 const PORTAL = "https://portal.bitblocks.network", SIGNIN = "https://bitlogin.network";
@@ -18,7 +18,8 @@ for (const name of ["gallery", "grove", "tour", "arcade", "observatory", "worksh
 }
 const shellHeaders = await fetch(`${PORTAL}/shell/`).then((x) => x.headers.get("permissions-policy") ?? "");
 want("0 the page that keeps the screen hands passkeys to the sign-in address", /publickey-credentials-get=\(self "https:\/\/bitlogin\.network"\)/.test(shellHeaders), true);
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+// Sealed to the two live addresses it reads, and nothing else.
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(new URL(PORTAL).hostname, new URL(SIGNIN).hostname), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 for (const [name, opts, start] of [["desktop", { viewport: { width: 1440, height: 900 } }, "/walk/"], ["mobile", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36" }, "/shell/"]]) {
   const ctx = await browser.newContext(opts);
   await ctx.routeWebSocket(/^wss:\/\//, (ws) => ws.close());

@@ -20,7 +20,7 @@
 //   npm run build && npm run trial -- trials/door-presses.mjs [desk|phone|headset]
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, HOST, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -45,7 +45,7 @@ const check = (name, ok, got) => {
 };
 
 const devices = process.argv.slice(2).filter((a) => ["desk", "phone", "headset"].includes(a));
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"] });
 mkdirSync(SHOTS, { recursive: true });
 try {
   /** A fresh Grove with a hall stood where they arrive, and the blaster in hand where asked. */

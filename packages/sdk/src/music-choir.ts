@@ -34,6 +34,7 @@ import { ACOUSTICS, levelAt, placeInRoom, type Acoustics } from "./music-acousti
 import { LoudnessMeter, playerLevel, singerLevel } from "./music-loudness.js";
 import { InStep } from "./music-in-step.js";
 import { PartPlayer, SamplesPart, WINDOW_RATE, type DecodedWindow, type HeldPart, type PartTaker } from "./music-windows.js";
+import { heldInOneDraw } from "./music-held-batch.js";
 import { bowModel, heldModel, instrumentFor, instrumentModel, instrumentSeat, isStandInMaterial, keyX, onePerMaterial, seatTop, type InstrumentDecl } from "./music-instruments.js";
 import { bowThrough, heldPose, type HeldBody, type HeldPose } from "./music-held.js";
 import { orchestraLayout } from "./music-orchestra.js";
@@ -141,6 +142,8 @@ interface Performing {
   around: Around;
   /** An instrument in its hands (`InstrumentDecl.held`): its model and bow, in its body's space, and where they are now. */
   held?: { instrument: THREE.Object3D; bow: THREE.Object3D | null; pose: HeldPose | null; body?: HeldBody };
+  /** Its instrument and bow, made with the choir and drawn with every other player's in one call, until they are in its hands. */
+  heldModels?: { instrument: THREE.Object3D; bow: THREE.Object3D | null };
 }
 
 const at0 = () => ({ at: new THREE.Vector3(), fingers: new THREE.Vector3(0, -1, 0.2).normalize(), palm: new THREE.Vector3(1, 0, 0) });
@@ -206,6 +209,8 @@ export class Choir implements PartTaker {
   /** What its players' seats are drawn in: the world's, or its own alloy (made at its first seat). */
   private readonly furniture: THREE.Material | null;
   private ownFurniture: Alloy | null = null;
+  /** Every held instrument and bow, in one draw (`music-held-batch.ts`). */
+  private heldBatch: THREE.BatchedMesh | null = null;
   private readonly levels: Record<string, number>;
 
   constructor(
@@ -295,6 +300,13 @@ export class Choir implements PartTaker {
       });
     }
     this.group.add(onePerMaterial(still));
+    // Each player's held instrument and bow, made now so that all of them are drawn in one call, wherever its player is.
+    for (const s of this.performers) {
+      const h = s.kind === "player" && s.instrument?.held ? heldModel(s.instrument) : null;
+      if (h) s.heldModels = { instrument: h, bow: bowModel(s.instrument!) };
+    }
+    this.heldBatch = heldInOneDraw(this.performers.flatMap((s) => (s.heldModels ? [s.heldModels.instrument, ...(s.heldModels.bow ? [s.heldModels.bow] : [])] : [])), this.group);
+    if (this.heldBatch) this.group.add(this.heldBatch);
     this.singersLeveled();
   }
 
@@ -736,7 +748,7 @@ export class Choir implements PartTaker {
       let k = 1 - Math.exp(-dt / 0.45);
       const torso = file?.torso;
       const bodyEyes = file?.eyes ?? DOCENT_STANDING_EYES;
-      const held = s.kind === "player" && s.instrument?.held && file ? s.instrument.held : null;
+      const held = s.kind === "player" && s.instrument?.held && s.heldModels && file ? s.instrument.held : null;
       if (held && file) {
         // An instrument in its hands: held as it is held, played by the notes sounding, rested while it waits.
         const body = s.figure.model.getObjectByName("docent") ?? s.figure.model;
@@ -751,8 +763,7 @@ export class Choir implements PartTaker {
         const heldBody = { neck: joint("neck"), eye: joint("eye"), shoulder: { left: joint("leftUpperArm"), right: joint("rightUpperArm") }, knee: { left: joint("leftLowerLeg"), right: joint("rightLowerLeg") }, reach: file.arms.upper + file.arms.fore, floor, unit };
         const pose = heldPose(held, heldBody, s.waits ? null : s.performer, waiting ? null : t);
         if (!s.held) {
-          const instrument = heldModel(s.instrument!)!;
-          const bow = bowModel(s.instrument!);
+          const { instrument, bow } = s.heldModels!;
           body.add(instrument);
           if (bow) body.add(bow);
           s.held = { instrument, bow, pose: null };
@@ -957,8 +968,8 @@ export class Choir implements PartTaker {
     this.forget();
     this.captions?.dispose();
     for (const s of this.performers) {
-      // Its instrument and bow, held in its body: their own shapes and paints.
-      for (const o of [s.held?.instrument, s.held?.bow])
+      // Its instrument and bow, in its hands or not yet: any shapes and paints of their own not drawn with the rest.
+      for (const o of [s.heldModels?.instrument, s.heldModels?.bow])
         o?.traverse((m) => {
           if (!(m instanceof THREE.Mesh)) return;
           m.geometry.dispose();
@@ -968,6 +979,7 @@ export class Choir implements PartTaker {
       s.figure.dispose();
     }
     this.ownFurniture?.dispose();
+    this.heldBatch?.dispose();
     this.group.removeFromParent();
   }
 }

@@ -257,7 +257,9 @@ those are committed as before. Nothing else is published, and no file is served 
 - **The kit's held hand closes round it** (`HeldModel.hold`): on the artist's `palm` node, by the clip for its grip
   (`hand-<pose>-<side>`, held at how far the grip closes) over `hold`, in place of the trigger, grip and thumb clips;
   its controller shell isn't drawn while something is held. A hand file with no such clip (a world serving older
-  hands) closes by its own `fingers-squeezed` as far.
+  hands) closes by its own `fingers-squeezed` as far. Found open while the thing is still in its palm, whatever opened
+  it, it is closed round it again the next frame (`HeldModel.closed`, asked each frame; docs/backlog/hand-stuck-pointing.md,
+  the owner's Quest 3S: the hand left pointing after a press).
 - **The artist's newer visitor hands** are the kit's now (bitportal-art 195af75, on the owner's word of 2026-12-01:
   "Yes, ship them"; `packages/sdk/assets/hands/PROVENANCE.md`). Only the two hand files; the controller shells stay.
 

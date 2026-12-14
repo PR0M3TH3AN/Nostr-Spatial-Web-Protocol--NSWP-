@@ -1,5 +1,7 @@
 # NSWP for Godot
 
+**Games** follow the game interface standard in NSWP `docs/world-owned-interface.md`. Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 Makes a Godot 4 project, exported for the Web, a world on the open spatial
 web: it reads how a visitor arrived, and sends them on through their own
 Airlock.
@@ -100,7 +102,11 @@ func _ready() -> void:
   the sound volumes and the visitor's own music. `Nswp.play("cross")` plays
   a cue by name; `Nswp.say("...")` shows a few words.
 - **Doors.** An `NswpGate` is the standard doorway: set its `url`, `label`
-  and `accent`. It makes its own shape to walk into, lists itself in the
+  and `accent`. The one whose `url` is the visitor's main place (the kit
+  says, `Nswp.main_door`) draws itself as that door, as the kit's own worlds
+  do: 1.25 times as tall, a warm neon art-deco frame, and hyperspace inside
+  that turns as you walk round it. `main_place` makes it always or never
+  that door instead. It makes its own shape to walk into, lists itself in the
   menu, and lights when a visitor points at it from within ten feet. Moving
   the casual way, a press then goes through; moving the intense way, it is
   walked into. Walking in always goes through. From further off a door
@@ -161,13 +167,24 @@ func _ready() -> void:
   Pointing a hand at a door within reach lights it, and the trigger goes
   through.
 
-  **The console comes up on the menu button:** B on the right hand or Y on
-  the left, the button every world's comes up on. It is the kit's own
-  console, the same controls as the page's menu, on a panel that floats
-  about a metre in front of them and stays there. A hand pointed at a row
-  lights it, and that hand's trigger presses it. The button again, or its
-  Close, puts it away, and so does walking off from it. Home is in it, under
-  Travel, and so is the way out of the headset.
+  **The menu is on the arm, as in every world.** A hand turned palm up, or
+  a wrist turned to the eyes as to read a watch, near and in view, held a
+  moment, shows BitPortal's arch flat on that forearm, and the world's own
+  tile beside it where the world has one (`Nswp.world_menu`). The other
+  hand's trigger on the arch opens the kit's own console lying flat beside
+  the forearm in its plane, at 0.3 of its size, turning with the arm and
+  never toward the eyes, where the kit says (`armPlace`, engine script 30,
+  from each grip's `along`); on the
+  world's tile, the world's own tabs, or the world's press
+  (`world_menu_pressed`). The arch again, or Close, puts it away, and so does
+  turning the palm back down. No controller button opens it: B, Y and every
+  other button are your world's. Home is in it, under Travel, and so is the
+  way out of the headset. The kit decides which forearm is up, by the same
+  test as its own worlds (`Nswp.hands`, given each grip and the head, answers
+  `arm`), and paints the two tiles (`Nswp.arm_tiles`,
+  `Nswp.arm_tiles_pixels`): the visitor node places and presses them. With an
+  engine script older than version 29 there is no `arm`, and the console
+  comes up on B or Y as it did, floating about a metre in front of them.
 
   The kit draws the console's picture and says where each row is and how it
   is lit (`Nswp.console`, `Nswp.console_pixels`): the visitor node shows what
@@ -176,9 +193,10 @@ func _ready() -> void:
   press, a tab, a page), never for pointing: the row pointed at is lit by a
   box the node draws over it, in the colours and corners the kit gives.
 
-  **The one-time question is asked in it.** A visitor's first headset
-  session asks them once which way they would like to move, casual or
-  intense, as in every other world: the console comes up with the question.
+  **The first-time note is shown in it.** A visitor's first headset session
+  starts them walking and turning smoothly, as in every other world, and the
+  console comes up with a note saying so, with a press for steps instead. It
+  goes by itself after 15 seconds.
 
   **Not tried in a real headset.** It is tried on a flat page with made-up
   hands, which shows everything but a real controller: its names for its
@@ -365,7 +383,7 @@ Everything above is a default.
 | The door's look | Use `NswpPortal` (an `Area3D` that goes through, with nothing drawn) and draw your own. Say on it where it leads: `Nswp.read_address(url).domain` is the part to show. |
 | The sounds | Pass your own to `Nswp.menu(title, accent, {"sounds": {...}})`, as in any world's settings ([`docs/controls-kit.md`](../../../../docs/controls-kit.md), "Sound"). A cue you don't name stays the default. |
 | How visitors move | Write your own. Put it in the group `visitor`, tell `Nswp.moved(metres)` how far it walked each frame so steps are heard, and read `Nswp.moving`, `Nswp.menu_open` and `Nswp.kit` so it agrees with the menu. |
-| How much room the menu takes | Every world has the same menu. `Nswp.set_playing(true)` when a round starts, and `false` the moment it ends: while it is played the bar and your world's name step aside, and one small mark in the corner opens everything else (on a phone the bar stays). `Nswp.set_presence("quiet")` keeps the same menu with the keyboard yours, and `"hidden"` shows nothing at all, when your game has an interface of its own. `Nswp.claim_keys(true)` takes every key for your game. The visitor can still bring the menu up with the key left of 1, or two fingers held still: that gesture is theirs in every world ([NSWP-11](../../../../protocol/11-the-visitors-console.md)), so never use it for anything else. Watch `Nswp.menu_toggled` and leave their input alone while it is up. |
+| How much room the menu takes | Use `Nswp.set_playing(true)` in a round and `Nswp.set_presence("quiet")` for the game HUD. For a game register its own menu action. The desk key left of 1 and a two-finger hold summon that menu first. Keep the Arch available to open visitor UI explicitly and suppress gameplay input while it is visible. See [NSWP-11](../../../../protocol/11-the-visitors-console.md). |
 | Where the visitor's things are | Draw any of them in your own interface: `Nswp.run("home")` from your pause menu, `Nswp.run("sound-music")` from your settings screen, `Nswp.open_console()` from a button on a wall. `Nswp.console_view()` has every one with its words as they stand, and `console_changed` says when to read it again. Each is the same thing the menu has, so it uses the visitor's own settings and their own home ([NSWP-11](../../../../protocol/11-the-visitors-console.md), "Drawing it yourself"). |
 | The menu | Leave `Nswp.menu()` out and draw your own. You then owe the visitor the way home yourself (`Nswp.home()`), wherever they can reach it. |
 
@@ -388,7 +406,8 @@ yours to decide, and worth deciding on purpose.
 | `docent/*.gdshader` | The Docent's paint (`docent_paint`) and its eye and chest screens (`docent_screen`): the kit's own, written for Godot. |
 | `nswp_item_model.gd` | Writes a scene out as an item's model. Run it from a terminal. |
 | `gate/frame.obj` | The doorway's frame. Made from the reference kit's modelling code; don't edit it here. |
-| `gate/*.gdshader` | The kit's metal, the field of light in a doorway and its glow, written for Godot. |
+| `gate/main-frame.obj` | The frame of the door to the visitor's main place, likewise. |
+| `gate/*.gdshader` | The kit's metal, the field of light in a doorway and its glow, and the hyperspace in the main place's door (`hyperspace`), written for Godot. |
 | `web/` | What goes beside the exported page: the kit's script, its sounds and the Docent's files. Godot ignores this folder. |
 
 ## The example
@@ -468,8 +487,8 @@ screen, a real purchase.
 - **A screen someone shares** in a room: it is watched on one of the kit's
   panels, and there are none of those here yet.
 - **In a headset:** what is in a visitor's hand (`NswpItems`) is not held or
-  used there yet, and the console doesn't sit on a raised wrist as it can in
-  a Three.js world: it floats in front of them.
+  used there yet. Where no hand is tracked at all (gaze and pinch), a
+  Three.js world floats the arch low in front; here there is no arch then.
 - **The view through a door** of where it leads: a doorway here shows its
   field of light.
 - **A room of its own shape to cross in.** The crossing's room is there, at

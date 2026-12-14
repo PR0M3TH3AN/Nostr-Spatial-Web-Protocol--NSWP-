@@ -1,6 +1,7 @@
 // What every trial here shares: where this repository is, and this machine's address on its own network, which is
 // where the local sites are served (scripts/serve-local.mjs --lan --https). Nothing in a trial names a machine.
 import { dirname, join } from "node:path";
+import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { anyAddress, lanAddress } from "../scripts/lan-address.mjs";
 import { headersOf, withLocal } from "../scripts/site-headers.mjs";
@@ -79,11 +80,104 @@ export const JOIN_ROOM = async () => {
 
 /**
  * A sealed browser's arguments: no name resolves but the hosts given, the ones a trial serves for real (`HOST`,
- * `127.0.0.1`), and WebRTC offers this machine's own addresses, not mDNS names a sealed browser can't look up. A
- * trial that routes its page (`ctx.route`) gives no host: nothing is resolved for a routed page. A page served on
- * `127.0.0.1` without it there doesn't load at all (nswp-agents D286).
+ * `127.0.0.1`), Chrome asks nothing of anywhere in the background, and WebRTC offers this machine's own addresses,
+ * not mDNS names a sealed browser can't look up. A trial that routes its page (`ctx.route`) gives no host: nothing is
+ * resolved for a routed page. A page served on `127.0.0.1` without it there doesn't load at all (nswp-agents D286).
+ * Every browser a trial launches is sealed (scripts/check-trials-sealed.mjs, run by `npm test`). A trial with
+ * `--disable-features` of its own names WebRtcHideLocalIpsWithMdns in it too: Chrome may keep only one.
  */
-export const SEALED = (...hosts) => [`--host-resolver-rules=MAP * ~NOTFOUND${hosts.map((h) => `, EXCLUDE ${h}`).join("")}`, "--disable-features=WebRtcHideLocalIpsWithMdns"];
+export const SEALED = (...hosts) => [
+  `--host-resolver-rules=MAP * ~NOTFOUND${hosts.map((h) => `, EXCLUDE ${h}`).join("")}`,
+  "--disable-background-networking",
+  "--disable-features=WebRtcHideLocalIpsWithMdns",
+];
+/**
+ * A launch's options sealed for whichever engine `type` is (a Playwright `chromium`, `firefox` or `webkit`): Chrome
+ * by `SEALED`; Firefox and WebKit, which take no resolver rules, by a proxy that isn't there (port 9 on this machine),
+ * so whatever the trial's own routes don't answer, a socket included, fails, but the hosts given; Firefox looks up
+ * no names ahead either.
+ */
+export const SEALED_LAUNCH = (type, opts = {}, ...hosts) =>
+  type.name() === "chromium"
+    ? { ...opts, args: [...SEALED(...hosts), ...(opts.args ?? [])] }
+    : {
+        ...opts,
+        proxy: { server: "http://127.0.0.1:9", ...(hosts.length ? { bypass: hosts.join(",") } : {}) },
+        ...(type.name() === "firefox" ? { firefoxUserPrefs: { "network.dns.disablePrefetch": true, "network.predictor.enabled": false, "network.prefetch-next": false, ...(opts.firefoxUserPrefs ?? {}) } } : {}),
+      };
+/** Names that never leave this machine: its own addresses, loopback, and the reserved names trials serve by route. */
+const ON_MACHINE = new Set(["127.0.0.1", "localhost", "[::1]", "::1", HOST, ...Object.values(networkInterfaces()).flat().map((i) => i?.address).filter(Boolean)]);
+export const onMachine = (url) => {
+  try {
+    const u = new URL(url);
+    if (u.protocol === "data:" || u.protocol === "blob:") return true;
+    const h = u.hostname.replace(/^\[|\]$/g, "");
+    return ON_MACHINE.has(h) || ON_MACHINE.has(u.hostname) || /^127\./.test(h) || /\.(localhost|test|invalid)$/.test(h);
+  } catch {
+    return false;
+  }
+};
+/** The sockets a page asked for off this machine, which the seal left nowhere to go: said when the trial ends. */
+export const sealedSockets = { refused: new Set() };
+process.on("exit", () => {
+  if (sealedSockets.refused.size) console.error(`sealed: sockets asked for off this machine, and refused by the seal: ${[...sealedSockets.refused].join(", ")}`);
+});
+const guardPage = (page) =>
+  page.on("websocket", (ws) => {
+    if (onMachine(ws.url())) return;
+    let origin = ws.url();
+    try {
+      origin = new URL(ws.url()).origin;
+    } catch {}
+    sealedSockets.refused.add(origin);
+    // Asked for is not gone out: under the seal an off-machine name finds no address. One that carries a frame has.
+    const out = () => {
+      console.error(`sealed: FAILED: a WebSocket to ${ws.url()} got past the seal and carried a frame; stopped`);
+      process.exit(3);
+    };
+    ws.once("framesent", out);
+    ws.once("framereceived", out);
+  });
+/**
+ * Every context a trial's browser makes is watched as it is made (Playwright's own `chromium`, `firefox` and
+ * `webkit`, patched once when this file is imported; every trial that launches a browser imports `SEALED` from it).
+ * A WebSocket a page opens to anywhere off this machine that carries a frame, one opened in a worker (which
+ * `routeWebSocket` doesn't see: nswp-agents' finding, 2026-12-11) included, stops the trial at once, exit 3. Those
+ * the seal refused are listed when the trial ends. A socket the trial's own `routeWebSocket` answers never reaches
+ * the network, and isn't seen here.
+ *
+ * Nothing here answers a socket: any `routeWebSocket` on a context makes the page that opened the socket count as
+ * pressed (`navigator.userActivation`), with no input at all, so a stand-in on every context would press every page
+ * of every trial before the trial does (menu-client's launch, 2026-12-11). A trial about presses routes no socket of
+ * the page it presses in: the seal keeps them off the network.
+ */
+export async function sealContext(ctx) {
+  for (const page of ctx.pages()) guardPage(page);
+  ctx.on("page", guardPage);
+  return ctx;
+}
+const watchBrowser = (browser) => {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (options) => sealContext(await newContext(options));
+  browser.newPage = async (options) => {
+    const ctx = await browser.newContext(options);
+    const page = await ctx.newPage();
+    page.once("close", () => void ctx.close().catch(() => {}));
+    return page;
+  };
+  return browser;
+};
+{
+  const pw = await import(`${ROOT}/node_modules/playwright-core/index.mjs`);
+  for (const type of [pw.chromium, pw.firefox, pw.webkit]) {
+    if (type.__nswpWatched) continue;
+    type.__nswpWatched = true;
+    const launch = type.launch.bind(type);
+    const persistent = type.launchPersistentContext.bind(type);
+    type.launch = async (options) => watchBrowser(await launch(options));
+    type.launchPersistentContext = async (dir, options) => sealContext(await persistent(dir, options));
+  }
+}
 /**
  * Set before a page's own scripts (`ctx.addInitScript(NO_ICE)`): its rooms ask nowhere for TURN servers (room.ts,
  * `ICE_FROM`), so a sealed trial can say nothing at all was asked of anywhere. Read only on a local address.

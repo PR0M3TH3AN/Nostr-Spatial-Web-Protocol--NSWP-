@@ -22,6 +22,7 @@
  *   const fresh = watchFresh({ busy: () => inARoom(), onStale: () => controls.say("…") });
  *   // fresh.stale, fresh.reload()
  */
+import { LOCAL_BUILD_PATH, onLocalHost } from "@nswp/core";
 import { leavingOnPurpose } from "./leaving.js";
 
 export interface Fresh {
@@ -51,6 +52,27 @@ export interface FreshOptions {
   now?: () => number;
   /** For tests: watch nothing by itself, and wait to be asked. */
   manual?: boolean;
+  /**
+   * Word of a new build, from whoever has it: calls `fn` each time, and returns what stops it. Left out: on a page
+   * on a local host, its development server's (`localBuilds`); everywhere else, none.
+   */
+  builds?: (fn: () => void) => () => void;
+}
+
+/**
+ * A development server's word of each new build of this site (`LOCAL_BUILD_PATH`; scripts/serve-local.mjs), for a
+ * page on a local host. A server without it answers with nothing, and nothing more is asked. A deployed site never.
+ */
+export function localBuilds(fn: () => void): () => void {
+  if (!onLocalHost() || typeof EventSource !== "function") return () => {};
+  let heard: EventSource;
+  try {
+    heard = new EventSource(LOCAL_BUILD_PATH);
+  } catch {
+    return () => {};
+  }
+  heard.addEventListener("built", fn);
+  return () => heard.close();
 }
 
 /**
@@ -146,6 +168,21 @@ export function watchFresh(o: FreshOptions = {}): Fresh {
     return asking;
   };
 
+  /**
+   * A new build, said by the development server: there is no mark to compare (it sends none), so it is the latest
+   * outright. Someone who isn't busy is given it at once, and put back where they stood (stay.ts); anyone else is
+   * told, as for any update.
+   */
+  const built = () => {
+    if (stopped) return;
+    stale = true;
+    if (!o.busy?.()) return reload();
+    if (!told) {
+      told = true;
+      o.onStale?.();
+    }
+  };
+
   const onVisible = () => {
     if (document.visibilityState === "visible") void check(true);
   };
@@ -154,6 +191,7 @@ export function watchFresh(o: FreshOptions = {}): Fresh {
     if (e.persisted) void check(true);
   };
   let timer: ReturnType<typeof setInterval> | undefined;
+  const unhear = o.builds ? o.builds(built) : !o.manual ? localBuilds(built) : () => {};
   if (!o.manual && typeof document !== "undefined") {
     document.addEventListener("visibilitychange", onVisible);
     addEventListener("pageshow", onShow);
@@ -170,6 +208,7 @@ export function watchFresh(o: FreshOptions = {}): Fresh {
     reload,
     stop() {
       stopped = true;
+      unhear();
       clearInterval(timer);
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onVisible);

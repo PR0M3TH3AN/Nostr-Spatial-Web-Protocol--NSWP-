@@ -1,7 +1,8 @@
 /**
  * How a visitor moves in a headset: what they chose, kept in this browser and carried from world to world, and the
  * rows in Moving that change it. Casual or intense, the turn, which hand moves them, narrowing, the fade; and the
- * one question, asked the first time they are in a headset with no choice said or kept.
+ * note, shown the first time they are in a headset with no choice said or kept: they move the intense way, and one
+ * press puts them in steps.
  *
  * It draws nothing and touches no headset, so that every world has the same rows and the same choices whatever it
  * is made with: a Three.js world's hands (input.ts) and the engine script (engine-hands.ts) both keep it here.
@@ -13,7 +14,18 @@ import { mayAskHowTheyMove } from "./ask-once.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
 import type { Controls } from "./ui/model.js";
 
-/** The words of the question asked once, the first time a visitor is in a headset with no choice said or kept. */
+/**
+ * The note shown once, the first time a visitor is in a headset with no choice said or kept (the owner, 2026-12-11):
+ * the menu comes up at it, and goes by itself after `stays` seconds, or with either press.
+ */
+export const MOVE_NOTE = {
+  says: "You walk and turn smoothly with the sticks. If that makes you feel unwell, move in steps: point at the floor to step there, and turn a notch at a time. Moving, in this menu, changes it whenever you like.",
+  steps: "Move in steps instead",
+  smooth: "Keep moving smoothly",
+  stays: 15,
+} as const;
+
+/** The words of the question once asked here, before intense was the default. Kept for anything that shows them. */
 export const MOVE_QUESTION = {
   casual: "Casual: point to step, turn in notches",
   intense: "Intense: walk and turn smoothly with the sticks",
@@ -43,7 +55,8 @@ export function keepComfort(o: ComfortOptions): ComfortKeeper {
   const came = arrivedSettings();
   // Whether they have said how they move in a headset: in their settings as they arrived, kept on this site, or
   // moving the intense way where they came from. Until then nothing is said about it to the next place, and the
-  // first time they are in a headset here they are asked (the owner, 2026-11-21).
+  // first time they are in a headset here they are told how they move, with a press for steps (the owner,
+  // 2026-12-11; until then they were asked, 2026-11-21).
   let answered = came.headset !== undefined || hasComfort() || o.arrivedIntense === true;
   let comfort: Comfort = { ...loadComfort(), ...(came.headset === "intense" ? INTENSE_COMFORT : came.headset === "casual" ? CASUAL_COMFORT : {}), ...(came.turn !== undefined ? { turnStep: came.turn } : {}), ...(came.hand !== undefined ? { moveHand: came.hand } : {}), ...(came.narrow !== undefined ? { narrow: came.narrow } : {}), ...(came.fade !== undefined ? { fade: came.fade } : {}) };
   if (came.turn !== undefined || came.hand !== undefined || came.narrow !== undefined || came.fade !== undefined || came.headset !== undefined) saveComfort(comfort);
@@ -142,36 +155,46 @@ export function keepComfort(o: ComfortOptions): ComfortKeeper {
         act: () => change({ fade: !comfort.fade }),
       },
     );
-    // The first time they are in a headset here, with no choice said or kept: asked once, in the headset, and
-    // remembered. Put away without an answer, it is casual, and not asked again. (The owner, 2026-11-21: "the
-    // first time they enter VR ... ask if they prefer casual or intense mode".)
-    let asking = false;
-    const answer = (intense: boolean) => {
-      asking = false;
+    // The first time they are in a headset here, with no choice said or kept: the menu comes up at a note saying
+    // they move the intense way, with a press for steps and one to keep it. Shown once: put away, gone by itself
+    // after MOVE_NOTE.stays seconds, or either press, and it is kept as their way, and never shown again. (The
+    // owner, 2026-12-11: "maybe the first time they've log in they should have a float up like a floating pop up
+    // tell them that that they can adjust that in the settings".)
+    let telling = false;
+    let goesBy: ReturnType<typeof setTimeout> | undefined;
+    const answer = (intense: boolean, said = true) => {
+      if (!telling) return;
+      telling = false;
+      clearTimeout(goesBy);
       setComfort(intense ? INTENSE_COMFORT : CASUAL_COMFORT, true);
-      controls.say(intense ? "Intense: one stick walks, the other turns, smoothly. You can change it in Moving." : "Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+      if (!intense) controls.say("Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+      else if (said) controls.say("Moving smoothly. You can change it in Moving.");
+      // Put away, if it is still up at the note.
+      controls.signal("hide:how-you-move");
     };
-    controls.addSection({ id: "how-you-move", label: "How you move", icon: "step", note: () => (asking ? "You can change this whenever you like, in Moving." : "") });
+    controls.addSection({ id: "how-you-move", label: "How you move", icon: "motion", note: () => (telling ? MOVE_NOTE.says : "") });
     controls.add(
-      { id: "how-casual", section: "how-you-move", icon: "step", hidden: () => !asking, label: MOVE_QUESTION.casual, act: () => answer(false) },
-      { id: "how-intense", section: "how-you-move", icon: "motion", hidden: () => !asking, label: MOVE_QUESTION.intense, act: () => answer(true) },
+      { id: "how-casual", section: "how-you-move", icon: "step", hidden: () => !telling, label: MOVE_NOTE.steps, act: () => answer(false) },
+      { id: "how-intense", section: "how-you-move", icon: "motion", hidden: () => !telling, label: MOVE_NOTE.smooth, act: () => answer(true) },
     );
-    // Put away without an answer is casual: the console closed while they are in the headset, after it came up
-    // with the question. Not the flat menu closing as the session starts, which is no answer of theirs.
-    let askedAt = 0;
-    const stopAsking = controls.onSignal((name) => {
-      if (name === "menuClose" && asking && o.presenting() && performance.now() - askedAt > 1500) answer(false);
+    // Put away while it is up, in the headset, is keeping the intense way. Not the flat menu closing as the session
+    // starts, which is no answer of theirs.
+    let toldAt = 0;
+    const stopTelling = controls.onSignal((name) => {
+      if (name === "menuClose" && telling && o.presenting() && performance.now() - toldAt > 1500) answer(true, false);
     });
-    const ask = () => {
-      if (answered || asking || !mayAskHowTheyMove()) return;
-      asking = true;
-      askedAt = performance.now();
+    const tell = () => {
+      if (answered || telling || !mayAskHowTheyMove()) return;
+      telling = true;
+      toldAt = performance.now();
       controls.signal("show:how-you-move");
+      goesBy = setTimeout(() => answer(true, false), MOVE_NOTE.stays * 1000);
     };
-    const stopStart = o.onSessionStart?.(ask);
+    const stopStart = o.onSessionStart?.(tell);
     stops.push(() => {
       stopStart?.();
-      stopAsking();
+      stopTelling();
+      clearTimeout(goesBy);
     });
   }
 

@@ -1,3 +1,4 @@
+import { hypot, hypot3 } from "@nswp/core";
 /**
  * What a panel is, as data: what it shows and where it hangs. No three.js
  * here, so the rules about what may be kept are tested like arithmetic.
@@ -171,7 +172,7 @@ export function tagAlong(now: Follow, head: { position: V3; yaw: number }, dt: n
   const off = turn(now.yaw, head.yaw);
   const turning = Math.abs(off) > (o.turn ?? 38) || (now.turning && Math.abs(off) > 3);
   const [dx, dy, dz] = [head.position[0] - now.position[0], head.position[1] - now.position[1], head.position[2] - now.position[2]];
-  const far = Math.hypot(dx, dy, dz);
+  const far = hypot3(dx, dy, dz);
   const moving = far > (o.reach ?? 0.4) || (now.moving && far > 0.03);
   return {
     yaw: turning ? (((now.yaw + off * ease) % 360) + 360) % 360 : now.yaw,
@@ -184,7 +185,7 @@ export function tagAlong(now: Follow, head: { position: V3; yaw: number }, dt: n
 /** The way a panel at `at` should turn to face a head at `head`: its yaw and pitch, in degrees. */
 export function facing(at: V3, head: V3): { yaw: number; pitch: number } {
   const [dx, dy, dz] = [head[0] - at[0], head[1] - at[1], head[2] - at[2]];
-  const flat = Math.hypot(dx, dz);
+  const flat = hypot(dx, dz);
   if (flat < 1e-6) return { yaw: 0, pitch: 0 };
   const deg = 180 / Math.PI;
   // Lean towards the eyes, but not far: a panel overhead that lies flat is hard to read.

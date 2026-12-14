@@ -13,7 +13,7 @@
 //   npm run build && npm run trial -- trials/hats-not-found.mjs [seconds] [soak]
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, HOST, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -27,7 +27,7 @@ const maker = core.getPublicKey(new Uint8Array(32).fill(9));
 const HATS = Array.from({ length: 12 }, (_, i) => `37303:${maker}:missing-hat-${i}`);
 const ME = core.getPublicKey(new Uint8Array(32).fill(8));
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const out = {};
 try {
   for (const menu of SOAK ? ["standing still, menu shut, five minutes"] : ["shut", "open on Your look"]) {

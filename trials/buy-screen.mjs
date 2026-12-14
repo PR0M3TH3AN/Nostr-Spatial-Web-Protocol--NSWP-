@@ -7,7 +7,7 @@
 // So that nothing of it leaves this machine: every request to anywhere but this machine's own address is refused,
 // every relay is the stand-in relay on this machine, the passkey is a pretend one held by this browser, and no
 // wallet is made. Never run this against bitlogin.network or its beta address.
-import { ROOT as NSWP, HOST, SHOTS, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, SHOTS, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { default: WebSocket } = await import(`${NSWP}/node_modules/ws/wrapper.mjs`);
 export const SHELL = `https://${HOST}:4300`, WORLD = `https://${HOST}:4301`, SIGNIN = `https://${HOST}:4311`, SANDBOX = `https://${HOST}:4312`;
@@ -18,7 +18,7 @@ export const LIVE_KEY = "66be61cf5b8d286391f7b1a72ffa7c799ec2dc49eff0830c40df1cc
 const RELAY = "ws://127.0.0.1:4313";
 
 export async function open({ viewport = { width: 1440, height: 900 }, believeSandbox = true } = {}) {
-  const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST, "127.0.0.1"), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport });
   // A page this rewrites as it is fetched counts, to the browser, as having come from the internet, and is then
   // refused a request to this machine's own network unless that is allowed (found by BitLogin's session).

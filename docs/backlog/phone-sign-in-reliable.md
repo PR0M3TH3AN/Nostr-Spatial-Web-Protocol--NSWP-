@@ -29,3 +29,43 @@
   word; his Quest check 54 is open.
   Earlier state: fix 1 on beta (0a36e717); its release to main said yes by the owner, 2026-12-07 ("Yes to all"). The
   rest on beta next; each release to main is his word for its commit.
+## Kept through a paused headset (the orchestrator, 2026-12-11)
+
+- **Why:** the owner's sign-in failed after the headset paused BitBrowser mid-sign-in. The kit makes its signer frame
+  once and keeps it when VR ends (identity.ts `signerInUse`; BitBrowser read the same). One trap was found on the
+  way: a world updated while its page was open reloads the whole page when the page is shown again (fresh.ts), and
+  signing in did not count as busy, so BitLogin's grant could go to a page that was gone. BitBrowser's log shows no
+  reload that time, so this was not what bit him, but it could.
+- **Built (NSWP, 2026-12-11):**
+  - Signing in counts as busy. The signer's `signingIn` runs from the press that opened BitLogin's window, panel or
+    phone page (`unlock`, `signInFromPhone`, `createFromPhone`, `secureInWindow`) until they are signed in as an
+    account, the window has been shut 3 seconds, or 5 minutes pass. fresh.ts asks `signingIn()` (signing-in.ts)
+    before any reload, and the signer's frame is never loaded again by itself meanwhile.
+  - Every `sessiongranted`, not only the first: `whenSessionGranted` (ui/headset.ts) runs its callback on each word,
+    told whether it is a later one. The kit's worlds enter VR then, as if Enter VR were pressed, facing as they were.
+    BitBrowser's next build says it again when a sign-in window it opened in VR closes itself.
+  - Unit tests: signer-vr-way.test.ts, fresh.test.ts, session-granted.test.ts.
+- **Built after (NSWP, 2026-12-11), "Back into VR" after VR ends from outside:** when VR ends without the kit
+  causing it (the headset paused, the Meta button) while a window the kit opened in VR is up (BitLogin's sign-in,
+  `windowsShownInVr`), "Back into VR" is put up, pressable once that window has gone, as where the kit ended VR
+  itself. Before, it was offered only there. With every `sessiongranted` honoured, that covers every browser: one that
+  gives the session back by itself, and one that leaves it to a press. Unit tests in vr-aside.test.ts.
+
+## The other way round: the phone shows a QR, the headset reads it (the owner, 2026-12-11)
+
+- **The owner:** "im wondering if phone signin could go the other way? Where we signing on phone and display a QR that
+  the quest could see and signing with using its cameras? That might be a better experience?" Then: "can bitbrowser
+  access the cameras?"
+- **Why it is better:** in a headset the visitor sees their phone through passthrough, so a code on the phone is easy
+  to show the headset, while a code in the headset can't be scanned by the phone and has to be read and typed.
+- **Agreed (the orchestrator):**
+  - BitLogin writes the spec, spec-first: what the phone's QR carries; how the headset answers it; the phone sealing
+    to the frame that answered, which also covers a frame re-created mid-sign-in; a number or word both screens show,
+    so a stranger's QR can't be used; and the code-typing way kept as the fallback.
+  - BitBrowser reads the QR with Meta's Passthrough Camera API (the runtime permission HEADSET_CAMERA, Quest 3 and 3S,
+    Horizon OS v74 on), or the Spatial SDK's Scanner API. It hands the text only to BitLogin's own pages, asks once,
+    and shows passthrough round the phone while scanning, even from inside a world.
+  - Quest Browser has a site permission called "Headset cameras". Whether a page can read the camera there is not
+    yet known; until it is, the Quest Browser keeps the code.
+- **Order:** after BitLogin's retry fixes (2026-12-11, into beta) and the sign-in diagnosis.
+

@@ -27,7 +27,7 @@ import { createServer } from "node:https";
 import { brotliCompressSync, constants as zlib } from "node:zlib";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, siteRules } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, HOST, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const DIST = process.env.DIST ?? join(NSWP, "sites", "cathedral", "dist");
@@ -107,7 +107,6 @@ const server = createServer({ key: readFileSync(join(certs, "key.pem")), cert: r
 });
 await new Promise((ok) => server.listen(0, HOST, ok));
 const SITE = `https://${HOST}:${server.address().port}`;
-const SEAL = `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${HOST}`;
 const SOFT = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 const CARD = ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"];
 /** What draws a browser's WebGL, asked of a blank page: "none" where it draws none. */
@@ -120,12 +119,12 @@ const drawer = async (b) => {
   }
 };
 const software = (r) => /swiftshader|llvmpipe|softpipe|^none$/i.test(r);
-let browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [SEAL, ...(process.env.SOFTWARE ? SOFT : CARD)] });
+let browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), ...(process.env.SOFTWARE ? SOFT : CARD)] });
 let drawnBy = await drawer(browser);
 if (!process.env.SOFTWARE && software(drawnBy)) {
   // No card here (or Chrome won't use it): SwiftShader, said as such beside every figure.
   await browser.close();
-  browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [SEAL, ...SOFT] });
+  browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), ...SOFT] });
   drawnBy = await drawer(browser);
 }
 results["drawn by"] = drawnBy;

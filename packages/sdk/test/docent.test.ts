@@ -80,10 +80,10 @@ describe("a Docent", () => {
       d.model.traverse((o) => (o as THREE.Mesh).isMesh && all.push(o as THREE.Mesh));
       return all;
     };
-    // The same shapes, never copied (the far level's one shape made once, for every Docent); materials of its own:
-    // body, eye and chest, and the far level's one.
+    // The same shapes, never copied (each level's one shape made once, for every Docent); materials of its own: body,
+    // eye and chest (holding their pictures), and the one every level draws with.
     expect(meshes(a).map((m) => m.geometry)).toEqual(meshes(b).map((m) => m.geometry));
-    expect(a.materials.map((m) => m.name).sort()).toEqual(["body", "eye", "far", "screen"]);
+    expect(a.materials.map((m) => m.name).sort()).toEqual(["body", "eye", "one", "screen"]);
     for (const m of a.materials) expect(b.materials).not.toContain(m);
     const paint = (a.metal.userData as { paint: Record<string, { value: THREE.Color }> }).paint;
     expect(`#${paint.pShell!.value.getHexString()}`).toBe(look.color);
@@ -92,22 +92,43 @@ describe("a Docent", () => {
     // One program for every Docent's body.
     expect((a.metal as THREE.Material).customProgramCacheKey()).toBe((b.metal as THREE.Material).customProgramCacheKey());
   });
-  it("far off (level 2) is one mesh, body, eye and chest told apart by each point, its shape every Docent's", async () => {
+  it("is one mesh at every level of detail, body, eye and chest told apart by each point, its shapes every Docent's", async () => {
     ready();
     const a = createDocent(look);
     const b = createDocent(generatedLook("someone else"));
     expect(await a.ready).toBe(true);
     await b.ready;
-    const far = (d: typeof a) => d.model.getObjectByName("LOD2")!.children.filter((o) => (o as THREE.Mesh).isMesh) as THREE.SkinnedMesh[];
-    expect(far(a)).toHaveLength(1);
-    const one = far(a)[0]!;
-    expect((one.material as THREE.Material).name).toBe("far");
-    expect(one.geometry).toBe(far(b)[0]!.geometry);
-    expect(new Set(one.geometry.attributes.part!.array)).toEqual(new Set([0, 1, 2]));
-    expect(one.skeleton).toBe((a.model.getObjectByName("LOD1")!.children[0] as THREE.SkinnedMesh).skeleton);
+    const at = (d: typeof a, level: string) => d.model.getObjectByName(level)!.children.filter((o) => (o as THREE.Mesh).isMesh) as THREE.SkinnedMesh[];
+    const shapes = new Set<THREE.BufferGeometry>();
+    for (const level of ["LOD0", "LOD1", "LOD2"]) {
+      expect(at(a, level)).toHaveLength(1);
+      const one = at(a, level)[0]!;
+      expect(one.material).toBe(at(a, "LOD2")[0]!.material);
+      expect((one.material as THREE.Material).name).toBe("one");
+      expect(one.geometry).toBe(at(b, level)[0]!.geometry);
+      shapes.add(one.geometry);
+      // The body's points first, then the eye's, then the chest's: what lies on the body is drawn after it.
+      const part = [...one.geometry.attributes.part!.array];
+      expect(new Set(part)).toEqual(new Set([0, 1, 2]));
+      expect(part).toEqual([...part].sort((x, y) => x - y));
+      expect(one.skeleton).toBe(at(a, "LOD2")[0]!.skeleton);
+    }
+    // The eye's and the chest's own materials hold their pictures (what an engine's Docent reads, engine-people.ts),
+    // and the one material reads those very uniforms: a new face shows at every level.
+    const one = at(a, "LOD0")[0]!.material as THREE.Material;
+    const uniforms = one.userData.uniforms as Record<string, unknown>;
+    const ledOf = (name: string) => a.materials.find((m) => m.name === name)!.userData.led as Record<string, unknown>;
+    expect(uniforms.eAtlas).toBe(ledOf("eye").ledAtlas);
+    expect(uniforms.eTile).toBe(ledOf("eye").ledTile);
+    expect(uniforms.cAtlas).toBe(ledOf("screen").ledAtlas);
+    // Finer up close: three shapes, each level its own.
+    expect(shapes.size).toBe(3);
+    const points = ["LOD0", "LOD1", "LOD2"].map((l) => at(a, l)[0]!.geometry.attributes.position!.count);
+    expect(points[0]).toBeGreaterThan(points[1]!);
+    expect(points[1]).toBeGreaterThan(points[2]!);
   });
 
-  it("moves its nine skinned meshes with one skeleton, its own", async () => {
+  it("moves its skinned meshes with one skeleton, its own", async () => {
     ready();
     const a = createDocent(look);
     const b = createDocent(generatedLook("someone else"));
@@ -117,9 +138,9 @@ describe("a Docent", () => {
       d.model.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && all.push((o as THREE.SkinnedMesh).skeleton));
       return all;
     };
-    // Three levels of detail, three pieces each up close and one far off, on the file's 57 bones: worked out and sent
-    // once a frame, not three times. Never another Docent's.
-    expect(skeletons(a)).toHaveLength(7);
+    // Three levels of detail, one mesh each, on the file's 57 bones: worked out and sent once a frame, not three times.
+    // Never another Docent's.
+    expect(skeletons(a)).toHaveLength(3);
     expect(new Set(skeletons(a)).size).toBe(1);
     expect(skeletons(a)[0]!.bones).toHaveLength(57);
     expect(skeletons(b)[0]).not.toBe(skeletons(a)[0]);
@@ -506,11 +527,10 @@ describe("the Docent's screens", () => {
     await d.ready;
     expect(d.showing).toMatchObject({ face: "set", chest: "mark" });
     expect(d.model.getObjectByName("docent")).toBeTruthy();
-    // Its own eye and chest are the panels.
-    const mats: THREE.Material[] = [];
-    d.model.traverse((o) => (o as THREE.Mesh).isMesh && mats.push((o as THREE.Mesh).material as THREE.Material));
-    const eye = mats.find((m) => m.name === "eye")!;
-    const chest = mats.find((m) => m.name === "screen")!;
+    // Its own eye and chest are the panels: their materials hold the pictures, which the one material every level
+    // draws with reads.
+    const eye = d.materials.find((m) => m.name === "eye")!;
+    const chest = d.materials.find((m) => m.name === "screen")!;
     expect(eye.userData.led).toBeDefined();
     expect(chest.userData.led).toBeDefined();
     d.setFace(null);

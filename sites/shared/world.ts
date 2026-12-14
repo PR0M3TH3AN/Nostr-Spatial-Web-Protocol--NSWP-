@@ -16,13 +16,28 @@ import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
 import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
-import { pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
+import { hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
 import { floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
+import { cutAcross } from "./cut-across.js";
 
 type V3 = [number, number, number];
+
+/**
+ * Where a world's welcome sign may hang when the world names no spot of its own, from where a visitor arrives
+ * (across, up from the floor, ahead), in the order tried: ahead and a little to the left first, as it always was.
+ */
+const WELCOME_SPOTS: V3[] = [
+  [-1.75, 1.85, -3.4],
+  [1.75, 1.85, -3.4],
+  [-1.75, 2.6, -3.4],
+  [1.75, 2.6, -3.4],
+  [-2.4, 1.85, -2.9],
+  [2.4, 1.85, -2.9],
+  [0, 3, -3.6],
+];
 /**
  * `category` is what kind of place it is, as its own announcement says (the build checks the two agree). `modes`,
  * `capabilities` and `items` are what it offers, word for word from the same announcement and checked the same way:
@@ -149,6 +164,13 @@ export interface WorldKit {
    */
   play: WorldPlay | null;
   /**
+   * Draw `object` only while some of `box` (in its own space: its geometry's `boundingBox`, say) is in view: tested
+   * each frame, through the object's place in the world, against the camera about to
+   * draw, both eyes at once in a headset, and drawn again for everything else (a preview). For a big merged piece
+   * whose bounding sphere, all three.js tests a mesh by, is too large to ever leave the view (`cutAcross`).
+   */
+  cullByBox(object: THREE.Object3D, box: THREE.Box3): void;
+  /**
    * Make something a visitor in a headset can pick up: with a controller's
    * grip, or a pinch of tracked fingers. Give the object a `name` to tell it
    * apart. Nobody needs to pick anything up to get around.
@@ -231,6 +253,12 @@ export interface WorldConfig {
   doorGlow?: "picture" | "accent";
   sharedMusic?: boolean;
   /**
+   * Where the world's own built mesh (`kit.builder`) is cut in two across the hall (a z, `cut-across.ts`): what lies
+   * wholly beyond it, toward +z, is drawn only while it is in view (`kit.cullByBox`). For a long hall a visitor
+   * stands at one end of and faces from. Nothing seen changes. Left out, one mesh.
+   */
+  cutAcross?: number;
+  /**
    * The boards this world keeps score on, if it keeps score at all (protocol/15-scores.md). Optional: left out,
    * there is no Scores tab and nothing about scores anywhere.
    */
@@ -275,7 +303,10 @@ export interface WorldConfig {
   reach?: number;
   middle?: [number, number];
   environment?: EnvironmentOptions;
-  /** Where the sign that says what this place is for hangs. Left out: ahead of the visitor and a little to the left. */
+  /**
+   * Where the sign that says what this place is for hangs. Left out: ahead of where the visitor arrives, at the first
+   * of `WELCOME_SPOTS` (a little to the left first) that covers no door's name or other sign as they see it from there.
+   */
   welcome?: V3;
   /** How much room the controls take: a game asks for "quiet". */
   quiet?: boolean;
@@ -636,11 +667,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const stay = createStay();
   const stood = context ? null : stay.before;
   if (stood) {
-    rig.position.set(stood.x, spawn.position[1], stood.z);
+    // On the floor they stood on, which may not be the main entrance's: their head is that and their own height.
+    rig.position.set(stood.x, stood.y ?? spawn.position[1], stood.z);
     rig.rotation.y = THREE.MathUtils.degToRad(stood.yaw);
   }
   state.stood = !!stood;
-  const keepPlace = () => stay.keep({ x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting });
+  /** The height of the floor they stand on: the rig's, with no jump, crouch or seat on top (set where the floor is). */
+  let standingOn = rig.position.y;
+  const keepPlace = () => stay.keep({ x: rig.position.x, y: standingOn, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting });
   addEventListener("pagehide", keepPlace);
   setInterval(keepPlace, 1000);
 
@@ -899,6 +933,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const soft = builder.tone.clone().lerp(accent, 0.03);
   // The world's glowing walls (`kit.glowWalls`), kept in time each frame.
   const glowWalls = new Set<GlowWalls>();
+  // What `kit.cullByBox` was given, and what the test each frame uses.
+  const culledByBox: { object: THREE.Object3D; box: THREE.Box3 }[] = [];
+  const cullView = new THREE.Frustum();
+  const cullMatrix = new THREE.Matrix4();
+  const cullBox = new THREE.Box3();
   // Whether the world's one mesh is built: a bench asked for after it is drawn into a mesh of its own.
   let builderBuilt = false;
   /** The room's presence, once it is made (after the world builds): `kit.say` and `kit.heard` go to it. */
@@ -939,6 +978,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       sprite.position.set(...at);
       scene.add(sprite);
       return sprite;
+    },
+    cullByBox(object, box) {
+      culledByBox.push({ object, box: box.clone() });
     },
     glowWalls(options) {
       const made = createGlowWalls({ ...options, motion: () => controls.theme.motion });
@@ -990,16 +1032,26 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
   };
   const handle = cfg.build(kit) ?? {};
-  scene.add(builder.build(alloy()));
+  {
+    const built = builder.build(alloy());
+    if (cfg.cutAcross === undefined) scene.add(built);
+    else {
+      // Cut across the hall: the far piece drawn only while some of it is in view.
+      const { near, beyond } = cutAcross(built.geometry, cfg.cutAcross);
+      built.geometry.dispose();
+      const far = new THREE.Mesh(beyond, built.material);
+      scene.add(new THREE.Mesh(near, built.material), far);
+      if (beyond.boundingBox) kit.cullByBox(far, beyond.boundingBox);
+    }
+  }
   builderBuilt = true;
 
   // What this place is for, where a visitor first looks: ahead and a little to the left.
   const yawAxis = new THREE.Vector3(0, 1, 0);
   // Hung further off, it is made larger, so it reads the same from where a visitor arrives.
-  const away = cfg.welcome ? Math.hypot(cfg.welcome[0] - spawn.position[0], cfg.welcome[2] - spawn.position[2]) : 0;
+  const away = cfg.welcome ? hypot(cfg.welcome[0] - spawn.position[0], cfg.welcome[2] - spawn.position[2]) : 0;
   const welcome = kit.sign(cfg.title, cfg.purpose, [0, 0, 0], Math.max(2.1, away * 0.36));
   if (cfg.welcome) welcome.position.set(...cfg.welcome);
-  else welcome.position.set(...spawn.position).add(new THREE.Vector3(-1.75, 1.85, -3.4).applyAxisAngle(yawAxis, rig.rotation.y));
 
   // ------------------------------------------------------------- the doors
   // The standard doorway, with the destination's preview inside it when this
@@ -1044,6 +1096,46 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         }
       })();
     }
+  }
+  // A world that names no spot for its welcome sign has it hung at the first of a few, ahead of where a visitor
+  // arrives, that covers no door's name and no other sign as they see it from there. Read whole, with what is next
+  // to read beside it. Where every spot covers something, the one that covers least.
+  if (!cfg.welcome) {
+    const eye = new THREE.Vector3(...spawn.position).add(camera.position);
+    scene.updateMatrixWorld(true);
+    const seen = (sprite: THREE.Object3D) => {
+      const at = sprite.getWorldPosition(new THREE.Vector3());
+      const size = sprite.getWorldScale(new THREE.Vector3());
+      const d = at.sub(eye).applyAxisAngle(yawAxis, -rig.rotation.y);
+      const far = d.length();
+      return { yaw: Math.atan2(d.x, -d.z), pitch: Math.atan2(d.y, hypot(d.x, d.z)), w: Math.atan(size.x / 2 / far), h: Math.atan(size.y / 2 / far), ahead: -d.z > 0 };
+    };
+    const others: ReturnType<typeof seen>[] = [];
+    scene.traverse((o) => {
+      if (o instanceof THREE.Sprite && o !== welcome && o.visible) others.push(seen(o));
+    });
+    // A little room round each, so two signs are never read as one.
+    const GAP = 0.02;
+    const covered = () => {
+      const w = seen(welcome);
+      let most = 0;
+      for (const o of others) {
+        if (!o.ahead) continue;
+        const across = Math.min(w.yaw + w.w, o.yaw + o.w + GAP) - Math.max(w.yaw - w.w, o.yaw - o.w - GAP);
+        const up = Math.min(w.pitch + w.h, o.pitch + o.h + GAP) - Math.max(w.pitch - w.h, o.pitch - o.h - GAP);
+        if (across > 0 && up > 0) most = Math.max(most, (across * up) / (4 * o.w * o.h));
+      }
+      return most;
+    };
+    let best: { spot: V3; covers: number } | null = null;
+    for (const spot of WELCOME_SPOTS) {
+      welcome.position.set(...spawn.position).add(new THREE.Vector3(...spot).applyAxisAngle(yawAxis, rig.rotation.y));
+      welcome.updateMatrixWorld(true);
+      const covers = covered();
+      if (!best || covers < best.covers) best = { spot, covers };
+      if (covers === 0) break;
+    }
+    welcome.position.set(...spawn.position).add(new THREE.Vector3(...best!.spot).applyAxisAngle(yawAxis, rig.rotation.y));
   }
   hooks.doors = () =>
     gates.map((g) => ({
@@ -1300,7 +1392,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   }
   // Past a shut gate nobody may stand: everything before it is free.
   // Within reach of the place, where the world lets them; or along a hall of doors it stands, however far it runs.
-  const groundAllows = (x: number, z: number) => crossing.allows(x, z) && !pastGate(x, z) && ((Math.hypot(x - midX, z - midZ) <= reach && (handle.canStand?.(x, z) ?? true)) || halls.some((h) => h.hall.canStand(x, z)));
+  const groundAllows = (x: number, z: number) => crossing.allows(x, z) && !pastGate(x, z) && ((hypot(x - midX, z - midZ) <= reach && (handle.canStand?.(x, z) ?? true)) || halls.some((h) => h.hall.canStand(x, z)));
   // And nobody stands in a solid thing (a bench, a plinth): the keys, a tap's walk, a stick and a headset's step all
   // stop at its edge, a person's width away.
   const canStand = (x: number, z: number) => groundAllows(x, z) && !solids.blocks(x, z);
@@ -1312,7 +1404,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     camera.getWorldPosition(headAt);
     const dx = x - headAt.x;
     const dz = z - headAt.z;
-    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.1));
+    const steps = Math.max(1, Math.ceil(hypot(dx, dz) / 0.1));
     let reached = 0;
     for (let i = 1; i <= steps; i++) {
       if (!canStand(headAt.x + (dx * i) / steps, headAt.z + (dz * i) / steps)) break;
@@ -1354,7 +1446,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     camera.getWorldPosition(headAt);
     const dx = spotAt.x - headAt.x;
     const dz = spotAt.z - headAt.z;
-    const far = Math.hypot(dx, dz);
+    const far = hypot(dx, dz);
     if (far < 0.3) return null;
     const most = renderer.xr.isPresenting ? STEP_MAX : TAP_REACH;
     if (far > most) spotAt.set(headAt.x + (dx / far) * most, 0, headAt.z + (dz / far) * most);
@@ -1429,7 +1521,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // comes too soon does nothing, and the ring on the floor is dim until one would. On a flat screen it is
     // always a walk, on a phone as at a desk, with motion on or off: the same walk the keys make.
     if (renderer.xr.isPresenting) {
-      if (!pace.take(Math.hypot(spot.x - headAt.x, spot.z - headAt.z))) return;
+      if (!pace.take(hypot(spot.x - headAt.x, spot.z - headAt.z))) return;
       // Faded, for someone whose `fade` is on (casual's default): the step is made while the view is dark.
       const { x, z } = spot;
       if (input) input.jump(() => moveTowards(x, z));
@@ -1542,7 +1634,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const farFromThing = (thing: THREE.Object3D) => {
     thing.getWorldPosition(meantThingAt);
     camera.getWorldPosition(headAt);
-    return Math.hypot(meantThingAt.x - headAt.x, meantThingAt.z - headAt.z);
+    return hypot(meantThingAt.x - headAt.x, meantThingAt.z - headAt.z);
   };
   /**
    * A click, a tap or a headset's trigger on a thing: its meaning, at once where it reaches (fire reaches anywhere),
@@ -1872,7 +1964,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const stillMoving = () => {
     if (renderer.xr.isPresenting) {
       const info = input?.info();
-      return !!info && (info.aiming.length > 0 || info.narrow > 0.01 || info.slots.some((sl) => Math.hypot(sl.pad.stick[0], sl.pad.stick[1]) > 0.2));
+      return !!info && (info.aiming.length > 0 || info.narrow > 0.01 || info.slots.some((sl) => hypot(sl.pad.stick[0], sl.pad.stick[1]) > 0.2));
     }
     return dragging || stroll.going || ["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k));
   };
@@ -1970,7 +2062,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const nearFree = (): SeatPlace | null => {
     const from = headXZ();
     const p = freePlace(seats.list, presence.heads(), from);
-    return p && Math.hypot(p.at[0] - from[0], p.at[2] - from[1]) <= SEAT_NEAR_M ? p : null;
+    return p && hypot(p.at[0] - from[0], p.at[2] - from[1]) <= SEAT_NEAR_M ? p : null;
   };
   // Its row on the bar, for the keys, a reader and a headset's console: while a free seat is near, in its own words.
   // Added again as that changes, as every row that comes and goes is, so the menu is drawn again.
@@ -1994,7 +2086,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return seats.list.length - 1;
   };
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
-  const presence = (presenceNow = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => Math.hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: () => itemsRule, itemLists, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } }));
+  const presence = (presenceNow = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: () => itemsRule, itemLists, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } }));
   // What the world asked to be told while it was built (`kit.heard`), now that there is a presence to tell it.
   for (const h of heardLater.splice(0)) if (!h.gone) h.stop = presence.heard(h.name, h.fn);
   // A trial's: say a value, and keep what is heard of a name to read back.
@@ -2044,7 +2136,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const about = scores || achievements ? worldPersonLines({ scores, achievements }) : null;
   about?.onChange(() => refreshRoom());
   let followingTab: ReturnType<typeof addRoomControls>["following"];
-  ({ refresh: refreshRoom, travelling, following: followingTab } = addRoomControls(controls, presence, { about, onState: (room) => (state.room = room), arrived: context, panels, sounds, presenting: () => renderer.xr.isPresenting, ...(cfg.sharedMusic === false ? { sharedMusic: false } : {}) }));
+  // A world not in sites.json (the Forge, which is only ever served on this machine) has no `.well-known/nswp.json`
+  // of its own, and so takes no tips: not asked for a file that isn't there.
+  ({ refresh: refreshRoom, travelling, following: followingTab } = addRoomControls(controls, presence, { about, onState: (room) => (state.room = room), arrived: context, panels, sounds, presenting: () => renderer.xr.isPresenting, ...(cfg.sharedMusic === false ? { sharedMusic: false } : {}), ...(cfg.site in sites.worlds ? {} : { tipsWorld: false }) }));
   // Its boards, where it keeps score: a tab of the menu, with the way to post and who else is on each.
   if (scores) {
     const scoring = addScoreControls(controls, {
@@ -2494,6 +2588,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let padShown = "";
   // A jump, the same however they are moving: Space, the Jump control where there is no keyboard, A or X in a headset.
   const floorY = rig.position.y;
+  standingOn = floorY;
   const jump = addJump(controls, { presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open });
   hooks.jump = jump;
   /** How the visitor plays now, told to the controls for a world's own code (`controls.moving()`). */
@@ -2544,7 +2639,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       camera.getWorldPosition(head);
       // Steps are made from how far the visitor was moved, not from how their head sways.
       // And not while they are in the air.
-      if (state.ready && !jump.airborne) sounds.moved(Math.hypot(rig.position.x - movedFrom.x, rig.position.z - movedFrom.z));
+      if (state.ready && !jump.airborne) sounds.moved(hypot(rig.position.x - movedFrom.x, rig.position.z - movedFrom.z));
       movedFrom.copy(rig.position);
       // Crouched at a desk or on a phone, the eye goes down (crouch.ts); in a headset their own body does it. Seated,
       // the same (seats.md, part 3), eased as a crouch is.
@@ -2558,7 +2653,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const g = sitting.going;
       if (g && !stroll.going) {
         const [x, z] = headXZ();
-        if (g.aim && Math.hypot(g.aim[0] - x, g.aim[1] - z) > 0.6) {
+        if (g.aim && hypot(g.aim[0] - x, g.aim[1] - z) > 0.6) {
           sitting.going = null;
           controls.say("Couldn't get to the seat.");
         } else {
@@ -2574,10 +2669,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       }
       if (sitting.place && renderer.xr.isPresenting) {
         // In a headset: a stick pushed stands them; walking off it in their own room is standing up, with no fade.
-        const pushed = input?.info().slots.some((sl) => Math.hypot(sl.pad.stick[0], sl.pad.stick[1]) > 0.5);
+        const pushed = input?.info().slots.some((sl) => hypot(sl.pad.stick[0], sl.pad.stick[1]) > 0.5);
         const [x, z] = headXZ();
         if (pushed) sitting.standUp();
-        else if (Math.hypot(sitting.place.at[0] - x, sitting.place.at[2] - z) > 0.5) leftSeat();
+        else if (hypot(sitting.place.at[0] - x, sitting.place.at[2] - z) > 0.5) leftSeat();
       }
       // Moving the intense way, the keys walk through its own code: a sitter is stood up first.
       if (sitting.place && fps?.enabled && ["KeyW", "KeyS", "KeyA", "KeyD"].some((k) => keys.has(k))) sitting.standUp();
@@ -2761,7 +2856,27 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       for (const h of halls) h.hall.update(dt, head);
     });
     guard("drawing", () => {
-      renderer.render(scene, camera);
+      // What a world gave `cullByBox`: left out of this frame where none of its box is in view of the camera about
+      // to draw (in a headset, both eyes' at once, brought to this frame's pose first), and back straight after.
+      const hidden: THREE.Object3D[] = [];
+      if (culledByBox.length) {
+        let seeing: THREE.Camera = camera;
+        if (renderer.xr.isPresenting) {
+          renderer.xr.updateCamera(camera);
+          seeing = renderer.xr.getCamera();
+        } else camera.updateMatrixWorld();
+        cullView.setFromProjectionMatrix(cullMatrix.multiplyMatrices(seeing.projectionMatrix, seeing.matrixWorldInverse));
+        for (const c of culledByBox) {
+          if (!c.object.visible || cullView.intersectsBox(cullBox.copy(c.box).applyMatrix4(c.object.matrixWorld))) continue;
+          c.object.visible = false;
+          hidden.push(c.object);
+        }
+      }
+      try {
+        renderer.render(scene, camera);
+      } finally {
+        for (const o of hidden) o.visible = true;
+      }
       drawn++;
     });
   });

@@ -22,7 +22,7 @@
 //   npm run build && npm run trial -- trials/look-editor.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, HOST, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -74,7 +74,7 @@ const pressHat = async (ev, page, offered = false) => {
   await ev((id) => window.__nswpTest.controls.run(id), offered ? "your-look-hat-offered-0" : "your-look-hat-0");
   return { listed, faint };
 };
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   for (const phone of [false, true]) {
     const where = phone ? "on a phone" : "at a desk";

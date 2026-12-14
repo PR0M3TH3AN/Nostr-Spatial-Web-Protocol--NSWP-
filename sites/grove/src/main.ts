@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { addCrystal, addLamp, addTree, MeshBuilder } from "nswp-sdk/home";
 import { startWorld } from "../../shared/world.js";
+import { hypot } from "@nswp/core";
 
 const HEARTH: [number, number] = [0, -2];
 /** How far from the hearth the Grove's ground goes: where a visitor may stand, and a thrown ball may come down. */
@@ -62,7 +63,7 @@ void startWorld({
       kit.halo([x, 1.64, z]);
     }
     // Lantern trees: a ring round the clearing, more of them thinning out behind, none in a doorway.
-    const clear = (x: number, z: number) => Math.hypot(x, z - 5) > 3 && Math.hypot(x + 3.2, z + 9) > 2.6 && Math.hypot(x - 3.2, z + 9) > 2.6;
+    const clear = (x: number, z: number) => hypot(x, z - 5) > 3 && hypot(x + 3.2, z + 9) > 2.6 && hypot(x - 3.2, z + 9) > 2.6;
     const tree = (i: number, angle: number, out: number) => {
       const [x, z] = [hx + Math.cos(angle) * out, hz + Math.sin(angle) * out];
       if (!clear(x, z)) return;
@@ -106,13 +107,13 @@ void startWorld({
     kit.grabbable(ball, { release: "throw", reach: 0.15, onGrab: () => void (held = true), onRelease: () => void ((held = false), (restedAt = null)) });
     return {
       // Nobody walks into the stand.
-      canStand: (x, z) => Math.hypot(x - STAND[0], z - STAND[1]) > 0.32,
+      canStand: (x, z) => hypot(x - STAND[0], z - STAND[1]) > 0.32,
       update(t) {
         if (held || ball.position.distanceToSquared(home) < 1e-8) return;
         const at = ball.position;
         // Off the Grove's ground, or below it: back at once, so it is never lost. (The kit's flight already stops
         // a thrown thing where a visitor couldn't stand and rests it on the floor: this is for anything else.)
-        if (Math.hypot(at.x - HEARTH[0], at.z - HEARTH[1]) > REACH || at.y < -0.5) return back();
+        if (hypot(at.x - HEARTH[0], at.z - HEARTH[1]) > REACH || at.y < -0.5) return back();
         // Lying still: back on its stand once it has lain BALL_BACK seconds, by the clock (a slow page's frames are
         // each counted as no more than a tenth of a second, so their steps can't be added up for this).
         if (at.distanceToSquared(was) > 1e-8) {

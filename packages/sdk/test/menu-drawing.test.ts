@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { boxAt, chatAt, kindLaid, layChat, laySheet, layBar, TAB_CLEAR_OF_ARROW, wrapWords, type Measure } from "../src/menu-drawing.js";
+import { boxAt, chatAt, drawSheet, kindLaid, layChat, laySheet, layBar, TAB_CLEAR_OF_ARROW, wrapWords, type Measure } from "../src/menu-drawing.js";
 import { createControls, type UiItemView } from "../src/ui/model.js";
-import { SHEET_LOOK } from "../src/ui/sheet-look.js";
+import { scrollMore, SHEET_LOOK } from "../src/ui/sheet-look.js";
 
 /**
  * The headset's menu, laid out as the flat menu is (menu-drawing.ts; docs/plans/headset-menu.md). Words are measured
@@ -82,6 +82,87 @@ describe("the headset's menu, laid out as the flat one", () => {
     expect(L.rowsAt!.h).toBeLessThan(L.rowsContent);
   });
 
+  it("fades the list's edge where more of it is above or below, by the same rule as the flat list", () => {
+    expect(scrollMore(0, 300, 300)).toEqual({ above: false, below: false });
+    expect(scrollMore(0, 300, 600)).toEqual({ above: false, below: true });
+    expect(scrollMore(150, 300, 600)).toEqual({ above: true, below: true });
+    expect(scrollMore(300, 300, 600)).toEqual({ above: true, below: false });
+    // A browser's scroll stops a fraction short of its end: that is the end.
+    expect(scrollMore(299.6, 300, 600)).toEqual({ above: true, below: false });
+    const v = view((c) => {
+      for (let i = 0; i < 40; i++) c.add({ id: `r${i}`, section: "sound", label: `Row ${i}`, act });
+    });
+    const L = laySheet(v, "sound", { measure, width: 780, most: 420 });
+    const R = L.rowsAt!;
+    const F = SHEET_LOOK.rows.fade;
+    // A stand-in canvas: every call is taken and none draws, and each top-to-bottom fade is noted where it is filled.
+    const fadesAt = (rowsScroll: number) => {
+      const fades: string[] = [];
+      let gradient: { y0: number; y1: number } | null = null;
+      const g = new Proxy({} as Record<string | symbol, unknown>, {
+        get: (t, k) => {
+          if (k === "createLinearGradient") return (x0: number, y0: number, x1: number, y1: number) => ((gradient = x0 === x1 && y1 > y0 ? { y0, y1 } : null), { addColorStop: () => {} });
+          if (k === "fillRect") return (_x: number, y: number, _w: number, h: number) => {
+            if (gradient && t.fillStyle && typeof t.fillStyle === "object" && Math.abs(h - F) < 0.01) fades.push(Math.abs(y - (R.y + 1)) < 0.01 ? "above" : Math.abs(y + h - (R.y + R.h)) < 0.01 ? "below" : `at ${y}`);
+          };
+          if (k === "measureText") return (s: string) => ({ width: s.length * 7 });
+          if (k in t) return t[k];
+          return () => {};
+        },
+        set: (t, k, value) => {
+          if (k === "fillStyle" && typeof value === "object") t.fillStyle = gradient ? value : null;
+          else t[k] = value;
+          return true;
+        },
+      });
+      // The icons' shapes: nothing here draws them.
+      const had = (globalThis as { Path2D?: unknown }).Path2D;
+      (globalThis as { Path2D?: unknown }).Path2D = class {};
+      try {
+        drawSheet(g as unknown as CanvasRenderingContext2D, v, L, { scale: 1, rowsScroll });
+      } finally {
+        (globalThis as { Path2D?: unknown }).Path2D = had;
+      }
+      return fades;
+    };
+    const most = L.rowsContent - R.h;
+    expect(fadesAt(0)).toEqual(["below"]);
+    expect(fadesAt(most / 2)).toEqual(["above", "below"]);
+    expect(fadesAt(most)).toEqual(["above"]);
+    // A tab that fits its room has nothing to fade.
+    const short = view((c) => c.add({ id: "a", section: "sound", label: "One", act }));
+    const S = laySheet(short, "sound", { measure, width: 780, most: 420 });
+    expect(S.rowsContent).toBeLessThanOrEqual(S.rowsAt!.h);
+    expect(scrollMore(0, S.rowsAt!.h, S.rowsContent)).toEqual({ above: false, below: false });
+  });
+
+  it("gives a said line that wraps its lines in the strip, to four, from the rows' room, as the flat sheet does", () => {
+    // A tab filled past its room, with a note: the flat sheet's Bag at a desk, where the arrival line wrapped (2026-12-11).
+    const v = view((c) => {
+      c.addSection({ id: "bag", label: "Bag", note: "What you carry, kept in this browser." });
+      for (let i = 0; i < 40; i++) c.add({ id: `r${i}`, section: "bag", label: `Row ${i}`, act });
+    });
+    const one = laySheet(v, "bag", { measure, width: 780, most: 420 });
+    // 754 wide inside its margins; its words 728 (12 each side, the 2 px edge): 101 letters a line at 7.15 each.
+    const two = laySheet(v, "bag", { measure, width: 780, most: 420, says: "You are in the room: others here can see you, and hear you if your microphone is on. Press Leave the room to go unseen." });
+    const many = laySheet(v, "bag", { measure, width: 780, most: 420, says: "word ".repeat(200).trim() });
+    // One line high with nothing said: a line of 13 px type at 1.35, and 18 of room.
+    expect(one.says.h).toBeCloseTo(13 * 1.35 + 18, 2);
+    expect(one.says.lines).toBeUndefined();
+    // Two lines: 8 above, 8 below, each line 17.55.
+    expect(two.says.lines).toHaveLength(2);
+    expect(two.says.h).toBeCloseTo(16 + 2 * 17.55, 2);
+    // Never more than four, however long, as the flat strip's line-clamp.
+    expect(many.says.lines).toHaveLength(4);
+    expect(many.says.h).toBeCloseTo(16 + 4 * 17.55, 2);
+    // The sheet is the size it was; the strip's top, the note and the rows' room move up by what the strip grew.
+    const grew = two.says.h - one.says.h;
+    expect([two.height, two.says.y + two.says.h]).toEqual([one.height, one.says.y + one.says.h]);
+    expect(two.note!.y).toBeCloseTo(one.note!.y - grew, 6);
+    expect(two.rowsAt!.h).toBeCloseTo(one.rowsAt!.h - grew, 6);
+    expect(two.tabs).toEqual(one.tabs);
+  });
+
   it("slides the strip of tabs along to bring the open one into sight, clear of the arrows", () => {
     const v = view((c) => {
       for (let i = 0; i < 16; i++) c.addSection({ id: `t${i}`, label: `A long tab ${i}` });
@@ -144,6 +225,20 @@ describe("the headset's menu, laid out as the flat one", () => {
     expect(B.keys.map((k) => k.x)).toEqual([14, 86, 158 + 15]);
     expect(B.keys.at(-1)!.id).toBe("tab:sound");
     expect(B.theirs).not.toBeNull();
+  });
+
+  it("makes a key wider for a word longer than it, as the flat key's min-content does, with larger text", () => {
+    const v = view((c) => {
+      c.add({ id: "m", label: "Microphone", act, hotbar: true }, { id: "k", label: "Jump", act, hotbar: true });
+    });
+    // At 1.3 the key's name is 0.84 × 13 × 1.3 = 14.196 px: "Microphone" is 10 × 0.55 × 14.196 = 78.078 wide.
+    const B = layBar({ ...v, theme: { ...v.theme, scale: 1.3 } }, { measure });
+    expect(B.keys[0]!.w).toBeCloseTo(78.078, 3);
+    expect(B.keys[0]!.lines).toEqual(["Microphone"]);
+    expect(B.keys[1]!.x).toBeCloseTo(14 + 78.078 + 10, 3);
+    // A short one stays the flat key's 62.
+    expect(B.keys[1]!.w).toBe(62);
+    expect(layBar(v, { measure }).keys[0]!.w).toBe(62);
   });
 });
 

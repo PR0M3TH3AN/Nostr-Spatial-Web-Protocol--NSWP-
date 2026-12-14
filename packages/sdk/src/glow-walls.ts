@@ -23,6 +23,7 @@
  * length is a function, reading it five times a second.
  */
 import * as THREE from "three";
+import { hypot } from "@nswp/core";
 
 /** How high the glow reaches before it has faded into nothing, left out. */
 export const GLOW_WALL_HEIGHT = 3.2;
@@ -204,7 +205,7 @@ export function createGlowWalls(o: GlowWallsOptions): GlowWalls {
   let walls = 0;
   /** A wall from (x0, z0) to (x1, z1) in `parent`'s space. */
   const wall = (parent: THREE.Object3D, x0: number, z0: number, x1: number, z1: number) => {
-    const length = Math.hypot(x1 - x0, z1 - z0);
+    const length = hypot(x1 - x0, z1 - z0);
     const mesh = new THREE.Mesh(unit, material(length));
     mesh.position.set(x0, 0, z0);
     mesh.rotation.y = Math.atan2(-(z1 - z0), x1 - x0);
@@ -222,7 +223,7 @@ export function createGlowWalls(o: GlowWallsOptions): GlowWalls {
   for (const s of o.segments ?? []) {
     if (![...s.from, ...s.to].every(finite)) continue;
     wall(group, s.from[0], s.from[1], s.to[0], s.to[1]);
-    const len = Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]) || 1;
+    const len = hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]) || 1;
     moteLines.push({ x0: s.from[0], z0: s.from[1], x1: s.to[0], z1: s.to[1], ix: -(s.to[1] - s.from[1]) / len, iz: (s.to[0] - s.from[0]) / len, both: true });
   }
   const runs: { run: GlowRun; sides: [THREE.Mesh, THREE.Mesh]; end?: THREE.Mesh; length: number }[] = [];

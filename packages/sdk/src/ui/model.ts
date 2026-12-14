@@ -610,6 +610,8 @@ const STANDARD: UiSection[] = [
   { id: "following", label: "Following", icon: "list" },
   // Their private messages (messaging.ts). Empty, and not shown, for a guest.
   { id: "messages", label: "Messages", icon: "chat" },
+  // The owner's Claude Code sessions (sessions-tab.ts): only where this page's own server carries his Sessions relay.
+  { id: "sessions", label: "Sessions", icon: "chat" },
   // A world's boards, where it keeps score (scoring.ts). Added by the world; empty, and not shown, otherwise.
   { id: "scores", label: "Scores", icon: "list" },
   // What a world marks, and which of it the visitor has earned (achieving.ts). Added by the world, like Scores.
@@ -697,6 +699,16 @@ export function cleanLoading(state: { fraction?: unknown; words?: unknown } | nu
   return { fraction, words };
 }
 
+/**
+ * The controls something stands for. A wrapper of them (the headset console's sheet shows them through a Proxy, with
+ * its own `view`) is not them, so what the kit keeps for each controls (a WeakMap keyed by them: its way out of VR,
+ * its signer's asking, its sign-in offer, its meanings) is found under the controls themselves, whatever is handed in.
+ * Missed, a file row pressed in the headset's menu opened the chooser with the session left running (56ee554c,
+ * found 2026-12-11 by menu-in-headset).
+ */
+const SELF = Symbol("nswp-controls");
+export const controlsOf = <C extends object>(controls: C): C => ((controls as unknown as Record<symbol, C | undefined>)[SELF] ?? controls);
+
 /** Each controls' keeper of meanings, for the kit's own touch pad (`padMeanings`): not a world's to reach. */
 const hubs = new WeakMap<Controls, { give(meaning: Meaning, value: boolean | number): void; meant(): Meaning[]; held(meaning: Meaning): boolean }>();
 
@@ -706,7 +718,7 @@ const hubs = new WeakMap<Controls, { give(meaning: Meaning, value: boolean | num
  * own list, and nothing else needs these.
  */
 export function padMeanings(controls: Controls): { give(meaning: Meaning, value: boolean | number): void; meant(): Meaning[] } {
-  return hubs.get(controls) ?? { give: () => {}, meant: () => [] };
+  return hubs.get(controlsOf(controls)) ?? { give: () => {}, meant: () => [] };
 }
 
 /**
@@ -714,7 +726,7 @@ export function padMeanings(controls: Controls): { give(meaning: Meaning, value:
  * `Controls`: a world asks its own `means.is`.
  */
 export function heldMeaning(controls: Controls, meaning: Meaning): boolean {
-  return hubs.get(controls)?.held(meaning) ?? false;
+  return hubs.get(controlsOf(controls))?.held(meaning) ?? false;
 }
 
 /**
@@ -932,7 +944,9 @@ export function createControls(opts: ControlsOptions): Controls {
     has: (id) => actions.some((x) => x.id === id),
     remove(id) {
       const i = actions.findIndex((x) => x.id === id);
-      if (i !== -1) actions.splice(i, 1);
+      // Nothing there, nothing changed: no one is told.
+      if (i === -1) return;
+      actions.splice(i, 1);
       changed();
     },
     worldMenu(m) {
@@ -1260,6 +1274,8 @@ export function createControls(opts: ControlsOptions): Controls {
       } },
   );
   hubs.set(controls, meansHub);
+  // Itself, for what is kept by controls to be found through a wrapper of them (`controlsOf`).
+  Object.defineProperty(controls, SELF, { value: controls });
   return controls;
 }
 

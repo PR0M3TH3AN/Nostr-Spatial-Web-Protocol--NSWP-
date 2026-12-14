@@ -23,7 +23,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { shareSkeletons } from "./skeletons.js";
 import { farDocentMaterial, oneFarMesh } from "./docent-far.js";
-import { emojiOnly, generatedLook, type HandsClosed, type Look, type PlayerSize } from "@nswp/core";
+import { hypot, emojiOnly, generatedLook, type HandsClosed, type Look, type PlayerSize } from "@nswp/core";
 import { docentPaint, paintedBody } from "./docent-paint.js";
 import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type TorsoSlice, type Vec } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
@@ -640,8 +640,8 @@ interface Limb {
 
 function makeDocentBody(file: DocentFile, look: Look): Body {
   const model = cloneSkinned(file.scene);
-  // Its nine skinned meshes (three levels of detail, three pieces each) move with the same bones: one skeleton for
-  // them all, so the bones are worked out and sent to the graphics card once a frame, not three times.
+  // Its skinned meshes (three levels of detail, each one mesh once its body, eye and chest are joined below) move with
+  // the same bones: one skeleton for them all, so the bones are worked out and sent to the graphics card once a frame, not three times.
   shareSkeletons(model);
   model.name = "docent";
   model.userData.nswpNoHit = true;
@@ -738,12 +738,19 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
   // Its eye, a face in its ring that glows the look's light; its chest, 36 by 24 dots.
   const eye = own.get("eye") ? ledPanel(own.get("eye") as THREE.MeshStandardMaterial, EYE_DOTS, 0.75, new THREE.Color(look.light)) : null;
   const chest = own.get("screen") ? ledPanel(own.get("screen") as THREE.MeshStandardMaterial, CHEST_DOTS) : null;
-  // Far off (level 2), its body, eye and chest in one draw: one mesh, one material painting each as its own does.
-  const farLevel = model.getObjectByName("LOD2");
+  // At every level of detail, its body, eye and chest in one draw: one mesh, one material painting each as its own
+  // does (the far level first, 2026-12-10; the near two since Worlds' count of the Cathedral's stage, 2026-12-11, where
+  // a near Docent was three draws). The eye's and the chest's own materials stay, holding their pictures' uniforms,
+  // which the one material reads.
   let far: THREE.MeshPhysicalMaterial | null = null;
-  if (farLevel && eye && chest && own.get("body") instanceof THREE.MeshPhysicalMaterial) {
+  if (eye && chest && own.get("body") instanceof THREE.MeshPhysicalMaterial) {
     far = farDocentMaterial(own.get("body") as THREE.MeshPhysicalMaterial, own.get("eye") as THREE.MeshStandardMaterial, own.get("screen") as THREE.MeshStandardMaterial);
-    if (far && !oneFarMesh(farLevel, far)) {
+    let joined = 0;
+    for (const name of ["LOD0", "LOD1", "LOD2"]) {
+      const level = model.getObjectByName(name);
+      if (far && level && oneFarMesh(level, far)) joined++;
+    }
+    if (far && !joined) {
       far.dispose();
       far = null;
     }
@@ -1035,7 +1042,7 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     // A visitor drawn to their size stands their own eye height below their head: the floor they stand on.
     const eyes = sized ? sized.eye : DOCENT_STANDING_EYES;
     const at = new THREE.Vector3(head.position.x - Math.sin(heading) * file.eyeZ * scale, head.position.y - eyes, head.position.z - Math.cos(heading) * file.eyeZ * scale);
-    if (!walker || Math.hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
+    if (!walker || hypot(at.x - walkedAt.x, at.z - walkedAt.z) > DOCENT_JUMP) {
       walker = new Walker({ x: at.x, z: at.z }, heading, worldLegs);
       walkedAt.copy(at);
     }
@@ -1424,7 +1431,7 @@ export function docentStance(figure: DocentFigure): { knees: [number, number]; a
   return {
     knees: [knee("right"), knee("left")],
     arms: [arm("right"), arm("left")],
-    hipsOff: Math.round(Math.hypot(hips.x - feet.x, hips.z - feet.z) * 1000) / 1000,
+    hipsOff: Math.round(hypot(hips.x - feet.x, hips.z - feet.z) * 1000) / 1000,
     feetUp: Math.round((Math.min(at("rightFoot").y, at("leftFoot").y) - (Number(model.userData.ankleY) || 0) * model.scale.y - floor) * 1000) / 1000,
     // How high its eye is above that floor: its own height, as drawn.
     eye: Math.round((docentPlaceOf(eye).y - floor) * 1000) / 1000,

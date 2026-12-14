@@ -16,7 +16,7 @@
 //   npm run build && npm run trial -- trials/held-place.mjs [desk|phone|headset]
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { HOST, ROOT as NSWP, SHOTS, siteRules, blasterNote, fulfill } from "./lib.mjs";
+import { SEALED, HOST, ROOT as NSWP, SHOTS, siteRules, blasterNote, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = `https://${HOST}:4394`;
@@ -42,7 +42,7 @@ const inBox = (p, c) => p.x > c.x - CLEAR && p.x < c.x + c.w + CLEAR && p.y > c.
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 const devices = process.argv.slice(2).filter((a) => ["desk", "phone", "sideways", "headset"].includes(a));
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"] });
 mkdirSync(SHOTS, { recursive: true });
 try {
   for (const device of devices.length ? devices : ["desk", "phone", "sideways", "headset"]) {
