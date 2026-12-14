@@ -1,0 +1,49 @@
+# Game-owned interfaces in BitPortal
+
+This is the standard for games that bring their own interface. COMBATRIG is the reference design. Ordinary worlds that use the kit as their whole interface keep the default console behavior. No new door field, permission, event kind or signing authority is required.
+
+## One game, several entrances
+
+A player should be able to bookmark a game, discover it through a door or follow an invitation and still recognize every control. The game owns presentation. The kit provides shared services and a distinct visitor interface. Signing in and opening that interface are independent choices.
+
+1. Serve one web build on one canonical origin. Initialize the same service adapter for a bare URL, a door, a refresh and a direct mission link. Resolve the destination separately. An invitation can select a room and a checkpoint can select a mission. Neither chooses a menu skin or grants authority.
+2. Without a specific destination show the game's front page. Preserve explicit destinations and the return path through deployment, results and re-entry. Distinguish a real trip home from a direct visitor exploring Travel. Never fabricate a referring door.
+3. Adapt layout to usable space, input and the active XR session. On each device compare the two routes at the same destination. A headset-capable browser starts flat on a direct visit. Place Enter VR next to Fullscreen where supported. Start XR from a user gesture. Only a requested immersive crossing should offer immediate re-entry. Declining or ending XR keeps the same session.
+4. A missing signer, unavailable network or slow optional service must leave local play usable. Keep any native platform save adapter behind a host capability. A URL flag must never select a privileged bridge.
+
+## Who owns the screen
+
+Keep a single interface owner and remember the exact game panel, selection, scroll, pause reason and focus separately. One scene, one simulation, one set of input listeners. The Arch is the only control that enters BitPortal's interface. Make it reachable by keyboard, touch and a tracked pointer. Give it an accessible name and a generous hit area clear of game buttons and safe areas. Use the real client mark. In XR expose it on the forearm. Turning a wrist alone only reveals the choice.
+
+| Player action | Visible result | Input and lifetime |
+| --- | --- | --- |
+| Arrive or start play | Game menu or HUD plus a quiet Arch | No visitor bar, chat, tabs or launch sheet over ordinary play |
+| Press the physical key left of 1, or hold two fingers still | The game's menu or pause screen, with the Arch reachable in one action | Handle the summons once. Repeating it backs out or resumes. Keep Shift with that key for the game console |
+| Press Escape or use game pause on touch or in XR | Game back or pause, subject to browser fullscreen and pointer lock | Never trap a browser exit or open the visitor sheet as a side effect |
+| Activate the Arch | Full visitor interface with its normal tabs and a clearly named game return control | Hide game panels, HUD, touch controls and interactive XR layers. Release gameplay input, clear held actions and suspend single-player play |
+| Use the game mark, close, Escape or back from the visitor interface | Restore the previous game view, including an already paused game | Consume dismissal. Restore focus. Require a fresh gesture for pointer capture where necessary |
+| Finish a mission, disconnect, receive a message or complete sign-in | Game handles its result or status | No unsolicited switch. If a mission ends under the visitor sheet, return to results instead of stale play |
+
+Keep the host simulation, network and other players running while one participant has a menu open. Neutralize only that participant's controls. Do not hide the environment or stop headset tracking. Avoid rendering a second active HUD behind the first. Keep a way out even during a loading or error state.
+
+## Adapter contract
+
+Use the kit's quiet presence and world menu support. Register the game's identity and its own menu action (the SDK calls this worldMenu with press). Route the shared summons to this action, without binding a second gameplay action. Give explicit Arch activation a distinct path to the visitor interface. Close and focus signals must have one owner even when a parent client draws the interface. Test a framed client separately. An engine that only exposes the default console must report this gap before claiming game parity.
+
+Keep the game's own settings, loadout, briefing, pause, results and navigation. Route common controls to the same underlying kit actions where applicable. Avoid duplicate home links, false client chrome, pop-up game pages and parallel login or backup systems. A shortcut for a visitor tab may point out the Arch. It must never open that tab on its own.
+
+## Identity and progress
+
+Offer local guest play immediately. Put a small sign-in or sync action where the player already manages progress. It invokes the same trusted signer as the visitor account controls. A direct web visit can use BitLogin as the configured default. Honor a permitted client's signer on arrival. Use only the signer's own authorization surface. The world never draws credential fields, receives secrets or treats arrival metadata as proof of identity.
+
+Read the signed identity before attaching saves. Scope local and encrypted world saves by world and account. Display local, checking, synchronized, conflict or unavailable truthfully. Pull before replacing data. On divergent saves let the player choose, keeping both intact until then. Cancellation leaves the guest in place. Re-check identity on account changes and reject stale callbacks. A direct player must be able to return through a door with the same account and recover the same progress.
+
+## Acceptance matrix
+
+Run each row for a fresh URL and through the client. Record build, device, entry, expected and observed result. Report emulation and hardware separately.
+
+- Desktop, phone portrait and landscape, headset in flat mode and immersive. Compare the same menu options and functionality, then test a deep link, a reload and a return home.
+- Open the Arch over a selected contract, gameplay, pause and results. Return by each dismissal method. Check focus, pointer lock, held input, hidden layers, no click-through and no duplicate audio or timers.
+- Try guest offline, canceled login, a successful sign-in from game UI, a second device via a door, conflicting progress and account change. Check persistence after restart.
+- In a two-player room, have the host open the Arch. Confirm the peer continues to move and the host receives the updated state after closing.
+- On a physical headset verify wrist access, controller focus, readable UI and stable frame pacing during repeated switches. A desktop test cannot certify these.

@@ -5,6 +5,8 @@ description: Use when a world's own code needs input for play, such as fire, rel
 
 # Controls in every way of playing
 
+**Games** follow the game interface standard in NSWP `docs/world-owned-interface.md`. Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 A world is visited in a headset, at a desk and on a phone, and should play the same in all three. The kit's guide is `docs/controls-in-every-mode.md` in the NSWP repository. Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
 
 In a world from the template the controls are `ctx.controls`. In the kit repository's own worlds they are `kit.controls`. Both are the same `Controls`.
@@ -134,6 +136,7 @@ The hands are the controls, with no help.
 - The other hand takes what one holds: its grip pressed on the held item takes it (with bare hands, its pinch), by that hand's grip, nothing dropped between, and the tag, trigger and B or Y follow it. The pinch that takes it presses nothing else: keep asking `input.claimed(i)` before a select presses anything. Everyone else in the room sees it move to that hand. At a desk and on a phone, held in the left, the lines said over the view stand on the right, clear of it. Do not draw your own way to swap, or move your own messages for it.
 - What is held is drawn over the world at a desk and on a phone, so a wall never cuts into it, and true to depth in a headset. The kit does it for a Bag item and for `holdOwn` / `ctx.hold`; do not clear depth or add a pass for it yourself. A held thing you draw outside them: `drawnOver(thing, true)` from `nswp-sdk/three`, `false` when it is put down.
 - A thing of your world's own held as a Bag item is: `presence.holdOwn(thing, how, { use: "Fire", second: "Reload", onSecond, onSide })` in the kit's worlds. It gives the hand, the other hand's take, the room's hand word, the tag and B to the second press; keep the trigger's first press. `how` is `howHeld({ size, colliders: [], carry, muzzle })`, with the thing's origin at its foot. In a template scene it is `ctx.hold(thing, how, { use, second, onSecond, onSide })` (template 243), which gives back `{ side, release() }`. Only the hand, with none of the rest: `holdInHand(thing, palm, how, side, points)` from `nswp-sdk/three`, with `palm` from `heldModelOn(grip)?.palm`. Do not copy the kit's grip arithmetic.
+- Signing in or out changes who the room sees. With the world's own signer the kit leaves and joins the room again by itself, the microphone back on if it was. A page that signs a visitor in or out itself without a reload (a client's own room; a world never shows a sign-in) calls `rejoinAsSignedIn()` on what `addRoomControls` returned, after each change. Never write the leave and join yourself.
 - Values of your world's own that everyone in the room should see alike (which hall a group is in, a turn, a place on a board): `presence.say("<world>:<word>", value)` and `presence.heard(name, (sessionPubkey, value) => …)` (`kit.say` / `kit.heard` in our worlds' page, `ctx.say` / `ctx.heard` in a template scene, `Nswp.room_say` / `Nswp.room_hear` and the signal `room_heard` in Godot). JSON of 4096 bytes at most, the latest of each, one a second at most, over the room only and kept by nobody; `heard` is told `null` when a member lets it go or leaves, and stays through a rejoin. Never `juke:` or `room:`. Details: docs/controls-kit.md, "Values of your own, said to the room".
 - The grip takes a thing you made grabbable: `ctx.grabbable(mesh, options)`. `release: "throw"` lets it go with the hand's own speed and way. `strikes` and `onStrike` tell you when it meets a shape of the world at 1 m/s or more, and how hard. `blocks` and `onBlock` tell you when it is held across the front of the body.
 - Never make the grip the only way to do something a visitor needs.
@@ -149,7 +152,7 @@ If your scene's `update` throws, do not count on anything catching it. The kit r
 A world can have the visitor's console drawn in its style: `ui` in world.json, `{ hud, skin, mark }` (the kit guide's "A world's skin"). `hud: "restyled"` draws the same pieces with the world's corners, type, icon weight, bar side and size; `hud: "own"` leaves only the mark, for a world that draws its own HUD.
 
 - `own` needs `controls.means`: with no action meant, the kit keeps the bar (drawn restyled), because it is then the only place a visitor finds the keys.
-- Never take a way back away. At `own` the mark, the menu's key and the summons still open the console. A button of your own for it calls `controls.openMenu()`. For a menu of your own, give it a tile beside the arch (below), rather than drawing one that could be taken for BitPortal's.
+- Keep the Arch reachable. Reserve opening the visitor UI for deliberate Arch activation. Give the game its own menu action, below.
 - Colours under the contrast floors are lifted by the kit; `uiProblems` (core) says which, so fix them in world.json.
 - Check it in all three modes: the bar on top on a phone sits under the name and the mark; at `own` there is no bar on a phone either, and nothing in a headset until a hand is turned palm up.
 
@@ -162,7 +165,7 @@ controls.worldMenu({ name: "The Range", icon: "trophy", tabs: ["loadout", "range
 controls.worldMenu({ name: "Inventory", icon: "bag", press: () => inventory.open() });   // or a menu you draw
 ```
 
-- The visitor's summons (`~` at a desk, a tap on the mark on a phone) then opens your menu first. BitPortal's menu is one press away, at the head of your tabs, and is drawn over everything once chosen.
+- In games the key left of 1 and a two-finger hold summon your own menu first. The Arch opens BitPortal directly. Hide game panels until dismissal and restore the same state.
 - It is refused (false, and a line in the console) for a name that could pass for BitPortal's ("BitPortal", "Menu"), the arch's or a door's icon, BitPortal's own tabs, or a name over 24 characters.
 - Shift with `~` is yours, for a console of your own. The plain `~` is the visitor's.
 - In Godot: `Nswp.world_menu("The Range", "trophy", tabs)` and the signal `world_row_pressed(id)`, or `Nswp.world_menu("The Range", "trophy", [], {"press": true})` and `world_menu_pressed`.

@@ -7,7 +7,9 @@
 - **What stands before a public download** (BitBrowser's own TODO, section 10, read the same day):
   - **The signing key.** "The most important decision before anyone else gets BitBrowser": a build signed with the
     test key can't be updated by one signed with the real key, so everyone who installed it would have to uninstall
-    and lose their settings. Where that key is kept is the owner's decision, on hold.
+    and lose their settings. Made by the owner on 2026-12-11 and held by him (public fingerprint SHA256
+    47:7C:4E:16:A8:C9:3E:A1:5B:9B:D6:FE:0E:5C:74:B3:DA:D3:FB:CD:AE:AD:9D:E5:EA:10:27:CE:84:11:A5:FF). The
+    release-signing (manifest) key is still to make.
   - **A public build, not a test build.** Today's builds send their logs to the laptop's drop page on the home
     network and open the drop page beside the home page; a public build must do neither.
   - **BitBrowser's own first-launch screens.** A first launch still shows Wolvic's Terms of Service and Privacy

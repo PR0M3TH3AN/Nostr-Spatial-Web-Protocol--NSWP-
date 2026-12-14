@@ -1,5 +1,7 @@
 # NSWP for Godot
 
+**Games** follow the game interface standard in NSWP `docs/world-owned-interface.md`. Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 Makes a Godot 4 project, exported for the Web, a world on the open spatial
 web: it reads how a visitor arrived, and sends them on through their own
 Airlock.
@@ -381,7 +383,7 @@ Everything above is a default.
 | The door's look | Use `NswpPortal` (an `Area3D` that goes through, with nothing drawn) and draw your own. Say on it where it leads: `Nswp.read_address(url).domain` is the part to show. |
 | The sounds | Pass your own to `Nswp.menu(title, accent, {"sounds": {...}})`, as in any world's settings ([`docs/controls-kit.md`](../../../../docs/controls-kit.md), "Sound"). A cue you don't name stays the default. |
 | How visitors move | Write your own. Put it in the group `visitor`, tell `Nswp.moved(metres)` how far it walked each frame so steps are heard, and read `Nswp.moving`, `Nswp.menu_open` and `Nswp.kit` so it agrees with the menu. |
-| How much room the menu takes | Every world has the same menu. `Nswp.set_playing(true)` when a round starts, and `false` the moment it ends: while it is played the bar and your world's name step aside, and one small mark in the corner opens everything else (on a phone the bar stays). `Nswp.set_presence("quiet")` keeps the same menu with the keyboard yours, and `"hidden"` shows nothing at all, when your game has an interface of its own. `Nswp.claim_keys(true)` takes every key for your game. The visitor can still bring the menu up with the key left of 1, or two fingers held still: that gesture is theirs in every world ([NSWP-11](../../../../protocol/11-the-visitors-console.md)), so never use it for anything else. Watch `Nswp.menu_toggled` and leave their input alone while it is up. |
+| How much room the menu takes | Use `Nswp.set_playing(true)` in a round and `Nswp.set_presence("quiet")` for the game HUD. For a game register its own menu action. The desk key left of 1 and a two-finger hold summon that menu first. Keep the Arch available to open visitor UI explicitly and suppress gameplay input while it is visible. See [NSWP-11](../../../../protocol/11-the-visitors-console.md). |
 | Where the visitor's things are | Draw any of them in your own interface: `Nswp.run("home")` from your pause menu, `Nswp.run("sound-music")` from your settings screen, `Nswp.open_console()` from a button on a wall. `Nswp.console_view()` has every one with its words as they stand, and `console_changed` says when to read it again. Each is the same thing the menu has, so it uses the visitor's own settings and their own home ([NSWP-11](../../../../protocol/11-the-visitors-console.md), "Drawing it yourself"). |
 | The menu | Leave `Nswp.menu()` out and draw your own. You then owe the visitor the way home yourself (`Nswp.home()`), wherever they can reach it. |
 

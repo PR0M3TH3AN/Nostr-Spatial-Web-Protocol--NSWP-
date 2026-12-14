@@ -7,10 +7,9 @@ controls, sign-in, saves, items and rooms. Each step below names the guide
 or skill that does it. Read that, not this, for how. The kit's plugin has
 this as a skill too: `plugins/bitportal-kit/skills/port-a-game/SKILL.md`.
 
-**Nobody has followed this yet.** No game from outside this project has been
-ported with it: only the kit's own worlds have taken these steps, and none
-of them began as a game made elsewhere. Tell the owner so before you begin, and write down each place you had to guess: that list is the port's
-other result.
+**COMBATRIG is the reference design.** Use its game-owned interface as
+the example for direct and door visits. Record every adapter gap and
+assumption. Test each port independently, including the device checks below.
 
 ## Before you start
 
@@ -19,14 +18,10 @@ other result.
   engine script. Unity and Unreal are not done: say so, and port only what
   the script covers. ([integrating.md](integrating.md), "Four ways to build";
   [other-engines.md](other-engines.md))
-- **Read the agreement** every world keeps:
-  [integrating.md](integrating.md), "The agreement: required". A ported game
-  gives up its own sign-in, its own way of sending a player to another site,
-  and the key left of 1.
-- **Read the game.** List what it does for itself that the kit does
-  instead: its login screen, its menu and settings, its pause screen, its
-  leaderboard pages, its own saves, its own multiplayer. Each one is taken
-  out at the step below that replaces it, never left beside the kit's.
+- Read [the agreement](integrating.md) and the [game interface standard](world-owned-interface.md).
+  Inventory destinations and preserve the game's own presentation, options,
+  pause and results. Replace duplicate sign-in, navigation and storage paths
+  with shared services. Keep one entry experience per device.
 
 ## The steps, in order
 
@@ -35,10 +30,10 @@ Each step leaves a game that still runs. Check it at a desk before the next.
 | # | Step | Three.js | Godot, and other engines |
 |---|---|---|---|
 | 1 | **Arrival and doors.** Read how the visitor arrived, send them on only through their Airlock, offer the way home. The crossing's room in place of the engine's loading screen. | Skill `add-the-kit-to-an-existing-site`; [add-your-site.md](add-your-site.md), "3. Welcome travellers"; skill `doors-and-announcing`, "Doors out of a world" | [other-engines.md](other-engines.md), "What has to happen", "The script", "The crossing's room" |
-| 2 | **The shared menu and HUD.** The kit's menu and console, and the game's own HUD sharing the screen with them. The game's own menu goes into the world's tile, or away. | [controls-kit.md](controls-kit.md), "Using it", "Sharing the screen with a world's own interface"; skill `controls-in-every-mode`, "Your world's own menu, beside the arch" | [other-engines.md](other-engines.md), "The same menu and the same sounds", "What an engine draws for itself" |
+| 2 | Game-owned menu, settings, pause and HUD. The Arch alone switches to visitor UI. | [controls-kit.md](controls-kit.md), "Using it", "Sharing the screen with a world's own interface"; skill `controls-in-every-mode`, "Your world's own menu, beside the arch" | [other-engines.md](other-engines.md), "The same menu and the same sounds", "What an engine draws for itself" |
 | 3 | **Controls in every mode.** Meanings, not keys: fire, reload, jump as the kit names them, so a headset, a desk and a phone each have them. | Skill `controls-in-every-mode`; [controls-in-every-mode.md](controls-in-every-mode.md); [controls-kit.md](controls-kit.md), "Casual and intense" | `NSWP.hands()` in a headset, `NSWP.press()` for every press, `jump` among the menu's events ([other-engines.md](other-engines.md), "The same menu and the same sounds", "Things visitors carry"); in Godot `NswpVisitor`. An engine has fewer meanings than the kit: say which the game misses |
 | 4 | **Saves.** The game's progress as a save: on the device at once, and with their account when signed in, encrypted. The game's own storage of progress goes. | [controls-kit.md](controls-kit.md), "Keeping their progress"; [NSWP-12](../protocol/12-saves.md) | [other-engines.md](other-engines.md), "Keeping a visitor's progress" |
-| 5 | **Sign-in.** The kit's one sign-in row, never the game's own login. Read who they are; write no name over a guest. | [controls-kit.md](controls-kit.md), "Who the visitor is, and signing in"; [integrating.md](integrating.md), "Signing in is not a world's job" | [other-engines.md](other-engines.md), "The same sign-in" |
+| 5 | One trusted sign-in service reachable from the game and visitor controls. No game credential form. | [controls-kit.md](controls-kit.md), "Who the visitor is, and signing in"; [integrating.md](integrating.md), "Signing in is not a world's job" | [other-engines.md](other-engines.md), "The same sign-in" |
 | 6 | **Items.** What a visitor carries works in the game, where the game has a use for it. | Skills `make-an-item` and `a-game-with-items`; [making-an-item.md](making-an-item.md); [a-game-with-items.md](a-game-with-items.md); [controls-kit.md](controls-kit.md), "What they carry, and hold" | [other-engines.md](other-engines.md), "Things visitors carry" |
 | 7 | **Other people.** The kit's room: joining, voices, chat, blocking. A game that keeps its own multiplayer must still connect nobody to someone they have blocked (the agreement, 11). | [controls-kit.md](controls-kit.md), "People and the camera", "Where the room's others are, for your scene"; [NSWP-06](../protocol/06-rooms.md) | [other-engines.md](other-engines.md), "Other people" |
 | 8 | **The paid gate,** only where the owner sells entry or keeps lists. The world draws the gate; the visitor's sign-in address takes the money. | [integrating.md](integrating.md), "The defaults", a gate (`addGateControls`); [NSWP-10](../protocol/10-identity.md), "The front room" | [other-engines.md](other-engines.md), "A paid world's gate" |
@@ -59,8 +54,8 @@ look for (skill `check-in-every-mode`); never report it as seen.
 |---|---|
 | Smooth on a Quest 3S | Within the budget in skill `write-a-scene`, "Keeping it fast" (about 100,000 triangles, 50 draw calls, four lights, no real-time shadows or post-processing), or say by how much it is over. Then the owner's headset: [headset-checklist.md](headset-checklist.md) |
 | Works in VR, at a desk and on a phone | Skill `check-in-every-mode`; `node scripts/probe-world.mjs <address>` ([integrating.md](integrating.md), "Saying what devices a world is for") |
-| The kit's menu and controls, the same as every world | The key left of 1 brings up the visitor's console and does nothing else; every action of the game has a meaning in all three modes (skill `controls-in-every-mode`, "What to check") |
-| No flat pages of its own mid-game | Nothing opens a page, a tab or a window of the game's own while playing; the game's menus are in the world's tile or gone |
+| The kit's menu and controls, the same as every world | The key left of 1 summons the game menu. Only the Arch opens the visitor interface, and Shift with it stays the game's, for its own console; every action of the game has a meaning in all three modes (skill `controls-in-every-mode`, "What to check") |
+| No flat pages of its own mid-game | Nothing opens a page, a tab or a window of the game's own while playing; keep the game's own panels inside the game |
 | Saves kept | Play, reload, and it is where it was; signed in, on a second device, the same |
 | A way home | Home in the menu, and every door through the Airlock: skill `check-in-every-mode`, "The agreement, by hand" |
 | The agreement and the announcement | `nswp check <address>` once it is online ([integrating.md](integrating.md), "Checking your own world") |
