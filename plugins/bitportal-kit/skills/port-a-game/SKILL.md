@@ -28,10 +28,10 @@ Each step leaves a game that still runs. Check it at a desk before the next.
 | # | Step | Where the how is |
 |---|---|---|
 | 1 | Arrival and doors: how they arrived, the Airlock, the way home | Skill `add-the-kit-to-an-existing-site`; skill `doors-and-announcing`, "Doors out of a world"; for an engine, `docs/other-engines.md`, "The crossing's room" |
-| 2 | Game-owned menu, settings, pause and HUD. The Arch alone switches to visitor UI. | `docs/controls-kit.md`, "Using it" and "Sharing the screen with a world's own interface"; skill `controls-in-every-mode`, "Your world's own menu, beside the arch"; for an engine, `docs/other-engines.md`, "The same menu and the same sounds" |
+| 2 | Game-owned menu, settings, pause and HUD. The Arch alone switches to visitor UI, and is a toggle: while that is up, the game's mark is in the Arch's spot and goes back (`docs/world-owned-interface.md`, "The Arch is a toggle"). | `docs/controls-kit.md`, "Using it" and "Sharing the screen with a world's own interface"; skill `controls-in-every-mode`, "Your world's own menu, beside the arch"; for an engine, `docs/other-engines.md`, "The same menu and the same sounds" |
 | 3 | Controls in every mode: meanings, not keys | Skill `controls-in-every-mode`; for an engine, `docs/other-engines.md`, whose meanings are fewer: say which the game misses |
 | 4 | Saves: the game's progress kept on the device and with their account | `docs/controls-kit.md`, "Keeping their progress"; for an engine, `docs/other-engines.md`, "Keeping a visitor's progress" |
-| 5 | One trusted sign-in service reachable from the game and visitor controls. No game credential form. | `docs/controls-kit.md`, "Who the visitor is, and signing in"; for an engine, `docs/other-engines.md`, "The same sign-in" |
+| 5 | One trusted sign-in service reachable from the game and visitor controls. No game credential form. The game's own save screen may carry a Sign in press that opens the kit's sign-in. | `docs/controls-kit.md`, "Who the visitor is, and signing in"; for an engine, `docs/other-engines.md`, "The same sign-in" |
 | 6 | Items: what a visitor carries works in the game, where it has a use for it | Skills `make-an-item` and `a-game-with-items`; for an engine, `docs/other-engines.md`, "Things visitors carry" |
 | 7 | Other people: the kit's room; a game's own multiplayer still connects nobody to someone they blocked | `docs/controls-kit.md`, "People and the camera"; for an engine, `docs/other-engines.md`, "Other people" |
 | 8 | The paid gate, only where the owner sells entry or keeps lists | `docs/integrating.md`, its row for a gate; for an engine, `docs/other-engines.md`, "A paid world's gate" |
@@ -45,7 +45,7 @@ Do not call the port done until each line holds and you can say how you know. Wh
 
 - **Smooth on a Quest 3S.** Within "Keeping it fast" in skill `write-a-scene`, or say by how much it is over. Then the owner's own headset, with `?meter` in the address for numbers (docs/headset-checklist.md, "Measuring the frame rate"); a game without the kit's view controls calls `startMeter({ label })` from `@nswp/core` once before VR.
 - **Works in VR, at a desk and on a phone.** Skill `check-in-every-mode`, all three.
-- **The kit's menu and controls.** The key left of 1 summons the game menu. Only the Arch opens the visitor interface. Shift with the key left of 1 stays the game's, for its own console. Every action has a meaning in all three modes: "What to check" in skill `controls-in-every-mode`.
+- **The kit's menu and controls.** The key left of 1 summons the game menu. Only the Arch opens the visitor interface, and while that is up the game's mark is in the Arch's spot, to go back. Shift with the key left of 1 stays the game's, for its own console. Every action has a meaning in all three modes: "What to check" in skill `controls-in-every-mode`.
 - **No flat pages of its own mid-game.** Nothing opens a page, tab or window of the game's own while playing.
 - **Saves kept.** Play, reload, and it is where it was. Signed in, on a second device, the same.
 - **A way home.** Home in the menu, every door through the Airlock, and "The agreement, by hand" in skill `check-in-every-mode`.
