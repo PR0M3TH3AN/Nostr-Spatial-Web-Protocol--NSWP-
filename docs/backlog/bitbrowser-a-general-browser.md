@@ -33,6 +33,10 @@
      (listed in Cyberspace, or any site saying so itself), his answer: "it should be : Listed in Cyberspace". So a
      BitPortal world is one listed in Cyberspace's world list, which his official key controls, wherever it is hosted,
      plus bitportal.network itself. A kit world not listed yet asks once for its own site until it is listed.
+     **And 2026-12-14:** BitPortal's place file (BitPortal 492) lists the signed starter set, which includes four
+     outside sites (aframe.io, immersive-web.github.io, threejs.org, moonrider.xyz). Asked whether they share the one
+     microphone permission too: "Yes bitportal is one place." Worlds anyone announces on a relay stay out until
+     he signs them into the set.
 - **Also from the review:** the BitLogin client BitPortal uses can say a sign-in worked without saying whether it was
   kept, and BitPortal then reads the room again and can lose a sign-in kept for this visit only. BitLogin passing
   `remembered` on, and BitPortal signing in in place where it isn't kept
