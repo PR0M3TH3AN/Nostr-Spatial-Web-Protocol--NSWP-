@@ -7,7 +7,9 @@ description: Start here when asked to port a game that already exists (Three.js,
 
 A ported game is a world: a website with the kit's menu, controls, sign-in, saves, items and rooms, reached through doors. This skill is the order of the work and the bar at the end. Each step names where the how is written: another skill here, or a guide in the NSWP repository. Read that before you write code, and do not guess a call it does not name. The same steps, with every link, are `docs/port-a-game.md` in the NSWP repository.
 
-**Nobody has followed this yet.** No game from outside the kit's own project has been ported with it. Tell the owner so before you begin, and write down each place you had to guess.
+**COMBATRIG is the reference design.** Use its game-owned interface as
+the example for direct and door visits. Record every adapter gap and
+assumption. Test each port independently, including the device checks below.
 
 ## Before you start
 

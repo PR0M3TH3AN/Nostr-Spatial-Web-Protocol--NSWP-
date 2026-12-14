@@ -7,10 +7,9 @@ controls, sign-in, saves, items and rooms. Each step below names the guide
 or skill that does it. Read that, not this, for how. The kit's plugin has
 this as a skill too: `plugins/bitportal-kit/skills/port-a-game/SKILL.md`.
 
-**Nobody has followed this yet.** No game from outside this project has been
-ported with it: only the kit's own worlds have taken these steps, and none
-of them began as a game made elsewhere. Tell the owner so before you begin, and write down each place you had to guess: that list is the port's
-other result.
+**COMBATRIG is the reference design.** Use its game-owned interface as
+the example for direct and door visits. Record every adapter gap and
+assumption. Test each port independently, including the device checks below.
 
 ## Before you start
 
