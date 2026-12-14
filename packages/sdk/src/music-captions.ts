@@ -50,6 +50,12 @@ export function captionedPerformer(p: Performance, part?: string): Performer | n
   return null;
 }
 
+/**
+ * A syllable that only holds the one before it on a further note: the archive's works write one for each held note of
+ * a melisma, `~`. It adds no letters; the syllable it holds lasts until it ends ("Emman~~uel" was on screen).
+ */
+export const HELD_SYLLABLE = "~";
+
 /** A performer's words, line by line: syllables joined into words, words into lines at each phrase's end. */
 export function captionLines(f: Performer): CaptionLine[] {
   const lines: CaptionLine[] = [];
@@ -62,6 +68,24 @@ export function captionLines(f: Performer): CaptionLine[] {
     words = [];
   };
   for (const s of f.syllables) {
+    if (s.text.trim() === HELD_SYLLABLE) {
+      // The word it holds: the one being read, else the last one read, on this line or the line just ended. With
+      // nothing before it, it is left out.
+      const line = !word && !words.length ? lines.at(-1) : undefined;
+      const on = word ?? words.at(-1) ?? line?.words.at(-1);
+      if (on) {
+        on.end = Math.max(on.end, s.end);
+        const last = on.syllables.at(-1);
+        if (last) last.end = Math.max(last.end, s.end);
+        if (line) line.end = Math.max(line.end, s.end);
+      }
+      if (s.wordEnd && word) {
+        words.push(word);
+        word = null;
+      }
+      if (s.phraseEnd) endLine();
+      continue;
+    }
     if (!word) word = { text: "", syllables: [], start: s.start, end: s.end };
     word.text += s.text;
     word.syllables.push({ start: s.start, end: s.end });
