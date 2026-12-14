@@ -1,0 +1,580 @@
+/**
+ * The headset meter: one fixed run of a world's VR frames, measured in the page and reported by itself. Off unless the
+ * page's address asks for it (`?meter`, or `?meter=180` for 180 seconds), so a visitor never meets it.
+ *
+ * It counts every frame the page's VR session asks for, whatever draws them (three, Godot, a game's own engine): the
+ * time between frames (median, p95, p99, the worst), frames missed at the session's own rate (an interval k display
+ * periods long missed k − 1), the page's own script time inside its frame callbacks, long tasks, and the GPU's time
+ * where the browser gives a timer query. It starts 5 s after VR begins, counts for the run's length in 30-s parts with a
+ * short buzz on the controllers at each part and at the end, and stops early, saying so, if VR ends first.
+ *
+ * The report, which names no one (the browser, the page's address without its query, the frame rate, the device's cores
+ * and memory, the eye buffer's size), goes to the console as one line, `NSWP-METER {...}`, and to
+ * `globalThis.__nswpMeter`. With `meterTo=<address on this network>` in the address too, a "Send meter report" button
+ * opens that address's `/meter` page with the report after its "#" (a test laptop's drop page, which saves it): a
+ * visit, which an https page may make to a computer on the same network where it may not send to one.
+ *
+ * One line turns it on in any world: `startMeter({ label: "my-world" })` before VR starts. The kit's worlds do already.
+ */
+
+/** The meter's fixed numbers. */
+export const METER = {
+  /** Frames from VR's first this long are not counted: the session settling, the first uploads. */
+  warmupMs: 5000,
+  /** A run's length when `?meter` names none. */
+  defaultSeconds: 120,
+  leastSeconds: 10,
+  mostSeconds: 600,
+  /** Each part of a run, with a buzz at its start. */
+  partSeconds: 30,
+  /** The display's rate where the session doesn't say (Quest 3S's own). */
+  assumedHz: 72,
+  /** Seen, then reported, this long after the run ends: long tasks are told a little late. */
+  settleMs: 600,
+} as const;
+
+export const METER_FORMAT = "nswp-meter/1";
+
+/** One part of a run, or the whole of it. Times in ms; null where nothing was given. */
+export interface MeterPart {
+  part?: number;
+  frames: number;
+  medianMs: number | null;
+  p95Ms: number | null;
+  p99Ms: number | null;
+  worstMs: number | null;
+  missed: number;
+  missedPct: number | null;
+  scriptMedianMs: number | null;
+  scriptP95Ms: number | null;
+  longTasks: number;
+  longTaskMs: number;
+  gpuMedianMs: number | null;
+  gpuP95Ms: number | null;
+  calls: number | null;
+  triangles: number | null;
+}
+
+export interface MeterReport {
+  format: typeof METER_FORMAT;
+  label: string;
+  /** "BitBrowser", "Quest Browser" or another browser's short name. */
+  browser: string;
+  userAgent: string;
+  /** The page's address without its query or "#". */
+  page: string;
+  kit?: string;
+  hz: number;
+  hzSource: "session" | "assumed";
+  /** The run's length as asked, and what was counted. */
+  asked: number;
+  seconds: number;
+  endedEarly: boolean;
+  endReason: "time" | "vr-ended" | "stopped";
+  /** Times the session was hidden (the headset's own menu): those gaps are not counted as frames. */
+  hidden: number;
+  gpu: "given" | "not given";
+  device: { cores?: number; memoryGb?: number; eyeWidth?: number; eyeHeight?: number; foveation?: number; frameRates?: number[] };
+  parts: MeterPart[];
+  whole: MeterPart;
+}
+
+/** What `?meter` and `?meterTo` ask for, or null when the meter isn't asked for. */
+export function meterAsked(search: string): { seconds: number; to: string | null } | null {
+  const q = new URLSearchParams(search);
+  if (!q.has("meter")) return null;
+  const given = q.get("meter") ?? "";
+  const n = given === "" || given === "1" ? METER.defaultSeconds : Number(given);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const seconds = Math.round(Math.min(METER.mostSeconds, Math.max(METER.leastSeconds, n)));
+  return { seconds, to: meterAddress(q.get("meterTo")) };
+}
+
+/**
+ * A `meterTo` address, if it is a computer on this network (a private or loopback IPv4 address, or a `.local` name,
+ * with a port or not), else null. Anyone can write a link, so a report is never offered to a public address.
+ */
+export function meterAddress(given: string | null): string | null {
+  if (!given) return null;
+  const m = /^([a-z0-9.-]+?)(?::(\d{1,5}))?$/i.exec(given.trim());
+  if (!m) return null;
+  const host = m[1]!.toLowerCase();
+  const port = m[2] ? Number(m[2]) : null;
+  if (port !== null && (port < 1 || port > 65535)) return null;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  let near = false;
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if ([v4[1], v4[2], v4[3], v4[4]].some((x) => Number(x) > 255)) return null;
+    near = a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  } else near = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.local$/.test(host);
+  return near ? (port !== null ? `${host}:${port}` : host) : null;
+}
+
+interface PartSamples {
+  intervals: number[];
+  script: number[];
+  gpu: number[];
+  calls: number[];
+  triangles: number[];
+  missed: number;
+  longTasks: number;
+  longTaskMs: number;
+}
+
+const emptyPart = (): PartSamples => ({ intervals: [], script: [], gpu: [], calls: [], triangles: [], missed: 0, longTasks: 0, longTaskMs: 0 });
+
+const quantile = (sorted: number[], q: number): number | null =>
+  sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))]! : null;
+const round1 = (x: number | null): number | null => (x === null ? null : Math.round(x * 10) / 10);
+
+function summarise(s: PartSamples): MeterPart {
+  const iv = [...s.intervals].sort((a, b) => a - b);
+  const sc = [...s.script].sort((a, b) => a - b);
+  const gp = [...s.gpu].sort((a, b) => a - b);
+  const median = (xs: number[]) => {
+    const t = [...xs].sort((a, b) => a - b);
+    return quantile(t, 0.5);
+  };
+  return {
+    frames: iv.length,
+    medianMs: round1(quantile(iv, 0.5)),
+    p95Ms: round1(quantile(iv, 0.95)),
+    p99Ms: round1(quantile(iv, 0.99)),
+    worstMs: round1(iv.length ? iv[iv.length - 1]! : null),
+    missed: s.missed,
+    missedPct: iv.length ? round1((100 * s.missed) / (iv.length + s.missed)) : null,
+    scriptMedianMs: round1(quantile(sc, 0.5)),
+    scriptP95Ms: round1(quantile(sc, 0.95)),
+    longTasks: s.longTasks,
+    longTaskMs: Math.round(s.longTaskMs),
+    gpuMedianMs: round1(quantile(gp, 0.5)),
+    gpuP95Ms: round1(quantile(gp, 0.95)),
+    calls: median(s.calls),
+    triangles: median(s.triangles),
+  };
+}
+
+export interface MeterFrame {
+  /** The page's own time inside this frame's callbacks, ms. */
+  scriptMs?: number;
+  /** The session's frame rate, if it says. */
+  hz?: number;
+  calls?: number;
+  triangles?: number;
+}
+
+/**
+ * The counting, apart from any browser: fed each VR frame's time (the callback's own timestamp, ms), it says where the
+ * run stands. Frames with the same time are one frame (two callbacks in it): their script times add up.
+ */
+export class MeterCount {
+  readonly seconds: number;
+  readonly warmupMs: number;
+  readonly partMs: number;
+  state: "waiting" | "warming" | "counting" | "done" = "waiting";
+  endReason: MeterReport["endReason"] | null = null;
+  hz: number = METER.assumedHz;
+  hzSource: MeterReport["hzSource"] = "assumed";
+  hidden = 0;
+  private first: number | null = null;
+  private countStart: number | null = null;
+  private last: number | null = null;
+  private lastAt: number | null = null;
+  private endAt: number | null = null;
+  private part = -1;
+  private readonly parts: PartSamples[];
+  private lastScript: { list: number[]; index: number } | null = null;
+
+  constructor(o: { seconds: number; warmupMs?: number; partSeconds?: number }) {
+    this.seconds = o.seconds;
+    this.warmupMs = o.warmupMs ?? METER.warmupMs;
+    this.partMs = (o.partSeconds ?? METER.partSeconds) * 1000;
+    this.parts = Array.from({ length: Math.max(1, Math.ceil((this.seconds * 1000) / this.partMs)) }, emptyPart);
+  }
+
+  /** One frame. Says which part began with it (1-based), and whether the run finished with it. */
+  frame(t: number, f: MeterFrame = {}): { partStarted?: number; finished?: boolean } {
+    if (this.state === "done" || !Number.isFinite(t)) return {};
+    if (this.first === null) {
+      this.first = t;
+      this.state = "warming";
+    }
+    if (this.state === "warming") {
+      if (t < this.first + this.warmupMs) return {};
+      this.state = "counting";
+      this.countStart = this.last = this.lastAt = t;
+      this.part = 0;
+      return { partStarted: 1 };
+    }
+    // A second callback in the same frame: its script time belongs to that frame.
+    if (t === this.lastAt) {
+      if (this.lastScript && f.scriptMs !== undefined) this.lastScript.list[this.lastScript.index]! += f.scriptMs;
+      return {};
+    }
+    if (this.lastAt !== null && t < this.lastAt) return {};
+    this.lastAt = t;
+    // Back from hidden: this frame starts the count again, and the gap is not a frame.
+    if (this.last === null) {
+      this.last = t;
+      return {};
+    }
+    const interval = t - this.last;
+    this.last = t;
+    const elapsed = t - this.countStart!;
+    const i = Math.min(this.parts.length - 1, Math.floor(elapsed / this.partMs));
+    const s = this.parts[i]!;
+    if (f.hz !== undefined && Number.isFinite(f.hz) && f.hz > 0) {
+      this.hz = f.hz;
+      this.hzSource = "session";
+    }
+    s.intervals.push(interval);
+    s.missed += Math.max(0, Math.round((interval * this.hz) / 1000) - 1);
+    if (f.scriptMs !== undefined) {
+      s.script.push(f.scriptMs);
+      this.lastScript = { list: s.script, index: s.script.length - 1 };
+    } else this.lastScript = null;
+    if (f.calls !== undefined) s.calls.push(f.calls);
+    if (f.triangles !== undefined) s.triangles.push(f.triangles);
+    const out: { partStarted?: number; finished?: boolean } = {};
+    if (i !== this.part) {
+      this.part = i;
+      out.partStarted = i + 1;
+    }
+    if (elapsed >= this.seconds * 1000) {
+      this.finish("time", t);
+      out.finished = true;
+    }
+    return out;
+  }
+
+  /** The session was hidden (its menu up): the gap until the next frame isn't counted. */
+  hide(): void {
+    if (this.state !== "counting") return;
+    this.hidden++;
+    this.last = null;
+  }
+
+  /** A long task (from a PerformanceObserver), timed on the same clock as the frames. */
+  longTask(start: number, durationMs: number): void {
+    if (this.countStart === null || start < this.countStart) return;
+    if (this.endAt !== null && start > this.endAt) return;
+    const i = Math.min(this.parts.length - 1, Math.floor((start - this.countStart) / this.partMs));
+    this.parts[i]!.longTasks++;
+    this.parts[i]!.longTaskMs += durationMs;
+  }
+
+  /** The GPU's time for the frame at `t`, once the browser has it. */
+  gpu(t: number, ms: number): void {
+    if (this.countStart === null || t < this.countStart || !Number.isFinite(ms)) return;
+    if (this.endAt !== null && t > this.endAt) return;
+    const i = Math.min(this.parts.length - 1, Math.floor((t - this.countStart) / this.partMs));
+    this.parts[i]!.gpu.push(ms);
+  }
+
+  /** VR ended, or the world stopped the meter. Before the run's end, the report says it ended early. */
+  end(reason: "vr-ended" | "stopped"): void {
+    if (this.state === "done") return;
+    this.finish(reason, this.lastAt);
+  }
+
+  private finish(reason: MeterReport["endReason"], at: number | null): void {
+    this.state = "done";
+    this.endReason = reason;
+    this.endAt = at;
+  }
+
+  /** Seconds counted. */
+  counted(): number {
+    return this.countStart === null || this.endAt === null ? 0 : Math.round((this.endAt - this.countStart) / 100) / 10;
+  }
+
+  /** The parts that were reached, and the whole run. */
+  summary(): { parts: MeterPart[]; whole: MeterPart } {
+    const reached = this.part < 0 ? [] : this.parts.slice(0, this.part + 1);
+    const all = emptyPart();
+    for (const p of reached) {
+      all.intervals.push(...p.intervals);
+      all.script.push(...p.script);
+      all.gpu.push(...p.gpu);
+      all.calls.push(...p.calls);
+      all.triangles.push(...p.triangles);
+      all.missed += p.missed;
+      all.longTasks += p.longTasks;
+      all.longTaskMs += p.longTaskMs;
+    }
+    return { parts: reached.map((p, i) => ({ part: i + 1, ...summarise(p) })), whole: summarise(all) };
+  }
+}
+
+/** The browser, by its own name. */
+export function browserName(ua: string): string {
+  if (/BitBrowser|Wolvic/i.test(ua)) return "BitBrowser";
+  if (/OculusBrowser/i.test(ua)) return "Quest Browser";
+  if (/Firefox\//.test(ua)) return "Firefox";
+  if (/Edg\//.test(ua)) return "Edge";
+  if (/Chrome\//.test(ua)) return "Chrome";
+  if (/Safari\//.test(ua)) return "Safari";
+  return "other";
+}
+
+export interface MeterOptions {
+  /** The world's name in the report, or how to read it when the run ends. */
+  label?: string | (() => string);
+  /** The kit's version, where a world has it. */
+  kit?: string;
+  /** Calls and triangles drawn in the frame just ended (three: `() => renderer.info.render`). */
+  stats?: () => { calls: number; triangles: number } | undefined;
+  /** The context VR draws with, for the GPU's time where the browser gives a timer query. */
+  gl?: WebGLRenderingContext | WebGL2RenderingContext | null;
+  /** The page's query; `location.search` when left out. */
+  search?: string;
+  /** Called with the report as well as the console line. */
+  onReport?: (report: MeterReport) => void;
+}
+
+export interface MeterHandle {
+  readonly seconds: number;
+  /** Measures this session, if no run is on (the same session twice is one run). */
+  watch(session: object): void;
+  /** Ends the run now (the report says it was stopped). */
+  stop(): void;
+}
+
+type Pulse = { pulse?: (value: number, ms: number) => unknown };
+type Rumble = { playEffect?: (kind: string, o: { duration: number; strongMagnitude: number; weakMagnitude: number }) => unknown };
+
+/** The little of WebXR the meter uses, so that core needs no WebXR types of its own. */
+interface MeterSession extends EventTarget {
+  requestAnimationFrame(callback: (t: number, frame: unknown) => void): number;
+  readonly frameRate?: number;
+  readonly supportedFrameRates?: ArrayLike<number> | null;
+  readonly visibilityState?: string;
+  readonly inputSources?: Iterable<{ gamepad?: unknown }>;
+  readonly renderState?: { baseLayer?: { framebufferWidth?: number; framebufferHeight?: number; fixedFoveation?: number | null } | null };
+}
+interface MeterXr {
+  requestSession(mode: string, init?: unknown): Promise<MeterSession>;
+}
+
+/** A short buzz on every controller that has one. */
+function buzz(session: MeterSession, times = 1): void {
+  const once = () => {
+    for (const source of session.inputSources ?? []) {
+      const pad = source.gamepad as { hapticActuators?: Pulse[]; vibrationActuator?: Rumble } | null | undefined;
+      try {
+        if (pad?.hapticActuators?.[0]?.pulse) void pad.hapticActuators[0].pulse(0.6, 70);
+        else void pad?.vibrationActuator?.playEffect?.("dual-rumble", { duration: 70, strongMagnitude: 0.6, weakMagnitude: 0.6 });
+      } catch {
+        /* no buzz on this one */
+      }
+    }
+  };
+  once();
+  for (let k = 1; k < times; k++) setTimeout(once, 180 * k);
+}
+
+/** The GPU's time per frame, through EXT_disjoint_timer_query_webgl2 where it is given. Never over a world's own query. */
+function gpuTimer(gl: MeterOptions["gl"], given: (t: number, ms: number) => void) {
+  const g = gl && typeof (gl as WebGL2RenderingContext).createQuery === "function" ? (gl as WebGL2RenderingContext) : null;
+  const ext = g?.getExtension("EXT_disjoint_timer_query_webgl2") as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null | undefined;
+  if (!g || !ext) return null;
+  const pending: { q: WebGLQuery; t: number }[] = [];
+  let open: { q: WebGLQuery; t: number } | null = null;
+  return {
+    begin(t: number) {
+      if (open || pending.length >= 8) return;
+      try {
+        if (g.getQuery(ext.TIME_ELAPSED_EXT, g.CURRENT_QUERY)) return;
+        const q = g.createQuery();
+        if (!q) return;
+        g.beginQuery(ext.TIME_ELAPSED_EXT, q);
+        open = { q, t };
+      } catch {
+        open = null;
+      }
+    },
+    end() {
+      if (!open) return;
+      try {
+        g.endQuery(ext.TIME_ELAPSED_EXT);
+        pending.push(open);
+      } catch {
+        /* lost: never read */
+      }
+      open = null;
+    },
+    poll() {
+      const disjoint = !!g.getParameter(ext.GPU_DISJOINT_EXT);
+      while (pending.length) {
+        const { q, t } = pending[0]!;
+        if (!g.getQueryParameter(q, g.QUERY_RESULT_AVAILABLE)) break;
+        if (!disjoint) given(t, (g.getQueryParameter(q, g.QUERY_RESULT) as number) / 1e6);
+        g.deleteQuery(q);
+        pending.shift();
+      }
+    },
+  };
+}
+
+/** The address a report is offered at: the `/meter` page of `to`, with the report after its "#". */
+export function meterLink(to: string, report: MeterReport): string {
+  return `http://${to}/meter#${encodeURIComponent("NSWP-METER " + JSON.stringify(report))}`;
+}
+
+function offerSend(to: string, report: MeterReport): void {
+  if (typeof document === "undefined" || !document.body) return;
+  const box = document.createElement("div");
+  box.setAttribute("style", "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:8px;font:20px system-ui,sans-serif");
+  const send = document.createElement("button");
+  send.textContent = "Send meter report";
+  send.setAttribute("style", "padding:16px 26px;border:0;border-radius:12px;background:#f7931a;color:#111;font:inherit;cursor:pointer");
+  const close = document.createElement("button");
+  close.textContent = "×";
+  close.setAttribute("aria-label", "Close");
+  close.setAttribute("style", "padding:16px 20px;border:0;border-radius:12px;background:#2a3140;color:#e8ecf2;font:inherit;cursor:pointer");
+  send.onclick = () => {
+    window.open(meterLink(to, report), "_blank", "noopener");
+    send.textContent = "Sent? Send again";
+  };
+  close.onclick = () => box.remove();
+  box.append(send, close);
+  document.body.append(box);
+}
+
+let meterStarted = false;
+
+/**
+ * Turns the meter on when the page's address asks for it (`?meter`), and does nothing otherwise. Call once, before VR
+ * starts: it measures each immersive session the page starts or is offered from then on, one run each. A world that
+ * is handed its sessions some other way passes each to `watch` (the kit does, for every session it begins).
+ */
+export function startMeter(o: MeterOptions = {}): MeterHandle | null {
+  const search = o.search ?? (typeof location !== "undefined" ? location.search : "");
+  const asked = meterAsked(search);
+  if (!asked || meterStarted) return null;
+  meterStarted = true;
+  let current: { session: MeterSession; stop: () => void } | null = null;
+  const watch = (session: MeterSession) => {
+    if (!session || typeof session.requestAnimationFrame !== "function" || current) return;
+    const run = meterRun(session, asked, o, () => {
+      if (current === run) current = null;
+    });
+    current = run;
+  };
+  const XRSystemClass = (globalThis as { XRSystem?: { prototype: MeterXr } }).XRSystem;
+  const xr = (globalThis as { navigator?: { xr?: MeterXr } }).navigator?.xr;
+  const target: (MeterXr & { offerSession?: MeterXr["requestSession"] }) | undefined = XRSystemClass?.prototype ?? xr;
+  for (const name of ["requestSession", "offerSession"] as const) {
+    const given = target?.[name];
+    if (!target || typeof given !== "function") continue;
+    target[name] = function (this: MeterXr, mode: string, init?: unknown) {
+      return given.call(this, mode, init).then((session) => {
+        if (mode !== "inline") watch(session);
+        return session;
+      });
+    };
+  }
+  console.info(`NSWP meter on: ${asked.seconds} s from 5 s after VR starts${asked.to ? `, report offered to ${asked.to}` : ""}.`);
+  return { seconds: asked.seconds, watch: (session) => watch(session as MeterSession), stop: () => current?.stop() };
+}
+
+function meterRun(session: MeterSession, asked: { seconds: number; to: string | null }, o: MeterOptions, done: () => void) {
+  const count = new MeterCount({ seconds: asked.seconds });
+  const timer = gpuTimer(o.gl, (t, ms) => count.gpu(t, ms));
+  let reported = false;
+  const observer =
+    typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask")
+      ? new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) count.longTask(e.startTime, e.duration);
+        })
+      : null;
+  try {
+    observer?.observe({ type: "longtask" });
+  } catch {
+    /* not given */
+  }
+  // Frame times and long tasks on one clock: the callback's timestamp is performance.now()'s.
+  const raf = session.requestAnimationFrame.bind(session);
+  session.requestAnimationFrame = (callback: (t: number, frame: unknown) => void) =>
+    raf((t: number, frame: unknown) => {
+      const s = performance.now();
+      if (count.state !== "done") timer?.begin(t);
+      try {
+        callback(t, frame);
+      } finally {
+        timer?.end();
+        const scriptMs = performance.now() - s;
+        try {
+          timer?.poll();
+        } catch {
+          /* read next time */
+        }
+        const stats = o.stats?.();
+        const step = count.frame(t, {
+          scriptMs,
+          ...(session.frameRate ? { hz: session.frameRate } : {}),
+          ...(stats ? { calls: stats.calls, triangles: stats.triangles } : {}),
+        });
+        if (step.finished) {
+          buzz(session, 2);
+          report();
+        } else if (step.partStarted) buzz(session);
+      }
+    });
+  const onVisibility = () => {
+    if (session.visibilityState !== "visible") count.hide();
+  };
+  session.addEventListener("visibilitychange", onVisibility);
+  session.addEventListener("end", () => {
+    count.end("vr-ended");
+    report();
+  });
+  function report() {
+    if (reported) return;
+    reported = true;
+    setTimeout(() => {
+      observer?.disconnect();
+      const { parts, whole } = count.summary();
+      const layer = session.renderState?.baseLayer;
+      const nav = navigator as Navigator & { deviceMemory?: number };
+      const ua = nav.userAgent ?? "";
+      const r: MeterReport = {
+        format: METER_FORMAT,
+        label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
+        browser: browserName(ua),
+        userAgent: ua.slice(0, 200),
+        page: typeof location !== "undefined" ? location.origin + location.pathname : "",
+        ...(o.kit ? { kit: o.kit } : {}),
+        hz: count.hz,
+        hzSource: count.hzSource,
+        asked: asked.seconds,
+        seconds: count.counted(),
+        endedEarly: count.endReason !== "time",
+        endReason: count.endReason ?? "stopped",
+        hidden: count.hidden,
+        gpu: whole.gpuMedianMs === null ? "not given" : "given",
+        device: {
+          ...(nav.hardwareConcurrency ? { cores: nav.hardwareConcurrency } : {}),
+          ...(nav.deviceMemory ? { memoryGb: nav.deviceMemory } : {}),
+          ...(layer?.framebufferWidth ? { eyeWidth: Math.round(layer.framebufferWidth / 2), eyeHeight: layer.framebufferHeight } : {}),
+          ...(typeof layer?.fixedFoveation === "number" ? { foveation: layer.fixedFoveation } : {}),
+          ...(session.supportedFrameRates ? { frameRates: Array.from(session.supportedFrameRates) } : {}),
+        },
+        parts,
+        whole,
+      };
+      console.info("NSWP-METER " + JSON.stringify(r));
+      (globalThis as { __nswpMeter?: MeterReport }).__nswpMeter = r;
+      o.onReport?.(r);
+      if (asked.to) offerSend(asked.to, r);
+      done();
+    }, METER.settleMs);
+  }
+  return { session, stop: () => (count.end("stopped"), report()) };
+}
+
+/** For tests: lets `startMeter` be called again. */
+export function resetMeterForTests(): void {
+  meterStarted = false;
+}

@@ -13,6 +13,7 @@
  * address to the other members, so join only after the visitor has agreed.
  */
 import * as THREE from "three";
+import { KIT_VERSION, startMeter } from "@nswp/core";
 
 import { faceAsMeant, turnVisitor } from "./turn.js";
 export { faceAsMeant, headYaw, turnAbout, turnVisitor } from "./turn.js";
@@ -490,6 +491,13 @@ export async function addViewControls(
   // at once on coming back to the tab with nothing in hand (ui/fresh.ts). In every world, since every world has these.
   if (!controls.has("fresh")) controls.add(freshAction(controls, { busy: () => d.renderer.xr.isPresenting }));
   const xr = navigator.xr;
+  // The headset meter, only where the address asks for it (`?meter`; core's meter.ts): one measured run per session.
+  const meter = startMeter({
+    label: () => controls.view().title || location.hostname,
+    kit: KIT_VERSION,
+    stats: () => d.renderer.info.render,
+    gl: d.renderer.getContext(),
+  });
   let supported = false;
   try {
     supported = xr ? await xr.isSessionSupported("immersive-vr") : false;
@@ -525,6 +533,7 @@ export async function addViewControls(
     session.requestAnimationFrame(look);
   };
   const begin = async (session: XRSession, carried = false) => {
+    meter?.watch(session);
     await d.renderer.xr.setSession(session);
     if (carried) faceRoom(session);
     d.onState?.("presenting");

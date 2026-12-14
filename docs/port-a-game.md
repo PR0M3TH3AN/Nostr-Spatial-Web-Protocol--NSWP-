@@ -57,7 +57,7 @@ look for (skill `check-in-every-mode`); never report it as seen.
 
 | The bar | How it is checked |
 |---|---|
-| Smooth on a Quest 3S | Within the budget in skill `write-a-scene`, "Keeping it fast" (about 100,000 triangles, 50 draw calls, four lights, no real-time shadows or post-processing), or say by how much it is over. Then the owner's headset: [headset-checklist.md](headset-checklist.md) |
+| Smooth on a Quest 3S | Within the budget in skill `write-a-scene`, "Keeping it fast" (about 100,000 triangles, 50 draw calls, four lights, no real-time shadows or post-processing), or say by how much it is over. Then the owner's headset with `?meter`, which reports frame times and missed frames: [headset-checklist.md](headset-checklist.md), "Measuring the frame rate". A game that doesn't use the kit's view controls turns the meter on with one line, `startMeter({ label })` from `@nswp/core`, before VR starts |
 | Works in VR, at a desk and on a phone | Skill `check-in-every-mode`; `node scripts/probe-world.mjs <address>` ([integrating.md](integrating.md), "Saying what devices a world is for") |
 | The kit's menu and controls, the same as every world | The key left of 1 summons the game menu. Only the Arch opens the visitor interface, and Shift with the key left of 1 stays the game's, for its own console; every action of the game has a meaning in all three modes (skill `controls-in-every-mode`, "What to check") |
 | No flat pages of its own mid-game | Nothing opens a page, a tab or a window of the game's own while playing; keep the game's own panels inside the game |

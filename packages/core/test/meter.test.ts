@@ -1,0 +1,274 @@
+/** The headset meter (meter.ts): the counting apart from any browser, what the address asks, and one run through a made-up session. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { browserName, METER, MeterCount, meterAddress, meterAsked, meterLink, resetMeterForTests, startMeter, type MeterReport } from "../src/index.js";
+
+const P = 1000 / 72;
+
+/** Frames at 72 Hz from `from` for `ms`, each `skip`-th one a period late (one missed). */
+function feed(c: MeterCount, from: number, ms: number, o: { every?: number; missEvery?: number } = {}) {
+  let t = from;
+  let n = 0;
+  const out: ReturnType<MeterCount["frame"]>[] = [];
+  while (t < from + ms) {
+    n++;
+    t += o.missEvery && n % o.missEvery === 0 ? 2 * P : (o.every ?? P);
+    out.push(c.frame(t, { hz: 72, scriptMs: 2 }));
+    if (c.state === "done") break;
+  }
+  return { t, out };
+}
+
+describe("MeterCount", () => {
+  it("counts nothing in the first 5 s, then starts part 1 on the first frame after", () => {
+    const c = new MeterCount({ seconds: 60 });
+    expect(c.frame(1000)).toEqual({});
+    expect(c.state).toBe("warming");
+    expect(c.frame(1000 + METER.warmupMs - 1)).toEqual({});
+    expect(c.frame(1000 + METER.warmupMs)).toEqual({ partStarted: 1 });
+    expect(c.state).toBe("counting");
+    expect(c.summary().whole.frames).toBe(0);
+    c.frame(1000 + METER.warmupMs + P, { hz: 72 });
+    expect(c.summary().whole.frames).toBe(1);
+  });
+
+  it("an interval k display periods long missed k − 1 frames", () => {
+    const c = new MeterCount({ seconds: 60, warmupMs: 0 });
+    c.frame(0);
+    c.frame(P, { hz: 72 }); // on time: 0
+    c.frame(P + 2 * P, { hz: 72 }); // two periods: 1
+    c.frame(3 * P + 3 * P, { hz: 72 }); // three: 2
+    c.frame(6 * P + 1.4 * P, { hz: 72 }); // 1.4 rounds to 1: 0
+    c.frame(7.4 * P + 1.6 * P, { hz: 72 }); // 1.6 rounds to 2: 1
+    const w = c.summary().whole;
+    expect(w.frames).toBe(5);
+    expect(w.missed).toBe(4);
+    expect(w.missedPct).toBeCloseTo((100 * 4) / 9, 1);
+  });
+
+  it("counts missed frames at the session's rate, or 72 Hz where it says none", () => {
+    const at90 = new MeterCount({ seconds: 60, warmupMs: 0 });
+    at90.frame(0);
+    at90.frame(1000 / 45, { hz: 90 }); // two 90 Hz periods
+    expect(at90.summary().whole.missed).toBe(1);
+    expect(at90.hzSource).toBe("session");
+    const unsaid = new MeterCount({ seconds: 60, warmupMs: 0 });
+    unsaid.frame(0);
+    unsaid.frame(2 * P);
+    expect(unsaid.summary().whole.missed).toBe(1);
+    expect(unsaid.hz).toBe(72);
+    expect(unsaid.hzSource).toBe("assumed");
+  });
+
+  it("splits the run into 30-s parts, says when each begins, and finishes at the run's length", () => {
+    const c = new MeterCount({ seconds: 90 });
+    c.frame(0);
+    c.frame(METER.warmupMs);
+    const { out } = feed(c, METER.warmupMs, 200_000, { missEvery: 100 });
+    const started = out.map((s) => s.partStarted).filter(Boolean);
+    expect(started).toEqual([2, 3]);
+    expect(out.at(-1)).toMatchObject({ finished: true });
+    expect(c.state).toBe("done");
+    expect(c.endReason).toBe("time");
+    const { parts, whole } = c.summary();
+    expect(parts.map((p) => p.part)).toEqual([1, 2, 3]);
+    for (const p of parts) expect(p.frames).toBeGreaterThan(2000);
+    expect(whole.frames).toBe(parts.reduce((a, p) => a + p.frames, 0));
+    expect(whole.missed).toBe(parts.reduce((a, p) => a + p.missed, 0));
+    expect(whole.missed).toBeGreaterThan(50);
+    expect(whole.medianMs).toBeCloseTo(P, 1);
+    expect(c.counted()).toBeCloseTo(90, 0);
+    // Frames after the end change nothing.
+    c.frame(1e9, { hz: 72 });
+    expect(c.summary().whole.frames).toBe(whole.frames);
+  });
+
+  it("stops when VR ends, and says it ended early with only the parts reached", () => {
+    const c = new MeterCount({ seconds: 120, warmupMs: 0 });
+    c.frame(0);
+    feed(c, 0, 40_000);
+    c.end("vr-ended");
+    expect(c.state).toBe("done");
+    expect(c.endReason).toBe("vr-ended");
+    const { parts, whole } = c.summary();
+    expect(parts).toHaveLength(2);
+    expect(whole.frames).toBeGreaterThan(2800);
+    expect(c.counted()).toBeCloseTo(40, 0);
+    // Ending before counting began leaves nothing counted.
+    const early = new MeterCount({ seconds: 120 });
+    early.frame(0);
+    early.frame(2000);
+    early.end("vr-ended");
+    expect(early.summary()).toEqual({ parts: [], whole: expect.objectContaining({ frames: 0, missed: 0, medianMs: null }) });
+  });
+
+  it("takes two callbacks in one frame as one frame, their script times added", () => {
+    const c = new MeterCount({ seconds: 60, warmupMs: 0 });
+    c.frame(0);
+    c.frame(P, { scriptMs: 3 });
+    c.frame(P, { scriptMs: 4 });
+    c.frame(2 * P, { scriptMs: 5 });
+    const w = c.summary().whole;
+    expect(w.frames).toBe(2);
+    expect(w.scriptMedianMs).toBe(5);
+    expect(w.scriptP95Ms).toBe(7);
+  });
+
+  it("doesn't count the gap while the session was hidden", () => {
+    const c = new MeterCount({ seconds: 60, warmupMs: 0 });
+    c.frame(0);
+    c.frame(P, { hz: 72 });
+    c.hide();
+    c.frame(P + 3000, { hz: 72 }); // back: starts again, no frame
+    c.frame(P + 3000 + P, { hz: 72 });
+    const w = c.summary().whole;
+    expect(c.hidden).toBe(1);
+    expect(w.frames).toBe(2);
+    expect(w.missed).toBe(0);
+    expect(w.worstMs).toBeCloseTo(P, 1);
+  });
+
+  it("puts long tasks and GPU times in their parts, and none from before the count or after its end", () => {
+    const c = new MeterCount({ seconds: 60, warmupMs: 0 });
+    c.longTask(-5, 80);
+    c.frame(0);
+    c.longTask(100, 60);
+    c.longTask(31_000, 120);
+    c.gpu(10, 6);
+    c.gpu(20, 8);
+    feed(c, 0, 61_000);
+    c.longTask(70_000, 500);
+    c.gpu(70_000, 99);
+    const { parts, whole } = c.summary();
+    expect(parts[0]).toMatchObject({ longTasks: 1, longTaskMs: 60, gpuMedianMs: 6, gpuP95Ms: 8 });
+    expect(parts[1]).toMatchObject({ longTasks: 1, longTaskMs: 120, gpuMedianMs: null });
+    expect(whole).toMatchObject({ longTasks: 2, longTaskMs: 180 });
+  });
+
+  it("takes the median of calls and triangles", () => {
+    const c = new MeterCount({ seconds: 60, warmupMs: 0 });
+    c.frame(0);
+    [10, 30, 20].forEach((calls, i) => c.frame((i + 1) * P, { calls, triangles: calls * 1000 }));
+    expect(c.summary().whole).toMatchObject({ calls: 20, triangles: 20000 });
+  });
+});
+
+describe("what the address asks", () => {
+  it("is off without ?meter, 120 s with it bare, and held between 10 and 600 s", () => {
+    expect(meterAsked("")).toBeNull();
+    expect(meterAsked("?perf=1")).toBeNull();
+    expect(meterAsked("?meter")).toEqual({ seconds: 120, to: null });
+    expect(meterAsked("?meter=1")).toEqual({ seconds: 120, to: null });
+    expect(meterAsked("?meter=150")).toEqual({ seconds: 150, to: null });
+    expect(meterAsked("?meter=3")).toEqual({ seconds: 10, to: null });
+    expect(meterAsked("?meter=9999")).toEqual({ seconds: 600, to: null });
+    expect(meterAsked("?meter=abc")).toBeNull();
+    expect(meterAsked("?meter=150&meterTo=192.168.68.85:8898")).toEqual({ seconds: 150, to: "192.168.68.85:8898" });
+  });
+
+  it("offers a report only to a computer on this network", () => {
+    for (const near of ["192.168.68.85:8898", "10.0.0.2", "172.16.4.4:80", "172.31.0.1", "127.0.0.1:8898", "laptop.local:8898"]) {
+      expect(meterAddress(near)).toBe(near);
+    }
+    for (const far of ["8.8.8.8", "172.32.0.1", "192.169.1.1", "example.com", "evil.com:8898", "192.168.1.300", "192.168.1.1:99999", "a b", "http://192.168.1.1", "192.168.1.1/x", "local", null, ""]) {
+      expect(meterAddress(far)).toBeNull();
+    }
+  });
+
+  it("names the browser", () => {
+    expect(browserName("Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/38.0 Chrome/130 VR Safari/537.36")).toBe("Quest Browser");
+    expect(browserName("Mozilla/5.0 (Android 14; Mobile VR) Chrome/138 Mobile Safari/537.36 Wolvic/1.8")).toBe("BitBrowser");
+    expect(browserName("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140 Safari/537.36")).toBe("Chrome");
+  });
+});
+
+describe("startMeter", () => {
+  afterEach(() => {
+    resetMeterForTests();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** A made-up WebXR: a session whose frames the test drives. */
+  function madeUpXr() {
+    const sessions: { session: EventTarget & Record<string, unknown>; frame: (t: number) => void; buzzes: number }[] = [];
+    const xr = {
+      requestSession(_mode: string) {
+        const callbacks: ((t: number, f: unknown) => void)[] = [];
+        const target = new EventTarget() as EventTarget & Record<string, unknown>;
+        const made = { session: target, frame: (t: number) => callbacks.splice(0).forEach((cb) => cb(t, {})), buzzes: 0 };
+        Object.assign(target, {
+          frameRate: 72,
+          supportedFrameRates: new Float32Array([72, 90]),
+          visibilityState: "visible",
+          inputSources: [{ gamepad: { hapticActuators: [{ pulse: () => void made.buzzes++ }] } }],
+          renderState: { baseLayer: { framebufferWidth: 3456, framebufferHeight: 1824, fixedFoveation: 1 } },
+          requestAnimationFrame: (cb: (t: number, f: unknown) => void) => callbacks.push(cb),
+        });
+        sessions.push(made);
+        return Promise.resolve(target);
+      },
+    };
+    return { xr, sessions };
+  }
+
+  it("does nothing unless the address asks", () => {
+    const { xr } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "test" });
+    const before = xr.requestSession;
+    expect(startMeter({ search: "?perf=1" })).toBeNull();
+    expect(xr.requestSession).toBe(before);
+  });
+
+  it("measures a run through a session, buzzes at each part, and reports when VR ends", async () => {
+    vi.useFakeTimers();
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "Mozilla/5.0 OculusBrowser/38.0 Chrome/130", hardwareConcurrency: 6 });
+    const reports: MeterReport[] = [];
+    const lines: string[] = [];
+    vi.spyOn(console, "info").mockImplementation((...a: unknown[]) => void lines.push(a.map(String).join(" ")));
+    const handle = startMeter({ search: "?meter=60", label: "test-world", stats: () => ({ calls: 31, triangles: 73000 }), onReport: (r) => reports.push(r) });
+    expect(handle?.seconds).toBe(60);
+    const session = (await xr.requestSession("immersive-vr")) as unknown as EventTarget & { requestAnimationFrame: (cb: (t: number) => void) => number };
+    const made = sessions[0]!;
+    // A world's loop, as three's: asks for the next frame from inside each one.
+    const loop = () => session.requestAnimationFrame(loop);
+    loop();
+    let t = 0;
+    while (t < 40_000) made.frame((t += P));
+    expect(made.buzzes).toBe(2); // part 1 at 5 s, part 2 at 35 s
+    session.dispatchEvent(new Event("end"));
+    vi.advanceTimersByTime(METER.settleMs);
+    expect(reports).toHaveLength(1);
+    const r = reports[0]!;
+    expect(r).toMatchObject({ format: "nswp-meter/1", label: "test-world", browser: "Quest Browser", hz: 72, hzSource: "session", asked: 60, endedEarly: true, endReason: "vr-ended", gpu: "not given" });
+    expect(r.device).toEqual({ cores: 6, eyeWidth: 1728, eyeHeight: 1824, foveation: 1, frameRates: [72, 90] });
+    expect(r.parts).toHaveLength(2);
+    expect(r.whole).toMatchObject({ missed: 0, calls: 31, triangles: 73000 });
+    expect(r.seconds).toBeCloseTo(35, 0);
+    const line = lines.find((l) => l.startsWith("NSWP-METER "));
+    expect(JSON.parse(line!.slice("NSWP-METER ".length))).toEqual(r);
+    expect(decodeURIComponent(meterLink("192.168.68.85:8898", r).split("#")[1]!)).toBe(line);
+  });
+
+  it("finishes at the run's length with two buzzes, and reports once", async () => {
+    vi.useFakeTimers();
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "x" });
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const reports: MeterReport[] = [];
+    startMeter({ search: "?meter=10", onReport: (r) => reports.push(r) });
+    const session = (await xr.requestSession("immersive-vr")) as unknown as EventTarget & { requestAnimationFrame: (cb: (t: number) => void) => number };
+    const loop = () => session.requestAnimationFrame(loop);
+    loop();
+    let t = 0;
+    while (t < 20_000) sessions[0]!.frame((t += P));
+    expect(sessions[0]!.buzzes).toBe(2); // the start, and the first of the end's two
+    vi.advanceTimersByTime(200);
+    expect(sessions[0]!.buzzes).toBe(3);
+    session.dispatchEvent(new Event("end"));
+    vi.advanceTimersByTime(METER.settleMs * 2);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({ endedEarly: false, endReason: "time" });
+    expect(reports[0]!.seconds).toBeCloseTo(10, 0);
+  });
+});
