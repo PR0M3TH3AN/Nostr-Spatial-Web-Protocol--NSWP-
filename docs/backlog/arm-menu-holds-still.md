@@ -4,7 +4,7 @@
   menu slid about 3.8 cm along its up over its first 0.5 to 0.8 s after opening, visibly, so a quick press on a tab
   missed.
 - **Who:** the NSWP builder (the kit's headset menu, `packages/sdk/src/console.ts`).
-- **State:** merged with this entry; goes out with the next kit release. The owner's Quest check 83.
+- **State:** merged (2026-12-14, NSWP 1602); goes out with the next kit release. The owner's Quest check 83.
 
 ## What it was
 
@@ -19,8 +19,8 @@ at a tab met another row, or nothing.
 
 On the arm the menu opens whole, at once, where it will stay: no unfold, and the sheet's size set before its first
 placement, so `menuFoot()` is final on the first frame. Floating in front of the visitor (no arm tracked) it still
-unfolds: it is placed once there and doesn't follow anything, though a press in its first fifth of a second could
-still meet a row on its way. Say if that should go too.
+unfolds: it is placed once there and doesn't follow anything. The orchestrator, 2026-12-14: keep it, since away from
+the arm nothing presses during it.
 
 ## Proof
 
@@ -34,3 +34,9 @@ ThinkPad, 2026-12-14:
 - `trials/arm-place.mjs` 26 of 26: the menu's place on the forearm is unchanged.
 
 Not seen in a headset yet: Quest check 83.
+
+BitPortal's own figures (2026-12-14, the owner's desktop, three runs on the live kit) agree: the sheet first drawn at
+0.2274 to 0.2976 of its scale on the arm, growing to 0.3 within 0.4 to 0.6 s; the menu sliding 3.7 to 3.9 cm along one
+axis, and the You tab more, since the tab bar is at the growing edge. BitPortal's test, You pressed on the very first
+frame that finds the menu open, is part C of the trial (NSWP 1603): it lands at 44 fps and, with the processor
+slowed four times, at 26; on the `console.ts` before 1602 it missed at both.

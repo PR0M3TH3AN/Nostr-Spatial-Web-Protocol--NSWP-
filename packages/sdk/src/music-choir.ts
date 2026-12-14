@@ -856,7 +856,7 @@ export class Choir implements PartTaker {
       s.figure.head.position.copy(s.place).add(new THREE.Vector3(0, DOCENT_STANDING_EYES, 0));
       s.figure.head.quaternion.setFromEuler(new THREE.Euler((gaze.pitch * Math.PI) / 180, s.facing + Math.PI + (gaze.yaw * Math.PI) / 180, 0, "YXZ"));
       const p = plan[i] ?? { level: 0 as const, moves: "full" as const };
-      s.figure.step(dt, p.level, p.moves);
+      s.figure.step(dt, p.level, p.moves, p.onScreen);
       // Its hands: glided toward their places, kept out of its body as they go, and given to its arms to reach for.
       if (to && torso) {
         moveHand(s.hands.right, to.right, k, torso, -1);
