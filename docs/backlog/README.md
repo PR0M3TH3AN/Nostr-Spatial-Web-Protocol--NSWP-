@@ -32,27 +32,30 @@ The owner's backlog page reads this list. Each line: the item, who has it, and w
 The owner's word (2026-12-11): the HUD and sign-in (phone login above all) solid and verified reliable before much
 effort goes into new worlds. Since 2026-12-11 checks run on the owner's desktop ("Bitportal test session").
 
-1. `bitlogin-window-in-vr-where-windows-work`: BitLogin's window as a headset panel is live (BitLogin release
+1. `bitbrowser-combatrig-quest-performance`: the owner's blocker for the week of 2026-12-14. Astra on BitBrowser
+   (codex/quest-cadence) and COMBATRIG; Performance builds a one-press Quest meter and a fixed route; BitBrowser rules
+   out its own per-frame cost.
+2. `bitlogin-window-in-vr-where-windows-work`: BitLogin's window as a headset panel is live (BitLogin release
    e328f0d, 2026-12-11, the owner's yes). BitBrowser's engine build is running on the ThinkPad (about 20 hours, in
    turns); then Quest check 76. The guest's "Create an account" in that window (NSWP 1510, the NSWP builder) merges
    once BitLogin's live check confirms #secure.
-2. `bitlogin-site-my-account`: live on bitlogin.network since 2026-12-11 (BitLogin 169 in release e328f0d).
-3. Phone sign-in in the Quest's own browser: BitPortal 477 live since 2026-12-11 (the room waits for the phone, no
+3. `bitlogin-site-my-account`: live on bitlogin.network since 2026-12-11 (BitLogin 169 in release e328f0d).
+4. Phone sign-in in the Quest's own browser: BitPortal 477 live since 2026-12-11 (the room waits for the phone, no
    false refusal); the owner's Quest check 54.
-4. `headset-menu-on-the-arm`: live since kit 0.149.0 (Quest check 77); the arm in a Godot world merged (NSWP 1506)
+5. `headset-menu-on-the-arm`: live since kit 0.149.0 (Quest check 77); the arm in a Godot world merged (NSWP 1506)
    and goes live with the next kit release.
-5. `performance-whole-stack` with `cathedral-over-budget-near-the-stage`: hypot merged (NSWP 1507); a near Docent in
+6. `performance-whole-stack` with `cathedral-over-budget-near-the-stage`: hypot merged (NSWP 1507); a near Docent in
    one draw merged (NSWP 1516); the band's instruments batched in review (Performance); then the Messiah's band (Worlds).
-6. `forge-hash-to-world`: the next pass merged (NSWP 1503); the owner's Quest check 78; the ground hook
+7. `forge-hash-to-world`: the next pass merged (NSWP 1503); the owner's Quest check 78; the ground hook
    (`a-worlds-own-ground`) waits for the NSWP builder.
-7. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08); then BitPortal, BitFeed and
+8. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08); then BitPortal, BitFeed and
    BitRoad take their parts.
-8. `door-title-and-world-details`: every door alike first (BitPortal), then the door title and the world's details
+9. `door-title-and-world-details`: every door alike first (BitPortal), then the door title and the world's details
    (the NSWP builder).
-9. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
+10. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
    settings are switched on.
-10. `move-to-bitportal-network`: switch day.
-11. `first-five-minutes`: the new visitor's walk, once the phone sign-in fix is live; with it
+11. `move-to-bitportal-network`: switch day.
+12. `first-five-minutes`: the new visitor's walk, once the phone sign-in fix is live; with it
     `guest-card-says-what-is-true` (BitPortal, briefed).
 
 ## The order unbriefed items are taken in
@@ -355,3 +358,5 @@ urgent (a live fault), it goes first.
 | [headset-lost-context](headset-lost-context.md) | A lost WebGL context: flat worlds come back by themselves (three.js) but show a white page meanwhile; in a headset the layer likely needs `makeXRCompatible` and a new layer on restore, or a clean end to flat (unseen on a Quest) | NSWP builder (kit) | asked |
 | [bitbrowser-landing](bitbrowser-landing.md) | browser.bitblocks.network: BitBrowser's landing page in its own look; the download waits for the signing key and a public build | BitBrowser; the owner (DNS, the key) | built, not live |
 | [bitbrowser-a-general-browser](bitbrowser-a-general-browser.md) | BitBrowser a general browser any store can list: the door its own setting, no address of ours in the browser, permissions for any site; BitPortal and BitLogin websites it visits | BitBrowser; BitLogin; BitPortal; the owner (permissions, key, stores) | briefed |
+| [agents-talk-over-the-sessions-relay](agents-talk-over-the-sessions-relay.md) | Claude sessions and the owner's Codex agent talk over the Sessions relay (Nostr, his own relay), not only a shared folder | NSWP-Agents; the owner (Codex config, keys) | asked |
+| [bitbrowser-combatrig-quest-performance](bitbrowser-combatrig-quest-performance.md) | BitBrowser running COMBATRIG well on the Quest: the week's blocker | Astra; Performance; BitBrowser | asked |

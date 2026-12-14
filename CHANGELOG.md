@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **cathedral-look judges the budget near the stage too** (`trials/cathedral-look.mjs`; docs/backlog/cathedral-over-budget-near-the-stage.md). The kit's budget (100,000 triangles, 50 draw calls) was judged only at z 12, about 36 m from the stage, where the hall was over it unseen nearer in. It is now also judged at a desk and on a phone at z −10, −14, −18 and −21 in the aisle, facing the stage, as `trials/cathedral-stands.mjs` counts them. Main's hall passes at every stand since the hall cut (NSWP 1522) and the band's instruments in one draw (NSWP 1573).
 - **Game-owned interfaces** ([standard](docs/world-owned-interface.md), NSWP-09 and NSWP-11). Direct and door visits share the game UI and optional sign-in. Pause belongs to the game and the Arch opens visitor controls. Documentation only, with no wire change.
 
 - **A page that signs a visitor in without a reload rejoins the room the kit's way** (`packages/sdk/src/room-controls.ts`; docs/controls-kit.md): `addRoomControls(...)` returns `rejoinAsSignedIn()`, the same leave and join again the kit does by itself when the world's signer changes (`joinAgain`): screens watched let go, the same room, the microphone back on if it was on, and "The room sees you as Ada now." A microphone the browser doesn't give back is now said, one press away, rather than passed over.
