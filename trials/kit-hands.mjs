@@ -80,8 +80,11 @@ try {
           const turn = min.quaternion.angleTo(max.quaternion);
           return turn > 1e-6 ? Math.round((v.quaternion.angleTo(min.quaternion) / turn) * 100) / 100 : null;
         };
+        // The index finger's tip: the trigger turns its last joints, which move the tip and not the middle joint (a check
+        // of the middle joint passed only where it was read before the hand's first pose).
         let bone = null;
-        o.traverse((b) => { if (!bone && b.isBone && /index/i.test(b.name) && /(2|3|distal|intermediate|tip)/i.test(b.name)) bone = b; });
+        o.traverse((b) => { if (!bone && b.isBone && /index/i.test(b.name) && /tip/i.test(b.name)) bone = b; });
+        if (!bone) o.traverse((b) => { if (!bone && b.isBone && /index/i.test(b.name) && /(3|distal)/i.test(b.name)) bone = b; });
         const at = bone ? bone.getWorldPosition(bone.position.clone()) : null;
         const grip = o.parent;
         found.push({ visible: o.visible && !!grip?.visible, onGrip: !!grip && grip.type === "Group" && grip !== top, side: o.getObjectByName("a_button") ? "right" : o.getObjectByName("x_button") ? "left" : "?", trigger: part("xr_standard_trigger"), squeeze: part("xr_standard_squeeze"), index: at ? at.toArray().map((x) => Math.round(x * 10000) / 10000) : null, gripAt: grip ? grip.getWorldPosition(grip.position.clone()).toArray() : null });

@@ -34,7 +34,9 @@ effort goes into new worlds. Since 2026-12-11 checks run on the owner's desktop 
 
 1. `bitbrowser-combatrig-quest-performance`: the owner's blocker for the week of 2026-12-14. Astra on BitBrowser
    (codex/quest-cadence) and COMBATRIG; Performance builds a one-press Quest meter and a fixed route; BitBrowser rules
-   out its own per-frame cost.
+   out its own per-frame cost. With it, `headset-calls-per-eye`: the kit's own headset draws counted (the held hands
+   26 of 29 an eye), the hands in three draws a side in review (Performance), `cathedral-look` judging each eye; the
+   Grove's own 45 desk calls are Worlds' to trim.
 2. `bitlogin-window-in-vr-where-windows-work`: BitLogin's window as a headset panel is live (BitLogin release
    e328f0d, 2026-12-11, the owner's yes). BitBrowser's engine build is running on the ThinkPad (about 20 hours, in
    turns); then Quest check 76. The guest's "Create an account" in that window (NSWP 1510, the NSWP builder) merges
@@ -361,3 +363,4 @@ urgent (a live fault), it goes first.
 | [bitbrowser-a-general-browser](bitbrowser-a-general-browser.md) | BitBrowser a general browser any store can list: the door its own setting, no address of ours in the browser, permissions for any site; BitPortal and BitLogin websites it visits | BitBrowser; BitLogin; BitPortal; the owner (permissions, key, stores) | briefed |
 | [agents-talk-over-the-sessions-relay](agents-talk-over-the-sessions-relay.md) | Claude sessions and the owner's Codex agent talk over the Sessions relay (Nostr, his own relay), not only a shared folder | NSWP-Agents; the owner (Codex config, keys) | asked |
 | [bitbrowser-combatrig-quest-performance](bitbrowser-combatrig-quest-performance.md) | BitBrowser running COMBATRIG well on the Quest: the week's blocker | Astra; Performance; BitBrowser | asked |
+| [headset-calls-per-eye](headset-calls-per-eye.md) | A headset's draw calls for each eye: the kit's own (held hands 26 of 29 an eye) counted and cut to 6; rays held; the Grove's own 45 desk calls Worlds' work; multiview unavailable in three r187's WebGL renderer; `cathedral-look` judges each eye | Performance (the kit); Worlds (the Grove's scene) | building |

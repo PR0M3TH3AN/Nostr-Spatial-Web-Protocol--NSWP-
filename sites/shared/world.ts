@@ -522,8 +522,8 @@ type TestHooks = {
   /** The pace of stepping in a headset: whether a step may be taken now, and how long until one may. */
   pace?: { readonly ready: boolean; readonly wait: number };
   where?: () => number[];
-  /** What the last frame cost to draw. */
-  drawn?: () => { calls: number; triangles: number };
+  /** What the last frame cost to draw, and in how many views (each eye of a headset is one, drawn on its own). */
+  drawn?: () => { calls: number; triangles: number; views: number };
   /** Every Docent drawn, nearest first: how far its mesh is from the eye, and which of its three meshes is shown. */
   docentMeshes?: () => { far: number; mesh: number }[];
   device?: unknown;
@@ -2442,7 +2442,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const at = object.getWorldPosition(new THREE.Vector3()).project(camera);
     return at.z > 1 ? null : [Math.round(((at.x + 1) / 2) * innerWidth), Math.round(((1 - at.y) / 2) * innerHeight)];
   };
-  hooks.drawn = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
+  hooks.drawn = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, views: renderer.xr.isPresenting ? Math.max(1, renderer.xr.getCamera().cameras.length) : 1 });
   hooks.docentMeshes = () => {
     // The visitor's camera: in a headset three.js sets it to the head's pose each frame, under the rig.
     const eye = camera.getWorldPosition(new THREE.Vector3());
