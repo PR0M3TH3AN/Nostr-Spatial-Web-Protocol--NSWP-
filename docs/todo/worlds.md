@@ -26,9 +26,20 @@ Each goes in from main when the orchestrator says, since the kit release is stil
   them out. In review: about 7 LU under the choir from every pew, asked for once one singer of each section has come.
 - [ ] **The Messiah's band with the kit's players.** Strings and oboes for Nos. 4 and 7, seated and looking played
   (NSWP 1294, 1295), with 4 to 6 m of stage in front of the choir for them; heard against the choir from mid-nave.
-  Today they are silent and unseen.
+  Today they are silent and unseen. Parked on branch `messiah-band-2` (main merged in 2026-12-14, no PR), behind
+  Performance's mesh-by-size change: the band must be under 100,000 triangles near the stage, which
+  `trials/cathedral-look.mjs` judges since NSWP 1590 (`docs/backlog/cathedral-over-budget-near-the-stage.md`).
 - [ ] **Each of the above measured against the memory bar.** The performance harness on the worst case each one
   makes (one more part a work, a band), beside 1327's 896 MB, so nothing goes back over live's 1.24 GB.
+
+## The Grove: over the headset's budget, after the band
+
+- [ ] **What the Grove can merge or drop for a headset.** The orchestrator, 2026-12-14: in a headset the Grove's own
+  scene costs 45 calls per eye, from its door offers, sprites and the environment. So it stays over the 50-a-eye
+  budget even once the kit's hands are cut. Count its calls by part in the made-up headset, the way
+  `trials/cathedral-stands.mjs` `PARTS=1` counts them. Then merge what shares a material, and drop or batch the door
+  offers' and sprites' calls, with before and after counts and pictures. Done when the Grove's own calls leave room
+  for the kit's under 50 a eye.
 
 ## The Cathedral: on hold
 
