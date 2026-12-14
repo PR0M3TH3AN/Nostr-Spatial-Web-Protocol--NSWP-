@@ -151,6 +151,75 @@ describe("the artist's held hand holding a thing", () => {
   });
 });
 
+describe("the held controller in a few draws", () => {
+  /** A controller of a shell and a button that goes down 4 mm under its pressed_value node, as the file has them. */
+  const controller = () => {
+    const ctl = { scene: new THREE.Group(), animations: [] as THREE.AnimationClip[] };
+    ctl.scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.05)));
+    const value = new THREE.Object3D();
+    value.name = "a_button_pressed_value";
+    const min = new THREE.Object3D();
+    min.name = "a_button_pressed_min";
+    const max = new THREE.Object3D();
+    max.name = "a_button_pressed_max";
+    max.position.set(0, -0.004, 0);
+    const button = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.002, 0.01));
+    button.position.set(0, 0.051, 0);
+    value.add(button);
+    ctl.scene.add(value, min, max);
+    const model = buildHeldHand(ctl, { scene: new THREE.Group(), animations: [] }, "right", () => {});
+    const one = model.group.getObjectByName("nswp-held-controller") as THREE.Mesh;
+    const lines = one.children[0] as THREE.LineSegments;
+    /** As a frame draws it: the matrices worked out, then the parts' places asked for just before the draw. */
+    const draw = () => {
+      model.group.updateMatrixWorld(true);
+      one.onBeforeRender(null as never, null as never, null as never, null as never, null as never, null as never);
+    };
+    /** Where a point of the one mesh is drawn now, as the graphics card puts it: by its part's matrix. */
+    const drawnAt = (k: number) => {
+      const g = one.geometry;
+      return new THREE.Vector3().fromBufferAttribute(g.getAttribute("position") as THREE.BufferAttribute, k).applyMatrix4((one.userData.nswpHeldParts as THREE.Matrix4[])[g.getAttribute("heldPart")!.getX(k)]!);
+    };
+    const pad = (a: number) => ({ buttons: [0, 0, 0, 0, a].map((n) => ({ pressed: !!n, touched: !!n, value: n })), axes: [0, 0, 0, 0] }) as never;
+    return { ctl, model, one, lines, draw, drawnAt, pad };
+  };
+
+  it("draws its parts as one mesh and their edges as one set of lines, each part where the file moves it", () => {
+    const { model, one, draw, drawnAt, pad } = controller();
+    const drawn: string[] = [];
+    model.group.traverseVisible((o) => ((o as THREE.Mesh).isMesh || (o as THREE.LineSegments).isLineSegments) && drawn.push((o as THREE.LineSegments).isLineSegments ? "lines" : o.name));
+    expect(drawn).toEqual(["nswp-held-controller", "lines"]);
+    expect(one.geometry.getAttribute("position").count).toBe(48);
+    // The button's lowest points (its part's, after the shell's 24) sit on the shell's top, and go down 4 mm pressed.
+    const lowest = () => Math.min(...Array.from({ length: 24 }, (_, k) => drawnAt(24 + k).y));
+    draw();
+    expect(lowest()).toBeCloseTo(0.05, 5);
+    model.pose(pad(1));
+    draw();
+    expect(lowest()).toBeCloseTo(0.046, 5);
+    // The shell where it was.
+    expect(Math.min(...Array.from({ length: 24 }, (_, k) => drawnAt(k).y))).toBeCloseTo(-0.05, 5);
+  });
+
+  it("writes no points again when a part moves, or when nothing moves: only the moved part's matrix changes", () => {
+    const { model, one, lines, draw, pad } = controller();
+    const attrs = [...Object.values(one.geometry.attributes), one.geometry.index!, ...Object.values(lines.geometry.attributes)];
+    const versions = () => attrs.map((a) => a.version);
+    const sent = versions();
+    const at = one.userData.nswpHeldParts as THREE.Matrix4[];
+    draw();
+    const still = at.map((m) => m.clone());
+    model.pose(pad(0));
+    draw();
+    expect(at.every((m, k) => m.equals(still[k]!))).toBe(true);
+    model.pose(pad(1));
+    draw();
+    expect(at[0]!.equals(still[0]!)).toBe(true);
+    expect(at[1]!.equals(still[1]!)).toBe(false);
+    expect(versions()).toEqual(sent);
+  });
+});
+
 describe("the kit's held hands, as shipped", () => {
   it("each have a palm and the artist's six grip clips for its side, and no picture", async () => {
     const { readFileSync } = await import("node:fs");
