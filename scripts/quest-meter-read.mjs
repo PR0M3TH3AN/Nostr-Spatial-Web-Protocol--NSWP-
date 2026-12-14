@@ -123,11 +123,22 @@ function printMeter(report, n) {
   const where = [report.label, report.browser, report.page].filter(Boolean).join(', ');
   console.log(`\nKit meter report ${n}: ${where}`);
   if (report.unreadable) { console.log(`  unreadable: ${report.unreadable}`); return; }
-  console.log(`  ${report.hz ?? '?'} Hz, ${report.seconds ?? '?'} s counted${report.endedEarly ? ' (VR ended early)' : ''}; gpu: ${report.gpu ?? 'not given'}`);
+  const hz = report.hzSource === 'assumed' ? `${report.hz ?? '?'} Hz (assumed, the session gave none)` : `${report.hz ?? '?'} Hz`;
+  console.log(`  run ${report.run ?? '?'}${report.version ? `, ${report.version}` : ''}${report.kit ? `, kit ${report.kit}` : ''}; eye ${report.device?.eyeWidth ?? '?'}×${report.device?.eyeHeight ?? '?'}`);
+  console.log(`  ${hz}, ${report.seconds ?? '?'} s counted${report.endedEarly ? ' (VR ended early)' : ''}; gpu: ${report.gpu ?? 'not given'}; frame times are the page's own callbacks, not frames the headset delivered`);
   const cols = ['part', 'frames', 'medianMs', 'p95Ms', 'p99Ms', 'worstMs', 'missed', 'missedPct', 'scriptMedianMs', 'scriptP95Ms', 'longTasks', 'longTaskMs', 'gpuMedianMs', 'calls', 'triangles'];
   console.log(cols.join('\t'));
   for (const p of [...(report.parts ?? []), ...(report.whole ? [{ part: 'all', ...report.whole }] : [])]) {
     console.log(cols.map((c) => p[c] ?? '-').join('\t'));
+  }
+  if (report.startup?.length) {
+    console.log('  start-up track (from the page\'s start):');
+    for (const m of report.startup) console.log(`    ${String(m.atMs).padStart(7)} ms  ${m.by === 'kit' ? '[kit] ' : ''}${m.name}${m.longTasks ? `  (${m.longTasks} long task(s), ${m.longTaskMs} ms, before the next)` : ''}`);
+  }
+  if (report.phases?.length) {
+    console.log('  by phase (VR frames from the first, warm-up included):');
+    console.log(['phase', ...cols.slice(1)].join('\t'));
+    for (const p of report.phases) console.log([p.name, ...cols.slice(1).map((c) => p[c] ?? '-')].join('\t'));
   }
 }
 

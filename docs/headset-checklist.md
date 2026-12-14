@@ -126,8 +126,28 @@ Where it goes:
   page at `/meter`, which saves the report in its inbox. This works in every
   browser, a build without a log too.
 
+**Where the time goes, by phase.** A world or game names its phases as each
+begins, with any names it likes, from `@nswp/core`: `meterPhase("briefing")`,
+`meterPhase("cockpit")`. It costs nothing without `?meter`. The report then
+also has:
+
+- a start-up track: every phase's time from the page's start and the long
+  tasks until the next mark, with the kit's own marks (`vr start`, `first
+  frame`, `first input`) among them;
+- each phase's VR frames, from the very first (the warm-up's too), with the
+  same numbers as a part: an early hitch shows in its phase, and a briefing
+  isn't mixed with play. The 30-s parts are as they were.
+
+The frame times are the page's own frame callbacks (`"cadence": "page"`): how
+often the page was asked for a frame, not what the headset delivered, which
+only the browser's own trace says. A rate the session didn't give is
+`"hzSource": "assumed"`. Each report has its own `run` id, made up on the
+spot, the eye's size, the kit's version and, with `startMeter({ version })`,
+the game's own, to match it with a trace from the device.
+
 On the laptop, `node scripts/quest-meter-read.mjs [headset.log or an inbox
-file] [--since HH:MM]` prints each run as a table, one row per part. It also
+file] [--since HH:MM]` prints each run as a table, one row per part, then
+its start-up track and a row per phase. It also
 reads COMBATRIG's own `?perf=1` lines (`[combatrig:xr]`) when those are logged
 as JSON.
 
