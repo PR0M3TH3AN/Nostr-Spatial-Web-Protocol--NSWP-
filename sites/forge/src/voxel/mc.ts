@@ -100,7 +100,7 @@ export interface ChunkMesh {
   /** Metres, world space. */
   positions: Float32Array;
   normals: Float32Array;
-  indices: Uint32Array;
+  indices: Uint16Array | Uint32Array;
 }
 
 /** The chunk's surface: its cells' triangles, a vertex shared by every cell that meets its edge. */
@@ -109,12 +109,14 @@ export function meshChunk(f: ChunkField, cellMm: number): ChunkMesh {
   const n = S - 1 - 2 * HALO;
   const v = f.values;
   const at = (i: number, j: number, k: number) => v[i + S * (j + S * k)]!;
-  const vertexOf = new Int32Array(S * S * S * 3).fill(-1);
+  // Cells advance in z. Only the current slice and the shared far face can be reused.
+  const slice = S * S * 3;
+  const vertexOf = new Int32Array(slice * 2).fill(-1);
   const pos: number[] = [], nor: number[] = [], idx: number[] = [];
   const m = cellMm / 1000;
   const slope = (i: number, j: number, k: number): V3 => [at(i + 1, j, k) - at(i - 1, j, k), at(i, j + 1, k) - at(i, j - 1, k), at(i, j, k + 1) - at(i, j, k - 1)];
   const vertex = (i: number, j: number, k: number, axis: number): number => {
-    const slot = (i + S * (j + S * k)) * 3 + axis;
+    const slot = (i + S * j) * 3 + (k & 1) * slice + axis;
     const had = vertexOf[slot]!;
     if (had >= 0) return had;
     const d: V3 = [0, 0, 0];
@@ -131,14 +133,29 @@ export function meshChunk(f: ChunkField, cellMm: number): ChunkMesh {
     vertexOf[slot] = index;
     return index;
   };
-  for (let k = HALO; k < HALO + n; k++) for (let j = HALO; j < HALO + n; j++) for (let i = HALO; i < HALO + n; i++) {
-    let c = 0;
-    for (let q = 0; q < 8; q++) if (at(i + (q & 1), j + ((q >> 1) & 1), k + ((q >> 2) & 1)) < 0) c |= 1 << q;
-    if (c === 0 || c === 255) continue;
-    for (const e of TABLE[c]!) {
-      const { a, axis } = EDGES[e]!;
-      idx.push(vertex(i + (a & 1), j + ((a >> 1) & 1), k + ((a >> 2) & 1), axis));
+  // Adjacent cells share four samples. Reuse the previous right face as the next left face.
+  const plane = S * S;
+  const face = (p: number) => (v[p]! < 0 ? 1 : 0) | (v[p + S]! < 0 ? 4 : 0)
+    | (v[p + plane]! < 0 ? 16 : 0) | (v[p + plane + S]! < 0 ? 64 : 0);
+  for (let k = HALO; k < HALO + n; k++) {
+    const far = ((k + 1) & 1) * slice;
+    vertexOf.fill(-1, far, far + slice);
+    for (let j = HALO; j < HALO + n; j++) {
+      let p = HALO + S * (j + S * k);
+      let left = face(p);
+      for (let i = HALO; i < HALO + n; i++) {
+        const right = face(++p);
+        const c = left | (right << 1);
+        left = right;
+        if (c === 0 || c === 255) continue;
+        for (const e of TABLE[c]!) {
+          const { a, axis } = EDGES[e]!;
+          idx.push(vertex(i + (a & 1), j + ((a >> 1) & 1), k + ((a >> 2) & 1), axis));
+        }
+      }
     }
   }
-  return { key: f.key, positions: Float32Array.from(pos), normals: Float32Array.from(nor), indices: Uint32Array.from(idx) };
+  // Keep the all-ones index reserved. Dense chunks can still use the full 32-bit range.
+  const indices = pos.length / 3 <= 65535 ? Uint16Array.from(idx) : Uint32Array.from(idx);
+  return { key: f.key, positions: Float32Array.from(pos), normals: Float32Array.from(nor), indices };
 }
