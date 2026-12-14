@@ -280,7 +280,11 @@ export function createConsole(
     mount = where;
     placed = false;
     aimedTile = null;
-    unfold = controls.theme.motion && next ? 0 : 1;
+    // Floating, it unfolds upward as it opens. On the arm it is there whole from its first frame, where it will stay: an
+    // unfolding sheet moved its tabs up to 10 cm in its first half second, under a press already on its way (and its
+    // place on the arm follows its height, so that moved too).
+    unfold = controls.theme.motion && next && where !== "wrist" ? 0 : 1;
+    sm.root.scale.set(1, unfold < 1 ? 0.2 : 1, 1);
     sm.root.visible = next;
     sm.aim(null);
     // The horizontal menu with its bar, always: smaller on the arm.
