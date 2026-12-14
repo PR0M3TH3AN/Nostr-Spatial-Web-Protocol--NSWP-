@@ -197,3 +197,128 @@ function farGeometry(parts: THREE.SkinnedMesh[], names: string[]): THREE.BufferG
   farShapes.set(first.geometry, geometry);
   return geometry;
 }
+
+/**
+ * The look's accessory (its halo, hat, crest, fins or antenna: `accessory-<name>` under `headTop`, painted from the
+ * body) drawn in its body's one draw at each level, not as a draw of its own: Worlds' count of the Cathedral in a
+ * headset, 2026-12-14, where every Docent within 12 m was two draws for each eye. Its points go after the body's in
+ * the level's one shape, held by the head's bone as they were held by `headTop`, so they move as they did; the same
+ * triangles, painted as the body is. Each Docent draws its own copy of the shape (its buffers shared), so that whether
+ * its accessory shows is how far that copy is drawn. Returns that showing, and the accessory's node to show or hide
+ * (an accessory that is one mesh is put under a bare node of its name and place, so that showing the node doesn't draw
+ * the mesh); or null where the accessory or a level can't be put together this way (it is then drawn on its own).
+ */
+export function accessoryInOneDraw(levels: readonly THREE.SkinnedMesh[], accessory: THREE.Object3D): { node: THREE.Object3D; show: (shown: boolean) => void } | null {
+  const meshes: THREE.Mesh[] = [];
+  accessory.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) meshes.push(m);
+  });
+  const fits = (m: THREE.Mesh) => !(m as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(m.material) && m.material.name === "body" && !!m.geometry.index && ["position", "normal", "uv"].every((n) => m.geometry.attributes[n]);
+  if (!meshes.length || !meshes.every(fits) || !levels.length) return null;
+  accessory.updateWorldMatrix(true, true);
+  const views: { view: THREE.BufferGeometry; body: number; all: number }[] = [];
+  for (const level of levels) {
+    if (level.bindMode !== THREE.AttachedBindMode || !level.geometry.index || !level.geometry.attributes.part) return null;
+    // The bone that holds it: the nearest above it in the level's skeleton (the head's, for `headTop`).
+    let bone: THREE.Object3D | null = accessory;
+    while (bone && !level.skeleton.bones.includes(bone as THREE.Bone)) bone = bone.parent;
+    if (!bone) return null;
+    const b = level.skeleton.bones.indexOf(bone as THREE.Bone);
+    const shape = withAccessory(level, accessory.name, meshes, bone, b);
+    const view = new THREE.BufferGeometry();
+    for (const [n, a] of Object.entries(shape.geometry.attributes)) view.setAttribute(n, a);
+    view.setIndex(shape.geometry.index);
+    view.boundingBox = shape.geometry.boundingBox;
+    view.boundingSphere = shape.geometry.boundingSphere;
+    views.push({ view, body: shape.body, all: shape.geometry.index!.count });
+  }
+  levels.forEach((level, i) => (level.geometry = views[i]!.view));
+  let node = accessory;
+  if ((accessory as THREE.Mesh).isMesh && accessory.parent) {
+    // One mesh: a bare node in its place, by its name, holding it.
+    node = new THREE.Object3D();
+    node.name = accessory.name;
+    node.position.copy(accessory.position);
+    node.quaternion.copy(accessory.quaternion);
+    node.scale.copy(accessory.scale);
+    node.visible = accessory.visible;
+    const parent = accessory.parent;
+    parent.children.splice(parent.children.indexOf(accessory), 1, node);
+    node.parent = parent;
+    accessory.parent = null;
+    accessory.position.set(0, 0, 0);
+    accessory.quaternion.identity();
+    accessory.scale.set(1, 1, 1);
+    accessory.name = `${node.name}-shape`;
+    node.add(accessory);
+    node.updateMatrixWorld(true);
+  }
+  for (const m of meshes) m.visible = false;
+  return {
+    node,
+    show: (shown) => {
+      for (const v of views) v.view.setDrawRange(0, shown ? v.all : v.body);
+    },
+  };
+}
+
+/** A level's one shape with an accessory after it, made once for the file's level and accessory, and shared. */
+const withAccessories = new WeakMap<THREE.BufferGeometry, Map<string, { geometry: THREE.BufferGeometry; body: number }>>();
+
+function withAccessory(level: THREE.SkinnedMesh, name: string, meshes: THREE.Mesh[], bone: THREE.Object3D, b: number): { geometry: THREE.BufferGeometry; body: number } {
+  const one = level.geometry;
+  let made = withAccessories.get(one);
+  if (!made) withAccessories.set(one, (made = new Map()));
+  const had = made.get(name);
+  if (had) return had;
+  // A skinned point is drawn at bone.matrixWorld × boneInverse × bindMatrix × its place (the bind attached), so a point
+  // held where the accessory has it, in the bone's own space, goes in at bindMatrix⁻¹ × boneInverse⁻¹ × that place.
+  const toBone = new THREE.Matrix4().copy(bone.matrixWorld).invert();
+  const into = new THREE.Matrix4().copy(level.bindMatrix).invert().multiply(new THREE.Matrix4().copy(level.skeleton.boneInverses[b]!).invert());
+  const body = one.attributes.position!.count;
+  const added = meshes.reduce((n, m) => n + m.geometry.attributes.position!.count, 0);
+  const geometry = new THREE.BufferGeometry();
+  for (const [n, a] of Object.entries(one.attributes) as [string, THREE.BufferAttribute][]) {
+    const Out = (a.array as ArrayLike<number>).constructor as new (n: number) => THREE.TypedArray;
+    const out = new Out((body + added) * a.itemSize);
+    out.set(a.array as ArrayLike<number>);
+    geometry.setAttribute(n, new THREE.BufferAttribute(out, a.itemSize, a.normalized));
+  }
+  const at = new THREE.Matrix4();
+  const turn = new THREE.Matrix3();
+  const v = new THREE.Vector3();
+  let k = body;
+  const indices: number[] = [];
+  for (const m of meshes) {
+    at.multiplyMatrices(toBone, m.matrixWorld).premultiply(into);
+    turn.getNormalMatrix(at);
+    const g = m.geometry;
+    const n = g.attributes.position!.count;
+    const set = (attr: string, i: number, ...c: number[]) => c.forEach((x, j) => (geometry.attributes[attr] as THREE.BufferAttribute).setComponent(k + i, j, x));
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(g.attributes.position as THREE.BufferAttribute, i).applyMatrix4(at);
+      set("position", i, v.x, v.y, v.z);
+      v.fromBufferAttribute(g.attributes.normal as THREE.BufferAttribute, i).applyMatrix3(turn).normalize();
+      set("normal", i, v.x, v.y, v.z);
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      set("uv", i, uv.getX(i), uv.getY(i));
+      set("skinIndex", i, b, 0, 0, 0);
+      set("skinWeight", i, 1, 0, 0, 0);
+      set("part", i, PARTS.body);
+    }
+    for (let i = 0; i < g.index!.count; i++) indices.push(g.index!.getX(i) + k);
+    k += n;
+  }
+  const oneIndex = one.index!;
+  const all = oneIndex.count + indices.length;
+  const index = body + added > 65535 ? new Uint32Array(all) : new Uint16Array(all);
+  index.set(oneIndex.array as ArrayLike<number>);
+  index.set(indices, oneIndex.count);
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  const shape = { geometry, body: oneIndex.count };
+  made.set(name, shape);
+  return shape;
+}

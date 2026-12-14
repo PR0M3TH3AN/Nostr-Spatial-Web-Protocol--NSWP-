@@ -414,7 +414,10 @@ describe("a held thing and a closed hand, with one skeleton for the whole figure
         }
         from += there.count;
       }
-      expect(from).toBe(at.count);
+      // After them, the look's accessory, in the same draw (its places checked in docent.test.ts).
+      let worn = 0;
+      if (level) d.model.getObjectByName(`accessory-${d.look.accessory}`)?.traverse((o) => (o as THREE.Mesh).isMesh && (worn += (o as THREE.Mesh).geometry.attributes.position!.count));
+      expect(from + worn).toBe(at.count);
       meshes++;
     });
     return { most, meshes };
