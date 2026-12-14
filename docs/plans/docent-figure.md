@@ -171,7 +171,8 @@ the look, so someone arriving later sees it.
 |---|---|
 | `createDocent(look, options?)` → `DocentFigure` (`nswp-sdk/three`) | The Docent for a look. `DocentFigure` extends today's `Figure`, so held items, labels and the fade keep working |
 | `DocentOptions` { `at`, `designation`, `proven` } | Where the world serves the files (default `docent/kit/`); an agent's designation; the proven frame |
-| `DOCENT_LIMITS` { `rigs`: 16, `lod1`: 4, `lod2`: 12, `glide`: 30, `farHz`: 5 } | The cap and distances above |
+| `DOCENT_LIMITS` { `rigs`: 16, `lod1`: 4, `lod2`: 12, `glide`: 30, `farHz`: 5 } | The cap and distances above: what a Docent wears and does (hat, accessory, closing hands, how often its limbs are set) |
+| `DOCENT_MESH` { `height`: 1.75, `finest`: 600, `middle`: 160, `hysteresis`: 0.1 }, `docentMeshBySize` | Which of its three meshes is drawn, by its height on the screen in pixels (a headset's eye buffer's), never finer than its level, and changed only 10% past a threshold. Every Three.js world's Docents since 2026-12-14; an engine's keep to the level |
 | `PresenceOptions.figure`: `"docent"` (default) \| `"simple"` | A world that wants today's figure |
 | `loadPictureDots(address, width, height)` (`picture.ts`) | A picture cropped to fill, under the picture rules |
 | `emojiOnly(text): string[] \| null` (core `chat.ts`) | The emoji in a line that is nothing else |

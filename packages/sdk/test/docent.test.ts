@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { generatedLook } from "@nswp/core";
-import { createDocent, docentFile, docentFit, docentPlan, docentStance, DOCENT_BODY_SCALE, DOCENT_LIMITS, resetDocentFiles, setDocentFile } from "../src/docent.js";
+import { createDocent, docentFile, docentFit, docentMeshBySize, docentPixelsPerMetre, docentPlan, docentStance, DOCENT_BODY_SCALE, DOCENT_LIMITS, DOCENT_MESH, resetDocentFiles, setDocentFile } from "../src/docent.js";
 import { twoBone, Walker } from "../src/docent-walk.js";
 import { inPalette } from "../src/docent-paint.js";
 import { docentForTests } from "./docent-file.js";
@@ -227,6 +227,22 @@ describe("a Docent", () => {
       d.step(1 / 60, level);
       expect(["LOD0", "LOD1", "LOD2"].map((n) => d.model.getObjectByName(n)!.visible)).toEqual([0, 1, 2].map((i) => i === level));
     }
+  });
+  it("draws the mesh its size on the screen chooses, never finer than its level, and keeps what it wears to the level", () => {
+    ready();
+    const d = createDocent(look);
+    d.head.position.set(0, 1.6, 0);
+    const shown = () => ["LOD0", "LOD1", "LOD2"].map((n) => d.model.getObjectByName(n)!.visible).indexOf(true);
+    d.step(1 / 60, 0, "full", 900);
+    expect(shown()).toBe(0);
+    d.step(1 / 60, 0, "full", 300); // near, but a few hundred pixels tall: the middle mesh
+    expect(shown()).toBe(1);
+    d.step(1 / 60, 0, "full", 100); // its level is still 0: what it wears is a near one's, the mesh the plainest
+    expect(shown()).toBe(2);
+    d.step(1 / 60, 2, "far", 900); // big on the screen but far by its level: never finer than the level
+    expect(shown()).toBe(2);
+    d.step(1 / 60, 1); // no size given: the level's own mesh, as before
+    expect(shown()).toBe(1);
   });
   for (const place of PLACES)
     it(`walks under its head, its feet on the floor, facing the way it goes: ${place.name}`, () => {
@@ -475,6 +491,57 @@ describe("many at once", () => {
     }
     // Order doesn't matter: the nearest are chosen wherever they are in the list.
     expect(docentPlan([40, 1, 13])).toEqual([{ level: 2, moves: "glide" }, { level: 0, moves: "full" }, { level: 2, moves: "far" }]);
+  });
+  it("says how tall each is on the screen where the view is known", () => {
+    const plan = docentPlan([2, 10, 0], DOCENT_LIMITS, 500);
+    expect(plan.map((p) => p.onScreen)).toEqual([(DOCENT_MESH.height * 500) / 2, (DOCENT_MESH.height * 500) / 10, Infinity]);
+    expect(plan.map((p) => p.level)).toEqual([0, 1, 0]);
+  });
+});
+
+describe("the mesh by size on the screen", () => {
+  it("chooses by the thresholds where nothing was drawn before", () => {
+    expect(docentMeshBySize(DOCENT_MESH.finest)).toBe(0);
+    expect(docentMeshBySize(DOCENT_MESH.finest - 1)).toBe(1);
+    expect(docentMeshBySize(DOCENT_MESH.middle)).toBe(1);
+    expect(docentMeshBySize(DOCENT_MESH.middle - 1)).toBe(2);
+    expect(docentMeshBySize(Infinity)).toBe(0);
+    expect(docentMeshBySize(0)).toBe(2);
+    expect(docentMeshBySize(NaN, 1)).toBe(1);
+  });
+  it("changes a mesh only once the size is 10% past a threshold, so a sway doesn't flip it", () => {
+    const { middle, finest, hysteresis: h } = DOCENT_MESH;
+    expect(h).toBe(0.1);
+    // At 160 px drawn plainest: to 175 px it stays, at 176 the middle mesh.
+    expect(docentMeshBySize(middle + 1, 2)).toBe(2);
+    expect(docentMeshBySize(middle * (1 + h) - 0.5, 2)).toBe(2);
+    expect(docentMeshBySize(middle * (1 + h), 2)).toBe(1);
+    // Drawn with the middle mesh: down to 145 px it stays, under 144 the plainest.
+    expect(docentMeshBySize(middle - 1, 1)).toBe(1);
+    expect(docentMeshBySize(middle * (1 - h), 1)).toBe(1);
+    expect(docentMeshBySize(middle * (1 - h) - 0.5, 1)).toBe(2);
+    // And at 600 px likewise.
+    expect(docentMeshBySize(finest + 10, 1)).toBe(1);
+    expect(docentMeshBySize(finest * (1 + h), 1)).toBe(0);
+    expect(docentMeshBySize(finest - 10, 0)).toBe(0);
+    expect(docentMeshBySize(finest * (1 - h) - 0.5, 0)).toBe(1);
+    // A head swaying either side of 160 px, frame by frame, never flips it.
+    let m = docentMeshBySize(165);
+    const seen = new Set<number>();
+    for (let i = 0; i < 200; i++) seen.add((m = docentMeshBySize(160 + 12 * Math.sin(i / 3), m)));
+    expect([...seen]).toEqual([1]);
+    // Crossing two thresholds at once goes straight there.
+    expect(docentMeshBySize(5000, 2)).toBe(0);
+    expect(docentMeshBySize(10, 0)).toBe(2);
+  });
+  it("reads a metre's pixels from the page's view, and from the eye buffer in a headset", () => {
+    expect(docentPixelsPerMetre(null)).toBe(0);
+    const camera = new THREE.PerspectiveCamera(70, 1100 / 700, 0.1, 100);
+    const flat = { xr: { isPresenting: false }, domElement: { clientHeight: 700 } };
+    expect(docentPixelsPerMetre({ renderer: flat as never, camera })).toBeCloseTo(350 / Math.tan((35 * Math.PI) / 180), 3);
+    const eye = new THREE.PerspectiveCamera(96, 1, 0.1, 100);
+    const headset = { xr: { isPresenting: true, getCamera: () => ({ cameras: [eye] }), getBaseLayer: () => ({ framebufferHeight: 1920 }) }, domElement: { clientHeight: 700 } };
+    expect(docentPixelsPerMetre({ renderer: headset as never, camera })).toBeCloseTo(960 / Math.tan((48 * Math.PI) / 180), 3);
   });
 });
 

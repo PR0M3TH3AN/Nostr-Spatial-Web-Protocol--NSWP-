@@ -1554,7 +1554,11 @@ addBagControls(controls, {
   Docent and every wearer's look do it already (the Cathedral's twelve singers went from 36 sends a frame to 12). At
   every level of detail a Docent is also one draw, not three: its body, eye and chest are one mesh in one material,
   and look as they did (200 Docents far off: 600 draws before, 200 now; the Cathedral at a desk by the stage, 59 draws
-  before, 35 now). Its look's accessory, worn at the near two levels, is a draw of its own.
+  before, 35 now). Its look's accessory, worn at the near two levels, is a draw of its own. Which of its three meshes
+  is drawn goes by how tall it is on the screen (`DOCENT_MESH`: the finest from 600 pixels, the middle from 160, the
+  plainest under that, changed only 10% past each), never finer than its level, while what it wears and does keeps to
+  `DOCENT_LIMITS`' distances: a choir across the room is drawn plainest and looks the same (the Cathedral with the
+  Messiah's band at the stage: 135k triangles at a desk, about 72k).
 - **Is anything in the way of the floor? `floorIsClear(raycaster, floorPoint, roots, { skip })`** (from `nswp-sdk/three`),
   for a ring on the floor under a hovering pointer, where a press would take the visitor. Pointing at a pillar is not
   pointing at the floor behind it. It tries each shown, opaque mesh under `roots` (nothing in a hidden group) by its

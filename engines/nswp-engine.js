@@ -59836,6 +59836,24 @@ else diffuseColor.rgb = pGlow * 0.3;`
     limbAtLength(knee, foot, shin);
   }
 
+  // packages/sdk/src/docent-view.ts
+  var docentView = null;
+  function docentPixelsPerMetre(view2 = docentView) {
+    if (!view2) return 0;
+    const { renderer, camera } = view2;
+    const xr = renderer.xr;
+    if (xr.isPresenting) {
+      const eye = xr.getCamera().cameras[0];
+      const layer = xr.getBaseLayer?.();
+      const tall2 = layer?.framebufferHeight ?? layer?.textureHeight ?? 0;
+      const p2 = eye?.projectionMatrix.elements[5] ?? 0;
+      return p2 > 0 && tall2 > 0 ? p2 * tall2 / 2 : 0;
+    }
+    const p = camera.projectionMatrix?.elements[5] ?? 0;
+    const tall = renderer.domElement?.clientHeight ?? 0;
+    return p > 0 && tall > 0 ? p * tall / 2 : 0;
+  }
+
   // packages/sdk/src/held.ts
   function heldTurn(grip) {
     const p = new Vector3(...grip.palm).normalize();
@@ -60011,6 +60029,16 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/docent.ts
   var DOCENT_LIMITS = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 };
+  var DOCENT_MESH = { height: 1.75, finest: 600, middle: 160, hysteresis: 0.1 };
+  function docentMeshBySize(pixels2, previous, m = DOCENT_MESH) {
+    if (!(pixels2 >= 0)) return previous ?? 0;
+    const at = (k2) => k2 === 0 ? m.finest : m.middle;
+    if (previous === void 0) return pixels2 >= m.finest ? 0 : pixels2 >= m.middle ? 1 : 2;
+    let k = previous;
+    while (k > 0 && pixels2 >= at(k - 1) * (1 + m.hysteresis)) k = k - 1;
+    while (k < 2 && pixels2 < at(k) * (1 - m.hysteresis)) k = k + 1;
+    return k;
+  }
   var DOCENT_HAND_REST = { pose: "relaxed", amount: 0.5 };
   function docentHandPose(c, holdsTrigger = false) {
     const t = Math.min(1, Math.max(0, c.trigger / 0.9));
@@ -60190,15 +60218,16 @@ if (fuv.x <= 1.0) {
     const eye = scene.getObjectByName("eye") ? at("eye") : at("head");
     return { scene, clips, legs, arms, torso, ankleY, eyes: eye.y, eyeZ: Math.max(0, eye.z), ranges: docentRanges(extras) };
   }
-  function docentPlan(distances, limits = DOCENT_LIMITS) {
+  function docentPlan(distances, limits = DOCENT_LIMITS, perMetre = docentPixelsPerMetre()) {
     const order = distances.map((d, i) => [d, i]).sort((a, b) => a[0] - b[0]);
     const plan = new Array(distances.length);
+    const tall = (d) => perMetre > 0 ? { onScreen: d > 0 ? DOCENT_MESH.height * perMetre / d : Infinity } : {};
     let full = 0;
     for (const [d, i] of order) {
       if (d < limits.lod2 && full < limits.rigs) {
         full++;
-        plan[i] = { level: d < limits.lod1 ? 0 : 1, moves: "full" };
-      } else plan[i] = { level: 2, moves: d < limits.glide ? "far" : "glide" };
+        plan[i] = { level: d < limits.lod1 ? 0 : 1, moves: "full", ...tall(d) };
+      } else plan[i] = { level: 2, moves: d < limits.glide ? "far" : "glide", ...tall(d) };
     }
     return plan;
   }
@@ -60463,6 +60492,7 @@ if (fuv.x <= 1.0) {
     let hatMoves = null;
     let hatStill = () => false;
     let drawnAt = 0;
+    let sizedMesh;
     const showWorn = (level2) => {
       if (body?.accessory) body.accessory.visible = level2 < 2 && !hat;
       if (hat) hat.visible = level2 < 2;
@@ -60549,11 +60579,13 @@ if (fuv.x <= 1.0) {
       b.neck.rotation.x += performNow.nod;
       b.spine.rotation.x += performNow.lean;
     };
-    const step = (dt, level2 = 0, moves = "full") => {
+    const step = (dt, level2 = 0, moves = "full", onScreen) => {
       const b = body;
       if (!b) return;
       const { file, model: model2 } = b;
-      b.lods.forEach((l, i) => l && (l.visible = i === level2));
+      if (onScreen !== void 0) sizedMesh = docentMeshBySize(onScreen, sizedMesh);
+      const mesh = onScreen === void 0 ? level2 : Math.max(level2, sizedMesh);
+      b.lods.forEach((l, i) => l && (l.visible = i === mesh));
       drawnAt = level2;
       showWorn(level2);
       if (hatMoves && level2 < 2 && !hatStill()) hatMoves.update(dt);
@@ -65053,7 +65085,7 @@ if (fuv.x <= 1.0) {
           }
         }
         const plan = docentPlan(docents.map((x) => x.far));
-        docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i].level, plan[i].moves));
+        docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i].level, plan[i].moves, plan[i].onScreen));
         tendModels(dt);
         play2?.update(dt);
       },
