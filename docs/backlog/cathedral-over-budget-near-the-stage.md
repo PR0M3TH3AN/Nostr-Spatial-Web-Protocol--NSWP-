@@ -59,6 +59,12 @@ Neither lowers triangles: near the stage both halls are over 100k (124k–174k).
 Docent, or a stage's performers reaching the plainest level sooner (a stage's own `lod1`/`lod2`). It's Performance's
 to weigh, and named here so it isn't lost.
 
+3. **A Docent's mesh by its size on the screen** (Performance, 2026-12-14, the orchestrator's word after the
+   pictures; branch `perf-docent-mesh-by-size`): the mesh chosen by its height in pixels (`DOCENT_MESH`), what it wears
+   and does left to the distances. Measured with the band (perf-band-measure 54f89b37) before: z −10 111k, z −14 97k,
+   z −18 135k, z −21 96k at a desk; every Docent on the plainest mesh: 83k, 57k, 52k, 44k. The nearest players keep
+   the middle mesh; the plainest was plainly blocky up close.
+
 ## Done looks like
 
 - Both kit changes merged. `trials/cathedral-look.mjs` judges calls and triangles at z −10, −14, −18 and −21 as well

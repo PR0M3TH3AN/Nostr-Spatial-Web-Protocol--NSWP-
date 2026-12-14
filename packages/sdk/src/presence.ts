@@ -2912,7 +2912,7 @@ export function createPresence(d: PresenceOptions): Presence {
       }
       // The Docents stand, walk and look from where their heads are: the nearest fully, the rest more simply.
       const plan = docentPlan(docents.map((x) => x.far));
-      docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i]!.level, plan[i]!.moves));
+      docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i]!.level, plan[i]!.moves, plan[i]!.onScreen));
       tendModels(dt);
       play?.update(dt);
     },

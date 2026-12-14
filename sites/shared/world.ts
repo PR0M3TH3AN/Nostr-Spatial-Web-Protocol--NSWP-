@@ -524,6 +524,8 @@ type TestHooks = {
   where?: () => number[];
   /** What the last frame cost to draw. */
   drawn?: () => { calls: number; triangles: number };
+  /** Every Docent drawn, nearest first: how far its mesh is from the eye, and which of its three meshes is shown. */
+  docentMeshes?: () => { far: number; mesh: number }[];
   device?: unknown;
   controls?: Controls;
   console?: XrConsole;
@@ -2441,6 +2443,17 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return at.z > 1 ? null : [Math.round(((at.x + 1) / 2) * innerWidth), Math.round(((1 - at.y) / 2) * innerHeight)];
   };
   hooks.drawn = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
+  hooks.docentMeshes = () => {
+    // The visitor's camera: in a headset three.js sets it to the head's pose each frame, under the rig.
+    const eye = camera.getWorldPosition(new THREE.Vector3());
+    const out: { far: number; mesh: number }[] = [];
+    scene.traverse((o) => {
+      if (o.name !== "LOD0" || !o.parent) return;
+      const lods = ["LOD0", "LOD1", "LOD2"].map((n) => o.parent!.getObjectByName(n));
+      out.push({ far: Math.round(o.getWorldPosition(new THREE.Vector3()).distanceTo(eye) * 100) / 100, mesh: lods.findIndex((l) => l?.visible) });
+    });
+    return out.sort((a, b) => a.far - b.far);
+  };
   // A hall of doors stood where a trial says, fed the pages it gives, as a world's code would stand one (`kit.useHall`).
   hooks.standHall = (o) => {
     let pages = o.pages;
