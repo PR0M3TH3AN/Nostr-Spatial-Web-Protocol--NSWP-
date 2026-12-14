@@ -15,6 +15,17 @@
  * visit, which an https page may make to a computer on the same network where it may not send to one.
  *
  * One line turns it on in any world: `startMeter({ label: "my-world" })` before VR starts. The kit's worlds do already.
+ *
+ * Where the time goes, by the world's own phases (Astra's lessons from the COMBATRIG port, 2026-12-14): a world names
+ * each phase as it begins, `meterPhase("briefing")`, any name it likes. The report then has a start-up track (every
+ * phase's and the kit's own marks, VR's start, its first frame and its first input, each with its time from the page's
+ * start and the long tasks until the next) and each phase's VR frames, the first included: the steady run (5 s on, in
+ * 30-s parts) hides early hitches and mixes a briefing with play. Without `?meter`, `meterPhase` does nothing.
+ *
+ * Its frame times are the page's own frame callbacks: how often the page was asked for a frame and how long it took.
+ * What the headset delivered (frames shown, stale or dropped by the compositor) isn't seen from a page; BitBrowser's
+ * own trace says that. A rate the session doesn't give is assumed (`hzSource: "assumed"`), and a GPU time not given is
+ * `"not given"`, never a guess. Each run has an id of its own, made up on the spot, to match it with the device's trace.
  */
 
 /** The meter's fixed numbers. */
@@ -31,6 +42,11 @@ export const METER = {
   assumedHz: 72,
   /** Seen, then reported, this long after the run ends: long tasks are told a little late. */
   settleMs: 600,
+  /** Marks kept in a page (the world's phases and the kit's own), and a phase's name's length. */
+  mostMarks: 64,
+  nameChars: 40,
+  /** Long tasks kept for the start-up track. */
+  mostLongTasks: 4000,
 } as const;
 
 export const METER_FORMAT = "nswp-meter/1";
@@ -55,9 +71,28 @@ export interface MeterPart {
   triangles: number | null;
 }
 
+/** A mark on the start-up track: a world's phase or one of the kit's own, its time from the page's start, and the long tasks from it until the next mark. */
+export interface MeterMark {
+  name: string;
+  by: "world" | "kit";
+  atMs: number;
+  longTasks: number;
+  longTaskMs: number;
+}
+
+/** A world's phase and its VR frames (the first frame on, warm-up included): the same numbers as a part. */
+export interface MeterPhase extends MeterPart {
+  name: string;
+  atMs: number;
+}
+
 export interface MeterReport {
   format: typeof METER_FORMAT;
+  /** This run's own id, made up when it began: nothing about who or where. */
+  run: string;
   label: string;
+  /** The world's or the game's own version, where it gives one. */
+  version?: string;
   /** "BitBrowser", "Quest Browser" or another browser's short name. */
   browser: string;
   userAgent: string;
@@ -77,6 +112,12 @@ export interface MeterReport {
   device: { cores?: number; memoryGb?: number; eyeWidth?: number; eyeHeight?: number; foveation?: number; frameRates?: number[] };
   parts: MeterPart[];
   whole: MeterPart;
+  /** What the frame times are: the page's own frame callbacks, not the frames the headset delivered. */
+  cadence: "page";
+  /** The kit's marks and the world's phases, in time order. */
+  startup: MeterMark[];
+  /** Each of the world's phases that had VR frames or long tasks in the run. */
+  phases: MeterPhase[];
 }
 
 /** What `?meter` and `?meterTo` ask for, or null when the meter isn't asked for. */
@@ -185,6 +226,11 @@ export class MeterCount {
   private part = -1;
   private readonly parts: PartSamples[];
   private lastScript: { list: number[]; index: number } | null = null;
+  /** The world's phases, by when each began, and the frames since VR's first in each. */
+  private readonly phaseMarks: { name: string; at: number; s: PartSamples }[] = [];
+  private phaseLast: number | null = null;
+  private phaseLastAt: number | null = null;
+  private phaseScript: { list: number[]; index: number } | null = null;
 
   constructor(o: { seconds: number; warmupMs?: number; partSeconds?: number }) {
     this.seconds = o.seconds;
@@ -200,6 +246,11 @@ export class MeterCount {
       this.first = t;
       this.state = "warming";
     }
+    if (f.hz !== undefined && Number.isFinite(f.hz) && f.hz > 0) {
+      this.hz = f.hz;
+      this.hzSource = "session";
+    }
+    this.phaseFrame(t, f);
     if (this.state === "warming") {
       if (t < this.first + this.warmupMs) return {};
       this.state = "counting";
@@ -224,10 +275,6 @@ export class MeterCount {
     const elapsed = t - this.countStart!;
     const i = Math.min(this.parts.length - 1, Math.floor(elapsed / this.partMs));
     const s = this.parts[i]!;
-    if (f.hz !== undefined && Number.isFinite(f.hz) && f.hz > 0) {
-      this.hz = f.hz;
-      this.hzSource = "session";
-    }
     s.intervals.push(interval);
     s.missed += Math.max(0, Math.round((interval * this.hz) / 1000) - 1);
     if (f.scriptMs !== undefined) {
@@ -248,8 +295,52 @@ export class MeterCount {
     return out;
   }
 
+  /** A world's phase began at `at` (on the frames' clock): the frames from then are its, until the next. */
+  phase(name: string, at: number): void {
+    if (this.phaseMarks.length >= METER.mostMarks || !Number.isFinite(at)) return;
+    this.phaseMarks.push({ name, at, s: emptyPart() });
+    this.phaseMarks.sort((a, b) => a.at - b.at);
+  }
+
+  /** The phase going at `t`: the last to begin by then. */
+  private phaseOf(t: number): PartSamples | null {
+    let found: PartSamples | null = null;
+    for (const p of this.phaseMarks) if (p.at <= t) found = p.s;
+    return found;
+  }
+
+  /** A frame for its phase: every frame from VR's first, the warm-up's too. */
+  private phaseFrame(t: number, f: MeterFrame): void {
+    if (t === this.phaseLastAt) {
+      if (this.phaseScript && f.scriptMs !== undefined) this.phaseScript.list[this.phaseScript.index]! += f.scriptMs;
+      return;
+    }
+    if (this.phaseLastAt !== null && t < this.phaseLastAt) return;
+    this.phaseLastAt = t;
+    const before = this.phaseLast;
+    this.phaseLast = t;
+    this.phaseScript = null;
+    const s = before === null ? null : this.phaseOf(t);
+    if (!s || before === null) return;
+    const interval = t - before;
+    s.intervals.push(interval);
+    s.missed += Math.max(0, Math.round((interval * this.hz) / 1000) - 1);
+    if (f.scriptMs !== undefined) {
+      s.script.push(f.scriptMs);
+      this.phaseScript = { list: s.script, index: s.script.length - 1 };
+    }
+    if (f.calls !== undefined) s.calls.push(f.calls);
+    if (f.triangles !== undefined) s.triangles.push(f.triangles);
+  }
+
+  /** Each of the world's phases with frames or long tasks in it, and when it began. */
+  phases(): MeterPhase[] {
+    return this.phaseMarks.filter((p) => p.s.intervals.length || p.s.longTasks).map((p) => ({ name: p.name, atMs: Math.round(p.at), ...summarise(p.s) }));
+  }
+
   /** The session was hidden (its menu up): the gap until the next frame isn't counted. */
   hide(): void {
+    if (this.state !== "done") this.phaseLast = null;
     if (this.state !== "counting") return;
     this.hidden++;
     this.last = null;
@@ -257,8 +348,13 @@ export class MeterCount {
 
   /** A long task (from a PerformanceObserver), timed on the same clock as the frames. */
   longTask(start: number, durationMs: number): void {
-    if (this.countStart === null || start < this.countStart) return;
     if (this.endAt !== null && start > this.endAt) return;
+    const phase = this.first !== null && start >= this.first ? this.phaseOf(start) : null;
+    if (phase) {
+      phase.longTasks++;
+      phase.longTaskMs += durationMs;
+    }
+    if (this.countStart === null || start < this.countStart) return;
     const i = Math.min(this.parts.length - 1, Math.floor((start - this.countStart) / this.partMs));
     this.parts[i]!.longTasks++;
     this.parts[i]!.longTaskMs += durationMs;
@@ -266,8 +362,9 @@ export class MeterCount {
 
   /** The GPU's time for the frame at `t`, once the browser has it. */
   gpu(t: number, ms: number): void {
-    if (this.countStart === null || t < this.countStart || !Number.isFinite(ms)) return;
-    if (this.endAt !== null && t > this.endAt) return;
+    if (!Number.isFinite(ms) || (this.endAt !== null && t > this.endAt)) return;
+    if (this.first !== null && t >= this.first) this.phaseOf(t)?.gpu.push(ms);
+    if (this.countStart === null || t < this.countStart) return;
     const i = Math.min(this.parts.length - 1, Math.floor((t - this.countStart) / this.partMs));
     this.parts[i]!.gpu.push(ms);
   }
