@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The menu on the arm holds still from the frame it opens** (`packages/sdk/src/console.ts`; docs/backlog/arm-menu-holds-still.md, `trials/arm-menu-still.mjs`): it unfolded as it opened and its place on the arm followed its growing height, so its tabs moved up to 10 cm in the first half second and a quick press missed. On the arm it now opens whole, where it stays; floating, it still unfolds.
 ## 0.154.0
 
 - **The kit's plugin, cut for kit 0.154.0** (`plugins/bitportal-kit/`, version 0.154.0): changed since kit 0.153.0: its README, add-the-kit-to-an-existing-site, bitportal-kit, check-in-every-mode, controls-in-every-mode, doors-and-announcing, port-a-game, write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
