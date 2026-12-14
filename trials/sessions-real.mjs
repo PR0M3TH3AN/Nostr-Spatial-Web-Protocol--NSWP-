@@ -1,7 +1,7 @@
 // The Sessions tab, for real (docs/backlog/build-from-inside-a-world.md, part 3). Sealed: every host but 127.0.0.1 is
 // refused, and bitlogin.network is answered from a local build of BitLogin (never the live site). Real: this
-// checkout's Gallery and Grove (`node scripts/build-sites.mjs gallery grove` first), served by scripts/serve-local.mjs
-// with --https --sessions-relay; nswp-agents' relay.mjs, and its server.mjs as two Claude Code sessions (driven over
+// checkout's Gallery and Grove (built first, below), served by scripts/serve-local.mjs with --https --sessions-relay;
+// nswp-agents' relay.mjs, and its server.mjs as two Claude Code sessions (driven over
 // stdio as Claude Code drives it), both under nswp-agents' own seal.mjs; BitLogin's own pages, frame and window. Made
 // up: three stand-in relays for BitLogin's account records, and every key (a throwaway BitLogin account made at the
 // local copy's own pages, session keys in a scratch folder made for the run). Nothing is published anywhere. Pictures
@@ -11,7 +11,9 @@
 //   SESSIONS_BITLOGIN  a BitLogin checkout with `npm run build:demo` done (its vercel.json and packages/demo/dist)
 //   SESSIONS_AGENTS    a folder holding nswp-agents' sessions-channel/relay.mjs, server.mjs and seal.mjs
 // BLOCK_3PC=1 runs it with third-party cookies blocked (--test-third-party-cookie-phaseout).
-//   SESSIONS_BITLOGIN=… SESSIONS_AGENTS=… node scripts/build-sites.mjs gallery grove && node trials/sessions-real.mjs
+// Core is built before the sites (build-sites imports packages/core/dist):
+//   npm run -s build -w @nswp/core && node scripts/build-sites.mjs gallery grove
+//   SESSIONS_BITLOGIN=… SESSIONS_AGENTS=… node trials/sessions-real.mjs
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +27,7 @@ const AGENTS_FROM = process.env.SESSIONS_AGENTS;
 const missing = [
   !BL || !existsSync(join(BL, "vercel.json")) || !existsSync(join(BL, "packages", "demo", "dist", "connect", "index.html")) ? "SESSIONS_BITLOGIN: a BitLogin checkout with `npm run build:demo` done" : null,
   ...["relay.mjs", "server.mjs", "seal.mjs"].map((f) => (!AGENTS_FROM || !existsSync(join(AGENTS_FROM, f)) ? `SESSIONS_AGENTS: a folder with nswp-agents' sessions-channel/${f}` : null)),
-  ...["gallery", "grove"].map((s) => (!existsSync(join(NSWP, "sites", s, "dist", "index.html")) ? `sites/${s}/dist: node scripts/build-sites.mjs gallery grove` : null)),
+  ...["gallery", "grove"].map((s) => (!existsSync(join(NSWP, "sites", s, "dist", "index.html")) ? `sites/${s}/dist: npm run -s build -w @nswp/core && node scripts/build-sites.mjs gallery grove` : null)),
 ].filter(Boolean);
 if (missing.length) {
   console.error(`sessions-real: not run, it needs\n  ${[...new Set(missing)].join("\n  ")}`);
