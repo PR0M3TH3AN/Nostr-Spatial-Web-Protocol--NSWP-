@@ -5,6 +5,10 @@
 //      it comes to rest. It should be within 5 mm from the first frame drawn open.
 //   B. The menu put away and opened again, and the right controller turned at once to where another tab comes to rest
 //      (the first the sheet shows that isn't up), its trigger pulled in the first frames: that tab is up after.
+//   C. BitPortal's test (2026-12-14): the menu opened by the arch, and on the first frame of the headset's own that
+//      finds it open, the right controller turned to where You rests and its trigger pulled, so the press is read on
+//      the next frame: You is up after. Then the same with the page's processor slowed four times (CDP's CPU
+//      throttling), for a busy machine's frame rate; the frames' own rate is said.
 // What is real: this checkout's build of the Gallery under its own content rules, its kit, a real Chrome. Made up: the
 // headset and its hands (iwer), and the world's tile. Sealed: nothing but this machine's own address resolves.
 // Pictures go to SHOTS (arm-menu-still-*.png).
@@ -50,7 +54,7 @@ const elsewhere = new Set();
 
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); const ask = navigator.xr.requestSession.bind(navigator.xr); navigator.xr.requestSession = async (...a) => (window.__session = await ask(...a));`);
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
@@ -250,6 +254,81 @@ try {
   console.log(`(B: opened on ${JSON.stringify(before.section || section)}, after the quick press: ${JSON.stringify(after.section)})`);
   check("B. opened again and another tab pressed in its first frames, where it comes to rest: that tab is up", !!other && after.open && after.section === other.label.toLowerCase(), { other, before: before.section, after: after.section });
   await shot("quick-press");
+
+  // ---- C. You pressed from the first frame the menu shows, at the page's own speed and at a quarter of it.
+  const youAt = await page.evaluate(() => window.__nswpTest.console.sheet?.whereIs("You") ?? null);
+  const cdp = await ctx.newCDPSession(page);
+  for (const slow of [1, 4]) {
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: slow });
+    // Put away on Travel, so You is not up when it opens: the kit's own "show:travel" opens it there on the arm, and the
+    // arch, pressed, puts it away.
+    await page.evaluate(() => window.__nswpTest.controls.signal("show:travel"));
+    await page.waitForTimeout(400 * slow);
+    if ((await described()).open) {
+      await aimRight(arch, true);
+      await release();
+      await rest();
+    }
+    await page.waitForTimeout(600 * slow);
+    const shut = await described();
+    // The arch pressed, and the page itself waiting, frame by frame, for the first that finds the menu open.
+    const run = await page.evaluate(
+      ({ arch, you }) =>
+        new Promise((done) => {
+          const session = window.__session;
+          const c = window.__nswpTest.console;
+          let top = c.group;
+          while (top.parent) top = top.parent;
+          let cam = null;
+          top.traverse((o) => {
+            if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+          });
+          const rig = cam.parent;
+          const ctl = window.__xr.controllers.right;
+          const aim = (target) => {
+            rig.updateMatrixWorld(true);
+            const eyes = cam.getWorldPosition(cam.position.clone());
+            const from = eyes.clone().set(eyes.x + 0.2, eyes.y - 0.2, eyes.z - 0.1);
+            const p = rig.worldToLocal(from.clone());
+            const q = rig.worldToLocal(eyes.clone().set(...target));
+            const d = q.clone().sub(p).normalize();
+            const w = 1 - d.z;
+            const n = Math.hypot(d.y, -d.x, 0, w) || 1;
+            ctl.position.set(p.x, p.y, p.z);
+            ctl.quaternion.set(d.y / n, -d.x / n, 0, w / n);
+          };
+          aim(arch);
+          let frames = 0;
+          let t0 = 0;
+          let pressedAt = -1;
+          const frame = (t) => {
+            frames++;
+            if (!t0) {
+              t0 = t;
+              ctl.updateButtonValue("trigger", 1); // the arch, from this frame
+            } else if (frames === 3) ctl.updateButtonValue("trigger", 0);
+            const d = c.describe();
+            if (pressedAt < 0 && d.open && d.mount === "wrist") {
+              // The first frame that finds it open: straight to You, and pulled.
+              aim(you);
+              ctl.updateButtonValue("trigger", 1);
+              pressedAt = frames;
+            } else if (pressedAt > 0 && frames === pressedAt + 2) ctl.updateButtonValue("trigger", 0);
+            if (frames > pressedAt + 30 && pressedAt > 0) return done({ frames, pressedAt, ms: t - t0, fps: (frames - 1) / ((t - t0) / 1000) });
+            if (frames > 600) return done({ frames, pressedAt, ms: t - t0, fps: (frames - 1) / ((t - t0) / 1000) });
+            session.requestAnimationFrame(frame);
+          };
+          session.requestAnimationFrame(frame);
+        }),
+      { arch, you: youAt },
+    );
+    await rest();
+    await page.waitForTimeout(300 * slow);
+    const after = await described();
+    console.log(`(C, processor ${slow}x slower: ${run.fps.toFixed(1)} frames a second; the menu found open on frame ${run.pressedAt}, You pressed then; up after: ${JSON.stringify(after.section)}; shut before: ${!shut.open})`);
+    check(`C. processor ${slow}x slower (${run.fps.toFixed(0)} fps): You pressed from the first frame the menu shows on the arm lands`, !!youAt && !shut.open && run.pressedAt > 0 && after.open && after.section === "you", { youAt, run, before: shut.section, after: after.section });
+  }
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   check("the headset session goes on through all of it", await page.evaluate(() => window.__nswpTest.state.xr === "presenting"), null);
   check("no page errors", errors.length === 0, errors);
   await ctx.close();
