@@ -64,6 +64,7 @@ export * from "./fresh.js";
 export * from "./meanings.js";
 export * from "./press.js";
 export * from "./performance.js";
+export * from "./meter.js";
 export * from "./cast.js";
 export * from "./made-parts.js";
 export * from "./webm-pieces.js";

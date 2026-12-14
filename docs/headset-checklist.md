@@ -100,6 +100,41 @@ line fails, check that pointing and selecting still does the same job.
 - Whether text in front of you (the "Saved" note) sat in the way.
 - Frame rate: did anything stutter when turning your head?
 
+## Measuring the frame rate: the meter
+
+"Did anything stutter" is a feeling. For numbers, add `meter` to a world's
+address: `?meter` counts 120 seconds, `?meter=150` that many (10 to 600). It
+starts 5 s after VR begins and gives a short buzz on both controllers at the
+start of each 30-s part, and two at the end. Sit the route the run is for
+(look ahead, turn your head, whatever the test asks) and keep the headset's
+own menu closed: time behind it isn't counted, and the report says how often
+it was opened.
+
+The report has the time between frames (median, p95, p99, the worst), frames
+missed at the headset's rate, the page's own script time in each frame, long
+tasks, calls and triangles, and the GPU's time where the browser gives one
+(Quest browsers mostly don't: "gpu": "not given"). It names no one: the
+browser, the page without its query, the device's cores, memory and eye size.
+
+Where it goes:
+
+- Always to the page's console, as one line, `NSWP-METER {...}`. A BitBrowser
+  test build with its log on carries that line to the laptop by itself.
+- With `&meterTo=<laptop>:<port>` too (an address on the same network only;
+  a public one is refused), a **Send meter report** button comes up on the
+  page when the run ends. Leave VR and press it: it opens the laptop's drop
+  page at `/meter`, which saves the report in its inbox. This works in every
+  browser, a build without a log too.
+
+On the laptop, `node scripts/quest-meter-read.mjs [headset.log or an inbox
+file] [--since HH:MM]` prints each run as a table, one row per part. It also
+reads COMBATRIG's own `?perf=1` lines (`[combatrig:xr]`) when those are logged
+as JSON.
+
+Every kit world has the meter. Another engine or game turns it on with one
+line before VR starts, from `@nswp/core`: `startMeter({ label: "my-world" })`
+(the Godot add-on's script does already).
+
 ## What each "no" means
 
 | Lines | Where the fix belongs |

@@ -43,7 +43,7 @@ Skill `a-game-with-items` says plainly where a world's code can't reach yet. Lea
 
 Do not call the port done until each line holds and you can say how you know. What only a person holding a device can see, hand them as a list of exact things to look for. Never report it as seen.
 
-- **Smooth on a Quest 3S.** Within "Keeping it fast" in skill `write-a-scene`, or say by how much it is over. Then the owner's own headset.
+- **Smooth on a Quest 3S.** Within "Keeping it fast" in skill `write-a-scene`, or say by how much it is over. Then the owner's own headset, with `?meter` in the address for numbers (docs/headset-checklist.md, "Measuring the frame rate"); a game without the kit's view controls calls `startMeter({ label })` from `@nswp/core` once before VR.
 - **Works in VR, at a desk and on a phone.** Skill `check-in-every-mode`, all three.
 - **The kit's menu and controls.** The key left of 1 summons the game menu. Only the Arch opens the visitor interface. Shift with the key left of 1 stays the game's, for its own console. Every action has a meaning in all three modes: "What to check" in skill `controls-in-every-mode`.
 - **No flat pages of its own mid-game.** Nothing opens a page, tab or window of the game's own while playing.

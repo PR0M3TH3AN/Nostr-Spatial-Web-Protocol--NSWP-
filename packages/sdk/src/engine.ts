@@ -27,7 +27,7 @@
  * crossing's room. What it doesn't get here yet: rooms (voices and other
  * visitors), which need more than text to pass through.
  */
-import { checkDestination, KIT_VERSION, type PortalDestination } from "@nswp/core";
+import { checkDestination, KIT_VERSION, startMeter, type PortalDestination } from "@nswp/core";
 import { createEngineCrossing, type EngineCrossing } from "./engine-crossing.js";
 import { earlyMenu, engineParts, loadingLine, onMenu, play as playCue, roomChanged, tellEngine } from "./engine-menu.js";
 import { hereAs, identityHost } from "./ui/identity.js";
@@ -237,6 +237,9 @@ export function arrival(): string {
  */
 export function start(options?: string): string {
   const o = read(options);
+  // The headset meter, only where the address asks for it (`?meter`; core's meter.ts). The engine's own WebXR session
+  // is measured as it starts; calls and triangles are the engine's to count, so the report has none.
+  startMeter({ label: () => document.title || location.hostname, kit: KIT_VERSION });
   if (typeof o.airlock === "string" && o.airlock) configure({ defaultAirlock: o.airlock });
   // The signer offered to someone no client brought, so that signing in is the same however they came.
   if (typeof o.signer === "string") {
