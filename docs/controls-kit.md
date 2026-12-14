@@ -309,7 +309,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   50 an eye for the two). The controller's see-through shell is 800 triangles
   and its stick 200 (2,400 and 491 in the model it comes from, the most a
   surface moves 1.5 mm), each with the edges of its full shape, which the file
-  carries: 4,600 triangles an eye fewer for the two, the same outline.
+  carries: 3,782 triangles an eye fewer for the two, the same outline.
 - **A world's own held things in the same hand.** A thing that isn't a Bag
   item (a world's own blaster) goes in the kit's held hand by its grip with
   one call from `nswp-sdk/three`: `holdInHand(thing, palm, how, side,
