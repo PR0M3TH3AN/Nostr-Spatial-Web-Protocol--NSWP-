@@ -127,6 +127,11 @@
 - COMBATRIG already works this way (its CR mark on desk and phone, its return tile in the headset). The kit's guide
   `docs/world-owned-interface.md` and the port-a-game skill say so, and the kit gives worlds the toggle as one call.
 - A world without its own interface (the kit's own worlds) keeps the arch alone, as before.
+- **State (2026-12-14):** written into the game standard (`docs/world-owned-interface.md`, "The Arch is a toggle"),
+  port-a-game and its skill, and controls-kit's line for a game with its own menu; the template's "Games:" lines follow.
+  The kit's one call is the next piece: today a world's tile (`worldMenu`) sits beside the arch, never in its spot,
+  so the toggle means a new way for the tile in the HUD (desk and phone), on the arm, in the engines' menus and in a
+  framing client's port. Until then a game draws its mark there itself, as COMBATRIG does.
 
 ## Where it sits, from the owner's Quest (2026-12-11)
 
