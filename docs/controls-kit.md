@@ -2228,8 +2228,11 @@ whenever the visitor comes back to it, whether the page or its script has
 changed since it was loaded (`watchFresh`: a HEAD request for each, compared
 by the mark the host puts on a file). A visitor who comes back to the tab
 with nothing in hand is given the latest at once, and the plumbing puts them
-back where they stood. Someone in a room, in a headset or writing is told
-and left to choose.
+back where they stood. Someone in a headset, signing in, writing, or in a
+room with someone else or with their microphone open is told and left to
+choose. Alone in a room, they are not busy: everyone joins the open room as
+they arrive, and a reload puts them back in it (the chat's `company`, which
+the room fills in).
 
 ```js
 import { freshAction, watchFresh } from "nswp-sdk/three";

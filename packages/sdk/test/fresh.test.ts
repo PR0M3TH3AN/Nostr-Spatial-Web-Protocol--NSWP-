@@ -133,10 +133,14 @@ describe("a new build, said by the development server (localBuilds; scripts/serv
 });
 
 describe("what a reload would break (reloadWouldBreak)", () => {
-  const out = { view: () => ({ chat: { ready: false } }) } as unknown as Parameters<typeof reloadWouldBreak>[0];
-  it("signing in, as well as being in a room or what the world adds (docs/backlog/phone-sign-in-reliable.md)", () => {
+  const out = { view: () => ({ chat: { ready: false, company: false } }) } as unknown as Parameters<typeof reloadWouldBreak>[0];
+  it("signing in, as well as company in a room or what the world adds (docs/backlog/phone-sign-in-reliable.md)", () => {
     expect(reloadWouldBreak(out)).toBe(false);
-    expect(reloadWouldBreak({ view: () => ({ chat: { ready: true } }) } as unknown as typeof out)).toBe(true);
+    expect(reloadWouldBreak({ view: () => ({ chat: { ready: true, company: true } }) } as unknown as typeof out)).toBe(true);
+    // In a room alone, microphone shut: a reload puts them back in it (docs/backlog/build-from-inside-a-world.md).
+    expect(reloadWouldBreak({ view: () => ({ chat: { ready: true, company: false } }) } as unknown as typeof out)).toBe(false);
+    // Someone else there, though they have chat turned off: still busy.
+    expect(reloadWouldBreak({ view: () => ({ chat: { ready: false, company: true } }) } as unknown as typeof out)).toBe(true);
     expect(reloadWouldBreak(out, () => true)).toBe(true);
     const signer = {};
     markSigningIn(signer, true);

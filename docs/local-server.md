@@ -196,9 +196,10 @@ npm run serve:local -- --lan --https --site ../my-world/dist
   listens. Build again (`npm run build`) and a page nobody is busy in loads
   the new build at once, putting them back where they stood, facing the same
   way (the template keeps that through a reload). In a headset, while signing
-  in, in a room or while writing, it says the world has been updated and
-  puts Reload on the bar, for when they choose. A deployed world never
-  listens.
+  in, while writing, or in a room with someone else or with their microphone
+  open, it says the world has been updated and puts Reload on the bar, for
+  when they choose. Alone in a room is not busy: a reload puts them back in
+  it. A deployed world never listens.
 
 ### A page for a real device to try
 

@@ -15,11 +15,13 @@ const writing = (): boolean => {
 };
 
 /**
- * Whether a reload now would break what they are doing: in a room, writing, signing in (BitLogin's grant would go to a
- * page that is gone), or what `busy` adds (in a headset, say).
+ * Whether a reload now would break what they are doing: in a room with someone else, or with their microphone open;
+ * writing; signing in (BitLogin's grant would go to a page that is gone); or what `busy` adds (in a headset, say).
+ * In a room alone, it is not: everyone joins the open room as they arrive (protocol/06), and a reload puts them back
+ * in it, so counting that as busy left every world with rooms never loading a new build by itself.
  */
 export function reloadWouldBreak(controls: Pick<Controls, "view">, busy?: () => boolean): boolean {
-  return controls.view().chat.ready || writing() || signingIn() || busy?.() === true;
+  return controls.view().chat.company || writing() || signingIn() || busy?.() === true;
 }
 
 /**
