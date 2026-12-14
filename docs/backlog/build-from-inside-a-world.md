@@ -122,6 +122,12 @@
   said a change every time, and the panel says "seen" each time it is drawn). Found for BitLogin: where a browser
   allows third-party cookies (Chrome's default), its window finds no frame in the world ("No BitLogin signer was
   found"); the trial runs with them blocked, as Brave and the Quest browser have them.
+- **The real trial again, kept (2026-12-14, the owner's desktop, sealed):** `trials/sessions-real.mjs`, its BitLogin
+  build and nswp-agents' files named by path (`SESSIONS_BITLOGIN`, `SESSIONS_AGENTS`), so it outlives a session.
+  Against BitLogin main 3ebf3d07 (live since 2026-12-12, with its ordinary-worker fallback, BitLogin 179) built
+  locally, nswp-agents main 1c9e3542, NSWP at b0aa2314: 19 checks ok of 19, with third-party cookies blocked (43 s)
+  and with them allowed (35 s). So BitLogin's "No BitLogin signer was found" under Chrome's default cookies is gone.
+  Nothing left the machine: the world's own relays and its TURN ask were refused by the seal and the routes.
 - **Order:** core's tags and limit (NSWP), then the dev server's relay path (NSWP, with nswp-agents for the relay's
   origin list), then BitLogin's ability (BitLogin, his word), then the tab (NSWP). Part 1, keeping one's place
   through a change, stands on its own and can go first.
