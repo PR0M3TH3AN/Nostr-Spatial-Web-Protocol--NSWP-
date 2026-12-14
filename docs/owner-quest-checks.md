@@ -53,6 +53,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   inside a world. Whether a reload in BitBrowser brings you back into VR, where you stood. See 80 below.
 - **81. Phone sign-in back into VR, and tabs in VR** (eight minutes; build bitbrowser-signin-vr-2026-12-11 with kit
   0.153.0, live): the fixes for this afternoon's failed sign-in. See 81 below.
+- **83. The menu on your arm holds still** (two minutes; after the next kit release): press a tab the moment the
+  menu opens. See 83 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1627,3 +1629,46 @@ signed with the desktop's test key, so it installs over your current build). The
 - Say: what you saw at each Expect, and where it differed.
 - If a sign-in fails, say the time. The headset's log now records each step and reaches this laptop by itself.
 
+
+## 82. The door as its own setting, and one microphone question for BitPortal's worlds (six minutes; build bitbrowser-door-place-2026-12-14)
+
+**Why:** your 2026-12-11 decisions. BitBrowser is a general browser: the home page's door keeps leading to Cyberspace
+whatever search engine you pick, and BitPortal's address is no longer written into the browser. BitPortal's worlds
+are one place for permissions: one yes to the microphone covers all of them, and any other site asks for itself.
+
+Install the build from http://192.168.68.85:8898/apk (bitbrowser-door-place-2026-12-14.apk, SHA-256 c418d01f…eaef88,
+signed with the desktop's test key, so it installs over your current build). Then:
+
+1. On the home page, press the door with nothing typed.
+   - Expect: straight into Cyberspace in VR, as before.
+2. Settings → Privacy: change the search engine to DuckDuckGo. Back on the home page, press the door, then come back,
+   type some words and press Search.
+   - Expect: the door still goes into Cyberspace in VR; the search goes to DuckDuckGo. Set it back if you like.
+3. Settings → Display.
+   - Expect: "Home page door leads to", showing Cyberspace's address.
+4. In Cyberspace, go into a world that wants the microphone (any room's voice), then into a second BitPortal world.
+   - Expect: the first asks once, as a panel in VR. After your yes, the second doesn't ask.
+   - Until BitPortal publishes its list of worlds (coming next), only BitPortal's own address counts, so a world
+     hosted elsewhere asks once for itself. Say which ones asked.
+5. Any ordinary website that wants the microphone.
+   - Expect: it asks once for itself, and remembers your answer next visit.
+6. Sign in in a world, close BitBrowser fully, and open it again.
+   - Expect: still signed in. Until BitPortal's list is live, BitLogin may ask once to keep its saved data: press
+     Allow. After the list is live it won't ask.
+7. Settings → Privacy → **Forget**.
+   - Expect: the microphone question comes back next time.
+
+- Say: what you saw at each Expect, and where it differed.
+
+## 83. The menu on your arm holds still (two minutes; after the next kit release)
+
+**Why:** the menu on your arm slid a few centimetres in its first half second as it unfolded, so a quick press on a tab
+missed (BitPortal measured it, 2026-12-14). Now it opens whole, where it stays. Tried only in a made-up headset. In the
+Gallery, in VR, in the Quest's own browser or BitBrowser:
+
+1. Turn your left hand palm up and press the arch with your right hand.
+2. As quickly as you can, press a tab (You, say) with the same hand.
+3. Do it five times, with different tabs, and once with the arm moving a little.
+
+- Say: whether the menu ever moved as it opened, and whether every quick press landed on the tab you meant.
+- Say: whether you miss the menu unfolding as it opens (it still does when it floats in front of you, with no arm).

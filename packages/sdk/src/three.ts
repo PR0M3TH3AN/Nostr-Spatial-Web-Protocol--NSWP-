@@ -13,8 +13,10 @@
  * address to the other members, so join only after the visitor has agreed.
  */
 import * as THREE from "three";
+import { KIT_VERSION, startMeter } from "@nswp/core";
 
 import { faceAsMeant, turnVisitor } from "./turn.js";
+import { watchDocentView } from "./docent-view.js";
 export { faceAsMeant, headYaw, turnAbout, turnVisitor } from "./turn.js";
 export { createConsole, type XrConsole } from "./console.js";
 import type { Controls } from "./ui/model.js";
@@ -490,6 +492,13 @@ export async function addViewControls(
   // at once on coming back to the tab with nothing in hand (ui/fresh.ts). In every world, since every world has these.
   if (!controls.has("fresh")) controls.add(freshAction(controls, { busy: () => d.renderer.xr.isPresenting }));
   const xr = navigator.xr;
+  // The headset meter, only where the address asks for it (`?meter`; core's meter.ts): one measured run per session.
+  const meter = startMeter({
+    label: () => controls.view().title || location.hostname,
+    kit: KIT_VERSION,
+    stats: () => d.renderer.info.render,
+    gl: d.renderer.getContext(),
+  });
   let supported = false;
   try {
     supported = xr ? await xr.isSessionSupported("immersive-vr") : false;
@@ -497,6 +506,8 @@ export async function addViewControls(
     /* stays false */
   }
   const presenting = () => d.renderer.xr.isPresenting;
+  // The Docents here are seen through this view: their size on its screen chooses their mesh (docent.ts, DOCENT_MESH).
+  watchDocentView(d.renderer, d.camera);
   d.renderer.xr.addEventListener("sessionstart", () => d.hud?.setHidden(true));
   d.renderer.xr.addEventListener("sessionend", () => d.hud?.setHidden(false));
   let offer: HeadsetOffer | null = null;
@@ -525,6 +536,7 @@ export async function addViewControls(
     session.requestAnimationFrame(look);
   };
   const begin = async (session: XRSession, carried = false) => {
+    meter?.watch(session);
     await d.renderer.xr.setSession(session);
     if (carried) faceRoom(session);
     d.onState?.("presenting");
@@ -668,7 +680,7 @@ export async function addViewControls(
 
 export { createFigure, type Figure, type FigureFacts, type FigureStyle } from "./figure.js";
 export { addLookEditor, createLookPreview, LOOK_BESIDE_GAP, type LookBeside, type LookEditorOptions, type LookHats, type LookPreview, type WornHat } from "./look-editor.js";
-export { createDocent, DOCENT_LIMITS, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
+export { createDocent, DOCENT_LIMITS, DOCENT_MESH, docentMeshBySize, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
 export { shareSkeletons } from "./skeletons.js";
 export { floorIsClear, type FloorClearOptions } from "./floor-clear.js";
 export { PERSON_FACES } from "./docent-screens.js";

@@ -1,0 +1,117 @@
+// The headset meter in a kit world (packages/core/src/meter.ts; docs/headset-checklist.md, "Measuring the frame rate").
+// The Grove opened with ?meter=10&meterTo=192.168.68.85:8898 in a made-up Quest 3: VR starts with no press (the
+// browser's grant stood in for), the run counts from 5 s for 10 s, and one `NSWP-METER {...}` line comes to the console
+// with frames counted, calls and triangles from the kit's renderer, the run ended by time, and the "Send meter report"
+// button on the page, whose address is the laptop's /meter page with that same line after the "#". The button is not
+// pressed: nothing is asked of the laptop, and no host the Grove doesn't ask without the meter. Then the Grove without ?meter: no meter, no line.
+//
+// Sealed: no host resolves, every request answered here, no relay answered. Real: the Grove as built, the kit.
+// Made up: the headset (iwer), so frame times are SwiftShader's and mean nothing; only that they were counted.
+//
+//   node scripts/build-sites.mjs grove && npm run trial -- trials/meter.mjs
+import { existsSync, readFileSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+
+setTimeout(() => {
+  console.error("meter: gave up after 5 minutes");
+  process.exit(2);
+}, 5 * 60_000).unref();
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+
+const WORLD = "https://grove.localhost";
+const DIST = join(NSWP, "sites", "grove", "dist");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp" };
+if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Grove first: node scripts/build-sites.mjs grove");
+const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
+
+const results = {};
+const fail = [];
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  if (!ok) fail.push(name);
+};
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+
+const open = async (query) => {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); window.__nswpTrial = { gate: true };`);
+  const asked = [];
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin !== WORLD) {
+      asked.push(url.origin);
+      return route.abort();
+    }
+    const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  const lines = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  page.on("console", (m) => {
+    if (m.text().startsWith("NSWP")) lines.push(m.text());
+    if (m.type() === "error" && (m.text().includes("[nswp]") || /^(TypeError|ReferenceError|RangeError|Error):/.test(m.text()))) errors.push(m.text().slice(0, 300));
+  });
+  const until = async (ask, ms = 15000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(200); } };
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  await page.goto(`${WORLD}/${query}`, { timeout: 60000 });
+  await until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.state?.vrSupported !== undefined), 60000);
+  // The browser says a session may carry on: VR with no press.
+  await ev(() => navigator.xr.dispatchEvent(new Event("sessiongranted")));
+  const presenting = await until(() => ev(() => window.__nswpTest.state.xr === "presenting"), 20000);
+  return { ctx, page, errors, lines, asked, until, ev, presenting };
+};
+
+let meterAsked = new Set();
+try {
+  {
+    const { ctx, page, errors, lines, asked, until, presenting } = await open("?meter=10&meterTo=192.168.68.85:8898");
+    check("meter: VR starts", !!presenting);
+    check("meter: says it is on", lines.some((l) => l.startsWith("NSWP meter on: 10 s")), lines);
+    const line = await until(() => lines.find((l) => l.startsWith("NSWP-METER ")), 90000);
+    const report = line ? JSON.parse(line.slice("NSWP-METER ".length)) : null;
+    check("meter: one report line, as JSON", !!report && lines.filter((l) => l.startsWith("NSWP-METER ")).length === 1, lines);
+    if (report) {
+      check("meter: the run ended by time, 10 s counted", report.endReason === "time" && !report.endedEarly && Math.abs(report.seconds - 10) < 1, { endReason: report.endReason, seconds: report.seconds });
+      check("meter: frames counted, in one part", report.whole.frames > 5 && report.parts.length === 1 && report.parts[0].frames === report.whole.frames, report.whole);
+      check("meter: frame times read", report.whole.medianMs > 0 && report.whole.p95Ms >= report.whole.medianMs && report.whole.worstMs >= report.whole.p95Ms, report.whole);
+      check("meter: script time read", report.whole.scriptMedianMs !== null, report.whole);
+      check("meter: calls and triangles from the kit's renderer", report.whole.calls > 0 && report.whole.triangles > 0, report.whole);
+      check("meter: names the world, the kit and the page without its query", !!report.label && !!report.kit && report.page === `${WORLD}/`, { label: report.label, kit: report.kit, page: report.page });
+      check("meter: the format", report.format === "nswp-meter/1", report.format);
+    }
+    const href = await until(() => page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent === "Send meter report")), 5000);
+    check("meter: the Send meter report button is up", !!href);
+    check("meter: nothing asked of the laptop (the button wasn't pressed)", !asked.some((o) => o.includes("192.168.68.85")), [...new Set(asked)]);
+    meterAsked = new Set(asked);
+    check("meter: VR still on, nothing thrown", (await page.evaluate(() => window.__nswpTest.state.xr)) === "presenting" && errors.length === 0, errors);
+    console.log(JSON.stringify({ report }, null, 1));
+    await ctx.close();
+  }
+  {
+    const { ctx, page, errors, lines, asked, presenting } = await open("");
+    await page.waitForTimeout(8000);
+    check("no meter: VR starts", !!presenting);
+    check("no meter: no meter line", !lines.some((l) => l.startsWith("NSWP meter on") || l.startsWith("NSWP-METER")), lines);
+    check("no meter: nothing thrown", errors.length === 0, errors);
+    // The world asks its own hosts either way (the sign-in address, the ICE worker), and the seal refuses them: the
+    // meter adds none.
+    const plain = new Set(asked);
+    check("the meter asks no host the world doesn't ask without it", [...meterAsked].every((o) => plain.has(o)), { meter: [...meterAsked], plain: [...plain] });
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+}
+
+console.log(JSON.stringify({ results }, null, 2));
+if (fail.length) {
+  console.error(`meter: ${fail.length} failed: ${fail.join("; ")}`);
+  process.exit(1);
+}
+console.log("meter: all passed");

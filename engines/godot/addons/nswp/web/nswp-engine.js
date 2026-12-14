@@ -106,7 +106,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.153.0";
+  var KIT_VERSION = "0.154.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -10839,6 +10839,454 @@ postMessage({ t: "started" });
 
   // packages/core/dist/performance.js
   var PERFORMANCE_SECONDS_MOST = 4 * 3600;
+
+  // packages/core/dist/meter.js
+  var METER = {
+    /** Frames from VR's first this long are not counted: the session settling, the first uploads. */
+    warmupMs: 5e3,
+    /** A run's length when `?meter` names none. */
+    defaultSeconds: 120,
+    leastSeconds: 10,
+    mostSeconds: 600,
+    /** Each part of a run, with a buzz at its start. */
+    partSeconds: 30,
+    /** The display's rate where the session doesn't say (Quest 3S's own). */
+    assumedHz: 72,
+    /** Seen, then reported, this long after the run ends: long tasks are told a little late. */
+    settleMs: 600
+  };
+  var METER_FORMAT = "nswp-meter/1";
+  function meterAsked(search) {
+    const q2 = new URLSearchParams(search);
+    if (!q2.has("meter"))
+      return null;
+    const given = q2.get("meter") ?? "";
+    const n = given === "" || given === "1" ? METER.defaultSeconds : Number(given);
+    if (!Number.isFinite(n) || n <= 0)
+      return null;
+    const seconds = Math.round(Math.min(METER.mostSeconds, Math.max(METER.leastSeconds, n)));
+    return { seconds, to: meterAddress(q2.get("meterTo")) };
+  }
+  function meterAddress(given) {
+    if (!given)
+      return null;
+    const m = /^([a-z0-9.-]+?)(?::(\d{1,5}))?$/i.exec(given.trim());
+    if (!m)
+      return null;
+    const host = m[1].toLowerCase();
+    const port = m[2] ? Number(m[2]) : null;
+    if (port !== null && (port < 1 || port > 65535))
+      return null;
+    const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+    let near2 = false;
+    if (v4) {
+      const [a, b] = [Number(v4[1]), Number(v4[2])];
+      if ([v4[1], v4[2], v4[3], v4[4]].some((x) => Number(x) > 255))
+        return null;
+      near2 = a === 10 || a === 127 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168;
+    } else
+      near2 = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.local$/.test(host);
+    return near2 ? port !== null ? `${host}:${port}` : host : null;
+  }
+  var emptyPart = () => ({ intervals: [], script: [], gpu: [], calls: [], triangles: [], missed: 0, longTasks: 0, longTaskMs: 0 });
+  var quantile = (sorted, q2) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q2 * sorted.length) - 1))] : null;
+  var round1 = (x) => x === null ? null : Math.round(x * 10) / 10;
+  function summarise(s) {
+    const iv = [...s.intervals].sort((a, b) => a - b);
+    const sc = [...s.script].sort((a, b) => a - b);
+    const gp = [...s.gpu].sort((a, b) => a - b);
+    const median = (xs) => {
+      const t = [...xs].sort((a, b) => a - b);
+      return quantile(t, 0.5);
+    };
+    return {
+      frames: iv.length,
+      medianMs: round1(quantile(iv, 0.5)),
+      p95Ms: round1(quantile(iv, 0.95)),
+      p99Ms: round1(quantile(iv, 0.99)),
+      worstMs: round1(iv.length ? iv[iv.length - 1] : null),
+      missed: s.missed,
+      missedPct: iv.length ? round1(100 * s.missed / (iv.length + s.missed)) : null,
+      scriptMedianMs: round1(quantile(sc, 0.5)),
+      scriptP95Ms: round1(quantile(sc, 0.95)),
+      longTasks: s.longTasks,
+      longTaskMs: Math.round(s.longTaskMs),
+      gpuMedianMs: round1(quantile(gp, 0.5)),
+      gpuP95Ms: round1(quantile(gp, 0.95)),
+      calls: median(s.calls),
+      triangles: median(s.triangles)
+    };
+  }
+  var MeterCount = class {
+    constructor(o) {
+      __publicField(this, "seconds");
+      __publicField(this, "warmupMs");
+      __publicField(this, "partMs");
+      __publicField(this, "state", "waiting");
+      __publicField(this, "endReason", null);
+      __publicField(this, "hz", METER.assumedHz);
+      __publicField(this, "hzSource", "assumed");
+      __publicField(this, "hidden", 0);
+      __publicField(this, "first", null);
+      __publicField(this, "countStart", null);
+      __publicField(this, "last", null);
+      __publicField(this, "lastAt", null);
+      __publicField(this, "endAt", null);
+      __publicField(this, "part", -1);
+      __publicField(this, "parts");
+      __publicField(this, "lastScript", null);
+      this.seconds = o.seconds;
+      this.warmupMs = o.warmupMs ?? METER.warmupMs;
+      this.partMs = (o.partSeconds ?? METER.partSeconds) * 1e3;
+      this.parts = Array.from({ length: Math.max(1, Math.ceil(this.seconds * 1e3 / this.partMs)) }, emptyPart);
+    }
+    /** One frame. Says which part began with it (1-based), and whether the run finished with it. */
+    frame(t, f = {}) {
+      if (this.state === "done" || !Number.isFinite(t))
+        return {};
+      if (this.first === null) {
+        this.first = t;
+        this.state = "warming";
+      }
+      if (this.state === "warming") {
+        if (t < this.first + this.warmupMs)
+          return {};
+        this.state = "counting";
+        this.countStart = this.last = this.lastAt = t;
+        this.part = 0;
+        return { partStarted: 1 };
+      }
+      if (t === this.lastAt) {
+        if (this.lastScript && f.scriptMs !== void 0)
+          this.lastScript.list[this.lastScript.index] += f.scriptMs;
+        return {};
+      }
+      if (this.lastAt !== null && t < this.lastAt)
+        return {};
+      this.lastAt = t;
+      if (this.last === null) {
+        this.last = t;
+        return {};
+      }
+      const interval = t - this.last;
+      this.last = t;
+      const elapsed = t - this.countStart;
+      const i = Math.min(this.parts.length - 1, Math.floor(elapsed / this.partMs));
+      const s = this.parts[i];
+      if (f.hz !== void 0 && Number.isFinite(f.hz) && f.hz > 0) {
+        this.hz = f.hz;
+        this.hzSource = "session";
+      }
+      s.intervals.push(interval);
+      s.missed += Math.max(0, Math.round(interval * this.hz / 1e3) - 1);
+      if (f.scriptMs !== void 0) {
+        s.script.push(f.scriptMs);
+        this.lastScript = { list: s.script, index: s.script.length - 1 };
+      } else
+        this.lastScript = null;
+      if (f.calls !== void 0)
+        s.calls.push(f.calls);
+      if (f.triangles !== void 0)
+        s.triangles.push(f.triangles);
+      const out = {};
+      if (i !== this.part) {
+        this.part = i;
+        out.partStarted = i + 1;
+      }
+      if (elapsed >= this.seconds * 1e3) {
+        this.finish("time", t);
+        out.finished = true;
+      }
+      return out;
+    }
+    /** The session was hidden (its menu up): the gap until the next frame isn't counted. */
+    hide() {
+      if (this.state !== "counting")
+        return;
+      this.hidden++;
+      this.last = null;
+    }
+    /** A long task (from a PerformanceObserver), timed on the same clock as the frames. */
+    longTask(start2, durationMs) {
+      if (this.countStart === null || start2 < this.countStart)
+        return;
+      if (this.endAt !== null && start2 > this.endAt)
+        return;
+      const i = Math.min(this.parts.length - 1, Math.floor((start2 - this.countStart) / this.partMs));
+      this.parts[i].longTasks++;
+      this.parts[i].longTaskMs += durationMs;
+    }
+    /** The GPU's time for the frame at `t`, once the browser has it. */
+    gpu(t, ms) {
+      if (this.countStart === null || t < this.countStart || !Number.isFinite(ms))
+        return;
+      if (this.endAt !== null && t > this.endAt)
+        return;
+      const i = Math.min(this.parts.length - 1, Math.floor((t - this.countStart) / this.partMs));
+      this.parts[i].gpu.push(ms);
+    }
+    /** VR ended, or the world stopped the meter. Before the run's end, the report says it ended early. */
+    end(reason) {
+      if (this.state === "done")
+        return;
+      this.finish(reason, this.lastAt);
+    }
+    finish(reason, at) {
+      this.state = "done";
+      this.endReason = reason;
+      this.endAt = at;
+    }
+    /** Seconds counted. */
+    counted() {
+      return this.countStart === null || this.endAt === null ? 0 : Math.round((this.endAt - this.countStart) / 100) / 10;
+    }
+    /** The parts that were reached, and the whole run. */
+    summary() {
+      const reached = this.part < 0 ? [] : this.parts.slice(0, this.part + 1);
+      const all = emptyPart();
+      for (const p of reached) {
+        all.intervals.push(...p.intervals);
+        all.script.push(...p.script);
+        all.gpu.push(...p.gpu);
+        all.calls.push(...p.calls);
+        all.triangles.push(...p.triangles);
+        all.missed += p.missed;
+        all.longTasks += p.longTasks;
+        all.longTaskMs += p.longTaskMs;
+      }
+      return { parts: reached.map((p, i) => ({ part: i + 1, ...summarise(p) })), whole: summarise(all) };
+    }
+  };
+  function browserName(ua) {
+    if (/BitBrowser|Wolvic/i.test(ua))
+      return "BitBrowser";
+    if (/OculusBrowser/i.test(ua))
+      return "Quest Browser";
+    if (/Firefox\//.test(ua))
+      return "Firefox";
+    if (/Edg\//.test(ua))
+      return "Edge";
+    if (/Chrome\//.test(ua))
+      return "Chrome";
+    if (/Safari\//.test(ua))
+      return "Safari";
+    return "other";
+  }
+  function buzz(session2, times = 1) {
+    const once = () => {
+      for (const source of session2.inputSources ?? []) {
+        const pad = source.gamepad;
+        try {
+          if (pad?.hapticActuators?.[0]?.pulse)
+            void pad.hapticActuators[0].pulse(0.6, 70);
+          else
+            void pad?.vibrationActuator?.playEffect?.("dual-rumble", { duration: 70, strongMagnitude: 0.6, weakMagnitude: 0.6 });
+        } catch {
+        }
+      }
+    };
+    once();
+    for (let k = 1; k < times; k++)
+      setTimeout(once, 180 * k);
+  }
+  function gpuTimer(gl, given) {
+    const g = gl && typeof gl.createQuery === "function" ? gl : null;
+    const ext = g?.getExtension("EXT_disjoint_timer_query_webgl2");
+    if (!g || !ext)
+      return null;
+    const pending = [];
+    let open3 = null;
+    return {
+      begin(t) {
+        if (open3 || pending.length >= 8)
+          return;
+        try {
+          if (g.getQuery(ext.TIME_ELAPSED_EXT, g.CURRENT_QUERY))
+            return;
+          const q2 = g.createQuery();
+          if (!q2)
+            return;
+          g.beginQuery(ext.TIME_ELAPSED_EXT, q2);
+          open3 = { q: q2, t };
+        } catch {
+          open3 = null;
+        }
+      },
+      end() {
+        if (!open3)
+          return;
+        try {
+          g.endQuery(ext.TIME_ELAPSED_EXT);
+          pending.push(open3);
+        } catch {
+        }
+        open3 = null;
+      },
+      poll() {
+        const disjoint = !!g.getParameter(ext.GPU_DISJOINT_EXT);
+        while (pending.length) {
+          const { q: q2, t } = pending[0];
+          if (!g.getQueryParameter(q2, g.QUERY_RESULT_AVAILABLE))
+            break;
+          if (!disjoint)
+            given(t, g.getQueryParameter(q2, g.QUERY_RESULT) / 1e6);
+          g.deleteQuery(q2);
+          pending.shift();
+        }
+      }
+    };
+  }
+  function meterLink(to, report) {
+    return `http://${to}/meter#${encodeURIComponent("NSWP-METER " + JSON.stringify(report))}`;
+  }
+  function offerSend(to, report) {
+    if (typeof document === "undefined" || !document.body)
+      return;
+    const box = document.createElement("div");
+    box.setAttribute("style", "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:8px;font:20px system-ui,sans-serif");
+    const send = document.createElement("button");
+    send.textContent = "Send meter report";
+    send.setAttribute("style", "padding:16px 26px;border:0;border-radius:12px;background:#f7931a;color:#111;font:inherit;cursor:pointer");
+    const close = document.createElement("button");
+    close.textContent = "\xD7";
+    close.setAttribute("aria-label", "Close");
+    close.setAttribute("style", "padding:16px 20px;border:0;border-radius:12px;background:#2a3140;color:#e8ecf2;font:inherit;cursor:pointer");
+    send.onclick = () => {
+      window.open(meterLink(to, report), "_blank", "noopener");
+      send.textContent = "Sent? Send again";
+    };
+    close.onclick = () => box.remove();
+    box.append(send, close);
+    document.body.append(box);
+  }
+  var meterStarted = false;
+  function startMeter(o = {}) {
+    const search = o.search ?? (typeof location !== "undefined" ? location.search : "");
+    const asked2 = meterAsked(search);
+    if (!asked2 || meterStarted)
+      return null;
+    meterStarted = true;
+    let current = null;
+    const watch2 = (session2) => {
+      if (!session2 || typeof session2.requestAnimationFrame !== "function" || current)
+        return;
+      const run2 = meterRun(session2, asked2, o, () => {
+        if (current === run2)
+          current = null;
+      });
+      current = run2;
+    };
+    const XRSystemClass = globalThis.XRSystem;
+    const xr = globalThis.navigator?.xr;
+    const target2 = XRSystemClass?.prototype ?? xr;
+    for (const name of ["requestSession", "offerSession"]) {
+      const given = target2?.[name];
+      if (!target2 || typeof given !== "function")
+        continue;
+      target2[name] = function(mode, init) {
+        return given.call(this, mode, init).then((session2) => {
+          if (mode !== "inline")
+            watch2(session2);
+          return session2;
+        });
+      };
+    }
+    console.info(`NSWP meter on: ${asked2.seconds} s from 5 s after VR starts${asked2.to ? `, report offered to ${asked2.to}` : ""}.`);
+    return { seconds: asked2.seconds, watch: (session2) => watch2(session2), stop: () => current?.stop() };
+  }
+  function meterRun(session2, asked2, o, done) {
+    const count3 = new MeterCount({ seconds: asked2.seconds });
+    const timer = gpuTimer(o.gl, (t, ms) => count3.gpu(t, ms));
+    let reported = false;
+    const observer = typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask") ? new PerformanceObserver((list) => {
+      for (const e of list.getEntries())
+        count3.longTask(e.startTime, e.duration);
+    }) : null;
+    try {
+      observer?.observe({ type: "longtask" });
+    } catch {
+    }
+    const raf = session2.requestAnimationFrame.bind(session2);
+    session2.requestAnimationFrame = (callback) => raf((t, frame2) => {
+      const s = performance.now();
+      if (count3.state !== "done")
+        timer?.begin(t);
+      try {
+        callback(t, frame2);
+      } finally {
+        timer?.end();
+        const scriptMs = performance.now() - s;
+        try {
+          timer?.poll();
+        } catch {
+        }
+        const stats = o.stats?.();
+        const step = count3.frame(t, {
+          scriptMs,
+          ...session2.frameRate ? { hz: session2.frameRate } : {},
+          ...stats ? { calls: stats.calls, triangles: stats.triangles } : {}
+        });
+        if (step.finished) {
+          buzz(session2, 2);
+          report();
+        } else if (step.partStarted)
+          buzz(session2);
+      }
+    });
+    const onVisibility = () => {
+      if (session2.visibilityState !== "visible")
+        count3.hide();
+    };
+    session2.addEventListener("visibilitychange", onVisibility);
+    session2.addEventListener("end", () => {
+      count3.end("vr-ended");
+      report();
+    });
+    function report() {
+      if (reported)
+        return;
+      reported = true;
+      setTimeout(() => {
+        observer?.disconnect();
+        const { parts: parts4, whole: whole2 } = count3.summary();
+        const layer = session2.renderState?.baseLayer;
+        const nav = navigator;
+        const ua = nav.userAgent ?? "";
+        const r = {
+          format: METER_FORMAT,
+          label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
+          browser: browserName(ua),
+          userAgent: ua.slice(0, 200),
+          page: typeof location !== "undefined" ? location.origin + location.pathname : "",
+          ...o.kit ? { kit: o.kit } : {},
+          hz: count3.hz,
+          hzSource: count3.hzSource,
+          asked: asked2.seconds,
+          seconds: count3.counted(),
+          endedEarly: count3.endReason !== "time",
+          endReason: count3.endReason ?? "stopped",
+          hidden: count3.hidden,
+          gpu: whole2.gpuMedianMs === null ? "not given" : "given",
+          device: {
+            ...nav.hardwareConcurrency ? { cores: nav.hardwareConcurrency } : {},
+            ...nav.deviceMemory ? { memoryGb: nav.deviceMemory } : {},
+            ...layer?.framebufferWidth ? { eyeWidth: Math.round(layer.framebufferWidth / 2), eyeHeight: layer.framebufferHeight } : {},
+            ...typeof layer?.fixedFoveation === "number" ? { foveation: layer.fixedFoveation } : {},
+            ...session2.supportedFrameRates ? { frameRates: Array.from(session2.supportedFrameRates) } : {}
+          },
+          parts: parts4,
+          whole: whole2
+        };
+        console.info("NSWP-METER " + JSON.stringify(r));
+        globalThis.__nswpMeter = r;
+        o.onReport?.(r);
+        if (asked2.to)
+          offerSend(asked2.to, r);
+        done();
+      }, METER.settleMs);
+    }
+    return { session: session2, stop: () => (count3.end("stopped"), report()) };
+  }
 
   // packages/core/dist/door-glow.js
   var DOOR_GLOW = {
@@ -59388,6 +59836,24 @@ else diffuseColor.rgb = pGlow * 0.3;`
     limbAtLength(knee, foot, shin);
   }
 
+  // packages/sdk/src/docent-view.ts
+  var docentView = null;
+  function docentPixelsPerMetre(view2 = docentView) {
+    if (!view2) return 0;
+    const { renderer, camera } = view2;
+    const xr = renderer.xr;
+    if (xr.isPresenting) {
+      const eye = xr.getCamera().cameras[0];
+      const layer = xr.getBaseLayer?.();
+      const tall2 = layer?.framebufferHeight ?? layer?.textureHeight ?? 0;
+      const p2 = eye?.projectionMatrix.elements[5] ?? 0;
+      return p2 > 0 && tall2 > 0 ? p2 * tall2 / 2 : 0;
+    }
+    const p = camera.projectionMatrix?.elements[5] ?? 0;
+    const tall = renderer.domElement?.clientHeight ?? 0;
+    return p > 0 && tall > 0 ? p * tall / 2 : 0;
+  }
+
   // packages/sdk/src/held.ts
   function heldTurn(grip) {
     const p = new Vector3(...grip.palm).normalize();
@@ -59563,6 +60029,16 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/docent.ts
   var DOCENT_LIMITS = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 };
+  var DOCENT_MESH = { height: 1.75, finest: 600, middle: 160, hysteresis: 0.1 };
+  function docentMeshBySize(pixels2, previous, m = DOCENT_MESH) {
+    if (!(pixels2 >= 0)) return previous ?? 0;
+    const at = (k2) => k2 === 0 ? m.finest : m.middle;
+    if (previous === void 0) return pixels2 >= m.finest ? 0 : pixels2 >= m.middle ? 1 : 2;
+    let k = previous;
+    while (k > 0 && pixels2 >= at(k - 1) * (1 + m.hysteresis)) k = k - 1;
+    while (k < 2 && pixels2 < at(k) * (1 - m.hysteresis)) k = k + 1;
+    return k;
+  }
   var DOCENT_HAND_REST = { pose: "relaxed", amount: 0.5 };
   function docentHandPose(c, holdsTrigger = false) {
     const t = Math.min(1, Math.max(0, c.trigger / 0.9));
@@ -59742,15 +60218,16 @@ if (fuv.x <= 1.0) {
     const eye = scene.getObjectByName("eye") ? at("eye") : at("head");
     return { scene, clips, legs, arms, torso, ankleY, eyes: eye.y, eyeZ: Math.max(0, eye.z), ranges: docentRanges(extras) };
   }
-  function docentPlan(distances, limits = DOCENT_LIMITS) {
+  function docentPlan(distances, limits = DOCENT_LIMITS, perMetre = docentPixelsPerMetre()) {
     const order = distances.map((d, i) => [d, i]).sort((a, b) => a[0] - b[0]);
     const plan = new Array(distances.length);
+    const tall = (d) => perMetre > 0 ? { onScreen: d > 0 ? DOCENT_MESH.height * perMetre / d : Infinity } : {};
     let full = 0;
     for (const [d, i] of order) {
       if (d < limits.lod2 && full < limits.rigs) {
         full++;
-        plan[i] = { level: d < limits.lod1 ? 0 : 1, moves: "full" };
-      } else plan[i] = { level: 2, moves: d < limits.glide ? "far" : "glide" };
+        plan[i] = { level: d < limits.lod1 ? 0 : 1, moves: "full", ...tall(d) };
+      } else plan[i] = { level: 2, moves: d < limits.glide ? "far" : "glide", ...tall(d) };
     }
     return plan;
   }
@@ -60015,6 +60492,7 @@ if (fuv.x <= 1.0) {
     let hatMoves = null;
     let hatStill = () => false;
     let drawnAt = 0;
+    let sizedMesh;
     const showWorn = (level2) => {
       if (body?.accessory) body.accessory.visible = level2 < 2 && !hat;
       if (hat) hat.visible = level2 < 2;
@@ -60101,11 +60579,13 @@ if (fuv.x <= 1.0) {
       b.neck.rotation.x += performNow.nod;
       b.spine.rotation.x += performNow.lean;
     };
-    const step = (dt, level2 = 0, moves = "full") => {
+    const step = (dt, level2 = 0, moves = "full", onScreen) => {
       const b = body;
       if (!b) return;
       const { file, model: model2 } = b;
-      b.lods.forEach((l, i) => l && (l.visible = i === level2));
+      if (onScreen !== void 0) sizedMesh = docentMeshBySize(onScreen, sizedMesh);
+      const mesh = onScreen === void 0 ? level2 : Math.max(level2, sizedMesh);
+      b.lods.forEach((l, i) => l && (l.visible = i === mesh));
       drawnAt = level2;
       showWorn(level2);
       if (hatMoves && level2 < 2 && !hatStill()) hatMoves.update(dt);
@@ -64605,7 +65085,7 @@ if (fuv.x <= 1.0) {
           }
         }
         const plan = docentPlan(docents.map((x) => x.far));
-        docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i].level, plan[i].moves));
+        docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i].level, plan[i].moves, plan[i].onScreen));
         tendModels(dt);
         play2?.update(dt);
       },
@@ -74333,6 +74813,7 @@ ${who2}`;
   }
   function start(options) {
     const o = read5(options);
+    startMeter({ label: () => document.title || location.hostname, kit: KIT_VERSION });
     if (typeof o.airlock === "string" && o.airlock) configure({ defaultAirlock: o.airlock });
     if (typeof o.signer === "string") {
       try {

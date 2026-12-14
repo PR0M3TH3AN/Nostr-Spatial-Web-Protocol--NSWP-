@@ -27,6 +27,7 @@ import { hypot, emojiOnly, generatedLook, type HandsClosed, type Look, type Play
 import { docentPaint, paintedBody } from "./docent-paint.js";
 import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type TorsoSlice, type Vec } from "./docent-walk.js";
 import type { Figure } from "./figure.js";
+import { docentPixelsPerMetre } from "./docent-view.js";
 import { heldTurn, mirroredGrip, type HowHeld, type HeldGrip } from "./held.js";
 import { CHEST_DOTS, chestPicture, dotsTexture, EYE_DOTS, faceAtlas, ledPanel, personFace, type LedPanel } from "./docent-screens.js";
 
@@ -39,6 +40,32 @@ import { CHEST_DOTS, chestPicture, dotsTexture, EYE_DOTS, faceAtlas, ledPanel, p
  * `DOCENT_LIMITS.rigs = 8`, say, where sixteen cost too much (measured on a laptop only, so far).
  */
 export const DOCENT_LIMITS: { rigs: number; lod1: number; lod2: number; glide: number; farHz: number } = { rigs: 16, lod1: 4, lod2: 12, glide: 30, farHz: 5 };
+
+/**
+ * Which of its three meshes a Docent is drawn with, by how tall it is on the screen, in the screen's pixels (a
+ * headset's: its eye buffer's). What it wears and does keeps to `DOCENT_LIMITS` by distance: its hat, its accessory,
+ * its hands closing, how often its limbs are set. Only the mesh is chosen here, and never finer than its level.
+ * From `finest` pixels tall the finest mesh, from `middle` the middle one, under that the plainest: a Docent across
+ * the room is a hundred pixels tall, where the plainest mesh draws as the finest does (the Cathedral's stage,
+ * 2026-12-14), and one up close keeps the middle mesh at least. A mesh changes only once its size is `hysteresis`
+ * past the threshold, so a Docent standing at one, or a head swaying in a headset, doesn't flip between two.
+ * `height` is the Docent's own standing height in metres. Read afresh each frame, as the limits are.
+ */
+export { docentPixelsPerMetre, watchDocentView } from "./docent-view.js";
+
+export const DOCENT_MESH: { height: number; finest: number; middle: number; hysteresis: number } = { height: 1.75, finest: 600, middle: 160, hysteresis: 0.1 };
+
+/** The mesh for a Docent this many pixels tall, given the mesh it was last drawn with (the size's own choice). */
+export function docentMeshBySize(pixels: number, previous?: 0 | 1 | 2, m: { finest: number; middle: number; hysteresis: number } = DOCENT_MESH): 0 | 1 | 2 {
+  if (!(pixels >= 0)) return previous ?? 0;
+  const at = (k: 0 | 1 | 2) => (k === 0 ? m.finest : m.middle);
+  if (previous === undefined) return pixels >= m.finest ? 0 : pixels >= m.middle ? 1 : 2;
+  let k: 0 | 1 | 2 = previous;
+  while (k > 0 && pixels >= at((k - 1) as 0 | 1) * (1 + m.hysteresis)) k = (k - 1) as 0 | 1 | 2;
+  while (k < 2 && pixels < at(k) * (1 - m.hysteresis)) k = (k + 1) as 0 | 1 | 2;
+  return k;
+}
+
 
 /** What an agent's chest says it is (the agents' `designation`): drawn on its chest screen. A person never has one. */
 export interface DocentDesignation {
@@ -101,9 +128,10 @@ export interface DocentFigure extends Figure {
   readonly options: DocentOptions;
   /**
    * Stand, walk and look from where the head is now, `dt` seconds on. `level` is the level of detail to draw, 0 the
-   * finest; `moves` how much of it to work out (`docentPlan`).
+   * finest; `moves` how much of it to work out; `onScreen` how many pixels tall it is, which chooses its mesh where
+   * given (`docentPlan`, `DOCENT_MESH`).
    */
-  step(dt: number, level?: 0 | 1 | 2, moves?: DocentMoves): void;
+  step(dt: number, level?: 0 | 1 | 2, moves?: DocentMoves, onScreen?: number): void;
   /**
    * What its eye shows: a picture already in dots (24 by 24: their profile picture, `loadPictureDots`), or null for
    * the face from the artist's set their mark chooses.
@@ -504,16 +532,23 @@ function measureDocent(scene: THREE.Object3D, clips: THREE.AnimationClip[], extr
 /**
  * Which level of detail each Docent is drawn at and how much of it moves, given how far each is from the viewer, in
  * the same order: the nearest `rigs` within `lod2` move fully, the rest a few times a second, and the far ones glide.
+ * Where the view is known (`watchDocentView`; or `perMetre`, `docentPixelsPerMetre`'s), `onScreen` says how many
+ * pixels tall each is, for `step` to choose its mesh by (`DOCENT_MESH`).
  */
-export function docentPlan(distances: readonly number[], limits: { rigs: number; lod1: number; lod2: number; glide: number } = DOCENT_LIMITS): { level: 0 | 1 | 2; moves: DocentMoves }[] {
+export function docentPlan(
+  distances: readonly number[],
+  limits: { rigs: number; lod1: number; lod2: number; glide: number } = DOCENT_LIMITS,
+  perMetre: number = docentPixelsPerMetre(),
+): { level: 0 | 1 | 2; moves: DocentMoves; onScreen?: number }[] {
   const order = distances.map((d, i) => [d, i] as const).sort((a, b) => a[0] - b[0]);
-  const plan = new Array<{ level: 0 | 1 | 2; moves: DocentMoves }>(distances.length);
+  const plan = new Array<{ level: 0 | 1 | 2; moves: DocentMoves; onScreen?: number }>(distances.length);
+  const tall = (d: number) => (perMetre > 0 ? { onScreen: d > 0 ? (DOCENT_MESH.height * perMetre) / d : Infinity } : {});
   let full = 0;
   for (const [d, i] of order) {
     if (d < limits.lod2 && full < limits.rigs) {
       full++;
-      plan[i] = { level: d < limits.lod1 ? 0 : 1, moves: "full" };
-    } else plan[i] = { level: 2, moves: d < limits.glide ? "far" : "glide" };
+      plan[i] = { level: d < limits.lod1 ? 0 : 1, moves: "full", ...tall(d) };
+    } else plan[i] = { level: 2, moves: d < limits.glide ? "far" : "glide", ...tall(d) };
   }
   return plan;
 }
@@ -898,6 +933,8 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   let hatMoves: THREE.AnimationMixer | null = null;
   let hatStill: () => boolean = () => false;
   let drawnAt: 0 | 1 | 2 = 0;
+  /** The mesh its size on the screen last chose (`docentMeshBySize`), for the next frame's hysteresis. */
+  let sizedMesh: 0 | 1 | 2 | undefined;
   /** A hat in place of the accessory; neither on a far Docent. */
   const showWorn = (level: 0 | 1 | 2) => {
     if (body?.accessory) body.accessory.visible = level < 2 && !hat;
@@ -1006,11 +1043,14 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     b.spine.rotation.x += performNow.lean;
   };
 
-  const step = (dt: number, level: 0 | 1 | 2 = 0, moves: DocentMoves = "full") => {
+  const step = (dt: number, level: 0 | 1 | 2 = 0, moves: DocentMoves = "full", onScreen?: number) => {
     const b = body;
     if (!b) return;
     const { file, model } = b;
-    b.lods.forEach((l, i) => l && (l.visible = i === level));
+    // The mesh by its size on the screen, never finer than its level; what it wears and does keeps to the level.
+    if (onScreen !== undefined) sizedMesh = docentMeshBySize(onScreen, sizedMesh);
+    const mesh = onScreen === undefined ? level : (Math.max(level, sizedMesh!) as 0 | 1 | 2);
+    b.lods.forEach((l, i) => l && (l.visible = i === mesh));
     drawnAt = level;
     showWorn(level);
     if (hatMoves && level < 2 && !hatStill()) hatMoves.update(dt);
