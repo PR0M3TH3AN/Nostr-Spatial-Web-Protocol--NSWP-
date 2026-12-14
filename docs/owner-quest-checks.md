@@ -1672,3 +1672,16 @@ Gallery, in VR, in the Quest's own browser or BitBrowser:
 
 - Say: whether the menu ever moved as it opened, and whether every quick press landed on the tab you meant.
 - Say: whether you miss the menu unfolding as it opens (it still does when it floats in front of you, with no arm).
+
+## 84. Phone sign-in and a new account in BitPortal's room, ending signed in (four minutes; live since BitLogin 188, 2026-12-14)
+
+**Why:** at 18:49 on 2026-12-11 a phone sign-in in BitPortal's room finished on the phone but left the headset as a
+guest. A race between two signers caused it, fixed in BitLogin 184 and 186; both orders are now tried in every test run. Tried only
+in a made-up headset. On the Quest, in BitPortal's room (BitBrowser or the Quest's own browser), signed out:
+
+1. Open the menu, You, Sign in, and choose the phone. Finish on your phone.
+2. Sign out, then do it again choosing to make a new account, and finish on your phone.
+
+- Say: whether both times the headset ended signed in, with your name in the room, without a second press.
+- Say: whether the page left the room or reloaded (for now it may, once; staying in place comes with BitPortal's next
+  update).
