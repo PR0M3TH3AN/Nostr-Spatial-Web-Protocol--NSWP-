@@ -26,12 +26,12 @@ much of its own as it likes. It may not leave one out, or bury one more than a
 single deliberate action deep. In a headset that is one `select`; on a flat
 screen, one click or key.
 
-**And they can always reach those things the same way.** One gesture on each
-kind of device brings the visitor's console up over whatever a world is
-showing, and no world takes that gesture for itself: the key left of 1 at a
-desk, a tap on the mark or two fingers held still on a touch screen, a palm
-turned up in a headset
-([NSWP-11](11-the-visitors-console.md)).
+**The visitor always has a way in.** Honor the shared summons in
+[NSWP-11](11-the-visitors-console.md). In a game the desk key and the
+two-finger hold reach game pause first. Only activating the Arch switches
+to the visitor interface. Keep it one action away on desktop, touch and
+the forearm. A game must offer the same interface and the same optional
+sign-in on a direct visit as through a door.
 
 **They arrive in the form they left in:** laid out for touch if they were
 using touch, for a mouse and keys if they were at a desk, and offered the

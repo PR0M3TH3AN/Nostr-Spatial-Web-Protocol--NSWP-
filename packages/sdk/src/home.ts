@@ -17,7 +17,8 @@ import { categoryWords, itemsWords, checkDestination, checkPictureBytes, encodeN
 import { createAlloy, type Alloy } from "./alloy.js";
 import { createEnvironment } from "./environment.js";
 import { MeshBuilder } from "./mesh.js";
-import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, PORTAL_SIGN_HEIGHT, PORTAL_SPRING as SPRING } from "./gate-size.js";
+import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING, PORTAL_SIGN_HEIGHT, PORTAL_SPRING as SPRING } from "./gate-size.js";
+import { hyperspaceMaterial, leadsToMainPlace, mainDoorDetail, mainDoorFrameGeometry, mainDoorStill } from "./main-door.js";
 import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, addTable, addWall, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH } from "./models.js";
 import { createPortalWindow, textSprite, type PortalWindowOptions } from "./three.js";
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
@@ -45,6 +46,12 @@ export interface PortalGateOptions {
    * lines on dark, for a place with a neon look. The opening, its glow and its sign are the same either way.
    */
   frame?: "alloy" | "wire";
+  /**
+   * Whether this is the door to the visitor's main place (main-door.ts): taller, warm neon round it, hyperspace inside,
+   * the same in every world, whatever `color` and `frame` say. Left out: whether its address is the main place the kit
+   * offers (`arrival.mainPlace()`).
+   */
+  main?: boolean;
 }
 
 export interface PortalGate {
@@ -53,6 +60,8 @@ export interface PortalGate {
   /** The surface to aim at: test rays against this. */
   target: THREE.Mesh;
   destination: PortalDestination;
+  /** Whether it is the door to the visitor's main place, drawn as that door (`PortalGateOptions.main`). */
+  readonly main: boolean;
   /** 1 while a visitor is aiming at the portal, 0 otherwise. The glow follows it. */
   aimed: number;
   setLabel(label: string): void;
@@ -241,18 +250,20 @@ export function gateGlowGeometry(): THREE.BufferGeometry {
  * The light a doorway gives off: a soft glow round its arch and a pool on the
  * floor in front and behind. Drawn, since nothing here is lit by lights.
  */
-function gateGlow(color: THREE.Color): { group: THREE.Group; material: THREE.ShaderMaterial } {
+function gateGlow(color: THREE.Color, o: { spring?: number; pool?: THREE.Color } = {}): { group: THREE.Group; material: THREE.ShaderMaterial } {
   const material = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    uniforms: { uColor: { value: color }, uAim: { value: 0 }, uSpring: { value: SPRING }, uRadius: { value: PORTAL_WIDTH / 2 + 0.09 }, uStrength: { value: DOOR_GLOW_STRENGTH } },
+    uniforms: { uColor: { value: color }, uPool: { value: o.pool ?? color }, uAim: { value: 0 }, uSpring: { value: o.spring ?? SPRING }, uRadius: { value: PORTAL_WIDTH / 2 + 0.09 }, uStrength: { value: DOOR_GLOW_STRENGTH } },
     vertexShader: "attribute float floor; varying vec2 vAt; varying float vFloor; void main(){ vAt = position.xy; vFloor = floor; vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }",
-    fragmentShader: `uniform vec3 uColor; uniform float uAim; uniform float uSpring; uniform float uRadius; uniform float uStrength; varying vec2 vAt; varying float vFloor;
+    fragmentShader: `uniform vec3 uColor; uniform vec3 uPool; uniform float uAim; uniform float uSpring; uniform float uRadius; uniform float uStrength; varying vec2 vAt; varying float vFloor;
       void main(){
         float a;
+        vec3 col = uColor;
         if (vFloor > 0.5) {
+          col = uPool;
           // On the floor: brightest under the opening, gone a couple of metres out.
           vec2 q = vAt / vec2(1.7, 2.4);
           a = pow(max(1.0 - dot(q, q), 0.0), 2.0) * 0.2;
@@ -260,7 +271,7 @@ function gateGlow(color: THREE.Color): { group: THREE.Group; material: THREE.Sha
           float d = vAt.y < uSpring ? abs(abs(vAt.x) - uRadius) : abs(length(vAt - vec2(0.0, uSpring)) - uRadius);
           a = (exp(-d * 5.0) * 0.16 + exp(-d * 18.0) * 0.2) * smoothstep(-0.02, 0.5, vAt.y);
         }
-        gl_FragColor = vec4(uColor, a * (0.8 + 0.6 * uAim) * uStrength);
+        gl_FragColor = vec4(col, a * (0.8 + 0.6 * uAim) * uStrength);
         #include <colorspace_fragment>
       }`,
   });
@@ -324,24 +335,33 @@ export function wireFrameGeometry(): THREE.BufferGeometry {
 export { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH } from "./gate-size.js";
 
 export function createPortalGate(destination: PortalDestination, opts: PortalGateOptions = {}): PortalGate {
-  const color = new THREE.Color(opts.color ?? 0x4cc9f0);
-  const textColor = opts.textColor ?? "#f2f3f6";
+  // The main place's door is itself everywhere: its own colours, frame and height, whatever this world's are.
+  const main = opts.main ?? leadsToMainPlace(destination.url);
+  const color = new THREE.Color(main ? MAIN_DOOR_NEON : (opts.color ?? 0x4cc9f0));
+  const textColor = main ? "#ffd9a6" : (opts.textColor ?? "#f2f3f6");
+  const height = main ? MAIN_DOOR_HEIGHT : PORTAL_HEIGHT;
   const group = new THREE.Group();
   // The frame: polished metal, or (a neon place) its edges as lit lines, unlit and untouched by tone mapping.
-  const wire = opts.frame === "wire";
-  const alloy = wire ? null : createAlloy(color, { gloss: 0.75 });
+  const wire = !main && opts.frame === "wire";
+  const alloy = wire ? null : createAlloy(color, main ? { gloss: 0.9 } : { gloss: 0.75 });
   const wireMaterial = wire ? new THREE.MeshBasicMaterial({ color, toneMapped: false }) : null;
-  const frame = new THREE.Mesh(wire ? wireFrameGeometry() : archFrameGeometry(), (alloy ?? wireMaterial)!);
-  const veil = veilMaterial(color);
-  const plane = new THREE.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT);
+  const frame = new THREE.Mesh(main ? mainDoorFrameGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), (alloy ?? wireMaterial)!);
+  // What fills the opening: the veil, or the main place's hyperspace.
+  const veil = main ? hyperspaceMaterial(mainDoorDetail()) : veilMaterial(color);
+  const still = main ? mainDoorStill() : null;
+  let hyperTime = 0;
+  const plane = new THREE.PlaneGeometry(PORTAL_WIDTH, height);
   const target = new THREE.Mesh(plane, veil);
   target.name = "portal";
-  target.position.y = PORTAL_HEIGHT / 2;
-  // Its light, in a colour of its own (`setGlow`): the colour it was made with until told otherwise.
+  target.position.y = height / 2;
+  // Its light, in a colour of its own (`setGlow`): the colour it was made with until told otherwise. The main place's
+  // door keeps its warm neon round the arch and hyperspace's blue on the floor.
   const glowColor = color.clone();
-  const glow = gateGlow(glowColor);
+  const glow = gateGlow(glowColor, main ? { spring: MAIN_DOOR_SPRING, pool: new THREE.Color(MAIN_DOOR_HYPERSPACE) } : {});
   const glowEase = { from: color.clone(), to: color.clone(), left: 0, s: 0 };
   const offers = createDoorOffers(opts.offers ?? [], { color, textColor });
+  // Clear of the main door's wings.
+  if (main) offers.group.position.x = -0.32;
   group.add(frame, target, glow.group, offers.group);
 
   let sign: THREE.Sprite | null = null;
@@ -358,7 +378,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       sign.material.dispose();
     }
     sign = textSprite(`${label}\n${addressLine(destination, category)}${rating ? `\n${rating}` : ""}${items ? `\n${items}` : ""}`, textColor, 2.2);
-    sign.position.set(0, PORTAL_SIGN_HEIGHT, 0);
+    sign.position.set(0, main ? MAIN_DOOR_SIGN_HEIGHT : PORTAL_SIGN_HEIGHT, 0);
     group.add(sign);
   };
   setLabel(said);
@@ -384,6 +404,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
     group,
     target,
     destination,
+    main,
     aimed: 0,
     setLabel,
     offers,
@@ -415,13 +436,16 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       for (let i = windows.length - 1; i >= 0; i--) if (windows[i]!.parent !== target) windows.splice(i, 1);
       const through = createPortalWindow(plane, pano, { ...windowOpts, mask: archMaskTexture() });
       if (keepPicture) through.userData.keepPicture = true;
+      // The main place's door shows hyperspace, never a picture: the window is kept, for whoever asked, and not drawn.
+      if (main) (through.material as THREE.Material).visible = false;
       through.position.z = 0.004; // just in front of the veil, which stays as the fallback and the target
       target.add(through);
       windows.push(through);
       return through;
     },
     setGlow(next, o = {}) {
-      if (gone) return;
+      // The main place's door keeps its own warm light, whatever its picture's colour.
+      if (gone || main) return;
       const to = next === null ? color : new THREE.Color(next);
       const s = Math.max(0, o.fade ?? DOOR_GLOW_FADE_S);
       glowEase.from.copy(glowColor);
@@ -441,7 +465,9 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
         glowColor.copy(glowEase.from).lerp(glowEase.to, k * k * (3 - 2 * k));
       }
       aim += (gate.aimed - aim) * Math.min(1, dt * 12);
-      veil.uniforms.uTime!.value = t;
+      // Hyperspace's own clock, held while the visitor wants things still: its turning with the angle stays.
+      if (still) veil.uniforms.uTime!.value = hyperTime = still() ? hyperTime : hyperTime + Math.max(0, Math.min(dt, 0.1));
+      else veil.uniforms.uTime!.value = t;
       veil.uniforms.uAim!.value = aim;
       glow.material.uniforms.uAim!.value = aim;
       if (alloy) {

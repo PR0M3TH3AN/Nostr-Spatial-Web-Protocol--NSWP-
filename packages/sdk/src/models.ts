@@ -10,7 +10,7 @@ import * as THREE from "three";
 import type { Frame, MeshBuilder, P2, V3 } from "./mesh.js";
 import type { Footprint, Seat } from "./solids.js";
 
-import { PORTAL_HEIGHT, PORTAL_SPRING as SPRING, PORTAL_WIDTH } from "./gate-size.js";
+import { MAIN_DOOR_SPRING, PORTAL_HEIGHT, PORTAL_SPRING as SPRING, PORTAL_WIDTH } from "./gate-size.js";
 import { hypot } from "@nswp/core";
 
 /** The doorway's opening, in metres. */
@@ -91,6 +91,88 @@ export function addArchFrame(b: MeshBuilder): void {
   b.box([0.24, 0.26, 0.28], [0, top + 0.02, 0], { bevel: 0.03, shade: 1.15 });
   for (const z of [0.141, -0.141])
     b.quad([0, top + 0.09, z], [0.05, top + 0.02, z], [0, top - 0.05, z], [-0.05, top + 0.02, z], { glow: 1 }, [0, 0, z > 0 ? 1 : -1]);
+}
+
+// The main place's door frame's measures, in metres (addMainDoorFrame).
+const MD_HW = 0.09; // half the arch's moulding, across
+const MD_HD = 0.12; // half its depth, front to back
+const MD_R = PORTAL_WIDTH / 2 + MD_HW; // the arch's middle line
+const MD_FOOT = 0.2;
+const MD_WING_R = MD_R + MD_HW + 0.2; // the wings' middle line, outside the arch
+const MD_WING_SPRING = 1.02;
+const MD_WING_HW = 0.05;
+const MD_WING_HD = 0.08;
+
+/**
+ * The door to the visitor's main place (main-door.ts; docs/plans/the-cyberspace-door.md): a round arch 1.25 times as
+ * tall as the standard door's, its moulding with a line of neon round the opening front and back; a lower arch either
+ * side like wings, curving in to meet its sides; three stepped spires on its crown, each with neon up its face; and
+ * the blocks and threshold it stands on. Its lights are the alloy's: drawn in the door's warm neon.
+ */
+export function addMainDoorFrame(b: MeshBuilder): void {
+  b.tone.set(0x323a44); // brushed steel: the neon carries the warmth
+  // The arch: the standard door's moulding, swept up its taller sides and round its head.
+  const arch: Frame[] = [];
+  let t = 0;
+  const add = (path: Frame[], p: V3, x: V3) => {
+    const prev = path[path.length - 1];
+    if (prev) t += Math.hypot(p[0] - prev.p[0], p[1] - prev.p[1]);
+    path.push({ p, x, y: [0, 0, 1], t });
+  };
+  add(arch, [-MD_R, MD_FOOT, 0], [-1, 0, 0]);
+  const STEPS = 32;
+  for (let i = 0; i <= STEPS; i++) {
+    const a = Math.PI - (i / STEPS) * Math.PI;
+    add(arch, [Math.cos(a) * MD_R, MAIN_DOOR_SPRING + Math.sin(a) * MD_R, 0], [Math.cos(a), Math.sin(a), 0]);
+  }
+  add(arch, [MD_R, MD_FOOT, 0], [1, 0, 0]);
+  b.sweep(mouldingProfile(MD_HW, MD_HD, 0.028, 0.017, 0.022), arch, mouldingPaint);
+  // An inner line of neon round the opening, front and back.
+  for (const z of [MD_HD + 0.001, -MD_HD - 0.001]) {
+    const r = PORTAL_WIDTH / 2 + 0.012;
+    let prev: V3 = [-r, MD_FOOT, z];
+    const lit = (to: V3) => {
+      b.line(prev, to, 0.014, [0, 0, Math.sign(z)]);
+      prev = to;
+    };
+    lit([-r, MAIN_DOOR_SPRING, z]);
+    for (let i = 1; i <= STEPS; i++) {
+      const a = Math.PI - (i / STEPS) * Math.PI;
+      lit([Math.cos(a) * r, MAIN_DOOR_SPRING + Math.sin(a) * r, z]);
+    }
+    lit([r, MD_FOOT, z]);
+  }
+  // The wings: a lower arch either side, rising from the floor and curving in to meet the arch's side.
+  const meet = Math.acos(-(MD_R + MD_HW) / MD_WING_R); // where the wing's middle line reaches the arch's outside
+  for (const side of [-1, 1]) {
+    // The left one is swept up from the floor and in; the right one, as the arch's own right side is, from the top down,
+    // so that both face outward.
+    const points: [V3, V3][] = [[[-MD_WING_R, 0.06, -0.02], [-1, 0, 0]]];
+    const W = 14;
+    for (let i = 0; i <= W; i++) {
+      const a = Math.PI - (i / W) * (Math.PI - meet);
+      points.push([[Math.cos(a) * MD_WING_R, MD_WING_SPRING + Math.sin(a) * MD_WING_R, -0.02], [Math.cos(a), Math.sin(a), 0]]);
+    }
+    const placed = side < 0 ? points : points.map(([p, x]): [V3, V3] => [[-p[0], p[1], p[2]], [-x[0], x[1], x[2]]]).reverse();
+    const wing: Frame[] = [];
+    t = 0;
+    for (const [p, x] of placed) add(wing, p, x);
+    b.sweep(mouldingProfile(MD_WING_HW, MD_WING_HD, 0.016, 0.01, 0.014), wing, mouldingPaint);
+    b.box([0.3, 0.06, 0.3], [side * MD_WING_R, 0.03, -0.02], { bevel: 0.012, shade: 1.2 });
+  }
+  // What the arch stands on: a block under each side, a threshold between them with a line of light along its edge.
+  for (const x of [-MD_R, MD_R]) {
+    b.box([0.3, MD_FOOT, 0.4], [x, MD_FOOT / 2, 0], { bevel: 0.025, panel: { margin: 0.05, depth: 0.018, faces: "z+ z-" } });
+    b.box([0.34, 0.03, 0.44], [x, MD_FOOT + 0.005, 0], { bevel: 0.01, shade: 1.3 });
+  }
+  b.box([PORTAL_WIDTH + 0.02, 0.05, 0.46], [0, 0.025, 0], { bevel: 0.015 });
+  for (const z of [0.19, -0.19]) b.line([-PORTAL_WIDTH / 2, 0.051, z], [PORTAL_WIDTH / 2, 0.051, z], 0.03, [0, 1, 0]);
+  // Three stepped spires on the crown, the middle one tallest, each with a line of neon up its face.
+  const crown = MAIN_DOOR_SPRING + MD_R + MD_HW;
+  for (const [x, w, h] of [[-0.1, 0.05, 0.3], [0, 0.07, 0.46], [0.1, 0.05, 0.3]] as const) {
+    b.box([w, h, 0.12], [x, crown - 0.05 + h / 2, 0], { bevel: 0.01, shade: 1.1 });
+    for (const z of [0.0605, -0.0605]) b.line([x, crown - 0.02, z], [x, crown - 0.05 + h - 0.015, z], 0.012, [0, 0, Math.sign(z)]);
+  }
 }
 
 /** A run of wall, `length` long and `height` high, standing along x with its face to +Z. Bays of panels between posts with a seam of light. */

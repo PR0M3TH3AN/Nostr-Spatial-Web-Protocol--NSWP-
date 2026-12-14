@@ -89,6 +89,20 @@ until they press Join. A visitor holding an invitation to a private room is
 asked about it, as before, and one who pressed Leave in this tab stays out of
 the room there, a refresh included.
 
+**Signing in or out while in the room** changes who the room sees, so the
+room is left and joined again as whoever signs for them now: the same room,
+open or private, screens they were watching let go, their microphone turned
+on again if it was on, and they are told "The room sees you as Ada now." (or
+"a guest", signing out). The kit does it by itself when the world's own
+signer changes. A page that signs a visitor in or out itself without a reload,
+as a client does in its own room, asks for it after each change with what
+`addRoomControls` returns: `const room = addRoomControls(controls, presence);`
+then `await room.rejoinAsSignedIn()`. It is true once joined again; false,
+doing nothing, where they are in no room or one is being joined or left
+already; false too where joining again didn't work, and they are told so. A
+microphone the browser doesn't give back is said, one press away. Don't
+copy the steps: they change with the room.
+
 **Arriving still in the room** (protocol/02-doors.md, "Staying joined"):
 given the arrival (`addRoomControls(controls, presence, { arrived: context })`),
 a visitor who came joined is in the open room at once, and told so. Their
@@ -1741,7 +1755,7 @@ controls.setPlaying(false);     // the round is over: the bar is back at once
 | `"full"` | Name, hotbar, the menu's button (the mark, no words; "Menu, M" on hover with a mouse), and the world's own tile beside it if it has one | The arch on a forearm turned palm up |
 | `"quiet"` | The same as `"full"`, in every world. The keyboard is the world's: the bar's number keys, M and T are off (the summons stays) | The same as `"full"` |
 | `"hidden"` | Nothing | Nothing, until the visitor summons it or the world calls `xrConsole.setOpen(true)` or `hud.setOpen(true)` |
-| While a round is played (`setPlaying(true)`, any level but hidden), or `"quiet"`, or the mouse taken | Only the faint mark in the chosen corner. The summons (`~`) brings the whole HUD up in its own places, lets the mouse go and leaves full screen alone; Enter, the arrows or a click move between its menus and the number keys press its bar; `~` or Escape puts it all away. With a free mouse, moving it into the mark's corner does the same. On a phone the mark floats alone, smaller, with no tile behind it: a tap brings the HUD up, a tap on the game puts it away | The arch on a forearm turned palm up |
+| While a round is played (`setPlaying(true)`, any level but hidden), or `"quiet"`, or the mouse taken | Keep the Arch clear. In games, the menu key and two-finger hold summon the game's UI. Only activating the Arch opens the visitor interface. The default renderer can expand on hover and show a full bar, so verify both behaviors when adapting it for a game. | Select the Arch on the forearm |
 
 The menu's button is the mark in every form: a lit doorway in a glass tile, in the world's colours, with no words. Its name, "Menu", is read aloud, and its key opens it; with a mouse, a hint says both on hover. `markSvg()` (from `nswp-sdk/ui`) gives the same mark as a picture, from the same numbers, for a page's or an app's icon: `markSvg({ accent: "#4fd08b" })` in a place's own colour, `markSvg({ tile: false })` for the doorway alone. The kit's own pictures of it are in `packages/sdk/assets/mark/` (`mark.svg`, `mark-tile.svg`, and the tile at 180, 192 and 512, and 512 maskable), made by `sh scripts/heavy.sh npx tsx scripts/make-mark.mjs`; `--accent '#rrggbb' --out <dir>` makes a set in another colour. Each reference site's page has the mark as its icon, in its own accent, and the tile for a phone's home screen.
 
@@ -1753,7 +1767,7 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   screen, a hand turned palm up (or a wrist to the eyes) in a headset. `mountHud` and the headset's
   console listen for them before your page hears anything, so you can't
   take them by accident, and there is nothing to wire. Every controller
-  button is yours. Never bind the summons to something of your own.
+  button is yours. Never bind a gameplay action to the summons.
 - **The world's tile.** A world with a menu of its own puts its tile beside
   the arch, and the visitor's summons opens the world's menu first (below).
 - **Coming and going.** The sheet is drawn over everything while it is up.
@@ -1923,13 +1937,13 @@ controls.worldMenu({ name: "The Range", picture: () => badge, tabs: ["loadout"] 
 controls.worldMenu(null); // gone
 ```
 
-- **The world's menu first.** While a world has a tile, the summons (`~` at a
-  desk, the tap on a phone) opens the world's menu. The arch stands at the head
-  of its tabs: one press, or ← then Enter, and BitPortal's menu, drawn over
-  everything, the world's own panels included. The tile stands at the head of
-  BitPortal's tabs to go back. The first time, a line says "BitPortal's menu:
-  the arch, or ← then Enter." In a headset both stand on the forearm, and the
-  visitor picks.
+- **Game interfaces.** Follow [the game standard](world-owned-interface.md).
+  The desk key and two-finger hold open game pause first. Only activation of
+  the Arch switches to the visitor controls. Keep the two interfaces mutually
+  exclusive. Return to the game with its mark or dismiss. The default tab
+  renderer can place the game tile and Arch beside one another. In a headset
+  both stand on the forearm.
+
 - **It never passes for the arch.** `worldMenu` returns false (and says why in
   the console) for the names "BitPortal", "Menu", "BitPortal's menu" or
   "BitPortal menu" in any case, a name over 24 characters, the arch's icon or a
@@ -2784,6 +2798,22 @@ category: "game" })` reads "The Arcade" over "A game at example.com". The
 category is the destination's own word, from its announcement
 ([NSWP-01](../protocol/01-worlds.md), "What kind of place it is"): copy it
 when you place the door, as you copy its picture.
+
+**The door to the visitor's main place** is drawn as no other
+([the design](plans/the-cyberspace-door.md)): 1.25 times as tall
+(`MAIN_DOOR_SCALE`), a warm neon art-deco frame with a lower arch either
+side and three spires on its crown, and hyperspace inside, drawn as depth
+behind the opening, so walking round it turns the tunnel and in a headset
+each eye sees its own. Its sign is warm too. Which door that is goes by
+address alone: the main place the Travel tab offers first
+(`arrival.mainPlace()`, the visitor's client's, or `configure({ defaultMain })`
+for someone no client brought). `createPortalGate` does it by itself, for
+the Room's doors, a hall's and a world's own; `{ main: false }` keeps a door
+plain, `{ main: true }` makes one the main place's door. Its light keeps its
+own colours, never its picture's; on a phone its tunnel draws fewer streaks,
+and where the visitor wants things still its streaks stand still. The engine
+script asks the same (`NSWP.mainDoor`), so a Godot `NswpGate` draws the same
+door.
 
 - **On a flat screen,** say what is pointed at beside the controls:
   `controls.setTarget("The Tour, at tour.example", ["Five stops that teach

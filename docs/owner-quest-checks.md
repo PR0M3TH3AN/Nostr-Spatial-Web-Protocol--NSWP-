@@ -148,8 +148,7 @@ a headset.
 1. On the same visit, go to `https://192.168.68.84:4301/` (the Gallery's
    local copy), or to `https://gallery.bitblocks.network/` (the live one,
    kit 0.87.0). Either will do.
-2. Enter VR and open the menu (the Menu button low in front of you, or
-   hold B or Y for a moment, with the hand that isn't holding anything).
+2. On the current kit enter VR, raise a wrist and select the forearm Arch.
 3. Hold each hand in front of the menu, then to its edges.
 
 **Say:** whether the menu is drawn over your hands; and whether hands held
@@ -324,7 +323,7 @@ bar under it. Until kit 0.97.0 it was behind a switch in the address (`?menu=she
 menu in every world, the Godot ones too** (the Foundry), and the old headset console is gone.
 
 1. Open any world in the Quest's browser (for example `https://gallery.bitblocks.network/`), enter VR, and open the
-   menu (the Menu button, or hold B or Y with the hand that isn't holding anything). Then the same in the Foundry (`https://foundry.bitblocks.network/`).
+   menu by selecting the forearm Arch on current kits. Then the same in the Foundry (`https://foundry.bitblocks.network/`).
 2. Read a row without leaning in. Point at tabs and rows: each comes forward a little as you point at it.
 3. Press a tab, then a row (Sound, then Effects, say). Point at a key on the bar under the menu.
 4. On a long tab, point at the menu and push a thumbstick up or down: the list scrolls, and you don't move.
@@ -553,33 +552,23 @@ this one is yours.
 on the live Foundry in a headset.
 
 1. Open the Foundry on the Quest and go into VR.
-2. Open the console (B or Y). It shows its rows, not an empty sheet.
+2. Select the forearm Arch. Check that the console shows its rows.
 3. Point at a row: it lights. Press one.
 
 - Say: whether the console showed its rows, and whether it had been blank for you before.
 
-## 24. Reload on the hand that holds it (three minutes; live since kit 0.109.0)
+## 24. Forearm access with an occupied hand
 
-**Why:** in a headset an item's second press (Reload) had no button; it was only on the console. Asked which
-button, you said "B or Y". B and Y are also your menu button, so while you hold something that reloads, the
-holding hand's B or Y reloads and the other hand's is the menu (kit PR 810, live since kit 0.109.0).
-Tried only in a made-up headset.
+This replaces the old kit 0.109.0 check. Face buttons belong to games
+and held items. Leave them free for those actions.
 
-In any world (the Grove, say), in VR, take the dart blaster in hand from the Bag:
+1. In a current world, turn a free wrist toward you. Check that the Arch appears.
+2. Select it with the other hand. Verify that only visitor controls receive input.
+3. Dismiss the menu. Verify that the previous game panel and focus return.
+4. Repeat with the opposite wrist, then in a game with a menu of its own.
+   Check that game pause and the Arch lead to separate screens.
 
-1. Fire two darts with the trigger of the hand holding it.
-2. Press B (or Y, if it is in your left hand) on the hand holding the blaster. It reloads: the darts are back in
-   the clip. No menu opens.
-3. Press Y (or B) on the other hand: the menu opens. With the menu open, press the holding hand's B: it closes
-   the menu, and doesn't reload.
-4. Hold the free hand's B or Y for a moment: the menu comes to you (the summons), as before.
-5. Put the blaster away. Now B or Y on either hand opens the menu, as before.
-6. With bare hands (no controllers) nothing is different.
-
-- Say: whether reload came on the holding hand's button, and whether the other hand's opened the menu.
-- Say: whether a menu ever opened, or a reload ever happened, when you didn't mean it.
-- Known: holding something with no second press (the lantern), both hands' B or Y are still the menu. In the
-  Foundry (Godot) B or Y is the menu on either hand for now.
+Record the headset, kit version, which hand was occupied and any lost input.
 
 ## 25. Throw the Grove's ball (three minutes; live since kit 0.109.1)
 

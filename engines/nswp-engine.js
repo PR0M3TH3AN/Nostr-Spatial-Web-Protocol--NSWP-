@@ -66,6 +66,7 @@ var NSWP = (() => {
     loaded: () => loaded2,
     loading: () => loading3,
     main: () => main,
+    mainDoor: () => mainDoor,
     menu: () => menu,
     model: () => model,
     moved: () => moved,
@@ -89,6 +90,7 @@ var NSWP = (() => {
     say: () => say2,
     signIn: () => signIn,
     start: () => start,
+    still: () => wantsStill,
     target: () => target,
     view: () => view,
     who: () => who,
@@ -18875,6 +18877,12 @@ ${e.o.says}`;
   var DOOR_SPACING = 2.5;
   var DOOR_GLOW_FADE_S = 0.6;
   var DOOR_GLOW_STRENGTH = 1.8;
+  var MAIN_DOOR_SCALE = 1.25;
+  var MAIN_DOOR_HEIGHT = PORTAL_HEIGHT * MAIN_DOOR_SCALE;
+  var MAIN_DOOR_SPRING = MAIN_DOOR_HEIGHT - PORTAL_WIDTH / 2;
+  var MAIN_DOOR_SIGN_HEIGHT = MAIN_DOOR_HEIGHT + 1.12;
+  var MAIN_DOOR_NEON = "#ffb45c";
+  var MAIN_DOOR_HYPERSPACE = "#5aa8ff";
 
   // packages/sdk/src/audio-latency.ts
   var LATENCY_MOST_S = 1;
@@ -68267,6 +68275,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       gateHeight: PORTAL_HEIGHT,
       gateSpring: PORTAL_SPRING,
       gateSignHeight: PORTAL_SIGN_HEIGHT,
+      // The door to the visitor's main place (`mainDoor(url)` says which): its height, where its head begins and its sign
+      // hangs, and its colours, the warm neon of its edges and the blue of the hyperspace inside.
+      mainDoor: { height: MAIN_DOOR_HEIGHT, spring: MAIN_DOOR_SPRING, signHeight: MAIN_DOOR_SIGN_HEIGHT, neon: MAIN_DOOR_NEON, hyperspace: MAIN_DOOR_HYPERSPACE },
       doorReach: DOOR_REACH,
       // The least distance between two doors' middles: lay doors out no nearer than this.
       doorSpacing: DOOR_SPACING,
@@ -73325,23 +73336,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       refresh();
     });
     let turning = false;
-    const asWhoTheyAre = async () => {
+    const asWhoTheyAre = async (asked2 = false) => {
       const s = presence3.session;
-      if (!s || busy || turning) return;
-      const who2 = hereAs();
-      if (!!who2 === !s.self.guest) return;
+      if (!s || busy || turning) return false;
+      if (!asked2 && !!hereAs() === !s.self.guest) return false;
       turning = busy = true;
-      const mic = presence3.micOn;
-      const name = presence3.roomName;
-      const open3 = !!name && !presence3.roomPrivate;
-      for (const key of [...watching3.keys()]) stopWatching(key);
-      presence3.leave();
       try {
-        await presence3.join(name, open3 ? { open: open3 } : {});
-        if (mic) await microphone();
-        tell2(presence3.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${presence3.session?.self.name} now.`);
-      } catch {
-        tell2("You left the room, and joining it again didn't work. Join it again from here.");
+        return await joinAgain(presence3, { stopWatching: () => [...watching3.keys()].forEach((key) => stopWatching(key)), microphone, tell: tell2 });
       } finally {
         turning = busy = false;
         refresh();
@@ -73612,10 +73613,37 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       refresh,
       following,
       messaging,
+      /**
+       * After the page signs the visitor in or out without a reload (a client signing in its own room, say): the room
+       * they are in is left and joined again as whoever signs for them now, as the kit does by itself when a world's own
+       * signer changes. Screens they were watching are let go, their microphone is turned on again if it was on, and
+       * they are told who the room sees: "The room sees you as Ada now." Resolves true once joined again; false, doing
+       * nothing, where they are in no room or one is being joined or left already; false too, with words saying so, where
+       * joining again didn't work.
+       */
+      rejoinAsSignedIn: () => asWhoTheyAre(true),
       // An open room travels as the world's does (Cyberspace's, by name, included): the next place's open room. A private
       // room doesn't: its people are not the next place's.
       travelling: () => ({ joined: !!presence3.session && !presence3.roomPrivate, mic: !!presence3.session && !presence3.roomPrivate && presence3.micOn, blocked: presence3.newlyBlocked() })
     };
+  }
+  async function joinAgain(room3, steps) {
+    if (!room3.session) return false;
+    const mic = room3.micOn;
+    const name = room3.roomName;
+    const open3 = !!name && !room3.roomPrivate;
+    steps.stopWatching();
+    room3.leave();
+    try {
+      await room3.join(name, open3 ? { open: open3 } : {});
+    } catch {
+      steps.tell("You left the room, and joining it again didn't work. Join it again from here.");
+      return false;
+    }
+    const heard = mic ? await steps.microphone().catch(() => false) : true;
+    const seen = room3.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${room3.session?.self.name} now.`;
+    steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
+    return true;
   }
   function carriedOver(arrived3, kept2) {
     if (arrived3?.joined) return { from: "there", mic: false, ...arrived3.mic === true ? { offerMic: true } : {} };
@@ -74176,8 +74204,25 @@ ${who2}`;
     return out;
   }
 
+  // packages/sdk/src/main-place.ts
+  function mainPlaceParts(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+      return { origin: u.origin, path: u.pathname.replace(/\/index\.html$/, "/").replace(/\/+$/, ""), hash: u.hash };
+    } catch {
+      return null;
+    }
+  }
+  function leadsToMainPlace(url, main2 = arrival.mainPlace()?.url) {
+    if (!url || !main2) return false;
+    const a = mainPlaceParts(url);
+    const b = mainPlaceParts(main2);
+    return !!a && !!b && a.origin === b.origin && a.path === b.path && (!b.hash || a.hash === b.hash);
+  }
+
   // packages/sdk/src/engine.ts
-  var VERSION = 30;
+  var VERSION = 31;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
@@ -74333,6 +74378,12 @@ ${who2}`;
     const st = stateOf(state);
     leaveThen({ title: place.title, address: hostOf2(place.url) }, () => void portal.main(st));
     return true;
+  }
+  function mainDoor(url) {
+    return leadsToMainPlace(typeof url === "string" ? url : "");
+  }
+  function wantsStill() {
+    return prefersStill2() || engineParts()?.controls.theme.motion === false;
   }
   function home(state) {
     const airlock = portal.airlockFor();
