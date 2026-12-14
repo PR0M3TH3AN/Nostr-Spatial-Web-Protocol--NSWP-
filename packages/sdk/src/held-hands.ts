@@ -119,7 +119,7 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
   group.add(ctl.scene, hand.scene);
   const edges = new THREE.LineBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55 });
   const shell = rimMaterial({ color: 0xc8dcf2, rim: 0xe8fbff, opacity: 0.16, rimPower: 3.0 });
-  const follow = mergedController(ctl.scene, shell, edges);
+  mergedController(ctl.scene, shell, edges);
   hand.scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -206,7 +206,6 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
       const upper = parts.b_button ? "b_button" : "y_button";
       press(parts[lower], b[4]?.pressed ? 1 : 0);
       press(parts[upper], b[5]?.pressed ? 1 : 0);
-      follow();
       mixer.update(0);
     },
   };
@@ -218,86 +217,86 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
 /**
  * The controller's parts (its shell, trigger, squeeze, stick and buttons, each a mesh of the file's) drawn as one mesh,
  * and their edges as one set of lines: two draws a side for each eye, not twelve. The parts' own meshes stay where the
- * file has them, moved as before, and hidden; the one mesh follows them, rewriting a part's points only when it has
- * moved. Returns that following, to be done after the parts are moved.
+ * file has them, moved as before, and hidden. The one mesh keeps each part's points as the file has them, with which
+ * part each is; just before it is drawn it is given where each part is now, and the graphics card puts each point
+ * there. So a part moving costs the script six matrices a draw, and nothing is written again.
  */
-function mergedController(root: THREE.Object3D, shell: THREE.Material, edgeLook: THREE.LineBasicMaterial): () => void {
-  root.updateMatrixWorld(true);
-  const parts: { mesh: THREE.Mesh; from: number; points: THREE.BufferAttribute; normals: THREE.BufferAttribute; edgeFrom: number; edges: THREE.BufferAttribute; at: THREE.Matrix4 }[] = [];
-  let points = 0;
-  let indices = 0;
-  let edgePoints = 0;
-  root.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    const g = mesh.geometry;
-    const edges = new THREE.EdgesGeometry(g, 35).getAttribute("position") as THREE.BufferAttribute;
-    parts.push({ mesh, from: points, points: g.getAttribute("position") as THREE.BufferAttribute, normals: g.getAttribute("normal") as THREE.BufferAttribute, edgeFrom: edgePoints, edges, at: new THREE.Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) });
-    points += g.getAttribute("position").count;
-    indices += g.index ? g.index.count : g.getAttribute("position").count;
-    edgePoints += edges.count;
+function mergedController(root: THREE.Object3D, shell: THREE.Material, edgeLook: THREE.LineBasicMaterial): void {
+  const parts: THREE.Mesh[] = [];
+  root.traverse((o) => (o as THREE.Mesh).isMesh && parts.push(o as THREE.Mesh));
+  const pieces = parts.map((mesh) => ({ g: mesh.geometry, edges: new THREE.EdgesGeometry(mesh.geometry, 35) }));
+  const count = (g: THREE.BufferGeometry) => g.getAttribute("position").count;
+  const points = pieces.reduce((n, p) => n + count(p.g), 0);
+  const edgePoints = pieces.reduce((n, p) => n + count(p.edges), 0);
+  const indices = pieces.reduce((n, p) => n + (p.g.index ? p.g.index.count : count(p.g)), 0);
+  const position = new Float32Array(points * 3);
+  const normal = new Float32Array(points * 3);
+  const part = new Float32Array(points);
+  const index = new (points > 65535 ? Uint32Array : Uint16Array)(indices);
+  const linePosition = new Float32Array(edgePoints * 3);
+  const linePart = new Float32Array(edgePoints);
+  let from = 0;
+  let i = 0;
+  let edgeFrom = 0;
+  pieces.forEach((p, k) => {
+    const n = count(p.g);
+    position.set((p.g.getAttribute("position") as THREE.BufferAttribute).array as Float32Array, from * 3);
+    normal.set((p.g.getAttribute("normal") as THREE.BufferAttribute).array as Float32Array, from * 3);
+    part.fill(k, from, from + n);
+    if (p.g.index) for (let j = 0; j < p.g.index.count; j++) index[i++] = from + p.g.index.getX(j);
+    else for (let j = 0; j < n; j++) index[i++] = from + j;
+    linePosition.set((p.edges.getAttribute("position") as THREE.BufferAttribute).array as Float32Array, edgeFrom * 3);
+    linePart.fill(k, edgeFrom, edgeFrom + count(p.edges));
+    from += n;
+    edgeFrom += count(p.edges);
+    p.edges.dispose();
   });
   const geometry = new THREE.BufferGeometry();
-  const position = new THREE.BufferAttribute(new Float32Array(points * 3), 3);
-  const normal = new THREE.BufferAttribute(new Float32Array(points * 3), 3);
-  const index = new (points > 65535 ? Uint32Array : Uint16Array)(indices);
-  let i = 0;
-  for (const p of parts) {
-    const g = p.mesh.geometry;
-    if (g.index) for (let k = 0; k < g.index.count; k++) index[i++] = p.from + g.index.getX(k);
-    else for (let k = 0; k < p.points.count; k++) index[i++] = p.from + k;
-  }
-  geometry.setAttribute("position", position.setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute("normal", normal.setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  geometry.setAttribute("heldPart", new THREE.BufferAttribute(part, 1));
   geometry.setIndex(new THREE.BufferAttribute(index, 1));
   const lines = new THREE.BufferGeometry();
-  const linePosition = new THREE.BufferAttribute(new Float32Array(edgePoints * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  lines.setAttribute("position", linePosition);
+  lines.setAttribute("position", new THREE.BufferAttribute(linePosition, 3));
+  lines.setAttribute("heldPart", new THREE.BufferAttribute(linePart, 1));
+  // Where each part is now, in the controller's own space: the same few matrices for its shell and its edges.
+  const at = parts.map(() => new THREE.Matrix4());
+  const toRoot = new THREE.Matrix4();
+  const place = () => {
+    toRoot.copy(root.matrixWorld).invert();
+    parts.forEach((p, k) => at[k]!.multiplyMatrices(toRoot, p.matrixWorld));
+  };
+  movedByPart(shell, at);
+  movedByPart(edgeLook, at);
   const one = new THREE.Mesh(geometry, shell);
   one.name = "nswp-held-controller";
-  // It moves with the grip and a few millimetres more where a button goes down: never left out of view by a stale bound.
+  one.userData.nswpHeldParts = at;
+  // It moves with the grip and a few millimetres more where a button goes down: never left out of view by a bound.
   one.frustumCulled = false;
   const edges = new THREE.LineSegments(lines, edgeLook);
   edges.frustumCulled = false;
+  // Asked just before each is drawn, once the frame's matrices are worked out: the parts' places now.
+  one.onBeforeRender = place;
+  edges.onBeforeRender = place;
   one.add(edges);
-  for (const p of parts) p.mesh.visible = false;
+  for (const p of parts) p.visible = false;
   root.add(one);
-  const toRoot = new THREE.Matrix4();
-  const at = new THREE.Matrix4();
-  const turn = new THREE.Matrix3();
-  const v = new THREE.Vector3();
-  const follow = () => {
-    root.updateMatrixWorld(true);
-    toRoot.copy(root.matrixWorld).invert();
-    let moved = false;
-    for (const p of parts) {
-      at.multiplyMatrices(toRoot, p.mesh.matrixWorld);
-      let same = true;
-      for (let k = 0; k < 16 && same; k++) same = Math.abs(at.elements[k]! - p.at.elements[k]!) < 1e-7;
-      if (same) continue;
-      p.at.copy(at);
-      moved = true;
-      turn.getNormalMatrix(at);
-      for (let k = 0; k < p.points.count; k++) {
-        v.fromBufferAttribute(p.points, k).applyMatrix4(at);
-        position.setXYZ(p.from + k, v.x, v.y, v.z);
-        v.fromBufferAttribute(p.normals, k).applyMatrix3(turn).normalize();
-        normal.setXYZ(p.from + k, v.x, v.y, v.z);
-      }
-      for (let k = 0; k < p.edges.count; k++) {
-        v.fromBufferAttribute(p.edges, k).applyMatrix4(at);
-        linePosition.setXYZ(p.edgeFrom + k, v.x, v.y, v.z);
-      }
-    }
-    if (!moved) return;
-    position.needsUpdate = true;
-    normal.needsUpdate = true;
-    linePosition.needsUpdate = true;
+  root.updateMatrixWorld(true);
+  place();
+}
+
+/** A material whose points are each moved by its part's matrix (`heldPart`, `at`), on the graphics card. */
+function movedByPart(m: THREE.Material, at: THREE.Matrix4[]): void {
+  const before = m.onBeforeCompile.bind(m);
+  m.onBeforeCompile = (s, r) => {
+    before(s, r);
+    s.uniforms.heldAt = { value: at };
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", `#include <common>\nattribute float heldPart;\nuniform mat4 heldAt[${at.length}];`)
+      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = mat3(heldAt[int(heldPart + 0.5)]) * objectNormal;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = (heldAt[int(heldPart + 0.5)] * vec4(transformed, 1.0)).xyz;");
   };
-  follow();
-  geometry.computeBoundingSphere();
-  lines.computeBoundingSphere();
-  return follow;
+  m.customProgramCacheKey = () => `nswp-held-parts-${at.length}-${m.type}`;
 }
 
 /** The held hand on a grip, where one is drawn there. */
