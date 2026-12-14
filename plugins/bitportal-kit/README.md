@@ -1,5 +1,7 @@
 # bitportal-kit: a plugin that teaches an agent to build on the kit
 
+**Games** follow the game interface standard in NSWP `docs/world-owned-interface.md`. Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 A bundle of skills for a coding agent (the [agent plugins](https://agent-plugins.org/) format, as Tessera publishes
 them). It teaches; it carries no kit code. Asked for by the owner on 2026-12-01
 (`docs/backlog/kit-plugin-on-tessera.md`).

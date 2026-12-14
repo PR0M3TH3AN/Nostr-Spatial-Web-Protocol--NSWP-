@@ -5,6 +5,8 @@ description: Start here when asked to build, change, check, announce or update a
 
 # The BitPortal kit: start here
 
+**Games** follow the game interface standard in NSWP `docs/world-owned-interface.md`. Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 ## What you are working with
 
 - A **world** is a website: a 3D place in a page, on an https address its owner controls. It works in an ordinary browser and in a VR headset.

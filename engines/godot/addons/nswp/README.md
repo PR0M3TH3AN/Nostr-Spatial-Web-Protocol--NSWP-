@@ -1,5 +1,7 @@
 # NSWP for Godot
 
+**Games** follow the game interface standard in NSWP `docs/world-owned-interface.md`. Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 Makes a Godot 4 project, exported for the Web, a world on the open spatial
 web: it reads how a visitor arrived, and sends them on through their own
 Airlock.

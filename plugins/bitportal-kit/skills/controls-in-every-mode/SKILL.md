@@ -5,6 +5,8 @@ description: Use when a world's own code needs input for play, such as fire, rel
 
 # Controls in every way of playing
 
+**Games** follow the game interface standard in NSWP `docs/world-owned-interface.md`. Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 A world is visited in a headset, at a desk and on a phone, and should play the same in all three. The kit's guide is `docs/controls-in-every-mode.md` in the NSWP repository. Where this skill and the world's `RULES.md` or `AGENTS.md` differ, those files win, `RULES.md` first.
 
 In a world from the template the controls are `ctx.controls`. In the kit repository's own worlds they are `kit.controls`. Both are the same `Controls`.

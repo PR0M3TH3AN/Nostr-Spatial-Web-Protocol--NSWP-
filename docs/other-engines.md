@@ -1,5 +1,7 @@
 # Worlds in other engines
 
+**Games** follow the [game interface standard](world-owned-interface.md). Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 A world is a website. Nothing in the protocol says how it is drawn, and the
 reference worlds use Three.js only because something had to. An engine that
 can export to a web page can make a world.
@@ -246,7 +248,7 @@ two fingers held still on a touch screen
 ([NSWP-11](../protocol/11-the-visitors-console.md)). The script hears those
 before the engine's canvas does, and the engine never hears them. It hears a
 `menu` event instead, and should leave the visitor's input alone until the
-next one. Never bind that key or that hold to anything in the game.
+next one. Keep both free of gameplay actions. For games the menu target is game pause.
 
 The visitor's settings travel with them: their volumes, the size of their
 text, whether their screen was filled. The script's menu and sounds begin

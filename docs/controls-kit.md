@@ -1767,7 +1767,7 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   screen, a hand turned palm up (or a wrist to the eyes) in a headset. `mountHud` and the headset's
   console listen for them before your page hears anything, so you can't
   take them by accident, and there is nothing to wire. Every controller
-  button is yours. Never bind the summons to something of your own.
+  button is yours. Never bind a gameplay action to the summons.
 - **The world's tile.** A world with a menu of its own puts its tile beside
   the arch, and the visitor's summons opens the world's menu first (below).
 - **Coming and going.** The sheet is drawn over everything while it is up.
@@ -1937,13 +1937,13 @@ controls.worldMenu({ name: "The Range", picture: () => badge, tabs: ["loadout"] 
 controls.worldMenu(null); // gone
 ```
 
-- **The world's menu first.** While a world has a tile, the summons (`~` at a
-  desk, the tap on a phone) opens the world's menu. The arch stands at the head
-  of its tabs: one press, or ← then Enter, and BitPortal's menu, drawn over
-  everything, the world's own panels included. The tile stands at the head of
-  BitPortal's tabs to go back. The first time, a line says "BitPortal's menu:
-  the arch, or ← then Enter." In a headset both stand on the forearm, and the
-  visitor picks.
+- **Game interfaces.** Follow [the game standard](world-owned-interface.md).
+  The desk key and two-finger hold open game pause first. Only activation of
+  the Arch switches to the visitor controls. Keep the two interfaces mutually
+  exclusive. Return to the game with its mark or dismiss. The default tab
+  renderer can place the game tile and Arch beside one another. In a headset
+  both stand on the forearm.
+
 - **It never passes for the arch.** `worldMenu` returns false (and says why in
   the console) for the names "BitPortal", "Menu", "BitPortal's menu" or
   "BitPortal menu" in any case, a name over 24 characters, the arch's icon or a

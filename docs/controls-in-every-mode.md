@@ -1,5 +1,7 @@
 # Controls in every way of playing
 
+**Games** follow the [game interface standard](world-owned-interface.md). Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+
 A world is visited in a headset, at a desk and on a phone, and it should play
 the same in all three. This guide is for anyone writing a world's own code
 with the kit: what the kit already does for every way of playing, what your
