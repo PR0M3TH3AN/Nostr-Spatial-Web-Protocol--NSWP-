@@ -17,3 +17,8 @@
 - **Done looks like:** COMBATRIG's seated route in BitBrowser on the owner's Quest 3S at 72 Hz with few missed frames,
   measured by the meter, and no worse than the Quest's own browser.
 - **State:** asked (2026-12-14); first in Up next.
+- **COMBATRIG moves to Worlds (2026-12-14):** Astra handed the game over over the Sessions bridge (now live, Astra and
+  the orchestrator talking both ways), suggesting Claude's Worlds session take it as its project; asked, the owner:
+  "Yes, Worlds owns it". Worlds starts from Astra's handoff (COMBATRIG backlog bitp-4, `docs/bitportal/quest-handoff.md`
+  at dd9beef35, the deployed build) in its own clone. COMBATRIG's deploys and signing stay the owner's word; BitBrowser's
+  session keeps the APK and the browser engine.

@@ -408,22 +408,26 @@ try {
   await fay.ev(() => window.__nswpTest.face(0));
   const [fx, fz] = await fay.ev(() => window.__nswpTest.where());
   await ben.ev(([x, z]) => (window.__nswpTest.teleport(x + 0.7, z - 1.35), window.__nswpTest.face(152, -27)), [fx, fz]);
+  // How her hand closes round each, as its grip says: the starter items as signed say where they are held from since
+  // they were signed again (2026-12-02), and the mug is pinched by its handle; the blaster, aimed, in the trigger hold.
+  // (Piece A was written when they said nothing, and every hold was worked out as a wrap.)
+  const closes = { "tin-mug": "pinch", "dart-blaster": "trigger" };
   for (const [name, aimed] of [["brass-lantern", false], ["tin-mug", false], ["dart-blaster", true]]) {
     const said = await holdIt(fay, name);
-    const p = await heldAs(keyF, name, itemCoord(name), aimed ? "trigger" : "wrap");
+    const pose = closes[name] ?? "wrap";
+    const p = await heldAs(keyF, name, itemCoord(name), pose);
     const h = p?.stance?.held;
     results[`Fay at her desk holding the ${name}, as Ben sees her`] = { said: said.said, held: h ?? null, closing: p?.closing ?? null };
     check(`Fay, at a desk, holds the ${name}: Ben sees it on her Docent's right palm (within 1 cm), upright and facing her way (within 12°), off the floor`, !!h && h.palmOff < 0.01 && h.tilt < 12 && h.facing < 12 && h.lowest > 0.05, h ?? said);
     if (aimed) {
       check("the blaster carried before her, her left hand cupped under it (within 3 cm), the right in the trigger hold", !!h && h.support !== null && h.support < 0.03 && p.closing?.right?.pose === "trigger" && p.closing?.left?.pose === "flat", { support: h?.support, closing: p?.closing });
-    } else check(`her right hand closed round the ${name}`, p?.closing?.right?.pose === "wrap", p?.closing ?? null);
+    } else check(`her right hand closed round the ${name} as its grip says (${pose})`, p?.closing?.right?.pose === pose, p?.closing ?? null);
     await ben.page.waitForTimeout(1200);
     await ben.page.screenshot({ path: join(shots, `8-desk-holds-${name}.png`) });
   }
   // Piece B: the six as they would be signed again, each held by the grip it says. Ben sees each on her right palm,
-  // upright and facing her way, her hand closed as its grip says (the mug pinched by its handle), the blaster's
-  // second grip under her left palm.
-  const closes = { "tin-mug": "pinch", "dart-blaster": "trigger" };
+  // upright and facing her way, her hand closed as its grip says (the mug pinched by its handle, `closes` above), the
+  // blaster's second grip under her left palm.
   for (const e of againEvents) {
     const name = e.tags.find((t) => t[0] === "d")[1];
     const pose = closes[name] ?? "wrap";

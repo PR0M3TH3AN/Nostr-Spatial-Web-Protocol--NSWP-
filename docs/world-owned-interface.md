@@ -20,9 +20,15 @@ Keep a single interface owner and remember the exact game panel, selection, scro
 | Arrive or start play | Game menu or HUD plus a quiet Arch | No visitor bar, chat, tabs or launch sheet over ordinary play |
 | Press the physical key left of 1, or hold two fingers still | The game's menu or pause screen, with the Arch reachable in one action | Handle the summons once. Repeating it backs out or resumes. Keep Shift with that key for the game console |
 | Press Escape or use game pause on touch or in XR | Game back or pause, subject to browser fullscreen and pointer lock | Never trap a browser exit or open the visitor sheet as a side effect |
-| Activate the Arch | Full visitor interface with its normal tabs and a clearly named game return control | Hide game panels, HUD, touch controls and interactive XR layers. Release gameplay input, clear held actions and suspend single-player play |
-| Use the game mark, close, Escape or back from the visitor interface | Restore the previous game view, including an already paused game | Consume dismissal. Restore focus. Require a fresh gesture for pointer capture where necessary |
+| Activate the Arch | Full visitor interface with its normal tabs, and the game's mark in the Arch's own spot | Hide game panels, HUD, touch controls and interactive XR layers. Release gameplay input, clear held actions and suspend single-player play |
+| Use the game mark, close, Escape or back from the visitor interface | Restore the previous game view, including an already paused game, with the Arch back in its spot | Consume dismissal. Restore focus. Require a fresh gesture for pointer capture where necessary |
 | Finish a mission, disconnect, receive a message or complete sign-in | Game handles its result or status | No unsolicited switch. If a mission ends under the visitor sheet, return to results instead of stale play |
+
+### The Arch is a toggle
+
+One spot, one press, either way (the owner, 2026-12-14: "I see the arch icon as a toggle"). While the game's interface is up, the Arch shows in its place and look, and opens BitPortal's interface. While BitPortal's interface is up, that same spot shows the game's own mark, and pressing it goes back to the game. The same on the desk, on a phone and on the forearm in a headset. COMBATRIG works this way: its CR mark on desk and phone, its return tile in the headset.
+
+The game's mark takes the Arch's spot only while BitPortal's interface is open, and only to go back: it is never drawn over the Arch or in its look, and never opens anything else. A world without its own interface (the kit's own worlds) keeps the Arch alone. The kit is to give this as one call, on the desk, the phone and the arm alike (docs/backlog/headset-menu-on-the-arm.md, "The arch as a toggle"). Until it does, a game draws its mark in that spot itself while BitPortal's interface is open, as COMBATRIG does.
 
 Keep the host simulation, network and other players running while one participant has a menu open. Neutralize only that participant's controls. Do not hide the environment or stop headset tracking. Avoid rendering a second active HUD behind the first. Keep a way out even during a loading or error state.
 
@@ -34,7 +40,7 @@ Keep the game's own settings, loadout, briefing, pause, results and navigation. 
 
 ## Identity and progress
 
-Offer local guest play immediately. Put a small sign-in or sync action where the player already manages progress. It invokes the same trusted signer as the visitor account controls. A direct web visit can use BitLogin as the configured default. Honor a permitted client's signer on arrival. Use only the signer's own authorization surface. The world never draws credential fields, receives secrets or treats arrival metadata as proof of identity.
+Offer local guest play immediately. Put a small sign-in or sync action where the player already manages progress: a game's own save or progress screen may carry a Sign in press (the owner, 2026-12-14: "Yes sure. Why not?"; COMBATRIG's Pilot / Saves panel has one). It opens the kit's own sign-in, the same as the You row's, never a form of the game's own, and once they are signed in it goes. It invokes the same trusted signer as the visitor account controls. A direct web visit can use BitLogin as the configured default. Honor a permitted client's signer on arrival. Use only the signer's own authorization surface. The world never draws credential fields, receives secrets or treats arrival metadata as proof of identity.
 
 Read the signed identity before attaching saves. Scope local and encrypted world saves by world and account. Display local, checking, synchronized, conflict or unavailable truthfully. Pull before replacing data. On divergent saves let the player choose, keeping both intact until then. Cancellation leaves the guest in place. Re-check identity on account changes and reject stale callbacks. A direct player must be able to return through a door with the same account and recover the same progress.
 
@@ -43,7 +49,7 @@ Read the signed identity before attaching saves. Scope local and encrypted world
 Run each row for a fresh URL and through the client. Record build, device, entry, expected and observed result. Report emulation and hardware separately.
 
 - Desktop, phone portrait and landscape, headset in flat mode and immersive. Compare the same menu options and functionality, then test a deep link, a reload and a return home.
-- Open the Arch over a selected contract, gameplay, pause and results. Return by each dismissal method. Check focus, pointer lock, held input, hidden layers, no click-through and no duplicate audio or timers.
-- Try guest offline, canceled login, a successful sign-in from game UI, a second device via a door, conflicting progress and account change. Check persistence after restart.
+- Open the Arch over a selected contract, gameplay, pause and results. The game's mark is in the Arch's spot while the visitor interface is up, and the Arch is back once it goes. Return by each dismissal method, the game's mark among them. Check focus, pointer lock, held input, hidden layers, no click-through and no duplicate audio or timers.
+- Try guest offline, canceled login, a successful sign-in from game UI (the save screen's Sign in press among them), a second device via a door, conflicting progress and account change. Check persistence after restart.
 - In a two-player room, have the host open the Arch. Confirm the peer continues to move and the host receives the updated state after closing.
 - On a physical headset verify wrist access, controller focus, readable UI and stable frame pacing during repeated switches. A desktop test cannot certify these.
