@@ -1627,3 +1627,33 @@ signed with the desktop's test key, so it installs over your current build). The
 - Say: what you saw at each Expect, and where it differed.
 - If a sign-in fails, say the time. The headset's log now records each step and reaches this laptop by itself.
 
+
+## 82. The door as its own setting, and one microphone question for BitPortal's worlds (six minutes; build bitbrowser-door-place-2026-12-14)
+
+**Why:** your 2026-12-11 decisions. BitBrowser is a general browser: the home page's door keeps leading to Cyberspace
+whatever search engine you pick, and BitPortal's address is no longer written into the browser. BitPortal's worlds
+are one place for permissions: one yes to the microphone covers all of them, and any other site asks for itself.
+
+Install the build from http://192.168.68.85:8898/apk (bitbrowser-door-place-2026-12-14.apk, SHA-256 c418d01f…eaef88,
+signed with the desktop's test key, so it installs over your current build). Then:
+
+1. On the home page, press the door with nothing typed.
+   - Expect: straight into Cyberspace in VR, as before.
+2. Settings → Privacy: change the search engine to DuckDuckGo. Back on the home page, press the door, then come back,
+   type some words and press Search.
+   - Expect: the door still goes into Cyberspace in VR; the search goes to DuckDuckGo. Set it back if you like.
+3. Settings → Display.
+   - Expect: "Home page door leads to", showing Cyberspace's address.
+4. In Cyberspace, go into a world that wants the microphone (any room's voice), then into a second BitPortal world.
+   - Expect: the first asks once, as a panel in VR. After your yes, the second doesn't ask.
+   - Until BitPortal publishes its list of worlds (coming next), only BitPortal's own address counts, so a world
+     hosted elsewhere asks once for itself. Say which ones asked.
+5. Any ordinary website that wants the microphone.
+   - Expect: it asks once for itself, and remembers your answer next visit.
+6. Sign in in a world, close BitBrowser fully, and open it again.
+   - Expect: still signed in. Until BitPortal's list is live, BitLogin may ask once to keep its saved data: press
+     Allow. After the list is live it won't ask.
+7. Settings → Privacy → **Forget**.
+   - Expect: the microphone question comes back next time.
+
+- Say: what you saw at each Expect, and where it differed.
