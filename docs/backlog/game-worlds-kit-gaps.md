@@ -49,7 +49,7 @@
 | Arriving as a group | written in the spec (§9.7), not built; see `rooms-start-or-join` | later |
 | A per-world key for saves | tried end to end 2026-11-22 (BitLogin's trial against a kit world); not needed: saves (NSWP-12) go through the visitor's sign-in, and BitLogin's side has been live since 2026-11-20 (the orchestrator said otherwise to COMBATRIG on 2026-11-21, wrongly); a world never gets more than a session key from a pass, by design | available now |
 | A TURN relay | see `rooms-stun-servers`; someone has to run and pay for one | the owner's |
-| A public template with a game example, and testing on a real headset | the template is public; no game example | later |
+| A public template with a game example, and testing on a real headset | the template is public; no game example. Astra's recommendation (2026-12-14) makes it runnable checks: `game-port-lessons-astra`, item 1 | later |
 
 ## COMBATRIG's presence report (2026-11-23), and the orchestrator's answer
 
