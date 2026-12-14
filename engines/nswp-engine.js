@@ -59429,6 +59429,113 @@ if (vPart > 0.5) {
     farShapes.set(first.geometry, geometry);
     return geometry;
   }
+  function accessoryInOneDraw(levels, accessory) {
+    const meshes = [];
+    accessory.traverse((o) => {
+      const m = o;
+      if (m.isMesh) meshes.push(m);
+    });
+    const fits = (m) => !m.isSkinnedMesh && !Array.isArray(m.material) && m.material.name === "body" && !!m.geometry.index && ["position", "normal", "uv"].every((n) => m.geometry.attributes[n]);
+    if (!meshes.length || !meshes.every(fits) || !levels.length) return null;
+    accessory.updateWorldMatrix(true, true);
+    const views = [];
+    for (const level2 of levels) {
+      if (level2.bindMode !== AttachedBindMode || !level2.geometry.index || !level2.geometry.attributes.part) return null;
+      let bone = accessory;
+      while (bone && !level2.skeleton.bones.includes(bone)) bone = bone.parent;
+      if (!bone) return null;
+      const b = level2.skeleton.bones.indexOf(bone);
+      const shape = withAccessory(level2, accessory.name, meshes, bone, b);
+      const view2 = new BufferGeometry();
+      for (const [n, a] of Object.entries(shape.geometry.attributes)) view2.setAttribute(n, a);
+      view2.setIndex(shape.geometry.index);
+      view2.boundingBox = shape.geometry.boundingBox;
+      view2.boundingSphere = shape.geometry.boundingSphere;
+      views.push({ view: view2, body: shape.body, all: shape.geometry.index.count });
+    }
+    levels.forEach((level2, i) => level2.geometry = views[i].view);
+    let node = accessory;
+    if (accessory.isMesh && accessory.parent) {
+      node = new Object3D();
+      node.name = accessory.name;
+      node.position.copy(accessory.position);
+      node.quaternion.copy(accessory.quaternion);
+      node.scale.copy(accessory.scale);
+      node.visible = accessory.visible;
+      const parent = accessory.parent;
+      parent.children.splice(parent.children.indexOf(accessory), 1, node);
+      node.parent = parent;
+      accessory.parent = null;
+      accessory.position.set(0, 0, 0);
+      accessory.quaternion.identity();
+      accessory.scale.set(1, 1, 1);
+      accessory.name = `${node.name}-shape`;
+      node.add(accessory);
+      node.updateMatrixWorld(true);
+    }
+    for (const m of meshes) m.visible = false;
+    return {
+      node,
+      show: (shown5) => {
+        for (const v2 of views) v2.view.setDrawRange(0, shown5 ? v2.all : v2.body);
+      }
+    };
+  }
+  var withAccessories = /* @__PURE__ */ new WeakMap();
+  function withAccessory(level2, name, meshes, bone, b) {
+    const one = level2.geometry;
+    let made = withAccessories.get(one);
+    if (!made) withAccessories.set(one, made = /* @__PURE__ */ new Map());
+    const had = made.get(name);
+    if (had) return had;
+    const toBone = new Matrix4().copy(bone.matrixWorld).invert();
+    const into = new Matrix4().copy(level2.bindMatrix).invert().multiply(new Matrix4().copy(level2.skeleton.boneInverses[b]).invert());
+    const body = one.attributes.position.count;
+    const added = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0);
+    const geometry = new BufferGeometry();
+    for (const [n, a] of Object.entries(one.attributes)) {
+      const Out = a.array.constructor;
+      const out = new Out((body + added) * a.itemSize);
+      out.set(a.array);
+      geometry.setAttribute(n, new BufferAttribute(out, a.itemSize, a.normalized));
+    }
+    const at = new Matrix4();
+    const turn = new Matrix3();
+    const v2 = new Vector3();
+    let k = body;
+    const indices = [];
+    for (const m of meshes) {
+      at.multiplyMatrices(toBone, m.matrixWorld).premultiply(into);
+      turn.getNormalMatrix(at);
+      const g = m.geometry;
+      const n = g.attributes.position.count;
+      const set = (attr, i, ...c) => c.forEach((x, j) => geometry.attributes[attr].setComponent(k + i, j, x));
+      for (let i = 0; i < n; i++) {
+        v2.fromBufferAttribute(g.attributes.position, i).applyMatrix4(at);
+        set("position", i, v2.x, v2.y, v2.z);
+        v2.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(turn).normalize();
+        set("normal", i, v2.x, v2.y, v2.z);
+        const uv = g.attributes.uv;
+        set("uv", i, uv.getX(i), uv.getY(i));
+        set("skinIndex", i, b, 0, 0, 0);
+        set("skinWeight", i, 1, 0, 0, 0);
+        set("part", i, PARTS.body);
+      }
+      for (let i = 0; i < g.index.count; i++) indices.push(g.index.getX(i) + k);
+      k += n;
+    }
+    const oneIndex = one.index;
+    const all = oneIndex.count + indices.length;
+    const index = body + added > 65535 ? new Uint32Array(all) : new Uint16Array(all);
+    index.set(oneIndex.array);
+    index.set(indices, oneIndex.count);
+    geometry.setIndex(new BufferAttribute(index, 1));
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    const shape = { geometry, body: oneIndex.count };
+    made.set(name, shape);
+    return shape;
+  }
 
   // packages/sdk/src/docent-paint.ts
   var DOCENT_FINISHES = {
@@ -60362,16 +60469,24 @@ if (fuv.x <= 1.0) {
     const eye = own2.get("eye") ? ledPanel(own2.get("eye"), EYE_DOTS, 0.75, new Color(look.light)) : null;
     const chest = own2.get("screen") ? ledPanel(own2.get("screen"), CHEST_DOTS) : null;
     let far = null;
+    let accessoryDrawn = null;
     if (eye && chest && own2.get("body") instanceof MeshPhysicalMaterial) {
       far = farDocentMaterial(own2.get("body"), own2.get("eye"), own2.get("screen"));
-      let joined = 0;
+      const joined = [];
       for (const name of ["LOD0", "LOD1", "LOD2"]) {
         const level2 = model2.getObjectByName(name);
-        if (far && level2 && oneFarMesh(level2, far)) joined++;
+        const one2 = far && level2 ? oneFarMesh(level2, far) : null;
+        if (one2) joined.push(one2);
       }
-      if (far && !joined) {
+      if (far && !joined.length) {
         far.dispose();
         far = null;
+      }
+      const one = accessory && joined.length === 3 ? accessoryInOneDraw(joined, accessory) : null;
+      if (one) {
+        accessory = one.node;
+        accessoryDrawn = one.show;
+        one.show(one.node.visible);
       }
     }
     return {
@@ -60407,6 +60522,7 @@ if (fuv.x <= 1.0) {
       palmNodes,
       closeHand,
       accessory,
+      accessoryDrawn,
       materials: [...own2.values(), ...far ? [far] : []],
       eye,
       chest,
@@ -60496,7 +60612,10 @@ if (fuv.x <= 1.0) {
     let drawnAt = 0;
     let sizedMesh;
     const showWorn = (level2) => {
-      if (body?.accessory) body.accessory.visible = level2 < 2 && !hat;
+      if (body?.accessory) {
+        body.accessory.visible = level2 < 2 && !hat;
+        body.accessoryDrawn?.(body.accessory.visible);
+      }
       if (hat) hat.visible = level2 < 2;
     };
     let faceWanted = null;

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>BitBrowser · GPU check</title>
+<style>
+:root{color-scheme:dark;font:18px/1.5 system-ui;background:#080f1c;color:#edf6ff}
+body{max-width:900px;margin:auto;padding:5vh 5vw}h1{font-size:clamp(2rem,6vw,3.4rem);line-height:1.1;margin:.4em 0}
+small{color:#8dceff;letter-spacing:.14em;font-weight:bold}p{color:#bfcede;max-width:70ch}
+section{border-top:1px solid #2e4259;margin-top:1.4em;padding-top:1.1em}
+button,select{font:inherit;border:1px solid #507293;padding:.65em;border-radius:.45em;background:#132a43;color:white;cursor:pointer}
+button:first-of-type{background:#92defd;color:#071322;font-weight:650}
+button:disabled{opacity:.45;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #ffbc6e}
+.row{display:flex;gap:.75em;align-items:end;flex-wrap:wrap}label{display:grid;gap:.25em}
+pre{font: .87rem/1.55 monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#b8e0fc}
+#status{color:#ffce8f}#report{width:100%;box-sizing:border-box;padding:.65em;min-height:10em}
+</style>
+<main>
+<small>BITBROWSER &nbsp; / &nbsp; GRAPHICS</small>
+<h1>GPU check</h1>
+<p>Compare the same headset in two browsers. The page keeps results here until you reload. It makes no uploads. Browser debug logs may record the visit.</p>
+<section>
+<button id="check">Check graphics</button>
+<button id="binding" hidden>Test WebGPU in VR</button>
+<pre id="caps">Tests WebGL 2, a WebGPU compute result and XR availability.</pre>
+</section>
+<section>
+<div class="row">
+<label>Eye buffer<select id="scale"><option value="1">100%</option><option value=".9">90%</option><option value=".75">75%</option></select></label>
+<label>Trial<select id="mode"><option value="base">Light scene</option><option value="pixels">Pixel load</option><option value="draws">Draw calls</option><option value="crop">Viewport check</option></select></label>
+<button id="start" disabled>Start VR trial</button>
+</div>
+<p>Stay seated. Each trial ends automatically after about 12 seconds. Use the headset’s exit control to stop early. In the viewport check, look for a steady blue frame and a gold top edge. Pink margins or a shifted eye indicate a crop problem.</p>
+<p role="status" id="status">Use a secure origin and run the graphics check first.</p>
+<pre id="summary"></pre>
+</section>
+<section id="sendbox" hidden><button id="send">Send results to the laptop</button>
+<p>Opens the laptop's drop page with this page's report, as the meter's <em>Send meter report</em> does. It goes only to the address in this page's link.</p></section>
+<details><summary>Local report</summary><p>Includes graphics adapter details. Review before sharing.</p><textarea id="report" aria-label="Local report" readonly></textarea></details>
+</main>
+<script type="module" src="check.js"></script>
+</html>

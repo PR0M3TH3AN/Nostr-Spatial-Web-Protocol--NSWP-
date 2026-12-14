@@ -32,9 +32,9 @@ The owner's backlog page reads this list. Each line: the item, who has it, and w
 The owner's word (2026-12-11): the HUD and sign-in (phone login above all) solid and verified reliable before much
 effort goes into new worlds. Since 2026-12-11 checks run on the owner's desktop ("Bitportal test session").
 
-1. `bitbrowser-combatrig-quest-performance`: the owner's blocker for the week of 2026-12-14. Astra on BitBrowser
-   (codex/quest-cadence) and COMBATRIG; Performance builds a one-press Quest meter and a fixed route; BitBrowser rules
-   out its own per-frame cost. With it, `headset-calls-per-eye`: the kit's own headset draws counted (the held hands
+1. `bitbrowser-combatrig-quest-performance`: the owner's blocker for the week of 2026-12-14. Worlds owns COMBATRIG
+   (Astra's handoff, dd9beef35 live; Astra's BitBrowser work merged as #77): a sealed baseline, then the Water Plant
+   exterior's draws; Performance builds the meter's phase markers; BitBrowser rules out its own per-frame cost. With it, `headset-calls-per-eye`: the kit's own headset draws counted (the held hands
    26 of 29 an eye), the hands in three draws a side in review (Performance), `cathedral-look` judging each eye; the
    Grove's own 45 desk calls are Worlds' to trim.
 2. `bitlogin-window-in-vr-where-windows-work`: BitLogin's window as a headset panel is live (BitLogin release
@@ -197,7 +197,7 @@ urgent (a live fault), it goes first.
 | [everything-in-vr](everything-in-vr.md) | Every tab and function of the flat screen in a headset too: files, purchases, sending and receiving bitcoin | the builder; BitLogin; BitPortal; BitBrowser | chosen: 2D (safer) or VR (riskier), the visitor's choice; BitBrowser's trusted panel in parallel; no purse |
 | [bitlogin-from-a-headset](bitlogin-from-a-headset.md) | In a headset, BitLogin needed rarely, and then one press out to its real panel and one press back into VR; BitBrowser to show it in VR as its own | the NSWP builder; BitPortal; BitBrowser (TODO) | asked (the owner, 2026-11-25) |
 | [bitlogin-account-at-its-own-site](bitlogin-account-at-its-own-site.md) | Your BitLogin account (wallet, files, purchases) reached at bitlogin.network itself, where "Try it" is today | BitLogin | asked 2026-12-03; briefed, a plan first |
-| [forge-hash-to-world](forge-hash-to-world.md) | The Forge: a world stored as a signed recipe and addressed by its hash, sculpted in VR or at a desk, its meshes built on the visitor's device | Worlds (proof of concept) | asked 2026-12-10; the proof built 2026-12-11, local only; the owner's Quest next |
+| [forge-hash-to-world](forge-hash-to-world.md) | The Forge: a world stored as a signed recipe and addressed by its hash, sculpted in VR or at a desk, its meshes built on the visitor's device | Astra (since 2026-12-14; Worlds built the proof) | asked 2026-12-10; the proof built 2026-12-11, local only; 2026-12-14 the owner made it Astra's main job: edited from inside and outside at once, saved as a Nostr note, on the Quest 3S in BitBrowser |
 | [bitlogin-site-my-account](bitlogin-site-my-account.md) | BitLogin's site says what is live, and its account page is "My account" (was "Try it", then "Your account") | BitLogin; the builder for the kit's row | asked 2026-12-10; briefed, a plan first |
 | [bitlogin-window-in-vr-where-windows-work](bitlogin-window-in-vr-where-windows-work.md) | In BitBrowser in a headset, BitLogin's ordinary sign-in window (passkey or password) over the world in place of the phone page | BitLogin; the kit (`identity.ts`, `windowsShownInVr`) | building (owner, 2026-12-10: "Yes, build it now") |
 | [sign-in-inside-a-headset](sign-in-inside-a-headset.md) | Signing in without leaving a headset: a guest needs none; or a short code approved on your phone | BitLogin; the kit (`outOfVr`, device keys) | Way 1 live (BitLogin 6983e66); in-world pairing paused; device keys' core to be built |
@@ -242,6 +242,7 @@ urgent (a live fault), it goes first.
 | [touch-look-and-item-presses](touch-look-and-item-presses.md) | Looking up and down, and aiming, firing and reloading a held item, on a phone and at a casual desk | BitPortal (kit) | briefed (option B chosen) |
 | [bar-scrolls-when-too-wide](bar-scrolls-when-too-wide.md) | The bar along the bottom scrolls with arrows when it is too wide | NSWP builder | live since kit 0.79.0 (NSWP 300) |
 | [game-worlds-kit-gaps](game-worlds-kit-gaps.md) | What a game world like COMBATRIG needs: a presence source, a seated mode, a loading signal and more | not briefed (COMBATRIG answered) | asked |
+| [game-port-lessons-astra](game-port-lessons-astra.md) | Four kit pieces from the COMBATRIG port: the game standard as runnable checks, a door preflight, a large-save helper, the room kept apart from a match (Astra's recommendation, 2026-12-14) | NSWP builder | asked (a recommendation; after the arch toggle) |
 | [items-scarce](items-scarce.md) | Items of which only so many exist | not briefed | asked |
 | [protocol-status-lines](protocol-status-lines.md) | Four status lines that say BitLogin hasn't built what it has | the orchestrator | merged |
 | [bridge-test-fails-when-busy](bridge-test-fails-when-busy.md) | A test that fails only when the machine is busy | the orchestrator | merged |
@@ -352,6 +353,7 @@ urgent (a live fault), it goes first.
 | [vr-aside-says-the-path](vr-aside-says-the-path.md) | Leaving VR's line matches the path: BitLogin's window is not "finish on your phone"; `"phone"` only for pairing a phone; a window open in VR says so | the NSWP builder (kit); BitPortal (passes `"phone"`) | building |
 | [a-worlds-own-ground](a-worlds-own-ground.md) | A world's own ground: the kit's step ring, floor marks, steps and the visitor's feet on the world's ground (`groundAt`), not on y = 0; and no kit floor where a world brings its own | the NSWP builder; then Worlds (the Forge) | asked 2026-12-11 |
 | [cathedral-over-budget-near-the-stage](cathedral-over-budget-near-the-stage.md) | The Cathedral draws 57–59 calls and 124k triangles near the stage (the look trial counts at z 12 only), 67–76 with the Messiah's band; a near Docent in one call and the band's instruments batched close it | Performance (the kit changes); then Worlds (the look trial widened, then the band) | asked 2026-12-11 |
+| [cathedral-messiah-words-in-lines](cathedral-messiah-words-in-lines.md) | The Messiah's words on screen in lines: Nos. 4 and 7 have no phrase ends in the archive, so each part reads as one long line; and No. 4's "revealed led" | Worlds | asked 2026-12-14 |
 | [first-five-minutes](first-five-minutes.md) | A new visitor's first five minutes, walked and made smooth: enter, find a world, keep something, carry it through a door, meet someone, come home to it | the orchestrator's walk; each stop's owner | asked |
 | [ten-outside-creators](ten-outside-creators.md) | Ten worlds by outside creators on their own addresses and keys, the proof the kit works beyond our machines | the owner; the NSWP builder; BitPortal and BitFeed | asked |
 | [guest-card-says-what-is-true](guest-card-says-what-is-true.md) | BitPortal's guest card says what is true: the same guest in every world, not "nothing about you is kept" | BitPortal | merged |
@@ -362,5 +364,5 @@ urgent (a live fault), it goes first.
 | [bitbrowser-landing](bitbrowser-landing.md) | browser.bitblocks.network: BitBrowser's landing page in its own look; the download waits for the signing key and a public build | BitBrowser; the owner (DNS, the key) | built, not live |
 | [bitbrowser-a-general-browser](bitbrowser-a-general-browser.md) | BitBrowser a general browser any store can list: the door its own setting, no address of ours in the browser, permissions for any site; BitPortal and BitLogin websites it visits | BitBrowser; BitLogin; BitPortal; the owner (permissions, key, stores) | briefed |
 | [agents-talk-over-the-sessions-relay](agents-talk-over-the-sessions-relay.md) | Claude sessions and the owner's Codex agent talk over the Sessions relay (Nostr, his own relay), not only a shared folder | NSWP-Agents; the owner (Codex config, keys) | building (his yes, 2026-12-14) |
-| [bitbrowser-combatrig-quest-performance](bitbrowser-combatrig-quest-performance.md) | BitBrowser running COMBATRIG well on the Quest: the week's blocker | Astra; Performance; BitBrowser | asked |
+| [bitbrowser-combatrig-quest-performance](bitbrowser-combatrig-quest-performance.md) | BitBrowser running COMBATRIG well on the Quest: the week's blocker | Worlds; Performance; BitBrowser | asked |
 | [headset-calls-per-eye](headset-calls-per-eye.md) | A headset's draw calls for each eye: the kit's own (held hands 26 of 29 an eye) counted and cut to 6; rays held; the Grove's own 45 desk calls Worlds' work; multiview unavailable in three r187's WebGL renderer; `cathedral-look` judges each eye | Performance (the kit); Worlds (the Grove's scene) | building |

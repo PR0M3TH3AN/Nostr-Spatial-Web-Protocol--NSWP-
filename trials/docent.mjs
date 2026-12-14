@@ -294,9 +294,9 @@ state();
   results["fifty walking: the largest hand angle off a forearm, in degrees"] = Math.max(...fifty.flatMap((s) => s.handAngle));
   check("of fifty walking, every hand lies along its forearm (within 5 degrees)", handsOff.length === 0, handsOff);
   check("of fifty from 2 m to 40 m, those within 12 m move fully, the rest more simply", cost[50].full <= 16 && cost[50].full + cost[50].far + cost[50].glide === 50 && cost[50].glide > 0, cost[50]);
-  // Three draw calls each (body, eye, chest), and one or two for an accessory, worn only nearer than LOD2.
+  // One draw call each at every level: body, eye and chest one mesh (2026-12-10/11), the accessory in it (2026-12-14).
   const nearer = cost[50].levels[0] + cost[50].levels[1];
-  check("one level of detail drawn for each: three draw calls each, and an accessory's only near", cost[50].calls - cost[0].calls >= 150 && cost[50].calls - cost[0].calls <= 150 + 2 * nearer, { with50: cost[50].calls, without: cost[0].calls, nearer });
+  check("one level of detail drawn for each, in one draw call, its accessory too", cost[50].calls - cost[0].calls === 50, { with50: cost[50].calls, without: cost[0].calls, nearer });
   check("they walk", cost[10].steps > 10, cost[10].steps);
   await page.evaluate(() => window.docentTrial.look([0, 2.2, 7], [0, 1.2, -6]));
   await page.screenshot({ path: join(shots, "crowd-fifty.png"), timeout: 120000 });

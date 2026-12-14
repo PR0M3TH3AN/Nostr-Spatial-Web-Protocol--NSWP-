@@ -8,6 +8,17 @@
 - **State:** the proof of concept is built (2026-12-11, `sites/forge`; its PR), its trial green on the laptop. Served
   locally only, never deployed. Next: the owner's Quest 3S (how sculpting feels, and headset mesh times).
 
+- **Next, from the owner (2026-12-14): Astra's main job.** "Can you hand this to Astra as its main job to explore the
+  feasibility of this and get it working with the quest 3S and bitbrowser as its target? I would like for this to be an
+  engine that a human can edit from the inside with state that can be saved as a nostr note. And agents like your
+  selves should be able to edit and design in the worlds from the outside at the same time and the engine should be
+  able to seamlessly update and change around the user while they are inside." He sent THE DESCENT's agent NPC
+  specification (v0.1, 2026-12-08) with it as part of the concept: the world's inhabitants come from the nswp-agents
+  runtime (skills, a utility decider, the World Director). Astra's brief and the spec are in the owner's agent-docs
+  (`bitblocks/forge/`). First a feasibility study (`docs/plans/forge-edit-from-inside.md`: the edit model and merging
+  many writers, edits applied live around the visitor, Quest 3S budgets, where the agent layer runs), then the smallest
+  slice on the Quest, built on `sites/forge`. Worlds now owns COMBATRIG; the Forge's direction is Astra's.
+
 ## The idea
 
 A world is kept as an editable recipe, not as final triangles: a seed, a base terrain preset and an ordered list of
