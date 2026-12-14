@@ -2441,6 +2441,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return at.z > 1 ? null : [Math.round(((at.x + 1) / 2) * innerWidth), Math.round(((1 - at.y) / 2) * innerHeight)];
   };
   hooks.drawn = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
+  (window as unknown as Record<string, unknown>).__zzScene = scene; // zz probe, never committed
+  (window as unknown as Record<string, unknown>).__zzRenderer = renderer;
   // A hall of doors stood where a trial says, fed the pages it gives, as a world's code would stand one (`kit.useHall`).
   hooks.standHall = (o) => {
     let pages = o.pages;
