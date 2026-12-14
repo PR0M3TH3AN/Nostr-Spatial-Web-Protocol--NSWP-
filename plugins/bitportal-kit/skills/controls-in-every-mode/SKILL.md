@@ -152,7 +152,7 @@ If your scene's `update` throws, do not count on anything catching it. The kit r
 A world can have the visitor's console drawn in its style: `ui` in world.json, `{ hud, skin, mark }` (the kit guide's "A world's skin"). `hud: "restyled"` draws the same pieces with the world's corners, type, icon weight, bar side and size; `hud: "own"` leaves only the mark, for a world that draws its own HUD.
 
 - `own` needs `controls.means`: with no action meant, the kit keeps the bar (drawn restyled), because it is then the only place a visitor finds the keys.
-- Never take a way back away. At `own` the mark, the menu's key and the summons still open the console. A button of your own for it calls `controls.openMenu()`. For a menu of your own, give it a tile beside the arch (below), rather than drawing one that could be taken for BitPortal's.
+- Keep the Arch reachable. Reserve opening the visitor UI for deliberate Arch activation. Give the game its own menu action, below.
 - Colours under the contrast floors are lifted by the kit; `uiProblems` (core) says which, so fix them in world.json.
 - Check it in all three modes: the bar on top on a phone sits under the name and the mark; at `own` there is no bar on a phone either, and nothing in a headset until a hand is turned palm up.
 
@@ -165,7 +165,7 @@ controls.worldMenu({ name: "The Range", icon: "trophy", tabs: ["loadout", "range
 controls.worldMenu({ name: "Inventory", icon: "bag", press: () => inventory.open() });   // or a menu you draw
 ```
 
-- The visitor's summons (`~` at a desk, a tap on the mark on a phone) then opens your menu first. BitPortal's menu is one press away, at the head of your tabs, and is drawn over everything once chosen.
+- In games the key left of 1 and a two-finger hold summon your own menu first. The Arch opens BitPortal directly. Hide game panels until dismissal and restore the same state.
 - It is refused (false, and a line in the console) for a name that could pass for BitPortal's ("BitPortal", "Menu"), the arch's or a door's icon, BitPortal's own tabs, or a name over 24 characters.
 - Shift with `~` is yours, for a console of your own. The plain `~` is the visitor's.
 - In Godot: `Nswp.world_menu("The Range", "trophy", tabs)` and the signal `world_row_pressed(id)`, or `Nswp.world_menu("The Range", "trophy", [], {"press": true})` and `world_menu_pressed`.

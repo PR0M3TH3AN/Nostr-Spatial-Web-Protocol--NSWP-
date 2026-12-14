@@ -163,7 +163,7 @@ button, not a copy of it:
   it goes with them to the next world ("Settings that travel", below).
 - **It says what it does in words a visitor knows.** "Go home" may be drawn
   as a house, a door or a rune, but it is called home.
-- **The console stays whole, and the summons still brings it up.** Drawing
+- **The console stays whole and follows the menu routing in section 2.** Drawing
   some of it elsewhere takes nothing out of it.
 - **It never looks like an Airlock or a sign-in.** Those are the visitor's
   client's own pages and no world draws them

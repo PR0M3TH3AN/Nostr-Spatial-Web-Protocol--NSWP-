@@ -148,8 +148,7 @@ a headset.
 1. On the same visit, go to `https://192.168.68.84:4301/` (the Gallery's
    local copy), or to `https://gallery.bitblocks.network/` (the live one,
    kit 0.87.0). Either will do.
-2. Enter VR and open the menu (the Menu button low in front of you, or
-   hold B or Y for a moment, with the hand that isn't holding anything).
+2. On the current kit enter VR, raise a wrist and select the forearm Arch.
 3. Hold each hand in front of the menu, then to its edges.
 
 **Say:** whether the menu is drawn over your hands; and whether hands held
@@ -324,7 +323,7 @@ bar under it. Until kit 0.97.0 it was behind a switch in the address (`?menu=she
 menu in every world, the Godot ones too** (the Foundry), and the old headset console is gone.
 
 1. Open any world in the Quest's browser (for example `https://gallery.bitblocks.network/`), enter VR, and open the
-   menu (the Menu button, or hold B or Y with the hand that isn't holding anything). Then the same in the Foundry (`https://foundry.bitblocks.network/`).
+   menu by selecting the forearm Arch on current kits. Then the same in the Foundry (`https://foundry.bitblocks.network/`).
 2. Read a row without leaning in. Point at tabs and rows: each comes forward a little as you point at it.
 3. Press a tab, then a row (Sound, then Effects, say). Point at a key on the bar under the menu.
 4. On a long tab, point at the menu and push a thumbstick up or down: the list scrolls, and you don't move.
