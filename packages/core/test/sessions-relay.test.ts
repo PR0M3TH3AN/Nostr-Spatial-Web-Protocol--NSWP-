@@ -56,15 +56,43 @@ describe("the local server carrying it (this machine only, plain http)", () => {
     writeFileSync(join(dir, "dist", "vercel.json"), JSON.stringify({ headers: [{ source: "/(.*)", headers: [{ key: "Content-Security-Policy", value: "default-src 'self'" }] }] }));
     return join(dir, "dist");
   };
-  const serve = async (args: string[]) => {
-    const port = 46_000 + Math.floor(Math.random() * 900);
-    const child = spawn(process.execPath, [join(root, "scripts", "serve-local.mjs"), "--site", world(), ...args], { env: { ...process.env, PORT: String(port), NSWP_SESSIONS_RELAY: "" }, stdio: ["ignore", "pipe", "pipe"] });
-    let said = "";
-    child.stdout.on("data", (b) => (said += String(b)));
-    child.stderr.on("data", (b) => (said += String(b)));
-    const exited = new Promise<number | null>((ok) => child.on("exit", ok));
-    for (let i = 0; i < 100 && !said.includes("Serving to this machine only") && child.exitCode === null; i++) await new Promise((ok) => setTimeout(ok, 100));
-    return { port, child, said: () => said, exited };
+  /** Whether the server at this port is this test's serve-local: it answers its map, naming this test's world. */
+  const answers = async (port: number) => {
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/.well-known/nswp-local.json`, { signal: AbortSignal.timeout(2000) });
+      return r.ok && "https://mine.world" in ((await r.json()) as object);
+    } catch {
+      return false;
+    }
+  };
+  /**
+   * serve-local on a random port, once it answers: "Serving to this machine only" is printed as `listen` is called,
+   * before the port is open, so its words alone don't say it is ready. A busy machine can take seconds to get there,
+   * so this waits on the server itself, bounded only by the test's own 30 s. A port another process holds ends the
+   * child at once (EADDRINUSE): then another port, up to five. A child that ended otherwise, or never answered, is
+   * a failure that says what the child said; `refusal` is for the one test that wants it to end.
+   */
+  const serve = async (args: string[], { refusal = false } = {}) => {
+    for (let attempt = 1; ; attempt++) {
+      const port = 46_000 + Math.floor(Math.random() * 900);
+      const child = spawn(process.execPath, [join(root, "scripts", "serve-local.mjs"), "--site", world(), ...args], { env: { ...process.env, PORT: String(port), NSWP_SESSIONS_RELAY: "" }, stdio: ["ignore", "pipe", "pipe"] });
+      let said = "";
+      child.stdout.on("data", (b) => (said += String(b)));
+      child.stderr.on("data", (b) => (said += String(b)));
+      let ended = false;
+      const exited = new Promise<number | null>((ok) => child.on("exit", (code) => ((ended = true), ok(code))));
+      const s = { port, child, said: () => said, exited };
+      const until = Date.now() + 25_000;
+      while (!ended && Date.now() < until) {
+        if (said.includes("Serving to this machine only") && (await answers(port))) break;
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      if (refusal) return s;
+      if (!ended && (await answers(port))) return s;
+      if (ended && /EADDRINUSE/.test(said) && attempt < 5) continue;
+      child.kill();
+      throw new Error(`serve-local on ${port} ${ended ? "ended" : "didn't answer in 25 s"}; it said:\n${said}`);
+    }
   };
   /** Send a raw upgrade and gather what comes back for a moment. */
   const upgrade = (port: number, path: string, then?: (s: Socket) => void) =>
@@ -131,7 +159,7 @@ describe("the local server carrying it (this machine only, plain http)", () => {
   }, 30_000);
 
   it("a relay that isn't nearby: nothing is started, and it says why", async () => {
-    const s = await serve(["--sessions-relay", "ws://relay.example:4374"]);
+    const s = await serve(["--sessions-relay", "ws://relay.example:4374"], { refusal: true });
     expect(await s.exited).toBe(1);
     expect(s.said()).toContain("Nothing was started");
     expect(s.said()).toContain("relay.example is not this machine or its own network");
