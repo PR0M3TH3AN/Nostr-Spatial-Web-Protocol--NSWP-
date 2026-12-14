@@ -522,8 +522,8 @@ type TestHooks = {
   /** The pace of stepping in a headset: whether a step may be taken now, and how long until one may. */
   pace?: { readonly ready: boolean; readonly wait: number };
   where?: () => number[];
-  /** What the last frame cost to draw. */
-  drawn?: () => { calls: number; triangles: number };
+  /** What the last frame cost to draw, and in how many views (each eye of a headset is one, drawn on its own). */
+  drawn?: () => { calls: number; triangles: number; views: number };
   device?: unknown;
   controls?: Controls;
   console?: XrConsole;
@@ -2440,7 +2440,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const at = object.getWorldPosition(new THREE.Vector3()).project(camera);
     return at.z > 1 ? null : [Math.round(((at.x + 1) / 2) * innerWidth), Math.round(((1 - at.y) / 2) * innerHeight)];
   };
-  hooks.drawn = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
+  hooks.drawn = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, views: renderer.xr.isPresenting ? Math.max(1, renderer.xr.getCamera().cameras.length) : 1 });
   // A hall of doors stood where a trial says, fed the pages it gives, as a world's code would stand one (`kit.useHall`).
   hooks.standHall = (o) => {
     let pages = o.pages;

@@ -118,12 +118,8 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
   group.name = "nswp-held-hand";
   group.add(ctl.scene, hand.scene);
   const edges = new THREE.LineBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55 });
-  ctl.scene.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    mesh.material = rimMaterial({ color: 0xc8dcf2, rim: 0xe8fbff, opacity: 0.16, rimPower: 3.0 });
-    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 35), edges));
-  });
+  const shell = rimMaterial({ color: 0xc8dcf2, rim: 0xe8fbff, opacity: 0.16, rimPower: 3.0 });
+  const follow = mergedController(ctl.scene, shell, edges);
   hand.scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -210,12 +206,98 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
       const upper = parts.b_button ? "b_button" : "y_button";
       press(parts[lower], b[4]?.pressed ? 1 : 0);
       press(parts[upper], b[5]?.pressed ? 1 : 0);
+      follow();
       mixer.update(0);
     },
   };
   // Found from its group by what holds a thing in it (presence.ts), which sees the grip and not the input.
   group.userData.nswpHeldModel = model;
   return model;
+}
+
+/**
+ * The controller's parts (its shell, trigger, squeeze, stick and buttons, each a mesh of the file's) drawn as one mesh,
+ * and their edges as one set of lines: two draws a side for each eye, not twelve. The parts' own meshes stay where the
+ * file has them, moved as before, and hidden; the one mesh follows them, rewriting a part's points only when it has
+ * moved. Returns that following, to be done after the parts are moved.
+ */
+function mergedController(root: THREE.Object3D, shell: THREE.Material, edgeLook: THREE.LineBasicMaterial): () => void {
+  root.updateMatrixWorld(true);
+  const parts: { mesh: THREE.Mesh; from: number; points: THREE.BufferAttribute; normals: THREE.BufferAttribute; edgeFrom: number; edges: THREE.BufferAttribute; at: THREE.Matrix4 }[] = [];
+  let points = 0;
+  let indices = 0;
+  let edgePoints = 0;
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const g = mesh.geometry;
+    const edges = new THREE.EdgesGeometry(g, 35).getAttribute("position") as THREE.BufferAttribute;
+    parts.push({ mesh, from: points, points: g.getAttribute("position") as THREE.BufferAttribute, normals: g.getAttribute("normal") as THREE.BufferAttribute, edgeFrom: edgePoints, edges, at: new THREE.Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) });
+    points += g.getAttribute("position").count;
+    indices += g.index ? g.index.count : g.getAttribute("position").count;
+    edgePoints += edges.count;
+  });
+  const geometry = new THREE.BufferGeometry();
+  const position = new THREE.BufferAttribute(new Float32Array(points * 3), 3);
+  const normal = new THREE.BufferAttribute(new Float32Array(points * 3), 3);
+  const index = new (points > 65535 ? Uint32Array : Uint16Array)(indices);
+  let i = 0;
+  for (const p of parts) {
+    const g = p.mesh.geometry;
+    if (g.index) for (let k = 0; k < g.index.count; k++) index[i++] = p.from + g.index.getX(k);
+    else for (let k = 0; k < p.points.count; k++) index[i++] = p.from + k;
+  }
+  geometry.setAttribute("position", position.setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute("normal", normal.setUsage(THREE.DynamicDrawUsage));
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  const lines = new THREE.BufferGeometry();
+  const linePosition = new THREE.BufferAttribute(new Float32Array(edgePoints * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  lines.setAttribute("position", linePosition);
+  const one = new THREE.Mesh(geometry, shell);
+  one.name = "nswp-held-controller";
+  // It moves with the grip and a few millimetres more where a button goes down: never left out of view by a stale bound.
+  one.frustumCulled = false;
+  const edges = new THREE.LineSegments(lines, edgeLook);
+  edges.frustumCulled = false;
+  one.add(edges);
+  for (const p of parts) p.mesh.visible = false;
+  root.add(one);
+  const toRoot = new THREE.Matrix4();
+  const at = new THREE.Matrix4();
+  const turn = new THREE.Matrix3();
+  const v = new THREE.Vector3();
+  const follow = () => {
+    root.updateMatrixWorld(true);
+    toRoot.copy(root.matrixWorld).invert();
+    let moved = false;
+    for (const p of parts) {
+      at.multiplyMatrices(toRoot, p.mesh.matrixWorld);
+      let same = true;
+      for (let k = 0; k < 16 && same; k++) same = Math.abs(at.elements[k]! - p.at.elements[k]!) < 1e-7;
+      if (same) continue;
+      p.at.copy(at);
+      moved = true;
+      turn.getNormalMatrix(at);
+      for (let k = 0; k < p.points.count; k++) {
+        v.fromBufferAttribute(p.points, k).applyMatrix4(at);
+        position.setXYZ(p.from + k, v.x, v.y, v.z);
+        v.fromBufferAttribute(p.normals, k).applyMatrix3(turn).normalize();
+        normal.setXYZ(p.from + k, v.x, v.y, v.z);
+      }
+      for (let k = 0; k < p.edges.count; k++) {
+        v.fromBufferAttribute(p.edges, k).applyMatrix4(at);
+        linePosition.setXYZ(p.edgeFrom + k, v.x, v.y, v.z);
+      }
+    }
+    if (!moved) return;
+    position.needsUpdate = true;
+    normal.needsUpdate = true;
+    linePosition.needsUpdate = true;
+  };
+  follow();
+  geometry.computeBoundingSphere();
+  lines.computeBoundingSphere();
+  return follow;
 }
 
 /** The held hand on a grip, where one is drawn there. */

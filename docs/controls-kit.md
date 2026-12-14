@@ -302,6 +302,9 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   controller only, from your own site. Left out, or for any other
   controller, the kit's own drawing is kept. The files' licence and where they
   come from go with them (`LICENSE-webxr-input-profiles.md`, `PROVENANCE.md`).
+  Each side is three draws for each eye: the hand, the controller's six parts
+  as one mesh, and their edges as one set of lines, the parts still moving with
+  their buttons (it was thirteen, 26 of a headset's 50 an eye for the two).
 - **A world's own held things in the same hand.** A thing that isn't a Bag
   item (a world's own blaster) goes in the kit's held hand by its grip with
   one call from `nswp-sdk/three`: `holdInHand(thing, palm, how, side,

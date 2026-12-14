@@ -151,6 +151,43 @@ describe("the artist's held hand holding a thing", () => {
   });
 });
 
+describe("the held controller in a few draws", () => {
+  it("draws its parts as one mesh and their edges as one set of lines, and follows a part pressed", () => {
+    // A controller of three parts, one of them a button under its pressed_value node, as the file has them.
+    const ctl = { scene: new THREE.Group(), animations: [] as THREE.AnimationClip[] };
+    ctl.scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.05)));
+    ctl.scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01)));
+    const value = new THREE.Object3D();
+    value.name = "a_button_pressed_value";
+    const min = new THREE.Object3D();
+    min.name = "a_button_pressed_min";
+    const max = new THREE.Object3D();
+    max.name = "a_button_pressed_max";
+    max.position.set(0, -0.004, 0);
+    const button = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.002, 0.01));
+    value.add(button);
+    ctl.scene.add(value, min, max);
+    const hand = { scene: new THREE.Group(), animations: [] as THREE.AnimationClip[] };
+    const model = buildHeldHand(ctl, hand, "right", () => {});
+    const drawn: THREE.Object3D[] = [];
+    model.group.traverseVisible((o) => ((o as THREE.Mesh).isMesh || (o as THREE.LineSegments).isLineSegments) && drawn.push(o));
+    expect(drawn.map((o) => ((o as THREE.LineSegments).isLineSegments ? "lines" : o.name))).toEqual(["nswp-held-controller", "lines"]);
+    const one = drawn[0] as THREE.Mesh;
+    // Every point of the three parts, in one geometry, at the parts' places.
+    expect(one.geometry.getAttribute("position").count).toBe(24 * 3);
+    const lowest = () => {
+      const p = one.geometry.getAttribute("position");
+      let y = Infinity;
+      for (let k = 48; k < 72; k++) y = Math.min(y, p.getY(k));
+      return y;
+    };
+    expect(lowest()).toBeCloseTo(-0.001, 5);
+    const pad = { buttons: [0, 0, 0, 0, 1].map((n) => ({ pressed: !!n, touched: !!n, value: n })), axes: [0, 0, 0, 0] };
+    model.pose(pad as never);
+    expect(lowest()).toBeCloseTo(-0.005, 5);
+  });
+});
+
 describe("the kit's held hands, as shipped", () => {
   it("each have a palm and the artist's six grip clips for its side, and no picture", async () => {
     const { readFileSync } = await import("node:fs");
