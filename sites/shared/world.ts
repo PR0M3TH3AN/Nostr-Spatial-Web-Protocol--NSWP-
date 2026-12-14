@@ -2444,7 +2444,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
   hooks.drawn = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
   hooks.docentMeshes = () => {
-    const eye = (renderer.xr.isPresenting ? renderer.xr.getCamera() : camera).getWorldPosition(new THREE.Vector3());
+    // The visitor's camera: in a headset three.js sets it to the head's pose each frame, under the rig.
+    const eye = camera.getWorldPosition(new THREE.Vector3());
     const out: { far: number; mesh: number }[] = [];
     scene.traverse((o) => {
       if (o.name !== "LOD0" || !o.parent) return;
