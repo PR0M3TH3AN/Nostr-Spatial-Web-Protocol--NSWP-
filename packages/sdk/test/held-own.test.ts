@@ -220,6 +220,34 @@ describe("the held controller in a few draws", () => {
   });
 });
 
+describe("the kit's held controllers, as shipped", () => {
+  it("draw a plainer shell and stick with the edges of their full shapes, and nothing of the file's besides", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+    for (const side of ["left", "right"] as const) {
+      const bytes = readFileSync(join(__dirname, "..", "assets", "hands", `controller-${side}.glb`));
+      const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer, "");
+      // The file's own: the shell and the stick each a mesh and its full shape's edges beside it.
+      const fileLines: THREE.LineSegments[] = [];
+      gltf.scene.traverse((o) => (o as THREE.LineSegments).isLineSegments && fileLines.push(o as THREE.LineSegments));
+      expect(fileLines.map((l) => l.parent!.name).sort(), side).toEqual(["controller_mesh", "thumbstick"]);
+      const shell = (gltf.scene.getObjectByName("controller_mesh")!.children.find((o) => (o as THREE.Mesh).isMesh) as THREE.Mesh).geometry;
+      expect(shell.index!.count / 3, side).toBeLessThanOrEqual(800);
+      const model = buildHeldHand({ scene: gltf.scene, animations: gltf.animations }, { scene: new THREE.Group(), animations: [] }, side, () => {});
+      const drawn: THREE.Object3D[] = [];
+      model.group.traverseVisible((o) => ((o as THREE.Mesh).isMesh || (o as THREE.LineSegments).isLineSegments) && drawn.push(o));
+      expect(drawn.map((o) => o.name || o.type), side).toEqual(["nswp-held-controller", "LineSegments"]);
+      // Its lines hold the file's own edges for those two, every point of them.
+      const lines = (drawn[1] as THREE.LineSegments).geometry.getAttribute("position");
+      const own = fileLines.reduce((n, l) => n + l.geometry.getAttribute("position").count, 0);
+      expect(lines.count, side).toBeGreaterThan(own);
+      const triangles = (drawn[0] as THREE.Mesh).geometry.index!.count / 3;
+      expect(triangles, side).toBeLessThan(2000);
+    }
+  });
+});
+
 describe("the kit's held hands, as shipped", () => {
   it("each have a palm and the artist's six grip clips for its side, and no picture", async () => {
     const { readFileSync } = await import("node:fs");

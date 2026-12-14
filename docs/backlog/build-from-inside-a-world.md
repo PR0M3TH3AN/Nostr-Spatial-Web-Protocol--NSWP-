@@ -43,8 +43,17 @@
   the local server sends no file marks, so `fresh.ts` had nothing to compare.
 - **Built:** the local server says each new build at `/.well-known/nswp-build` (server-sent events, `built`, once the
   built page has settled), and the kit listens on a local host only (`localBuilds`). Not busy: the new build loads at
-  once and he is put back where he stood. Busy (in a headset, signing in, in a room, writing): told, and Reload on
-  the bar.
+  once and he is put back where he stood. Busy (in a headset, signing in, in a room with someone else or with his
+  microphone open, writing): told, and Reload on the bar.
+- **Alone in a room is not busy (2026-12-14):** "in a room" had counted as busy, and everyone joins the open room as
+  they arrive (protocol/06), so in every world with rooms the new build was only ever offered on the bar. Now it is
+  busy only with someone else there or the microphone open; alone, a reload puts him back in the room (NSWP, the
+  chat's `company`). Seen in a sealed Chrome on the Gallery under serve-local: on main the page stayed as it was; with
+  the fix it loaded the new build 3.5 s after it was written.
+- **`npm run dev` too (2026-12-14, template 267):** the template's dev server says each build at the same address.
+  It serves `dist/` itself, since esbuild's own server built again for every file a page asked for (a dozen builds a
+  load, each new, the layout stamped with its time). A page that left the room loaded the new build 5.0 s after an
+  edit; one arriving as anyone does waited on the fix above.
 - **Head height (2026-12-11):** a rig's height is the floor of the entrance it started at, and a jump, a crouch or a
   seat go on top; in a headset the head is the headset's own reading above that floor, at a desk a fixed 1.6 m. So
   the one thing a reload lost was the floor: someone who came in by an entrance at another height was put back at

@@ -306,7 +306,10 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   as one mesh, and their edges as one set of lines, the parts still moving with
   their buttons: the graphics card puts each part where it is, so the script
   writes nothing again as they move (it was thirteen draws, 26 of a headset's
-  50 an eye for the two).
+  50 an eye for the two). The controller's see-through shell is 800 triangles
+  and its stick 200 (2,400 and 491 in the model it comes from, the most a
+  surface moves 1.5 mm), each with the edges of its full shape, which the file
+  carries: 3,782 triangles an eye fewer for the two, the same outline.
 - **A world's own held things in the same hand.** A thing that isn't a Bag
   item (a world's own blaster) goes in the kit's held hand by its grip with
   one call from `nswp-sdk/three`: `holdInHand(thing, palm, how, side,
@@ -1559,7 +1562,9 @@ addBagControls(controls, {
   Docent and every wearer's look do it already (the Cathedral's twelve singers went from 36 sends a frame to 12). At
   every level of detail a Docent is also one draw, not three: its body, eye and chest are one mesh in one material,
   and look as they did (200 Docents far off: 600 draws before, 200 now; the Cathedral at a desk by the stage, 59 draws
-  before, 35 now). Its look's accessory, worn at the near two levels, is a draw of its own. Which of its three meshes
+  before, 35 now). Its look's accessory (worn at the near two levels) is in that one draw too, held by the head's bone,
+  so a Docent near by is one draw and not two (`accessoryInOneDraw`; the Cathedral's band in a headset: 7 to 13 calls
+  fewer an eye by the stage); a hat a Docent wears is still its own. Which of its three meshes
   is drawn goes by how tall it is on the screen (`DOCENT_MESH`: the finest from 600 pixels, the middle from 160, the
   plainest under that, changed only 10% past each), never finer than its level, while what it wears and does keeps to
   `DOCENT_LIMITS`' distances: a choir across the room is drawn plainest and looks the same (the Cathedral with the
@@ -1766,7 +1771,7 @@ controls.setPlaying(false);     // the round is over: the bar is back at once
 | `"hidden"` | Nothing | Nothing, until the visitor summons it or the world calls `xrConsole.setOpen(true)` or `hud.setOpen(true)` |
 | While a round is played (`setPlaying(true)`, any level but hidden), or `"quiet"`, or the mouse taken | What the kit does, in every world: only the faint mark in the chosen corner. The summons (`~`) brings the whole HUD up in its own places, lets the mouse go and leaves full screen alone; Enter, the arrows or a click move between its menus and the number keys press its bar; `~` or Escape puts it all away. With a free mouse, moving it into the mark's corner does the same. On a phone the mark floats alone, smaller, with no tile behind it: a tap brings the HUD up, a tap on the game puts it away. A world with a tile of its own has its menu opened first, the arch at the head of its tabs; the first time, a line says "BitPortal's menu: the arch, or ← then Enter." | The arch on a forearm turned palm up; select it |
 
-**A game with its own menu** follows [the game standard](world-owned-interface.md) on top of that. Keep the Arch clear. The menu key and two-finger hold summon the game's UI (its `worldMenu`, with `press` for a menu the game draws itself). Only activating the Arch opens the visitor interface. The kit's own renderer can expand on hover and show a full bar, so check both behaviours when adapting it for a game.
+**A game with its own menu** follows [the game standard](world-owned-interface.md) on top of that. Keep the Arch clear. The menu key and two-finger hold summon the game's UI (its `worldMenu`, with `press` for a menu the game draws itself). Only activating the Arch opens the visitor interface, and the Arch is a toggle: while that is up, the game's mark is in the Arch's spot and goes back to the game ("The Arch is a toggle" in the game standard; one call for it in the kit is the next piece). The kit's own renderer can expand on hover and show a full bar, so check both behaviours when adapting it for a game.
 
 The menu's button is the mark in every form: a lit doorway in a glass tile, in the world's colours, with no words. Its name, "Menu", is read aloud, and its key opens it; with a mouse, a hint says both on hover. `markSvg()` (from `nswp-sdk/ui`) gives the same mark as a picture, from the same numbers, for a page's or an app's icon: `markSvg({ accent: "#4fd08b" })` in a place's own colour, `markSvg({ tile: false })` for the doorway alone. The kit's own pictures of it are in `packages/sdk/assets/mark/` (`mark.svg`, `mark-tile.svg`, and the tile at 180, 192 and 512, and 512 maskable), made by `sh scripts/heavy.sh npx tsx scripts/make-mark.mjs`; `--accent '#rrggbb' --out <dir>` makes a set in another colour. Each reference site's page has the mark as its icon, in its own accent, and the tile for a phone's home screen.
 
@@ -2228,8 +2233,11 @@ whenever the visitor comes back to it, whether the page or its script has
 changed since it was loaded (`watchFresh`: a HEAD request for each, compared
 by the mark the host puts on a file). A visitor who comes back to the tab
 with nothing in hand is given the latest at once, and the plumbing puts them
-back where they stood. Someone in a room, in a headset or writing is told
-and left to choose.
+back where they stood. Someone in a headset, signing in, writing, or in a
+room with someone else or with their microphone open is told and left to
+choose. Alone in a room, they are not busy: everyone joins the open room as
+they arrive, and a reload puts them back in it (the chat's `company`, which
+the room fills in).
 
 ```js
 import { freshAction, watchFresh } from "nswp-sdk/three";

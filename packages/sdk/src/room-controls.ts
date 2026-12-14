@@ -807,7 +807,12 @@ export function addRoomControls(
         if (how === "said" && s.members.length === 0) controls.chat.add({ note: true, text: "Nobody else is in the room yet, so nobody read that." });
         return null;
       },
-      { title: presence.roomPrivate ? "Private room chat" : "Room chat" },
+      {
+        title: presence.roomPrivate ? "Private room chat" : "Room chat",
+        // Someone would notice them go and come back: anyone else here, or their own microphone open. Alone with it
+        // shut, a reload puts them back in the room as they were (JOINED_KEY), and nobody is any the wiser.
+        company: () => (presence.session?.members.length ?? 0) > 0 || presence.people().length > 0 || presence.micOn,
+      },
     );
     chatStops.push(
       s.on("said", (m, line) => {

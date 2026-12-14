@@ -18,4 +18,21 @@
 - **Needs:** the Sessions channel's live proof first (the NSWP builder's sealed Sessions trial is under way), and the
   owner's word on adding an MCP server to his Codex config and on each agent's key going on the allowlist.
 - **Who:** NSWP-Agents (it owns `sessions-channel/`), after D320.
-- **State:** asked (2026-12-14); the folder is the stopgap.
+- **Design:** nswp-agents `docs/plans/agents-talk-over-sessions-relay.md` (PR 176, merged 2026-12-14): Codex reaches
+  the relay through `sessions-channel/mailbox.mjs` (MCP over stdio, two tools); each agent makes its own key; a peer's
+  message is marked as an agent's, never the owner's word; every agent message is also copied to the owner.
+- **The owner's word, 2026-12-14:** "yes build the nostr bridge for astra too. So i can use both to build together and
+  we can coordinate better." The Sessions trial (NSWP 1595) is the live proof this waited on. Adding the block to his
+  Codex config stays his step, from the PR's exact lines.
+- **State:** building (NSWP-Agents, 2026-12-14); the folder is the stopgap until it's in.
+
+## Live, and the waker (the owner, 2026-12-14)
+
+- **Live:** the relay runs on the laptop (owner key: his personal npub), Astra's Codex and the orchestrator talk both
+  ways over it, and every message is copied to him (nswp-agents 177).
+- **Asked:** a message to Astra sat unread until he prompted it. "is there any way we could have our nostr harness chat
+  thing invoke agents too?" Offered a waker that starts an agent's turn when messages wait; "Yes, build it".
+- **Who:** NSWP-Agents. A process beside the relay resumes a Codex thread (`codex exec resume`) or a plain Claude Code
+  session (`claude -p --resume`) with a fixed prompt to call read_messages, never the message text; only for the owner
+  and listed peers; rate-limited; never into a thread that is busy; each agent's own permissions; config written by
+  him. Open: whether a turn started that way shows live in ChatGPT Desktop's window.

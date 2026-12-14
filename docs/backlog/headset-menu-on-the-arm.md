@@ -45,7 +45,8 @@
   whichever they want: the arch opens BitPortal's menu, the world's icon opens the world's own menu or panel, drawn by
   the world. A world without one shows the arch alone.
 - The kit gives worlds one call for it (an icon, a name, and what pressing it does), the same in the Godot add-on. The
-  arch keeps its place and its look; a world's icon sits beside it, never over it or in its place.
+  arch keeps its place and its look; a world's icon sits beside it, never over it or in its place. (For a game with
+  its own interface, the owner's answer of 2026-12-14 below makes the arch a toggle instead.)
 - And the same day: "that should be built in as a part of the kit to extend bitportals menu to whatever the game
   needs". So the world's menu is the kit's own: the world gives its rows, tabs and tiles (as it adds to the menu
   today), and the kit draws them in the same menu design on the arm, opened from the world's icon. A world can also
@@ -111,7 +112,26 @@
   lost without the floating arch.
 - Readable on a Quest 3S at forearm distance: size the text for that, and say the measure. If some page is too dense
   to read on the arm (a long list, the keyboard), it may come forward to read and go back, but the arm is home.
-- A world can never cover or take the arch: it is the visitor's way out of any world.
+- A world can never cover or take the arch: it is the visitor's way out of any world. (A game's toggle back, shown in
+  the arch's place only while BitPortal's own interface is open, is the owner's 2026-12-14 answer below, not a cover.)
+
+## The arch as a toggle, for a game with its own interface (the owner, 2026-12-14)
+
+- Asked whether a game's mark should sit beside the arch rather than in its place (COMBATRIG puts its return mark in
+  the arch's place while BitPortal's menu is open), the owner: "I see the arch icon as a toggle. When you see the
+  arch the games UI is the UI, when you toggle it to see the bitportal then bitportals UI is visable and the icon
+  becomes the games icon. So you can click to toggle back to the game. I think thats the best user experience."
+- So, for a game that owns its interface: while the game's interface is up, the arch shows, in its place and look, and
+  opens BitPortal's interface. While BitPortal's interface is up, that same spot shows the game's icon, which goes
+  back to the game. One spot, one press, either way, on the desk, the phone and the arm alike.
+- COMBATRIG already works this way (its CR mark on desk and phone, its return tile in the headset). The kit's guide
+  `docs/world-owned-interface.md` and the port-a-game skill say so, and the kit gives worlds the toggle as one call.
+- A world without its own interface (the kit's own worlds) keeps the arch alone, as before.
+- **State (2026-12-14):** written into the game standard (`docs/world-owned-interface.md`, "The Arch is a toggle"),
+  port-a-game and its skill, and controls-kit's line for a game with its own menu; the template's "Games:" lines follow.
+  The kit's one call is the next piece: today a world's tile (`worldMenu`) sits beside the arch, never in its spot,
+  so the toggle means a new way for the tile in the HUD (desk and phone), on the arm, in the engines' menus and in a
+  framing client's port. Until then a game draws its mark there itself, as COMBATRIG does.
 
 ## Where it sits, from the owner's Quest (2026-12-11)
 

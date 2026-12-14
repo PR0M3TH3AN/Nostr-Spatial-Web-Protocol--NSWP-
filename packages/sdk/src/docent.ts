@@ -22,7 +22,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { shareSkeletons } from "./skeletons.js";
-import { farDocentMaterial, oneFarMesh } from "./docent-far.js";
+import { accessoryInOneDraw, farDocentMaterial, oneFarMesh } from "./docent-far.js";
 import { hypot, emojiOnly, generatedLook, type HandsClosed, type Look, type PlayerSize } from "@nswp/core";
 import { docentPaint, paintedBody } from "./docent-paint.js";
 import { limitArm, limitLeg, NECK, twoBone, Walker, WALK_STANDING, type ArmShape, type LegShape, type Torso, type TorsoSlice, type Vec } from "./docent-walk.js";
@@ -636,6 +636,8 @@ interface Body {
   lods: (THREE.Object3D | undefined)[];
   /** The look's accessory, the file's own node for it (none for `none`), shown but on a far Docent. */
   accessory: THREE.Object3D | null;
+  /** Where the accessory is drawn in the body's one draw (`accessoryInOneDraw`): show it or not. Null where it is drawn on its own. */
+  accessoryDrawn: ((shown: boolean) => void) | null;
   materials: THREE.Material[];
   /** Its eye's and its chest's screens, where the file has them. */
   eye: LedPanel | null;
@@ -778,16 +780,25 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
   // a near Docent was three draws). The eye's and the chest's own materials stay, holding their pictures' uniforms,
   // which the one material reads.
   let far: THREE.MeshPhysicalMaterial | null = null;
+  let accessoryDrawn: ((shown: boolean) => void) | null = null;
   if (eye && chest && own.get("body") instanceof THREE.MeshPhysicalMaterial) {
     far = farDocentMaterial(own.get("body") as THREE.MeshPhysicalMaterial, own.get("eye") as THREE.MeshStandardMaterial, own.get("screen") as THREE.MeshStandardMaterial);
-    let joined = 0;
+    const joined: THREE.SkinnedMesh[] = [];
     for (const name of ["LOD0", "LOD1", "LOD2"]) {
       const level = model.getObjectByName(name);
-      if (far && level && oneFarMesh(level, far)) joined++;
+      const one = far && level ? oneFarMesh(level, far) : null;
+      if (one) joined.push(one);
     }
-    if (far && !joined) {
+    if (far && !joined.length) {
       far.dispose();
       far = null;
+    }
+    // And its accessory in the same draw, at each of its levels (`accessoryInOneDraw`).
+    const one = accessory && joined.length === 3 ? accessoryInOneDraw(joined, accessory) : null;
+    if (one) {
+      accessory = one.node;
+      accessoryDrawn = one.show;
+      one.show(one.node.visible);
     }
   }
   return {
@@ -824,6 +835,7 @@ function makeDocentBody(file: DocentFile, look: Look): Body {
     palmNodes,
     closeHand,
     accessory,
+    accessoryDrawn,
     materials: [...own.values(), ...(far ? [far] : [])],
     eye,
     chest,
@@ -937,7 +949,10 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   let sizedMesh: 0 | 1 | 2 | undefined;
   /** A hat in place of the accessory; neither on a far Docent. */
   const showWorn = (level: 0 | 1 | 2) => {
-    if (body?.accessory) body.accessory.visible = level < 2 && !hat;
+    if (body?.accessory) {
+      body.accessory.visible = level < 2 && !hat;
+      body.accessoryDrawn?.(body.accessory.visible);
+    }
     if (hat) hat.visible = level < 2;
   };
   // What its screens show: pictures in dots, or null for its own (the face its mark chooses; its mark).

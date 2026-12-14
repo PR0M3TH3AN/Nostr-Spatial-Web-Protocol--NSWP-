@@ -83,7 +83,10 @@ mirror; the tell; the fallback to today's figure.
   does (`docent-far.ts`, each level's shape made once for every Docent; far off
   first, 2026-12-10, the near two 2026-12-11). The eye's and chest's own
   materials stay, holding their pictures, which that one material reads. The
-  look's accessory, at the near two levels, is a draw of its own.
+  look's accessory, at the near two levels, is in the same draw (2026-12-14):
+  its points after the chest's, held by the head's bone, painted as the body;
+  each Docent draws its own copy of the shared shape and shows or hides the
+  accessory by how far it is drawn (`accessoryInOneDraw`).
 - **The look's colours** (NSWP-05): `color` is the shell, `accent` the trim,
   `light` the glow (the atlas keeps trim and glow in separate quadrants, so
   the three stay three). `finish`: `matte` is matte, `gloss` is gloss, `sheen`

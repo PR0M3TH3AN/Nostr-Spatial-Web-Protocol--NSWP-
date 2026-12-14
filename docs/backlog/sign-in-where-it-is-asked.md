@@ -57,3 +57,11 @@ joining a room only for people who are signed in). So:
   `packages/sdk/test/sign-in-here.test.ts`): signed out, every line that says
   to sign in is next to a press or is a press; one press of either opens the
   sign-in; nothing says "under You"; signed in, no Sign in row anywhere.
+
+## A game's own save screen (the owner, 2026-12-14)
+
+- Asked whether a game's own save or progress screen may also carry a sign-in button, beside the You row (COMBATRIG's
+  "Pilot / Saves" panel has one): "Yes sure. Why not?"
+- So a world that keeps progress may put a sign-in press where the player manages it. It opens the kit's own sign-in,
+  the same as the You row's, never a form of the game's own; signed in, it goes. `docs/world-owned-interface.md` says
+  so.

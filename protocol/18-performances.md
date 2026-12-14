@@ -70,7 +70,7 @@ tempo's own beats.
 
 | Field | |
 |---|---|
-| `text` | Its letters: `"bless"`, then `"ings"` |
+| `text` | Its letters: `"bless"`, then `"ings"`. `"~"` holds the syllable before it on a further note (a melisma written note by note): it is sung on that syllable's vowel and adds no letters to the words on screen |
 | `vowel` | The vowel it is sung on, in IPA (`"ɛ"`): what a singer's mouth, or its face, shows while it is held |
 | `start`, `end` | When it is sung. A melisma's syllable lasts over all its notes |
 | `wordEnd` | The last syllable of a word |
