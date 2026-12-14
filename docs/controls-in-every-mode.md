@@ -150,8 +150,8 @@ The hands are the controls, with no help.
 - **The trigger** of the hand that holds a thing uses it. The other hand's
   trigger selects.
 - **A or X** jumps.
-- **B or Y** is the menu, except the holding hand's while what it holds has a
-  second press, when it is that press.
+- **B or Y** stays with the world or the held item's secondary action.
+  Turn a palm up and select the forearm Arch to open visitor controls.
 - **The kit says which is which.** A tag over the holding hand reads "Trigger
   Fire" and "B Reload" (Y on the left), in the item's own words, for a few
   seconds when it is taken up and again while the thumb rests on B or Y. The
