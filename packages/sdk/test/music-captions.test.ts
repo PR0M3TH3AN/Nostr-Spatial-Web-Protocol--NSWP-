@@ -191,3 +191,27 @@ describe("the words let go of a place that stopped telling them, not of one told
     expect(t.stale(60000 + 6100)).toBe(true);
   });
 });
+
+describe("a held note's syllable in the words on screen", () => {
+  // As the archive's works write a melisma: one `~` syllable for each further note the syllable before it is held on.
+  const s = (text: string, start: number, wordEnd = false, phraseEnd = false): Syllable => ({ text, vowel: "a", start, end: start + 1, wordEnd, phraseEnd, stress: 0 });
+  const performer = (syllables: Syllable[]) => ({ id: "S1", notes: [], syllables });
+
+  it("adds no letters inside a word, and holds the syllable before it until it ends", () => {
+    const lines = captionLines(performer([s("Em", 0), s("man", 1), s("~", 2), s("~", 3), s("u", 4), s("el", 5, true, true)]));
+    expect(lines.map((l) => l.words.map((w) => w.text))).toEqual([["Emmanuel"]]);
+    expect(lines[0]!.words[0]!.syllables.map((x) => [x.start, x.end])).toEqual([[0, 1], [1, 4], [4, 5], [5, 6]]);
+  });
+
+  it("holds a word already ended, and the line, where it comes after the word's last syllable", () => {
+    const lines = captionLines(performer([s("O", 0, true), s("come", 1, true), s("~", 2, true), s("all", 3, true, true), s("ye", 4, true, true), s("~", 5, true, true)]));
+    expect(lines.map((l) => l.words.map((w) => w.text))).toEqual([["O", "come", "all"], ["ye"]]);
+    expect(lines[0]!.words[1]!.end).toBe(3);
+    expect(lines[1]!.end).toBe(6);
+    expect(captionAt(lines, 2.5)!.words.map((w) => w.state)).toEqual(["sung", "now", "coming"]);
+  });
+
+  it("is left out where nothing comes before it", () => {
+    expect(captionLines(performer([s("~", 0), s("Glo", 1), s("ry", 2, true, true)])).map((l) => l.words.map((w) => w.text))).toEqual([["Glory"]]);
+  });
+});

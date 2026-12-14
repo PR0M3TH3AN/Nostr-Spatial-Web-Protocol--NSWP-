@@ -1,5 +1,6 @@
 // Builds the reference sites into sites/<name>/dist as plain static files.
 import { build } from "esbuild";
+import { copySitePages } from "./site-pages.mjs";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -248,6 +249,8 @@ for (const s of sites) {
   const world = s.world ? JSON.parse(readFileSync(join(dir, "world.json"), "utf8")) : null;
   if (world) writeFileSync(join(out, "index.html"), page(world));
   else cpSync(join(dir, "index.html"), join(out, "index.html"));
+  // Its own static pages, served as they are (scripts/site-pages.mjs): the Workshop's gpu-check, from BitBrowser.
+  copySitePages(join(dir, "pages"), out);
   // Its page icon, in its own accent, and the kit's tile for a phone's home screen.
   writeFileSync(join(out, "mark.svg"), `${markSvg({ accent: accentOf(dir, s.entry), tile: false })}\n`);
   cpSync(MARK_TILE_180, join(out, "mark-tile-180.png"));
