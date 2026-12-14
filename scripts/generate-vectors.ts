@@ -3222,6 +3222,18 @@ const files: Record<string, unknown> = {
       expect: bare({ tile: { name: "Inventory", icon: "bag", press: true } }),
     },
     {
+      name: "a_tile_that_toggles_with_the_arch",
+      why: "A press tile may be a toggle (`toggle: true`): drawn in the arch's own spot while the client's menu is open, and going back to the world's own interface; never beside the arch.",
+      world: { sections: [], tile: { name: "COMBATRIG", icon: "star", press: true, toggle: true } },
+      expect: bare({ tile: { name: "COMBATRIG", icon: "star", press: true, toggle: true } }),
+    },
+    {
+      name: "a_toggle_needs_a_press",
+      why: "Only a tile that is a press of the world's own can be a toggle: a tile of tabs stays beside the arch, and its `toggle` is not read.",
+      world: { sections: [{ id: "loadout", label: "Loadout", rows: [row("rifle")] }], tile: { name: "The Range", tabs: ["loadout"], toggle: true } },
+      expect: bare({ sections: [{ id: "loadout", rows: [kept("rifle")], label: "Loadout" }], tile: { name: "The Range", tabs: ["loadout"] } }),
+    },
+    {
       name: "a_tile_never_passes_for_the_clients_mark",
       why: "A tile stands beside the client's own way in, so none is taken with the client's names (\"BitPortal\", \"Menu\", any case), and a tile with the icon of the client's mark or its doors keeps its name without the icon.",
       world: { sections: [], tile: { name: "bitPortal", press: true } },

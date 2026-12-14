@@ -8569,7 +8569,7 @@ ${roomName}`)));
       const ownTabs = new Set(world2.sections.filter((x) => x.label !== void 0).map((x) => x.id));
       const tabs2 = Array.isArray(t.tabs) ? [...new Set(t.tabs.slice(0, MENU_LIMITS.sections).filter((id2) => typeof id2 === "string" && ownTabs.has(id2)))] : [];
       if (!refused && name && (t.press === true || tabs2.length))
-        world2.tile = { name, ...icon2 ? { icon: icon2 } : {}, ...t.press === true ? { press: true } : { tabs: tabs2 } };
+        world2.tile = { name, ...icon2 ? { icon: icon2 } : {}, ...t.press === true ? { press: true, ...t.toggle === true ? { toggle: true } : {} } : { tabs: tabs2 } };
     }
     return menuBytes(world2) > MENU_LIMITS.bytes ? null : world2;
   }
@@ -13610,7 +13610,7 @@ ${e.o.says}`;
           corner: hudNow() === "own" ? skin.mark.corner : corner,
           // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
           keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
-          world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press } : null,
+          world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press, toggle: !!worldTile.press && worldTile.toggle === true } : null,
           chat: chat.view(),
           feed: feed.view(),
           letters: letters.view()
@@ -65960,7 +65960,7 @@ if (fuv.x <= 1.0) {
         rows: s.items.filter((i) => !(s.id === "travel" && !own2 && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW)))
       })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
       // The world's own tile beside the client's arch (core `MenuTile`): its name and icon, and its tabs or its press.
-      ...view2.world ? { tile: { name: view2.world.name, ...view2.world.icon ? { icon: view2.world.icon } : {}, ...view2.world.press ? { press: true } : { tabs: view2.world.tabs } } } : {},
+      ...view2.world ? { tile: { name: view2.world.name, ...view2.world.icon ? { icon: view2.world.icon } : {}, ...view2.world.press ? { press: true, ...view2.world.toggle ? { toggle: true } : {} } : { tabs: view2.world.tabs } } } : {},
       // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
       // stand in the Bag, the visitor's own tab, which is never said upward: so they go up as rows of no tab, and lead
       // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world
@@ -66610,6 +66610,12 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
   pointer-events: auto; display: grid; place-items: center; width: ${T.w}px; height: ${T.h}px; padding: 0; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; }
 .menu .mark { margin-bottom: ${T.h - A.h - 2 * A.y}px; }
 .menu:hover, .menu[aria-expanded="true"] { border-color: rgb(var(--accent)); }
+/* The arch as a toggle: while BitPortal's menu is open, its spot wears the game's face, in the game's colour. */
+.back-face { display: none; place-items: center; width: ${Math.round(T.w * 0.6)}px; height: ${Math.round(T.w * 0.6)}px; border-radius: 7px; overflow: hidden; color: rgb(var(--world)); }
+.back-face svg { width: 78%; height: 78%; }
+:is(.menu, .quiet).back .mark { display: none; }
+:is(.menu, .quiet).back .back-face { display: grid; }
+:is(.menu, .quiet).back { border-color: rgb(var(--world)); }
 /* The hint: on hover with a mouse, and nowhere else. Below the tile, or above it in a bottom corner; its own corner's side. */
 .hint { display: none; position: absolute; top: calc(100% + 6px); right: 0; white-space: nowrap; pointer-events: none;
   padding: 4px 8px; border-radius: 7px; font-size: .82em; font-weight: 600; letter-spacing: .01em;
@@ -67115,8 +67121,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const id2 = el("div", { class: "id glass" }, el("span", { class: "mark", "aria-hidden": "true" }), el("div", {}, title, address));
     const barShown = (presence3, pad = false) => !pad && presence3 === "full";
     const hint2 = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
-    const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint2());
-    const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint2());
+    const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
+    const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2());
+    const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2());
     const worldFace = el("span", { class: "face", "aria-hidden": "true" });
     const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
     const worldTile = el("button", { class: "world-tile glass", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", hidden: "" }, worldFace, worldHint);
@@ -67272,9 +67279,23 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const drawWorldTile = (whole2) => {
       const w = whole2.world;
       host.style.setProperty("--world", rgb(w?.accent ?? whole2.theme.accent));
-      worldTile.hidden = !w || whole2.presence === "hidden";
+      worldTile.hidden = !w || whole2.presence === "hidden" || w.toggle;
       worldTile.setAttribute("aria-expanded", String(open3 && controls2.menuOf === "world"));
       menu2.setAttribute("aria-expanded", String(open3 && controls2.menuOf === "kit"));
+      const back = backToGame2(whole2);
+      for (const b of [menu2, quiet]) {
+        b.classList.toggle("back", back);
+        b.setAttribute("aria-label", back && w ? `Back to ${w.name}` : "Menu");
+        if (back && w) {
+          const words2 = b.querySelector(".hint");
+          if (words2) words2.textContent = `Back to ${w.name}`;
+          const face2 = b.querySelector(".back-face");
+          if (face2 && face2.getAttribute("data-icon") !== (w.icon ?? "list")) {
+            face2.setAttribute("data-icon", w.icon ?? "list");
+            face2.replaceChildren(...[icon(w.icon ?? "list")].filter((x) => !!x));
+          }
+        }
+      }
       if (!w) return void (worldDrawn = "");
       const picture2 = w.picture?.() ?? null;
       const said4 = JSON.stringify([w.name, w.icon, w.press, picture2 ? markOf2(picture2) : 0]);
@@ -67311,6 +67332,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       } catch {
       }
       controls2.say("BitPortal's menu: the arch, or \u2190 then Enter.");
+    };
+    const backToGame2 = (whole2) => !!whole2.world?.toggle && open3 && controls2.menuOf === "kit";
+    const goBack = () => {
+      if (up) stepOut();
+      else setOpen2(false);
+      controls2.pressWorld();
     };
     const openWorld = (first = false) => {
       const w = controls2.view().world;
@@ -68047,7 +68074,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const quietWords = "Menu, ~";
       for (const [b, w] of [[menu2, hintWords], [quiet, quietWords]]) {
         const words2 = b.querySelector(".hint");
-        if (words2 && words2.textContent !== w) words2.textContent = w;
+        if (!b.classList.contains("back") && words2 && words2.textContent !== w) words2.textContent = w;
       }
       title.textContent = view2.title;
       address.textContent = view2.address;
@@ -68388,9 +68415,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         setOpen2(true, back);
       }
     });
-    menu2.addEventListener("click", () => open3 && controls2.menuOf === "kit" ? setOpen2(false) : openKit());
+    menu2.addEventListener("click", () => backToGame2(controls2.view()) ? goBack() : open3 && controls2.menuOf === "kit" ? setOpen2(false) : openKit());
     worldTile.addEventListener("click", () => open3 && controls2.menuOf === "world" ? setOpen2(false) : openWorld());
-    quiet.addEventListener("click", () => up ? stepOut() : stepIn());
+    quiet.addEventListener("click", () => backToGame2(controls2.view()) ? goBack() : up ? stepOut() : stepIn());
     let markRest = null;
     quiet.addEventListener("pointerenter", (e) => {
       if (e.pointerType !== "mouse" || document.pointerLockElement) return;
@@ -69200,7 +69227,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
     }
     const press2 = d.press === true && !tabs.length ? () => tell({ type: "world-menu" }) : void 0;
-    const taken = controls.worldMenu({ name: words(d.name, 40), ...typeof d.icon === "string" && d.icon ? { icon: d.icon } : {}, ...tabs.length ? { tabs } : {}, ...press2 ? { press: press2 } : {} });
+    const taken = controls.worldMenu({ name: words(d.name, 40), ...typeof d.icon === "string" && d.icon ? { icon: d.icon } : {}, ...tabs.length ? { tabs } : {}, ...press2 ? { press: press2, ...d.toggle === true ? { toggle: true } : {} } : {} });
     if (!taken) {
       for (const id2 of worldAdded.rows) controls.remove(id2);
       worldAdded.rows = [];
@@ -70508,7 +70535,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     if (ask.press === "open" || ask.press === "world") {
       const m = sheetFor(controls2);
       const tile = controls2.worldTile;
-      if (ask.press === "world" && tile?.press) tile.press();
+      if (ask.press === "open" && backToGame(view2)) {
+        setOpen(false);
+        tile?.press?.();
+      } else if (ask.press === "world" && view2.world?.toggle) {
+      } else if (ask.press === "world" && tile?.press) tile.press();
       else if (ask.press === "world" && !view2.world) {
       } else {
         const section = ask.press === "world" ? view2.world?.tabs[0] ?? "" : "";
@@ -70523,13 +70554,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     const aimed = ask.aimed === "open" || ask.aimed === "world" ? ask.aimed : "";
     const world2 = view2.world;
-    const sig = JSON.stringify([view2.theme.accent, view2.theme.ink, view2.theme.glass, world2?.name, world2?.icon, world2?.accent, world2?.picture?.() ? 1 : 0, aimed]);
+    const sig = JSON.stringify([view2.theme.accent, view2.theme.ink, view2.theme.glass, world2?.name, world2?.icon, world2?.accent, world2?.picture?.() ? 1 : 0, aimed, backToGame(controls2.view())]);
     if (sig !== tilesSig) {
       tilesSig = sig;
       tilesAimed = aimed;
       tilesStamp++;
     }
-    return JSON.stringify({ stamp: tilesStamp, w, h, world: !!world2, open: open2 });
+    return JSON.stringify({ stamp: tilesStamp, w, h, world: !!world2 && !world2.toggle, open: open2 });
   }
   function armTilesPixels() {
     const parts4 = engineParts();
@@ -70545,12 +70576,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const hg = half.getContext("2d");
     const view2 = parts4.controls.view();
     g.clearRect(0, 0, c.width, c.height);
-    paintArchTile(hg, half.width, half.height, view2.theme, tilesAimed === "open");
+    if (backToGame(view2)) paintWorldTile(hg, half.width, half.height, view2, tilesAimed === "open");
+    else paintArchTile(hg, half.width, half.height, view2.theme, tilesAimed === "open");
     g.drawImage(half, 0, 0);
     paintWorldTile(hg, half.width, half.height, view2, tilesAimed === "world");
     g.drawImage(half, ARM_TILE_PX.w, 0);
     return g.getImageData(0, 0, c.width, c.height).data;
   }
+  var backToGame = (view2) => !!view2.world?.toggle && open2;
   var tilesStamp = 0;
   var tilesSig = "";
   var tilesAimed = "";
