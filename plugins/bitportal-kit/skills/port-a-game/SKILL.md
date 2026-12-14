@@ -11,6 +11,11 @@ A ported game is a world: a website with the kit's menu, controls, sign-in, save
 the example for direct and door visits. Record every adapter gap and
 assumption. Test each port independently, including the device checks below.
 
+**COMBATRIG is the one port so far.** No game from outside this project has
+yet been ported by these steps, so this guide lists its guesses: tell the
+owner so before you begin, and write down each place you had to guess. That
+list is the port's other result.
+
 ## Before you start
 
 - **Which way in.** Three.js uses the kit itself: skill `add-the-kit-to-an-existing-site` says how to copy it in. Godot 4 uses the addon, `engines/godot/addons/nswp/`. Another engine with a web export uses the engine script, `engines/nswp-engine.js`, and Unity and Unreal are not done: say so. The engine's calls are in `docs/other-engines.md`.
@@ -40,7 +45,7 @@ Do not call the port done until each line holds and you can say how you know. Wh
 
 - **Smooth on a Quest 3S.** Within "Keeping it fast" in skill `write-a-scene`, or say by how much it is over. Then the owner's own headset.
 - **Works in VR, at a desk and on a phone.** Skill `check-in-every-mode`, all three.
-- **The kit's menu and controls.** The key left of 1 summons the game menu. Only the Arch opens the visitor interface. Shift with it stays the game's, for its own console. Every action has a meaning in all three modes: "What to check" in skill `controls-in-every-mode`.
+- **The kit's menu and controls.** The key left of 1 summons the game menu. Only the Arch opens the visitor interface. Shift with the key left of 1 stays the game's, for its own console. Every action has a meaning in all three modes: "What to check" in skill `controls-in-every-mode`.
 - **No flat pages of its own mid-game.** Nothing opens a page, tab or window of the game's own while playing.
 - **Saves kept.** Play, reload, and it is where it was. Signed in, on a second device, the same.
 - **A way home.** Home in the menu, every door through the Airlock, and "The agreement, by hand" in skill `check-in-every-mode`.
