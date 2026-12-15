@@ -225,10 +225,10 @@ export interface Sounds {
    * Where a world's own sound goes in, to be heard as the place's (a choir of its own singers, each through its own
    * panner; a machine's hum): it rings with the room's echo and passes the one limiter, as the kit's own sounds do.
    * "music" is heard at the visitor's music volume, and steps back while their own music plays, as the place's music
-   * does; "effects" at their effects volume. "All sound off" silences both. Connect nodes made in `context` to it;
+   * does; "effects" at their effects volume. "All sound off" silences all three. Character speech uses "voices" at the Voices level. Connect nodes made in `context` to it;
    * never to the context's own destination, where nothing of the visitor's rules them.
    */
-  input(layer: "music" | "effects"): AudioNode;
+  input(layer: "music" | "effects" | "voices"): AudioNode;
   /** How loud everything going out is right now, from 0. For tests. */
   loudness(): number;
   /**
@@ -321,6 +321,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   limiter.connect(meter);
   limiter.connect(ctx.destination);
   const effects = ctx.createGain();
+  let voices: GainNode | undefined;
   const placeMusic = ctx.createGain();
   const ownMusic = ctx.createGain();
   // The place's own sounds, its cues and its music, are heard in its room, with its echo where it has one; that passes
@@ -359,6 +360,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
     master.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
     placeOut.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
     effects.gain.setTargetAtTime(levels.effects, t, 0.05);
+    voices?.gain.setTargetAtTime(levels.voices, t, 0.05);
     ui.gain.setTargetAtTime(levels.effects, t, 0.05);
     room.setHeard(levels.echo);
     // Their nudge, for every performer's figures on this page (audio-latency.ts).
@@ -1009,7 +1011,15 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
     },
     room,
     context: ctx,
-    input: (layer) => (layer === "music" ? placeMusic : effects),
+    input(layer) {
+      if (layer !== "voices") return layer === "music" ? placeMusic : effects;
+      if (!voices) {
+        voices = ctx.createGain();
+        voices.gain.value = levels.voices;
+        voices.connect(placeOut);
+      }
+      return voices;
+    },
     setAcoustics(acoustics) {
       room.set(cleanAcoustics(acoustics).reverb);
       changed();
@@ -1058,6 +1068,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
       juke.audio?.pause();
       if (juke.url.startsWith("blob:")) URL.revokeObjectURL(juke.url);
       master.disconnect();
+      voices?.disconnect();
       placeOut.disconnect();
       ui.disconnect();
       room.dispose();

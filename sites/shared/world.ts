@@ -153,7 +153,7 @@ export interface WorldKit {
    * connect them here: they ring with the room's echo, pass the one limiter, and go quiet at "All sound off". Never
    * connect to the context's own destination: nothing of the visitor's would rule it.
    */
-  audio: { context: BaseAudioContext; music: AudioNode; effects: AudioNode };
+  audio: { context: BaseAudioContext; music: AudioNode; effects: AudioNode; readonly voices: AudioNode; canSpeak(): boolean };
   /** Advance this world’s playlist if available, keeping the visitor’s mix. */
   nextMusic?(): boolean;
   /**
@@ -1056,7 +1056,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     acoustics(acoustics) {
       sounds.setAcoustics(acoustics);
     },
-    audio: { context: sounds.context, music: sounds.input("music"), effects: sounds.input("effects") },
+    audio: { context: sounds.context, music: sounds.input("music"), effects: sounds.input("effects"),
+      get voices() { return sounds.input("voices"); },
+      canSpeak: () => !sounds.levels.off && sounds.levels.voices > 0,
+    },
     nextMusic: () => sounds.nextPiece(),
     holdMusicBack: (reason) => sounds.holdBack(reason),
     jukeboxChannel,

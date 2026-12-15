@@ -14,6 +14,8 @@ import {
 } from "nswp-sdk/ui";
 import type { Studio } from "./voxel/studio.js";
 import type { Forge } from "./forge.js";
+import { rangerTools } from "./ranger-tools.js";
+import type { WorldKit } from "../../shared/world.js";
 import { woodlandLayout } from "./dive.js";
 
 type Preview = {
@@ -40,10 +42,11 @@ const next = <T>(items: readonly T[], v: T) => items[(items.indexOf(v) + 1) % it
 
 export function hudTools(
   f: Forge,
-  c: Controls,
+  kit: WorldKit,
   add: (a: UiAction) => void,
   change: (fn: (s: Studio) => void) => Promise<void>,
 ) {
+  const c: Controls = kit.controls;
   let chosen: GameRole | undefined,
     index = 0,
     sample = 20,
@@ -93,6 +96,7 @@ export function hudTools(
     reset() {
       pending = undefined;
       source = "";
+      radio.exit();
       chosen = undefined;
       index = 0;
       preview.wrist = false;
@@ -120,9 +124,10 @@ export function hudTools(
     when: () => boolean = () => true,
     options: Partial<UiAction> = {},
   ) {
-    add({ id: "fg-hud-" + id, label, act, hidden: () => !when(), ...options });
+    add({ id: "fg-hud-" + id, label, act, hidden: () => radio.show() || !when(), ...options });
   }
   const overview = () => !selected() && !pending;
+  const radio = rangerTools(kit, f, add, change, overview);
   const detail = () => selected() && !pending;
   const meter = () => detail() && !!piece()?.value;
   const menu = () => detail() && chosen === "menu";

@@ -59,6 +59,10 @@ async function profile(mode) {
     });
   });
   const page = await ctx.newPage();
+  const voiceFiles = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/chimera/")) voiceFiles.push(r.url());
+  });
   page.on("pageerror", (error) => errors.push(error.message));
   page.setDefaultTimeout(18000);
   const load = async (path) => {
@@ -107,6 +111,35 @@ async function profile(mode) {
         );
         await role("fg-hud-back").click();
       }
+      assert.equal(voiceFiles.length, 0);
+      await role("fg-hud-radio").click();
+      await role("fg-hud-radio-masculine").click();
+      await page.waitForFunction(() => window.__forge.recipe().studio.ranger.voice.pitch === 117);
+      await role("fg-hud-radio-up").click();
+      await page.waitForFunction(() => window.__forge.recipe().studio.ranger.voice.pitch === 122);
+      if (mode === "desk") {
+        await run("fg-hud-radio-line", "Listen for the water.");
+        await page.waitForFunction(() => window.__forge.recipe().studio.ranger.greeting === "Listen for the water.");
+        await run("forge-undo");
+        await page.waitForFunction(() => window.__forge.recipe().studio.ranger.greeting.startsWith("Welcome"));
+      }
+      await role("fg-hud-radio-listen").click();
+      await page.waitForFunction(() => window.__nswpTest.state["forge-speech"]?.status === "played");
+      console.log(mode, "cold", await page.evaluate(() => window.__nswpTest.state["forge-speech"]));
+      await page.evaluate(() => {
+        delete window.__nswpTest.state["forge-speech"];
+      });
+      await role("fg-hud-radio-listen").click();
+      await page.waitForFunction(() => window.__nswpTest.state["forge-speech"]?.status === "played");
+      console.log(mode, "warm", await page.evaluate(() => window.__nswpTest.state["forge-speech"]));
+      assert.equal(voiceFiles.filter((url) => url.endsWith(".wasm")).length, 1);
+      await page.evaluate(() => {
+        window.__nswpTest.sounds.setLevels({ voices: 0 });
+      });
+      await role("fg-hud-radio-listen").click();
+      await page.waitForFunction(() => window.__nswpTest.state["forge-speech"]?.status === "silent");
+      await page.evaluate(() => window.__nswpTest.sounds.setLevels({ voices: 1 }));
+      await role("fg-hud-radio-back").click();
       await role("fg-hud-other").click();
       await role("fg-hud-style").click();
       await page.waitForFunction(
@@ -175,6 +208,20 @@ async function profile(mode) {
           !window.__nswpTest.console.group.getObjectByName("game-wrist").visible,
       );
       assert.ok(!(await runtime.isVisible()));
+      await run("fg-explore");
+      await run("fg-tab-hud");
+      await run("fg-hud-radio");
+      await page.evaluate(() => {
+        delete window.__nswpTest.state["forge-speech"];
+      });
+      await run("fg-hud-radio-listen");
+      await page.waitForFunction(
+        () =>
+          window.__nswpTest.state["forge-speech"]?.status === "played" && window.__nswpTest.state.xr === "presenting",
+      );
+      console.log("XR preview", await page.evaluate(() => window.__nswpTest.state["forge-speech"]));
+      await run("fg-hud-radio-back");
+      await page.waitForFunction(() => !window.__nswpTest.sounds.heldBackBy.includes("character"));
     } else {
       await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
       await runtime.waitFor({ state: "visible" });
@@ -194,8 +241,16 @@ async function profile(mode) {
           await page.keyboard.up("s");
         }
         await runtime.getByText("Oxygen").waitFor({ state: "hidden" });
+        await page.evaluate(() => {
+          delete window.__nswpTest.state["forge-speech"];
+        });
         await runtime.getByText("Refill air").click();
         await run("game-recipe");
+        await page.waitForFunction(
+          () =>
+            window.__nswpTest.state["forge-speech"]?.mode === "radio" &&
+            window.__nswpTest.state["forge-speech"].status === "played",
+        );
         await hud
           .getByText(/2 filters/)
           .first()
@@ -209,10 +264,22 @@ async function profile(mode) {
       }
       await run("fg-explore");
       await runtime.waitFor({ state: "detached" });
+      if (mode === "desk") {
+        await ctx.route("**/chimera/*/chimera.wasm", (route) => route.abort());
+        await load("/?example=woodland-dive");
+        await tools.getByRole("button", { name: "HUD", exact: true }).click();
+        await role("fg-hud-radio").click();
+        await role("fg-hud-radio-listen").click();
+        await page.waitForFunction(() => window.__nswpTest.state["forge-speech"]?.status === "unavailable");
+        await role("fg-explore").click();
+        await runtime.getByText("Health").waitFor();
+      }
+      const count = voiceFiles.length;
       await load("/?recipe=/woodland.json");
       await run("fg-explore");
       await page.waitForFunction(() => window.__nswpTest.state.forge.exploring);
       assert.equal(await runtime.count(), 0);
+      assert.equal(voiceFiles.length, count);
     }
     console.log(mode, "game HUD checks passed");
   } catch (e) {

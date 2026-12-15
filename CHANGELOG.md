@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Optional local character speech.** The kit can render short English lines with Chimera in a dedicated worker. Woodland Dive adds an editable ranger radio, a low-air warning and refill feedback. Speech follows the visitor’s Voices setting. Captions and dive rules work with the voice off.
+
 ## 0.160.1
 
 - **The kit's plugin, cut for kit 0.160.1** (`plugins/bitportal-kit/`, version 0.160.1): nothing in it changed since kit 0.160.0, so there is nothing new to publish.

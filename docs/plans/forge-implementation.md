@@ -115,7 +115,7 @@ Measure on Quest 3S with one and then several actors. Record p95 and p99 frame t
 
 ## Woodland Dive · From a published world to a voiced game
 
-This is the next sequence inside C7–C10. One editor, one Play button and one release review should work for a solo author with a BitLogin account and no website. Keep the Forge runtime and trusted generators on the shared host. Everything a creator publishes is data. The existing [HUD example](../forge-game-hud.md) supplies the pond, exposure, filters, field journal, station and trail sign. The ranger, story and speech below are planned. Preserve the original Woodland and its public door.
+This is the next sequence inside C7–C10. One editor, one Play button and one release review should work for a solo author with a BitLogin account and no website. Keep the Forge runtime and trusted generators on the shared host. Everything a creator publishes is data. The existing [HUD example](../forge-game-hud.md) supplies the pond, exposure, filters, field journal, station and trail sign. The first ranger speaks over the radio in the development build. A visible character and the quest branches remain planned. Preserve the original Woodland and its public door.
 
 ### 1. Versioned releases and Blossom
 
@@ -130,9 +130,15 @@ Start with a Forge-only document inside the ordinary signed #forge post. Keep sm
 
 ### 2. Shared Chimera playback
 
+**Local milestone, 15 December 2026.** The kit exposes `createChimera` from `nswp-sdk/three`. [Woodland Dive](../../sites/forge/README.md#ranger-radio) is the first caller. Its radio is a centered voice. The first release of a physical actor still needs spatial positioning, mouth timing, and an explicit actor removal hook. Forge already permits its own workers and WebAssembly. The adapter was written here using only the pinned upstream engine, ABI and dictionary. No private playground voice code or new content permission was needed.
+
+[The browser trial](../../trials/forge-hud.mjs) exercises editing, undo, cold and cached speech, mute, the missing engine fallback, refill and an immersive preview. This measures time to scheduling an AudioBuffer. Actual time to sound, intelligibility, sustained frame times and missed audio deadlines still need a headset. Keep the station usable and the low-air message readable while synthesis is pending. Test the same route with Voices turned down, cold speech, a repeat, and interrupted speech.
+
 Expose optional local speech to any world through the kit, building on [existing dialogue work](../backlog/dialogue-into-the-kit.md). Ship the third-party engine and dictionary with their licenses. Obtain the owner’s explicit MIT licensing decision before moving private nswp-agents voice adapter code into the public kit. Lazy-load versioned, same-origin assets once. Start with one synthesis worker, one foreground utterance, one likely next line and a bounded audio cache keyed by engine version, language, text, mood and resolved voice. Cancel obsolete work on interruption, actor removal, reset, teleport and exit. Never block interaction, timers or subtitles on synthesis. Gate audio on interaction, route through the visitor's limiter, mix and mute settings, position at the actor and drive mouth movement from playback. Do not autoplay on arrival. Recorded performances need a separately approved asset and rights path. Compare silence, cold speech, warm speech and interrupted speech at 72 Hz on Quest 3S. Record audio underruns and time to first sound.
 
 ### 3. Character and voice inspector
+
+**First controls available locally.** The HUD inspector can add a ranger radio to a dive rule. Authors can audition and edit a greeting, choose presets, adjust the five voice parameters, lock individual parameters during shuffle and undo changes. A profile and greeting follow the studio recipe through local edits, room patches and saves. Playback buffers and lock choices stay on the visitor’s device. One named radio is the current scope. Reusable actor entities, dictation and a full dialogue editor follow.
 
 Place the ranger at the station. Select an actor in the scene to inspect appearance, equipment, personality, home, knowledge, patrol, relationships, skills, voice and dialogue. Start with masculine, feminine and custom presets, then tune supported pitch, pace, breath, roughness and vocal shape. Preview a neutral phrase or selected line. Lock controls, randomize the rest within safe ranges, undo, and save resolved values and engine version. A rename never rerolls a voice. Mood overrides such as urgent or hushed affect one line. Separate stable actor ID from instance, appearance and display name. Duplicate with a new identity and remap internal links.
 

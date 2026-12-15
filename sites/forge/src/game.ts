@@ -1,3 +1,5 @@
+import { RangerRadio } from "./ranger.js";
+import { radioFor, warning } from "./ranger-radio.js";
 import { createGameHud, type GameButton } from "nswp-sdk/three";
 import {
   displayed,
@@ -19,6 +21,9 @@ export function gameInterface(kit: WorldKit, f: Forge) {
     b = f.blockout,
     signals = f.displays.signals;
   const editor = previewFor(f);
+  const radio = radioFor(kit, f);
+  let ranger = new RangerRadio(),
+    approachClock = 0;
   let hud: ReturnType<typeof createGameHud> | undefined, layout: GameLayout | undefined;
   let actor: Expedition | undefined,
     playing = false,
@@ -79,7 +84,10 @@ export function gameInterface(kit: WorldKit, f: Forge) {
       { id: crypto.randomUUID(), recipe: "air-refill", station: nearby ?? "", revision: actor.revision },
       nearby,
     );
-    c.say(result.message);
+    const profile = b.state.ranger;
+    const reply = ranger.refill(result.ok);
+    if (profile) radio.say(profile, reply ?? result.message.replace("3 m", "three meters"));
+    else c.say(result.message);
     c.add();
   }
   const covered = () => !!kit.editingBlocked?.() || (!f.inXR && !!kit.editorCovered?.());
@@ -330,6 +338,7 @@ export function gameInterface(kit: WorldKit, f: Forge) {
     });
   }
   return (dt: number) => {
+    radio.update();
     const s = b.state,
       active = f.playing,
       drawPreview = !active && f.panel === "hud" && (f.hudInspect || (f.inXR && !!editor?.wrist));
@@ -338,6 +347,9 @@ export function gameInterface(kit: WorldKit, f: Forge) {
     if (!running && !next && !hud && !actor) return;
     const position = kit.gamePosition?.() ?? kit.head;
     if (playing !== running || session !== f.gameSession) {
+      if (session !== f.gameSession || !running) radio.reset();
+      else radio.stop();
+      ranger = new RangerRadio();
       session = f.gameSession;
       actor = running ? new Expedition() : undefined;
       x = position.x;
@@ -367,6 +379,15 @@ export function gameInterface(kit: WorldKit, f: Forge) {
       z = position.z;
       travel = moved > 0.001 ? 0.16 : Math.max(0, travel - dt);
       actor.advance(dt, !!s.dive && b.water.submerged, travel > 0);
+      if (s.dive && s.ranger) {
+        if (moved > 2.5) radio.stop();
+        approachClock -= dt;
+        if (ranger.low(actor.air, actor.diving)) radio.say(s.ranger, warning, "warning");
+        else if (!ranger.greeted && approachClock <= 0 && !actor.diving && !covered() && b.wind.interacted) {
+          approachClock = 0.25;
+          if (ranger.approach(!!station())) radio.say(s.ranger, s.ranger.greeting);
+        }
+      }
     }
     if (!hud || !layout) return;
     const busy = covered();

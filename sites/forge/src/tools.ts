@@ -616,7 +616,7 @@ export function authoring(kit: WorldKit, f: Forge) {
   add({id:"fg-spawn-reset",icon:"rewind",hidden:()=>inactive()||!b.state.entities,
     label:"Restore default entrance",act:()=>change(s=>{delete s.entities;})});
   section = "hud";
-  hudTools(f, c, add, change);
+  hudTools(f, kit, add, change);
   section = "kits";
   library(f, c, add, change);
   c.add(...actions);
