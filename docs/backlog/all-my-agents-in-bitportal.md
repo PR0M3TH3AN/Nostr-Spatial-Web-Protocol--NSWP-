@@ -64,6 +64,29 @@ The owner asked for this power, and it's his to use. This list is what it means,
 - Messages are sealed, but the public relays see his npub and each host's npub receiving them, and roughly when and how much. They never see the sender or the words. (NSWP-Agents' correction, 2026-12-15.)
 - A computer that is off or asleep can't answer. Its sessions show as away until it's back.
 
+## Pictures and clips, both ways (the owner, 2026-12-15)
+
+**Asked:** "We should make this tool also able to attach and send images and video clips to yoru agents from withing the bitportal nostr chat. And render screenshots from the agents etc. This could use yoru blossom storage or a free temp storage method. Or like a time limted file upload." And then: "So we dont need this drop server anymore".
+
+**The shape:**
+- In the Agents panel's chat, attach a picture or a clip: from the headset's screenshots and recordings, a phone's photos, or a desk's files. It goes to the chosen agent.
+- An agent's own pictures show in place: its screenshots, a trial's pictures, charts. Clips play in place too.
+- **How a file travels:** as a NIP-17 file message (kind 15).
+  - The file is encrypted on the sender's device with a fresh key for each file, then uploaded to Blossom storage.
+  - The sealed message carries the address, the hash and the key.
+  - So the storage holds only ciphertext, and only the sealed message can open it.
+- **How long it's kept:** time-limited by default. The sender deletes it from Blossom once the other side has fetched it, and it's gone after a set time either way. Keeping one longer is a choice made at the time.
+- **The size:** a minute of Quest recording is 50 to 100 MB. The storage chosen must take that.
+
+**Open:**
+- Which Blossom storage: one the owner runs (on the laptop, his network or a host he rents), or a free public one with expiry. A public one sees only encrypted bytes, their size and when.
+- Whether a computer's host can serve a file straight to the panel when both are on one network, so storage is used only across networks.
+
+**The drop page:** it retires once the panel does all of its jobs. Until then, it stays.
+- **Pictures, clips and notes** move to the agents chat, as above.
+- **The headset's live log** (pages, crossings, console, frame rates, meter lines) is the drop page's other job. BitBrowser pushes it over the network as it happens, and the play-test reports and every live fault read it. It moves to the laptop's agent host, or to sealed messages the host keeps, before the page goes.
+- **Builds for the headset** (the apk) go through the drop's inbox today. They'd move to the panel as an attachment from the BitBrowser agent.
+
 ## Phases
 
 1. **Hosts that see and talk** (NSWP-Agents):
@@ -75,6 +98,7 @@ The owner asked for this power, and it's his to use. This list is what it means,
    - hold-to-speak dictation and read-aloud in BitBrowser.
 3. **Start, stop, attach, and answering prompts in place.**
 4. **Any other computer:** add one by a link or a pairing request, as Your computers does.
+5. **Pictures and clips both ways,** then the headset log carried by the host, and the drop page retired.
 
 ## Decided (2026-12-15, by the orchestrator on the owner's standing word)
 
