@@ -21284,7 +21284,10 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/ui/headset.ts
-  var grants = 0;
+  var grants = (() => {
+    const early2 = globalThis.nswpGranted;
+    return typeof early2 === "number" && Number.isInteger(early2) && early2 > 0 ? early2 : 0;
+  })();
   var waitingForGrant = /* @__PURE__ */ new Set();
   try {
     if (typeof navigator !== "undefined" && navigator.xr && !/WebXRViewer\//i.test(navigator.userAgent)) {
