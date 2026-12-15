@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Arriving in a headset at once** (`packages/sdk/src/arrive.ts` `arriveImmersive`, `takeArrival`, `arrivalTimes`, from `nswp-sdk/three` and, light, the package's `./arrive` (the template's `vendor/nswp/sdk/arrive.js`); `three.ts` `addViewControls`; `sites/shared/world.ts`; `trials/arrive-immersive.mjs`; docs/controls-kit.md; plugin skills add-the-kit-to-an-existing-site, port-a-game; docs/backlog/arrive-immersive-at-once.md): a world calls `arriveImmersive()` first thing. At a browser's first `sessiongranted` it asks for the headset session at once and holds it in the kit's quiet room ("Arriving at <world>") until `addViewControls` takes it over, rather than asking only once the scene is built (COMBATRIG asked at 4.3 s, past BitBrowser's ~3 s hold: a drop to a flat, white window). The kit's own worlds call it from `startWorld`.
 - **A said line's own full stop is kept, not doubled** (`packages/sdk/src/ui/model.ts` `sayWhole`, exported from `@nswp/sdk/ui`; `ui/hud.ts`, `said-line.ts`, `menu-drawing.ts`, `room-controls.ts`; protocol/02-doors.md): `say(text, more)`'s whole words were `${text}. ${more}`, so a line ending in its own full stop showed "room.. Others" (BitPortal). Now ". " is added only where the line doesn't already end in . ! ? … : ; or , (and any closing quote or bracket after it).
 ## 0.158.0
 

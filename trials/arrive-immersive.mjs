@@ -13,6 +13,10 @@
 //   WORLD_DIST=<a world's dist> WORLD_ORIGIN=https://<its address> [EXPECT=slow] npm run trial -- trials/arrive-immersive.mjs
 //
 // EXPECT=fast (the default) fails an ask at or past 1 s; EXPECT=slow only measures (a world from before the kit had it).
+// Then the kit's quiet room alone, as a visitor sees it while a world is still being built: a page with nothing but
+// `arriveImmersive` (bundled here from this checkout's kit), granted, and never taken over. A world being built keeps
+// its page too busy for a picture to be taken in that moment.
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill } from "./lib.mjs";
@@ -27,6 +31,7 @@ const WORLD = process.env.WORLD_ORIGIN ?? "https://grove.test";
 const DIST = process.env.WORLD_DIST ?? join(NSWP, "sites", "grove", "dist");
 const EXPECT = process.env.EXPECT ?? "fast";
 const THROTTLE = Number(process.env.THROTTLE ?? 4);
+
 /** Under a second from the page's start to the ask (the orchestrator's mark, 2026-12-15). */
 const AT_ONCE_MS = 1000;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wasm": "application/wasm" };
@@ -124,6 +129,37 @@ try {
   check("the world's view took that session over: presenting, in the one session asked for", presentingAt !== null && same, { presentingAt, same, readyAt });
   check("nothing thrown", errors.length === 0, errors);
   await ctx.close();
+
+  // The quiet room alone.
+  const bundled = execFileSync(join(NSWP, "node_modules", ".bin", "esbuild"), [join(NSWP, "packages", "sdk", "src", "arrive.ts"), "--bundle", "--format=esm", "--target=es2022", "--log-level=error"], { encoding: "utf8", maxBuffer: 8 << 20 });
+  const quiet = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  await quiet.addInitScript(INIT);
+  await quiet.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== "https://quiet.test") return route.abort();
+    if (url.pathname === "/arrive.js") return fulfill(route, { status: 200, contentType: "text/javascript; charset=utf-8", body: bundled });
+    return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>${label}</title><body style="margin:0;background:#fff"><script type="module">import { arriveImmersive, arrivalTimes } from "/arrive.js"; arriveImmersive({ title: "The Grove", accent: "#ffb65c" }); window.__times = arrivalTimes;</script>` });
+  });
+  const qp = await quiet.newPage();
+  const qerrors = [];
+  qp.on("pageerror", (e) => qerrors.push(String(e).slice(0, 200)));
+  await qp.goto("https://quiet.test/", { timeout: 30_000 });
+  const given = await (async () => {
+    for (let i = 0; i < 100; i++) {
+      const g = await qp.evaluate(() => window.__times?.().given ?? null);
+      if (g !== null) return g;
+      await qp.waitForTimeout(50);
+    }
+    return null;
+  })();
+  await qp.waitForTimeout(1200);
+  const room = join(shots, "quiet-room.png");
+  await qp.screenshot({ path: room });
+  const qt = await qp.evaluate(() => window.__times());
+  check("the quiet room: a page with only arriveImmersive, granted, asks at once and holds the session", given !== null && qt.asked !== null && qt.taken === null, qt);
+  check("the quiet room: nothing thrown", qerrors.length === 0, qerrors);
+  console.log(`quiet room: ${room}`);
+  await quiet.close();
 } finally {
   await browser.close();
 }

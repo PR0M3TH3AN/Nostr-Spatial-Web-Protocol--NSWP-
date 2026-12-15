@@ -725,8 +725,9 @@ pages in between and asks for a press to go back into a headset. The kit makes
 the two ends the same place, and makes that press the only thing asked.
 
 ```js
-import { addViewControls, createCrossing } from "nswp-sdk/three";
+import { addViewControls, arriveImmersive, createCrossing } from "nswp-sdk/three";
 
+arriveImmersive({ title, accent }); // first thing, before the scene is built
 const crossing = createCrossing({ scene, camera, accent, motion: () => controls.theme.motion });
 let offered = !!context?.immersive;
 if (context) crossing.arrive({ title, address: location.host, ready: loaded, hold: () => offered });
@@ -767,6 +768,24 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   true after the first: BitBrowser says it again when a sign-in window it
   opened in VR closes itself, and the kit's worlds then go back into VR as if
   Enter VR were pressed, not turned. It returns how to stop.
+- **Asked for at once, first thing** (`arriveImmersive`, from `nswp-sdk/three`,
+  or light, with no three.js, from `vendor/nswp/sdk/arrive.js`). A browser that carries the session holds
+  the visitor in the headset only a moment for the new page to ask (BitBrowser:
+  about 3 s), and `addViewControls` is set up only once the scene is built:
+  seconds later in a heavy world, so the visitor was dropped to a flat, white
+  window and pulled back in. Call `arriveImmersive({ title, accent })` before
+  anything else. At the browser's first grant it asks for the session at once
+  and holds it, showing the kit's quiet room: dark, a card ahead at eye height,
+  "Arriving at <title>" in `accent` (`#rrggbb`), and a line that moves. Then
+  `addViewControls` takes that session over (`renderer.xr.setSession`), turned
+  to face the room, and never asks twice. With no grant, nothing changes. A
+  later grant on the page (a sign-in window closed) is the world's own way in,
+  as before. A page with its own way into VR takes the held session with
+  `takeArrival()`: a promise of the session, or null if none was asked for; it
+  settles null if the browser refused it or it ended. `arrivalTimes()` says when
+  each step came. The kit's own worlds and the template call it from the top of
+  `startWorld` (`trials/arrive-immersive.mjs` measures it;
+  docs/backlog/arrive-immersive-at-once.md).
 - **A world is never reloaded under someone signing in.** A world updated
   while its page was open loads the latest when the page is shown again with
   nothing in hand; signing in counts as something in hand, from the press that
