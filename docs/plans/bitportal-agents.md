@@ -134,7 +134,7 @@ A small program runs on each computer that has agents. It grows out of today's w
 
 Today BitBrowser pushes its live log to the laptop's drop page: pages, crossings, console lines, frame rates and meter lines. Play-test reports and every live fault read it.
 
-- The log moves to the laptop's host. BitBrowser pushes to the host, or sends sealed to it when the two aren't on one network, batched at most one message every 5 s and 32 KB.
+- The log moves to the laptop's host. BitBrowser keeps pushing plain lines to it over the local network, as it does to the drop page today. BitBrowser holds no keys or relay code (its standing rule), so it's the host that seals and relays the log onward, batched at most one message every 5 s and 32 KB.
 - Builds for the headset (the apk) come as an attachment from the BitBrowser agent.
 - **The drop page retires** once the panel does all its jobs. Until then it stays.
 
