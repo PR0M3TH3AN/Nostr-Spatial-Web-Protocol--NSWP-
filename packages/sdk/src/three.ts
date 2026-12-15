@@ -18,6 +18,7 @@ import { KIT_VERSION, startMeter } from "@nswp/core";
 import { faceAsMeant, turnVisitor } from "./turn.js";
 import { watchDocentView } from "./docent-view.js";
 export { faceAsMeant, headYaw, turnAbout, turnVisitor } from "./turn.js";
+export { createGameHud, type GameButton } from "./game-hud.js";
 export { createConsole, type XrConsole } from "./console.js";
 import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";

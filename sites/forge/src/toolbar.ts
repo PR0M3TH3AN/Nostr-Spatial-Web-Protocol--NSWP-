@@ -159,6 +159,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
   jump.className="play-only";
   explore.title = "Switch between editing and exploring (F2)";
   divide();
+  button("HUD", "M3 4h18v14H3zM7 8h6M7 11h4M16 14h2", () => { c.run("fg-tab-hud"); sheet.open(); });
   button("Editor", "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M9 15v6", () => sheet.open());
   button(
     "Select",

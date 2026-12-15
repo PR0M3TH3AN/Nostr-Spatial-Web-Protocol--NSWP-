@@ -91,7 +91,7 @@ export class Forge {
   readonly skybox = new Skybox(this.group, why => why ? this.refuse(why) : this.note());
   showSigns = false;
   openInspector?:()=>void;
-  panel: "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" = "terrain";
+  panel: "hud" | "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" = "terrain";
   private building: number | "mouse" | null = null;
   private get hand() {
     return this.building ?? this.stroke?.hand;
@@ -109,6 +109,9 @@ export class Forge {
   closeWorlds?: () => void;
   exploring = false;
   published = false;
+  hudInspect = false;
+  gameSession = 0;
+  get inXR() { return !!this.renderer?.xr.isPresenting; }
   get playing() { return this.published || this.exploring; }
   get cursorFree() { return !this.exploring || this.view.active || this.editing || this.switching; }
   explore(on: boolean) {
@@ -152,6 +155,7 @@ export class Forge {
         this.prefix = before;
         throw Error("Could not open. Kept the previous landscape.");
       }
+      this.gameSession++;
       this.requested = this.strokes;
       this.setMode("off");
     } finally {
@@ -684,23 +688,30 @@ export class Forge {
   private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true): Promise<boolean> {
     const start = performance.now();
     const previous=this.recipe();
-    const cuts = kind === "layout" ? changedChannels(previous, r) : [];
+    // Inspector-only changes still hash, save and undo, but leave terrain,
+    // sky, lights, planting and existing Director state intact.
+    const sceneKey = (s:Studio) => JSON.stringify({...s, game:undefined, dive:undefined});
+    const interfaceOnly = kind==="layout" && !keys.length && !!r.studio && !!previous.studio &&
+      (r.studio.game!==undefined || previous.studio.game!==undefined || r.studio.dive!==previous.studio.dive) &&
+      sceneKey(previous.studio)===sceneKey(r.studio);
+    const cuts = kind === "layout" && !interfaceOnly ? changedChannels(previous, r) : [];
     const recut = cuts.length > 0;
     if (recut) keys = bedChunks(r, cuts).map(keyOf);
     let root: string, text: string;
     try {
       text = recipeText(r);
       if (text.length > MAX_BYTES) throw Error("Combined landscape exceeds 512 KiB. Reduce the edits or skybox size.");
-      const [answers, hash] = await Promise.all([this.jobs.run(r, keys), sha256Hex(text)]);
+      const [answers, hash] = await Promise.all([interfaceOnly ? [] : this.jobs.run(r, keys), sha256Hex(text)]);
       if (!valid()) return false;
       root = hash;
-      this.draw(answers, false);
+      if(!interfaceOnly)this.draw(answers, false);
     } catch (err) {
       this.clearPreviews();
       this.refuse("Ground unchanged. " + String(err));
       return false;
     }
-    if (kind === "load" || kind === "layout") {
+    if(interfaceOnly)this.blockout.state=r.studio!;
+    else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
         this.changes.length = 0;
         this.cursor = 0;
@@ -738,6 +749,11 @@ export class Forge {
       }
     }
     this.displayed = { recipe: r, history, root, revision: this.displayed.revision + 1, saved };
+    if(interfaceOnly){
+      if(this.showSigns)this.updateSign();
+      else this.note();
+      return true;
+    }
     this.volumes.apply(r.studio?.zones);
     if(kind==="load")this.blockout.zoneSelection="";
     this.volumes.select(this.blockout.tool==="zone"?this.blockout.zoneSelection:"");

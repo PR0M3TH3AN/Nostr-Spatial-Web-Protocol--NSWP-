@@ -64,6 +64,10 @@ export interface WorldKit {
   editingBlocked?(): boolean;
   editorRayBlocked?(slot: number): boolean;
   editorCovered?(): boolean;
+  gameArm?(): THREE.Group | undefined;
+  gameHealth?(): { value: number; full: number } | undefined;
+  gameItems?(): boolean;
+  gamePosition?(): Readonly<THREE.Vector3>;
   editMenu?(tab: string): void;
   closeEditor?(): void;
   visitWorld?(url: string | undefined, title: string, naddr: string, entryPoint?: string): void;
@@ -980,6 +984,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const talks = new Set<Talk>();
   let stories: Promise<StoryStore> | null = null;
   const kit: WorldKit = {
+    gameArm: () => xrConsole.gameAnchor,
+    gameHealth: () => playNow?.health,
+    gameItems: () => itemsRule !== "none",
+    gamePosition: () => rig.position,
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
     editMenu: (tab) => hud.setOpen(true, tab),
     closeEditor: () => hud.setOpen(false),

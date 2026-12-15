@@ -7,7 +7,7 @@ export class Circuits {
   private readonly volumes = new WorldDirector(
     {
       id: "forge-volumes",
-      rules: ["enter", "leave", "use"].map((event) => ({ id: "zone-" + event, when: event, do: [{ call: event }] })),
+      rules: ["enter", "leave", "use", "menu"].map((event) => ({ id: "zone-" + event, when: event, do: [{ call: event }] })),
     },
     {
       agents: () => [],
@@ -15,9 +15,17 @@ export class Circuits {
         enter: () => this.emit(true),
         leave: () => this.emit(false),
         use: () => this.emit(true),
+        menu: (_,event) => {
+          const channel=event.value;
+          if(channel!==undefined)this.send(channel,!this.active(channel),"game-menu");
+        },
       },
     },
   );
+  toggleFromMenu(channel:number) {
+    if(!Number.isInteger(channel)||channel<1||channel>16)throw Error("Invalid channel.");
+    this.volumes.happen({name:"menu",value:channel});
+  }
   private zone?: { id: string; channel: number };
   private emit(on: boolean) {
     if (this.zone) this.send(this.zone.channel, on, this.zone.id);

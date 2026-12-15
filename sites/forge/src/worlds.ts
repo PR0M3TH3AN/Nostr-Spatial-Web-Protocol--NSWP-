@@ -1,3 +1,5 @@
+import {previewFor} from "./hud-tools.js";
+import { opening } from "./opening.js";
 import { worldSigner } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -227,6 +229,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         new Library(localStorage, f.prefix === "forge:" ? null : owner).put(draft.info, draft.recipe);
       }
       await f.load(recipe, localPrefix(owner), () => owner === account(signer));
+      previewFor(f)?.reset();
       level = undefined;
       reviewAfterLogin = undefined;
       check(owner);
@@ -305,6 +308,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         play,
       );
     },
+    (row)=>void run("Checking game HUD…",async()=>{
+      const owner=who,root=f.root;
+      const doc=await row.read();
+      check(owner);
+      if(!f.ready||f.root!==root||doc.info.root!==row.root)throw Error("World changed. Choose the post again.");
+      const game=doc.recipe.studio?.game;
+      if(!game?.pieces.length)throw Error("This world uses the standard interface.");
+      if(f.playing)f.explore(false);
+      if(f.playing)throw Error("Return to Edit first.");
+      browse.close();f.closeWorlds?.();
+      c.run("fg-tab-hud");
+      previewFor(f)?.review(game,row.author,row.post);
+      if(f.inXR||kit.editorCovered?.())c.signal("show:forge");
+      else f.openInspector?.()
+    }),
   );
   const actions: UiAction[] = [...browse.actions];
   const add = (a: UiAction) => {
@@ -539,6 +557,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       return false;
     }
   }
+  add({
+    id: "fg-woodland-dive", icon:"play", label:"Woodland Dive · Game HUD example", hidden:main,
+    act:()=>load(async()=>{
+      const result=await opening(new URL("/?example=woodland-dive",location.href));
+      if(result.refused)throw Error("Woodland unavailable. Try again.");
+      return result;
+    },false,true),
+  });
   add({
     id: "fg-new",
     icon: "shuffle",
@@ -776,6 +802,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           : "Local only · Sign in with BitLogin to sync.";
       return;
     }
+    previewFor(f)?.reset();
     const previous = who;
     if (previous) reviewAfterLogin = undefined;
     who = next;

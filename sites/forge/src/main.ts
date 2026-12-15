@@ -1,3 +1,4 @@
+import {gameInterface} from "./game.js";
 /**
  * The Forge: a proof of concept of the owner's hash-to-world design (v0.2; docs/backlog/forge-hash-to-world.md). A
  * world kept as a recipe (a seed, rolling hills, then sculpt strokes in order), named by the SHA-256 of its canonical
@@ -65,6 +66,7 @@ void startWorld({
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
     let guests: ((dt: number) => void) | undefined;
+    let updateHud: ((dt:number)=>void) | undefined;
     let refreshTools: (() => void) | undefined;
     const environment = kit.scene.getObjectByName("environment");
     if (environment) environment.visible = false;
@@ -207,6 +209,7 @@ void startWorld({
           );
           if (gate) forge.holdDoor(gate, door[0], door[2]);
         }
+        updateHud = gameInterface(kit, forge);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
       })
@@ -245,6 +248,7 @@ void startWorld({
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);
         const b=forge.blockout;
         b.wind.update(kit,dt,b.planting,forge.view.active,b.water.submerged,b.state.sounds);
+        updateHud?.(dt);
         guests?.(dt);
       },
       canStand: (x, z) => forge?.canStand(x, z) ?? !level,

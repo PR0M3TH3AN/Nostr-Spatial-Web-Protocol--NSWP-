@@ -31,6 +31,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
  [data-tone=primary]{background:#f3c381;color:#1e2922}
  [data-tone=warn]{color:#ffb19f}
  canvas{height:36px;width:36px;vertical-align:middle;margin-right:12px;border-radius:8px}
+ @media(max-width:780px) and (min-height:501px){:host([data-layout]){top:179px}}
+ @media(max-height:500px){:host([data-layout]){right:8px;top:6px;left:auto;bottom:8px;width:min(42vw,344px)}}
  @media(max-width:620px){:host{left:8px;right:auto;top:8px;bottom:clamp(12px,22vh,172px);width:calc(100vw - 86px)}button{min-height:44px}input{font-size:16px}}
  `;
   const header = document.createElement("header"),
@@ -65,15 +67,29 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
     previous = panel;
     const key = (root.activeElement as HTMLElement | null)?.dataset.id;
     const old = new Map([...main.querySelectorAll("input")].map((i) => [i.dataset.id!, i.value]));
+    host.toggleAttribute("data-layout", f.panel==="hud" && !!f.blockout.state.game?.pieces.length);
     heading.textContent =
-      f.panel === "visit" ? "Visit" : f.panel === "entities" && f.blockout.tool === "zone" ? "Volumes & doors" : f.panel;
+      f.panel === "hud" ? "Game HUD" : f.panel === "visit" ? "Visit" : f.panel === "entities" && f.blockout.tool === "zone" ? "Volumes & doors" : f.panel;
     const tabs = document.createElement("nav");
     main.replaceChildren(tabs);
     if (!(f.panel === "visit" && f.exploring)) text(section.note);
     for (const row of section.items) {
+      if(f.panel==="hud" && !/^(fg-tab-|fg-hud-|fg-explore$|forge-(undo|redo)$)/.test(row.id)) continue;
       if (f.panel === "visit" && f.exploring && !row.id.startsWith("visit-") && row.id !== "fg-explore") continue;
       if (row.kind === "line") {
         text(row.label);
+        continue;
+      }
+      if (row.kind === "slider" && row.slider) {
+        const label=document.createElement("label"), control=document.createElement("input");
+        label.textContent=row.label;
+        control.type="range";
+        control.min="0";control.max=String(row.slider.max());control.value=String(row.slider.value());
+        control.dataset.id=row.id;control.setAttribute("aria-label","Preview value");control.style.width="100%";
+        control.style.accentColor="#aee3cf";control.style.cursor="ew-resize";
+        control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
+        control.onchange=()=>{control.blur();update()};
+        main.append(label,control);
         continue;
       }
       if (row.kind === "field") {
@@ -165,6 +181,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
     update(covered: boolean) {
       if (covered) host.hidden = true;
       update();
+      f.hudInspect = !host.hidden && f.panel === "hud";
       return !host.hidden;
     },
   };
