@@ -1733,6 +1733,60 @@ const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "devi
 - A signer has to implement its side. Until the visitor's does, `kept` is
   `"device"`, and nothing else changes for the world.
 
+### Talking with a character
+
+A character's conversation is the world's own data: branching lines, what
+the visitor may answer, and what each answer changes. `nswp-sdk/dialogue`
+checks it and runs it, with no three.js
+([dialogue-into-the-kit](backlog/dialogue-into-the-kit.md); from the agents
+playground's bartender):
+
+```ts
+import { checkConversation, DialogueRunner, savedStories, type Conversation } from "nswp-sdk/dialogue";
+import { worldSaves } from "nswp-sdk/three";
+
+const problems = checkConversation(conversation, { things: ["lamp"], scenes: ["bow"] }); // [] when it is sound
+const stories = await savedStories(worldSaves());
+const talk = new DialogueRunner(conversation, { world: "garden", visitor: "me", store: stories, say: (line) => show(line) });
+let turn = talk.open();          // { point, says, options: [{ index, say }] }
+turn = talk.choose(0);           // the next turn, or null when it ends
+talk.answer("an apple please");  // their own words, matched to an option shown, with no model
+talk.leave();                    // they walked away
+```
+
+- **A conversation** has points. Each says a line (or the first of several
+  whose conditions hold) and offers options, each leading to another point
+  or to `"end"`. A point with no options ends it.
+- **Conditions** are a flag, how the character feels about them
+  (`attitude`, -10 to 10), a thing's state, something the world saw them do
+  (`talk.note("picked")`), a point visited, an item they carry, or an
+  achievement from a world it names in `takesFrom`. A condition on something
+  brought from elsewhere asks for `claimed` (their word, which holds now) or
+  `granted` (signed by the world that gave it, which holds nowhere yet).
+- **Effects** set a flag (`shared` for everyone in the world), change the
+  attitude, write a line in their quest log (`talk.quest`), give the
+  character's body an order (`order`, which the world checks and carries
+  out), or play a scene the world gave by id (`play`). Nothing a visitor or a
+  model writes becomes an effect.
+- **Check it before it ships:** `checkConversation` names every point that
+  leads nowhere, that nothing reaches, or whose every option could be
+  hidden; and every condition or effect it can't read.
+- **The story is a save:** `savedStories(saves)` keeps each world's story
+  in one slot (`"story"`), on the device at once and with their account
+  when they are signed in, so it is there on their next device. It writes
+  at most once a minute (a save may be written 60 times an hour), the last
+  change always: `stories.flush()` writes now, and hiding the page does
+  too. `memoryStore()` keeps nothing past the visit.
+- **Shared flags** are kept with the visitor's own save unless the world
+  passes its own place for them (`savedStories(saves, { shared })`).
+- **Lines are text**, shown and spoken, never run. `baked` ships lines said
+  in character once, by `"point/variant"`; a `voice` is a mind's, for the
+  paid tiers, and none is in the kit.
+- **Not yet:** the panel that shows it at a desk, on a phone and in a
+  headset (`addTalk`, next), and a Docent that talks. Until then a world
+  shows the turn itself; choices are never number keys, which are the menu
+  bar's.
+
 ### Who someone is
 
 Choosing someone, from People or by the picture over their head, puts a card
