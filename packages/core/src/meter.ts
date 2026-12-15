@@ -653,7 +653,9 @@ function trackFor(search?: string): Track | null {
     if (search === undefined) trackRefused = true;
     return null;
   }
-  const t: Track = { marks: [], longTasks: [], observer: null, run: null };
+  // The page's own start is the track's first row, so a long task before any mark (a game's module body, say, which
+  // begins before its first line can mark anything) is counted, under "page start", not left out.
+  const t: Track = { marks: [{ name: "page start", by: "kit", at: 0 }], longTasks: [], observer: null, run: null };
   if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask")) {
     t.observer = new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {

@@ -11300,7 +11300,7 @@ postMessage({ t: "started" });
         trackRefused = true;
       return null;
     }
-    const t = { marks: [], longTasks: [], observer: null, run: null };
+    const t = { marks: [{ name: "page start", by: "kit", at: 0 }], longTasks: [], observer: null, run: null };
     if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask")) {
       t.observer = new PerformanceObserver((list) => {
         for (const e of list.getEntries()) {
