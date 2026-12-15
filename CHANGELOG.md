@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A character's conversation, in a panel in every way of playing** (`packages/sdk/src/talk.ts`: `addTalk` from `nswp-sdk/three`; from the playground's talk panel, released under MIT by the owner 2026-12-15). `use` on the character opens it; each line is a thing `interact` means, so a click, a tap or the trigger says it; ↑ ↓, the wheel and F at a desk while it is open; never a number key; walking away ends it and saves the story. Our worlds' page: `kit.talk(...)` (`sites/shared/world.ts`), and the `addTalk` test hook. `trials/talk.mjs`: a casual desk, an intense desk, a phone and a made-up headset, by real presses.
+
 - **Talking with a world's characters: `nswp-sdk/dialogue`** (`packages/sdk/src/dialogue.ts`, a new entry with no three.js; from nswp-agents, released under MIT by the owner 2026-12-15). Conversations as data with `checkConversation`, `DialogueRunner` (conditions, effects, the quest log, baked lines, a voice's hook), `matchOption` for their own words with no model, `memoryStore`, and `savedStories(saves)`, the story kept in the kit's saves (NSWP-12), written at most once a minute and when the page is hidden. 14 tests (`packages/sdk/test/dialogue.test.ts`). BitPortal's `scripts/sdk-entries.mjs` must name `./dialogue` before the next release.
 
 ## 0.159.3
