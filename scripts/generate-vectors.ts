@@ -118,6 +118,14 @@ import {
   openWrap,
   sealTemplate,
   wrapSeal,
+  AGENTS_KIND,
+  AGENTS_LIMITS,
+  AGENTS_VERSION,
+  buildAgentsRumor,
+  isAgentsFresh,
+  openAgentsWrap,
+  readAgentsRumor,
+  wrapAgentsRumor,
   FOLLOWS_KIND,
   lobbyName,
   ROOM_LIMITS,
@@ -1581,6 +1589,96 @@ const files: Record<string, unknown> = {
     messages,
     sealedForAWorld: { to: PK2, text: "Sent from a world.", now: T0, nonces: [hex(N1), hex(N2)], expect: forAWorld },
     sessionThreads: { limits: SESSION_LIMITS, cases: sessionThreads },
+  };
+}
+
+// ---- BitPortal Agents (docs/plans/bitportal-agents.md, "The messages"): kind 24140 rumors in NIP-17 wraps, between an
+// owner's panel (key1) and a host on one of their computers (key2). What the hosts in nswp-agents make and take.
+{
+  const ONCE = sha256(utf8ToBytes("nswp test vector throwaway key"));
+  const N1 = sha256(utf8ToBytes("nswp test vector message nonce 1"));
+  const N2 = sha256(utf8ToBytes("nswp test vector message nonce 2"));
+  const ONE = bytesToHex(sha256(utf8ToBytes("nswp test vector agents nonce 1"))).slice(0, 32);
+  const TWO = bytesToHex(sha256(utf8ToBytes("nswp test vector agents nonce 2"))).slice(0, 32);
+  const SESSION = "0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60";
+  const wrap = (rumor: unknown, key: Uint8Array, to: string) => wrapAgentsRumor(rumor as never, key, to, { now: T0, nonce: N1, once: ONCE, wrapNonce: N2, random: 0.25, auxRand: AUX })!;
+  // A rumor written by hand, for what a writer must never make: sealed and wrapped as one would be.
+  const byHand = (from: string, tags: string[][], content: string, kind = AGENTS_KIND) => {
+    const unsigned = { kind, pubkey: from, created_at: T0, tags, content };
+    return { ...unsigned, id: getEventHash(unsigned) };
+  };
+  const sealedByHand = (rumor: unknown, key: Uint8Array, to: string) =>
+    wrapSeal(sign(sealTemplate(nip44Encrypt(JSON.stringify(rumor), getConversationKey(key, to), N1), T0), key), to, { now: T0, secretKey: ONCE, nonce: N2, random: 0.25, auxRand: AUX })!;
+  const list = buildAgentsRumor({ from: PK1, to: PK2, verb: "list", nonce: ONE, now: T0, content: { watch: true } })!;
+  const send = buildAgentsRumor({ from: PK1, to: PK2, verb: "send", nonce: TWO, now: T0 + 5, content: { session: SESSION, text: "Make the door in the Grove a little wider." } })!;
+  const state = buildAgentsRumor({ from: PK2, to: PK1, verb: "state", nonce: TWO, now: T0 + 1, answers: list.id, content: { host: "laptop", at: T0 + 1, sessions: [{ id: SESSION, kind: "claude", name: "grove-door", state: "idle", can: ["send", "wake"] }] } })!;
+  const result = buildAgentsRumor({ from: PK2, to: PK1, verb: "result", nonce: ONE, now: T0 + 6, answers: send.id, content: { ok: true, how: "resume", delivery: "started" } })!;
+  const tagsOf = (r: { tags: string[][] }) => r.tags;
+  const opened = [
+    { name: "list", description: "The owner asks a host for its sessions, and to be told of changes while the panel watches.", reader: "key2", wrap: wrap(list, KEY1, PK2) },
+    { name: "send", description: "The owner's words for one session.", reader: "key2", wrap: wrap(send, KEY1, PK2) },
+    { name: "state", description: "The host's answer to `list`: `answers` is the command's rumor id (its `e` tag).", reader: "key1", wrap: wrap(state, KEY2, PK1) },
+    { name: "result", description: "The host's answer to `send`.", reader: "key1", wrap: wrap(result, KEY2, PK1) },
+    { name: "not_for_this_key", description: "A wrap for the host, opened by the owner's key: \"unopened\".", reader: "key1", wrap: wrap(list, KEY1, PK2) },
+    {
+      name: "sealed_by_another",
+      description: "A rumor that says it is the owner's, sealed by another key: \"unopened\", since only a seal says who wrote it.",
+      reader: "key2",
+      wrap: sealedByHand(list, KEY3, PK2),
+    },
+    { name: "forged", description: "A rumor whose id isn't its own hash: \"forged\".", reader: "key2", wrap: sealedByHand({ ...list, content: JSON.stringify({ watch: false }) }, KEY1, PK2) },
+    { name: "not_ours", description: "A rumor for another key, in a wrap for this one: \"not ours\".", reader: "key2", wrap: sealedByHand(byHand(PK1, [["p", PK3], ["v", "1"], ["verb", "list"], ["nonce", ONE]], "{}"), KEY1, PK2) },
+    { name: "another_kind", description: "A NIP-17 message (kind 14), not this kind: \"another kind\". A host passes these by quietly.", reader: "key2", wrap: sealedByHand(byHand(PK1, [["p", PK2]], "Hello.", 14), KEY1, PK2) },
+    { name: "another_version", description: "A `v` this reader doesn't know: \"another version\".", reader: "key2", wrap: sealedByHand(byHand(PK1, [["p", PK2], ["v", "2"], ["verb", "list"], ["nonce", ONE]], "{}"), KEY1, PK2) },
+    { name: "no_version", description: "No `v` tag: read as version 1.", reader: "key2", wrap: sealedByHand(byHand(PK1, [["p", PK2], ["verb", "list"], ["nonce", ONE]], "{}"), KEY1, PK2) },
+    { name: "not_json", description: "Content that isn't JSON: \"not JSON\".", reader: "key2", wrap: sealedByHand(byHand(PK1, [["p", PK2], ["v", "1"], ["verb", "send"], ["nonce", ONE]], "Make the door wider."), KEY1, PK2) },
+    { name: "not_an_object", description: "Content that is JSON but not an object: \"not an object\".", reader: "key2", wrap: sealedByHand(byHand(PK1, [["p", PK2], ["v", "1"], ["verb", "send"], ["nonce", ONE]], "[1,2]"), KEY1, PK2) },
+    {
+      name: "verb_unknown",
+      description: "A verb no host takes, and no one-time number: read, with both as written (\"fly\", \"\"). Refusing it is the host's.",
+      reader: "key2",
+      wrap: sealedByHand(byHand(PK1, [["p", PK2], ["v", "1"], ["verb", "fly"]], "{}"), KEY1, PK2),
+    },
+    { name: "answers_not_an_id", description: "An `e` tag that isn't an id: `answers` is empty.", reader: "key1", wrap: sealedByHand(byHand(PK2, [["p", PK1], ["v", "1"], ["verb", "result"], ["nonce", ONE], ["e", "the list"]], '{"ok":false}'), KEY2, PK1) },
+  ].map((c) => ({ ...c, expect: openAgentsWrap(c.wrap, c.reader === "key1" ? KEY1 : KEY2) }));
+  const drop = (name: string) => (opened.find((c) => c.name === name)!.expect as { drop?: string }).drop;
+  const read = (name: string) => opened.find((c) => c.name === name)!.expect as { verb?: string; nonce?: string; answers?: string; content?: unknown; from?: string };
+  expectEqual("agents/list", [read("list").verb, read("list").nonce, read("list").content, read("list").from], ["list", ONE, { watch: true }, PK1]);
+  expectEqual("agents/list_tags", tagsOf(list), [["p", PK2], ["v", AGENTS_VERSION], ["verb", "list"], ["nonce", ONE]]);
+  expectEqual("agents/state_answers", [read("state").answers, read("result").answers], [list.id, send.id]);
+  expectEqual(
+    "agents/drops",
+    ["not_for_this_key", "sealed_by_another", "forged", "not_ours", "another_kind", "another_version", "not_json", "not_an_object"].map(drop),
+    ["unopened", "unopened", "forged", "not ours", "another kind", "another version", "not JSON", "not an object"],
+  );
+  expectEqual("agents/no_version", read("no_version").verb, "list");
+  expectEqual("agents/verb_unknown", [read("verb_unknown").verb, read("verb_unknown").nonce], ["fly", ""]);
+  expectEqual("agents/answers_not_an_id", read("answers_not_an_id").answers, "");
+  // Each case's rumor, read on its own by `readAgentsRumor`, the same as when opened.
+  expectEqual("agents/read_alone", readAgentsRumor(list, PK2), openAgentsWrap(wrap(list, KEY1, PK2), KEY2));
+  // What a writer refuses to write: null.
+  const refused = [
+    { name: "nonce_short", description: "A one-time number that isn't 32 hex characters.", input: { from: PK1, to: PK2, verb: "list", nonce: "abc", now: T0 } },
+    { name: "verb_unknown", description: "A verb that is neither a command nor a reply.", input: { from: PK1, to: PK2, verb: "fly", nonce: ONE, now: T0 } },
+    { name: "content_a_list", description: "Content that isn't a plain object.", input: { from: PK1, to: PK2, verb: "send", nonce: ONE, now: T0, content: ["hello"] } },
+    { name: "answers_not_an_id", description: "`answers` that isn't an id.", input: { from: PK2, to: PK1, verb: "result", nonce: ONE, now: T0, answers: "the list" } },
+    { name: "to_not_a_key", description: "A reader that isn't a key.", input: { from: PK1, to: "laptop", verb: "list", nonce: ONE, now: T0 } },
+  ].map((c) => ({ ...c, expect: buildAgentsRumor(c.input as never) }));
+  for (const c of refused) expectEqual(`agents/refused_${c.name}`, c.expect, null);
+  // A command's own time, against the host's clock (T0): within `windowSec` either way.
+  const fresh = [-AGENTS_LIMITS.windowSec - 1, -AGENTS_LIMITS.windowSec, 0, AGENTS_LIMITS.windowSec, AGENTS_LIMITS.windowSec + 1].map((d) => ({ createdAt: T0 + d, now: T0, expect: isAgentsFresh({ created_at: T0 + d }, T0) }));
+  expectEqual("agents/fresh", fresh.map((f) => f.expect), [false, true, true, true, false]);
+  files["agents.json"] = {
+    description:
+      "BitPortal Agents' messages (docs/plans/bitportal-agents.md, \"The messages\"; `packages/core/src/agents.ts`): kind 24140 rumors, sealed and wrapped as NIP-17's are, between an owner's panel (`key1`) and a host on one of their computers (`key2`). `opened`: each `wrap` opened with `reader`'s key by `openAgentsWrap`, and `expect` is the message read, or `{ drop }` with why not. `written` are the rumors the opened cases hold, as `buildAgentsRumor` writes them. `refused`: what `buildAgentsRumor` won't write (null). `fresh`: `isAgentsFresh` for a command written at `createdAt`, read at `now`. Who may command a host, and whether a command was seen before, are the host's to judge, and not in these.",
+    testKeys: { ...testKeys, throwaway: { label: "nswp test vector throwaway key", secretKey: bytesToHex(ONCE), pubkey: getPublicKey(ONCE) } },
+    kind: AGENTS_KIND,
+    version: AGENTS_VERSION,
+    limits: AGENTS_LIMITS,
+    written: { list, send, state, result },
+    opened,
+    refused,
+    fresh,
   };
 }
 

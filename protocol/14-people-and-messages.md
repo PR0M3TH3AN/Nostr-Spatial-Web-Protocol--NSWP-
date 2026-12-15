@@ -175,6 +175,30 @@ The page checks each answer (`isSessionsAuthAsked`, `isSessionsSealAsked`,
 characters). 22242, 13, 14 and 1059 stay among the kinds a world may never
 have signed: none of this goes through `sign`.
 
+## A person's agents on their own computers
+
+BitPortal Agents (docs/plans/bitportal-agents.md, "The messages") lets a
+person's panel ask a host on each of their computers for its agent sessions,
+and send them words. Each message is sealed and wrapped as a private message
+is, with a rumor of kind 24140 inside instead of 14. The rumor's tags are `p`
+(whom it is for), `v` (`1`), `verb`, `nonce` (16 random bytes, as hex) and,
+in an answer, `e` (the command's rumor id). Its content is a JSON object.
+The panel sends `list`, `send`, `wake`, `start`, `stop`, `attach`, `detach`
+and `answer`; a host sends `state`, `result` and `turn`.
+
+`@nswp/core` has the one copy the panel and the hosts share
+(`buildAgentsRumor`, `wrapAgentsRumor`, `readAgentsRumor`, `openAgentsWrap`,
+`isAgentsFresh`; vectors `agents.json`). A reader drops a wrap it can't open,
+a rumor that isn't the seal signer's, whose id isn't its own hash, that isn't
+for it, of another version, or whose content isn't a JSON object. The
+rumor's own time is the one that counts: a host takes a command only within
+two minutes of its own clock, only from a key on its allowlist, and only once
+by rumor id and one-time number.
+
+A world never has one written or read for it. A host takes only what is
+inside a seal, and 13 and 1059 stay among the kinds a world may never have
+signed.
+
 ## Following from inside a world
 
 A world shows a card about a person ([NSWP-10](10-identity.md), "Who
