@@ -828,6 +828,115 @@ try {
     );
     await ctx.close();
   }
+  // Fresh flat scene to exercise the actual controls, not a generated model.
+  {
+    const ctx = await context();
+    const h = await open(ctx);
+    const {page,frames,forge,ev} = h;
+    const dock = page.getByLabel("Forge workspace");
+    const click = async name => {
+      await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
+      await frames(5);
+    };
+    const row = async name => {
+      await page.locator("nswp-hud").getByRole("button",{name}).first().click({timeout:4000});
+      await frames(5);
+    };
+    const scene = () => ev(() => window.__forge.recipe().studio);
+    await click("Overview");
+    await h.until(async () => (await forge()).overview,3000);
+    const before = await forge();
+    await click("Room");
+    await drag(page,[453,243],[597,360],5);
+    await frames(5);
+    const original = await forge();
+    await click("Select");
+    await page.mouse.click(520,280);
+    await frames(4);
+    await h.shot("handles");
+    await drag(page,[598,298],[639,298],5);
+    await frames(5);
+    check("handles: pull east wall without adding a brush", (await scene()).blocks.length === 1 &&
+      (await scene()).blocks[0].w > 18000, await scene());
+    await click("Undo");
+    check("handles: one undo restores the exact room", (await forge()).root === original.root, await forge());
+    await click("Editor");
+    await row(/^Move Y \+/);
+    await row(/^Support room/);
+    await row(/^Reach entrance/);
+    const raised = (await scene()).blocks[0];
+    check("architecture: foundation and stair reach the ground",raised.base === 550 && raised.steps === 550,raised);
+    await row(/^Close$/);
+    for (let i=0;i<3;i++) await click("Undo");
+    check("architecture: remove elevation, steps and support", (await forge()).root === original.root,await forge());
+    await drag(page,[606,224],[649,289],5);
+    await frames(5);
+    const angle = (await scene()).blocks[0].frame?.angle;
+    check("handles: violet corner rotates continuously", angle > 3000 && angle < 4500,await scene());
+    await click("Wall");
+    await click("Snap");
+    await drag(page,[364,398],[481,456],5);
+    await frames(6);
+    const line = (await scene()).blocks[1];
+    check("free: stroke angle and arbitrary length saved", line?.frame?.angle > 2500 && line.frame.angle < 2800 && line.w % 250 !== 0, line);
+    await h.shot("free");
+    const fixed = (await forge()).root;
+    await click("Select");
+    await drag(page,[390,411],[408,428],4);
+    await frames(5);
+    const movedWall = (await scene()).blocks[1];
+    check("free: slide a selected diagonal wall without changing length or angle", movedWall.w === line.w &&
+      movedWall.frame.angle === line.frame.angle && movedWall.x !== line.x && movedWall.z !== line.z &&
+      movedWall.frame.x-line.frame.x === movedWall.x-line.x, movedWall);
+    await click("Undo");
+    check("free: one undo restores the wall", (await forge()).root === fixed, await forge());
+    const freeRoot = (await forge()).root;
+    const again = await open(ctx, "?root=" + freeRoot);
+    check("free: reopening keeps both angles and dimensions", (await again.forge()).root === freeRoot &&
+      again.errors.length === 0, [await again.forge(),again.errors]);
+    await again.page.close();
+    await page.bringToFront();
+    await page.keyboard.press("g");
+    await frames(3);
+    check("free: G restores grid snapping", await dock.getByRole("button",{name:"Snap",exact:true}).isVisible());
+    for (let i=0; i<3; i++) await click("Undo");
+    check("free: mode changes cost no undo steps", (await forge()).root === before.root,await forge());
+    await click("Editor");
+    await row(/^Kits/);
+    await row(/^Orchard$/);
+    await row(/^Paint world/);
+    await row(/^Use building settings/);
+    await row(/^Close$/);
+    await drag(page,[478,258],[550,330],5);
+    await frames(6);
+    await drag(page,[620,258],[550,330],5);
+    await frames(6);
+    await click("Select");
+    await page.mouse.click(585,295);
+    await frames(5);
+    await click("Connect");
+    const pair = await scene();
+    check("architecture: adjacent rooms offer a single accepted passage",
+      pair.joints?.length === 1 && pair.blocks.every(b=>b.profile==="timber" && b.trim && b.windows && b.roof),pair);
+    const joined = await forge();
+    await click("Inside");
+    check("architecture: roof cutaway is local", (await forge()).root === joined.root,await forge());
+    await drag(page,[550,292],[567,292],4);
+    await frames(5);
+    const moved = await scene();
+    check("architecture: shared partition moves both walls", moved.blocks[0].w > pair.blocks[0].w &&
+      moved.blocks[0].x + moved.blocks[0].w === moved.blocks[1].x && moved.blocks[1].w < pair.blocks[1].w,moved);
+    await click("Undo");
+    check("architecture: linked edit undoes together", (await forge()).root === joined.root,await forge());
+    await click("Pan");
+    await click("Ground");
+    await h.until(async () => !(await forge()).overview,3000);
+    await ev(()=>{window.__nswpTest.teleport(-11,5);window.__nswpTest.face(-40,2);});
+    await frames(10);
+    await h.shot("facade");
+    check("architecture: no voxel jobs or page errors", (await forge()).meshing.bytes === before.meshing.bytes && !h.errors.length,h.errors);
+    await ctx.close();
+  }
   // ---- A made-up headset.
   {
     const ctx = await context(true, false, true);
@@ -934,6 +1043,37 @@ try {
     check("headset: B undoes the stroke", !!u && u.redoable === 1 && u.root === f0h.root, { u, f0h: f0h?.root });
     await ev(() => window.__nswpTest.controls.run("forge-view"));
     await h.until(async () => (await forge()).overview, 3000);
+    // A real trigger drag in tracked space, with spawn offset. A model
+    // positioned relative to the camera rig instead of the head misses here.
+    const aimTable = async (x,z,t) => {
+      await ev(([x,z,t])=>{
+        const c=window.__xr.controllers.right;
+        c.position.set(x,1.36,z);
+        c.quaternion.set(-Math.SQRT1_2,0,0,Math.SQRT1_2);
+        c.updateButtonValue("trigger",t);
+      },[x,z,t]);
+      await frames(6);
+    };
+    const run = async id => { await ev(id => window.__nswpTest.controls.run(id),id); await frames(6); };
+    await run("fg-tab-build");
+    await run("fg-build-room");
+    await aimTable(-0.11,-0.94,0);
+    await aimTable(-0.11,-0.94,1);
+    await aimTable(0.06,-0.80,1);
+    await aimTable(0.06,-0.80,0);
+    const xrRoom = () => ev(()=>window.__forge.recipe().studio?.blocks[0]);
+    const drawn = await xrRoom();
+    check("headset: draw on the model at the actual spawn", drawn?.type === "room",await forge());
+    await run("fg-build-select");
+    await aimTable(0.06,-0.87,0);
+    await aimTable(0.06,-0.87,1);
+    await aimTable(0.12,-0.87,1);
+    await aimTable(0.12,-0.87,0);
+    check("headset: trigger pulls the wall without moving the opposite edge", drawn &&
+      (await xrRoom())?.w > drawn.w && (await xrRoom()).x === drawn.x,await xrRoom());
+    await run("forge-undo");
+    await run("forge-undo");
+    check("headset: both building gestures undo cleanly", (await forge()).root === f0h.root,await forge());
     const before = await forge();
     const spread = (span, grip) =>
       ev(

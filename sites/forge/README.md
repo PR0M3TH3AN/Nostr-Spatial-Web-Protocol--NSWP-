@@ -19,21 +19,23 @@ Edits autosave on this browser. Browser storage is plaintext and scoped by accou
 
 | Control | How to use it |
 | --- | --- |
-| Editor → Build | Choose Room, Wall or Floor. Hold a trigger, drag a mouse or drag a finger. Release to commit the snapped outline. |
-| Room | Draw a footprint at least 3 × 3 m. The open-top shell has a floor and a 1.5 × 2.2 m doorway. Draw a floor up to one side first to orient it. Turn cycles the selected door. Editor → Build → New doors locks a direction. Draw a raised floor above a room to close the top. |
-| Select | Tap a brush or bulb. Open Build or Lighting for its parameters. Nudges use the current snap interval. |
-| Grid | Thin lines every 25 cm, darker lines every metre and light lines every 4 m. Gray and orange share the same metric coordinates. Natural terrain shading remains optional. |
+| Editor → Build | Choose Room, Wall or Floor. Hold a trigger, drag a mouse or drag a finger. Release to commit the preview. Choose **Snap** to switch to **Free** or press **G** on desktop. In VR use **Build → Snap to grid**. |
+| Room | Draw a footprint at least 3 × 3 m. The open-top shell has a floor and a 1.5 × 2.2 m doorway. Draw a floor up to one side first to orient it. Turn cycles the selected door. Editor → Build → New doors locks a direction. Choose **Cover room** to close the top. Use **Inside** in Overview to see through all roofs. |
+| Select | Tap a brush, then drag its surface to reposition it. Gold handles resize, mint changes height or floor elevation, and violet turns a single brush. Build has exact dimensions and group angles. Select a bulb to edit Lighting. |
+| Grid | Thin lines every 25 cm, darker lines every metre and light lines every 4 m. Measured lines and snapping are independent. The guides on gray and orange surfaces turn with the building. Natural terrain shading remains optional. |
 | Lighting | Place a point light on a surface. Adjust its height, tint, power and range. Set the plain sky color, ambient fill and sun strength, azimuth and elevation. |
-| Editor → Kits | Preview Studio, Orchard or Fjord. Apply paint independently of building settings, Raise and Dig. Pin a selected brush color in Build to protect it from later palette swaps. |
+| Editor → Kits | Preview Studio, Orchard, Fjord, Neon or Atrium. Apply paint independently of building settings, Raise and Dig. Pin a selected brush color in Build to protect it from later palette swaps. |
 | Mix and share | Mix individual colors, capture the current setup under a name, copy a code or paste one to preview. The custom tile lasts for this session. Keep the code to reuse the tools. [Design and limits](kits.md) |
 | Terrain | Choose Add ground or Dig. Change brush radius with the buttons or scroll at ground level. B or Y undoes while editing. Desktop also supports Ctrl/Cmd+Z and redo. |
 | God’s eye | In VR hold one grip to translate and two to scale and rotate. Tracked fingertip pinches can grab the model. On a flat screen drag with no brush active, pinch and twist, or scroll to zoom. |
 | Walk here | Choose open ground in the model with a tap or trigger. Return to ground goes back to the previous location. Fit landscape restores the overview framing. |
 
+[Try a diagonal wall, an off-grid extension or a connected building](kits.md#build-away-from-the-grid). Single walls are straight and rooms and floors are rectangular. Curved walls and arbitrary closed outlines are future work.
+
 ## Implementation and limits
 
-- Existing voxel recipes retain their hashes. The optional `studio` field stores bounded, axis-aligned parametric brushes, point lights and global settings. World units are integer millimetres. Scaling the shared terrain group leaves the recipe unchanged. The history of the layout and strokes supports undo during the session. Saved revisions preserve the scene and terrain strokes.
-- The default 64 × 64 m workspace supports 128 brushes and four unshadowed point lights. Brushes use a single instanced mesh. Collision and picking use analytic boxes. The grid shader attenuates lines as they approach subpixel width. Shader compilation and fill cost still need real Quest profiling.
+- Existing voxel recipes retain their hashes. The optional `studio` field stores bounded parametric brushes, local rotations, room connections, point lights and global settings. World units are integer millimetres. Scaling the shared terrain group leaves the recipe unchanged. The history of the layout and strokes supports undo during the session. Saved revisions preserve the scene and terrain strokes.
+- The default 64 × 64 m workspace supports 128 brushes and four unshadowed point lights. Brushes use one instanced mesh with up to two additional batches for roofs. Collision and picking test the bounds of each brush before checking its individual boxes in local coordinates. The grid shader attenuates lines as they approach subpixel width. Shader compilation and fill cost still need real Quest profiling.
 - The BitLogin world signer derives the NSWP-12 addresses, encrypts and signs the revisions, per-world heads and library index. Forge checks signatures, owner, address, decrypted contents and recipe hash. Each save takes three to six slot writes. Confirmations depend on relay retention and availability. Save limits can delay a retry. Files is the private fallback for larger recipes.
 - The library permits up to 512 rows subject to the compressed index fitting one save. A revision can use four 30,500-character compressed base64 parts. File import is limited to 512 KiB and public posts to 20,800 base64 characters. No signing keys belong in Forge.
 - A public revision uses an ordinary kind 1 post with a Forge origin tag and an author-scoped project identifier. A private latest address uses kind 37304. Public posts do not provide a replaceable public naddr.
@@ -41,5 +43,7 @@ Edits autosave on this browser. Browser storage is plaintext and scoped by accou
 ## Verification
 
 Build the core first with `npm run build -w @nswp/core`. Run `npm run test:forge`, `node sites/forge/build.mjs`, `npm run trial -- trials/forge.mjs --vulkan --stereo` and `npm run gate -- --quick`. The trial substitutes a temporary signer and relays, exercises mobile and desktop, and emulates controllers in stereo. It makes no public posts.
+
+Run `node --import tsx sites/forge/bench-architecture.mjs` for a repeatable 128-room CPU test. This measures applying an accepted layout, then querying floor, clearance and picking. It excludes hashing, save I/O, voxel work, UI, rendering and headset compositing.
 
 Before release, try a physical Quest 3S and a separate laptop signed in at the same origin. Check VR keyboard entry, grip tracking, hand tracking, comfort fade, doorway clearance, reconnect and a private Files round trip. Measure frame times with a dense sculpt and all four lights. Use the Alpha door in `sites/forge/door/`. Its signed description and pictures are unchanged. The separate NSWP listing was retired. The shared release does not deploy this site.

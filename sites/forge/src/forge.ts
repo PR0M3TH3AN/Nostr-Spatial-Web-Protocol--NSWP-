@@ -14,7 +14,9 @@ import { sha256Hex, canonical } from "./voxel/canonical.js";
 import { candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import { LIMITS, recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
-import { studio, layout, type Studio } from "./voxel/studio.js";
+import { toPlan } from "./voxel/frame.js";
+import { outside, validateClearance } from "./voxel/architecture.js";
+import { studio, layout, type Block, stairCount, type Studio } from "./voxel/studio.js";
 import { Overview } from "./overview.js";
 import { sculpt } from "./catalog.js";
 import { checked, thumbnail } from "./library.js";
@@ -237,7 +239,7 @@ export class Forge {
   }
 
   previewExclusions(): THREE.Object3D[] {
-    return this.rootSign ? [this.rootSign, this.brush] : [this.brush];
+    return [...(this.rootSign ? [this.rootSign] : []), this.brush, ...this.blockout.overlays()];
   }
 
   recipe(): Recipe {
@@ -442,7 +444,8 @@ export class Forge {
     if (this.building !== null) {
       this.building = null;
       try {
-        await this.change(this.blockout.finishDrag());
+        const next = this.blockout.finishDrag();
+        if (next !== this.blockout.state) await this.change(next);
       } catch (err) {
         this.refuse((err as Error).message);
       }
@@ -476,8 +479,36 @@ export class Forge {
       this.kit.controls.add();
     }
   }
+  // Resolve the local support once. Reopening the recipe never guesses at
+  // the author's intended approach from whatever happens to be visible.
+  supportDepth(b: Block, stairs: boolean) {
+    const sample = (x: number, z: number) => {
+      const ground = this.groundBelow(this.recipe(),x,z,b.y/1000 + 0.05,b.y/1000 - 0.001);
+      if (ground === null) throw Error("Choose a clear landing.");
+      return Math.round(b.y - 1000*ground);
+    };
+    if (!stairs) {
+      const depth = Math.max(...[b.x+50,b.x+b.w-50].flatMap(x =>
+        [b.z+50,b.z+b.d-50].map(z => { const p=toPlan(b.frame,x,z); return sample(p.x/1000,p.z/1000); })));
+      if (depth <= b.thickness) throw Error("The room already rests on its support.");
+      return depth;
+    }
+    const first = outside(b,300);
+    const depth = sample(first.x,first.z);
+    if (depth < 100 || depth > 3000) throw Error("Raise the room 0.1–3 m above the approach.");
+    const count = stairCount(depth);
+    for (let i=0; i<=count; i++) {
+      const p = outside(b,i*320 + 160);
+      const rise = sample(p.x,p.z);
+      if (rise < Math.round((i+1)*depth/(count+1))-25 ||
+          (i === count && Math.abs(rise-depth) > 100)) throw Error("Level the approach first.");
+    }
+    return depth;
+  }
+
   async change(value: Studio) {
     if (!this.ready) return this.refuse("Finish the current edit first.");
+    validateClearance(value);
     const before = this.recipe().studio;
     if (await this.setLayout(value, true)) {
       this.changes.splice(this.cursor);
@@ -903,6 +934,9 @@ export class Forge {
     const r = this.recipe();
     const o = this.group.worldToLocal(origin.clone());
     const d = dir.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
+    if (this.blockout.tool === "select" && this.camera && !this.blockout.drawing) {
+      this.blockout.screenUp.set(0,1,0).applyQuaternion(this.camera.quaternion).applyQuaternion(this.group.quaternion.clone().invert());
+    }
     const box = this.inputBox;
     if (!box.containsPoint(o)) {
       const start = new THREE.Ray(o, d).intersectBox(box, new THREE.Vector3());
@@ -982,9 +1016,10 @@ export class Forge {
     if (enter) this.exploring = false;
     const change = () => {
       if (enter) {
-        this.view.fit(this.camera!, !!this.renderer?.xr.isPresenting);
+        this.view.fit(this.camera!, !!this.renderer?.xr.isPresenting, this.kit.head);
         if (this.renderer?.xr.isPresenting) this.kit.controls.say("Grip to move. Spread both grips to zoom.");
       } else {
+        this.blockout.cutaway(false);
         this.view.exit(level);
         this.lastFoot = null;
         this.groundOffset = level;
@@ -1010,10 +1045,8 @@ export class Forge {
     this.cancel();
     if (mode !== "off" || tool) this.exploring = false;
     this.blockout.tool = tool;
-    if (!tool) {
-      this.blockout.pick = null;
-      this.blockout.highlight();
-    }
+    if (!tool) this.blockout.pick = null;
+    this.blockout.highlight();
     this.view.landing = false;
 
     if (this.mode !== "off") this.radii[this.mode] = this.radiusM;
@@ -1172,6 +1205,7 @@ export class Forge {
             (!this.view.active && this.mode === "off")) return;
         e.preventDefault();
         e.stopPropagation();
+        if (this.building !== null) return;
         if (this.view.active && this.camera) {
           const at = plane(new THREE.Vector2(e.clientX, e.clientY));
           this.view.drag(at, at, Math.exp(-e.deltaY * 0.0015), 0);
@@ -1186,6 +1220,13 @@ export class Forge {
       const target = e.composedPath()[0];
       if (this.kit.editorCovered?.() || e.defaultPrevented ||
           (target instanceof HTMLElement && (target.isContentEditable || target.matches("textarea,input,select")))) return;
+      if (e.code === "KeyG" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.exploring && this.ready) {
+        e.preventDefault();
+        this.blockout.free = !this.blockout.free;
+        this.kit.controls.add();
+        this.kit.controls.say(this.blockout.free ? "Free placement" : "Snap to grid");
+        return;
+      }
       if (e.code === "F2" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         this.explore(!this.exploring);

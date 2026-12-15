@@ -23,9 +23,11 @@ Browser checks below use the independent build. Desktop runs at 1100 × 700 and 
 | --- | --- | --- |
 | Editor | Open the inspector after selecting an object. Use Build, Terrain and Lighting to change task. | Dock hidden during inspector. Wrist changes sections. Changing section disarms drawing tools. |
 | Room | Drag an outline at least 3 × 3 m. The mint threshold faces one clear adjacent floor or defaults to +Z. Turn rotates the selected entrance. | Real desktop drag, save, reload, W/S through both sides of the 1.5 m doorway. Wrist selection. |
-| Wall | Drag along the dominant axis. Check width against the grid. | Mouse drag and undo, solid jambs, wrist selection. |
+| Wall | Choose Snap for an axis or Free to follow the stroke. | Diagonal desktop wall, reopen by hash, G toggle, undo, solid jambs and wrist selection. |
 | Floor | Drag a platform, cross the edge and release movement. | Mouse drag and undo. Keyboard walking onto and off a 20 cm slab. Unit paths for a seam, corners, thresholds, low ceilings and overhead slabs. Wrist selection. |
 | Select | Pick a room or bulb and open Editor. | Click the room, repaint, enter a width, move X by one snap, delete, undo and compare the original root. Wrist selection. Bulb selection by pointing still needs hardware evaluation. |
+| Direct manipulation | Pull a gold edge, rotate with violet and drag a selected surface. | Desktop resize, rotation, undo and controller pull in simulated VR. Unit checks cover rotated collisions, connected movement and cancellation. |
+| Architecture | Join two rooms, move the partition, cut away roofs and walk the approach. | Desktop connection, partition drag and local roof visibility. Unit checks cover both directions of a stair and rotated shared entrances. |
 | Brush defaults | Change Standard to Fine. Override snap, height, thickness or color. | Fine changes snap to 25 cm without changing the current selection. Preset validation refuses bad versions, hashes, fields and limits. Existing brushes keep concrete dimensions. Individual custom combinations need human review. |
 | Raise / Add ground | Hold and sweep. Wheel changes radius on the ground. | Mouse and simulated controller strokes. Check one stroke, no unintended step, air at the eyes, and eased support after an edit. |
 | Dig | Sweep through a hill, then undo and redo. | Mouse stroke, exact root recovery, wrist selection. |

@@ -4,6 +4,9 @@ import type { Forge } from "./forge.js";
 import { library } from "./kits.js";
 import { choices, construction, original } from "./catalog.js";
 import type { Tool } from "./blockout.js";
+import { rotate, translate } from "./voxel/frame.js";
+import { connection, toggleConnection } from "./voxel/architecture.js";
+import { removeBrush, resize } from "./voxel/joints.js";
 import { faces, MAX_BLOCKS, MAX_LIGHTS, type Studio } from "./voxel/studio.js";
 
 function cycle<T>(options: T[], v: T) {
@@ -33,7 +36,9 @@ export function authoring(kit: WorldKit, f: Forge) {
     note: () =>
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
       f.panel === "build"
-        ? b.state.blocks.length + " / " + MAX_BLOCKS + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
+        ? b.tool === "select" && b.selectedBlock
+          ? "Drag the selection to move it. Gold resizes · Mint lifts · Violet rotates."
+          : b.state.blocks.length + " / " + MAX_BLOCKS + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
           ? b.state.lights.length + " / " + MAX_LIGHTS + " lights · Select a bulb to adjust it. Tap a surface to place a light."
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom.",
@@ -92,7 +97,23 @@ export function authoring(kit: WorldKit, f: Forge) {
           act: () =>
             change((s) => {
               const o = (isLight ? s.lights : s.blocks)[b.pick!.index];
-              o[axis] += d * b.snap;
+              const delta = d * b.snap;
+              if ("type" in o && axis !== "y") {
+                translate(s,b.pick!.index,axis === "x" ? delta : 0,axis === "z" ? delta : 0);
+                return;
+              }
+              o[axis] += delta;
+              if ("type" in o && axis === "y" && o.type === "room") {
+                // Keep the base and bottom landing fixed when raising a room.
+                if (o.base) {
+                  o.base += delta;
+                  if (o.base <= o.thickness) delete o.base;
+                }
+                if (o.steps) {
+                  o.steps += delta;
+                  if (o.steps < 100) delete o.steps;
+                }
+              }
             }),
         });
       }
@@ -105,7 +126,8 @@ export function authoring(kit: WorldKit, f: Forge) {
       hidden,
       act: () =>
         change((s) => {
-          (isLight ? s.lights : s.blocks).splice(b.pick!.index, 1);
+          if (isLight) s.lights.splice(b.pick!.index, 1);
+          else removeBrush(s, b.pick!.index);
           b.pick = null;
         }),
     });
@@ -114,6 +136,25 @@ export function authoring(kit: WorldKit, f: Forge) {
   tool("room", "Room", "room");
   tool("floor", "Floor", "full");
   tool("select", "Select", "pin");
+  add({
+    id: "fg-free", icon: "size",
+    label: "Snap to grid",
+    on: () => !b.free,
+    act() { b.free = !b.free; },
+  });
+  add({
+    id: "fg-guides", icon: "look", label: "Measured lines",
+    on: () => !!b.guides.value, act() { b.guides.value = b.guides.value ? 0 : 1; },
+  });
+  add({
+    id: "fg-angle", kind: "field", hidden: noBlock,
+    label: () => (b.state.joints?.some(pair => pair.includes(b.pick?.index ?? -1)) ? "Group angle" : "Angle") +
+      " · " + (b.selectedBlock?.frame?.angle ?? 0)/100 + "°",
+    act: value => change(s => {
+      if (!value?.trim() || !Number.isFinite(Number(value))) throw Error("Enter an angle in degrees.");
+      rotate(s,b.pick!.index,Math.round(Number(value)*100));
+    }),
+  });
   add({
     id: "fg-entrance",
     label: () => "New doors · " + (b.door === "Auto" ? "Face floor" : b.door),
@@ -126,15 +167,58 @@ export function authoring(kit: WorldKit, f: Forge) {
     hidden: () => b.selectedBlock?.type !== "room",
     act: () => change(s => {
       const p = s.blocks[b.pick!.index];
+      if (p.steps) throw Error("Remove the stairs before turning the entrance.");
       p.door = cycle([...faces], p.door ?? "+Z");
+    }),
+  });
+  // Only offer shared walls that are actually present. Cache by immutable
+  // studio revision and selection, so the wrist does no per-frame scans.
+  let cached: Studio | undefined, selected = -1;
+  let neighbours: ReturnType<typeof connection>[] = [];
+  const room = () => b.selectedBlock?.type === "room";
+  const neighbour = (side: number) => {
+    if (!room()) return;
+    const index = b.pick!.index;
+    if (cached !== b.state || selected !== index) {
+      selected = index;
+      cached = b.state;
+      neighbours = faces.map(face => connection(b.state,index,face));
+    }
+    return neighbours[side];
+  };
+  faces.forEach((face, side) => add({
+    id: "fg-join-" + side, icon: "room",
+    hidden: () => !neighbour(side),
+    label: () => (neighbour(side)?.remove ? "Disconnect" : "Connect rooms") + " · " + face,
+    act: () => change(s => toggleConnection(s,b.pick!.index,face)),
+  }));
+  add({
+    id: "fg-cutaway", icon: "look", hidden: () => !f.view.active || !b.roofs.cap.count,
+    label: () => b.roofs.cutaway ? "Show roofs" : "Look inside",
+    act() { b.cutaway(!b.roofs.cutaway); },
+  });
+  for (const [key, name, remove] of [
+    ["roof","Cover room","Open roof"], ["windows","Bring in daylight","Close windows"],
+    ["base","Support room","Remove foundation"], ["steps","Reach entrance","Remove stairs"],
+    ["trim","Frame openings","Remove trim"],
+  ] as const) add({
+    id: "fg-room-" + key,
+    hidden: () => !room(),
+    label: () => b.selectedBlock?.[key] ? remove : name,
+    act: () => change(s => {
+      const p = s.blocks[b.pick!.index];
+      if (p[key]) delete p[key];
+      else if (key === "base" || key === "steps") p[key] = f.supportDepth(p,key === "steps");
+      else p[key] = true;
     }),
   });
   const current = () => construction.findIndex(({ settings: s }) =>
     b.snap === s.snap && b.height === s.height && b.thickness === s.thickness && b.finish === s.finish);
   add({
     id: "fg-preset",
-    label: () => "New brushes · " + (["Standard", "Fine"][current()] ?? "Custom"),
+    label: () => "New brushes · " + (b.profile ?? ["Standard", "Fine"][current()] ?? "Custom"),
     act() {
+      b.profile = undefined;
       Object.assign(b, construction[(current() + 1) % construction.length].settings);
     },
   });
@@ -142,6 +226,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     id: "fg-snap",
     icon: "size",
     label: () => "Snap · " + metres(b.snap),
+    hidden: () => b.free,
     act() {
       b.snap = cycle(choices.snap, b.snap);
     },
@@ -216,7 +301,8 @@ export function authoring(kit: WorldKit, f: Forge) {
         change((s) => {
           const mm = Math.round(Number(v) * 1000);
           if (!Number.isFinite(mm) || mm < 100) throw Error("Enter a dimension in metres.");
-          s.blocks[b.pick!.index][axis] = mm;
+          const i = b.pick!.index;
+          resize(s, i, { ...s.blocks[i], [axis]: mm });
         }),
     });
   }

@@ -1,5 +1,6 @@
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
 import { DEFAULTS, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
+import { toPlan } from "./voxel/frame.js";
 import { strokeBox } from "./voxel/field.js";
 
 export const MAX_BYTES = 512 * 1024;
@@ -92,8 +93,10 @@ export function thumbnail(geometry: Iterable<ArrayLike<number>>, recipe?: Recipe
   }
   const tile = (mm: number) => Math.max(0, Math.min(11, Math.floor(((mm + 32000) * 12) / 64000)));
   for (const block of recipe?.studio?.blocks ?? []) {
-    for (let z = tile(block.z); z <= tile(block.z + block.d); z++)
-      for (let x = tile(block.x); x <= tile(block.x + block.w); x++) {
+    const corners = [block.x,block.x+block.w].flatMap(x => [block.z,block.z+block.d].map(z => toPlan(block.frame,x,z)));
+    const xs = corners.map(p => tile(p.x)), zs = corners.map(p => tile(p.z));
+    for (let z = Math.min(...zs); z <= Math.max(...zs); z++)
+      for (let x = Math.min(...xs); x <= Math.max(...xs); x++) {
         const i = z * 12 + x;
         pixels[i] = block.finish === "orange" ? 255 : 254;
       }

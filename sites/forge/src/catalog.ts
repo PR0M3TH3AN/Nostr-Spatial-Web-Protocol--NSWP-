@@ -81,7 +81,18 @@ export function surfaceIndices(normals: Float32Array) {
   return ids;
 }
 
+// These are shape vocabularies. The same room, opening and movement
+// semantics survive a change of kit. Never derive behaviour from its name.
+export const profiles = ["timber", "tower", "hull", "civic"] as const;
+export type Profile = typeof profiles[number];
+export const forms = {
+  timber: { window: 1200, sill: 950, head: 2100, pitch: 0.28, trim: 130 },
+  tower: { window: 3200, sill: 600, head: 2250, pitch: 0, trim: 75 },
+  hull: { window: 1050, sill: 1150, head: 1950, pitch: 0.09, trim: 220 },
+  civic: { window: 2200, sill: 1050, head: 2100, pitch: 0, trim: 160 },
+} as const;
 export type Collection = {
+  profile?: Profile;
   v: 1;
   name: string;
   paint: Paint;
@@ -92,12 +103,22 @@ export type Collection = {
 export const collections: Collection[] = [
   { v: 1, name: "Studio", paint: original, build: construction[0].settings, raise: 1500, dig: 1500 },
   {
-    v: 1, name: "Orchard", build: construction[1].settings, raise: 3000, dig: 750,
+    v: 1, name: "Orchard", profile: "timber", build: construction[1].settings, raise: 3000, dig: 750,
     paint: { gray: 0xebe0bb, orange: 0xad583d, grass: [200, 385, 157], rock: [510, 457, 365] },
   },
   {
-    v: 1, name: "Fjord", build: { snap: 500, height: 4000, thickness: 250, finish: "orange" }, raise: 4000, dig: 1250,
+    v: 1, name: "Fjord", profile: "hull", build: { snap: 500, height: 4000, thickness: 250, finish: "orange" }, raise: 4000, dig: 1250,
     paint: { gray: 0xb9d5d5, orange: 0x486576, grass: [144, 325, 279], rock: [260, 308, 374] },
+  },
+  {
+    v: 1, name: "Neon", profile: "tower", build: { snap: 500, height: 3500, thickness: 200, finish: "gray" },
+    raise: 2000, dig: 1000,
+    paint: { gray: 0x39435c, orange: 0x48edce, grass: [100,145,196], rock: [90,80,146] },
+  },
+  {
+    v: 1, name: "Atrium", profile: "civic", build: { snap: 1000, height: 4000, thickness: 250, finish: "gray" },
+    raise: 2500, dig: 1000,
+    paint: { gray: 0xddd9c9, orange: 0x465968, grass: [201,310,170], rock: [360,365,370] },
   },
 ];
 
@@ -109,7 +130,8 @@ function checked(c: Collection): Collection {
       (finish !== "orange" && finish !== "gray")) throw Error("Unknown construction settings.");
   for (const r of [c.raise, c.dig])
     if (!Number.isInteger(r) || r < 500 || r > 4000 || r % 250) throw Error("Invalid sculpt radius.");
-  return { v: 1, name: c.name, paint: paint(c.paint), build: { snap, height, thickness, finish }, raise: c.raise, dig: c.dig };
+  if (c.profile !== undefined && !profiles.includes(c.profile)) throw Error("Unsupported architecture.");
+  return { v: 1, name: c.name, ...(c.profile ? { profile: c.profile } : {}), paint: paint(c.paint), build: { snap, height, thickness, finish }, raise: c.raise, dig: c.dig };
 }
 
 // A checksum catches corruption, it makes no claim about who made a kit.

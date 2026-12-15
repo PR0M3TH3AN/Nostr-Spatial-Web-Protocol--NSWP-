@@ -1,0 +1,70 @@
+import * as THREE from "three";
+import { MAX_BLOCKS, roofHeight, type Block } from "./voxel/studio.js";
+
+// One pitched prism and a flat ceiling per covered room at most. The ceiling
+// is the solid boundary. The inaccessible space above it is decorative.
+function ridge() {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute([
+    -0.5,0,-0.5, 0.5,0,-0.5, 0,1,-0.5, -0.5,0,0.5, 0.5,0,0.5, 0,1,0.5,
+  ],3));
+  geometry.setIndex([0,2,1, 3,4,5, 0,3,5, 0,5,2, 1,2,5, 1,5,4]);
+  const flat = geometry.toNonIndexed();
+  flat.computeVertexNormals();
+  return flat;
+}
+
+export class Roofs {
+  readonly cap = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), MAX_BLOCKS);
+  readonly peak = new THREE.InstancedMesh(ridge(), this.cap.material, MAX_BLOCKS);
+  private readonly matrix = new THREE.Matrix4();
+  private readonly color = new THREE.Color();
+  private readonly turn = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+  private readonly owners: number[][] = [[],[]];
+  private readonly cached: THREE.Matrix4[][] = [[],[]];
+  private readonly hidden = new THREE.Matrix4().makeScale(0,0,0);
+  cutaway = false;
+
+  reset() {
+    this.owners[0].length = this.owners[1].length = 0;
+    this.cap.count = this.peak.count = 0;
+  }
+  add(b: Block, owner: number, color: number, plan: THREE.Matrix4) {
+    if (!b.roof) return;
+    const rise = roofHeight(b) - 180, x = (b.x+b.w/2)/1000, z = (b.z+b.d/2)/1000;
+    this.color.setHex(color);
+    if (b.profile === "timber") this.color.multiplyScalar(0.82);
+    this.matrix.makeScale(b.w/1000,0.18,b.d/1000).setPosition(x,(b.y+b.h+90)/1000,z);
+    this.matrix.premultiply(plan);
+    this.push(0, this.cap, owner);
+    if (!rise) return;
+    this.matrix.makeScale(Math.min(b.w,b.d)/1000,rise/1000,Math.max(b.w,b.d)/1000);
+    if (b.w > b.d) this.matrix.premultiply(this.turn);
+    this.matrix.setPosition(x,(b.y+b.h+180)/1000,z);
+    this.matrix.premultiply(plan);
+    this.push(1, this.peak, owner);
+  }
+  private push(k: number, mesh: THREE.InstancedMesh, owner: number) {
+    const i = mesh.count++;
+    this.owners[k].push(owner);
+    (this.cached[k][i] ??= new THREE.Matrix4()).copy(this.matrix);
+    mesh.setMatrixAt(i, this.matrix);
+    mesh.setColorAt(i, this.color);
+  }
+  finish() {
+    for (const mesh of [this.cap,this.peak]) {
+      mesh.computeBoundingSphere();
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.visible = !this.cutaway && mesh.count > 0;
+    }
+  }
+  mask(indices: number[], hide: boolean) {
+    for (const [k, mesh] of [this.cap,this.peak].entries()) {
+      for (let i=0; i<mesh.count; i++) if (indices.includes(this.owners[k][i])) {
+        mesh.setMatrixAt(i,hide ? this.hidden : this.cached[k][i]);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
+}

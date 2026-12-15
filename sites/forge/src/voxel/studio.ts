@@ -1,4 +1,6 @@
-import { paint, type Paint } from "../catalog.js";
+import { boundsOK, samePlane, validateFrame, type Frame } from "./frame.js";
+import { links, type Joint } from "./joints.js";
+import { forms, profiles, type Profile, paint, type Paint } from "../catalog.js";
 
 /** Optional, canonical extension. Older recipes without a layout keep their original hash. All lengths in mm. */
 export type Brush = "room" | "wall" | "floor";
@@ -6,7 +8,14 @@ export type Finish = "gray" | "orange";
 export const faces = ["+Z", "-X", "-Z", "+X"] as const;
 export type Face = (typeof faces)[number];
 export interface Block {
+  frame?: Frame;
   door?: Face;
+  steps?: number;
+  base?: number;
+  profile?: Profile;
+  roof?: true;
+  windows?: true;
+  trim?: true;
   tint?: number;
   type: Brush;
   x: number;
@@ -28,6 +37,7 @@ export interface Lamp {
 }
 export interface Studio {
   paint?: Paint;
+  joints?: Joint[];
   blocks: Block[];
   lights: Lamp[];
   sky: number;
@@ -74,19 +84,43 @@ export function layout(input: unknown): Studio {
   const blocks = s.blocks.map((b) => {
     const type = b.type;
     if (type !== "room" && type !== "wall" && type !== "floor") throw Error("Unknown brush.");
-    const p = point(b),
-      w = n(b.w, 100, 64000),
-      d = n(b.d, 100, 64000),
+    const frame = validateFrame(b);
+    const p = frame ? { x:n(b.x,-128000,128000), z:n(b.z,-128000,128000), y:n(b.y,-8000,24000) } : point(b),
+      w = n(b.w, 100, frame ? 91000 : 64000),
+      d = n(b.d, 100, frame ? 91000 : 64000),
       h = n(b.h, 100, 12000),
       thickness = n(b.thickness, 100, 500);
-    if (p.x + w > 32000 || p.z + d > 32000 || p.y + h > 24000 || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
+    if (!boundsOK(frame,p.x,p.z,w,d) || p.y + h > 24000 || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
       throw Error("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
     if (b.door !== undefined && (type !== "room" || !faces.includes(b.door))) throw Error("Unsupported doorway.");
+    if ([b.profile,b.roof,b.windows,b.trim,b.steps,b.base].some(v => v !== undefined) && type !== "room")
+      throw Error("Architecture needs a room.");
+    if (b.profile !== undefined && !profiles.includes(b.profile)) throw Error("Unknown architecture.");
+    for (const flag of [b.roof,b.windows,b.trim])
+      if (flag !== undefined && flag !== true) throw Error("Unknown room option.");
+    if (b.roof && p.y + h + roofHeight(b) > 24000) throw Error("Lower the roof to fit the map.");
+    if (b.steps !== undefined) {
+      const run = stairCount(n(b.steps, 100, 3000)) * 320;
+      const side = b.door ?? "+Z";
+      const across = side.endsWith("X");
+      const x = across ? p.x + (side === "+X" ? w : -run) : p.x + w/2-900;
+      const z = across ? p.z+d/2-900 : p.z + (side === "+Z" ? d : -run);
+      if (!boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run) || p.y - b.steps < -8000) throw Error("Keep the stairs inside the map.");
+    }
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
+      ...(frame ? { frame } : {}),
+      ...(b.profile ? { profile: b.profile } : {}),
+      ...(b.roof ? { roof: true as const } : {}),
+      ...(b.windows ? { windows: true as const } : {}),
+      ...(b.trim ? { trim: true as const } : {}),
+      ...(b.base !== undefined ? { base: n(b.base, 100, Math.min(12000, p.y + 8000)) } : {}),
+      ...(b.steps !== undefined ? { steps: b.steps } : {}),
       ...(b.tint !== undefined ? { tint: n(b.tint, 0, 0xffffff) } : {}),
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
+  const joints = links(blocks, s.joints);
   return {
+    ...(joints ? { joints } : {}),
     blocks,
     lights,
     ...(s.paint !== undefined ? { paint: paint(s.paint) } : {}),
@@ -98,6 +132,12 @@ export function layout(input: unknown): Studio {
     surface: s.surface === "natural" ? "natural" : finish(s.surface),
   };
 }
+
+export function roofHeight(b: Block) {
+  const pitch = forms[b.profile ?? "civic"].pitch;
+  return 180 + Math.min(3000, Math.round(Math.min(b.w, b.d) * pitch));
+}
+export const stairCount = (rise: number) => Math.ceil(rise / 200);
 
 /** A room is a single editable brush with a floor, three walls and a split fourth wall with a 1.5 × 2.2 m opening. */
 export function pieces(b: Block) {
@@ -134,7 +174,7 @@ export function approach(room: Block, neighbours: Block[]): Face | undefined {
     const center = across ? room.z + room.d / 2 : room.x + room.w / 2;
     let path = false;
     for (const p of neighbours) {
-      if (p === room || p.y + p.h <= room.y - 500 || p.y >= room.y + 2200) continue;
+      if (!samePlane(room,p) || p === room || p.y + p.h <= room.y - 500 || p.y >= room.y + 2200) continue;
       const start = across ? p.x : p.z, end = start + (across ? p.w : p.d);
       const near = positive ? start - edge : edge - end;
       const far = positive ? end - edge : edge - start;
@@ -155,15 +195,17 @@ export function approach(room: Block, neighbours: Block[]): Face | undefined {
   return result;
 }
 
-export function footprint(type: Brush, start: number[], end: number[], snap: number, height: number, thickness: number, finish: Finish): Block {
+export function footprint(type: Brush, start: number[], end: number[], snap: number, height: number, thickness: number, finish: Finish, edge?: 0 | 2): Block {
   const round = (v: number) => Math.round((v * 1000) / snap) * snap || 0;
-  const x = round(start[0]),
-    z = round(start[2]),
+  // When extending an off-grid building, keep its seam and storey exact
+  // even if the next corner uses the spacing grid.
+  const x = edge === 0 ? Math.round(start[0]*1000) : round(start[0]),
+    z = edge === 2 ? Math.round(start[2]*1000) : round(start[2]),
     x1 = round(end[0]),
     z1 = round(end[2]);
   const w = Math.abs(x1 - x),
     d = Math.abs(z1 - z),
-    y = Math.round((start[1] * 1000) / 50) * 50 || 0;
+    y = snap === 1 || edge !== undefined ? Math.round(start[1]*1000) || 0 : Math.round((start[1] * 1000) / 50) * 50 || 0;
   const b = { type, x: Math.min(x, x1), z: Math.min(z, z1), y, w, d, h: height, thickness, finish };
   if (type === "wall") {
     if (w >= d) {

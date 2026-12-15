@@ -8,7 +8,7 @@ const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
 const linear = (rgb: number[]) => "color(srgb-linear " + rgb.map(v => v / 1000).join(" ") + ")";
 
 // A reusable swatch, drawn once, even in stereo. No scene, remote images or GPU readback.
-function sample({ paint: p }: Collection) {
+function sample({ paint: p, profile }: Collection) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 128;
   const c = canvas.getContext("2d")!;
@@ -31,6 +31,14 @@ function sample({ paint: p }: Collection) {
   shape(hex(p.orange), 73, 62, 105, 47, 105, 76, 73, 92);
   shape("#172f3444", 23, 47, 53, 61, 53, 90, 23, 76);
   shape(hex(p.gray), 54, 91, 68, 97, 35, 128, 13, 128);
+  if (profile) {
+    const peak = profile === "timber" ? 17 : profile === "hull" ? 7 : 0;
+    shape(hex(p.gray), 20,46, 64,28, 108,46, 64,65);
+    shape(hex(p.orange),20,46,64,28-peak,108,46,64,65);
+    shape("#172f3455",20,46,64,28-peak,64,65);
+    const wide = profile === "tower" ? 12 : profile === "civic" ? 9 : 5;
+    shape("#233939",38-wide,65-wide*0.45,38+wide,65+wide*0.45,38+wide,74+wide*0.45,38-wide,74-wide*0.45);
+  }
   return canvas;
 }
 
@@ -60,10 +68,20 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
   add({
     id: "fg-kit-build", label: "Use building settings", icon: "room",
     act() {
+      b.profile = chosen.profile;
       Object.assign(b, chosen.build);
       f.panel = "build";
       f.setMode("off", "room");
     },
+  });
+  add({
+    id: "fg-kit-room", icon: "room", hidden: () => b.selectedBlock?.type !== "room",
+    label: () => "Restyle room · " + chosen.name,
+    act: () => change(s => {
+      const p = s.blocks[b.pick!.index];
+      if (chosen.profile) p.profile = chosen.profile;
+      else delete p.profile;
+    }),
   });
   // Lazy pictures keep Worlds and the editing hot path free of catalog work.
   for (const [i, kit] of collections.entries()) {
@@ -125,7 +143,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       const r = Math.round(f.radiusM * 1000);
       try {
         const code = await encodeKit({
-          v: 1, name: value?.trim() ?? "", paint: b.state.paint ?? original,
+          v: 1, name: value?.trim() ?? "", ...(b.profile ? { profile: b.profile } : {}), paint: b.state.paint ?? original,
           build: { snap, height, thickness, finish },
           raise: f.mode === "add" ? r : Math.round((f.radii.add ?? chosen.raise / 1000) * 1000),
           dig: f.mode === "dig" ? r : Math.round((f.radii.dig ?? chosen.dig / 1000) * 1000),

@@ -1,0 +1,180 @@
+import { radians, toPlan, type Frame } from "./frame.js";
+import { forms } from "../catalog.js";
+import { faces, pieces, stairCount, type Block, type Studio, type Face } from "./studio.js";
+import { seam, sockets, type Sockets } from "./joints.js";
+
+export type Part = Pick<Block, "x" | "y" | "z" | "w" | "h" | "d"> & {
+  support?: boolean;
+  accent?: boolean;
+  detail?: boolean;
+  glow?: boolean;
+};
+export const MAX_PARTS = 80;
+
+// One room has at most 1 slab, 4 × (4 wall fragments + 4 trim pieces),
+// 1 ceiling, up to 24 decorative pieces and 15 steps. No overlapping cutters or boolean meshes.
+export function architecture(b: Block, cuts: Sockets = {}): Part[] {
+  if (b.type !== "room") return [{ ...b, support: b.type === "floor" }];
+  if (!b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
+    return pieces(b).map((p,i) => ({ ...p, support: i === 0 }));
+  const { x, y, z, w, d, h, thickness: t } = b;
+  const style = forms[b.profile ?? "civic"];
+  const out: Part[] = [];
+  const base = Math.max(t, b.base ?? t);
+  out.push({ x, y: y - base, z, w, h: base, d, support: true });
+  const front = b.door ?? "+Z";
+  for (const side of faces) {
+    const across = side.endsWith("X"), sign = side[0] === "+" ? 1 : -1;
+    const width = across ? d : w, start = across ? z : x;
+    const edge = (across ? x : z) + (sign > 0 ? across ? w : d : 0);
+    const inset = across ? t : 0;
+    const span = width - 2 * inset;
+    const add = (u: number, bottom: number, length: number, height: number, depth = t, offset = -t, detail = false) => {
+      if (length <= 0 || height <= 0) return;
+      const v = sign > 0 ? edge + offset : edge - offset - depth;
+      out.push({ x: across ? v : start + u, z: across ? start + u : v, y: y + bottom,
+        w: across ? depth : length, d: across ? length : depth, h: height, detail, accent: detail });
+    };
+    const linked = cuts[side] !== undefined;
+    const passage = linked || side === front;
+    const center = linked ? cuts[side]! - start : width / 2;
+    if (!passage && !b.windows) add(inset,0,span,h);
+    else {
+      const opening = passage ? 1500 : Math.min(style.window, span - 600);
+      const sill = passage ? 0 : style.sill, head = passage ? 2200 : style.head;
+      const a = center - opening / 2, end = a + opening;
+      add(inset,0,a-inset,h);
+      add(end,0,width-inset-end,h);
+      add(a,head,opening,h-head);
+      add(a,0,opening,sill);
+      if (b.trim && !linked) {
+        const trim = style.trim;
+        add(a-trim, sill, trim, head-sill, 60, 0, true);
+        add(end, sill, trim, head-sill, 60, 0, true);
+        add(a-trim, head, opening+trim*2, trim, 80, 0, true);
+        if (sill) {
+          add(a-trim, sill-trim, opening+trim*2, trim, 110, 0, true);
+          if (b.profile === "timber" || b.profile === "civic") {
+            add(center-23, sill, 46, head-sill, 60,-35,true);
+            add(a,sill+(head-sill)*0.64,opening,46,55,-40,true);
+          }
+          if (b.profile === "hull") {
+            for (const u of [a+opening/4,end-opening/4]) add(u-32,sill,64,head-sill,95,-75,true);
+          }
+        }
+      }
+    }
+    if (b.trim && !linked) {
+      const band = b.profile === "hull" ? 180 : b.profile === "civic" ? 125 : 70;
+      add(inset,h-band,span,band,105,0,true);
+      if (b.profile === "tower") out[out.length-1].glow = true;
+      if (b.profile) {
+        const post = b.profile === "timber" ? 155 : b.profile === "civic" ? 250 : 120;
+        const gap = b.profile === "hull" ? Math.min(230,span/12) : 0;
+        for (const u of [inset+gap,width-inset-post-gap]) {
+          add(u,0,post,h-band,85,0,true);
+          if (b.profile === "tower") out[out.length-1].glow = true;
+        }
+        if (b.profile === "timber" || b.profile === "hull") {
+          if (!passage) add(inset,0,span,180,90,0,true);
+          else {
+            add(inset,0,center-inset-750,180,90,0,true);
+            add(center+750,0,width-inset-center-750,180,90,0,true);
+          }
+        }
+        if (b.profile === "civic" && passage) add(center-1100,2250,2200,125,550,0,true);
+      }
+    }
+    if (side === front && b.steps) {
+      const count = stairCount(b.steps);
+      for (let i = 0; i < count; i++) {
+        const height = b.steps - Math.round((i + 1) * b.steps / (count + 1));
+        add(width/2 - 900, -b.steps, 1800, height, 320, i*320);
+        out[out.length-1].support = true;
+      }
+    }
+  }
+  if (b.roof) out.push({ x, y: y+h, z, w, d, h: 180, accent: true });
+  return out;
+}
+
+// For landing and headroom queries the support and solid parts agree.
+// Decoration is excluded from picking and movement.
+export function intersects(a: Part, b: Part) {
+  return a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h &&
+    a.z < b.z+b.d && b.z < a.z+a.d;
+}
+// Separating axes in the two local plans. Used only when accepting an edit.
+function overlapsPlan(a: Part, fa: Frame | undefined, b: Part, fb: Frame | undefined) {
+  if (!fa && !fb) return intersects(a,b);
+  if (a.y >= b.y+b.h || b.y >= a.y+a.h) return false;
+  const p = toPlan(fa,a.x+a.w/2,a.z+a.d/2), q = toPlan(fb,b.x+b.w/2,b.z+b.d/2);
+  const aa = radians(fa), ab = radians(fb);
+  for (const axis of [aa, ab, aa+Math.PI/2, ab+Math.PI/2]) {
+    const half = (box: Part, angle: number) =>
+      (box.w*Math.abs(Math.cos(axis-angle))+box.d*Math.abs(Math.sin(axis-angle)))/2;
+    if (Math.abs((p.x-q.x)*Math.cos(axis)+(p.z-q.z)*Math.sin(axis)) >= half(a,aa)+half(b,ab)-0.00001) return false;
+  }
+  return true;
+}
+export function passageSpace(b: Block, face: Face, center: number): Part {
+  const across = face.endsWith("X");
+  const edge = (across ? b.x : b.z) + (face[0] === "+" ? across ? b.w : b.d : 0);
+  return { x: across ? edge-700 : center-750, y: b.y, z: across ? center-750 : edge-700,
+    w: across ? 1400 : 1500, h: 2200, d: across ? 1500 : 1400 };
+}
+
+export function connection(s: Studio, index: number, face: Face) {
+  const current = s.joints?.find(pair => pair.includes(index) &&
+    seam(s.blocks[index], s.blocks[pair[0] === index ? pair[1] : pair[0]])?.face === face);
+  if (current) return { remove: current };
+  const room = s.blocks[index];
+  let match = -1;
+  for (let i = 0; i < s.blocks.length; i++) {
+    if (i === index || seam(room, s.blocks[i])?.face !== face) continue;
+    if (match !== -1) return;
+    match = i;
+  }
+  if (match !== -1) return { target: match };
+}
+
+export function toggleConnection(s: Studio, index: number, face: Face) {
+  const choice = connection(s,index,face);
+  if (!choice) throw Error("Choose one level neighbour with a shared wall.");
+  if (choice.remove) {
+    s.joints = s.joints!.filter(pair => pair !== choice.remove);
+    return;
+  }
+  (s.joints ??= []).push([index,choice.target!]);
+  validateClearance(s);
+}
+
+// Run only on release or an explicit command. Decorative trim has no collider.
+export function validateClearance(s: Studio) {
+  if (!s.joints?.length && !s.blocks.some(b => b.steps)) return;
+  const ports = sockets(s.blocks, s.joints);
+  const parts = s.blocks.map((b,i) => architecture(b, ports[i]));
+  function clear(space: Part, owner: number, other?: number) {
+    if (parts.some((pieces,i) => i !== owner && i !== other &&
+      pieces.some(p => !p.detail && overlapsPlan(p,s.blocks[i].frame,space,s.blocks[owner].frame)))) throw Error("Keep entrances and stairs clear.");
+  }
+  for (const [a,b] of s.joints ?? []) {
+    const { face, center } = seam(s.blocks[a],s.blocks[b])!;
+    clear(passageSpace(s.blocks[a],face,center),a,b);
+  }
+  for (let i=0; i<s.blocks.length; i++) {
+    const room = s.blocks[i];
+    if (!room.steps) continue;
+    for (const p of parts[i]) if (p.support && p.y < room.y && p.y + p.h < room.y) {
+      clear({ ...p, h: p.h + 2100 },i);
+    }
+  }
+}
+
+export function outside(b: Block, distance: number) {
+  const face = b.door ?? "+Z";
+  const across = face.endsWith("X"), sign = face.startsWith("+") ? 1 : -1;
+  const p = toPlan(b.frame,b.x+b.w/2 + (across ? sign*(b.w/2+distance) : 0),
+    b.z+b.d/2 + (across ? 0 : sign*(b.d/2+distance)));
+  return { x:p.x/1000, z:p.z/1000 };
+}
