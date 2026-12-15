@@ -40,7 +40,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
       :host{--panel:#1d302f;--line:#506562;--ink:#fcf7e9;--muted:#dbdfd3;--active:#f3c381;
         right:50%;transform:translateX(50%);top:68px;width:max-content;max-width:calc(100vw - 36px);
         overflow:visible;border:none;box-shadow:none;background:transparent}
-      nav{display:flex;align-items:center;justify-content:center;border:1px solid #536963;background:var(--panel);
+      nav{display:flex;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:thin;border:1px solid #536963;background:var(--panel);
         box-shadow:0 4px 12px #0002;border-radius:24px;gap:2px;padding:4px 8px}
       hr{height:26px;width:1px;border:0;background:var(--line);margin:0 3px}
       button{min-width:44px;padding:4px 5px;flex-direction:column;gap:2px;font-size:11px;border-radius:16px}
@@ -142,7 +142,15 @@ export function toolbar(kit: WorldKit, f: Forge) {
     () => tool("floor"),
     () => f.blockout.tool === "floor",
   );
-  button(
+  button("Path","M3 21c-1-9 16-3 14-10C16 7 5 8 9 3M9 21c-1-5 14-3 12-11C20 5 10 6 14 3",
+    () => tool("path"), () => f.blockout.tool==="path");
+  const trace = button("Trace","M3 18Q5 3 12 12T21 6M3 18h.1M21 6h.1",
+    () => c.run("fg-trace"), () => f.blockout.tracing);
+  trace.title="Trace a curve or a closed floor plan";
+  const hints = button("Hints","M3 16L16 3M5 4h4v4H5zM16 15h4v4h-4z",
+    () => c.run("fg-align"),()=>f.blockout.alignment.mode==="Magnet");
+  hints.title="Cycle alignment suggestions, magnetic joins and off";
+  const light = button(
     "Light",
     "M9 18h6v-3a7 7 0 1 0-6 0zM10 21h4",
     () => tool("light"),
@@ -212,13 +220,18 @@ export function toolbar(kit: WorldKit, f: Forge) {
     drawing = b.drawing;
     host.toggleAttribute("data-drawing", drawing);
     const room = b.tool === "select" && b.selectedBlock?.type === "room";
-    const joins = room && !drawing ? faces.map((_,i) => i).filter(i =>
+    const drawingTool=b.tool==="wall" || b.tool==="room" || b.tool==="floor";
+    trace.hidden=!drawingTool;
+    hints.hidden=!drawingTool && b.tool!=="path" && !b.selectedBlock?.sketch;
+    label(hints,b.alignment.mode==="Off"?"No hints":b.alignment.mode);
+    light.hidden=!!room || drawingTool || b.tool==="path";
+    const joins = room && !b.selectedBlock?.sketch && !drawing ? faces.map((_,i) => i).filter(i =>
       connection(b.state,b.pick!.index,faces[i])?.target !== undefined) : [];
     align.hidden = !b.tool || b.tool === "light";
     label(align, b.free ? "Free" : "Snap");
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
-    kits.hidden = !room;
+    kits.hidden = !room || !!b.selectedBlock?.sketch;
     raise.hidden = dig.hidden = !!b.tool && b.tool !== "light";
     inside.hidden = !f.view.active || !b.roofs.cap.count;
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
@@ -240,6 +253,9 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const tool = b.tool ?? f.mode;
     const help = busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
       f.view.landing ? "Choose open ground to walk there." :
+      b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
+        tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
+      tool === "select" && b.selectedBlock?.sketch ? "Drag gold points to reshape · Mint lifts · Violet rotates" :
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
         "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Editor turns group" : "Violet rotates")) :
       tool === "select" ? (b.pick ? "Editor opens selection properties." : "Pick a brush or a light.") :
@@ -254,6 +270,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const measure = b.dimensions || (f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : "Radius " + f.radiusM + " m");
     const info = f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure;
     if (metrics.textContent !== info) metrics.textContent = info;
-    if (hint.textContent !== help) hint.textContent = help;
+    const cue = drawing && b.alignment.label ? b.alignment.label + (b.alignment.mode==="Magnet" ? " · Aligned" : " · Guide") : help;
+    if (hint.textContent !== cue) hint.textContent = cue;
   };
 }

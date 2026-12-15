@@ -826,6 +826,16 @@ try {
       before.overview && after.scale > before.scale * 1.7 && after.root === before.root && !m.errors.length,
       { before, after, errors: m.errors },
     );
+    await tap("Path");
+    await m.frames(4);
+    for (const [i,x,y] of [[0,112,430],[1,154,385],[2,217,388],[3,274,448]]) {
+      await touch.send("Input.dispatchTouchEvent",{type:i?"touchMove":"touchStart",touchPoints:[{id:0,x,y}]});
+      await m.frames(3);
+    }
+    await move("touchEnd",0);
+    await m.frames(6);
+    const trail=await m.ev(()=>window.__forge.recipe().studio?.blocks[0]);
+    check("mobile: touch draws a graded path",trail?.sketch?.width===1600 && trail.sketch.grades?.length>2 && !m.errors.length,[trail,m.errors]);
     await ctx.close();
   }
   // Fresh flat scene to exercise the actual controls, not a generated model.
@@ -937,6 +947,78 @@ try {
     check("architecture: no voxel jobs or page errors", (await forge()).meshing.bytes === before.meshing.bytes && !h.errors.length,h.errors);
     await ctx.close();
   }
+  {
+    const ctx=await context();
+    const h=await open(ctx);
+    const {page,ev,forge,frames}=h;
+    const dock=page.getByLabel("Forge workspace");
+    const click=async name=>{
+      await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
+      await frames(4);
+    };
+    const scene=()=>ev(()=>window.__forge.recipe().studio?.blocks ?? []);
+    const draw=async points=>{
+      await page.mouse.move(...points[0]);
+      await page.mouse.down();
+      for(const q of points.slice(1)) await page.mouse.move(...q,{steps:12});
+      await page.mouse.up();
+      await frames(6);
+    };
+    await click("Overview");
+    await h.until(async ()=>(await forge()).overview,3000);
+    const before=await forge();
+    await click("Wall");
+    await click("Trace");
+    await draw([[340,310],[370,260],[438,245],[486,286],[512,342],[575,370]]);
+    const wall=(await scene())[0];
+    check("trace: snapped curve keeps a small control set",wall?.type==="wall" && wall.sketch?.points.length===6,wall);
+    await click("Floor");
+    await draw([[563,207],[728,207],[728,278],[643,278],[643,341],[563,341]]);
+    const floor=(await scene())[1];
+    check("trace: six-corner concave floor",floor?.type==="floor" && floor.sketch?.points.length===6,floor);
+    await click("Room");
+    await draw([[332,375],[426,375],[426,429],[500,429],[500,511],[332,511]]);
+    const room=(await scene())[2];
+    check("trace: concave room with an entrance",room?.type==="room" && room.sketch?.entrance===4,room);
+    await click("Turn");
+    check("trace: move entrance to another side",(await scene())[2]?.sketch?.entrance!==room?.sketch?.entrance,await scene());
+    await click("Undo");
+    await click("Path");
+    await click("Snap");
+    await draw([[584,468],[612,428],[674,411],[719,445],[784,461]]);
+    const path=(await scene())[3];
+    const root=(await forge()).root;
+    check("trace: free path keeps the bends and width",path?.sketch?.width===1600 && path.sketch.points.length===5,path);
+    await click("Select");
+    await h.shot("tracing");
+    await drag(page,[584,468],[550,486],6);
+    await frames(5);
+    const changed=(await scene())[3];
+    check("trace: reshape first path point",changed?.x<path?.x && changed.sketch.width===1600,changed);
+    await click("Undo");
+    check("trace: exact undo after reshaping",(await forge()).root===root,await forge());
+    await click("Path");
+    await click("Hints");
+    await page.mouse.move(705,520);
+    await page.mouse.down();
+    await page.mouse.move(785,462,{steps:5});
+    await frames(3);
+    check("trace: alignment cue while dragging",await dock.getByText(/End · Aligned/).isVisible(),await dock.textContent());
+    await page.mouse.up();
+    await frames(6);
+    const end=b=>b?.sketch && b.sketch.points.at(-1).map((n,i)=>n+(i?b.z:b.x));
+    const tail=(await scene())[4];
+    check("trace: magnet matches an existing endpoint",tail && String(end(tail))===String(end(path)),tail);
+    await click("Undo");
+    await click("Magnet");
+    check("trace: disable suggestions without changing the scene",
+      await dock.getByRole("button",{name:"No hints",exact:true}).isVisible() && (await forge()).root===root,await forge());
+    const opened=await open(ctx,"?root="+root);
+    check("trace: all four shapes reopen without terrain jobs during edits",
+      (await opened.forge()).root===root && (await opened.forge()).blocks===4 &&
+      (await forge()).meshing.bytes===before.meshing.bytes && !opened.errors.length && !h.errors.length,[h.errors,opened.errors]);
+    await ctx.close();
+  }
   // ---- A made-up headset.
   {
     const ctx = await context(true, false, true);
@@ -968,7 +1050,7 @@ try {
     });
     const consoleState = () => ev(() => window.__nswpTest.console.describe());
     await h.until(async () => (await consoleState()).mount === "wrist", 2500);
-    for (const [name, tool] of [["Forge"], ["Build"], ["Room","room"], ["Wall","wall"], ["Floor","floor"], ["Select","select"],
+    for (const [name, tool] of [["Forge"], ["Build"], ["Room","room"], ["Wall","wall"], ["Floor","floor"], ["Select","select"], ["Path","path"],
       ["Lighting"], ["Place light","light"], ["Kits"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["My Worlds"]]) {
       const pressed = await ev(n => window.__nswpTest.console.pressLabelled(n), name);
       await frames(3);
@@ -1074,6 +1156,18 @@ try {
     await run("forge-undo");
     await run("forge-undo");
     check("headset: both building gestures undo cleanly", (await forge()).root === f0h.root,await forge());
+    await run("fg-build-wall");
+    await run("fg-trace");
+    await aimTable(-0.16,-0.90,0);
+    await aimTable(-0.16,-0.90,1);
+    await aimTable(-0.05,-0.99,1);
+    await aimTable(0.06,-0.98,1);
+    await aimTable(0.15,-0.87,1);
+    await aimTable(0.15,-0.87,0);
+    const curved=await xrRoom();
+    check("headset: trace a curved wall on the tabletop",curved?.type==="wall" && curved.sketch?.points.length>=3,curved);
+    await run("forge-undo");
+    check("headset: one undo for the whole curve",(await forge()).root===f0h.root,await forge());
     const before = await forge();
     const spread = (span, grip) =>
       ev(

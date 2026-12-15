@@ -8,7 +8,7 @@ export type Sockets = Partial<Record<Face, number>>;
 export const opposite: Record<Face, Face> = { "+X": "-X", "-X": "+X", "+Z": "-Z", "-Z": "+Z" };
 
 export function seam(a: Block, b: Block) {
-  if (!samePlane(a,b) || a.type !== "room" || b.type !== "room" || a.y !== b.y) return;
+  if (a.sketch || b.sketch || !samePlane(a,b) || a.type !== "room" || b.type !== "room" || a.y !== b.y) return;
   const face = a.x + a.w === b.x ? "+X" : b.x + b.w === a.x ? "-X" :
     a.z + a.d === b.z ? "+Z" : b.z + b.d === a.z ? "-Z" : undefined;
   if (!face) return;

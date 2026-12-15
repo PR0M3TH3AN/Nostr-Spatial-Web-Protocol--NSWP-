@@ -4,12 +4,13 @@ import type { Forge } from "./forge.js";
 import { library } from "./kits.js";
 import { choices, construction, original } from "./catalog.js";
 import type { Tool } from "./blockout.js";
+import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
 import { rotate, translate } from "./voxel/frame.js";
 import { connection, toggleConnection } from "./voxel/architecture.js";
 import { removeBrush, resize } from "./voxel/joints.js";
 import { faces, MAX_BLOCKS, MAX_LIGHTS, type Studio } from "./voxel/studio.js";
 
-function cycle<T>(options: T[], v: T) {
+function cycle<T>(options: readonly T[], v: T) {
   return options[(options.indexOf(v) + 1) % options.length];
 }
 const skies = [0x637184, 0xbad7f4, 0x303238, 0x101628, 0xdb976b];
@@ -37,8 +38,8 @@ export function authoring(kit: WorldKit, f: Forge) {
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
       f.panel === "build"
         ? b.tool === "select" && b.selectedBlock
-          ? "Drag the selection to move it. Gold resizes · Mint lifts · Violet rotates."
-          : b.state.blocks.length + " / " + MAX_BLOCKS + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
+          ? b.selectedBlock.sketch ? "Drag gold points to reshape. Mint lifts · Violet rotates." : "Drag the selection to move it. Gold resizes · Mint lifts · Violet rotates."
+          : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + MAX_BLOCKS + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
           ? b.state.lights.length + " / " + MAX_LIGHTS + " lights · Select a bulb to adjust it. Tap a surface to place a light."
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom.",
@@ -136,6 +137,43 @@ export function authoring(kit: WorldKit, f: Forge) {
   tool("room", "Room", "room");
   tool("floor", "Floor", "full");
   tool("select", "Select", "pin");
+  tool("path", "Path", "raise");
+  add({
+    id: "fg-trace", label: "Trace", icon: "raise",
+    hidden: () => b.tool!=="wall" && b.tool!=="floor" && b.tool!=="room",
+    on: () => b.tracing,
+    act() { b.tracing=!b.tracing; b.alignment.reset(); },
+  });
+  add({
+    id: "fg-align", label: () => "Alignment · "+b.alignment.mode, icon:"pin",
+    act() {
+      b.alignment.mode=cycle(["Hints","Magnet","Off"] as const,b.alignment.mode);
+      b.alignment.reset();
+    },
+  });
+  add({
+    id:"fg-path-follow",label:"Follow terrain",hidden:()=>b.tool!=="path",
+    on:()=>b.follow,act(){ b.follow=!b.follow; },
+  });
+  add({
+    id:"fg-path-refit",label:"Fit path to terrain",hidden:()=>!b.selectedBlock?.sketch?.width,
+    act:()=>change(s=>{ if (b.terrain) fitTrail(s.blocks[b.pick!.index],b.terrain); }),
+  });
+  add({
+    id:"fg-path-width",kind:"field",
+    hidden:()=>b.tool!=="path" && !(b.tool==="select" && b.selectedBlock?.sketch?.width),
+    label:()=>"Path width · "+metres(b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth),
+    act(value) {
+      const width=Math.round(Number(value)*1000);
+      if (!Number.isSafeInteger(width) || width<400 || width>6000) return f.refuse("Enter a width of 0.4–6 m.");
+      if (b.tool!=="select") { b.pathWidth=width; return; }
+      return change(s=>{
+        const i=b.pick!.index, p=s.blocks[i];
+        s.blocks[i]=reshape(p,knots(p),width);
+        if (b.follow && b.terrain) fitTrail(s.blocks[i],b.terrain);
+      });
+    },
+  });
   add({
     id: "fg-free", icon: "size",
     label: "Snap to grid",
@@ -158,15 +196,26 @@ export function authoring(kit: WorldKit, f: Forge) {
   add({
     id: "fg-entrance",
     label: () => "New doors · " + (b.door === "Auto" ? "Face floor" : b.door),
-    hidden: () => b.tool !== "room",
+    hidden: () => b.tool !== "room" || b.tracing,
     act() { b.door = cycle(["Auto", ...faces], b.door); },
   });
   add({
     id: "fg-turn",
-    label: () => "Turn door · " + (b.selectedBlock?.door ?? "+Z"),
+    label: () => "Turn door · " + (b.selectedBlock?.sketch ? "edge "+(b.selectedBlock.sketch.entrance!+1) : b.selectedBlock?.door ?? "+Z"),
     hidden: () => b.selectedBlock?.type !== "room",
     act: () => change(s => {
       const p = s.blocks[b.pick!.index];
+      if (p.sketch) {
+        const pts=knots(p);
+        for (let j=1;j<pts.length;j++) {
+          const i=(p.sketch.entrance!+j)%pts.length;
+          if (distance(pts[i],pts[(i+1)%pts.length])>=1500+2*p.thickness) {
+            p.sketch.entrance=i;
+            return;
+          }
+        }
+        throw Error("No other edge fits this doorway.");
+      }
       if (p.steps) throw Error("Remove the stairs before turning the entrance.");
       p.door = cycle([...faces], p.door ?? "+Z");
     }),
@@ -175,7 +224,7 @@ export function authoring(kit: WorldKit, f: Forge) {
   // studio revision and selection, so the wrist does no per-frame scans.
   let cached: Studio | undefined, selected = -1;
   let neighbours: ReturnType<typeof connection>[] = [];
-  const room = () => b.selectedBlock?.type === "room";
+  const room = () => b.selectedBlock?.type === "room" && !b.selectedBlock.sketch;
   const neighbour = (side: number) => {
     if (!room()) return;
     const index = b.pick!.index;
@@ -296,7 +345,7 @@ export function authoring(kit: WorldKit, f: Forge) {
       id: "fg-size-" + axis,
       kind: "field",
       label: () => name + " · " + metres(b.selectedBlock?.[axis] ?? 0),
-      hidden: noBlock,
+      hidden: () => noBlock() || (!!b.selectedBlock?.sketch && axis!=="h"),
       act: (v) =>
         change((s) => {
           const mm = Math.round(Number(v) * 1000);

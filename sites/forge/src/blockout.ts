@@ -1,3 +1,6 @@
+import { Alignment } from "./alignment.js";
+import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
+import { SketchLayer } from "./sketch-layer.js";
 import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, type Frame } from "./voxel/frame.js";
 import { Roofs } from "./roofs.js";
 import { resize, sockets } from "./voxel/joints.js";
@@ -8,7 +11,7 @@ import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS,
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 
-export type Tool = Brush | "light" | "select";
+export type Tool = Brush | "path" | "light" | "select";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -97,10 +100,20 @@ export function groundMaterial() {
 }
 
 export class Blockout {
+  readonly guides = { value:1 };
+  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides));
+  private readonly preview = new SketchLayer(true);
+  readonly alignment=new Alignment();
+  tracing=false;
+  pathWidth=1600;
+  follow=true;
+  terrain?: Ground;
+  get sketching() { return this.tool==="path" || (this.tracing && (this.tool==="wall" || this.tool==="room" || this.tool==="floor")); }
   free = false;
   get interval() { return this.free ? 1 : this.snap; }
   private workPlane?: Frame;
   private sharedEdge?: 0 | 2;
+  private anchorGuide=false;
   private readonly localAim = new THREE.Ray();
   private readonly previewFrame = new THREE.Matrix4();
   private transform(frame?: Frame, m = new THREE.Matrix4()) {
@@ -117,6 +130,7 @@ export class Blockout {
   readonly handles = new Handles();
   readonly screenUp = new THREE.Vector3(0,0,-1);
   private lastDelta = 0;
+  private lastKnot?:Point;
   private moving: number[] = [];
   state = studio();
   tool: Tool | null = null;
@@ -130,7 +144,6 @@ export class Blockout {
   private start: number[] | null = null;
   private pending: Block | null = null;
   private target = new THREE.Vector3();
-  readonly guides = { value:1 };
   private readonly ground = gridMaterial(false,this.guides);
   private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides), MAX_BLOCKS * MAX_PARTS);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
@@ -171,6 +184,11 @@ export class Blockout {
     this.threshold.renderOrder = 5;
     this.ghost.frustumCulled = false;
     this.ghost.renderOrder = 4;
+    this.guideLine.setAttribute("position",this.guidePoints);
+    this.stroke.visible=false;
+    this.stroke.frustumCulled=false;
+    this.stroke.renderOrder=7;
+    model.add(this.sketches.mesh,this.preview.mesh,this.stroke,this.alignment.mesh);
     model.add(this.roofs.cap, this.roofs.peak, this.handles.mesh, this.opening, this.threshold, this.ghost);
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
@@ -188,6 +206,11 @@ export class Blockout {
   }
   get dimensions() {
     const p = this.pending;
+    if (this.traceError) return this.traceError;
+    if (p?.sketch && this.sketching) {
+      const count=p.sketch.points.length;
+      return (isStrip(p) ? p.sketch.width ? p.sketch.width/1000+" m path" : "Curve" : "Closed plan") + " · " + count+" points";
+    }
     if (this.handles.active === "move" && p && this.selectedBlock) {
       return "Move " + (p.x-this.selectedBlock.x)/1000 + " × " + (p.z-this.selectedBlock.z)/1000 + " m";
     }
@@ -215,6 +238,8 @@ export class Blockout {
     this.colliders = [];
     this.ranges.length = 0;
     this.roofs.reset();
+    this.sketches.reset();
+    this.alignment.rebuild(s.blocks);
     const ports = sockets(s.blocks, s.joints);
     const matrix = new THREE.Matrix4(), color = new THREE.Color();
     let i = 0;
@@ -223,6 +248,12 @@ export class Blockout {
       const start = i;
       const primary = b.tint ?? palette[b.finish];
       const accent = palette[b.finish === "gray" ? "orange" : "gray"];
+      if (b.sketch) {
+        this.sketches.add(b,index,primary);
+        // Leave a slot so ordinary instanced brush ranges still match recipe indices.
+        this.ranges.push({start,end:i,bounds,matrix:plan,inverse:plan});
+        return;
+      }
       for (const piece of architecture(b, ports[index])) {
         const box = boxOf(piece);
         const ceiling = !!b.roof && piece.y === b.y + b.h;
@@ -243,6 +274,7 @@ export class Blockout {
       this.roofs.add(b,index,accent,plan);
     });
     this.roofs.finish();
+    this.sketches.finish();
     this.boxes.count = i;
     for (const attr of [this.finishKind, this.planCenter]) {
       attr.clearUpdateRanges();
@@ -304,7 +336,7 @@ export class Blockout {
         if (floor && b.max.y <= from && b.max.y > base && overlaps(b, local.x, local.z)) base = b.max.y;
       }
     }
-    return base;
+    return this.sketches.floor(x,z,from,base,FOOT);
   }
   clear(x: number, y: number, z: number, head: number) {
     for (const group of this.ranges) {
@@ -315,7 +347,7 @@ export class Blockout {
         if (!detail && b.min.y < y + head + 0.12 && b.max.y > y + 0.025 && overlaps(b,local.x,local.z)) return false;
       }
     }
-    return true;
+    return this.sketches.clear(x,y+0.025,z,y+head+0.12,FOOT);
   }
   cutaway(hide: boolean) {
     this.roofs.cutaway = hide;
@@ -325,14 +357,18 @@ export class Blockout {
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
     this.ray.set(o, d);
     this.hover = null;
-    if (this.handles.active) return this.handles.project(this.ray, this.at);
+    if (this.handles.active !== undefined) return this.handles.project(this.ray, this.at);
     if (this.tool === "select" && !landing && this.handles.mesh.visible) {
       const handle = this.handles.hit(this.ray, this.at);
       if (handle) return handle;
     }
     if (this.start && this.tool !== "light" && Math.abs(d.y) > 0.0001) {
       const t = (this.start[1] - o.y) / d.y;
-      if (t >= 0) return this.ray.at(t, this.at);
+      if (t >= 0) {
+        this.ray.at(t,this.at);
+        if (this.sketching && (Math.abs(this.at.x)>32 || Math.abs(this.at.z)>32)) return null;
+        return this.at;
+      }
     }
     let best = terrain ? o.distanceToSquared(terrain) : Infinity;
     let hit = terrain;
@@ -349,6 +385,16 @@ export class Blockout {
         this.hover = { index, light: false };
         hit = landing && !floor ? null : this.at.copy(this.tmp);
       }
+    }
+    const sketch=this.sketches.aim(this.ray,best,this.at);
+    if (sketch) {
+      best=o.distanceToSquared(this.at);
+      this.hover={index:sketch.index,light:false};
+      hit=landing && !sketch.support ? null : this.at;
+    }
+    if (!this.start && !landing && this.tool && this.tool!=="select" && this.tool!=="light") {
+      const guide=hit && this.alignment.find(hit.x*1000,hit.z*1000,hit.y*1000,this.model.scale.x);
+      this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
     if (this.tool === "select")
       for (let i = 0; i < this.lights.length; i++) {
@@ -381,13 +427,35 @@ export class Blockout {
     this.pick = null;
     this.workPlane = undefined;
     this.sharedEdge = undefined;
+    this.anchorGuide=false;
     this.start = at.toArray();
+    this.alignment.reset();
+    this.stroke.visible=false;
+    if (this.sketching) {
+      this.samples=[];
+      const hovered=this.hover && !this.hover.light && this.state.blocks[this.hover.index];
+      if (hovered && this.tool==="wall" && hovered.type==="wall" && this.alignment.mode==="Magnet") {
+        this.start[1]=hovered.y/1000;
+      }
+      if (hovered && this.tool==="path" && hovered.sketch?.width) this.start[1]=(hovered.y+160)/1000;
+      this.outline.visible=false;
+      this.sample(at);
+      return true;
+    }
+    if (this.tool!=="light" && this.alignment.mode==="Magnet") {
+      const guide=this.alignment.find(at.x*1000,at.z*1000,at.y*1000,this.model.scale.x);
+      if (guide) {
+        this.start=[guide.x/1000,guide.height/1000,guide.z/1000];
+        this.anchorGuide=true;
+      }
+    }
     if (this.tool === "room" && this.hover && !this.hover.light) {
       const room = this.state.blocks[this.hover.index];
-      if (room.type === "room") {
+      if (room.type === "room" && !room.sketch) {
         // Starting on the edge of a neighbour should extend its storey.
         const {x,z} = toPlan(room.frame,at.x*1000,at.z*1000,true);
         this.workPlane = room.frame;
+        this.anchorGuide=false;
         this.start = [x/1000,at.y,z/1000];
         const nearest = [room.x,room.x+room.w,room.z,room.z+room.d];
         const distances = nearest.map((v,i) => Math.abs((i < 2 ? x : z)-v));
@@ -403,8 +471,99 @@ export class Blockout {
     this.move(at);
     return true;
   }
+  private samples: Point[] = [];
+  private traceError = "";
+  private readonly guideLine = new THREE.BufferGeometry();
+  private readonly guidePoints = new THREE.BufferAttribute(new Float32Array((MAX_SAMPLES+2)*3),3);
+  private readonly stroke = new THREE.Line(this.guideLine,new THREE.LineBasicMaterial({
+    color:0xffdb93,transparent:true,depthTest:false,depthWrite:false,
+  }));
+  private drawLine(points: Point[],y: number,close: boolean,valid: boolean,heights?: number[]) {
+    const p=this.guidePoints;
+    for (let i=0;i<points.length+Number(close);i++) {
+      const q=points[i%points.length];
+      p.setXYZ(i,q[0]/1000,y+(heights?.[i%points.length] ?? 0)/1000,q[1]/1000);
+    }
+    p.needsUpdate=true;
+    p.clearUpdateRanges();
+    p.addUpdateRange(0,(points.length+Number(close))*3);
+    this.guideLine.setDrawRange(0,points.length+Number(close));
+    this.stroke.material.color.setHex(valid ? 0xffdb93 : 0xff6859);
+    this.stroke.visible=true;
+  }
+  private showSketch(b: Block) {
+    this.preview.reset();
+    this.preview.add(b,0,b.tint ?? (this.state.paint ?? original)[b.finish]);
+    this.preview.finish();
+    this.outline.visible=false;
+    this.showOpening();
+    if (b.sketch?.entrance!==undefined) {
+      const pts=knots(b), i=b.sketch.entrance;
+      const [x,z]=worldPoint(b,pts[i]), [u,v]=worldPoint(b,pts[(i+1)%pts.length]);
+      this.threshold.visible=true;
+      this.threshold.position.set((x+u)/2000,b.y/1000+0.01,(z+v)/2000);
+      this.threshold.scale.set(1.5,0.02,1.2);
+      this.threshold.rotation.y=-Math.atan2(v-z,u-x);
+    }
+  }
+  private align(at: THREE.Vector3, start?: Point, skip=-1, step=this.interval) {
+    const x=at.x*1000, z=at.z*1000;
+    const guide=this.alignment, scale=this.model.scale.x;
+    const match=guide.find(x,z,at.y*1000,scale,skip,start);
+    guide.show(match,at.y+0.03,scale,start);
+    if (match && guide.mode==="Magnet") return [match.x,match.z] as Point;
+    return [Math.round(x/step)*step,Math.round(z/step)*step] as Point;
+  }
+  private sample(at: THREE.Vector3) {
+    const points=this.samples, first=points[0], tool=this.tool!;
+    if (tool==="select" || tool==="light") return;
+    const closed=tool==="room" || tool==="floor";
+    const y=this.start![1], scale=this.model.scale.x;
+    const tol=Math.min(240,Math.max(45,3/scale));
+    // Quantise only the finished corners and endpoints. Rounding every raw
+    // sample turns a diagonal into a staircase and can fold a wide path.
+    let p=this.align(at,first,-1,1);
+    if (points.length && distance(points[points.length-1],p)<tol*0.6) return;
+    if (points.length===MAX_SAMPLES) {
+      this.samples=points.filter((_,i)=>i%2===0);
+    }
+    const line=this.samples;
+    if (closed && line.length>=3 && this.alignment.mode!=="Off" && distance(first,p)<Math.max(100,this.alignment.radius(scale)*1.4)) {
+      p=first;
+      this.alignment.show({x:p[0],z:p[1],height:y*1000,name:"Close"},y+0.03,scale);
+    }
+    line.push(p);
+    this.traceError="";
+    this.pending=null;
+    this.preview.reset();
+    this.showOpening();
+    const controls=simplify(line,closed,Math.max(tol,tool==="path" ? this.pathWidth*0.1 : 0));
+    const pts: Point[]=[];
+    for (const point of controls) {
+      let q=point;
+      if (!this.free && (closed || point===line[0] || point===p)) {
+        const m=this.alignment.mode==="Magnet" && this.alignment.find(...point,y*1000,scale,-1,first);
+        if (!m) q=[Math.round(point[0]/this.snap)*this.snap,Math.round(point[1]/this.snap)*this.snap];
+      }
+      if (!pts.length || distance(pts[pts.length-1],q)>=100) pts.push(q);
+    }
+    if (closed && pts.length>1 && distance(pts[0],pts[pts.length-1])<100) pts.pop();
+    if (pts.length>=(closed?3:2)) {
+      const b=trace(tool,pts,Math.round(y*1000),this.height,this.thickness,this.finish,this.pathWidth);
+      try {
+        if (b.type==="room" && (b.w<3000 || b.d<3000)) throw Error("Draw a room at least 3 m across.");
+        if (b.type==="room") b.sketch!.entrance=pathDoor(b,this.state.blocks) ?? b.sketch!.entrance;
+        if (this.follow && this.terrain) fitTrail(b,this.terrain);
+        validateSketch(b);
+        this.pending=b;
+        this.showSketch(b);
+      } catch (e) { this.traceError=(e as Error).message; }
+    }
+    this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError,this.pending?.sketch?.grades ? knotHeights(this.pending) : undefined);
+  }
   move(at: THREE.Vector3) {
     if (!this.start || !this.tool) return;
+    if (this.tool==="path" || this.sketching) { this.sample(at); return; }
     if (this.tool === "light") {
       this.target.copy(at).addScaledVector(up, this.lightHeight * 0.001);
       this.outline.rotation.y = 0;
@@ -414,8 +573,18 @@ export class Blockout {
       let b: Block;
       const old = this.pending;
       if (this.tool === "select") {
-        if (!this.handles.active || !this.selectedBlock) return;
-        if (this.handles.active === "move") {
+        if (this.handles.active===undefined || !this.selectedBlock) return;
+        if (typeof this.handles.active==="number") {
+          const selected=this.selectedBlock;
+          if (this.handles.stationary(at,this.model.scale.x) && old===selected) return;
+          const [x,z]=this.align(at,undefined,this.pick!.index);
+          if (this.lastKnot && x===this.lastKnot[0] && z===this.lastKnot[1]) return;
+          this.lastKnot=[x,z];
+          const p=toPlan(selected.frame,x,z,true), line=knots(selected);
+          line[this.handles.active]=[Math.round(p.x),Math.round(p.z)];
+          b=reshape(selected,line);
+          if (this.follow && this.terrain) fitTrail(b,this.terrain);
+        } else if (this.handles.active === "move") {
           const dx = at.x - this.start[0], dz = at.z - this.start[2];
           // Ignore a small amount of controller jitter on taps at tabletop scale.
           if (old === this.selectedBlock && Math.hypot(dx,dz)*this.model.scale.x < 0.004) return;
@@ -430,13 +599,32 @@ export class Blockout {
           } else b = pull(this.selectedBlock, this.handles.active, delta);
         }
       } else if (this.free && this.tool === "wall") {
-        b = freeWall(this.start,at.toArray(),this.height,this.thickness,this.finish);
+        const [x,z]=this.align(at,[this.start[0]*1000,this.start[2]*1000]);
+        b = freeWall(this.start,[x/1000,at.y,z/1000],this.height,this.thickness,this.finish);
       } else {
-        const end = toPlan(this.workPlane,at.x*1000,at.z*1000,true);
-        b = footprint(this.tool,this.start,[end.x/1000,at.y,end.z/1000],this.interval,this.height,this.thickness,this.finish,this.sharedEdge);
+        const start=toPlan(this.workPlane,this.start[0]*1000,this.start[2]*1000);
+        const guide=this.alignment.find(at.x*1000,at.z*1000,this.start[1]*1000,this.model.scale.x,-1,[start.x,start.z]);
+        this.alignment.show(guide,at.y+0.03,this.model.scale.x,[start.x,start.z]);
+        const lock=guide && this.alignment.mode==="Magnet";
+        const end=toPlan(this.workPlane,lock ? guide.x : at.x*1000,lock ? guide.z : at.z*1000,true);
+        b = footprint(this.tool,this.start,[end.x/1000,at.y,end.z/1000],this.interval,this.height,this.thickness,this.finish,this.sharedEdge,this.anchorGuide,!!lock);
         if (this.workPlane) b.frame = this.workPlane;
       }
       this.pending = b;
+      if (b.sketch) {
+        this.traceError="";
+        this.preview.reset();
+        try {
+          validateSketch(b);
+          this.sketches.mask(this.pick!.index);
+          this.showSketch(b);
+        } catch (e) {
+          this.traceError=(e as Error).message;
+          this.sketches.mask();
+        }
+        this.drawLine(knots(b).map(p=>worldPoint(b,p)),(b.y+b.h)/1000,!isStrip(b),!this.traceError,b.sketch.grades?knotHeights(b):undefined);
+        return;
+      }
       if (this.tool !== "select" && b.type === "room") {
         if (this.profile) Object.assign(b, { profile: this.profile, roof: true, windows: true, trim: true });
         this.inferred = this.door === "Auto" ? approach(b, this.state.blocks) : undefined;
@@ -534,13 +722,20 @@ export class Blockout {
     this.boxes.instanceMatrix.needsUpdate = true;
   }
   overlays() {
-    return [this.handles.mesh, this.ghost, this.opening, this.threshold, this.outline];
+    return [this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.outline];
   }
   cancel() {
     this.maskSelection(false);
+    this.sketches.mask();
+    this.preview.reset();
+    this.alignment.reset();
+    this.stroke.visible=false;
+    this.samples=[];
+    this.traceError="";
     this.invalid = "";
     this.outline.material.color.setHex(0xffbb58);
     this.handles.active = undefined;
+    this.lastKnot=undefined;
     this.moving = [];
     this.ghost.visible = false;
     this.inferred = undefined;
@@ -552,6 +747,13 @@ export class Blockout {
     const b = this.selectedBlock,
       l = this.selectedLight;
     this.handleSetup();
+    this.stroke.visible=false;
+    if (b?.sketch) {
+      this.showOpening();
+      this.outline.visible=false;
+      if (this.tool==="select") this.drawLine(knots(b).map(p=>worldPoint(b,p)),(b.y+b.h)/1000,!isStrip(b),true,knotHeights(b));
+      return;
+    }
     this.showOpening(b);
     this.outline.visible = !!b || !!l;
     if (b) {
@@ -567,10 +769,13 @@ export class Blockout {
     const s = structuredClone(this.state);
     const b = this.pending;
     const pulled = this.handles.active;
+    const error=this.traceError;
     this.cancel();
-    if (pulled && b && this.pick) {
+    if (error) throw Error(error);
+    if (!b && this.sketching) throw Error("Trace a longer shape.");
+    if (pulled !== undefined && b && this.pick) {
       const p = this.selectedBlock!;
-      if (p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) return this.state;
+      if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) return this.state;
       if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
       else resize(s, this.pick.index, b);
       return layout(s);

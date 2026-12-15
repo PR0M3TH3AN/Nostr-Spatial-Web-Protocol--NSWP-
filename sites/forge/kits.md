@@ -9,7 +9,27 @@
 
 Free stores construction distances in millimetres and angles in hundredths of a degree. Snap rounds new footprints and applies increments to pulls and moves. Numeric nudges use the selected step. Existing geometry stays where it is when changing the setting. Snap, guides, the selection, roof visibility and the tabletop transform are local view or tool choices. The underlying terrain keeps its voxel resolution.
 
-A connection needs a level, shared edge in the same local coordinate system, room for a 1.5 m opening and clear space through both walls. There is one link per side. A connected room keeps its own exterior entrance unless it already faces that passage. A second room rotated independently to a similar angle may have a different pivot. Extend from an edge to share a plane. Diagonal walls are straight segments. Polygon rooms and curved strokes still need a separate footprint tool.
+A connection needs a level, shared edge in the same local coordinate system, room for a 1.5 m opening and clear space through both walls. There is one link per side. A connected room keeps its own exterior entrance unless it already faces that passage. A second room rotated independently to a similar angle may have a different pivot. Extend from an edge to share a plane. Choose Trace to draw curves and irregular shapes.
+
+## Trace a shape
+
+In Overview, choose **Wall**, **Floor** or **Room**, then turn on **Trace**. On a headset these controls are in **Editor → Build**. Drag with the mouse, one finger or a controller trigger. The same Trace setting follows you across these three tools. Turn it off to return to straight walls and rectangular brushes. Choosing a kit’s building settings returns to rectangular rooms.
+
+- **Wall** follows the stroke, rounds the bends and keeps both ends. Thickness and height come from Build. A tight bend can fold a thick wall. A red line means the shape needs adjustment.
+- **Floor** closes the last edge when you release. Try an L or an angled bay. The walkable area, selection and My Worlds thumbnail follow the outline.
+- **Room** adds perimeter walls and a 1.5 × 2.2 m doorway. Its footprint must span at least 3 m on both axes. An unambiguous nearby path can suggest an entrance. Otherwise the longest side gets the opening. The mint bar shows where it will be. Choose **Turn** to cycle through sides with enough space. Traced rooms are open shells. Shared partitions, roof fittings, stairs, window trim and procedural kit profiles currently require a rectangular room.
+- **Path** always draws freehand. The default width is 1.6 m. Enter 0.4–6 m in Build. Choose a width while drawing tools are armed for the next path, or switch to Select to change an existing path. **Follow terrain** samples the top surface under the centre and sides of the trail. Turn it off before drawing to use one elevation for the whole stroke. Each cross section uses the highest sample plus a 4 cm lip. Steep side slopes can leave a raised edge. This tool does no excavation or grading. Draw inside a cave with Follow terrain off.
+- **Select** shows gold points for reshaping, mint for elevation or height and violet for rotation. Drag the surface between the points to move the piece. Movement and rotation preserve a path’s saved elevations. **Fit path to terrain** resamples after a move or a terrain edit. Editing a control point or path width uses the current Follow terrain setting. Undo restores a whole gesture. A cancelled drag leaves the previous shape and collision intact.
+
+### Alignment and spacing
+
+**Hints** offers a mint guide near a corner, endpoint, midpoint, edge, door or axis through the stroke origin. **Magnet** accepts nearby matches. **No hints** disables the guides. On the wrist, cycle **Alignment** in Build. These settings are independent of **Snap to grid** and **Measured lines**. Snapping applies to corners and stroke endpoints after simplification so intermediate curve samples stay smooth. Disable Snap to keep millimetre placement. The terrain grid stays unchanged.
+
+### Save and performance limits
+
+Each trace is one brush in the existing 128-brush budget. The editor retains at most 256 input samples during drawing and reduces these to at most 24 editable points. Curves use two smoothing passes. A trail has fewer than 160 cross sections. The recipe stores local millimetre points, a width for paths, optional terrain elevations and a door edge for rooms. Closed outlines are simple polygons with no holes. Reject crossing control lines, collapsed edges, folded sections and out-of-bounds solids. Reopen new shapes in a build that supports them.
+
+Committed traces share one reusable indexed geometry buffer. The preview uses a separate buffer. Alignment searches nearby spatial cells. A terrain stroke never silently changes an accepted path. Device profiling should cover sustained drawing on heavily sculpted ground, repeated point pulls, stereo fill and large overlapping selections.
 
 ## Shape the room
 
@@ -41,7 +61,7 @@ Pounce Light shows paths creating entrances and buildings adapting to elevation 
 
 The desktop strip stays clear of the BitPortal bar. During a building drag it yields to dimensions and the ghost. The VR wrist keeps setup and exact settings off the work surface. Selection handles share a single instanced mesh. One grip moves the model, two change scale, and a trigger pulls a selected edge. Test the same operation from inside, outside and at tabletop scale. Retain numeric entry.
 
-Next try the reverse drawing order. Bring a path to an existing wall and suggest an opening. Show what will change, preserve a manual lock and require acceptance before cutting anything. Then explore curved walls, polygonal footprints, stairs between landings and railing breaks. Give each suggestion a visible reason, one-step undo, and a plain shape option. Test clearance and persistence before decoration.
+Next try the reverse drawing order. Bring a path to an existing wall and suggest an opening. Show what will change, preserve a manual lock and require acceptance before cutting anything. Then explore fittings on arbitrary walls, stairs between landings and railing breaks. Give each suggestion a visible reason, one-step undo, and a plain shape option. Test clearance and persistence before decoration.
 
 ## Still to build
 

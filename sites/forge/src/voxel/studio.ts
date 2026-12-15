@@ -1,4 +1,5 @@
-import { boundsOK, samePlane, validateFrame, type Frame } from "./frame.js";
+import { endpoints, validateSketch, type Sketch } from "./sketch.js";
+import { boundsOK, samePlane, toPlan, validateFrame, type Frame } from "./frame.js";
 import { links, type Joint } from "./joints.js";
 import { forms, profiles, type Profile, paint, type Paint } from "../catalog.js";
 
@@ -9,6 +10,7 @@ export const faces = ["+Z", "-X", "-Z", "+X"] as const;
 export type Face = (typeof faces)[number];
 export interface Block {
   frame?: Frame;
+  sketch?: Sketch;
   door?: Face;
   steps?: number;
   base?: number;
@@ -90,7 +92,7 @@ export function layout(input: unknown): Studio {
       d = n(b.d, 100, frame ? 91000 : 64000),
       h = n(b.h, 100, 12000),
       thickness = n(b.thickness, 100, 500);
-    if (!boundsOK(frame,p.x,p.z,w,d) || p.y + h > 24000 || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
+    if ((!b.sketch && !boundsOK(frame,p.x,p.z,w,d)) || p.y + h > 24000 || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
       throw Error("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
     if (b.door !== undefined && (type !== "room" || !faces.includes(b.door))) throw Error("Unsupported doorway.");
     if ([b.profile,b.roof,b.windows,b.trim,b.steps,b.base].some(v => v !== undefined) && type !== "room")
@@ -107,7 +109,9 @@ export function layout(input: unknown): Studio {
       const z = across ? p.z+d/2-900 : p.z + (side === "+Z" ? d : -run);
       if (!boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run) || p.y - b.steps < -8000) throw Error("Keep the stairs inside the map.");
     }
+    const sketch=b.sketch===undefined ? undefined : validateSketch(b);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
+      ...(sketch ? { sketch } : {}),
       ...(frame ? { frame } : {}),
       ...(b.profile ? { profile: b.profile } : {}),
       ...(b.roof ? { roof: true as const } : {}),
@@ -174,7 +178,12 @@ export function approach(room: Block, neighbours: Block[]): Face | undefined {
     const center = across ? room.z + room.d / 2 : room.x + room.w / 2;
     let path = false;
     for (const p of neighbours) {
-      if (!samePlane(room,p) || p === room || p.y + p.h <= room.y - 500 || p.y >= room.y + 2200) continue;
+      if (p.sketch?.width) {
+        const mid=toPlan(room.frame, across?edge:center, across?center:edge);
+        if (endpoints(p).some(q=>Math.abs(q.y-room.y)<=250 && Math.hypot(q.x-mid.x,q.z-mid.z)<=400)) path=true;
+        continue;
+      }
+      if (p.sketch || !samePlane(room,p) || p === room || p.y + p.h <= room.y - 500 || p.y >= room.y + 2200) continue;
       const start = across ? p.x : p.z, end = start + (across ? p.w : p.d);
       const near = positive ? start - edge : edge - end;
       const far = positive ? end - edge : edge - start;
@@ -195,17 +204,17 @@ export function approach(room: Block, neighbours: Block[]): Face | undefined {
   return result;
 }
 
-export function footprint(type: Brush, start: number[], end: number[], snap: number, height: number, thickness: number, finish: Finish, edge?: 0 | 2): Block {
+export function footprint(type: Brush, start: number[], end: number[], snap: number, height: number, thickness: number, finish: Finish, edge?: 0 | 2, exactStart=false, exactEnd=false): Block {
   const round = (v: number) => Math.round((v * 1000) / snap) * snap || 0;
   // When extending an off-grid building, keep its seam and storey exact
   // even if the next corner uses the spacing grid.
-  const x = edge === 0 ? Math.round(start[0]*1000) : round(start[0]),
-    z = edge === 2 ? Math.round(start[2]*1000) : round(start[2]),
-    x1 = round(end[0]),
-    z1 = round(end[2]);
+  const x = exactStart || edge === 0 ? Math.round(start[0]*1000) : round(start[0]),
+    z = exactStart || edge === 2 ? Math.round(start[2]*1000) : round(start[2]),
+    x1 = exactEnd ? Math.round(end[0]*1000) : round(end[0]),
+    z1 = exactEnd ? Math.round(end[2]*1000) : round(end[2]);
   const w = Math.abs(x1 - x),
     d = Math.abs(z1 - z),
-    y = snap === 1 || edge !== undefined ? Math.round(start[1]*1000) || 0 : Math.round((start[1] * 1000) / 50) * 50 || 0;
+    y = exactStart || snap === 1 || edge !== undefined ? Math.round(start[1]*1000) || 0 : Math.round((start[1] * 1000) / 50) * 50 || 0;
   const b = { type, x: Math.min(x, x1), z: Math.min(z, z1), y, w, d, h: height, thickness, finish };
   if (type === "wall") {
     if (w >= d) {

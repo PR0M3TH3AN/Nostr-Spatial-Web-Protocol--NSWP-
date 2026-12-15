@@ -11,7 +11,7 @@ import { hypot3 } from "@nswp/core";
 import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
-import { candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
+import { candidateChunks, chunksTouched, fieldReader, hillsHeight, keyOf, parseKey } from "./voxel/field.js";
 import { LIMITS, recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { toPlan } from "./voxel/frame.js";
@@ -215,6 +215,19 @@ export class Forge {
     this.displayed = { recipe, root: null, history: recipe.edits, revision: 0, saved: false };
     this.requested = recipe.edits.length;
     this.blockout = new Blockout(kit.scene, this.group, this.material);
+    this.blockout.terrain=(x,z)=>{
+      const r=this.recipe();
+      if (!r.edits.length) return hillsHeight(r,x,z);
+      // Start above all edits. Skip empty air by the signed distance.
+      const field=this.reader(r);
+      let y=r.boundsMm[4];
+      for (let i=0;i<64 && y>r.boundsMm[1];i++) {
+        const d=field(x,y,z);
+        if (d<=1) return y;
+        y-=d;
+      }
+      return NaN;
+    };
     this.inputBox.min.fromArray(recipe.boundsMm).multiplyScalar(0.001);
     this.inputBox.max.fromArray(recipe.boundsMm, 3).multiplyScalar(0.001);
     this.group.name = "forge-terrain";
@@ -1044,6 +1057,7 @@ export class Forge {
   setMode(mode: Mode, tool: Tool | null = null) {
     this.cancel();
     if (mode !== "off" || tool) this.exploring = false;
+    this.blockout.alignment.reset();
     this.blockout.tool = tool;
     if (!tool) this.blockout.pick = null;
     this.blockout.highlight();

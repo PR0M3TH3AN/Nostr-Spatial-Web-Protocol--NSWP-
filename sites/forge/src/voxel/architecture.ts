@@ -1,3 +1,4 @@
+import { intersectRims, solids, worldPoint, type Point } from "./sketch.js";
 import { radians, toPlan, type Frame } from "./frame.js";
 import { forms } from "../catalog.js";
 import { faces, pieces, stairCount, type Block, type Studio, type Face } from "./studio.js";
@@ -14,6 +15,7 @@ export const MAX_PARTS = 80;
 // One room has at most 1 slab, 4 × (4 wall fragments + 4 trim pieces),
 // 1 ceiling, up to 24 decorative pieces and 15 steps. No overlapping cutters or boolean meshes.
 export function architecture(b: Block, cuts: Sockets = {}): Part[] {
+  if (b.sketch) return [];
   if (b.type !== "room") return [{ ...b, support: b.type === "floor" }];
   if (!b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
     return pieces(b).map((p,i) => ({ ...p, support: i === 0 }));
@@ -154,7 +156,17 @@ export function validateClearance(s: Studio) {
   if (!s.joints?.length && !s.blocks.some(b => b.steps)) return;
   const ports = sockets(s.blocks, s.joints);
   const parts = s.blocks.map((b,i) => architecture(b, ports[i]));
+  const sketches = s.blocks.filter(b=>b.sketch).flatMap(b=>solids(b).map(p=>({
+    ...p, rim:p.rim.map(q=>worldPoint(b,q)),
+  })));
   function clear(space: Part, owner: number, other?: number) {
+    if (sketches.length) {
+      const { x,z,w,d }=space;
+      const corners: Point[]=[[x,z],[x+w,z],[x+w,z+d],[x,z+d]];
+      const rim=corners.map(p=>worldPoint(s.blocks[owner],p));
+      if (sketches.some(p=>p.bottom<space.y+space.h && p.top>space.y && intersectRims(p.rim,rim)))
+        throw Error("Keep entrances and stairs clear.");
+    }
     if (parts.some((pieces,i) => i !== owner && i !== other &&
       pieces.some(p => !p.detail && overlapsPlan(p,s.blocks[i].frame,space,s.blocks[owner].frame)))) throw Error("Keep entrances and stairs clear.");
   }

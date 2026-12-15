@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { MAX_KNOTS, knots, knotHeights } from "./voxel/sketch.js";
 import { radians, toPlan } from "./voxel/frame.js";
 import type { Block, Face } from "./voxel/studio.js";
 
@@ -25,13 +26,13 @@ export function pull(b: Block, side: Exclude<Handle,"turn">, delta: number): Blo
   return { ...b, [axis]: next, [size]: end - next };
 }
 
-// Six beads in one draw. The same centres and pick radii serve both eyes,
+// Selection beads in one draw. The same centres and pick radii serve both eyes,
 // controller rays, desktop and touch. Hidden outside Select.
 export class Handles {
   readonly mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 7),
-    new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), 6);
-  private readonly points = Array.from({length: 6}, () => new THREE.Vector3());
-  private readonly sides: Handle[] = [];
+    new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), MAX_KNOTS+2);
+  private readonly points = Array.from({length: MAX_KNOTS+2}, () => new THREE.Vector3());
+  private readonly sides: (Handle | number)[] = [];
   private readonly transform = new THREE.Matrix4();
   private readonly amber = new THREE.Color(0xffbd62);
   private readonly mint = new THREE.Color(0x82f5cb);
@@ -45,7 +46,7 @@ export class Handles {
   private readonly temp = new THREE.Vector3();
   private radius = 0;
   private hover = -1;
-  active: Handle | "move" | undefined;
+  active: Handle | number | "move" | undefined;
 
   constructor() {
     this.mesh.visible = false;
@@ -62,24 +63,28 @@ export class Handles {
       (b.type === "wall" ? Math.max(b.w,b.d) : Math.min(b.w,b.d))/6000));
     this.angle = radians(b.frame);
     this.pivot.set(b.frame ? b.frame.x/1000 : x, y, b.frame ? b.frame.z/1000 : z);
-    const add = (side: Handle, dx: number, dz: number) => {
+    const add = (side: Handle | number, dx: number, dz: number, dy=0) => {
       const i = this.sides.length;
       this.sides.push(side);
       const at = toPlan(b.frame, (x + dx)*1000, (z + dz)*1000);
-      const p = this.points[i].set(at.x/1000,y,at.z/1000);
+      const p = this.points[i].set(at.x/1000,y+dy,at.z/1000);
       const r = this.radius * (side === "up" ? 1.18 : 1);
       this.mesh.setMatrixAt(i, this.transform.makeScale(r,r,r).setPosition(p));
       this.mesh.setColorAt(i, this.color(i));
     };
-    if (b.type !== "wall" || b.w >= b.d) {
+    if (b.sketch) {
+      this.radius=Math.min(this.radius,0.36);
+      const heights=knotHeights(b);
+      knots(b).forEach(([u,v],i)=>add(i,u/1000-x,v/1000-z,heights[i]/1000));
+    } else if (b.type !== "wall" || b.w >= b.d) {
       add("-X", -b.w / 2000, 0);
       add("+X", b.w / 2000, 0);
     }
-    if (b.type !== "wall" || b.d > b.w) {
+    if (!b.sketch && (b.type !== "wall" || b.d > b.w)) {
       add("-Z", 0, -b.d / 2000);
       add("+Z", 0, b.d / 2000);
     }
-    add("up", 0, 0);
+    add("up", 0, b.sketch ? -b.d/2000-this.radius*3 : 0);
     if (canTurn) add("turn", b.w/2000 + this.radius, -b.d/2000 - this.radius*2);
     this.mesh.count = this.sides.length;
     this.mesh.instanceMatrix.needsUpdate = true;
@@ -105,9 +110,9 @@ export class Handles {
   begin(ray: THREE.Ray, at: THREE.Vector3, screenUp?: THREE.Vector3) {
     if (this.hover < 0 || !this.mesh.visible) return false;
     const side = this.sides[this.hover];
-    if (side === "turn") {
+    if (side === "turn" || typeof side === "number") {
       if (Math.abs(ray.direction.y) < 0.12) return false;
-      this.plane.set(new THREE.Vector3(0,1,0),-this.pivot.y);
+      this.plane.set(this.temp.set(0,1,0),-this.points[this.hover].y);
       if (!ray.intersectPlane(this.plane,this.anchor)) return false;
       this.active = side;
       this.mesh.visible = false;
@@ -136,6 +141,9 @@ export class Handles {
     this.active = side;
     this.mesh.visible = false;
     return true;
+  }
+  stationary(at: THREE.Vector3, scale: number) {
+    return at.distanceTo(this.anchor)*scale < 0.004;
   }
   slide(ray: THREE.Ray, at: THREE.Vector3) {
     if (Math.abs(ray.direction.y) < 0.12) return false;

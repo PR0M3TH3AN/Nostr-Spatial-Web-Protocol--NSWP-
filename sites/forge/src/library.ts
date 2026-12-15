@@ -1,5 +1,6 @@
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
 import { DEFAULTS, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
+import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
 import { toPlan } from "./voxel/frame.js";
 import { strokeBox } from "./voxel/field.js";
 
@@ -93,6 +94,20 @@ export function thumbnail(geometry: Iterable<ArrayLike<number>>, recipe?: Recipe
   }
   const tile = (mm: number) => Math.max(0, Math.min(11, Math.floor(((mm + 32000) * 12) / 64000)));
   for (const block of recipe?.studio?.blocks ?? []) {
+    if (block.sketch) {
+      const strip=isStrip(block);
+      const rim=(strip ? rail(block) : knots(block)).map(q=>worldPoint(block,q));
+      const color=block.finish==="orange"?255:254;
+      for (let i=0;i<rim.length-Number(strip);i++) {
+        const [x,z]=rim[i], [u,v]=rim[(i+1)%rim.length];
+        const n=Math.ceil(Math.hypot(u-x,v-z)/2500) || 1;
+        for (let k=0;k<=n;k++) pixels[tile(z+(v-z)*k/n)*12+tile(x+(u-x)*k/n)]=color;
+      }
+      if (!strip) for (let i=0;i<144;i++) {
+        if (contains(rim,(i%12-5.5)*64000/12,(Math.floor(i/12)-5.5)*64000/12)) pixels[i]=color;
+      }
+      continue;
+    }
     const corners = [block.x,block.x+block.w].flatMap(x => [block.z,block.z+block.d].map(z => toPlan(block.frame,x,z)));
     const xs = corners.map(p => tile(p.x)), zs = corners.map(p => tile(p.z));
     for (let z = Math.min(...zs); z <= Math.max(...zs); z++)

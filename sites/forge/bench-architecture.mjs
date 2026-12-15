@@ -3,6 +3,7 @@
 import { Group, Scene, Vector3 } from "three";
 import { Blockout, groundMaterial } from "./src/blockout.ts";
 import { profiles } from "./src/catalog.ts";
+import { trace, fitTrail } from "./src/voxel/sketch.ts";
 import { rotate } from "./src/voxel/frame.ts";
 import { footprint, layout, studio } from "./src/voxel/studio.ts";
 
@@ -38,3 +39,38 @@ console.log({
   rooms: data.blocks.length, batches: batches.map(m => m.count),
   rebuildMedianMs: +applyMs.toFixed(3), floorClearAimMedianUs: +(queryMs*1000).toFixed(3),
 });
+
+// Mixed paths, bent walls, concave slabs and walkable shells in a single batch.
+const mixed = studio();
+for (let i=0;i<128;i++) {
+  const x=(i%16)*4000-30000, z=Math.floor(i/16)*8000-28000;
+  const type=["wall","path","room","floor"][i%4];
+  const points=i%4<2
+    ? [[-900,-3000],[900,-1600],[950,1200],[-900,3000]]
+    : [[-1600,-3000],[1600,-3000],[1600,200],[400,200],[400,3000],[-1600,3000]];
+  const b=trace(type,points.map(([a,b])=>[x+a,z+b]),4000,3000,200,"gray",900);
+  fitTrail(b,(_,z)=>4000+Math.round(z/20));
+  mixed.blocks.push(b);
+}
+const shapes=layout(mixed);
+const rebuild=median(1,()=>model.apply(shapes));
+const query=median(2000,i=>{
+  const x=(i%16)*4-30,z=(Math.floor(i/16)%8)*8-28;
+  const y=model.floor(x,z,4.5,4);
+  model.clear(x,y,z,1.7);
+  model.aim(origin.set(x,10,z),down,null,false);
+});
+const geo=model.sketches.mesh.geometry;
+const drag = new Blockout(new Scene(),new Group(),groundMaterial());
+drag.apply(shapes);
+drag.tool="path";
+drag.free=true;
+drag.terrain=(_,z)=>4000+Math.round(z/20);
+const strokeMs = median(1,()=>{
+  drag.begin(origin.set(-10,4,0));
+  for(let i=1;i<=80;i++) drag.move(origin.set(-10+i/4,4,3*Math.sin(i/16)));
+  drag.cancel();
+});
+console.log({ sketches:shapes.blocks.length, batches:group.children.filter(m=>m.isMesh && m.visible).length,
+  triangles:geo.drawRange.count/3, rebuildMedianMs:+rebuild.toFixed(3),
+  floorClearAimMedianUs:+(query*1000).toFixed(3), strokeMsPerSample:+(strokeMs/80).toFixed(3) });
