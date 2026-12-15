@@ -38,7 +38,8 @@
 
    That dialogue isn't in the kit yet (step 3 of [agents-playground-world](agents-playground-world.md), "into the
    kit"). Kit first: the dialogue comes into the kit so that any world's agent uses it, and the Forge guide is wired
-   to it. The Forge doesn't copy the playground's code meanwhile.
+   to it. The Forge doesn't copy the playground's code meanwhile. The kit's plan, with the face and the voice:
+   [dialogue-into-the-kit](dialogue-into-the-kit.md).
 
 ## Tried
 
