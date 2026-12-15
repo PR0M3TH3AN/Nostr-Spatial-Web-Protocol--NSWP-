@@ -1660,7 +1660,7 @@ signed with the desktop's test key, so it installs over your current build). The
 
 - Say: what you saw at each Expect, and where it differed.
 
-## 83. The menu on your arm holds still (two minutes; after the next kit release)
+## 83. The menu on your arm holds still (two minutes; live since kit 0.155.0)
 
 **Why:** the menu on your arm slid a few centimetres in its first half second as it unfolded, so a quick press on a tab
 missed (BitPortal measured it, 2026-12-14). Now it opens whole, where it stays. Tried only in a made-up headset. In the
