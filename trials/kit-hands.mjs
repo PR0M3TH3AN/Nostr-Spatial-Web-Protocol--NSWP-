@@ -29,7 +29,10 @@ const check = (name, ok, got) => {
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  // And where each press lands (a listener only: it makes no press of its own), so the trial knows its press reached Enter VR.
+  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });
+    window.__kitHandsPresses = [];
+    addEventListener("pointerdown", (e) => window.__kitHandsPresses.push(e.composedPath().some((n) => n.tagName === "BUTTON" && /Enter VR/.test((n.getAttribute("aria-label") || "") + " " + (n.textContent || "")))), true);`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); }));
   const asked = [];
   const elsewhere = new Set();
@@ -53,13 +56,39 @@ try {
   await until(() => page.evaluate(() => window.__nswpTest?.state?.ready === true), 60000);
   check("nothing of the hands is fetched before a headset session", !asked.some((p) => p.startsWith("/hands/")), asked.filter((p) => p.startsWith("/hands/")));
 
-  // In, with a real press of Enter VR.
-  await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
+  // In, with a real press of Enter VR: the menu open on its view, the button there and holding still over two frames,
+  // and pressed again (a real mouse each time) if the press didn't reach it. One press once missed on the desktop test
+  // runner: it waited for a session that was never asked for and said only "idle" (backlog kit-hands-session-start-flake).
   const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
-  await until(() => enter.isVisible(), 10000);
-  const box = await enter.boundingBox();
-  if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  check("the Grove starts a session in the made-up headset", await until(() => page.evaluate(() => window.__nswpTest.state.xr === "presenting"), 30000), await page.evaluate(() => window.__nswpTest.state.xr));
+  const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const stillAt = async () => {
+    const a = await enter.boundingBox();
+    await frames();
+    const b = await enter.boundingBox();
+    return a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height ? b : null;
+  };
+  const press = { opened: 0, presses: 0, reached: 0 };
+  const presenting = () => page.evaluate(() => window.__nswpTest.state.xr === "presenting");
+  while (press.presses < 3 && !(await presenting())) {
+    if (!(await enter.isVisible().catch(() => false))) {
+      await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
+      press.opened++;
+    }
+    const box = await until(stillAt, 10000);
+    if (!box) break;
+    const before = await page.evaluate(() => window.__kitHandsPresses.length);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    press.presses++;
+    // The press is dispatched before the click returns: it reached the button, or it didn't and is made again.
+    if (!(await page.evaluate((n) => window.__kitHandsPresses.slice(n).some(Boolean), before))) continue;
+    press.reached++;
+    // Reached: the session the press asked for, or the page's own "Launch", which would say the press wasn't counted as this page's.
+    await until(async () => (await presenting()) || (await page.evaluate(() => !!document.getElementById("nswp-enter"))), 30000);
+    break;
+  }
+  results.press = press;
+  check("Enter VR was there, held still, and a press reached it", press.reached > 0, press);
+  check("the Grove starts a session in the made-up headset", await presenting(), { xr: await page.evaluate(() => window.__nswpTest.state.xr), launchShown: await page.evaluate(() => !!document.getElementById("nswp-enter")) });
 
   /** The held hands drawn now: on what, seen or not, and their moving parts. */
   const held = () =>
