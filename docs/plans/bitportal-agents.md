@@ -134,8 +134,12 @@ A small program runs on each computer that has agents. It grows out of today's w
 
 Today BitBrowser pushes its live log to the laptop's drop page: pages, crossings, console lines, frame rates and meter lines. Play-test reports and every live fault read it.
 
-- **At home (recommended):** the laptop's host takes over the drop page's own addresses on port 8898 (/push, /drop/text, /drop/file, /drop/meter, /apk, /newest.json) and writes the same files in the same layout. BitBrowser and every reader of the log change nothing. It listens on his network, as the drop page does today, and the switch is the owner's yes.
-- **Over relays:** the full log is too much (about 3-4 KB/s, peaks of 270 KB/s at crossings). So the panel gets a filtered "Headset" view, sealed by the host: events, warnings and errors, and frame-rate records.
+- **At home (recommended):** the laptop's host runs BitBrowser's own log collector (tools/log-collector.py) itself, and restarts it if it stops, as it runs the waker. That's one service, not two, on the owner's yes. BitBrowser's code stays the one owner of the drop page's addresses and files: the headset's update check reads /newest.json's exact fields, so nothing is rewritten.
+- **Over relays:** the full log is too much (about 3-4 KB/s, peaks of 270 KB/s at crossings). So the panel gets a filtered "Headset" view, sealed by the host:
+  - a summary line: when the session began, the build, the last frame rate, the worst 1% and the heat;
+  - a named list of event kinds, plus warnings and errors;
+  - "N lines left out" where lines are dropped, never silently;
+  - every address cut before its query and fragment, which can hold sign-in codes, before anything leaves the laptop.
 - **Away from home:** BitBrowser holds no keys or relay code, which is its standing rule. So there's no route for the log when the headset isn't on the laptop's network, unless the owner changes that rule himself. That's an open question for him.
 - **Builds for the headset (the apk):** the runner posts them to /drop/file, and they're offered at /apk and /newest.json, as today.
 - **The drop page retires** once the panel does all its jobs. Until then it stays.
@@ -161,7 +165,7 @@ Today BitBrowser pushes its live log to the laptop's drop page: pages, crossings
    - the list, the open session, typing, and the "asks you" count on the menu row;
    - then voice (BitBrowser in the headset; the browser's own speech elsewhere) and replies read aloud.
 3. **Answering, starting, stopping and attaching:** permission prompts and questions answered in place; start and stop on any computer.
-4. **Pictures and clips both ways,** then the host takes over the drop page's addresses, and the drop page retires.
+4. **Pictures and clips both ways,** then the host runs the log collector itself, and the drop page stops being a separate service.
 5. **Any other computer:** add one by a link or a pairing request. Every visitor can.
 
 ## Questions for Astra
