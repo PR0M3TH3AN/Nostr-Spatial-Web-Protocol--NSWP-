@@ -1,176 +1,199 @@
-# A maker announces their own world: `announce`
+# A maker announces their own world: `announceWorld`
 
-The kit side of [forge-per-maker-keys](../backlog/forge-per-maker-keys.md). This is a design for review; nothing is built
-yet. It answers the orchestrator's design ask (2026-12-15) on Astra's proposal: a maker publishes from inside the
-Forge page with their own BitLogin signer. That signer signs the editable `#forge` post and a scoped kind 37300 door,
-and the Forge's showcase key is never a fallback.
+The kit side of [forge-per-maker-keys](../backlog/forge-per-maker-keys.md). This is a design for review; nothing is
+built yet.
 
-Marked **[BitLogin]**: what BitLogin has to build or decide. Everything else is the kit's (core, sdk, protocol text,
-vectors) or Astra's (the Forge).
+- **Who asked:** the orchestrator (2026-12-15), on Astra's proposal. A maker publishes from inside the Forge page with
+  their own BitLogin signer, which signs the editable `#forge` post and a scoped kind 37300 door. The Forge's showcase
+  key is never a fallback.
+- **BitLogin's side is agreed:** its `docs/announce-world.md` (its PR 190, merged 2026-12-15). This plan uses its
+  request as written and adds what BitLogin asked NSWP for: fixed names and a shape for the revision tags, with
+  vectors from the generator, to pin its builder to (as its `look.ts` is pinned to `looks.json`).
+
+Marked **[BitLogin]**: theirs to build or decide. Everything else is the kit's (core, sdk, protocol text, vectors) or
+Astra's (the Forge).
 
 ## What is missing today
 
 - The `#forge` post is kind 1 (`sites/forge/src/cloud.ts`, `note()`). `signer.sign` already covers it: kind 1 is
   one of BitLogin's `ORDINARY_KINDS` (`[1, 7]`, `packages/widget/src/embedded/policy.ts`).
-- The door is kind 37300. BitLogin's `signClass` puts it in "careful", and `ASKED_KINDS` (what `propose` may put to
-  the person) is only `[0, 5, 10002]`. So today no world can have a visitor sign a door, account or guest.
-- Widening `sign` or `propose` to 37300 is the wrong fix:
-  - `sign` signs whatever note a world writes, with no question asked.
-  - `propose` shows a whole note the world wrote, so a world could fill a door with any tags it likes (any `r`, any
-    `p`, any `access`).
-- A door is a public claim, "this key published this world", so it gets its own narrow ask. It is put by its
-  **fields**, never as a note: the signer writes every tag itself. That is how `look` already works (NSWP-10, "Asking
-  the person").
+- The door is kind 37300. BitLogin's `signClass` puts it in "careful". `ASKED_KINDS` (what `propose` may put to the
+  person) is only `[0, 5, 10002]`. An application grant naming 37300 would be a standing licence to announce any
+  world under the person's key, and a guest has no application grant. So today no world can have a visitor sign a
+  door.
+- Widening `sign` or `propose` is the wrong fix: both sign a note the world wrote. A door is a public claim, "this
+  key published this world", so it gets its own narrow ask. It is put by its **fields**; the signer writes every tag
+  itself, as `look` does (NSWP-10, "Asking the person").
 
-## The request
+## The request (BitLogin's, as agreed)
 
-From the kit: `signer.announceWorld(door)`, which resolves to the signed event, or to `{ refused, why }`.
-
-On the wire (NSWP-10), with every field named:
-
-```json
-{
-  "t": "announce",
-  "id": "an7",
-  "door": {
-    "d": "forge-6c1f…",
-    "url": "https://forge.bitblocks.network/w/6c1f…/",
-    "title": "Ember Hollow",
-    "summary": "A small valley lit by lava.",
-    "image": "https://forge.bitblocks.network/w/6c1f…/look.png",
-    "modes": ["immersive-vr", "inline-3d"],
-    "comfort": { "locomotion": "teleport", "intensity": "low", "seated": "yes" },
-    "inputs": ["controllers", "hands", "keyboard-mouse"],
-    "topics": ["forge", "landscape"],
-    "languages": ["en"],
-    "audience": "general",
-    "contentWarning": null,
-    "manifest": "https://forge.bitblocks.network/.well-known/nswp.json",
-    "pins": { "post": "<64 hex>", "root": "<64 hex>", "policy": "<64 hex>", "preview": "<64 hex>" }
-  }
-}
+```
+site   → signer   { nswp: "nswp-signer", v: 1, id, t: "announceWorld", maker, world: { …fields } }
+signer → site     { …, t: "asking", id }                 at once
+                  { …, t: "signed", id, event }          after the press: signed and published
+                  { …, t: "refused", id, why? }          no, nobody answered, or not allowed
 ```
 
-- **What comes back:**
-  - First, `asking`: the question is on BitLogin's own page or panel, as for `propose`.
-  - In VR, `confirm` with `what: "announce"` instead (see "In VR").
-  - Then, under the same `id`: `signed` with the whole event, or `refused` with `why` where something true can be
-    said.
-- **How the signer writes the event:**
-  - The tags come from the fields alone, in the order `buildWorldEvent` in `@nswp/core` writes them.
-  - It adds the site mark (`nswp:world`, the asking origin), as on everything it signs for a site.
-  - The pins become four tags from a closed list: `["e", post]`, `["x", root]`, `["forge-policy", policy]`,
-    `["forge-preview", preview]`. Readers that don't know the last two ignore them (§7.3, "Validation").
-  - Pin values are 64 lowercase hex only.
-- **[BitLogin] Who publishes it:** the signer publishes the signed door to the maker's own relays at their press,
-  as `look` does, and the Forge publishes it to its own as well. A door only one side holds is easy to lose.
-- **Not in v1, refused with `why: "fields"`:** `access` and `stock` (a paid world), `p` co-creators (naming other
-  people in a stranger's door), `by-invitation`, and any field not named above.
-- **Limits:** the ask limits BitLogin already has (`ASK_LIMITS`: 2 a minute, 10 an hour), one question at a time,
-  five minutes at most.
+In VR, `confirm` with `what: "announce"` takes the place of `asking`, after the press guard.
+
+| Field | Written as | Checked by the signer |
+| --- | --- | --- |
+| `maker` | (none) | 64 hex: the key this frame is signed in as, account or guest, or `refused`, `why: "maker"` |
+| `world.d` | `d` | The project's stable name: 1 to 64 of `a-z 0-9 -` |
+| `world.route` | `r` | `https` only, and at the asking site's own origin, exactly |
+| `world.title` | `title`, `alt` | 1 to 80 characters, no control characters; the signer writes `alt` itself |
+| `world.summary` | `summary` | Optional, at most 200 characters |
+| `world.preview` | `preview` | NSWP-04's tag: an `https` address, `pano` or `flat`, its SHA-256, an optional `WxH` |
+| `world.revision` | `revision` (below) | Four 64-hex values, under the one tag name NSWP fixes |
+| others | NSWP-01's closed lists | `mode`, `capability`, `comfort`, `input`, `perf`, `audience`, `category`, `items`, `discovery`, `status`: each value from its list, or `refused`, `why: "fields"` |
+
+- **No other tags:** the site writes no tag of its own, no `content`, no `p` and no `a`, so nothing in the door goes
+  unshown on the confirm. `audience: "adult"` makes the signer add `content-warning` itself, as NSWP-01 says.
+- **Not in v1:** `access` (a paid world) and co-creators (`p`). They name money and other keys, and would each need
+  their own words on the confirm.
+- **Replacing:**
+  - The signer first reads the maker's current door at that `d`.
+  - None: "Announce a new world".
+  - One at this same site: "Update your world <old title>".
+  - One at another site: `refused`, `why: "elsewhere"`.
+- **Limits:** BitLogin's `ASK_LIMITS` (2 a minute, 10 an hour). The door is published to the maker's write relays and
+  BitLogin's; the Forge publishes it to its own as well.
+
+## The revision tag: what NSWP fixes
+
+BitLogin signs no tag that exists only in one application's code. So the revision gets one name and one shape in
+NSWP-01, as an optional tag any world may carry. The Forge is the first, but any world built from a signed recipe
+can use it.
+
+```
+["revision", <root>, <source>, <policy>, <preview>]
+```
+
+| Position | Name in `world.revision` | What it is |
+| --- | --- | --- |
+| 1 | `root` | The hash its builder gives this revision of the world's content (the Forge's recipe root) |
+| 2 | `source` | The id of the event that holds its editable source (the Forge's `#forge` post) |
+| 3 | `policy` | The hash of the hosting policy the maker agreed to when publishing |
+| 4 | `preview` | The hash of the preview the maker reviewed before publishing |
+
+- **Its shape:** exactly five strings. Each value is 64 lowercase hex. At most one `revision` tag in an announcement.
+  Any other shape is refused by the builder and ignored by a reader.
+- **What it means to a reader:** nothing is checked against it; it says which revision the maker announced. A client
+  may show the root short ("Revision 3f9a…"), and may find the source by its id. It changes no rule of §7.3, and it
+  is not a permission (§7.3, "Validation").
+- **One tag, not four:** the four values belong together, a revision is one thing, and one fixed name is easier to
+  pin than four. No `e` or `x`: single letters are indexed by relays and read by other clients as references and file
+  hashes, which these are not.
+- **For Astra:** the preview hash may be the same SHA-256 as the `preview` tag's, which is the picture itself. If the
+  Forge's preview hash is something else (a hash of the preview's recipe), NSWP-01 says so in its words. That needs an
+  answer before the text is written.
+
+**The vectors** come from `scripts/generate-vectors.ts`, as `vectors/announce-world.json`:
+
+- Each case gives the request (`maker`, `world`), the asking origin and the signed-in key.
+- What comes out is the unsigned event's tags in order, `alt` and `content-warning` included, or `refused` with its
+  `why`.
+- The cases:
+  - one whole door;
+  - one with each optional field left out;
+  - `audience: "adult"`;
+  - a route at another origin, a route over `http`;
+  - a `d` out of shape, a title too long or with a control character;
+  - a value off each closed list;
+  - a revision value that isn't 64 hex, and a revision with three values;
+  - a maker that isn't the signed-in key;
+  - a field the request doesn't name.
+- BitLogin's builder is pinned to the file. The kit's own builder (`buildAnnouncedWorld` in the core) is generated
+  against it, so the two can't drift.
 
 ## The checks, against verifyOrigin's §7.3
 
-A door the signer signs should verify the moment it is published. So the four §7.3 rules are checked before
-anyone is asked, twice:
+A door should verify the moment it is published, so the four §7.3 rules are checked before anyone is asked:
 
-- by the kit in the Forge page, which can read its own manifest;
+- by the kit in the Forge page, which reads its own manifest;
 - by the signer, which trusts nothing the page says.
 
 | §7.3 rule (`verifyOrigin` check) | The kit, before sending | The signer, before asking |
 | --- | --- | --- |
-| 1. The manifest is from the entry's origin (`same_origin`) | `manifest` must be `<origin of url>/.well-known/nswp.json`; it fetches it from there, same origin | **The core of the scope:** the origin of `url` and of `manifest` must equal the asking origin (the browser's `event.origin`, never a field). https only, no user or password, no fragment in `url`. Refused with `why: "origin"` |
-| 2. The event's key is a listed publisher (`publisher_listed`) | `manifest.publishers[<signed-in key>]` exists | The key it signs with is the one signed in for this site: the account, or the guest key made for this site. Never chosen by the page |
-| 3. Its `d` is listed for that key (`world_listed`) | `publishers[key].worlds` includes `d` | **[BitLogin] decide:** fetch the manifest itself and refuse with `why: "unlisted"`, or leave this to the kit (recommended: fetch it, so a page can't ask for a door that won't verify) |
-| 4. Its `r` equals the world's `entry.url` (`entry_url_matches`) | `normalizeUrl(manifest.worlds[d].entry.url) === normalizeUrl(url)` | **[BitLogin]** as for 3 |
+| 1. The manifest is from the entry's origin (`same_origin`) | It fetches `<origin of route>/.well-known/nswp.json` from its own origin | **The core of the scope:** `route` at the asking origin (the browser's `event.origin`, never a field), https, no user or password |
+| 2. The event's key is a listed publisher (`publisher_listed`) | `manifest.publishers[maker]` exists | `maker` is the key signed in for this site; the page can't choose another |
+| 3. Its `d` is listed for that key (`world_listed`) | `publishers[maker].worlds` includes `d` | Not checked (BitLogin doesn't fetch the manifest). Its "elsewhere" rule stops a site taking over a `d` announced at another site |
+| 4. Its `r` equals the world's `entry.url` (`entry_url_matches`) | `normalizeUrl(manifest.worlds[d].entry.url) === normalizeUrl(route)` | Not checked, as 3 |
 
-In the kit, these run as one call, `verifyOrigin(draftWorld, manifest, manifestUrl)` from `@nswp/core`, on the door
-as it would be signed. Any failed check is refused locally with that check's name, before the signer is bothered.
-Astra's order (stage the files, release the index, routes and publisher grants together, then announce) makes all
-four hold at announce time.
+- **In the kit:** one call, `verifyOrigin(draftWorld, manifest, manifestUrl)` from `@nswp/core`, on the door as it
+  would be signed. A failed check is refused locally, by its name, before the signer is bothered.
+- **Astra's order** makes all four hold at announce time: stage the files, release the index, routes and publisher
+  grants together, then announce.
+- **What comes back** is checked with `isAnnounceAsked(event, { maker, world, origin })` in the core, on the pattern
+  of `isScoreAsked`. It must be:
+  - really signed, by `maker`, kind 37300;
+  - carrying exactly the tags the vectors' builder makes from the request, plus this site's mark.
 
-The field checks are the same on both sides:
+  Then `verifyOrigin` runs on it, parsed, as a visitor's client will.
 
-- `d`, `title`, `summary`, `topics`, `languages`, `modes`, `inputs`, `comfort`, `audience` and `contentWarning`
-  follow `parseWorldEvent`'s own rules and ceilings. A value it would drop is refused, not dropped: the maker must
-  see exactly what is signed.
-- `image` must be on the same origin, so the confirm and the door fetch nothing from elsewhere.
-- **The shared rules:** BitLogin doesn't use `@nswp/core`, so the rules go out as vectors from
-  `scripts/generate-vectors.ts` (`vectors/announce.json`): requests, and whether each is refused and why. Both sides
-  test against them, as `vr-way.json` and the score vectors are used today.
-- **Checking what comes back:** `isAnnounceAsked(event, { pubkey, door, origin })` in the core, on the pattern of
-  `isScoreAsked`. It must be really signed, by the signed-in key, kind 37300, carrying exactly the tags built from the
-  door plus this site's mark. Then `verifyOrigin` runs on it, parsed, as a visitor's client will.
+## Taking down
 
-## Updating and taking down
+Unhosting needs no signature: the Forge drops the grant and the route, and the door stops verifying (rule 2 or 3
+fails). A maker can take their own door down with `propose` kind 5, which exists today.
 
-- **Updating:** the same `d` signed again by the same maker replaces the door (it is addressable). The question says
-  "Update" where the signer has signed that `d` for this site before, and "Publish" otherwise
-  **[BitLogin: it keeps a list of what it signed for each site]**.
-- **Unhosting** needs no signature: the Forge drops the grant and the route, and the door stops verifying (rule 2
-  or 3 fails). The maker can also take their door down themselves with `propose` kind 5, which already exists.
+## The confirm, on a page and in VR
 
-## The question, on a page and in VR
+The signer's words (BitLogin's doc), drawn by the kit in VR exactly as sent:
 
-The same words in both places, written by the signer and never by the world:
+> **Announce a world as <maker's name or short key>?**
+> <title>, at <route's origin and path>
+> Made in <the asking site>. Anyone can see it, and its door will name you as its maker.
+> Revision <short root>. [Announce] [Not now]
 
-- **Heading:** "Publish a world as you" (or "Update your world").
-- **Who:** the account as the Allow shows accounts (name, short key, picture or colour), or "Guest" and the guest's
-  short key. A guest reads one more line: "It will name your guest key. Sign in later to keep it."
-- **What:** the title, large; the address (host and path, in full); the summary's first 140 characters; the
-  audience, and a content warning if there is one, as a warning line.
-- **What it means**, one line each:
-  - "Anyone can find this world. Its door will say you made it."
-  - "<host> hosts it, and can stop hosting it."
-  - "You can take your door down later."
-- **Yes and No:** "Publish" and "Not now", drawn alike, neither the default. Running out counts as Not now.
-- **Not shown:** the pins (four hashes mean nothing to a person), and no picture. The world's own picture would
-  need a fetch or a data address from the page that asked, and the door's look is the Forge's preview anyway.
-
-**In VR** (the kit's half: `ui/vr-way.ts`, a new `what: "announce"` in `VrConfirmWhat`):
-
-- The signer answers with `confirm`: `what: "announce"`, `title`, `words` (the lines above, in order), `warning`
-  (the content warning) and `accounts`/`chosen` as for the Allow.
-- The kit draws them on the same sheet as the other VR-way questions: the heading, the account row, the title, the
-  address in the monospace face, the lines, and two equal buttons at the bottom.
-- The trigger presses; the wrist menu stays reachable behind it (the arrival trial now checks that).
-
-**[BitLogin] decide: who gets it in VR.** Today the VR way is opt-in at the phone pairing, and it is off
-(`VR_WAY`). A guest never pairs, so as it stands a guest in a headset would have to take it off to publish.
-
-- **Recommended:** draw `announce` in VR for everyone signed in, guests included, without the VR-way opt-in.
-- **Why that is safe enough:** what it can sign is this narrow door, bound to the asking origin, which already
-  controls whether the door verifies. A page faking the panel gains nothing it couldn't get by asking.
-- The visitor's experience comes first (the owner's first rule). The owner should hear this choice before it ships
-  (rule 18): it narrows nothing, but it does change who may be asked in VR.
+- **An update** says "Update your world <old title>", and shows the old and new title and address where they differ.
+- **A guest** reads, every time: "This world is signed by a guest account that lives in this browser only. If this
+  site's data is cleared, nobody can update it again. Secure your account first to keep it."
+  - "Secure this account" is offered first, on the same screen.
+  - A guest kept only for this visit (a private window, Brave's default) reads instead that the window forgets the
+    key when it closes. It is warned, never refused.
+  - Decided (the orchestrator, 2026-12-15, from the owner's words): guests publish.
+- **[BitLogin] The question in VR:** guests never pair a phone, so the VR way's opt-in would leave a guest in a
+  headset unable to publish.
+  - The kit draws `what: "announce"` for anyone the signer sends it to.
+  - Whether the signer sends it to every signed-in maker in VR, guests included, is BitLogin's switch. Recommended:
+    yes.
+  - The ask is bound to the asking origin, which already decides whether the door verifies. A page faking the panel
+    gains nothing it couldn't get by asking.
+- **In the kit (`ui/vr-way.ts`):**
+  - a new `what: "announce"` in `VrConfirmWhat`;
+  - drawn on the VR-way sheet: the heading, the account row, the title, the address in the monospace face, the
+    signer's lines, and the guest's two buttons in the order sent;
+  - Announce and Not now drawn alike, pressed with the trigger. The wrist menu stays reachable behind it
+    (`trials/arrive-immersive.mjs` checks that now).
 
 ## The pieces, in order
 
-1. **Kit, protocol text:** NSWP-10, a new `announce` row and its section beside `look`. NSWP-01 gets the four pin
-   tags and what each means. The spec's §7.3 is unchanged.
-2. **Kit, core:** the door's field rules, `buildAnnounceEvent` (built on `buildWorldEvent`), `isAnnounceAsked`, and
-   `vectors/announce.json` from the generator.
-3. **Kit, sdk:**
-   - `signer.announceWorld(door)` with the `verifyOrigin` pre-check;
+1. **NSWP, protocol text and vectors (the first PR, what BitLogin waits on):**
+   - NSWP-01: the `revision` tag, its shape and meaning;
+   - NSWP-10: the `announceWorld` row and its section beside `look`;
+   - the core's `buildAnnouncedWorld` and `isAnnounceAsked`;
+   - `vectors/announce-world.json` from the generator.
+
+   §7.3 is unchanged.
+2. **NSWP, the sdk:**
+   - `signer.announceWorld({ maker, world })`, with the `verifyOrigin` pre-check;
    - `what: "announce"` in the VR way;
    - the docs (controls-kit.md, signing), the plugin skill, and the template's README where it covers publishing.
-4. **[BitLogin]:**
-   - `announce` in the widget's policy: a careful ask, never `sign` or `propose`;
-   - the origin binding and the field and manifest checks against the vectors;
-   - its page's question, and the `confirm` in VR;
-   - the list of what it signed for "Update";
-   - publishing to the maker's relays.
-5. **Astra (the Forge):**
+3. **[BitLogin]:**
+   - `announceWorld` in the widget's policy, pinned to the vectors;
+   - the "elsewhere" read;
+   - its page's question with the guest's lines, and `confirm` in VR;
+   - publishing to the maker's relays and its own.
+4. **Astra (the Forge):**
    - the Publish review;
    - the manifest made from the reviewed hosted inventory (no duplicate ids or routes, no author mismatch);
    - stage, then release atomically, then `announceWorld`;
    - unhosting drops the grant and the route.
-6. **BitPortal:** "Made in the Forge by <maker>" kept apart from curation marks; the "publisher changed" warning per
-   maker. This is BitPortal's wording, as in the backlog item.
+5. **BitPortal:** "Made in the Forge by <maker>", kept apart from curation marks, and the "publisher changed" warning
+   per maker.
 
-Done looks like the backlog item's list. The kit's own check is a sealed trial in which a made-up signer answers
-`announce`, run at the Forge page:
+**Done** looks like the backlog item's list. The kit's own check is a sealed trial at the Forge page, with a made-up
+signer answering `announceWorld`:
 
-- the door comes back;
-- it verifies against the Forge's own manifest;
+- the door comes back, matches the vectors and verifies against the Forge's own manifest;
 - a door for another origin, an unlisted `d`, or a paid field is refused before anyone is asked.
