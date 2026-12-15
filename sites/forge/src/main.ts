@@ -43,6 +43,11 @@ async function opening(): Promise<{ recipe: Recipe; from: string; asked?: string
 }
 
 let forge: Forge | null = null;
+/** Where its doors stand (`doors` below), to hold each on the ground under it. */
+const DOORS: [number, number, number][] = [
+  [-5.5, 0, 7.5],
+  [5.5, 0, 7.5],
+];
 
 void startWorld({
   site: "forge",
@@ -52,7 +57,12 @@ void startWorld({
   palette: { ground: 0x0a0d0a, accent: 0x8cff6a, text: "#eaffe0" },
   environment: { skyline: false, constellations: false, dust: false },
   entryPoints: { "main-entrance": { position: [0, 0, 4], yaw: 0, places: [{ position: [-1.2, 0, 4], yaw: 0 }, { position: [1.2, 0, 4], yaw: 0 }, { position: [-2.4, 0, 4], yaw: 0 }, { position: [2.4, 0, 4], yaw: 0 }, { position: [0, 0, 5.2], yaw: 0 }, { position: [-1.2, 0, 5.2], yaw: 0 }, { position: [1.2, 0, 5.2], yaw: 0 }] } },
-  doors: [],
+  // Doors onward, behind and either side of where a visitor arrives, as every world has: each stands on the ground
+  // under it however that is sculpted (`holdDoor` below).
+  doors: [
+    { to: "gallery", label: "The Gallery", position: [-5.5, 0, 7.5] },
+    { to: "workshop", label: "The Workshop", position: [5.5, 0, 7.5] },
+  ],
   middle: [0, 0],
   reach: 31,
   welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
@@ -92,6 +102,11 @@ void startWorld({
       // The kit's welcome sign (drawn at `welcome`), held above the ground like the hash's: nothing sculpted buries it.
       const welcome = kit.scene.children.find((o) => o instanceof THREE.Sprite && Math.abs(o.position.x - WELCOME_AT[0]) < 1e-6 && Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6);
       if (welcome) forge.holdSign(welcome, WELCOME_AT[0], WELCOME_AT[1]);
+      // The kit's doorways, stood after this world's build: found where its doors say, and held on the ground.
+      for (const door of DOORS) {
+        const gate = kit.scene.children.find((o) => o instanceof THREE.Group && Math.abs(o.position.x - door[0]) < 1e-6 && Math.abs(o.position.z - door[2]) < 1e-6);
+        if (gate) forge.holdDoor(gate, door[0], door[2]);
+      }
       kit.note("forge-ready", true);
       kit.note("picture-ready", true);
     });
@@ -104,6 +119,7 @@ void startWorld({
         groundHere: () => forge?.groundHere() ?? null,
         eyeClear: () => forge?.eyeClearNow() ?? null,
         signs: () => forge?.signTops() ?? null,
+        doors: () => forge?.doorFeet() ?? null,
       },
     });
     return {

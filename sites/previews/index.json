@@ -109,15 +109,15 @@
     }
   },
   "forge": {
-    "sha256": "b6f62e9890f48f6027a10b49b1797e0a2cd57f96ec6e6b12a678c72cebef7eba",
+    "sha256": "278cc060ca53d57d00cfff5ad05d14638cd7b5afcdcdfc06515d94c9bd0e19b4",
     "width": 2048,
     "height": 1024,
-    "bytes": 20114,
+    "bytes": 27340,
     "soft": {
-      "sha256": "ecdc97d758b1ec9b3bdac0c3faa549a542ad6ec815587c9980842ee7ac7583dd",
+      "sha256": "9907067d1f52ba2083954590fc947093f8552d62d48f21baecbd724b9f253864",
       "width": 256,
       "height": 128,
-      "bytes": 1298
+      "bytes": 1464
     }
   },
   "starter": {

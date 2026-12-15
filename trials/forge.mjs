@@ -133,6 +133,8 @@ try {
     const hud = page.locator("nswp-hud");
     const bar = await hud.getByRole("button", { name: /^(Go to )?Cyberspace\b/ }).first().isVisible({ timeout: 5000 }).catch(() => false);
     check("arrive: Cyberspace is a key on the bar a visitor sees", bar, bar);
+    const doors = await ev(() => ({ to: window.__nswpTest.doors().map((d) => d.url), feet: window.__forge.doors() }));
+    check("arrive: two doors onward (the Gallery, the Workshop), each standing on the ground under it", doors.to.length === 2 && doors.to.some((u) => /gallery\./.test(u)) && doors.to.some((u) => /workshop\./.test(u)) && doors.feet?.length === 2 && doors.feet.every((f) => Math.abs(f.off) < 0.01), doors);
     // Enter VR is offered only where a headset is (a desk without one is shown none): the headset part below goes in
     // by a real press of it.
     const menu = await hud.getByRole("button", { name: /menu/i }).first().isVisible({ timeout: 5000 }).catch(() => false);
@@ -224,6 +226,8 @@ try {
     await page.keyboard.press("Control+KeyY");
     const r = await settled(2);
     check("desk: Ctrl+Y redoes it: the cave's root again", !!r && r.root === f2.root && r.redoable === 0, r);
+    const feet = await ev(() => window.__forge.doors());
+    check("desk: after the strokes, the doors still stand on the ground", feet?.length === 2 && feet.every((f) => Math.abs(f.off) < 0.01), feet);
     // Kept on this device under its hash.
     const kept = await ev((root) => ({ text: localStorage.getItem(`forge:${root}`), last: localStorage.getItem("forge:last") }), f2.root);
     check("desk: the recipe kept on this device under its hash", !!kept.text && kept.last === f2.root, { last: kept.last, has: !!kept.text });

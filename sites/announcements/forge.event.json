@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1797299781,
+  "created_at": 1797300734,
   "tags": [
     [
       "d",
@@ -20,16 +20,16 @@
     ],
     [
       "preview",
-      "https://forge.bitblocks.network/previews/b6f62e9890f48f6027a10b49b1797e0a2cd57f96ec6e6b12a678c72cebef7eba.webp",
+      "https://forge.bitblocks.network/previews/278cc060ca53d57d00cfff5ad05d14638cd7b5afcdcdfc06515d94c9bd0e19b4.webp",
       "pano",
-      "b6f62e9890f48f6027a10b49b1797e0a2cd57f96ec6e6b12a678c72cebef7eba",
+      "278cc060ca53d57d00cfff5ad05d14638cd7b5afcdcdfc06515d94c9bd0e19b4",
       "2048x1024"
     ],
     [
       "preview",
-      "https://forge.bitblocks.network/previews/ecdc97d758b1ec9b3bdac0c3faa549a542ad6ec815587c9980842ee7ac7583dd.webp",
+      "https://forge.bitblocks.network/previews/9907067d1f52ba2083954590fc947093f8552d62d48f21baecbd724b9f253864.webp",
       "pano-soft",
-      "ecdc97d758b1ec9b3bdac0c3faa549a542ad6ec815587c9980842ee7ac7583dd",
+      "9907067d1f52ba2083954590fc947093f8552d62d48f21baecbd724b9f253864",
       "256x128"
     ],
     [
@@ -43,6 +43,10 @@
     [
       "capability",
       "webxr"
+    ],
+    [
+      "capability",
+      "spatial-portals"
     ],
     [
       "capability",
@@ -125,6 +129,6 @@
       "Spatial world listing: The Forge"
     ]
   ],
-  "content": "Choose Add ground or Dig and drag across the hills, or hold the trigger in a headset. Every stroke can be undone and redone. The world is kept as a recipe, a seed and your strokes in order, named by the hash of that recipe, and your own device makes the terrain from it: reopen any state you made here from its hash. An early experiment: what you sculpt stays on your device, so others in the room walk their own hills, not yours.",
+  "content": "Choose Add ground or Dig and drag across the hills, or hold the trigger in a headset. Every stroke can be undone and redone. The world is kept as a recipe, a seed and your strokes in order, named by the hash of that recipe, and your own device makes the terrain from it: reopen any state you made here from its hash. Doors lead on to the Gallery and the Workshop. An early experiment: what you sculpt stays on your device, so others in the room walk their own hills, not yours.",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c"
 }
