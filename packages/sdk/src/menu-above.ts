@@ -235,7 +235,7 @@ export function describeWorld(view: UiView, state: Partial<MenuState> = {}, help
       }))
       .filter((s) => s.rows.length > 0 || s.card || (s.id === "help" && about)),
     // The world's own tile beside the client's arch (core `MenuTile`): its name and icon, and its tabs or its press.
-    ...(view.world ? { tile: { name: view.world.name, ...(view.world.icon ? { icon: view.world.icon } : {}), ...(view.world.press ? { press: true as const } : { tabs: view.world.tabs }) } } : {}),
+    ...(view.world ? { tile: { name: view.world.name, ...(view.world.icon ? { icon: view.world.icon } : {}), ...(view.world.press ? { press: true as const, ...(view.world.toggle ? { toggle: true as const } : {}) } : { tabs: view.world.tabs }) } } : {}),
     // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
     // stand in the Bag, the visitor's own tab, which is never said upward: so they go up as rows of no tab, and lead
     // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world

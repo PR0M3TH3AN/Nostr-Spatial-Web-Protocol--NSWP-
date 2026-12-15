@@ -1771,7 +1771,7 @@ controls.setPlaying(false);     // the round is over: the bar is back at once
 | `"hidden"` | Nothing | Nothing, until the visitor summons it or the world calls `xrConsole.setOpen(true)` or `hud.setOpen(true)` |
 | While a round is played (`setPlaying(true)`, any level but hidden), or `"quiet"`, or the mouse taken | What the kit does, in every world: only the faint mark in the chosen corner. The summons (`~`) brings the whole HUD up in its own places, lets the mouse go and leaves full screen alone; Enter, the arrows or a click move between its menus and the number keys press its bar; `~` or Escape puts it all away. With a free mouse, moving it into the mark's corner does the same. On a phone the mark floats alone, smaller, with no tile behind it: a tap brings the HUD up, a tap on the game puts it away. A world with a tile of its own has its menu opened first, the arch at the head of its tabs; the first time, a line says "BitPortal's menu: the arch, or ← then Enter." | The arch on a forearm turned palm up; select it |
 
-**A game with its own menu** follows [the game standard](world-owned-interface.md) on top of that. Keep the Arch clear. The menu key and two-finger hold summon the game's UI (its `worldMenu`, with `press` for a menu the game draws itself). Only activating the Arch opens the visitor interface, and the Arch is a toggle: while that is up, the game's mark is in the Arch's spot and goes back to the game ("The Arch is a toggle" in the game standard; one call for it in the kit is the next piece). The kit's own renderer can expand on hover and show a full bar, so check both behaviours when adapting it for a game.
+**A game with its own menu** follows [the game standard](world-owned-interface.md) on top of that. Keep the Arch clear. The menu key and two-finger hold summon the game's UI (its `worldMenu`, with `press` for a menu the game draws itself). Only activating the Arch opens the visitor interface, and the Arch is a toggle: while that is up, the game's mark is in the Arch's spot and goes back to the game ("The Arch is a toggle" in the game standard): `worldMenu({ name, icon, press, toggle: true })` ("The world's tile"). The kit's own renderer can expand on hover and show a full bar, so check both behaviours when adapting it for a game.
 
 The menu's button is the mark in every form: a lit doorway in a glass tile, in the world's colours, with no words. Its name, "Menu", is read aloud, and its key opens it; with a mouse, a hint says both on hover. `markSvg()` (from `nswp-sdk/ui`) gives the same mark as a picture, from the same numbers, for a page's or an app's icon: `markSvg({ accent: "#4fd08b" })` in a place's own colour, `markSvg({ tile: false })` for the doorway alone. The kit's own pictures of it are in `packages/sdk/assets/mark/` (`mark.svg`, `mark-tile.svg`, and the tile at 180, 192 and 512, and 512 maskable), made by `sh scripts/heavy.sh npx tsx scripts/make-mark.mjs`; `--accent '#rrggbb' --out <dir>` makes a set in another colour. Each reference site's page has the mark as its icon, in its own accent, and the tile for a phone's home screen.
 
@@ -1948,6 +1948,8 @@ headset's forearm:
 controls.worldMenu({ name: "The Range", icon: "trophy", tabs: ["loadout", "range"] });
 // Or a press of the world's own, for a menu it draws itself.
 controls.worldMenu({ name: "Inventory", icon: "bag", press: () => inventory.open() });
+// Or, for a game with its own interface: the arch is a toggle with it (below).
+controls.worldMenu({ name: "COMBATRIG", icon: "star", press: () => game.showInterface(), toggle: true });
 // Or a picture of its own (a small canvas), drawn inside the tile's frame, never full-bleed.
 controls.worldMenu({ name: "The Range", picture: () => badge, tabs: ["loadout"] });
 controls.worldMenu(null); // gone
@@ -1956,9 +1958,19 @@ controls.worldMenu(null); // gone
 - **Game interfaces.** Follow [the game standard](world-owned-interface.md).
   The desk key and two-finger hold open game pause first. Only activation of
   the Arch switches to the visitor controls. Keep the two interfaces mutually
-  exclusive. Return to the game with its mark or dismiss. The default tab
-  renderer can place the game tile and Arch beside one another. In a headset
-  both stand on the forearm.
+  exclusive. Return to the game with its mark or dismiss.
+- **The arch as a toggle** (`toggle: true`, with `press`): for a game that
+  draws its own interface ("The Arch is a toggle" in the game standard). No
+  tile stands beside the arch. While BitPortal's menu is open, the arch's own
+  spot wears the game's tile (its icon in the game's colour; "Back to
+  COMBATRIG" read aloud and in the hint), and a press there puts BitPortal's
+  menu away and calls `press`: show the game's interface again there. With
+  the menu put away the arch is there as always. The same at a desk, on a
+  phone (the mark, while stepped in), on the forearm, in an engine's arm
+  pictures (`armTiles`: `world` is false, and the arch's half is the game's
+  tile while the menu is open) and through a framing client (NSWP-02,
+  `tile`). Without `press`, `toggle` isn't read: a tile of tabs stays beside
+  the arch.
 
 - **It never passes for the arch.** `worldMenu` returns false (and says why in
   the console) for the names "BitPortal", "Menu", "BitPortal's menu" or
@@ -1975,7 +1987,9 @@ controls.worldMenu(null); // gone
   `icon`). The kit draws them, and a row pressed is the signal
   `world_row_pressed(id)`. For a menu the world draws itself:
   `Nswp.world_menu("The Range", "trophy", [], {"press": true})` and the signal
-  `world_menu_pressed()`. An empty name takes the tile away.
+  `world_menu_pressed()`; for the arch as a toggle,
+  `Nswp.world_menu("COMBATRIG", "star", [], {"press": true, "toggle": true})`.
+  An empty name takes the tile away.
 
 **What a world must do.**
 

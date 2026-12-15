@@ -91,14 +91,31 @@ export function keyX(d: InstrumentDecl, key: number): number {
 }
 
 /**
- * What its player sits on, in the player's own frame (+z the way it faces): a kit bench, solid and in the kit's own
- * style, drawn in `material` (a world's own alloy, so it matches its other benches), or null where its player stands.
+ * An orchestra player's chair, plain: `addBench`'s seat (0.6 m), back and legs as unbevelled boxes, with its line of
+ * light under the seat's front. A band's chairs are seen from the nave under their players, where a bench's bevels,
+ * slats and rails don't show, and seven of those were 4,382 triangles a view, as much as the hall's next mesh (the
+ * Messiah's band in a headset, 2026-12-14). This is 74 a chair; the top of its seat is the bench's (`BENCH_TOP`).
+ */
+export function addOrchestraChair(b: MeshBuilder, soft: THREE.ColorRepresentation): void {
+  b.box([0.6, 0.07, 0.46], [0, 0.45, 0], { color: soft });
+  b.line([-0.26, 0.412, 0.2], [0.26, 0.412, 0.2], 0.018, [0, -1, 0], { glow: 0.9 });
+  b.box([0.5, 0.3, 0.03], [0, 0.69, -0.2], { color: soft });
+  for (const x of [-0.24, 0.24]) {
+    b.box([0.05, 0.86, 0.05], [x, 0.45, -0.2], {});
+    b.box([0.05, 0.42, 0.05], [x, 0.21, 0.18], {});
+  }
+}
+
+/**
+ * What its player sits on, in the player's own frame (+z the way it faces): a kit bench or stool, solid and in the
+ * kit's own style, or an orchestra's plain chair (`addOrchestraChair`), drawn in `material` (a world's own alloy, so it
+ * matches its other benches), or null where its player stands.
  */
 export function instrumentSeat(d: InstrumentDecl, material: THREE.Material): THREE.Mesh | null {
   if (!d.seat) return null;
   const b = new MeshBuilder().at();
   if (d.seat.kind === "stool") addStool(b, "#3a2f45", { height: d.seat.height });
-  else if (d.seat.kind === "chair") addBench(b, "#3a2f45", { length: 0.6 });
+  else if (d.seat.kind === "chair") addOrchestraChair(b, "#3a2f45");
   else addBench(b, "#3a2f45", { length: d.seat.length, back: false });
   const bench = b.build(material);
   bench.name = `seat-${d.id}`;
