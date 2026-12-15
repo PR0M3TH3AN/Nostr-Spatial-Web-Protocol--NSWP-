@@ -44,8 +44,11 @@ In VR, a world's page owns the session, so the shell can't draw there itself. Ho
   - or **hold to speak**: hold a button at a desk, the grip in the headset, or the button on a phone. Your words show as you speak and go when you let go.
   - **Read replies aloud** is a switch per session.
 - **The suggested next prompt:** Claude Code and Codex both show a suggested next prompt as faded text in their input. The panel shows it the same way, faded in the message box, and one press sends it: Tab or Send at a desk, a pull of the trigger in the headset, or saying "send it". It's never sent on its own. (The owner, 2026-12-15: "Can we somehow include that in the Bitbrowser chat as well?")
-  - Where the tool writes its suggestion somewhere a host can read, the host passes it on with the session's messages. NSWP-Agents is checking this for both tools.
-  - Where it doesn't, the panel shows no suggestion, rather than spending a model call on one. Making a suggestion of its own is a later choice, and the owner's, since each one would cost a call.
+  - **What NSWP-Agents found (2026-12-15, reading files only):** neither tool writes its suggestion anywhere a host can read for a session that's already running.
+    - Claude Code makes it inside the session and sends it only to the attached client.
+    - Codex's engine has none; ChatGPT Desktop's suggestions are made by the app itself.
+  - **For Claude sessions the host starts or attaches to** through the Agent SDK (phase 3), the SDK's `promptSuggestions` option gives one suggestion per turn at almost no cost, since it reuses the session's cache. The host passes it on with the session's messages.
+  - **Everywhere else,** the panel shows none rather than spending a model call. Making one of its own stays a later choice, and the owner's, since each would cost a call.
 - **Answer in place:** a permission prompt shows the exact command with **Allow once**, **Allow for this session** and **Say no**. A question gets an **Answer** box.
 - **Start one, stop one, open on its computer:** start on a computer, in a folder, as Claude Code or Codex. Stop ends its turn. "Open on the laptop" opens it in the Claude app or a terminal there.
 - **Add a computer:** a link or a pairing request, as Your computers does.
