@@ -36,6 +36,11 @@ export interface LettersView {
   /** What the panel says where they write: who can read it. */
   lead: string;
   limit: number;
+  /**
+   * A next message suggested by whoever fills it (an agent's own suggested next prompt), drawn faded where they
+   * write. One press sends it (`take`); it is never sent on its own. "" for none.
+   */
+  suggestion: string;
   version: number;
 }
 
@@ -56,6 +61,12 @@ export interface LettersOptions {
   lead?(name: string): string;
   /** `lines` comes in the order to draw it (a session's replies under what they answer), not to be put in time order. */
   ordered?: boolean;
+  /**
+   * A next message to suggest, or "" for none: an agent's own suggested next prompt, as Claude Code and Codex show
+   * one. Asked each time it is drawn. Shown faded where they write, and sent only when they press for it (`take`).
+   * Once taken, the same words aren't suggested again.
+   */
+  suggestion?(): string;
 }
 
 export interface UiLetters {
@@ -69,6 +80,12 @@ export interface UiLetters {
   seen(): void;
   /** Send what the visitor wrote. Returns a few words if it couldn't even be tried, or null. */
   send(text: string): string | null;
+  /**
+   * The visitor pressed to send the suggestion (Tab or Send on an empty box at a desk, the trigger on "Send it" in a
+   * headset): it is sent as `send` sends. Returns a few words if it couldn't be tried, or null; nothing at all is
+   * done where there is no suggestion.
+   */
+  take(): string | null;
   view(): LettersView;
 }
 
@@ -78,15 +95,29 @@ export function createUiLetters(changed: () => void, now: () => number = () => D
   let said = "";
   let version = 0;
   let count = 0;
+  /** The suggestion last taken: not shown again, as it has been sent. */
+  let taken = "";
+  const suggested = (): string => {
+    const mine = opts;
+    if (!mine?.suggestion) return "";
+    let words = "";
+    try {
+      words = cleanMessage(mine.suggestion(), mine.limit ?? MESSAGE_LIMITS.chars);
+    } catch {
+      return "";
+    }
+    return words && words !== taken ? words : "";
+  };
   const bump = () => {
     version++;
     changed();
   };
-  return {
+  const ui: UiLetters = {
     attach(next) {
       opts = next;
       waiting = [];
       said = "";
+      taken = "";
       bump();
     },
     detach() {
@@ -99,6 +130,12 @@ export function createUiLetters(changed: () => void, now: () => number = () => D
     touch: bump,
     seen() {
       opts?.seen?.();
+    },
+    take() {
+      const words = suggested();
+      if (!words) return null;
+      taken = words;
+      return ui.send(words);
     },
     send(text) {
       const mine = opts;
@@ -144,8 +181,10 @@ export function createUiLetters(changed: () => void, now: () => number = () => D
         said,
         lead: name && opts?.lead ? opts.lead(name) : name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
         limit: opts?.limit ?? MESSAGE_LIMITS.chars,
+        suggestion: suggested(),
         version,
       };
     },
   };
+  return ui;
 }

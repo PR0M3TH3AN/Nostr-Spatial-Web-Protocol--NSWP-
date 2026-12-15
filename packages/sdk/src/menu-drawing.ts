@@ -1281,9 +1281,15 @@ export interface ChatLayout {
   tabs: MenuBox[];
   title: string;
   close: MenuBox;
-  /** The box to write in and its button, pressed together: the kit's keyboard asks for the words. */
+  /**
+   * The box to write in and its button, pressed together: the kit's keyboard asks for the words. Where a
+   * conversation has a suggestion, the box shows it faded and the button is "Send it" (`chat-suggestion`), which
+   * sends it with one press; the box still asks for other words.
+   */
   write: MenuBox;
   send: MenuBox;
+  /** The box shows a suggestion, not what to write. */
+  suggested: boolean;
   /** Words over the list (the feed's and a conversation's own), and what was last said about sending. */
   lead: string[];
   said: string[];
@@ -1385,11 +1391,22 @@ export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; hei
   const formH = 2 * C.form.pad + C.form.box + 1;
   // Where to write: at the foot for the room and a conversation, at the top for the feed, as the flat panel has it.
   const feed = side === "feed";
-  const sendWords = feed ? "Send out a post" : "Send";
+  const suggestion = side === "letters" ? view.letters.suggestion : "";
+  const sendWords = feed ? "Send out a post" : suggestion ? "Send it" : "Send";
   const sendW = 26 + m(sendWords, font(scale, 1, feed ? 650 : 500)) + 2;
   const formY = feed ? headH + leadH : o.height - 1 - formH;
-  const write = { id: "chat-write", kind: "field", x: 1 + C.form.pad, y: formY + 1 + C.form.pad, w: width - 2 - 2 * C.form.pad - C.form.gap - sendW, h: C.form.box, lines: [feed ? "Write a post" : side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room"] };
-  const send = { id: "chat-write", kind: "row", x: write.x + write.w + C.form.gap, y: write.y, w: sendW, h: C.form.box, lines: [sendWords] };
+  const writeW = width - 2 - 2 * C.form.pad - C.form.gap - sendW;
+  // A suggestion as much as fits on the box's one line, cut with an ellipsis.
+  const fitted = (words: string): string => {
+    const f = font(scale, 16 / (S * scale) * scale);
+    const room = writeW - 22;
+    if (m(words, f) <= room) return words;
+    let n = words.length;
+    while (n > 1 && m(`${words.slice(0, n).trimEnd()}…`, f) > room) n--;
+    return `${words.slice(0, n).trimEnd()}…`;
+  };
+  const write = { id: "chat-write", kind: "field", x: 1 + C.form.pad, y: formY + 1 + C.form.pad, w: writeW, h: C.form.box, lines: [feed ? "Write a post" : suggestion ? fitted(suggestion.replace(/\s+/g, " ")) : side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room"] };
+  const send = { id: suggestion ? "chat-suggestion" : "chat-write", kind: "row", x: write.x + write.w + C.form.gap, y: write.y, w: sendW, h: C.form.box, lines: [sendWords] };
   // The list: as many of the newest as fit.
   const listTop = feed ? formY + formH + saidH : headH + leadH;
   const listBottom = feed ? o.height - 1 : formY - saidH;
@@ -1452,7 +1469,7 @@ export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; hei
     }
   const emptyWords = side === "room" ? "Nobody has written anything yet. What is written here goes to the people in this room, and is kept nowhere." : side === "feed" ? (view.feed.loading ? "Finding your posts." : "You haven't sent out a post yet.") : "Nothing written yet.";
   const empty = raw.length ? [] : wrapWords(m, emptyWords, font(scale), width - 2 - 28);
-  return { width, height: o.height, side, tabs, title, close, write, send, lead, said, lines, links, empty };
+  return { width, height: o.height, side, tabs, title, close, write, send, suggested: !!suggestion, lead, said, lines, links, empty };
 }
 
 /** Paint a laid-out panel onto `g`, at `o.scale`. */
@@ -1525,11 +1542,11 @@ export function drawChat(g: G, view: UiView, L: ChatLayout, o: { scale: number; 
   const small = font(scale, 0.9);
   L.lead.forEach((line, i) => text(line, 1 + 14, headH + 1 + 8 + i * 0.9 * LHpx, small, ink(0.7)));
   // Where to write: pressed, the kit's keyboard asks for the words.
-  const hot = o.hot === "chat-write";
+  const hot = o.hot === L.send.id;
   box(L.write.x, L.write.y, L.write.w, L.write.h, 9);
   g.fillStyle = ink(0.07);
   g.fill();
-  g.strokeStyle = hot ? acc(1) : ink(0.22);
+  g.strokeStyle = o.hot === L.write.id ? acc(1) : ink(0.22);
   g.stroke();
   g.textBaseline = "middle";
   g.font = font(scale, 16 / (S * scale) * scale);

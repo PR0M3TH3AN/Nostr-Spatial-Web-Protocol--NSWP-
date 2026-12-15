@@ -264,6 +264,30 @@ export const RELAY_KEEP_MS = 30_000;
  */
 export const RELAY_SUBS_PER_SOCKET = 8;
 
+/**
+ * Signing in to a relay that asks (NIP-42): given the relay's address and the challenge it sent on this connection,
+ * the visitor's signed kind 22242 for exactly that relay and challenge, or null where they won't or can't. Asked
+ * only when a relay refuses an asking or a publishing with "auth-required:", once for each connection.
+ */
+export type RelayAuth = (relay: string, challenge: string) => Promise<NostrEvent | null>;
+
+/** A relay's sign-in (NIP-42): sessions.ts has it as `RELAY_AUTH_KIND`, said here too as that file depends on this. */
+const AUTH_KIND = 22242;
+
+/**
+ * How long a relay is given to say whether it took a sign-in, from when it was sent. The signer's own time is not
+ * counted: an asking waits for it as long as it would for the relay's answer (its own bound, again).
+ */
+export const RELAY_AUTH_MS = 4000;
+
+/** Whether a signed event is a sign-in for exactly this relay and this challenge: nothing more is sent to it. */
+export function isRelayAuthFor(event: unknown, relay: string, challenge: string): event is NostrEvent {
+  if (!verifyEvent(event) || event.kind !== AUTH_KIND || event.content !== "") return false;
+  const one = (name: string) => event.tags.filter((t) => t[0] === name);
+  const r = one("relay"), c = one("challenge");
+  return r.length === 1 && c.length === 1 && r[0]![1] === relay && c[0]![1] === challenge;
+}
+
 /** One asking (or one publishing) on a shared connection. */
 interface RelayUser {
   opened(): void;
@@ -285,7 +309,71 @@ interface RelayConn {
    * joins it, and it ends once the askings already on it have each ended in their own time.
    */
   stale: boolean;
+  /** The challenge the relay last sent on it (NIP-42), if it sent one. */
+  challenge?: string;
+  /** Signing in on it, under way or done (true where the relay took it). A new challenge starts it afresh. */
+  signIn?: Promise<boolean>;
+  /** A sign-in sent and waiting for the relay's OK. */
+  authWait?: { id: string; done: (ok: boolean) => void };
+  /** Waiting for a challenge: a relay may refuse first and send it after. */
+  challengeWait?: Set<() => void>;
 }
+
+/**
+ * Sign in on a connection with `auth`, once: every asking on it that is refused shares the one sign-in. True where
+ * the relay took it. The sign-in must be for this connection's own relay and its own challenge, or it isn't sent.
+ */
+function signInOn(c: RelayConn, auth: RelayAuth): Promise<boolean> {
+  if (c.signIn) return c.signIn;
+  if (c.ended) return Promise.resolve(false);
+  const attempt: Promise<boolean> = (async () => {
+    // NIP-42 lets a relay send its challenge at any time: one that refused first is given a moment to send it.
+    if (!c.challenge)
+      await new Promise<void>((resolve) => {
+        const waiters = (c.challengeWait ??= new Set());
+        const go = () => {
+          clearTimeout(timer);
+          waiters.delete(go);
+          resolve();
+        };
+        const timer = setTimeout(go, RELAY_ANSWER_MS);
+        waiters.add(go);
+      });
+    const challenge = c.challenge;
+    if (!challenge || c.ended) return false;
+    let event: NostrEvent | null = null;
+    try {
+      event = await auth(c.url, challenge);
+    } catch {
+      event = null;
+    }
+    if (!event || !isRelayAuthFor(event, c.url, challenge) || c.ended || c.challenge !== challenge) return false;
+    const sent = event;
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => finish(false), RELAY_AUTH_MS);
+      const finish = (ok: boolean) => {
+        clearTimeout(timer);
+        if (c.authWait?.id === sent.id) c.authWait = undefined;
+        resolve(ok);
+      };
+      c.authWait = { id: sent.id, done: finish };
+      try {
+        c.ws.send(JSON.stringify(["AUTH", sent]));
+      } catch {
+        finish(false);
+      }
+    });
+  })();
+  c.signIn = attempt;
+  // Refused, or not answered: the next refusal may try again, with whatever challenge the relay sends then.
+  void attempt.then((ok) => {
+    if (!ok && c.signIn === attempt) c.signIn = undefined;
+  });
+  return attempt;
+}
+
+/** Whether a relay's words say it wants a sign-in first (NIP-42's machine-readable prefix). */
+const wantsAuth = (words: unknown): boolean => typeof words === "string" && words.startsWith("auth-required:");
 const conns = new Map<string, RelayConn[]>();
 const keepMs = () => (typeof document !== "undefined" ? RELAY_KEEP_MS : 0);
 /** How many connections have been opened, and how many askings have used one already open: for trials and tests. */
@@ -294,6 +382,8 @@ export const relayCounts = { opened: 0, shared: 0 };
 function endConn(c: RelayConn, status: string): void {
   if (c.ended) return;
   c.ended = true;
+  c.authWait?.done(false);
+  for (const go of [...(c.challengeWait ?? [])]) go();
   clearTimeout(c.idle);
   const list = conns.get(c.url)?.filter((x) => x !== c) ?? [];
   if (list.length) conns.set(c.url, list);
@@ -341,6 +431,14 @@ function joinRelay(url: string, user: RelayUser): RelayConn | string {
         return;
       }
       if (!Array.isArray(data)) return;
+      // A sign-in's challenge, kept for when an asking is refused for want of one; and the answer to a sign-in sent.
+      if (data[0] === "AUTH" && typeof data[1] === "string") {
+        if (made.challenge !== data[1] && made.challenge) made.signIn = undefined;
+        made.challenge = data[1];
+        for (const go of [...(made.challengeWait ?? [])]) go();
+        return;
+      }
+      if (data[0] === "OK" && made.authWait && data[1] === made.authWait.id) return made.authWait.done(data[2] === true);
       for (const u of [...made.users]) u.heard(data);
     };
   }
@@ -365,8 +463,12 @@ function leaveRelay(c: RelayConn, user: RelayUser): void {
  * `onEvent`, where given, is handed each new one at once, so a caller that can act on the first answer doesn't wait
  * for the slowest relay (bag-timing: a Bag tile waited 1.8 s for its note, which the fastest relay had sent in 0.25).
  * Askings of the same relay share its connection (`RELAY_KEEP_MS`), each under its own subscription.
+ *
+ * `auth`, where given, answers a relay that refuses the asking until the visitor signs in (NIP-42: "auth-required:"):
+ * it is handed that relay's address and the challenge it sent, and the asking is made again once the relay takes the
+ * sign-in. Without it, such a relay's status says it was refused, as before.
  */
-export async function queryRelays(relays: string[], filter: Filter | Filter[], timeoutMs = 4000, o: { onEvent?: (event: NostrEvent) => void } = {}): Promise<QueryResult> {
+export async function queryRelays(relays: string[], filter: Filter | Filter[], timeoutMs = 4000, o: { onEvent?: (event: NostrEvent) => void; auth?: RelayAuth } = {}): Promise<QueryResult> {
   // Several filters go in one REQ (NIP-01): a relay sends what any of them matches, then one EOSE.
   const filters = Array.isArray(filter) ? filter : [filter];
   if (!filters.length) return { events: [], relays: {} };
@@ -386,6 +488,8 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
           let deadline = joinedAt + timeoutMs;
           let hardest = deadline;
           let heardBefore = 0;
+          /** Refused for want of a sign-in, and signing in now or done: tried once for each asking. */
+          let signing = false;
           const done = (s: string) => {
             if (status[url]) return;
             status[url] = s;
@@ -443,7 +547,28 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
                 // Still sending: a fair moment from the last thing it sent (after the checking, which takes the time).
                 deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
               } else if (data[0] === "EOSE") done("eose");
-              else if (data[0] === "CLOSED") done(`closed: ${String(data[2] ?? "")}`);
+              else if (data[0] === "CLOSED") {
+                const c = conn;
+                if (!o.auth || signing || !c || !wantsAuth(data[2])) return done(`closed: ${String(data[2] ?? "")}`);
+                // Refused until the visitor signs in: sign in on this connection, then ask again. The signer's own
+                // time isn't the relay's, so the asking is given its bound again from when the sign-in is taken.
+                signing = true;
+                const refused = `closed: ${String(data[2] ?? "")}`;
+                clearTimeout(timer);
+                void signInOn(c, o.auth).then((ok) => {
+                  if (status[url]) return;
+                  if (!ok || c.ended) return done(refused);
+                  try {
+                    c.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+                  } catch {
+                    return done(refused);
+                  }
+                  const now = Date.now();
+                  deadline = now + timeoutMs;
+                  hardest = now + timeoutMs + fair;
+                  timer = setTimeout(due, timeoutMs);
+                });
+              }
             },
             ended: (s) => done(s),
           };
@@ -475,7 +600,12 @@ export interface PublishResult {
 }
 
 /** Send an event to relays and wait for each one's OK (or `timeoutMs`), on the relay's shared connection. */
-export async function publishEvent(relays: string[], event: NostrEvent, timeoutMs = 6000): Promise<PublishResult> {
+/**
+ * Send an event to relays, and wait for each to say whether it took it (or for `timeoutMs`). `auth`, where given,
+ * signs in to a relay that refuses it until the visitor does (NIP-42: "auth-required:"), and the event is sent again
+ * once the relay takes the sign-in, with the bound given again.
+ */
+export async function publishEvent(relays: string[], event: NostrEvent, timeoutMs = 6000, o: { auth?: RelayAuth } = {}): Promise<PublishResult> {
   const status: Record<string, string> = {};
   await Promise.all(
     [...new Set(relays)].map(
@@ -483,6 +613,7 @@ export async function publishEvent(relays: string[], event: NostrEvent, timeoutM
         new Promise<void>((resolve) => {
           let conn: RelayConn | null = null;
           let sent = false;
+          let signing = false;
           const done = (s: string) => {
             if (status[url]) return;
             status[url] = s;
@@ -490,7 +621,7 @@ export async function publishEvent(relays: string[], event: NostrEvent, timeoutM
             if (conn && !conn.ended) leaveRelay(conn, user);
             resolve();
           };
-          const timer = setTimeout(() => done("timeout"), timeoutMs);
+          let timer = setTimeout(() => done("timeout"), timeoutMs);
           const user: RelayUser = {
             opened() {
               if (status[url] || sent || !conn) return;
@@ -498,7 +629,24 @@ export async function publishEvent(relays: string[], event: NostrEvent, timeoutM
               conn.ws.send(JSON.stringify(["EVENT", event]));
             },
             heard(data) {
-              if (data[0] === "OK" && data[1] === event.id) done(data[2] ? "ok" : `rejected: ${String(data[3] ?? "")}`);
+              if (data[0] !== "OK" || data[1] !== event.id) return;
+              if (data[2]) return done("ok");
+              const refused = `rejected: ${String(data[3] ?? "")}`;
+              const c = conn;
+              if (!o.auth || signing || !c || !wantsAuth(data[3])) return done(refused);
+              // Refused until the visitor signs in: sign in, then send it again, with the bound given again.
+              signing = true;
+              clearTimeout(timer);
+              void signInOn(c, o.auth).then((ok) => {
+                if (status[url]) return;
+                if (!ok || c.ended) return done(refused);
+                try {
+                  c.ws.send(JSON.stringify(["EVENT", event]));
+                } catch {
+                  return done(refused);
+                }
+                timer = setTimeout(() => done("timeout"), timeoutMs);
+              });
             },
             // As before: a connection that fails says so; one closed with no OK is waited out to the bound.
             ended: (s) => void (s.startsWith("error") && done(s)),
