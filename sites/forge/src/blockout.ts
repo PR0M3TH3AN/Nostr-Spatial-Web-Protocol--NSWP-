@@ -1,3 +1,5 @@
+import { weathered } from "./weathering.js";
+export { groundMaterial } from "./weathering.js";
 import { Planting, spacing, type Seed } from "./planting.js";
 import { surfaceTile, surfaceKind } from "./finishes.js";
 import { Alignment } from "./alignment.js";
@@ -85,26 +87,6 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
   };
   mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid");
   return mat;
-}
-
-// Choose at vertices, before interpolation, just like the original Float32 RGB attribute.
-export function groundMaterial() {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
-  const grass = new THREE.Color(), rock = new THREE.Color();
-  mat.onBeforeCompile = shader => {
-    shader.uniforms.forgeGrass = { value: grass };
-    shader.uniforms.forgeRock = { value: rock };
-    shader.vertexShader = "attribute float surfaceId; uniform vec3 forgeGrass, forgeRock; varying vec3 pigment;\n" +
-      shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\npigment=mix(forgeRock,forgeGrass,surfaceId)*(0.96+0.045*sin(position.x*1.2+position.z*0.7)+0.035*cos(position.z*2.6-position.x));");
-    shader.fragmentShader = "varying vec3 pigment;\n" +
-      shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb*=pigment;");
-  };
-  return Object.assign(mat, {
-    paint(p: Paint) {
-      grass.setRGB(p.grass[0] / 1000, p.grass[1] / 1000, p.grass[2] / 1000);
-      rock.setRGB(p.rock[0] / 1000, p.rock[1] / 1000, p.rock[2] / 1000);
-    },
-  });
 }
 
 export class Blockout {
@@ -198,6 +180,7 @@ export class Blockout {
   private pending: Block | null = null;
   private target = new THREE.Vector3();
   private readonly ground = gridMaterial(false,this.guides);
+  private readonly wornGrid = weathered(gridMaterial(false,this.guides), true);
   private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides), MAX_BLOCKS * MAX_PARTS);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
   private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
@@ -252,8 +235,8 @@ export class Blockout {
     this.apply(studio());
   }
 
-  get material() {
-    return this.state.surface === "natural" ? this.natural : this.ground;
+  terrainMaterial(worn: boolean) {
+    return this.state.surface === "natural" ? this.natural : worn ? this.wornGrid : this.ground;
   }
   get drawing() {
     return !!this.start;
@@ -288,7 +271,11 @@ export class Blockout {
     if (!this.selectedBlock && !this.selectedLight) this.pick = null;
     const palette = s.paint ?? original;
     this.natural.paint?.(palette);
-    if (s.surface !== "natural") this.ground.color.setHex(palette[s.surface]);
+    this.wornGrid.paint(palette);
+    if (s.surface !== "natural") {
+      this.ground.color.setHex(palette[s.surface]);
+      this.wornGrid.color.copy(this.ground.color);
+    }
     this.scene.background = new THREE.Color(s.sky);
     this.fill.intensity = s.fill / 100;
     this.sun.intensity = s.sun / 100;

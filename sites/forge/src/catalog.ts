@@ -7,7 +7,7 @@ export const gridColors = { gray: 0x99a1ab, orange: 0xd56b28 } as const;
 export const surfaces = {
   grass: [0.33, 0.47, 0.22],
   rock: [0.42, 0.38, 0.33],
-  steep: 0.72,
+  cliff: 45,
 } as const;
 
 export const choices = {
@@ -56,7 +56,15 @@ export async function readPreset(text: string, expected: string): Promise<ToolPr
 
 // Resolved paint is portable without the catalog. Grid pigments are sRGB hex,
 // natural surfaces are linear RGB in thousandths to preserve the original shader.
-export type Paint = Record<Finish, number> & { grass: number[]; rock: number[] };
+export const cliffAngles = [25, 35, 45, 55, 65] as const;
+export const cliffAngle = (p: Paint) => p.cliff ?? surfaces.cliff;
+export type Paint = Record<Finish, number> & {
+  grass: number[]; rock: number[];
+  soil?: number[];
+  /** How much layered sediment shows through fractured stone, in percent. */
+  bedding?: number;
+  cliff?: typeof cliffAngles[number];
+};
 export const original: Paint = {
   ...gridColors,
   grass: surfaces.grass.map(c => c * 1000),
@@ -72,13 +80,13 @@ export function paint(p: Paint): Paint {
     if (!Array.isArray(a) || a.length !== 3) throw Error("Expected three channels.");
     return a.map(v => bounded(v, 1000));
   }
-  return { gray: bounded(p.gray, 0xffffff), orange: bounded(p.orange, 0xffffff), grass: rgb(p.grass), rock: rgb(p.rock) };
-}
-
-export function surfaceIndices(normals: Float32Array) {
-  const ids = new Uint8Array(normals.length / 3);
-  for (let i = 0; i < ids.length; i++) ids[i] = normals[3 * i + 1] > surfaces.steep ? 1 : 0;
-  return ids;
+  if (p.cliff !== undefined && !cliffAngles.includes(p.cliff)) throw Error("Invalid cliff angle.");
+  return {
+    gray: bounded(p.gray, 0xffffff), orange: bounded(p.orange, 0xffffff), grass: rgb(p.grass), rock: rgb(p.rock),
+    ...(p.bedding !== undefined ? { bedding: bounded(p.bedding, 100) } : {}),
+    ...(p.soil !== undefined ? { soil: rgb(p.soil) } : {}),
+    ...(p.cliff !== undefined ? { cliff: p.cliff } : {}),
+  };
 }
 
 // These are shape vocabularies. The same room, opening and movement
@@ -104,21 +112,21 @@ export const collections: Collection[] = [
   { v: 1, name: "Studio", paint: original, build: construction[0].settings, raise: 1500, dig: 1500 },
   {
     v: 1, name: "Orchard", profile: "timber", build: construction[1].settings, raise: 3000, dig: 750,
-    paint: { gray: 0xebe0bb, orange: 0xad583d, grass: [200, 385, 157], rock: [510, 457, 365] },
+    paint: { gray: 0xebe0bb, orange: 0xad583d, grass: [200, 385, 157], rock: [510, 457, 365], soil: [249, 142, 70], cliff: 55, bedding: 85 },
   },
   {
     v: 1, name: "Fjord", profile: "hull", build: { snap: 500, height: 4000, thickness: 250, finish: "orange" }, raise: 4000, dig: 1250,
-    paint: { gray: 0xb9d5d5, orange: 0x486576, grass: [144, 325, 279], rock: [260, 308, 374] },
+    paint: { gray: 0xb9d5d5, orange: 0x486576, grass: [144, 325, 279], rock: [260, 308, 374], soil: [121, 99, 81], cliff: 35, bedding: 25 },
   },
   {
     v: 1, name: "Neon", profile: "tower", build: { snap: 500, height: 3500, thickness: 200, finish: "gray" },
     raise: 2000, dig: 1000,
-    paint: { gray: 0x39435c, orange: 0x48edce, grass: [100,145,196], rock: [90,80,146] },
+    paint: { gray: 0x39435c, orange: 0x48edce, grass: [100,145,196], rock: [90,80,146], soil: [176,77,153], cliff: 25, bedding: 100 },
   },
   {
     v: 1, name: "Atrium", profile: "civic", build: { snap: 1000, height: 4000, thickness: 250, finish: "gray" },
     raise: 2500, dig: 1000,
-    paint: { gray: 0xddd9c9, orange: 0x465968, grass: [201,310,170], rock: [360,365,370] },
+    paint: { gray: 0xddd9c9, orange: 0x465968, grass: [201,310,170], rock: [360,365,370], soil: [210,186,148], cliff: 45, bedding: 10 },
   },
 ];
 

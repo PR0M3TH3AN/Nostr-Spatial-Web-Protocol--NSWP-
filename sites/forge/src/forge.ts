@@ -11,7 +11,7 @@ import { hypot3 } from "@nswp/core";
 import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
-import { candidateChunks, chunksTouched, fieldReader, hillsHeight, keyOf, parseKey } from "./voxel/field.js";
+import { candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import { LIMITS, recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { toPlan } from "./voxel/frame.js";
@@ -24,7 +24,8 @@ import { checked, thumbnail } from "./library.js";
 import { MeshJobs } from "./jobs.js";
 import type { MeshAnswer } from "./voxel/worker.js";
 
-type Mode = "off" | "add" | "dig";
+type Mode = "off" | Stroke["op"];
+const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
 type Change = "layout" | "load" | "commit" | "undo" | "redo";
 
 // Requests can outpace the workers. Only the completed snapshot is public.
@@ -154,7 +155,10 @@ export class Forge {
   private previewWanted: string[] = [];
   mode: Mode = "off";
   radiusM = sculpt.add.radiusMm / 1000;
-  readonly radii: Partial<Record<"add" | "dig", number>> = {};
+  readonly radii: Partial<Record<Stroke["op"], number>> = {};
+  pattern: NonNullable<Stroke["pattern"]> = "runoff";
+  strength = 2;
+  get intensity() { return ["Light", "Medium", "Deep"][this.strength - 1]!; }
   get root(): string | null {
     return this.displayed.root;
   }
@@ -218,16 +222,7 @@ export class Forge {
     this.blockout = new Blockout(kit.scene, this.group, this.material);
     this.blockout.terrain=(x,z)=>{
       const r=this.recipe();
-      if (!r.edits.length) return hillsHeight(r,x,z);
-      // Start above all edits. Skip empty air by the signed distance.
-      const field=this.reader(r);
-      let y=r.boundsMm[4];
-      for (let i=0;i<64 && y>r.boundsMm[1];i++) {
-        const d=field(x,y,z);
-        if (d<=1) return y;
-        y-=d;
-      }
-      return NaN;
+      return this.reader(r).top(x, z);
     };
     this.inputBox.min.fromArray(recipe.boundsMm).multiplyScalar(0.001);
     this.inputBox.max.fromArray(recipe.boundsMm, 3).multiplyScalar(0.001);
@@ -283,14 +278,15 @@ export class Forge {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(a.mesh.positions, 3));
     g.setAttribute("normal", new THREE.BufferAttribute(a.mesh.normals, 3));
-    g.setAttribute("surfaceId", new THREE.BufferAttribute(a.mesh.ids, 1));
+    g.setAttribute("exposureMask", new THREE.BufferAttribute(a.mesh.wear, 1, true));
     g.setIndex(new THREE.BufferAttribute(a.mesh.indices, 1));
     // Marching Cubes emits positions inside the chunk. Avoid a vertex scan on the XR thread.
     const { cx, cy, cz } = parseKey(a.key);
     const { chunkCells, cellMm } = this.recipe().grid;
     const span = (chunkCells * cellMm) / 1000;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx + 0.5, cy + 0.5, cz + 0.5).multiplyScalar(span), (span * Math.sqrt(3)) / 2 + 0.001);
-    const m = new THREE.Mesh(g, this.blockout.material);
+    const m = new THREE.Mesh(g, this.blockout.terrainMaterial(a.mesh.worn));
+    m.userData.worn = a.mesh.worn;
     m.name = `chunk ${a.key}`;
     return m;
   }
@@ -317,8 +313,8 @@ export class Forge {
     answers.forEach((a, i) => {
       if (a.hillHit) this.stats.hillHits++;
       if (a.mesh) {
-        const { positions, normals, ids, indices } = a.mesh;
-        this.stats.bytes += positions.byteLength + normals.byteLength + ids.byteLength + indices.byteLength;
+        const { positions, normals, wear, indices } = a.mesh;
+        this.stats.bytes += positions.byteLength + normals.byteLength + wear.byteLength + indices.byteLength;
         this.stats.triangles += indices.length / 3;
       }
       this.stats.fieldMs.push(a.fieldMs);
@@ -361,7 +357,7 @@ export class Forge {
     this.kit.sound("notice");
     const m = this.brush.material as THREE.MeshBasicMaterial;
     m.color.set(0xff4a4a);
-    setTimeout(() => m.color.set(this.mode === "dig" ? 0xff9a3c : 0x8cff6a), 450);
+    setTimeout(() => m.color.set(brushColor(this.mode)), 450);
     this.note();
   }
 
@@ -383,7 +379,8 @@ export class Forge {
     if (this.strokes >= LIMITS.strokes) return (this.refuse("Undo some strokes to make room."), false);
     const id = (this.displayed.history.at(-1)?.id ?? 0) + 1;
     if (!Number.isSafeInteger(id)) return (this.refuse("No more stroke IDs are available."), false);
-    this.stroke = { s: { id, op: this.mode, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.toMm(at)] }, hand };
+    const erosion = this.mode === "erode" ? { pattern: this.pattern, strength: this.strength } : {};
+    this.stroke = { s: { id, op: this.mode, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.toMm(at)] }, hand };
     this.preview(chunksTouched(this.recipe(), this.stroke.s).map(keyOf));
     this.note();
     return true;
@@ -615,7 +612,7 @@ export class Forge {
         this.blockout.pick = null;
       }
       this.blockout.apply(r.studio ?? studio());
-      for (const mesh of this.meshes.values()) mesh.material = this.blockout.material;
+      for (const mesh of this.meshes.values()) mesh.material = this.blockout.terrainMaterial(mesh.userData.worn);
     } else if (kind === "commit") this.changes.splice(this.cursor);
     const ms = performance.now() - start;
     if (kind === "load") {
@@ -1068,6 +1065,7 @@ export class Forge {
     this.view.landing = false;
 
     if (this.mode !== "off") this.radii[this.mode] = this.radiusM;
+    if (mode !== "off") this.radiusM = this.radii[mode] ?? (mode === "erode" ? 2.5 : sculpt[mode].radiusMm / 1000);
     this.mode = mode;
     // While sculpting, the terrain means "fire": a headset's trigger on it is the Forge's, not a step to where it points.
     this.means?.done();
@@ -1077,11 +1075,11 @@ export class Forge {
         : this.kit.controls.means([
             {
               meaning: "fire",
-              says: tool ? tool[0].toUpperCase() + tool.slice(1) : mode === "off" ? "Explore" : mode === "add" ? "Add ground" : "Dig",
+              says: tool ? tool[0].toUpperCase() + tool.slice(1) : mode === "off" ? "Explore" : mode === "add" ? "Add ground" : mode === "erode" ? "Erode" : "Dig",
               things: [this.inputSurface],
             },
           ]);
-    (this.brush.material as THREE.MeshBasicMaterial).color.set(mode === "dig" ? 0xff9a3c : 0x8cff6a);
+    (this.brush.material as THREE.MeshBasicMaterial).color.set(brushColor(mode));
     if (mode === "off") this.brush.visible = false;
     this.note();
   }

@@ -1,7 +1,7 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { collections, decodeKit, encodeKit, original, type Collection } from "./catalog.js";
+import { cliffAngle, collections, decodeKit, encodeKit, original, type Collection } from "./catalog.js";
 import type { Studio } from "./voxel/studio.js";
 
 const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
@@ -22,6 +22,7 @@ function sample({ paint: p, profile }: Collection) {
     c.fill();
   }
   shape(linear(p.rock), 0, 60, 30, 19, 52, 44, 96, 12, 128, 50, 128, 100, 0, 100);
+  if (p.soil) shape(linear(p.soil), 0, 49, 26, 42, 55, 53, 94, 45, 128, 63, 128, 86, 0, 74);
   shape(linear(p.grass), 0, 54, 128, 74, 128, 128, 0, 128);
   shape(hex(p.gray), 23, 76, 64, 60, 105, 76, 66, 97);
   shape(hex(p.orange), 23, 76, 23, 47, 64, 31, 64, 60);
@@ -101,7 +102,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
   });
   add({
     id: "fg-kit-inspect", kind: "line",
-    label: () => chosen.name + " · " + chosen.build.height / 1000 + " m walls · " + chosen.build.snap / 1000 + " m snap",
+    label: () => chosen.name + " · " + chosen.build.height / 1000 + " m walls · " + chosen.build.snap / 1000 + " m snap · Rock " + cliffAngle(chosen.paint) + "°",
     act() {},
   });
   for (const op of ["raise", "dig"] as const) add({
@@ -122,13 +123,16 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     id: "fg-kit-reset", label: "Restore studio paint", hidden: () => !b.state.paint,
     act: () => change(s => { delete s.paint; }),
   });
-  for (const slot of ["gray", "orange", "grass", "rock"] as const) {
+  for (const slot of ["gray", "orange", "grass", "rock", "soil"] as const) {
     add({
       id: "fg-mix-" + slot, hidden: () => !expanded, label: () => "Mix " + slot + " · " + chosen.name,
       act() {
         const p = structuredClone(b.state.paint ?? original);
         if (slot === "gray" || slot === "orange") p[slot] = chosen.paint[slot];
-        else p[slot] = [...chosen.paint[slot]];
+        else if (slot === "soil") {
+          if (chosen.paint.soil) p.soil = [...chosen.paint.soil];
+          else delete p.soil;
+        } else p[slot] = [...chosen.paint[slot]];
         return change(s => { s.paint = p; });
       },
     });

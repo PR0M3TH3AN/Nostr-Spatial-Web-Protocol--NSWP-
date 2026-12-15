@@ -30,13 +30,16 @@ Edits autosave on this browser. Browser storage is plaintext and scoped by accou
 | Editor → Kits | Preview Studio, Orchard, Fjord, Neon or Atrium. Apply paint independently of building settings, Raise and Dig. Pin a selected brush color in Build to protect it from later palette swaps. |
 | Mix and share | Mix individual colors, capture the current setup under a name, copy a code or paste one to preview. The custom tile lasts for this session. Keep the code to reuse the tools. [Design and limits](kits.md) |
 | Plant | In Terrain, paint oaks, pines or patches of grass. Select Erase plants to clear an area. On desktop, put tools away and use Plant to cycle brushes. |
-| Terrain | Choose Add ground or Dig. Change brush radius with the buttons or scroll at ground level. B or Y undoes while editing. Desktop also supports Ctrl/Cmd+Z and redo. |
+| Erode | Paint **Runoff** along a dry channel or **Strata** across a cliff. Tap the pattern or strength to cycle it. Use **Natural ground**, **Rock slope** and **Rock layers** in Terrain to change the material blend. |
+| Terrain | Choose Add ground, Dig or Erode. Change brush radius with the buttons or scroll at ground level. B or Y undoes while editing. Desktop also supports Ctrl/Cmd+Z and redo. |
 | God’s eye | In VR hold one grip to translate and two to scale and rotate. Tracked fingertip pinches can grab the model. On a flat screen drag with no brush active, pinch and twist, or scroll to zoom. |
 | Walk here | Choose open ground in the model with a tap or trigger. Return to ground goes back to the previous location. Fit landscape restores the overview framing. |
 
 [Try a diagonal wall, an off-grid extension or a connected building](kits.md#build-away-from-the-grid). [Try an irregular floor, a curved wall and a path to a door](kits.md#trace-a-shape).
 
 The independent build includes [Orchard](orchard.mjs). Append `?recipe=/orchard.json` to that build’s address to open an editable cottage with a traced room, stairs, a path, a light and 155 planting positions. This is an optional example. A blank world still starts with Studio. [Materials and planting](kits.md#materials-and-planting) · [How assets relate to Nostr saves](storage.md#where-kit-assets-live).
+
+Open `?recipe=/ravine.json` for [Ravine](ravine.mjs), an editable terrain study with a dry channel, exposed banks and pines. [Try both erosion brushes and change the rock angle](kits.md#weather-a-landscape).
 
 ## Implementation and limits
 
@@ -49,6 +52,8 @@ The independent build includes [Orchard](orchard.mjs). Append `?recipe=/orchard.
 ## Verification
 
 Build the core first with `npm run build -w @nswp/core`. Run `npm run test:forge`, `node sites/forge/build.mjs`, `npm run trial -- trials/forge.mjs --vulkan --stereo` and `npm run gate -- --quick`. The trial substitutes a temporary signer and relays, exercises mobile and desktop, and emulates controllers in stereo. It makes no public posts.
+
+Run `node --import tsx sites/forge/bench.mjs` to compare a full replay with a warm erosion preview on the same 12 chunks of Ravine. The benchmark checks positions, normals, exposure and indices. It times field generation and meshing in one process. Worker messaging, the editor, display and headset compositor are excluded.
 
 Run `node --import tsx sites/forge/bench-architecture.mjs` for repeatable CPU tests of 128 detailed rooms and 128 mixed sketches. This measures applying an accepted layout, then querying floor, clearance and picking. A separate loop exercises a path preview on a synthetic slope. The final case adds 32 fitted rooms and the full planting budget, reports visible plant counts, and times geometry changes separately from light or planting edits. It excludes hashing, save I/O, voxel work, UI, rendering and headset compositing.
 

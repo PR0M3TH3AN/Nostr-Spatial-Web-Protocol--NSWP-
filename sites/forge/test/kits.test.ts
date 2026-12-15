@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { Group, Scene, Vector3 } from "three";
-import { collections, encodeKit, decodeKit, original, surfaceIndices } from "../src/catalog.js";
+import { collections, encodeKit, decodeKit, original, cliffAngle } from "../src/catalog.js";
 import { canonical, sha256Hex } from "../src/voxel/canonical.js";
 import { approach, faces, footprint, layout, pieces, studio } from "../src/voxel/studio.js";
 import { Blockout, groundMaterial } from "../src/blockout.js";
@@ -69,9 +69,7 @@ it("round trips bounded collections, rejecting corruption, code, unknown keys an
   await expect(decodeKit("x".repeat(501))).rejects.toThrow();
 });
 
-it("maps slope to the original RGB before interpolation and keeps paint independent of geometry", () => {
-  const ids = surfaceIndices(Float32Array.of(0,1,0, 1,0,0, 0,0.719,0, 0,0.721,0));
-  expect([...ids]).toEqual([1,0,0,1]);
+it("resolves the kit’s slope range and original RGB independently of geometry", () => {
   const mat = groundMaterial();
   const b = new Blockout(new Scene(), new Group(), mat);
   const shader = { uniforms: {} as Record<string, { value: { toArray(): number[] } }>, vertexShader: "", fragmentShader: "" };
@@ -85,5 +83,11 @@ it("maps slope to the original RGB before interpolation and keeps paint independ
     expect(b.floor(-1,0,1,0)).toBeCloseTo(0.05);
     expect(b.clear(-1,0.05,2,1.7)).toBe(true);
     expect(shader.uniforms.forgeRock.value.toArray()).toEqual(paint.rock.map(v => v / 1000));
+    if (paint.soil) expect(shader.uniforms.forgeSoil.value.toArray()).toEqual(paint.soil.map(v => v / 1000));
+    const [low, high] = shader.uniforms.forgeSlopes.value.toArray();
+    expect(low).toBeCloseTo(Math.cos((cliffAngle(paint)+12)*Math.PI/180));
+    expect(high).toBeCloseTo(Math.cos((cliffAngle(paint)-12)*Math.PI/180));
+    expect(low).toBeGreaterThan(0);
+    expect(high).toBeLessThan(1);
   }
 });

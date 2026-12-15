@@ -122,6 +122,14 @@ export function toolbar(kit: WorldKit, f: Forge) {
   );
   divide();
   const raise = button("Raise", "M2 19h20M6 15l6-10 6 10M12 5v11", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
+  const erode = button("Erode","M2 9l7-6 6 6 4-3 3 3M2 14q5-6 10-2t10 0M2 19q5-6 10-2t10 0", () => {
+    f.panel = "terrain";
+    c.run("fg-erode");
+  }, () => f.mode === "erode");
+  const pattern = button("Runoff","M5 3c10 4-7 11 2 18M15 3c10 4-7 11 2 18", () => c.run("fg-pattern"));
+  pattern.title = "Switch between runoff channels and rock strata";
+  const strength = button("Medium","M4 20v-5m8 5V9m8 11V3", () => c.run("fg-strength"));
+  strength.title = "Cycle erosion strength";
   const plants=button("Plant","M12 21V9m0 5C5 15 3 11 3 6c6 0 9 3 9 8zm0-4c0-5 3-8 9-8 0 6-3 8-9 8",()=>{
     const b=f.blockout;
     f.panel="terrain";
@@ -241,7 +249,10 @@ export function toolbar(kit: WorldKit, f: Forge) {
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
     kits.hidden = !room;
-    raise.hidden = dig.hidden = !!b.tool && b.tool !== "light";
+    pattern.hidden = strength.hidden = f.mode !== "erode";
+    label(pattern, f.pattern === "runoff" ? "Runoff" : "Strata");
+    label(strength, f.intensity);
+    raise.hidden = erode.hidden = dig.hidden = !!b.tool && b.tool !== "light";
     inside.hidden = !f.view.active || !b.hasRoof;
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
     turn.hidden = b.selectedBlock?.type !== "room";
@@ -262,6 +273,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const tool = b.tool ?? f.mode;
     const help = busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
       f.view.landing ? "Choose open ground to walk there." :
+      tool==="erode" ? "Drag to weather · Repeat to deepen · Terrain → Natural ground for full coverage" :
       tool==="plant" ? "Drag on ground · Tap the plant icon to cycle oak, pine, grass and erase" :
       b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
         tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :

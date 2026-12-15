@@ -253,7 +253,7 @@ it("resolves only pinned local data presets and keeps values in existing brushes
   const { canonical, sha256Hex } = await import("../src/voxel/canonical.js");
   const read = async (p: unknown) => readPreset(JSON.stringify(p), await sha256Hex(canonical(p)));
   for (const entry of [...construction, sculpt.add, sculpt.dig]) expect(await read(entry)).toEqual(entry);
-  expect(surfaces).toEqual({ grass: [0.33,0.47,0.22], rock: [0.42,0.38,0.33], steep: 0.72 });
+  expect(surfaces).toEqual({ grass: [0.33,0.47,0.22], rock: [0.42,0.38,0.33], cliff: 45 });
   const tool = construction[1];
   await expect(readPreset(JSON.stringify(tool), "0".repeat(64))).rejects.toThrow();
   for (const bad of [{ ...tool, version: 2 }, { ...tool, script: "unknown" }, { ...tool, op: "other" },

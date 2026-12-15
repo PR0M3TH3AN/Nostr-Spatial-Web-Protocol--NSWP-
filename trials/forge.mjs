@@ -826,6 +826,17 @@ try {
       before.overview && after.scale > before.scale * 1.7 && after.root === before.root && !m.errors.length,
       { before, after, errors: m.errors },
     );
+    await tap("Erode");
+    await m.frames(4);
+    for (const [i,x,y] of [[0,126,415],[1,164,392],[2,211,380],[3,262,400]]) {
+      await touch.send("Input.dispatchTouchEvent",{type:i?"touchMove":"touchStart",touchPoints:[{id:0,x,y}]});
+      await m.frames(2);
+    }
+    await move("touchEnd",0);
+    check("mobile: touch erodes a strip of terrain",!!(await m.settled(1)) &&
+      await m.ev(()=>window.__forge.recipe().edits[0].op==="erode") && !m.errors.length, m.errors);
+    await tap("Undo");
+    check("mobile: one undo removes the entire strip",(await m.settled(0))?.root===before.root,await m.forge());
     await tap("Path");
     await m.frames(4);
     for (const [i,x,y] of [[0,112,430],[1,154,385],[2,217,388],[3,274,448]]) {
@@ -1083,6 +1094,54 @@ try {
     check("sample: walk back down to path",!!left,await cottage.forge());
     await ctx.close();
   }
+  {
+    const ctx = await context();
+    const h = await open(ctx);
+    const {page,ev,forge,frames}=h;
+    const dock=page.getByLabel("Forge workspace");
+    const click=async name=>{
+      await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
+      await frames(4);
+    };
+    const before = await forge();
+    await click("Overview");
+    await h.until(async ()=>(await forge()).overview,3000);
+    await click("Erode");
+    await click("Runoff");
+    await click("Medium");
+    await drag(page,[424,315],[550,505]);
+    const after=await h.settled(1);
+    const edit=await ev(()=>window.__forge.recipe().edits[0]);
+    check("erosion: desktop paints a deep band across grid chunks",after && edit?.op==="erode" && edit.strength===3 &&
+      edit.pattern==="strata" && edit.pointsMm.length>2 && after.root!==before.root && !h.errors.length,[edit,h.errors]);
+    await h.shot("weather-grid");
+    await click("Undo");
+    check("erosion: undo restores unweathered terrain",(await h.settled(0))?.root===before.root,await forge());
+    await click("Redo");
+    check("erosion: redo reproduces the saved stroke",(await h.settled(1))?.root===after?.root,await forge());
+    const bytes=(await forge()).meshing.bytes;
+    for(const id of ["fg-natural","fg-cliff","fg-bedding"]) {
+      await ev(id=>window.__nswpTest.controls.run(id),id);
+      await frames(6);
+    }
+    const studio=await ev(()=>window.__forge.recipe().studio);
+    check("erosion: change cutoff without meshing",studio?.paint?.cliff===55 && studio.paint.bedding===75 && studio.surface==="natural" &&
+      (await forge()).meshing.bytes===bytes && !h.errors.length,[studio,h.errors]);
+    const root=(await forge()).root;
+    await page.close();
+    const saved=await open(ctx,"?root="+root);
+    check("erosion: reload preserves paint and cut",(await saved.forge()).root===root &&
+      await saved.ev(()=>window.__forge.recipe().edits[0]?.pattern==="strata") && !saved.errors.length,saved.errors);
+    await saved.page.close();
+    const demo=await open(ctx,"?recipe=/ravine.json");
+    await demo.page.keyboard.press("F2");
+    await demo.ev(()=>{window.__nswpTest.teleport(-1,4);window.__nswpTest.face(4,10);});
+    await demo.frames(12);
+    await demo.shot("ravine");
+    check("erosion: sample renders both patterns",await demo.ev(()=>new Set(window.__forge.recipe().edits
+      .filter(s=>s.op==="erode").map(s=>s.pattern)).size===2) && !demo.errors.length,demo.errors);
+    await ctx.close();
+  }
   // ---- A made-up headset.
   {
     const ctx = await context(true, false, true);
@@ -1240,6 +1299,18 @@ try {
     check("headset: a pine planted with the trigger",await ev(()=>window.__forge.recipe().studio?.plants?.[0].kind)==="pine",await forge());
     await run("forge-undo");
     await run("fg-plant-pine");
+    const clean = await forge();
+    await run("fg-erode");
+    await aimTable(-.08,-.91,0);
+    await aimTable(-.08,-.91,1);
+    await aimTable(.06,-.91,1);
+    await aimTable(.06,-.91,0);
+    const eroded = await settled(clean.strokes+1);
+    check("headset: sweep runoff with the trigger", eroded &&
+      await ev(()=>window.__forge.recipe().edits.at(-1)?.pattern==="runoff"),await forge());
+    await run("forge-undo");
+    check("headset: terrain and exposure undo together",(await settled(clean.strokes))?.root===clean.root,await forge());
+    await run("fg-erode");
     const before = await forge();
     const spread = (span, grip) =>
       ev(

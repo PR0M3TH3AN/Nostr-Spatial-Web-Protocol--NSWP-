@@ -2,7 +2,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { library } from "./kits.js";
-import { choices, construction, original } from "./catalog.js";
+import { choices, cliffAngle, cliffAngles, construction, original } from "./catalog.js";
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
 import { rotate, translate } from "./voxel/frame.js";
@@ -42,6 +42,7 @@ export function authoring(kit: WorldKit, f: Forge) {
           : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + MAX_BLOCKS + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
           ? b.state.lights.length + " / " + MAX_LIGHTS + " lights · Select a bulb to adjust it. Tap a surface to place a light."
+          : f.mode==="erode" ? "Drag to weather the ground. Repeat for deeper cuts. Natural ground shows the kit across the landscape."
           : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom.",
   });
@@ -379,6 +380,28 @@ export function authoring(kit: WorldKit, f: Forge) {
   });
   transform(false);
   section = "terrain";
+  add({ id: "fg-erode", label: "Erode", icon: "dig",
+    on: () => f.mode === "erode",
+    act: () => f.setMode(f.mode === "erode" ? "off" : "erode") });
+  add({ id: "fg-pattern", icon: "raise", hidden: () => f.mode !== "erode",
+    label: () => f.pattern === "runoff" ? "Pattern · Runoff" : "Pattern · Strata",
+    act() { f.pattern = f.pattern === "runoff" ? "strata" : "runoff"; f.note(); } });
+  add({ id: "fg-strength", icon: "size", hidden: () => f.mode !== "erode",
+    label: () => "Strength · " + f.intensity,
+    act() { f.strength = 1 + f.strength % 3; f.note(); } });
+  add({ id: "fg-cliff", icon: "raise", hidden: () => b.state.surface !== "natural" && f.mode !== "erode",
+    label: () => "Rock slope · " + cliffAngle(b.state.paint ?? original) + "°",
+    act: () => change(s => {
+      const p = s.paint ?? original;
+      s.paint = { ...p, cliff: cycle(cliffAngles, cliffAngle(p)) };
+    }) });
+  add({ id: "fg-bedding", icon: "look", hidden: () => b.state.surface !== "natural" && f.mode !== "erode",
+    label: () => "Rock layers · " + (b.state.paint?.bedding ?? 65) + "%",
+    act: () => change(s => {
+      const p = s.paint ?? original;
+      const bedding = [0, 25, 50, 75, 100].find(n => n > (p.bedding ?? 65)) ?? 0;
+      s.paint = { ...p, bedding };
+    }) });
   for(const kind of ["oak","pine","grass","erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
     label:kind==="erase"?"Erase plants":kind==="grass"?"Paint grass":kind==="oak"?"Plant oak":"Plant pine",
