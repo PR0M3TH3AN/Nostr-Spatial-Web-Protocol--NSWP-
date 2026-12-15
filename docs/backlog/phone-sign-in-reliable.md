@@ -78,3 +78,7 @@
 - **Agreed (the orchestrator):** BitLogin's sign-in screen shows "Sign in with your phone" beside the password, on
   every device, opening the same code-and-QR page; and its signed-in screen shows "Sign in another device" leading to
   /pair/. In a headset it is the first choice. BitLogin builds it on beta; its release to main is the owner's word.
+- **Decided (the owner, 2026-12-15):** asked whether a phone sign-in on bitlogin.network should give only who you are
+  (signer-only, like an Allow) or the whole account (as if the password were typed): "The whole account". Every new
+  device still needs the phone and a matching number; the phone asks "Sign this device in to your whole BitLogin
+  account?". BitLogin specifies its own sealed kind first, usable later by the QR-from-phone way.
