@@ -18,5 +18,11 @@
   each dev release on GitHub), at most daily and from Settings › About; a BitBrowser panel offers Install / Not now;
   size, sha256 and signer are checked before the headset's installer. On by default, with a switch in Settings ›
   Privacy. Release builds will use BitBrowser's docs/updates.md design (a manifest signed with the owner's key).
+- **Shows what it is doing (2026-12-15):** the owner, after the first in-app update: "there needs to be some sort of
+  indicator that bitbrowser is downloading a new app install. It just closes and crashes when i click ok on the prompt
+  for a new install." The update itself worked (downloaded in 7 s, handed to the installer); the closing is Android
+  replacing the app. Briefed to BitBrowser as wolvic 0048: a progress bar with Cancel, a plain "BitBrowser will close
+  and reopen by itself" before the Quest's prompt, reopening on its own after the replace, and an "Updated to …" note
+  on the first launch.
 - **State:** the laptop half built and merged (BitBrowser 83, wolvic 0039, 2026-12-15); the public half briefed to
   BitBrowser (2026-12-15). The landing page's half is `bitbrowser-landing`.
