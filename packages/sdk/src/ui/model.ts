@@ -192,8 +192,9 @@ export interface UiWorldMenu {
    * With `press`: the arch is a toggle with the world's own interface, for a game that draws its own (the owner,
    * 2026-12-14: "I see the arch icon as a toggle"; docs/world-owned-interface.md, "The Arch is a toggle"). No tile
    * beside the arch: while BitPortal's menu is open, the arch's own spot shows this tile, and pressing it puts
-   * BitPortal's menu away and calls `press`, back to the game. At a desk, on a phone and on the arm alike. Without
-   * `press` it is not read.
+   * BitPortal's menu away, as Close does: the game hears `menuClose` and shows its own view again. The summons calls
+   * `press`; the arch, the quiet mark among them, opens BitPortal's menu. At a desk, on a phone and on the arm alike.
+   * Without `press` it is not read.
    */
   toggle?: boolean;
 }

@@ -940,11 +940,13 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   };
   /** The arch's spot is the way back to the game: a toggle world's, with BitPortal's menu open. */
   const backToGame = (whole: UiView): boolean => !!whole.world?.toggle && open && controls.menuOf === "kit";
-  /** Back to the game, from the arch's spot: BitPortal's menu put away, and the game's own press. */
+  /**
+   * Back to the game, from the arch's spot: BitPortal's menu put away, as Close and Escape put it away. The game hears
+   * `menuClose` and restores its own view; its press isn't called, since a press that toggles its menu would pause it.
+   */
   const goBack = () => {
     if (up) stepOut();
     else setOpen(false);
-    controls.pressWorld();
   };
   /** The world's own menu, on its first tab: or the world's own press, for a menu the kit doesn't draw. */
   const openWorld = (first = false) => {
@@ -986,7 +988,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     else openKit();
   };
   /** Bring the whole HUD up where the world has the screen; the mouse is let go, and full screen is kept. */
-  const stepIn = () => {
+  const stepIn = (then: () => void = openFirst) => {
     if (up) return;
     up = true;
     try {
@@ -995,7 +997,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       /* nothing held */
     }
     draw();
-    openFirst();
+    then();
   };
   const stepOut = () => {
     if (!up) return;
@@ -2345,7 +2347,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   menu.addEventListener("click", () => (backToGame(controls.view()) ? goBack() : open && controls.menuOf === "kit" ? setOpen(false) : openKit()));
   worldTile.addEventListener("click", () => (open && controls.menuOf === "world" ? setOpen(false) : openWorld()));
   // The mark, where the world has the screen: the step in. With a free cursor, the mouse resting on it does the same.
-  quiet.addEventListener("click", () => (backToGame(controls.view()) ? goBack() : up ? stepOut() : stepIn()));
+  // Where the arch is a toggle with a game's own interface, the quiet mark is that arch: BitPortal's menu, never the
+  // game's (the summons opens the game's).
+  quiet.addEventListener("click", () => (backToGame(controls.view()) ? goBack() : up ? stepOut() : controls.view().world?.toggle ? stepIn(openKit) : stepIn()));
   let markRest: ReturnType<typeof setTimeout> | null = null;
   quiet.addEventListener("pointerenter", (e) => {
     if (e.pointerType !== "mouse" || document.pointerLockElement) return;
@@ -2426,6 +2430,19 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (pin) openPin(pin.id);
   };
   addEventListener("keydown", onKey);
+  // Escape that puts BitPortal's open menu away is consumed: heard first, in the capture phase, so a game's own Escape
+  // (its back or pause) doesn't act on the same press under it (docs/world-owned-interface.md: "Consume dismissal").
+  // Only while the sheet is open and the key isn't being written into a field; everything else is as onKey says.
+  const onEscapeFirst = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || !open || chatOnly || host.hidden || !plainPress(e)) return;
+    const at = e.composedPath()[0] as HTMLElement | undefined;
+    if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
+    if (escapeDoes({ menuOpen: open, held: escapeHeld() }) !== "close-menu") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    setOpen(false);
+  };
+  addEventListener("keydown", onEscapeFirst, true);
   full.addEventListener("click", () => {
     void fullscreenButton.press(controls).then(draw);
   });
@@ -2617,6 +2634,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       stopSay();
       if (saysClear) clearInterval(saysClear);
       removeEventListener("keydown", onKey);
+      removeEventListener("keydown", onEscapeFirst, true);
       stopLeft();
       document.removeEventListener("fullscreenchange", draw);
       removeEventListener("keydown", onSummonKey, listening);

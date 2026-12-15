@@ -1786,6 +1786,9 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   button is yours. Never bind a gameplay action to the summons.
 - **The world's tile.** A world with a menu of its own puts its tile beside
   the arch, and the visitor's summons opens the world's menu first (below).
+- **Escape that puts the sheet away is the kit's alone.** It is heard first
+  and consumed, so a game's own Escape (its back or pause) doesn't act on the
+  same press (the game standard's "Consume dismissal").
 - **Coming and going.** The sheet is drawn over everything while it is up.
   `controls.onSignal` says `menuOpen` and `menuClose` (and `menuTab` when the
   visitor changes tab with it up): pause, or stop reading
@@ -1964,9 +1967,12 @@ controls.worldMenu(null); // gone
   tile stands beside the arch. While BitPortal's menu is open, the arch's own
   spot wears the game's tile (its icon in the game's colour; "Back to
   COMBATRIG" read aloud and in the hint), and a press there puts BitPortal's
-  menu away and calls `press`: show the game's interface again there. With
+  menu away, as Close and Escape do: the game hears `menuClose` and shows
+  its own view again, as it was. Its `press` is the summons's: the key left
+  of 1 and two fingers held still open the game's menu, never BitPortal's,
+  while the arch (the quiet mark in its corner too) opens BitPortal's. With
   the menu put away the arch is there as always. The same at a desk, on a
-  phone (the mark, while stepped in), on the forearm, in an engine's arm
+  phone, on the forearm, in an engine's arm
   pictures (`armTiles`: `world` is false, and the arch's half is the game's
   tile while the menu is open) and through a framing client (NSWP-02,
   `tile`). Without `press`, `toggle` isn't read: a tile of tabs stays beside

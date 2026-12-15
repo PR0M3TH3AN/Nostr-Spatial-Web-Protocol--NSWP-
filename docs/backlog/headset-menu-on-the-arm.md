@@ -129,9 +129,10 @@
 - A world without its own interface (the kit's own worlds) keeps the arch alone, as before.
 - **State (2026-12-14):** written into the game standard (`docs/world-owned-interface.md`, "The Arch is a toggle"),
   port-a-game and its skill, and controls-kit's line for a game with its own menu; the template's "Games:" lines follow.
-  The kit's one call: `controls.worldMenu({ name, icon, press, toggle: true })` (in review): no tile beside the arch;
-  while BitPortal's menu is open the arch's spot wears the game's tile, and its press puts the menu away and calls
-  `press`. In the HUD (desk and phone), on the arm, in the engines' arm pictures and Godot's `world_menu`, and in a
+  The kit's one call: `controls.worldMenu({ name, icon, press, toggle: true })` (merged in NSWP 1627; live with the
+  next kit release): no tile beside the arch; while BitPortal's menu is open the arch's spot wears the game's tile,
+  and its press puts the menu away as Close does (the game restores its view on `menuClose`; its press is the
+  summons's, a change made with the game standard's checks, `trials/game-standard.mjs`). In the HUD (desk and phone), on the arm, in the engines' arm pictures and Godot's `world_menu`, and in a
   framing client's port (NSWP-02 `tile.toggle`). Its trial is `trials/arch-toggle.mjs`; the owner's Quest check is in
   docs/owner-quest-checks.md.
 

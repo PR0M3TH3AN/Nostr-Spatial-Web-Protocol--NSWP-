@@ -314,7 +314,7 @@ export interface MenuTile {
   /**
    * With `press` alone: the arch is a toggle with the world's own interface (protocol/02-doors.md, "`tile`"). The
    * tile isn't drawn beside the arch; while the client's menu is open, the arch's own spot shows it, and a press there
-   * puts the client's menu away and says `{ tile: true }`, back to the world's.
+   * puts the client's menu away (`{ open: false }`), back to the world's.
    */
   toggle?: true;
 }
