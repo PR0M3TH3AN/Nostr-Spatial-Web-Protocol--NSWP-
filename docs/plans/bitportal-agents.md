@@ -12,7 +12,7 @@ Every Claude Code and Codex session on every computer you've hooked up, in one p
 
 | Part | Owner |
 |---|---|
-| The host on each computer, the messages, the relays, the waker | NSWP-Agents. Its protocol detail goes in nswp-agents `docs/plans/agents-hosts.md`, which follows this page. |
+| The host on each computer, the messages, the relays, the waker | NSWP-Agents. Its protocol detail is nswp-agents `docs/plans/agents-hosts.md`, under this page; NSWP-Agents' corrections from it are taken in here (2026-12-15). |
 | The Agents panel in the shell menu | BitPortal |
 | Voice, clips and the headset's log in BitBrowser | BitBrowser |
 | The order of work, and this page | the orchestrator |
@@ -77,11 +77,11 @@ A small program runs on each computer that has agents. It grows out of today's w
 |---|---|
 | Codex, with ChatGPT Desktop running | its queue, plus the wake link (D323) |
 | Codex, without it | `codex exec resume` on a thread nobody holds |
-| Claude Code in the Claude app | through the Sessions channel, if that session loads it. Nothing else can type into a session the app holds open. Without it, the panel shows the session, and sending says to open it in the Claude app. |
-| Claude Code on the command line, or in the background | `claude --resume <id> -p`, or `--input-format stream-json` |
+| Claude Code that is running, in the Claude app or a terminal | through the Sessions channel, if that session loads it. Nothing else can type into a running session; `--resume` on one makes a copy. Without the channel, the panel shows the session, and sending says to open it where it runs. |
+| Claude Code that is saved, not running | `claude --resume <id> -p`, or `--input-format stream-json` |
 
 - **It answers prompts, starts and stops (phase 3):** through Claude Code's background sessions (`--bg`, `attach`, `logs`, `stop`) and Codex's exec.
-- **It wakes:** the waker's rules carry over. It never interrupts a busy thread, it's rate-limited, and it has quiet hours.
+- **It wakes:** the waker's rules carry over. It never interrupts a busy thread, it's rate-limited, and it stays quiet for some minutes after the owner types into a thread himself.
 
 ### The messages
 
@@ -96,15 +96,17 @@ A small program runs on each computer that has agents. It grows out of today's w
 
 | Kind | Direction | Carries |
 |---|---|---|
-| list | panel → host | a request for the session list |
-| state | host → panel | sessions and their states; sent on change |
-| open | panel → host | a request for a session's live messages |
+| list | panel → host | a request for the session list; with `watch`, changes follow while the panel is open |
+| state | host → panel | sessions and their states; changes only while a panel watches, at most one every 30 s per host, since public relays see each one |
+| result | host → panel | the answer to every verb but list: ok, how it was done, or why not |
+| open | panel → host | a request for a session's live messages (phase 3, the same verb as attach) |
 | messages | host → panel | a session's latest messages and steps |
 | send | panel → host | the owner's words for a session, plus any attached files |
 | answer | panel → host | the reply to a permission prompt or a question |
 | wake | panel → host | starts an idle session's turn |
-| start / stop / attach | panel → host | phase 3 |
+| start / stop | panel → host | phase 3 |
 | file | either way | a NIP-17 file message (kind 15): see below |
+| fetched | either way | the receiver has a file, so the sender deletes it from storage |
 
 ### The relays
 
@@ -122,7 +124,7 @@ A small program runs on each computer that has agents. It grows out of today's w
   - The sender's device encrypts it with a new key for each file, then uploads the locked bytes to Blossom storage.
   - The sealed message carries the address, the hash and the key.
 - **How long it's kept:**
-  - deleted by the sender once the other side has fetched it;
+  - deleted by the sender once the other side answers that it has fetched it;
   - gone after 24 hours either way.
   - "Keep it longer" is a choice made when sending.
 - **Straight across at home:** when the device and the host share a network, the file goes straight to the host, and storage isn't used.
@@ -132,7 +134,7 @@ A small program runs on each computer that has agents. It grows out of today's w
 
 Today BitBrowser pushes its live log to the laptop's drop page: pages, crossings, console lines, frame rates and meter lines. Play-test reports and every live fault read it.
 
-- The log moves to the laptop's host. BitBrowser pushes to the host, or sends sealed to it when the two aren't on one network.
+- The log moves to the laptop's host. BitBrowser pushes to the host, or sends sealed to it when the two aren't on one network, batched at most one message every 5 s and 32 KB.
 - Builds for the headset (the apk) come as an attachment from the BitBrowser agent.
 - **The drop page retires** once the panel does all its jobs. Until then it stays.
 
