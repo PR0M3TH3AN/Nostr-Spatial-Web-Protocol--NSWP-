@@ -134,8 +134,10 @@ A small program runs on each computer that has agents. It grows out of today's w
 
 Today BitBrowser pushes its live log to the laptop's drop page: pages, crossings, console lines, frame rates and meter lines. Play-test reports and every live fault read it.
 
-- The log moves to the laptop's host. BitBrowser keeps pushing plain lines to it over the local network, as it does to the drop page today. BitBrowser holds no keys or relay code (its standing rule), so it's the host that seals and relays the log onward, batched at most one message every 5 s and 32 KB.
-- Builds for the headset (the apk) come as an attachment from the BitBrowser agent.
+- **At home (recommended):** the laptop's host takes over the drop page's own addresses on port 8898 (/push, /drop/text, /drop/file, /drop/meter, /apk, /newest.json) and writes the same files in the same layout. BitBrowser and every reader of the log change nothing. It listens on his network, as the drop page does today, and the switch is the owner's yes.
+- **Over relays:** the full log is too much (about 3-4 KB/s, peaks of 270 KB/s at crossings). So the panel gets a filtered "Headset" view, sealed by the host: events, warnings and errors, and frame-rate records.
+- **Away from home:** BitBrowser holds no keys or relay code, which is its standing rule. So there's no route for the log when the headset isn't on the laptop's network, unless the owner changes that rule himself. That's an open question for him.
+- **Builds for the headset (the apk):** the runner posts them to /drop/file, and they're offered at /apk and /newest.json, as today.
 - **The drop page retires** once the panel does all its jobs. Until then it stays.
 
 ### Sign-in, and every visitor
@@ -159,7 +161,7 @@ Today BitBrowser pushes its live log to the laptop's drop page: pages, crossings
    - the list, the open session, typing, and the "asks you" count on the menu row;
    - then voice (BitBrowser in the headset; the browser's own speech elsewhere) and replies read aloud.
 3. **Answering, starting, stopping and attaching:** permission prompts and questions answered in place; start and stop on any computer.
-4. **Pictures and clips both ways,** then the headset's log carried by the host, and the drop page retired.
+4. **Pictures and clips both ways,** then the host takes over the drop page's addresses, and the drop page retires.
 5. **Any other computer:** add one by a link or a pairing request. Every visitor can.
 
 ## Questions for Astra
@@ -179,6 +181,7 @@ Today BitBrowser pushes its live log to the laptop's drop page: pages, crossings
 ## Open, besides Astra's
 
 - Which public relays to recommend. That's the owner's word before the first live run.
+- Whether the headset's log should reach the panel when the headset is away from home. That would need BitBrowser's no-keys rule changed, which only the owner can do.
 - The desktop has no ChatGPT Desktop, so there its host sees only command-line Codex threads. The test session is checking what's installed there.
 - Installing a host on the desktop is the owner's step, as is adding the Sessions channel to a Claude app session.
 - **The key's power:** the owner's signing key will reach every computer that has a host. That's the power he asked for. It's stated as a fact, not a reason to hold anything back.
