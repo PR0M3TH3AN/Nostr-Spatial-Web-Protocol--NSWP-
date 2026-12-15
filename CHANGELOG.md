@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.159.2
+
+- **The kit's plugin, cut for kit 0.159.2** (`plugins/bitportal-kit/`, version 0.159.2): changed since kit 0.159.1: add-the-kit-to-an-existing-site. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **A carried arrival's controllers reach the world** (`packages/sdk/src/arrive.ts` `sayInputSources`, from `nswp-sdk/arrive` and `nswp-sdk/three`, called in `addViewControls`' `begin` right after `renderer.xr.setSession`). three connects a controller, and with it every select and squeeze, only when the session says a source was added after `setSession`. A session held by `arriveImmersive` (0.159.0) had already said so, so a visitor who arrived in VR pressed nothing that reached the world; Worlds found it in COMBATRIG. The kit now says it again once, for the sources there are. `trials/arrive-immersive.mjs` now presses the trigger after the arrival: on the Grove, the press didn't reach the world on 0.159.1, and does now.
 
 ## 0.159.1
