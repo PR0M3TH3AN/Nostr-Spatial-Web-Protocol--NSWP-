@@ -11,6 +11,7 @@
     "ownTabs": 2,
     "hand": 2,
     "say": 200,
+    "sayMore": 300,
     "copy": 2000,
     "field": 500,
     "title": 80,
@@ -4165,6 +4166,45 @@
       "word": {
         "nswp": "menu",
         "say": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "expect": null
+    },
+    {
+      "name": "say_with_more",
+      "word": {
+        "nswp": "menu",
+        "say": "You are in the room",
+        "more": "Others here can see you.\nLeave is where Join was."
+      },
+      "expect": {
+        "what": "say",
+        "say": "You are in the room",
+        "more": "Others here can see you. Leave is where Join was."
+      }
+    },
+    {
+      "name": "say_more_too_much",
+      "word": {
+        "nswp": "menu",
+        "say": "You are in the room",
+        "more": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+      },
+      "expect": null
+    },
+    {
+      "name": "say_more_not_words",
+      "word": {
+        "nswp": "menu",
+        "say": "You are in the room",
+        "more": 3
+      },
+      "expect": null
+    },
+    {
+      "name": "more_without_say",
+      "word": {
+        "nswp": "menu",
+        "more": "Others here can see you."
       },
       "expect": null
     },

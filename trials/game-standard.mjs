@@ -23,7 +23,7 @@
 //   Arrive: the arch quiet and reachable, the game's tile beside it, no sheet.
 //   The summons: the game's own tab, never BitPortal's; again, put away. Escape puts it away.
 //   The arch: BitPortal's menu, never the game's tab; again, put away. The game's tile: its own tab.
-//   Its Sign in row, if it has one: the kit's own sign-in, and no password field anywhere.
+//   Its Sign in row, if it has one: in sight without a scroll, and the kit's own sign-in, no password field anywhere.
 //   A reload: nothing of BitPortal's over it.
 //   The headset: palm up, the arch and the game's tile on the forearm; the tile opens the game's tab there, the arch
 //     BitPortal's menu, and the arch again puts it away.
@@ -169,10 +169,15 @@ const twoFingers = async (page) => {
  */
 async function kitRows({ form, page, press, touch, summon, shot, row }) {
   const button = (name) => page.locator("nswp-hud").getByRole("button", { name }).first();
+  /**
+   * A row of the game's tab, pressed. One below the fold of the tab's own scrolling list (a long said line took its
+   * room from there) is scrolled to by a real wheel over the list, as a visitor scrolls, and pressed; that it needed
+   * the scroll is a failure of its own (docs/backlog/room-notice-one-line.md: "Sign in must never need a scroll on a
+   * phone or at a desk").
+   */
   const pressButton = async (name) => {
     let b = await button(name).boundingBox({ timeout: 5000 }).catch(() => null);
-    // A row below the fold of the tab's own scrolling list (a long said line takes its room from there): scrolled
-    // to by a real wheel over the list, as a visitor scrolls, and said.
+    let scrolled = false;
     const list = await page.evaluate(() => {
       const r = document.querySelector("nswp-hud")?.shadowRoot?.querySelector(".sheet .rows")?.getBoundingClientRect();
       return r ? [r.x + r.width / 2, r.y + r.height / 2, r.bottom] : null;
@@ -181,12 +186,12 @@ async function kitRows({ form, page, press, touch, summon, shot, row }) {
       await page.mouse.move(list[0], list[1]);
       await page.mouse.wheel(0, Math.ceil(b.y + b.height - list[2]) + 8);
       await page.waitForTimeout(400);
-      console.log(`note: ${form}: ${String(name).replace(/^\/\^?|\$?\/$/g, "")} was below the fold of the tab's list; scrolled to by the wheel`);
+      scrolled = true;
       b = await button(name).boundingBox({ timeout: 5000 }).catch(() => null);
     }
     if (b) await press([b.x + b.width / 2, b.y + b.height / 2]);
     await page.waitForTimeout(500);
-    return !!b;
+    return { pressed: !!b, scrolled };
   };
   let s = await seen(page);
   row("arrive: the arch quiet and reachable, the game's tile beside it, no sheet", !!s.arch && s.arch.label === "Menu" && !!s.tileAt && !s.sheet, s);
@@ -227,7 +232,9 @@ async function kitRows({ form, page, press, touch, summon, shot, row }) {
   row("the game's tile: its own tab", s.sheet && s.menuOf === "world" && (await shown()), s);
   if (rows.includes("Sign in")) {
     const asked = signInAsked;
-    const pressed = await pressButton(/^Sign in$/);
+    const said = await page.evaluate(() => document.querySelector("nswp-hud")?.shadowRoot?.querySelector(".sheet .says .say:last-child")?.textContent?.trim() ?? "");
+    const { pressed, scrolled } = await pressButton(/^Sign in$/);
+    row("its Sign in row: in sight without a scroll, whatever is said in the strip", pressed && !scrolled, { scrolled, said });
     await page.waitForTimeout(600);
     s = await seen(page);
     await shot("sign-in");

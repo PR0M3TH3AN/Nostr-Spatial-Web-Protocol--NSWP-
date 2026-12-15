@@ -7,7 +7,9 @@
   lines in `packages/sdk/src/ui/hud.ts`; the headset console's own copy of the strip; the kit docs, the template's
   README/RULES.md where they quote the notice, the `plugins/bitportal-kit` skills). Its own kit PR, after the
   template's game example (template 271), the kit-drawn menu docs and game-standard's kit-menu rows.
-- **State:** asked. Next: the kit PR; with it, game-standard's "below the fold" note becomes a failure.
+- **State:** built (branch `room-notice-one-line`): the one line and More at a desk and on a phone, carried up to a
+  client; game-standard fails a Sign in row that needs a scroll. In a headset the line shows alone (the said line
+  there can't be pressed). Next: merged, then the owner's look on a phone and in the Quest.
 
 ## What is wrong today
 

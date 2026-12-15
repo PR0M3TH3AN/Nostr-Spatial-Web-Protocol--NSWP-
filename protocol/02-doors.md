@@ -690,7 +690,11 @@ pages, and a world takes them only from the page directly above it.
   that doesn't know the word does nothing, and the version of the words
   stays 1. A client never says it: said downward, it is not read.
 - the world, with words to show for a moment: `{ nswp: "menu", say }`, at
-  most 200 characters of plain text, shown under the world's name.
+  most 200 characters of plain text, shown under the world's name. It may
+  add `more`, at most 300 characters of plain text: the rest of the words,
+  shown only when the visitor presses More beside the line, in place. A
+  `more` that isn't such text refuses the word whole; a `more` without
+  `say` is nothing. A client that doesn't know `more` shows the line alone.
 - the client, with a file the visitor chose for a row that takes one:
   `{ nswp: "menu", press: id, file }`; and the world, with a picture or a
   clip to be saved: `{ nswp: "menu", save, id }`, and before it, where

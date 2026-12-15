@@ -410,8 +410,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   // again on a slow tick, as the world's own menu does, and said only if it differs.
   const tick = setInterval(changed, 400);
   // What the world says for a moment goes up, to be shown under its name.
-  const stopSay = controls.onSay((text) => {
-    if (has && text) above.say({ say: text.slice(0, MENU_LIMITS.say) });
+  const stopSay = controls.onSay((text, more) => {
+    if (has && text) above.say({ say: text.slice(0, MENU_LIMITS.say), ...(more ? { more: more.slice(0, MENU_LIMITS.sayMore) } : {}) });
   });
 
   const setHas = (next: boolean) => {

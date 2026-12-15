@@ -3370,6 +3370,10 @@ const files: Record<string, unknown> = {
     { name: "key_as_a_number", word: { nswp: "menu", key: 3 }, expect: null },
     { name: "say", word: { nswp: "menu", say: "Saved\nto your bag." }, expect: { what: "say", say: "Saved to your bag." } },
     { name: "say_too_much", word: { nswp: "menu", say: "s".repeat(MENU_LIMITS.say + 1) }, expect: null },
+    { name: "say_with_more", word: { nswp: "menu", say: "You are in the room", more: "Others here can see you.\nLeave is where Join was." }, expect: { what: "say", say: "You are in the room", more: "Others here can see you. Leave is where Join was." } },
+    { name: "say_more_too_much", word: { nswp: "menu", say: "You are in the room", more: "m".repeat(MENU_LIMITS.sayMore + 1) }, expect: null },
+    { name: "say_more_not_words", word: { nswp: "menu", say: "You are in the room", more: 3 }, expect: null },
+    { name: "more_without_say", word: { nswp: "menu", more: "Others here can see you." }, expect: null },
     {
       name: "settings_reported",
       word: { nswp: "menu", settings: { turn: 90, hand: "left", sound: { voices: 0.5 }, pins: ["room", "bag"], filesAnywhere: true, pictures: true, models: true, chat: true, items: true, holding: { item: "37303:" + "ab".repeat(32) + ":lantern" }, full: true } },
