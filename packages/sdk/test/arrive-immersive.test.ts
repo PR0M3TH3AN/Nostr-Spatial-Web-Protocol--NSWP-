@@ -114,6 +114,52 @@ describe("arriving in a headset at once", () => {
     expect(await takeArrival()).toBe(h.sessions[0]);
   });
 
+  it("asks at once where the world says its own arrival came from a headset (immersive: true), as on a #nswp= arrival", async () => {
+    // BitPortal's /walk/ (`#…&xr=1`) and /go/ (the Airlock's own fragment): no `#nswp=` at all.
+    const h = headset(false, "#to=main&xr=1");
+    const { arriveImmersive, takeArrival, arrivalTimes } = await import("../src/arrive.js");
+    arriveImmersive({ immersive: true });
+    expect(h.xr.requestSession).toHaveBeenCalledTimes(1);
+    expect(h.xr.requestSession).toHaveBeenCalledWith("immersive-vr", expect.objectContaining({ optionalFeatures: ["local-floor", "hand-tracking"] }));
+    expect(arrivalTimes().why).toBe("arrival");
+    h.grant();
+    expect(h.xr.requestSession).toHaveBeenCalledTimes(1);
+    expect(await takeArrival()).toBe(h.sessions[0]);
+
+    // Refused (a browser that wants a grant): asked again at the grant, as on a #nswp= arrival.
+    vi.resetModules();
+    const r = headset(1, "#xr=1");
+    const refused = await import("../src/arrive.js");
+    refused.arriveImmersive({ immersive: true });
+    await new Promise((done) => setTimeout(done, 0));
+    expect(refused.arrivalTimes().asked).toBeNull();
+    r.grant();
+    expect(r.xr.requestSession).toHaveBeenCalledTimes(2);
+    expect(refused.arrivalTimes().why).toBe("grant");
+    expect(await refused.takeArrival()).toBe(r.sessions[0]);
+
+    // Left out, or false: only #nswp= is read. false doesn't stop a #nswp= arrival that says immersive.
+    for (const immersive of [undefined, false]) {
+      vi.resetModules();
+      const n = headset(false, "#xr=1");
+      (await import("../src/arrive.js")).arriveImmersive({ immersive });
+      expect(n.xr.requestSession).not.toHaveBeenCalled();
+    }
+    vi.resetModules();
+    const said = headset(false, arrival({ v: "nswp/arrival/0.3", immersive: true }));
+    (await import("../src/arrive.js")).arriveImmersive({ immersive: false });
+    expect(said.xr.requestSession).toHaveBeenCalledTimes(1);
+
+    // With no headset, nothing.
+    vi.resetModules();
+    vi.stubGlobal("navigator", { userAgent: "a phone" });
+    vi.stubGlobal("location", { hostname: "world.test", hash: "#xr=1" });
+    const none = await import("../src/arrive.js");
+    none.arriveImmersive({ immersive: true });
+    expect(none.arrivalTimes().asked).toBeNull();
+    expect(none.takeArrival()).toBeNull();
+  });
+
   it("asks nothing on an arrival that doesn't say so, or isn't an arrival", async () => {
     for (const hash of [arrival({ v: "nswp/arrival/0.3", entry: "main" }), arrival({ v: "nswp/arrival/0.3", immersive: "yes" }), arrival({ immersive: true }), "#nswp=not-json", `#nswp=${"A".repeat(16 * 1024 + 4)}`, "#immersive=1"]) {
       vi.resetModules();

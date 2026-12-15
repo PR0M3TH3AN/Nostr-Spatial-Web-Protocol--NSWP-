@@ -43,6 +43,10 @@
   and squeeze, counts each hand's `"connected"`, opens the wrist menu by its arch and presses Leave VR (19 checks).
 - **Done looks like:** arrival to `requestSession` under 1 s for any world that calls it, in a sealed made-up-headset
   trial with a dispatched `sessiongranted`, before and after. Then the template wired, the docs and the plugin skill.
+- **The world's own arrival (`immersive: true`):** BitPortal's /walk/ arrives with `#…&xr=1` and /go/ with the
+  Airlock's own fragment, so the arrival-alone ask (it read only `#nswp=`) never fired there; it asked only at a grant.
+  `arriveImmersive({ immersive: true })` asks at once just as `#nswp=` with `immersive` does: same held session,
+  same refusal fallback, same quiet room. Asked by the orchestrator for BitPortal, 2026-12-15.
 - **State:** built (2026-12-15): `arriveImmersive` and `takeArrival` in the kit, our own sites calling it from
   `startWorld`. Next: the template wired after the release, then COMBATRIG (Worlds), then the owner's crossing on his
   Quest (with BitBrowser's longer hold).

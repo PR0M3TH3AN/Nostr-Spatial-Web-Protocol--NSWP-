@@ -11,7 +11,8 @@
  *   arriveImmersive();
  *   // ...then the scene, the renderer, and addViewControls, which takes the session over.
  *
- * It asks at once, too, where the visitor's arrival says they left a headset session to come (`#nswp=`, `immersive`):
+ * It asks at once, too, where the visitor's arrival says they left a headset session to come (`#nswp=`, `immersive`,
+ * or the world's own arrival, which it says with `arriveImmersive({ immersive: true })`):
  * a browser that carries one may grant the page's first ask with no press and no word before (BitBrowser does). A
  * browser that doesn't refuses that ask, and nothing more comes of it: they arrive as before, and a grant after it is
  * asked for again. And a world that wants a grant heard however early, before its modules have loaded, puts the early
@@ -39,6 +40,13 @@ export interface ArriveImmersiveOptions {
   title?: string;
   /** The card's colour, as `#rrggbb`: the world's own accent. The kit's own, if not given. */
   accent?: string;
+  /**
+   * The page's own arrival says the visitor left a headset session to come (BitPortal's `#…&xr=1`, an Airlock's own
+   * fragment): asked for at once, with no grant, exactly as on a `#nswp=` arrival that says `immersive`. The same held
+   * session, and a refusal the same: asked again at a grant. Leave it out (or false) and only `#nswp=` is read; false
+   * never stops that.
+   */
+  immersive?: boolean;
 }
 
 export interface ArrivalTimes {
@@ -123,7 +131,7 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
     granted = true;
     if (!asked && !taken) ask("grant");
   });
-  if (!asked && cameImmersive) ask("arrival");
+  if (!asked && (cameImmersive || o.immersive === true)) ask("arrival");
 }
 
 /**
