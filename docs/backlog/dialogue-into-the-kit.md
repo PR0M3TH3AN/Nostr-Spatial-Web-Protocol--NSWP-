@@ -6,7 +6,7 @@
   Astra's Forge guide. Plan only; nothing is built until the orchestrator answers the plan.
 - **Who:** the kit (this plan). The agents session for what stays in nswp-agents. Astra for the Forge guide, on the
   kit's API.
-- **State:** PR 1 (`nswp-sdk/dialogue`) built 2026-12-15, for review. **The licence is given (2026-12-15)** for PRs 1 to 3: the owner, asked "Release the
+- **State:** PR 1 (`nswp-sdk/dialogue`) merged 2026-12-15 (NSWP 1687). PR 2 (`addTalk`) built 2026-12-15, for review. **The licence is given (2026-12-15)** for PRs 1 to 3: the owner, asked "Release the
   playground's dialogue, its memory and the talk panel into the kit under MIT: yes, or not yet?", answered "Yes". The voice's
   own code (PR 4) was not part of that question: ask him with PR 4, together with its header change.
 - **Corrected on building PR 1:** `journal.ts` is not the quest log. It is the playground's interaction journal (a
@@ -17,6 +17,12 @@
   the kit's saves, slot `"story"`, one story for each world, written at most once a minute and when the page is hidden.
   BitPortal's `scripts/sdk-entries.mjs` must name `./dialogue` (in `SDK_LEFT`) before the next release, or
   `release:prepare` stops at step 0. The template's example conversation follows that release, with the panel (PR 2).
+- **PR 2 as built:** `packages/sdk/src/talk.ts`, `addTalk` from `nswp-sdk/three`. The panel hangs in the room in the
+  sheet's look in every way of playing, not as a page overlay. Choosing goes through the kit's meanings: `use` on the
+  character opens it; each line is a thing `interact` means, so the page's one press (click, tap, trigger) says it.
+  ↑ ↓, the wheel and F are its own at a desk while it is open. Our worlds' page has `kit.talk(...)`, which keeps the
+  story in the visitor's saves. The template's page gets the same `kit.talk` after the release (it vendors the kit).
+  `trials/talk.mjs` runs it at a casual desk, an intense desk, on a phone and in the made-up headset.
 - **Builds on:** [branching-conversations](branching-conversations.md) (the format and its decisions) and
   [dialogue-choices-without-number-keys](dialogue-choices-without-number-keys.md) (the keys), both built and live in
   the playground. This is step 3 of [agents-playground-world](agents-playground-world.md) for the dialogue alone:

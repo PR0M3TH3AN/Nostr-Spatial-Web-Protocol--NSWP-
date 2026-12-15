@@ -1,0 +1,197 @@
+// addTalk (packages/sdk/src/talk.ts; docs/backlog/dialogue-into-the-kit.md, PR 2): a character used opens their
+// conversation in a panel beside them; each line is a thing `interact` means, so a click, a tap or the trigger says it;
+// walking away ends it; no number key is ever its. Real presses at a desk, on a phone and in a headset are
+// trials/talk.mjs's; this is the logic, with the kit's own controls.
+import * as THREE from "three";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { memoryStore, type Conversation } from "../src/dialogue.js";
+import { addTalk, ENDED_STAYS_S, OPENING_MS, TALK_HINT, TALK_PANEL, talkLines, WALK_AWAY } from "../src/talk.js";
+import { createControls } from "../src/ui/model.js";
+
+const GUIDE: Conversation = {
+  id: "guide",
+  speaker: "Guide",
+  start: "hello",
+  nodes: {
+    hello: {
+      says: "Welcome! Ask me anything.",
+      options: [
+        { say: "Where am I?", to: "where" },
+        { say: "Who are you?", do: [{ set: "met-guide" }], to: "who" },
+      ],
+    },
+    where: { says: "In the kit's own world.", options: [{ say: "Thanks.", to: "hello" }] },
+    who: { says: "Your guide. That's all." },
+  },
+};
+
+function world(store = memoryStore()) {
+  const controls = createControls({ title: "A world" });
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(70, 1.5, 0.05, 100);
+  camera.position.set(0, 1.6, 0);
+  scene.add(camera);
+  // The character, 1.5 m ahead, with a body a ray can meet.
+  const who = new THREE.Group();
+  who.position.set(0, 0, -1.5);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.8, 0.4), new THREE.MeshBasicMaterial());
+  body.position.y = 0.9;
+  who.add(body);
+  scene.add(who);
+  scene.updateMatrixWorld(true);
+  let presenting = false;
+  const said: string[] = [];
+  const talk = addTalk(controls, {
+    who,
+    name: "Guide",
+    conversation: GUIDE,
+    host: { world: "kit", visitor: "me", store, say: (t) => said.push(t) },
+    camera,
+    parent: scene,
+    presenting: () => presenting,
+  });
+  const line = (i: number) => talk.panel.getObjectByName(`nswp-talk-line-${i}`)!;
+  return { controls, scene, camera, who, talk, said, line, inHeadset: (on: boolean) => void (presenting = on) };
+}
+
+describe("addTalk", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("the visitor's lines: the conversation's, with Goodbye last unless it has a farewell; over, only Goodbye", () => {
+    expect(talkLines(null)).toEqual({ lines: ["Goodbye."], own: 0 });
+    expect(talkLines({ point: "a", says: "x", options: [{ index: 0, say: "Hi." }] })).toEqual({ lines: ["Hi.", "Goodbye."], own: 1 });
+    expect(talkLines({ point: "a", says: "x", options: [{ index: 0, say: "Bye for now." }] }).lines).toEqual(["Bye for now."]);
+    expect(talkLines({ point: "a", says: "x", options: [], ended: true })).toEqual({ lines: ["Goodbye."], own: 0 });
+  });
+
+  it("no way of playing is told to press a number", () => {
+    for (const hint of Object.values(TALK_HINT)) expect(hint).not.toMatch(/\d/);
+  });
+
+  it("using them opens it beside them, turned to the visitor, within reach; a line pressed says it, after the press that opened it", async () => {
+    vi.useFakeTimers({ toFake: ["performance", "Date"] });
+    const w = world();
+    await Promise.resolve();
+    w.controls.meanOn("use", w.who);
+    expect(w.talk.isOpen).toBe(true);
+    expect(w.talk.panel.visible).toBe(true);
+    const v = w.talk.describe();
+    expect(v).toMatchObject({ open: true, name: "Guide", says: "Welcome! Ask me anything.", lines: ["Where am I?", "Who are you?", "Goodbye."], marked: 0 });
+    expect(w.said).toEqual(["Welcome! Ask me anything."]);
+    // Between the visitor and them, and near enough that a press on a line means it at once.
+    const at = w.talk.whereIs("Where am I?")!;
+    expect(at[2]).toBeLessThan(0);
+    expect(at[2]).toBeGreaterThan(-1.5);
+    expect(Math.hypot(at[0], at[2])).toBeLessThan(2);
+    // The press that opened it, landing on a line, chooses nothing.
+    w.controls.meanOn("interact", w.line(0));
+    expect(w.talk.describe().says).toBe("Welcome! Ask me anything.");
+    vi.advanceTimersByTime(OPENING_MS + 10);
+    w.controls.meanOn("interact", w.line(0));
+    expect(w.talk.describe()).toMatchObject({ says: "In the kit's own world.", lines: ["Thanks.", "Goodbye."] });
+    // Goodbye ends it where it is.
+    w.controls.meanOn("interact", w.line(1));
+    expect(w.talk.isOpen).toBe(false);
+    expect(w.talk.panel.visible).toBe(false);
+    expect(w.talk.whereIs(0)).toBeNull();
+    // Its lines are no longer things a press means.
+    expect(w.controls.meantThings().map((m) => m.meaning)).toEqual(["use"]);
+  });
+
+  it("a conversation that ends with nothing to answer keeps its last line up a moment, then goes; what was chosen is kept", async () => {
+    vi.useFakeTimers({ toFake: ["performance", "Date"] });
+    const store = memoryStore();
+    const w = world(store);
+    await Promise.resolve();
+    w.talk.open();
+    vi.advanceTimersByTime(OPENING_MS + 10);
+    w.controls.meanOn("interact", w.line(1));
+    expect(w.talk.describe()).toMatchObject({ says: "Your guide. That's all.", lines: ["Goodbye."] });
+    w.talk.update(ENDED_STAYS_S - 0.5);
+    expect(w.talk.isOpen).toBe(true);
+    w.talk.update(1);
+    expect(w.talk.isOpen).toBe(false);
+    expect(store.load("kit", "me")!.flags).toEqual({ "met-guide": true });
+  });
+
+  it("on a phone held upright, all of the panel is in view; at a desk it hangs beside them", async () => {
+    const sides = (w: ReturnType<typeof world>) => {
+      w.scene.updateMatrixWorld(true);
+      return [-TALK_PANEL.wide / 2, TALK_PANEL.wide / 2].map((x) => w.talk.panel.localToWorld(new THREE.Vector3(x, 0, 0)).project(w.camera).x);
+    };
+    const phone = world();
+    phone.camera.aspect = 390 / 844;
+    phone.camera.updateProjectionMatrix();
+    await Promise.resolve();
+    phone.controls.meanOn("use", phone.who);
+    for (const x of sides(phone)) expect(Math.abs(x)).toBeLessThan(1);
+    const desk = world();
+    await Promise.resolve();
+    desk.controls.meanOn("use", desk.who);
+    const [left, right] = sides(desk);
+    expect(left).toBeGreaterThan(-1);
+    expect(right).toBeLessThan(1);
+    expect((left! + right!) / 2).toBeGreaterThan(0.1);
+  });
+
+  it("walking away ends it", async () => {
+    const w = world();
+    await Promise.resolve();
+    w.talk.open();
+    w.camera.position.set(0, 1.6, WALK_AWAY - 1.6); // 4.4 m from them
+    w.scene.updateMatrixWorld(true);
+    w.talk.update(0.016);
+    expect(w.talk.isOpen).toBe(true);
+    w.camera.position.set(0, 1.6, WALK_AWAY);
+    w.scene.updateMatrixWorld(true);
+    w.talk.update(0.016);
+    expect(w.talk.isOpen).toBe(false);
+  });
+
+  it("at an intense desk, F (use, with no thing) opens it only with them ahead and in reach", async () => {
+    const w = world();
+    await Promise.resolve();
+    w.controls.setMoving("intense");
+    const f = w.controls.means([{ meaning: "use" }]);
+    // Turned away: nothing.
+    w.camera.rotation.y = Math.PI / 2;
+    w.scene.updateMatrixWorld(true);
+    f.mean("use");
+    expect(w.talk.isOpen).toBe(false);
+    w.camera.rotation.y = 0;
+    w.scene.updateMatrixWorld(true);
+    f.mean("use");
+    expect(w.talk.isOpen).toBe(true);
+    w.talk.close();
+    // On a casual desk a click on them is the way: `use` with no thing opens nothing.
+    w.controls.setMoving("casual");
+    f.mean("use");
+    expect(w.talk.isOpen).toBe(false);
+    f.done();
+  });
+
+  it("says the hint of the way they play, and in a headset the trigger's", async () => {
+    const w = world();
+    await Promise.resolve();
+    w.controls.setMoving("touch");
+    w.talk.open();
+    expect(w.talk.describe().hint).toBe(TALK_HINT.touch);
+    w.inHeadset(true);
+    w.talk.update(0.016);
+    expect(w.talk.describe()).toMatchObject({ way: "headset", hint: TALK_HINT.headset });
+  });
+
+  it("waits for a store on its way; put away, nothing of it is left", async () => {
+    let give: (s: ReturnType<typeof memoryStore>) => void = () => {};
+    const w = world(new Promise((r) => (give = r)) as unknown as ReturnType<typeof memoryStore>);
+    expect(w.talk.open()).toBe(false);
+    give(memoryStore());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(w.talk.open()).toBe(true);
+    w.talk.dispose();
+    expect(w.talk.isOpen).toBe(false);
+    expect(w.talk.panel.parent).toBeNull();
+    expect(w.controls.meantThings()).toEqual([]);
+  });
+});
