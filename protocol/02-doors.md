@@ -607,8 +607,11 @@ pages, and a world takes them only from the page directly above it.
   ("Launch"): two presses, and the visitor can tell them apart.
 - the world, for the few keys that are the visitor's and are pressed while
   it has the keyboard: `{ nswp: "menu", key }`, where `key` is `"summon"`,
-  `"escape"`, `"menu"` or a digit `"1"` to `"9"`. Never any other key, and
-  never what was typed.
+  `"escape"`, `"menu"`, a digit `"1"` to `"9"`, or a desktop bar command.
+  `"bar-next"` and `"bar-prev"` move a temporary highlight on the visible
+  bar. `"bar-choose"` confirms that selection only while it is still
+  visible and current. Older clients ignore these commands. Never send
+  wheel distances, pointer positions, other keys or typed text.
 - the client, as its menu comes up and goes: `{ nswp: "menu", open }`. The
   world leaves the visitor's input alone in between, as NSWP-11 asks, and
   lets go of the pointer if it holds it: the page above can't. While its

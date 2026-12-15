@@ -157,6 +157,8 @@ export interface FpsOptions {
    * (visitor-switches.ts, `askDeskMoving`). Left out, it is this page's.
    */
   mayAsk?: () => boolean;
+  /** A local editor needs a free cursor. Keep the saved movement choice for exploration. */
+  freeCursor?: () => boolean;
   canStand(x: number, z: number): boolean;
   /** In a headset: this stands down. */
   presenting(): boolean;
@@ -210,7 +212,7 @@ export function createFps(o: FpsOptions): Fps {
   const looking = () => document.pointerLockElement === o.dom;
   /** Whether this held the pointer when the browser last said: a change that changes nothing is not acted on. */
   let lockedBefore = typeof document !== "undefined" && looking();
-  const active = () => enabled && !o.presenting();
+  const active = () => enabled && !o.presenting() && !o.freeCursor?.();
 
   // A dot in the middle of the view: what F and a click will use.
   const dot = document.createElement("div");
@@ -275,7 +277,7 @@ export function createFps(o: FpsOptions): Fps {
       // nothing yet to let go when the panel came, and the pointer then arrived under it (found 2026-11-24 by
       // `trials/panel-pointer.mjs` on a loaded machine, one run in five; a fault in 0.88.0). Given so, it is let
       // go at once.
-      if (panelUp() || o.hud?.open) letGo();
+      if (!active() || panelUp() || o.hud?.open) letGo();
       return;
     }
     for (const k of Object.keys(held) as (keyof Held)[]) held[k] = false;
@@ -425,7 +427,7 @@ export function createFps(o: FpsOptions): Fps {
   const at = o.camera.position.clone();
   return {
     get enabled() {
-      return enabled;
+      return enabled && !o.freeCursor?.();
     },
     setEnabled,
     get looking() {
@@ -435,6 +437,7 @@ export function createFps(o: FpsOptions): Fps {
       if (!active()) {
         if (looking()) letGo();
         if (shown) {
+          onBlur();
           shown = false;
           dot.style.display = "none";
           o.dom.style.cursor = "";

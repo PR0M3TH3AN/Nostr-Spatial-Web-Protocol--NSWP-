@@ -28,6 +28,7 @@ import { ICONS, type IconName } from "./icons.js";
 import { portHere, type WorldPort } from "./port.js";
 import { keepSheet } from "./sheet-box.js";
 import { loadPicture } from "../picture.js";
+import { barWheel, overWorld } from "./bar-wheel.js";
 import { startingForm } from "../form.js";
 import { MARK } from "./mark.js";
 import { alpha as a, FAINT_KEY, lengths, scrollMore, SHEET_LOOK as LOOK } from "./sheet-look.js";
@@ -207,6 +208,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .key[aria-pressed="true"] .arch { background: rgba(var(--accent), ${a(LOOK.key.onFill)}); color: rgb(var(--accent)); border-color: rgb(var(--accent)); }
 .key.primary .arch { background: rgb(var(--accent)); color: rgb(var(--glass)); border-color: rgb(var(--accent)); box-shadow: 0 0 18px rgba(var(--accent), .45); }
 .key.warn .arch { border-color: rgba(var(--warn), .7); color: rgb(var(--warn)); background: rgba(var(--warn), .08); }
+.key[aria-current="true"] .arch { outline: 3px solid rgb(var(--accent)); outline-offset: 2px; transform: translateY(-2px); }
+.key[aria-current="true"] .num { background: rgb(var(--accent)); color: rgb(var(--glass)); }
+.key[aria-current="true"] .name { color: rgb(var(--accent)); }
 .key:disabled { opacity: .5; cursor: default; }
 
 /* ---- a few words for a moment: bottom left */
@@ -791,7 +795,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   bar.addEventListener(
     "wheel",
     (e) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || hotbar.scrollWidth <= hotbar.clientWidth) return;
+      if (startingForm() === "desk" && !open && !chatOnly && !host.classList.contains("no-hotbar-keys")) return;
+      if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || hotbar.scrollWidth <= hotbar.clientWidth) return;
       e.preventDefault();
       hotbar.scrollLeft += e.deltaY;
     },
@@ -1984,6 +1989,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // A kept thing's picture comes when its model has been fetched: the bar is drawn again when it does.
     const barNow = JSON.stringify([view.hotbar, view.pins, open ? section : "", view.hotbar.map((i) => (i.kept && i.picture ? markOf(i.picture()) : 0))]);
     if (barNow !== barDrawn) {
+      clearChoice();
       barDrawn = barNow;
       const firstKept = view.hotbar.findIndex((i) => i.kept);
       const firstWorld = view.hotbar.findIndex((i) => !!i.world && !i.kept);
@@ -2377,8 +2383,51 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   });
 
   /** One of the visitor's few keys, by name, said by a framed world that heard it. */
+  // Scrolling must never execute a shortcut (including travel, mic or undo).
+  let choice: HTMLButtonElement | undefined, choiceTimer = 0;
+  function clearChoice() {
+    if (!choice) return;
+    choice.removeAttribute("aria-current");
+    choice = undefined;
+    clearTimeout(choiceTimer);
+  }
+  const canBrowse = () => !host.hidden && !chatOnly && !open && chatState !== "open" && !bar.hidden &&
+    host.hasAttribute("data-bar") && !host.classList.contains("no-hotbar-keys") && startingForm() === "desk";
+  const browse = (dir: number) => {
+    if (!canBrowse()) return;
+    const keys = Array.from(hotbar.querySelectorAll<HTMLButtonElement>("button.key:not(:disabled)"));
+    if (!keys.length) return;
+    let i = choice ? keys.indexOf(choice) : keys.findIndex(k => k.getAttribute("aria-pressed") === "true");
+    if (i < 0) i = dir > 0 ? -1 : 0;
+    clearChoice();
+    choice = keys[(i + dir + keys.length) % keys.length]!;
+    choice.setAttribute("aria-current", "true");
+    stopSliding();
+    choice.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    choiceTimer = window.setTimeout(clearChoice, 2500);
+  };
+  const choose = () => {
+    const b = choice;
+    clearChoice();
+    if (!b || !canBrowse() || !hotbar.contains(b)) return;
+    b.click();
+  };
+  const notch = barWheel();
+  const wheel = (e: WheelEvent) => {
+    if (e.defaultPrevented || (!overWorld(e) && !e.composedPath().includes(bar)) || !canBrowse()) return;
+    const dir = notch(e);
+    if (!dir) return;
+    e.preventDefault();
+    browse(dir);
+  };
+  addEventListener("wheel", wheel, { passive: false });
+  addEventListener("pointerdown", clearChoice, true);
+  addEventListener("blur", clearChoice);
   const pressKey = (key: string): void => {
     if (host.hidden || chatOnly) return;
+    if (key === "bar-next" || key === "bar-prev") return browse(key === "bar-next" ? 1 : -1);
+    if (key === "bar-choose") return choose();
+    clearChoice();
     if (key === "summon") return summon();
     if (key === "escape" && up && !open) return stepOut();
     if (key === "escape") {
@@ -2400,6 +2449,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0] as HTMLElement | undefined;
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
+    if (choice && e.key === "Enter" && !e.repeat && !e.ctrlKey && !e.shiftKey && canBrowse()) {
+      e.preventDefault();
+      return choose();
+    }
+    clearChoice();
     // Escape: in fullscreen, where the page holds the key, the first opens the menu and the next leaves fullscreen
     // (ui/fullscreen.ts, `escapeDoes`). Otherwise it closes an open menu whatever the world has done with the other
     // keys: a way out of our own sheet is ours to keep.
@@ -2633,6 +2687,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       document.removeEventListener("visibilitychange", pressOver);
       stopSay();
       if (saysClear) clearInterval(saysClear);
+      clearChoice();
+      removeEventListener("wheel", wheel);
+      removeEventListener("pointerdown", clearChoice, true);
+      removeEventListener("blur", clearChoice);
       removeEventListener("keydown", onKey);
       removeEventListener("keydown", onEscapeFirst, true);
       stopLeft();

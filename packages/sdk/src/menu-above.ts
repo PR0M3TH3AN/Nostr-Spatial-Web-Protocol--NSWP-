@@ -15,6 +15,8 @@
  */
 import { LEAVE_MS, MENU_CARD_PICTURE, MENU_KEYS, MENU_TURNING_HZ, reportedSettings, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuSaveType, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, readMenuWordDown, type MenuCovers, type MenuKey, type MenuState } from "@nswp/core";
 import { framed, hearClientMenu, heardClientHas, heardClientMic, sayToClient, setSaver, sinceHere, speakMenu } from "./client-frame.js";
+import { barWheel, overWorld } from "./ui/bar-wheel.js";
+import { startingForm } from "./form.js";
 import { plainPress } from "./means.js";
 import { loadPicture } from "./picture.js";
 import { changeSettings, currentSettings } from "./settings.js";
@@ -572,8 +574,31 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     const at = e.composedPath?.()[0] as HTMLElement | undefined;
     return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
   };
+  // Bubble only. The world can consume the wheel first for zoom, a brush or a panel.
+  const notch = barWheel();
+  let browsingUntil = 0;
+  const canBrowse = () => {
+    if (!has || open || startingForm() !== "desk" || controls.hud === "own" || controls.presence !== "full") return false;
+    return controls.view().keys.hotbar;
+  };
+  const wheel = (e: WheelEvent) => {
+    if (!has || open || !overWorld(e)) return;
+    const dir = notch(e);
+    if (!dir || !canBrowse()) return;
+    e.preventDefault();
+    browsingUntil = performance.now() + 2400;
+    tell(dir > 0 ? "bar-next" : "bar-prev");
+  };
+  const cancelBrowse = () => { browsingUntil = 0; };
   const onKey = (e: KeyboardEvent) => {
     if (!has || !plainPress(e) || typing(e)) return;
+    const choose = e.key === "Enter" && !e.repeat && !e.shiftKey && !e.ctrlKey && performance.now() < browsingUntil;
+    cancelBrowse();
+    if (choose && canBrowse()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return tell("bar-choose");
+    }
     if (isSummons(e, plainPress)) {
       // The summons is the visitor's whatever the world has done with its keys, and the world never hears it.
       e.preventDefault();
@@ -596,6 +621,9 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();
   };
   const listening = { capture: true } as const;
+  keys?.addEventListener("wheel", wheel as EventListener, { passive: false });
+  keys?.addEventListener("pointerdown", cancelBrowse, listening);
+  keys?.addEventListener("blur", cancelBrowse);
   keys?.addEventListener("keydown", onKey as EventListener, listening);
   keys?.addEventListener("keyup", swallow as EventListener, listening);
 
@@ -661,6 +689,9 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       above.hear(null);
       setSaver(null);
       hearPlaying(false);
+      keys?.removeEventListener("wheel", wheel as EventListener);
+      keys?.removeEventListener("pointerdown", cancelBrowse, listening);
+      keys?.removeEventListener("blur", cancelBrowse);
       keys?.removeEventListener("keydown", onKey as EventListener, listening);
       keys?.removeEventListener("keyup", swallow as EventListener, listening);
       stopOpening();
