@@ -22,6 +22,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gatedHere } from "./release-gated.mjs";
+import { deployPrebuilt, prebuild } from "./prebuilt.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const go = process.argv.includes("--go");
@@ -221,9 +222,17 @@ try {
   });
 
   console.log("\nDeploying");
+  // Prebuilt, every one (scripts/prebuilt.mjs; the owner, 2026-12-15: "We should always build the sites ourselves. And
+  // send vercel only the publish version."): each built folder laid out as Vercel's Build Output here, its content
+  // rules checked into it, and only that uploaded. Vercel builds nothing, and bills no build minutes.
   const deploy = (name, dist, projectId) =>
     step(name, () => {
-      run("vercel", ["deploy", dist, "--prod", "--yes"], root, { env: { ...process.env, VERCEL_ORG_ID: projects.orgId, VERCEL_PROJECT_ID: projectId } });
+      const stage = prebuild(dist, { orgId: projects.orgId, projectId });
+      try {
+        deployPrebuilt(stage);
+      } finally {
+        rmSync(stage, { recursive: true, force: true });
+      }
       done.push(name);
     });
   // The worlds first and BitPortal last: a portal is never on a newer kit than the worlds it sends people to.

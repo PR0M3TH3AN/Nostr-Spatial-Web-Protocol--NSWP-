@@ -195,6 +195,15 @@ It needs this repo, BitPortal and the world template side by side, each on
 main and clean, and Godot 4 with its web export templates, which exports The
 Foundry. `npm run kits` shows which kit each public site is on.
 
+Every deploy is prebuilt (the owner's rule, 2026-12-15: we build the sites
+ourselves and send Vercel only the publish version). Each site's built folder
+is laid out as Vercel's Build Output here (`vercel build`, offline), checked to
+keep every header and redirect of the site's own `vercel.json`, and only that
+is uploaded (`vercel deploy --prebuilt`; `scripts/prebuilt.mjs`). Vercel runs
+no build and bills no build minutes. `npm run deploy:sites` deploys the worlds
+the same way, and a test refuses any script here that deploys without
+`--prebuilt`.
+
 The worlds' publisher key lives outside the repo, at
 `~/.config/nswp/reference-publisher.key`. Signed announcements are in
 `sites/announcements/` and are published to public relays; after changing a
