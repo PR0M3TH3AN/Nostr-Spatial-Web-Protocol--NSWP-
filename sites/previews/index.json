@@ -108,6 +108,18 @@
       "bytes": 3686
     }
   },
+  "forge": {
+    "sha256": "b6f62e9890f48f6027a10b49b1797e0a2cd57f96ec6e6b12a678c72cebef7eba",
+    "width": 2048,
+    "height": 1024,
+    "bytes": 20114,
+    "soft": {
+      "sha256": "ecdc97d758b1ec9b3bdac0c3faa549a542ad6ec815587c9980842ee7ac7583dd",
+      "width": 256,
+      "height": 128,
+      "bytes": 1298
+    }
+  },
   "starter": {
     "sha256": "521417007877f0cdbc00cfd6ff6681d3faecb9c930e32b86379f367b512eac56",
     "width": 2048,

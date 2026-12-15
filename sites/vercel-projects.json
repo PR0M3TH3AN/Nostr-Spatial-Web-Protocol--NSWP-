@@ -10,6 +10,7 @@
     "workshop": { "projectId": "prj_81GS5D0fH7kiqYuc96xIcSaKykkR", "project": "nswp-workshop", "url": "https://workshop.bitblocks.network/" },
     "library": { "projectId": "prj_F7HKYznPfZ04HA0awHn0b89qjJci", "project": "nswp-library", "url": "https://library.bitblocks.network/" },
     "cathedral": { "projectId": "prj_czet1yXtj2kU4zUDnbsEuItMv1Az", "project": "nswp-cathedral", "url": "https://cathedral.bitblocks.network/" },
+    "forge": { "projectId": "prj_gRgEfqDsNQkfjBxfVVwdpOGjERyi", "project": "nswp-forge", "url": "https://forge.bitblocks.network/" },
     "airlock": { "projectId": "prj_KvVA9pSRNViNUNAKTveuIRmQ6Hqp", "project": "nswp-airlock", "url": "https://nswp-airlock.vercel.app/", "note": "The reference Airlock, kept as a second implementation. The worlds here send visitors through BitPortal's." }
   },
   "templateDemo": {

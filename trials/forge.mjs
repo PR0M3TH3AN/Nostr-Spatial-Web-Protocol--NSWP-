@@ -1,4 +1,4 @@
-// The Forge (sites/forge), as built by its own build (node sites/forge/build.mjs), under its own rules: sculpted at a
+// The Forge (sites/forge), as built for the public (node sites/forge/build.mjs, or npm run build), under its own rules: sculpted at a
 // desk by real mouse presses and in a made-up headset (iwer) by its trigger, undone and redone, and reopened from
 // its hash, on this device and in a clean one.
 //
@@ -29,6 +29,8 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Forge first: node sites/forge/build.mjs");
 mkdirSync(SHOTS, { recursive: true });
 
+/** STEREO=1: the made-up headset draws both eyes, as a Quest does (twice the drawing; the default draws one). */
+const STEREO = process.env.STEREO === "1";
 const results = {};
 const fail = [];
 const shots = [];
@@ -49,7 +51,7 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 
 async function context(headset = false) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-  if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: ${STEREO} }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((m) => {
       let msg;
@@ -118,6 +120,28 @@ async function drag(page, [x0, y0], [x1, y1], steps = 12) {
 
 let timing = null;
 try {
+  // ---- Arriving, as a visitor does: the address alone, a fresh device. What the kit owes every world is here: its menu
+  // (the mark), the way to Cyberspace on its bar, and Enter VR; and the picture is the look a visitor arrives to.
+  {
+    const arriveCtx = await context();
+    const a = await open(arriveCtx, "");
+    const { page, errors, ev, shot } = a;
+    await page.waitForTimeout(600);
+    await shot("arrive");
+    const rows = await ev(() => Object.fromEntries(window.__nswpTest.controls.view().sections.flatMap((x) => x.items).map((i) => [i.id, typeof i.label === "string" ? i.label : null])));
+    check("arrive: the kit's way to Cyberspace is a row of its menu", rows.main === "Go to Cyberspace", rows.main ?? Object.keys(rows));
+    const hud = page.locator("nswp-hud");
+    const bar = await hud.getByRole("button", { name: /^(Go to )?Cyberspace\b/ }).first().isVisible({ timeout: 5000 }).catch(() => false);
+    check("arrive: Cyberspace is a key on the bar a visitor sees", bar, bar);
+    const vr = await hud.getByRole("button", { name: /Enter VR/ }).first().isVisible({ timeout: 5000 }).catch(() => false);
+    const menu = await hud.getByRole("button", { name: /menu/i }).first().isVisible({ timeout: 5000 }).catch(() => false);
+    check("arrive: the kit's menu button and Enter VR are shown", menu && vr, { menu, vr });
+    const f = await a.forge();
+    const opened = await ev(() => window.__nswpTest.state["forge-open"]);
+    check("arrive: a fresh device opens a new world, its terrain made and its root shown", opened?.from === "new" && !opened.refused && f?.strokes === 0 && f.chunks > 0 && /^[0-9a-f]{64}$/.test(f.root), { opened, f });
+    check("arrive: no page errors", errors.length === 0, errors);
+    await arriveCtx.close();
+  }
   // ---- A desk.
   const deskCtx = await context();
   const d = await open(deskCtx, "?seed=7");

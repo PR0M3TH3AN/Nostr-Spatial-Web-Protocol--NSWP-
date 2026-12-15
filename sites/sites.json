@@ -15,7 +15,8 @@
     "observatory": { "d": "observatory", "url": "https://observatory.bitblocks.network/", "category": "experience", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "spatial-portals", "rooms", "voice", "avatars"], "items": "allowed" },
     "workshop": { "d": "workshop", "url": "https://workshop.bitblocks.network/", "category": "experience", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "spatial-portals", "rooms", "voice", "avatars"], "items": "allowed" },
     "cathedral": { "d": "cathedral", "url": "https://cathedral.bitblocks.network/", "category": "experience", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "spatial-portals", "rooms", "voice", "avatars"], "items": "none", "webassembly": true },
-    "library": { "d": "library", "url": "https://library.bitblocks.network/", "category": "site", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "spatial-portals", "rooms", "voice", "avatars"], "items": "allowed" }
+    "library": { "d": "library", "url": "https://library.bitblocks.network/", "category": "site", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "spatial-portals", "rooms", "voice", "avatars"], "items": "allowed" },
+    "forge": { "d": "forge", "url": "https://forge.bitblocks.network/", "category": "experience", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "rooms", "voice", "avatars"], "items": "none", "workers": { "forge-worker": "src/voxel/worker.ts" } }
   },
   "elsewhere": {
     "starter": { "d": "starter", "url": "https://starter.bitblocks.network/", "title": "The Starter Home", "category": "experience", "was": "nswp-world-template.vercel.app", "modes": ["immersive-vr", "inline-3d"], "capabilities": ["webxr", "spatial-portals", "rooms", "voice", "avatars"], "items": "allowed" },
