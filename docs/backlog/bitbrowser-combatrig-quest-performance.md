@@ -45,3 +45,10 @@
   `"git": { "deploymentEnabled": false }` (since 2026-08-20), so neither a pushed branch nor a merge to main deploys or
   makes a preview. GitHub has no deployments for the repo. www.combatrig.net is deployed with the Vercel CLI from a
   linked checkout, so it's the owner's (or his agent's) act.
+- **The meter by phase (2026-12-14):** Astra's lesson 1/3 (`astra-combatrig-port-lessons-2026-12-14.md` in agent-docs),
+  taken by the orchestrator for the Performance session: the 5-s warm-up and 30-s parts hide early hitches and mix a
+  briefing with play. The kit's `meterPhase(name)` (core `meter.ts`) lets a game name its own phases (COMBATRIG's, from
+  Worlds: `hangar`, `contracts`, `briefing`, `deploy`, `plan-ready`, `ready`, `first-input`, `cockpit`); the report gains a start-up
+  track (each mark's time from the page's start and its long tasks, with the kit's own VR start, first frame and first
+  input) and each phase's VR frames, warm-up included, beside the steady run as it was; a run id of its own, the game's
+  version, and `cadence: "page"` (the page's callbacks, not delivered frames). Worlds wires it into COMBATRIG.
