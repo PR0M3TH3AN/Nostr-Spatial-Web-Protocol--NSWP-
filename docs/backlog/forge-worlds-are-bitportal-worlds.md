@@ -12,6 +12,9 @@
   HUD's first-visit panel, but also the editor's "Forge workspace" bar (Worlds, Visit, Edit) and "Explore: Edit or F2
   to return". A published level still opens as the editor in explore mode.
 
+- **Added the same day:** "Yeah each world should use the bitportal kit. And including support for all our cool
+  stuff like items, agents skins etc. If the world owner allows"
+
 ## Wanted
 
 1. **A published Forge world is an ordinary BitPortal world.** This holds for every door route (`/woodland`,
@@ -22,6 +25,10 @@
    Its one extra is a row in the HUD menu, "Open in the Forge", which opens the editor with this world (a copy, if it
    isn't the visitor's). A world's own game UI waits for a Forge UI system that isn't built; until then a world has
    none.
+   It is a full kit world. Visitors' items, agents and skins (avatars) work there as in any kit world, through the
+   kit's own pieces (the item box, avatar formats, the Docent and agents), not Forge copies. The world's maker
+   switches each on or off in the editor. The choice is kept in the world's recipe and published with it. Defaults are
+   the kit's usual ones for a world.
 2. **The Forge editor keeps its own UI.** Listing worlds, My Worlds, browsing, Visit and Edit are the editor's UI,
    with no BitPortal HUD. Visit goes to the world's own route (1), not to an explore mode inside the editor.
 3. **A Forge world's agent talks like the playground's bartender.** That means the playground's dialogue:
