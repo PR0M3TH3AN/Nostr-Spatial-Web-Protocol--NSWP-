@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The meter inbox keeps its newest** (`scripts/meter-drop.mjs` `keepNewest`, `METER_INBOX_KEEP`; docs/local-server.md): any page on any device on the laptop's network may send reports to the local server's meter drop, 64 KB at a time, so the inbox no longer grows without end: after each report it keeps the newest 500 and 50 MB at most, dropping the oldest, and touches nothing in the folder but the files the drop saved.
 - **Meter reports over https, and the Workshop's meter check** (new `scripts/meter-drop.mjs`, wired into `scripts/serve-local.mjs`; new `sites/workshop/pages/meter-check/`; `scripts/quest-meter-read.mjs`; new `trials/meter-check.mjs`; docs/local-server.md, docs/owner-quest-checks.md check 86): a world can't send its meter report to the laptop's plain-http drop page (its content rules allow https connections only), so the local server now takes `NSWP-METER` lines at `/.well-known/nswp-meter` on every site's https address and saves them in `~/.local/state/nswp/meter-inbox/`; `quest-meter-read` reads that folder. The Workshop's new meter check, on a public https site as a world is, tries each way a report could get there (by itself before VR and in VR, and on a trigger pull) and says what happened, for the owner's Quest check 86: whether the meter can send itself and keep him in VR.
 ## 0.156.0
 
