@@ -246,6 +246,12 @@ for (const s of sites) {
     legalComments: "linked",
     logLevel: "warning",
   });
+  // A world's own workers (sites.json `workers`: { <file name>: <its entry> }), each a file of its own beside the page,
+  // which the world starts from itself: the Forge's mesher.
+  for (const [name, entry] of Object.entries(config.worlds[s.name]?.workers ?? {})) {
+    if (!/^[a-z][a-z0-9-]*$/.test(name) || !/^src\/[a-z0-9/_-]+\.ts$/.test(entry)) throw new Error(`sites.json: ${s.name}'s workers must be { "<file name>": "src/<path>.ts" }, not ${JSON.stringify({ [name]: entry })}`);
+    await build({ entryPoints: { [name]: join(dir, entry) }, bundle: true, format: "esm", target: "es2022", minify: process.env.NSWP_MINIFY !== "0", sourcemap: false, outdir: out, legalComments: "linked", logLevel: "warning" });
+  }
   const world = s.world ? JSON.parse(readFileSync(join(dir, "world.json"), "utf8")) : null;
   if (world) writeFileSync(join(out, "index.html"), page(world));
   else cpSync(join(dir, "index.html"), join(out, "index.html"));

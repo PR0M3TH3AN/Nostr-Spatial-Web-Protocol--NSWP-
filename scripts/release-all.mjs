@@ -1,9 +1,9 @@
-// Every public site, moved together: our eight worlds, the Starter Home, The Foundry (the Godot example)
+// Every public site, moved together: our nine worlds, the Starter Home, The Foundry (the Godot example)
 // and BitPortal.
 //
 // Each of them is a site of its own with its own copy of the kit, so nothing keeps them alike but deploying them
 // alike. This is the one command for that. It refuses to start unless all three repositories are on the same
-// kit, and it deploys all eleven sites or says exactly which it did before it stopped.
+// kit, and it deploys all twelve sites or says exactly which it did before it stopped.
 //
 //   npm run release:all            say what would be deployed, and why not if it can't be. Changes nothing.
 //   npm run release:all -- --go    do it. Deploying is the owner's to approve, each time: run this on their word.
@@ -28,7 +28,7 @@ const go = process.argv.includes("--go");
 const portal = join(root, "..", "bitportal");
 const template = join(root, "..", "nswp-world-template");
 const projects = JSON.parse(readFileSync(join(root, "sites", "vercel-projects.json"), "utf8"));
-const WORLDS = ["gallery", "grove", "tour", "arcade", "observatory", "workshop", "library", "cathedral"];
+const WORLDS = ["gallery", "grove", "tour", "arcade", "observatory", "workshop", "library", "cathedral", "forge"];
 /** How many deployments this makes: the worlds, the Starter Home, The Foundry, BitPortal. */
 const NEEDED = WORLDS.length + 3;
 /**
@@ -122,7 +122,7 @@ for (const [name, url] of sites) {
 
 // ---------------------------------------------------------------- what the deploy itself needs
 console.log("\nWhat the deploy needs");
-// The Foundry is exported by Godot, on this machine: without it there is no tenth site to deploy.
+// The Foundry is exported by Godot, on this machine: without it there is no eleventh site to deploy.
 const hasGodot = (() => {
   if (process.env.GODOT) return existsSync(process.env.GODOT);
   if (quiet("godot", ["--version"], root) !== null || quiet("godot4", ["--version"], root) !== null) return true;
