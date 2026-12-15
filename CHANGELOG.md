@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A prebuilt deploy also refuses output missing any file of the site** (`filesKept` in `scripts/prebuilt.mjs`, BitPortal's lines): every file of the built folder must be in the Build Output's `static/`, as every header must be in its routes. A test with a stand-in folder.
+
 - **A character's conversation, in a panel in every way of playing** (`packages/sdk/src/talk.ts`: `addTalk` from `nswp-sdk/three`; from the playground's talk panel, released under MIT by the owner 2026-12-15). `use` on the character opens it; each line is a thing `interact` means, so a click, a tap or the trigger says it; ↑ ↓, the wheel and F at a desk while it is open; never a number key; walking away ends it and saves the story. Our worlds' page: `kit.talk(...)` (`sites/shared/world.ts`), and the `addTalk` test hook. `trials/talk.mjs`: a casual desk, an intense desk, a phone and a made-up headset, by real presses.
 
 - **Every deploy is prebuilt** (the owner's rule, 2026-12-15): `scripts/prebuilt.mjs` lays each built site out as Vercel's Build Output here (`vercel build`), refuses output that loses any header or redirect of the site's `vercel.json`, and uploads only that (`vercel deploy --prebuilt`), so Vercel runs no build. `release:all` (the worlds, the Starter Home, The Foundry, BitPortal) and `deploy:sites` use it; `packages/core/test/prebuilt.test.ts` holds the check, and refuses a script that deploys without `--prebuilt`. A plain deploy billed at least 4 build CPU minutes for a 3 s copy.
