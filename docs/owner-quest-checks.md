@@ -59,7 +59,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   the arch icon as a toggle" of 2026-12-14. See 85 below.
 - **86. Can the meter's report send itself?** (five minutes; once the next kit release is live): whether a world may
   send its meter report to the laptop by itself, so you can stay in VR. See 86 below.
-- **88. The room's notice in one line, and More** (five minutes; with the next kit release): "You are in the room" in
+- **88. The room's notice in one line, and More** (five minutes; live since kit 0.158.0): "You are in the room" in
   one line, the rest behind More, pressed by the trigger in VR; and Sign in in sight on your phone. See 88 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
@@ -1754,14 +1754,14 @@ phone. In BitBrowser or the Quest's own browser, in VR:
 **Known:** in NSWP's build, what you sculpt stays on your headset, so others in the room see their own hills. Astra's
 card says whether the Alpha is the same.
 
-## 88. The room's notice in one line, and More (five minutes; with the next kit release)
+## 88. The room's notice in one line, and More (five minutes; live since kit 0.158.0)
 
 **Why:** arriving in a room, the notice said four lines at once ("You are in the room: others here can see you. Your
 microphone is off…"). In the menu it pushed the last rows out of sight, so on a phone a game's Sign in needed a
 scroll. Now it is one line, "You are in the room", with **More** beside it that shows the rest in place (NSWP 1653), and
 in a headset More is pressed by the ray and the trigger (NSWP 1656). Tried only in a made-up headset and a desktop
-browser's phone view: never on the Quest 3S or a real phone. Any world on the next kit will do: the Gallery is used
-here. Don't choose "Arrive unseen" in Room first, or there's no notice.
+browser's phone view: never on the Quest 3S or a real phone. Any world on kit 0.158.0 or later will do: the Gallery
+is used here. Don't choose "Arrive unseen" in Room first, or there's no notice.
 
 **In the headset** (BitBrowser, or the Quest's own browser):
 
