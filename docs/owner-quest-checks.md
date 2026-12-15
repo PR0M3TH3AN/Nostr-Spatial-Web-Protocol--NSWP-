@@ -66,6 +66,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **90. Talking with the Tour's guide** (five minutes; once the next kit release is live): a Docent by the Tour's
   start you point at and talk with, its face speaking while it talks. See 90 below.
 
+- **91. Can BitBrowser see through the headset's cameras during VR?** (three minutes; camera test build E of
+  2026-12-14): the one thing phone-QR sign-in waits on. See 91 below.
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
   2026-12-09. Do it before 68.
@@ -1846,3 +1848,19 @@ Quest 3S.
 - Whether the panel was easy to read and to point at, and where you'd rather it hung.
 - Whether the speaking face read as talking, or looked odd.
 - Anything the trigger or the stick did that you didn't expect while it was up.
+
+## 91. Can BitBrowser see through the headset's cameras during VR? (three minutes; camera test build E)
+
+**Why:** you said yes to signing in by showing the headset a QR code on your phone, with nothing typed. Everything
+else is designed (BitBrowser's docs/qr-scan.md, BitLogin's part next). One unknown blocks it: whether the Quest lets
+BitBrowser use its cameras while a world is in VR. Only your headset can answer.
+
+1. Install `20261214-222819-bitbrowser-test-E-camera-2026-12-14.apk` from the drop inbox (a test build: it only
+   opens the camera, measures one frame's size and closes it; no picture is kept or sent).
+2. Open it with the test log on. Say Allow when it asks for the headset's cameras.
+3. Open any world, enter VR, and stay half a minute. Then leave VR.
+
+**Say:** only whether it asked for the cameras and what you answered. The log tells the rest
+(`camera … RESULT yes` or `RESULT no`, flat and in VR); the orchestrator reads it from the drop page.
+Then go back to 18z.
+
