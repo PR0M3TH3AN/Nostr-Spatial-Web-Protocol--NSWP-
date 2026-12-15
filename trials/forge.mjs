@@ -1,4 +1,4 @@
-// The Forge (sites/forge), as built for the public (node sites/forge/build.mjs, or npm run build), under its own rules: sculpted at a
+// The Forge (sites/forge), as built by its own build (node sites/forge/build.mjs), under its own rules: sculpted at a
 // desk by real mouse presses and in a made-up headset (iwer) by its trigger, undone and redone, and reopened from
 // its hash, on this device and in a clean one.
 //
@@ -248,12 +248,13 @@ async function drag(page, [x0, y0], [x1, y1], steps = 12) {
 let timing = null;
 try {
   const manifest = JSON.parse(readFileSync(join(DIST, ".well-known/nswp.json"), "utf8"));
-  for (const folder of ["announcements", "forge/door"]) {
+  {
+    const folder = "forge/door";
     const door = JSON.parse(readFileSync(join(NSWP, "sites", folder, "forge.event.json"), "utf8"));
     const pictures = door.tags.filter(([key]) => key === "preview");
     const entry = manifest.worlds.forge.entry.url;
     check("doors: " + folder + " signed, authorized and served intact", verifyEvent(door) &&
-      manifest.publishers[door.pubkey]?.worlds.includes("forge") && getTagValue(door, "r") === entry &&
+      Object.keys(manifest.publishers).length === 1 && manifest.publishers[door.pubkey]?.worlds.includes("forge") && getTagValue(door, "r") === entry &&
       pictures.some(p => p[2] === "pano") && pictures.every(([, url, , hash]) => url === entry + "previews/" + hash + ".webp" &&
         createHash("sha256").update(readFileSync(join(DIST, "previews", hash + ".webp"))).digest("hex") === hash), folder);
   }

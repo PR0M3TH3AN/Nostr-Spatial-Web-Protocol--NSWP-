@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1797301881,
+  "created_at": 1797304484,
   "tags": [
     [
       "d",
@@ -12,7 +12,7 @@
     ],
     [
       "summary",
-      "Rolling hills you sculpt by hand, kept as a recipe and named by its hash."
+      "Retired: The Forge is now run by Astra, at the same address, as The Forge · Alpha."
     ],
     [
       "r",
@@ -20,16 +20,16 @@
     ],
     [
       "preview",
-      "https://forge.bitblocks.network/previews/278cc060ca53d57d00cfff5ad05d14638cd7b5afcdcdfc06515d94c9bd0e19b4.webp",
+      "https://forge.bitblocks.network/previews/b7e2e68c152d8cd9a26be8166c597fc2983bc12aef1f51c1645591554ac0bf27.webp",
       "pano",
-      "278cc060ca53d57d00cfff5ad05d14638cd7b5afcdcdfc06515d94c9bd0e19b4",
+      "b7e2e68c152d8cd9a26be8166c597fc2983bc12aef1f51c1645591554ac0bf27",
       "2048x1024"
     ],
     [
       "preview",
-      "https://forge.bitblocks.network/previews/9907067d1f52ba2083954590fc947093f8552d62d48f21baecbd724b9f253864.webp",
+      "https://forge.bitblocks.network/previews/817f848d5e8008ee96ed829c94222f48c31aed23c1410177f45fd7ef8140f8b1.webp",
       "pano-soft",
-      "9907067d1f52ba2083954590fc947093f8552d62d48f21baecbd724b9f253864",
+      "817f848d5e8008ee96ed829c94222f48c31aed23c1410177f45fd7ef8140f8b1",
       "256x128"
     ],
     [
@@ -122,7 +122,7 @@
     ],
     [
       "status",
-      "beta"
+      "retired"
     ],
     [
       "alt",
@@ -131,6 +131,6 @@
   ],
   "content": "Choose Add ground or Dig and drag across the hills, or hold the trigger in a headset. Every stroke can be undone and redone. The world is kept as a recipe, a seed and your strokes in order, named by the hash of that recipe, and your own device makes the terrain from it: reopen any state you made here from its hash. Doors lead on to the Gallery and the Workshop. An early experiment: what you sculpt stays on your device, so others in the room walk their own hills, not yours.",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "c2f8b11f68974ed52499665763710bd4f3885779dc3d624d78dfc9b12f6790f5",
-  "sig": "7afadf315564a901b8f5b6d336c3302b63924c75ee41cd7848db4a124420f9c36b3c7b466cb4c728e169996060b268d394d81c523eb045fdbb5c48557870143a"
+  "id": "8e2e8d44ecf2d5bf20a9c152aac968c848992faf077cbafcaa83e51805018487",
+  "sig": "5ee7e4717031cc63947eb4ea2b40e34b95b5b38493f15fc671af176bc56d1d855b4b3bc6b0bac6566aca75b9c44957a5bfdb23eb5f0d08a3d386b20caa241ffb"
 }

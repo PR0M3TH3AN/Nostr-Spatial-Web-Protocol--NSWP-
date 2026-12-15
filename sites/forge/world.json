@@ -1,9 +1,9 @@
 {
   "d": "forge",
-  "title": "The Forge · Alpha",
+  "title": "The Forge",
   "url": "https://forge.bitblocks.network/",
-  "summary": "Block out rooms, sculpt voxel terrain and light your world at any scale.",
-  "description": "An early world editor for VR, mobile and desktop. Choose Add ground or Dig and hold the trigger or drag. Use B or Y to undo. Grab and scale in God’s eye. My Worlds saves locally or privately with BitLogin. Other visitors do not share your edits yet. Editing the ground under you can move your viewpoint.",
+  "summary": "Rolling hills you sculpt by hand, kept as a recipe and named by its hash.",
+  "description": "Choose Add ground or Dig and drag across the hills, or hold the trigger in a headset. Every stroke can be undone and redone. The world is kept as a recipe, a seed and your strokes in order, named by the hash of that recipe, and your own device makes the terrain from it: reopen any state you made here from its hash. Doors lead on to the Gallery and the Workshop. An early experiment: what you sculpt stays on your device, so others in the room walk their own hills, not yours.",
   "modes": [
     "immersive-vr",
     "inline-3d"
@@ -13,8 +13,7 @@
     "spatial-portals",
     "rooms",
     "voice",
-    "avatars",
-    "saves"
+    "avatars"
   ],
   "comfort": {
     "locomotion": "teleport",
@@ -23,17 +22,13 @@
   },
   "inputs": [
     "controllers",
-    "keyboard-mouse",
-    "touch"
+    "keyboard-mouse"
   ],
   "perf": "standalone",
   "topics": [
-    "forge",
-    "voxel",
     "terrain",
-    "building",
-    "editor",
-    "alpha"
+    "sculpting",
+    "procedural"
   ],
   "languages": [
     "en"

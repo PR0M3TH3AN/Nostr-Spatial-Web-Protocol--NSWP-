@@ -1,5 +1,4 @@
 // Builds the reference sites into sites/<name>/dist as plain static files.
-import { createHash } from "node:crypto";
 import { build } from "esbuild";
 import { copySitePages } from "./site-pages.mjs";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -178,11 +177,7 @@ const manifest = (world) => ({
   // Which kit this build is, so a visitor's client can tell how old a world's controls are without loading it.
   kit: KIT_VERSION,
   listing: "allow",
-  publishers: {
-    [config.publisher]: { worlds: [world.d] },
-    // The original Alpha door and the reference-world door share this origin.
-    ...(world.d === "forge" ? { "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396": { worlds: ["forge"] } } : {}),
-  },
+  publishers: { [config.publisher]: { worlds: [world.d] } },
   // Where a tip to this world goes, if it takes them: a lightning address, which is public. A visitor's sign-in
   // address reads it from here, at this world's own address, and from nowhere else (protocol/10-identity.md).
   ...(cleanLightningAddress(world.tip) ? { tip: cleanLightningAddress(world.tip) } : {}),
@@ -251,12 +246,6 @@ for (const s of sites) {
     legalComments: "linked",
     logLevel: "warning",
   });
-  // A world's own workers (sites.json `workers`: { <file name>: <its entry> }), each a file of its own beside the page,
-  // which the world starts from itself: the Forge's mesher.
-  for (const [name, entry] of Object.entries(config.worlds[s.name]?.workers ?? {})) {
-    if (!/^[a-z][a-z0-9-]*$/.test(name) || !/^src\/[a-z0-9/_-]+\.ts$/.test(entry)) throw new Error(`sites.json: ${s.name}'s workers must be { "<file name>": "src/<path>.ts" }, not ${JSON.stringify({ [name]: entry })}`);
-    await build({ entryPoints: { [name]: join(dir, entry) }, bundle: true, format: "esm", target: "es2022", minify: process.env.NSWP_MINIFY !== "0", sourcemap: false, outdir: out, legalComments: "linked", logLevel: "warning" });
-  }
   const world = s.world ? JSON.parse(readFileSync(join(dir, "world.json"), "utf8")) : null;
   if (world) writeFileSync(join(out, "index.html"), page(world));
   else cpSync(join(dir, "index.html"), join(out, "index.html"));
@@ -297,18 +286,6 @@ for (const s of sites) {
     mkdirSync(join(out, "previews"), { recursive: true });
     for (const f of readdirSync(join(root, "sites", "previews"))) {
       if (/^[0-9a-f]{64}\.webp$/.test(f)) cpSync(join(root, "sites", "previews", f), join(out, "previews", f));
-    }
-    if (s.name === "forge") {
-      // Retain the two content-addressed pictures in the signed Alpha announcement.
-      const door = join(dir, "door");
-      for (const preview of JSON.parse(readFileSync(join(door, "forge.event.json"), "utf8")).tags) {
-        if (preview[0] !== "preview") continue;
-        const file = preview[3];
-        if (!/^[0-9a-f]{64}$/.test(file)) throw Error("Invalid Forge door image digest");
-        const source = join(door, "previews", file + ".webp");
-        if (createHash("sha256").update(readFileSync(source)).digest("hex") !== file) throw Error("Forge door image changed");
-        cpSync(source, join(out, "previews", file + ".webp"));
-      }
     }
     // The starter items' models (protocol/17-items.md), named by hash, kept by one world for every world to fetch.
     if (config.keepsItems === s.name) {
