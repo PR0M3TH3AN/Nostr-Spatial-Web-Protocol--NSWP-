@@ -1731,3 +1731,24 @@ Tried only in a made-up headset. Do it first in BitBrowser, then in the Quest's 
 - Say: whether a question about the local network came up, when (before VR, in VR, never), and what you answered.
 - Say: whether VR stayed on after the pull, or a page opened.
 - The laptop's inboxes show what arrived either way.
+
+## 87. The Forge: sculpt a world in your headset (five minutes; live since kit 0.156.0, 2026-12-15)
+
+**Why:** your word of 2026-12-14: "Do it public with a real door." The Forge is live at
+https://forge.bitblocks.network/ (also Test 1 on the drop page). Its door in Cyberspace follows once BitPortal's
+starter set ships. Sculpting has been tried only in a made-up headset (both eyes) and at a desk; never on a Quest 3S,
+never with bare hands or on a phone. In BitBrowser or the Quest's own browser, in VR:
+
+1. Open the Forge and enter VR.
+   - Expect: green hills under a ringed planet, a sign saying how to sculpt, and the world's hash beside it.
+2. On the bar choose Add ground, hold the trigger and sweep across the hills; then Dig and sweep.
+   - Expect: the hills rise, then sink, where you point, without a stutter as they change.
+3. Press B or Y.
+   - Expect: the last stroke undone, and the hash back to what it was before it.
+4. Dig under your own feet.
+   - Expect: the ground settles you gently; you don't drop or jolt.
+5. Turn round: doors to the Gallery and the Workshop stand either side behind you. Walk through one.
+   - Expect: it leads on, and the door still stands on the ground however you sculpted under it.
+6. Once its door is in Cyberspace: the Feed hall's first door on the left, opposite the Cathedral, leads here.
+
+**Known:** what you sculpt stays on your headset, so others in the room see their own hills.
