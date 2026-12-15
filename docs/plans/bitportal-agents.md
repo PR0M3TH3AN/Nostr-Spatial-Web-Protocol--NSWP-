@@ -46,7 +46,7 @@ In VR, a world's page owns the session, so the shell can't draw there itself. Ho
 - **The suggested next prompt:** Claude Code and Codex both show a suggested next prompt as faded text in their input. The panel shows it the same way, faded in the message box, and one press sends it: Tab or Send at a desk, a pull of the trigger in the headset, or saying "send it". It's never sent on its own. (The owner, 2026-12-15: "Can we somehow include that in the Bitbrowser chat as well?")
   - **What NSWP-Agents found (2026-12-15, reading files only):** neither tool writes its suggestion anywhere a host can read for a session that's already running.
     - Claude Code makes it inside the session and sends it only to the attached client.
-    - Codex's engine has none; ChatGPT Desktop's suggestions are made by the app itself.
+    - Codex: ChatGPT Desktop's codex 0.178 has `thread/prediction/request`, seen only by an app-server's own client, so threads the host runs may get one once a live check shows its cost and the owner says yes (correction from NSWP-Agents, D329).
   - **For Claude sessions the host starts or attaches to** through the Agent SDK (phase 3), the SDK's `promptSuggestions` option gives one suggestion per turn at almost no cost, since it reuses the session's cache. The host passes it on with the session's messages.
   - **Everywhere else,** the panel shows none rather than spending a model call. Making one of its own stays a later choice, and the owner's, since each would cost a call.
 - **Answer in place:** a permission prompt shows the exact command with **Allow once**, **Allow for this session** and **Say no**. A question gets an **Answer** box.
@@ -182,6 +182,33 @@ Today BitBrowser pushes its live log to the laptop's drop page: pages, crossings
 - **No per-world prompts:**
   - Agents is part of BitPortal's shell, not a world's page, so worlds never see it.
   - It asks for no new permission per world.
+
+## Phase 3, designed (nswp-agents D329, 2026-12-15)
+
+The host's side is in nswp-agents `docs/plans/agents-hosts.md` section 10. What it means here:
+
+- **Answering, stopping and changing how far an agent goes work only for sessions the host runs**: ones it started, or took over with `attach` while nobody ran them. No tool lets anything else answer a session from outside. For a session in the Claude app or ChatGPT Desktop, the panel offers "Open on the laptop" (`show`).
+  - Claude runs as `claude -p` with stream-json and host permission prompts.
+  - Codex runs in the host's own `codex app-server`.
+- **`open` watches; `attach` takes over.** Every verb but `list` is answered with `result` (`ok`, `how`, `why`).
+- **`state` changes go out only while a panel watches** (`list` with `watch`), at most one every 30 s per host, since each is a wrap relays can see addressed to him.
+- **The waker's quiet time** is minutes after he types into a thread, not hours of the day.
+- **Undo** restores that turn's files only. It refuses if anything changed since, or another session worked alongside.
+- **Autonomy:** ask, edits or auto, mapped to each tool's own modes. It's never bypass or full access.
+- **Undone files:** a fetched file is answered with `result`, so the sender can delete the blob.
+- **A running terminal Claude session** is reached only through its Sessions channel. `claude --resume` on it makes a copy.
+
+**The owner's choices, decided by the orchestrator on his standing word (UX first; never narrow function unasked):**
+- `previewsOnNetwork`: **on.** The headset and phone at home open previews through the host's token-guarded proxy. Previews as doors don't work otherwise.
+- `startIn`: **~/Documents/GitHub** on each computer.
+- `mostAutonomy`: **auto**, as designed.
+- **Host-run sessions end with the host**, as designed, so the panel can always answer them. The host runs as a service that restarts on failure; a session it ran is then shown as "ended with the host", with Resume.
+- `codexPredictions`: off until the live check below says what each costs.
+
+**Live checks, each a paid turn, waiting for the owner's word:**
+1. One host-run Claude turn (a permission prompt answered, a question answered, a suggestion seen).
+2. One host-run Codex turn (an approval answered, a prediction tried with its cost).
+3. `claude --worktree` with `-p`.
 
 ## Phases
 
