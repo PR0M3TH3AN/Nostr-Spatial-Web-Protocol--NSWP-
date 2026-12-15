@@ -11226,7 +11226,15 @@ postMessage({ t: "started" });
     box.append(send, close);
     document.body.append(box);
   }
-  var meterStarted = false;
+  var meterOn = null;
+  function fillIn(on4, o) {
+    const into = on4.o;
+    for (const name of ["label", "kit", "version", "stats", "gl"])
+      if (into[name] === void 0 && o[name] !== void 0)
+        into[name] = o[name];
+    if (o.onReport && !on4.told.includes(o.onReport))
+      on4.told.push(o.onReport);
+  }
   var meterTrack = null;
   var trackRefused = false;
   function trackFor(search) {
@@ -11291,16 +11299,21 @@ postMessage({ t: "started" });
   function startMeter(o = {}) {
     const search = o.search ?? (typeof location !== "undefined" ? location.search : "");
     const asked2 = meterAsked(search);
-    if (!asked2 || meterStarted)
+    if (meterOn) {
+      fillIn(meterOn, o);
+      return meterOn.handle;
+    }
+    if (!asked2)
       return null;
-    meterStarted = true;
+    const told = o.onReport ? [o.onReport] : [];
+    const shared2 = { ...o, onReport: (report) => told.forEach((tell2) => tell2(report)) };
     const t = trackFor(search);
     let current = null;
     const watch2 = (session2) => {
       if (!session2 || typeof session2.requestAnimationFrame !== "function" || current)
         return;
       markOn(t, "vr start", "kit");
-      const run2 = meterRun(session2, asked2, o, t, () => {
+      const run2 = meterRun(session2, asked2, shared2, t, () => {
         if (current === run2)
           current = null;
       });
@@ -11322,7 +11335,9 @@ postMessage({ t: "started" });
       };
     }
     console.info(`NSWP meter on: ${asked2.seconds} s from 5 s after VR starts${asked2.to ? `, report offered to ${asked2.to}` : ""}.`);
-    return { seconds: asked2.seconds, watch: (session2) => watch2(session2), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
+    const handle = { seconds: asked2.seconds, watch: (session2) => watch2(session2), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
+    meterOn = { handle, o: shared2, told };
+    return handle;
   }
   function meterRun(session2, asked2, o, track, done) {
     const count3 = new MeterCount({ seconds: asked2.seconds });
