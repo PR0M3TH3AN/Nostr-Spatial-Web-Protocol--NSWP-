@@ -1,0 +1,114 @@
+/**
+ * `arriveImmersive` (arrive.ts; docs/backlog/arrive-immersive-at-once.md): a world calls it first thing, and a headset
+ * session carried from the site before is asked for the moment the browser grants it, not seconds later when the
+ * world's view is set up. `takeArrival` hands it to the view (`addViewControls`), once.
+ */
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.resetModules();
+});
+
+/** A browser with a headset: its `sessiongranted`, and a session for each ask, counted. */
+const headset = (refuse = false) => {
+  const xr = new EventTarget() as EventTarget & { requestSession: ReturnType<typeof vi.fn> };
+  const sessions: EventTarget[] = [];
+  xr.requestSession = vi.fn(async (mode: string, init: unknown) => {
+    if (refuse) throw Object.assign(new Error("no"), { name: "SecurityError" });
+    const s = Object.assign(new EventTarget(), { mode, init });
+    sessions.push(s);
+    return s;
+  });
+  vi.stubGlobal("navigator", { xr, userAgent: "a headset" });
+  vi.stubGlobal("location", { hostname: "world.test" });
+  return { xr, sessions, grant: () => xr.dispatchEvent(new Event("sessiongranted")) };
+};
+
+describe("arriving in a headset at once", () => {
+  it("asks the moment the browser grants it, before any view exists, and the view takes that session", async () => {
+    const h = headset();
+    const { arriveImmersive, takeArrival, arrivalTimes, ARRIVE_SESSION_INIT } = await import("../src/arrive.js");
+    arriveImmersive({ title: "A world" });
+    expect(h.xr.requestSession).not.toHaveBeenCalled();
+    h.grant();
+    expect(h.xr.requestSession).toHaveBeenCalledTimes(1);
+    expect(h.xr.requestSession).toHaveBeenCalledWith("immersive-vr", ARRIVE_SESSION_INIT);
+    const held = takeArrival();
+    expect(held).not.toBeNull();
+    expect(await held).toBe(h.sessions[0]);
+    // Taken once: the view never gets it twice, and nothing asks again.
+    expect(takeArrival()).toBeNull();
+    expect(h.xr.requestSession).toHaveBeenCalledTimes(1);
+    const t = arrivalTimes();
+    expect(t.called).not.toBeNull();
+    expect(t.asked! >= t.called!).toBe(true);
+    expect(t.given).not.toBeNull();
+    expect(t.taken).not.toBeNull();
+  });
+
+  it("asks at once when the grant came before it was called", async () => {
+    const h = headset();
+    const { arriveImmersive } = await import("../src/arrive.js");
+    h.grant();
+    expect(h.xr.requestSession).not.toHaveBeenCalled();
+    arriveImmersive();
+    expect(h.xr.requestSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a later grant on the page (a sign-in window closed) to the world's own way in, and asks once however called", async () => {
+    const h = headset();
+    const { arriveImmersive } = await import("../src/arrive.js");
+    arriveImmersive();
+    arriveImmersive();
+    h.grant();
+    h.grant();
+    expect(h.xr.requestSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks nothing with no grant, or with no headset, and gives the view nothing to take", async () => {
+    headset();
+    const { arriveImmersive, takeArrival } = await import("../src/arrive.js");
+    arriveImmersive();
+    expect(takeArrival()).toBeNull();
+    vi.resetModules();
+    vi.stubGlobal("navigator", { userAgent: "a desk" });
+    const again = await import("../src/arrive.js");
+    expect(() => again.arriveImmersive()).not.toThrow();
+    expect(again.takeArrival()).toBeNull();
+  });
+
+  it("gives the view null where the browser refused, so it offers the way in as before", async () => {
+    const h = headset(true);
+    const { arriveImmersive, takeArrival } = await import("../src/arrive.js");
+    arriveImmersive();
+    h.grant();
+    expect(await takeArrival()).toBeNull();
+  });
+
+  it("gives the view null for a session that ended before it was taken", async () => {
+    const h = headset();
+    const { arriveImmersive, takeArrival } = await import("../src/arrive.js");
+    arriveImmersive();
+    h.grant();
+    await Promise.resolve();
+    await Promise.resolve();
+    h.sessions[0]!.dispatchEvent(new Event("end"));
+    expect(await takeArrival()).toBeNull();
+  });
+
+  it("is light, and the view takes the held session over before it listens for the grant itself", async () => {
+    const src = readFileSync(new URL("../src/arrive.ts", import.meta.url), "utf8");
+    // No three.js, and none of the world's kit: it runs before the rest of a world's code is read.
+    expect(src.match(/^import .* from "(.*)";$/gm)).toEqual(['import { DEFAULT_THEME } from "./ui/theme.js";', 'import { whenSessionGranted } from "./ui/headset.js";']);
+    const three = readFileSync(new URL("../src/three.ts", import.meta.url), "utf8");
+    const take = three.indexOf("const arriving = takeArrival();");
+    expect(take).toBeGreaterThan(0);
+    expect(take).toBeLessThan(three.indexOf("whenSessionGranted((again) => void enter(!again));"));
+    expect(three).toContain("const init = ARRIVE_SESSION_INIT;");
+    expect(three).toContain("if (supported && d.arrived && !presenting() && !arriving) {");
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { exports: Record<string, string> };
+    expect(pkg.exports["./arrive"]).toBe("./src/arrive.ts");
+  });
+});

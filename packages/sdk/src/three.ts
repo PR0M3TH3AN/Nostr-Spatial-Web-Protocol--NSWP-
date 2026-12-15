@@ -23,6 +23,7 @@ import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";
 import { offerHeadset, whenSessionGranted, type HeadsetOffer } from "./ui/headset.js";
+import { ARRIVE_SESSION_INIT, takeArrival } from "./arrive.js";
 import { hostVrAside } from "./ui/vr-aside.js";
 import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, watchFov } from "./desk.js";
@@ -517,7 +518,7 @@ export async function addViewControls(
     offer = null;
     d.onOffer?.(false);
   };
-  const init = { optionalFeatures: ["local-floor", "hand-tracking"] };
+  const init = ARRIVE_SESSION_INIT;
   /** How many frames a carried session waits for the head's pose before it is let be. */
   const FACE_FRAMES = 90;
   /**
@@ -561,6 +562,11 @@ export async function addViewControls(
     if (presenting() || entering) return;
     entering = true;
     try {
+      // A session asked for the moment the world began (`arriveImmersive`, arrive.ts) is taken over, never asked
+      // for again: the browser gives one at a time. Refused, or ended before now, it is asked for as before.
+      const held = takeArrival();
+      const arrived = held ? await held : null;
+      if (arrived) return void (await begin(arrived, true));
       await begin(await xr!.requestSession("immersive-vr", init), carried);
     } catch (err) {
       d.onState?.(`error: ${err instanceof Error ? err.message : String(err)}`);
@@ -588,12 +594,30 @@ export async function addViewControls(
       /* not offered here */
     }
   };
+  // Asked for already, before the world was built (`arriveImmersive`): taken over now, before the grant is heard here,
+  // so it is never asked for twice. Refused, or ended before now, the visitor is offered the way in as before.
+  const arriving = takeArrival();
+  if (arriving) {
+    entering = true;
+    void arriving
+      .then((session) => (session && !presenting() ? begin(session, true) : undefined))
+      .catch((err: unknown) => d.onState?.(`error: ${err instanceof Error ? err.message : String(err)}`))
+      .finally(() => {
+        entering = false;
+        if (presenting()) return;
+        propose();
+        if (supported && d.arrived && !offer) {
+          offer = offerHeadset(d.arrived.title, () => void enter(), answered);
+          d.onOffer?.(true);
+        }
+      });
+  }
   // Where a browser lets a headset session carry on from the page before, it says so, and nothing need be asked
   // at all. Few do, and none between two sites: everywhere else, nothing happens. A browser may say so again on this
   // page (BitBrowser, when a sign-in window it opened in VR closes): then it is as if Enter VR were pressed, facing
   // as they were. `enter` does nothing while a session is on.
   whenSessionGranted((again) => void enter(!again));
-  propose();
+  if (!arriving) propose();
   // Out of VR for a moment, for BitLogin's own screens, and back in one press (ui/vr-aside.ts).
   const title = () => controls.view().title || "this world";
   const back = (waiting: Promise<void>) => {
@@ -626,7 +650,7 @@ export async function addViewControls(
       d.onOffer?.(true);
     },
   });
-  if (supported && d.arrived && !presenting()) {
+  if (supported && d.arrived && !presenting() && !arriving) {
     offer = offerHeadset(d.arrived.title, () => void enter(), answered);
     d.onOffer?.(true);
   }
@@ -722,6 +746,7 @@ export { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "./door-stayed.js";
  * on the page, true after. Returns how to stop. Starting a session while one is on is the caller's to skip.
  */
 export { whenSessionGranted } from "./ui/headset.js";
+export { arriveImmersive, arrivalTimes, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";

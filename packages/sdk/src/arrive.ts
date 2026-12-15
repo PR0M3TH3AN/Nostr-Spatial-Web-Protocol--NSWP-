@@ -1,0 +1,245 @@
+/**
+ * Arriving in a headset at once (docs/backlog/arrive-immersive-at-once.md). A browser that carries a visitor's headset
+ * session from one site to the next (BitBrowser) says so with `sessiongranted`, and holds them in the headset only a
+ * moment for the new page to ask. The kit's way in (`addViewControls`) is set up after a world's scene is built,
+ * seconds later in a heavy world: by then the moment had gone, and the visitor was dropped to a flat, white window,
+ * then pulled back in (the owner, 2026-12-15: "This is very jaring").
+ *
+ * So a world calls `arriveImmersive()` first thing, before it builds anything:
+ *
+ *   import { arriveImmersive } from "nswp-sdk/arrive";
+ *   arriveImmersive();
+ *   // ...then the scene, the renderer, and addViewControls, which takes the session over.
+ *
+ * Granted, it asks for the session at once and holds it, drawing the kit's own quiet room in it: dark, with "Arriving
+ * at <world>" and a line that moves, until the world's renderer takes the session over (`addViewControls` does, with
+ * `renderer.xr.setSession`: it never asks twice). Nothing happens where nothing is granted: a visitor who comes from
+ * a page with no headset session, or with a browser that doesn't carry one, arrives as before.
+ *
+ * It is light: it brings no three.js and none of the world's kit, so it runs before the rest of a world's code is
+ * even read. A world with its own way into VR takes the session with `takeArrival()`.
+ */
+import { DEFAULT_THEME } from "./ui/theme.js";
+import { whenSessionGranted } from "./ui/headset.js";
+
+/** What the kit asks a headset session for, here and in `addViewControls`: the same, so the one may stand for the other. */
+export const ARRIVE_SESSION_INIT: XRSessionInit = { optionalFeatures: ["local-floor", "hand-tracking"] };
+
+/** The quiet room's card: its size in metres, how far ahead it hangs, and its picture's pixels. */
+export const ARRIVE_CARD = { wide: 1.2, tall: 0.3, ahead: 2, px: [1024, 256] as const } as const;
+
+export interface ArriveImmersiveOptions {
+  /** The world's name on the card ("Arriving at …"). The page's title, or its host, if not given. */
+  title?: string;
+  /** The card's colour, as `#rrggbb`: the world's own accent. The kit's own, if not given. */
+  accent?: string;
+}
+
+export interface ArrivalTimes {
+  /** When `arriveImmersive` was called, and when the session was asked for and given (ms from the page's start), or null. */
+  called: number | null;
+  asked: number | null;
+  given: number | null;
+  /** When the world took it over, or null. */
+  taken: number | null;
+}
+
+const ended = new WeakSet<XRSession>();
+let wanted = false;
+let asked: Promise<XRSession | null> | null = null;
+let taken = false;
+let holding: { stop(): void } | null = null;
+const times: ArrivalTimes = { called: null, asked: null, given: null, taken: null };
+
+/**
+ * Ask for a carried headset session the moment the browser grants one, and hold it until the world takes it over.
+ * Call it first thing, before the scene is built. Calling it again does nothing.
+ */
+export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
+  if (wanted) return;
+  wanted = true;
+  times.called = performance.now();
+  const xr = typeof navigator !== "undefined" ? navigator.xr : undefined;
+  if (!xr) return;
+  // The first grant on the page is the carried session. A grant after it (a sign-in window over the world closed) is
+  // the world's own way in to answer, as it always was.
+  whenSessionGranted((again) => {
+    if (again || asked || taken) return;
+    times.asked = performance.now();
+    asked = xr.requestSession("immersive-vr", ARRIVE_SESSION_INIT).then(
+      (session) => {
+        times.given = performance.now();
+        session.addEventListener("end", () => {
+          holding?.stop();
+          holding = null;
+        });
+        if (!taken) holding = holdArrival(session, o.title || (typeof document !== "undefined" ? document.title : "") || location.hostname, o.accent);
+        return session;
+      },
+      () => null,
+    );
+  });
+}
+
+/**
+ * The session asked for on arriving, for the world's renderer to take over (`renderer.xr.setSession`): null if none
+ * was asked for, or it was taken already. Once taken, the kit's quiet room stops drawing; the promise is null if the
+ * browser refused it, or it ended before it was taken.
+ */
+export function takeArrival(): Promise<XRSession | null> | null {
+  if (!asked || taken) return null;
+  taken = true;
+  return asked.then((session) => {
+    times.taken = performance.now();
+    holding?.stop();
+    holding = null;
+    return session && !ended.has(session) ? session : null;
+  });
+}
+
+/** When each step of arriving came, for a trial or a meter. */
+export function arrivalTimes(): ArrivalTimes {
+  return { ...times };
+}
+
+/**
+ * The kit's quiet room, drawn in the held session with a context of its own: dark all round, and a card ahead at eye
+ * height, "Arriving at <world>", with a line moving under it. Raw WebGL, so it needs nothing of the world's.
+ */
+function holdArrival(session: XRSession, title: string, own?: string): { stop(): void } | null {
+  session.addEventListener("end", () => ended.add(session));
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  const gl = canvas.getContext("webgl2", { xrCompatible: true, alpha: false, antialias: false, depth: false }) as WebGL2RenderingContext | null;
+  if (!gl || typeof XRWebGLLayer === "undefined") return null;
+  let stopped = false;
+  try {
+    void session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
+  } catch {
+    return null;
+  }
+  const t = { ...DEFAULT_THEME, ...(own && /^#[0-9a-f]{6}$/i.test(own) ? { accent: own } : {}) };
+  const shade = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+  const glass = shade(t.glass);
+  const accent = shade(t.accent);
+
+  // The card's words, painted once.
+  const [pw, ph] = ARRIVE_CARD.px;
+  const paper = document.createElement("canvas");
+  paper.width = pw;
+  paper.height = ph;
+  const c = paper.getContext("2d");
+  if (c) {
+    c.fillStyle = t.glass;
+    c.beginPath();
+    c.roundRect(4, 4, pw - 8, ph - 8, 28);
+    c.fill();
+    c.lineWidth = 3;
+    c.strokeStyle = t.accent;
+    c.globalAlpha = 0.6;
+    c.stroke();
+    c.globalAlpha = 1;
+    c.fillStyle = t.ink;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    const family = 'ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif';
+    let size = 64;
+    const words = `Arriving at ${title}`;
+    do c.font = `600 ${size}px ${family}`;
+    while (c.measureText(words).width > pw - 96 && (size -= 4) > 28);
+    c.fillText(words, pw / 2, ph * 0.44);
+  }
+
+  const shader = (type: number, src: string) => {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return s;
+  };
+  const program = gl.createProgram()!;
+  gl.attachShader(program, shader(gl.VERTEX_SHADER, `#version 300 es
+in vec2 corner;
+uniform mat4 proj, view;
+uniform vec3 at;
+uniform vec2 size;
+out vec2 uv;
+void main() {
+  uv = vec2(corner.x + 0.5, 0.5 - corner.y);
+  gl_Position = proj * view * vec4(at + vec3(corner * size, 0.0), 1.0);
+}`));
+  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `#version 300 es
+precision mediump float;
+in vec2 uv;
+uniform sampler2D words;
+uniform vec3 accent;
+uniform float time;
+out vec4 colour;
+void main() {
+  vec4 w = texture(words, uv);
+  // The line that moves: a short bar running along under the words, so a held moment never looks stuck.
+  float along = fract(time * 0.45);
+  float bar = step(0.74, uv.y) * step(uv.y, 0.78) * step(0.12, uv.x) * step(uv.x, 0.88);
+  float lit = bar * (1.0 - smoothstep(0.0, 0.12, abs(uv.x - (0.12 + along * 0.76))));
+  vec3 rgb = mix(w.rgb, accent, max(lit, bar * 0.18));
+  if (w.a < 0.02) discard;
+  colour = vec4(rgb, 1.0);
+}`));
+  gl.bindAttribLocation(program, 0, "corner");
+  gl.linkProgram(program);
+  const ok = gl.getProgramParameter(program, gl.LINK_STATUS) as boolean;
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]), gl.STATIC_DRAW);
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paper);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const where = (n: string) => gl.getUniformLocation(program, n);
+  const u = { proj: where("proj"), view: where("view"), at: where("at"), size: where("size"), words: where("words"), accent: where("accent"), time: where("time") };
+
+  let space: XRReferenceSpace | null = null;
+  // Where the head was when the session began is "local"'s start: the card hangs ahead of it, at eye height.
+  session.requestReferenceSpace("local").then(
+    (s) => (space = s),
+    () => session.requestReferenceSpace("viewer").then((s) => (space = s), () => {}),
+  );
+  const start = performance.now();
+  const frame = (_now: number, f: XRFrame) => {
+    if (stopped) return;
+    session.requestAnimationFrame(frame);
+    const layer = session.renderState.baseLayer;
+    if (!layer) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+    gl.clearColor(glass[0] * 0.35, glass[1] * 0.35, glass[2] * 0.35, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    const pose = space ? f.getViewerPose(space) : null;
+    if (!pose || !ok) return;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform1i(u.words, 0);
+    gl.uniform3f(u.at, 0, 0, -ARRIVE_CARD.ahead);
+    gl.uniform2f(u.size, ARRIVE_CARD.wide, ARRIVE_CARD.tall);
+    gl.uniform3f(u.accent, accent[0], accent[1], accent[2]);
+    gl.uniform1f(u.time, (performance.now() - start) / 1000);
+    for (const view of pose.views) {
+      const vp = layer.getViewport(view);
+      if (!vp) continue;
+      gl.viewport(vp.x, vp.y, vp.width, vp.height);
+      gl.uniformMatrix4fv(u.proj, false, view.projectionMatrix);
+      gl.uniformMatrix4fv(u.view, false, view.transform.inverse.matrix);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  };
+  session.requestAnimationFrame(frame);
+  return {
+    stop() {
+      stopped = true;
+    },
+  };
+}
