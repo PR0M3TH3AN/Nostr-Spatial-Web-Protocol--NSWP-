@@ -163,7 +163,7 @@ One call puts your world's tile top right, just left of BitPortal's arch, in you
 ```ts
 controls.worldMenu({ name: "The Range", icon: "trophy", tabs: ["loadout", "range"] }); // your tabs, drawn by the kit
 controls.worldMenu({ name: "Inventory", icon: "bag", press: () => inventory.open() });   // or a menu you draw
-controls.worldMenu({ name: "COMBATRIG", icon: "star", press: () => game.showInterface(), toggle: true }); // a game's own interface
+controls.worldMenu({ name: "COMBATRIG", icon: "trophy", press: () => game.showInterface(), toggle: true }); // a game's own interface
 ```
 
 - In games the key left of 1 and a two-finger hold summon your own menu first. The Arch opens BitPortal directly. Hide game panels until dismissal and restore the same state.

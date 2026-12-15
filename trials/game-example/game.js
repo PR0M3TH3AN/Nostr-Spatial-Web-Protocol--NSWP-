@@ -110,7 +110,7 @@ window.__startGame = (controls) => {
     else if (game.panel === "pause") show("play");
   };
   controls.setPresence("quiet");
-  controls.worldMenu({ name: NAME, icon: "star", press: menu, toggle: true });
+  controls.worldMenu({ name: NAME, icon: "trophy", press: menu, toggle: true });
 
   addEventListener("keydown", (e) => {
     if (!root.hidden && e.key.length === 1) game.held.add(e.key);

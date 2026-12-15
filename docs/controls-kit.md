@@ -1952,7 +1952,7 @@ controls.worldMenu({ name: "The Range", icon: "trophy", tabs: ["loadout", "range
 // Or a press of the world's own, for a menu it draws itself.
 controls.worldMenu({ name: "Inventory", icon: "bag", press: () => inventory.open() });
 // Or, for a game with its own interface: the arch is a toggle with it (below).
-controls.worldMenu({ name: "COMBATRIG", icon: "star", press: () => game.showInterface(), toggle: true });
+controls.worldMenu({ name: "COMBATRIG", icon: "trophy", press: () => game.showInterface(), toggle: true });
 // Or a picture of its own (a small canvas), drawn inside the tile's frame, never full-bleed.
 controls.worldMenu({ name: "The Range", picture: () => badge, tabs: ["loadout"] });
 controls.worldMenu(null); // gone
@@ -1994,7 +1994,7 @@ controls.worldMenu(null); // gone
   `world_row_pressed(id)`. For a menu the world draws itself:
   `Nswp.world_menu("The Range", "trophy", [], {"press": true})` and the signal
   `world_menu_pressed()`; for the arch as a toggle,
-  `Nswp.world_menu("COMBATRIG", "star", [], {"press": true, "toggle": true})`.
+  `Nswp.world_menu("COMBATRIG", "trophy", [], {"press": true, "toggle": true})`.
   An empty name takes the tile away.
 
 **What a world must do.**
