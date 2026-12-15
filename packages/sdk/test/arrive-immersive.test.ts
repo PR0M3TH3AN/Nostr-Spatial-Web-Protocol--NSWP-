@@ -168,6 +168,17 @@ describe("arriving in a headset at once", () => {
     expect(none.xr.requestSession).not.toHaveBeenCalled();
   });
 
+  it("gives the early listener the same in its own file and in the docs, and our worlds' pages load it first", () => {
+    const file = readFileSync(new URL("../assets/early.js", import.meta.url), "utf8").trim().split("\n").at(-1)!;
+    const docs = readFileSync(new URL("../../../docs/controls-kit.md", import.meta.url), "utf8");
+    const block = /<!-- early listener -->\n *```html\n *<script>\n((?: {6}.*\n)+) *<\/script>/.exec(docs)?.[1];
+    expect(block?.trim().split("\n").at(-1)?.trim()).toBe(file);
+    // A plain script, before any module: nothing it says needs anything of the kit's.
+    expect(file).toContain("window.nswpGranted = (window.nswpGranted || 0) + 1");
+    const build = readFileSync(new URL("../../../scripts/build-sites.mjs", import.meta.url), "utf8");
+    expect(build).toMatch(/<meta charset="utf-8">\n<script src="\.\/early\.js"><\/script>\n/);
+  });
+
   it("is light, and the view takes the held session over before it listens for the grant itself", async () => {
     const src = readFileSync(new URL("../src/arrive.ts", import.meta.url), "utf8");
     // No three.js, and none of the world's kit: it runs before the rest of a world's code is read.

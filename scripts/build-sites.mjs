@@ -149,11 +149,17 @@ const ICON_LINKS = `<link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="mark-tile-180.png">`;
 
 const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-/** A world's page: a stage and nothing else. Its controls come from the NSWP controls kit. */
+/**
+ * A world's page: a stage and nothing else. Its controls come from the NSWP controls kit. First in it, before any
+ * module, the kit's early listener (packages/sdk/assets/early.js), so a headset session the browser carries is heard
+ * however early it says so (docs/controls-kit.md, "However early the grant"). A file of the site's own: the page's
+ * policy runs no script written in it.
+ */
 const page = (world) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="./early.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>${escape(world.title)}</title>
@@ -247,7 +253,10 @@ for (const s of sites) {
     logLevel: "warning",
   });
   const world = s.world ? JSON.parse(readFileSync(join(dir, "world.json"), "utf8")) : null;
-  if (world) writeFileSync(join(out, "index.html"), page(world));
+  if (world) {
+    writeFileSync(join(out, "index.html"), page(world));
+    cpSync(join(root, "packages", "sdk", "assets", "early.js"), join(out, "early.js"));
+  }
   else cpSync(join(dir, "index.html"), join(out, "index.html"));
   // Its own static pages, served as they are (scripts/site-pages.mjs): the Workshop's gpu-check, from BitBrowser.
   copySitePages(join(dir, "pages"), out);

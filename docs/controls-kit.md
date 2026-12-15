@@ -808,9 +808,12 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     ```
 
     A page whose Content-Security-Policy says `script-src 'self'` (the kit's
-    own worlds do) won't run a script written in the page: put the one line in
-    a file of the site's own (`early.js`) and load it there instead, as
-    `<script src="early.js"></script>`, still first and not a module.
+    own worlds do) won't run a script written in the page: serve the kit's own
+    file (`packages/sdk/assets/early.js`; the template copies it to
+    `vendor/nswp/sdk/early.js`) and load it there instead, as
+    `<script src="early.js"></script>`, still first and not a module. The
+    kit's own worlds do. It helps a world with no `arriveImmersive` as well:
+    `addViewControls` answers a grant it heard.
 - **A world is never reloaded under someone signing in.** A world updated
   while its page was open loads the latest when the page is shown again with
   nothing in hand; signing in counts as something in hand, from the press that

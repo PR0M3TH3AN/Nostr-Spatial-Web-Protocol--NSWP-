@@ -46,6 +46,8 @@ const INIT = `${IWER};
 window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false });
 window.__xr.installRuntime({ forceInstall: true });
 window.__asks = [];
+window.__violations = [];
+document.addEventListener("securitypolicyviolation", (e) => window.__violations.push(e.violatedDirective + " " + (e.blockedURI || "inline")));
 const ask = navigator.xr.requestSession.bind(navigator.xr);
 navigator.xr.requestSession = (...a) => {
   const at = performance.now();
@@ -122,6 +124,19 @@ try {
   const times = { granted: granted && Math.round(granted), asked: asked && Math.round(asked), presenting: presentingAt && Math.round(presentingAt), throttle: THROTTLE };
   console.log(`arrive-immersive (${label}, ${WORLD}): ${JSON.stringify(times)} asks ${JSON.stringify(asks)}`);
   check("the browser's grant was given as the page's scripts had run", granted !== null, granted);
+  // The kit's early listener (early.js, a file of the site's own: its policy runs no script written in the page), where
+  // the world's page loads it: it ran under the site's own policy, before the kit, and counted the grant.
+  if (existsSync(join(DIST, "early.js"))) {
+    // Before any module (a world that moved has its carry script first of all: core carry.ts).
+    const early = await ev(() => {
+      const scripts = [...document.querySelectorAll("script")];
+      const at = scripts.findIndex((s) => s.getAttribute("src") === "./early.js");
+      return { counted: window.nswpGranted ?? null, at, beforeModules: at >= 0 && scripts.slice(0, at).every((s) => s.type !== "module") };
+    });
+    check("the early listener came before any module and ran under the site's own policy, counting the grant", early.beforeModules && early.counted === 1, early);
+  }
+  const violations = await ev(() => window.__violations);
+  check("nothing refused by the site's policy", violations.length === 0, violations);
   check("the world asked for the carried session", asked !== null, asks);
   if (EXPECT === "fast") check(`asked under ${AT_ONCE_MS} ms from the page's start (${times.asked} ms)`, asked !== null && asked < AT_ONCE_MS, times);
   else results[`asked at ${times.asked} ms from the page's start (measured only: a world from before arriveImmersive)`] = "measured";

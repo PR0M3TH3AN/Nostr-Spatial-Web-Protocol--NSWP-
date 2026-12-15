@@ -5,6 +5,8 @@
 // page's first ask with no press, so an arrival that says the visitor was in a headset (`#nswp`, `immersive`) is
 // reason enough to ask.
 //
+// And once more under the kit's own worlds' policy (`script-src 'self'`): the listener as the kit's own file, early.js.
+//
 // Each case is a page with nothing but the kit's `arriveImmersive` (bundled here from this checkout's kit), in a
 // made-up Quest 3:
 //   - a grant before the kit loads, with no early listener: lost, as nothing can hear it (measured);
@@ -28,6 +30,7 @@ setTimeout(() => {
 }, 3 * 60_000).unref();
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
+const EARLY_FILE = readFileSync(join(NSWP, "packages", "sdk", "assets", "early.js"), "utf8");
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 // ARRIVE_BUNDLE: a bundle made earlier (a "before"), in place of this checkout's kit.
 const bundled = process.env.ARRIVE_BUNDLE ? readFileSync(process.env.ARRIVE_BUNDLE, "utf8") : execFileSync(join(NSWP, "node_modules", ".bin", "esbuild"), [join(NSWP, "packages", "sdk", "src", "arrive.ts"), "--bundle", "--format=esm", "--target=es2022", "--log-level=error"], { encoding: "utf8", maxBuffer: 8 << 20 });
@@ -40,6 +43,8 @@ const init = (refuseFirst) => `${IWER};
 window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false });
 window.__xr.installRuntime({ forceInstall: true });
 window.__asks = [];
+window.__violations = [];
+document.addEventListener("securitypolicyviolation", (e) => window.__violations.push(e.violatedDirective + " " + (e.blockedURI || "inline")));
 const ask = navigator.xr.requestSession.bind(navigator.xr);
 let refuse = ${refuseFirst ? "true" : "false"};
 navigator.xr.requestSession = (...a) => {
@@ -72,7 +77,7 @@ const check = (name, ok, got) => {
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const elsewhere = new Set();
 /** One page: the early listener or not, a grant in the head (before the kit's module) or later, an arrival or not. */
-async function visit({ early = false, grant = null, arrival = false, refuseFirst = false }) {
+async function visit({ early = false, grant = null, arrival = false, refuseFirst = false, strict = false }) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 800, height: 500 } });
   await ctx.addInitScript(init(refuseFirst));
   await ctx.route("**/*", (route) => {
@@ -81,13 +86,21 @@ async function visit({ early = false, grant = null, arrival = false, refuseFirst
       elsewhere.add(url.origin);
       return route.abort();
     }
-    if (url.pathname === "/arrive.js") return fulfill(route, { status: 200, contentType: "text/javascript; charset=utf-8", body: bundled });
+    const js = (body) => fulfill(route, { status: 200, contentType: "text/javascript; charset=utf-8", body });
+    if (url.pathname === "/arrive.js") return js(bundled);
+    if (url.pathname === "/early.js") return js(EARLY_FILE);
+    // Under a policy that runs no script written in the page, each script is a file.
+    const GRANT = `window.__grantedAt = performance.now(); navigator.xr.dispatchEvent(new Event("sessiongranted"));`;
+    if (url.pathname === "/grant.js") return js(GRANT);
+    if (url.pathname === "/boot.js") return js(`import { arriveImmersive, arrivalTimes } from "/arrive.js"; arriveImmersive({ title: "Early" }); window.__times = arrivalTimes;`);
+    const script = (file, inline, module = false) => (strict ? `<script${module ? ' type="module"' : ""} src="${file}"></script>` : `<script${module ? ' type="module"' : ""}>${inline}</script>`);
     const head = [
-      early && EARLY ? EARLY : "",
+      early ? (strict ? `<script src="./early.js"></script>` : (EARLY ?? "")) : "",
       // The browser's word before the kit's module has loaded: in the head, after any early listener, before the module.
-      grant === "head" ? `<script>window.__grantedAt = performance.now(); navigator.xr.dispatchEvent(new Event("sessiongranted"));</script>` : "",
+      grant === "head" ? script("/grant.js", GRANT) : "",
     ].join("\n");
-    return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><html><head><title>Early</title>${head}</head><body><script type="module">import { arriveImmersive, arrivalTimes } from "/arrive.js"; arriveImmersive({ title: "Early" }); window.__times = arrivalTimes;</script>` });
+    const headers = strict ? { "content-security-policy": "default-src 'self'; script-src 'self'" } : {};
+    return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", headers, body: `<!doctype html><html><head><meta charset="utf-8">${head}<title>Early</title></head><body>${script("/boot.js", `import { arriveImmersive, arrivalTimes } from "/arrive.js"; arriveImmersive({ title: "Early" }); window.__times = arrivalTimes;`, true)}` });
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -103,7 +116,7 @@ async function visit({ early = false, grant = null, arrival = false, refuseFirst
   }
   // Long enough for an ask to come; one that hasn't by now never would.
   await page.waitForTimeout(1500);
-  const got = await page.evaluate(() => ({ asks: window.__asks.map(({ at, refused, given }) => ({ at: Math.round(at), refused: refused ?? null, given: given !== undefined })), times: window.__times(), grantedAt: window.__grantedAt === undefined ? null : Math.round(window.__grantedAt) }));
+  const got = await page.evaluate(() => ({ violations: window.__violations, asks: window.__asks.map(({ at, refused, given }) => ({ at: Math.round(at), refused: refused ?? null, given: given !== undefined })), times: window.__times(), grantedAt: window.__grantedAt === undefined ? null : Math.round(window.__grantedAt) }));
   await ctx.close();
   return { ...got, errors };
 }
@@ -128,10 +141,13 @@ try {
   const second = again.asks[1];
   check("an immersive arrival refused, then a grant: asked again at the grant, and given", again.asks.length === 2 && again.asks[0].refused === "SecurityError" && second?.given && second.at - again.grantedAt < 50, again);
 
+  const strict = await visit({ early: true, grant: "head", strict: true });
+  check("the kit's own early.js, first under script-src 'self' (as the kit's worlds serve it): asked at once, once, and given, nothing refused", strict.asks.length === 1 && strict.asks[0].given && strict.violations.length === 0, strict);
+
   const neither = await visit({});
   check("neither a grant nor an immersive arrival: never asked", neither.asks.length === 0 && neither.times.asked === null, neither);
 
-  const thrown = [lost, heard, alone, both, again, neither].flatMap((v) => v.errors);
+  const thrown = [lost, heard, alone, both, again, strict, neither].flatMap((v) => v.errors);
   check("nothing thrown", thrown.length === 0, thrown);
 } finally {
   await browser.close();
