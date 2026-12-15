@@ -572,7 +572,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   const tell = (key: MenuKey) => above.say({ key });
   const typing = (e: KeyboardEvent): boolean => {
     const at = e.composedPath?.()[0] as HTMLElement | undefined;
-    return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
+    return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT" || at.isContentEditable === true);
   };
   // Bubble only. The world can consume the wheel first for zoom, a brush or a panel.
   const notch = barWheel();

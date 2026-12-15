@@ -66568,7 +66568,7 @@ if (fuv.x <= 1.0) {
     const tell2 = (key) => above2.say({ key });
     const typing = (e) => {
       const at = e.composedPath?.()[0];
-      return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
+      return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT" || at.isContentEditable === true);
     };
     const notch = barWheel();
     let browsingUntil = 0;
@@ -68839,12 +68839,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       choice = void 0;
       clearTimeout(choiceTimer);
     }
-    const canBrowse = () => !host.hidden && !chatOnly && !open3 && chatState !== "open" && !bar.hidden && host.hasAttribute("data-bar") && !host.classList.contains("no-hotbar-keys") && startingForm() === "desk";
+    const canBrowse = () => !host.hidden && (up || host.dataset.presence === "full") && !chatOnly && !open3 && chatState !== "open" && !bar.hidden && host.hasAttribute("data-bar") && !host.classList.contains("no-hotbar-keys") && startingForm() === "desk";
     const browse = (dir) => {
       if (!canBrowse()) return;
       const keys = Array.from(hotbar.querySelectorAll("button.key:not(:disabled)"));
       if (!keys.length) return;
-      let i = choice ? keys.indexOf(choice) : keys.findIndex((k) => k.getAttribute("aria-pressed") === "true");
+      let i = choice ? keys.indexOf(choice) : -1;
       if (i < 0) i = dir > 0 ? -1 : 0;
       clearChoice();
       choice = keys[(i + dir + keys.length) % keys.length];
@@ -68895,7 +68895,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const onKey = (e) => {
       if (host.hidden || !plainPress(e)) return;
       const at = e.composedPath()[0];
-      if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
+      if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT" || at.isContentEditable)) return clearChoice();
       if (choice && e.key === "Enter" && !e.repeat && !e.ctrlKey && !e.shiftKey && canBrowse()) {
         e.preventDefault();
         return choose();

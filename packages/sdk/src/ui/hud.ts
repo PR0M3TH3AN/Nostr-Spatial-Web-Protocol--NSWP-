@@ -2391,13 +2391,14 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     choice = undefined;
     clearTimeout(choiceTimer);
   }
-  const canBrowse = () => !host.hidden && !chatOnly && !open && chatState !== "open" && !bar.hidden &&
+  const canBrowse = () => !host.hidden && (up || host.dataset.presence === "full") && !chatOnly && !open && chatState !== "open" && !bar.hidden &&
     host.hasAttribute("data-bar") && !host.classList.contains("no-hotbar-keys") && startingForm() === "desk";
   const browse = (dir: number) => {
     if (!canBrowse()) return;
     const keys = Array.from(hotbar.querySelectorAll<HTMLButtonElement>("button.key:not(:disabled)"));
     if (!keys.length) return;
-    let i = choice ? keys.indexOf(choice) : keys.findIndex(k => k.getAttribute("aria-pressed") === "true");
+    // Leave and the microphone can be "on" at the same time. Neither is a cursor.
+    let i = choice ? keys.indexOf(choice) : -1;
     if (i < 0) i = dir > 0 ? -1 : 0;
     clearChoice();
     choice = keys[(i + dir + keys.length) % keys.length]!;
@@ -2448,7 +2449,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const onKey = (e: KeyboardEvent) => {
     if (host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0] as HTMLElement | undefined;
-    if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
+    if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT" || at.isContentEditable)) return clearChoice();
     if (choice && e.key === "Enter" && !e.repeat && !e.ctrlKey && !e.shiftKey && canBrowse()) {
       e.preventDefault();
       return choose();
