@@ -32,6 +32,11 @@ The game's mark takes the Arch's spot only while BitPortal's interface is open, 
 
 Keep the host simulation, network and other players running while one participant has a menu open. Neutralize only that participant's controls. Do not hide the environment or stop headset tracking. Avoid rendering a second active HUD behind the first. Keep a way out even during a loading or error state.
 
+### Two ways to give the game's menu
+
+- **Drawn by the kit (start here).** The game's own tab and rows (`controls.addSection`, `add`), opened by its tile: `controls.worldMenu({ name, icon, tabs })`. The kit draws it the same at a desk, on a phone and on the forearm, so it works in a headset from the first second. The template's example game does this (`src/scenes/game.ts`: Pause, Start over, Sign in; play stops on `menuOpen`). The orchestrator's choice for the example, 2026-12-14: "VR is the point, and the example a builder copies first must work in a headset from the first second."
+- **Drawn by the game.** `press` with `toggle: true`, above, for a game with an interface of its own (COMBATRIG). A page the game draws over the view isn't shown in a headset: such a game must still be playable there, by its own panels in the scene or by falling back to tabs the kit draws.
+
 ## Adapter contract
 
 Use the kit's quiet presence and world menu support. Register the game's identity and its own menu action (the SDK calls this worldMenu with press). Route the shared summons to this action, without binding a second gameplay action. Give explicit Arch activation a distinct path to the visitor interface. Close and focus signals must have one owner even when a parent client draws the interface. Test a framed client separately. An engine that only exposes the default console must report this gap before claiming game parity.
