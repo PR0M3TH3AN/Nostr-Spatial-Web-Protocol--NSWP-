@@ -29,6 +29,13 @@ published it (spec §7.3). So:
 One Forge key signing every stranger's world would make a griefer's world look exactly as trusted as an official
 one, and one leaked key would put every Forge door in doubt.
 
+## The kit's side
+
+A narrow ask, `announce` (`signer.announceWorld`), put to the maker by its fields. The signer writes every tag of the
+kind 37300 door itself, bound to the asking origin, and checks it against §7.3 before asking. It never widens `sign`
+or `propose`. The request, its checks, the confirm on a page and in VR, and what BitLogin has to build:
+[docs/plans/forge-announce-world.md](../plans/forge-announce-world.md). Design for review; nothing is built yet.
+
 ## Done looks like
 
 - A visitor publishes a world from the Forge, signed by their own key with no key prompt beyond their sign-in.
