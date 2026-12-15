@@ -66,6 +66,24 @@ An **Agents** row in the shell menu opens a panel over the world. The world keep
 - **"This world, last 30 s":** BitBrowser keeps the last 30 seconds of its own view, and one press sends it. It's a switch, off unless turned on. See BitBrowser `docs/headset-clips.md`.
 - **Receive:** an agent's screenshots, trial pictures, charts and clips show in place in its conversation.
 
+### From T3 Code (the owner, 2026-12-15: "Yes to all your recommendations on the T3 items")
+
+T3 Code (Theo Browne and Julius Marminge, MIT) is an app for running Codex and Claude Code from a desktop, a browser or a phone, close to this design. Four of its ideas are taken:
+
+1. **Per-turn changes, with rewind.** The host saves a git checkpoint before each turn it delivers.
+   - Under each agent reply: "What changed" (the files and the diff) and "Undo this turn" (back to the checkpoint).
+   - Undo is asked to confirm, and never touches another session's files.
+2. **Previews as doors.** When an agent is building a world, its preview opens beside the conversation: a door in BitPortal, or a side window in BitBrowser. Walk into the change, then say what to fix.
+3. **How far each agent goes on its own, per session:** "ask me before commands", "allow edits" or "full auto", chosen in the panel and changed mid-session.
+   - The panel sets only what the agent's own tool offers.
+   - It never goes past what the owner chose.
+4. **A worktree for each new task.** "Start one" makes a fresh git worktree, so two agents in one project never edit the same files.
+
+Not taken:
+- agents driving the browser you see, since BitBrowser holds no agent controls or keys;
+- asking an agent to restyle the panel;
+- T3 Code's server as the host, which would be a large outside dependency where ours is small, built and checked. It's worth revisiting only if keeping up with the tools becomes the bottleneck.
+
 ## How it works
 
 ### A host on each computer
@@ -169,7 +187,7 @@ Today BitBrowser pushes its live log to the laptop's drop page: pages, crossings
 2. **The panel** (BitPortal):
    - the list, the open session, typing, and the "asks you" count on the menu row;
    - then voice (BitBrowser in the headset; the browser's own speech elsewhere) and replies read aloud.
-3. **Answering, starting, stopping and attaching:** permission prompts and questions answered in place; start and stop on any computer.
+3. **Answering, starting, stopping and attaching:** permission prompts and questions answered in place; start and stop on any computer, each new task in its own worktree; per-session "how far on its own"; per-turn changes with undo; previews as doors.
 4. **Pictures and clips both ways,** then the host runs the log collector itself, and the drop page stops being a separate service.
 5. **Any other computer:** add one by a link or a pairing request. Every visitor can.
 
