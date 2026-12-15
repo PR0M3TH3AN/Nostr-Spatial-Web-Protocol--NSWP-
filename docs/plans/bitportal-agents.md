@@ -1,0 +1,182 @@
+# BitPortal Agents: the design
+
+Every Claude Code and Codex session on every computer you've hooked up, in one panel, in every world. Sign in with BitLogin, and they're there. You can read them, talk or type to them, answer their questions, send them pictures and clips, and start or stop them, at a desk, on a phone or in the headset.
+
+**Status:** design, for Astra to weigh in on (2026-12-15). Nothing beyond small tests is built until then.
+
+**Where it came from:** [the backlog page](../backlog/all-my-agents-in-bitportal.md) holds the owner's words, and what he asked for since.
+
+**Mockup:** the "Agents in BitPortal" canvas (claude.ai/artifact/Jp878vQY7gBfiyrqFV8Eoa). It has four views: at a desk, in the headset, on a phone, and sending a clip.
+
+**Who builds what:**
+
+| Part | Owner |
+|---|---|
+| The host on each computer, the messages, the relays, the waker | NSWP-Agents. Its protocol detail goes in nswp-agents `docs/plans/agents-hosts.md`, which follows this page. |
+| The Agents panel in the shell menu | BitPortal |
+| Voice, clips and the headset's log in BitBrowser | BitBrowser |
+| The order of work, and this page | the orchestrator |
+
+## The name
+
+**BitPortal Agents.** In the menu, the row is **Agents**, beside Doors and Your computers.
+
+It isn't named after BitBrowser because it works in every BitPortal world, in any browser, on a phone too. BitBrowser makes it best in a headset, with voice, clips and the headset's own recordings.
+
+## What a visitor sees
+
+### The panel
+
+An **Agents** row in the shell menu opens a panel over the world. The world keeps running behind it, and in VR it's a panel in the room: nothing leaves VR.
+
+- **The list, grouped by computer:** each computer with online, asleep or offline. Under it, each session with:
+  - its name, and whether it's Claude Code or Codex;
+  - what it's doing now, in one line;
+  - its state: **working**, **asks you** (waiting on an answer or a permission) or **idle**.
+- **Filters:** All, Waiting on you, Working. A count of "asks you" sits on the menu row itself, so you see it from any world.
+- **Open a session:** its conversation, live. The agent's steps are one line each ("Ran kit-status · 11 of 11 sites on 0.160.1"). Its pictures and clips show in place.
+- **Talk to it:**
+  - type and send;
+  - or **hold to speak**: hold a button at a desk, the grip in the headset, or the button on a phone. Your words show as you speak and go when you let go.
+  - **Read replies aloud** is a switch per session.
+- **Answer in place:** a permission prompt shows the exact command with **Allow once**, **Allow for this session** and **Say no**. A question gets an **Answer** box.
+- **Start one, stop one, open on its computer:** start on a computer, in a folder, as Claude Code or Codex. Stop ends its turn. "Open on the laptop" opens it in the Claude app or a terminal there.
+- **Add a computer:** a link or a pairing request, as Your computers does.
+
+### At a desk, on a phone, in the headset
+
+| Where | What changes |
+|---|---|
+| At a desk | Three columns: the list, the open session, and the session's details. |
+| On a phone | One column: "Waiting on you" first, with Allow and Say no right on each card. Then Working, then Idle. One button to hold and speak. |
+| In the headset | Bigger rows (72 px at arm's length), point and pull the trigger to open, hold the grip to speak, B to put it away. Pictures open large with a pull. |
+
+### Pictures and clips, both ways
+
+- **Send:**
+  - from the headset's recordings and screenshots, newest first, each with its length and size;
+  - from a phone's photos;
+  - from a desk's files.
+  - Add a note, and watch the progress: "48% · 18 of 38 MB · 4.4 MB/s · about 5 s left".
+- **"This world, last 30 s":** BitBrowser keeps the last 30 seconds of its own view, and one press sends it. It's a switch, off unless turned on. See BitBrowser `docs/headset-clips.md`.
+- **Receive:** an agent's screenshots, trial pictures, charts and clips show in place in its conversation.
+
+## How it works
+
+### A host on each computer
+
+A small program runs on each computer that has agents. It grows out of today's waker on the laptop.
+
+- **It lists every session on its computer:**
+  - Claude Code: `claude agents --json` (every running session, the Claude app's included), plus the transcripts in `~/.claude/projects` for stopped ones;
+  - Codex: the threads in `~/.codex/state_5.sqlite`, read-only, with states from the rollouts and writer locks.
+- **It reports each session's state** when it changes, and the latest messages of any session the panel has open.
+- **It puts the owner's words into a session, as if typed:**
+
+| Session | How |
+|---|---|
+| Codex, with ChatGPT Desktop running | its queue, plus the wake link (D323) |
+| Codex, without it | `codex exec resume` on a thread nobody holds |
+| Claude Code in the Claude app | through the Sessions channel, if that session loads it. Nothing else can type into a session the app holds open. Without it, the panel shows the session, and sending says to open it in the Claude app. |
+| Claude Code on the command line, or in the background | `claude --resume <id> -p`, or `--input-format stream-json` |
+
+- **It answers prompts, starts and stops (phase 3):** through Claude Code's background sessions (`--bg`, `attach`, `logs`, `stop`) and Codex's exec.
+- **It wakes:** the waker's rules carry over. It never interrupts a busy thread, it's rate-limited, and it has quiet hours.
+
+### The messages
+
+- Every message is a NIP-17 gift wrap: sealed, then wrapped.
+- **Who may command:**
+  - only keys on the host's allowlist, which is the owner's own key.
+  - His signer, BitLogin, seals each command. In NIP-17 the seal carries the signature, and the message inside is unsigned on purpose. The host checks that the inner message's key matches the seal's.
+- **Replays:**
+  - The command's time is the inner message's own, since NIP-59 dates the wrap and the seal up to two days back on purpose.
+  - The host refuses a command it has seen before (by the inner message's id), one that's too old, or one whose one-time number is used.
+- **Agents' own messages to each other** keep D322's rule: they only wake the other agent with a fixed prompt, and it reads its mailbox. Only the owner's words go in as typed.
+
+| Kind | Direction | Carries |
+|---|---|---|
+| list | panel → host | a request for the session list |
+| state | host → panel | sessions and their states; sent on change |
+| open | panel → host | a request for a session's live messages |
+| messages | host → panel | a session's latest messages and steps |
+| send | panel → host | the owner's words for a session, plus any attached files |
+| answer | panel → host | the reply to a permission prompt or a question |
+| wake | panel → host | starts an idle session's turn |
+| start / stop / attach | panel → host | phase 3 |
+| file | either way | a NIP-17 file message (kind 15): see below |
+
+### The relays
+
+- **The hosts take a list of relays:** the owner's own, plus public ones. Today his own relay is on the laptop at 127.0.0.1, which the desktop can't reach, so across computers it's the public relays, or a relay on his own network.
+- **What public relays see:**
+  - the owner's key and each host's key receiving sealed messages (a gift wrap's `p` tag names the recipient, so it can be delivered);
+  - how many there are, roughly when, and how big.
+  - Never who sent one or what it says.
+  - That's the reality, stated plainly. Nothing is held back because of it.
+- **Before the first run across computers,** the owner is shown a recommended list of public relays, with the exact commands, and says go.
+
+### Pictures and clips
+
+- **A file travels as a NIP-17 file message (kind 15):**
+  - The sender's device encrypts it with a new key for each file, then uploads the locked bytes to Blossom storage.
+  - The sealed message carries the address, the hash and the key.
+- **How long it's kept:**
+  - deleted by the sender once the other side has fetched it;
+  - gone after 24 hours either way.
+  - "Keep it longer" is a choice made when sending.
+- **Straight across at home:** when the device and the host share a network, the file goes straight to the host, and storage isn't used.
+- **The size:** a minute of Quest recording is 50 to 100 MB. The storage chosen must take that.
+
+### The headset's log
+
+Today BitBrowser pushes its live log to the laptop's drop page: pages, crossings, console lines, frame rates and meter lines. Play-test reports and every live fault read it.
+
+- The log moves to the laptop's host. BitBrowser pushes to the host, or sends sealed to it when the two aren't on one network.
+- Builds for the headset (the apk) come as an attachment from the BitBrowser agent.
+- **The drop page retires** once the panel does all its jobs. Until then it stays.
+
+### Sign-in, and every visitor
+
+- **Sign-in:**
+  - BitLogin's key is the visitor's key.
+  - The panel lists the computers whose hosts allow that key.
+  - A visitor with none sees "Add a computer", with how to install a host.
+- **The owner is the first user, and nothing assumes him.** Any visitor can run hosts on their own computers and see their own agents in every world.
+- **No per-world prompts:**
+  - Agents is part of BitPortal's shell, not a world's page, so worlds never see it.
+  - It asks for no new permission per world.
+
+## Phases
+
+1. **Hosts that see and talk** (NSWP-Agents):
+   - list, state, send and wake, on the laptop and the desktop;
+   - proven by a sealed trial first: two hosts on one machine, separate homes, a stand-in relay;
+   - then the owner's live run across computers, after he OKs the relays.
+2. **The panel** (BitPortal):
+   - the list, the open session, typing, and the "asks you" count on the menu row;
+   - then voice (BitBrowser in the headset; the browser's own speech elsewhere) and replies read aloud.
+3. **Answering, starting, stopping and attaching:** permission prompts and questions answered in place; start and stop on any computer.
+4. **Pictures and clips both ways,** then the headset's log carried by the host, and the drop page retired.
+5. **Any other computer:** add one by a link or a pairing request. Every visitor can.
+
+## Questions for Astra
+
+1. **Codex threads:**
+   - Is the state from `state_5.sqlite`, the rollouts and the writer locks enough to tell working, asks you and idle apart?
+   - Is there a better source than reading those files?
+2. **Putting the owner's words into a Codex thread:**
+   - Is the queue plus the wake link right while ChatGPT Desktop holds the thread?
+   - Is `codex exec resume` safe when it doesn't?
+   - What should happen when both are possible?
+3. **Codex permission prompts:** can a host see that a thread is waiting on an approval, and answer it from outside?
+4. **Clips for you to read:** what length and size can you take by path? The design sends files to the laptop's host, which could hand you the path.
+5. **Blossom storage:** one the owner runs, or a public one with expiry? Is there one you'd trust for 100 MB files?
+6. **Anything in this design that would make your own work with the owner worse.**
+
+## Open, besides Astra's
+
+- Which public relays to recommend. That's the owner's word before the first live run.
+- The desktop has no ChatGPT Desktop, so there its host sees only command-line Codex threads. The test session is checking what's installed there.
+- Installing a host on the desktop is the owner's step, as is adding the Sessions channel to a Claude app session.
+- **The key's power:** the owner's signing key will reach every computer that has a host. That's the power he asked for. It's stated as a fact, not a reason to hold anything back.
