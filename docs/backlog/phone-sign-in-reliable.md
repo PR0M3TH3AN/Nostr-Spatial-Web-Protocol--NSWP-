@@ -69,3 +69,12 @@
     yet known; until it is, the Quest Browser keeps the code.
 - **Order:** after BitLogin's retry fixes (2026-12-11, into beta) and the sign-in diagnosis.
 
+
+## "Sign in with your phone" on BitLogin's own site (the owner, 2026-12-15)
+
+- **The owner:** "I don't see an option for "sign in with phone" anywhere on the bitlogin website admin area".
+- **Today:** the phone way only starts from a world's menu ("Sign In using Phone"), which opens bitlogin.network/headset/
+  (the code and QR); the phone answers at bitlogin.network/pair/. Nothing on bitlogin.network itself leads to either.
+- **Agreed (the orchestrator):** BitLogin's sign-in screen shows "Sign in with your phone" beside the password, on
+  every device, opening the same code-and-QR page; and its signed-in screen shows "Sign in another device" leading to
+  /pair/. In a headset it is the first choice. BitLogin builds it on beta; its release to main is the owner's word.
