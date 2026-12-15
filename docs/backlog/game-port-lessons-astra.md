@@ -5,8 +5,19 @@
   before new wire formats."). Recorded here deduplicated against this backlog; nothing below is the owner's word until
   the owner says so.
 - **Who:** the NSWP builder (the kit and the world template). COMBATRIG itself now belongs to the Worlds session.
-- **State:** asked (a recommendation). Proposed order below, after the kit's one-call arch toggle
-  (`headset-menu-on-the-arm`, "The arch as a toggle").
+- **State:** asked (a recommendation); the order below approved by the orchestrator, 2026-12-14 (the Forge, and any
+  part of these about editing a world live or agents editing from outside, is Astra's study). The arch toggle merged
+  (NSWP 1627).
+  - **Item 1, first piece (in review):** `trials/game-standard.mjs` runs the standard at a desk, on a phone and in a
+    made-up headset against `trials/game-example/game.js` (a reference game) or any world's build (`GAME_DIST`);
+    docs/world-owned-interface.md, "Checks". It found three kit faults, fixed with it: the quiet mark opened the
+    game's menu where the arch is a toggle; the way back called the game's press (pausing a game that toggles its
+    menu); and Escape that put BitPortal's menu away reached the game too.
+  - **Item 1, still to do:** the template's game example (`src/scenes/game.ts` taking the reference's interface,
+    after the next kit release carries the toggle; the template's README and RULES "until then" lines with it); the
+    rows a browser trial doesn't run yet: a door's arrival (flat and immersive), an invitation and a deep link,
+    pointer lock, the microphone's asking, leaving VR, offline play, a host's game going on in a two-player room,
+    and the wrist's tilt; and saying when the template's pinned kit drifts.
 
 ## The four
 

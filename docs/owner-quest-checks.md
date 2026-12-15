@@ -120,15 +120,17 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 ## The laptop's certificate, for every page served from it
 
-Pages at `https://192.168.68.84:…` are served by this laptop only, with a
+Pages at `https://192.168.68.82:…` are served by this laptop only, with a
 certificate made on it. A device warns about it the first time. Before
 accepting, check the fingerprint it shows is this one (SHA-256):
 
-`6B:36:EE:5B:91:83:D7:D3:35:90:36:2D:C1:BC:22:61:9E:DE:82:63:EA:93:34:31:07:6C:3E:8C:FD:06:B0:C4`
+`73:F7:D2:09:EA:F3:79:5B:27:BF:FF:DC:DF:F3:BA:BA:BC:59:82:84:6C:00:88:39:A1:AA:86:62:6C:AF:29:08`
 
-It changed on 2026-11-28: the laptop joined another network that day, and
-the local service makes a new certificate when the machine's addresses
-change, so a device that accepted the old one warns once more. The service
+It changed on 2026-12-14, when the laptop's motherboard was replaced (its
+address is now 192.168.68.82; before, .84 and .85, and the fingerprint began
+`6B:36:EE:5B`). The local service makes a new certificate when the machine's
+addresses change, so a device that accepted the old one warns once more.
+Older checks below that name .84 or .85 mean this laptop: use .82. The service
 prints the current fingerprint as it starts, and that is the one to trust:
 
 ```bash

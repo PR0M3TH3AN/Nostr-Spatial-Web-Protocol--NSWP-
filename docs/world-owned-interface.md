@@ -44,6 +44,16 @@ Offer local guest play immediately. Put a small sign-in or sync action where the
 
 Read the signed identity before attaching saves. Scope local and encrypted world saves by world and account. Display local, checking, synchronized, conflict or unavailable truthfully. Pull before replacing data. On divergent saves let the player choose, keeping both intact until then. Cancellation leaves the guest in place. Re-check identity on account changes and reject stale callbacks. A direct player must be able to return through a door with the same account and recover the same progress.
 
+## Checks
+
+`trials/game-standard.mjs` in the NSWP repository runs the rows below that a browser can: at a desk, on a phone and in a made-up headset, by real clicks, keys, taps and triggers. By default it checks the reference game, `trials/game-example/game.js` (written as a world writes one, over the Gallery). Give it a world's own build to check that world:
+
+```sh
+GAME_DIST=<the world's dist> GAME_ORIGIN=https://<its address> npm run trial -- trials/game-standard.mjs
+```
+
+For that, mark the game's interface: `data-nswp-game` on its root and `data-nswp-game-panel="<name>"` on each panel (its front page `front`, its play HUD `play`). A world's own build gets the kit's rows (the arch, the sheet, the tile, the reload) and says which rows read the reference game's own state and were left out. A real headset still needs a person: the last row of the matrix.
+
 ## Acceptance matrix
 
 Run each row for a fresh URL and through the client. Record build, device, entry, expected and observed result. Report emulation and hardware separately.

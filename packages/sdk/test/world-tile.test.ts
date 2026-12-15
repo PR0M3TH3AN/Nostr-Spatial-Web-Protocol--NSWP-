@@ -52,10 +52,15 @@ describe("the world's tile, in the controls", () => {
   it("can make the arch a toggle with the game's own interface, where it is a press (the owner, 2026-12-14)", () => {
     const controls = aWorld();
     const press = vi.fn();
-    expect(controls.worldMenu({ name: "COMBATRIG", icon: "star", press, toggle: true })).toBe(true);
+    expect(controls.worldMenu({ name: "COMBATRIG", icon: "trophy", press, toggle: true })).toBe(true);
     expect(controls.view().world).toMatchObject({ name: "COMBATRIG", press: true, toggle: true, tabs: [] });
     portHere(controls).pressWorld();
     expect(press).toHaveBeenCalledOnce();
+    // An icon the kit hasn't got: the tile goes without it (it drew an empty tile), and the console says so.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(controls.worldMenu({ name: "COMBATRIG", icon: "star" as never, press, toggle: true })).toBe(true);
+    expect(controls.view().world?.icon).toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
     // A tile of tabs stays beside the arch: its toggle isn't read.
     controls.worldMenu({ name: "The Range", tabs: ["loadout"], toggle: true });
     expect(controls.view().world).toMatchObject({ press: false, toggle: false });
@@ -125,11 +130,11 @@ describe("the world's tile, through a client above", () => {
 
   it("a toggle goes up as one, and a client draws it as one; above, a toggle of tabs isn't read", () => {
     const controls = aWorld();
-    controls.worldMenu({ name: "COMBATRIG", icon: "star", press: () => {}, toggle: true });
+    controls.worldMenu({ name: "COMBATRIG", icon: "trophy", press: () => {}, toggle: true });
     const said = describeWorld(controls.view());
-    expect(said.tile).toEqual({ name: "COMBATRIG", icon: "star", press: true, toggle: true });
+    expect(said.tile).toEqual({ name: "COMBATRIG", icon: "trophy", press: true, toggle: true });
     const kept = cleanMenuWorld(said)!;
-    expect(kept.tile).toEqual({ name: "COMBATRIG", icon: "star", press: true, toggle: true });
+    expect(kept.tile).toEqual({ name: "COMBATRIG", icon: "trophy", press: true, toggle: true });
     const view = mergeView(createControls({ title: "BitPortal" }).view(), kept, { address: "combatrig.example", pins: [], accent: "#ff7a1a" });
     expect(view.world).toMatchObject({ name: "COMBATRIG", press: true, toggle: true });
     const base = { title: "A world", sections: [{ id: "loadout", label: "Loadout", rows: [{ id: "rifle", label: "Rifle" }] }] };

@@ -163,11 +163,11 @@ One call puts your world's tile top right, just left of BitPortal's arch, in you
 ```ts
 controls.worldMenu({ name: "The Range", icon: "trophy", tabs: ["loadout", "range"] }); // your tabs, drawn by the kit
 controls.worldMenu({ name: "Inventory", icon: "bag", press: () => inventory.open() });   // or a menu you draw
-controls.worldMenu({ name: "COMBATRIG", icon: "star", press: () => game.showInterface(), toggle: true }); // a game's own interface
+controls.worldMenu({ name: "COMBATRIG", icon: "trophy", press: () => game.showInterface(), toggle: true }); // a game's own interface
 ```
 
 - In games the key left of 1 and a two-finger hold summon your own menu first. The Arch opens BitPortal directly. Hide game panels until dismissal and restore the same state.
-- A game that draws its own interface gives `toggle: true` with its `press`: the arch is then a toggle. No tile beside it; while BitPortal's menu is open the arch's spot shows your tile ("Back to …"), and its press puts BitPortal's menu away and calls your `press`. At a desk, on a phone and on the arm alike.
+- A game that draws its own interface gives `toggle: true` with its `press`: the arch is then a toggle. No tile beside it; while BitPortal's menu is open the arch's spot shows your tile ("Back to …"), and its press puts BitPortal's menu away as Close does: restore your view on `menuClose` (`controls.onSignal`). Your `press` is the summons's; the arch, the quiet mark too, is BitPortal's. At a desk, on a phone and on the arm alike. `trials/game-standard.mjs` in the NSWP repository checks a game against the standard; `trials/game-example/game.js` there is a reference.
 - It is refused (false, and a line in the console) for a name that could pass for BitPortal's ("BitPortal", "Menu"), the arch's or a door's icon, BitPortal's own tabs, or a name over 24 characters.
 - Shift with `~` is yours, for a console of your own. The plain `~` is the visitor's.
 - In Godot: `Nswp.world_menu("The Range", "trophy", tabs)` and the signal `world_row_pressed(id)`, or `Nswp.world_menu("The Range", "trophy", [], {"press": true})` and `world_menu_pressed` (add `"toggle": true` for the arch as a toggle).
