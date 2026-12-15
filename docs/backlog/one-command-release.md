@@ -39,6 +39,9 @@
 
 - **Deploy, or publish anything to relays.** Going live is the owner's word
   each time (fleet rule 6); `release:all -- --go` stays a separate command.
+  When `release:all -- --go` deploys, every site is prebuilt: built here, laid
+  out as Vercel's Build Output here, and only that uploaded, so Vercel builds
+  nothing (the owner's rule, 2026-12-15; [prebuilt-deploys](prebuilt-deploys.md)).
 - Go on after a step that didn't exit 0. Every step is tested by its exit
   code, never through a pipe (`release-all.mjs`'s header says why).
 - Merge a commit other than the one it gated.
