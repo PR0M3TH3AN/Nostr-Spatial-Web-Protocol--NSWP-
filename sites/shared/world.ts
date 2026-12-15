@@ -59,6 +59,12 @@ export interface Door {
 }
 
 export interface WorldKit {
+  /** Modal surfaces own editor inputs. Local model/view changes use the kit's comfort fade. */
+  editingBlocked?(): boolean;
+  editorRayBlocked?(slot: number): boolean;
+  editorCovered?(): boolean;
+  editMenu?(tab: string): void;
+  editView?(change: () => void, landing?: [number, number]): void;
   scene: THREE.Scene;
   /**
    * The words of a performance on the visitor's screen and in a headset, as they are sung (protocol/18-performances.md,
@@ -215,6 +221,8 @@ export interface WorldKit {
 
 export interface WorldHandle {
   update?(t: number, dt: number): void;
+  /** Temporarily leave the cursor with a desktop editor, without changing the visitor's settings. */
+  freeCursor?(): boolean;
   /** May a visitor stand here? Asked on top of the world's `reach`. */
   canStand?(x: number, z: number): boolean;
   /** Things to leave out of the preview picture, such as a score. */
@@ -946,6 +954,18 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let presenceNow: { say(name: string, value: unknown): boolean; heard(name: string, fn: (k: string, v: unknown) => void): () => void } | null = null;
   const heardLater: { name: string; fn: (k: string, v: unknown) => void; stop?: () => void; gone?: boolean }[] = [];
   const kit: WorldKit = {
+    editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
+    editMenu: (tab) => hud.setOpen(true, tab),
+    editorRayBlocked: (slot) => {
+      aimFrom(controllers[slot]!);
+      return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
+    },
+    editingBlocked: () => xrConsole.open || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
+    editView: (change, landing) => faded(() => {
+      stroll.stop();
+      change();
+      if (landing && canStand(...landing)) putHead(...landing);
+    }),
     scene,
     solid: (footprint) => solids.add(footprint),
     seat: (seat, options) => addSeat(seat, options),
@@ -1611,7 +1631,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (press.does === "person") presence.pressAt(raycaster);
   };
   // Where this world's client draws the menu, the client asks how they move at a desk, once, and says the answer.
-  fps = createFps({ mayAsk: () => !above.has, dom: renderer.domElement, camera, rig, controls, hud, canStand, presenting: () => renderer.xr.isPresenting, onUse: use, onBlocked: () => sounds.bump(), arrived: context?.moving === "intense" && !context.immersive, crouched: () => crouch.down });
+  fps = createFps({ freeCursor: handle.freeCursor, mayAsk: () => !above.has, dom: renderer.domElement, camera, rig, controls, hud, canStand, presenting: () => renderer.xr.isPresenting, onUse: use, onBlocked: () => sounds.bump(), arrived: context?.moving === "intense" && !context.immersive, crouched: () => crouch.down });
   hooks.fps = fps;
   /**
    * A thing a world said a meaning of (`controls.means`, `things`) under the pointer: the meaning, the world's words

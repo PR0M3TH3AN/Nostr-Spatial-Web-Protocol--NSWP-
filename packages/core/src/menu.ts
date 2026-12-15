@@ -111,7 +111,7 @@ export const MENU_VISITOR_TABS = ["you", "figure", "bag", "wallet", "files", "fo
 export const MENU_WORLD_TABS = ["travel", "room", "people", "camera", "panels", "view", "scores", "achievements", "guests", "sound", "help", "moving"] as const;
 
 /** The few keys that are the visitor's, which a world forwards while it has the keyboard. Never any other. */
-export const MENU_KEYS = ["summon", "escape", "menu", "1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
+export const MENU_KEYS = ["summon", "escape", "menu", "bar-next", "bar-prev", "bar-choose", "1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 export type MenuKey = (typeof MENU_KEYS)[number];
 
 /**

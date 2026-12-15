@@ -281,6 +281,10 @@ VISITS.main = async () => {
 
   // ---- Who has the keys (section 17.2), with the sheet down.
   await page.mouse.click(550, 300);
+  await page.mouse.wheel(0, -100);
+  check("a wheel step in the world highlights a key in the client without executing it",
+    await until(() => client(() => document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".hotbar .key[aria-current=true]").length === 1)) &&
+      await world().evaluate(() => window.__got.length === 0));
   await page.keyboard.press("KeyW");
   const keysBefore = await until(() => world().evaluate(() => window.__keys > 0 && window.__keys));
   check("a key pressed on the world reaches the world", keysBefore > 0, keysBefore);

@@ -140,23 +140,59 @@ export function chunksTouched(r: Recipe, s: Stroke): ChunkKey[] {
   const span = r.grid.chunkCells * r.grid.cellMm;
   const b = strokeBox(s);
   const out: ChunkKey[] = [];
-  const lo = (k: number) => Math.max(idiv(r.boundsMm[k]!, span), idiv(b[k]! - r.grid.cellMm, span));
-  const hi = (k: number) => Math.min(idiv(r.boundsMm[k + 3]!, span) - 1, idiv(b[k + 3]! + r.grid.cellMm, span));
+  // The last sample at (chunk + 1) * span + halo is inclusive, even at a negative border.
+  const halo = HALO * r.grid.cellMm;
+  const lo = (k: number) => Math.max(idiv(r.boundsMm[k]!, span), idiv(b[k]! - halo - 1, span));
+  const hi = (k: number) => Math.min(idiv(r.boundsMm[k + 3]!, span) - 1, idiv(b[k + 3]! + halo, span));
   for (let cz = lo(2); cz <= hi(2); cz++) for (let cy = lo(1); cy <= hi(1); cy++) for (let cx = lo(0); cx <= hi(0); cx++) {
-    const c = { cx, cy, cz };
-    if (strokeTouches(r, s, c)) out.push(c);
+    out.push({ cx, cy, cz });
   }
   return out;
 }
 
+function heightTile(r: Recipe, origin: number[], size: number): Int32Array {
+  const heights = new Int32Array(size * size);
+  const cell = r.grid.cellMm;
+  for (let k = 0; k < size; k++) for (let i = 0; i < size; i++) {
+    heights[i + k * size] = hillsHeight(r, (origin[0]! + i) * cell, (origin[2]! + k) * cell);
+  }
+  return heights;
+}
+
+/** Only the immutable hills are shared across revisions. One bounded cache per worker. */
+export class HillCache {
+  private readonly tiles = new Map<string, Int32Array>();
+  private base = "";
+  hits = 0;
+  get(r: Recipe, origin: number[], size: number): Int32Array {
+    const base = [r.seed, r.terrain.preset, r.terrain.baseMm, r.terrain.heightMm, r.grid.cellMm, size].join("/");
+    if (base !== this.base) {
+      this.tiles.clear();
+      this.base = base;
+    }
+    const key = origin[0] + "," + origin[2];
+    const existing = this.tiles.get(key);
+    if (existing) {
+      this.hits++;
+      this.tiles.delete(key);
+      this.tiles.set(key, existing);
+      return existing;
+    }
+    const heights = heightTile(r, origin, size);
+    // 64 default tiles are ~306 KiB. Bound custom grids to the same order of memory.
+    const limit = Math.min(64, Math.floor(320 * 1024 / heights.byteLength));
+    if (this.tiles.size >= limit) this.tiles.delete(this.tiles.keys().next().value!);
+    this.tiles.set(key, heights);
+    return heights;
+  }
+}
+
 /** One chunk's field, from the recipe alone: the hills, then every stroke that reaches it, in the recipe's order. */
-export function chunkField(r: Recipe, c: ChunkKey): ChunkField {
+export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache): ChunkField {
   const { origin, size } = chunkSpan(r, c);
   const cell = r.grid.cellMm;
   const values = new Int16Array(size * size * size);
-  // The hills: one height per column.
-  const heights = new Int32Array(size * size);
-  for (let k = 0; k < size; k++) for (let i = 0; i < size; i++) heights[i + k * size] = hillsHeight(r, (origin[0] + i) * cell, (origin[2] + k) * cell);
+  const heights = cache ? cache.get(r, origin, size) : heightTile(r, origin, size);
   for (let k = 0; k < size; k++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) values[i + size * (j + size * k)] = clamp16((origin[1] + j) * cell - heights[i + k * size]!);
   // The strokes that reach it, each only where its box reaches.
   for (const s of r.edits) {
@@ -215,4 +251,46 @@ export function fieldAt(r: Recipe, x: number, y: number, z: number): number {
     f = clamp16(s.op === "add" ? Math.min(f, d) : Math.max(f, -d));
   }
   return f;
+}
+
+/**
+ * Hot point queries on a fixed revision. Bucket by ground column, preserving the order of operations.
+ * A long sweep could span thousands of columns in a custom grid. Bound the index and fall back to
+ * scanning precomputed boxes in that case. Include points outside the patch (aim and eye clearance).
+ */
+type Sample = (x: number, y: number, z: number) => number;
+
+export function fieldReader(r: Recipe, base?: Sample): Sample {
+  const span = r.grid.chunkCells * r.grid.cellMm;
+  const entries = r.edits.map(s => ({ s, b: strokeBox(s) }));
+  const columns = new Map<number, typeof entries>();
+  // Bounds are ±1,000,000 mm, minimum span 200 mm plus the outer brush margin.
+  const key = (cx: number, cz: number) => cx * 16384 + cz;
+  let budget = 16384;
+  for (const entry of entries) {
+    const { b } = entry;
+    const x0 = idiv(b[0], span), x1 = idiv(b[3], span);
+    const z0 = idiv(b[2], span), z1 = idiv(b[5], span);
+    budget -= (x1 - x0 + 1) * (z1 - z0 + 1);
+    if (budget < 0) {
+      columns.clear();
+      break;
+    }
+    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
+      const k = key(cx, cz);
+      const bucket = columns.get(k);
+      if (bucket) bucket.push(entry);
+      else columns.set(k, [entry]);
+    }
+  }
+  return (x, y, z) => {
+    let f = base ? base(x, y, z) : clamp16(y - hillsHeight(r, x, z));
+    const nearby = budget < 0 ? entries : columns.get(key(idiv(x, span), idiv(z, span)));
+    if (nearby) for (const { s, b } of nearby) {
+      if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
+      const d = strokeDistance(s, x, y, z);
+      f = clamp16(s.op === "add" ? Math.min(f, d) : Math.max(f, -d));
+    }
+    return f;
+  };
 }

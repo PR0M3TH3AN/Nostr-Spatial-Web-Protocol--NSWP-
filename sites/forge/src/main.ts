@@ -5,7 +5,7 @@
  * redo; reopen any state from its hash. Astra runs it from 2026-12-15 (live as "The Forge · Alpha"); NSWP's own build
  * of it is sites/forge/build.mjs, for its trial.
  *
- * It answers two questions only: can a headset make terrain fast enough while you sculpt, and does sculpting feel good.
+ * My Worlds keeps named revisions and opt-in account saves. ?open= offers a verified import as a copy.
  *
  *   ?root=<hex>    reopen the state kept on this device under that hash (checked against it)
  *   ?recipe=<url>  open a recipe from a file (same site), checked and named by its hash
@@ -15,32 +15,11 @@
 import * as THREE from "three";
 import { startWorld } from "../../shared/world.js";
 import { Forge, WELCOME_AT } from "./forge.js";
-import { normalize, stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
-
-/** The recipe to open, from the address or this device, and where it came from. */
-async function opening(): Promise<{ recipe: Recipe; from: string; asked?: string; refused?: string }> {
-  const q = new URLSearchParams(location.search);
-  const root = q.get("root");
-  if (root) {
-    const text = localStorage.getItem(`forge:${root}`);
-    if (!text) return { recipe: newRecipe(1), from: "new", asked: root, refused: "nothing kept on this device under that hash" };
-    const recipe = normalize(JSON.parse(text));
-    if ((await stateRoot(recipe)) !== root) return { recipe: newRecipe(1), from: "new", asked: root, refused: "what was kept under that hash isn't that world" };
-    return { recipe, from: "root" };
-  }
-  const file = q.get("recipe");
-  if (file) {
-    const url = new URL(file, location.href);
-    if (url.origin !== location.origin) return { recipe: newRecipe(1), from: "new", refused: "a recipe from another site" };
-    const recipe = normalize(await (await fetch(url)).json());
-    return { recipe, from: "recipe" };
-  }
-  const seed = q.get("seed");
-  if (seed !== null) return { recipe: newRecipe(Number(seed) >>> 0), from: "seed" };
-  const last = localStorage.getItem("forge:last");
-  const kept = last ? localStorage.getItem(`forge:${last}`) : null;
-  return kept ? { recipe: normalize(JSON.parse(kept)), from: "last" } : { recipe: newRecipe(1), from: "new" };
-}
+import { sculpt } from "./catalog.js";
+import { toolbar } from "./toolbar.js";
+import { authoring } from "./tools.js";
+import { myWorlds } from "./worlds.js";
+import { opening } from "./opening.js";
 
 let forge: Forge | null = null;
 /** Where its doors stand (`doors` below), to hold each on the ground under it. */
@@ -51,10 +30,11 @@ const DOORS: [number, number, number][] = [
 
 void startWorld({
   site: "forge",
-  title: "The Forge",
+  title: "The Forge · Alpha",
   items: "none",
-  purpose: "A world kept as a recipe and named by its hash. Choose Add ground or Dig, then drag on the hills (hold the trigger in a headset). Every stroke can be undone: Ctrl+Z, or B or Y in a headset.",
-  palette: { ground: 0x0a0d0a, accent: 0x8cff6a, text: "#eaffe0" },
+  purpose:
+    "Choose Add ground or Dig. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
+  palette: { ground: 0x202630, accent: 0xffad54, text: "#f5f7ff" },
   environment: { skyline: false, constellations: false, dust: false },
   entryPoints: { "main-entrance": { position: [0, 0, 4], yaw: 0, places: [{ position: [-1.2, 0, 4], yaw: 0 }, { position: [1.2, 0, 4], yaw: 0 }, { position: [-2.4, 0, 4], yaw: 0 }, { position: [2.4, 0, 4], yaw: 0 }, { position: [0, 0, 5.2], yaw: 0 }, { position: [-1.2, 0, 5.2], yaw: 0 }, { position: [1.2, 0, 5.2], yaw: 0 }] } },
   // Doors onward, behind and either side of where a visitor arrives, as every world has: each stands on the ground
@@ -69,38 +49,97 @@ void startWorld({
   // No music of its own: the kit's recorded pieces, which its build serves with the kit's sounds.
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
-    // The kit's own floor is a plane at y = 0 across everything; the Forge's ground is its terrain. Hidden here, as a
-    // world can't ask for none (a kit hook to come: `environment: { floor: false }`).
-    kit.scene.getObjectByName("environment")?.children.forEach((c) => {
-      if (c instanceof THREE.Mesh && c.geometry instanceof THREE.PlaneGeometry && c.geometry.parameters.width >= 900) c.visible = false;
-    });
-    kit.scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x2a2418, 1.4));
-    const sun = new THREE.DirectionalLight(0xfff1d8, 1.6);
-    sun.position.set(20, 30, 10);
-    kit.scene.add(sun);
+    let refreshTools: (() => void) | undefined;
+    const environment = kit.scene.getObjectByName("environment");
+    if (environment) environment.visible = false;
+    for (const child of kit.scene.children) if (child instanceof THREE.HemisphereLight) child.visible = false;
     const rows = (f: Forge) => {
       const section = "forge";
       kit.controls.add(
-        { id: "forge-add", section, icon: "raise", label: "Add ground", hotbar: true, on: () => f.mode === "add", act: () => f.setMode(f.mode === "add" ? "off" : "add") },
-        { id: "forge-dig", section, icon: "dig", label: "Dig", hotbar: true, on: () => f.mode === "dig", act: () => f.setMode(f.mode === "dig" ? "off" : "dig") },
-        { id: "forge-undo", section, icon: "rewind", label: "Undo the last stroke", hotbar: true, act: () => void f.undo() },
+        {
+          id: "forge-add",
+          section,
+          hidden: () => f.panel !== "terrain",
+          icon: "raise",
+          label: "Add ground",
+          hotbar: true,
+          on: () => f.mode === "add",
+          act: () => f.setMode(f.mode === "add" ? "off" : sculpt.add.op),
+        },
+        {
+          id: "forge-dig",
+          section,
+          hidden: () => f.panel !== "terrain",
+          icon: "dig",
+          label: "Dig",
+          hotbar: true,
+          on: () => f.mode === "dig",
+          act: () => f.setMode(f.mode === "dig" ? "off" : sculpt.dig.op),
+        },
+        { id: "forge-undo", section, icon: "rewind", label: "Undo", hotbar: true, act: () => void f.undo() },
         { id: "forge-redo", section, icon: "forward", label: "Redo", hotbar: true, act: () => void f.redo() },
-        { id: "forge-bigger", section, icon: "size", label: () => `Bigger brush (${f.radiusM} m)`, act: () => f.resize(0.25) },
-        { id: "forge-smaller", section, icon: "size", label: "Smaller brush", act: () => f.resize(-0.25) },
+        {
+          id: "forge-view",
+          section,
+          icon: "look",
+          label: () => (f.view.active ? "Return to ground" : "God’s eye"),
+          hotbar: true,
+          on: () => f.view.active,
+          act: () => f.toggleView(),
+        },
+        {
+          id: "forge-walk",
+          section,
+          icon: "step",
+          label: "Walk here",
+          hotbar: true,
+          hidden: () => !f.view.active,
+          on: () => f.view.landing,
+          act: () => f.walkHere(),
+        },
+        { id: "forge-fit", section, icon: "full", label: "Fit landscape to view", hidden: () => !f.view.active, act: () => f.toggleView(true) },
+        {
+          id: "forge-bigger",
+          section,
+          hidden: () => f.panel !== "terrain",
+          icon: "size",
+          label: () => `Bigger brush (${f.radiusM} m)`,
+          act: () => f.resize(0.25),
+        },
+        {
+          id: "forge-signs",
+          section,
+          hidden: () => f.panel !== "terrain",
+          icon: "note",
+          label: "Show hash and welcome signs",
+          on: () => f.showSigns,
+          act: () => {
+            f.showSigns = !f.showSigns;
+            f.updateSign();
+          },
+        },
+        { id: "forge-smaller", section, hidden: () => f.panel !== "terrain", icon: "size", label: "Smaller brush", act: () => f.resize(-0.25) },
       );
     };
     // Its door picture waits for its ground (scripts/capture-previews.mjs): the terrain is made after the kit is ready.
     kit.note("picture-ready", false);
-    void opening().then(async (o) => {
+    void opening(new URL(location.href)).then(async (o) => {
       forge = new Forge(kit, o.recipe);
       forge.watch();
       forge.listenDesk();
       forge.listenHeadset();
+
+      kit.note("forge-open", { from: o.from, refused: o.refused });
+      if (!(await forge.build(o.from !== "recovery"))) return;
+      authoring(kit, forge);
       rows(forge);
-      kit.note("forge-open", { from: o.from, ...(o.asked ? { asked: o.asked } : {}), ...(o.refused ? { refused: o.refused } : {}) });
-      await forge.build();
+      myWorlds(kit, forge);
+      refreshTools = toolbar(kit, forge);
+      if (o.refused) forge.refuse(o.refused);
       // The kit's welcome sign (drawn at `welcome`), held above the ground like the hash's: nothing sculpted buries it.
-      const welcome = kit.scene.children.find((o) => o instanceof THREE.Sprite && Math.abs(o.position.x - WELCOME_AT[0]) < 1e-6 && Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6);
+      const welcome = kit.scene.children.find(
+        (o) => o instanceof THREE.Sprite && Math.abs(o.position.x - WELCOME_AT[0]) < 1e-6 && Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6,
+      );
       if (welcome) forge.holdSign(welcome, WELCOME_AT[0], WELCOME_AT[1]);
       // The kit's doorways, stood after this world's build: found where its doors say, and held on the ground.
       for (const door of DOORS) {
@@ -114,7 +153,7 @@ void startWorld({
     Object.assign(window, {
       __forge: {
         terrainDigest: () => forge?.terrainDigest() ?? null,
-        recipe: () => forge?.recipe() ?? null,
+        recipe: () => (forge ? structuredClone(forge.recipe()) : null),
         offset: () => forge?.groundOffset ?? null,
         groundHere: () => forge?.groundHere() ?? null,
         eyeClear: () => forge?.eyeClearNow() ?? null,
@@ -123,8 +162,13 @@ void startWorld({
       },
     });
     return {
+      freeCursor: () => forge?.cursorFree ?? true,
+      get hideFromPreview() {
+        return forge?.previewExclusions() ?? [];
+      },
       update(_t, dt) {
         if (!forge) return;
+        refreshTools?.();
         forge.headsetFrame();
         forge.follow(kit.head, dt);
       },

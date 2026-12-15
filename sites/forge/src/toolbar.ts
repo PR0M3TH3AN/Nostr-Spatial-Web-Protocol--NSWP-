@@ -1,0 +1,196 @@
+import type { WorldKit } from "../../shared/world.js";
+import type { Forge } from "./forge.js";
+import type { Tool } from "./blockout.js";
+
+// Shortcuts to the same tools as the wrist menu. Keep the arch and the visitor's shortcuts available.
+export function toolbar(kit: WorldKit, f: Forge) {
+  const c = kit.controls;
+  const host = document.createElement("aside");
+  host.setAttribute("aria-label", "Forge workspace");
+  host.hidden = true;
+  const shadow = host.attachShadow({ mode: "open" });
+  const style = document.createElement("style");
+  style.textContent = `
+    :host { --ink:#edf2f7; --muted:#b7c6d6; --panel:#1b2530; --line:#405061; --active:#ffb45e;
+      position:fixed;right:14px;top:76px;z-index:9;color:var(--ink);font:500 13px/1.35 system-ui,sans-serif;
+      width:196px;max-height:calc(100dvh - 94px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+      border:1px solid var(--line);background:var(--panel);box-shadow:0 5px 16px #0003;border-radius:12px;
+      user-select:none;pointer-events:auto;box-sizing:border-box }
+    :host([hidden]),[hidden]{display:none!important}
+    nav[aria-busy=true]{opacity:.6;cursor:progress}
+    nav[aria-busy=true] button{cursor:progress}
+    nav{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:6px}
+    button{font:inherit;border:1px solid transparent;display:flex;align-items:center;gap:6px;white-space:nowrap;
+      padding:0 6px;color:inherit;background:transparent;cursor:pointer;min-height:36px;touch-action:manipulation;border-radius:6px}
+    button:hover,button:focus-visible{background:#354657;border-color:var(--muted)}
+    button:focus-visible{outline:2px solid var(--active);outline-offset:-2px}
+    button:disabled{opacity:.44;cursor:default}
+    button[aria-pressed=true]{background:var(--active);color:#14191f;font-weight:650}
+    button svg{height:17px;width:17px;flex-shrink:0;pointer-events:none}
+    hr{grid-column:1/-1;width:100%;border:0;border-top:1px solid var(--line);margin:3px 0}
+    output{display:block;background:#111923;padding:10px 12px;min-height:51px;font-size:12px;color:var(--muted)}
+    strong{display:block;font:600 12px/1.5 ui-monospace,monospace;color:var(--active);margin-bottom:3px}
+    :host([data-explore]) nav{display:flex;justify-content:space-between}
+    :host([data-explore]) .editing,:host([data-explore]) hr{display:none}
+    @media(max-width:940px),(max-height:620px){
+      :host{top:74px;right:10px;width:auto;max-width:calc(100vw - 20px);max-height:calc(100dvh - 213px)}
+      nav{display:flex;overflow:auto;scrollbar-width:thin}
+      hr{width:1px;border:0;border-left:1px solid var(--line);flex:none}
+      button{min-width:52px;min-height:45px;justify-content:center;flex-direction:column;gap:2px;font-size:11px}
+      output{min-height:0;padding:5px 9px;font-size:11px} strong{display:inline;margin-right:7px}
+    }
+    @media(max-height:440px){:host{top:60px;max-height:64px}output{display:none}}
+  `;
+  const nav = document.createElement("nav"),
+    meter = document.createElement("output"),
+    metrics = document.createElement("strong"), hint = document.createElement("span");
+  meter.append(metrics, hint);
+  meter.setAttribute("aria-live", "off");
+  nav.setAttribute("aria-label", "Editing tools");
+  const divide = () => nav.append(document.createElement("hr"));
+  const states: (() => void)[] = [];
+  function button(text: string, path: string, act: () => void, on?: () => boolean) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.title = text;
+    if (text !== "Worlds" && text !== "Explore") el.className = "editing";
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.65");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("fill", "none");
+    const shape = document.createElementNS(svg.namespaceURI, "path");
+    shape.setAttribute("d", path);
+    svg.append(shape);
+    el.append(svg, text);
+    svg.setAttribute("aria-hidden", "true");
+    el.onclick = () => {
+      if (f.transitioning) return;
+      act();
+      refresh();
+    };
+    if (on) states.push(() => {
+      const pressed = String(on());
+      if (el.getAttribute("aria-pressed") !== pressed) el.setAttribute("aria-pressed", pressed);
+    });
+    nav.append(el);
+    return el;
+  }
+  const refresh = () => {
+    for (const update of states) update();
+  };
+  const tool = (t: Tool) => {
+    f.panel = t === "light" ? "lighting" : "build";
+    c.run("fg-" + f.panel + "-" + t);
+  };
+  button("Worlds", "M3 6h7l2 2h9v12H3zM3 11h18", () => kit.editMenu?.("my-worlds"));
+  const explore = button("Explore", "M12 2l8 19-8-4-8 4z", () => c.run("fg-explore"));
+  explore.title = "Switch between editing and exploring (F2)";
+  divide();
+  button("Editor", "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M9 15v6", () => kit.editMenu?.("forge"));
+  button(
+    "Select",
+    "M5 3l14 10-7 1-4 7z",
+    () => tool("select"),
+    () => f.blockout.tool === "select",
+  );
+  divide();
+  button("Raise", "M2 19h20M6 15l6-10 6 10M12 5v11", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
+  button("Dig", "M2 6h5l5 12 5-12h5M12 3v10", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.mode === "dig");
+  divide();
+  button(
+    "Wall",
+    "M4 6l13-3 3 2v14l-3 2-13-3zM17 3v18M4 12h13",
+    () => tool("wall"),
+    () => f.blockout.tool === "wall",
+  );
+  button(
+    "Room",
+    "M9 20H4V4h16v16h-5M4 10h7V4",
+    () => tool("room"),
+    () => f.blockout.tool === "room",
+  );
+  button(
+    "Floor",
+    "M2 12l10-6 10 6-10 6zM2 12v3l10 6 10-6v-3",
+    () => tool("floor"),
+    () => f.blockout.tool === "floor",
+  );
+  button(
+    "Light",
+    "M9 18h6v-3a7 7 0 1 0-6 0zM10 21h4",
+    () => tool("light"),
+    () => f.blockout.tool === "light",
+  );
+  divide();
+  const view = button(
+    "View",
+    "M2 12Q12-2 22 12 12 26 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+    () => c.run("forge-view"),
+  );
+  const walk = button(
+    "Walk",
+    "M12 22Q-2 3 12 3t0 19M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+    () => c.run("forge-walk"),
+    () => f.view.landing,
+  );
+  const release = button("Clear", "M5 5l14 14M19 5L5 19", () => c.run("fg-release"));
+  release.title = "Put the tool away (Escape)";
+  const fit = button("Fit", "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", () => c.run("forge-fit"));
+  divide();
+  const undo = button("Undo", "M4 10h10a5 5 0 0 1 0 10H9M10 4l-6 6 6 6", () => c.run("forge-undo"));
+  const redo = button("Redo", "M20 10H10a5 5 0 0 0 0 10h5M14 4l6 6-6 6", () => c.run("forge-redo"));
+  const label = (el: HTMLButtonElement, text: string) => {
+    if (el.lastChild!.textContent !== text) el.lastChild!.textContent = text;
+  };
+  shadow.append(style, nav, meter);
+  document.body.append(host);
+  // Compact touch layout starts with navigation and Worlds. Keep editing one tap away.
+  if (matchMedia("(pointer: coarse)").matches) f.exploring = true;
+  let busy = false;
+  let dirty = true, scale = 0, drawing = false, lastUndo = false, lastRedo = false;
+  c.subscribe(() => { dirty = true; });
+  return () => {
+    const hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
+    if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
+    if (hidden) return;
+    if (busy !== f.transitioning) {
+      busy = f.transitioning;
+      nav.setAttribute("aria-busy", String(busy));
+      nav.setAttribute("aria-disabled", String(busy));
+      dirty = true;
+    }
+    const b = f.blockout;
+    if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || scale !== f.group.scale.x)) return;
+    dirty = false;
+    drawing = b.drawing;
+    scale = f.group.scale.x;
+    lastUndo = f.canUndo;
+    lastRedo = f.canRedo;
+    host.toggleAttribute("data-explore", f.exploring);
+    label(explore, f.exploring ? "Edit" : "Explore");
+    label(view, f.view.active ? "Ground" : "Overview");
+    label(release, f.view.active ? "Pan" : "Clear");
+    const overview = f.view.active;
+    if (walk.hidden !== !overview) walk.hidden = fit.hidden = !overview;
+    const idle = !f.editing && !f.view.landing;
+    if (release.disabled !== idle) release.disabled = idle;
+    if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
+    if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
+    refresh();
+    const tool = b.tool ?? f.mode;
+    const help = busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
+      f.view.landing ? "Choose open ground to walk there." :
+      tool === "select" ? (b.pick ? "Editor opens selection properties." : "Pick a brush or a light.") :
+      tool === "light" ? "Tap a surface to place a light." :
+      tool === "room" ? "Drag at least 3 × 3 m. Door faces +Z." :
+      tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
+      tool !== "off" ? (f.view.active ? "Drag to sculpt. Scroll to zoom." : "Drag to sculpt. Scroll for radius.") :
+      f.view.active ? "Drag to pan. Scroll to zoom." : "Drag to look. WASD to walk.";
+    const measure = b.dimensions || (f.mode === "off" ? "Snap " + b.snap / 1000 + " m" : "Radius " + f.radiusM + " m");
+    const info = f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure;
+    if (metrics.textContent !== info) metrics.textContent = info;
+    if (hint.textContent !== help) hint.textContent = help;
+  };
+}

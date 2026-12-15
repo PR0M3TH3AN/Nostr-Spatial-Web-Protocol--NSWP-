@@ -4,7 +4,7 @@
 // so they can be clicked"; docs/backlog/bar-scrolls-when-too-wide.md).
 //
 // The Grove at 320 and 390 wide (a phone, touch) and 1280 (a desk), each with four tabs pinned to the bar and the
-// dart blaster in hand, so Fire and Reload lead it. Not tried: a swipe along the bar. This browser's synthetic touch
+// dart blaster in hand, so the two item actions follow the standard keys. Not tried: a swipe along the bar. This browser's synthetic touch
 // gestures move neither it nor the menu's tab row, which has always slid by touch. Pictures of each in SHOTS/bar-scrolls-<width>-*.png.
 // `SHOTS_ONLY=1` takes the pictures and checks nothing (for a "before" from a build without the arrows). `DSF` is the
 // phones' pixel density (2 by default, for sharp pictures). This browser draws the 3D scene in software and, at 390
@@ -153,10 +153,23 @@ async function screen(width, phone) {
     const fits = !first.over;
     // The bar is on the screen, whatever its width.
     want(`${name}: the bar within the screen`, first.bar.left >= 0 && first.bar.right <= first.screen, true);
-    // Fire and Reload lead it, at its start, at a desk. On a touch screen they are under the thumb and not on the
-    // bar at all (kit 0.79.0, thumb-presses.ts), so the bar there begins with the place's own keys.
+    // BAR_FIRST reserves the navigation and room keys ahead of held actions. On touch
+    // the latter move to the thumb controls. Check the actual DOM order in this fixture.
     if (phone) want(`${name}: on a touch screen, Fire and Reload are not on the bar`, first.keys.some((k) => k.name === "Fire" || k.name === "Reload"), false);
-    else want(`${name}: Fire and Reload lead the bar`, first.keys.slice(0, 2).map((k) => k.name), ["Fire", "Reload"]);
+    else {
+      want(`${name}: standard keys, held actions, then chat`, first.keys.slice(0, 6).map(k => k.name),
+        ["Cyberspace", "Leave", "Mic", "Fire", "Reload", "Chat"]);
+      const before = first.keys.map(k => k.name);
+      await page.mouse.move(width / 2, 300);
+      await page.mouse.wheel(0, -100);
+      const chosen = page.locator('nswp-hud .hotbar .key[aria-current="true"] .name');
+      want("desktop: wheel reaches a pinned tab without opening it", await until(async () =>
+        await chosen.count() === 1 && (await chosen.textContent()) === before.at(-1) &&
+        await page.evaluate(() => !window.__nswpTest.hud.open), 2500), true);
+      await page.mouse.wheel(0, 100);
+      want("desktop: wrap to the first standard key", await until(async () =>
+        await chosen.count() === 1 && (await chosen.textContent()) === before[0], 2500), true);
+    }
     if (fits) {
       want(`${name}: no arrows when it fits`, [first.arrows.back, first.arrows.on], [false, false]);
     } else {
@@ -197,7 +210,7 @@ async function screen(width, phone) {
       const again = await look();
       if (width === 390) {
         // A mouse's wheel over a bar too wide moves it along, as over the menu's tabs (here on the phone-wide screen,
-        // the one place it is too wide; a mouse on a narrow window is the same).
+        // the one place it is too wide. Desktop uses wheel selection instead).
         await page.mouse.move(Math.round((again.bar.left + again.bar.right) / 2), Math.round((again.bar.top + again.bar.bottom) / 2));
         await page.mouse.wheel(0, 400);
         await settle();
