@@ -6,7 +6,7 @@ A bundle of skills for a coding agent (the [agent plugins](https://agent-plugins
 them). It teaches; it carries no kit code. Asked for by the owner on 2026-12-01
 (`docs/backlog/kit-plugin-on-tessera.md`).
 
-This is version 0.156.0, cut for kit 0.156.0, from what is written down today.
+This is version 0.157.0, cut for kit 0.157.0, from what is written down today.
 
 In it: starting a world from the template, writing a scene, doors and announcing, checking at a desk, on a phone and
 in a headset, keeping up with the kit, adding the kit to a site that already exists, and, new in 0.2.0, making an
