@@ -4,3 +4,9 @@ export function policyTag(p: Policy) {
     throw Error("Choose items, skins, NPC and companion access before listing.");
   return ["forge-door", p.items, p.skins ? "models" : "simple", p.npc ? "guide" : "none", p.companion ? "follow" : "none"];
 }
+
+export const defaults: Readonly<Policy> = { items: "allowed", skins: true, npc: true, companion: true };
+export function visitorPolicy(p: Policy): Policy {
+  policyTag(p);
+  return { items: p.items, skins: p.skins, npc: p.npc, companion: p.companion };
+}

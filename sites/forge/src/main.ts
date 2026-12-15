@@ -13,6 +13,7 @@
  * With none, the last state kept on this device, or a new world from seed 1.
  */
 import * as THREE from "three";
+import { arrival } from "nswp-sdk";
 import { Coop } from "./coop.js";
 import { startWorld, type Door } from "../../shared/world.js";
 import { Forge, WELCOME_AT } from "./forge.js";
@@ -22,7 +23,7 @@ import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { opening } from "./opening.js";
 
-import { doorAt, readLevel } from "./doors.js";
+import { doorAt, readLevel, visit } from "./doors.js";
 import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
@@ -43,7 +44,7 @@ const studio: {doors:Door[]} = {
 };
 void startWorld({
   site: level ? "forge-" + level.slug : "forge",
-  quiet: true,
+  quiet: !level,
   title: level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
@@ -159,26 +160,45 @@ void startWorld({
     };
     // Its door picture waits for its ground (scripts/capture-previews.mjs): the terrain is made after the kit is ready.
     kit.note("picture-ready", false);
-    const load = level
-      ? readLevel(level).then(({ recipe }) => ({ recipe, from: "recipe" as const, refused: undefined }))
+    // startWorld has already requested XR and read the arrival. Only an
+    // existing reviewed slug can select a recipe. No arbitrary URL imports.
+    const entry = arrival.read().context?.entry;
+    const slug = entry?.startsWith("edit-") ? entry.slice(5) : new URLSearchParams(location.search).get("edit");
+    const editing = !level && slug ? doorAt("/" + slug) : undefined;
+    const source = level ?? editing;
+    const load = source
+      ? readLevel(source).then(({ recipe }) => ({ recipe, from: "recipe" as const, refused: undefined }))
       : opening(new URL(location.href));
     void load
       .then(async (o) => {
         forge = new Forge(kit, o.recipe);
         forge.watch();
-        if (level) forge.exploring = true;
-        forge.listenDesk();
-        forge.listenHeadset();
+        if (!level) {
+          forge.listenDesk();
+          forge.listenHeadset();
+        } else {
+          // Visitors never register sculpting, undo, F2 or grip handlers.
+          // Keep procedural sound unlocked by the same user gestures.
+          addEventListener("pointerdown", () => forge?.blockout.wind.touch(), { passive: true });
+          forge.listenHeadset(true);
+        }
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
-        if (!(await forge.build(!level && o.from !== "recovery"))) return;
-        authoring(kit, forge);
-        rows(forge);
-        forge.team = new Coop(kit, forge);
-        if (level) guests = company(kit, forge, level);
-        myWorlds(kit, forge, level);
-        kit.controls.setPlaying(true);
-        refreshTools = toolbar(kit, forge);
+        if (!(await forge.build(!source && o.from !== "recovery"))) return;
+        if (level) {
+          guests = company(kit, forge, level);
+          kit.controls.add({
+            id: "open-in-forge", section: "travel", icon: "raise", label: "Open in the Forge",
+            act: () => visit(kit, level, true),
+          });
+        } else {
+          authoring(kit, forge);
+          rows(forge);
+          forge.team = new Coop(kit, forge);
+          myWorlds(kit, forge, editing);
+          kit.controls.setPlaying(true);
+          refreshTools = toolbar(kit, forge);
+        }
         if (o.refused) forge.refuse(o.refused);
         // The kit's welcome sign (drawn at `welcome`), held above the ground like the hash's: nothing sculpted buries it.
         const welcome = kit.scene.children.find(
@@ -218,7 +238,7 @@ void startWorld({
       },
     });
     return {
-      freeCursor: () => forge?.cursorFree ?? true,
+      freeCursor: level ? undefined : () => forge?.cursorFree ?? true,
       get hideFromPreview() {
         return forge?.previewExclusions() ?? [];
       },
@@ -226,7 +246,7 @@ void startWorld({
         if (!forge) return;
         refreshTools?.();
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
-        forge.headsetFrame();
+        if (!level) forge.headsetFrame();
         forge.follow(kit.head, dt);
         forge.blockout.planting.viewer(kit.head.x,kit.head.z,forge.view.active);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);

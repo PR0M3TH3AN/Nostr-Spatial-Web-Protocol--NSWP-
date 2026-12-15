@@ -64,6 +64,7 @@ export interface WorldKit {
   editorRayBlocked?(slot: number): boolean;
   editorCovered?(): boolean;
   editMenu?(tab: string): void;
+  visitWorld?(url: string | undefined, title: string, naddr: string, entryPoint?: string): void;
   editView?(change: () => void, landing?: [number, number]): void;
   scene: THREE.Scene;
   /**
@@ -964,6 +965,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const kit: WorldKit = {
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
     editMenu: (tab) => hud.setOpen(true, tab),
+    visitWorld: (url, title, naddr, entryPoint) => void goLink(url, title, naddr, entryPoint),
     editorRayBlocked: (slot) => {
       aimFrom(controllers[slot]!);
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
@@ -1292,7 +1294,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    * and their Airlock shows the whole card (`ask`), whatever "Ask at each door" says: where it really leads, and
    * whether it is a world at all. A link that didn't open lets them go on, as a door does, with nothing to step out of.
    */
-  const goLink = async (url: string) => {
+  const goLink = async (url: string | undefined, title = "a link from the chat", naddr?: string, entryPoint?: string) => {
     if (state.leaving) return;
     state.leaving = true;
     state.left = "chosen";
@@ -1300,9 +1302,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     sounds.play("cross");
     const left = bagging.leftBehind();
     if (left) controls.say(left);
-    await crossing.leave({ title: "a link from the chat", address: host(url) });
+    await crossing.leave({ title, address: url ? host(url) : "BitPortal" });
     document.body.classList.add("leaving");
-    await portal.go({ url }, {
+    await portal.go({ ...(url ? { url } : {}), ...(naddr ? { naddr } : {}), ...(entryPoint ? { entryPoint } : {}) }, {
       xrSession: renderer.xr.getSession(),
       ...travelling(),
       moving: movingNow(),

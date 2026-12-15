@@ -1356,7 +1356,7 @@ export class Forge {
   }
 
   /** A headset: which input source each of the kit's two controllers is. */
-  listenHeadset(): void {
+  listenHeadset(windOnly = false): void {
     const xr = () => this.renderer?.xr;
     let tries = 0;
     const hook = () => {
@@ -1365,6 +1365,7 @@ export class Forge {
       for (const i of [0, 1]) {
         const c = x.getController(i);
         c.addEventListener("selectstart", () => this.blockout.wind.touch());
+        if (windOnly) continue;
         c.addEventListener("connected", (e) => void (this.hands[i] = (e as unknown as { data: XRInputSource }).data));
         c.addEventListener("disconnected", () => {
           if (this.hand === i) this.cancel();
