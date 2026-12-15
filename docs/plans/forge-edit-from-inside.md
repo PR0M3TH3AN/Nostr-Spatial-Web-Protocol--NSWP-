@@ -2,6 +2,8 @@
 
 Feasibility study · 14 December 2026 · NSWP `2c8e8fa6` · kit 0.154.0 · [original brief and proof](../backlog/forge-hash-to-world.md)
 
+For the broader editor, see the [authoring specification](forge-authoring.md) and [implementation plan](forge-implementation.md). This study covers the initial collaborative terrain trial.
+
 **Proceed with one small collaborative terrain trial.** A visitor raises a ridge in BitBrowser. While their trigger is still down, an outside editor adds a mound across the valley. The visitor sees both changes, can tell who made each, and can undo the ridge without erasing the mound. A second browser with empty storage opens a signed revision and reconstructs both the recipe and the terrain. Throughout the edit, the visitor stays in the same XR session with the same hands and footing.
 
 That is feasible enough to build on [the existing Forge](../../sites/forge/src/main.ts). The biggest unknowns are how much work lands on the headset when meshes return and whether another person's edit can be applied without moving the visitor. **72 Hz, smooth phone editing, live multi-writer delivery and recovery from a lost host are unproven.** This study proposes experiments. It assigns no event kind, changes no protocol and gives no world access to a signing key.
