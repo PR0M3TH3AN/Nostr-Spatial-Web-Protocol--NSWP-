@@ -45,6 +45,7 @@ export { doorGlow } from "./engine-glow.js";
 export { roomHear, roomHeard, roomSay, roomUnhear } from "./engine-room-values.js";
 import { travellingNow } from "./engine-people.js";
 import { leadsToMainPlace } from "./main-place.js";
+import { prefersReducedMotion } from "./reduced-motion.js";
 
 /** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. 27: `doorGlow()` and its `glow` event, a door's light in its picture's colour. 28: `worldMenu()`, the world's own tile, and its `world-row` and `world-menu` events. 29: the menu on the arm: `hands()` takes grips and the head and answers `arm`; `armTiles()` and `armTilesPixels()`; `kit().armTile` and `armMenu`. 30: `hands()` answers `armPlace`, where the arch and the menu go on the forearm, given each grip's `along`. 31: `mainDoor()` and `still()`, and `kit().mainDoor`: the door to the main place drawn as its own. */
 export const VERSION = 31;
@@ -74,13 +75,7 @@ const hostOf = (url: string | null | undefined): string => {
     return "";
   }
 };
-const prefersStill = (): boolean => {
-  try {
-    return matchMedia("(prefers-reduced-motion: reduce)").matches;
-  } catch {
-    return false;
-  }
-};
+const prefersStill = prefersReducedMotion;
 let room: EngineCrossing | null = null;
 let holdDoors = false;
 if (typeof document !== "undefined" && tag?.dataset.crossing !== "off") {

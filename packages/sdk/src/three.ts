@@ -31,6 +31,7 @@ import { freshAction } from "./ui/fresh.js";
 import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, signerAction, type Leaving } from "./ui/identity.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
+import { prefersReducedMotion } from "./reduced-motion.js";
 
 export { createPresence, createRoomIds, speechSprite, textSprite, type AvatarInfo, type OwnHeldDoes, type OwnHold, type Presence, type PresenceOptions, type RoomHead } from "./presence.js";
 // The tag over the holding hand that says its presses ("Trigger Fire", "B Reload"), for a world that draws its own
@@ -304,14 +305,7 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
   const box = geometry.boundingBox!.clone();
   const aspect = (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y);
   const water = (opts.surface ?? "water") === "water";
-  const reduced = (): boolean => {
-    try {
-      return matchMedia("(prefers-reduced-motion: reduce)").matches;
-    } catch {
-      return false;
-    }
-  };
-  const motion = opts.motion ?? (() => !reduced());
+  const motion = opts.motion ?? (() => !prefersReducedMotion());
   const material = new THREE.ShaderMaterial({
     uniforms: {
       pano: { value: pano ?? blank() },
