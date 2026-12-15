@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.160.0
+
+- **The kit's plugin, cut for kit 0.160.0** (`plugins/bitportal-kit/`, version 0.160.0): changed since kit 0.159.3: a-game-with-items, doors-and-announcing. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **The Tour's guide talks, and a Docent's face speaks** (dialogue PR 3): a guide Docent by the Tour's start answers a newcomer's questions (`kit.talk`; its words in `sites/tour/src/guide.ts`), greets a visitor it has met as such, and turns to whoever it talks with. The Docent's `speaking(seconds)` shows the artist's speaking faces in turn (`DOCENT_SPEAKING`), then gives back what it showed; `addTalk`'s `face` speaks each line for `lineSeconds(line)` and stops on close. The talk panel now hangs clear of the face that speaks: beside it at a desk and in a headset (0.46 m to the side, was 0.3, which covered a Docent's face), and under it on a phone held upright. Test hooks `talks()` and `talkLine()`. `trials/tour-guide.mjs`: its look, a casual desk, a phone and a made-up headset, by real presses. Owner's Quest check 90.
 
 - **A prebuilt deploy also refuses output missing any file of the site** (`filesKept` in `scripts/prebuilt.mjs`, BitPortal's lines): every file of the built folder must be in the Build Output's `static/`, as every header must be in its routes. A test with a stand-in folder.
