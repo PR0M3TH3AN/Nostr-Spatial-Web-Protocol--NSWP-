@@ -155,6 +155,7 @@ try {
     // And near the stage, in the aisle facing it, where the hall was over the budget unseen while only z 12 was judged
     // (docs/backlog/cathedral-over-budget-near-the-stage.md): z -10 is the "6-stage" view's stand; the stage's front
     // edge is at about z -24.35. Counted as trials/cathedral-stands.mjs counts, once a dozen frames have been drawn there.
+    // Each stand is pictured.
     {
       for (const z of NEAR_THE_STAGE) {
         await ev((z) => (window.__nswpTest.teleport(0, z), window.__nswpTest.face(0, 4)), z);
@@ -162,6 +163,9 @@ try {
         await until(() => ev((d) => window.__nswpTest.framesDrawn() > d + 12, d), 30000);
         const near = await ev(() => window.__nswpTest.drawn?.());
         results[`${way}: drawn at z ${z}`] = near ?? null;
+        const path = join(SHOTS, `cathedral-${way}-near-z${-z}.png`);
+        await page.screenshot({ path });
+        shots.push(path);
         check(`${way}: within the kit's budget${eye} at z ${z}, facing the stage (100,000 triangles, 50 draw calls)`, !!near && within(near), near);
       }
       await ev(() => window.__nswpTest.teleport(0, 12));
