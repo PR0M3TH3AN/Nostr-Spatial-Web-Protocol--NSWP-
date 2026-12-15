@@ -811,3 +811,4 @@ export { CHAMBER_ORDER, createChamber, createCrossing, laySign, SIGN, type Arriv
 export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
+export { addTalk, talkLines, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView } from "./talk.js";

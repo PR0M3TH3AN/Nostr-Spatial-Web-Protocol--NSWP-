@@ -14,11 +14,12 @@ import { arrival, configure, portal, type PortalDestination } from "nswp-sdk";
 import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
+import { savedStories, type Conversation, type DialogueHost, type StoryStore } from "nswp-sdk/dialogue";
 import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
+import { addTalk, type Talk, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
@@ -97,6 +98,13 @@ export interface WorldKit {
    * building, like `builder`; later it still comes, as a mesh of its own. Returns its footprint and its seat.
    */
   bench(at: V3, options?: { facing?: number; length?: number; says?: string; onSit?: () => void; onStand?: () => void }): { footprint: Footprint; seat: Seat };
+  /**
+   * A character that talks (docs/controls-kit.md, "Talking with a character"; `addTalk`): `use` on `who` opens its
+   * conversation in a panel beside it, chosen by a click, a tap, the trigger, or ↑ ↓ and F; walking away ends it. The
+   * story is kept in the visitor's saves, for this world. Check the conversation with `checkConversation` as you
+   * write it. `host` is the rest of what the conversation may ask of the world (`DialogueHost`).
+   */
+  talk(o: { who: THREE.Object3D; name: string; conversation: Conversation; says?: string; show?: (line: string) => string; host?: Partial<Omit<DialogueHost, "world" | "visitor" | "store">> }): Talk;
   /** One builder for everything that stays still. Its tone is this world's metal. */
   builder: MeshBuilder;
   /** This world's metal with a little of its accent in it: for seats, leaves, things to notice. */
@@ -351,6 +359,8 @@ type TestHooks = {
   seating?: () => { place: { seat: number; place: number } | null; going: boolean; drop: number };
   /** A trial's: a kit bench at (x, z) facing `facing`, `length` long, as a world's code would make one (`kit.bench`): its seat's number. */
   addSeat?: (x: number, z: number, facing: number, says?: string, length?: number) => number;
+  /** A trial's: a plain figure at (x, z) that talks this conversation (`kit.talk`), as a world's code would make one; its talk. */
+  addTalk?: (x: number, z: number, conversation: Conversation, name?: string) => Talk;
   /** The kit's touch pad: whether it is up, and each part's words and box. */
   touchPad?: () => ReturnType<TouchPad["info"]> | null;
   /** A trial's: the items in play this world's own code has (`kit.play`), as it has them. */
@@ -966,6 +976,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let presenceNow: { say(name: string, value: unknown, options?: { roomOnly?: boolean }): boolean; heard(name: string, fn: (k: string, v: unknown) => void): () => void } | null = null;
   const heardLater: { name: string; fn: (k: string, v: unknown) => void; stop?: () => void; gone?: boolean }[] = [];
   let pendingLanding: (() => void) | undefined;
+  /** Characters that talk (`kit.talk`), moved each frame; and the visitor's stories, in their saves, once asked for. */
+  const talks = new Set<Talk>();
+  let stories: Promise<StoryStore> | null = null;
   const kit: WorldKit = {
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
     editMenu: (tab) => hud.setOpen(true, tab),
@@ -989,6 +1002,22 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       pendingLanding = move;
     },
     scene,
+    talk(t) {
+      const talk = addTalk(controls, {
+        who: t.who,
+        name: t.name,
+        conversation: t.conversation,
+        ...(t.says ? { says: t.says } : {}),
+        ...(t.show ? { show: t.show } : {}),
+        // One story for each world, in the visitor's own saves: the save is theirs, so `visitor` isn't part of it.
+        host: { ...t.host, world: cfg.site, visitor: "visitor", store: (stories ??= savedStories(worldSaves())) },
+        camera,
+        parent: scene,
+        presenting: () => renderer.xr.isPresenting,
+      });
+      talks.add(talk);
+      return talk;
+    },
     solid: (footprint) => solids.add(footprint),
     seat: (seat, options) => addSeat(seat, options),
     bench(at, options = {}) {
@@ -2130,6 +2159,17 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     kit.bench([x, 0, z], { facing, ...(says ? { says } : {}), ...(length !== undefined ? { length } : {}) });
     return seats.list.length - 1;
   };
+  hooks.addTalk = (x, z, conversation, name = "Guide") => {
+    // A plain figure: a body a ray can meet, standing on the floor and facing where the visitor came in.
+    const who = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.2, 4, 12), new THREE.MeshStandardMaterial({ color: kit.accent, roughness: 0.6 }));
+    body.position.y = 0.82;
+    who.add(body);
+    who.name = "nswp-trial-talker";
+    who.position.set(x, floorY, z);
+    scene.add(who);
+    return kit.talk({ who, name, conversation });
+  };
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
   const presence = (presenceNow = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: () => itemsRule, itemLists, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } }));
   // What the world asked to be told while it was built (`kit.heard`), now that there is a presence to tell it.
@@ -2749,6 +2789,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       for (const a of alloys) a.tick(t);
       for (const w of glowWalls) w.update(dt);
       for (const docent of docents) docent.step(dt);
+      for (const talk of talks) talk.update(dt);
     });
     guard("the world's own update", () => {
       if (worldUpdateBroken) throw new Error("a trial's world update, thrown every frame");

@@ -1782,10 +1782,45 @@ talk.leave();                    // they walked away
 - **Lines are text**, shown and spoken, never run. `baked` ships lines said
   in character once, by `"point/variant"`; a `voice` is a mind's, for the
   paid tiers, and none is in the kit.
-- **Not yet:** the panel that shows it at a desk, on a phone and in a
-  headset (`addTalk`, next), and a Docent that talks. Until then a world
-  shows the turn itself; choices are never number keys, which are the menu
-  bar's.
+
+#### The panel: `addTalk`
+
+```ts
+import { addTalk } from "nswp-sdk/three";
+
+const talk = addTalk(controls, { who: docent.group, name: "Guide", conversation, host: { world: "garden", visitor: "me", store: stories },
+  camera, parent: scene, presenting: () => renderer.xr.isPresenting });
+// each frame:
+talk.update(dt);
+```
+
+In our own worlds' page it is one line, `kit.talk({ who, name, conversation })`: the page hangs it, keeps the story
+in the visitor's saves for the world, and moves it each frame.
+
+- **Using them opens it:** `use` is said of `who` ("Talk to Guide", or the
+  world's own `says`). A click on them at a casual desk, a tap, the trigger
+  pointed at them, or F with them ahead at an intense desk. Further off than
+  a press reaches, the visitor walks there first, as for any thing.
+- **A panel in the sheet's look** hangs between them and the visitor, a
+  little to the side, turned to the visitor: their name, their line, then
+  the visitor's lines, with Goodbye last unless the conversation has its
+  own farewell. On a phone it hangs nearer, so the lines are larger. On a
+  screen all of it is always in view: on a phone held upright it comes in
+  front of them, and further off if it must.
+- **Each line is a thing `interact` means:** a click, a tap, or pointing
+  and the trigger says it, through the same press as everything else. The
+  press that opened it never chooses (400 ms).
+- **Keys at a desk, while it is open:** ↑ and ↓, or the wheel, move the
+  mark; F or Enter says it. They are its own then: they don't walk or use
+  what is ahead. W and S still walk; ← and → still step. On a casual desk
+  Escape leaves; on an intense desk Escape is the menu's. The number row
+  is never its: it stays the bar's.
+- **In a headset** the stick isn't taken: it walks. The wrist menu opens
+  as ever while it is up.
+- **It ends** at Goodbye, when the conversation ends (its last line stays
+  three seconds), or when the visitor walks 4.5 m away. Then the story is
+  saved at once (`flush`).
+- **Not yet:** a Docent that talks, its face speaking (next).
 
 ### Who someone is
 
