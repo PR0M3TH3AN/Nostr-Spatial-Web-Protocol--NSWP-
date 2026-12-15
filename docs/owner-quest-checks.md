@@ -61,6 +61,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   send its meter report to the laptop by itself, so you can stay in VR. See 86 below.
 - **88. The room's notice in one line, and More** (five minutes; live since kit 0.158.0): "You are in the room" in
   one line, the rest behind More, pressed by the trigger in VR; and Sign in in sight on your phone. See 88 below.
+- **89. Crossing in VR from world to world, with no white page** (five minutes; BitBrowser 18w, live since kit
+  0.159.1): your "moving from site to site kicks me out of VR … very jaring". See 89 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1784,3 +1786,31 @@ is used here. Don't choose "Arrive unseen" in Room first, or there's no notice.
 
 - Say: for each step, whether it did what it says, and anything that looked out of place.
 - Say: whether **More** was easy to hit with the ray, and whether the words after it were easy to read in the headset.
+
+## 89. Crossing in VR from world to world, with no white page (five minutes; BitBrowser 18w, live since kit 0.159.1)
+
+**Why:** your words on 2026-12-15: "moving from site to site kicks me out of VR and i see the white screens then it
+pulls me back in by its self. This is very jaring". The next world asked for VR only once its scene was built, seconds
+later, and by then BitBrowser had let you go.
+
+Now every one of our worlds asks the moment the page starts, and holds you in a dark room that reads **Arriving at
+<world>** until the world is drawn (`arriveImmersive`, kit 0.159.0). Since kit 0.159.1 it also catches BitBrowser's
+word however early it comes (`early.js`).
+
+In a made-up headset, the next world asked within a quarter of a second, against nearly a second before. This has
+never been tried on the Quest 3S, and never with BitBrowser's real hold.
+
+**In the headset, in BitBrowser 18w:**
+
+1. Open `https://grove.bitblocks.network/` and enter VR.
+2. Walk through a door to another of our worlds (the Gallery, say), and stay in the headset.
+   - Expect: no white or flat page at any moment. The crossing's chamber, then straight into the next world in VR.
+   - Expect, if the next world is slow to build: a dark room with **Arriving at <world>** and a line moving under it,
+     then the world around you, facing where you arrive. You are not asked to press **Enter VR**.
+3. Cross twice more, between different worlds (the Cathedral is the heaviest).
+   - Expect: the same each time.
+
+**Say:**
+- For each crossing, whether you stayed in VR the whole way, or saw a white or flat page, even for a moment.
+- Whether you saw **Arriving at …**, and about how long it stayed.
+- Anything that looked out of place: which way you faced on arriving, sound, or the menu.
