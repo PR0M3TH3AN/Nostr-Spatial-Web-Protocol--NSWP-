@@ -744,7 +744,11 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   with a quiet "Look around on this screen" under it. The whole page is
   that button: a press anywhere but on the quiet link, with anything,
   starts the session (`ui/headset.ts`). The doors wait for their answer,
-  so they are seen to open from inside.
+  so they are seen to open from inside. Where the browser gives the session
+  at once (`arriveImmersive`; BitBrowser does), nothing is offered: the
+  visitor is back in VR, `onOffer(false)` comes all the same, and the doors
+  open when the world is ready. (Before 0.160.1 it didn't, and the doors
+  stayed shut.)
 - **Leaving,** the walls rise round them with the destination over the doors,
   and the page goes on to their Airlock about half a second later.
 - **A door that didn't open** never leaves them waiting. A browser that takes
