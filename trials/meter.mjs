@@ -70,7 +70,7 @@ const open = async (query) => {
 let meterAsked = new Set();
 try {
   {
-    const { ctx, page, errors, lines, asked, until, presenting } = await open("?meter=10&meterTo=192.168.68.82:8898");
+    const { ctx, page, errors, lines, asked, until, presenting } = await open("?meter=10&meterTo=192.168.68.82:8898&meterNote=B%20optimised");
     check("meter: VR starts", !!presenting);
     check("meter: says it is on", lines.some((l) => l.startsWith("NSWP meter on: 10 s")), lines);
     const line = await until(() => lines.find((l) => l.startsWith("NSWP-METER ")), 90000);
@@ -84,6 +84,7 @@ try {
       check("meter: calls and triangles from the kit's renderer", report.whole.calls > 0 && report.whole.triangles > 0, report.whole);
       check("meter: names the world, the kit and the page without its query", !!report.label && !!report.kit && report.page === `${WORLD}/`, { label: report.label, kit: report.kit, page: report.page });
       check("meter: the format", report.format === "nswp-meter/1", report.format);
+      check("meter: the run's name from the link, as its note", report.note === "B optimised", report.note);
       // The start-up track: the kit's own marks in order, each from the page's start; the page's cadence said; a run id.
       const kit = (report.startup ?? []).filter((m) => m.by === "kit").map((m) => m.name);
       check("meter: a start-up track with the kit's VR start and first frame, in order", kit[0] === "vr start" && kit[1] === "first frame" && report.startup.every((m, i, a) => !i || m.atMs >= a[i - 1].atMs), report.startup);
@@ -95,6 +96,24 @@ try {
     meterAsked = new Set(asked);
     check("meter: VR still on, nothing thrown", (await page.evaluate(() => window.__nswpTest.state.xr)) === "presenting" && errors.length === 0, errors);
     console.log(JSON.stringify({ report }, null, 1));
+    // Kept until sent: a reload (the next test's link back into the same world) brings the button back at once, and a
+    // real press opens the laptop's drop page with the report after its "#", then keeps it no more.
+    await page.reload({ timeout: 60000 });
+    await until(() => page.evaluate(() => window.__nswpTest?.state?.ready === true), 60000);
+    const send = page.locator("#nswp-meter-send button").first();
+    const back = await until(() => send.textContent().then((t) => t === "Send meter report"), 10000);
+    check("meter: after a reload, the unsent report's button is back", !!back, await send.textContent().catch(() => null));
+    await page.evaluate(() => {
+      const open = window.open;
+      window.__opened = [];
+      window.open = (...a) => (window.__opened.push(String(a[0])), open.apply(window, a));
+    });
+    const box = await send.boundingBox();
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const opened = (await until(() => page.evaluate(() => window.__opened?.[0]), 5000)) ?? "";
+    const carried = opened.includes("#") ? decodeURIComponent(opened.split("#")[1]) : "";
+    check("meter: the press opens the laptop's drop page with the report", opened.startsWith("http://192.168.68.82:8898/meter#") && carried === line, { opened: opened.slice(0, 80), same: carried === line });
+    check("meter: once sent, nothing is kept, and the button can send it again", (await page.evaluate(() => sessionStorage.getItem("nswp-meter-unsent"))) === null && (await send.textContent()) === "Sent? Send again", await send.textContent());
     await ctx.close();
   }
   {

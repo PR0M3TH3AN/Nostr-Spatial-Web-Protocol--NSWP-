@@ -10858,7 +10858,13 @@ postMessage({ t: "started" });
     mostMarks: 64,
     nameChars: 40,
     /** Long tasks kept for the start-up track. */
-    mostLongTasks: 4e3
+    mostLongTasks: 4e3,
+    /**
+     * Reports kept in the tab until sent, with `meterTo`: the newest this many, and this many characters in all (the
+     * laptop's drop page takes 64 KB a visit).
+     */
+    keptReports: 10,
+    keptChars: 6e4
   };
   var METER_FORMAT = "nswp-meter/1";
   function meterAsked(search) {
@@ -10870,7 +10876,11 @@ postMessage({ t: "started" });
     if (!Number.isFinite(n) || n <= 0)
       return null;
     const seconds = Math.round(Math.min(METER.mostSeconds, Math.max(METER.leastSeconds, n)));
-    return { seconds, to: meterAddress(q2.get("meterTo")) };
+    return { seconds, to: meterAddress(q2.get("meterTo")), note: meterNote(q2.get("meterNote")) };
+  }
+  function meterNote(given) {
+    const kept2 = String(given ?? "").replace(/[^A-Za-z0-9 .,:_+-]/g, "").replace(/\s+/g, " ").trim().slice(0, METER.nameChars).trim();
+    return kept2 || null;
   }
   function meterAddress(given) {
     if (!given)
@@ -11203,23 +11213,65 @@ postMessage({ t: "started" });
       }
     };
   }
-  function meterLink(to, report) {
-    return `http://${to}/meter#${encodeURIComponent("NSWP-METER " + JSON.stringify(report))}`;
+  function meterLinkFor(to, lines) {
+    return `http://${to}/meter#${encodeURIComponent(lines.join("\n"))}`;
   }
-  function offerSend(to, report) {
-    if (typeof document === "undefined" || !document.body)
+  var KEPT_KEY = "nswp-meter-unsent";
+  function keptStore() {
+    try {
+      return globalThis.sessionStorage ?? null;
+    } catch {
+      return null;
+    }
+  }
+  function keptReports() {
+    try {
+      const got = JSON.parse(keptStore()?.getItem(KEPT_KEY) ?? "[]");
+      return Array.isArray(got) ? got.filter((l) => typeof l === "string" && l.startsWith("NSWP-METER {")) : [];
+    } catch {
+      return [];
+    }
+  }
+  function setKept(lines) {
+    try {
+      if (lines.length)
+        keptStore()?.setItem(KEPT_KEY, JSON.stringify(lines));
+      else
+        keptStore()?.removeItem(KEPT_KEY);
+    } catch {
+    }
+  }
+  function keepReport(line3) {
+    const lines = [...keptReports(), line3];
+    while (lines.length > 1 && (lines.length > METER.keptReports || lines.join("\n").length > METER.keptChars))
+      lines.shift();
+    setKept(lines);
+    return lines;
+  }
+  var SEND_BOX = "nswp-meter-send";
+  function offerSend(to, waiting3) {
+    if (typeof document === "undefined")
+      return;
+    if (!document.body) {
+      document.addEventListener("DOMContentLoaded", () => offerSend(to, waiting3), { once: true });
+      return;
+    }
+    document.getElementById(SEND_BOX)?.remove();
+    if (!waiting3.length)
       return;
     const box = document.createElement("div");
+    box.id = SEND_BOX;
     box.setAttribute("style", "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:8px;font:20px system-ui,sans-serif");
     const send = document.createElement("button");
-    send.textContent = "Send meter report";
+    send.textContent = waiting3.length === 1 ? "Send meter report" : `Send ${waiting3.length} meter reports`;
     send.setAttribute("style", "padding:16px 26px;border:0;border-radius:12px;background:#f7931a;color:#111;font:inherit;cursor:pointer");
     const close = document.createElement("button");
     close.textContent = "\xD7";
     close.setAttribute("aria-label", "Close");
     close.setAttribute("style", "padding:16px 20px;border:0;border-radius:12px;background:#2a3140;color:#e8ecf2;font:inherit;cursor:pointer");
     send.onclick = () => {
-      window.open(meterLink(to, report), "_blank", "noopener");
+      window.open(meterLinkFor(to, waiting3), "_blank", "noopener");
+      setKept(keptReports().filter((l) => !waiting3.includes(l)));
       send.textContent = "Sent? Send again";
     };
     close.onclick = () => box.remove();
@@ -11334,7 +11386,9 @@ postMessage({ t: "started" });
         });
       };
     }
-    console.info(`NSWP meter on: ${asked2.seconds} s from 5 s after VR starts${asked2.to ? `, report offered to ${asked2.to}` : ""}.`);
+    console.info(`NSWP meter on: ${asked2.seconds} s from 5 s after VR starts${asked2.to ? `, report offered to ${asked2.to}` : ""}${asked2.note ? `, called "${asked2.note}"` : ""}.`);
+    if (asked2.to)
+      offerSend(asked2.to, keptReports());
     const handle = { seconds: asked2.seconds, watch: (session2) => watch2(session2), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
     meterOn = { handle, o: shared2, told };
     return handle;
@@ -11414,6 +11468,7 @@ postMessage({ t: "started" });
           run: run2,
           label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
           ...o.version ? { version: String(o.version).slice(0, METER.nameChars) } : {},
+          ...asked2.note ? { note: asked2.note } : {},
           browser: browserName(ua),
           userAgent: ua.slice(0, 200),
           page: typeof location !== "undefined" ? location.origin + location.pathname : "",
@@ -11443,7 +11498,7 @@ postMessage({ t: "started" });
         globalThis.__nswpMeter = r;
         o.onReport?.(r);
         if (asked2.to)
-          offerSend(asked2.to, r);
+          offerSend(asked2.to, keepReport("NSWP-METER " + JSON.stringify(r)));
         done();
       }, METER.settleMs);
     }

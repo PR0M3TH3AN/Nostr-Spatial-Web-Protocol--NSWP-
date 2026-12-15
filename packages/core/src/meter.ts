@@ -47,6 +47,12 @@ export const METER = {
   nameChars: 40,
   /** Long tasks kept for the start-up track. */
   mostLongTasks: 4000,
+  /**
+   * Reports kept in the tab until sent, with `meterTo`: the newest this many, and this many characters in all (the
+   * laptop's drop page takes 64 KB a visit).
+   */
+  keptReports: 10,
+  keptChars: 60_000,
 } as const;
 
 export const METER_FORMAT = "nswp-meter/1";
@@ -93,6 +99,8 @@ export interface MeterReport {
   label: string;
   /** The world's or the game's own version, where it gives one. */
   version?: string;
+  /** What the link that opened the page called this run (`&meterNote`): a build's name, say. */
+  note?: string;
   /** "BitBrowser", "Quest Browser" or another browser's short name. */
   browser: string;
   userAgent: string;
@@ -120,15 +128,29 @@ export interface MeterReport {
   phases: MeterPhase[];
 }
 
-/** What `?meter` and `?meterTo` ask for, or null when the meter isn't asked for. */
-export function meterAsked(search: string): { seconds: number; to: string | null } | null {
+/** What `?meter`, `?meterTo` and `?meterNote` ask for, or null when the meter isn't asked for. */
+export function meterAsked(search: string): { seconds: number; to: string | null; note: string | null } | null {
   const q = new URLSearchParams(search);
   if (!q.has("meter")) return null;
   const given = q.get("meter") ?? "";
   const n = given === "" || given === "1" ? METER.defaultSeconds : Number(given);
   if (!Number.isFinite(n) || n <= 0) return null;
   const seconds = Math.round(Math.min(METER.mostSeconds, Math.max(METER.leastSeconds, n)));
-  return { seconds, to: meterAddress(q.get("meterTo")) };
+  return { seconds, to: meterAddress(q.get("meterTo")), note: meterNote(q.get("meterNote")) };
+}
+
+/**
+ * A run's name from its link (`&meterNote=B optimised`), carried into the report: letters, digits, spaces and
+ * `. , : _ + -` only, the rest left out, 40 characters at most. Null for none.
+ */
+export function meterNote(given: string | null): string | null {
+  const kept = String(given ?? "")
+    .replace(/[^A-Za-z0-9 .,:_+-]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, METER.nameChars)
+    .trim();
+  return kept || null;
 }
 
 /**
@@ -520,22 +542,74 @@ function gpuTimer(gl: MeterOptions["gl"], given: (t: number, ms: number) => void
 
 /** The address a report is offered at: the `/meter` page of `to`, with the report after its "#". */
 export function meterLink(to: string, report: MeterReport): string {
-  return `http://${to}/meter#${encodeURIComponent("NSWP-METER " + JSON.stringify(report))}`;
+  return meterLinkFor(to, ["NSWP-METER " + JSON.stringify(report)]);
 }
 
-function offerSend(to: string, report: MeterReport): void {
-  if (typeof document === "undefined" || !document.body) return;
+/** The same for several reports' lines at once, one a line: the drop page saves them together. */
+export function meterLinkFor(to: string, lines: readonly string[]): string {
+  return `http://${to}/meter#${encodeURIComponent(lines.join("\n"))}`;
+}
+
+// Reports not yet sent, kept in this tab (sessionStorage, this world's own) so a reload, or the next test's link back
+// into the same world, doesn't lose them: one press sends them all. Only with `meterTo`, and nothing is ever sent
+// without that press.
+const KEPT_KEY = "nswp-meter-unsent";
+function keptStore(): Storage | null {
+  try {
+    return (globalThis as { sessionStorage?: Storage }).sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+/** The reports kept in this tab and not yet sent, oldest first, as their `NSWP-METER {...}` lines. */
+export function keptReports(): string[] {
+  try {
+    const got: unknown = JSON.parse(keptStore()?.getItem(KEPT_KEY) ?? "[]");
+    return Array.isArray(got) ? got.filter((l): l is string => typeof l === "string" && l.startsWith("NSWP-METER {")) : [];
+  } catch {
+    return [];
+  }
+}
+function setKept(lines: string[]): void {
+  try {
+    if (lines.length) keptStore()?.setItem(KEPT_KEY, JSON.stringify(lines));
+    else keptStore()?.removeItem(KEPT_KEY);
+  } catch {
+    /* a full or refused store: the report is still in this page's button */
+  }
+}
+/** Keeps a report's line, dropping the oldest past `METER.keptReports` or `METER.keptChars`; gives what is kept. */
+function keepReport(line: string): string[] {
+  const lines = [...keptReports(), line];
+  while (lines.length > 1 && (lines.length > METER.keptReports || lines.join("\n").length > METER.keptChars)) lines.shift();
+  setKept(lines);
+  return lines;
+}
+
+const SEND_BOX = "nswp-meter-send";
+/** The one Send button, for every report waiting (`waiting`), put up again whenever one more is kept. */
+function offerSend(to: string, waiting: string[]): void {
+  if (typeof document === "undefined") return;
+  if (!document.body) {
+    document.addEventListener("DOMContentLoaded", () => offerSend(to, waiting), { once: true });
+    return;
+  }
+  document.getElementById(SEND_BOX)?.remove();
+  if (!waiting.length) return;
   const box = document.createElement("div");
+  box.id = SEND_BOX;
   box.setAttribute("style", "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:8px;font:20px system-ui,sans-serif");
   const send = document.createElement("button");
-  send.textContent = "Send meter report";
+  send.textContent = waiting.length === 1 ? "Send meter report" : `Send ${waiting.length} meter reports`;
   send.setAttribute("style", "padding:16px 26px;border:0;border-radius:12px;background:#f7931a;color:#111;font:inherit;cursor:pointer");
   const close = document.createElement("button");
   close.textContent = "×";
   close.setAttribute("aria-label", "Close");
   close.setAttribute("style", "padding:16px 20px;border:0;border-radius:12px;background:#2a3140;color:#e8ecf2;font:inherit;cursor:pointer");
+  // Once pressed they are no longer kept (the drop page saves what it is given), and this button can send them again.
   send.onclick = () => {
-    window.open(meterLink(to, report), "_blank", "noopener");
+    window.open(meterLinkFor(to, waiting), "_blank", "noopener");
+    setKept(keptReports().filter((l) => !waiting.includes(l)));
     send.textContent = "Sent? Send again";
   };
   close.onclick = () => box.remove();
@@ -681,13 +755,15 @@ export function startMeter(o: MeterOptions = {}): MeterHandle | null {
       });
     };
   }
-  console.info(`NSWP meter on: ${asked.seconds} s from 5 s after VR starts${asked.to ? `, report offered to ${asked.to}` : ""}.`);
+  console.info(`NSWP meter on: ${asked.seconds} s from 5 s after VR starts${asked.to ? `, report offered to ${asked.to}` : ""}${asked.note ? `, called "${asked.note}"` : ""}.`);
+  // Reports a reload or the next link left unsent, offered again at once.
+  if (asked.to) offerSend(asked.to, keptReports());
   const handle: MeterHandle = { seconds: asked.seconds, watch: (session) => watch(session as MeterSession), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
   meterOn = { handle, o: shared, told };
   return handle;
 }
 
-function meterRun(session: MeterSession, asked: { seconds: number; to: string | null }, o: MeterOptions, track: Track, done: () => void) {
+function meterRun(session: MeterSession, asked: NonNullable<ReturnType<typeof meterAsked>>, o: MeterOptions, track: Track, done: () => void) {
   const count = new MeterCount({ seconds: asked.seconds });
   const run = runId();
   const timer = gpuTimer(o.gl, (t, ms) => count.gpu(t, ms));
@@ -758,6 +834,7 @@ function meterRun(session: MeterSession, asked: { seconds: number; to: string | 
         run,
         label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
         ...(o.version ? { version: String(o.version).slice(0, METER.nameChars) } : {}),
+        ...(asked.note ? { note: asked.note } : {}),
         browser: browserName(ua),
         userAgent: ua.slice(0, 200),
         page: typeof location !== "undefined" ? location.origin + location.pathname : "",
@@ -786,7 +863,7 @@ function meterRun(session: MeterSession, asked: { seconds: number; to: string | 
       console.info("NSWP-METER " + JSON.stringify(r));
       (globalThis as { __nswpMeter?: MeterReport }).__nswpMeter = r;
       o.onReport?.(r);
-      if (asked.to) offerSend(asked.to, r);
+      if (asked.to) offerSend(asked.to, keepReport("NSWP-METER " + JSON.stringify(r)));
       done();
     }, METER.settleMs);
   }

@@ -124,7 +124,7 @@ function printCombatrig(run, n) {
 }
 
 function printMeter(report, n) {
-  const where = [report.label, report.browser, report.page].filter(Boolean).join(', ');
+  const where = [report.note ? `"${report.note}"` : null, report.label, report.browser, report.page].filter(Boolean).join(', ');
   console.log(`\nKit meter report ${n}: ${where}`);
   if (report.unreadable) { console.log(`  unreadable: ${report.unreadable}`); return; }
   const hz = report.hzSource === 'assumed' ? `${report.hz ?? '?'} Hz (assumed, the session gave none)` : `${report.hz ?? '?'} Hz`;
