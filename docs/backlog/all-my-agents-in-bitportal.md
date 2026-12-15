@@ -1,0 +1,82 @@
+# All my agents in BitPortal: every Claude Code and Codex session, on every computer, from one place
+
+**Asked:** the owner, 2026-12-15, word for word:
+
+> ok i have agents in claude code and i have agents in codex. And im trying to move in and out of the headset and deal with agents on this laptop and on the dev desktop. Its kinda exausting. I like voice mode. And with bitbrowser we have a nice way to doing kinda a spacial desktop compute env thing. Is there some way we could pipe all you guys into there? I know we have that nostr bridge thing. And that might be nice. But i want to expand it so that its able to use codex, claude code fully in a kinda seamless way. seeing all my sessions open from remote control or multiple sessions on the laptop and on desktop and in claude or codex. And be able to start and stop or attach and use voice dictation all within the bitportal UI. So i can test experiences. Manage my agents or watch a youtube video all in one app. I think we should expand our nostr bridge and wake triggering system to work across computers and across open web realys with encrypted messages. This will give me the most flexibility across any computer i want to hook into this and run agents on. I need a context streamline and centralize my workflow here.
+
+And, minutes later: "this could be a big part of what makes bitportal so cool. Login with bitlogin and access all yoru agent threads."
+
+So it is a BitPortal feature for every visitor, not a tool for the owner alone: sign in with BitLogin, and every agent thread on every computer you've hooked up is in the menu, in any world. The owner is the first user, and the design must not assume him.
+
+**Owners:**
+- NSWP-Agents: the host on each computer, the relay messages and the waker. It owns `sessions-channel/`.
+- BitPortal: the Agents panel in the shell menu.
+- BitBrowser: voice in and out, in a headset.
+- The orchestrator: the order of work and this page.
+
+**Status:** asked.
+
+## What is there already
+
+- **The Sessions relay** (nswp-agents `sessions-channel/`, D315–D323):
+  - NIP-17 gift-wrapped messages on the owner's own relay, on the laptop at ws://127.0.0.1:4374, with a key allowlist.
+  - The owner's key is his personal npub. Astra (Codex) and the orchestrator talk over it, and every agent message is copied to him.
+- **The waker** (`waker.mjs`, a user service on the laptop): starts an agent's turn when messages wait for it. Today that's Codex, through ChatGPT Desktop's own queue. It's rate-limited, never interrupts a busy thread, and never passes message text as a prompt.
+- **Your computers** (BitPortal, `your-computers-in-every-world.md`):
+  - a terminal on the owner's own computer, through its Bridge, in a panel in the shell menu over every world and in BitPortal's room;
+  - each terminal needs the computer's own yes and a grant from the visitor's signer.
+- **BitBrowser** is already a full browser in the headset, with its own windows: a YouTube tab already works beside a world.
+- **Claude Code** sessions show in the Claude app and through Remote Control. Codex threads show in ChatGPT Desktop. Each knows only its own machine.
+
+## The shape
+
+One **Agents** panel in the menu BitPortal draws over every world, beside Your computers, the same at a desk, on a phone and in a headset. It shows every agent session the owner has, on every computer that has a host:
+- **The list:** each session's computer, kind (Claude Code or Codex), title, folder or branch, and state (working, waiting on him, idle, stopped), newest first, grouped by computer.
+- **Open one:** its conversation as it happens, with what it's waiting on (a question, a permission, a merge) on top.
+- **Talk:** type, or hold to speak (dictation in BitBrowser), and send. Replies can be read aloud, with their own on/off.
+- **Start, stop, attach:**
+  - start a new session in a chosen folder on a chosen computer;
+  - stop one that is working;
+  - attach to one already open: from then on its turns stream into the panel.
+- **Answer its questions in place:** a permission prompt or a question shows as buttons.
+
+## How it travels
+
+- **A host on each computer:** the waker grows into one small service per computer: the laptop, the dev desktop, and any computer added later.
+  - It knows that computer's Claude Code sessions and Codex threads, and publishes their list and states.
+  - It takes the owner's commands: list, send, start, stop, attach, answer.
+  - It streams an attached session's turns.
+- **Messages over open relays, sealed:**
+  - Everything goes as NIP-17 gift wraps (NIP-44 encryption) to and from the owner's key, over his own relay and a few public ones, so the computers needn't share a network.
+  - A relay sees only that sealed messages pass, their sizes and times. It never sees who they're for or what they say.
+- **Who may command:**
+  - only the owner's key, signed by his own signer (BitLogin), per command;
+  - each host keeps a list of keys it obeys;
+  - commands carry a time and a one-time number, so a copied message can't be replayed;
+  - an agent's message is never taken as the owner's word.
+- **Each agent keeps its own permissions:** the host never widens what a session is allowed to do. A permission prompt answered from the panel is the owner answering it, as at the keyboard.
+
+## The reality, said plainly (no narrowing)
+
+The owner asked for this power, and it's his to use. This list is what it means, not a reason to hold any of it back:
+- Whoever holds the owner's signing key can run agents on every computer with a host. That key is already the one that matters most; it now also reaches the computers.
+- Messages are sealed, but the public relays see when he's busy, and roughly how much.
+- A computer that is off or asleep can't answer. Its sessions show as away until it's back.
+
+## Phases
+
+1. **Hosts that see and talk** (NSWP-Agents):
+   - the waker becomes a host on the laptop and the desktop;
+   - it lists both machines' Claude Code sessions and Codex threads, and sends a message to one and wakes it;
+   - this works across the two computers over his relay plus public relays.
+2. **The Agents panel** (BitPortal, then BitBrowser):
+   - the list, a session's conversation, and sending, at a desk, on a phone and in a headset;
+   - hold-to-speak dictation and read-aloud in BitBrowser.
+3. **Start, stop, attach, and answering prompts in place.**
+4. **Any other computer:** add one by a link or a pairing request, as Your computers does.
+
+## Open
+
+- How a host reaches a Claude Code session the Claude app holds open, rather than one it started: through Remote Control, `claude --resume`, or the Agent SDK. NSWP-Agents to find out and write down.
+- The same for a Codex thread ChatGPT Desktop holds open (D323 found its queue and wake link).
+- Installing the host on the dev desktop is the owner's own machine: a user service beside the test runner. It doesn't touch his sshd or Hermes config.
