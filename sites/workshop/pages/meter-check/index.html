@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https:; base-uri 'none'; form-action 'none'">
+<title>The meter check · can a report send itself?</title>
+<style>
+:root{color-scheme:dark;font:20px/1.5 system-ui;background:#080f1c;color:#edf6ff}
+body{max-width:900px;margin:auto;padding:5vh 5vw}h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.1;margin:.4em 0}
+small{color:#8dceff;letter-spacing:.14em;font-weight:bold}p,li{color:#bfcede;max-width:70ch}
+section{border-top:1px solid #2e4259;margin-top:1.2em;padding-top:1em}
+button{font:inherit;font-size:1.3rem;border:0;padding:.8em 1.6em;border-radius:.5em;background:#f7931a;color:#111;font-weight:650;cursor:pointer}
+button.quiet{background:#132a43;color:#edf6ff;border:1px solid #507293;font-size:1rem;padding:.5em 1em}
+button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:3px solid #ffbc6e}
+#ways{list-style:none;padding:0}#ways li{padding:.45em 0;border-bottom:1px solid #1d3047}
+#ways b{display:block;color:#edf6ff}#ways span{font-family:ui-monospace,monospace;color:#ffce8f}
+#status{color:#ffce8f}
+</style>
+<main>
+<small>BITPORTAL &nbsp; / &nbsp; THE METER</small>
+<h1>Can a meter report send itself?</h1>
+<p id="to">This page needs <code>?meterTo=</code> the laptop's https address in its link.</p>
+<section>
+<button id="start" disabled>Start</button>
+<ol>
+<li>In VR the view is dark blue: wait about 10 seconds.</li>
+<li>When it turns amber and the controllers buzz, pull the trigger.</li>
+<li>Green means done. Come back to this page (leave VR if you are still in it) and read the lines below.</li>
+</ol>
+<p role="status" id="status"></p>
+</section>
+<section>
+<ul id="ways"></ul>
+<button class="quiet" id="again">Start again</button>
+</section>
+<p>Each way sends one line naming the way, this browser, the time and a made-up run id, only to the address in this page's link. Nothing else is sent.</p>
+</main>
+<script type="module" src="check.js"></script>
+</html>

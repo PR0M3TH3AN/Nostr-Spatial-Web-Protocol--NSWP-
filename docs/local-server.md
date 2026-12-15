@@ -76,6 +76,24 @@ Only plain `ws://` on this machine or its own network is carried. Anything
 else starts nothing and says why. Without the flag, nothing is carried and
 the map names no relay.
 
+## Meter reports, taken over https
+
+A kit world can't send its headset meter's report to the laptop's own drop
+page: that page is plain `http://`, and every world's content rules allow
+connections to `https:` addresses only. So this server takes the report
+itself, at `/.well-known/nswp-meter` on every site's address
+(`scripts/meter-drop.mjs`): `POST` a body of `NSWP-METER {...}` (or
+`NSWP-METER-CHECK {...}`) lines, 64 KB at most. Each body is saved as a file
+of its own in `~/.local/state/nswp/meter-inbox/` (`NSWP_METER_INBOX` says
+another folder), and anything else is refused. It answers any page (`Access-Control-Allow-Origin: *`, and
+`Access-Control-Allow-Private-Network: true` for a browser that asks
+before a public page reaches a home-network address). Read them with
+`node scripts/quest-meter-read.mjs ~/.local/state/nswp/meter-inbox`.
+
+Whether a headset's browser lets a world reach it by itself is the owner's
+Quest check 86, with the Workshop's meter check
+(`https://workshop.bitblocks.network/meter-check/?meterTo=<this machine>:4300`).
+
 ## How it works
 
 The server publishes a map at `/.well-known/nswp-local.json`, real address to
