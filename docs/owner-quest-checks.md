@@ -63,6 +63,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   one line, the rest behind More, pressed by the trigger in VR; and Sign in in sight on your phone. See 88 below.
 - **89. Crossing in VR from world to world, with no white page** (five minutes; BitBrowser 18w, live since kit
   0.159.1): your "moving from site to site kicks me out of VR … very jaring". See 89 below.
+- **90. Talking with the Tour's guide** (five minutes; once the next kit release is live): a Docent by the Tour's
+  start you point at and talk with, its face speaking while it talks. See 90 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1814,3 +1816,33 @@ never been tried on the Quest 3S, and never with BitBrowser's real hold.
 - For each crossing, whether you stayed in VR the whole way, or saw a white or flat page, even for a moment.
 - Whether you saw **Arriving at …**, and about how long it stayed.
 - Anything that looked out of place: which way you faced on arriving, sound, or the menu.
+
+## 90. Talking with the Tour's guide (five minutes; once the next kit release is live)
+
+**Why:** your ask of 2026-12-15, that a world's agent "talk and have dialogue like the bar tender from the
+playground". The kit has it now (`addTalk`, dialogue PRs 1 to 3). The first character to talk is a guide Docent by the
+Tour's start; the Forge's guide follows. In a made-up headset, pointing and pulling the trigger opened it, chose a
+line, and walking away closed it, with the wrist menu still opening while it was up. It has never been tried on the
+Quest 3S.
+
+**In the headset:**
+
+1. Open `https://tour.bitblocks.network/` and enter VR. The guide stands ahead on your left, beside the first ring, with
+   a 👋 on its chest.
+2. Point at the guide and pull the trigger. If you are far off, you jump to it first.
+   - Expect: a panel beside it, turned to you: **Guide**, its greeting, and three questions with **Goodbye** last.
+   - Expect: its eye shows a mouth opening and shutting while it says its line, then settles.
+   - Expect: it turns to face you.
+3. Point at a question and pull the trigger.
+   - Expect: its answer, the face speaking again; the lines easy to read at that distance.
+4. With the panel up, walk with the stick, then open the wrist menu.
+   - Expect: the stick walks; the wrist menu opens as ever.
+5. Walk away (about five steps).
+   - Expect: the panel goes.
+6. Come back and talk again, after asking it anything in step 3.
+   - Expect: **Welcome back. The rings are where you left them.**
+
+**Say:**
+- Whether the panel was easy to read and to point at, and where you'd rather it hung.
+- Whether the speaking face read as talking, or looked odd.
+- Anything the trigger or the stick did that you didn't expect while it was up.

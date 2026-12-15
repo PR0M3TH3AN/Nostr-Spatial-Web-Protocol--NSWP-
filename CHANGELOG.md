@@ -4,6 +4,16 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.160.1
+
+- **The kit's plugin, cut for kit 0.160.1** (`plugins/bitportal-kit/`, version 0.160.1): nothing in it changed since kit 0.160.0, so there is nothing new to publish.
+- **Fix: the Airlock's doors open for a visitor back in VR at once** (the owner's Quest 3S in BitBrowser, 2026-12-15: "all doors not opening at the Airlock. They are all stuck closed"). A world holds its arrival chamber's doors while the way back into VR is offered (`crossing.arrive({ hold })`, `onOffer`). When the session asked for at once (`arriveImmersive`) was given, no offer ever went up, so `onOffer(false)` never came and the doors were held for good, in every world on the kit since 0.159.0 and the template. `addViewControls` now says `onOffer(false)` whenever a session starts with no offer up. `trials/airlock-doors-vr.mjs`: asked at once, refused then Launch pressed, refused then the screen chosen, and a desk.
+
+## 0.160.0
+
+- **The kit's plugin, cut for kit 0.160.0** (`plugins/bitportal-kit/`, version 0.160.0): changed since kit 0.159.3: a-game-with-items, doors-and-announcing. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
+- **The Tour's guide talks, and a Docent's face speaks** (dialogue PR 3): a guide Docent by the Tour's start answers a newcomer's questions (`kit.talk`; its words in `sites/tour/src/guide.ts`), greets a visitor it has met as such, and turns to whoever it talks with. The Docent's `speaking(seconds)` shows the artist's speaking faces in turn (`DOCENT_SPEAKING`), then gives back what it showed; `addTalk`'s `face` speaks each line for `lineSeconds(line)` and stops on close. The talk panel now hangs clear of the face that speaks: beside it at a desk and in a headset (0.46 m to the side, was 0.3, which covered a Docent's face), and under it on a phone held upright. Test hooks `talks()` and `talkLine()`. `trials/tour-guide.mjs`: its look, a casual desk, a phone and a made-up headset, by real presses. Owner's Quest check 90.
+
 - **A prebuilt deploy also refuses output missing any file of the site** (`filesKept` in `scripts/prebuilt.mjs`, BitPortal's lines): every file of the built folder must be in the Build Output's `static/`, as every header must be in its routes. A test with a stand-in folder.
 
 - **A character's conversation, in a panel in every way of playing** (`packages/sdk/src/talk.ts`: `addTalk` from `nswp-sdk/three`; from the playground's talk panel, released under MIT by the owner 2026-12-15). `use` on the character opens it; each line is a thing `interact` means, so a click, a tap or the trigger says it; ↑ ↓, the wheel and F at a desk while it is open; never a number key; walking away ends it and saves the story. Our worlds' page: `kit.talk(...)` (`sites/shared/world.ts`), and the `addTalk` test hook. `trials/talk.mjs`: a casual desk, an intense desk, a phone and a made-up headset, by real presses.

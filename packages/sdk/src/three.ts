@@ -477,7 +477,11 @@ export async function addViewControls(
      * or however a client knows). They are offered the way back in before anything else.
      */
     arrived?: { title: string };
-    /** The offer above has gone up, or been answered. */
+    /**
+     * The offer above has gone up, or been answered. `false` also comes whenever a session starts with no offer up
+     * (one asked for at once on arrival, `arriveImmersive`, or a grant), so a world holding its doors for the offer
+     * (`crossing.arrive({ hold })`) lets them open: a visitor back in VR is waiting on nothing.
+     */
     onOffer?: (showing: boolean) => void;
     /**
      * The visitor's state as they leave to say who they are (in a room, their microphone on, moving the intense
@@ -555,7 +559,11 @@ export async function addViewControls(
       d.onState?.("ended");
       setTimeout(propose, 0);
     });
-    answered();
+    // In VR, nothing is waiting on an offer: one up is answered, and where none ever went up (the session asked for at
+    // once on arrival, or granted), that is said too, or the Airlock's doors stay held for it (the owner's Quest 3S,
+    // 2026-12-15: "all doors not opening at the Airlock").
+    if (offer) answered();
+    else d.onOffer?.(false);
   };
   // This page's own press across its view, "Launch", for a visitor who pressed "Enter VR" somewhere a browser
   // doesn't count as this page: the menu their client draws above it (protocol/02-doors.md, "The client has the
@@ -714,7 +722,7 @@ export async function addViewControls(
 
 export { createFigure, type Figure, type FigureFacts, type FigureStyle } from "./figure.js";
 export { addLookEditor, createLookPreview, LOOK_BESIDE_GAP, type LookBeside, type LookEditorOptions, type LookHats, type LookPreview, type WornHat } from "./look-editor.js";
-export { createDocent, DOCENT_LIMITS, DOCENT_MESH, docentMeshBySize, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
+export { createDocent, DOCENT_LIMITS, DOCENT_MESH, DOCENT_SPEAKING, DOCENT_STANDING_EYES, docentMeshBySize, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
 export { shareSkeletons } from "./skeletons.js";
 export { floorIsClear, type FloorClearOptions } from "./floor-clear.js";
 export { PERSON_FACES } from "./docent-screens.js";
@@ -812,4 +820,4 @@ export { CHAMBER_ORDER, createChamber, createCrossing, laySign, SIGN, type Arriv
 export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
-export { addTalk, talkLines, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView } from "./talk.js";
+export { addTalk, lineSeconds, talkLines, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView } from "./talk.js";

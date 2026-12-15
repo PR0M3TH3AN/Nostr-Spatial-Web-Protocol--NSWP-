@@ -39,8 +39,20 @@ export const WALK_AWAY = 4.5;
 export const OPENING_MS = 400;
 /** How long the last line stays up when a conversation ends with nothing more to answer, in seconds. */
 export const ENDED_STAYS_S = 3;
-/** The panel: metres wide; how far from the eyes, at a desk and on a phone; and below the eyes. */
-export const TALK_PANEL = { wide: 0.62, far: 1.05, phoneFar: 0.78, below: 0.14, beside: 0.3 } as const;
+/**
+ * How long a line takes to say, seconds, with no voice to time it: a calm reading pace (about 15 characters a
+ * second), never under 0.8 s nor over 6 s. A face speaks for this long (`AddTalkOptions.face`).
+ */
+export function lineSeconds(text: string): number {
+  const n = text.replace(/\s+/g, " ").trim().length;
+  return Math.min(6, Math.max(0.8, n / 15));
+}
+/**
+ * The panel: metres wide; how far from the eyes, at a desk and on a phone; below the eyes; and to the side of the line
+ * to them, far enough that its edge clears their face (half its width and 0.15 m). Where a screen is too narrow for it
+ * beside them (a phone held upright), it hangs under their face instead, `underFace` below the line to it at its top.
+ */
+export const TALK_PANEL = { wide: 0.62, far: 1.05, phoneFar: 0.78, below: 0.14, beside: 0.46, underFace: 0.06 } as const;
 
 /** What the hint under the lines says, in each way of playing. Never a number key. */
 export const TALK_HINT: Readonly<Record<ControlsMoving, string>> = {
@@ -83,6 +95,11 @@ export interface AddTalkOptions {
   says?: string;
   /** A line as shown: a maker's face or sound marks taken out. */
   show?(line: string): string;
+  /**
+   * Their face, told to speak each line for as long as it takes to say (`lineSeconds`) and to stop when the panel
+   * closes: a Docent (`speaking`) or anything with the same call.
+   */
+  face?: { speaking(seconds: number): void };
 }
 
 /** What the panel shows now, for a test or a world that draws its own. */
@@ -194,6 +211,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
       say: (text) => {
         said = text;
         draw();
+        o.face?.speaking(lineSeconds(shown(text)));
         o.host.say?.(text);
       },
     });
@@ -271,7 +289,10 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     }
     // The plane, and a plane for each line where it is drawn.
     const perPx = TALK_PANEL.wide / W;
+    const grew = Math.abs(sheet.scale.y - height * perPx) > 1e-4;
     sheet.scale.set(TALK_PANEL.wide, height * perPx, 1);
+    // Hung under their face, a taller panel would reach up over it: placed again.
+    if (grew && open) place(true);
     view = { open, name: o.name, says: shown(said || turn?.says || ""), lines, marked, hint, way: way() };
     // The lines' planes and their meaning, made again only when the lines or the sheet's height have changed.
     const key = `${height}\n${lines.join("\n")}`;
@@ -408,6 +429,8 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     }
     const at = eyes.clone().addScaledVector(to, far).addScaledVector(right, beside);
     at.y = eyes.y - TALK_PANEL.below;
+    // Not wholly beside them: under their face, so the face that speaks stays in sight, its top under the line to it.
+    if (beside < TALK_PANEL.beside - 1e-3) at.y = Math.min(at.y, eyes.y - TALK_PANEL.underFace - sheet.scale.y / 2);
     panel.parent?.updateWorldMatrix(true, false);
     const local = panel.parent ? panel.parent.worldToLocal(at.clone()) : at;
     panel.position.copy(local);
@@ -435,6 +458,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     if (!open) return;
     open = false;
     runner?.leave();
+    o.face?.speaking(0);
     turn = null;
     panel.visible = false;
     listen(false);
