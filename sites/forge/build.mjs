@@ -1,7 +1,6 @@
-// The Forge's own build, into sites/forge/dist: never part of `npm run build` or any deploy (it is in no sites.json and
-// no vercel-projects.json). Served locally only: by trials/forge.mjs, or on this machine's https address.
-//
-//   node sites/forge/build.mjs
+// Standalone Forge alpha. This world has its own publisher and is released independently.
+import { createHash } from "node:crypto";
+import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampPage, buildWorldEvent } from "@nswp/core";
 import { build } from "esbuild";
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -9,6 +8,10 @@ import { fileURLToPath } from "node:url";
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const root = join(dir, "..", "..");
+const config = JSON.parse(readFileSync(join(root, "sites/sites.json"), "utf8"));
+const world = JSON.parse(readFileSync(join(dir, "door", "world.json"), "utf8"));
+const publisher = "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396";
+const framers = [new URL(config.airlock).origin, ...config.trustedClients.map(url => new URL(url).origin)];
 const out = join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -24,7 +27,7 @@ writeFileSync(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>The Forge</title>
+<title>The Forge · Alpha</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="mark-tile-180.png">
 <meta name="description" content="A world kept as a recipe and named by its hash: sculpt it, undo it, reopen it from its hash.">
@@ -68,34 +71,61 @@ const csp = [
   "worker-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
-  "media-src 'self' blob:",
+  "media-src 'self' blob: https://stream.wavlake.com",
   // A world's own reach (scripts/build-sites.mjs): relays (wss), the room's ICE service by name, and its visitor's
   // signer in a frame. The Forge adds nothing to it: its recipe and terrain stay on this device.
   "connect-src 'self' blob: wss: https://bitblocks-ice.bitunlock.workers.dev",
   "frame-src 'self' https:",
   "base-uri 'none'",
   "form-action 'none'",
-  "frame-ancestors 'self'",
+  `frame-ancestors 'self' ${framers.join(" ")}`,
 ].join("; ");
-writeFileSync(
-  join(out, "vercel.json"),
-  `${JSON.stringify(
-    {
-      headers: [
-        {
-          source: "/(.*)",
-          headers: [
-            { key: "X-Content-Type-Options", value: "nosniff" },
-            { key: "Referrer-Policy", value: "no-referrer" },
-            { key: "Content-Security-Policy", value: csp },
-            { key: "Permissions-Policy", value: "xr-spatial-tracking=(self), microphone=(self)" },
-            { key: "Cache-Control", value: "no-cache" },
-          ],
-        },
-      ],
-    },
-    null,
-    2,
-  )}\n`,
-);
+const headers = [
+  { source: "/(.*)", headers: [
+    { key: "X-Content-Type-Options", value: "nosniff" },
+    { key: "Referrer-Policy", value: "no-referrer" },
+    { key: "Content-Security-Policy", value: csp },
+    { key: "Permissions-Policy", value: "xr-spatial-tracking=(self), microphone=(self)" },
+    { key: "Cache-Control", value: "no-cache" },
+  ] },
+  { source: "/previews/(.*)", headers: [
+    { key: "Access-Control-Allow-Origin", value: "*" },
+    { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+  ] },
+  { source: "/.well-known/nswp.json", headers: [
+    { key: "Access-Control-Allow-Origin", value: "*" },
+    { key: "Content-Type", value: "application/json; charset=utf-8" },
+  ] },
+];
+const manifest = {
+  schema: "nswp/manifest/0.3", kit: KIT_VERSION, listing: "allow",
+  publishers: { [publisher]: { worlds: [world.d] } },
+  worlds: { [world.d]: {
+    entry: { url: world.url, modes: world.modes }, entry_points: world.entryPoints,
+    capabilities: world.capabilities, rooms: { transports: ["mesh"], max_mesh: 8 },
+    airlock: config.airlock,
+  } },
+  relays: config.relays,
+};
+const parsed = parseManifest(manifest);
+if (!parsed.ok) throw Error(JSON.stringify(parsed.errors));
+const announced = parseWorldEvent({ ...buildWorldEvent(world), pubkey: publisher });
+if (!announced.ok || !verifyOrigin(announced.value, parsed.value, new URL("/.well-known/nswp.json", world.url).href).verified)
+  throw Error("Invalid Forge door " + JSON.stringify(announced.errors));
+if (!process.argv.includes("--before-pictures")) {
+  mkdirSync(join(out, "previews"));
+  for (const type of ["pano", "pano-soft"]) {
+    const image = world.previews.find(p => p.type === type);
+    const file = image.sha256 + ".webp";
+    const bytes = readFileSync(join(dir, "door", "previews", file));
+    if (image.url !== new URL("previews/" + file, world.url).href || createHash("sha256").update(bytes).digest("hex") !== image.sha256)
+      throw Error("Preview mismatch for " + type);
+    writeFileSync(join(out, "previews", file), bytes);
+  }
+  mkdirSync(join(out, ".well-known"));
+  writeFileSync(join(out, ".well-known/nswp.json"), JSON.stringify(manifest, null, 2) + "\n");
+}
+writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers }, null, 2) + "\n");
+const html = join(out, "index.html");
+writeFileSync(html, stampPage(readFileSync(html, "utf8"), KIT_VERSION, headers));
 console.log(`The Forge: built into ${out}`);

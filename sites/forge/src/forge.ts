@@ -121,6 +121,10 @@ export class Forge {
     this.jobs = new MeshJobs(n);
   }
 
+  previewExclusions(): THREE.Object3D[] {
+    return this.rootSign ? [this.rootSign, this.brush] : [this.brush];
+  }
+
   recipe(): Recipe {
     return this.displayed.recipe;
   }

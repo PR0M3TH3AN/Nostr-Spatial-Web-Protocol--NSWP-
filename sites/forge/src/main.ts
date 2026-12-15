@@ -2,8 +2,7 @@
  * The Forge: a proof of concept of the owner's hash-to-world design (v0.2; docs/backlog/forge-hash-to-world.md). A
  * world kept as a recipe (a seed, rolling hills, then sculpt strokes in order), named by the SHA-256 of its canonical
  * form, its terrain made on this device from it. Sculpt with the mouse at a desk or the trigger in a headset; undo and
- * redo; reopen any state from its hash. Served locally only, never deployed: it is in no sites.json and has its own
- * build (sites/forge/build.mjs).
+ * redo; reopen any state from its hash. The alpha has its own build and publisher.
  *
  * It answers two questions only: can a headset make terrain fast enough while you sculpt, and does sculpting feel good.
  *
@@ -21,9 +20,9 @@ let forge: Forge | null = null;
 
 void startWorld({
   site: "forge",
-  title: "The Forge",
+  title: "The Forge · Alpha",
   items: "none",
-  purpose: "A world kept as a recipe and named by its hash. Choose Add ground or Dig, then drag on the hills (hold the trigger in a headset). Every stroke can be undone: Ctrl+Z, or B or Y in a headset.",
+  purpose: "Choose Add ground or Dig. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Your terrain stays in this browser. Start a few steps away from your feet.",
   palette: { ground: 0x0a0d0a, accent: 0x8cff6a, text: "#eaffe0" },
   environment: { skyline: false, constellations: false, dust: false },
   entryPoints: { "main-entrance": { position: [0, 0, 4], yaw: 0, places: [{ position: [-1.2, 0, 4], yaw: 0 }, { position: [1.2, 0, 4], yaw: 0 }, { position: [0, 0, 5.2], yaw: 0 }] } },
@@ -80,6 +79,7 @@ void startWorld({
       },
     });
     return {
+      get hideFromPreview() { return forge?.previewExclusions() ?? []; },
       update(_t, dt) {
         if (!forge) return;
         forge.headsetFrame();
