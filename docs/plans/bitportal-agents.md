@@ -19,6 +19,14 @@ Every Claude Code and Codex session on every computer you've hooked up, in one p
 | Voice, clips and the headset's log in BitBrowser | BitBrowser |
 | The order of work, and this page | the orchestrator |
 
+## The first rule: one session, in sync everywhere (the owner, 2026-12-15)
+
+The owner: "The most important thing is that the in VR agent chat and either desktop app sessions all stay in sync".
+
+- **One session, never a copy.** What he sends from the panel lands in the same session he sees in the Claude app or ChatGPT Desktop, and shows there. What he types in the app shows in the panel within seconds. Both show the same entries, in the same order.
+- **Nothing the panel starts or answers may leave a session he can't open in the app and carry on.** Phase 3's host-run sessions are checked against this first. If a session the host runs doesn't show live in the app, the design changes, not the rule.
+- **Where something can only be done in the app** (answering an in-app question, for now), the panel says so plainly, and updates the moment it's done there.
+
 ## The name
 
 **BitPortal Agents.** In the menu, the row is **Agents**, beside Doors and Your computers.
