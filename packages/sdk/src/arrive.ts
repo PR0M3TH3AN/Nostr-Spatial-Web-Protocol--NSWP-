@@ -113,8 +113,10 @@ function holdArrival(session: XRSession, title: string, own?: string): { stop():
   const gl = canvas.getContext("webgl2", { xrCompatible: true, alpha: false, antialias: false, depth: false }) as WebGL2RenderingContext | null;
   if (!gl || typeof XRWebGLLayer === "undefined") return null;
   let stopped = false;
+  let mine: XRWebGLLayer;
   try {
-    void session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
+    mine = new XRWebGLLayer(session, gl);
+    void session.updateRenderState({ baseLayer: mine });
   } catch {
     return null;
   }
@@ -240,6 +242,15 @@ void main() {
   return {
     stop() {
       stopped = true;
+      // Let go of its context once the world's own layer has taken its place (or the session ended): never before,
+      // so the headset is never shown a layer whose context is gone. A quarter of a second at a time, ten seconds at most.
+      let tries = 40;
+      const release = () => {
+        if (session.renderState.baseLayer === mine && !ended.has(session) && --tries > 0) return void setTimeout(release, 250);
+        canvas.remove();
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      };
+      setTimeout(release, 0);
     },
   };
 }
