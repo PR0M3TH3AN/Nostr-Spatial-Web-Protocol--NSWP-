@@ -59,6 +59,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   the arch icon as a toggle" of 2026-12-14. See 85 below.
 - **86. Can the meter's report send itself?** (five minutes; once the next kit release is live): whether a world may
   send its meter report to the laptop by itself, so you can stay in VR. See 86 below.
+- **88. The room's notice in one line, and More** (five minutes; with the next kit release): "You are in the room" in
+  one line, the rest behind More, pressed by the trigger in VR; and Sign in in sight on your phone. See 88 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1751,3 +1753,34 @@ phone. In BitBrowser or the Quest's own browser, in VR:
 
 **Known:** in NSWP's build, what you sculpt stays on your headset, so others in the room see their own hills. Astra's
 card says whether the Alpha is the same.
+
+## 88. The room's notice in one line, and More (five minutes; with the next kit release)
+
+**Why:** arriving in a room, the notice said four lines at once ("You are in the room: others here can see you. Your
+microphone is off…"). In the menu it pushed the last rows out of sight, so on a phone a game's Sign in needed a
+scroll. Now it is one line, "You are in the room", with **More** beside it that shows the rest in place (NSWP 1653), and
+in a headset More is pressed by the ray and the trigger (NSWP 1656). Tried only in a made-up headset and a desktop
+browser's phone view: never on the Quest 3S or a real phone. Any world on the next kit will do: the Gallery is used
+here. Don't choose "Arrive unseen" in Room first, or there's no notice.
+
+**In the headset** (BitBrowser, or the Quest's own browser):
+
+1. Open `https://gallery.bitblocks.network/` and enter VR. Wait a few seconds.
+   - Expect: low in front of you, one line, "You are in the room", ending in **More** in the world's colour.
+2. Point either controller at **More** and pull the trigger.
+   - Expect: the rest of the notice, in place, in the same box ("Others here can see you. Your microphone is off…").
+     It stays long enough to read, about ten seconds.
+3. Leave and join the room again (Room, Leave, then Join), so the notice comes again. This time open the menu on your
+   arm first, then point at **More** under the menu and pull the trigger.
+   - Expect: the same: the rest, in place, under the menu, and the menu still open.
+
+**On your phone** (a real one, not the Quest):
+
+4. Open the Gallery. When the notice comes, tap **More** on it.
+   - Expect: the rest, in place, above the bar.
+5. Open the menu while the notice is still up (two fingers held still, or the mark top right), and go to **You**.
+   - Expect: the menu the size it always is, the notice one line in its strip, and **Sign in** in sight with no
+     scrolling.
+
+- Say: for each step, whether it did what it says, and anything that looked out of place.
+- Say: whether **More** was easy to hit with the ray, and whether the words after it were easy to read in the headset.
