@@ -792,7 +792,11 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     with no word before (BitBrowser does). A browser that wants a grant or a
     press refuses it, and they arrive as before; a grant after that is asked
     on again. `arrivalTimes().why` says which it was: `"grant"` or
-    `"arrival"`.
+    `"arrival"`. A world whose own arrival says so, in a fragment of its own
+    rather than `#nswp=` (BitPortal's `#…&xr=1`, an Airlock's), says it with
+    `arriveImmersive({ immersive: true })`: asked at once just the same, with
+    the same held session and the same fallback. Left out or false, only
+    `#nswp=` is read; false never stops a `#nswp=` arrival that says so.
   - **The controllers come with it.** three connects a controller only when
     the session says a source was added after `setSession`, and a held
     session has said so already. So `addViewControls` says it again once, for
