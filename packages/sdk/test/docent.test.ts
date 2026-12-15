@@ -73,16 +73,18 @@ describe("a Docent", () => {
   it("is a copy of the one file, in its own look's paint", async () => {
     ready();
     const a = createDocent(look);
-    const b = createDocent(generatedLook("someone else"));
+    const b = createDocent({ ...generatedLook("someone else"), accessory: look.accessory });
     expect(await a.ready).toBe(true);
     const meshes = (d: typeof a) => {
       const all: THREE.Mesh[] = [];
       d.model.traverse((o) => (o as THREE.Mesh).isMesh && all.push(o as THREE.Mesh));
       return all;
     };
-    // The same shapes, never copied (each level's one shape made once, for every Docent); materials of its own: body,
-    // eye and chest (holding their pictures), and the one every level draws with.
-    expect(meshes(a).map((m) => m.geometry)).toEqual(meshes(b).map((m) => m.geometry));
+    // The same shapes, never copied (each level's one shape made once, for every Docent with that accessory; each draws
+    // its own copy of it, its buffers shared); materials of its own: body, eye and chest (holding their pictures), and
+    // the one every level draws with.
+    expect(meshes(a).map((m) => m.geometry.attributes.position)).toEqual(meshes(b).map((m) => m.geometry.attributes.position));
+    for (const [i, m] of meshes(a).entries()) expect(m.geometry.attributes.position).toBe(meshes(b)[i]!.geometry.attributes.position);
     expect(a.materials.map((m) => m.name).sort()).toEqual(["body", "eye", "one", "screen"]);
     for (const m of a.materials) expect(b.materials).not.toContain(m);
     const paint = (a.metal.userData as { paint: Record<string, { value: THREE.Color }> }).paint;
@@ -95,22 +97,26 @@ describe("a Docent", () => {
   it("is one mesh at every level of detail, body, eye and chest told apart by each point, its shapes every Docent's", async () => {
     ready();
     const a = createDocent(look);
-    const b = createDocent(generatedLook("someone else"));
+    const b = createDocent({ ...generatedLook("someone else"), accessory: look.accessory });
     expect(await a.ready).toBe(true);
     await b.ready;
     const at = (d: typeof a, level: string) => d.model.getObjectByName(level)!.children.filter((o) => (o as THREE.Mesh).isMesh) as THREE.SkinnedMesh[];
-    const shapes = new Set<THREE.BufferGeometry>();
+    const shapes = new Set<THREE.BufferAttribute>();
     for (const level of ["LOD0", "LOD1", "LOD2"]) {
       expect(at(a, level)).toHaveLength(1);
       const one = at(a, level)[0]!;
       expect(one.material).toBe(at(a, "LOD2")[0]!.material);
       expect((one.material as THREE.Material).name).toBe("one");
-      expect(one.geometry).toBe(at(b, level)[0]!.geometry);
-      shapes.add(one.geometry);
-      // The body's points first, then the eye's, then the chest's: what lies on the body is drawn after it.
+      expect(one.geometry.attributes.position).toBe(at(b, level)[0]!.geometry.attributes.position);
+      expect(one.geometry.index).toBe(at(b, level)[0]!.geometry.index);
+      shapes.add(one.geometry.attributes.position as THREE.BufferAttribute);
+      // The body's points first, then the eye's, then the chest's: what lies on the body is drawn after it. Then the
+      // look's accessory, painted as the body is.
       const part = [...one.geometry.attributes.part!.array];
+      const accessoryFrom = part.lastIndexOf(2) + 1;
       expect(new Set(part)).toEqual(new Set([0, 1, 2]));
-      expect(part).toEqual([...part].sort((x, y) => x - y));
+      expect(part.slice(0, accessoryFrom)).toEqual(part.slice(0, accessoryFrom).sort((x, y) => x - y));
+      expect(part.slice(accessoryFrom).every((p) => p === 0)).toBe(true);
       expect(one.skeleton).toBe(at(a, "LOD2")[0]!.skeleton);
     }
     // The eye's and the chest's own materials hold their pictures (what an engine's Docent reads, engine-people.ts),
@@ -384,11 +390,18 @@ describe("a Docent", () => {
       for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
       return true;
     };
+    // Drawn in its body's one draw (`accessoryInOneDraw`): every level's draw goes on past the body's own triangles.
+    const inTheBody = (d: ReturnType<typeof createDocent>) =>
+      ["LOD0", "LOD1", "LOD2"].every((l) => {
+        const g = (d.model.getObjectByName(l)!.children[0] as THREE.Mesh).geometry;
+        return g.drawRange.count >= g.index!.count;
+      });
     const shown = (d: ReturnType<typeof createDocent>) =>
       ["antenna", "halo", "hat", "crest", "fins"].filter((n) => {
+        const node = d.model.getObjectByName(`accessory-${n}`)!;
         const meshes: THREE.Object3D[] = [];
-        d.model.getObjectByName(`accessory-${n}`)!.traverse((o) => (o as THREE.Mesh).isMesh && meshes.push(o));
-        return meshes.length > 0 && meshes.every(drawn);
+        node.traverse((o) => (o as THREE.Mesh).isMesh && meshes.push(o));
+        return meshes.length > 0 && (meshes.every(drawn) || (drawn(node) && inTheBody(d)));
       });
     for (const accessory of ["antenna", "halo", "hat", "crest", "fins", "none"] as const) {
       const d = createDocent({ ...look, accessory });
@@ -405,6 +418,51 @@ describe("a Docent", () => {
     const mats = new Set<THREE.Material>();
     hat.traverse((o) => (o as THREE.Mesh).isMesh && mats.add((o as THREE.Mesh).material as THREE.Material));
     expect([...mats]).toEqual([d.metal]);
+  });
+  it("draws its accessory in its body's one draw, where the accessory's own meshes put it, as the head turns", async () => {
+    ready();
+    for (const accessory of ["halo", "crest"] as const) {
+      const d = createDocent({ ...look, accessory });
+      await d.ready;
+      d.head.position.set(0, 1.6, 0);
+      d.step(1 / 60, 0);
+      const node = d.model.getObjectByName(`accessory-${accessory}`)!;
+      const own: THREE.Mesh[] = [];
+      node.traverse((o) => (o as THREE.Mesh).isMesh && own.push(o as THREE.Mesh));
+      // Its own meshes no longer drawn: one draw for each level.
+      expect(own.every((m) => !m.visible)).toBe(true);
+      const check = () => {
+        d.model.updateMatrixWorld(true);
+        for (const l of ["LOD0", "LOD1", "LOD2"]) {
+          const one = d.model.getObjectByName(l)!.children[0] as THREE.SkinnedMesh;
+          let k = one.geometry.attributes.part!.array.length - own.reduce((n, m) => n + m.geometry.attributes.position!.count, 0);
+          let worst = 0;
+          for (const m of own)
+            for (let i = 0; i < m.geometry.attributes.position!.count; i++, k++) {
+              const want = new THREE.Vector3().fromBufferAttribute(m.geometry.attributes.position as THREE.BufferAttribute, i).applyMatrix4(m.matrixWorld);
+              const got = one.getVertexPosition(k, new THREE.Vector3()).applyMatrix4(one.matrixWorld);
+              worst = Math.max(worst, got.distanceTo(want));
+            }
+          expect(worst).toBeLessThan(1e-5);
+        }
+      };
+      check();
+      // The head turned and the body bent: still where its own would be.
+      const head = d.model.getObjectByName("head")!;
+      head.rotation.set(0.4, -0.7, 0.2);
+      d.model.getObjectByName("spine")!.rotation.x = 0.3;
+      check();
+      // A hat in its place, and far off: the body's own triangles alone.
+      const lod0 = (d.model.getObjectByName("LOD0")!.children[0] as THREE.Mesh).geometry;
+      d.wear(new THREE.Group());
+      d.step(1 / 60, 0);
+      expect(lod0.drawRange.count).toBeLessThan(lod0.index!.count);
+      d.wear(null);
+      d.step(1 / 60, 0);
+      expect(lod0.drawRange.count).toBeGreaterThanOrEqual(lod0.index!.count);
+      d.step(1 / 60, 2);
+      expect(lod0.drawRange.count).toBeLessThan(lod0.index!.count);
+    }
   });
   it("wears a hat at its head in place of the accessory, none far off, and its idle clip turns but under reduced motion", async () => {
     ready();

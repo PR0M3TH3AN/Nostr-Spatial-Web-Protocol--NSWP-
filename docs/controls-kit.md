@@ -306,7 +306,10 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   as one mesh, and their edges as one set of lines, the parts still moving with
   their buttons: the graphics card puts each part where it is, so the script
   writes nothing again as they move (it was thirteen draws, 26 of a headset's
-  50 an eye for the two).
+  50 an eye for the two). The controller's see-through shell is 800 triangles
+  and its stick 200 (2,400 and 491 in the model it comes from, the most a
+  surface moves 1.5 mm), each with the edges of its full shape, which the file
+  carries: 3,782 triangles an eye fewer for the two, the same outline.
 - **A world's own held things in the same hand.** A thing that isn't a Bag
   item (a world's own blaster) goes in the kit's held hand by its grip with
   one call from `nswp-sdk/three`: `holdInHand(thing, palm, how, side,
@@ -1559,7 +1562,9 @@ addBagControls(controls, {
   Docent and every wearer's look do it already (the Cathedral's twelve singers went from 36 sends a frame to 12). At
   every level of detail a Docent is also one draw, not three: its body, eye and chest are one mesh in one material,
   and look as they did (200 Docents far off: 600 draws before, 200 now; the Cathedral at a desk by the stage, 59 draws
-  before, 35 now). Its look's accessory, worn at the near two levels, is a draw of its own. Which of its three meshes
+  before, 35 now). Its look's accessory (worn at the near two levels) is in that one draw too, held by the head's bone,
+  so a Docent near by is one draw and not two (`accessoryInOneDraw`; the Cathedral's band in a headset: 7 to 13 calls
+  fewer an eye by the stage); a hat a Docent wears is still its own. Which of its three meshes
   is drawn goes by how tall it is on the screen (`DOCENT_MESH`: the finest from 600 pixels, the middle from 160, the
   plainest under that, changed only 10% past each), never finer than its level, while what it wears and does keeps to
   `DOCENT_LIMITS`' distances: a choir across the room is drawn plainest and looks the same (the Cathedral with the

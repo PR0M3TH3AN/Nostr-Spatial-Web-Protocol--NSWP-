@@ -196,11 +196,11 @@ describe("what the address asks", () => {
     expect(meterAsked("?meter=3")).toEqual({ seconds: 10, to: null });
     expect(meterAsked("?meter=9999")).toEqual({ seconds: 600, to: null });
     expect(meterAsked("?meter=abc")).toBeNull();
-    expect(meterAsked("?meter=150&meterTo=192.168.68.85:8898")).toEqual({ seconds: 150, to: "192.168.68.85:8898" });
+    expect(meterAsked("?meter=150&meterTo=192.168.68.82:8898")).toEqual({ seconds: 150, to: "192.168.68.82:8898" });
   });
 
   it("offers a report only to a computer on this network", () => {
-    for (const near of ["192.168.68.85:8898", "10.0.0.2", "172.16.4.4:80", "172.31.0.1", "127.0.0.1:8898", "laptop.local:8898"]) {
+    for (const near of ["192.168.68.82:8898", "10.0.0.2", "172.16.4.4:80", "172.31.0.1", "127.0.0.1:8898", "laptop.local:8898"]) {
       expect(meterAddress(near)).toBe(near);
     }
     for (const far of ["8.8.8.8", "172.32.0.1", "192.169.1.1", "example.com", "evil.com:8898", "192.168.1.300", "192.168.1.1:99999", "a b", "http://192.168.1.1", "192.168.1.1/x", "local", null, ""]) {
@@ -282,7 +282,7 @@ describe("startMeter", () => {
     expect(r.seconds).toBeCloseTo(35, 0);
     const line = lines.find((l) => l.startsWith("NSWP-METER "));
     expect(JSON.parse(line!.slice("NSWP-METER ".length))).toEqual(r);
-    expect(decodeURIComponent(meterLink("192.168.68.85:8898", r).split("#")[1]!)).toBe(line);
+    expect(decodeURIComponent(meterLink("192.168.68.82:8898", r).split("#")[1]!)).toBe(line);
   });
 
   it("keeps a start-up track: the world's phases by name and the kit's own marks, its frames in each phase, nothing without ?meter", async () => {
