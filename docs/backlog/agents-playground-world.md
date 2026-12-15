@@ -135,7 +135,8 @@ owner's alone until it does.
   before intended. It was the checked build. The script is to refuse unknown arguments and need `--go`.
 - **Not yet:** BitPortal's shell framing it (briefed); anyone seeing it on a real phone or headset, or hearing its
   voice live; two visitors there at once.
-- **Step 3** (into the kit) is not started. What it would move is in nswp-agents `docs/INTO-THE-KIT.md`.
+- **Step 3** (into the kit) is not started. What it would move is in nswp-agents `docs/INTO-THE-KIT.md`. The
+  dialogue goes first and alone: [dialogue-into-the-kit](dialogue-into-the-kit.md) (planned 2026-12-15).
 
 ## 2026-12-03: in the starter set, with a door in the hub
 
