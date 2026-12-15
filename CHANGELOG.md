@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Talking with a world's characters: `nswp-sdk/dialogue`** (`packages/sdk/src/dialogue.ts`, a new entry with no three.js; from nswp-agents, released under MIT by the owner 2026-12-15). Conversations as data with `checkConversation`, `DialogueRunner` (conditions, effects, the quest log, baked lines, a voice's hook), `matchOption` for their own words with no model, `memoryStore`, and `savedStories(saves)`, the story kept in the kit's saves (NSWP-12), written at most once a minute and when the page is hidden. 14 tests (`packages/sdk/test/dialogue.test.ts`). BitPortal's `scripts/sdk-entries.mjs` must name `./dialogue` before the next release.
+
 ## 0.159.3
 
 - **The kit's plugin, cut for kit 0.159.3** (`plugins/bitportal-kit/`, version 0.159.3): changed since kit 0.159.2: add-the-kit-to-an-existing-site. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

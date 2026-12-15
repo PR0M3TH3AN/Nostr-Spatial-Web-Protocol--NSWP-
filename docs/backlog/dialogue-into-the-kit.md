@@ -6,9 +6,17 @@
   Astra's Forge guide. Plan only; nothing is built until the orchestrator answers the plan.
 - **Who:** the kit (this plan). The agents session for what stays in nswp-agents. Astra for the Forge guide, on the
   kit's API.
-- **State:** planned 2026-12-15, no code. **The licence is given (2026-12-15)** for PRs 1 to 3: the owner, asked "Release the
+- **State:** PR 1 (`nswp-sdk/dialogue`) built 2026-12-15, for review. **The licence is given (2026-12-15)** for PRs 1 to 3: the owner, asked "Release the
   playground's dialogue, its memory and the talk panel into the kit under MIT: yes, or not yet?", answered "Yes". The voice's
   own code (PR 4) was not part of that question: ask him with PR 4, together with its header change.
+- **Corrected on building PR 1:** `journal.ts` is not the quest log. It is the playground's interaction journal (a
+  record of model calls, for the owner to copy out), and nothing in talking needs it: it stays in nswp-agents. The quest
+  log is the runner's own (`DialogueRunner.quest`), in `dialogue.ts`.
+- **PR 1 as built:** `packages/sdk/src/dialogue.ts` (878 lines: 772 moved, the voice's types and `savedStories`
+  written), 14 tests on a conversation of the kit's own (a gardener and a well-keeper, not the café's). The story is in
+  the kit's saves, slot `"story"`, one story for each world, written at most once a minute and when the page is hidden.
+  BitPortal's `scripts/sdk-entries.mjs` must name `./dialogue` (in `SDK_LEFT`) before the next release, or
+  `release:prepare` stops at step 0. The template's example conversation follows that release, with the panel (PR 2).
 - **Builds on:** [branching-conversations](branching-conversations.md) (the format and its decisions) and
   [dialogue-choices-without-number-keys](dialogue-choices-without-number-keys.md) (the keys), both built and live in
   the playground. This is step 3 of [agents-playground-world](agents-playground-world.md) for the dialogue alone:
@@ -30,11 +38,11 @@ The café's bartender: walk up, use them (F at a desk, a tap, the trigger), and 
 | What | File today | Lines | Into the kit as |
 | --- | --- | --- | --- |
 | The format: conversations, points, options, conditions, effects; its checker; the runner (NPC tier); matching typed or said words to a shown option with no model | `src/dialogue.ts` | 772 | `nswp-sdk/dialogue`: light, no three.js, tested like arithmetic. `DialogueRunner`, `checkConversation`, `matchOption` keep their names |
-| The quest log, from the story's quest lines | `src/journal.ts` | 111 | The same entry |
+| The quest log, from the story's quest lines | in `src/dialogue.ts` (`DialogueRunner.quest`); `src/journal.ts` is something else and stays | — | The same entry |
 | The talk panel: their line above the choices; the mark moved by ↑ ↓ or the wheel and said by F; click, tap, point and trigger; walking away ends it | `src/embed/talk-panel.ts` | 326 | Rewritten on the kit's own sheet (`console-sheet.ts`, `panels.ts`), not the playground's `console3d.ts`, so it looks and presses like the kit's menus in every mode |
 | The keys while a dialogue is open | `LIST_KEYS`, `listKey`, `wheelStep` in `src/interact.ts` | ~40 of 328 | The kit's controls: a dialogue holds ↑ ↓, the wheel and F while open and gives them back when it closes. The menu bar's number keys are never touched |
 | Baked lines: each authored line said in character once by its maker and shipped with the world, free to every visitor | the `BakedLines` type, `src/games/cafe/talk-baked.ts` | 35 | The type and the runner's use of it. A world ships its own |
-| The tests | `test/dialogue.test.ts`, `test/journal.test.ts`, `test/interact.test.ts` (its list keys) | ~600 | Moved with their code. The talk panel's own check (`worlds/playground/checks/dialogue-keys.mjs`) becomes a sealed kit trial |
+| The tests | `test/dialogue.test.ts`, `test/interact.test.ts` (its list keys) | ~600 | Moved with their code. The talk panel's own check (`worlds/playground/checks/dialogue-keys.mjs`) becomes a sealed kit trial |
 
 - **The story** (flags, attitude, quest log: the level save) moves from `browserStore` (the page's storage) to the
   kit's saves (NSWP-12, `saves.ts`): sealed to the visitor, there on any device.
