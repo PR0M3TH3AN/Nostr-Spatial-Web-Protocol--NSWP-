@@ -245,6 +245,52 @@ describe("startMeter", () => {
     return { xr, sessions };
   }
 
+  // A game that starts the meter itself and the kit that starts it in every world: one handle, one run, one report
+  // that both are told of, in either order. The first caller's options stand; a later one fills in what it left out.
+  for (const order of [["game", "kit"], ["kit", "game"]] as const) {
+    it(`gives every caller the same handle and one run, ${order[0]} first`, async () => {
+      vi.useFakeTimers();
+      const { xr, sessions } = madeUpXr();
+      vi.stubGlobal("navigator", { xr, userAgent: "x" });
+      const lines: string[] = [];
+      vi.spyOn(console, "info").mockImplementation((...a: unknown[]) => void lines.push(a.map(String).join(" ")));
+      const told: Record<string, MeterReport[]> = { game: [], kit: [] };
+      const call = {
+        game: () => startMeter({ search: "?meter=10", label: "combatrig", version: "combatrig 2.4.1", onReport: (r) => told.game.push(r) }),
+        kit: () => startMeter({ search: "?meter=10", label: () => "Kit's title", kit: "0.155.0", stats: () => ({ calls: 12, triangles: 3400 }), onReport: (r) => told.kit.push(r) }),
+      };
+      const first = call[order[0]]();
+      const second = call[order[1]]();
+      expect(first).not.toBeNull();
+      expect(second).toBe(first);
+      // The second session the kit hands it, as well as the one the wrapped requestSession saw, is the same one run.
+      const session = (await xr.requestSession("immersive-vr")) as unknown as EventTarget & { requestAnimationFrame: (cb: (t: number) => void) => number };
+      second!.watch(session);
+      const loop = () => session.requestAnimationFrame(loop);
+      loop();
+      let t = 0;
+      while (t < 7000) sessions[0]!.frame((t += P));
+      session.dispatchEvent(new Event("end"));
+      vi.advanceTimersByTime(METER.settleMs);
+      expect(told.game).toHaveLength(1);
+      expect(told.kit).toHaveLength(1);
+      expect(told.kit[0]).toBe(told.game[0]);
+      expect(lines.filter((l) => l.startsWith("NSWP-METER "))).toHaveLength(1);
+      expect(lines.filter((l) => l.startsWith("NSWP meter on"))).toHaveLength(1);
+      const r = told.game[0]!;
+      // Each caller's own where the other left it out; the first caller's label where both gave one.
+      expect(r).toMatchObject({ version: "combatrig 2.4.1", kit: "0.155.0", label: order[0] === "game" ? "combatrig" : "Kit's title" });
+      expect(r.whole).toMatchObject({ calls: 12, triangles: 3400 });
+    });
+  }
+
+  it("gives no handle to a page whose address doesn't ask, however many call", () => {
+    const { xr } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "test" });
+    expect(startMeter({ search: "" })).toBeNull();
+    expect(startMeter({ search: "", version: "2" })).toBeNull();
+  });
+
   it("does nothing unless the address asks", () => {
     const { xr } = madeUpXr();
     vi.stubGlobal("navigator", { xr, userAgent: "test" });

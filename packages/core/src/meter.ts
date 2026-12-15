@@ -543,7 +543,19 @@ function offerSend(to: string, report: MeterReport): void {
   document.body.append(box);
 }
 
-let meterStarted = false;
+/**
+ * The meter, once it is on: the one handle every caller is given, and the options it reports with, a later caller's
+ * filling in what the first left out. A game that starts the meter itself and the kit that starts it for every world
+ * share one run, one report, and both are told of it.
+ */
+let meterOn: { handle: MeterHandle; o: MeterOptions; told: ((report: MeterReport) => void)[] } | null = null;
+
+/** What a later caller of `startMeter` adds: each option the meter is still without, and its own `onReport`. */
+function fillIn(on: NonNullable<typeof meterOn>, o: MeterOptions): void {
+  const into = on.o as Record<string, unknown>;
+  for (const name of ["label", "kit", "version", "stats", "gl"] as const) if (into[name] === undefined && o[name] !== undefined) into[name] = o[name];
+  if (o.onReport && !on.told.includes(o.onReport)) on.told.push(o.onReport);
+}
 
 /**
  * The page's start-up track while the meter is asked for: every mark (the world's phases, the kit's own) and every long
@@ -628,21 +640,30 @@ function runId(): string {
 }
 
 /**
- * Turns the meter on when the page's address asks for it (`?meter`), and does nothing otherwise. Call once, before VR
- * starts: it measures each immersive session the page starts or is offered from then on, one run each. A world that
+ * Turns the meter on when the page's address asks for it (`?meter`), and does nothing otherwise (null). Call it before
+ * VR starts: it measures each immersive session the page starts or is offered from then on, one run each. A world that
  * is handed its sessions some other way passes each to `watch` (the kit does, for every session it begins).
+ *
+ * Every call gets the same handle, in whatever order: a game that calls it as well as the kit (every kit world does)
+ * shares the one run. The first caller's options stand; a later caller's fill in any it left out (label, kit,
+ * version, stats, gl), and every caller's `onReport` is told.
  */
 export function startMeter(o: MeterOptions = {}): MeterHandle | null {
   const search = o.search ?? (typeof location !== "undefined" ? location.search : "");
   const asked = meterAsked(search);
-  if (!asked || meterStarted) return null;
-  meterStarted = true;
+  if (meterOn) {
+    fillIn(meterOn, o);
+    return meterOn.handle;
+  }
+  if (!asked) return null;
+  const told = o.onReport ? [o.onReport] : [];
+  const shared: MeterOptions = { ...o, onReport: (report) => told.forEach((tell) => tell(report)) };
   const t = trackFor(search)!;
   let current: { session: MeterSession; stop: () => void } | null = null;
   const watch = (session: MeterSession) => {
     if (!session || typeof session.requestAnimationFrame !== "function" || current) return;
     markOn(t, "vr start", "kit");
-    const run = meterRun(session, asked, o, t, () => {
+    const run = meterRun(session, asked, shared, t, () => {
       if (current === run) current = null;
     });
     current = run;
@@ -661,7 +682,9 @@ export function startMeter(o: MeterOptions = {}): MeterHandle | null {
     };
   }
   console.info(`NSWP meter on: ${asked.seconds} s from 5 s after VR starts${asked.to ? `, report offered to ${asked.to}` : ""}.`);
-  return { seconds: asked.seconds, watch: (session) => watch(session as MeterSession), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
+  const handle: MeterHandle = { seconds: asked.seconds, watch: (session) => watch(session as MeterSession), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
+  meterOn = { handle, o: shared, told };
+  return handle;
 }
 
 function meterRun(session: MeterSession, asked: { seconds: number; to: string | null }, o: MeterOptions, track: Track, done: () => void) {
@@ -772,7 +795,7 @@ function meterRun(session: MeterSession, asked: { seconds: number; to: string | 
 
 /** For tests: lets `startMeter` be called again. */
 export function resetMeterForTests(): void {
-  meterStarted = false;
+  meterOn = null;
   meterTrack?.observer?.disconnect();
   meterTrack = null;
   trackRefused = false;

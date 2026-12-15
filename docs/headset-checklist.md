@@ -153,7 +153,10 @@ as JSON.
 
 Every kit world has the meter. Another engine or game turns it on with one
 line before VR starts, from `@nswp/core`: `startMeter({ label: "my-world" })`
-(the Godot add-on's script does already).
+(the Godot add-on's script does already). A game in a kit world may call it
+too: every call gets the same handle and the one run, the first caller's
+options standing and a later caller's filling in any left out (label, kit,
+version, stats, gl), and each caller's `onReport` is told.
 
 ## What each "no" means
 
