@@ -1,0 +1,39 @@
+# Forge Alpha
+
+## Open a world on another device
+
+1. Open **Forge → My Worlds**. Desktop and phone also have a **Worlds** shortcut. In a headset use the Forge tile beside the arch in the wrist menu.
+2. Sign in to your existing BitLogin account on both devices. Use the same Forge origin on both. A guest or device-only pairing can keep local drafts. Securing a guest creates an account.
+3. Choose **Save as** and type a project name. For later edits use **Save to account**. Wait for **Account save confirmed** before changing devices.
+4. On the other device open **My Worlds**, press **Refresh My Worlds** and select a thumbnail. Choose **Open world** to continue. **Version history** restores an earlier state as a separate local copy. Use **Save to account** to take that copy with you.
+
+Edits autosave on this browser. Browser storage is plaintext and scoped by account for signed-in edits. A shared browser profile is not a private vault. Local-only changes need an explicit save to sync. Another device's changes can prevent saving. Refresh and open the latest version or choose **Save as** to preserve a separate branch. Simultaneous editing has no distributed lock or automatic merge.
+
+**Open nevent or naddr** accepts a signed revision reference or a private latest-world address. Private references require the original account. A public post requires a separate sharing action and confirmation. It puts the name and editable recipe on the author's public Nostr feed. Anyone can copy them. The public latest link looks up subsequent signed posts from the same author for that project. Opening a reference, a shared link or a file creates a copy. A link alone never replaces the current project.
+
+## Authoring
+
+| Control | How to use it |
+| --- | --- |
+| Editor → Build | Choose Room, Wall or Floor. Hold a trigger, drag a mouse or drag a finger. Release to commit the snapped outline. |
+| Room | Draw a footprint at least 3 × 3 m. The open-top shell has a floor and a 1.5 × 2.2 m doorway facing +Z. Draw a raised floor above a room to close the top. |
+| Select | Tap a brush or bulb. Open Build or Lighting for its parameters. Nudges use the current snap interval. |
+| Grid | Thin lines every 25 cm, darker lines every metre and light lines every 4 m. Gray and orange share the same metric coordinates. Natural terrain shading remains optional. |
+| Lighting | Place a point light on a surface. Adjust its height, tint, power and range. Set the plain sky color, ambient fill and sun strength, azimuth and elevation. |
+| Terrain | Choose Add ground or Dig. Change brush radius with the buttons or scroll at ground level. B or Y undoes while editing. Desktop also supports Ctrl/Cmd+Z and redo. |
+| God’s eye | In VR hold one grip to translate and two to scale and rotate. Tracked fingertip pinches can grab the model. On a flat screen drag with no brush active, pinch and twist, or scroll to zoom. |
+| Walk here | Choose open ground in the model with a tap or trigger. Return to ground goes back to the previous location. Fit landscape restores the overview framing. |
+
+## Implementation and limits
+
+- Existing voxel recipes retain their hashes. The optional `studio` field stores bounded, axis-aligned parametric brushes, point lights and global settings. World units are integer millimetres. Scaling the shared terrain group leaves the recipe unchanged. The history of the layout and strokes supports undo during the session. Saved revisions preserve the scene and terrain strokes.
+- The default 64 × 64 m workspace supports 128 brushes and four unshadowed point lights. Brushes use a single instanced mesh. Collision and picking use analytic boxes. The grid shader attenuates lines as they approach subpixel width. Shader compilation and fill cost still need real Quest profiling.
+- The BitLogin world signer derives the NSWP-12 addresses, encrypts and signs the revisions, per-world heads and library index. Forge checks signatures, owner, address, decrypted contents and recipe hash. Each save takes three to six slot writes. Confirmations depend on relay retention and availability. Save limits can delay a retry. Files is the private fallback for larger recipes.
+- The library permits up to 512 rows subject to the compressed index fitting one save. A revision can use four 30,500-character compressed base64 parts. File import is limited to 512 KiB and public posts to 20,800 base64 characters. No signing keys belong in Forge.
+- A public revision uses an ordinary kind 1 post with a Forge origin tag and an author-scoped project identifier. A private latest address uses kind 37304. Public posts do not provide a replaceable public naddr.
+
+## Verification
+
+Run `npm run test:forge`, `node sites/forge/build.mjs`, `npm run trial -- trials/forge.mjs --vulkan --stereo` and `npm run gate -- --quick`. The trial substitutes a temporary signer and relays, exercises mobile and desktop, and emulates controllers in stereo. It makes no public posts.
+
+Before release, try a physical Quest 3S and a separate laptop signed in at the same origin. Check VR keyboard entry, grip tracking, hand tracking, comfort fade, doorway clearance, reconnect and a private Files round trip. Measure frame times with a dense sculpt and all four lights. The checked-in signed event and panoramas describe the prior release until a separate deployment and door update.

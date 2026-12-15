@@ -73,7 +73,7 @@ const csp = [
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: https://stream.wavlake.com",
   // A world's own reach (scripts/build-sites.mjs): relays (wss), the room's ICE service by name, and its visitor's
-  // signer in a frame. The Forge adds nothing to it: its recipe and terrain stay on this device.
+  // signer in a frame. Account saves and shared notes use the same relay connections.
   "connect-src 'self' blob: wss: https://bitblocks-ice.bitunlock.workers.dev",
   "frame-src 'self' https:",
   "base-uri 'none'",

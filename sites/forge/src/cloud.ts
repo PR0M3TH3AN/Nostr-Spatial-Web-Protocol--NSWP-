@@ -1,0 +1,271 @@
+import {
+  DEFAULT_RELAYS,
+  SAVE_KIND,
+  encodeNaddr,
+  getTagValue,
+  verifyEvent,
+  isHex64,
+  fitsInSave,
+  queryRelays,
+  publishEvent,
+  type Filter,
+  type NostrEvent,
+} from "@nswp/core";
+import { decode, neventEncode } from "nostr-tools/nip19";
+import type { WorldSigner } from "nswp-sdk/three";
+import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
+import {
+  id,
+  fileOf,
+  fromFile,
+  indexSlot,
+  merge,
+  pack,
+  packIndex,
+  slot,
+  unpack,
+  unpackIndex,
+  validId,
+  type Document,
+  type Entry,
+} from "./library.js";
+
+type Signer = Pick<WorldSigner, "state" | "pubkey" | "guest" | "device" | "open" | "find" | "save" | "sign">;
+export function account(s: Signer) {
+  return s.state === "unlocked" && !s.guest && !s.device ? s.pubkey : null;
+}
+export const eventRef = (id: string, author: string, kind = SAVE_KIND) => neventEncode({ id, author, kind });
+export const headRef = (address: string, pubkey: string) => encodeNaddr({ identifier: address, pubkey, kind: SAVE_KIND });
+export const newest = (a: NostrEvent, b: NostrEvent) => b.created_at - a.created_at || a.id.localeCompare(b.id);
+
+export function pointer(input: string) {
+  let value = input.trim();
+  if (value.startsWith("https://")) value = new URL(value).searchParams.get("open") ?? "";
+  value = value.replace(/^nostr:/i, "");
+  if (!/^(nevent|naddr)1[a-z0-9]{20,480}$/.test(value)) throw Error("Paste a Forge nevent or naddr.");
+  const ref = decode(value);
+  if (ref.type === "nevent" || ref.type === "naddr") return ref;
+  throw Error("Unknown reference.");
+}
+
+// NSWP-12. The signer alone knows the account's save addresses and encryption keys.
+// Immutable revision slots, a moving per-world head, and a compact index for clean devices.
+export class Cloud {
+  private owner: string;
+  private own: string[] = [];
+  constructor(
+    private signer: Signer,
+    private query = queryRelays,
+    private publish = publishEvent,
+  ) {
+    this.owner = account(signer) ?? "";
+    this.check();
+  }
+  private check() {
+    if (!this.owner || this.owner !== account(this.signer)) throw Error("Sign in to the same BitLogin account first.");
+  }
+  private async read(filter: Filter) {
+    this.check();
+    const got = await askOwn({ ...filter, kinds: [SAVE_KIND], authors: [this.owner] }, this.owner, {
+      usual: DEFAULT_RELAYS,
+      query: this.query,
+      publish: this.publish,
+      mine: false,
+    });
+    this.check();
+    if (got.state === "unreached") throw Error("Account relays unavailable. Try Refresh.");
+    this.own = got.own;
+    return got.events
+      .filter(
+        (e) =>
+          e.pubkey === this.owner &&
+          e.kind === SAVE_KIND &&
+          verifyEvent(e) &&
+          (!filter.ids || filter.ids.includes(e.id)) &&
+          (!filter["#d"] || filter["#d"].includes(getTagValue(e, "d") ?? "")),
+      )
+      .sort(newest);
+  }
+  private async opened(e: NostrEvent, expected?: string) {
+    this.check();
+    const result = await this.signer.open(e);
+    this.check();
+    if (!result || (expected && result.slot !== expected)) throw Error("This save could not be opened here.");
+    return result;
+  }
+  private async address(name: string) {
+    this.check();
+    const d = await this.signer.find(name);
+    this.check();
+    if (!isHex64(d)) throw Error("BitLogin could not locate this save.");
+    return d;
+  }
+  async index() {
+    const d = await this.address(indexSlot);
+    const latest = (await this.read({ "#d": [d], limit: 4 }))[0];
+    if (!latest) return [];
+    const rows = await unpackIndex((await this.opened(latest, indexSlot)).data);
+    if (rows.some((r) => !r.event || !r.address)) throw Error("The account library is incomplete.");
+    return rows;
+  }
+  private async put(name: string, data: string) {
+    if (!fitsInSave(data)) throw Error("Too large for account sync. Use Save to Files.");
+    const d = await this.address(name);
+    this.check();
+    const e = await this.signer.save(name, data);
+    this.check();
+    if (!e || !verifyEvent(e) || e.kind !== SAVE_KIND || e.pubkey !== this.owner || getTagValue(e, "d") !== d)
+      throw Error("Account save unavailable. Wait a minute and try again.");
+    const sent = await sendWell(e, { own: this.own, usual: DEFAULT_RELAYS, publish: this.publish, query: this.query });
+    if (!sent.took) throw Error("No relay confirmed the save.");
+    const back = (await this.read({ "#d": [d], limit: 4 }))[0];
+    if (back?.id !== e.id || (await this.opened(back, name)).data !== data) throw Error("Could not confirm this revision. Refresh and retry.");
+    return e;
+  }
+  async save(doc: Document, known: Entry[]) {
+    const { world, root } = doc.info;
+    const packed = await pack(fileOf(doc));
+    const parts = packed.match(/.{1,30500}/g) ?? [];
+    if (!parts.length || parts.length > 4) throw Error("Large world. Use Save to Files for this revision.");
+    const remote = await this.index();
+    const cached = known.filter((row) => row.event && row.address);
+    const all = merge(cached, remote);
+    const conflict = remote.find((r) => r.world === world);
+    if (conflict && conflict.root !== root && conflict.root !== doc.info.parent && !cached.some((r) => r.event === conflict.event))
+      throw Error("Another device saved changes. Refresh, then open them or use Save As.");
+    const address = await this.address(slot(world));
+    const current = (await this.read({ "#d": [address], limit: 4 }))[0];
+    let currentEvent: string | undefined;
+    if (current) {
+      const tip = JSON.parse((await this.opened(current, slot(world))).data);
+      currentEvent = tip.event;
+      if (tip.root !== doc.info.parent && tip.root !== root) throw Error("Newer version available. Open it or Save As a copy.");
+    }
+    // Each chunk has a fresh slot, including retries. Publish part zero only once the rest can be read.
+    const prior = all.find((r) => r.world === world && r.root === root);
+    if (prior && conflict?.root === root && currentEvent === prior.event) {
+      await this.exact(prior.event!);
+      return all;
+    }
+    const suffix = id();
+    const base = "fg-v-" + suffix;
+    const ids: string[] = [];
+    for (let n = 1; n < parts.length; n++) ids.push((await this.put(base + "-" + n, parts[n])).id);
+    const event = await this.put(base, JSON.stringify({ format: "forge-chunks/1", first: parts[0], ids }));
+    const row = { ...doc.info, date: Math.max(doc.info.date, (conflict?.date ?? 0) + 1), address, event: event.id };
+    // Re-read the index after uploading chunks. Never silently replace another device's newer head.
+    const fresh = await this.index();
+    const tip = fresh.find((r) => r.world === world);
+    if (tip && tip.event !== conflict?.event && tip.root !== root) throw Error("World changed while saving. Refresh or Save As.");
+    const last = (await this.read({ "#d": [address], limit: 4 }))[0];
+    if (last?.id !== current?.id) throw Error("Another device saved during upload. Refresh or Save As.");
+    const rows = merge(all, fresh, [row]);
+    if (rows.length > 512) throw Error("Account history full. Use Save to Files.");
+    const data = await packIndex(rows);
+    await this.put(slot(world), JSON.stringify({ event: event.id, root, world }));
+    await this.put(indexSlot, data);
+    const confirmed = await this.index();
+    if (confirmed.find((r) => r.world === world)?.event !== event.id) throw Error("Refresh to confirm the library.");
+    return confirmed;
+  }
+  async exact(event: string) {
+    if (!isHex64(event)) throw Error("Invalid revision.");
+    const e = (await this.read({ ids: [event] }))[0];
+    if (!e) throw Error("Missing account revision.");
+    const { slot: name, data } = await this.opened(e);
+    const o = JSON.parse(data);
+    if (
+      !/^fg-v-[a-f0-9]{24}$/.test(name) ||
+      o?.format !== "forge-chunks/1" ||
+      typeof o.first !== "string" ||
+      !Array.isArray(o.ids) ||
+      o.ids.length > 3 ||
+      !o.ids.every(isHex64)
+    )
+      throw Error("This is not an editable Forge revision.");
+    const tail = await Promise.all((o.ids as string[]).map(async (id) => (await this.read({ ids: [id] }))[0]));
+    let packed = o.first;
+    for (const i of o.ids.keys()) {
+      const part = tail[i];
+      if (!part) throw Error("One part of the save is missing.");
+      packed += (await this.opened(part, name + "-" + (i + 1))).data;
+    }
+
+    return fromFile(await unpack(packed));
+  }
+  async latest(address: string) {
+    if (!isHex64(address)) throw Error("Invalid address.");
+    const e = (await this.read({ "#d": [address], limit: 4 }))[0];
+    if (!e) throw Error("World not found.");
+    const { slot: name, data } = await this.opened(e);
+    const tip = JSON.parse(data);
+    if (!validId(tip?.world) || name !== slot(tip.world)) throw Error("Not a Forge world address.");
+    const doc = await this.exact(tip.event);
+    if (doc.info.root !== tip.root || doc.info.world !== tip.world) throw Error("Wrong revision.");
+    return doc;
+  }
+}
+
+// A voluntary public post is separate from the encrypted library. BitLogin permits
+// ordinary notes, not an arbitrary addressable kind. No relay or fetch URLs from a post.
+const origin = "https://forge.bitblocks.network";
+export async function publicNote(doc: Document) {
+  const data = await pack(fileOf(doc));
+  if (data.length > 20800) throw Error("Too large for one public post. Use Files.");
+  return {
+    kind: 1,
+    content: "The Forge · " + doc.info.name + "\nAn editable landscape for " + origin,
+    tags: [["t", "forge"], ["d", "forge-" + doc.info.world], ["x", doc.info.root], ...data.match(/.{1,400}/g)!.map((s) => ["forge-v1", s])],
+  };
+}
+export async function openPost(e: NostrEvent) {
+  if (e.kind !== 1 || e.tags.length > 60 || !verifyEvent(e) || getTagValue(e, "nswp:world") !== origin) throw Error("Not a signed Forge post.");
+  const data = e.tags
+    .filter((t) => t[0] === "forge-v1")
+    .map((t) => t[1])
+    .join("");
+  if (!data || data.length > 20800) throw Error("Unsupported shared world.");
+  const doc = await fromFile(await unpack(data));
+  if ("forge-" + doc.info.world !== getTagValue(e, "d") || doc.info.root !== getTagValue(e, "x")) throw Error("Wrong shared revision.");
+  return doc;
+}
+export async function share(doc: Document, signer: Signer) {
+  const author = account(signer);
+  if (!author) throw Error("Sign in to publish.");
+  const note = await publicNote(doc);
+  if (account(signer) !== author) throw Error("Account changed.");
+  const e = await signer.sign(note);
+  if (!e || e.pubkey !== author || account(signer) !== author || (await openPost(e)).info.root !== doc.info.root)
+    throw Error("Post cancelled or unavailable.");
+  const { own } = await askOwn({ authors: [author], kinds: [1], ids: [e.id] }, author, { usual: DEFAULT_RELAYS });
+  if (account(signer) !== author) throw Error("Account changed.");
+  const sent = await sendWell(e, { own, usual: DEFAULT_RELAYS });
+  if (!sent.took) throw Error("No relay confirmed the post.");
+  const ref = eventRef(e.id, author, 1);
+  await resolveWorld(ref, signer);
+  return ref;
+}
+export async function resolveWorld(input: string, signer: Signer, latest = false) {
+  const ref = pointer(input);
+  if (ref.type === "naddr") {
+    if (ref.data.kind !== SAVE_KIND || ref.data.pubkey !== account(signer)) throw Error("Use your own account’s Forge address.");
+    return new Cloud(signer).latest(ref.data.identifier);
+  }
+  const { author, id, kind } = ref.data;
+  if (kind === SAVE_KIND) {
+    if (author && author !== account(signer)) throw Error("Sign in to the original account first.");
+    return new Cloud(signer).exact(id);
+  }
+  if (kind !== undefined && kind !== 1) throw Error("Not a Forge reference.");
+  const filter = { ids: [id], kinds: [1], ...(author ? { authors: [author] } : {}) };
+  const got = author ? await askOwn(filter, author, { usual: DEFAULT_RELAYS }) : await queryRelays(DEFAULT_RELAYS, filter);
+  const e = got.events.find((e) => e.id === id && (!author || e.pubkey === author));
+  if (!e && kind === undefined && account(signer)) return new Cloud(signer).exact(id);
+  if (!e) throw Error("Could not find this Forge post.");
+  const doc = await openPost(e);
+  if (!latest) return doc;
+  const d = "forge-" + doc.info.world;
+  const posts = await askOwn({ authors: [e.pubkey], kinds: [1], "#d": [d], limit: 8 }, e.pubkey, { usual: DEFAULT_RELAYS });
+  const next = [e, ...posts.events.filter((p) => p.pubkey === e.pubkey && getTagValue(p, "d") === d && verifyEvent(p))].sort(newest)[0];
+  return openPost(next);
+}

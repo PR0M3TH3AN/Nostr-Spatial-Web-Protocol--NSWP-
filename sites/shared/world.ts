@@ -59,6 +59,11 @@ export interface Door {
 }
 
 export interface WorldKit {
+  /** Modal surfaces own editor inputs. Local model/view changes use the kit's comfort fade. */
+  editingBlocked?(): boolean;
+  editorCovered?(): boolean;
+  editMenu?(tab: string): void;
+  editView?(change: () => void, landing?: [number, number]): void;
   scene: THREE.Scene;
   /**
    * The words of a performance on the visitor's screen and in a headset, as they are sung (protocol/18-performances.md,
@@ -946,6 +951,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let presenceNow: { say(name: string, value: unknown): boolean; heard(name: string, fn: (k: string, v: unknown) => void): () => void } | null = null;
   const heardLater: { name: string; fn: (k: string, v: unknown) => void; stop?: () => void; gone?: boolean }[] = [];
   const kit: WorldKit = {
+    editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
+    editMenu: (tab) => hud.setOpen(true, tab),
+    editingBlocked: () => xrConsole.open || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
+    editView: (change, landing) => faded(() => {
+      stroll.stop();
+      change();
+      if (landing && canStand(...landing)) putHead(...landing);
+    }),
     scene,
     solid: (footprint) => solids.add(footprint),
     seat: (seat, options) => addSeat(seat, options),

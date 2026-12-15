@@ -2,8 +2,8 @@
   "d": "forge",
   "title": "The Forge · Alpha",
   "url": "https://forge.bitblocks.network/",
-  "summary": "Sculpt rolling hills, dig caves and walk through your own voxel landscape.",
-  "description": "An early world editor for VR and desktop. Choose Add ground or Dig and hold the trigger or drag. Use B or Y to undo. Your terrain is stored in this browser only. Other visitors do not share your edits yet. Editing the ground under you can move your viewpoint.",
+  "summary": "Block out rooms, sculpt voxel terrain and light your world at any scale.",
+  "description": "An early world editor for VR, mobile and desktop. Choose Add ground or Dig and hold the trigger or drag. Use B or Y to undo. Grab and scale in God’s eye. My Worlds saves locally or privately with BitLogin. Other visitors do not share your edits yet. Editing the ground under you can move your viewpoint.",
   "modes": [
     "immersive-vr",
     "inline-3d"
@@ -13,7 +13,8 @@
     "spatial-portals",
     "rooms",
     "voice",
-    "avatars"
+    "avatars",
+    "saves"
   ],
   "comfort": {
     "locomotion": "teleport",

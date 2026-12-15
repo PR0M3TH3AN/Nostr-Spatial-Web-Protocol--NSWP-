@@ -1,4 +1,5 @@
-import { normalize, stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
+import { checked, MAX_BYTES } from "./library.js";
+import { stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
 
 export interface Opening {
   recipe: Recipe;
@@ -19,19 +20,29 @@ export async function opening(location: URL): Promise<Opening> {
         if (url.origin !== location.origin) throw Error("Different site");
         const response = await fetch(url, { redirect: "error" });
         if (!response.ok) throw Error("Missing recipe");
-        return { recipe: normalize(await response.json()), from: "recipe" };
+        const bytes = await response.arrayBuffer();
+        if (bytes.byteLength > MAX_BYTES) throw Error("Too large");
+        return { recipe: checked(JSON.parse(new TextDecoder().decode(bytes))), from: "recipe" };
       }
       if (seed !== null) return { recipe: newRecipe(Number(seed) >>> 0), from: "seed" };
       root = localStorage.getItem("forge:last");
-      if (root === null) return { recipe: newRecipe(1), from: "new" };
+      if (root === null) {
+        const recipe = newRecipe(1);
+        recipe.terrain.heightMm = 0;
+        return { recipe, from: "new" };
+      }
     }
     if (!/^[0-9a-f]{64}$/.test(root)) throw Error("Invalid hash");
     const text = localStorage.getItem(`forge:${root}`);
     if (!text) throw Error("Missing save");
-    const recipe = normalize(JSON.parse(text));
+    const recipe = checked(JSON.parse(text));
     if ((await stateRoot(recipe)) !== root) throw Error("Hash mismatch");
     return { recipe, from: q.has("root") ? "root" : "last" };
   } catch {
-    return { recipe: newRecipe(1), from: "recovery", refused: "Couldn't verify the world. Showing a temporary landscape. Editing starts a new save." };
+    return {
+      recipe: newRecipe(1),
+      from: "recovery",
+      refused: "Couldn't verify the world. Showing a temporary landscape. Editing starts a new save.",
+    };
   }
 }

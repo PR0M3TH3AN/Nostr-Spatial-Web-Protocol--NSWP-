@@ -1,0 +1,248 @@
+import type { UiAction } from "nswp-sdk/ui";
+import type { WorldKit } from "../../shared/world.js";
+import type { Forge } from "./forge.js";
+import type { Tool } from "./blockout.js";
+import { MAX_BLOCKS, MAX_LIGHTS, type Studio } from "./voxel/studio.js";
+
+function cycle<T>(options: T[], v: T) {
+  return options[(options.indexOf(v) + 1) % options.length];
+}
+const skies = [0x637184, 0xbad7f4, 0x303238, 0x101628, 0xdb976b];
+const tones = [0xffdda0, 0xffffff, 0x9bcfff, 0xff8855, 0x86ffbc, 0xbb88ff];
+const hex = (c: number) => "#" + c.toString(16).padStart(6, "0").toUpperCase();
+const metres = (n: number) => n / 1000 + " m";
+
+export function authoring(kit: WorldKit, f: Forge) {
+  const b = f.blockout,
+    c = kit.controls;
+  const change = async (apply: (s: Studio) => void) => {
+    try {
+      const s = structuredClone(b.state);
+      apply(s);
+      await f.change(s);
+    } catch (e) {
+      f.refuse((e as Error).message);
+    }
+  };
+  c.addSection({
+    id: "forge",
+    label: "Editor",
+    icon: "raise",
+    note: () =>
+      f.panel === "build"
+        ? b.state.blocks.length + " / " + MAX_BLOCKS + " brushes · Drag to draw. Rooms open toward +Z. Grid lines every 25 cm, 1 m and 4 m."
+        : f.panel === "lighting"
+          ? b.state.lights.length + " / " + MAX_LIGHTS + " lights · Select a bulb to adjust it. Tap a surface to place a light."
+          : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom.",
+  });
+  const actions: UiAction[] = [];
+  for (const panel of ["build", "terrain", "lighting"] as const)
+    actions.push({
+      id: "fg-tab-" + panel,
+      section: "forge",
+      label: panel[0].toUpperCase() + panel.slice(1),
+      icon: panel === "terrain" ? "raise" : panel === "build" ? "room" : "look",
+      on: () => f.panel === panel,
+      act() {
+        f.panel = panel;
+      },
+    });
+  let section = "build";
+  const add = (row: UiAction) => {
+    const panel = section;
+    actions.push({ ...row, section: "forge", hidden: () => f.panel !== panel || !!row.hidden?.() });
+  };
+  function sectionFor(id: Tool) {
+    return id === "light" ? "lighting" : id === "select" ? f.panel : "build";
+  }
+  function tool(id: Tool, label: string, icon: UiAction["icon"]) {
+    add({
+      id: "fg-" + section + "-" + id,
+      label,
+      icon,
+      on: () => b.tool === id,
+      act: () => {
+        f.panel = sectionFor(id);
+        f.setMode("off", b.tool === id ? null : id);
+        if (b.tool && !kit.editorCovered?.())
+          c.say(
+            id === "select"
+              ? "Point at a brush or light."
+              : id === "light"
+                ? "Tap to place a point light."
+                : "Drag on the ground to draw a " + id + ".",
+          );
+      },
+    });
+  }
+  const noBlock = () => !b.selectedBlock;
+  function transform(isLight: boolean) {
+    const tab = section;
+    const hidden = () => (isLight ? !b.selectedLight : !b.selectedBlock);
+    for (const [axis, name] of [
+      ["x", "X"],
+      ["z", "Z"],
+      ["y", "Height"],
+    ] as const) {
+      for (const d of [-1, 1]) {
+        add({
+          id: "fg-" + tab + axis + (d < 0 ? "-minus" : "-plus"),
+          hidden,
+          label: () => name + (d < 0 ? " −" : " +") + metres(b.snap),
+          act: () =>
+            change((s) => {
+              const o = (isLight ? s.lights : s.blocks)[b.pick!.index];
+              o[axis] += d * b.snap;
+            }),
+        });
+      }
+    }
+    add({
+      id: "fg-" + tab + "-delete",
+      label: isLight ? "Remove selected light" : "Remove selected brush",
+      icon: "close",
+      tone: "warn",
+      hidden,
+      act: () =>
+        change((s) => {
+          (isLight ? s.lights : s.blocks).splice(b.pick!.index, 1);
+          b.pick = null;
+        }),
+    });
+  }
+  tool("wall", "Wall", "panel");
+  tool("room", "Room", "room");
+  tool("floor", "Floor", "full");
+  tool("select", "Select", "pin");
+  add({
+    id: "fg-snap",
+    icon: "size",
+    label: () => "Snap · " + metres(b.snap),
+    act() {
+      b.snap = cycle([250, 500, 1000, 2000], b.snap);
+    },
+  });
+  add({
+    id: "fg-height",
+    icon: "raise",
+    label: () => "Wall height · " + metres(b.height),
+    act() {
+      b.height = cycle([2500, 3000, 3500, 4000, 5000, 6000], b.height);
+    },
+  });
+  add({
+    id: "fg-width",
+    icon: "size",
+    label: () => "Thickness · " + metres(b.thickness),
+    act() {
+      b.thickness = cycle([100, 200, 250, 500], b.thickness);
+    },
+  });
+  add({
+    id: "fg-finish",
+    icon: "panel",
+    label: () => "Brush material · " + b.finish,
+    act() {
+      b.finish = b.finish === "gray" ? "orange" : "gray";
+    },
+  });
+  add({
+    id: "fg-surface",
+    icon: "look",
+    label: () => "Terrain material · " + b.state.surface,
+    act: () =>
+      change((s) => {
+        s.surface = cycle(["orange", "natural", "gray"], s.surface);
+      }),
+  });
+
+  add({
+    id: "fg-size",
+    kind: "line",
+    hidden: noBlock,
+    label: () => {
+      const p = b.selectedBlock;
+      return p ? p.type + " · " + [p.w, p.d, p.h].map(metres).join(" × ") + " · " + p.finish : "";
+    },
+    act() {},
+  });
+  add({
+    id: "fg-repaint",
+    icon: "panel",
+    label: "Swap selected material",
+    hidden: noBlock,
+    act: () =>
+      change((s) => {
+        const p = s.blocks[b.pick!.index];
+        p.finish = p.finish === "gray" ? "orange" : "gray";
+      }),
+  });
+  for (const [axis, name] of [
+    ["w", "Width"],
+    ["d", "Depth"],
+    ["h", "Height"],
+  ] as const) {
+    add({
+      id: "fg-size-" + axis,
+      kind: "field",
+      label: name + " in metres",
+      hidden: noBlock,
+      act: (v) =>
+        change((s) => {
+          const mm = Math.round(Number(v) * 1000);
+          if (!Number.isFinite(mm) || mm < 100) throw Error("Enter a dimension in metres.");
+          s.blocks[b.pick!.index][axis] = mm;
+        }),
+    });
+  }
+  transform(false);
+  section = "lighting";
+  tool("light", "Place light", "pin");
+  tool("select", "Select", "look");
+  function lamp(k: "power" | "range" | "color", name: string, values: number[], fmt: (n: number) => string) {
+    add({
+      id: "fg-light-" + k,
+      label: () => (b.selectedLight ? "Selected · " : "New · ") + name + " " + fmt((b.selectedLight ?? b.light)[k]),
+      act: () => {
+        if (!b.selectedLight) {
+          b.light[k] = cycle(values, b.light[k]);
+          return;
+        }
+        return change((s) => {
+          const l = s.lights[b.pick!.index];
+          l[k] = cycle(values, l[k]);
+        });
+      },
+    });
+  }
+  lamp("color", "Tint", tones, hex);
+  lamp("power", "Power", [0, 15, 30, 55, 85, 120, 200, 300], (n) => n + " cd");
+  lamp("range", "Range", [2000, 4000, 6000, 8000, 12000, 18000, 24000], metres);
+  add({
+    id: "fg-light-height",
+    label: () => "Placement height · " + metres(b.lightHeight),
+    act() {
+      b.lightHeight = cycle([500, 1000, 1500, 2000, 2500, 3000, 4000], b.lightHeight);
+    },
+  });
+  add({ id: "fg-scene", kind: "line", icon: "look", label: "Sky and global light", act() {} });
+  for (const [key, name, values, fmt] of [
+    ["sky", "Sky", skies, hex],
+    ["fill", "Ambient", [0, 25, 55, 85, 115, 150, 200, 300], (v: number) => String(v / 100)],
+    ["sun", "Sun", [0, 35, 100, 150, 195, 250, 350, 500], (v: number) => String(v / 100)],
+    ["azimuth", "Sun direction", [0, 45, 90, 135, 180, 225, 270, 315], (v: number) => v + "°"],
+    ["elevation", "Sun altitude", [5, 15, 30, 50, 65, 80, 90], (v: number) => v + "°"],
+  ] as const) {
+    add({
+      id: "fg-" + key,
+      label: () => name + " · " + fmt(b.state[key]),
+      act: () =>
+        change((s) => {
+          s[key] = cycle([...values], s[key]);
+        }),
+    });
+  }
+
+  transform(true);
+  c.add(...actions);
+}
