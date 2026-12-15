@@ -6,6 +6,16 @@ import assert from "node:assert/strict";
 const pw = await import(ROOT + "/node_modules/playwright-core/index.mjs");
 const site = "https://" + HOST + ":4399",
   dist = join(ROOT, "sites/forge/dist");
+// Both editor URLs need explicit Vercel routes. Keep the isolated runner out of that policy.
+const { headers } = JSON.parse(readFileSync(join(dist, "vercel.json")));
+const rules = siteRules(dist);
+for (const source of ["/", "/index\\.html"]) {
+  assert.ok(headers.some((rule) => rule.source === source), "Missing editor header route " + source);
+}
+assert.deepEqual(rules("/"), rules("/index.html"));
+assert.match(rules("/")["Content-Security-Policy"], /connect-src [^;]*https:/);
+assert.match(rules("/item-box.html")["Content-Security-Policy"], /default-src 'none'/);
+assert.equal(rules("/item-box.html")["Permissions-Policy"], undefined);
 const catalog = JSON.parse(readFileSync(join(ROOT, "sites/forge/door/catalog.json")));
 const item = JSON.parse(readFileSync(join(ROOT, "sites/items/dart-blaster.event.json")));
 const coord = item.kind + ":" + item.pubkey + ":" + item.tags.find((t) => t[0] === "d")[1];

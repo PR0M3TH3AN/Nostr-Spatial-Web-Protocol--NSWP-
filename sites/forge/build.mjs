@@ -176,7 +176,10 @@ headers.push({source:"/item-box\\.html", headers:[
   {key:"Referrer-Policy",value:"no-referrer"},
   {key:"X-Content-Type-Options",value:"nosniff"}
 ]});
-if(world.items==="allowed") headers.push({source:"/(?:index\\.html)?",headers:carried});
+// Vercel rejects a noncapturing group at the start of a path segment.
+if (world.items === "allowed") {
+  headers.push({ source: "/", headers: carried }, { source: "/index\\.html", headers: carried });
+}
 for (const row of catalog) {
   const { slug, author, world: id, root: hash, post, name, items, skins, npc, companion } = row;
   const d = "forge-" + slug;
