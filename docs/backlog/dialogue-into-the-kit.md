@@ -6,7 +6,7 @@
   Astra's Forge guide. Plan only; nothing is built until the orchestrator answers the plan.
 - **Who:** the kit (this plan). The agents session for what stays in nswp-agents. Astra for the Forge guide, on the
   kit's API.
-- **State:** PR 1 (`nswp-sdk/dialogue`) merged 2026-12-15 (NSWP 1687). PR 2 (`addTalk`) built 2026-12-15, for review. **The licence is given (2026-12-15)** for PRs 1 to 3: the owner, asked "Release the
+- **State:** PR 1 (`nswp-sdk/dialogue`) merged 2026-12-15 (NSWP 1687). PR 2 (`addTalk`) merged 2026-12-15 (NSWP 1691). PR 3 (the Tour's guide talks, its face speaking) built 2026-12-15, for review. **The licence is given (2026-12-15)** for PRs 1 to 3: the owner, asked "Release the
   playground's dialogue, its memory and the talk panel into the kit under MIT: yes, or not yet?", answered "Yes". The voice's
   own code (PR 4) was not part of that question: ask him with PR 4, together with its header change.
 - **Corrected on building PR 1:** `journal.ts` is not the quest log. It is the playground's interaction journal (a

@@ -1801,12 +1801,14 @@ in the visitor's saves for the world, and moves it each frame.
   world's own `says`). A click on them at a casual desk, a tap, the trigger
   pointed at them, or F with them ahead at an intense desk. Further off than
   a press reaches, the visitor walks there first, as for any thing.
-- **A panel in the sheet's look** hangs between them and the visitor, a
-  little to the side, turned to the visitor: their name, their line, then
+- **A panel in the sheet's look** hangs between them and the visitor, to
+  the side, its near edge clear of their face (`TALK_PANEL.beside`), turned
+  to the visitor: their name, their line, then
   the visitor's lines, with Goodbye last unless the conversation has its
   own farewell. On a phone it hangs nearer, so the lines are larger. On a
   screen all of it is always in view: on a phone held upright it comes in
-  front of them, and further off if it must.
+  front of them, its top under their face so the face is still seen
+  (`TALK_PANEL.underFace`), and further off if it must.
 - **Each line is a thing `interact` means:** a click, a tap, or pointing
   and the trigger says it, through the same press as everything else. The
   press that opened it never chooses (400 ms).
@@ -1820,7 +1822,21 @@ in the visitor's saves for the world, and moves it each frame.
 - **It ends** at Goodbye, when the conversation ends (its last line stays
   three seconds), or when the visitor walks 4.5 m away. Then the story is
   saved at once (`flush`).
-- **Not yet:** a Docent that talks, its face speaking (next).
+- **A face that speaks:** give `face` a Docent (`createDocent`; anything with
+  `speaking(seconds)` will do). Each line said, its eye shows the artist's
+  speaking faces in turn (`DOCENT_SPEAKING`: smile, then curious, a mouth
+  shutting and opening) for as long as the line takes to say
+  (`lineSeconds`: about 15 characters a second, 0.8 to 6 s), then settles
+  back to what it showed; closing stops it.
+- **A Docent that talks** is posed from its head in the room, its `group` left
+  at the scene's origin (as every Docent the kit draws): put its `head` where
+  it stands, at `DOCENT_STANDING_EYES`. Give `who` something standing there
+  that a press can meet: the Tour's guide has an unseen capsule round it
+  (`MeshBasicMaterial({ visible: false })`; a ray still meets it). The Tour's
+  guide (`sites/tour/src/main.ts`, its words in `guide.ts`) is the first:
+  beside the first ring, in sight as visitors arrive, turned to whoever it
+  talks with.
+- **Not yet:** its voice (CHIMERA, dialogue PR 4).
 
 ### Who someone is
 
