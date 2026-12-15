@@ -6,7 +6,9 @@
   Astra's Forge guide. Plan only; nothing is built until the orchestrator answers the plan.
 - **Who:** the kit (this plan). The agents session for what stays in nswp-agents. Astra for the Forge guide, on the
   kit's API.
-- **State:** planned 2026-12-15, no code. **Blocked on the owner's word for a licence** (below).
+- **State:** planned 2026-12-15, no code. **The licence is given (2026-12-15)** for PRs 1 to 3: the owner, asked "Release the
+  playground's dialogue, its memory and the talk panel into the kit under MIT: yes, or not yet?", answered "Yes". The voice's
+  own code (PR 4) was not part of that question: ask him with PR 4, together with its header change.
 - **Builds on:** [branching-conversations](branching-conversations.md) (the format and its decisions) and
   [dialogue-choices-without-number-keys](dialogue-choices-without-number-keys.md) (the keys), both built and live in
   the playground. This is step 3 of [agents-playground-world](agents-playground-world.md) for the dialogue alone:
@@ -129,7 +131,7 @@ Then the playground takes it back from the kit (the agents session), and its own
 
 ## Before any of it
 
-1. **A licence (the owner's word).** nswp-agents has no licence file: its code is the owner's, all rights reserved.
+1. **A licence (the owner's word; given 2026-12-15 for `dialogue.ts`, `journal.ts` and the talk panel).** nswp-agents has no licence file: its code is the owner's, all rights reserved.
    Moving `dialogue.ts`, `journal.ts` and the talk panel into the kit puts them under the kit's MIT licence
    (INTO-THE-KIT.md, "What may go public"). The voice's own code (4) needs the same word. Its third-party files are
    MIT (CHIMERA) and BSD-style (CMUdict), both cleared to go public with their licence texts beside them. The

@@ -9,13 +9,22 @@
   switchyard, woodland announced; signal-nine, afterlight, court-of-the-sun listed only), and the live manifest at
   forge.bitblocks.network lists them for that key. All four announced ones verify. No visitor publishes yet.
 
+- **Publishing from VR, and a login (2026-12-15).** Asked "In VR, should publishing a Forge world be open to
+  everyone signed in, guests included (recommended), or only to people who paired their phone?", the owner answered:
+  "Yes everyone but some limits apply like for publishing the world. That should require a login." So BitLogin's
+  confirm for publishing a world is drawn in VR for everyone, with no phone pairing needed, and publishing a world
+  needs a logged-in account, not a guest key. This replaces the earlier reading that guests publish (BitLogin PR 190,
+  docs/plans/forge-announce-world.md): a guest who presses Publish is offered "Secure this account" or sign-in first,
+  in the same panel and in VR, and the world is published once they have.
+
 ## The rule
 
 A verified door means provenance, not endorsement: this site really hosts this world, and this key really
 published it (spec §7.3). So:
 
-1. **A world made by a visitor is signed by the visitor's own key**: their BitPortal identity, or the guest key
-   made for them automatically. The Forge's key signs only the Forge and the Forge's own worlds, never anyone else's.
+1. **A world made by a visitor is signed by the visitor's own key**: their BitPortal identity. Publishing a world
+   needs a login (the owner, 2026-12-15, below): a guest is offered signing in or securing their guest account first,
+   on the same screen, and publishes once they have. The Forge's key signs only the Forge and the Forge's own worlds, never anyone else's.
 2. **The Forge's manifest lists each maker's key with the worlds that maker published through it**, at their Forge
    addresses, and nothing else. It's made from what the Forge hosts, so it changes as people publish. A world the
    Forge stops hosting, or a maker it drops, leaves the manifest at once, and their doors stop verifying.
