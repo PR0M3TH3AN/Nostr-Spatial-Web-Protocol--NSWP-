@@ -1,6 +1,6 @@
 /** The headset meter (meter.ts): the counting apart from any browser, what the address asks, and one run through a made-up session. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { browserName, METER, MeterCount, meterAddress, meterAsked, meterLink, resetMeterForTests, startMeter, type MeterReport } from "../src/index.js";
+import { browserName, keptReports, METER, MeterCount, meterAddress, meterAsked, meterLink, meterLinkFor, meterNote, meterPhase, resetMeterForTests, startMeter, type MeterReport } from "../src/index.js";
 
 const P = 1000 / 72;
 
@@ -144,6 +144,40 @@ describe("MeterCount", () => {
     expect(whole).toMatchObject({ longTasks: 2, longTaskMs: 180 });
   });
 
+  it("gives each of the world's phases its frames from VR's first, warm-up included, and its long tasks", () => {
+    const c = new MeterCount({ seconds: 60 });
+    c.phase("briefing", 0);
+    c.phase("cockpit", 3000);
+    let t = 0;
+    c.frame(t);
+    while (t < 2000) c.frame((t += P), { scriptMs: 2 });
+    c.frame((t += 4 * P)); // a hitch in the briefing, in the warm-up: the steady run never sees it
+    while (t < 8000) c.frame((t += P));
+    c.longTask(1000, 80);
+    c.longTask(4000, 60);
+    const [briefing, cockpit] = c.phases();
+    expect(briefing).toMatchObject({ name: "briefing", atMs: 0, missed: 3, longTasks: 1, longTaskMs: 80 });
+    expect(briefing!.worstMs).toBeCloseTo(4 * P, 0);
+    expect(cockpit).toMatchObject({ name: "cockpit", atMs: 3000, missed: 0, longTasks: 1, longTaskMs: 60 });
+    expect(briefing!.frames + cockpit!.frames).toBe(c.phases().reduce((n, p) => n + p.frames, 0));
+    // The steady run starts at 5 s and has none of it.
+    expect(c.summary().whole).toMatchObject({ missed: 0, longTasks: 0 });
+    // A phase marked later than its frames gets none; a phase without frames or long tasks isn't listed.
+    c.phase("later", 1e9);
+    expect(c.phases().map((p) => p.name)).toEqual(["briefing", "cockpit"]);
+  });
+  it("starts a phase's count again after the session was hidden", () => {
+    const c = new MeterCount({ seconds: 60 });
+    c.phase("play", 0);
+    let t = 0;
+    c.frame(t);
+    c.frame((t += P));
+    c.hide();
+    c.frame((t += 5000));
+    c.frame((t += P));
+    expect(c.phases()[0]).toMatchObject({ frames: 2, missed: 0 });
+  });
+
   it("takes the median of calls and triangles", () => {
     const c = new MeterCount({ seconds: 60, warmupMs: 0 });
     c.frame(0);
@@ -156,17 +190,26 @@ describe("what the address asks", () => {
   it("is off without ?meter, 120 s with it bare, and held between 10 and 600 s", () => {
     expect(meterAsked("")).toBeNull();
     expect(meterAsked("?perf=1")).toBeNull();
-    expect(meterAsked("?meter")).toEqual({ seconds: 120, to: null });
-    expect(meterAsked("?meter=1")).toEqual({ seconds: 120, to: null });
-    expect(meterAsked("?meter=150")).toEqual({ seconds: 150, to: null });
-    expect(meterAsked("?meter=3")).toEqual({ seconds: 10, to: null });
-    expect(meterAsked("?meter=9999")).toEqual({ seconds: 600, to: null });
+    expect(meterAsked("?meter")).toEqual({ seconds: 120, to: null, note: null });
+    expect(meterAsked("?meter=1")).toEqual({ seconds: 120, to: null, note: null });
+    expect(meterAsked("?meter=150")).toEqual({ seconds: 150, to: null, note: null });
+    expect(meterAsked("?meter=3")).toEqual({ seconds: 10, to: null, note: null });
+    expect(meterAsked("?meter=9999")).toEqual({ seconds: 600, to: null, note: null });
     expect(meterAsked("?meter=abc")).toBeNull();
-    expect(meterAsked("?meter=150&meterTo=192.168.68.85:8898")).toEqual({ seconds: 150, to: "192.168.68.85:8898" });
+    expect(meterAsked("?meter=150&meterTo=192.168.68.82:8898")).toEqual({ seconds: 150, to: "192.168.68.82:8898", note: null });
+  });
+
+  it("carries a run's name from its link, plain and short", () => {
+    expect(meterAsked("?meter=60&meterTo=192.168.68.82:8898&meterNote=B%20optimised")).toEqual({ seconds: 60, to: "192.168.68.82:8898", note: "B optimised" });
+    expect(meterNote("D, cadence+log 2")).toBe("D, cadence+log 2");
+    expect(meterNote("  A   today's  build  ")).toBe("A todays build");
+    expect(meterNote('<img src=x onerror="1">')).toBe("img srcx onerror1");
+    expect(meterNote("x".repeat(80))).toBe("x".repeat(40));
+    for (const none of [null, "", "   ", "<>\"'"]) expect(meterNote(none)).toBeNull();
   });
 
   it("offers a report only to a computer on this network", () => {
-    for (const near of ["192.168.68.85:8898", "10.0.0.2", "172.16.4.4:80", "172.31.0.1", "127.0.0.1:8898", "laptop.local:8898"]) {
+    for (const near of ["192.168.68.82:8898", "10.0.0.2", "172.16.4.4:80", "172.31.0.1", "127.0.0.1:8898", "laptop.local:8898"]) {
       expect(meterAddress(near)).toBe(near);
     }
     for (const far of ["8.8.8.8", "172.32.0.1", "192.169.1.1", "example.com", "evil.com:8898", "192.168.1.300", "192.168.1.1:99999", "a b", "http://192.168.1.1", "192.168.1.1/x", "local", null, ""]) {
@@ -211,6 +254,114 @@ describe("startMeter", () => {
     return { xr, sessions };
   }
 
+  // A game that starts the meter itself and the kit that starts it in every world: one handle, one run, one report
+  // that both are told of, in either order. The first caller's options stand; a later one fills in what it left out.
+  for (const order of [["game", "kit"], ["kit", "game"]] as const) {
+    it(`gives every caller the same handle and one run, ${order[0]} first`, async () => {
+      vi.useFakeTimers();
+      const { xr, sessions } = madeUpXr();
+      vi.stubGlobal("navigator", { xr, userAgent: "x" });
+      const lines: string[] = [];
+      vi.spyOn(console, "info").mockImplementation((...a: unknown[]) => void lines.push(a.map(String).join(" ")));
+      const told: Record<string, MeterReport[]> = { game: [], kit: [] };
+      const call = {
+        game: () => startMeter({ search: "?meter=10", label: "combatrig", version: "combatrig 2.4.1", onReport: (r) => told.game.push(r) }),
+        kit: () => startMeter({ search: "?meter=10", label: () => "Kit's title", kit: "0.155.0", stats: () => ({ calls: 12, triangles: 3400 }), onReport: (r) => told.kit.push(r) }),
+      };
+      const first = call[order[0]]();
+      const second = call[order[1]]();
+      expect(first).not.toBeNull();
+      expect(second).toBe(first);
+      // The second session the kit hands it, as well as the one the wrapped requestSession saw, is the same one run.
+      const session = (await xr.requestSession("immersive-vr")) as unknown as EventTarget & { requestAnimationFrame: (cb: (t: number) => void) => number };
+      second!.watch(session);
+      const loop = () => session.requestAnimationFrame(loop);
+      loop();
+      let t = 0;
+      while (t < 7000) sessions[0]!.frame((t += P));
+      session.dispatchEvent(new Event("end"));
+      vi.advanceTimersByTime(METER.settleMs);
+      expect(told.game).toHaveLength(1);
+      expect(told.kit).toHaveLength(1);
+      expect(told.kit[0]).toBe(told.game[0]);
+      expect(lines.filter((l) => l.startsWith("NSWP-METER "))).toHaveLength(1);
+      expect(lines.filter((l) => l.startsWith("NSWP meter on"))).toHaveLength(1);
+      const r = told.game[0]!;
+      // Each caller's own where the other left it out; the first caller's label where both gave one.
+      expect(r).toMatchObject({ version: "combatrig 2.4.1", kit: "0.155.0", label: order[0] === "game" ? "combatrig" : "Kit's title" });
+      expect(r.whole).toMatchObject({ calls: 12, triangles: 3400 });
+    });
+  }
+
+  it("gives no handle to a page whose address doesn't ask, however many call", () => {
+    const { xr } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "test" });
+    expect(startMeter({ search: "" })).toBeNull();
+    expect(startMeter({ search: "", version: "2" })).toBeNull();
+  });
+
+  /** A tab's own sessionStorage, made up. */
+  function tabStore() {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)), removeItem: (k: string) => void m.delete(k), get size() { return m.size; } };
+  }
+  /** One short run: VR begun, a few frames, stopped, reported. */
+  async function oneRun(xr: ReturnType<typeof madeUpXr>["xr"], sessions: ReturnType<typeof madeUpXr>["sessions"], handle: { stop(): void }) {
+    const session = (await xr.requestSession("immersive-vr")) as unknown as { requestAnimationFrame: (cb: (t: number) => void) => number };
+    const loop = () => session.requestAnimationFrame(loop);
+    loop();
+    let t = 0;
+    while (t < 200) sessions.at(-1)!.frame((t += P));
+    handle.stop();
+    vi.advanceTimersByTime(METER.settleMs);
+  }
+
+  it("keeps each report in the tab until sent, its name from the link, so one press sends them all", async () => {
+    vi.useFakeTimers();
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "x" });
+    vi.stubGlobal("sessionStorage", tabStore());
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const reports: MeterReport[] = [];
+    const handle = startMeter({ search: "?meter=10&meterTo=192.168.68.82:8898&meterNote=B%20optimised", onReport: (r) => reports.push(r) })!;
+    await oneRun(xr, sessions, handle);
+    await oneRun(xr, sessions, handle);
+    expect(reports.map((r) => r.note)).toEqual(["B optimised", "B optimised"]);
+    const kept = keptReports();
+    expect(kept).toEqual(reports.map((r) => "NSWP-METER " + JSON.stringify(r)));
+    // One link, both lines: the drop page saves them as one file, a line each.
+    expect(decodeURIComponent(meterLinkFor("192.168.68.82:8898", kept).split("#")[1]!).split("\n")).toEqual(kept);
+    expect(meterLink("192.168.68.82:8898", reports[0]!)).toBe(meterLinkFor("192.168.68.82:8898", [kept[0]!]));
+  });
+
+  it("keeps only the newest, by count and by size, and nothing without meterTo", async () => {
+    vi.useFakeTimers();
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "x" });
+    const store = tabStore();
+    vi.stubGlobal("sessionStorage", store);
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const reports: MeterReport[] = [];
+    const handle = startMeter({ search: "?meter=10&meterTo=192.168.68.82:8898", onReport: (r) => reports.push(r) })!;
+    for (let i = 0; i < METER.keptReports + 2; i++) await oneRun(xr, sessions, handle);
+    expect(keptReports()).toEqual(reports.slice(-METER.keptReports).map((r) => "NSWP-METER " + JSON.stringify(r)));
+    // Big ones already waiting: the oldest go until all of them fit in one visit to the drop page.
+    const big = (n: number) => `NSWP-METER {"run":"${n}","pad":"${"x".repeat(9000)}"}`;
+    store.setItem("nswp-meter-unsent", JSON.stringify([1, 2, 3, 4, 5, 6, 7].map(big)));
+    await oneRun(xr, sessions, handle);
+    const kept = keptReports();
+    expect(kept.join("\n").length).toBeLessThanOrEqual(METER.keptChars);
+    expect(kept.at(-1)).toBe("NSWP-METER " + JSON.stringify(reports.at(-1)));
+    expect(kept.slice(0, -1)).toEqual([2, 3, 4, 5, 6, 7].map(big).slice(-(kept.length - 1)));
+    // Without meterTo, nothing is kept at all.
+    resetMeterForTests();
+    const bare = tabStore();
+    vi.stubGlobal("sessionStorage", bare);
+    const plain = startMeter({ search: "?meter=10" })!;
+    await oneRun(xr, sessions, plain);
+    expect(bare.size).toBe(0);
+  });
+
   it("does nothing unless the address asks", () => {
     const { xr } = madeUpXr();
     vi.stubGlobal("navigator", { xr, userAgent: "test" });
@@ -240,14 +391,61 @@ describe("startMeter", () => {
     vi.advanceTimersByTime(METER.settleMs);
     expect(reports).toHaveLength(1);
     const r = reports[0]!;
-    expect(r).toMatchObject({ format: "nswp-meter/1", label: "test-world", browser: "Quest Browser", hz: 72, hzSource: "session", asked: 60, endedEarly: true, endReason: "vr-ended", gpu: "not given" });
+    expect(r.run).toMatch(/^[0-9a-f]{16}$/);
+    expect(r).toMatchObject({ format: "nswp-meter/1", cadence: "page", phases: [], label: "test-world", browser: "Quest Browser", hz: 72, hzSource: "session", asked: 60, endedEarly: true, endReason: "vr-ended", gpu: "not given" });
     expect(r.device).toEqual({ cores: 6, eyeWidth: 1728, eyeHeight: 1824, foveation: 1, frameRates: [72, 90] });
     expect(r.parts).toHaveLength(2);
     expect(r.whole).toMatchObject({ missed: 0, calls: 31, triangles: 73000 });
     expect(r.seconds).toBeCloseTo(35, 0);
     const line = lines.find((l) => l.startsWith("NSWP-METER "));
     expect(JSON.parse(line!.slice("NSWP-METER ".length))).toEqual(r);
-    expect(decodeURIComponent(meterLink("192.168.68.85:8898", r).split("#")[1]!)).toBe(line);
+    expect(decodeURIComponent(meterLink("192.168.68.82:8898", r).split("#")[1]!)).toBe(line);
+  });
+
+  it("keeps a start-up track: the world's phases by name and the kit's own marks, its frames in each phase, nothing without ?meter", async () => {
+    vi.useFakeTimers();
+    let now = 0;
+    vi.stubGlobal("performance", { now: () => now, mark: () => undefined });
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "x" });
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const reports: MeterReport[] = [];
+    const handle = startMeter({ search: "?meter=10", version: "combatrig 2.4.1", onReport: (r) => reports.push(r) })!;
+    now = 100;
+    meterPhase("hangar");
+    now = 900;
+    handle.phase("briefing");
+    now = 2000;
+    const session = (await xr.requestSession("immersive-vr")) as unknown as EventTarget & { requestAnimationFrame: (cb: (t: number) => void) => number };
+    const loop = () => session.requestAnimationFrame(loop);
+    loop();
+    let t = 2000;
+    while (t < 4000) sessions[0]!.frame((t += P));
+    now = t;
+    meterPhase("cockpit");
+    session.dispatchEvent(new Event("selectstart"));
+    session.dispatchEvent(new Event("selectstart"));
+    while (t < 6000) sessions[0]!.frame((t += P));
+    session.dispatchEvent(new Event("end"));
+    vi.advanceTimersByTime(METER.settleMs);
+    const r = reports[0]!;
+    expect(r.version).toBe("combatrig 2.4.1");
+    expect(r.startup.map((m) => `${m.by}:${m.name}`)).toEqual(["world:hangar", "world:briefing", "kit:vr start", "kit:first frame", "world:cockpit", "kit:first input"]);
+    expect(r.startup[0]).toMatchObject({ atMs: 100, longTasks: 0 });
+    expect(r.phases.map((p) => p.name)).toEqual(["briefing", "cockpit"]);
+    expect(r.phases[0]!.frames + r.phases[1]!.frames).toBeGreaterThan(100);
+    // A second run is another id.
+    resetMeterForTests();
+    expect(r.run).not.toBe("");
+  });
+
+  it("keeps nothing for a phase when the address doesn't ask", () => {
+    vi.stubGlobal("location", { search: "", origin: "https://x", pathname: "/" });
+    const mark = vi.fn();
+    vi.stubGlobal("performance", { now: () => 1, mark });
+    meterPhase("hangar");
+    meterPhase("briefing");
+    expect(mark).not.toHaveBeenCalled();
   });
 
   it("finishes at the run's length with two buzzes, and reports once", async () => {

@@ -2650,6 +2650,124 @@
       }
     },
     {
+      "name": "a_tile_that_toggles_with_the_arch",
+      "why": "A press tile may be a toggle (`toggle: true`): drawn in the arch's own spot while the client's menu is open, and going back to the world's own interface; never beside the arch.",
+      "world": {
+        "sections": [],
+        "tile": {
+          "name": "COMBATRIG",
+          "icon": "star",
+          "press": true,
+          "toggle": true
+        }
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": false,
+          "guest": false,
+          "signIn": "none",
+          "holding": "",
+          "heldSide": "right",
+          "items": "allowed",
+          "hum": false,
+          "echo": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": [],
+        "tile": {
+          "name": "COMBATRIG",
+          "icon": "star",
+          "press": true,
+          "toggle": true
+        }
+      }
+    },
+    {
+      "name": "a_toggle_needs_a_press",
+      "why": "Only a tile that is a press of the world's own can be a toggle: a tile of tabs stays beside the arch, and its `toggle` is not read.",
+      "world": {
+        "sections": [
+          {
+            "id": "loadout",
+            "label": "Loadout",
+            "rows": [
+              {
+                "id": "rifle",
+                "label": "Row rifle"
+              }
+            ]
+          }
+        ],
+        "tile": {
+          "name": "The Range",
+          "tabs": [
+            "loadout"
+          ],
+          "toggle": true
+        }
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": false,
+          "guest": false,
+          "signIn": "none",
+          "holding": "",
+          "heldSide": "right",
+          "items": "allowed",
+          "hum": false,
+          "echo": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": [
+          {
+            "id": "loadout",
+            "rows": [
+              {
+                "id": "rifle",
+                "label": "Row rifle",
+                "kind": "button"
+              }
+            ],
+            "label": "Loadout"
+          }
+        ],
+        "tile": {
+          "name": "The Range",
+          "tabs": [
+            "loadout"
+          ]
+        }
+      }
+    },
+    {
       "name": "a_tile_never_passes_for_the_clients_mark",
       "why": "A tile stands beside the client's own way in, so none is taken with the client's names (\"BitPortal\", \"Menu\", any case), and a tile with the icon of the client's mark or its doors keeps its name without the icon.",
       "world": {

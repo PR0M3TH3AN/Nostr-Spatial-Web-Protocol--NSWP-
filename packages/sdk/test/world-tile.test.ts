@@ -25,7 +25,7 @@ describe("the world's tile, in the controls", () => {
     const controls = aWorld();
     expect(controls.worldMenu({ name: "The Range", icon: "trophy", tabs: ["loadout", "range"] })).toBe(true);
     const view = controls.view();
-    expect(view.world).toEqual({ name: "The Range", icon: "trophy", accent: "#ff7a1a", tabs: ["loadout", "range"], press: false });
+    expect(view.world).toEqual({ name: "The Range", icon: "trophy", accent: "#ff7a1a", tabs: ["loadout", "range"], press: false, toggle: false });
     expect(view.sections.filter((s) => s.world).map((s) => s.id)).toEqual(["loadout", "range"]);
     // BitPortal's own tabs are not the world's.
     expect(view.sections.find((s) => s.id === "travel")?.world).toBeUndefined();
@@ -47,6 +47,23 @@ describe("the world's tile, in the controls", () => {
     expect(controls.view().sections.some((s) => s.world)).toBe(false);
     portHere(controls).pressWorld();
     expect(press).toHaveBeenCalledOnce();
+  });
+
+  it("can make the arch a toggle with the game's own interface, where it is a press (the owner, 2026-12-14)", () => {
+    const controls = aWorld();
+    const press = vi.fn();
+    expect(controls.worldMenu({ name: "COMBATRIG", icon: "trophy", press, toggle: true })).toBe(true);
+    expect(controls.view().world).toMatchObject({ name: "COMBATRIG", press: true, toggle: true, tabs: [] });
+    portHere(controls).pressWorld();
+    expect(press).toHaveBeenCalledOnce();
+    // An icon the kit hasn't got: the tile goes without it (it drew an empty tile), and the console says so.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(controls.worldMenu({ name: "COMBATRIG", icon: "star" as never, press, toggle: true })).toBe(true);
+    expect(controls.view().world?.icon).toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
+    // A tile of tabs stays beside the arch: its toggle isn't read.
+    controls.worldMenu({ name: "The Range", tabs: ["loadout"], toggle: true });
+    expect(controls.view().world).toMatchObject({ press: false, toggle: false });
   });
 
   it("never passes for the arch: BitPortal's names, the arch's icons and BitPortal's own tabs are refused", () => {
@@ -107,8 +124,21 @@ describe("the world's tile, through a client above", () => {
     const client = createControls({ title: "BitPortal" });
     const world = cleanMenuWorld({ title: "The Range", sections: [{ id: "loadout", label: "Loadout", rows: [{ id: "rifle", label: "Rifle" }] }], tile: { name: "The Range", icon: "trophy", tabs: ["loadout"] } })!;
     const view = mergeView(client.view(), world, { address: "range.example", pins: [], accent: "#ff7a1a" });
-    expect(view.world).toEqual({ name: "The Range", icon: "trophy", accent: "#ff7a1a", tabs: ["loadout"], press: false });
+    expect(view.world).toEqual({ name: "The Range", icon: "trophy", accent: "#ff7a1a", tabs: ["loadout"], press: false, toggle: false });
     expect(view.sections.find((s) => s.id === "loadout")?.world).toBe(true);
+  });
+
+  it("a toggle goes up as one, and a client draws it as one; above, a toggle of tabs isn't read", () => {
+    const controls = aWorld();
+    controls.worldMenu({ name: "COMBATRIG", icon: "trophy", press: () => {}, toggle: true });
+    const said = describeWorld(controls.view());
+    expect(said.tile).toEqual({ name: "COMBATRIG", icon: "trophy", press: true, toggle: true });
+    const kept = cleanMenuWorld(said)!;
+    expect(kept.tile).toEqual({ name: "COMBATRIG", icon: "trophy", press: true, toggle: true });
+    const view = mergeView(createControls({ title: "BitPortal" }).view(), kept, { address: "combatrig.example", pins: [], accent: "#ff7a1a" });
+    expect(view.world).toMatchObject({ name: "COMBATRIG", press: true, toggle: true });
+    const base = { title: "A world", sections: [{ id: "loadout", label: "Loadout", rows: [{ id: "rifle", label: "Rifle" }] }] };
+    expect(cleanMenuWorld({ ...base, tile: { name: "A world", tabs: ["loadout"], toggle: true } })?.tile).toEqual({ name: "A world", tabs: ["loadout"] });
   });
 
   it("a press-only tile is pressed by one word down, and only while the world says it is one", () => {

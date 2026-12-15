@@ -311,6 +311,12 @@ export interface MenuTile {
   /** Tabs of the world's own in this description, in its order. Absent where it is a press. */
   tabs?: string[];
   press?: true;
+  /**
+   * With `press` alone: the arch is a toggle with the world's own interface (protocol/02-doors.md, "`tile`"). The
+   * tile isn't drawn beside the arch; while the client's menu is open, the arch's own spot shows it, and a press there
+   * puts the client's menu away (`{ open: false }`), back to the world's.
+   */
+  toggle?: true;
 }
 
 /** What a world's tile may not be: anything that could pass for the arch, the visitor's way out of any world. */
@@ -616,7 +622,7 @@ export function cleanMenuWorld(input: unknown, opts: MenuReadOptions = {}): Menu
     const icon = typeof t.icon === "string" && ICON_NAME.test(t.icon) && !(MENU_TILE_REFUSED.icons as readonly string[]).includes(t.icon) ? t.icon : undefined;
     const ownTabs = new Set(world.sections.filter((x) => x.label !== undefined).map((x) => x.id));
     const tabs = Array.isArray(t.tabs) ? [...new Set(t.tabs.slice(0, MENU_LIMITS.sections).filter((id): id is string => typeof id === "string" && ownTabs.has(id)))] : [];
-    if (!refused && name && (t.press === true || tabs.length)) world.tile = { name, ...(icon ? { icon } : {}), ...(t.press === true ? { press: true as const } : { tabs }) };
+    if (!refused && name && (t.press === true || tabs.length)) world.tile = { name, ...(icon ? { icon } : {}), ...(t.press === true ? { press: true as const, ...(t.toggle === true ? { toggle: true as const } : {}) } : { tabs }) };
   }
   return menuBytes(world) > MENU_LIMITS.bytes ? null : world;
 }

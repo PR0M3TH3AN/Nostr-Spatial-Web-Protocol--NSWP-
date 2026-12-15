@@ -55,6 +55,10 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   0.153.0, live): the fixes for this afternoon's failed sign-in. See 81 below.
 - **83. The menu on your arm holds still** (two minutes; after the next kit release): press a tab the moment the
   menu opens. See 83 below.
+- **85. The arch as a toggle, in a game** (three minutes; once COMBATRIG takes up the next kit release): your "I see
+  the arch icon as a toggle" of 2026-12-14. See 85 below.
+- **86. Can the meter's report send itself?** (five minutes; once the next kit release is live): whether a world may
+  send its meter report to the laptop by itself, so you can stay in VR. See 86 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -118,15 +122,17 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 ## The laptop's certificate, for every page served from it
 
-Pages at `https://192.168.68.84:…` are served by this laptop only, with a
+Pages at `https://192.168.68.82:…` are served by this laptop only, with a
 certificate made on it. A device warns about it the first time. Before
 accepting, check the fingerprint it shows is this one (SHA-256):
 
-`6B:36:EE:5B:91:83:D7:D3:35:90:36:2D:C1:BC:22:61:9E:DE:82:63:EA:93:34:31:07:6C:3E:8C:FD:06:B0:C4`
+`73:F7:D2:09:EA:F3:79:5B:27:BF:FF:DC:DF:F3:BA:BA:BC:59:82:84:6C:00:88:39:A1:AA:86:62:6C:AF:29:08`
 
-It changed on 2026-11-28: the laptop joined another network that day, and
-the local service makes a new certificate when the machine's addresses
-change, so a device that accepted the old one warns once more. The service
+It changed on 2026-12-14, when the laptop's motherboard was replaced (its
+address is now 192.168.68.82; before, .84 and .85, and the fingerprint began
+`6B:36:EE:5B`). The local service makes a new certificate when the machine's
+addresses change, so a device that accepted the old one warns once more.
+Older checks below that name .84 or .85 mean this laptop: use .82. The service
 prints the current fingerprint as it starts, and that is the one to trust:
 
 ```bash
@@ -1660,7 +1666,7 @@ signed with the desktop's test key, so it installs over your current build). The
 
 - Say: what you saw at each Expect, and where it differed.
 
-## 83. The menu on your arm holds still (two minutes; after the next kit release)
+## 83. The menu on your arm holds still (two minutes; live since kit 0.155.0)
 
 **Why:** the menu on your arm slid a few centimetres in its first half second as it unfolded, so a quick press on a tab
 missed (BitPortal measured it, 2026-12-14). Now it opens whole, where it stays. Tried only in a made-up headset. In the
@@ -1685,3 +1691,64 @@ in a made-up headset. On the Quest, in BitPortal's room (BitBrowser or the Quest
 - Say: whether both times the headset ended signed in, with your name in the room, without a second press.
 - Say: whether the page left the room or reloaded (for now it may, once; staying in place comes with BitPortal's next
   update).
+
+## 85. The arch as a toggle, in a game (three minutes; once COMBATRIG takes up the next kit release)
+
+**Why:** your answer of 2026-12-14: "I see the arch icon as a toggle". The kit now does it for any game that asks
+(`worldMenu` with `toggle`): while the game's interface is up, the arch is in its spot and opens BitPortal's menu;
+while BitPortal's menu is open, that same spot shows the game's tile, and pressing it goes back to the game. Tried
+only in a made-up headset and in a desktop Chrome. In COMBATRIG, in VR, in the Quest's own browser or BitBrowser:
+
+1. Turn your left hand palm up. Look at the forearm.
+   - Expect: the arch alone, with no game tile beside it.
+2. Press the arch with your right hand.
+   - Expect: BitPortal's menu opens on your arm, and where the arch was is now COMBATRIG's tile, in its colour.
+3. Press that tile.
+   - Expect: BitPortal's menu goes away, COMBATRIG's own interface comes back, and the arch is back in its spot.
+4. Do 2 and 3 three times, quickly.
+5. Take the headset off and do the same at your desk with the mouse (the arch top right), then on your phone.
+
+- Say: whether each press did what its Expect says, in the headset, at the desk and on the phone.
+- Say: whether the game's tile in the arch's spot is clear enough as "back to the game", or wants words.
+
+## 86. Can the meter's report send itself? (five minutes; once the Workshop's meter check is live, with the next kit release)
+
+**Why:** today a meter report reaches the laptop only if you leave VR and press a button at the bottom of the page.
+This finds out whether a world may send it by itself when the run ends, so you can stay in VR; and if not, whether a
+pull of the trigger in VR may send it. A world can't reach the laptop's drop page as it is (plain http, which every
+world's content rules refuse), so the laptop now also takes reports over https, at the address its pages already use.
+Tried only in a made-up headset. Do it first in BitBrowser, then in the Quest's own browser. The laptop must be on.
+
+1. Open `https://192.168.68.82:4300/`. If a certificate warning comes up, check the fingerprint against the one at the
+   top of this page (it begins `73:F7:D2:09`), and accept.
+2. Open `https://workshop.bitblocks.network/meter-check/?meterTo=192.168.68.82:4300`. If the browser asks to look for
+   or connect to devices on your local network, allow it, and remember what it said.
+3. Press **Start**. In VR the view is dark blue: wait about 10 seconds. When it turns amber and the controllers buzz,
+   pull the trigger. Green means done.
+4. Come back to the check page (leave VR if you are still in it) and read its five lines.
+
+- Say: for each browser, what each line says, word for word (or a photo of the page).
+- Say: whether a question about the local network came up, when (before VR, in VR, never), and what you answered.
+- Say: whether VR stayed on after the pull, or a page opened.
+- The laptop's inboxes show what arrived either way.
+
+## 87. The Forge: sculpt a world in your headset (five minutes; live since kit 0.156.0, 2026-12-15)
+
+**Why:** your word of 2026-12-14: "Do it public with a real door." The Forge is live at
+https://forge.bitblocks.network/ (also Test 1 on the drop page). Its door in Cyberspace follows once BitPortal's
+starter set ships. Sculpting has been tried only in a made-up headset (both eyes) and at a desk; never on a Quest 3S,
+never with bare hands or on a phone. In BitBrowser or the Quest's own browser, in VR:
+
+1. Open the Forge and enter VR.
+   - Expect: green hills under a ringed planet, a sign saying how to sculpt, and the world's hash beside it.
+2. On the bar choose Add ground, hold the trigger and sweep across the hills; then Dig and sweep.
+   - Expect: the hills rise, then sink, where you point, without a stutter as they change.
+3. Press B or Y.
+   - Expect: the last stroke undone, and the hash back to what it was before it.
+4. Dig under your own feet.
+   - Expect: the ground settles you gently; you don't drop or jolt.
+5. Turn round: doors to the Gallery and the Workshop stand either side behind you. Walk through one.
+   - Expect: it leads on, and the door still stands on the ground however you sculpted under it.
+6. Once its door is in Cyberspace: the Feed hall's first door on the left, opposite the Cathedral, leads here.
+
+**Known:** what you sculpt stays on your headset, so others in the room see their own hills.

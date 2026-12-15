@@ -7,8 +7,10 @@ Read the [Forge authoring specification](../plans/forge-authoring.md) and [imple
   builder to do a proof of concept on this voxel forge world editor idea?"
 - **Who:** the Worlds session (the proof of concept, in `sites/forge`); the NSWP builder later, for any part that moves
   into the kit.
-- **State:** the proof of concept is built (2026-12-11, `sites/forge`; its PR), its trial green on the laptop. Served
-  locally only, never deployed. Next: the owner's Quest 3S (how sculpting feels, and headset mesh times).
+- **State:** the proof of concept is built (2026-12-11, `sites/forge`; its PR), its trial green on the laptop. Since
+  2026-12-14 a listed world, on the owner's word ("Do it public with a real door."): built by `npm run build` with the
+  others, at https://forge.bitblocks.network/ (Vercel project nswp-forge), deployed by the kit release, announced by
+  the official key, with a door in Cyberspace. Next: the owner's Quest 3S (how sculpting feels, and headset mesh times).
 
 - **Next, from the owner (2026-12-14): Astra's main job.** "Can you hand this to Astra as its main job to explore the
   feasibility of this and get it working with the quest 3S and bitbrowser as its target? I would like for this to be an

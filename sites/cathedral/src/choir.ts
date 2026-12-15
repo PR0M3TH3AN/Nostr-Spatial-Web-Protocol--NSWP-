@@ -21,6 +21,7 @@
  * Nothing sings where the hall has no work's files (`music/<work>/performance.json`): the stage stays as it is, marked.
  */
 import * as THREE from "three";
+import { EVERY_CAST } from "./cast.js";
 import { parsePerformance, type MadeParts, type Performance } from "@nswp/core";
 import { askServedList, leadFor, Choir, Jukebox, jukeboxBoard, jukeboxMenu, makeParts, type JukeboxChannel, type HeldPart, type JukeboxControls, type MakePartsProgress, type StageLayout } from "nswp-sdk/music";
 
@@ -117,7 +118,7 @@ async function theWork(work: string): Promise<Performance | null> {
   if (!lists.has(work)) {
     const list = askServedList(`./music/${work}/`);
     lists.set(work, list);
-    void list.then((l) => l && listBytes.set(work, l.parts.reduce((n, p) => ((p.kind ?? "singer") === "singer" || p.singer === "organ" ? n + p.bytes : n), 0)));
+    void list.then((l) => l && listBytes.set(work, l.parts.reduce((n, p) => n + p.bytes, 0)));
   }
   try {
     const res = await fetch(`./music/${work}/performance.json`, { cache: "no-cache" });
@@ -126,7 +127,7 @@ async function theWork(work: string): Promise<Performance | null> {
     if (!read.ok) return null;
     // The carols' organ, and no other instrument yet: the Messiah's strings and oboes stay silent, and off the stage,
     // until the band comes. Each singer's part is unchanged.
-    return { ...read.value, parts: read.value.parts.filter((p) => p.kind !== "instrument" || p.id === "organ") };
+    return read.value;
   } catch {
     return null;
   }
@@ -183,7 +184,7 @@ export async function openChoir(kit: {
   // and the parts it held let go. A work let go is not fetched further (the kit's AbortSignal). So no more than three
   // works' parts are held, and one set of singers (the performance session's measure of NSWP 1298: 48 Docents and every
   // work's parts decoded on arrival; then NSWP 1323's choir per work, two at a time).
-  const choir = new Choir(works.get(first)!, CATHEDRAL_STAGE, { captions: true, furniture: kit.alloy() });
+  const choir = new Choir(works.get(first)!, CATHEDRAL_STAGE, { captions: true, furniture: kit.alloy(), waiting: EVERY_CAST });
   /** Whether the choir has a place for every performer of a work, as `perform` asks. */
   const fits = (perf: Performance): boolean =>
     perf.parts.every((p) => {

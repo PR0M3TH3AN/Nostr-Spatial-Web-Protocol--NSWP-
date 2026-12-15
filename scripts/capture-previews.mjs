@@ -52,7 +52,10 @@ const only = onlyAt < 0 ? null : process.argv.slice(onlyAt + 1).filter((a) => !a
 const softOnly = process.argv.includes("--soft-only");
 const wanted = (name) => !elsewhereOnly && !softOnly && (!only || only.includes(name));
 const before = existsSync(join(outDir, "index.json")) ? JSON.parse(readFileSync(join(outDir, "index.json"), "utf8")) : {};
-const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+// Sealed to this machine: a picture is of the world as it is built, and a world taking it reaches no relay, room or host
+// (every name but 127.0.0.1 is refused, as in the trials' SEALED).
+const SEALED_ARGS = ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--disable-background-networking"];
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED_ARGS, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const index = elsewhereOnly || only || softOnly ? Object.fromEntries(Object.entries(before).filter(([, p]) => !p.elsewhere)) : {};
 /** The soft picture's size and ceiling (core's PREVIEW_LIMITS["pano-soft"]). */
 const SOFT = { width: 256, height: 128, bytes: 16 * 1024 };
@@ -108,7 +111,8 @@ try {
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
-    await page.waitForFunction(() => window.__nswpTest?.state?.ready === true, null, { timeout: 30000 });
+    // Ready, and, for a world whose ground comes after (the Forge makes its terrain in a worker), its `picture-ready`.
+    await page.waitForFunction(() => window.__nswpTest?.state?.ready === true && window.__nswpTest.state["picture-ready"] !== false, null, { timeout: 120000 });
     await page.waitForTimeout(800); // let the scene settle for a frame or two
     const shot = await page.evaluate(() => window.__nswpTest.capturePreview(2048));
     await page.close();

@@ -28,6 +28,7 @@
     "plugin:pack": "node scripts/plugin-pack.mjs",
     "engine:check": "node scripts/build-engine.mjs --check",
     "build:godot": "node scripts/build-godot-example.mjs",
+    "trial:game-standard": "node trials/game-standard.mjs",
     "trial": "NODE_EXTRA_CA_CERTS=\"$HOME/.config/nswp/dev-https/cert.pem\" sh scripts/heavy.sh node",
     "relay": "node trials/stand-in-relay.mjs"
   },

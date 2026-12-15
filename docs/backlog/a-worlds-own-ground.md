@@ -39,7 +39,7 @@ hills, gets these four things wrong:
     `groundAt(head.x, head.z)`, eased with the rig's own easing when it changes under them (a stroke, or a lift), and
     never jolted.
 - `environment: { floor: false }`, beside `skyline`, `dust` and `constellations`: no kit floor plane, for a world that
-  brings its own ground.
+  brings its own ground. Split out as its own item, to ship first: `environment-floor-false`.
 
 ## Done looks like
 

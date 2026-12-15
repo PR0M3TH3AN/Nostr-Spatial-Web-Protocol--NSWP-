@@ -106,7 +106,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.155.0";
+  var KIT_VERSION = "0.157.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8569,7 +8569,7 @@ ${roomName}`)));
       const ownTabs = new Set(world2.sections.filter((x) => x.label !== void 0).map((x) => x.id));
       const tabs2 = Array.isArray(t.tabs) ? [...new Set(t.tabs.slice(0, MENU_LIMITS.sections).filter((id2) => typeof id2 === "string" && ownTabs.has(id2)))] : [];
       if (!refused && name && (t.press === true || tabs2.length))
-        world2.tile = { name, ...icon2 ? { icon: icon2 } : {}, ...t.press === true ? { press: true } : { tabs: tabs2 } };
+        world2.tile = { name, ...icon2 ? { icon: icon2 } : {}, ...t.press === true ? { press: true, ...t.toggle === true ? { toggle: true } : {} } : { tabs: tabs2 } };
     }
     return menuBytes(world2) > MENU_LIMITS.bytes ? null : world2;
   }
@@ -10853,7 +10853,18 @@ postMessage({ t: "started" });
     /** The display's rate where the session doesn't say (Quest 3S's own). */
     assumedHz: 72,
     /** Seen, then reported, this long after the run ends: long tasks are told a little late. */
-    settleMs: 600
+    settleMs: 600,
+    /** Marks kept in a page (the world's phases and the kit's own), and a phase's name's length. */
+    mostMarks: 64,
+    nameChars: 40,
+    /** Long tasks kept for the start-up track. */
+    mostLongTasks: 4e3,
+    /**
+     * Reports kept in the tab until sent, with `meterTo`: the newest this many, and this many characters in all (the
+     * laptop's drop page takes 64 KB a visit).
+     */
+    keptReports: 10,
+    keptChars: 6e4
   };
   var METER_FORMAT = "nswp-meter/1";
   function meterAsked(search) {
@@ -10865,7 +10876,11 @@ postMessage({ t: "started" });
     if (!Number.isFinite(n) || n <= 0)
       return null;
     const seconds = Math.round(Math.min(METER.mostSeconds, Math.max(METER.leastSeconds, n)));
-    return { seconds, to: meterAddress(q2.get("meterTo")) };
+    return { seconds, to: meterAddress(q2.get("meterTo")), note: meterNote(q2.get("meterNote")) };
+  }
+  function meterNote(given) {
+    const kept2 = String(given ?? "").replace(/[^A-Za-z0-9 .,:_+-]/g, "").replace(/\s+/g, " ").trim().slice(0, METER.nameChars).trim();
+    return kept2 || null;
   }
   function meterAddress(given) {
     if (!given)
@@ -10935,6 +10950,11 @@ postMessage({ t: "started" });
       __publicField(this, "part", -1);
       __publicField(this, "parts");
       __publicField(this, "lastScript", null);
+      /** The world's phases, by when each began, and the frames since VR's first in each. */
+      __publicField(this, "phaseMarks", []);
+      __publicField(this, "phaseLast", null);
+      __publicField(this, "phaseLastAt", null);
+      __publicField(this, "phaseScript", null);
       this.seconds = o.seconds;
       this.warmupMs = o.warmupMs ?? METER.warmupMs;
       this.partMs = (o.partSeconds ?? METER.partSeconds) * 1e3;
@@ -10948,6 +10968,11 @@ postMessage({ t: "started" });
         this.first = t;
         this.state = "warming";
       }
+      if (f.hz !== void 0 && Number.isFinite(f.hz) && f.hz > 0) {
+        this.hz = f.hz;
+        this.hzSource = "session";
+      }
+      this.phaseFrame(t, f);
       if (this.state === "warming") {
         if (t < this.first + this.warmupMs)
           return {};
@@ -10973,10 +10998,6 @@ postMessage({ t: "started" });
       const elapsed = t - this.countStart;
       const i = Math.min(this.parts.length - 1, Math.floor(elapsed / this.partMs));
       const s = this.parts[i];
-      if (f.hz !== void 0 && Number.isFinite(f.hz) && f.hz > 0) {
-        this.hz = f.hz;
-        this.hzSource = "session";
-      }
       s.intervals.push(interval);
       s.missed += Math.max(0, Math.round(interval * this.hz / 1e3) - 1);
       if (f.scriptMs !== void 0) {
@@ -10999,8 +11020,57 @@ postMessage({ t: "started" });
       }
       return out;
     }
+    /** A world's phase began at `at` (on the frames' clock): the frames from then are its, until the next. */
+    phase(name, at) {
+      if (this.phaseMarks.length >= METER.mostMarks || !Number.isFinite(at))
+        return;
+      this.phaseMarks.push({ name, at, s: emptyPart() });
+      this.phaseMarks.sort((a, b) => a.at - b.at);
+    }
+    /** The phase going at `t`: the last to begin by then. */
+    phaseOf(t) {
+      let found2 = null;
+      for (const p of this.phaseMarks)
+        if (p.at <= t)
+          found2 = p.s;
+      return found2;
+    }
+    /** A frame for its phase: every frame from VR's first, the warm-up's too. */
+    phaseFrame(t, f) {
+      if (t === this.phaseLastAt) {
+        if (this.phaseScript && f.scriptMs !== void 0)
+          this.phaseScript.list[this.phaseScript.index] += f.scriptMs;
+        return;
+      }
+      if (this.phaseLastAt !== null && t < this.phaseLastAt)
+        return;
+      this.phaseLastAt = t;
+      const before = this.phaseLast;
+      this.phaseLast = t;
+      this.phaseScript = null;
+      const s = before === null ? null : this.phaseOf(t);
+      if (!s || before === null)
+        return;
+      const interval = t - before;
+      s.intervals.push(interval);
+      s.missed += Math.max(0, Math.round(interval * this.hz / 1e3) - 1);
+      if (f.scriptMs !== void 0) {
+        s.script.push(f.scriptMs);
+        this.phaseScript = { list: s.script, index: s.script.length - 1 };
+      }
+      if (f.calls !== void 0)
+        s.calls.push(f.calls);
+      if (f.triangles !== void 0)
+        s.triangles.push(f.triangles);
+    }
+    /** Each of the world's phases with frames or long tasks in it, and when it began. */
+    phases() {
+      return this.phaseMarks.filter((p) => p.s.intervals.length || p.s.longTasks).map((p) => ({ name: p.name, atMs: Math.round(p.at), ...summarise(p.s) }));
+    }
     /** The session was hidden (its menu up): the gap until the next frame isn't counted. */
     hide() {
+      if (this.state !== "done")
+        this.phaseLast = null;
       if (this.state !== "counting")
         return;
       this.hidden++;
@@ -11008,9 +11078,14 @@ postMessage({ t: "started" });
     }
     /** A long task (from a PerformanceObserver), timed on the same clock as the frames. */
     longTask(start2, durationMs) {
-      if (this.countStart === null || start2 < this.countStart)
-        return;
       if (this.endAt !== null && start2 > this.endAt)
+        return;
+      const phase = this.first !== null && start2 >= this.first ? this.phaseOf(start2) : null;
+      if (phase) {
+        phase.longTasks++;
+        phase.longTaskMs += durationMs;
+      }
+      if (this.countStart === null || start2 < this.countStart)
         return;
       const i = Math.min(this.parts.length - 1, Math.floor((start2 - this.countStart) / this.partMs));
       this.parts[i].longTasks++;
@@ -11018,9 +11093,11 @@ postMessage({ t: "started" });
     }
     /** The GPU's time for the frame at `t`, once the browser has it. */
     gpu(t, ms) {
-      if (this.countStart === null || t < this.countStart || !Number.isFinite(ms))
+      if (!Number.isFinite(ms) || this.endAt !== null && t > this.endAt)
         return;
-      if (this.endAt !== null && t > this.endAt)
+      if (this.first !== null && t >= this.first)
+        this.phaseOf(t)?.gpu.push(ms);
+      if (this.countStart === null || t < this.countStart)
         return;
       const i = Math.min(this.parts.length - 1, Math.floor((t - this.countStart) / this.partMs));
       this.parts[i].gpu.push(ms);
@@ -11136,41 +11213,159 @@ postMessage({ t: "started" });
       }
     };
   }
-  function meterLink(to, report) {
-    return `http://${to}/meter#${encodeURIComponent("NSWP-METER " + JSON.stringify(report))}`;
+  function meterLinkFor(to, lines) {
+    return `http://${to}/meter#${encodeURIComponent(lines.join("\n"))}`;
   }
-  function offerSend(to, report) {
-    if (typeof document === "undefined" || !document.body)
+  var KEPT_KEY = "nswp-meter-unsent";
+  function keptStore() {
+    try {
+      return globalThis.sessionStorage ?? null;
+    } catch {
+      return null;
+    }
+  }
+  function keptReports() {
+    try {
+      const got = JSON.parse(keptStore()?.getItem(KEPT_KEY) ?? "[]");
+      return Array.isArray(got) ? got.filter((l) => typeof l === "string" && l.startsWith("NSWP-METER {")) : [];
+    } catch {
+      return [];
+    }
+  }
+  function setKept(lines) {
+    try {
+      if (lines.length)
+        keptStore()?.setItem(KEPT_KEY, JSON.stringify(lines));
+      else
+        keptStore()?.removeItem(KEPT_KEY);
+    } catch {
+    }
+  }
+  function keepReport(line3) {
+    const lines = [...keptReports(), line3];
+    while (lines.length > 1 && (lines.length > METER.keptReports || lines.join("\n").length > METER.keptChars))
+      lines.shift();
+    setKept(lines);
+    return lines;
+  }
+  var SEND_BOX = "nswp-meter-send";
+  function offerSend(to, waiting3) {
+    if (typeof document === "undefined")
+      return;
+    if (!document.body) {
+      document.addEventListener("DOMContentLoaded", () => offerSend(to, waiting3), { once: true });
+      return;
+    }
+    document.getElementById(SEND_BOX)?.remove();
+    if (!waiting3.length)
       return;
     const box = document.createElement("div");
+    box.id = SEND_BOX;
     box.setAttribute("style", "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:8px;font:20px system-ui,sans-serif");
     const send = document.createElement("button");
-    send.textContent = "Send meter report";
+    send.textContent = waiting3.length === 1 ? "Send meter report" : `Send ${waiting3.length} meter reports`;
     send.setAttribute("style", "padding:16px 26px;border:0;border-radius:12px;background:#f7931a;color:#111;font:inherit;cursor:pointer");
     const close = document.createElement("button");
     close.textContent = "\xD7";
     close.setAttribute("aria-label", "Close");
     close.setAttribute("style", "padding:16px 20px;border:0;border-radius:12px;background:#2a3140;color:#e8ecf2;font:inherit;cursor:pointer");
     send.onclick = () => {
-      window.open(meterLink(to, report), "_blank", "noopener");
+      window.open(meterLinkFor(to, waiting3), "_blank", "noopener");
+      setKept(keptReports().filter((l) => !waiting3.includes(l)));
       send.textContent = "Sent? Send again";
     };
     close.onclick = () => box.remove();
     box.append(send, close);
     document.body.append(box);
   }
-  var meterStarted = false;
+  var meterOn = null;
+  function fillIn(on4, o) {
+    const into = on4.o;
+    for (const name of ["label", "kit", "version", "stats", "gl"])
+      if (into[name] === void 0 && o[name] !== void 0)
+        into[name] = o[name];
+    if (o.onReport && !on4.told.includes(o.onReport))
+      on4.told.push(o.onReport);
+  }
+  var meterTrack = null;
+  var trackRefused = false;
+  function trackFor(search) {
+    if (meterTrack)
+      return meterTrack;
+    if (trackRefused && search === void 0)
+      return null;
+    const asked2 = meterAsked(search ?? (typeof location !== "undefined" ? location.search : ""));
+    if (!asked2) {
+      if (search === void 0)
+        trackRefused = true;
+      return null;
+    }
+    const t = { marks: [], longTasks: [], observer: null, run: null };
+    if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask")) {
+      t.observer = new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          if (t.longTasks.length < METER.mostLongTasks)
+            t.longTasks.push({ start: e.startTime, ms: e.duration });
+          t.run?.longTask(e.startTime, e.duration);
+        }
+      });
+      try {
+        t.observer.observe({ type: "longtask", buffered: true });
+      } catch {
+        t.observer = null;
+      }
+    }
+    return meterTrack = t;
+  }
+  var pageNow = () => typeof performance !== "undefined" ? performance.now() : Date.now();
+  function markOn(t, name, by, at = pageNow()) {
+    if (t.marks.length >= METER.mostMarks)
+      return;
+    const named2 = String(name).slice(0, METER.nameChars);
+    t.marks.push({ name: named2, by, at });
+    if (by === "world")
+      t.run?.phase(named2, at);
+    try {
+      performance.mark?.(`nswp-meter:${named2}`);
+    } catch {
+    }
+  }
+  function startupTrack(t) {
+    const marks = [...t.marks].sort((a, b) => a.at - b.at);
+    return marks.map((m, i) => {
+      const until = marks[i + 1]?.at ?? Infinity;
+      const tasks = t.longTasks.filter((l) => l.start >= m.at && l.start < until);
+      return { name: m.name, by: m.by, atMs: Math.round(m.at), longTasks: tasks.length, longTaskMs: Math.round(tasks.reduce((n, l) => n + l.ms, 0)) };
+    });
+  }
+  function runId() {
+    const bytes = new Uint8Array(8);
+    const c = globalThis.crypto;
+    if (c?.getRandomValues)
+      c.getRandomValues(bytes);
+    else
+      for (let i = 0; i < bytes.length; i++)
+        bytes[i] = Math.floor(Math.random() * 256);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
   function startMeter(o = {}) {
     const search = o.search ?? (typeof location !== "undefined" ? location.search : "");
     const asked2 = meterAsked(search);
-    if (!asked2 || meterStarted)
+    if (meterOn) {
+      fillIn(meterOn, o);
+      return meterOn.handle;
+    }
+    if (!asked2)
       return null;
-    meterStarted = true;
+    const told = o.onReport ? [o.onReport] : [];
+    const shared2 = { ...o, onReport: (report) => told.forEach((tell2) => tell2(report)) };
+    const t = trackFor(search);
     let current = null;
     const watch2 = (session2) => {
       if (!session2 || typeof session2.requestAnimationFrame !== "function" || current)
         return;
-      const run2 = meterRun(session2, asked2, o, () => {
+      markOn(t, "vr start", "kit");
+      const run2 = meterRun(session2, asked2, shared2, t, () => {
         if (current === run2)
           current = null;
       });
@@ -11191,21 +11386,32 @@ postMessage({ t: "started" });
         });
       };
     }
-    console.info(`NSWP meter on: ${asked2.seconds} s from 5 s after VR starts${asked2.to ? `, report offered to ${asked2.to}` : ""}.`);
-    return { seconds: asked2.seconds, watch: (session2) => watch2(session2), stop: () => current?.stop() };
+    console.info(`NSWP meter on: ${asked2.seconds} s from 5 s after VR starts${asked2.to ? `, report offered to ${asked2.to}` : ""}${asked2.note ? `, called "${asked2.note}"` : ""}.`);
+    if (asked2.to)
+      offerSend(asked2.to, keptReports());
+    const handle = { seconds: asked2.seconds, watch: (session2) => watch2(session2), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
+    meterOn = { handle, o: shared2, told };
+    return handle;
   }
-  function meterRun(session2, asked2, o, done) {
+  function meterRun(session2, asked2, o, track, done) {
     const count3 = new MeterCount({ seconds: asked2.seconds });
+    const run2 = runId();
     const timer = gpuTimer(o.gl, (t, ms) => count3.gpu(t, ms));
     let reported = false;
-    const observer = typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask") ? new PerformanceObserver((list) => {
-      for (const e of list.getEntries())
-        count3.longTask(e.startTime, e.duration);
-    }) : null;
-    try {
-      observer?.observe({ type: "longtask" });
-    } catch {
-    }
+    for (const m of track.marks)
+      if (m.by === "world")
+        count3.phase(m.name, m.at);
+    track.run = count3;
+    let firstFrame = true;
+    let firstInput = true;
+    const input = () => {
+      if (!firstInput)
+        return;
+      firstInput = false;
+      markOn(track, "first input", "kit");
+    };
+    session2.addEventListener("selectstart", input);
+    session2.addEventListener("squeezestart", input);
     const raf = session2.requestAnimationFrame.bind(session2);
     session2.requestAnimationFrame = (callback) => raf((t, frame2) => {
       const s = performance.now();
@@ -11219,6 +11425,10 @@ postMessage({ t: "started" });
         try {
           timer?.poll();
         } catch {
+        }
+        if (firstFrame) {
+          firstFrame = false;
+          markOn(track, "first frame", "kit", t);
         }
         const stats = o.stats?.();
         const step = count3.frame(t, {
@@ -11247,14 +11457,18 @@ postMessage({ t: "started" });
         return;
       reported = true;
       setTimeout(() => {
-        observer?.disconnect();
+        if (track.run === count3)
+          track.run = null;
         const { parts: parts4, whole: whole2 } = count3.summary();
         const layer = session2.renderState?.baseLayer;
         const nav = navigator;
         const ua = nav.userAgent ?? "";
         const r = {
           format: METER_FORMAT,
+          run: run2,
           label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
+          ...o.version ? { version: String(o.version).slice(0, METER.nameChars) } : {},
+          ...asked2.note ? { note: asked2.note } : {},
           browser: browserName(ua),
           userAgent: ua.slice(0, 200),
           page: typeof location !== "undefined" ? location.origin + location.pathname : "",
@@ -11275,13 +11489,16 @@ postMessage({ t: "started" });
             ...session2.supportedFrameRates ? { frameRates: Array.from(session2.supportedFrameRates) } : {}
           },
           parts: parts4,
-          whole: whole2
+          whole: whole2,
+          cadence: "page",
+          startup: startupTrack(track),
+          phases: count3.phases()
         };
         console.info("NSWP-METER " + JSON.stringify(r));
         globalThis.__nswpMeter = r;
         o.onReport?.(r);
         if (asked2.to)
-          offerSend(asked2.to, r);
+          offerSend(asked2.to, keepReport("NSWP-METER " + JSON.stringify(r)));
         done();
       }, METER.settleMs);
     }
@@ -13125,6 +13342,70 @@ ${e.o.says}`;
     };
   }
 
+  // packages/sdk/src/ui/icons.ts
+  var ICONS = {
+    home: "M4 11.5 12 4l8 7.5M6 10v10h12V10M10 20v-5h4v5",
+    turn: "M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5",
+    room: "M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2.5 20a6 6 0 0 1 12 0M16.5 11.5a2.5 2.5 0 1 0 0-5M17.5 14.6A5 5 0 0 1 21.5 20",
+    leave: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
+    mic: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6",
+    micOff: "M9 9v2a3 3 0 0 0 4.6 2.5M15 10.5V6a3 3 0 0 0-5.7-1.3M6 11a6 6 0 0 0 9.6 4.8M18 11a6 6 0 0 1-.4 2.2M12 17v4M9 21h6M4 4l16 16",
+    list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+    vr: "M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-3.5l-2-2.5h-3L8.5 17H5a2 2 0 0 1-2-2V9ZM8 12h.01M16 12h.01",
+    exit: "M18 6 6 18M6 6l12 12",
+    look: "M12 3s6 6.3 6 11a6 6 0 0 1-12 0c0-4.7 6-11 6-11ZM9 14a3 3 0 0 0 3 3",
+    help: "M9.2 9a3 3 0 1 1 4.6 2.5c-1 .7-1.8 1.4-1.8 2.7M12 18h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z",
+    menu: "M4 7h16M4 12h16M4 17h10",
+    /** An arched doorway: this project's mark for a way through. */
+    door: "M7 21V10a5 5 0 0 1 10 0v11M5 21h14M14.5 14h.01",
+    link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.700l1-1",
+    save: "M7 4h10v17l-5-3.5L7 21V4Z",
+    /** For the visitor's own music: play, pause, the song after and before, a little way on and back, and how it goes. */
+    play: "M7 4.5v15l12-7.5Z",
+    pause: "M8 5v14M16 5v14",
+    next: "M6 5.5v13l10-6.5ZM19 5v14",
+    previous: "M18 5.5v13L8 12ZM5 5v14",
+    rewind: "M11 7v10l-7-5ZM20 7v10l-7-5Z",
+    forward: "M13 7v10l7-5ZM4 7v10l7-5Z",
+    shuffle: "M3 7h4l8 10h5M3 17h4l2.5-3.1M12.5 10.100 15 7h5M17 4l3 3-3 3M17 14l3 3-3 3",
+    repeat: "M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4",
+    music: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+    pin: "M9 4h6l-1 6 3 3H7l3-3-1-6ZM12 13v7",
+    step: "M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.800-6 10-6 10ZM12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
+    size: "M4 18 9 6l5 12M5.700 14h6.600M15 18l3.500-8 3.500 8M16 15.700h5",
+    /** Filling the screen: four corners drawn out. */
+    full: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+    motion: "M3 12h4l3-7 4 14 3-7h4",
+    check: "M5 12.500 10 17.500 19 7",
+    camera: "M4 8h3l1.5-2h7L17 8h3v11H4ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z",
+    selfie: "M4 5h16v14H4ZM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM7.5 19a4.5 4.5 0 0 1 9 0",
+    record: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+    /** A panel: a frame with a bar along its top. */
+    panel: "M4 5h16v14H4ZM4 9h16M15 7h.01M17.5 7h.01",
+    note: "M6 3h9l4 4v14H6ZM14 3v5h5M9 13h7M9 17h5",
+    /** A loudspeaker, sounding and crossed out. */
+    sound: "M4 9.500v5h3.500L13 19V5L7.500 9.500ZM16.500 9a4.500 4.500 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11",
+    soundOff: "M4 9.500v5h3.500L13 19V5L7.500 9.500ZM16.500 9.500l4.500 5M21 9.500l-4.500 5",
+    you: "M12 11.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5ZM5 20.5a7 7 0 0 1 14 0",
+    close: "M6 6l12 12M18 6 6 18",
+    key: "M14.5 9.5a3.5 3.5 0 1 0-3.4 3.5L4 20v-3h3v-3h3l1.6-1.6M16 8h.01",
+    chat: "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM8 10h8M8 13h5",
+    people: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20a6 6 0 0 1 12 0M16 11a2.5 2.5 0 1 0 0-5M21 20a5 5 0 0 0-4-4.9",
+    // What a door says its world offers (door-offers.ts), where no drawing above already says it.
+    bag: "M6 8h12l1.2 12H4.8L6 8ZM9 8V6.5a3 3 0 0 1 6 0V8",
+    trophy: "M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4",
+    tip: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z",
+    // An envelope: a world that is by invitation (the eighth thing a door shows).
+    invite: "M4 6h16v12H4ZM4 7l8 6 8-6",
+    /** A seat seen from the side, and someone getting up from one (docs/plans/seats.md, part 3). */
+    sit: "M7 3v10h10v8M7 13v8M7 9h9",
+    stand: "M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM12 9v7M9 21l3-5 3 5M8 12h8",
+    coin: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM14.6 9.6c-.5-1-1.4-1.6-2.6-1.6-1.5 0-2.6.8-2.6 2s1 1.7 2.6 2 2.6.8 2.6 2-1.1 2-2.6 2c-1.2 0-2.1-.6-2.6-1.6M12 6.5V8M12 16v1.5",
+    /** Ground made: a mound with a plus over it, and ground dug: a shovel (a world's sculpting, the Forge's two brushes). */
+    raise: "M3 20h18M5.5 20a6.5 6 0 0 1 13 0M12 3.5v6M9 6.5h6",
+    dig: "M16 3l5 5M18.5 5.5 11 13M8.5 10.5l5 5-2.8 2.8a3.54 3.54 0 0 1-5-5Z"
+  };
+
   // packages/sdk/src/ui/own-look.ts
   var KEY4 = "nswp:own-look";
   var watchers4 = /* @__PURE__ */ new Set();
@@ -13450,7 +13731,9 @@ ${e.o.says}`;
           return false;
         }
         const name = m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim().slice(0, WORLD_TILE_REFUSED.nameMost);
-        worldTile = { ...m, name, ...m.tabs ? { tabs: [...new Set(m.tabs)] } : {} };
+        const known = m.icon === void 0 || Object.hasOwn(ICONS, m.icon);
+        if (!known) console.warn(`NSWP: controls.worldMenu: there is no icon "${String(m.icon)}"; the tile goes without one. The kit's icons: ${Object.keys(ICONS).join(", ")}.`);
+        worldTile = { ...m, name, ...known ? {} : { icon: void 0 }, ...m.tabs ? { tabs: [...new Set(m.tabs)] } : {} };
         for (const id2 of worldTile.tabs ?? []) tellOfTab(id2);
         changed();
         return true;
@@ -13610,7 +13893,7 @@ ${e.o.says}`;
           corner: hudNow() === "own" ? skin.mark.corner : corner,
           // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
           keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
-          world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press } : null,
+          world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press, toggle: !!worldTile.press && worldTile.toggle === true } : null,
           chat: chat.view(),
           feed: feed.view(),
           letters: letters.view()
@@ -19064,70 +19347,6 @@ ${e.o.says}`;
   }
   var count2 = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   var capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-
-  // packages/sdk/src/ui/icons.ts
-  var ICONS = {
-    home: "M4 11.5 12 4l8 7.5M6 10v10h12V10M10 20v-5h4v5",
-    turn: "M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5",
-    room: "M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2.5 20a6 6 0 0 1 12 0M16.5 11.5a2.5 2.5 0 1 0 0-5M17.5 14.6A5 5 0 0 1 21.5 20",
-    leave: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
-    mic: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6",
-    micOff: "M9 9v2a3 3 0 0 0 4.6 2.5M15 10.5V6a3 3 0 0 0-5.7-1.3M6 11a6 6 0 0 0 9.6 4.8M18 11a6 6 0 0 1-.4 2.2M12 17v4M9 21h6M4 4l16 16",
-    list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
-    vr: "M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-3.5l-2-2.5h-3L8.5 17H5a2 2 0 0 1-2-2V9ZM8 12h.01M16 12h.01",
-    exit: "M18 6 6 18M6 6l12 12",
-    look: "M12 3s6 6.3 6 11a6 6 0 0 1-12 0c0-4.7 6-11 6-11ZM9 14a3 3 0 0 0 3 3",
-    help: "M9.2 9a3 3 0 1 1 4.6 2.5c-1 .7-1.8 1.4-1.8 2.7M12 18h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z",
-    menu: "M4 7h16M4 12h16M4 17h10",
-    /** An arched doorway: this project's mark for a way through. */
-    door: "M7 21V10a5 5 0 0 1 10 0v11M5 21h14M14.5 14h.01",
-    link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.700l1-1",
-    save: "M7 4h10v17l-5-3.5L7 21V4Z",
-    /** For the visitor's own music: play, pause, the song after and before, a little way on and back, and how it goes. */
-    play: "M7 4.5v15l12-7.5Z",
-    pause: "M8 5v14M16 5v14",
-    next: "M6 5.5v13l10-6.5ZM19 5v14",
-    previous: "M18 5.5v13L8 12ZM5 5v14",
-    rewind: "M11 7v10l-7-5ZM20 7v10l-7-5Z",
-    forward: "M13 7v10l7-5ZM4 7v10l7-5Z",
-    shuffle: "M3 7h4l8 10h5M3 17h4l2.5-3.1M12.5 10.100 15 7h5M17 4l3 3-3 3M17 14l3 3-3 3",
-    repeat: "M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4",
-    music: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
-    pin: "M9 4h6l-1 6 3 3H7l3-3-1-6ZM12 13v7",
-    step: "M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.800-6 10-6 10ZM12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
-    size: "M4 18 9 6l5 12M5.700 14h6.600M15 18l3.500-8 3.500 8M16 15.700h5",
-    /** Filling the screen: four corners drawn out. */
-    full: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
-    motion: "M3 12h4l3-7 4 14 3-7h4",
-    check: "M5 12.500 10 17.500 19 7",
-    camera: "M4 8h3l1.5-2h7L17 8h3v11H4ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z",
-    selfie: "M4 5h16v14H4ZM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM7.5 19a4.5 4.5 0 0 1 9 0",
-    record: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
-    /** A panel: a frame with a bar along its top. */
-    panel: "M4 5h16v14H4ZM4 9h16M15 7h.01M17.5 7h.01",
-    note: "M6 3h9l4 4v14H6ZM14 3v5h5M9 13h7M9 17h5",
-    /** A loudspeaker, sounding and crossed out. */
-    sound: "M4 9.500v5h3.500L13 19V5L7.500 9.500ZM16.500 9a4.500 4.500 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11",
-    soundOff: "M4 9.500v5h3.500L13 19V5L7.500 9.500ZM16.500 9.500l4.500 5M21 9.500l-4.500 5",
-    you: "M12 11.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5ZM5 20.5a7 7 0 0 1 14 0",
-    close: "M6 6l12 12M18 6 6 18",
-    key: "M14.5 9.5a3.5 3.5 0 1 0-3.4 3.5L4 20v-3h3v-3h3l1.6-1.6M16 8h.01",
-    chat: "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM8 10h8M8 13h5",
-    people: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20a6 6 0 0 1 12 0M16 11a2.5 2.5 0 1 0 0-5M21 20a5 5 0 0 0-4-4.9",
-    // What a door says its world offers (door-offers.ts), where no drawing above already says it.
-    bag: "M6 8h12l1.2 12H4.8L6 8ZM9 8V6.5a3 3 0 0 1 6 0V8",
-    trophy: "M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4",
-    tip: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z",
-    // An envelope: a world that is by invitation (the eighth thing a door shows).
-    invite: "M4 6h16v12H4ZM4 7l8 6 8-6",
-    /** A seat seen from the side, and someone getting up from one (docs/plans/seats.md, part 3). */
-    sit: "M7 3v10h10v8M7 13v8M7 9h9",
-    stand: "M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM12 9v7M9 21l3-5 3 5M8 12h8",
-    coin: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM14.6 9.6c-.5-1-1.4-1.6-2.6-1.6-1.5 0-2.6.8-2.6 2s1 1.7 2.6 2 2.6.8 2.6 2-1.1 2-2.6 2c-1.2 0-2.1-.6-2.6-1.6M12 6.5V8M12 16v1.5",
-    /** Ground made: a mound with a plus over it, and ground dug: a shovel (a world's sculpting, the Forge's two brushes). */
-    raise: "M3 20h18M5.5 20a6.5 6 0 0 1 13 0M12 3.5v6M9 6.5h6",
-    dig: "M16 3l5 5M18.5 5.5 11 13M8.5 10.5l5 5-2.8 2.8a3.54 3.54 0 0 1-5-5Z"
-  };
 
   // packages/sdk/src/offer-icons.ts
   var OFFER_ICONS = {
@@ -66079,7 +66298,7 @@ if (fuv.x <= 1.0) {
         rows: s.items.filter((i) => !(s.id === "travel" && !own2 && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW)))
       })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
       // The world's own tile beside the client's arch (core `MenuTile`): its name and icon, and its tabs or its press.
-      ...view2.world ? { tile: { name: view2.world.name, ...view2.world.icon ? { icon: view2.world.icon } : {}, ...view2.world.press ? { press: true } : { tabs: view2.world.tabs } } } : {},
+      ...view2.world ? { tile: { name: view2.world.name, ...view2.world.icon ? { icon: view2.world.icon } : {}, ...view2.world.press ? { press: true, ...view2.world.toggle ? { toggle: true } : {} } : { tabs: view2.world.tabs } } } : {},
       // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
       // stand in the Bag, the visitor's own tab, which is never said upward: so they go up as rows of no tab, and lead
       // the client's bar as they lead the world's (core `MenuWorld.hand`). None on a touch screen, where the world
@@ -66729,6 +66948,12 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
   pointer-events: auto; display: grid; place-items: center; width: ${T.w}px; height: ${T.h}px; padding: 0; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; }
 .menu .mark { margin-bottom: ${T.h - A.h - 2 * A.y}px; }
 .menu:hover, .menu[aria-expanded="true"] { border-color: rgb(var(--accent)); }
+/* The arch as a toggle: while BitPortal's menu is open, its spot wears the game's face, in the game's colour. */
+.back-face { display: none; place-items: center; width: ${Math.round(T.w * 0.6)}px; height: ${Math.round(T.w * 0.6)}px; border-radius: 7px; overflow: hidden; color: rgb(var(--world)); }
+.back-face svg { width: 78%; height: 78%; }
+:is(.menu, .quiet).back .mark { display: none; }
+:is(.menu, .quiet).back .back-face { display: grid; }
+:is(.menu, .quiet).back { border-color: rgb(var(--world)); }
 /* The hint: on hover with a mouse, and nowhere else. Below the tile, or above it in a bottom corner; its own corner's side. */
 .hint { display: none; position: absolute; top: calc(100% + 6px); right: 0; white-space: nowrap; pointer-events: none;
   padding: 4px 8px; border-radius: 7px; font-size: .82em; font-weight: 600; letter-spacing: .01em;
@@ -67234,8 +67459,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const id2 = el("div", { class: "id glass" }, el("span", { class: "mark", "aria-hidden": "true" }), el("div", {}, title, address));
     const barShown = (presence3, pad = false) => !pad && presence3 === "full";
     const hint2 = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
-    const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint2());
-    const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint2());
+    const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
+    const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2());
+    const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2());
     const worldFace = el("span", { class: "face", "aria-hidden": "true" });
     const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
     const worldTile = el("button", { class: "world-tile glass", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", hidden: "" }, worldFace, worldHint);
@@ -67391,9 +67617,23 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const drawWorldTile = (whole2) => {
       const w = whole2.world;
       host.style.setProperty("--world", rgb(w?.accent ?? whole2.theme.accent));
-      worldTile.hidden = !w || whole2.presence === "hidden";
+      worldTile.hidden = !w || whole2.presence === "hidden" || w.toggle;
       worldTile.setAttribute("aria-expanded", String(open3 && controls2.menuOf === "world"));
       menu2.setAttribute("aria-expanded", String(open3 && controls2.menuOf === "kit"));
+      const back = backToGame2(whole2);
+      for (const b of [menu2, quiet]) {
+        b.classList.toggle("back", back);
+        b.setAttribute("aria-label", back && w ? `Back to ${w.name}` : "Menu");
+        if (back && w) {
+          const words2 = b.querySelector(".hint");
+          if (words2) words2.textContent = `Back to ${w.name}`;
+          const face2 = b.querySelector(".back-face");
+          if (face2 && face2.getAttribute("data-icon") !== (w.icon ?? "list")) {
+            face2.setAttribute("data-icon", w.icon ?? "list");
+            face2.replaceChildren(...[icon(w.icon ?? "list")].filter((x) => !!x));
+          }
+        }
+      }
       if (!w) return void (worldDrawn = "");
       const picture2 = w.picture?.() ?? null;
       const said4 = JSON.stringify([w.name, w.icon, w.press, picture2 ? markOf2(picture2) : 0]);
@@ -67431,6 +67671,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       controls2.say("BitPortal's menu: the arch, or \u2190 then Enter.");
     };
+    const backToGame2 = (whole2) => !!whole2.world?.toggle && open3 && controls2.menuOf === "kit";
+    const goBack = () => {
+      if (up) stepOut();
+      else setOpen2(false);
+    };
     const openWorld = (first = false) => {
       const w = controls2.view().world;
       if (!w) return;
@@ -67467,7 +67712,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (w) openWorld(true);
       else openKit();
     };
-    const stepIn = () => {
+    const stepIn = (then = openFirst) => {
       if (up) return;
       up = true;
       try {
@@ -67475,7 +67720,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       } catch {
       }
       draw();
-      openFirst();
+      then();
     };
     const stepOut = () => {
       if (!up) return;
@@ -68166,7 +68411,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const quietWords = "Menu, ~";
       for (const [b, w] of [[menu2, hintWords], [quiet, quietWords]]) {
         const words2 = b.querySelector(".hint");
-        if (words2 && words2.textContent !== w) words2.textContent = w;
+        if (!b.classList.contains("back") && words2 && words2.textContent !== w) words2.textContent = w;
       }
       title.textContent = view2.title;
       address.textContent = view2.address;
@@ -68507,9 +68752,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         setOpen2(true, back);
       }
     });
-    menu2.addEventListener("click", () => open3 && controls2.menuOf === "kit" ? setOpen2(false) : openKit());
+    menu2.addEventListener("click", () => backToGame2(controls2.view()) ? goBack() : open3 && controls2.menuOf === "kit" ? setOpen2(false) : openKit());
     worldTile.addEventListener("click", () => open3 && controls2.menuOf === "world" ? setOpen2(false) : openWorld());
-    quiet.addEventListener("click", () => up ? stepOut() : stepIn());
+    quiet.addEventListener("click", () => backToGame2(controls2.view()) ? goBack() : up ? stepOut() : controls2.view().world?.toggle ? stepIn(openKit) : stepIn());
     let markRest = null;
     quiet.addEventListener("pointerenter", (e) => {
       if (e.pointerType !== "mouse" || document.pointerLockElement) return;
@@ -68581,6 +68826,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (pin) openPin(pin.id);
     };
     addEventListener("keydown", onKey);
+    const onEscapeFirst = (e) => {
+      if (e.key !== "Escape" || !open3 || chatOnly || host.hidden || !plainPress(e)) return;
+      const at = e.composedPath()[0];
+      if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
+      if (escapeDoes({ menuOpen: open3, held: escapeHeld() }) !== "close-menu") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setOpen2(false);
+    };
+    addEventListener("keydown", onEscapeFirst, true);
     full.addEventListener("click", () => {
       void fullscreenButton.press(controls2).then(draw);
     });
@@ -68743,6 +68998,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         stopSay();
         if (saysClear) clearInterval(saysClear);
         removeEventListener("keydown", onKey);
+        removeEventListener("keydown", onEscapeFirst, true);
         stopLeft();
         document.removeEventListener("fullscreenchange", draw);
         removeEventListener("keydown", onSummonKey, listening);
@@ -69319,7 +69575,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
     }
     const press2 = d.press === true && !tabs.length ? () => tell({ type: "world-menu" }) : void 0;
-    const taken = controls.worldMenu({ name: words(d.name, 40), ...typeof d.icon === "string" && d.icon ? { icon: d.icon } : {}, ...tabs.length ? { tabs } : {}, ...press2 ? { press: press2 } : {} });
+    const taken = controls.worldMenu({ name: words(d.name, 40), ...typeof d.icon === "string" && d.icon ? { icon: d.icon } : {}, ...tabs.length ? { tabs } : {}, ...press2 ? { press: press2, ...d.toggle === true ? { toggle: true } : {} } : {} });
     if (!taken) {
       for (const id2 of worldAdded.rows) controls.remove(id2);
       worldAdded.rows = [];
@@ -70627,7 +70883,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     if (ask.press === "open" || ask.press === "world") {
       const m = sheetFor(controls2);
       const tile = controls2.worldTile;
-      if (ask.press === "world" && tile?.press) tile.press();
+      if (ask.press === "open" && backToGame(view2)) {
+        setOpen(false);
+      } else if (ask.press === "world" && view2.world?.toggle) {
+      } else if (ask.press === "world" && tile?.press) tile.press();
       else if (ask.press === "world" && !view2.world) {
       } else {
         const section = ask.press === "world" ? view2.world?.tabs[0] ?? "" : "";
@@ -70642,13 +70901,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     const aimed = ask.aimed === "open" || ask.aimed === "world" ? ask.aimed : "";
     const world2 = view2.world;
-    const sig = JSON.stringify([view2.theme.accent, view2.theme.ink, view2.theme.glass, world2?.name, world2?.icon, world2?.accent, world2?.picture?.() ? 1 : 0, aimed]);
+    const sig = JSON.stringify([view2.theme.accent, view2.theme.ink, view2.theme.glass, world2?.name, world2?.icon, world2?.accent, world2?.picture?.() ? 1 : 0, aimed, backToGame(controls2.view())]);
     if (sig !== tilesSig) {
       tilesSig = sig;
       tilesAimed = aimed;
       tilesStamp++;
     }
-    return JSON.stringify({ stamp: tilesStamp, w, h, world: !!world2, open: open2 });
+    return JSON.stringify({ stamp: tilesStamp, w, h, world: !!world2 && !world2.toggle, open: open2 });
   }
   function armTilesPixels() {
     const parts4 = engineParts();
@@ -70664,12 +70923,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const hg = half.getContext("2d");
     const view2 = parts4.controls.view();
     g.clearRect(0, 0, c.width, c.height);
-    paintArchTile(hg, half.width, half.height, view2.theme, tilesAimed === "open");
+    if (backToGame(view2)) paintWorldTile(hg, half.width, half.height, view2, tilesAimed === "open");
+    else paintArchTile(hg, half.width, half.height, view2.theme, tilesAimed === "open");
     g.drawImage(half, 0, 0);
     paintWorldTile(hg, half.width, half.height, view2, tilesAimed === "world");
     g.drawImage(half, ARM_TILE_PX.w, 0);
     return g.getImageData(0, 0, c.width, c.height).data;
   }
+  var backToGame = (view2) => !!view2.world?.toggle && open2;
   var tilesStamp = 0;
   var tilesSig = "";
   var tilesAimed = "";

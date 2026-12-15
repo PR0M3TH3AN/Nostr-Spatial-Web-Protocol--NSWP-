@@ -5,16 +5,20 @@
 //
 //   node scripts/quest-meter-read.mjs [~/bitbrowser-build/logs/headset.log] [--since HH:MM] [--json]
 //   node scripts/quest-meter-read.mjs ~/bitbrowser-build/logs/inbox/20261214-103824-meter.txt
+//   node scripts/quest-meter-read.mjs ~/.local/state/nswp/meter-inbox     every report the local server took
 //
 // It understands two kinds of line:
 // - "NSWP-METER {...}": the kit meter's report (@nswp/core startMeter), one line per run, with
 //   its parts already split by the meter's own clock. Also what a "-meter.txt" inbox drop holds.
+// - "NSWP-METER-CHECK {...}": a line from the Workshop's meter check (the owner's Quest check 86), naming
+//   the way it reached the laptop; printed as a table, one row each.
 // - "[combatrig:xr] {...}": COMBATRIG's own ?perf=1 window, one per ~10 s of XR frames, as a JSON
 //   string. The windows are grouped into runs (a gap over 30 s, or another page, starts a new run)
 //   and into 30-s parts counted from the run's first window, which only approximates the route's
 //   parts: the first window closes 10 s after the first frame.
 // It reads nothing else and sends nothing anywhere.
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { homedir } from 'node:os';
 
@@ -120,28 +124,48 @@ function printCombatrig(run, n) {
 }
 
 function printMeter(report, n) {
-  const where = [report.label, report.browser, report.page].filter(Boolean).join(', ');
+  const where = [report.note ? `"${report.note}"` : null, report.label, report.browser, report.page].filter(Boolean).join(', ');
   console.log(`\nKit meter report ${n}: ${where}`);
   if (report.unreadable) { console.log(`  unreadable: ${report.unreadable}`); return; }
-  console.log(`  ${report.hz ?? '?'} Hz, ${report.seconds ?? '?'} s counted${report.endedEarly ? ' (VR ended early)' : ''}; gpu: ${report.gpu ?? 'not given'}`);
+  const hz = report.hzSource === 'assumed' ? `${report.hz ?? '?'} Hz (assumed, the session gave none)` : `${report.hz ?? '?'} Hz`;
+  console.log(`  run ${report.run ?? '?'}${report.version ? `, ${report.version}` : ''}${report.kit ? `, kit ${report.kit}` : ''}; eye ${report.device?.eyeWidth ?? '?'}×${report.device?.eyeHeight ?? '?'}`);
+  console.log(`  ${hz}, ${report.seconds ?? '?'} s counted${report.endedEarly ? ' (VR ended early)' : ''}; gpu: ${report.gpu ?? 'not given'}; frame times are the page's own callbacks, not frames the headset delivered`);
   const cols = ['part', 'frames', 'medianMs', 'p95Ms', 'p99Ms', 'worstMs', 'missed', 'missedPct', 'scriptMedianMs', 'scriptP95Ms', 'longTasks', 'longTaskMs', 'gpuMedianMs', 'calls', 'triangles'];
   console.log(cols.join('\t'));
   for (const p of [...(report.parts ?? []), ...(report.whole ? [{ part: 'all', ...report.whole }] : [])]) {
     console.log(cols.map((c) => p[c] ?? '-').join('\t'));
   }
+  if (report.startup?.length) {
+    console.log('  start-up track (from the page\'s start):');
+    for (const m of report.startup) console.log(`    ${String(m.atMs).padStart(7)} ms  ${m.by === 'kit' ? '[kit] ' : ''}${m.name}${m.longTasks ? `  (${m.longTasks} long task(s), ${m.longTaskMs} ms, before the next)` : ''}`);
+  }
+  if (report.phases?.length) {
+    console.log('  by phase (VR frames from the first, warm-up included):');
+    console.log(['phase', ...cols.slice(1)].join('\t'));
+    for (const p of report.phases) console.log([p.name, ...cols.slice(1).map((c) => p[c] ?? '-')].join('\t'));
+  }
+}
+
+function printChecks(checks) {
+  console.log(`\nMeter check (Quest check 86): ${checks.length} line(s) reached the laptop`);
+  console.log(['at', 'run', 'way', 'browser'].join('\t'));
+  for (const c of checks) console.log([c.at ?? '?', c.run ?? '?', c.way ?? '?', String(c.browser ?? '?').slice(0, 90)].join('\t'));
 }
 
 async function main() {
-  statSync(file);
+  // A folder (the local server's meter inbox) is every "-meter.txt" in it, oldest first.
+  const files = statSync(file).isDirectory() ? readdirSync(file).filter((f) => f.endsWith('-meter.txt')).sort().map((f) => join(file, f)) : [file];
   const sinceMs = since ? (([h, m]) => (+h * 60 + +m) * 60_000)(since.split(':')) : null;
   const windows = [];
   const reports = [];
+  const checks = [];
   let unreadableWindows = 0;
-  const lines = createInterface({ input: createReadStream(file, 'utf8'), crlfDelay: Infinity });
-  for await (const line of lines) {
+  for (const one of files) for await (const line of createInterface({ input: createReadStream(one, 'utf8'), crlfDelay: Infinity })) {
     if (!line.includes('[combatrig:xr]') && !line.includes('NSWP-METER')) continue;
     const { clock, source, message } = parseLogLine(line);
     if (sinceMs != null && clock != null && clock < sinceMs) continue;
+    const checked = payload(message, 'NSWP-METER-CHECK');
+    if (checked) { checks.push(checked); continue; }
     const meter = payload(message, 'NSWP-METER');
     if (meter) { reports.push(meter); continue; }
     const w = payload(message, '[combatrig:xr]');
@@ -149,9 +173,10 @@ async function main() {
     windows.push({ at: clock, source, w });
   }
   const runs = groupRuns(windows);
-  if (asJson) { console.log(JSON.stringify({ file, reports, combatrig: runs, unreadableWindows }, null, 1)); return; }
-  console.log(`${file}: ${reports.length} kit meter report(s), ${runs.length} COMBATRIG run(s)`);
+  if (asJson) { console.log(JSON.stringify({ file, reports, checks, combatrig: runs, unreadableWindows }, null, 1)); return; }
+  console.log(`${file}${files.length > 1 || files[0] !== file ? ` (${files.length} file(s))` : ''}: ${reports.length} kit meter report(s), ${runs.length} COMBATRIG run(s)${checks.length ? `, ${checks.length} meter check line(s)` : ''}`);
   reports.forEach((r, i) => printMeter(r, i + 1));
+  if (checks.length) printChecks(checks);
   runs.forEach((r, i) => printCombatrig(r, i + 1));
   if (unreadableWindows) {
     console.log(`\n${unreadableWindows} [combatrig:xr] line(s) had no numbers: COMBATRIG logged an object, which the log keeps only as "[object Object]". It needs to log JSON.stringify(...).`);

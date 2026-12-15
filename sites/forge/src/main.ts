@@ -2,7 +2,8 @@
  * The Forge: a proof of concept of the owner's hash-to-world design (v0.2; docs/backlog/forge-hash-to-world.md). A
  * world kept as a recipe (a seed, rolling hills, then sculpt strokes in order), named by the SHA-256 of its canonical
  * form, its terrain made on this device from it. Sculpt with the mouse at a desk or the trigger in a headset; undo and
- * redo; reopen any state from its hash. The alpha has its own build and publisher.
+ * redo; reopen any state from its hash. A listed world (sites.json), built by `npm run build` with the others; its
+ * mesher is its own file beside the page (sites.json `workers`).
  *
  * My Worlds keeps named revisions and opt-in account saves. ?open= offers a verified import as a copy.
  *
@@ -20,6 +21,11 @@ import { myWorlds } from "./worlds.js";
 import { opening } from "./opening.js";
 
 let forge: Forge | null = null;
+/** Where its doors stand (`doors` below), to hold each on the ground under it. */
+const DOORS: [number, number, number][] = [
+  [-5.5, 0, 7.5],
+  [5.5, 0, 7.5],
+];
 
 void startWorld({
   site: "forge",
@@ -29,18 +35,13 @@ void startWorld({
     "Choose Add ground or Dig. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x202630, accent: 0xffad54, text: "#f5f7ff" },
   environment: { skyline: false, constellations: false, dust: false },
-  entryPoints: {
-    "main-entrance": {
-      position: [0, 0, 4],
-      yaw: 0,
-      places: [
-        { position: [-1.2, 0, 4], yaw: 0 },
-        { position: [1.2, 0, 4], yaw: 0 },
-        { position: [0, 0, 5.2], yaw: 0 },
-      ],
-    },
-  },
-  doors: [],
+  entryPoints: { "main-entrance": { position: [0, 0, 4], yaw: 0, places: [{ position: [-1.2, 0, 4], yaw: 0 }, { position: [1.2, 0, 4], yaw: 0 }, { position: [-2.4, 0, 4], yaw: 0 }, { position: [2.4, 0, 4], yaw: 0 }, { position: [0, 0, 5.2], yaw: 0 }, { position: [-1.2, 0, 5.2], yaw: 0 }, { position: [1.2, 0, 5.2], yaw: 0 }] } },
+  // Doors onward, behind and either side of where a visitor arrives, as every world has: each stands on the ground
+  // under it however that is sculpted (`holdDoor` below).
+  doors: [
+    { to: "gallery", label: "The Gallery", position: [-5.5, 0, 7.5] },
+    { to: "workshop", label: "The Workshop", position: [5.5, 0, 7.5] },
+  ],
   middle: [0, 0],
   reach: 31,
   welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
@@ -119,6 +120,8 @@ void startWorld({
         { id: "forge-smaller", section, hidden: () => f.panel !== "terrain", icon: "size", label: "Smaller brush", act: () => f.resize(-0.25) },
       );
     };
+    // Its door picture waits for its ground (scripts/capture-previews.mjs): the terrain is made after the kit is ready.
+    kit.note("picture-ready", false);
     void opening(new URL(location.href)).then(async (o) => {
       forge = new Forge(kit, o.recipe);
       forge.watch();
@@ -137,7 +140,13 @@ void startWorld({
         (o) => o instanceof THREE.Sprite && Math.abs(o.position.x - WELCOME_AT[0]) < 1e-6 && Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6,
       );
       if (welcome) forge.holdSign(welcome, WELCOME_AT[0], WELCOME_AT[1]);
+      // The kit's doorways, stood after this world's build: found where its doors say, and held on the ground.
+      for (const door of DOORS) {
+        const gate = kit.scene.children.find((o) => o instanceof THREE.Group && Math.abs(o.position.x - door[0]) < 1e-6 && Math.abs(o.position.z - door[2]) < 1e-6);
+        if (gate) forge.holdDoor(gate, door[0], door[2]);
+      }
       kit.note("forge-ready", true);
+      kit.note("picture-ready", true);
     });
     // A trial's: the terrain's digest, and where a point of the terrain (the recipe's frame, m) is on the screen.
     Object.assign(window, {
@@ -148,6 +157,7 @@ void startWorld({
         groundHere: () => forge?.groundHere() ?? null,
         eyeClear: () => forge?.eyeClearNow() ?? null,
         signs: () => forge?.signTops() ?? null,
+        doors: () => forge?.doorFeet() ?? null,
       },
     });
     return {

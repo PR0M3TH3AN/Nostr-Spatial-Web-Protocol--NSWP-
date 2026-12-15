@@ -829,6 +829,11 @@ func claim_keys(claimed: bool) -> void:
 ##
 ##     Nswp.world_menu("The Range", "trophy", [], {"press": true})
 ##
+## With {"press": true, "toggle": true}, the arch is a toggle with the game's own interface (a
+## game that draws its own): no tile beside the arch; while BitPortal's menu is open, the arch's own
+## spot shows the tile, and its press puts that menu away (`menu_toggled(false)`, as Close), back
+## to the game. The same at a desk, on a phone and on the forearm.
+##
 ## The visitor's summons then opens the world's menu first, with the arch one step away. An empty
 ## `name` takes the tile away. Returns false where it is refused: a name that could pass for
 ## BitPortal's ("BitPortal", "Menu"), the arch's icon, or BitPortal's own tabs.
@@ -837,7 +842,7 @@ func world_menu(name_of_it: String, icon: String = "", tabs: Array = [], options
 		return false
 	if name_of_it == "":
 		return bool(_js.worldMenu("null"))
-	var said := {"name": name_of_it, "tabs": tabs, "press": bool(options.get("press", false))}
+	var said := {"name": name_of_it, "tabs": tabs, "press": bool(options.get("press", false)), "toggle": bool(options.get("toggle", false))}
 	if icon != "":
 		said["icon"] = icon
 	return bool(_js.worldMenu(JSON.stringify(said)))

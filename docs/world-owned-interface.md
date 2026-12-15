@@ -28,7 +28,7 @@ Keep a single interface owner and remember the exact game panel, selection, scro
 
 One spot, one press, either way (the owner, 2026-12-14: "I see the arch icon as a toggle"). While the game's interface is up, the Arch shows in its place and look, and opens BitPortal's interface. While BitPortal's interface is up, that same spot shows the game's own mark, and pressing it goes back to the game. The same on the desk, on a phone and on the forearm in a headset. COMBATRIG works this way: its CR mark on desk and phone, its return tile in the headset.
 
-The game's mark takes the Arch's spot only while BitPortal's interface is open, and only to go back: it is never drawn over the Arch or in its look, and never opens anything else. A world without its own interface (the kit's own worlds) keeps the Arch alone. The kit is to give this as one call, on the desk, the phone and the arm alike (docs/backlog/headset-menu-on-the-arm.md, "The arch as a toggle"). Until it does, a game draws its mark in that spot itself while BitPortal's interface is open, as COMBATRIG does.
+The game's mark takes the Arch's spot only while BitPortal's interface is open, and only to go back: it is never drawn over the Arch or in its look, and never opens anything else. A world without its own interface (the kit's own worlds) keeps the Arch alone. The kit gives this as one call, on the desk, the phone and the arm alike: `controls.worldMenu({ name, icon, press, toggle: true })`, where `press` shows the game's interface again (docs/controls-kit.md, "The world's tile"; in Godot `Nswp.world_menu(name, icon, [], {"press": true, "toggle": true})`). A game on an older kit draws its mark in that spot itself while BitPortal's interface is open, as COMBATRIG does.
 
 Keep the host simulation, network and other players running while one participant has a menu open. Neutralize only that participant's controls. Do not hide the environment or stop headset tracking. Avoid rendering a second active HUD behind the first. Keep a way out even during a loading or error state.
 
@@ -43,6 +43,18 @@ Keep the game's own settings, loadout, briefing, pause, results and navigation. 
 Offer local guest play immediately. Put a small sign-in or sync action where the player already manages progress: a game's own save or progress screen may carry a Sign in press (the owner, 2026-12-14: "Yes sure. Why not?"; COMBATRIG's Pilot / Saves panel has one). It opens the kit's own sign-in, the same as the You row's, never a form of the game's own, and once they are signed in it goes. It invokes the same trusted signer as the visitor account controls. A direct web visit can use BitLogin as the configured default. Honor a permitted client's signer on arrival. Use only the signer's own authorization surface. The world never draws credential fields, receives secrets or treats arrival metadata as proof of identity.
 
 Read the signed identity before attaching saves. Scope local and encrypted world saves by world and account. Display local, checking, synchronized, conflict or unavailable truthfully. Pull before replacing data. On divergent saves let the player choose, keeping both intact until then. Cancellation leaves the guest in place. Re-check identity on account changes and reject stale callbacks. A direct player must be able to return through a door with the same account and recover the same progress.
+
+## Checks
+
+`trials/game-standard.mjs` in the NSWP repository runs the rows below that a browser can: at a desk, on a phone and in a made-up headset, by real clicks, keys, taps and triggers. By default it checks the reference game, `trials/game-example/game.js` (written as a world writes one, over the Gallery). Give it a world's own build to check that world:
+
+```sh
+GAME_DIST=<the world's dist> GAME_ORIGIN=https://<its address> npm run trial -- trials/game-standard.mjs
+```
+
+For that, mark the game's interface: `data-nswp-game` on its root and `data-nswp-game-panel="<name>"` on each panel (its front page `front`, its play HUD `play`). A world's own build gets the kit's rows (the arch, the sheet, the tile, the reload) and says which rows read the reference game's own state and were left out. A real headset still needs a person: the last row of the matrix.
+
+With the reference game it is a step of the release gate (`npm run gate`, `trial:game-standard`): a kit change that breaks it stops the release.
 
 ## Acceptance matrix
 

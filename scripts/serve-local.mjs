@@ -47,11 +47,16 @@
 // A trial's pages (trials/pages/, for a real device to open: a headset's browser) are answered under the Gallery's
 // local copy at /trial-pages/, with the Gallery's own headers, and under no other site. They are read from
 // trials/pages/ as they are asked for and never copied into a build (scripts/trial-pages.mjs).
+//
+// The kit meter's reports are taken at /.well-known/nswp-meter on every site's address (POST, `NSWP-METER` lines
+// only) and saved in ~/.local/state/nswp/meter-inbox/ (scripts/meter-drop.mjs): an https address on this network,
+// which a world's content rules let it reach, where the laptop's plain-http drop page is not.
 import { execFileSync } from "node:child_process";
 import { waitForLanAddress } from "./lan-address.mjs";
 import { headersOf, withLocal } from "./site-headers.mjs";
 import { servedSites } from "./served-sites.mjs";
 import { TRIAL_PAGES_SITE, trialPage, trialPagesIn } from "./trial-pages.mjs";
+import { meterDrop, METER_DROP_PATH, meterInbox } from "./meter-drop.mjs";
 import { carryUpgrade, relayAsked, relayLists, relayTarget, SESSIONS_RELAY_PATH } from "./sessions-relay.mjs";
 import { X509Certificate } from "node:crypto";
 import { createServer } from "node:http";
@@ -216,6 +221,8 @@ for (const { name, dist, note, headers, port: here, built } of served) {
       const said = { ...localMap(req.headers.host, !!req.socket.encrypted), ...(relay ? { sessionsRelay: SESSIONS_RELAY_PATH } : {}) };
       return res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }).end(JSON.stringify(said, null, 1));
     }
+    // A meter report, from any page that sends one here (scripts/meter-drop.mjs).
+    if (path === METER_DROP_PATH) return meterDrop(req, res);
     if (path === "/.well-known/nswp-build") {
       res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive" });
       res.write(": watching this site's build\n\n");
@@ -302,6 +309,7 @@ if (tls) {
   console.log("Another device will warn about it the first time. Before accepting, check the fingerprint it shows is this one:");
   console.log(`  ${tls.fingerprint}`);
   console.log(address ? "Those are the only addresses: http, localhost and 127.0.0.1 are sent on to them, on this machine too." : "On this machine, http://localhost needs no certificate and is already a secure address.");
+  console.log(`Meter reports sent to ${METER_DROP_PATH} on any of them are saved in ${meterInbox()}.`);
 } else if (lan) {
   console.log("\nOver plain http another device can look but not sign in, use a microphone or enter VR. Add --https for those.");
 }

@@ -10,11 +10,13 @@ import { copySitePages, pinnedHashes } from "../../../scripts/site-pages.mjs";
 /**
  * A site's own static pages (sites/<name>/pages/; scripts/site-pages.mjs), served as they are. The first is the
  * Workshop's gpu-check, copied from BitBrowser so a headset can run it on an https page without adb. These hold
- * that its files are the ones its README pins, and that a build carries them at /gpu-check/ and nothing else.
+ * that its files are the ones its README pins, and that a build carries them at /gpu-check/ and nothing else. The
+ * second is the Workshop's meter check (the owner's Quest check 86), ours, so pinned by nothing.
  */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const pages = join(root, "sites", "workshop", "pages");
 const files = ["index.html", "check.js", "stats.mjs"];
+const meterFiles = ["index.html", "check.js"];
 const sha = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
 const scratch = mkdtempSync(join(tmpdir(), "nswp-site-pages-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -28,7 +30,7 @@ describe("the Workshop's gpu-check page", () => {
 
   it("is copied into a build at gpu-check/, unchanged, without its README", () => {
     const out = join(scratch, "dist");
-    expect(copySitePages(pages, out).sort()).toEqual(files.map((f) => `gpu-check/${f}`).sort());
+    expect(copySitePages(pages, out).sort()).toEqual([...files.map((f) => `gpu-check/${f}`), ...meterFiles.map((f) => `meter-check/${f}`)].sort());
     for (const f of files) expect(sha(join(out, "gpu-check", f)), f).toBe(sha(join(pages, "gpu-check", f)));
     expect(existsSync(join(out, "gpu-check", "README.md"))).toBe(false);
   });
@@ -39,6 +41,16 @@ describe("the Workshop's gpu-check page", () => {
     expect(html).toContain("script-src 'self'");
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
     expect(html).not.toMatch(/\b(src|href)=["']?(https?:)?\/\//);
+  });
+
+  it("the meter check runs only its own scripts and reaches https addresses only", () => {
+    const html = readFileSync(join(pages, "meter-check", "index.html"), "utf8");
+    expect(html).toContain("connect-src https:;");
+    expect(html).toContain("script-src 'self'");
+    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
+    expect(html).not.toMatch(/\b(src|href)=["']?(https?:)?\/\//);
+    expect(Object.keys(pinnedHashes(join(pages, "meter-check")))).toEqual([]);
+    expect(existsSync(join(scratch, "dist", "meter-check", "README.md"))).toBe(false);
   });
 
   it("a file that isn't the one pinned is refused", () => {

@@ -1,4 +1,4 @@
-// The Forge (sites/forge), as built by its own build (node sites/forge/build.mjs), under its own rules: sculpted at a
+// The Forge (sites/forge), as built for the public (node sites/forge/build.mjs, or npm run build), under its own rules: sculpted at a
 // desk by real mouse presses and in a made-up headset (iwer) by its trigger, undone and redone, and reopened from
 // its hash, on this device and in a clean one.
 //
@@ -50,6 +50,8 @@ const TYPES = {
 if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Forge first: node sites/forge/build.mjs");
 mkdirSync(SHOTS, { recursive: true });
 
+/** STEREO=1: the made-up headset draws both eyes, as a Quest does (twice the drawing; the default draws one). */
+const STEREO = process.env.STEREO === "1";
 const results = {};
 const fail = [];
 const shots = [];
@@ -113,7 +115,7 @@ async function context(headset = false, mobile = false, account = false) {
     });
   if (headset)
     await ctx.addInitScript(
-      `${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: ${process.argv.includes("--stereo")} }); window.__xr.installRuntime({ forceInstall: true });`,
+      `${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: ${STEREO || process.argv.includes("--stereo")} }); window.__xr.installRuntime({ forceInstall: true });`,
     );
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((m) => {
@@ -244,6 +246,31 @@ async function drag(page, [x0, y0], [x1, y1], steps = 12) {
 
 let timing = null;
 try {
+  // ---- Arriving, as a visitor does: the address alone, a fresh device. What the kit owes every world is here: its menu
+  // (the mark) and the way to Cyberspace on its bar; and the picture is the look a visitor arrives to.
+  {
+    const arriveCtx = await context();
+    const a = await open(arriveCtx, "");
+    const { page, errors, ev, shot } = a;
+    await page.waitForTimeout(600);
+    await shot("arrive");
+    const rows = await ev(() => Object.fromEntries(window.__nswpTest.controls.view().sections.flatMap((x) => x.items).map((i) => [i.id, typeof i.label === "string" ? i.label : null])));
+    check("arrive: the kit's way to Cyberspace is a row of its menu", rows.main === "Go to Cyberspace", rows.main ?? Object.keys(rows));
+    const hud = page.locator("nswp-hud");
+    const bar = await hud.getByRole("button", { name: /^(Go to )?Cyberspace\b/ }).first().isVisible({ timeout: 5000 }).catch(() => false);
+    check("arrive: Cyberspace is a key on the bar a visitor sees", bar, bar);
+    const doors = await ev(() => ({ to: window.__nswpTest.doors().map((d) => d.url), feet: window.__forge.doors() }));
+    check("arrive: two doors onward (the Gallery, the Workshop), each standing on the ground under it", doors.to.length === 2 && doors.to.some((u) => /gallery\./.test(u)) && doors.to.some((u) => /workshop\./.test(u)) && doors.feet?.length === 2 && doors.feet.every((f) => Math.abs(f.off) < 0.01), doors);
+    // Enter VR is offered only where a headset is (a desk without one is shown none): the headset part below goes in
+    // by a real press of it.
+    const menu = await hud.getByRole("button", { name: /menu/i }).first().isVisible({ timeout: 5000 }).catch(() => false);
+    check("arrive: the kit's menu button is shown", menu, menu);
+    const f = await a.forge();
+    const opened = await ev(() => window.__nswpTest.state["forge-open"]);
+    check("arrive: a fresh device opens a new world, its terrain made and its root shown", opened?.from === "new" && !opened.refused && f?.strokes === 0 && f.chunks > 0 && /^[0-9a-f]{64}$/.test(f.root), { opened, f });
+    check("arrive: no page errors", errors.length === 0, errors);
+    await arriveCtx.close();
+  }
   // ---- A desk.
   const deskCtx = await context();
   const d = await open(deskCtx, "?seed=7");
@@ -377,6 +404,8 @@ try {
     await page.keyboard.press("Control+KeyY");
     const r = await settled(2);
     check("desk: Ctrl+Y redoes it: the cave's root again", !!r && r.root === f2.root && r.redoable === 0, r);
+    const feet = await ev(() => window.__forge.doors());
+    check("desk: after the strokes, the doors still stand on the ground", feet?.length === 2 && feet.every((f) => Math.abs(f.off) < 0.01), feet);
     // Kept on this device under its hash.
     const kept = await ev((root) => ({ text: localStorage.getItem(`forge:${root}`), last: localStorage.getItem("forge:last") }), f2.root);
     check("desk: the recipe kept on this device under its hash", !!kept.text && kept.last === f2.root, { last: kept.last, has: !!kept.text });

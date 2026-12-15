@@ -163,6 +163,8 @@ export class Forge {
   private rootSign: THREE.Sprite | null = null;
   /** Signs held above the ground under them, wherever a stroke puts it: each with the top of that ground (m). */
   private readonly signs: { sprite: THREE.Object3D; x: number; z: number; top: number }[] = [];
+  /** The world's doorways, each stood on the ground under it, with the top of that ground (m). */
+  private readonly doors: { sprite: THREE.Object3D; x: number; z: number; top: number }[] = [];
   private readonly hands: (XRInputSource | null)[] = [null, null];
   /** Whether each hand's B or Y was down last frame: a press is its going down. */
   private readonly upper = [false, false];
@@ -808,9 +810,20 @@ export class Forge {
     this.liftSigns(this.recipe());
   }
 
-  /** The ground's top under each sign, found again after an edit (from the top of the patch down). */
+  /** A doorway of the world's, stood on the ground at (x, z) however it is sculpted. */
+  holdDoor(door: THREE.Object3D, x: number, z: number): void {
+    this.doors.push({ sprite: door, x, z, top: 0 });
+    this.liftSigns(this.recipe());
+  }
+
+  /** Each held doorway: how far its foot is from the ground under it (m): for a trial. */
+  doorFeet(): { x: number; z: number; off: number }[] {
+    return this.doors.map((d) => ({ x: d.x, z: d.z, off: Math.round((d.sprite.position.y + this.groundOffset - d.top) * 1000) / 1000 }));
+  }
+
+  /** The ground's top under each sign and doorway, found again after an edit (from the top of the patch down). */
   private liftSigns(r: Recipe): void {
-    for (const s of this.signs) s.top = this.groundBelow(r, s.x, s.z, r.boundsMm[4] / 1000) ?? 0;
+    for (const s of [...this.signs, ...this.doors]) s.top = this.groundBelow(r, s.x, s.z, r.boundsMm[4] / 1000) ?? 0;
     this.placeSigns();
   }
 
@@ -834,6 +847,10 @@ export class Forge {
     for (const s of this.signs) {
       s.sprite.visible = this.showSigns && !this.view.active;
       s.sprite.position.y = s.top - this.groundOffset + SIGN_LIFT;
+    }
+    for (const d of this.doors) {
+      d.sprite.visible = !this.view.active;
+      d.sprite.position.y = d.top - this.groundOffset;
     }
   }
 

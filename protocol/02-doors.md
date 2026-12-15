@@ -763,13 +763,23 @@ Plain data. Nothing in it is run, and every word is shown as text.
   always stand.
 - `tile`: the world's own tile, which a client draws beside its own mark
   (the arch) at a fixed place, always the same size, in the world's own
-  colour: `{ name, icon, tabs }` or `{ name, icon, press: true }`. `name`
+  colour: `{ name, icon, tabs }`, `{ name, icon, press: true }` or
+  `{ name, icon, press: true, toggle: true }`. `name`
   is at most 24 characters, and `icon` is a name from the console's own set.
   `tabs` are ids of the world's own `sections`, which then make the world's
   menu and leave the client's. `press: true` means the world draws its own
   menu: the client says `{ nswp: "menu", tile: true }` at the visitor's press
   on the tile, and only while the world's last description has a press tile.
   That word, like a row's press, is not the visitor's press in the world's page.
+  `toggle: true`, with `press` alone, makes the arch a toggle with a game's own
+  interface: the client draws no tile beside the arch; while its own menu is
+  open, the arch's own spot shows the tile (its icon, its name read aloud,
+  in the world's colour), and a press there puts the client's menu away, as
+  its Close does (`{ nswp: "menu", open: false }`, never `tile`); with the
+  menu put away, the arch is
+  there as always. It is in the arch's spot only while the client's menu is
+  open, and only to go back: never over the arch. `toggle` on a tile of `tabs`
+  is not read. A client that doesn't know it draws the tile beside the arch.
   Since the tile stands beside the client's own way in, a client never takes one
   that could pass for that way in:
   - the names "BitPortal", "Menu", "BitPortal's menu" or "BitPortal menu", in

@@ -1,0 +1,64 @@
+{
+  "d": "forge",
+  "title": "The Forge · Alpha",
+  "url": "https://forge.bitblocks.network/",
+  "summary": "Block out rooms, sculpt voxel terrain and light your world at any scale.",
+  "description": "An early world editor for VR, mobile and desktop. Choose Add ground or Dig and hold the trigger or drag. Use B or Y to undo. Grab and scale in God’s eye. My Worlds saves locally or privately with BitLogin. Other visitors do not share your edits yet. Editing the ground under you can move your viewpoint.",
+  "modes": [
+    "immersive-vr",
+    "inline-3d"
+  ],
+  "capabilities": [
+    "webxr",
+    "spatial-portals",
+    "rooms",
+    "voice",
+    "avatars",
+    "saves"
+  ],
+  "comfort": {
+    "locomotion": "teleport",
+    "intensity": "medium",
+    "seated": "supported"
+  },
+  "inputs": [
+    "controllers",
+    "keyboard-mouse",
+    "touch"
+  ],
+  "perf": "standalone",
+  "topics": [
+    "forge",
+    "voxel",
+    "terrain",
+    "building",
+    "editor",
+    "alpha"
+  ],
+  "languages": [
+    "en"
+  ],
+  "status": "beta",
+  "audience": "general",
+  "category": "experience",
+  "items": "none",
+  "entryPoints": [
+    "main-entrance"
+  ],
+  "previews": [
+    {
+      "url": "https://forge.bitblocks.network/previews/278cc060ca53d57d00cfff5ad05d14638cd7b5afcdcdfc06515d94c9bd0e19b4.webp",
+      "type": "pano",
+      "sha256": "278cc060ca53d57d00cfff5ad05d14638cd7b5afcdcdfc06515d94c9bd0e19b4",
+      "width": 2048,
+      "height": 1024
+    },
+    {
+      "url": "https://forge.bitblocks.network/previews/9907067d1f52ba2083954590fc947093f8552d62d48f21baecbd724b9f253864.webp",
+      "type": "pano-soft",
+      "sha256": "9907067d1f52ba2083954590fc947093f8552d62d48f21baecbd724b9f253864",
+      "width": 256,
+      "height": 128
+    }
+  ]
+}

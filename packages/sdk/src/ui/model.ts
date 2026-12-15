@@ -19,7 +19,7 @@ import { createOffers, type PlaceOffer, type PlaceOffered } from "../offer.js";
 import { createUiChat, type ChatView, type UiChat } from "./chat.js";
 import { createUiFeed, type FeedView, type UiFeed } from "./feed.js";
 import { createUiLetters, type LettersView, type UiLetters } from "./letters.js";
-import type { IconName } from "./icons.js";
+import { ICONS, type IconName } from "./icons.js";
 import { sayWorldLook } from "../client-frame.js";
 import { onOwnLookChange, ownLookOn, setOwnLook } from "./own-look.js";
 import { DEFAULT_THEME, resolveTheme, saveVisitorTheme, loadVisitorTheme, UI_PRESETS, type UiTheme } from "./theme.js";
@@ -188,6 +188,15 @@ export interface UiWorldMenu {
   tabs?: string[];
   /** Instead of tabs: what pressing the tile does, for a menu the world draws itself. */
   press?: () => void;
+  /**
+   * With `press`: the arch is a toggle with the world's own interface, for a game that draws its own (the owner,
+   * 2026-12-14: "I see the arch icon as a toggle"; docs/world-owned-interface.md, "The Arch is a toggle"). No tile
+   * beside the arch: while BitPortal's menu is open, the arch's own spot shows this tile, and pressing it puts
+   * BitPortal's menu away, as Close does: the game hears `menuClose` and shows its own view again. The summons calls
+   * `press`; the arch, the quiet mark among them, opens BitPortal's menu. At a desk, on a phone and on the arm alike.
+   * Without `press` it is not read.
+   */
+  toggle?: boolean;
 }
 
 /** The world's tile as drawn (`UiView.world`). */
@@ -201,6 +210,8 @@ export interface UiWorldView {
   tabs: string[];
   /** The tile is a press of the world's own (`press`), not tabs. */
   press: boolean;
+  /** The arch is a toggle with the world's own interface (`UiWorldMenu.toggle`): the tile is drawn only in the arch's spot, while BitPortal's menu is open. */
+  toggle: boolean;
 }
 
 /** Names a world's tile may not take: the arch is BitPortal's, and nothing passes for it. */
@@ -963,7 +974,10 @@ export function createControls(opts: ControlsOptions): Controls {
         return false;
       }
       const name = m.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim().slice(0, WORLD_TILE_REFUSED.nameMost);
-      worldTile = { ...m, name, ...(m.tabs ? { tabs: [...new Set(m.tabs)] } : {}) };
+      // An icon the kit hasn't got drew an empty tile: the tile goes without it, and the console says which there are.
+      const known = m.icon === undefined || Object.hasOwn(ICONS, m.icon);
+      if (!known) console.warn(`NSWP: controls.worldMenu: there is no icon "${String(m.icon)}"; the tile goes without one. The kit's icons: ${Object.keys(ICONS).join(", ")}.`);
+      worldTile = { ...m, name, ...(known ? {} : { icon: undefined }), ...(m.tabs ? { tabs: [...new Set(m.tabs)] } : {}) };
       for (const id of worldTile.tabs ?? []) tellOfTab(id);
       changed();
       return true;
@@ -1132,7 +1146,7 @@ export function createControls(opts: ControlsOptions): Controls {
         corner: hudNow() === "own" ? skin.mark.corner : corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
-        world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...(worldTile.picture ? { picture: worldTile.picture } : {}), accent: worldColours().accent, tabs: worldTabs().filter((id) => shown.some((x) => x.id === id)), press: !!worldTile.press } : null,
+        world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...(worldTile.picture ? { picture: worldTile.picture } : {}), accent: worldColours().accent, tabs: worldTabs().filter((id) => shown.some((x) => x.id === id)), press: !!worldTile.press, toggle: !!worldTile.press && worldTile.toggle === true } : null,
         chat: chat.view(),
         feed: feed.view(),
         letters: letters.view(),

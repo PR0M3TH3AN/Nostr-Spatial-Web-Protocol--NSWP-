@@ -5,8 +5,26 @@
   before new wire formats."). Recorded here deduplicated against this backlog; nothing below is the owner's word until
   the owner says so.
 - **Who:** the NSWP builder (the kit and the world template). COMBATRIG itself now belongs to the Worlds session.
-- **State:** asked (a recommendation). Proposed order below, after the kit's one-call arch toggle
-  (`headset-menu-on-the-arm`, "The arch as a toggle").
+- **State:** asked (a recommendation); the order below approved by the orchestrator, 2026-12-14 (the Forge, and any
+  part of these about editing a world live or agents editing from outside, is Astra's study). The arch toggle merged
+  (NSWP 1627).
+  - **Item 1, first piece (merged, NSWP 1635; in the release gate since NSWP 1637):** `trials/game-standard.mjs` runs the standard at a desk, on a phone and in a
+    made-up headset against `trials/game-example/game.js` (a reference game) or any world's build (`GAME_DIST`);
+    docs/world-owned-interface.md, "Checks". It found three kit faults, fixed with it: the quiet mark opened the
+    game's menu where the arch is a toggle; the way back called the game's press (pausing a game that toggles its
+    menu); and Escape that put BitPortal's menu away reached the game too.
+  - **Item 1, the template's game example (building, against template 270, kit 0.156.0):** the kit-drawn menu, the
+    orchestrator's answer of 2026-12-14 ("VR is the point, and the example a builder copies first must work in a
+    headset from the first second"): `worldMenu({ name, icon, tabs })` with the game's own rows (pause, start over, a
+    Sign in press that opens the kit's own sign-in), drawn by the kit at a desk, on a phone and on the arm. Not the
+    reference's page panels, which a headset never shows. The README and RULES keep a game that draws its own menu
+    (`press` with `toggle: true`) as the second path.
+  - **Item 1, next after it:** teach `trials/game-standard.mjs` a kit-menu game, so `GAME_DIST` runs against the
+    template's build: it finds the game by its `worldMenu` tab instead of `data-nswp-game`, and checks the same rows
+    (arrival, the summons, the way back, the Sign in press, the arm).
+  - **Item 1, still to do:** the rows a browser trial doesn't run yet: a door's arrival (flat and immersive), an invitation and a deep link,
+    pointer lock, the microphone's asking, leaving VR, offline play, a host's game going on in a two-player room,
+    and the wrist's tilt; and saying when the template's pinned kit drifts.
 
 ## The four
 
