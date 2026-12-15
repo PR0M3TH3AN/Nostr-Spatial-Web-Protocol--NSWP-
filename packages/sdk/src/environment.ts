@@ -102,6 +102,15 @@ function planSky(seed: number, ask: EnvironmentOptions["planet"] = {}): SkyPlan 
 }
 
 /**
+ * When the sky is drawn: after everything opaque, and before the Airlock chamber's own parts (`CHAMBER_ORDER`, 10,000,
+ * drawn on a depth cleared for them). It lies at the far plane and is tested against what is already drawn, so it is
+ * worked out only where it shows: through a hall's windows, not under its walls. Drawn first, it was worked out for
+ * every pixel of both eyes and then covered: a fifth of the Cathedral's frame on the graphics card (2026-12-15).
+ * Overlays that ignore depth are all transparent, so they are drawn after it whatever their order.
+ */
+export const SKY_ORDER = 9_999;
+
+/**
  * The sky. Quiet on purpose, with one thing in it to look at: another world,
  * hanging low, dark but for a thin lit edge. It is ruled with the same grid as
  * the ground a visitor stands on, has lights on its night side, and wears
@@ -115,7 +124,6 @@ function createSky(glow: THREE.Color, ground: THREE.Color, seed: number, plan: S
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
-      depthTest: false,
       fog: false,
       uniforms: {
         uAccent: { value: glow },
@@ -132,7 +140,8 @@ function createSky(glow: THREE.Color, ground: THREE.Color, seed: number, plan: S
         uRing: { value: new THREE.Vector3(0.3 * plan.side, 0.88, 0.37).normalize() },
         uBand: { value: plan.band },
       },
-      // The dome is drawn round the eye wherever it is, so the sky never comes closer.
+      // The dome is drawn round the eye wherever it is, so the sky never comes closer: at the far plane (z = w), where it
+      // passes the depth test only where nothing nearer was drawn.
       vertexShader: "varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }",
       fragmentShader: `uniform vec3 uAccent; uniform vec3 uGround; uniform float uTime; uniform float uSeed;
         uniform vec3 uPlanet; uniform vec3 uRight; uniform vec3 uUp; uniform float uSize; uniform vec3 uLight; uniform vec3 uRing; uniform vec3 uBand;
@@ -229,7 +238,7 @@ function createSky(glow: THREE.Color, ground: THREE.Color, seed: number, plan: S
     }),
   );
   sky.frustumCulled = false;
-  sky.renderOrder = -10;
+  sky.renderOrder = SKY_ORDER;
   return sky;
 }
 
