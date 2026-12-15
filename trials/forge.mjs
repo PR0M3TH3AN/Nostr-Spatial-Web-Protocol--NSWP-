@@ -921,11 +921,15 @@ try {
     await m.frames(4);
     check("mobile: explore hides drawing tools", await dock.getByText("Edit", {exact:true}).isVisible() && !await dock.getByText("Room").isVisible(), await m.forge());
     await tap("Edit");
+    check("mobile: editor ready without an active brush", await dock.getByText("Explore", {exact:true}).isVisible() && (await m.forge()).mode === "off", await m.forge());
     await tap("Worlds");
     await m.frames(4);
     await m.page.waitForTimeout(500);
     await m.shot("mobile-library");
-    const saved = await m.press(/Save locally/);
+    const worlds = m.page.getByLabel("Forge worlds");
+    await worlds.getByRole("button", { name: /Save locally/ }).tap();
+    const saved = await worlds.isVisible();
+    await worlds.getByRole("button", { name: "Close" }).tap();
     check("mobile: save from menu", saved && (await m.until(() => m.ev(() => !!localStorage.getItem("forge:library")), 2500)), m.errors);
     await m.ev(() => {
       const t = window.__nswpTest;

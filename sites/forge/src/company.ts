@@ -8,7 +8,7 @@ import type { Forge } from "./forge.js";
 // give a scene, credentials, network or an external decider to a recipe.
 export function company(kit: WorldKit, f: Forge, door: Door) {
   const c = kit.controls,
-    section = "forge";
+    section = "people";
   const actors = new Map<string, ReturnType<typeof actor>>();
   let talking: "guide" | "companion" = "guide",
     reply = "";
@@ -93,7 +93,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
     body.position.set(x, 0, z);
     return v;
   }
-  const current = () => f.root === door.root && f.exploring && !f.view.active && !f.team?.active;
+  const current = () => f.root === door.root;
   const floor = (x: number, z: number) => f.groundBelow(f.recipe(), x, z, 4.5, 4.5);
   const dry = (x: number, z: number, y: number) => (f.blockout.plan?.level(x * 1000, z * 1000) ?? -32768) <= y * 1000;
   async function summon(role: "guide" | "companion") {
@@ -156,22 +156,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
       kit.note("forge-" + role, false);
     }
   }
-  f.panel = "visit";
-  c.add({
-    id: "fg-tab-visit",
-    section,
-    label: "Visit · " + door.name,
-    icon: "look",
-    on: () => f.panel === "visit",
-    act() {
-      f.setMode("off");
-      f.panel = "visit";
-    },
-  });
-  const addVisit = (...rows: Parameters<typeof c.add>) =>
-    c.add(...rows.map((row) => ({ ...row, hidden: () => f.panel !== "visit" || !!row.hidden?.() })));
-  addVisit(
-    { id: "visit-about", section, kind: "line", label: () => door.summary, act() {} },
+  c.add(
     {
       id: "visit-guide",
       section,
@@ -229,21 +214,6 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
       hidden: () => !current() || !asked || talking !== "companion",
       act: () => talk("companion", order),
     })),
-    {
-      id: "visit-scope",
-      section,
-      kind: "line",
-      label: "Local agents stay near the entrance. Choose Edit to make your own copy.",
-      act() {},
-    },
-    {
-      id: "visit-link",
-      section,
-      kind: "copy",
-      label: "Copy door link",
-      copy: () => location.origin + "/" + door.slug,
-      act() {},
-    },
   );
   return (dt: number) => {
     time += dt;
@@ -260,9 +230,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
         v.interact.on("use", (on, which) => {
           if (!on || which !== v.target || !v.figure.group.visible) return;
           talk(guide ? "guide" : "companion");
-          f.panel = "visit";
-          c.add();
-          f.openInspector?.();
+          kit.editMenu?.("people");
         });
         c.add();
       } else if (!v.figure.group.visible && v.interact) {

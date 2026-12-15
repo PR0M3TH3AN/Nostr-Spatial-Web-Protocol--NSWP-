@@ -1,6 +1,7 @@
 import {zones,type Zone} from "../zones.js";
 import {signs,type Sign} from "../signs.js";
 import { entities, type Entity } from "../entities.js";
+import { visitorPolicy, type Policy } from "../policy.js";
 import { normalize, type Recipe } from "./recipe.js";
 import { endpoints, stairCount, validateSketch, type Sketch } from "./sketch.js";
 import { boundsOK, samePlane, toPlan, validateFrame, type Frame } from "./frame.js";
@@ -104,6 +105,7 @@ export interface Studio {
   entities?: Entity[];
   signs?:Sign[];
   zones?:Zone[];
+  visitors?: Policy;
   wind?:WindSettings;
   sounds?:WindSounds;
   sea?:number;
@@ -205,6 +207,7 @@ export function layout(input: unknown): Studio {
     ...(volumes?{zones:volumes}:{}),
     ...(panels?{signs:panels}:{}),
     ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),
+    ...(s.visitors !== undefined ? { visitors: visitorPolicy(s.visitors) } : {}),
     ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),
     ...(s.sounds!==undefined ? {sounds:windSounds(s.sounds)} : {}),
     ...(s.sea!==undefined ? {sea:n(s.sea,-8000,24000)} : {}),

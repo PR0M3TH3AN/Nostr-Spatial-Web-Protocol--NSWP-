@@ -44,6 +44,9 @@ export async function verifyLevel(row: Door, event: NostrEvent) {
     throw Error("Wrong Forge level.");
   if (canonical(entrance(doc.recipe.studio?.entities)) !== canonical(row.spawn ?? entrance()))
     throw Error("The reviewed entrance differs from the signed world.");
+  const saved = doc.recipe.studio?.visitors;
+  if (saved && JSON.stringify(policyTag(saved)) !== JSON.stringify(policyTag(row)))
+    throw Error("Visitor settings differ from the reviewed door.");
   return doc;
 }
 // Read the exact public event from its immutable site mirror. A relay can
@@ -63,14 +66,18 @@ export async function readLevel(row: Door) {
   }
 }
 
-export function visit(kit: import("../../shared/world.js").WorldKit, door: Door) {
+// Only the reviewed catalog can select a room. The kit keeps the real
+// host on the crossing card and carries the visitor through the Airlock.
+export function visit(kit: import("../../shared/world.js").WorldKit, door: Door, edit = false) {
   const naddr = encodeNaddr({
-    identifier: "forge-" + door.slug,
+    identifier: edit ? "forge" : "forge-" + door.slug,
     kind: WORLD_KIND,
     pubkey: publisher,
     relays: DEFAULT_RELAYS.slice(0, 2),
   });
-  kit.visitWorld?.(origin + "/" + door.slug, door.name, naddr);
+  // Keep the signed editor URL intact. Airlocks prefer its address to any query supplied by a link.
+  if (edit) kit.visitWorld?.(origin + "/", "The Forge", naddr, "edit-" + door.slug);
+  else kit.visitWorld?.(origin + "/" + door.slug, door.name, naddr);
 }
 
 // Refresh an already-open editor after a host release. An author cannot

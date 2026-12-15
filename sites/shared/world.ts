@@ -65,7 +65,7 @@ export interface WorldKit {
   editorCovered?(): boolean;
   editMenu?(tab: string): void;
   closeEditor?(): void;
-  visitWorld?(url: string | undefined, title: string, naddr: string): void;
+  visitWorld?(url: string | undefined, title: string, naddr: string, entryPoint?: string): void;
   editView?(change: () => void, landing?: [number, number], yaw?: number, recovery?: EntryPointSpec): void;
   scene: THREE.Scene;
   /**
@@ -970,7 +970,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
     editMenu: (tab) => hud.setOpen(true, tab),
     closeEditor: () => hud.setOpen(false),
-    visitWorld: (url, title, naddr) => void goLink(url, title, naddr),
+    visitWorld: (url, title, naddr, entryPoint) => void goLink(url, title, naddr, entryPoint),
     editorRayBlocked: (slot) => {
       aimFrom(controllers[slot]!);
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
@@ -1307,7 +1307,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    * and their Airlock shows the whole card (`ask`), whatever "Ask at each door" says: where it really leads, and
    * whether it is a world at all. A link that didn't open lets them go on, as a door does, with nothing to step out of.
    */
-  const goLink = async (url: string | undefined, title = "a link from the chat", naddr?: string) => {
+  const goLink = async (url: string | undefined, title = "a link from the chat", naddr?: string, entryPoint?: string) => {
     if (state.leaving) return;
     state.leaving = true;
     state.left = "chosen";
@@ -1317,7 +1317,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (left) controls.say(left);
     await crossing.leave({ title, address: url ? host(url) : "BitPortal" });
     document.body.classList.add("leaving");
-    await portal.go({ ...(url ? { url } : {}), ...(naddr ? { naddr } : {}) }, {
+    await portal.go({ ...(url ? { url } : {}), ...(naddr ? { naddr } : {}), ...(entryPoint ? { entryPoint } : {}) }, {
       xrSession: renderer.xr.getSession(),
       ...travelling(),
       moving: movingNow(),

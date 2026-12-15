@@ -32,6 +32,7 @@ export type Edit = { stroke: Stroke } | { patch: Patch[] } | { remove: number };
 export type RecordOfEdit = { seq: number; by: string; request: number; edit: Edit; root: string };
 const equal = (a: unknown, b: unknown) => canonical(a ?? null) === canonical(b ?? null);
 export function difference(before: Studio, after: Studio): Edit {
+  if (!equal(before.visitors, after.visitors)) throw Error("End co-op before changing visitor settings.");
   if (!equal(before.backdrop, after.backdrop)) throw Error("End co-op before changing the skybox.");
   const patch: Patch[] = [];
   for (const field of fields) {

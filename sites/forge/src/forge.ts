@@ -106,7 +106,10 @@ export class Forge {
   get transitioning() { return this.switching; }
   // A world-local choice. Never overwrite the visitor's movement preference in other worlds.
   startOffer?: { visible(): boolean; resume(): void; dismiss(): void };
+  closeWorlds?: () => void;
   exploring = false;
+  published = false;
+  get playing() { return this.published || this.exploring; }
   get cursorFree() { return !this.exploring || this.view.active || this.editing || this.switching; }
   explore(on: boolean) {
     if (this.team?.active) return this.refuse("End co-op to walk the landscape.");
@@ -739,8 +742,8 @@ export class Forge {
     if(kind==="load")this.blockout.zoneSelection="";
     this.volumes.select(this.blockout.tool==="zone"?this.blockout.zoneSelection:"");
     this.displays.apply(r.studio?.signs,kind==="load");
-    this.displays.play(this.exploring);
-    this.volumes.play(this.exploring);
+    this.displays.play(this.playing);
+    this.volumes.play(this.playing);
     this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout");
     if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
     this.showEntrance();
@@ -961,7 +964,7 @@ export class Forge {
       }
     }
     this.group.position.y = -this.groundOffset;
-    if(this.exploring&&!this.switching)this.volumes.step(head.x,this.groundOffset,head.z);
+    if(this.playing&&!this.switching)this.volumes.step(head.x,this.groundOffset,head.z);
     this.placeSigns();
   }
 
@@ -1257,7 +1260,7 @@ export class Forge {
       this.lastFoot=null;
       this.walkingTarget=null;
       this.blockout.cutaway(false);
-      this.exploring=true;
+      this.exploring=!this.published;
       this.switching=false;
       this.setMode("off");
       this.placeSigns();
@@ -1292,8 +1295,8 @@ export class Forge {
     this.blockout.alignment.reset();
     this.blockout.tool = tool;
     this.volumes.select(tool==="zone"?this.blockout.zoneSelection:"");
-    this.displays.play(this.exploring);
-    this.volumes.play(this.exploring);
+    this.displays.play(this.playing);
+    this.volumes.play(this.playing);
     if (!tool || tool==="spawn") this.blockout.pick = null;
     this.showEntrance();
     this.blockout.highlight();
@@ -1549,7 +1552,7 @@ export class Forge {
   }
 
   /** A headset: which input source each of the kit's two controllers is. */
-  listenHeadset(): void {
+  listenHeadset(windOnly = false): void {
     const xr = () => this.renderer?.xr;
     let tries = 0;
     const hook = () => {
@@ -1558,6 +1561,7 @@ export class Forge {
       for (const i of [0, 1]) {
         const c = x.getController(i);
         c.addEventListener("selectstart", () => this.blockout.wind.touch());
+        if (windOnly) continue;
         c.addEventListener("connected", (e) => void (this.hands[i] = (e as unknown as { data: XRInputSource }).data));
         c.addEventListener("disconnected", () => {
           if (this.hand === i) this.cancel();

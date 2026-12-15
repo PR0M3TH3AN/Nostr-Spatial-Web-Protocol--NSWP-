@@ -8,7 +8,7 @@
 
 Open **Overview**. With **Pan** selected, drag to move the landscape and double-click open ground to stand there. Scroll at the point you want to inspect. Right-drag or hold Shift and drag to orbit and tilt. Middle drag pans even with a brush selected. **Fit** restores the overhead view. On touch, use two fingers to pan, pinch and turn, **Tilt** to switch angle, then **Walk** and tap open ground. In VR use the grips to move and scale the miniature and **Walk** to land.
 
-The **Forge** inspector on desktop and touch keeps tool settings beside the canvas. **Done** closes it and leaves the tool ready. The same actions are on the wrist. The arch gives the screen to BitPortal. Use its bag for portable items. Enter **Explore** to use an item without a brush capturing your input. Use **Space** on foot with tools put away, or **Jump** in Explore. On a published example, choose **Visit** or interact with its guide. Ask “where am I?” or say “hello”. If enabled, call a companion and try “follow me” or “stay”. Responses use local skills and the door description.
+The **Forge** inspector on desktop and touch keeps tool settings beside the canvas. **Done** closes it and leaves the tool ready. The same actions are on the wrist. The arch gives the screen to BitPortal. Use its bag for portable items. Enter **Explore** to use an item without a brush capturing your input. Use **Space** on foot with tools put away, or **Jump** in Explore. On a published example, choose **People** in the kit menu or interact with the guide. Ask “where am I?” or say “hello”. If enabled, call a companion and try “follow me” or “stay”. Responses use local skills and the door description.
 
 ## Draw a volume or link levels
 
@@ -52,6 +52,24 @@ Select **Overview → Entities** on desktop. In VR open **Editor → Entities �
 If a saved entrance is blocked, visitors use a clear place at the default entrance or nearby. Opening the world for editing selects the original entrance for repair. A crossed marker needs attention. Look for a drop, water, a wall or a low ceiling. The check uses all eight places. An unfinished entrance can stay in a draft. **Restore** returns to the original positions. Old landscapes keep those positions until edited. Entrance placement uses the normal save, co-op and undo paths. This first entity is the default entrance only. Named spawns and in-editor panorama capture are separate work.
 
 Plants and newly placed terrain lights follow the rendered soil. Raising or digging updates the preview. If soil disappears, unsupported growth is hidden until support returns. Building elevations stay fixed. Existing lights and lights placed on structures keep their authored height. Test arrival again after changing the ground or a floor. A door still requires the [operator workflow](doors.md).
+
+## Visitors and makers
+
+A published path such as /woodland opens a regular BitPortal room. In **Travel**, choose **Open in the Forge** and confirm the crossing. The kit carries the reviewed slug in the entry field of the editor door. A visitor edits a local copy. The maker can continue a matching current account revision. Saving or publishing always takes a separate action.
+
+In the editor choose **Worlds → Official worlds**, then select a world and choose **Travel here** for the full room or **Edit** for a copy. The arch still gives access to the kit while the editor steps aside. F2 previews edits only in the workshop.
+
+**My Worlds → Visitor settings** controls portable items, player skins, the local guide and a visitor-summoned companion. New worlds start with all four enabled. Finish co-op before changing these choices. Settings travel in the recipe and a door request signs them again. Mismatches are rejected. Existing signed rooms retain their settings. Forge serves the kit’s isolated item runner and its security headers.
+
+Sharing a public post requires a full login. Choose **Share current landscape publicly** to sign in or secure a guest account. Returning with the same revision resumes the review. Publishing needs a separate confirmation. Door signing still requires the planned BitLogin and kit support.
+
+### Quest 3S checks for a release candidate
+
+1. Enter Woodland through Cyberspace in BitBrowser. Check that the wrist opens Travel and People. Look for any editor strip or Visit/Edit panel.
+2. Walk forward with the left stick and turn. Check that the terrain follows your feet. Try a controller trigger, then a grip. Neither should sculpt or scale the landscape.
+3. Ask the guide about the room and call and dismiss the local companion in People. Check a second visitor’s skin. Try an allowed portable item and confirm a restricted room refuses it.
+4. Use **Travel → Open in the Forge**. Confirm the editor address, check that Woodland opens and verify the editor controls replace the visitor HUD. Make one edit and save a copy.
+5. From the wrist open **My Worlds → Official worlds → Woodland → Travel here**. Confirm the crossing, verify the original terrain, then return to Cyberspace.
 
 ## Create together
 

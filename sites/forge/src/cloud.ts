@@ -217,6 +217,9 @@ const PART_CHARS = 30500,
   MAX_PARTS = 4;
 export const POST_CHARS = 20800;
 function note(doc: Document, data: string, policy?: Policy) {
+  const saved = doc.recipe.studio?.visitors;
+  if (saved && policy && JSON.stringify(policyTag(saved)) !== JSON.stringify(policyTag(policy)))
+    throw Error("Review visitor settings again before listing.");
   if (data.length > POST_CHARS) throw Error("Too large for one public post. Use Files.");
   return {
     kind: 1,

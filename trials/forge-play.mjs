@@ -211,16 +211,11 @@ try {
       c.meanOn("use", c.meantThings().find((t) => t.says === "Talk to guide").thing);
     });
     await wait(() => window.__nswpTest.state["forge-conversation"]?.includes("Guide"));
-    await sheet
-      .getByText(/Guide ·/)
-      .first()
-      .waitFor();
-    await click(sheet, "Say hello");
-    await sheet
-      .getByText(/Welcome to/)
-      .first()
-      .waitFor();
-    await click(sheet, "Close");
+    const people = page.locator("nswp-hud");
+    await people.getByText(/Guide ·/).first().waitFor();
+    await click(people, /Say hello/);
+    await wait(() => window.__nswpTest.state["forge-conversation"]?.includes("Welcome to"));
+    await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
     if (row.slug === "woodland") {
       await hold();
       await page.evaluate(() => window.__nswpTest.controls.run("visit-companion"));

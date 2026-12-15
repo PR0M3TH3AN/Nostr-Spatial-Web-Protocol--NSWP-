@@ -50,3 +50,22 @@ it("requires opt-in and complete settings on a creator's signable post", async (
   }
   expect(() => policyTag({ ...policy, skins: undefined as never })).toThrow();
 });
+
+it("round-trips visitor choices and refuses a listing that expands them", async () => {
+  const { normalize, stateRoot } = await import("../src/voxel/recipe.js");
+  const { studio } = await import("../src/voxel/studio.js");
+  const row = catalog[0];
+  const doc = await verifyLevel(row, read("posts/" + row.post + ".json"));
+  const visitors = { items: "none" as const, skins: false, npc: true, companion: false };
+  const recipe = normalize({ seed: 19, studio: { ...studio(), visitors } });
+  const root = await stateRoot(recipe);
+  const saved = { recipe, info: { ...doc.info, root, seed: 19, count: 0 } };
+  await expect(publicNote(saved, { ...visitors, skins: true })).rejects.toThrow(/settings/);
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const event = finalizeEvent(prepareForWorld(await publicNote(saved, visitors), origin, 1700000000)!, key);
+  const door = { ...row, ...visitors, post: event.id, author: event.pubkey, root };
+  expect((await verifyLevel(door, event)).recipe.studio?.visitors).toEqual(visitors);
+  const bad = finalizeEvent({ ...event, tags: event.tags.map(t => t[0] === "forge-door" ? policyTag(row) : t) }, key);
+  await expect(verifyLevel({ ...door, ...visitors, items: "allowed", skins: true, companion: true, post: bad.id }, bad)).rejects.toThrow();
+  expect(() => normalize({ seed: 19, studio: { ...studio(), visitors: { ...visitors, npc: 1 } } })).toThrow();
+});

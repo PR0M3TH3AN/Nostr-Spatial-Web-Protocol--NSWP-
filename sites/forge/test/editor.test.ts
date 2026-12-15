@@ -12,7 +12,7 @@ import {
   type Filter,
   type NostrEvent,
 } from "@nswp/core";
-import { Cloud, eventRef, headRef, pointer, openPost, publicNote, storageSize } from "../src/cloud.js";
+import { Cloud, eventRef, headRef, pointer, openPost, publicNote, storageSize, share } from "../src/cloud.js";
 import { checked, fileOf, fromFile, Library, id, thumbnail, type Document } from "../src/library.js";
 import { Overview } from "../src/overview.js";
 import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
@@ -265,4 +265,14 @@ it("resolves only pinned local data presets and keeps values in existing brushes
   const wall = footprint("wall", [0,4,0], [1.25,4,0], b.snap, b.height, b.thickness, b.finish);
   Object.assign(b, construction[0].settings);
   expect(wall).toMatchObject({ w: 1250, h: 2500, thickness: 100, finish: "gray" });
+});
+
+it("never asks guests or device-only keys to sign a public post", async () => {
+  const draft = await doc();
+  const { signer } = device(crypto.getRandomValues(new Uint8Array(32)));
+  let requests = 0;
+  for (const state of [{ guest: true }, { device: true }]) {
+    await expect(share(draft, { ...signer, ...state, sign: async () => { requests++; return null; } })).rejects.toThrow(/Sign in/);
+  }
+  expect(requests).toBe(0);
 });
