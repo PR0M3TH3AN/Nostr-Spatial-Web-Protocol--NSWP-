@@ -1,4 +1,4 @@
-import { Group } from "three";
+import { Group, Mesh, BoxGeometry, MeshBasicMaterial } from "three";
 import { createDocent } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Door } from "./doors.js";
@@ -10,6 +10,35 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
   const c = kit.controls,
     section = "forge";
   const actors = new Map<string, ReturnType<typeof actor>>();
+  let talking: "guide" | "companion" = "guide",
+    reply = "";
+  function speak(role: string, text: string) {
+    if (!current() || (role === "companion" && !asked)) return;
+    reply = (role === "guide" ? "Guide · " : "Companion · ") + text.slice(0, 240);
+    c.say(reply);
+    kit.note("forge-conversation", reply);
+    c.add();
+  }
+  function talk(role: "guide" | "companion", text = "") {
+    const actor = actors.get(role);
+    if (!current() || !actor?.ready || !actor.agent || (role === "companion" && !asked)) return;
+    talking = role;
+    const line = text.trim().slice(0, 140);
+    if (!line || /^(where|about|what is this|tell me about|help)/i.test(line)) {
+      speak(role, role === "guide" ? door.summary : "I can follow, wait or wave. Try “follow me” or “stay”.");
+    } else if (/^(hello|hi|hey|wave)\b/i.test(line)) {
+      actor.agent.order("wave");
+      speak(
+        role,
+        role === "guide"
+          ? "Welcome to " + door.name + ". Ask me about this place."
+          : "Hello! I can follow you or stay here.",
+      );
+    } else {
+      reply = "";
+      actor.agent.order(line);
+    }
+  }
   let time = 0,
     started = false,
     asked = false,
@@ -28,7 +57,14 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
         const x = ((i % n) + 0.5) / 4 - radius,
           z = (Math.floor(i / n) + 0.5) / 4 - radius;
         const h = floor(x, z);
-        cells[i] = Number(h !== null && h >= 3.8 && h <= 4.49 && dry(x, z, h) && f.blockout.clear(x, h, z, 1.6));
+        cells[i] = Number(
+          h !== null &&
+            h >= 3.8 &&
+            h <= 4.49 &&
+            dry(x, z, h) &&
+            f.volumes.clear(x, h, z, 1.6) &&
+            f.blockout.clear(x, h, z, 1.6),
+        );
         i++;
       } while (i < cells.length && performance.now() < end);
       if (i < cells.length) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -36,12 +72,24 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
     map = cells;
   }
   const walkable = (x: number, z: number) => !!map?.[Math.floor((z + radius) * 4) * n + Math.floor((x + radius) * 4)];
-  function actor(role: string, x: number, z: number) {
+  function actor(role: "guide" | "companion", x: number, z: number) {
     const figure = createDocent("forge-" + role, { designation: { emoji: role === "guide" ? "👋" : "⭐", title: role } });
     const body = new Group();
     figure.group.visible = false;
     kit.scene.add(figure.group);
-    const v = { figure, body, feet: 4, agent: null as null | import("./rules.mjs").Agent, ready: false, elapsed: 0 };
+    const target = new Mesh(new BoxGeometry(0.62, 1.8, 0.55), new MeshBasicMaterial());
+    target.visible = false;
+    kit.scene.add(target);
+    const v = {
+      figure,
+      body,
+      target,
+      interact: undefined as ReturnType<typeof c.means> | undefined,
+      feet: 4,
+      agent: null as null | import("./rules.mjs").Agent,
+      ready: false,
+      elapsed: 0,
+    };
     body.position.set(x, 0, z);
     return v;
   }
@@ -55,7 +103,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
     let z = role === "guide" ? 0 : 3;
     if (!dry(x, z, floor(x, z) ?? -Infinity)) z = 3.65;
     const base = floor(x, z);
-    if (base === null || !dry(x, z, base) || !f.blockout.clear(x, base, z, 1.6)) {
+    if (base === null || !dry(x, z, base) || !f.volumes.clear(x, base, z, 1.6) || !f.blockout.clear(x, base, z, 1.6)) {
       c.say("No space for a guide here.");
       return;
     }
@@ -87,7 +135,10 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
           tier: role === "guide" ? "npc" : "companion",
           idle: false,
           canStand: role === "guide" ? () => false : walkable,
-          say: () => {},
+          say: (line) => {
+            if (line === "Done." && reply && talking === role) return;
+            speak(role, line);
+          },
         },
         role,
       );
@@ -98,13 +149,27 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
       if (role === "companion") asked = false;
       actors.delete(role);
       v.figure.group.removeFromParent();
+      v.target.removeFromParent();
+      v.target.geometry.dispose();
+      v.target.material.dispose();
       c.say("This agent is unavailable.");
       kit.note("forge-" + role, false);
     }
   }
-  f.panel="visit";
-  c.add({id:"fg-tab-visit",section,label:"Visit · "+door.name,icon:"look",on:()=>f.panel==="visit",act(){f.setMode("off");f.panel="visit";}});
-  const addVisit=(...rows:Parameters<typeof c.add>)=>c.add(...rows.map(row=>({...row,hidden:()=>f.panel!=="visit"||!!row.hidden?.()})));
+  f.panel = "visit";
+  c.add({
+    id: "fg-tab-visit",
+    section,
+    label: "Visit · " + door.name,
+    icon: "look",
+    on: () => f.panel === "visit",
+    act() {
+      f.setMode("off");
+      f.panel = "visit";
+    },
+  });
+  const addVisit = (...rows: Parameters<typeof c.add>) =>
+    c.add(...rows.map((row) => ({ ...row, hidden: () => f.panel !== "visit" || !!row.hidden?.() })));
   addVisit(
     { id: "visit-about", section, kind: "line", label: () => door.summary, act() {} },
     {
@@ -114,8 +179,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
       icon: "look",
       hidden: () => !current() || !door.npc,
       act() {
-        c.say(door.summary);
-        actors.get("guide")?.agent?.order("wave");
+        talk("guide");
       },
     },
     {
@@ -126,10 +190,45 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
       hidden: () => !current() || !door.companion,
       act() {
         asked = !asked;
+        talking = asked ? "companion" : "guide";
+        reply = "";
         if (asked) void summon("companion");
         c.add();
       },
     },
+    {
+      id: "visit-who",
+      section,
+      hidden: () => !current() || !door.npc || !asked || !door.companion,
+      label: () => "Speaking to · " + talking,
+      act() {
+        talking = talking === "guide" ? "companion" : "guide";
+        talk(talking);
+      },
+    },
+    { id: "visit-dialogue", section, kind: "line", hidden: () => !current() || !reply, label: () => reply, act() {} },
+    {
+      id: "visit-ask",
+      section,
+      kind: "field",
+      hidden: () => !current() || !actors.get(talking)?.ready || (!asked && talking === "companion"),
+      label: () => "Talk to " + talking + " · Local",
+      act: (text) => talk(talking, text),
+    },
+    {
+      id: "visit-wave",
+      section,
+      label: "Say hello",
+      hidden: () => !current() || !actors.get(talking)?.ready,
+      act: () => talk(talking, "hello"),
+    },
+    ...["follow me", "stay"].map((order, i) => ({
+      id: "visit-order-" + i,
+      section,
+      label: i ? "Wait here" : "Follow me",
+      hidden: () => !current() || !asked || talking !== "companion",
+      act: () => talk("companion", order),
+    })),
     {
       id: "visit-scope",
       section,
@@ -137,7 +236,14 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
       label: "Local agents stay near the entrance. Choose Edit to make your own copy.",
       act() {},
     },
-    { id: "visit-link", section, kind: "copy", label: "Copy door link", copy: () => location.origin + "/" + door.slug, act() {} },
+    {
+      id: "visit-link",
+      section,
+      kind: "copy",
+      label: "Copy door link",
+      copy: () => location.origin + "/" + door.slug,
+      act() {},
+    },
   );
   return (dt: number) => {
     time += dt;
@@ -149,6 +255,20 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
       const guide = role === "guide";
       const d = Math.hypot(kit.head.x - v.body.position.x, kit.head.z - v.body.position.z);
       v.figure.group.visible = current() && v.ready && (guide || asked) && d > 0.62 && d < 16;
+      if (v.figure.group.visible && !v.interact) {
+        v.interact = c.means([{ meaning: "use", says: "Talk to " + role, things: [v.target] }]);
+        v.interact.on("use", (on, which) => {
+          if (!on || which !== v.target || !v.figure.group.visible) return;
+          talk(guide ? "guide" : "companion");
+          f.panel = "visit";
+          c.add();
+          f.openInspector?.();
+        });
+        c.add();
+      } else if (!v.figure.group.visible && v.interact) {
+        v.interact.done();
+        v.interact = undefined;
+      }
       if (!current() || !v.agent || (!guide && !asked) || d > 19) continue;
       if (guide && !said && d < 2.8) {
         v.agent.order("wave");
@@ -162,6 +282,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
         const { x, z } = v.body.position;
         if (!guide) kit.note("forge-follower", [x, z]);
         v.feet = floor(x, z) ?? v.feet;
+        v.target.position.set(x, v.feet + 0.9 - f.groundOffset, z);
         v.figure.head.position.set(x, v.feet + 1.6 - f.groundOffset, z);
         v.figure.head.rotation.y = guide ? Math.atan2(x - kit.head.x, z - kit.head.z) : v.body.rotation.y + Math.PI;
         v.figure.step(seconds, d > 7 ? 1 : 0);

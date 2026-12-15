@@ -1,3 +1,4 @@
+import { drawZone, type Zone, type Cue } from "./zones.js";
 import { entrance, type Spawn } from "./entities.js";
 import { Landscape, N, small } from "./landscape.js";
 import {Wind} from "./wind.js";
@@ -19,7 +20,7 @@ import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS,
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 
-export type Tool = Brush | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select";
+export type Tool = Brush | "zone" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -157,6 +158,13 @@ export class Blockout {
     this.waterKey=waterKey;
   }
   private waterDirty=false;
+  zoneKind:Zone["kind"]="boundary";
+  zoneChannel=1;
+  zoneLevel="woodland";
+  zoneCue:Cue="notice";
+  zoneSelection="";
+  draftZone?:Zone;
+  onZonePreview?:(p?:Zone)=>void;
   draftSpawn?: Spawn;
   onSpawnPreview?: (spawn?:Spawn)=>void;
   private draftPlants?:Plant[];
@@ -324,6 +332,7 @@ export class Blockout {
   get dimensions() {
     const p = this.pending;
     if (this.traceError) return this.traceError;
+    if(this.draftZone)return [this.draftZone.w,this.draftZone.d,this.draftZone.h].map(n=>n/1000).join(" × ")+" m";
     if (this.draftSpawn) return "Main entrance";
     if(this.draftMark)return this.layer+" · "+this.radius/1000+" m radius";
     if(this.draftPlants)return this.seed+" · "+this.draftPlants.length+" planted";
@@ -598,7 +607,7 @@ export class Blockout {
     this.start = at.toArray();
     this.alignment.reset();
     this.stroke.visible=false;
-    if(this.tool==="spawn"){
+    if(this.tool==="spawn"||this.tool==="zone"){
       this.move(at);
       return true;
     }
@@ -698,7 +707,7 @@ export class Blockout {
   }
   private sample(at: THREE.Vector3) {
     const points=this.samples, first=points[0], tool=this.tool!;
-    if (tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
+    if (tool==="zone" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
     const closed=tool==="room" || tool==="floor";
     const y=this.start![1], scale=this.model.scale.x;
     const tol=Math.min(240,Math.max(45,3/scale));
@@ -746,6 +755,12 @@ export class Blockout {
   }
   move(at: THREE.Vector3) {
     if (!this.start || !this.tool || this.tool==="sign") return;
+    if(this.tool==="zone"){
+      this.draftZone=drawZone(this.zoneKind,this.start,at.toArray(),this.interval,this.zoneChannel,this.zoneLevel,this.zoneCue,
+        this.draftZone?.id??crypto.randomUUID().replaceAll("-","").slice(0,12));
+      this.onZonePreview?.(this.draftZone);
+      return;
+    }
     if(this.tool==="spawn"){
       const snap=(v:number)=>Math.round(v*1000/this.interval)*this.interval||0;
       const x=snap(at.x), z=snap(at.z);
@@ -921,6 +936,7 @@ export class Blockout {
   }
   cancel() {
     this.draftMark=undefined;
+    if(this.draftZone){this.draftZone=undefined;this.onZonePreview?.();}
     if(this.draftSpawn){
       this.draftSpawn=undefined;
       this.onSpawnPreview?.();
@@ -973,10 +989,16 @@ export class Blockout {
     const s = structuredClone(this.state);
     const b = this.pending;
     const pulled = this.handles.active;
-    const spawn=this.draftSpawn;
+    const spawn=this.draftSpawn,zone=this.draftZone;
     const error=this.traceError, plants=this.draftPlants, mark=this.draftMark;
     this.cancel();
     if (error) throw Error(error);
+    if(zone){
+      s.zones=[...(s.zones??[]),zone];
+      const next=layout(s);
+      this.zoneSelection=zone.id;
+      return next;
+    }
     if(spawn){
       const prior=this.state.entities?.[0];
       if(prior && prior.x===spawn.x && prior.z===spawn.z && prior.floor===spawn.floor)return this.state;

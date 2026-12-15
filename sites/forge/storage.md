@@ -60,3 +60,9 @@ The synthetic dab and path samples use a radius of 500 mm and deterministic vary
 ### Signs and buttons
 
 The optional signs list holds up to 16 stable IDs with millimetre positions and widths, orientation, surface support, two printable labels of up to 96 characters each, a system font family, style, colour, action, signal number and optional reviewed level slug. Saved recipes carry no script, remote font or destination URL. The renderer builds one shared text atlas. Current signal values, the atlas and the resulting play objects are transient. Co-op edits change the recipe. Playing a button changes only local play state.
+
+## Volumes and Director signals
+
+Optional `studio.zones` holds up to 32 boxes including at most four water portals. An empty list normalizes away. Each record stores a unique 12-digit hexadecimal ID, kind, X/Z center, bottom Y, dimensions in integer millimeters, yaw in whole degrees and a signal from 1 to 16. Only audio regions take a cue. Only destinations take a level. A reviewed Forge slug resolves through the catalog. A world `naddr` is checked for kind, stripped of relay hints and passed to the kit for resolution and visitor confirmation. Unknown slugs cannot navigate. Audio uses a fixed local cue list and the world's playlist.
+
+Co-edit patches and undo include the boxes. Generated meshes, playback state, agent conversations and current occupants stay off the note. The editor draws one instance batch for colored boxes. Door trim shares another batch. Motion checks use cached rotations. Portal surfaces use the kit shader. Check the existing post size budget before publishing even if every individual component passes its limits.

@@ -1,4 +1,5 @@
 import {actions as actionsForSigns,fonts,styles,signs,type Sign} from "./signs.js";
+import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -41,7 +42,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     note: () =>
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Share a revision with other builders in this room." :
-      f.panel==="entities" ? b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
+      f.panel==="entities" ? b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
       f.panel==="nature" ? "Paint a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
       f.panel === "build"
@@ -69,7 +70,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     });
   actions.push(
     { id: "fg-release", section: "forge", icon: "close", label: "Put tool away", hidden: () => !f.editing && !f.view.landing, act: () => f.setMode("off") },
-    { id: "fg-explore", section: "forge", hidden: () => f.panel === "kits", icon: "step", label: () => f.exploring ? "Edit world" : "Explore on foot", act: () => f.explore(!f.exploring) },
+    { id: "fg-explore", section: "forge", icon: "step", label: () => f.exploring ? "Edit world" : "Explore on foot", act: () => f.explore(!f.exploring) },
   );
   let section = "build";
   const add = (row: UiAction) => {
@@ -544,6 +545,7 @@ export function authoring(kit: WorldKit, f: Forge) {
 
   transform(true);
   section = "entities";
+  zoneTools(f,c,add,change);
   const panels=f.displays;
   const sign=()=>panels.current;
   const hiddenSign=()=>b.tool!=="sign";

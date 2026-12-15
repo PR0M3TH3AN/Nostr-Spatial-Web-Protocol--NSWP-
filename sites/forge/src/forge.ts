@@ -21,6 +21,7 @@ import { outside, validateClearance } from "./voxel/architecture.js";
 import { studio, layout, type Block, stairCount, type Studio } from "./voxel/studio.js";
 import { checkArrival, entrance, type Spawn, type ArrivalCheck } from "./entities.js";
 import { ArrivalMarkers } from "./markers.js";
+import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
 import { Overview } from "./overview.js";
@@ -89,6 +90,7 @@ export class Forge {
   readonly blockout: Blockout;
   readonly skybox = new Skybox(this.group, why => why ? this.refuse(why) : this.note());
   showSigns = false;
+  openInspector?:()=>void;
   panel: "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" = "terrain";
   private building: number | "mouse" | null = null;
   private get hand() {
@@ -112,11 +114,12 @@ export class Forge {
     this.setMode("off");
     if (on && this.view.active) {
       this.toggleView(false);
-      if (!this.switching && this.view.active) this.exploring = false;
+      if (!this.switching && this.view.active) { this.exploring = false; this.setMode("off"); }
     }
     this.kit.controls.add();
   }
   readonly displays:Displays;
+  readonly volumes:Volumes;
   prefix = "forge:";
   get ready() {
     return this.built && !this.pending && !this.stroke && this.building === null && !this.switching;
@@ -234,6 +237,8 @@ export class Forge {
     this.requested = recipe.edits.length;
     this.blockout = new Blockout(kit.scene, this.group, this.material);
     this.displays=new Displays(this.group,kit,this.blockout);
+    this.volumes=new Volumes(this.group,kit,this.displays.signals);
+    this.blockout.onZonePreview=p=>this.volumes.previewZone(p);
     this.blockout.soil=(x,z)=>soil(this.meshes,this.previews,x,z);
     this.blockout.onSpawnPreview=(draft)=>this.showEntrance(draft);
     this.blockout.terrain=(x,z)=>{
@@ -264,7 +269,7 @@ export class Forge {
   }
 
   previewExclusions(): THREE.Object3D[] {
-    return [...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
+    return [...(this.rootSign ? [this.rootSign] : []), this.brush, this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
   }
 
   recipe(): Recipe {
@@ -729,8 +734,12 @@ export class Forge {
       }
     }
     this.displayed = { recipe: r, history, root, revision: this.displayed.revision + 1, saved };
+    this.volumes.apply(r.studio?.zones);
+    if(kind==="load")this.blockout.zoneSelection="";
+    this.volumes.select(this.blockout.tool==="zone"?this.blockout.zoneSelection:"");
     this.displays.apply(r.studio?.signs,kind==="load");
     this.displays.play(this.exploring);
+    this.volumes.play(this.exploring);
     this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout");
     if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
     this.showEntrance();
@@ -779,6 +788,8 @@ export class Forge {
       revision: this.displayed.revision,
       ready: this.ready,
       overview: this.view.active,
+      tilt: this.view.inclination,
+      zones:this.blockout.state.zones?.length??0,
       team: this.team?.summary ?? "",
       skyTriangles: this.skybox.triangles,
       skyScale: this.recipe().studio?.backdrop?.scale,
@@ -949,6 +960,7 @@ export class Forge {
       }
     }
     this.group.position.y = -this.groundOffset;
+    if(this.exploring&&!this.switching)this.volumes.step(head.x,this.groundOffset,head.z);
     this.placeSigns();
   }
 
@@ -963,7 +975,7 @@ export class Forge {
     const r = this.recipe();
     const ground = this.groundBelow(r, x, z, this.groundOffset + STEP_UP, this.groundOffset + SLAB_STEP);
     return (
-      ground !== null && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.clear(x, ground, z, this.lastHead?.y ?? 1.6) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
+      ground !== null && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.clear(x, ground, z, this.lastHead?.y ?? 1.6) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
     );
   }
 
@@ -1060,7 +1072,7 @@ export class Forge {
       if (!start || start.distanceTo(o) * this.group.scale.x > AIM_FAR_M) return null;
       o.copy(start);
     }
-    const aim = (p: THREE.Vector3 | null) => this.blockout.tool==="sign"?this.displays.aim(o,d,this.blockout.aim(o,d,p,false)):(this.blockout.tool || this.view.landing ? this.blockout.aim(o, d, p, this.view.landing || this.blockout.tool==="spawn") : p);
+    const aim = (p: THREE.Vector3 | null) => this.blockout.tool==="sign"?this.displays.aim(o,d,this.blockout.aim(o,d,p,false)):(this.blockout.tool || this.view.landing ? this.blockout.aim(o, d, p, this.view.landing || this.blockout.tool==="spawn" || this.blockout.tool==="zone") : p);
     if (this.building !== null && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
     if (!r.edits.length && !r.terrain.heightMm && !basin(r)) {
       const t = (r.terrain.baseMm / 1000 - o.y) / d.y;
@@ -1108,6 +1120,7 @@ export class Forge {
         y === null ||
         y <= r.boundsMm[1] / 1000 ||
         (point && Math.hypot(h.x, h.z) > 30.9) ||
+        !this.volumes.clear(h.x,y,h.z,this.lastHead?.y??1.6) ||
         !this.displays.clear(h.x,y,h.z,this.lastHead?.y??1.6) ||
         !this.blockout.clear(h.x, y, h.z, this.lastHead?.y ?? 1.6) ||
         !this.eyeClear(r, h.x, y + (this.lastHead?.y ?? 1.6), h.z) ||
@@ -1165,7 +1178,7 @@ export class Forge {
       },
       water:(x,z)=>b.plan?.level(x,z)??-32768,
       clear:(x,y,z)=>{
-        if(!this.displays.clear(x/1000,y/1000,z/1000,h)||!b.clear(x/1000,y/1000,z/1000,h)||!this.eyeClear(r,x/1000,y/1000+h,z/1000))return false;
+        if(!this.volumes.clear(x/1000,y/1000,z/1000,h)||!this.displays.clear(x/1000,y/1000,z/1000,h)||!b.clear(x/1000,y/1000,z/1000,h)||!this.eyeClear(r,x/1000,y/1000+h,z/1000))return false;
         const feet=this.groundBelow(r,x/1000,z/1000,y/1000+STEP_UP,y/1000+SLAB_STEP);
         if(feet===null||Math.abs(feet-y/1000)>.15)return false;
         for(let dy=200;dy<2000;dy+=200)if(this.sample(r,x,y+dy,z)<0)return false;
@@ -1217,6 +1230,13 @@ export class Forge {
     if(this.kit.editView)this.kit.editView(enter,[x/1000,z/1000],spawn.yaw);
     else enter();
   }
+  tiltView(){
+    if(!this.view.active||!this.camera||this.renderer?.xr.isPresenting)return;
+    const at=this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(2).add(this.camera.getWorldPosition(new THREE.Vector3()));
+    this.view.orbit(at,0,this.view.inclination>.5?-1.4:.9);
+    this.kit.controls.add();
+    this.note();
+  }
   walkHere() {
     if (this.team?.active) return this.refuse("End co-op to walk the landscape.");
     if (!this.view.active || !this.ready) return;
@@ -1232,7 +1252,9 @@ export class Forge {
     if (mode !== "off" || tool) this.exploring = false;
     this.blockout.alignment.reset();
     this.blockout.tool = tool;
+    this.volumes.select(tool==="zone"?this.blockout.zoneSelection:"");
     this.displays.play(this.exploring);
+    this.volumes.play(this.exploring);
     if (!tool || tool==="spawn") this.blockout.pick = null;
     this.showEntrance();
     this.blockout.highlight();
@@ -1305,19 +1327,36 @@ export class Forge {
         angle: b ? Math.atan2(b.y - a.y, b.x - a.x) : 0,
       };
     };
-    let panning = false;
+    let panning = false, orbiting=false;
+    const pivot=new THREE.Vector3();
+    const anchor=(e:PointerEvent|WheelEvent)=>{
+      const at=aim(e as PointerEvent);
+      return at?this.group.localToWorld(at):plane(new THREE.Vector2(e.clientX,e.clientY));
+    };
+    addEventListener("contextmenu",e=>{if(mine(e)&&this.view.active)e.preventDefault();},true);
+    addEventListener("dblclick",e=>{
+      if(!mine(e)||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
+      e.stopPropagation(); e.preventDefault();
+      const at=aim(e as PointerEvent);
+      if(at)this.toggleView(false,at);
+    },true);
     const mine = (e: Event) =>
       !this.switching && !this.kit.editorCovered?.() && (this.editing || this.view.active) && !this.renderer?.xr.isPresenting && e.target === this.renderer?.domElement;
     addEventListener(
       "pointerdown",
       (e) => {
-        if (!mine(e) || e.button !== 0) return;
+        if (!mine(e))return;
+        const orbit=this.view.active&&(e.button===2||e.button===0&&e.shiftKey);
+        const pan=this.view.active&&e.button===1;
+        if (e.button !== 0&&!orbit&&!pan) return;
         e.preventDefault();
         e.stopPropagation();
         this.renderer!.domElement.setPointerCapture(e.pointerId);
         if (this.view.active && this.camera) {
           fingers.set(e.pointerId, new THREE.Vector2(e.clientX, e.clientY));
-          if (fingers.size > 1 || (!this.editing && !this.view.landing)) {
+          if (orbit||pan||fingers.size > 1 || (!this.editing && !this.view.landing)) {
+            orbiting=orbit&&fingers.size===1;
+            if(orbiting)pivot.copy(anchor(e));
             this.cancel();
             panning = true;
             this.brush.visible = false;
@@ -1345,6 +1384,11 @@ export class Forge {
         const p = fingers.get(e.pointerId);
         if (p && this.view.active && this.camera) {
           e.stopPropagation();
+          if(orbiting){
+            this.view.orbit(pivot,(e.clientX-p.x)*.007,(p.y-e.clientY)*.006);
+            p.set(e.clientX,e.clientY);
+            return;
+          }
           const prev = gesture();
           p.set(e.clientX, e.clientY);
           if (panning) {
@@ -1365,7 +1409,7 @@ export class Forge {
       if (this.renderer?.domElement.hasPointerCapture(e.pointerId)) e.stopPropagation();
       if (fingers.delete(e.pointerId)) e.stopPropagation();
       if (!fingers.size) {
-        panning = false;
+        panning = orbiting = false;
         if (this.view.active) this.note();
       }
     };
@@ -1390,7 +1434,7 @@ export class Forge {
     );
     addEventListener("blur", () => {
       fingers.clear();
-      panning = false;
+      panning = orbiting = false;
       this.cancel();
     });
     addEventListener(
@@ -1402,7 +1446,7 @@ export class Forge {
         e.stopPropagation();
         if (this.building !== null) return;
         if (this.view.active && this.camera) {
-          const at = plane(new THREE.Vector2(e.clientX, e.clientY));
+          const at = anchor(e);
           this.view.drag(at, at, Math.exp(-e.deltaY * 0.0015), 0);
           this.note();
           return;
@@ -1415,6 +1459,16 @@ export class Forge {
       const target = e.composedPath()[0];
       if (this.kit.editorCovered?.() || e.defaultPrevented ||
           (target instanceof HTMLElement && (target.isContentEditable || target.matches("textarea,input,select")))) return;
+      // Quiet HUD worlds own their keys. Delegate to the one kit jump, including its landing and sounds.
+      if (e.code === "Space" && !e.ctrlKey && !e.altKey && !e.metaKey && !this.view.active && !this.editing &&
+          !this.switching && !this.hand && !(target instanceof HTMLElement && target.closest("button,[role=button]"))) {
+        e.preventDefault();
+        if (!e.repeat) this.kit.controls.run("jump");
+        return;
+      }
+      if(this.view.active&&!this.editing&&!e.repeat&&e.code==="KeyT"&&this.camera&&!e.metaKey&&!e.ctrlKey){
+        this.tiltView();return;
+      }
       if (e.code === "KeyG" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.exploring && this.ready) {
         e.preventDefault();
         this.blockout.free = !this.blockout.free;

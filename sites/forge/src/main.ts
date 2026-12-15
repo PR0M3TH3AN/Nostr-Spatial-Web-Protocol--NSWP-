@@ -46,7 +46,7 @@ void startWorld({
   site: level ? "forge-" + level.slug : "forge",
   quiet: true,
   title: level?.name ?? "The Forge · Alpha",
-  items: level?.items ?? "none",
+  items: level?.items ?? "allowed",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
   purpose:
     level?.summary ??

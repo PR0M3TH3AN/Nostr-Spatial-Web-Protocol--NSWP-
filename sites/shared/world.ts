@@ -65,7 +65,7 @@ export interface WorldKit {
   editorCovered?(): boolean;
   editMenu?(tab: string): void;
   closeEditor?(): void;
-  visitWorld?(url: string,title: string,naddr:string): void;
+  visitWorld?(url: string | undefined,title: string,naddr:string): void;
   editView?(change: () => void, landing?: [number, number], yaw?: number): void;
   scene: THREE.Scene;
   /**
@@ -140,6 +140,8 @@ export interface WorldKit {
    * connect to the context's own destination: nothing of the visitor's would rule it.
    */
   audio: { context: BaseAudioContext; music: AudioNode; effects: AudioNode };
+  /** Advance this world’s playlist if available, keeping the visitor’s mix. */
+  nextMusic?(): boolean;
   /**
    * Step the place's music back to a tenth for a moment of this world's own (a performance, a speech), and have it
    * back by calling what this returns. Counted with every other reason, the visitor's own music among them: the
@@ -997,6 +999,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       sounds.setAcoustics(acoustics);
     },
     audio: { context: sounds.context, music: sounds.input("music"), effects: sounds.input("effects") },
+    nextMusic: () => sounds.nextPiece(),
     holdMusicBack: (reason) => sounds.holdBack(reason),
     jukeboxChannel,
     sound(cue) {
@@ -1292,7 +1295,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    * and their Airlock shows the whole card (`ask`), whatever "Ask at each door" says: where it really leads, and
    * whether it is a world at all. A link that didn't open lets them go on, as a door does, with nothing to step out of.
    */
-  const goLink = async (url: string,title="a link from the chat",naddr?:string) => {
+  const goLink = async (url: string | undefined,title="a link from the chat",naddr?:string) => {
     if (state.leaving) return;
     state.leaving = true;
     state.left = "chosen";
@@ -1300,9 +1303,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     sounds.play("cross");
     const left = bagging.leftBehind();
     if (left) controls.say(left);
-    await crossing.leave({ title, address: host(url) });
+    await crossing.leave({ title, address: url ? host(url) : "BitPortal" });
     document.body.classList.add("leaving");
-    await portal.go({ url, ...(naddr?{naddr}:{}) }, {
+    await portal.go({ ...(url?{url}:{}), ...(naddr?{naddr}:{}) }, {
       xrSession: renderer.xr.getSession(),
       ...travelling(),
       moving: movingNow(),

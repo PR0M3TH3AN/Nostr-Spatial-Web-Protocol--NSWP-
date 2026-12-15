@@ -1,3 +1,4 @@
+import {zones,type Zone} from "../zones.js";
 import {signs,type Sign} from "../signs.js";
 import { entities, type Entity } from "../entities.js";
 import { normalize, type Recipe } from "./recipe.js";
@@ -102,6 +103,7 @@ function marks(input?:Mark[]){
 export interface Studio {
   entities?: Entity[];
   signs?:Sign[];
+  zones?:Zone[];
   wind?:WindSettings;
   sounds?:WindSounds;
   sea?:number;
@@ -196,10 +198,11 @@ export function layout(input: unknown): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
   const joints = links(blocks, s.joints);
-  const placed=entities(s.entities),panels=signs(s.signs);
+  const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
   const planting=plants(s.plants), strokes=marks(s.marks);
   return {
     ...(placed ? {entities:placed} : {}),
+    ...(volumes?{zones:volumes}:{}),
     ...(panels?{signs:panels}:{}),
     ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),
     ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),

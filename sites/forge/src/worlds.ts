@@ -619,7 +619,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
     hidden: () => !confirm,
     label: () => (listing ? "Door candidate · Switch to post only" : "Post only · Configure a door"),
     act() {
-      listing = listing ? undefined : { items: "none", skins: false, npc: false, companion: false };
+      listing = listing ? undefined : { items: "allowed", skins: false, npc: false, companion: false };
       c.add();
     },
   });

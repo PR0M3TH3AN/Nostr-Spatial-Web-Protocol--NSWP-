@@ -1,3 +1,4 @@
+import {inspector as makeInspector} from "./inspector.js";
 import {doorAt} from "./doors.js";
 import { connection } from "./voxel/architecture.js";
 import { faces } from "./voxel/studio.js";
@@ -11,6 +12,11 @@ export function toolbar(kit: WorldKit, f: Forge) {
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge workspace");
   host.hidden = true;
+  const sheet=makeInspector(kit,f,host);
+  f.openInspector=()=>{
+    if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
+    else sheet.open();
+  };
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
@@ -49,6 +55,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     hr{grid-column:1/-1;width:100%;border:0;border-top:1px solid var(--line);margin:3px 0}
     output{display:block;background:#111923;padding:10px 12px;min-height:51px;font-size:12px;color:var(--muted)}
     strong{display:block;font:600 12px/1.5 ui-monospace,monospace;color:var(--active);margin-bottom:3px}
+    :host(:not([data-explore])) .play-only{display:none}
     :host([data-explore]) nav{display:flex;justify-content:space-between}
     :host([data-explore]) .editing,:host([data-explore]) hr{display:none}
     /* Keep the middle of the scene and the Portal bar clear. Names stay
@@ -122,6 +129,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     svg.setAttribute("aria-hidden", "true");
     el.onclick = () => {
       if (f.transitioning) return;
+      el.blur();
       act();
       refresh();
     };
@@ -140,11 +148,13 @@ export function toolbar(kit: WorldKit, f: Forge) {
     c.run("fg-" + f.panel + "-" + t);
   };
   button("Worlds", "M3 6h7l2 2h9v12H3zM3 11h18", () => kit.editMenu?.("my-worlds"));
-  if(doorAt(location.pathname))button("Visit","M3 6h18v13H3zM8 6v13",()=>{f.panel="visit";c.add();kit.editMenu?.("forge");});
+  if(doorAt(location.pathname))button("Visit","M3 6h18v13H3zM8 6v13",()=>{f.panel="visit";c.add();sheet.open();});
   const explore = button("Explore", "M12 2l8 19-8-4-8 4z", () => c.run("fg-explore"));
+  const jump=button("Jump","M12 21V4m-7 7 7-7 7 7",()=>c.run("jump"));
+  jump.className="play-only";
   explore.title = "Switch between editing and exploring (F2)";
   divide();
-  button("Editor", "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M9 15v6", () => kit.editMenu?.("forge"));
+  button("Editor", "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M9 15v6", () => sheet.open());
   button(
     "Select",
     "M5 3l14 10-7 1-4 7z",
@@ -154,7 +164,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
   divide();
   const raise = button("Raise", "M2 19h20M6 15l6-10 6 10M12 5v11", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
   const nature=button("Nature","M12 2Q3 12 5 17a8 8 0 0 0 14-3Q18 9 12 2M8 15q1 4 5 4",()=>{
-    c.run("fg-tab-nature");kit.editMenu?.("forge");
+    c.run("fg-tab-nature");sheet.open();
   },()=>f.panel==="nature");
   nature.title="Water, wind, forests and ground textures";
   const smooth=button("Smooth","M2 14q4-9 9-3t11-3M2 19h20",()=>{f.panel="terrain";c.run("fg-smooth");},()=>f.mode==="smooth");
@@ -204,9 +214,15 @@ export function toolbar(kit: WorldKit, f: Forge) {
   const signage=button("Signs","M3 4h18v13H3zM12 17v5M7 8h10M12 8v5",()=>{
     f.panel="entities";
     if(f.blockout.tool!=="sign")c.run("fg-sign");
-    kit.editMenu?.("forge");
+    sheet.open();
   },()=>f.blockout.tool==="sign");
   signage.title="Signs, screens and buttons";
+  const volume=button("Volumes","M3 7l9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10",()=>{
+    f.panel="entities";
+    if(f.blockout.tool!=="zone")c.run("fg-zones");
+    sheet.open();
+  },()=>f.blockout.tool==="zone");
+  volume.title="Invisible boundaries, audio, triggers and level doors";
   const entities = button("Entities","M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM4 11h16m-8 0v5m-5 6 5-6 5 6",
     ()=>{f.panel="entities"; c.run("fg-spawn");},()=>f.blockout.tool==="spawn");
   entities.title="Place the main entrance and check multiplayer arrival";
@@ -246,6 +262,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     "M2 12Q12-2 22 12 12 26 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
     () => c.run("forge-view"),
   );
+  const tilt=button("Tilt","M3 15l8-10 10 4-8 10z",()=>f.tiltView(),()=>f.view.inclination>.5);
   const walk = button(
     "Walk",
     "M12 22Q-2 3 12 3t0 19M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
@@ -263,7 +280,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
   });
   const kits = button("Kits","M3 7l9-4 9 4-9 5zM3 12l9 5 9-5M3 17l9 5 9-5", () => {
     c.run("fg-tab-kits");
-    kit.editMenu?.("forge");
+    sheet.open();
   });
   let singleJoin = -1;
   const inside = button("Inside", "M3 11l9-7 9 7M5 12v8h14v-8M10 20v-6h4v6", () => {
@@ -304,7 +321,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
   let previousArrival = f.arrival;
   c.subscribe(() => { dirty = true; });
   return () => {
-    const hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
+    const covered=!!kit.editorCovered?.() || !!document.pointerLockElement;
+    const hidden = sheet.update(covered)||covered;
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
     if (hidden) return;
     if (busy !== f.transitioning) {
@@ -364,7 +382,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     label(view, f.view.active ? "Ground" : "Overview");
     label(release, f.view.active ? "Pan" : "Clear");
     const overview = f.view.active;
-    if (walk.hidden !== !overview) walk.hidden = fit.hidden = !overview;
+    if (walk.hidden !== !overview) walk.hidden = tilt.hidden = fit.hidden = !overview;
     const idle = !f.editing && !f.view.landing;
     if (release.disabled !== idle) release.disabled = idle;
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
@@ -373,7 +391,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const tool = b.tool ?? f.mode;
     const help = busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
       f.view.landing ? "Choose open ground to walk there." :
-      tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
+      tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
       tool==="smooth" ? "Brush over bumps and seams · Repeat for a softer slope" :
       tool==="land" ? (b.layer==="river"?"Drag downhill · Trace over a ledge to make a waterfall":b.layer==="forest"?"Tap for a grove or drag for a forest · Nature for size":"Drag to paint · Nature for settings") :
       tool==="erode" ? "Drag to weather · Repeat to deepen · Terrain → Natural ground for full coverage" :
@@ -391,7 +409,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
       tool === "wall" && b.free ? "Drag a wall in any direction." :
       tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
       tool !== "off" ? (f.view.active ? "Drag to sculpt. Scroll to zoom." : "Drag to sculpt. Scroll for radius.") :
-      f.view.active ? "Drag to pan. Scroll to zoom." : "Drag to look. WASD to walk.";
+      f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
     const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.plantScale+"%":f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : "Radius " + f.radiusM + " m");
     const info = f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;

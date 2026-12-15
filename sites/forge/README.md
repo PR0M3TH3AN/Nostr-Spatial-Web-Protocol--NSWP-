@@ -4,6 +4,31 @@
 
 **On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** turn the wrist toward you and choose the Forge tile for Editor or My Worlds. Co-op is under Editor. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
 
+## Move between map and street
+
+Open **Overview**. With **Pan** selected, drag to move the landscape and double-click open ground to stand there. Scroll at the point you want to inspect. Right-drag or hold Shift and drag to orbit and tilt. Middle drag pans even with a brush selected. **Fit** restores the overhead view. On touch, use two fingers to pan, pinch and turn, **Tilt** to switch angle, then **Walk** and tap open ground. In VR use the grips to move and scale the miniature and **Walk** to land.
+
+The **Forge** inspector on desktop and touch keeps tool settings beside the canvas. **Done** closes it and leaves the tool ready. The same actions are on the wrist. The arch gives the screen to BitPortal. Use its bag for portable items. Enter **Explore** to use an item without a brush capturing your input. Use **Space** on foot with tools put away, or **Jump** in Explore. On a published example, choose **Visit** or interact with its guide. Ask “where am I?” or say “hello”. If enabled, call a companion and try “follow me” or “stay”. Responses use local skills and the door description.
+
+## Draw a volume or link levels
+
+1. Choose **Volumes** or **Editor → Entities → Volumes & doors**. Cycle **Type**, choose a signal or destination where needed, then close the inspector. Drag over terrain or a floor. Across a doorway, drag from jamb to jamb.
+2. Reopen **Volumes**. A light outline marks the selection. Cycle **Next** to inspect existing boxes. Set position, dimensions, elevation and rotation, or delete the selection. Choose **New volume** before changing defaults to draw another kind.
+3. Choose **Explore** to test. Put the entrance and the spot where you return to walking clear of walls. Use **Walk** to pick another landing if it is blocked. Return to Edit to reset the local signal state.
+
+| Type | Behavior in Explore |
+| --- | --- |
+| Boundary | The orange box disappears. It blocks locomotion and proposed arrivals. It cannot stop physical room-scale motion. |
+| Trigger | Enter the yellow box to switch a signal on. Leave to switch it off. |
+| Sound & music | Preview an effect, a short melody or the next kit music track. Walk in or switch its signal on to hear it. |
+| Door | Use a solid, paneled door to request travel. |
+| Water portal | Use the rippling BitPortal surface to request travel. |
+| Level transition | Walk through a hidden region or activate its signal with a switch or trigger. |
+
+**Example.** Draw a trigger across the entrance to a hall. Set it to signal 3. Place a **Sound & music** volume with **chimes** on 3, then add a sign with alternate text on 3. Entering the hall changes the text and plays a phrase. Use another channel for a **Level transition** at the far end. Choose a catalog destination or paste a world door’s `naddr`. The visitor can review the destination in BitPortal and stay. A level link makes no promise to transfer campaign state.
+
+Use a separate signal for each independent interaction. Same-channel sensing areas work together while occupied. Starting inside one requires leaving and returning before it can fire. Co-editing shares the authored data. The current playtest runs locally.
+
 ## Browse worlds
 
 The Forge door and the site root start a blank editor. A previous local draft stays available in **My Worlds**. Use `?resume=1` to request the last local workspace explicitly. A direct link to a reviewed level opens that destination as a visitor.
@@ -96,7 +121,7 @@ Open `?recipe=/ravine.json` for [Ravine](ravine.mjs), an editable terrain study 
 
 ## Verification
 
-Build the core first with `npm run build -w @nswp/core`. Run `npm run test:forge`, `node sites/forge/build.mjs`, `npm run trial -- trials/forge.mjs --vulkan --stereo` and `npm run gate -- --quick`. The trial substitutes a temporary signer and relays, exercises mobile and desktop, and emulates controllers in stereo. It makes no public posts.
+Build the core first with `npm run build -w @nswp/core`. Run `npm run test:forge`, `node sites/forge/build.mjs`, `npm run trial -- trials/forge.mjs --vulkan --stereo` and `npm run gate -- --quick`. Run `npm run trial -- trials/forge-play.mjs` after building the sites to exercise jumping, items, map gestures, volume editing, collision and local conversation. The trial substitutes a temporary signer and relays, exercises mobile and desktop, and emulates controllers in stereo. It makes no public posts.
 
 Run `node --import tsx sites/forge/bench.mjs` to compare a full replay with a warm erosion preview on the same 12 chunks of Ravine. The benchmark checks positions, normals, exposure and indices. It times field generation and meshing in one process. Worker messaging, the editor, display and headset compositor are excluded.
 

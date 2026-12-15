@@ -78,7 +78,7 @@ export async function scan(events: NostrEvent[], doors: Door[], current: () => b
       const s = recipe.studio;
       const category =
         door?.kit ??
-        (s?.signs?.some((p) => p.action !== "none")
+        (s?.zones?.some(p=>p.kind!=="boundary") || s?.signs?.some((p) => p.action !== "none")
           ? "Interactive"
           : s?.blocks.length
             ? "Architecture"

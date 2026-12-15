@@ -9,6 +9,21 @@ export class Overview {
   active = false;
   landing = false;
   private mask = 0;
+  private pitch=0;
+  private screenRight=new THREE.Vector3();
+  get inclination(){return this.pitch;}
+  // Orbit the model, never the visitor. Keep the point below the cursor fixed.
+  orbit(anchor:THREE.Vector3,turn:number,tiltBy:number){
+    if(!this.active)return;
+    const next=THREE.MathUtils.clamp(this.pitch+tiltBy,0,Math.PI*.42);
+    const m=this.model;
+    m.worldToLocal(this.local.copy(anchor));
+    m.rotateOnWorldAxis(this.screenRight,this.pitch-next);
+    m.rotateY(turn);
+    this.pitch=next;
+    this.place(this.local,anchor,m.scale.x);
+    m.updateMatrixWorld();
+  }
   private readonly middle = new THREE.Vector3();
   private readonly local = new THREE.Vector3();
   private readonly rotation = new THREE.Quaternion();
@@ -24,6 +39,8 @@ export class Overview {
     const m = this.model;
     camera.getWorldPosition(m.position);
     camera.getWorldQuaternion(m.quaternion);
+    this.pitch=0;
+    this.screenRight.set(1,0,0).applyQuaternion(m.quaternion);
     if (xr) {
       // The renderer's XR array camera may be relative to the rig. Use the
       // kit's world-space head so the model and tracked hands share a frame.
@@ -93,7 +110,7 @@ export class Overview {
   // Two screen points on a plane parallel to the display at the same depth.
   drag(from: THREE.Vector3, to: THREE.Vector3, ratio: number, angle: number) {
     this.model.worldToLocal(this.local.copy(from));
-    this.model.rotateY(angle);
+    this.model.rotateY(-angle);
     this.place(this.local, to, this.model.scale.x * ratio);
   }
 }

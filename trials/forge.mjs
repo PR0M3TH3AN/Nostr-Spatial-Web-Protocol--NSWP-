@@ -330,7 +330,7 @@ try {
     await m.frames(4);
     check("panels: toolbar opens sign properties",!!(await rows())["fg-sign-text"],Object.keys(await rows()));
     await run("fg-sign-text","Start");await run("fg-sign-next","Playing");await run("fg-sign-action");
-    await m.ev(()=>window.__nswpTest.hud.setOpen(false));
+    await m.page.getByLabel("Forge inspector").getByRole("button",{name:"Close",exact:true}).click();
     await run("forge-view");
     await m.until(async()=>(await m.forge()).overview,4000);
     await m.frames(5);
@@ -743,7 +743,7 @@ try {
     await click("Select");
     await m.page.mouse.click(520, 280);
     await click("Editor");
-    const sheet = m.page.locator("nswp-hud");
+    const sheet = m.page.getByLabel("Forge inspector");
     const row = async name => sheet.getByRole("button", { name }).first().click({ timeout: 4000 });
     check("dock: select opens brush inspector, sheet covers shortcuts", await sheet.getByText(/Repaint gray/).first().isVisible() && !await dock.isVisible(), await m.forge());
     await row(/New brushes · Standard/);
@@ -1009,7 +1009,7 @@ try {
       await frames(5);
     };
     const row = async name => {
-      await page.locator("nswp-hud").getByRole("button",{name}).first().click({timeout:4000});
+      await page.getByLabel("Forge inspector").getByRole("button",{name}).first().click({timeout:4000});
       await frames(5);
     };
     const scene = () => ev(() => window.__forge.recipe().studio);
@@ -1184,7 +1184,7 @@ try {
     await page.mouse.click(370,475);
     await frames(5);
     await click("Kits");
-    const row=async name=>{await page.locator("nswp-hud").getByRole("button",{name}).first().click({timeout:4000});await frames(5);};
+    const row=async name=>{await page.getByLabel("Forge inspector").getByRole("button",{name}).first().click({timeout:4000});await frames(5);};
     await row(/^Orchard$/);
     await row(/^Paint world/);
     await row(/^Restyle room/);
