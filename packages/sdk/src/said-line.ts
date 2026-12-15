@@ -11,7 +11,10 @@
  *
  * Where: low in front of the eyes, `SAID_LINE.ahead` out and `below` down (about 24 degrees under the line of sight),
  * just above the console's Menu button while the menu is put away, and under the open menu's bar: below what is
- * aimed at, which is mostly ahead. It can't be pointed at or pressed: it is never picked.
+ * aimed at, which is mostly ahead. It is never in the way of a ray: what is pointed at through it is what is pressed.
+ * Only a line with the rest of its words behind More (`controls.say(text, more)`, the room's notice) can be pointed
+ * at and pressed, by the console's own `pick` (`hit`): pressed, the rest shows in place, as the flat strip's More does
+ * (the orchestrator, 2026-12-15: "VR is the point: the headset should be able to read the rest too").
  *
  * The console owns it (console.ts), so every world with the kit's console has it, with nothing for the world to do.
  */
@@ -29,6 +32,8 @@ export const SAID_LINE = {
   px: 360,
   /** The most rows a long line wraps to; past that it ends in "…". */
   rows: 3,
+  /** The most rows the whole of a line takes once its More is pressed (the room's notice is six). */
+  opened: 8,
   /** Seconds to come up, and to go. */
   fadeIn: 0.15,
   fadeOut: 0.3,
@@ -48,6 +53,10 @@ export interface SaidLine {
   object: THREE.Mesh;
   /** The words up now, or "" (for tests). */
   readonly showing: string;
+  /** Up now with the rest of its words behind More, not yet pressed: the console picks it then (`hit`). */
+  readonly pressable: boolean;
+  /** Whether a ray falls on the painted line (only while `pressable`): the console's `pick` asks. */
+  hit(raycaster: THREE.Raycaster): boolean;
   /**
    * Each frame, with the eyes, the way they face (level part used), and the object it hangs in (the console's group),
    * or with `presenting` false to put it away.
@@ -75,7 +84,7 @@ export interface SaidBeside {
 export function createSaidLine(controls: Controls): SaidLine {
   const canvas = document.createElement("canvas");
   canvas.width = SAID_LINE.px * SHARP;
-  canvas.height = Math.ceil((PAD[0] * 2 + LINE * SAID_LINE.rows) * SHARP);
+  canvas.height = Math.ceil((PAD[0] * 2 + LINE * Math.max(SAID_LINE.rows, SAID_LINE.opened)) * SHARP);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.MeshBasicMaterial({
@@ -96,6 +105,9 @@ export function createSaidLine(controls: Controls): SaidLine {
   object.raycast = () => {};
 
   let words = "";
+  /** The rest of the words, behind More, and whether More has been pressed. */
+  let more = "";
+  let opened = false;
   /** How much of the plane's height the painted box takes, from its top: 0 to 1. */
   let painted = 1;
   /** When the words came up, and when they go, by the clock (seconds): a slow headset's frames are each counted as
@@ -121,7 +133,10 @@ export function createSaidLine(controls: Controls): SaidLine {
     const room = SAID_LINE.px - 2 * PAD[1] - 4;
     const rows: string[] = [];
     let line = "";
-    for (const word of words.replace(/\s+/g, " ").trim().split(" ")) {
+    // A line with the rest behind More ends in "More", in the accent: the word to press.
+    const asks = !!more && !opened;
+    const most = opened ? SAID_LINE.opened : SAID_LINE.rows;
+    for (const word of `${words}${asks ? " More" : ""}`.replace(/\s+/g, " ").trim().split(" ")) {
       const next = line ? `${line} ${word}` : word;
       if (!line || c.measureText(next).width <= room) line = next;
       else {
@@ -130,12 +145,12 @@ export function createSaidLine(controls: Controls): SaidLine {
       }
     }
     if (line) rows.push(line);
-    if (rows.length > SAID_LINE.rows) {
-      rows.length = SAID_LINE.rows;
-      let last = rows[SAID_LINE.rows - 1]!;
+    if (rows.length > most) {
+      rows.length = most;
+      let last = rows[most - 1]!;
       while (last && c.measureText(`${last}…`).width > room)
         last = last.slice(0, -1);
-      rows[SAID_LINE.rows - 1] = `${last.trimEnd()}…`;
+      rows[most - 1] = `${last.trimEnd()}…`;
     }
     const widest = Math.max(...rows.map((r) => c.measureText(r).width));
     const w = Math.min(SAID_LINE.px, widest + 2 * PAD[1] + 4);
@@ -158,27 +173,60 @@ export function createSaidLine(controls: Controls): SaidLine {
     c.fillRect(x + 1, 10, 3, h - 20);
     c.fillStyle = t.ink;
     c.textBaseline = "middle";
-    rows.forEach((r, i) =>
-      c.fillText(r, x + PAD[1] + 4, PAD[0] + LINE * (i + 0.5)),
-    );
+    rows.forEach((r, i) => {
+      const y = PAD[0] + LINE * (i + 0.5);
+      const tail = asks && i === rows.length - 1 && r.endsWith("More");
+      const head = tail ? r.slice(0, -4) : r;
+      c.fillStyle = t.ink;
+      c.fillText(head, x + PAD[1] + 4, y);
+      if (!tail) return;
+      const at = x + PAD[1] + 4 + c.measureText(head).width;
+      c.font = `700 ${TEXT}px ${LOOK.text.family}`;
+      c.fillStyle = t.accent;
+      c.fillText("More", at, y);
+      c.fillRect(at, y + TEXT * 0.55, c.measureText("More").width, 1.5);
+      c.font = `500 ${TEXT}px ${LOOK.text.family}`;
+    });
     texture.needsUpdate = true;
   };
 
-  controls.onSay((text) => {
+  controls.onSay((text, rest) => {
     const next = String(text ?? "").trim();
     if (!next) return;
     // The newest in place of the last: where it is, if one is up.
     if (!words) placed = false;
     if (!words || next !== words) since = now();
     words = next;
-    until = now() + sayStays(next) / 1000;
+    more = String(rest ?? "").trim();
+    opened = false;
+    // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
+    until = now() + sayStays(more ? `${next}. ${more}` : next) / 1000;
+    paint();
+  });
+  // More pressed, here or on the menu's own strip (`said:more`): the rest in place, for as long as the whole needs.
+  controls.onSignal((name) => {
+    if (name !== "said:more" || !more || opened || !words) return;
+    opened = true;
+    words = `${words}. ${more}`;
+    until = now() + sayStays(words) / 1000;
     paint();
   });
 
+  const hits: THREE.Intersection[] = [];
   return {
     object,
     get showing() {
       return words;
+    },
+    get pressable() {
+      return !!more && !opened && !!words && object.visible;
+    },
+    hit(raycaster) {
+      if (!(more && !opened && words && object.visible)) return false;
+      hits.length = 0;
+      THREE.Mesh.prototype.raycast.call(object, raycaster, hits);
+      // On the painted box only: the plane is taller than a short line, and the rest of it is see-through.
+      return hits.some((h) => !!h.uv && h.uv.y >= 1 - painted);
     },
     update(dt, head, facing, parent, presenting, beside) {
       if (!presenting || !words) {

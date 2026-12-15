@@ -361,6 +361,8 @@ export function createConsole(
     setOpen: (next) => setOpen(next, arm ? "wrist" : "floating"),
     pick(raycaster) {
       if (!group.visible) return null;
+      // A said line with the rest behind More, low in view or under the open menu: More, pressed by a ray.
+      if (said.hit(raycaster)) return "said-more";
       if (open) {
         const onSheet = sm.pick(raycaster);
         if (onSheet) return onSheet;
@@ -370,7 +372,7 @@ export function createConsole(
       return null;
     },
     aim(hit) {
-      if (open && hit !== "open" && hit !== "world") sm.aim(hit);
+      if (open && hit !== "open" && hit !== "world" && hit !== "said-more") sm.aim(hit);
       else if (open) sm.aim(null);
       const next = hit === "open" || hit === "world" ? hit : null;
       if (next === aimedTile) return;
@@ -379,6 +381,8 @@ export function createConsole(
       paintWorld(aimedTile === "world");
     },
     press(hit) {
+      // The rest in place: on the said line and in the menu's own strip alike (`said:more`).
+      if (hit === "said-more") return controls.signal("said:more");
       if (hit === "open") return openMenu("kit");
       if (hit === "world") return openMenu("world");
       if (!open || hit === "pane") return;
