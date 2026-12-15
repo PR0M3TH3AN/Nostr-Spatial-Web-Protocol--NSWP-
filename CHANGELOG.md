@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge co-op and scenery.** Host a shared tabletop, approve up to three other editors, replay accepted edits and save a revision explicitly. Use a saved landscape as a 3D skybox. [Walkthrough and limits](sites/forge/README.md#create-together).
+- **World interfaces and rooms.** Playing worlds with quiet presence and kit-drawn tabs can use the arch to switch interfaces. Room values can opt out of replay on travel with `{ roomOnly: true }`. Existing messages keep their wire format.
+
 - **Desktop shortcut bar.** Scroll over a visible bar or an unclaimed world canvas to highlight a shortcut. Enter or a click confirms it. A framed world forwards only the three bar commands. Built-in touch scrolling, editor zoom and menus keep their gestures. The shared world adapter can suspend mouse capture while an editor needs the pointer.
 - **Forge Alpha.** The independent build includes My Worlds, an editor dock, wrist controls, navigation at two scales, terrain, construction, lighting and a local post size check. Read [the walkthrough](sites/forge/README.md) and [limits and measurements](sites/forge/storage.md). The Alpha retains its own door and deployment.
 

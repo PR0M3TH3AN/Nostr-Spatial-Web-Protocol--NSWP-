@@ -2,7 +2,7 @@
 // desk by real mouse presses and in a made-up headset (iwer) by its trigger, undone and redone, and reopened from
 // its hash, on this device and in a clean one.
 //
-//   - Desk: Add ground and Dig by real presses on its bar; a drag on the hills adds a hill, another digs a cave; the
+//   - Desk: Add ground and Dig by real presses on its toolbar; a drag on the hills adds a hill, another digs a cave; the
 //     state root changes with each stroke and goes back with Ctrl+Z, forward with Ctrl+Y; a big stroke over the
 //     visitor's own head brings them up out of the rock.
 //   - Walking: the terrain is followed (eased) while they move, and kept while they stand and sculpt.
@@ -216,6 +216,10 @@ async function open(ctx, query = "") {
       return f && f.ready && f.strokes === strokes && !f.stroking ? f : null;
     }, 30000);
   const press = async (name) => {
+    if (name.test("Add ground") || name.test("Dig")) {
+      await page.getByLabel("Forge workspace").getByRole("button", { name: name.test("Dig") ? "Dig" : "Raise", exact: true }).click();
+      return true;
+    }
     const b = await page
       .locator("nswp-hud")
       .getByRole("button", { name })
@@ -259,7 +263,7 @@ try {
         createHash("sha256").update(readFileSync(join(DIST, "previews", hash + ".webp"))).digest("hex") === hash), folder);
   }
   // ---- Arriving, as a visitor does: the address alone, a fresh device. What the kit owes every world is here: its menu
-  // (the mark) and the way to Cyberspace on its bar; and the picture is the look a visitor arrives to.
+  // (the mark) and the way to Cyberspace on its toolbar; and the picture is the look a visitor arrives to.
   {
     const arriveCtx = await context();
     const a = await open(arriveCtx, "");
@@ -270,7 +274,7 @@ try {
     check("arrive: the kit's way to Cyberspace is a row of its menu", rows.main === "Go to Cyberspace", rows.main ?? Object.keys(rows));
     const hud = page.locator("nswp-hud");
     const bar = await hud.getByRole("button", { name: /^(Go to )?Cyberspace\b/ }).first().isVisible({ timeout: 5000 }).catch(() => false);
-    check("arrive: Cyberspace is a key on the bar a visitor sees", bar, bar);
+    check("arrive: the Portal bar stays tucked away", !bar && !(await hud.locator(".bar").isVisible()), bar);
     const doors = await ev(() => ({ to: window.__nswpTest.doors().map((d) => d.url), feet: window.__forge.doors() }));
     check("arrive: two doors onward (the Gallery, the Workshop), each standing on the ground under it", doors.to.length === 2 && doors.to.some((u) => /gallery\./.test(u)) && doors.to.some((u) => /workshop\./.test(u)) && doors.feet?.length === 2 && doors.feet.every((f) => Math.abs(f.off) < 0.01), doors);
     // Enter VR is offered only where a headset is (a desk without one is shown none): the headset part below goes in
@@ -285,12 +289,22 @@ try {
     const scroll = async (delta) => { await page.mouse.wheel(0, delta); await a.frames(3); };
     await page.mouse.move(500, 400);
     await scroll(-100);
-    check("bar: scroll up highlights Dig without running it", (await chosen.textContent({ timeout: 2000 }))?.startsWith("Dig") && (await a.forge()).mode === "off", await chosen.allTextContents());
-    await scroll(100);
-    check("bar: wrap to Cyberspace without travelling", (await chosen.allTextContents())[0]?.includes("Cyberspace") && page.url().startsWith(WORLD), page.url());
-    await scroll(-100);
-    await page.keyboard.press("Enter");
-    check("bar: confirm once, then sculpt owns wheel", await a.until(async () => (await a.forge()).mode === "dig", 2000), await a.forge());
+    check("editor: scrolling does not select a hidden shortcut", !(await chosen.count()), await chosen.allTextContents());
+    const workspace = page.getByLabel("Forge workspace");
+    await a.press(/^Dig/);
+    const arch = hud.getByRole("button", {name:"Menu",exact:true});
+    await arch.hover();
+    await page.waitForTimeout(400);
+    check("editor: hovering leaves tools alone", await workspace.isVisible(), await a.forge());
+    await arch.click();
+    const back = hud.getByRole("button", {name:"Back to Forge",exact:true});
+    await back.waitFor();
+    await workspace.waitFor({state:"hidden"});
+    check("editor: arch swaps tools for Portal", await hud.locator(".bar").isVisible() && await ev(()=>window.__nswpTest.controls.menuOf==="kit"), null);
+    await back.click();
+    await workspace.waitFor();
+    check("editor: return restores Dig alone", (await a.forge()).mode === "dig" && !(await hud.locator(".bar").isVisible()), await a.forge());
+    await page.mouse.move(500,400);
     const radius = (await a.forge()).radiusM;
     await scroll(-100);
     check("bar: ground brush gets radius first", (await a.forge()).radiusM > radius && !(await chosen.count()), await a.forge());
@@ -366,7 +380,7 @@ try {
       rowIcons["forge-add"] === "raise" && rowIcons["forge-dig"] === "dig",
       rowIcons,
     );
-    check("desk: Add ground pressed on its bar", await press(/Add ground/), null);
+    check("desk: Add ground pressed on its toolbar", await press(/Add ground/), null);
     const addMode = await d.until(async () => (await forge())?.mode === "add", 5000);
     check("desk: in add mode", !!addMode, await forge());
     const foot = await ev(() => {
@@ -429,7 +443,7 @@ try {
     await frames(8);
     await shot("desk-hill");
     // A cave: dig into the same ground.
-    check("desk: Dig pressed on its bar", await press(/^Dig/), null);
+    check("desk: Dig pressed on its toolbar", await press(/^Dig/), null);
     await d.until(async () => (await forge())?.mode === "dig", 5000);
     // The wheel over the view (the mouse is still on the bar's Dig).
     await page.mouse.move(550, 380);
@@ -568,6 +582,16 @@ try {
     await action("fg-seed", "123");
     const fresh = await d.settled(0);
     check("desktop: New landscape made in place", fresh && fresh.root !== root2, fresh);
+    await action("fg-tile-0");
+    await action("fg-skybox");
+    const backdrop = await d.until(async () => { const s = await d.forge(); return s.skyTriangles > 0 && s; }, 10000);
+    check("skybox: snapshot adds scenery without replacing the level", backdrop && backdrop.skyTriangles <= 32000 && backdrop.strokes === 0 && backdrop.skyScale === 8, backdrop);
+    await action("fg-sky-scale");
+    check("skybox: scale without remeshing", await d.until(async () => { const s=await d.forge(); return s.skyScale===10 && s.skyTriangles===backdrop.skyTriangles; }), await d.forge());
+    await action("forge-undo");
+    await d.until(async ()=>(await d.forge()).skyScale===8);
+    await action("forge-undo");
+    check("skybox: undo exactly restores the foreground", await d.until(async () => (await d.forge()).root === fresh.root), await d.forge());
     await action("fg-tile-0");
     await action("fg-open");
     const restored = await d.settled(2);
@@ -1148,8 +1172,9 @@ try {
     const h = await open(ctx, "?seed=7");
     const { page, ev, forge, frames, settled, press } = h;
     // Add mode from the page's bar first: in a headset the bar is the console's.
-    check("headset: Add ground pressed on its bar", await press(/Add ground/), null);
+    check("headset: Add ground pressed on its toolbar", await press(/Add ground/), null);
     await h.until(async () => (await forge())?.mode === "add", 5000);
+    await page.locator("nswp-hud").getByRole("button", { name: "Menu", exact: true }).click();
     await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
     const box = await page
       .locator("nswp-hud")

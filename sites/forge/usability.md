@@ -8,9 +8,10 @@ The primary authoring paths are desktop and VR. Touch starts in Explore and keep
 | --- | --- |
 | Desk with mouse-look preference | Editing needs a free cursor. Entering Edit releases capture without changing the visitor’s saved preference. Explore lets normal navigation take over. F2 switches modes. |
 | A Forge shortcut | Dispatch the same action as the Editor or My Worlds tab. Keep hover, focus, unavailable and active states distinct. Only a tool that will act on the next stroke should look active. |
-| The arch or Forge tile | The arch opens BitPortal. Forge opens Editor and My Worlds. A sheet covers the dock. Typing dimensions or project names must leave movement and history alone. Closing a sheet returns to the same scene. |
-| Wheel on desktop | Over the lower bar, wheel cycles a highlight. From idle, down begins at the first key and up at the last, regardless of microphone or room state. Enter or clicking the desired button confirms. Navigation, recording and other actions must never fire on scroll alone. The highlight expires after 2.5 seconds. |
-| Wheel on the canvas | In Overview, zoom around the pointer. In ground-level sculpting, change radius. Otherwise browse the visible shared bar. Leave panels, form controls, horizontal scroll and modified browser gestures alone. |
+| Arch and Forge | In the workspace only the arch remains from the Portal HUD. Press it to hide the dock and open BitPortal. The Forge mark takes its place and returns to the active tool. Backquote or the wrist tile opens the editor. |
+| Wheel on desktop | No selection or travel through hidden Portal shortcuts. A wheel over the canvas zooms in Overview or changes brush radius when sculpting on foot. Preserve form inputs and native scrolling. |
+| Co-op | Approve each editor in Overview. Confirm a shared change on both devices before saving. A late joiner needs the same starting or current revision. |
+| 3D skybox | Use a selected save as scenery. In Lighting change origin, angle and scale. Confirm the horizon responds to the sun and disappears in Overview. |
 | Wrist or modal keyboard | The kit owns the press. Avoid editing through a panel, treat a held trigger as already down after opening the menu, cancel a drag when taking the model in hand, and keep the active hand in control until release. |
 | View or history change | A fade or pending update must not silently apply input to a different tool. Show the busy state. Separate navigation and selection from content changes. |
 | Phone | Offer Worlds and Edit first. Use the narrow dock for occasional edits. Keep the kit’s movement, scrolling and keyboard. A two-finger camera gesture must not commit a brush. |

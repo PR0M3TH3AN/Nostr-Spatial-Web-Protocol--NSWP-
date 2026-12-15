@@ -37,7 +37,7 @@
  */
 import * as THREE from "three";
 import { createSheetMenu } from "./console-sheet.js";
-import type { Controls, UiView } from "./ui/model.js";
+import { archSwaps, type Controls, type UiView } from "./ui/model.js";
 import { createSaidLine } from "./said-line.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
@@ -167,7 +167,7 @@ export function createConsole(
    * The arch's spot is the way back to the game: a world whose arch is a toggle with its own interface
    * (`worldMenu`'s `toggle`), with BitPortal's menu open. The arch then wears the world's tile, and its press goes back.
    */
-  const backToGame = () => !!controls.view().world?.toggle && open && controls.menuOf === "kit";
+  const backToGame = () => open && controls.menuOf === "kit" && archSwaps(controls.view());
   const paintArch = (hot: boolean) => {
     if (backToGame()) paintWorldTile(archCanvas.getContext("2d")!, archCanvas.width, archCanvas.height, controls.view(), hot);
     else paintArchTile(archCanvas.getContext("2d")!, archCanvas.width, archCanvas.height, controls.theme, hot);
@@ -433,7 +433,7 @@ export function createConsole(
       const showTiles = !!armGrip || (floats && !open);
       arch.mesh.visible = showTiles;
       // A toggle has no tile beside the arch: the arch wears it while BitPortal's menu is open.
-      worldTile.mesh.visible = showTiles && !!armGrip && !!view.world && !view.world.toggle;
+      worldTile.mesh.visible = showTiles && !!armGrip && !!view.world && !view.world.toggle && !(open && controls.menuOf === "kit" && archSwaps(view));
 
       const flat = hypot(facing.x, facing.z) || 1;
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;

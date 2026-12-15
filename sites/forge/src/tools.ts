@@ -418,6 +418,24 @@ export function authoring(kit: WorldKit, f: Forge) {
   section = "lighting";
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");
+  const absent = () => !b.state.backdrop;
+  add({ id: "fg-sky-help", kind: "line", hidden: () => !absent(), label: "3D skybox · Pick a save in My Worlds", act() {} });
+  add({ id: "fg-sky-scale", icon: "size", hidden: absent,
+    label: () => "Skybox · " + b.state.backdrop?.scale + "×",
+    act: () => change(s => { s.backdrop!.scale = cycle([4, 6, 8, 10, 12], s.backdrop!.scale); }) });
+  add({ id: "fg-sky-turn", icon: "repeat", hidden: absent,
+    label: () => "Rotate sky · " + b.state.backdrop?.yaw + "°",
+    act: () => change(s => { s.backdrop!.yaw = (s.backdrop!.yaw + 15) % 360; }) });
+  for (const axis of ["x","y","z"] as const) add({
+    id: "fg-sky-" + axis, kind: "field", hidden: absent,
+    label: () => "Sky origin " + axis.toUpperCase() + " · " + metres(b.state.backdrop?.[axis] ?? 0),
+    act: value => change(s => {
+      if (!value?.trim() || !Number.isFinite(Number(value))) throw Error("Enter the source coordinate in metres.");
+      s.backdrop![axis] = Math.round(Number(value) * 1000);
+    }),
+  });
+  add({ id: "fg-sky-clear", icon: "close", hidden: absent, label: "Remove skybox",
+    act: () => change(s => { delete s.backdrop; }) });
   function lamp(k: "power" | "range" | "color", name: string, values: number[], fmt: (n: number) => string) {
     add({
       id: "fg-light-" + k,

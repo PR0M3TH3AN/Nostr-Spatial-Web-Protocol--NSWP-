@@ -195,6 +195,7 @@ describe("presence.say and presence.heard", () => {
     const first = aLine();
     say.attach(first.line);
     say.say("w:in", "here");
+    say.say("w:edit", "private to this room", { roomOnly: true });
     const got: [string, unknown][] = [];
     say.heard("w:in", (k, v) => void got.push([k, v]));
     first.fire("value", { pubkey: A }, "w:in", 1);

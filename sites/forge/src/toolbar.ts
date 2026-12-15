@@ -38,7 +38,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
        visible; precise settings live on the inspector and wrist. */
     @media(min-width:941px) and (min-height:621px) {
       :host{--panel:#1d302f;--line:#506562;--ink:#fcf7e9;--muted:#dbdfd3;--active:#f3c381;
-        right:50%;transform:translateX(50%);top:68px;width:max-content;max-width:calc(100vw - 36px);
+        right:50%;transform:translateX(50%);top:max(14px,env(safe-area-inset-top));width:max-content;max-width:calc(100vw - 164px);
         overflow:visible;border:none;box-shadow:none;background:transparent}
       nav{display:flex;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:thin;border:1px solid #536963;background:var(--panel);
         box-shadow:0 4px 12px #0002;border-radius:24px;gap:2px;padding:4px 8px}
@@ -58,13 +58,13 @@ export function toolbar(kit: WorldKit, f: Forge) {
       hr{margin-inline:1px}
     }
     @media(max-width:940px),(max-height:620px){
-      :host{top:74px;right:10px;width:auto;max-width:calc(100vw - 20px);max-height:calc(100dvh - 213px)}
+      :host{top:12px;right:84px;width:auto;max-width:calc(100vw - 96px);max-height:calc(100dvh - 115px)}
       nav{display:flex;overflow:auto;scrollbar-width:thin}
       hr{width:1px;border:0;border-left:1px solid var(--line);flex:none}
       button{min-width:52px;min-height:45px;justify-content:center;flex-direction:column;gap:2px;font-size:11px}
       output{min-height:0;padding:5px 9px;font-size:11px} strong{display:inline;margin-right:7px}
     }
-    @media(max-height:440px){:host{top:60px;max-height:64px}output{display:none}}
+    @media(max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
   `;
   const nav = document.createElement("nav"),
     meter = document.createElement("output"),
@@ -290,7 +290,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
       tool !== "off" ? (f.view.active ? "Drag to sculpt. Scroll to zoom." : "Drag to sculpt. Scroll for radius.") :
       f.view.active ? "Drag to pan. Scroll to zoom." : "Drag to look. WASD to walk.";
     const measure = b.dimensions || (f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : "Radius " + f.radiusM + " m");
-    const info = f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure;
+    const info = f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;
     const cue = drawing && b.alignment.label ? b.alignment.label + (b.alignment.mode==="Magnet" ? " · Aligned" : " · Guide") : help;
     if (hint.textContent !== cue) hint.textContent = cue;

@@ -63,6 +63,11 @@ export function metadata(o: Entry): Entry {
 // Limit work before making any chunks. A valid recipe for a future generator may be far too large for this alpha.
 export function checked(input: unknown): Recipe {
   const r = normalize(input);
+  if (r.studio?.backdrop) checkBudget(r.studio.backdrop.source);
+  checkBudget(r);
+  return r;
+}
+function checkBudget(r: Recipe) {
   if (String(r.boundsMm) !== String(DEFAULTS.boundsMm) || r.grid.cellMm !== 250 || r.grid.chunkCells !== 32)
     throw Error("This world needs a different terrain grid.");
   let work = 0;
@@ -71,7 +76,6 @@ export function checked(input: unknown): Recipe {
     work += s.pointsMm.length * [0, 1, 2].reduce((v, i) => v * (1 + Math.ceil((b[i + 3] - b[i]) / 250)), 1);
     if (work > 300_000_000) throw Error("This landscape exceeds the alpha sculpting budget.");
   }
-  return r;
 }
 
 export async function verify(info: Revision, input: unknown): Promise<Document> {

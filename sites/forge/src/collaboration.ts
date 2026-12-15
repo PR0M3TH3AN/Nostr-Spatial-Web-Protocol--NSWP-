@@ -1,0 +1,132 @@
+import { checked, MAX_BYTES } from "./library.js";
+import { canonical } from "./voxel/canonical.js";
+import { chunksTouched, strokeBox } from "./voxel/field.js";
+import { validateClearance } from "./voxel/architecture.js";
+import { type Recipe, type Stroke } from "./voxel/recipe.js";
+import { studio, type Studio } from "./voxel/studio.js";
+
+const fields = [
+  "blocks",
+  "lights",
+  "plants",
+  "joints",
+  "paint",
+  "sky",
+  "fill",
+  "sun",
+  "azimuth",
+  "elevation",
+  "surface",
+] as const;
+type Field = (typeof fields)[number];
+// Replace only the changed run of each list. Never send the original scene, skybox or account metadata.
+type Patch = [Field, unknown] | [Field, number, number, unknown[]];
+export type Edit = { stroke: Stroke } | { patch: Patch[] } | { remove: number };
+export type RecordOfEdit = { seq: number; by: string; request: number; edit: Edit; root: string };
+const equal = (a: unknown, b: unknown) => canonical(a ?? null) === canonical(b ?? null);
+export function difference(before: Studio, after: Studio): Edit {
+  if (!equal(before.backdrop, after.backdrop)) throw Error("End co-op before changing the skybox.");
+  const patch: Patch[] = [];
+  for (const field of fields) {
+    const a = before[field],
+      b = after[field];
+    if (equal(a, b)) continue;
+    if (Array.isArray(a) || Array.isArray(b)) {
+      const x = a ?? [],
+        y = b ?? [];
+      if (!Array.isArray(x) || !Array.isArray(y)) throw Error("Invalid list.");
+      let head = 0,
+        tail = 0;
+      const n = Math.min(x.length, y.length);
+      while (head < n && equal(x[head], y[head])) head++;
+      while (tail < n - head && equal(x[x.length - tail - 1], y[y.length - tail - 1])) tail++;
+      patch.push([field, head, x.length - head - tail, y.slice(head, y.length - tail)]);
+    } else patch.push([field, b ?? null]);
+  }
+  return { patch };
+}
+export function applyEdit(base: Recipe, edit: Edit): Recipe {
+  if (
+    !edit ||
+    typeof edit !== "object" ||
+    Array.isArray(edit) ||
+    Object.keys(edit).length !== 1 ||
+    new TextEncoder().encode(JSON.stringify(edit)).length > 3200
+  )
+    throw Error("Invalid edit envelope.");
+  const r = { ...base };
+  if ("stroke" in edit) {
+    const s = edit.stroke;
+    if (!s?.pointsMm?.length || s.pointsMm.length > 96 || s.radiusMm > 4000)
+      throw Error("Use a shorter stroke or smaller brush.");
+    r.edits = [...base.edits, { ...s, id: (base.edits.at(-1)?.id ?? 0) + 1 }];
+  } else if ("remove" in edit) {
+    if (!base.edits.some((s) => s.id === edit.remove)) throw Error("That stroke has already gone.");
+    r.edits = base.edits.filter((s) => s.id !== edit.remove);
+  } else {
+    if (!Array.isArray(edit.patch) || !edit.patch.length || edit.patch.length > fields.length) throw Error("Invalid change.");
+    const next = { ...(base.studio ?? studio()) };
+    const seen = new Set();
+    for (const p of edit.patch) {
+      if (!Array.isArray(p) || !fields.includes(p[0]) || seen.has(p[0])) throw Error("Unknown or repeated field.");
+      const field = p[0];
+      seen.add(field);
+      if (["blocks", "lights", "plants", "joints"].includes(field)) {
+        const a = next[field] ?? [];
+        if (
+          !Array.isArray(a) ||
+          p.length !== 4 ||
+          !Number.isSafeInteger(p[1]) ||
+          !Number.isSafeInteger(p[2]) ||
+          p[1] < 0 ||
+          p[2] < 0 ||
+          p[1] + p[2] > a.length ||
+          !Array.isArray(p[3])
+        )
+          throw Error("Invalid list edit.");
+        const list = [...a];
+        list.splice(p[1], p[2], ...(p[3] as typeof list));
+        if (!list.length && (field === "plants" || field === "joints")) delete next[field];
+        else Object.assign(next, { [field]: list });
+      } else {
+        if (p.length !== 2) throw Error("Invalid setting.");
+        if (field === "paint" && p[1] === null) delete next.paint;
+        else Object.assign(next, { [field]: p[1] });
+      }
+    }
+    r.studio = next;
+  }
+  const result = checked(r);
+  if ("stroke" in edit) {
+    if (result.edits.length !== base.edits.length + 1 || chunksTouched(result, result.edits.at(-1)!).length > 24)
+      throw Error("Use a shorter stroke.");
+  }
+  if (result.studio) validateClearance(result.studio);
+  if (JSON.stringify(result).length > MAX_BYTES - 4096) throw Error("World is full.");
+  return result;
+}
+
+function separate(a: Stroke, b: Stroke) {
+  const x = strokeBox(a),
+    y = strokeBox(b);
+  return [0, 1, 2].some((i) => x[i + 3] < y[i] || y[i + 3] < x[i]);
+}
+// Simultaneous strokes can commute when disjoint. List indexes can shift, so a stale layout always retries.
+export function compatible(edit: Edit, later: RecordOfEdit[]) {
+  return !later.length || ("stroke" in edit && later.every((op) => "stroke" in op.edit && separate(edit.stroke, op.edit.stroke)));
+}
+export function undoStroke(history: RecordOfEdit[], by: string): number | undefined {
+  const removed = new Set<number>();
+  for (let i = history.length - 1; i >= 0; i--) {
+    const op = history[i];
+    if ("remove" in op.edit) removed.add(op.edit.remove);
+    if (op.by === by && "stroke" in op.edit && !removed.has(op.edit.stroke.id)) {
+      return compatible(
+        op.edit,
+        history.slice(i + 1).filter((r) => "stroke" in r.edit && !removed.has(r.edit.stroke.id)),
+      )
+        ? op.edit.stroke.id
+        : undefined;
+    }
+  }
+}

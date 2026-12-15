@@ -1,3 +1,4 @@
+import { normalize, type Recipe } from "./recipe.js";
 import { endpoints, stairCount, validateSketch, type Sketch } from "./sketch.js";
 import { boundsOK, samePlane, toPlan, validateFrame, type Frame } from "./frame.js";
 import { links, type Joint } from "./joints.js";
@@ -52,7 +53,24 @@ function plants(input:Plant[]|undefined){
   if(trees>MAX_TREES || grass>MAX_GRASS) throw Error("Up to 96 trees and 320 grass patches.");
   return out.length?out:undefined;
 }
+export interface Backdrop {
+  source: Recipe;
+  scale: number;
+  yaw: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+// Only one scenery layer. Check this before descending, including for hostile imports.
+function scenery(v: Backdrop): Backdrop {
+  if (!v?.source || v.source.studio?.backdrop !== undefined) throw Error("Nested skyboxes are not supported.");
+  return { source: normalize(v.source), scale: n(v.scale, 4, 12), yaw: n(v.yaw, 0, 359),
+    x: n(v.x, -16000, 16000), y: n(v.y, -8000, 24000), z: n(v.z, -16000, 16000) };
+}
+
 export interface Studio {
+  backdrop?: Backdrop;
   plants?: Plant[];
   paint?: Paint;
   joints?: Joint[];
@@ -143,6 +161,7 @@ export function layout(input: unknown): Studio {
   const joints = links(blocks, s.joints);
   const planting=plants(s.plants);
   return {
+    ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),
     ...(planting ? {plants:planting} : {}),
     ...(joints ? { joints } : {}),
     blocks,

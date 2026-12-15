@@ -14032,6 +14032,7 @@ ${e.o.says}`;
     Object.defineProperty(controls2, SELF, { value: controls2 });
     return controls2;
   }
+  var archSwaps = (v2) => !!v2.world && (v2.world.toggle || v2.presence === "quiet" && v2.level === "quiet" && v2.world.tabs.length > 0);
 
   // packages/sdk/src/ui/sign-in-here.ts
   var offers = /* @__PURE__ */ new WeakMap();
@@ -61383,7 +61384,8 @@ if (fuv.x <= 1.0) {
       held2.clear();
     };
     return {
-      say(name, value) {
+      say(name, value, options) {
+        const roomOnly = !!options?.roomOnly;
         if (!line3 || !valueName(name)) return false;
         const json = valueJson(value);
         if (json === null) return false;
@@ -61392,8 +61394,8 @@ if (fuv.x <= 1.0) {
           if (!was) return true;
           own2.delete(name);
         } else {
-          if (was?.json === json) return true;
-          own2.set(name, { json, changedAt: now() });
+          if (was?.json === json && was.roomOnly === roomOnly) return true;
+          own2.set(name, { json, changedAt: now(), roomOnly });
         }
         soon2(name);
         return true;
@@ -61414,6 +61416,9 @@ if (fuv.x <= 1.0) {
         return () => void set.delete(fn);
       },
       attach(session2) {
+        if (line3) {
+          for (const [name, h] of own2) if (h.roomOnly) own2.delete(name);
+        }
         forgetHeard();
         for (const t of pending.values()) cancel(t);
         pending.clear();
@@ -61455,6 +61460,7 @@ if (fuv.x <= 1.0) {
       },
       left() {
         line3 = null;
+        for (const [name, h] of own2) if (h.roomOnly) own2.delete(name);
         for (const t of pending.values()) cancel(t);
         pending.clear();
         forgetHeard();
@@ -65192,7 +65198,7 @@ if (fuv.x <= 1.0) {
         const pan = MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
         return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
       },
-      say: (name, value) => roomSay2.say(name, value),
+      say: (name, value, options) => roomSay2.say(name, value, options),
       heard: (name, fn) => roomSay2.heard(name, fn),
       onGone(fn) {
         goneFns.add(fn);
@@ -67669,7 +67675,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const drawWorldTile = (whole2) => {
       const w = whole2.world;
       host.style.setProperty("--world", rgb(w?.accent ?? whole2.theme.accent));
-      worldTile.hidden = !w || whole2.presence === "hidden" || w.toggle;
+      worldTile.hidden = !w || whole2.presence === "hidden" || archSwaps(whole2);
       worldTile.setAttribute("aria-expanded", String(open3 && controls2.menuOf === "world"));
       menu2.setAttribute("aria-expanded", String(open3 && controls2.menuOf === "kit"));
       const back = backToGame2(whole2);
@@ -67707,7 +67713,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     const switchTab = (whole2) => {
       const w = whole2.world;
-      if (!w || w.press || !w.tabs.length) return [];
+      if (!w || w.press || !w.tabs.length || archSwaps(whole2)) return [];
       const toKit = controls2.menuOf === "world";
       const b = el("button", { class: `tab switch ${toKit ? "to-kit" : "to-world"}`, type: "button", role: "tab", "aria-selected": "false", tabindex: "-1", "data-switch": "" }, toKit ? el("span", { class: "mark", "aria-hidden": "true" }) : icon(w.icon ?? "list"), toKit ? "BitPortal" : w.name);
       b.setAttribute("aria-label", toKit ? "BitPortal's menu" : `${w.name}: this world's menu`);
@@ -67723,7 +67729,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       controls2.say("BitPortal's menu: the arch, or \u2190 then Enter.");
     };
-    const backToGame2 = (whole2) => !!whole2.world?.toggle && open3 && controls2.menuOf === "kit";
+    const backToGame2 = (whole2) => archSwaps(whole2) && open3 && controls2.menuOf === "kit";
     const goBack = () => {
       if (up) stepOut();
       else setOpen2(false);
@@ -67744,7 +67750,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (open3) draw();
       else setOpen2(true);
       focusTab();
-      if (first) tellOfArch();
+      if (first && !archSwaps(controls2.view())) tellOfArch();
     };
     const openKit = () => {
       const was = controls2.menuOf;
@@ -67782,7 +67788,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     const summon = () => {
       if (up) return stepOut();
-      if (controls2.view().presence === "quiet") return stepIn();
+      const v2 = controls2.view();
+      if (v2.presence === "quiet" && (!archSwaps(v2) || v2.world?.press)) return stepIn();
       if (open3) return setOpen2(false);
       openFirst();
     };
@@ -68468,7 +68475,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       title.textContent = view2.title;
       address.textContent = view2.address;
       sayWho(whole2.sections.find((section2) => section2.id === "you")?.card ?? null);
-      full.hidden = !fullscreenButton.shown() || view2.presence === "hidden" || asWho.classList.contains("shown");
+      full.hidden = view2.presence === "quiet" && !whole2.world?.press && archSwaps(whole2) || !fullscreenButton.shown() || view2.presence === "hidden" || asWho.classList.contains("shown");
       const loads = view2.loading;
       loadingLine2.hidden = !loads || open3;
       if (loads) {
@@ -68744,7 +68751,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let wanted = null;
     const setOpen2 = (next, at) => {
       if (chatOnly) return;
-      if (!next) wanted = null;
+      if (!next) {
+        wanted = null;
+        if (up && archSwaps(controls2.view())) up = false;
+      }
       if (next && at) {
         const tab = controls2.view().sections.find((s) => s.id === at);
         if (tab) controls2.menuOf = tab.world ? "world" : "kit";
@@ -68807,10 +68817,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     });
     menu2.addEventListener("click", () => backToGame2(controls2.view()) ? goBack() : open3 && controls2.menuOf === "kit" ? setOpen2(false) : openKit());
     worldTile.addEventListener("click", () => open3 && controls2.menuOf === "world" ? setOpen2(false) : openWorld());
-    quiet.addEventListener("click", () => backToGame2(controls2.view()) ? goBack() : up ? stepOut() : controls2.view().world?.toggle ? stepIn(openKit) : stepIn());
+    quiet.addEventListener("click", () => backToGame2(controls2.view()) ? goBack() : up ? stepOut() : archSwaps(controls2.view()) ? stepIn(openKit) : stepIn());
     let markRest = null;
     quiet.addEventListener("pointerenter", (e) => {
       if (e.pointerType !== "mouse" || document.pointerLockElement) return;
+      if (archSwaps(controls2.view())) return;
       markRest = setTimeout(() => {
         markRest = null;
         stepIn();

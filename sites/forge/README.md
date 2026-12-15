@@ -2,7 +2,25 @@
 
 **Start at a desk.** Open **Overview**, choose **Room** and drag a rectangle at least 3 m across in each direction. The mint threshold shows the entrance. Without a nearby floor it faces the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
 
-**On a phone** the workspace starts in Explore. Open **Worlds** for saves or **Edit** to show a sliding strip of tools. **In VR** turn the wrist toward you and choose the Forge tile for Editor or My Worlds. The arch opens BitPortal.
+**On a phone** the workspace starts in Explore. Open **Worlds** for saves or **Edit** to show a sliding strip of tools. **In VR** turn the wrist toward you and choose the Forge tile for Editor, My Worlds or Co-op. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+
+## Create together
+
+1. Everyone joins the same BitPortal room and opens the same revision. An empty flat studio works too. For a shared design use the same file or exact public event. Enter **Overview** or use **Co-op → Enter Overview**.
+2. One builder chooses **Co-op → Host shared editing**. Others choose **Ask to join**. Check the name and short session key before pressing **Allow**. Use a private room for private designs. Everyone in the room can read the edit messages, including people without permission to edit.
+3. Sculpt, erode, place structures, plant and change the lighting. A drag previews locally. On release the host checks and orders the proposal. Wait for the revision number before the next action. Disjoint concurrent strokes can both land. If an edit conflicts, try it again on the latest revision. Undo removes your latest independent terrain stroke. Layout undo and redo are unavailable during the session.
+4. Use **My Worlds** on the host to save the current revision to the device or to BitLogin. Other builders can save a copy. Each client also keeps its usual local recovery state when space permits. Publishing a public Nostr event requires a separate review and confirmation. Anyone with a copy can share it independently.
+5. The host can remove builders or end the session. Each client keeps its last verified version. End co-op to walk, switch worlds or replace scenery. If the host disappears, compare hashes and choose a shared save before hosting again. There is no automatic host election.
+
+This alpha supports one host and three approved editors. The host holds up to 128 changes in memory. Save and restart together for longer builds. The room exchanges bounded edits and revision hashes. It does not transfer the starting world. A late joiner can start from the original or current revision. Catch-up replays one acknowledged change at a time, so a recent save is faster. Edit messages use `roomOnly` and expire on room change. Each proposal is limited to 3,200 UTF-8 bytes. A stroke can have up to 96 points, a 4 m radius and touch 24 chunks. Use shorter strokes for large changes.
+
+## Build a 3D skybox
+
+Save a landscape such as [Ravine](ravine.mjs), then open the level where it should appear. In **My Worlds** select the scenery save and choose **Use as 3D skybox**. Return to ground level. Under **Editor → Lighting** adjust scale (4× to 12×), rotation or the source origin in metres. Raising origin Y lowers the distant terrain. Use **Remove skybox** or Undo to restore the previous view.
+
+The destination embeds a single snapshot of the source recipe. Nested scenery and source lamps are dropped. Changing a source save later requires selecting it again. **Sharing the destination includes the editable scenery data**, which counts toward file, account and public post limits. Choose a source you can share.
+
+A worker samples a 1 m terrain grid and combines it with buildings, roofs and simplified trees into one indexed mesh capped at 32,000 triangles. Very dense scenery can exceed the cap. The central 46 m radius stays clear. The miniature uses the destination’s ambient light, sun and sky tint. Grass, windows and interior details are omitted. Overview hides it, and walking, interaction rays, tool previews and terrain collisions ignore it.
 
 ## Open a world on another device
 
@@ -54,6 +72,8 @@ Open `?recipe=/ravine.json` for [Ravine](ravine.mjs), an editable terrain study 
 Build the core first with `npm run build -w @nswp/core`. Run `npm run test:forge`, `node sites/forge/build.mjs`, `npm run trial -- trials/forge.mjs --vulkan --stereo` and `npm run gate -- --quick`. The trial substitutes a temporary signer and relays, exercises mobile and desktop, and emulates controllers in stereo. It makes no public posts.
 
 Run `node --import tsx sites/forge/bench.mjs` to compare a full replay with a warm erosion preview on the same 12 chunks of Ravine. The benchmark checks positions, normals, exposure and indices. It times field generation and meshing in one process. Worker messaging, the editor, display and headset compositor are excluded.
+
+Run `npm run trial -- trials/forge-room.mjs` for the three-browser WebRTC trial with local stand-in relays. Verify host approval, author-specific undo, late replay, relighting, revocation and ending a session.
 
 Run `node --import tsx sites/forge/bench-architecture.mjs` for repeatable CPU tests of 128 detailed rooms and 128 mixed sketches. This measures applying an accepted layout, then querying floor, clearance and picking. A separate loop exercises a path preview on a synthetic slope. The final case adds 32 fitted rooms and the full planting budget, reports visible plant counts, and times geometry changes separately from light or planting edits. It excludes hashing, save I/O, voxel work, UI, rendering and headset compositing.
 

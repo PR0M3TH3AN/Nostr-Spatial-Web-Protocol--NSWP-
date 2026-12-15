@@ -39,7 +39,7 @@ const A = MARK.arch;
 const L = MARK.sill;
 import { ago } from "./feed.js";
 import { chatParts } from "./chat.js";
-import { sayStays, type Controls, type UiCard, type UiItemView, type UiView } from "./model.js";
+import { archSwaps, sayStays, type Controls, type UiCard, type UiItemView, type UiView } from "./model.js";
 import { createHoldWatch, isSummons } from "./summon.js";
 import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
@@ -881,7 +881,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const w = whole.world;
     host.style.setProperty("--world", rgb(w?.accent ?? whole.theme.accent));
     // A toggle has no tile beside the arch: it is worn in the arch's spot while BitPortal's menu is open.
-    worldTile.hidden = !w || whole.presence === "hidden" || w.toggle;
+    worldTile.hidden = !w || whole.presence === "hidden" || archSwaps(whole);
     worldTile.setAttribute("aria-expanded", String(open && controls.menuOf === "world"));
     menu.setAttribute("aria-expanded", String(open && controls.menuOf === "kit"));
     const back = backToGame(whole);
@@ -925,7 +925,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
    */
   const switchTab = (whole: UiView): HTMLElement[] => {
     const w = whole.world;
-    if (!w || w.press || !w.tabs.length) return [];
+    if (!w || w.press || !w.tabs.length || archSwaps(whole)) return [];
     const toKit = controls.menuOf === "world";
     const b = el("button", { class: `tab switch ${toKit ? "to-kit" : "to-world"}`, type: "button", role: "tab", "aria-selected": "false", tabindex: "-1", "data-switch": "" }, toKit ? el("span", { class: "mark", "aria-hidden": "true" }) : icon(w.icon ?? "list"), toKit ? "BitPortal" : w.name);
     b.setAttribute("aria-label", toKit ? "BitPortal's menu" : `${w.name}: this world's menu`);
@@ -944,7 +944,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     controls.say("BitPortal's menu: the arch, or ← then Enter.");
   };
   /** The arch's spot is the way back to the game: a toggle world's, with BitPortal's menu open. */
-  const backToGame = (whole: UiView): boolean => !!whole.world?.toggle && open && controls.menuOf === "kit";
+  const backToGame = (whole: UiView): boolean => archSwaps(whole) && open && controls.menuOf === "kit";
   /**
    * Back to the game, from the arch's spot: BitPortal's menu put away, as Close and Escape put it away. The game hears
    * `menuClose` and restores its own view; its press isn't called, since a press that toggles its menu would pause it.
@@ -970,7 +970,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (open) draw();
     else setOpen(true);
     focusTab();
-    if (first) tellOfArch();
+    if (first && !archSwaps(controls.view())) tellOfArch();
   };
   /** BitPortal's menu: drawn over everything. */
   const openKit = () => {
@@ -1013,7 +1013,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   /** The summons, the visitor's own in every world: the game's menu first; again, it is all put away. */
   const summon = () => {
     if (up) return stepOut();
-    if (controls.view().presence === "quiet") return stepIn();
+    const v = controls.view();
+    if (v.presence === "quiet" && (!archSwaps(v) || v.world?.press)) return stepIn();
     if (open) return setOpen(false);
     openFirst();
   };
@@ -1923,7 +1924,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     address.textContent = view.address;
     sayWho(whole.sections.find((section) => section.id === "you")?.card ?? null);
     // The way to fill the screen, where there is one and it isn't filled: out of the way while who they are is said there.
-    full.hidden = !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
+    full.hidden = (view.presence === "quiet" && !whole.world?.press && archSwaps(whole)) || !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
     // Still loading: said in the world's own words, as text, with how far along where it can say.
     const loads = view.loading;
     // Out of the way while the menu is up, where it would sit over the sheet's foot; back when it is put away.
@@ -2271,7 +2272,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // With only the chat's pane there is no menu here to bring up: the client above has it.
     if (chatOnly) return;
     // Put away: nothing asked for is kept past that.
-    if (!next) wanted = null;
+    if (!next) {
+      wanted = null;
+      if (up && archSwaps(controls.view())) up = false;
+    }
     // Asked for by name: that section, whether the menu is up already or not.
     if (next && at) {
       const tab = controls.view().sections.find((s) => s.id === at);
@@ -2355,10 +2359,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // The mark, where the world has the screen: the step in. With a free cursor, the mouse resting on it does the same.
   // Where the arch is a toggle with a game's own interface, the quiet mark is that arch: BitPortal's menu, never the
   // game's (the summons opens the game's).
-  quiet.addEventListener("click", () => (backToGame(controls.view()) ? goBack() : up ? stepOut() : controls.view().world?.toggle ? stepIn(openKit) : stepIn()));
+  quiet.addEventListener("click", () => (backToGame(controls.view()) ? goBack() : up ? stepOut() : archSwaps(controls.view()) ? stepIn(openKit) : stepIn()));
   let markRest: ReturnType<typeof setTimeout> | null = null;
   quiet.addEventListener("pointerenter", (e) => {
     if (e.pointerType !== "mouse" || document.pointerLockElement) return;
+    if (archSwaps(controls.view())) return;
     markRest = setTimeout(() => {
       markRest = null;
       stepIn();

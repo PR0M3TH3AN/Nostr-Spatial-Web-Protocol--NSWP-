@@ -248,7 +248,9 @@ holds the 64 most recent of a name and lets the one longest unchanged go. In a r
 member's values are kept until their pass checks out (the latest of each), as everything else of them is.
 
 The reference kit: `presence.say(name, value)` and `presence.heard(name, fn)`, and `kit.say` and `kit.heard` in its
-worlds' page.
+worlds' page. Pass `{ roomOnly: true }` as the third argument to `say` to forget a value when
+leaving. The default is to announce held values again on joining the next room. This changes local retention only.
+Everyone in the current room can still receive the value. No new wire field is required.
 
 ## Words
 
