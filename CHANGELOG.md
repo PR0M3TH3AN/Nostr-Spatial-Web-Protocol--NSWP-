@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.159.3
+
+- **The kit's plugin, cut for kit 0.159.3** (`plugins/bitportal-kit/`, version 0.159.3): changed since kit 0.159.2: add-the-kit-to-an-existing-site. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **A world with its own arrival fragment asks at once too** (`packages/sdk/src/arrive.ts`: `arriveImmersive({ immersive: true })`, for a page whose own arrival says the visitor was in a headset, such as BitPortal's `#…&xr=1`, asks as a `#nswp=` arrival with `immersive` does; left out or false, only `#nswp=` is read).
 - **A controller the session announces while the world takes it over is connected once** (`packages/sdk/src/three.ts` `begin` listens for `inputsourceschange` over `setSession`; `sayInputSources(session, heard?)` in `packages/sdk/src/arrive.ts` leaves out what three heard itself, so no world's `"connected"` listener runs twice). `trials/arrive-immersive.mjs` now presses both hands' trigger and squeeze, counts each hand's `"connected"`, and opens the wrist menu and presses Leave VR (19 of 19); `sites/shared/world.ts` gains the `xrSpaces` test hook.
 
