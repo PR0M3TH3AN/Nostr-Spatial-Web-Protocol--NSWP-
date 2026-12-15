@@ -2,8 +2,8 @@
  * The Forge: a proof of concept of the owner's hash-to-world design (v0.2; docs/backlog/forge-hash-to-world.md). A
  * world kept as a recipe (a seed, rolling hills, then sculpt strokes in order), named by the SHA-256 of its canonical
  * form, its terrain made on this device from it. Sculpt with the mouse at a desk or the trigger in a headset; undo and
- * redo; reopen any state from its hash. A listed world (sites.json), built by `npm run build` with the others; its
- * mesher is its own file beside the page (sites.json `workers`).
+ * redo; reopen any state from its hash. Astra runs it from 2026-12-15 (live as "The Forge · Alpha"); NSWP's own build
+ * of it is sites/forge/build.mjs, for its trial.
  *
  * It answers two questions only: can a headset make terrain fast enough while you sculpt, and does sculpting feel good.
  *

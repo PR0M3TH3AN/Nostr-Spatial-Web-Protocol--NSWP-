@@ -48,8 +48,8 @@ effort goes into new worlds. Since 2026-12-11 checks run on the owner's desktop 
    and goes live with the next kit release.
 6. `performance-whole-stack` with `cathedral-over-budget-near-the-stage`: hypot merged (NSWP 1507); a near Docent in
    one draw merged (NSWP 1516); the band's instruments batched in review (Performance); then the Messiah's band (Worlds).
-7. `forge-hash-to-world`: the next pass merged (NSWP 1503); the owner's Quest check 78; the ground hook
-   (`a-worlds-own-ground`) waits for the NSWP builder.
+7. `forge-hash-to-world`: Astra runs the Forge from 2026-12-15, live as "The Forge · Alpha" (its own key and
+   deploys); the owner's Quest check 87; the ground hook (`a-worlds-own-ground`) waits for the NSWP builder.
 8. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08); then BitPortal, BitFeed and
    BitRoad take their parts.
 9. `door-title-and-world-details`: every door alike first (BitPortal), then the door title and the world's details
@@ -197,7 +197,7 @@ urgent (a live fault), it goes first.
 | [everything-in-vr](everything-in-vr.md) | Every tab and function of the flat screen in a headset too: files, purchases, sending and receiving bitcoin | the builder; BitLogin; BitPortal; BitBrowser | chosen: 2D (safer) or VR (riskier), the visitor's choice; BitBrowser's trusted panel in parallel; no purse |
 | [bitlogin-from-a-headset](bitlogin-from-a-headset.md) | In a headset, BitLogin needed rarely, and then one press out to its real panel and one press back into VR; BitBrowser to show it in VR as its own | the NSWP builder; BitPortal; BitBrowser (TODO) | asked (the owner, 2026-11-25) |
 | [bitlogin-account-at-its-own-site](bitlogin-account-at-its-own-site.md) | Your BitLogin account (wallet, files, purchases) reached at bitlogin.network itself, where "Try it" is today | BitLogin | asked 2026-12-03; briefed, a plan first |
-| [forge-hash-to-world](forge-hash-to-world.md) | The Forge: a world stored as a signed recipe and addressed by its hash, sculpted in VR or at a desk, its meshes built on the visitor's device | Astra (since 2026-12-14; Worlds built the proof) | asked 2026-12-10; the proof built 2026-12-11, local only; 2026-12-14 the owner made it Astra's main job: edited from inside and outside at once, saved as a Nostr note, on the Quest 3S in BitBrowser |
+| [forge-hash-to-world](forge-hash-to-world.md) | The Forge: a world stored as a signed recipe and addressed by its hash, sculpted in VR or at a desk, its meshes built on the visitor's device | Astra (since 2026-12-14; Worlds built the proof) | asked 2026-12-10; the proof built 2026-12-11, local only; 2026-12-14 the owner made it Astra's main job: edited from inside and outside at once, saved as a Nostr note, on the Quest 3S in BitBrowser; 2026-12-15 Astra runs it, live as "The Forge · Alpha" (its own key and deploys; NSWP's release no longer deploys it) |
 | [bitlogin-site-my-account](bitlogin-site-my-account.md) | BitLogin's site says what is live, and its account page is "My account" (was "Try it", then "Your account") | BitLogin; the builder for the kit's row | asked 2026-12-10; briefed, a plan first |
 | [bitlogin-window-in-vr-where-windows-work](bitlogin-window-in-vr-where-windows-work.md) | In BitBrowser in a headset, BitLogin's ordinary sign-in window (passkey or password) over the world in place of the phone page | BitLogin; the kit (`identity.ts`, `windowsShownInVr`) | building (owner, 2026-12-10: "Yes, build it now") |
 | [sign-in-inside-a-headset](sign-in-inside-a-headset.md) | Signing in without leaving a headset: a guest needs none; or a short code approved on your phone | BitLogin; the kit (`outOfVr`, device keys) | Way 1 live (BitLogin 6983e66); in-world pairing paused; device keys' core to be built |
