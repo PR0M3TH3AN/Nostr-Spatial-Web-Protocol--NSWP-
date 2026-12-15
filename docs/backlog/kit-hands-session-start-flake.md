@@ -3,7 +3,7 @@
 - **Asked:** 2026-12-14, by the orchestrator, for the Performance session: "kit-hands' session start flaking 1 in 2 on
   the desktop is a trial fault worth a small fix later. Write it into the backlog as yours."
 - **Who:** the Performance session (`trials/kit-hands.mjs`).
-- **State:** merged (2026-12-14): the trial fix below; the ten in a row on the desktop is still to be seen.
+- **State:** merged (2026-12-14, PR 1632, 8fd9e0d5): the trial fix below; ten in a row passed on the desktop.
 - **What happened:** on the desktop test session, PR 1622 at 848240b0 failed kit-hands with "the Grove starts a
   session in the made-up headset": `{"failed":"idle"}`, after 56 s, at load 1.94; the six checks after it all need
   that session. The same code at f9995147 passed all 10 there in 8 s, and all 10 on the ThinkPad on the branch and on
@@ -26,3 +26,7 @@
   middle. So the desktop's miss may be something else, and the new report will say which. The new trial passed 40 of
   40 (20 quiet, 20 at load 17), each with one press; a copy whose first press was made 300 px aside pressed again and
   passed all 12 checks.
+- **On the desktop (2026-12-14, at 41271be6):** 10 of 10 passed, all 12 checks each, 6–8 s a run, load rising from
+  0.90 to 6.47 with the runs back to back; every press `{ opened: 0, presses: 1, reached: 1 }`. No miss showed, so the
+  first failure's cause is still unnamed: if it comes back, the report now says whether the press missed or reached a
+  button that started nothing (and whether "Launch" was shown).
