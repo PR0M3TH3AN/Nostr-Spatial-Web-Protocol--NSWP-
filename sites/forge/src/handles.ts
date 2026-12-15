@@ -1,0 +1,165 @@
+import * as THREE from "three";
+import { MAX_KNOTS, knots, knotHeights } from "./voxel/sketch.js";
+import { radians, toPlan } from "./voxel/frame.js";
+import type { Block, Face } from "./voxel/studio.js";
+
+export type Handle = Face | "up" | "turn";
+const clamp = THREE.MathUtils.clamp;
+
+// Deltas are relative to the accepted brush, never the last event. Keep the
+// opposite edge fixed and preserve off-grid dimensions until a full snap.
+export function pull(b: Block, side: Exclude<Handle,"turn">, delta: number): Block {
+  if (side === "up") {
+    if (b.type === "floor") return { ...b, y: clamp(b.y + delta, -8000, 24000 - b.h) };
+    return { ...b, h: clamp(b.h + delta, b.type === "room" ? 2500 : 100, Math.min(12000, 24000 - b.y)) };
+  }
+  const axis = side.endsWith("X") ? "x" : "z";
+  const size = axis === "x" ? "w" : "d";
+  const min = b.type === "room" ? 3000 : 100;
+  const start = b[axis], end = start + b[size];
+  if (b.frame) {
+    const length = Math.max(min,b[size]+(side.startsWith("+") ? delta : -delta));
+    return { ...b, [size]: length, [axis]: side.startsWith("+") ? start : end-length };
+  }
+  if (side.startsWith("+")) return { ...b, [size]: clamp(b[size] + delta, min, 32000 - start) };
+  const next = clamp(start + delta, -32000, end - min);
+  return { ...b, [axis]: next, [size]: end - next };
+}
+
+// Selection beads in one draw. The same centres and pick radii serve both eyes,
+// controller rays, desktop and touch. Hidden outside Select.
+export class Handles {
+  readonly mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 7),
+    new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), MAX_KNOTS+2);
+  private readonly points = Array.from({length: MAX_KNOTS+2}, () => new THREE.Vector3());
+  private readonly sides: (Handle | number)[] = [];
+  private readonly transform = new THREE.Matrix4();
+  private readonly amber = new THREE.Color(0xffbd62);
+  private readonly mint = new THREE.Color(0x82f5cb);
+  private readonly lilac = new THREE.Color(0xc4a0ff);
+  private angle = 0;
+  private readonly pivot = new THREE.Vector3();
+  private readonly white = new THREE.Color(0xffffff);
+  private readonly plane = new THREE.Plane();
+  private readonly dir = new THREE.Vector3();
+  private readonly anchor = new THREE.Vector3();
+  private readonly temp = new THREE.Vector3();
+  private radius = 0;
+  private hover = -1;
+  active: Handle | number | "move" | undefined;
+
+  constructor() {
+    this.mesh.visible = false;
+    this.mesh.renderOrder = 8;
+    this.mesh.frustumCulled = false;
+  }
+  show(b: Block | undefined, scale: number, canTurn = true) {
+    this.hover = -1;
+    this.sides.length = 0;
+    this.mesh.visible = !!b;
+    if (!b) return;
+    const x = (b.x + b.w / 2) / 1000, y = (b.y + b.h) / 1000, z = (b.z + b.d / 2) / 1000;
+    this.radius = clamp(0.024 / scale, 0.09, Math.min(0.82,
+      (b.type === "wall" ? Math.max(b.w,b.d) : Math.min(b.w,b.d))/6000));
+    this.angle = radians(b.frame);
+    this.pivot.set(b.frame ? b.frame.x/1000 : x, y, b.frame ? b.frame.z/1000 : z);
+    const add = (side: Handle | number, dx: number, dz: number, dy=0) => {
+      const i = this.sides.length;
+      this.sides.push(side);
+      const at = toPlan(b.frame, (x + dx)*1000, (z + dz)*1000);
+      const p = this.points[i].set(at.x/1000,y+dy,at.z/1000);
+      const r = this.radius * (side === "up" ? 1.18 : 1);
+      this.mesh.setMatrixAt(i, this.transform.makeScale(r,r,r).setPosition(p));
+      this.mesh.setColorAt(i, this.color(i));
+    };
+    if (b.sketch) {
+      this.radius=Math.min(this.radius,0.36);
+      const heights=knotHeights(b);
+      knots(b).forEach(([u,v],i)=>add(i,u/1000-x,v/1000-z,heights[i]/1000));
+    } else if (b.type !== "wall" || b.w >= b.d) {
+      add("-X", -b.w / 2000, 0);
+      add("+X", b.w / 2000, 0);
+    }
+    if (!b.sketch && (b.type !== "wall" || b.d > b.w)) {
+      add("-Z", 0, -b.d / 2000);
+      add("+Z", 0, b.d / 2000);
+    }
+    add("up", 0, b.sketch ? -b.d/2000-this.radius*3 : 0);
+    if (canTurn) add("turn", b.w/2000 + this.radius, -b.d/2000 - this.radius*2);
+    this.mesh.count = this.sides.length;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor!.needsUpdate = true;
+  }
+  private color(i: number) {
+    return this.sides[i] === "turn" ? this.lilac : this.sides[i] === "up" ? this.mint : this.amber;
+  }
+  hit(ray: THREE.Ray, out: THREE.Vector3) {
+    let best = (this.radius * 1.65) ** 2, next = -1;
+    for (let i = 0; i < this.sides.length; i++) {
+      const distance = ray.distanceSqToPoint(this.points[i]);
+      if (distance < best) { next = i; best = distance; }
+    }
+    if (next !== this.hover) {
+      if (this.hover !== -1) this.mesh.setColorAt(this.hover, this.color(this.hover));
+      if (next !== -1) this.mesh.setColorAt(next, this.white);
+      this.mesh.instanceColor!.needsUpdate = true;
+      this.hover = next;
+    }
+    return next === -1 ? null : ray.closestPointToPoint(this.points[next], out);
+  }
+  begin(ray: THREE.Ray, at: THREE.Vector3, screenUp?: THREE.Vector3) {
+    if (this.hover < 0 || !this.mesh.visible) return false;
+    const side = this.sides[this.hover];
+    if (side === "turn" || typeof side === "number") {
+      if (Math.abs(ray.direction.y) < 0.12) return false;
+      this.plane.set(this.temp.set(0,1,0),-this.points[this.hover].y);
+      if (!ray.intersectPlane(this.plane,this.anchor)) return false;
+      this.active = side;
+      this.mesh.visible = false;
+      return true;
+    }
+    this.dir.set(0,0,0);
+    this.dir[side === "up" ? "y" : side.endsWith("X") ? "x" : "z"] = 1;
+    this.dir.applyAxisAngle(new THREE.Vector3(0,1,0),-this.angle);
+    // At the tabletop the height axis points straight at the camera. Pull
+    // towards screen top instead. Lock this mapping for the entire gesture.
+    if (Math.abs(ray.direction.dot(this.dir)) > 0.86) {
+      if (screenUp) this.dir.copy(screenUp);
+      else if (side === "up") this.dir.set(0,0,-1);
+      else this.dir.set(0,1,0);
+      this.dir.addScaledVector(ray.direction, -ray.direction.dot(this.dir));
+      if (this.dir.lengthSq() < 0.01) {
+        this.dir.set(0,0,-1);
+        if (Math.abs(ray.direction.z) > 0.86) this.dir.set(0,1,0);
+        this.dir.addScaledVector(ray.direction, -ray.direction.dot(this.dir));
+      }
+      this.dir.normalize();
+    }
+    const normal = this.temp.copy(ray.direction).addScaledVector(this.dir, -ray.direction.dot(this.dir)).normalize();
+    this.plane.setFromNormalAndCoplanarPoint(normal, at);
+    this.anchor.copy(at);
+    this.active = side;
+    this.mesh.visible = false;
+    return true;
+  }
+  stationary(at: THREE.Vector3, scale: number) {
+    return at.distanceTo(this.anchor)*scale < 0.004;
+  }
+  slide(ray: THREE.Ray, at: THREE.Vector3) {
+    if (Math.abs(ray.direction.y) < 0.12) return false;
+    this.plane.set(this.temp.set(0,1,0), -at.y);
+    this.active = "move";
+    this.mesh.visible = false;
+    return true;
+  }
+  project(ray: THREE.Ray, out: THREE.Vector3) {
+    return Math.abs(ray.direction.dot(this.plane.normal)) < 0.12 ? null : ray.intersectPlane(this.plane, out);
+  }
+  delta(at: THREE.Vector3, snap: number) {
+    if (this.active === "turn") {
+      const bearing = (p: THREE.Vector3) => Math.atan2(p.z-this.pivot.z,p.x-this.pivot.x);
+      return Math.round((bearing(at)-bearing(this.anchor))*18000/Math.PI);
+    }
+    return Math.round(this.temp.subVectors(at, this.anchor).dot(this.dir) * 1000 / snap) * snap;
+  }
+}

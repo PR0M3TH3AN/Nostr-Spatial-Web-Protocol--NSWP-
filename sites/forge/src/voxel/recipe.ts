@@ -10,11 +10,13 @@ import { canonical, sha256Hex } from "./canonical.js";
 
 export const SCHEMA = "bp.forge/0";
 
-/** One stroke: a union (`add`) or a difference (`dig`) of capsules joining its points in order (one point: a sphere). */
+/** One stroke: a swept brush that adds, digs or weathers the field. */
 export interface Stroke {
   /** Stable, increasing: the n-th stroke made in this world's history. */
   id: number;
-  op: "add" | "dig";
+  op: "add" | "dig" | "erode";
+  pattern?: "runoff" | "strata";
+  strength?: number;
   radiusMm: number;
   /** Integer millimetres, in order; consecutive equal points are one. */
   pointsMm: [number, number, number][];
@@ -91,11 +93,17 @@ export function normalize(input: unknown): Recipe {
   e.forEach((s, i) => {
     const o = s as Record<string, unknown>;
     if (typeof o !== "object" || o === null) throw new Error(`edits[${i}] is an object`);
-    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm"].includes(k)) throw new Error(`edits[${i}]: unknown key "${k}"`);
+    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm"].includes(k) && !(o.op === "erode" && (k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
     const id = int(o.id, `edits[${i}].id`, 1);
     if (id <= lastId) throw new Error(`edits[${i}].id: ids rise in order`);
     lastId = id;
-    if (o.op !== "add" && o.op !== "dig") throw new Error(`edits[${i}].op: add or dig`);
+    if (o.op !== "add" && o.op !== "dig" && o.op !== "erode") throw new Error(`edits[${i}].op: add, dig or erode`);
+    const weather: Pick<Stroke, "pattern" | "strength"> = {};
+    if (o.op === "erode") {
+      if (o.pattern !== "runoff" && o.pattern !== "strata") throw Error("Unknown erosion pattern.");
+      weather.pattern = o.pattern;
+      weather.strength = int(o.strength, "erosion strength", 1, 3);
+    }
     const radiusMm = int(o.radiusMm, `edits[${i}].radiusMm`, 0, LIMITS.radiusMm);
     const pts = o.pointsMm as unknown[];
     if (!Array.isArray(pts) || pts.length > LIMITS.points) throw new Error(`edits[${i}].pointsMm: at most ${LIMITS.points} points`);
@@ -108,7 +116,7 @@ export function normalize(input: unknown): Recipe {
     });
     // A stroke that changes nothing is not part of the world.
     if (radiusMm === 0 || pointsMm.length === 0) return;
-    edits.push({ id, op: o.op, radiusMm, pointsMm });
+    edits.push({ id, op: o.op, ...weather, radiusMm, pointsMm });
   });
   return { schema: SCHEMA, seed, units: "mm", boundsMm, grid, terrain, edits, ...(r.studio === undefined ? {} : { studio: layout(r.studio) }) };
 }

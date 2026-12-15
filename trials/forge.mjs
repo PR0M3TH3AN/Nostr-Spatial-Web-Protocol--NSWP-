@@ -2,7 +2,7 @@
 // desk by real mouse presses and in a made-up headset (iwer) by its trigger, undone and redone, and reopened from
 // its hash, on this device and in a clean one.
 //
-//   - Desk: Add ground and Dig by real presses on its bar; a drag on the hills adds a hill, another digs a cave; the
+//   - Desk: Add ground and Dig by real presses on its toolbar; a drag on the hills adds a hill, another digs a cave; the
 //     state root changes with each stroke and goes back with Ctrl+Z, forward with Ctrl+Y; a big stroke over the
 //     visitor's own head brings them up out of the rock.
 //   - Walking: the terrain is followed (eased) while they move, and kept while they stand and sculpt.
@@ -216,6 +216,10 @@ async function open(ctx, query = "") {
       return f && f.ready && f.strokes === strokes && !f.stroking ? f : null;
     }, 30000);
   const press = async (name) => {
+    if (name.test("Add ground") || name.test("Dig")) {
+      await page.getByLabel("Forge workspace").getByRole("button", { name: name.test("Dig") ? "Dig" : "Raise", exact: true }).click();
+      return true;
+    }
     const b = await page
       .locator("nswp-hud")
       .getByRole("button", { name })
@@ -259,7 +263,7 @@ try {
         createHash("sha256").update(readFileSync(join(DIST, "previews", hash + ".webp"))).digest("hex") === hash), folder);
   }
   // ---- Arriving, as a visitor does: the address alone, a fresh device. What the kit owes every world is here: its menu
-  // (the mark) and the way to Cyberspace on its bar; and the picture is the look a visitor arrives to.
+  // (the mark) and the way to Cyberspace on its toolbar; and the picture is the look a visitor arrives to.
   {
     const arriveCtx = await context();
     const a = await open(arriveCtx, "");
@@ -270,7 +274,7 @@ try {
     check("arrive: the kit's way to Cyberspace is a row of its menu", rows.main === "Go to Cyberspace", rows.main ?? Object.keys(rows));
     const hud = page.locator("nswp-hud");
     const bar = await hud.getByRole("button", { name: /^(Go to )?Cyberspace\b/ }).first().isVisible({ timeout: 5000 }).catch(() => false);
-    check("arrive: Cyberspace is a key on the bar a visitor sees", bar, bar);
+    check("arrive: the Portal bar stays tucked away", !bar && !(await hud.locator(".bar").isVisible()), bar);
     const doors = await ev(() => ({ to: window.__nswpTest.doors().map((d) => d.url), feet: window.__forge.doors() }));
     check("arrive: two doors onward (the Gallery, the Workshop), each standing on the ground under it", doors.to.length === 2 && doors.to.some((u) => /gallery\./.test(u)) && doors.to.some((u) => /workshop\./.test(u)) && doors.feet?.length === 2 && doors.feet.every((f) => Math.abs(f.off) < 0.01), doors);
     // Enter VR is offered only where a headset is (a desk without one is shown none): the headset part below goes in
@@ -285,12 +289,22 @@ try {
     const scroll = async (delta) => { await page.mouse.wheel(0, delta); await a.frames(3); };
     await page.mouse.move(500, 400);
     await scroll(-100);
-    check("bar: scroll up highlights Dig without running it", (await chosen.textContent({ timeout: 2000 }))?.startsWith("Dig") && (await a.forge()).mode === "off", await chosen.allTextContents());
-    await scroll(100);
-    check("bar: wrap to Cyberspace without travelling", (await chosen.allTextContents())[0]?.includes("Cyberspace") && page.url().startsWith(WORLD), page.url());
-    await scroll(-100);
-    await page.keyboard.press("Enter");
-    check("bar: confirm once, then sculpt owns wheel", await a.until(async () => (await a.forge()).mode === "dig", 2000), await a.forge());
+    check("editor: scrolling does not select a hidden shortcut", !(await chosen.count()), await chosen.allTextContents());
+    const workspace = page.getByLabel("Forge workspace");
+    await a.press(/^Dig/);
+    const arch = hud.getByRole("button", {name:"Menu",exact:true});
+    await arch.hover();
+    await page.waitForTimeout(400);
+    check("editor: hovering leaves tools alone", await workspace.isVisible(), await a.forge());
+    await arch.click();
+    const back = hud.getByRole("button", {name:"Back to Forge",exact:true});
+    await back.waitFor();
+    await workspace.waitFor({state:"hidden"});
+    check("editor: arch swaps tools for Portal", await hud.locator(".bar").isVisible() && await ev(()=>window.__nswpTest.controls.menuOf==="kit"), null);
+    await back.click();
+    await workspace.waitFor();
+    check("editor: return restores Dig alone", (await a.forge()).mode === "dig" && !(await hud.locator(".bar").isVisible()), await a.forge());
+    await page.mouse.move(500,400);
     const radius = (await a.forge()).radiusM;
     await scroll(-100);
     check("bar: ground brush gets radius first", (await a.forge()).radiusM > radius && !(await chosen.count()), await a.forge());
@@ -366,7 +380,7 @@ try {
       rowIcons["forge-add"] === "raise" && rowIcons["forge-dig"] === "dig",
       rowIcons,
     );
-    check("desk: Add ground pressed on its bar", await press(/Add ground/), null);
+    check("desk: Add ground pressed on its toolbar", await press(/Add ground/), null);
     const addMode = await d.until(async () => (await forge())?.mode === "add", 5000);
     check("desk: in add mode", !!addMode, await forge());
     const foot = await ev(() => {
@@ -429,7 +443,7 @@ try {
     await frames(8);
     await shot("desk-hill");
     // A cave: dig into the same ground.
-    check("desk: Dig pressed on its bar", await press(/^Dig/), null);
+    check("desk: Dig pressed on its toolbar", await press(/^Dig/), null);
     await d.until(async () => (await forge())?.mode === "dig", 5000);
     // The wheel over the view (the mouse is still on the bar's Dig).
     await page.mouse.move(550, 380);
@@ -569,6 +583,16 @@ try {
     const fresh = await d.settled(0);
     check("desktop: New landscape made in place", fresh && fresh.root !== root2, fresh);
     await action("fg-tile-0");
+    await action("fg-skybox");
+    const backdrop = await d.until(async () => { const s = await d.forge(); return s.skyTriangles > 0 && s; }, 10000);
+    check("skybox: snapshot adds scenery without replacing the level", backdrop && backdrop.skyTriangles <= 32000 && backdrop.strokes === 0 && backdrop.skyScale === 8, backdrop);
+    await action("fg-sky-scale");
+    check("skybox: scale without remeshing", await d.until(async () => { const s=await d.forge(); return s.skyScale===10 && s.skyTriangles===backdrop.skyTriangles; }), await d.forge());
+    await action("forge-undo");
+    await d.until(async ()=>(await d.forge()).skyScale===8);
+    await action("forge-undo");
+    check("skybox: undo exactly restores the foreground", await d.until(async () => (await d.forge()).root === fresh.root), await d.forge());
+    await action("fg-tile-0");
     await action("fg-open");
     const restored = await d.settled(2);
     check("desktop: restored saved root and discarded newer redo state", restored?.root === root2 && restored.redoable === 0, restored);
@@ -609,6 +633,11 @@ try {
     await drag(m.page, [453, 243], [597, 360], 4);
     check("build: drag a room", await until((f) => f.ready && f.blocks === 1), await m.forge());
     const room = (await m.forge()).root;
+    await click("Turn");
+    check("dock: rotate opening", await until(f => f.ready && f.root !== room) &&
+      await m.ev(() => window.__forge.recipe().studio.blocks[0].door === "-X"), await m.forge());
+    await click("Undo");
+    check("dock: original entrance restored", await until(f => f.ready && f.root === room), await m.forge());
     await click("Select");
     await m.page.mouse.click(520, 280);
     await click("Editor");
@@ -686,6 +715,62 @@ try {
     });
     await next.frames(8);
     await next.shot("interior");
+    await next.page.close();
+    await m.page.bringToFront();
+    await click("Editor");
+    await row(/^Kits/);
+    await row(/Orchard/);
+    await m.shot("kits");
+    check("kits: inspect before applying", (await m.forge()).root === a.root, await m.forge());
+    await row(/^Mix and share/);
+    const capture = sheet.getByRole("textbox", { name: /Capture current kit/ });
+    await capture.fill("My cottage", {timeout: 4000});
+    await capture.press("Enter");
+    const custom = sheet.getByText("My cottage", {exact:true}).first();
+    await custom.waitFor({state:"visible", timeout:4000});
+    check("kits: capture shows a new tile without editing", (await m.forge()).root === a.root, await m.forge());
+    const code = await m.ev(() => window.__nswpTest.controls.view().sections.find(s => s.id === "forge")
+      .items.find(a => a.id === "fg-kit-share")?.copy);
+    const paste = sheet.getByRole("textbox", { name: /Preview kit code/ });
+    await row(/^Orchard$/);
+    await paste.fill(code, {timeout:4000});
+    await paste.press("Enter");
+    check("kits: paste a complete code to preview without applying", await m.until(async () =>
+      await sheet.getByText(/Paint world · My cottage/).first().isVisible() && (await m.forge()).root === a.root, 3000), await m.forge());
+    await row(/^Orchard$/);
+    await row(/^Paint world · Orchard/);
+    check("kits: palette without worker jobs", await until(f => f.ready && f.root !== a.root &&
+      f.meshing.bytes === a.meshing.bytes) && (await scene()).paint?.gray === 0xebe0bb, await scene());
+    await row(/^Close$/);
+    await click("Undo");
+    check("kits: undo restores original world", await until(f => f.ready && f.root === a.root), await m.forge());
+    await click("Editor");
+    await row(/^Build/);
+    await row(/^Terrain material/);
+    await until(f => f.ready && f.root !== a.root);
+    await row(/^Terrain material/);
+    await row(/^Close$/);
+    check("kits: natural material renders", await m.until(async () => (await scene()).surface === "natural", 2500), await scene());
+    await m.frames(6);
+    await m.shot("natural");
+    await click("Editor");
+    await row(/^Kits/);
+    await row(/^Raise · 3 m/);
+    check("kits: explicit radius from selected sample", await until(f => f.radiusM === 3 && f.mode === "add"), await m.forge());
+    await row(/^Close$/);
+    await click("Floor");
+    await drag(m.page, [342,279], [427,319], 4);
+    await until(f => f.ready && f.blocks === 2);
+    await click("Room");
+    await m.page.mouse.move(342,319);
+    await m.frames(3);
+    await m.page.mouse.down();
+    await m.page.mouse.move(427,410,{steps:6});
+    await m.frames(3);
+    await m.shot("approach");
+    await m.page.mouse.up();
+    check("build: floor suggests an entrance on the north wall", await until(f => f.ready && f.blocks === 3) &&
+      (await scene()).blocks[2].door === "-Z", await scene());
     check("build: no errors", !m.errors.length && !next.errors.length, [m.errors, next.errors]);
     await ctx.close();
   }
@@ -765,6 +850,320 @@ try {
       before.overview && after.scale > before.scale * 1.7 && after.root === before.root && !m.errors.length,
       { before, after, errors: m.errors },
     );
+    await tap("Erode");
+    await m.frames(4);
+    for (const [i,x,y] of [[0,126,415],[1,164,392],[2,211,380],[3,262,400]]) {
+      await touch.send("Input.dispatchTouchEvent",{type:i?"touchMove":"touchStart",touchPoints:[{id:0,x,y}]});
+      await m.frames(2);
+    }
+    await move("touchEnd",0);
+    check("mobile: touch erodes a strip of terrain",!!(await m.settled(1)) &&
+      await m.ev(()=>window.__forge.recipe().edits[0].op==="erode") && !m.errors.length, m.errors);
+    await tap("Undo");
+    check("mobile: one undo removes the entire strip",(await m.settled(0))?.root===before.root,await m.forge());
+    await tap("Path");
+    await m.frames(4);
+    for (const [i,x,y] of [[0,112,430],[1,154,385],[2,217,388],[3,274,448]]) {
+      await touch.send("Input.dispatchTouchEvent",{type:i?"touchMove":"touchStart",touchPoints:[{id:0,x,y}]});
+      await m.frames(3);
+    }
+    await move("touchEnd",0);
+    await m.frames(6);
+    const trail=await m.ev(()=>window.__forge.recipe().studio?.blocks[0]);
+    check("mobile: touch draws a graded path",trail?.sketch?.width===1600 && trail.sketch.grades?.length>2 && !m.errors.length,[trail,m.errors]);
+    await ctx.close();
+  }
+  // Fresh flat scene to exercise the actual controls, not a generated model.
+  {
+    const ctx = await context();
+    const h = await open(ctx);
+    const {page,frames,forge,ev} = h;
+    const dock = page.getByLabel("Forge workspace");
+    const click = async name => {
+      await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
+      await frames(5);
+    };
+    const row = async name => {
+      await page.locator("nswp-hud").getByRole("button",{name}).first().click({timeout:4000});
+      await frames(5);
+    };
+    const scene = () => ev(() => window.__forge.recipe().studio);
+    await click("Overview");
+    await h.until(async () => (await forge()).overview,3000);
+    const before = await forge();
+    await click("Room");
+    await drag(page,[453,243],[597,360],5);
+    await frames(5);
+    const original = await forge();
+    await click("Select");
+    await page.mouse.click(520,280);
+    await frames(4);
+    await h.shot("handles");
+    await drag(page,[598,298],[639,298],5);
+    await frames(5);
+    check("handles: pull east wall without adding a brush", (await scene()).blocks.length === 1 &&
+      (await scene()).blocks[0].w > 18000, await scene());
+    await click("Undo");
+    check("handles: one undo restores the exact room", (await forge()).root === original.root, await forge());
+    await click("Editor");
+    await row(/^Move Y \+/);
+    await row(/^Support room/);
+    await row(/^Reach entrance/);
+    const raised = (await scene()).blocks[0];
+    check("architecture: foundation and stair reach the ground",raised.base === 550 && raised.steps === 550,raised);
+    await row(/^Close$/);
+    for (let i=0;i<3;i++) await click("Undo");
+    check("architecture: remove elevation, steps and support", (await forge()).root === original.root,await forge());
+    await drag(page,[606,224],[649,289],5);
+    await frames(5);
+    const angle = (await scene()).blocks[0].frame?.angle;
+    check("handles: violet corner rotates continuously", angle > 3000 && angle < 4500,await scene());
+    await click("Wall");
+    await click("Snap");
+    await drag(page,[364,398],[481,456],5);
+    await frames(6);
+    const line = (await scene()).blocks[1];
+    check("free: stroke angle and arbitrary length saved", line?.frame?.angle > 2500 && line.frame.angle < 2800 && line.w % 250 !== 0, line);
+    await h.shot("free");
+    const fixed = (await forge()).root;
+    await click("Select");
+    await drag(page,[390,411],[408,428],4);
+    await frames(5);
+    const movedWall = (await scene()).blocks[1];
+    check("free: slide a selected diagonal wall without changing length or angle", movedWall.w === line.w &&
+      movedWall.frame.angle === line.frame.angle && movedWall.x !== line.x && movedWall.z !== line.z &&
+      movedWall.frame.x-line.frame.x === movedWall.x-line.x, movedWall);
+    await click("Undo");
+    check("free: one undo restores the wall", (await forge()).root === fixed, await forge());
+    const freeRoot = (await forge()).root;
+    const again = await open(ctx, "?root=" + freeRoot);
+    check("free: reopening keeps both angles and dimensions", (await again.forge()).root === freeRoot &&
+      again.errors.length === 0, [await again.forge(),again.errors]);
+    await again.page.close();
+    await page.bringToFront();
+    await page.keyboard.press("g");
+    await frames(3);
+    check("free: G restores grid snapping", await dock.getByRole("button",{name:"Snap",exact:true}).isVisible());
+    for (let i=0; i<3; i++) await click("Undo");
+    check("free: mode changes cost no undo steps", (await forge()).root === before.root,await forge());
+    await click("Editor");
+    await row(/^Kits/);
+    await row(/^Orchard$/);
+    await row(/^Paint world/);
+    await row(/^Use building settings/);
+    await row(/^Close$/);
+    await drag(page,[478,258],[550,330],5);
+    await frames(6);
+    await drag(page,[620,258],[550,330],5);
+    await frames(6);
+    await click("Select");
+    await page.mouse.click(585,295);
+    await frames(5);
+    await click("Connect");
+    const pair = await scene();
+    check("architecture: adjacent rooms offer a single accepted passage",
+      pair.joints?.length === 1 && pair.blocks.every(b=>b.profile==="timber" && b.trim && b.windows && b.roof),pair);
+    const joined = await forge();
+    await click("Inside");
+    check("architecture: roof cutaway is local", (await forge()).root === joined.root,await forge());
+    await drag(page,[550,292],[567,292],4);
+    await frames(5);
+    const moved = await scene();
+    check("architecture: shared partition moves both walls", moved.blocks[0].w > pair.blocks[0].w &&
+      moved.blocks[0].x + moved.blocks[0].w === moved.blocks[1].x && moved.blocks[1].w < pair.blocks[1].w,moved);
+    await click("Undo");
+    check("architecture: linked edit undoes together", (await forge()).root === joined.root,await forge());
+    await click("Pan");
+    await click("Ground");
+    await h.until(async () => !(await forge()).overview,3000);
+    await ev(()=>{window.__nswpTest.teleport(-11,5);window.__nswpTest.face(-40,2);});
+    await frames(10);
+    await h.shot("facade");
+    check("architecture: no voxel jobs or page errors", (await forge()).meshing.bytes === before.meshing.bytes && !h.errors.length,h.errors);
+    await ctx.close();
+  }
+  {
+    const ctx=await context();
+    const h=await open(ctx);
+    const {page,ev,forge,frames}=h;
+    const dock=page.getByLabel("Forge workspace");
+    const click=async name=>{
+      await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
+      await frames(4);
+    };
+    const scene=()=>ev(()=>window.__forge.recipe().studio?.blocks ?? []);
+    const draw=async points=>{
+      await page.mouse.move(...points[0]);
+      await page.mouse.down();
+      for(const q of points.slice(1)) await page.mouse.move(...q,{steps:12});
+      await page.mouse.up();
+      await frames(6);
+    };
+    await click("Overview");
+    await h.until(async ()=>(await forge()).overview,3000);
+    const before=await forge();
+    await click("Wall");
+    await click("Trace");
+    await draw([[340,310],[370,260],[438,245],[486,286],[512,342],[575,370]]);
+    const wall=(await scene())[0];
+    check("trace: snapped curve keeps a small control set",wall?.type==="wall" && wall.sketch?.points.length===6,wall);
+    await click("Floor");
+    await draw([[563,207],[728,207],[728,278],[643,278],[643,341],[563,341]]);
+    const floor=(await scene())[1];
+    check("trace: six-corner concave floor",floor?.type==="floor" && floor.sketch?.points.length===6,floor);
+    await click("Room");
+    await draw([[332,375],[426,375],[426,429],[500,429],[500,511],[332,511]]);
+    const room=(await scene())[2];
+    check("trace: concave room with an entrance",room?.type==="room" && room.sketch?.entrance===4,room);
+    await click("Turn");
+    check("trace: move entrance to another side",(await scene())[2]?.sketch?.entrance!==room?.sketch?.entrance,await scene());
+    await click("Undo");
+    await click("Path");
+    await click("Snap");
+    await draw([[584,468],[612,428],[674,411],[719,445],[784,461]]);
+    const path=(await scene())[3];
+    const root=(await forge()).root;
+    check("trace: free path keeps the bends and width",path?.sketch?.width===1600 && path.sketch.points.length===5,path);
+    await click("Select");
+    await h.shot("tracing");
+    await drag(page,[584,468],[550,486],6);
+    await frames(5);
+    const changed=(await scene())[3];
+    check("trace: reshape first path point",changed?.x<path?.x && changed.sketch.width===1600,changed);
+    await click("Undo");
+    check("trace: exact undo after reshaping",(await forge()).root===root,await forge());
+    await click("Path");
+    await click("Hints");
+    await page.mouse.move(705,520);
+    await page.mouse.down();
+    await page.mouse.move(785,462,{steps:5});
+    await frames(3);
+    check("trace: alignment cue while dragging",await dock.getByText(/End · Aligned/).isVisible(),await dock.textContent());
+    await page.mouse.up();
+    await frames(6);
+    const end=b=>b?.sketch && b.sketch.points.at(-1).map((n,i)=>n+(i?b.z:b.x));
+    const tail=(await scene())[4];
+    check("trace: magnet matches an existing endpoint",tail && String(end(tail))===String(end(path)),tail);
+    await click("Undo");
+    await click("Magnet");
+    check("trace: disable suggestions without changing the scene",
+      await dock.getByRole("button",{name:"No hints",exact:true}).isVisible() && (await forge()).root===root,await forge());
+    const opened=await open(ctx,"?root="+root);
+    check("trace: all four shapes reopen without terrain jobs during edits",
+      (await opened.forge()).root===root && (await opened.forge()).blocks===4 &&
+      (await forge()).meshing.bytes===before.meshing.bytes && !opened.errors.length && !h.errors.length,[h.errors,opened.errors]);
+    await opened.page.close();
+    await page.bringToFront();
+    const run = async id => { await ev(id=>window.__nswpTest.controls.run(id),id); await frames(5); };
+    await click("Select");
+    await page.mouse.click(370,475);
+    await frames(5);
+    await click("Kits");
+    const row=async name=>{await page.locator("nswp-hud").getByRole("button",{name}).first().click({timeout:4000});await frames(5);};
+    await row(/^Orchard$/);
+    await row(/^Paint world/);
+    await row(/^Restyle room/);
+    await row(/^Close$/);
+    const fitted=(await scene())[2];
+    check("trace: selected room accepts an Orchard roof, trim and windows",fitted.profile==="timber" && fitted.roof && fitted.trim && fitted.windows,fitted);
+    const styled=(await forge()).root;
+    await click("Inside");
+    await click("Roofs");
+    check("trace: cutaway preserves the freeform building",styled===(await forge()).root,await forge());
+    await click("Pan");
+    await click("Plant");
+    await run("fg-natural");
+    await draw([[553,294],[535,361],[548,427],[579,515]]);
+    await click("Oak");
+    await draw([[316,336],[363,337],[410,345]]);
+    await click("Pine");
+    await draw([[372,535],[434,539],[507,542]]);
+    const plants=()=>ev(()=>window.__forge.recipe().studio?.plants??[]);
+    const planted=await plants();
+    check("plant: all three species on the desktop",["oak","pine","grass"].every(k=>planted.some(p=>p.kind===k)),planted);
+    const garden=(await forge()).root;
+    await click("Grass");
+    await page.mouse.click(553,294);
+    await frames(6);
+    check("plant: erase a patch",(await plants()).length<planted.length,await plants());
+    await click("Undo");
+    check("plant: undo restores the planting",garden===(await forge()).root,await forge());
+    await click("Pan");
+    await h.shot("garden");
+    await click("Ground");
+    await h.until(async()=>!(await forge()).overview,3000);
+    await ev(()=>{window.__nswpTest.teleport(-7,24);window.__nswpTest.face(-24,2);});
+    await frames(12);
+    await h.shot("cottage");
+    const reopened=await open(ctx,"?root="+garden);
+    check("plant: garden and fitted room reopen by hash",(await reopened.forge()).root===garden &&
+        (await reopened.ev(()=>window.__forge.recipe().studio?.plants?.length))===planted.length &&
+        !reopened.errors.length && !h.errors.length && (await forge()).meshing.bytes===before.meshing.bytes,[h.errors,reopened.errors]);
+    const cottage=await open(ctx,"?recipe=/orchard.json");
+    await cottage.page.keyboard.press("F2");
+    await cottage.ev(()=>{window.__nswpTest.teleport(5.7,2);window.__nswpTest.face(29,4);});
+    await cottage.frames(10);
+    await cottage.shot("orchard");
+    const house=await cottage.ev(()=>window.__forge.recipe().studio);
+    check("sample: editable Orchard cottage",house?.blocks[0]?.steps===800 && house?.plants.length>80 && !cottage.errors.length,cottage.errors);
+    await cottage.ev(()=>{window.__nswpTest.teleport(-2.05,-5);window.__nswpTest.face(0,0);});
+    await cottage.frames(5);
+    await cottage.page.keyboard.down("KeyW");
+    const inside=await cottage.until(async()=>await cottage.ev(()=>window.__nswpTest.where()[1]<-8.2),3200);
+    await cottage.page.keyboard.up("KeyW");
+    check("sample: walk up stairs through traced door",!!inside,await cottage.forge());
+    await cottage.page.keyboard.down("KeyS");
+    const left=await cottage.until(async()=>await cottage.ev(()=>window.__nswpTest.where()[1]>-5.4),3200);
+    await cottage.page.keyboard.up("KeyS");
+    check("sample: walk back down to path",!!left,await cottage.forge());
+    await ctx.close();
+  }
+  {
+    const ctx = await context();
+    const h = await open(ctx);
+    const {page,ev,forge,frames}=h;
+    const dock=page.getByLabel("Forge workspace");
+    const click=async name=>{
+      await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
+      await frames(4);
+    };
+    const before = await forge();
+    await click("Overview");
+    await h.until(async ()=>(await forge()).overview,3000);
+    await click("Erode");
+    await click("Runoff");
+    await click("Medium");
+    await drag(page,[424,315],[550,505]);
+    const after=await h.settled(1);
+    const edit=await ev(()=>window.__forge.recipe().edits[0]);
+    check("erosion: desktop paints a deep band across grid chunks",after && edit?.op==="erode" && edit.strength===3 &&
+      edit.pattern==="strata" && edit.pointsMm.length>2 && after.root!==before.root && !h.errors.length,[edit,h.errors]);
+    await h.shot("weather-grid");
+    await click("Undo");
+    check("erosion: undo restores unweathered terrain",(await h.settled(0))?.root===before.root,await forge());
+    await click("Redo");
+    check("erosion: redo reproduces the saved stroke",(await h.settled(1))?.root===after?.root,await forge());
+    const bytes=(await forge()).meshing.bytes;
+    for(const id of ["fg-natural","fg-cliff","fg-bedding"]) {
+      await ev(id=>window.__nswpTest.controls.run(id),id);
+      await frames(6);
+    }
+    const studio=await ev(()=>window.__forge.recipe().studio);
+    check("erosion: change cutoff without meshing",studio?.paint?.cliff===55 && studio.paint.bedding===75 && studio.surface==="natural" &&
+      (await forge()).meshing.bytes===bytes && !h.errors.length,[studio,h.errors]);
+    const root=(await forge()).root;
+    await page.close();
+    const saved=await open(ctx,"?root="+root);
+    check("erosion: reload preserves paint and cut",(await saved.forge()).root===root &&
+      await saved.ev(()=>window.__forge.recipe().edits[0]?.pattern==="strata") && !saved.errors.length,saved.errors);
+    await saved.page.close();
+    const demo=await open(ctx,"?recipe=/ravine.json");
+    await demo.page.keyboard.press("F2");
+    await demo.ev(()=>{window.__nswpTest.teleport(-1,4);window.__nswpTest.face(4,10);});
+    await demo.frames(12);
+    await demo.shot("ravine");
+    check("erosion: sample renders both patterns",await demo.ev(()=>new Set(window.__forge.recipe().edits
+      .filter(s=>s.op==="erode").map(s=>s.pattern)).size===2) && !demo.errors.length,demo.errors);
     await ctx.close();
   }
   // ---- A made-up headset.
@@ -773,8 +1172,9 @@ try {
     const h = await open(ctx, "?seed=7");
     const { page, ev, forge, frames, settled, press } = h;
     // Add mode from the page's bar first: in a headset the bar is the console's.
-    check("headset: Add ground pressed on its bar", await press(/Add ground/), null);
+    check("headset: Add ground pressed on its toolbar", await press(/Add ground/), null);
     await h.until(async () => (await forge())?.mode === "add", 5000);
+    await page.locator("nswp-hud").getByRole("button", { name: "Menu", exact: true }).click();
     await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
     const box = await page
       .locator("nswp-hud")
@@ -798,8 +1198,8 @@ try {
     });
     const consoleState = () => ev(() => window.__nswpTest.console.describe());
     await h.until(async () => (await consoleState()).mount === "wrist", 2500);
-    for (const [name, tool] of [["Forge"], ["Build"], ["Room","room"], ["Wall","wall"], ["Floor","floor"], ["Select","select"],
-      ["Lighting"], ["Place light","light"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["My Worlds"]]) {
+    for (const [name, tool] of [["Forge"], ["Build"], ["Room","room"], ["Wall","wall"], ["Floor","floor"], ["Select","select"], ["Path","path"],
+      ["Lighting"], ["Place light","light"], ["Kits"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["My Worlds"]]) {
       const pressed = await ev(n => window.__nswpTest.console.pressLabelled(n), name);
       await frames(3);
       const f = await forge(), menu = await consoleState();
@@ -873,6 +1273,69 @@ try {
     check("headset: B undoes the stroke", !!u && u.redoable === 1 && u.root === f0h.root, { u, f0h: f0h?.root });
     await ev(() => window.__nswpTest.controls.run("forge-view"));
     await h.until(async () => (await forge()).overview, 3000);
+    // A real trigger drag in tracked space, with spawn offset. A model
+    // positioned relative to the camera rig instead of the head misses here.
+    const aimTable = async (x,z,t) => {
+      await ev(([x,z,t])=>{
+        const c=window.__xr.controllers.right;
+        c.position.set(x,1.36,z);
+        c.quaternion.set(-Math.SQRT1_2,0,0,Math.SQRT1_2);
+        c.updateButtonValue("trigger",t);
+      },[x,z,t]);
+      await frames(6);
+    };
+    const run = async id => { await ev(id => window.__nswpTest.controls.run(id),id); await frames(6); };
+    await run("fg-tab-build");
+    await run("fg-build-room");
+    await aimTable(-0.11,-0.94,0);
+    await aimTable(-0.11,-0.94,1);
+    await aimTable(0.06,-0.80,1);
+    await aimTable(0.06,-0.80,0);
+    const xrRoom = () => ev(()=>window.__forge.recipe().studio?.blocks[0]);
+    const drawn = await xrRoom();
+    check("headset: draw on the model at the actual spawn", drawn?.type === "room",await forge());
+    await run("fg-build-select");
+    await aimTable(0.06,-0.87,0);
+    await aimTable(0.06,-0.87,1);
+    await aimTable(0.12,-0.87,1);
+    await aimTable(0.12,-0.87,0);
+    check("headset: trigger pulls the wall without moving the opposite edge", drawn &&
+      (await xrRoom())?.w > drawn.w && (await xrRoom()).x === drawn.x,await xrRoom());
+    await run("forge-undo");
+    await run("forge-undo");
+    check("headset: both building gestures undo cleanly", (await forge()).root === f0h.root,await forge());
+    await run("fg-build-wall");
+    await run("fg-trace");
+    await aimTable(-0.16,-0.90,0);
+    await aimTable(-0.16,-0.90,1);
+    await aimTable(-0.05,-0.99,1);
+    await aimTable(0.06,-0.98,1);
+    await aimTable(0.15,-0.87,1);
+    await aimTable(0.15,-0.87,0);
+    const curved=await xrRoom();
+    check("headset: trace a curved wall on the tabletop",curved?.type==="wall" && curved.sketch?.points.length>=3,curved);
+    await run("forge-undo");
+    check("headset: one undo for the whole curve",(await forge()).root===f0h.root,await forge());
+    await run("fg-tab-terrain");
+    await run("fg-plant-pine");
+    await aimTable(-.08,-.91,0);
+    await aimTable(-.08,-.91,1);
+    await aimTable(-.08,-.91,0);
+    check("headset: a pine planted with the trigger",await ev(()=>window.__forge.recipe().studio?.plants?.[0].kind)==="pine",await forge());
+    await run("forge-undo");
+    await run("fg-plant-pine");
+    const clean = await forge();
+    await run("fg-erode");
+    await aimTable(-.08,-.91,0);
+    await aimTable(-.08,-.91,1);
+    await aimTable(.06,-.91,1);
+    await aimTable(.06,-.91,0);
+    const eroded = await settled(clean.strokes+1);
+    check("headset: sweep runoff with the trigger", eroded &&
+      await ev(()=>window.__forge.recipe().edits.at(-1)?.pattern==="runoff"),await forge());
+    await run("forge-undo");
+    check("headset: terrain and exposure undo together",(await settled(clean.strokes))?.root===clean.root,await forge());
+    await run("fg-erode");
     const before = await forge();
     const spread = (span, grip) =>
       ev(

@@ -4,6 +4,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
 import { Library, fileOf, fromFile, id, localPrefix, merge, picture, title, type Document, type Entry } from "./library.js";
+import { asBackdrop } from "./scenery.js";
 import { newRecipe, stateRoot, type Recipe } from "./voxel/recipe.js";
 
 const pageSize = 4;
@@ -103,6 +104,7 @@ export function myWorlds(kit: WorldKit, f: Forge) {
   }
   const refreshNow = () => run("Checking My Worlds…", refresh);
   function snapshot(name?: string): Document {
+    if (f.team?.blocked) throw Error("Wait for the host to confirm changes.");
     const { root, recipe, thumb } = f.snapshot();
     const copy = name !== undefined;
     const label = copy ? title(name) : active?.name || "Landscape " + recipe.seed;
@@ -132,7 +134,7 @@ export function myWorlds(kit: WorldKit, f: Forge) {
   function save(name?: string) {
     return run("Saving on this device…", async () => {
       check(who);
-      const doc = snapshot(name);
+      const doc = snapshot(name ?? (f.team?.active && !f.team.hosting ? "Co-op copy" : undefined));
       keep(doc);
       reset();
       if (!who) return say("Saved on this device only. Sign in for account saves.");
@@ -175,22 +177,38 @@ export function myWorlds(kit: WorldKit, f: Forge) {
       say(copy ? "Opened a new local copy. Save to sync it." : "Opened " + (active?.name ?? "new landscape"));
     });
   }
+  async function retrieve(row: Entry) {
+    const cached = await library()
+      .get(row)
+      .catch((err) => {
+        if (!row.event) throw err;
+        return null;
+      });
+    if (cached) return cached;
+    if (!row.event) throw Error("No local recipe. Refresh your account.");
+    const doc = await new Cloud(signer).exact(row.event);
+    if (key(doc.info) !== key(row)) throw Error("Wrong account revision.");
+    return { recipe: doc.recipe, info: row };
+  }
+  function skybox() {
+    const row = selected!;
+    return run("Preparing scenery…", async () => {
+      const owner = who, root = f.root;
+      if (!f.ready) throw Error("Finish the current edit first.");
+      const { recipe } = await retrieve(row);
+      check(owner);
+      if (!f.ready || f.root !== root) throw Error("Landscape changed. Try again.");
+      await f.change({ ...f.blockout.state, backdrop: asBackdrop(recipe) });
+      if (!f.blockout.state.backdrop || root === f.root) return;
+      reset();
+      f.panel = "lighting";
+      say("Skybox added · Adjust in Lighting. Visible at ground level.");
+    });
+  }
   function open(copy = false) {
     const row = selected!;
     return load(
-      async () => {
-        const cached = await library()
-          .get(row)
-          .catch((err) => {
-            if (!row.event) throw err;
-            return null;
-          });
-        if (cached) return cached;
-        if (!row.event) throw Error("No local recipe. Refresh your account.");
-        const doc = await new Cloud(signer).exact(row.event);
-        if (key(doc.info) !== key(row)) throw Error("Wrong account revision.");
-        return { recipe: doc.recipe, info: row };
-      },
+      () => retrieve(row),
       copy || rows.find((r) => r.world === row.world)?.root !== row.root,
     );
   }
@@ -216,7 +234,7 @@ export function myWorlds(kit: WorldKit, f: Forge) {
     display();
   };
   c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save", note: () => status });
-  c.worldMenu({ name: "Forge", icon: "raise", tabs: ["forge", "my-worlds"] });
+  c.worldMenu({ name: "Forge", icon: "raise", tabs: ["forge", "my-worlds", "forge-team"] });
   actions.push({ id: "fg-status", section: "my-worlds", kind: "line", label: () => status, hidden: () => !busy, act() {} });
   add({
     id: "fg-login",
@@ -253,7 +271,7 @@ export function myWorlds(kit: WorldKit, f: Forge) {
     icon: "save",
     tone: "primary",
     hidden: main,
-    label: () => (who ? "Save to account" : "Save locally") + " · " + (active?.name ?? "Landscape " + f.recipe().seed),
+    label: () => f.team?.active && !f.team.hosting ? "Save a co-op copy" : (who ? "Save to account" : "Save locally") + " · " + (active?.name ?? "Landscape " + f.recipe().seed),
     act: () => save(),
   });
   add({
@@ -325,6 +343,7 @@ export function myWorlds(kit: WorldKit, f: Forge) {
     act() {},
   });
   add({ id: "fg-open", icon: "play", tone: "primary", label: "Open world", hidden: () => none() || !!history, act: () => open() });
+  add({ id: "fg-skybox", icon: "look", label: "Use as 3D skybox", hidden: none, act: skybox });
   add({ id: "fg-copy", icon: "repeat", label: () => (history ? "Restore as a copy" : "Open as a copy"), hidden: none, act: () => open(true) });
   add({
     id: "fg-history",

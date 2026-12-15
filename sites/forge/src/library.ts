@@ -1,5 +1,7 @@
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
 import { DEFAULTS, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
+import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
+import { toPlan } from "./voxel/frame.js";
 import { strokeBox } from "./voxel/field.js";
 
 export const MAX_BYTES = 512 * 1024;
@@ -61,6 +63,11 @@ export function metadata(o: Entry): Entry {
 // Limit work before making any chunks. A valid recipe for a future generator may be far too large for this alpha.
 export function checked(input: unknown): Recipe {
   const r = normalize(input);
+  if (r.studio?.backdrop) checkBudget(r.studio.backdrop.source);
+  checkBudget(r);
+  return r;
+}
+function checkBudget(r: Recipe) {
   if (String(r.boundsMm) !== String(DEFAULTS.boundsMm) || r.grid.cellMm !== 250 || r.grid.chunkCells !== 32)
     throw Error("This world needs a different terrain grid.");
   let work = 0;
@@ -69,7 +76,6 @@ export function checked(input: unknown): Recipe {
     work += s.pointsMm.length * [0, 1, 2].reduce((v, i) => v * (1 + Math.ceil((b[i + 3] - b[i]) / 250)), 1);
     if (work > 300_000_000) throw Error("This landscape exceeds the alpha sculpting budget.");
   }
-  return r;
 }
 
 export async function verify(info: Revision, input: unknown): Promise<Document> {
@@ -91,9 +97,26 @@ export function thumbnail(geometry: Iterable<ArrayLike<number>>, recipe?: Recipe
     }
   }
   const tile = (mm: number) => Math.max(0, Math.min(11, Math.floor(((mm + 32000) * 12) / 64000)));
+  for (const p of recipe?.studio?.plants ?? []) pixels[tile(p.z)*12+tile(p.x)]=252;
   for (const block of recipe?.studio?.blocks ?? []) {
-    for (let z = tile(block.z); z <= tile(block.z + block.d); z++)
-      for (let x = tile(block.x); x <= tile(block.x + block.w); x++) {
+    if (block.sketch) {
+      const strip=isStrip(block);
+      const rim=(strip ? rail(block) : knots(block)).map(q=>worldPoint(block,q));
+      const color=block.finish==="orange"?255:254;
+      for (let i=0;i<rim.length-Number(strip);i++) {
+        const [x,z]=rim[i], [u,v]=rim[(i+1)%rim.length];
+        const n=Math.ceil(Math.hypot(u-x,v-z)/2500) || 1;
+        for (let k=0;k<=n;k++) pixels[tile(z+(v-z)*k/n)*12+tile(x+(u-x)*k/n)]=color;
+      }
+      if (!strip) for (let i=0;i<144;i++) {
+        if (contains(rim,(i%12-5.5)*64000/12,(Math.floor(i/12)-5.5)*64000/12)) pixels[i]=color;
+      }
+      continue;
+    }
+    const corners = [block.x,block.x+block.w].flatMap(x => [block.z,block.z+block.d].map(z => toPlan(block.frame,x,z)));
+    const xs = corners.map(p => tile(p.x)), zs = corners.map(p => tile(p.z));
+    for (let z = Math.min(...zs); z <= Math.max(...zs); z++)
+      for (let x = Math.min(...xs); x <= Math.max(...xs); x++) {
         const i = z * 12 + x;
         pixels[i] = block.finish === "orange" ? 255 : 254;
       }
@@ -117,7 +140,7 @@ export function picture(info: Revision) {
         v = 31 + (x + z) * 3 - offset;
       ctx.fillStyle = h === 255 ? "#924321" : "#344453";
       ctx.fillRect(u, v, 10, offset + 8);
-      ctx.fillStyle = h === 255 ? "#ee8f4e" : h === 254 ? "#bac8d3" : h === 253 ? "#fff1b0" : "hsl(211 14% " + (24 + offset * 1.7) + "%)";
+      ctx.fillStyle = h === 255 ? "#ee8f4e" : h === 254 ? "#bac8d3" : h === 253 ? "#fff1b0" : h===252 ? "#86b875" : "hsl(211 14% " + (24 + offset * 1.7) + "%)";
       ctx.fillRect(u, v, 10, 4);
     }
   ctx.fillStyle = "#dcffe2";

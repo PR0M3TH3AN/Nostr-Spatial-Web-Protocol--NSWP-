@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanMenuWorld, readMenuWordDown } from "@nswp/core";
 import { describeWorld } from "../src/menu-above.js";
-import { createControls } from "../src/ui/model.js";
+import { archSwaps, createControls } from "../src/ui/model.js";
 import { portHere } from "../src/ui/port.js";
 import { mergeView } from "../src/ui/port-below.js";
 import { Locomotion } from "../src/actions.js";
@@ -21,6 +21,17 @@ const aWorld = () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("the world's tile, in the controls", () => {
+  it("uses the arch for a playing quiet tab world and restores normal tabs when play ends", () => {
+    const controls = aWorld();
+    controls.worldMenu({ name: "Atlas", tabs: ["range"] });
+    controls.setPlaying(true);
+    expect(archSwaps(controls.view())).toBe(false);
+    controls.setPresence("quiet");
+    expect(archSwaps(controls.view())).toBe(true);
+    controls.setPlaying(false);
+    expect(archSwaps(controls.view())).toBe(false);
+  });
+
   it("takes a name, an icon and tabs of the world's own, which leave BitPortal's menu and are the world's", () => {
     const controls = aWorld();
     expect(controls.worldMenu({ name: "The Range", icon: "trophy", tabs: ["loadout", "range"] })).toBe(true);

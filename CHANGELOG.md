@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge co-op and scenery.** Host a shared tabletop, approve up to three other editors, replay accepted edits and save a revision explicitly. Use a saved landscape as a 3D skybox. [Walkthrough and limits](sites/forge/README.md#create-together).
+- **World interfaces and rooms.** Playing worlds with quiet presence and kit-drawn tabs can use the arch to switch interfaces. Room values can opt out of replay on travel with `{ roomOnly: true }`. Existing messages keep their wire format.
+
 - **A said line's own full stop is kept, not doubled** (`packages/sdk/src/ui/model.ts` `sayWhole`, exported from `@nswp/sdk/ui`; `ui/hud.ts`, `said-line.ts`, `menu-drawing.ts`, `room-controls.ts`; protocol/02-doors.md): `say(text, more)`'s whole words were `${text}. ${more}`, so a line ending in its own full stop showed "room.. Others" (BitPortal). Now ". " is added only where the line doesn't already end in . ! ? … : ; or , (and any closing quote or bracket after it).
 ## 0.158.0
 

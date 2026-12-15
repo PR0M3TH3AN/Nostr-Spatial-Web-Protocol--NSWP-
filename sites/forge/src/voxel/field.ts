@@ -74,7 +74,9 @@ export function hillsHeight(r: Recipe, x: number, z: number): number {
 
 /** A stroke's box (min and max corners, mm), its brush and margin included: it reaches samples inside, and no others. */
 export function strokeBox(s: Stroke): [number, number, number, number, number, number] {
-  const reach = s.radiusMm + STROKE_MARGIN_MM;
+  // Erosion has zero weight outside its radius. The halo for normals is
+  // included by the chunk intersection, independently of this brush bound.
+  const reach = s.radiusMm + (s.op === "erode" ? 0 : STROKE_MARGIN_MM);
   const box: [number, number, number, number, number, number] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const p of s.pointsMm) {
     for (let k = 0; k < 3; k++) {
@@ -108,6 +110,31 @@ export function strokeDistance(s: Stroke, x: number, y: number, z: number): numb
   return Math.round(Math.sqrt(best)) - s.radiusMm;
 }
 
+// A pass is evaluated once over the swept brush, independent of how long a
+// hand lingered. Anchor channels and bedding in recipe space across passes.
+// Only add positive distance to the field, so weathering can never fill a cave.
+function sculpt(seed: number, s: Stroke, f: number, x: number, y: number, z: number, wear?: Uint8Array, at = 0): number {
+  const d = strokeDistance(s, x, y, z);
+  if (s.op !== "erode") {
+    const next = clamp16(s.op === "add" ? Math.min(f, d) : Math.max(f, -d));
+    if (wear && next !== f) wear[at] = 0;
+    return next;
+  }
+  if (d >= 0) return f;
+  const t = -d / s.radiusMm;
+  const weight = t * t * (3 - 2 * t) * s.strength! / 3;
+  const warp = idiv(valueNoise(seed, x, z, 2250, 2) - 32768, 64);
+  // Runoff follows winding ridges of noise. Strata cut along gently tilted beds.
+  const band = s.pattern === "strata"
+    ? valueNoise(seed, x + z, 3 * y + warp + idiv(x - z, 6), 1250, 3)
+    : valueNoise(seed, x + warp, z - warp, 1450, 4);
+  const ridge = 1 - Math.abs(band - 32768) / 32768;
+  const relief = ridge * ridge;
+  if (wear) wear[at] = Math.min(255, wear[at]! + Math.round(weight * (270 + relief * 180)));
+  // Cap the high frequency term on large brushes to avoid deep spikes.
+  return clamp16(f + Math.round(weight * (s.radiusMm * 0.11 + Math.min(550, s.radiusMm * 0.18) * relief)));
+}
+
 /** One chunk's samples, its halo included: (n + 1 + 2·HALO)³ Int16 values, x fastest, then y, then z. */
 export interface ChunkField {
   key: string;
@@ -116,6 +143,8 @@ export interface ChunkField {
   /** The global sample index of this array's first sample along each axis (the halo's). */
   origin: [number, number, number];
   values: Int16Array;
+  /** Optional exposure at corners. Only the mesher needs this, never the walking sampler. */
+  wear?: Uint8Array;
   /** Whether any sample is solid and any is air: whether there is a surface to mesh. */
   crosses: boolean;
 }
@@ -188,23 +217,27 @@ export class HillCache {
 }
 
 /** One chunk's field, from the recipe alone: the hills, then every stroke that reaches it, in the recipe's order. */
-export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache): ChunkField {
+export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: ChunkField): ChunkField {
   const { origin, size } = chunkSpan(r, c);
   const cell = r.grid.cellMm;
-  const values = new Int16Array(size * size * size);
-  const heights = cache ? cache.get(r, origin, size) : heightTile(r, origin, size);
-  for (let k = 0; k < size; k++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) values[i + size * (j + size * k)] = clamp16((origin[1] + j) * cell - heights[i + k * size]!);
-  // The strokes that reach it, each only where its box reaches.
-  for (const s of r.edits) {
+  const values = prefix ? prefix.values.slice() : new Int16Array(size * size * size);
+  let wear = prefix?.wear?.slice();
+  if (!prefix) {
+    const heights = cache ? cache.get(r, origin, size) : heightTile(r, origin, size);
+    for (let k = 0; k < size; k++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++)
+      values[i + size * (j + size * k)] = clamp16((origin[1] + j) * cell - heights[i + k * size]!);
+  }
+  // A cached prefix already contains all edits except the current gesture.
+  for (let e = prefix ? r.edits.length - 1 : 0; e < r.edits.length; e++) {
+    const s = r.edits[e]!;
     if (!strokeTouches(r, s, c)) continue;
+    if (s.op === "erode") wear ??= new Uint8Array(values.length);
     const b = strokeBox(s);
     const range = (axis: number) => [Math.max(0, Math.ceil(b[axis]! / cell) - origin[axis]!), Math.min(size - 1, Math.floor(b[axis + 3]! / cell) - origin[axis]!)] as const;
     const [i0, i1] = range(0), [j0, j1] = range(1), [k0, k1] = range(2);
     for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const at = i + size * (j + size * k);
-      const d = strokeDistance(s, (origin[0] + i) * cell, (origin[1] + j) * cell, (origin[2] + k) * cell);
-      const f = values[at]!;
-      values[at] = clamp16(s.op === "add" ? Math.min(f, d) : Math.max(f, -d));
+      values[at] = sculpt(r.seed, s, values[at]!, (origin[0] + i) * cell, (origin[1] + j) * cell, (origin[2] + k) * cell, wear, at);
     }
   }
   // A surface only where the chunk's own corners (not its halo) hold both solid and air.
@@ -214,7 +247,7 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache): ChunkFiel
     if (values[i + size * (j + size * k)]! < 0) solid = true;
     else air = true;
   }
-  return { key: keyOf(c), size, origin, values, crosses: solid && air };
+  return { key: keyOf(c), size, origin, values, wear, crosses: solid && air };
 }
 
 /**
@@ -247,8 +280,7 @@ export function fieldAt(r: Recipe, x: number, y: number, z: number): number {
   for (const s of r.edits) {
     const b = strokeBox(s);
     if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
-    const d = strokeDistance(s, x, y, z);
-    f = clamp16(s.op === "add" ? Math.min(f, d) : Math.max(f, -d));
+    f = sculpt(r.seed, s, f, x, y, z);
   }
   return f;
 }
@@ -260,7 +292,7 @@ export function fieldAt(r: Recipe, x: number, y: number, z: number): number {
  */
 type Sample = (x: number, y: number, z: number) => number;
 
-export function fieldReader(r: Recipe, base?: Sample): Sample {
+export function fieldReader(r: Recipe, base?: Sample) {
   const span = r.grid.chunkCells * r.grid.cellMm;
   const entries = r.edits.map(s => ({ s, b: strokeBox(s) }));
   const columns = new Map<number, typeof entries>();
@@ -283,14 +315,91 @@ export function fieldReader(r: Recipe, base?: Sample): Sample {
       else columns.set(k, [entry]);
     }
   }
-  return (x, y, z) => {
+  const column = (x: number, z: number) => budget < 0 ? entries : columns.get(key(idiv(x, span), idiv(z, span)));
+  const sample: Sample = (x, y, z) => {
     let f = base ? base(x, y, z) : clamp16(y - hillsHeight(r, x, z));
-    const nearby = budget < 0 ? entries : columns.get(key(idiv(x, span), idiv(z, span)));
+    const nearby = column(x, z);
     if (nearby) for (const { s, b } of nearby) {
       if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
-      const d = strokeDistance(s, x, y, z);
-      f = clamp16(s.op === "add" ? Math.min(f, d) : Math.max(f, -d));
+      f = sculpt(r.seed, s, f, x, y, z);
     }
     return f;
   };
+  return Object.assign(sample, {
+    top(x: number, z: number) {
+      const height = hillsHeight(r, x, z);
+      let top = height;
+      const nearby = column(x, z);
+      if (nearby) for (const { s, b } of nearby) {
+        if (s.op === "add" && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4] - STROKE_MARGIN_MM);
+      }
+      // An overlay only indexes the last stroke. Its base may contain raised ground.
+      if (base) top = r.boundsMm[4];
+      else if (!nearby) return height;
+      return terrainTop(r, sample, x, z, top);
+    },
+  });
+}
+
+/** Planting and path supports need the highest exposed surface. The field is
+ * clipped to each brush box, so its magnitude cannot safely skip empty air.
+ * Only Raise can put ground above the hills. Start at the highest possible
+ * add in this column, then bracket the surface in half-cell steps. */
+function terrainTop(r: Recipe, sample: Sample, x: number, z: number, top: number): number {
+  let hi = Math.min(r.boundsMm[4], top);
+  const step = Math.max(1, Math.floor(r.grid.cellMm / 2));
+  if (sample(x, hi, z) <= 0) return hi;
+  while (hi > r.boundsMm[1]) {
+    let lo = Math.max(hi - step, r.boundsMm[1]);
+    if (sample(x, lo, z) <= 0) {
+      while (hi - lo > 1) {
+        const mid = Math.floor((hi + lo) / 2);
+        if (sample(x, mid, z) <= 0) lo = mid;
+        else hi = mid;
+      }
+      return lo;
+    }
+    hi = lo;
+  }
+  return NaN;
+}
+
+/** Keep the field underneath a moving brush immutable. Serialize the actual
+ * prior edits once per worker job. Stroke IDs alone can repeat after undo.
+ * Cache at most 1.5 MiB of field buffers per worker, including the wear mask. */
+export class BrushCache {
+  private readonly fields = new Map<string, ChunkField>();
+  private signature = "";
+  private bytes = 0;
+  private readonly hills = new HillCache();
+  get hits() { return this.hills.hits; }
+
+  prepare(r: Recipe) {
+    const last = r.edits.at(-1);
+    if (last?.op !== "erode") return (c: ChunkKey) => chunkField(r, c, this.hills);
+    const base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
+    const signature = JSON.stringify(base);
+    if (signature !== this.signature) {
+      this.signature = signature;
+      this.fields.clear();
+      this.bytes = 0;
+    }
+    return (c: ChunkKey) => {
+      if (signature !== this.signature || !strokeTouches(r, last, c)) return chunkField(r, c, this.hills);
+      const key = keyOf(c);
+      let f = this.fields.get(key);
+      if (f) this.fields.delete(key);
+      else {
+        f = chunkField(base, c, this.hills);
+        this.bytes += f.values.byteLength + (f.wear?.byteLength ?? 0);
+        while (this.bytes > 1536 * 1024 && this.fields.size) {
+          const [oldKey, old] = this.fields.entries().next().value!;
+          this.fields.delete(oldKey);
+          this.bytes -= old.values.byteLength + (old.wear?.byteLength ?? 0);
+        }
+      }
+      this.fields.set(key, f);
+      return chunkField(r, c, this.hills, f);
+    };
+  }
 }
