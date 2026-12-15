@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.160.1
+
+- **The kit's plugin, cut for kit 0.160.1** (`plugins/bitportal-kit/`, version 0.160.1): nothing in it changed since kit 0.160.0, so there is nothing new to publish.
 - **Fix: the Airlock's doors open for a visitor back in VR at once** (the owner's Quest 3S in BitBrowser, 2026-12-15: "all doors not opening at the Airlock. They are all stuck closed"). A world holds its arrival chamber's doors while the way back into VR is offered (`crossing.arrive({ hold })`, `onOffer`). When the session asked for at once (`arriveImmersive`) was given, no offer ever went up, so `onOffer(false)` never came and the doors were held for good, in every world on the kit since 0.159.0 and the template. `addViewControls` now says `onOffer(false)` whenever a session starts with no offer up. `trials/airlock-doors-vr.mjs`: asked at once, refused then Launch pressed, refused then the screen chosen, and a desk.
 
 ## 0.160.0
