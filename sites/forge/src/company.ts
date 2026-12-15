@@ -8,7 +8,7 @@ import type { Forge } from "./forge.js";
 // give a scene, credentials, network or an external decider to a recipe.
 export function company(kit: WorldKit, f: Forge, door: Door) {
   const c = kit.controls,
-    section = "forge-visit";
+    section = "people";
   const actors = new Map<string, ReturnType<typeof actor>>();
   let time = 0,
     started = false,
@@ -45,7 +45,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
     body.position.set(x, 0, z);
     return v;
   }
-  const current = () => f.root === door.root && f.exploring && !f.view.active && !f.team?.active;
+  const current = () => f.root === door.root;
   const floor = (x: number, z: number) => f.groundBelow(f.recipe(), x, z, 4.5, 4.5);
   const dry = (x: number, z: number, y: number) => (f.blockout.plan?.level(x * 1000, z * 1000) ?? -32768) <= y * 1000;
   async function summon(role: "guide" | "companion") {
@@ -102,9 +102,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
       kit.note("forge-" + role, false);
     }
   }
-  c.addSection({ id: section, label: "Visit", icon: "look", note: () => door.name + " · " + door.kit });
   c.add(
-    { id: "visit-about", section, kind: "line", label: () => door.summary, act() {} },
     {
       id: "visit-guide",
       section,
@@ -128,14 +126,6 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
         c.add();
       },
     },
-    {
-      id: "visit-scope",
-      section,
-      kind: "line",
-      label: "Local agents stay near the entrance. Choose Edit to make your own copy.",
-      act() {},
-    },
-    { id: "visit-link", section, kind: "copy", label: "Copy door link", copy: () => location.origin + "/" + door.slug, act() {} },
   );
   return (dt: number) => {
     time += dt;

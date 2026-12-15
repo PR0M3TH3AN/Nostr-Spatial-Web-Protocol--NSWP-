@@ -2,7 +2,25 @@
 
 **Start at a desk.** Open **Overview**, choose **Room** and drag a rectangle at least 3 m across in each direction. The mint threshold shows the entrance. Without a nearby floor it faces the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
 
-**On a phone** the workspace starts in Explore. Open **Worlds** for saves or **Edit** to show a sliding strip of tools. **In VR** turn the wrist toward you and choose the Forge tile for Editor, My Worlds or Co-op. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+**On a phone** the workspace opens in Edit with no brush selected. Slide the tool strip or choose **Worlds** for saves. **In VR** turn the wrist toward you and choose the Forge tile for Editor, My Worlds or Co-op. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+
+## Visitors and makers
+
+A published path such as /woodland opens a regular BitPortal room. In **Travel**, choose **Open in the Forge** and confirm the crossing. The kit carries the reviewed slug in the entry field of the editor door. A visitor edits a local copy. The maker can continue a matching current account revision. Saving or publishing always takes a separate action.
+
+In the editor choose **Worlds → Browse #forge examples**, then **Visit** for the full room or **Edit** for a copy. The arch still gives access to the kit while the editor steps aside. F2 previews edits only in the workshop.
+
+**My Worlds → Visitor settings** controls portable items, player skins, the local guide and a visitor-summoned companion. New worlds start with all four enabled. Finish co-op before changing these choices. Settings travel in the recipe and a door request signs them again. Mismatches are rejected. Existing signed rooms retain their settings. Scripted items require the separately reviewed kit item runner and headers.
+
+Sharing a public post requires a full login. Choose **Share current landscape publicly** to sign in or secure a guest account. Returning with the same revision resumes the review. Publishing needs a separate confirmation. Door signing still requires the planned BitLogin and kit support.
+
+### Quest 3S checks for a release candidate
+
+1. Enter Woodland through Cyberspace in BitBrowser. Check that the wrist opens Travel and People. Look for any editor strip or Visit/Edit panel.
+2. Walk forward with the left stick and turn. Check that the terrain follows your feet. Try a controller trigger, then a grip. Neither should sculpt or scale the landscape.
+3. Ask the guide about the room and call and dismiss the local companion in People. Check a second visitor’s skin. After the item runner ships, try an allowed portable item and confirm a restricted room refuses it.
+4. Use **Travel → Open in the Forge**. Confirm the editor address, check that Woodland opens and verify the editor controls replace the visitor HUD. Make one edit and save a copy.
+5. From the wrist open **My Worlds → Browse #forge examples → Visit Woodland**. Confirm the crossing, verify the original terrain, then return to Cyberspace.
 
 ## Create together
 

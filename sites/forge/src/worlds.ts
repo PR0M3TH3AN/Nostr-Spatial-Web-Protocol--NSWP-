@@ -7,8 +7,8 @@ import { Library, fileOf, fromFile, id, localPrefix, merge, picture, title, type
 import { asBackdrop } from "./scenery.js";
 import { newRecipe, stateRoot, type Recipe } from "./voxel/recipe.js";
 
-import { catalog, readLevel, type Door } from "./doors.js";
-import type { Policy } from "./policy.js";
+import { catalog, readLevel, visit, type Door } from "./doors.js";
+import { defaults, visitorPolicy, type Policy } from "./policy.js";
 const pageSize = 4;
 const dated = (r: Entry) => new Date(r.date).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
 const key = (r: Entry) => r.world + r.root;
@@ -28,6 +28,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
     active: Entry | undefined,
     history = "";
   let publishSize = "";
+  // This is an intent to reopen the review only. Signing always requires a
+  // fresh press after sign-in, with the current account and exact revision.
+  let reviewAfterLogin: string | undefined;
   let listing: Policy | undefined;
   let confirm: Document | undefined,
     shared = "";
@@ -96,16 +99,29 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
     rows = local();
     reset();
     display();
-    if (!active && !owner) active = rows.find((r) => r.root === f.root);
+    if (!level && !active && !owner) active = rows.find((r) => r.root === f.root);
     if (owner) {
       const remote = await new Cloud(signer).index();
       check(owner);
       rows = merge(rows, remote);
+      if (level && owner === level.author && level.root === f.root && !active) {
+        const world = level.world;
+        const latest = rows.find(r => r.world === world);
+        if (latest?.root === level.root) active = latest;
+      }
       if (active) active = rows.find((r) => key(r) === key(active!)) ?? active;
       status = remote.length + " account revisions · " + rows.filter((r) => !r.event).length + " local only";
     } else status = signer.device ? "Device-only pairing. Sign in fully for saves." : "Local only · Sign in with BitLogin to sync.";
   }
-  const refreshNow = () => run("Checking My Worlds…", refresh);
+  const refreshNow = async () => {
+    await run("Checking My Worlds…", refresh);
+    if (!reviewAfterLogin || !signed() || busy) return;
+    const root = reviewAfterLogin;
+    reviewAfterLogin = undefined;
+    if (f.root !== root || !f.ready) return say("Your world changed. Choose Share again to review it.");
+    reset();
+    c.run("fg-share");
+  };
   function snapshot(name?: string): Document {
     if (f.team?.blocked) throw Error("Wait for the host to confirm changes.");
     const { root, recipe, thumb } = f.snapshot();
@@ -173,6 +189,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
         new Library(localStorage, f.prefix === "forge:" ? null : owner).put(draft.info, draft.recipe);
       }
       await f.load(recipe, localPrefix(owner), () => owner === account(signer));
+      f.explore(false);
+      level = undefined;
+      reviewAfterLogin = undefined;
       check(owner);
       reset();
       active = info && !copy ? info : undefined;
@@ -230,14 +249,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
     actions.push({ ...a, section: "my-worlds", hidden: () => busy || !!hidden?.() });
   };
   const none = () => !selected,
-    main = () => !!selected || !!history || !!confirm;
+    main = () => !!selected || !!history || !!confirm || !!reviewAfterLogin;
   const back = () => {
+    reviewAfterLogin = undefined;
     if (selected) selected = undefined;
     else reset();
     display();
   };
   c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save", note: () => status });
-  c.worldMenu({ name: "Forge", icon: "raise", tabs: [...(level ? ["forge-visit"] : []), "forge", "my-worlds", "forge-team"] });
+  c.worldMenu({ name: "Forge", icon: "raise", tabs: ["forge", "my-worlds", "forge-team"] });
   actions.push({ id: "fg-status", section: "my-worlds", kind: "line", label: () => status, hidden: () => !busy, act() {} });
   add({
     id: "fg-login",
@@ -286,7 +306,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
     id: "fg-back",
     icon: "previous",
     label: () => (selected && history ? "Back to versions" : "Back to My Worlds"),
-    hidden: () => !selected && !history && !confirm,
+    hidden: () => !selected && !history && !confirm && !reviewAfterLogin,
     act: back,
   });
   add({
@@ -392,6 +412,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
     act() {},
   });
   add({ id: "fg-as", icon: "note", kind: "field", label: "Save as", hidden: main, act: (name) => save(name ?? "") });
+  const policy = () => visitorPolicy(f.blockout.state.visitors ?? (level && !active ? level : defaults));
+  let settings = false;
+  add({
+    id: "fg-visitors", icon: "people", hidden: main,
+    label: () => settings ? "Hide visitor settings" : "Visitor settings",
+    act() { settings = !settings; c.add(); },
+  });
   let examples = false;
   add({
     id: "fg-examples",
@@ -403,14 +430,22 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
       c.add();
     },
   });
-  for (const demo of catalog)
+  for (const demo of catalog) {
+    add({
+      id: "fg-visit-" + demo.slug,
+      icon: "door",
+      hidden: () => main() || !examples,
+      label: "Visit " + demo.name,
+      act: () => visit(kit, demo),
+    });
     add({
       id: "fg-example-" + demo.slug,
       icon: "play",
       hidden: () => main() || !examples,
-      label: () => demo.name + " · " + demo.kit,
+      label: () => "Edit " + demo.name + " · " + demo.kit,
       act: () => load(() => readLevel(demo), true),
     });
+  }
   add({ id: "fg-refresh", icon: "repeat", label: "Refresh My Worlds", hidden: main, act: refreshNow });
   add({
     id: "fg-draft",
@@ -509,9 +544,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
     id: "fg-share",
     icon: "link",
     label: "Share current landscape publicly…",
-    hidden: () => main() || !who,
-    act: () =>
-      run("Checking public post size…", async () => {
+    hidden: () => main() || !!reviewAfterLogin,
+    act() {
+      if (!signed()) {
+        if (!f.ready || !f.root) return say("Finish editing before sharing.");
+        reviewAfterLogin = f.root;
+        say(signer.device ? "Sign in with a full account to publish." :
+          signer.guest ? "Secure this account or sign in to review your post." : "Sign in to review your post.");
+        return;
+      }
+      return run("Checking public post size…", async () => {
         const owner = who;
         const doc = snapshot();
         const size = await storageSize(doc);
@@ -523,7 +565,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
         status = "Review before sharing.";
         listing = undefined;
         confirm = doc;
-      }),
+      });
+    },
   });
   add({
     id: "fg-warning",
@@ -545,7 +588,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
     hidden: () => !confirm,
     label: () => (listing ? "Door candidate · Switch to post only" : "Post only · Configure a door"),
     act() {
-      listing = listing ? undefined : { items: "none", skins: false, npc: false, companion: false };
+      listing = listing ? undefined : policy();
       c.add();
     },
   });
@@ -558,14 +601,31 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
     add({
       id: "fg-policy-" + key,
       icon: "look",
-      hidden: () => !confirm || !listing,
-      label: () => label + " · " + (listing?.[key] === true || listing?.[key] === "allowed" ? "On" : "Off"),
-      act() {
-        if (!listing) return;
-        if (key === "items") listing.items = listing.items === "none" ? "allowed" : "none";
-        else listing[key] = !listing[key];
-        c.add();
-      },
+      hidden: () => confirm ? !listing : main() || !settings,
+      label: () => label + " · " + ([true, "allowed"].includes(policy()[key]) ? "On" : "Off"),
+      act: () => run("Updating visitor settings…", async () => {
+        if (f.team?.active || !f.ready) throw Error("Finish editing and end co-op to change visitor settings.");
+        const owner = who;
+        const next = policy();
+        if (key === "items") next.items = next.items === "none" ? "allowed" : "none";
+        else next[key] = !next[key];
+        const reviewing = !!confirm;
+        confirm = undefined;
+        listing = undefined;
+        await f.change({ ...f.blockout.state, visitors: next });
+        check(owner);
+        if (!reviewing) {
+          status = "Visitor settings updated. Save to keep this revision.";
+          return;
+        }
+        const doc = snapshot();
+        const size = await storageSize(doc, next);
+        check(owner);
+        if (!size.message || f.root !== doc.info.root) throw Error("Recheck the world and its size before sharing.");
+        publishSize = "About " + size.message + " bytes · " + size.encoded + "/" + POST_CHARS + " encoded characters. Relay limits vary.";
+        confirm = doc;
+        listing = next;
+      }),
     });
   }
   add({
@@ -619,6 +679,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
       return;
     }
     const previous = who;
+    if (previous) reviewAfterLogin = undefined;
     who = next;
     active = undefined;
     shared = "";

@@ -1,3 +1,4 @@
+import { visitorPolicy, type Policy } from "../policy.js";
 import { normalize, type Recipe } from "./recipe.js";
 import { endpoints, stairCount, validateSketch, type Sketch } from "./sketch.js";
 import { boundsOK, samePlane, toPlan, validateFrame, type Frame } from "./frame.js";
@@ -97,6 +98,7 @@ function marks(input?:Mark[]){
   return list.length?list:undefined;
 }
 export interface Studio {
+  visitors?: Policy;
   wind?:WindSettings;
   sounds?:WindSounds;
   sea?:number;
@@ -193,6 +195,7 @@ export function layout(input: unknown): Studio {
   const planting=plants(s.plants), strokes=marks(s.marks);
   return {
     ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),
+    ...(s.visitors !== undefined ? { visitors: visitorPolicy(s.visitors) } : {}),
     ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),
     ...(s.sounds!==undefined ? {sounds:windSounds(s.sounds)} : {}),
     ...(s.sea!==undefined ? {sea:n(s.sea,-8000,24000)} : {}),
