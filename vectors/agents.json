@@ -1,0 +1,801 @@
+{
+  "description": "BitPortal Agents' messages (docs/plans/bitportal-agents.md, \"The messages\"; `packages/core/src/agents.ts`): kind 24140 rumors, sealed and wrapped as NIP-17's are, between an owner's panel (`key1`) and a host on one of their computers (`key2`). `opened`: each `wrap` opened with `reader`'s key by `openAgentsWrap`, and `expect` is the message read, or `{ drop }` with why not. `written` are the rumors the opened cases hold, as `buildAgentsRumor` writes them. `refused`: what `buildAgentsRumor` won't write (null). `fresh`: `isAgentsFresh` for a command written at `createdAt`, read at `now`. Who may command a host, and whether a command was seen before, are the host's to judge, and not in these.",
+  "testKeys": {
+    "note": "TEST-ONLY keys derived from public strings: sha256(utf8(label)). Anyone can sign as them. Signatures use 32 zero bytes of BIP-340 aux randomness so they are reproducible.",
+    "key1": {
+      "label": "nswp test vector key 1",
+      "secretKey": "a2b21391e4eb08443bfc5f24d7e778410f717b0509e82999e71a2bee98ad4912",
+      "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
+    },
+    "key2": {
+      "label": "nswp test vector key 2",
+      "secretKey": "5bc5ca1924bd664c612999947060bd3785d1e568e3b0fde563b73fea0a4b9959",
+      "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+    },
+    "session": {
+      "label": "nswp test vector session key",
+      "secretKey": "2046112f77ef7e117c03898e53aec40c7d33e8aa5a164efe66d7b7672c4db4c9",
+      "pubkey": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
+    },
+    "throwaway": {
+      "label": "nswp test vector throwaway key",
+      "secretKey": "d8946bc975d43a1cdb1bdd47e29a4c6e6ffb4f409596a1042c32aef6c55cc163",
+      "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14"
+    }
+  },
+  "kind": 24140,
+  "version": "1",
+  "limits": {
+    "windowSec": 120,
+    "rememberSec": 600,
+    "wrapBytes": 49152
+  },
+  "written": {
+    "list": {
+      "kind": 24140,
+      "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "created_at": 1794430800,
+      "tags": [
+        [
+          "p",
+          "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+        ],
+        [
+          "v",
+          "1"
+        ],
+        [
+          "verb",
+          "list"
+        ],
+        [
+          "nonce",
+          "7c4bdeac554c9a14c1d74027c930d98a"
+        ]
+      ],
+      "content": "{\"watch\":true}",
+      "id": "1aff6ce6a34f284f2391fb1f5a1436a2364a6d2393c48dd1382bb122be6aefc4"
+    },
+    "send": {
+      "kind": 24140,
+      "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "created_at": 1794430805,
+      "tags": [
+        [
+          "p",
+          "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+        ],
+        [
+          "v",
+          "1"
+        ],
+        [
+          "verb",
+          "send"
+        ],
+        [
+          "nonce",
+          "f9177bd86bf81f8516f72c4a7569d64a"
+        ]
+      ],
+      "content": "{\"session\":\"0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60\",\"text\":\"Make the door in the Grove a little wider.\"}",
+      "id": "b8fc6babc3bc68bf62e0877b26cb46c169a3d79459584de154d2d52fe03b4003"
+    },
+    "state": {
+      "kind": 24140,
+      "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "created_at": 1794430801,
+      "tags": [
+        [
+          "p",
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
+        ],
+        [
+          "v",
+          "1"
+        ],
+        [
+          "verb",
+          "state"
+        ],
+        [
+          "nonce",
+          "f9177bd86bf81f8516f72c4a7569d64a"
+        ],
+        [
+          "e",
+          "1aff6ce6a34f284f2391fb1f5a1436a2364a6d2393c48dd1382bb122be6aefc4"
+        ]
+      ],
+      "content": "{\"host\":\"laptop\",\"at\":1794430801,\"sessions\":[{\"id\":\"0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60\",\"kind\":\"claude\",\"name\":\"grove-door\",\"state\":\"idle\",\"can\":[\"send\",\"wake\"]}]}",
+      "id": "1dc64318bdfa94ad73a77084553a289ed4984e9d7c86fe1618843389e4092edc"
+    },
+    "result": {
+      "kind": 24140,
+      "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "created_at": 1794430806,
+      "tags": [
+        [
+          "p",
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
+        ],
+        [
+          "v",
+          "1"
+        ],
+        [
+          "verb",
+          "result"
+        ],
+        [
+          "nonce",
+          "7c4bdeac554c9a14c1d74027c930d98a"
+        ],
+        [
+          "e",
+          "b8fc6babc3bc68bf62e0877b26cb46c169a3d79459584de154d2d52fe03b4003"
+        ]
+      ],
+      "content": "{\"ok\":true,\"how\":\"resume\",\"delivery\":\"started\"}",
+      "id": "f3bf50bac5c1f64b2b17025967f2fc495e424141a8f5c5e937ba2a55129c5202"
+    }
+  },
+  "opened": [
+    {
+      "name": "list",
+      "description": "The owner asks a host for its sessions, and to be told of changes while the panel watches.",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurJrNe3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mNReGatK6weoZFpfgHQRkqz408ILQ3dJJfGqKNaSpTDyudgAAnTI7dn0xu+pscvTyix4FhIw2upPAMw1OJzYi5T8/tHGrpQFr8jQxcwZ3t1ITY1sy3mRp07HZhmHXgmzlh0WMSd5KelaLTamiQYhkEzBWCFpw6qYkjyY75B+75/GRjkT0QevQWZkUen3cPppiU7gmSqVZYuiiPIqutGY4fWScPF8tXZL2rvkfB6ShgqYrj6x/h2gh5EO2GXuuYVX9Tl/PrQK5unSs6jh9KDR4Elub392hoNzOuKZThqYUywhoIE/cvlWM6DcMoB7GySEpSHTzolxWZjMIDWuwcUJy0sgrnZcdEc2eZol4c21QhTwYwZogYE7rrtMyHYjYKwyPmD672PwDnfbFC9vP7GBDRIcOm4m9iv2uAgFqyuV2/HvmO00gYP4gEQ3bQO1Rm8HFoCP5ssJj/jW8ogOFd7R4XclqBzoqd1+QoFVyQZEx3Q4B+iKJix95oNUL3t68+NzsmH6r09zrVBMvy+Izs1eebYI/BkXO7NEC4C2JuT3/Eo3yBGaWBUmfuPvPbM30NHJCgB6o9zuMO50tkqHK6/TQfQbCs3EKUZod3wRVubuM5WtM04JpSvSrZiRws5IDoEHSZTgp8a7dHHPCW6M1Cgw6gEAxU4MPKZwJzcZCxvS650U+BaA68m0qI1wPTCJaAEFP5OUNoTSSkid1vORQFpNXOJ9OXjtn49KqBPrhN1t0iwN56g5/Ahw6fDNnDwHeBzc55gCMKSi5MSXBOjOeZ9Jug7XVsTWNpjQgjQj1FHeJrCbetNQmasiJq7RTW0vALIJ3/4Vs9t9OSna1SN9VesH9xWlZ2nJFp1GSK3aV4CahotHCLyuoxjx5rkXpLDqqYC/+pgg3QM1jKLFKGr7Iz19m23cmIOPPgsNB2E/Ro0diCgWZNfqir3zmVUZLhZehdOde6KDB5Q0CRMiMWlmkV6DYrJIHKMUHrrly45p31BwLz45Fu9UIa1jKRO79DtLEQqjZLS7NuukO6ltiR8B96GTkhdzGLRL0CHAdtjUJLJPRhp4WQa2WWjzfijAoU+ND8upm+6vrJR7QifEnh2mPLhNYbYIqeNqHRXVEgbAtQGoxIndafJR023SflhR0c06qn+7IIG2PlK5hmCmy/lCxS/pd7dILlI/GvJnggrD4J7RGeFdbo8RojgvkSeZY9lw+bpyxH6c2MkouUs2dIhDF8zbuqLbqDUbuprEabTgrYfK2DksYqqG4XFocPJFFOI=",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "3324f6f303183a3e508f03e9c48d1496ac736624f4a088fec4fe4e03989fd2b1",
+        "sig": "efc93dfbfcb90720395f07bbb600320804258951ae5b2322a4886aa605450e487f79a3dcf023160fb0ce434aa596b5362b42e5c7ab25783e6a5c07d7331f652c"
+      },
+      "expect": {
+        "rumor": {
+          "kind": 24140,
+          "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "created_at": 1794430800,
+          "tags": [
+            [
+              "p",
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "verb",
+              "list"
+            ],
+            [
+              "nonce",
+              "7c4bdeac554c9a14c1d74027c930d98a"
+            ]
+          ],
+          "content": "{\"watch\":true}",
+          "id": "1aff6ce6a34f284f2391fb1f5a1436a2364a6d2393c48dd1382bb122be6aefc4"
+        },
+        "from": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "verb": "list",
+        "nonce": "7c4bdeac554c9a14c1d74027c930d98a",
+        "answers": "",
+        "content": {
+          "watch": true
+        }
+      }
+    },
+    {
+      "name": "send",
+      "description": "The owner's words for one session.",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurIVte3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mNktGatK6weoZFpfgHQRkqz408ILQ3dJJfGqKNaSpTDyudgAAnTI7dn0xu+pscvTyix4FhIw2upPAMw1OJzYi5T8/tHGrpQFr8jQxcwZ3t1ITY1sy3mRp07HZhmHXgmzlh0WMSd5KelaLTamiQYhkEzBWCFpw6qYkjyY75B+75/GRjkT0QevQWZkUen3cPppiU7gmSqVZYujpvIqutGY4fWScPF8tXZL2rvkfB6ShgqYrj6x/h2gh5EO2GXuuYVX9Tl/PrQK5unSs6jh9KDR4Elub392hoNzOuKZThqYUywhoIE/cvlWM6DcMoB7GySEpSHTzolxWZjMIDWuwcUJy0sgrnZcdEc2eZol4c21QhTwYwZogYE7rrtMyHYjYKwyN3DMsWfwDnfbFC9vP7GBDRIcOm4m9iyy8y5HuAXgmvy0ovZu1rrCiEdARwChHTAFFoCUqMxAlOzX8tEJFd7n7XclqBzoqd1+QoFVyQZEx3Q4B+iKJix95oNUaGd5j+NwthLDl1RR8GVlq0iIyPcSZrEbyQgSRJ15VYD0M/PNrkl+4TPaWQU9Yen4YPU3nsXzCnIJkJy3NcF0/2yUMcv9UesQCf/DbXdmdXo7T/vQPJztJ2QZiXOP/t7+8MFmeo4aRJDzn9jkdTrQBTKT1l0ejRlf2nQWdvpOPjUNIRjqxrMPuiaV+PWbh7tjJSirCD0WM5WAC+nFf3Hz2uKaLUZ2Z9R1F1bnhKxvnACwwfx03SVXqN4KxjBqxMiYknNOcC+t5tlhGeSumbvRfvO+Upx04FmZAdvWYM3V0Vsx3HabevW7LtoTmrQrHKm+FwkzZ/Uc/MwShYsPT1ixhCkmHZV32TDfH3qfQZJWZ8+MXLfrrfEXGcSA6WXA46sWzdXM9v/si59g3wlfgqSLbDb5DzFAxDOowcTuYkR8ZAdkNNZOuVVGTN7n7Onlpm0GSHpF+vzDL5PJX+EaGihhLHkv3V3RNK5cQrVCF+3gyNo7glBxIDY5F+tcdq5kfBXppm4eEAn0N7C6MLGgPKg/jh0O8qybyEF3ErBPhSGSIo7RcuBASBlzD1HjH3LjdHXWqF+FDJSrn++opcYqFXWVyk2qOOoSN+MN+rM8GUeGQVXM6FDp3bHlWss1tQ7iGjwz6fQNyBqNEOWGB2GMvwSR+Zp15wPLBN4vDGgdfMJfsjqmhqvgIYJoXu4om15M9UX/ULxIy94T9Eul6foejnsDEuxxeoeMutZhBTvKwiazpJFzpk+4K3FpMz2omWooPyaTUk/zpAC67Ommfn7AYCIkWNJH0Y+14OI5FHBEQdUpdSPTWybLL5LBVgTG+01FJfTWXThQRmckFjeerPDMFfYtqPyV4CQ+ImjJ7fbRLRUdo+Fh/gZPy8rTyOdTEFg6LUk72PoyDc0/1OSE1EHHKp7U+uHO/jyZwdfdzYdUQUpLDzTJ3+2OpGldSyJ4YJibh9Y1cyd1cqjFmtJp1gBq36F0PE1IBIRhUTfueCe1d7lnB+eyG2rUaSLhE1//j8MMS15u23YrrFoqIMDbdNAC8unu5EclYNsPG+VD0DDYQ9YOIrHXQF5rKXLj6Tx9Jv02X06HqB3KNpFxjYBSpYBLOcWhNOOG",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "f869e52b84c723aab7df3349884270b0738b8b89743f615b2f5f867628a611a9",
+        "sig": "7e664ffaaffc631effb22618237de986a10769b83490b4895ac7dcbcb12201080fc740de73cc3d9111c0e91c4a28b6480a726c0847f3cbfe4b99ef3bb4c0a650"
+      },
+      "expect": {
+        "rumor": {
+          "kind": 24140,
+          "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "created_at": 1794430805,
+          "tags": [
+            [
+              "p",
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "verb",
+              "send"
+            ],
+            [
+              "nonce",
+              "f9177bd86bf81f8516f72c4a7569d64a"
+            ]
+          ],
+          "content": "{\"session\":\"0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60\",\"text\":\"Make the door in the Grove a little wider.\"}",
+          "id": "b8fc6babc3bc68bf62e0877b26cb46c169a3d79459584de154d2d52fe03b4003"
+        },
+        "from": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "verb": "send",
+        "nonce": "f9177bd86bf81f8516f72c4a7569d64a",
+        "answers": "",
+        "content": {
+          "session": "0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60",
+          "text": "Make the door in the Grove a little wider."
+        }
+      }
+    },
+    {
+      "name": "state",
+      "description": "The host's answer to `list`: `answers` is the command's rumor id (its `e` tag).",
+      "reader": "key1",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
+          ]
+        ],
+        "content": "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",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "cbac8152f8cf57fda1e7bdb4f1f0453d216770e615c163029a00c0e8d6dcd60c",
+        "sig": "8bfe6697d0a61002eaa534a2eb703517737d78476f0ef12e0bf6f0abbe5d48a1c889a7679fd662d391cda67294cb21a3da542c895f5cc7c2151428e28fb36584"
+      },
+      "expect": {
+        "rumor": {
+          "kind": 24140,
+          "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "created_at": 1794430801,
+          "tags": [
+            [
+              "p",
+              "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "verb",
+              "state"
+            ],
+            [
+              "nonce",
+              "f9177bd86bf81f8516f72c4a7569d64a"
+            ],
+            [
+              "e",
+              "1aff6ce6a34f284f2391fb1f5a1436a2364a6d2393c48dd1382bb122be6aefc4"
+            ]
+          ],
+          "content": "{\"host\":\"laptop\",\"at\":1794430801,\"sessions\":[{\"id\":\"0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60\",\"kind\":\"claude\",\"name\":\"grove-door\",\"state\":\"idle\",\"can\":[\"send\",\"wake\"]}]}",
+          "id": "1dc64318bdfa94ad73a77084553a289ed4984e9d7c86fe1618843389e4092edc"
+        },
+        "from": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "verb": "state",
+        "nonce": "f9177bd86bf81f8516f72c4a7569d64a",
+        "answers": "1aff6ce6a34f284f2391fb1f5a1436a2364a6d2393c48dd1382bb122be6aefc4",
+        "content": {
+          "host": "laptop",
+          "at": 1794430801,
+          "sessions": [
+            {
+              "id": "0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60",
+              "kind": "claude",
+              "name": "grove-door",
+              "state": "idle",
+              "can": [
+                "send",
+                "wake"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "result",
+      "description": "The host's answer to `send`.",
+      "reader": "key1",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurrz1RYEg3Vx9dpFSMGiAlV68JFmHveRcwXKE5jzSUmTqULlcqENsHD4cJGhV6yVv/roARPe9RA7rsTclTeyayJi+Z98r2PIixCe/oMZje4rGpyITOamA+lsFXtIvReefz81shxtyvgoQqTIz/U4e9KZQXAxWxjKmcWLjizH9ewro9l5y5YRPOvWN3ENAr+qm3n4rYzm2kjV3fVJNGMQqAon+qOyl7dlGLbEAWeLHpD18U216S/FNlMluBC8z/Ay2gYVIVeWvXU/3K1AHxL8Qi0rRI++Ay6sb1lI46c+BiFwO6TVktNlaeAGTyhwTlTfdNjX5Fdu0/GqB7dBY1oT0+9Sj9Nd6/f3sHPVP94aIYV/4odnX9fobaHEK6ERjEtc/b3oV1fJf0Mwo0eWdzdCkPLMwwDE9vJMLrhtZzjXl1jSXF7BTLHrwfoRlgNnn3iy6lZGOYa6B58L8X/Hyjp/4tSzd3ghXaP7JhPieDZknN30V7HYpiPegEGLy3i+8GAMA9xWbAShDQAhUja4wOvygerGea48/IiNwOVMZnWVvMc0p4wf/myLiaXnBEvwhzBWmBqBEb31U8KxaXh20QVduJYtjTBBsYOK6073vTmgNaezmXtxcWmoXnL0c28e4X/htVPRbHKWaeEYHCs91nPLypqua57OyAUBGP0CVK6+vAdEVKzVdRtZVYiPpyfnKGL7Qsw+YrzP3OJRqTa9ItwcMiOZAaTsIbsr2OoZhHc1vtGv/7uL2bvO5N/HuUMomDQsoFPTDHrposFxP9nStEGamK0LeFGSUAhIG0hPpfFvjdjCUkG6t0J8s0RTo/FK8loJKjXdZxVlo5T6TzAD/UkkNhLUQE443y9FFRgIjInF2WbS5ENY5BxibaCJj+LAHrCbuSFvAdoRwkoatGKs8ZXzLXtgHBva5vGlK1Km6EUmbFVgscNRGPVjjVONbsWonkNz6/xyO8CS0LoqxDXEGPsVuNqIIrqWsyz0Q9kIyw1iv+S1Tntx+D6/8WCczqoYLI6muhJNnZq+FpPgnT7pWzjBknrDetSFb3AzyKrxuFNDLb6fr0INKKAnfqUpumWl/UBuOj/7JbVqMVa8yFyVJy6zwfu3tPL/YE9mJ7mnX+H57/AOKvaihOaEIc7zM9tWaMkolHwxOTG99NlclrFpjb/0ayTcNr0QgqmMV3yfTNqFGkDo3RunTn4c6ef8RtNNhe2BcXRn0vQpc3KKfty1FBbJ9NHPzKEQXWF3+/Mpm4pJl9szUUKFK5X82oA6C2Tl13smTf9RCMeZKB7m+85oRKh8PLbRUqYnmzvC9oRzFrEqqx1IelRO86ykOhm98llclpOxBUNjbuG7rBH4/38imkTRgD6vp8dQ0bBPKSX9Hlf7KgnKMXlP+lFpdx1a4p2vfxDGOB6jn2X1IfDU3ZE9JhZaD87F4KgMI9aG0yDQVVxI3XmBMISc5sOc9BHy1z7Iud2I3HDmJH6pZTIy31QpqZ5KV+/jhv3N8DW4yz0SNZ5A18emgh1y6AjcQdnioKBujLh2DKMdV1VRrGPiXJFuRb1ldYDlOVknyLP7pu3FmqhES4RYyaux1Z0zmxtQxZElniugQM7klkRaEekyZRSOvdkyL/nGGHc8+5T8njsK8p+opoIsIw6S2BQZ1+0sn98z46tbO7k7avEzhANdwuMzxndDt7PvTlFR3oBT1kf1/BrkbEyKhhJfiW1W7m4ZeS1deTGBXbOwzpQMImNtDAC6L2PZEhoUxp",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "02ea2cd4a86137f5e1a65fd6dfc83deceb06510327c2c5600dc1dd7cc1118347",
+        "sig": "a785883f74191c1488d86d1a8aaef45e8d7c69c2d405f1822821dcda9b79a00e266c0bef068ad0d3d0ce7fad6d9bedca7a6f4ea7c1610dc6e58501faecf10c46"
+      },
+      "expect": {
+        "rumor": {
+          "kind": 24140,
+          "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "created_at": 1794430806,
+          "tags": [
+            [
+              "p",
+              "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "verb",
+              "result"
+            ],
+            [
+              "nonce",
+              "7c4bdeac554c9a14c1d74027c930d98a"
+            ],
+            [
+              "e",
+              "b8fc6babc3bc68bf62e0877b26cb46c169a3d79459584de154d2d52fe03b4003"
+            ]
+          ],
+          "content": "{\"ok\":true,\"how\":\"resume\",\"delivery\":\"started\"}",
+          "id": "f3bf50bac5c1f64b2b17025967f2fc495e424141a8f5c5e937ba2a55129c5202"
+        },
+        "from": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "verb": "result",
+        "nonce": "7c4bdeac554c9a14c1d74027c930d98a",
+        "answers": "b8fc6babc3bc68bf62e0877b26cb46c169a3d79459584de154d2d52fe03b4003",
+        "content": {
+          "ok": true,
+          "how": "resume",
+          "delivery": "started"
+        }
+      }
+    },
+    {
+      "name": "not_for_this_key",
+      "description": "A wrap for the host, opened by the owner's key: \"unopened\".",
+      "reader": "key1",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurJrNe3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mNReGatK6weoZFpfgHQRkqz408ILQ3dJJfGqKNaSpTDyudgAAnTI7dn0xu+pscvTyix4FhIw2upPAMw1OJzYi5T8/tHGrpQFr8jQxcwZ3t1ITY1sy3mRp07HZhmHXgmzlh0WMSd5KelaLTamiQYhkEzBWCFpw6qYkjyY75B+75/GRjkT0QevQWZkUen3cPppiU7gmSqVZYuiiPIqutGY4fWScPF8tXZL2rvkfB6ShgqYrj6x/h2gh5EO2GXuuYVX9Tl/PrQK5unSs6jh9KDR4Elub392hoNzOuKZThqYUywhoIE/cvlWM6DcMoB7GySEpSHTzolxWZjMIDWuwcUJy0sgrnZcdEc2eZol4c21QhTwYwZogYE7rrtMyHYjYKwyPmD672PwDnfbFC9vP7GBDRIcOm4m9iv2uAgFqyuV2/HvmO00gYP4gEQ3bQO1Rm8HFoCP5ssJj/jW8ogOFd7R4XclqBzoqd1+QoFVyQZEx3Q4B+iKJix95oNUL3t68+NzsmH6r09zrVBMvy+Izs1eebYI/BkXO7NEC4C2JuT3/Eo3yBGaWBUmfuPvPbM30NHJCgB6o9zuMO50tkqHK6/TQfQbCs3EKUZod3wRVubuM5WtM04JpSvSrZiRws5IDoEHSZTgp8a7dHHPCW6M1Cgw6gEAxU4MPKZwJzcZCxvS650U+BaA68m0qI1wPTCJaAEFP5OUNoTSSkid1vORQFpNXOJ9OXjtn49KqBPrhN1t0iwN56g5/Ahw6fDNnDwHeBzc55gCMKSi5MSXBOjOeZ9Jug7XVsTWNpjQgjQj1FHeJrCbetNQmasiJq7RTW0vALIJ3/4Vs9t9OSna1SN9VesH9xWlZ2nJFp1GSK3aV4CahotHCLyuoxjx5rkXpLDqqYC/+pgg3QM1jKLFKGr7Iz19m23cmIOPPgsNB2E/Ro0diCgWZNfqir3zmVUZLhZehdOde6KDB5Q0CRMiMWlmkV6DYrJIHKMUHrrly45p31BwLz45Fu9UIa1jKRO79DtLEQqjZLS7NuukO6ltiR8B96GTkhdzGLRL0CHAdtjUJLJPRhp4WQa2WWjzfijAoU+ND8upm+6vrJR7QifEnh2mPLhNYbYIqeNqHRXVEgbAtQGoxIndafJR023SflhR0c06qn+7IIG2PlK5hmCmy/lCxS/pd7dILlI/GvJnggrD4J7RGeFdbo8RojgvkSeZY9lw+bpyxH6c2MkouUs2dIhDF8zbuqLbqDUbuprEabTgrYfK2DksYqqG4XFocPJFFOI=",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "3324f6f303183a3e508f03e9c48d1496ac736624f4a088fec4fe4e03989fd2b1",
+        "sig": "efc93dfbfcb90720395f07bbb600320804258951ae5b2322a4886aa605450e487f79a3dcf023160fb0ce434aa596b5362b42e5c7ab25783e6a5c07d7331f652c"
+      },
+      "expect": {
+        "drop": "unopened"
+      }
+    },
+    {
+      "name": "sealed_by_another",
+      "description": "A rumor that says it is the owner's, sealed by another key: \"unopened\", since only a seal says who wrote it.",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurJrNe3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mdQuOqNR2lSACmR//UUsrbrh8+YdfSJmPbyKafLAilrelqcaE37W5fSJ/a3Dk4+u1Qg1KQJBicQPRooobqCmscL9y4LEytJ/89bWwPkqud5beZA5/FiQl3vPQDmcRhSFmwwgH1t0DfZKLRCL6FwO/23vQRIzypiBkyCf0dIglpyOSUAc+Qf5GWl9RdiOL81VnXX3hymXK7zkieMF4ouD2M+TacZ0o0Ih/Kz4a2KCuBaK+CbGpjf+nKQS02vGnKMQ5zteGdYDxvWD5qnGxKDw2zl5Vw8Z7awzOvjkD2SGPxVWjesCd9tCe8fWI/t2OV6i/X6BlYtuPIW7Eyy9/dkexUQTw3YjWz4FZ+QU5eLASB7HHANKk4J1wINa43Bqf5oRLUjNv0P6AnDFABZ+JrD8f2kCNkde7RzMyQAqrH7Og6OGnc91uoHd8lspWCCSYQsBLoelveFzlcblgoMLFePyl1kpgw3UgJZGVrhQpipO0SU9COfWRy5HocIkD25t6dhAskSc61lD1z94njm8zf1HcvQz7nMpW60RGanmLsXb7k8j/w7BDDUZX+bPc6V/1ujjJBJkqseCcehQx0m/TMiVacQOL+L1agcNU1dbYMXtRZvOVHkb2Xf018XhxqdhU6A8ZqTMo8HrBl7dNAGN5GENrSE441UtNLx/PRkwAjnxxrp4ggmI4uSLsqV0Ci3NKAgEH8yIPainaWWQwNeKPHxQSd9ZDG7fyIQdpzjJkNZL0iwN56g5/Ahw6fDNnDwFeh/a4ZoBZvL6tp2bAbqeLJka6lvVAsPTM83agzUghgvcL7HNLNFXn6t2dq6HRGwvBrIL364a4d1zOivW1nEtVesH9xWlZ2mYHpsXS6GOVYWahdBFXLD9p0/x4exGouCw8oi3rZgv3AYx3fWRfD/zJ2d6mzmDnteObwICB2E6SNlBjn4SMYK9ir3zmVUZLhZe0tGZf6WDA5lkARMlMDk7n1uMaOFOTK9HEbjinolphQAtdm05Qe4MLfkxdhjmp2dOFwvyNba8YuHzOq9ojR8A+vqTnUF2E7oe1CLFINjedLIVTB8uXFSwWW+lKyOSoByAC8iqyO77qZAtRSeXxRysaO5PY7ZdqLRqShXZEgHNv1SoxIndafJR023SflhR0c06qn+7IIG2PlK5hmCmy/lCxS/pd7dILlI/GvJnggrD4J7RGeFdbo8RojgvkSeZY9lw+bpyxH6c2MkouUs2dIhDTjRbvmkgUOS7+7pTd4jfHUblTTt+fRm0VHTBTxBQreo=",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "3d61604d47668f44b2ff257619e34bc9bc38664af770f76944ac3529709aa0ba",
+        "sig": "dc252f0ca9110a1ba010dd38af41a730c2506afaa1931d26943daba7cf7248e2ecf6969acf6bbf65290a2fc4d45801631ac97ac312c8fb442cdd281fc6c4c4a3"
+      },
+      "expect": {
+        "drop": "unopened"
+      }
+    },
+    {
+      "name": "forged",
+      "description": "A rumor whose id isn't its own hash: \"forged\".",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurJrNe3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mNRSGatK6weoZFpfgHQRkqz408ILQ3dJJfGqKNaSpTDyudgAAnTI7dn0xu+pscvTyix4FhIw2upPAMw1OJzYi5T8/tHGrpQFr8jQxcwZ3t1ITY1sy3mRp07HZhmHXgmzlh0WMSd5KelaLTamiQYhkEzBWCFpw6qYkjyY75B+75/GRjkT0QevQWZkUen3cPppiU7gmSqVZYuiiPIqutGY4fWScPF8tXZL2rvkfB6ShgqYrj6x/h2gh5EO2GXuuYVX9Tl/PrQK5unSs6jh9KDR4Elub392hoNzOuKZThqYUywhoIE/cvlWM6DcMoB7GySEpSHTzolxWZjMIDWuwcUJy0sgrnZcdEc2eZol4c21QhTwYwZogYE7rrtMyHYjYKwyPmD672PwDnfbFC9vP7GBDRIcOm4m9iv2uAgFqyuV2/HvmO00gYP4gEQ3bQO1Rm8HFoCP5ssJj/jW8ogOFd7R4XclqBzoqd1+QoFVyQZEx3Q4B+iKJix95oNUL3t68+NzsmH6r0NW7HVLhhKVy+t/QrM65BEVOoZuCPe1NvPn9xJ/9SOVGXU2dOLoJe43+u/BUH9lkJyJNfpatlaCNLjQXPQxHsuGcAYvZFoVUPjTNISuNF4JjHDKpprHws5ceZUHHpTFjNHOL3zIEjXFwVpJ6gEAxU4MPKZwJzcZCxvS650U+BWt9OGXqrBKBTuaaHgyDNGnc/6TRVHroOWiBQdSZvM4R0/pybBQrFi1yfx90iwN56g5/Ahw6fDNnDwHeBzc55gCMKSi5MSXBOjOeZ9Jug7XVsTWNpjQgjQj1FHeJrCbetNQmasiJq7RTW0vALIJ3/4Vs9t9OSna1SN9VesH9xWlZ2nETZsSF/eMAYKf1YJFDOn59hig4ekar7HsqNXl+JwriVRhjaWXej77J2kpmm2DmdSObQRWCGc5GddN0yhLMNDsir3zmVUZLhZeh4HMffqCDZZmBUJ3MT49yw2CNLYcTaQTF+zkw9s+1FB+dDo/Rr1aJf81dxnvom5JFA33Ob7oNrCoNfk42kZdp/ydk0UhTuMchSLIf9bfIuQTSh4pCVC3W2b3eCDGqxuEW8ipzrT9pJEpEi3FyBymP+5IMuFd+LI5GxTVQgTMtFOoxIndafJR023SflhR0c06qn+7IIG2PlK5hmCmy/lCxS/pd7dILlI/GvJnggrD4J7RGeFdbo8RojgvkSeZY9lw+bpyxH6c2MkouUs2dIhDCsZyKQY2RrP6hMtNHATEUr3nuYfnkW+tMTE5QFU79Hw=",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "4df016c314e6ebdd63ef7eef6a8f35aa02256b2898b4a21b43c78202c8351a72",
+        "sig": "ddab58851f9bb6277cb004f98f8cf6a5fb8a95ca8bc6f4b0549ea41ec7b867f4d009f07719c2a2b136adc69464e090ffad6e63f7e4d72a12949d9b9d03978848"
+      },
+      "expect": {
+        "drop": "forged"
+      }
+    },
+    {
+      "name": "not_ours",
+      "description": "A rumor for another key, in a wrap for this one: \"not ours\".",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurJrNe3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mNNWGatK6weoZFpfgHQRkqz408ILQ3dJJfGqKNaSpTDyudgAAnTI7dn0xu+pscvTyix4FhIw2upPAMw1OJzYi5T8/tHGrpQFr8jQxcwZ3t1ITY1sy3mRp07HZhmHXgmzlh0WMSd5KelaLTamiQYhkEzBWCFpw6qYkjyY75B+75/GRjkT0QevQWZkUen3cPppiU7gmSqVZYuiiPIqutGY4fWScPF8tXZL2rvkfB6SvyfB2QC9qRb9hZFWtWT5qZ4R22JjJ6M71OmLmZLm9I3J6klXWX15hpN9L7u/XBvTKwY1sN46c+lJJaPiLot7OmWLpXGPiY5hPJ2UNx+pgO8G31w3rnZcdEc2eZol4c21QhTwYwZogYE7rrtMyHYjYKwyPmD672PwDnfbFC9vP7GBDRIcOm4m9iv2uAgFqyuV2/HvmO00gYP4gEQ3bQO1Rm8HFoCP5ssJj/jW8ogOFd7R4XclqBzoqd1+QoFVyQZEx3Q4B+iKJix9goNZFn5/tvh97kv6tl9B4EVMq1CZgfdCQvBc9CNcQ7RsUbHpLeTgzRV+4n/WHgU+deOwPbQ3+sXKUTpDktygdPZ0tgySGa/AXPQ2FeCGTlEud3sZVebTEoatJHMeiyvC75SQ5+ZEQol+Gqz0td7uNF2cOim0yXUw6gEAxU4MPKZwJzcZCxvS650U+Bbh9dmz0O8TOBCtLQQtBdWPPP6ATBbh0LSCBnNsYcI5MzDjztRYoxm2w/Vb0iwN56g5/Ahw6fDNnDwHeBzc55gCMKSi5MSXBOjOeZ9Jug7XVsTWNpjQgjQj1FHeJrCbetNQmasiJq7RTW0vALIJ3/4Vs9t9OSna1SN9VesH9xWlZ2mbFp4VH6DdD4XN1dFADLH89R+ls+URr7C6qdfi98ogjgYw3KLBKWzyIWgpxDndm4HZPABXBjEwG4lKiCsQNdDrir3zmVUZLhZeiY+eLPGHVJVjV0onYjk7zAjfZeNGTKZBQL2xn9RvhFsrJjY5EulVI/hne0W4oj1MQAD/NbDnYrKhbas5ghxZ9P3Onhd1GrVLgibCJNbVJudCTE0tAwviWGn4LiPDpRzXC8upzbOo+ZYoQnCSzxqrNbgbZ7ld/LNsHE7UEFbOvVaoxIndafJR023SflhR0c06qn+7IIG2PlK5hmCmy/lCxS/pd7dILlI/GvJnggrD4J7RGeFdbo8RojgvkSeZY9lw+bpyxH6c2MkouUs2dIhD+GHwIP+XpvPTl9JQfNLXHilVwDaa1mEhcYMX/bCPyhw=",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "6c3727dfce9b0f457f0021f63ebb18a65323f06e3f5b0784cd5a83260cd0e0ca",
+        "sig": "b875a993f53031dcd49faa7bce1476c5b08b2bddae4a2ae80ab4e99d8828bf75ea07a308e375edde16b16d156e5b9ac2122bfc6c01064e5e38d3ed474d394226"
+      },
+      "expect": {
+        "drop": "not ours"
+      }
+    },
+    {
+      "name": "another_kind",
+      "description": "A NIP-17 message (kind 14), not this kind: \"another kind\". A host passes these by quietly.",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurJlte3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mNZgGatK6weoZFpfgHREkubn/sInV3dMIfDAZvmFj3/0yNgHAl3i7s6p1q29l6DW1SwtEQYw3/4VAJYnZYzIkdXS/tTFvshe98+UhdgkhshLVpZdzHrOohn2Yh3OdxKdlCcWeGFuNq5ZXz6lngYllkzsXC8h6ZyMz2K50JBEwZ/HVBMXzQLdYnV3Rej0K8hnjk7wmCqSIJnmjMstu6CpocGMUulMilRNgZbFTFeShR/A3hyx/gbMmr8g2GTt+f0Q22JKCqMr9bTSmp7g2prN52R+azdl5N45IeKnShrTKC0jt918ZN8IP7TlaYB7LX2WqiGMzppMXZnMJ2O/xu8Oy0UqmHQeRmEiZJo++JOYBQX6bCNWtuAz87kF9XY0Sp0rPFrf+Du9DVTJSgF6KMHmTBNVYFVgwzf3uXcatyvdkaq5wr5xnqq5im4NYhayVg4IAtW57stAl/jXiMEOUt7o/ncXqCfpm4F7QoJs3AU+z35mC+PNJAZxntodcX58sNJB8GfIg1x6pCZt/Uzl089BCvQw9DUPb44YAKzpFvzL6Ds/2R3rCj4+QOzle5sF2+3aUylPxe2VR5ki9164KKnNRLEVV9b2a1EQVnw6K+3ZHb39D0I9q3/03I+ItfxwVa4uV8Kd5Li4Ij6XZmiYtCBI43RdpQ04fa0UQUQXVl2NmsZ4+Ca7wpPo0L8QH0rIaHo2DpH2arTZH0DA9regRgYSHYo4HSmN0cdBoki406QK2XceqLpx71Ij7u3blX1VfEfbtZhQY/X+45iUAO6bLMkV6FnQA8CCPc6E0TYkhleNdOHPKdRVkPsjcfzUEWdoH6IZ0vgA6sp5PCqGgSZzE/Md/RXkZC7OGc0UF6yLAdGc1oFFWeqppE+m4rkQp+HqpIXlr8l63Alk3PeWKjr/cWl7wz7WztCLbQtRCTYwTY4ZiX9BOdC/nqnnjw4bNBlOgIKYe6eFVsE0AhQnZmg8zV6PZrFHQaRBFbm2mNk5gwd9IG00FrpVd798TyHexF4vIznGAYbfUtOQDJ1cu344w5iqqiRCKoIqthPxRu/mEWlWmy1f5ItqI7oBwsXr7veFyB39otjnOr7qv3zEwUfA",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "0f1c074bbb1584caf22ac37faa7b4859b4402fa3c94ef42564c896a3f1b46cbf",
+        "sig": "ebc2e090012f616d0edab9c158058133b741fb6cc91c86956fbc937aa8425053390eda6b96e59ea2b90431bd07dabbf66a41e919517d57727d05e6d3ce6a20a0"
+      },
+      "expect": {
+        "drop": "another kind"
+      }
+    },
+    {
+      "name": "another_version",
+      "description": "A `v` this reader doesn't know: \"another version\".",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurJrNe3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mNNWGatK6weoZFpfgHQRkqz408ILQ3dJJfGqKNaSpTDyudgAAnTI7dn0xu+pscvTyix4FhIw2upPAMw1OJzYi5T8/tHGrpQFr8jQxcwZ3t1ITY1sy3mRp07HZhmHXgmzlh0WMSd5KelaLTamiQYhkEzBWCFpw6qYkjyY75B+75/GRjkT0QevQWZkUen3cPppiU7gmSqVZYuiiPIqutGY4fWScPF8tXZL2rvkfB6ShgqYrj6x/h2gh5EO2GXuuYVX9Tl/PrQK5unSs6jh9KDR4Elub392hoNzOuKZThqYUywhoIE/cvlWM6DcMoB7GySEpSHTzolxWZjMIDWuwcUJy0sgrnZcdEc2eZol4c21QhXwYwZogYE7rrtMyHYjYKwyPmD672PwDnfbFC9vP7GBDRIcOm4m9iv2uAgFqyuV2/HvmO00gYP4gEQ3bQO1Rm8HFoCP5ssJj/jW8ogOFd7R4XclqBzoqd1+QoFVyQZEx3Q4B+iKJix9goNZFn5/tvh97kv96V9W/EBPvBGC15Bda/EL+CAVRIJwCIe1OPDW6xU3yAbWGD8fZPTWIfgwnvPBUjlEut/uKcRy/XyHNL+eR+hGHveGYFpqd1oJXuXTNITtJE4Pi2OPrJSQ5+ZEQol+Gqz0td7uNF2cOim0yXUw6gEAxU4MPKZwJzcZCxvS650U+Ba7mZKOvKRjGD2DawJsDMOnHaildxDF9NaZA1ITXOVvMVrWmIhcly3AusRt0iwN56g5/Ahw6fDNnDwHeBzc55gCMKSi5MSXBOjOeZ9Jug7XVsTWNpjQgjQj1FHeJrCbetNQmasiJq7RTW0vALIJ3/4Vs9t9OSna1SN9VesH9xWlZ2mcF8EVHvHZVdTN0YUWC7Cs8x3w4e4RoLO699S1rZ4rjwQ23a7FeDj7dj4rljqDnNDbaQJVWmVsTYsd2y0VYIroir3zmVUZLhZeiNGaKPSAA5BnBENxYWtmyQbcaOYbSPQTFuu0mtw5hQZ7ID8/FuNaI6RgfRm/92waGgj+NuXnMLeibqs6jU0I9aGZyxMmE+Qc1STEcYmDIOYVGhp9WFC2XDuleyfCoU/TWZ6sye6rqcQpESWRn0j/Pb4bMrlar7JtHRLUE1adtQWoxIndafJR023SflhR0c06qn+7IIG2PlK5hmCmy/lCxS/pd7dILlI/GvJnggrD4J7RGeFdbo8RojgvkSeZY9lw+bpyxH6c2MkouUs2dIhDFn82LWW8jU4FbjhCC5FhHT73vdpqIq3+KsRdLPxx4z0=",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "6931fb28a45e5cd9422866b037433fb83a35e8ec710b80d8a114fbdf95d4ce8b",
+        "sig": "39ecb674f708b146deb5baead2394ddd85fc84e4e9ae7857aa63f1b032d485db3bbba2ff980dd2222b1f7780efbb6b28f37d1beca5f0196436d2d533cf66c79f"
+      },
+      "expect": {
+        "drop": "another version"
+      }
+    },
+    {
+      "name": "no_version",
+      "description": "No `v` tag: read as version 1.",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurJrNe3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mNJwGatK6weoZFpfgHQRkqz408ILQ3dJJfGqKNaSpTDyudgAAnTI7dn0xu+pscvTyix4FhIw2upPAMw1OJzYi5T8/tHGrpQFr8jQxcwZ3t1ITY1sy3mRp07HZhmHXgmzlh0WMSd5KelaLTamiQYhkEzBWCFpw6qYkjyY75B+75/GRjkT0QevQWZkUen3cPppiU7gmSqVZYuiiPIqutGY4fWScPF8tXZL2rvkfB6ShgqYrj6x/h2gh5EO2GXuuYVX9Tl/PrQK5unSs6jh9KDR4Elub392hoNzOuKZThqYUywhoIE/cvlWM6DcMoB7GySEpSHTzolxWZjMIDWuwcUJy0sgrnZcdEc2eZom+I2bQgXxOSNot+E/rJJe4WxycJ0uPnCj/2fGDU7aPDxsKZfhBxNSZG05rAn3uAgRrgLNkvO2ueE2gYDkiWkWZQyhRigHE9W6qs8WvdzRtsIfF8mJ7XApzDH5kP9+QIZO811Alns8B+iKJjBqjNlYLG1+tZxV7mLMsURBoFdPhhazgfRBaLZc4wxcfrRsCIfwPeT37E1+8nKWHgUcc/ewY7c3nu/zUQdqo9/uSetdtkqENKjAGvoQFsyHTWR0ZAwJT83SJ6erNWcrqXXO0JzC8+ZEQol+Gqz0td7uNF2cOim0yXUw6gEAxU4MPKZwJzcZCxvS650U+BXr4c6VkIhXDzmTGnIsJpCcE4XeQlLG88yZNFsQTZlXRmeZm9wYnlLpvMdL0iwN56g5/Ahw6fDNnDwHeBzc55gCMKSi5MSXBOjOeZ9Jug7XVsTWNpjQgjQj1FHeJrCbetNQmasiJq7RTW0vALIJ3/4Vs9t9OSna1SN9VesH9xWlZ2nMHp4THfHaVNbJgIIRX+v58R73vORH9Le9pdPlqpx6iVVh0PeUKzj5czkhkzmGyoOGbgtVCzI8HtZLiHsRNoq5ir3zmVUZLhZeh4GeK/DRDZdjU0d6NDo5yV6CMrJNTqNEELu3no470QEsJGo1FLkMdqg1fEfr82tOFQH2Z7LpZOegOaVp2ExZoPmbzhYnG7FIhiKSd43fdOYQHBh5WwvgCm33KifA9hjRCZv8y+f+r5h/RXCSnhumOeobNLgL9bs/R0+GE1Wd7FKoxIndafJR023SflhR0c06qn+7IIG2PlK5hmCmy/lCxS/pd7dILlI/GvJnggrD4J7RGeFdbo8RojgvkSeZY9lw+bpyxH6c2MkouUs2dIhDynuzv8xooifBcVT37mVZRi6WZE4V/yxGiJBoyxESEyQ=",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "1a3807948f6ff55c272cdeaae3c3da1e48d803faf34bc9e8618d6d44b57b27c4",
+        "sig": "edd813e16df74cd335a7c6bbf75449655cf60bf28d8962408e2b03dbe6a9395e95b49a2061df34412956573c87f3b68b7e33bb173f26ab9dd8c44cf034db25b1"
+      },
+      "expect": {
+        "rumor": {
+          "kind": 24140,
+          "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "created_at": 1794430800,
+          "tags": [
+            [
+              "p",
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+            ],
+            [
+              "verb",
+              "list"
+            ],
+            [
+              "nonce",
+              "7c4bdeac554c9a14c1d74027c930d98a"
+            ]
+          ],
+          "content": "{}",
+          "id": "73f73e84814c34cdaf06f5ac17b1cca9280393eb61c5661b8fe4222d8e328aea"
+        },
+        "from": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "verb": "list",
+        "nonce": "7c4bdeac554c9a14c1d74027c930d98a",
+        "answers": "",
+        "content": {}
+      }
+    },
+    {
+      "name": "not_json",
+      "description": "Content that isn't JSON: \"not JSON\".",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurJrNe3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mNROGatK6weoZFpfgHQRkqz408ILQ3dJJfGqKNaSpTDyudgAAnTI7dn0xu+pscvTyix4FhIw2upPAMw1OJzYi5T8/tHGrpQFr8jQxcwZ3t1ITY1sy3mRp07HZhmHXgmzlh0WMSd5KelaLTamiQYhkEzBWCFpw6qYkjyY75B+75/GRjkT0QevQWZkUen3cPppiU7gmSqVZYuiiPIqutGY4fWScPF8tXZL2rvkfB6ShgqYrj6x/h2gh5EO2GXuuYVX9Tl/PrQK5unSs6jh9KDR4Elub392hoNzOuKZThqYUywhoIE/cvlWM6DcMoB7GySEpSHTzolxWZjMIDWuwcUJy0sgrnZcdEc2eZol4c21QhTwYwZogYE7rrtMyHYjYKwyN3DMsWfwDnfbFC9vP7GBDRIcOm4m9iv2uAgFqyuV2/HvmO00gYP4gEQ3bQO1Rm8HFoCP5ssJj/jW8ogOFd7R4XclqBzoqd1+QoFVyQZEx3Q4B+iKJilbntgeNHx685h86GXl70UIrENIhgK0gY1ZcPxdwhFPQ55FQ4SlOv7G6Ewo9QbXHhUcc+DWb7E34fPJCnIUkd/yd/B0/k2QK46XG+8xDeDETQNod3sSTuaWBdyuDkkbpUmDrNnp9M9KWIYpSYTCkOrjDnjPYi6Nxisdigkvok4MPKZwJzcZCxvS650U+BSwy5eCn6toKjGpFH8CU8q+br3TQnuV9tObHmdHQNlcHCaAmbFR6QjD2v9t0iwN56g5/Ahw6fDNnDwHeBzc55gCMKSi5MSXBOjOeZ9Jug7XVsTWNpjQgjQj1FHeJrCbetNQmasiJq7RTW0vALIJ3/4Vs9t9OSna1SN9VesH9xWlZ2mcGM1GTaOJVNPNgYQVCL+u9RvxsugSobLqpdDnqJ0p21M/0PCSfGqoe2t4mzyBlYvebVcCBjQ+Stka2SxKZ9Dtir3zmVUZLhZehYafffOHDZBmVEoiYWk7zgzfZ7NNHq9ARLzhntQ/3wd4Iz44FL1YLf5kfxG48z0fRl+nNbHsMeqjavw6iEZb9arLy0YjH7USg3XFd42AIrJCHk16CVawBGr5fynF9xvXXMisnbWrr5d8R3DGzkv/PewdYuFZ+rdtShLXE1DK7ACoxIndafJR023SflhR0c06qn+7IIG2PlK5hmCmy/lCxS/pd7dILlI/GvJnggrD4J7RGeFdbo8RojgvkSeZY9lw+bpyxH6c2MkouUs2dIhD68umDO0tNafw7rO3EhKx9aN9D1lwcDrtNVRBmmUSzaY=",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "f1b49251ce162cab2b2d147b4ab8013cbe4466de46d637255bbe1d98639b2624",
+        "sig": "92e17dc6a0bc7850ff24dea2c2d40df689f82b70a2d03964e57cf214f0268fe4a709bd98b479d944015686d4a61eee2be34c464b45c15296f6ad615e6f2aa8b2"
+      },
+      "expect": {
+        "drop": "not JSON"
+      }
+    },
+    {
+      "name": "not_an_object",
+      "description": "Content that is JSON but not an object: \"not an object\".",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurJrNe3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mNNCGatK6weoZFpfgHQRkqz408ILQ3dJJfGqKNaSpTDyudgAAnTI7dn0xu+pscvTyix4FhIw2upPAMw1OJzYi5T8/tHGrpQFr8jQxcwZ3t1ITY1sy3mRp07HZhmHXgmzlh0WMSd5KelaLTamiQYhkEzBWCFpw6qYkjyY75B+75/GRjkT0QevQWZkUen3cPppiU7gmSqVZYuiiPIqutGY4fWScPF8tXZL2rvkfB6ShgqYrj6x/h2gh5EO2GXuuYVX9Tl/PrQK5unSs6jh9KDR4Elub392hoNzOuKZThqYUywhoIE/cvlWM6DcMoB7GySEpSHTzolxWZjMIDWuwcUJy0sgrnZcdEc2eZol4c21QhTwYwZogYE7rrtMyHYjYKwyN3DMsWfwDnfbFC9vP7GBDRIcOm4m9iv2uAgFqyuV2/HvmO00gYP4gEQ3bQO1Rm8HFoCP5ssJj/jW8ogOFd7R4XclqBzoqd1+QoFVyQZEx3Q4B+iKJip6tJQ3dQRtosJ9t3Xi6lJSrFxhhQGWyZBSePAL6whcQ4JrCIClNufgt0l/4iTWGRUpYODoZPgex8beUQdqut/ub+90u1GRGr+eQ/pGVuGFKQYreGxRQPLQIIbtJHwPpl70pJjXottMfep+Gqz0td7uNF2cOim0yXUw6gEAxU4MPKZwJzcZCxvS650U+BuplJbgo7pvMkSQahskKcf4AquIFFTC87eCGFViF+d7OXqejbdSgSLqmdNL0iwN56g5/Ahw6fDNnDwHeBzc55gCMKSi5MSXBOjOeZ9Jug7XVsTWNpjQgjQj1FHeJrCbetNQmasiJq7RTW0vALIJ3/4Vs9t9OSna1SN9VesH9xWlZ2mZSMAWFqaGD9LKgtQQCLHz9hvwsu4V87G7oYO0r8gq01U336CTLGv9IGYok2vdydOGY1QEX2c5TNwejygROITqir3zmVUZLhZe0oaceqWFVMJrVxNyYmxmnlrbZLNMHvFCE762mo9o1gZxIz87HLpdcKU4f0K/pmobR1/3Y+Lna7epPak53RsMp6qbm0d3EuMY0yeVco7QIupGGUkoWAW3CD2kKHDN9E7XXJmqzueoqpUtRHeRy0j7PukSMOEOrrVkSxOCTwefv1eoxIndafJR023SflhR0c06qn+7IIG2PlK5hmCmy/lCxS/pd7dILlI/GvJnggrD4J7RGeFdbo8RojgvkSeZY9lw+bpyxH6c2MkouUs2dIhD1fIyuje5whIhmyXUylwA87AxDmoXPS31iD+DhrL1+tM=",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "b82a57cb4edb78b1fd2eee301954bda8fcf9f2f2d6635634b880e881f41d3598",
+        "sig": "fe450ad09259ea7e6672bcfe0efc408c59c8b9200c26e85f4c052211446d82ff57290b11380d575baa3fff2758eee477cb390aef48e832d3bc2f5c008c0b33d6"
+      },
+      "expect": {
+        "drop": "not an object"
+      }
+    },
+    {
+      "name": "verb_unknown",
+      "description": "A verb no host takes, and no one-time number: read, with both as written (\"fly\", \"\"). Refusing it is the host's.",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurJlte3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mMhOGatK6weoZFpfgHQRkqz408ILQ3dJJfGqKNaSpTDyudgAAnTI7dn0xu+pscvTyix4FhIw2upPAMw1OJzYi5T8/tHGrpQFr8jQxcwZ3t1ITY1sy3mRp07HZhmHXgmzlh0WMSd5KelaLTamiQYhkEzBWCFpw6qYkjyY75B+75/GRjkT0QevQWZkUen3cPppiU7gmSqVZYuiiPIqutGY4fWScPF8tXZL2rvkfB6ShgqYrj6x/h2gh5EO2GXuuYVX9Tl/PrQK5unSs6jh9KDR4Elub392hoNzOuKZThqYUywhoIE/cvlWM6DcMoB7GySEpSHTzolxWZjMIDWuwcUJy0sgrnZcdEc2eZol4c21QhTwYwZogYE7rrtMyHYjYKwyPDvu+TuidXfbERJsP6GcShNSG0Il0wW+thQ8qwPSmrLupbIzmrrwiUQWfQShVmcCFYCH6uZthP35qdUWUpv/6ms6tzLqus1Sc5F7yBZuiT5mG+vLCzAvtpkgJG1qpfBT7BL56VBR5ExhvA2bgZAabbZFyQhcfoJvQ6rtOuHb6Ds/2R3rCj4+QOzle5sFw/L7Dy1JhNDuUvF9+k3lHJHqfrYwH8PmT04JV2cPLZHoDbf2KWgFmFeN+I+ItfxwVa4uV8Kd5Li4Ij6XZmiYtCBI43RdpQ04fa0UQUQXVl2NmsZ4+Ca7wpPo0L8QH0rIaHo2DpH2arTZH0DA9regRgYSHYo4HSmN0cdBoki406hZ2XNM+Owt6Fl6tbvbnn8PeEuMtssLM6Ku5smWBr6dLs4V6F7TAMKDYczShWcnglfdcLadd4Ffna91df/SF2poH6IZ0vgA6sp5PyvRg3V5QaJArka1P3nLTc4VF62NVNKd2opLXLn+phnxsOkX9bXtotWx+8og0gRii/XHKjytJ2oswWvSnYDcYwQGWjVpSN9JjyxDMIXsnqTniARLPRpI1oTIK6aIA5FgU0UnNTpnkQbYabZMGqUUROm0ydg/1lcpIT1vFL1VcL98TyHexF4vIznGAYbfUtOQDJ1cu344w5iqqiRCKoIqthPxRu/mEUqlh0WSbXnt0hpN1xnG7oozbQ8QKmiqMrWFUz2inJta",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "232659c38460bfcf7cfbeed1d99783f936e2426ac143c1eab13dace3626fbc90",
+        "sig": "3749e65ac6f96bc1c7550162f59cfbb0abcc59ebe1246dd3b95b47506cb4e55f11051da91b46cb53915ff6442e4fc73b532e758efb3517bb13bd8de34abf6327"
+      },
+      "expect": {
+        "rumor": {
+          "kind": 24140,
+          "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "created_at": 1794430800,
+          "tags": [
+            [
+              "p",
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "verb",
+              "fly"
+            ]
+          ],
+          "content": "{}",
+          "id": "52ce103c364e58d78501025d006fa5f95cbf179a36623ea27a1f3e45faec328c"
+        },
+        "from": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "verb": "fly",
+        "nonce": "",
+        "answers": "",
+        "content": {}
+      }
+    },
+    {
+      "name": "answers_not_an_id",
+      "description": "An `e` tag that isn't an id: `answers` is empty.",
+      "reader": "key1",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurr2FRYEg3Vx9dpFSMGiAlV68JFmHveRcwXKE5jzSUmTqULlcqENsHD4cJGhV6yVv/roARPe9RA7rsTclTeyayJi+Z98r2PIixCe/oMZje4rGpyITOamA+lsFXtIvReefz81shxtyvgoI2TIz/U4e9KZQXAxWxjKmcWLjizH9ewro9l5y5YRPOvWN3ENAr+qm3n4rYzm2kjV3fVJNGMQqAon+qOyl7dlGLbEAWeLHpD18U216S/FNlMluBC8z/Ay2gYVIVeWvXU/3K1AHxL8Qi0rRI++Ay6sb1lI46c+BiFwO6TVktNlaeAGTyhwTlTfdNjX5Fdu0/GqB7dBY1oT0/yyj9Nd6/f3sHPVP94aIYV/4odnX9fobaHEK6ERjEtc/b3oV1fJf0Mwo0eWdzdCkPLMwwDE9vJMLrhtZzjXl1jSXF7BTLHrwfoRlgNnn3iy6lZGOYa6B58L8X/Hyjp/4tSzd3ghXaP7JhPieDZknN30V7HYpiPegEGLy3i+8GAMA9xWbAShDQAhUja4wOvygerGea48/IiNwOVMZnWVvMc0p4wf/myLiaXnBEvwhzBWmBqBEb31U8KxaXh20QVduJYtjTBBsYOK6073vTmgNaezmXtxcWmoXgDkc725Q59x9seBXkEk+TFoqttttjI62rvr+n7dnBdU3bwClZqM3uP1IL1ExGrodCn+5hZVOVMLMSy6UCjP31fm+LbNNW2foiA9YAY+Qf+7zD/KBHPj/bO/DNoaqct+YL+2ueIo6mDsRSBEvX3uQzUADUgDtAS72Ki6OiHSYAt6rX+9FkAOOUiy5rCLBZcsstKDksDaEqjoW1aPdqegQBXb+GJH6C72tLOFNo57LHlnxakMDVwVW8WwIKVpZqugKOM63aCU3/M6O+FdtM4BBe5/VoPpIiQBrLnSe2sch7cl2edFaAIHH+UhgHDCKZUR72fc7RGa2TOzeNw2fAJEksvaoYXXeJlgWbi8ZG9FRt9yUyqffKsXjZd2y/uDfmn55LG7KZu677vHmtHLmlqZxlSl/OuJnS1B5u7mj8MBP7ZCj2zB7baDrBr5XeL+K/ahKLPc3BKFKdVuOFjqEmbJRtI5L32AE0pk8M9m5daKxX8iw4xWX1QJTyCL+vanVCM0dD6GRtsz2Nxd5HlkXBHI4WlZ5vQcnXq0TuR8Rn0wR5zcQow/DM8wKkGpXD/3/j9paKKpY6JcNOhxADRTktEsxrLaC/xgFHOcxIHKzMSQaDFiq8Os25o513smVJLAS2Dp78UPa3SAgsuD+J90PeKMCE7jvl54dN18HNahVydzD1rn89AW97Fq+zjNb1RO0/lRT3yIx1wZ8/PBdWMjG8S7mRS4mg8Sv0Hx1Z6fhzdFUeCvODRuXUGoXDrZInocqWcKdCsJse68PIPwe321/CZzAnPnXtduMDUZnNiDhptKYNDl0Fbz00p7/jrXY+f/lcWvl2JkwS2+qt6rujOlUj3/A3FEmTdqq7maV+/jhv3N8DW4yz0SNZ5A18emgh1y6AjcQdnioKBujLh2DKMdV1VRrGPiXJFuRb1ldYDlOVknyLP7pu3FmqhES4RYyaux1Z0zmxtQxZElniugQM7klkRaEekyZRSOvdkyL/nGGHc8+5T8njsK8p+opoIsIw6S2BQZ1+0sn98z46tbO7k7avEzhANdwuMzxndDt7PvTlFR3oBT1kf1/BrkbEyKhhJaM/YoX7nTIYjMjNZrwgH3FTwtG3Lb0/IMM7GkyxUMmM",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "e890690527b0cf2e1177a88e5d350a0f59ef1338d190b68612fd2d799ce7836a",
+        "sig": "bb405fd7def563eddd97bec72aab18ef44b236f7c971d0339b997d93102a1828d7fa8706a1c4055d272a0185f9fc33ebeb816fd50bb49a82e22cba03a5db3676"
+      },
+      "expect": {
+        "rumor": {
+          "kind": 24140,
+          "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "created_at": 1794430800,
+          "tags": [
+            [
+              "p",
+              "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "verb",
+              "result"
+            ],
+            [
+              "nonce",
+              "7c4bdeac554c9a14c1d74027c930d98a"
+            ],
+            [
+              "e",
+              "the list"
+            ]
+          ],
+          "content": "{\"ok\":false}",
+          "id": "152f2a5e00c3f0f98218190979601d49d840a0255e449dac28d90179df6bc7e2"
+        },
+        "from": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "verb": "result",
+        "nonce": "7c4bdeac554c9a14c1d74027c930d98a",
+        "answers": "",
+        "content": {
+          "ok": false
+        }
+      }
+    }
+  ],
+  "refused": [
+    {
+      "name": "nonce_short",
+      "description": "A one-time number that isn't 32 hex characters.",
+      "input": {
+        "from": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "verb": "list",
+        "nonce": "abc",
+        "now": 1794430800
+      },
+      "expect": null
+    },
+    {
+      "name": "verb_unknown",
+      "description": "A verb that is neither a command nor a reply.",
+      "input": {
+        "from": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "verb": "fly",
+        "nonce": "7c4bdeac554c9a14c1d74027c930d98a",
+        "now": 1794430800
+      },
+      "expect": null
+    },
+    {
+      "name": "content_a_list",
+      "description": "Content that isn't a plain object.",
+      "input": {
+        "from": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "verb": "send",
+        "nonce": "7c4bdeac554c9a14c1d74027c930d98a",
+        "now": 1794430800,
+        "content": [
+          "hello"
+        ]
+      },
+      "expect": null
+    },
+    {
+      "name": "answers_not_an_id",
+      "description": "`answers` that isn't an id.",
+      "input": {
+        "from": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "verb": "result",
+        "nonce": "7c4bdeac554c9a14c1d74027c930d98a",
+        "now": 1794430800,
+        "answers": "the list"
+      },
+      "expect": null
+    },
+    {
+      "name": "to_not_a_key",
+      "description": "A reader that isn't a key.",
+      "input": {
+        "from": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "to": "laptop",
+        "verb": "list",
+        "nonce": "7c4bdeac554c9a14c1d74027c930d98a",
+        "now": 1794430800
+      },
+      "expect": null
+    }
+  ],
+  "fresh": [
+    {
+      "createdAt": 1794430679,
+      "now": 1794430800,
+      "expect": false
+    },
+    {
+      "createdAt": 1794430680,
+      "now": 1794430800,
+      "expect": true
+    },
+    {
+      "createdAt": 1794430800,
+      "now": 1794430800,
+      "expect": true
+    },
+    {
+      "createdAt": 1794430920,
+      "now": 1794430800,
+      "expect": true
+    },
+    {
+      "createdAt": 1794430921,
+      "now": 1794430800,
+      "expect": false
+    }
+  ]
+}

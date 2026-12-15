@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **BitPortal Agents' messages are in `@nswp/core`** (`agents.ts`, vectors `agents.json`): kind 24140 rumors in NIP-17 wraps, moved from nswp-agents' `sessions-channel/agents-format.mjs` so its hosts and BitPortal's panel share one copy. `buildAgentsRumor`, `wrapAgentsRumor`, `readAgentsRumor`, `openAgentsWrap` and `isAgentsFresh`; a `v` other than 1 is now dropped. protocol/14-people-and-messages.md says what each holds.
+
 ## 0.160.2
 
 - **The kit's plugin, cut for kit 0.160.2** (`plugins/bitportal-kit/`, version 0.160.2): changed since kit 0.160.1: a-game-with-items. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
