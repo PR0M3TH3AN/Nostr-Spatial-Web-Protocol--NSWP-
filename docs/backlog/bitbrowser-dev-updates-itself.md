@@ -11,4 +11,12 @@
   BitBrowser's docs/updates.md design (a signed manifest, the owner's keys).
 - **Why it matters:** no more downloading builds in the Quest's browser, and a test build can never be stranded on a
   laptop address that is gone.
-- **State:** asked and briefed to BitBrowser (2026-12-14). The landing page's half is `bitbrowser-landing`.
+- **Asked again, for everyone (2026-12-15):** the owner: "Ok now that bitbrowser has a github and a site, can we make a
+  self update function somehow? Where it can notice when there is an update and notify the user and allow them to
+  click and download and install its update over its self?" The orchestrator's design: the same updater (wolvic 0039)
+  gains a second source. Builds without a laptop ask https://browser.bitblocks.network/updates/dev.json (published with
+  each dev release on GitHub), at most daily and from Settings › About; a BitBrowser panel offers Install / Not now;
+  size, sha256 and signer are checked before the headset's installer. On by default, with a switch in Settings ›
+  Privacy. Release builds will use BitBrowser's docs/updates.md design (a manifest signed with the owner's key).
+- **State:** the laptop half built and merged (BitBrowser 83, wolvic 0039, 2026-12-15); the public half briefed to
+  BitBrowser (2026-12-15). The landing page's half is `bitbrowser-landing`.
