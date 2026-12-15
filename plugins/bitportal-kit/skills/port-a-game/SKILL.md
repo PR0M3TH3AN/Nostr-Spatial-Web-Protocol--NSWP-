@@ -19,6 +19,7 @@ list is the port's other result.
 ## Before you start
 
 - **Which way in.** Three.js uses the kit itself: skill `add-the-kit-to-an-existing-site` says how to copy it in. Godot 4 uses the addon, `engines/godot/addons/nswp/`. Another engine with a web export uses the engine script, `engines/nswp-engine.js`, and Unity and Unreal are not done: say so. The engine's calls are in `docs/other-engines.md`.
+- Call `arriveImmersive()` first thing at boot, before the game loads anything, so a visitor arriving in a headset stays in it (existing-site skill, Step 3).
 - Read the agreement in the existing-site skill and follow `docs/world-owned-interface.md` in NSWP. Preserve the game's own UI across direct and door visits. Keep guest play and show Enter VR beside Fullscreen when supported. Remove redundant sign-in and storage paths. Test restoration, focus, account continuity and room continuity on every device.
 
 ## The steps, in order

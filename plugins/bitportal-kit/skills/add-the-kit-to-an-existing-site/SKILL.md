@@ -131,6 +131,16 @@ exitButton.onclick = () => portal.go({ url: "https://gallery.bitblocks.network/"
 
 `showBackToLobbyButton` and `exitButton` stand for the site's own interface.
 
+A site with a VR mode also asks for a headset session carried from the site before at once, in those same first lines, before its scene is built. A browser that carries one (BitBrowser) holds the visitor in the headset only a moment for the page to ask:
+
+```js
+import { arriveImmersive } from "./vendor/nswp/sdk/arrive.js";   // light: no three.js (with it: from "nswp-sdk/three")
+
+arriveImmersive({ title: "My world", accent: "#ffb65c" });   // dark room and "Arriving at My world" until the view takes over
+```
+
+With the kit's `addViewControls` nothing more is needed: it takes the held session over. It is in the copied `vendor/nswp/` from the template that vendors kit 0.159.0 or later. A site with its own way into VR takes it with `takeArrival()` (from the same file), a promise of the session or null, and passes it to its renderer (`renderer.xr.setSession(session)`) rather than asking again.
+
 ## The agreement every world keeps
 
 - **Never navigate a visitor away yourself.** `location.href = ...` to another site skips the page that shows where they are going. Use `portal.go()`. Pass it `stayed` and let them go on when it's called: the door didn't open (a browser that takes doors itself said no, or never answered), so stop waiting, put them a step back out of your doorway (`stepOutOfDoor` from `nswp-sdk/three`) and say so (`DOOR_STAYED.words`). A door that stays dead for the rest of a visit is the worse failure. A link pressed in the room's chat is a door someone else chose: give `controls.chat.onFollow(url => portal.go({ url }, { ask: true, ... }))` so the visitor's Airlock shows its card; until you do, links in chat are only words.
