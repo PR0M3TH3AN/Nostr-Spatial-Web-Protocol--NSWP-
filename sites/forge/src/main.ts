@@ -205,6 +205,8 @@ void startWorld({
     // A trial's: the terrain's digest, and where a point of the terrain (the recipe's frame, m) is on the screen.
     Object.assign(window, {
       __forge: {
+        wind: () => forge ? { ...forge.blockout.wind.target, force:forge.blockout.wind.sample(0,0),
+          visual:forge.blockout.wind.vector.value.z, clock:forge.blockout.wind.clock.value } : null,
         terrainDigest: () => forge?.terrainDigest() ?? null,
         recipe: () => (forge ? structuredClone(forge.recipe()) : null),
         offset: () => forge?.groundOffset ?? null,
@@ -226,6 +228,10 @@ void startWorld({
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         forge.headsetFrame();
         forge.follow(kit.head, dt);
+        forge.blockout.planting.viewer(kit.head.x,kit.head.z,forge.view.active);
+        forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);
+        const b=forge.blockout;
+        b.wind.update(kit,dt,b.planting,forge.view.active,b.water.submerged,b.state.sounds);
         guests?.(dt);
       },
       canStand: (x, z) => forge?.canStand(x, z) ?? !level,

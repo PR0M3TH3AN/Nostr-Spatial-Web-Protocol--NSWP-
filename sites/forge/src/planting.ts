@@ -1,14 +1,16 @@
+import {windGLSL,type Wind} from "./wind.js";
+import {small} from "./landscape.js";
 import * as T from "three";
 import { MAX_GRASS, MAX_TREES, type Plant } from "./voxel/studio.js";
 import type { Ground } from "./voxel/sketch.js";
 import type { Paint } from "./catalog.js";
 
 export type Seed = Plant["kind"] | "erase";
-export const spacing = { oak: 2.5, pine: 1.8, grass: 0.64, erase: 0.85 };
+export const spacing = { oak: 2.5, pine: 1.8, fern: .62, grass: 0.64, erase: 0.85 };
 type V = [number, number, number];
 
 // One template per species. Ring silhouettes, leaning branches, uneven
-// crowns and tip gradients cost no alpha cards, animation or shadow pass.
+// crowns and tip gradients need no alpha cards or shadow pass.
 function template(kind: Plant["kind"]) {
   const points: number[] = [],
     colors: number[] = [],
@@ -41,7 +43,19 @@ function template(kind: Plant["kind"]) {
     }
   };
   const pine = kind === "pine";
-  if (kind === "grass") {
+  if(kind==="fern"){
+    for(let i=0;i<9;i++){
+      const a=i*2.4,l=.29+random()*.30,h=.21+random()*.22;
+      const leaf=(t:number,w:number):V=>[Math.cos(a)*l*t-Math.sin(a)*w,h*(2.6*t-1.8*t*t)-.04,Math.sin(a)*l*t+Math.cos(a)*w];
+      for(let j=0;j<6;j++){
+        const t=j/6, w=.105*(1-t*.7), color=new T.Color(0x28532c).lerp(new T.Color(0xa8cb5b),t);
+        const base=vert(leaf(t,0),color);
+        vert(leaf(t+.11,w),color);vert(leaf(t+.11,-w),color);
+        vert(leaf(t+.2,0),color);
+        indices.push(base,base+1,base+3,base,base+3,base+2);
+      }
+    }
+  } else if (kind === "grass") {
     for (let i = 0; i < 24; i++) {
       const a = random() * Math.PI * 2,
         x = (random() - 0.5) * 1.1,
@@ -71,7 +85,7 @@ function template(kind: Plant["kind"]) {
     );
     if (pine) {
       for (let j = 0; j < 4; j++) {
-        const y = 1 + j * 0.75,
+        const y = 1.62 + j * 0.62,
           r = 1.32 - 0.21 * j;
         ring(
           [
@@ -121,6 +135,16 @@ function template(kind: Plant["kind"]) {
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(points, 3));
   g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  // Flex per template vertex. Roots stay fixed and the upper crown bends
+  // more than the trunk. A short frond responds faster than a trunk.
+  const low=kind==="fern"||kind==="grass";
+  const flex=new Float32Array(points.length/3*2);
+  for(let i=0;i<flex.length/2;i++){
+    const t=Math.max(0,Math.min(1,points[i*3+1]/(low?.38:4.8)));
+    flex[i*2]=t*t*(low?.19:.52);
+    flex[i*2+1]=low?1:0;
+  }
+  g.setAttribute("forgeFlex",new T.BufferAttribute(flex,2));
   g.setIndex(indices);
   g.computeVertexNormals();
   return g;
@@ -131,7 +155,51 @@ export class Planting {
   private transform = new T.Matrix4();
   private tint = new T.Color();
   private scale = new T.Vector3();
-  constructor(private group: T.Group) {}
+  // A nearby crown must never fill both eyes when walking through a
+  // non-colliding tree. Narrow it around the trunk as the visitor approaches.
+  private eye={value:new T.Vector2(100,100)};
+  viewer(x:number,z:number,overview:boolean){
+    this.eye.value.set(overview?100:x,overview?100:z);
+  }
+  trees=0;
+  brush=0;
+  // Measured only at sound update frequency, from visible instances.
+  proximity(x:number,z:number){
+    this.trees=this.brush=0;
+    for(const [kind,mesh] of this.batches){
+      const tree=kind==="pine"||kind==="oak";
+      const a=mesh.instanceMatrix.array;
+      for(let i=0;i<mesh.count;i++){
+        const dx=a[i*16+12]-x,dz=a[i*16+14]-z;
+        const d2=dx*dx+dz*dz;
+        if(tree)this.trees=Math.max(this.trees,1-d2/100);
+        this.brush=Math.max(this.brush,1-d2/(tree?49:12));
+      }
+    }
+  }
+  constructor(private group: T.Group,wind:Wind) {
+    this.material.onBeforeCompile=shader=>{
+      shader.uniforms.forgePlantEye=this.eye;
+      shader.uniforms.forgeWind=wind.vector;
+      shader.uniforms.forgeWindClock=wind.clock;
+      shader.vertexShader=windGLSL+"attribute vec2 forgeFlex; uniform vec2 forgePlantEye;\n"+shader.vertexShader.replace(
+        "#include <begin_vertex>",`#include <begin_vertex>
+        float clearance=length(forgePlantEye-instanceMatrix[3].xz);
+        float radius=length(instanceMatrix[0].xyz);
+        float thin=smoothstep(.14,.42+radius*1.46,clearance);
+        transformed.xz*=mix(.05,1.,max(thin,forgeFlex.y));
+        if(forgeWind.z>0. && forgeFlex.x>0.){
+          vec2 root=instanceMatrix[3].xz;
+          float power=forgeWindAt(root);
+          float phase=forgeWindClock*mix(2.2,5.8,forgeFlex.y)+dot(root,vec2(.67,.31))+position.y*.41;
+          vec2 across=vec2(-forgeWind.y,forgeWind.x);
+          vec2 bend=forgeFlex.x*power*(forgeWind.xy*(.71+.29*sin(phase))+across*(.16*sin(phase*1.41)));
+          // Undo the instance yaw so that every plant leans downwind.
+          transformed.xz+=vec2(dot(instanceMatrix[0].xz,bend),dot(instanceMatrix[2].xz,bend))/radius;
+        }
+        `);
+    };
+  }
   apply(
     plants: Plant[] | undefined,
     ground: Ground | undefined,
@@ -143,8 +211,8 @@ export class Planting {
       const x = p.x / 1000,
         z = p.z / 1000,
         y = (ground?.(p.x, p.z) ?? 0) / 1000;
-      const grass = p.kind === "grass";
-      if (!Number.isFinite(y) || y + (grass ? 0.5 : 6) > 24 || !clear(x, y, z, grass ? 0.25 : 2)) continue;
+      const grass = small(p);
+      if (!Number.isFinite(y) || y + (grass ? 0.5 : 6)*(p.scale??100)/100 > 24 || !clear(x, y, z, grass ? 0.25 : 2)) continue;
       let mesh = this.batches.get(p.kind);
       if (!mesh) {
         mesh = new T.InstancedMesh(template(p.kind), this.material, grass ? MAX_GRASS : MAX_TREES);
@@ -154,7 +222,7 @@ export class Planting {
         this.batches.set(p.kind, mesh);
       }
       const hash = (Math.imul(p.x, 73856093) ^ Math.imul(p.z, 19349663)) >>> 0;
-      const size = 0.78 + (0.37 * ((hash >>> 8) % 101)) / 100;
+      const size = (0.78 + (0.37 * ((hash >>> 8) % 101)) / 100)*(p.scale??100)/100;
       const m = this.transform.makeRotationY((hash % 628) / 100).scale(this.scale.setScalar(size));
       m.setPosition(x, y, z);
       mesh.setMatrixAt(mesh.count, m);
@@ -168,6 +236,7 @@ export class Planting {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
       mesh.computeBoundingSphere();
+      mesh.boundingSphere!.radius+=1.6; // Leave room for the largest crown in a gust.
     }
   }
 }

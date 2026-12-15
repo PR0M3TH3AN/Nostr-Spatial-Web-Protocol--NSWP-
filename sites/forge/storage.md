@@ -12,25 +12,28 @@ In **My Worlds → Check world size**, Forge measures the current revision on th
 
 ## Reproduce the measurements
 
-From the repository root after building core, run `node --import tsx sites/forge/note-sizes.mjs`. The benchmark signs with a fresh temporary key, checks the origin and opens every accepted event locally. It measures compact JSON bytes including the submission wrapper. No relay receives anything. Results below are synthetic fixtures on Node 22.23.1 with a fixed name and date and a schematic thumbnail. Browser compressors, real thumbnails and other edits can differ.
+From the repository root after building core, run `node --import tsx sites/forge/note-sizes.mjs`. The benchmark signs with a fresh temporary key, checks the origin and opens every accepted event locally. It measures compact JSON bytes including the submission wrapper. No relay receives anything. Results below use Node 22.23.1 with fixed names and dates. Woodland uses the generated terrain thumbnail. Other examples use schematic thumbnails. Browser compressors, real thumbnails and other edits can differ.
 
-| Flat test scene | File bytes | Gzip bytes | Base64 characters | Relay message bytes |
+| Test scene | File bytes | Gzip bytes | Base64 characters | Relay message bytes |
 | --- | ---: | ---: | ---: | ---: |
-| Empty | 668 | 342 | 456 | 1,094 |
-| One room | 890 | 474 | 632 | 1,270 |
-| Orchard cottage with 155 plant positions | 7,115 | 1,883 | 2,512 | 3,230 |
-| 128 similar rooms in a grid | 14,116 | 976 | 1,304 | 1,974 |
-| 100 one-point dabs | 7,461 | 1,640 | 2,188 | 2,890 |
-| 1,000 one-point dabs | 69,632 | 12,381 | 16,508 | 17,786 |
-| 50 paths of 20 samples | 21,973 | 8,592 | 11,456 | 12,526 |
+| Empty | 668 | 342 | 456 | 1,102 |
+| One room | 890 | 474 | 632 | 1,278 |
+| Orchard cottage with 155 plant positions | 7,115 | 1,883 | 2,512 | 3,238 |
+| Woodland with wind and 416 generated plants | 2,556 | 1,104 | 1,472 | 2,150 |
+| 128 similar rooms in a grid | 14,116 | 976 | 1,304 | 1,982 |
+| 100 one-point dabs | 7,461 | 1,640 | 2,188 | 2,898 |
+| 1,000 one-point dabs | 69,632 | 12,381 | 16,508 | 17,794 |
+| 50 paths of 20 samples | 21,973 | 8,592 | 11,456 | 12,534 |
 | 100 paths of 20 samples | 43,362 | 16,652 | 22,204 | Over Forge cap |
-| 128 rooms and 50 paths of 20 samples | 35,421 | 9,357 | 12,476 | 13,594 |
+| 128 rooms and 50 paths of 20 samples | 35,421 | 9,357 | 12,476 | 13,602 |
 
-The samples use a radius of 500 mm and deterministic varying positions. Repeated dimensions and coordinates compress well. The cost of a continuous stroke rises with the number and unpredictability of its samples. A fixed number of edits per event would be misleading. The illustrative 4 KB facility, 122 KB region and 493 edits per note in the design discussion are hypotheses, not measurements of Forge.
+Woodland uses eight terrain edits and eight landscape strokes including five forest strokes. The local renderer generated 71 pines, 25 oaks, 229 ferns and 91 grass patches. The signed event was 2,140 bytes. Its 1,472 payload characters used 7.1% of Forge’s 20,800-character limit. The same sample without the wind settings and sound choices used 2,060 signed bytes. The signature test uses an ephemeral key and verifies the recipe after decoding. A real name, timestamp or door policy can change the size.
+
+The synthetic dab and path samples use a radius of 500 mm and deterministic varying positions. Repeated dimensions and coordinates compress well. The cost of a continuous stroke rises with the number and unpredictability of its samples. A fixed number of edits per event would be misleading. The illustrative 4 KB facility, 122 KB region and 493 edits per note in the design discussion are hypotheses, not measurements of Forge.
 
 ## Where kit assets live
 
-**In this build**, the world site ships the local generators and the optional Orchard recipe. Private NSWP-12 saves and public editable posts describe the same level. Each brush records the resolved profile, appearance overrides, outline, openings and support choices. Each planting records its species and position. Common colors appear once in the palette. The recipe hash covers these inputs. The generated vertices, texture pixels and instance buffers stay on the device. No external package is required and the current recipe hash does not pin the renderer or its code.
+**In this build**, the world site ships the local generators and the optional Orchard and Woodland recipes. Private NSWP-12 saves and public editable posts describe the same level. Each brush records the resolved profile, appearance overrides, outline, openings and support choices. Each manual planting records its species, position and optional scale. A forest records the brush path, size and scale. Pond and river strokes record surface heights, radius and depth. Wind records peak strength, heading and gust variation. Local generators supply the water mesh, plant instances, motion and audio. Common colors appear once in the palette. The recipe hash covers these inputs. The generated vertices, texture pixels and instance buffers stay on the device. No external package is required and the current recipe hash does not pin the renderer or its code.
 
 **For future external kits**, follow [NSWP-17 cross-world item file resolution](../../protocol/17-items.md#where-a-file-is-fetched-from). This is a proposed asset contract. A design asset does not give anyone a portable inventory item or permission to use one.
 

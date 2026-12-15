@@ -9,7 +9,10 @@ import { storageSize } from "./src/cloud.ts";
 import { writeFileSync } from "node:fs";
 const mm = (v) => Math.round(v * 1000) || 0;
 function draft(kit, seed, sky, fill, sun, azimuth, elevation) {
-  const { profile, paint } = collections.find((v) => v.name === kit);
+  const { profile, paint: palette } = collections.find((v) => v.name === kit);
+  // The original signed, dry showcases predate the optional water pigment.
+  const paint = { ...palette };
+  delete paint.water;
   const s = { sky, fill, sun, azimuth, elevation, paint, blocks: [], lights: [], plants: [], surface: profile ? "natural" : "gray" };
   const r = { seed, studio: s, edits: [], terrain: { heightMm: 0 } };
   let a = seed;

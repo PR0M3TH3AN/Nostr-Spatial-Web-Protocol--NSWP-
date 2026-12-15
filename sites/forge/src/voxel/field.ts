@@ -10,6 +10,7 @@
  *
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
+import { basin,bedAt,cutBed,channels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 
 /** The field's limits: a value saturates here (Int16). */
@@ -76,7 +77,7 @@ export function hillsHeight(r: Recipe, x: number, z: number): number {
 export function strokeBox(s: Stroke): [number, number, number, number, number, number] {
   // Erosion has zero weight outside its radius. The halo for normals is
   // included by the chunk intersection, independently of this brush bound.
-  const reach = s.radiusMm + (s.op === "erode" ? 0 : STROKE_MARGIN_MM);
+  const reach = s.radiusMm + (s.op === "erode" || s.op === "smooth" ? 0 : STROKE_MARGIN_MM);
   const box: [number, number, number, number, number, number] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const p of s.pointsMm) {
     for (let k = 0; k < 3; k++) {
@@ -114,6 +115,22 @@ export function strokeDistance(s: Stroke, x: number, y: number, z: number): numb
 // hand lingered. Anchor channels and bedding in recipe space across passes.
 // Only add positive distance to the field, so weathering can never fill a cave.
 function sculpt(seed: number, s: Stroke, f: number, x: number, y: number, z: number, wear?: Uint8Array, at = 0): number {
+  // Each target is a local average of the original surface sampled by the author.
+  // Pin those targets into the gesture. Replaying overlapping passes never
+  // recursively resamples the previous fields or reads outside a chunk halo.
+  if(s.op==="smooth"){
+    let best=s.radiusMm**2,target=0;
+    for(let i=0;i<s.pointsMm.length;i++){
+      const [a,b,c]=s.pointsMm[Math.max(0,i-1)], [u,v,w]=s.pointsMm[i];
+      const dx=u-a,dy=v-b,dz=w-c;
+      const t=Math.max(0,Math.min(1,((x-a)*dx+(z-c)*dz)/(dx*dx+dz*dz||1)));
+      const h=b+dy*t;
+      const dist=(x-a-t*dx)**2+(z-c-t*dz)**2+(y-h)**2;
+      if(dist<best){best=dist;target=h;}
+    }
+    const t=1-Math.sqrt(best)/s.radiusMm;
+    return clamp16(Math.round(f+(y-target-f)*t*t*(3-2*t)*s.strength!/3));
+  }
   const d = strokeDistance(s, x, y, z);
   if (s.op !== "erode") {
     const next = clamp16(s.op === "add" ? Math.min(f, d) : Math.max(f, -d));
@@ -240,6 +257,17 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
       values[at] = sculpt(r.seed, s, values[at]!, (origin[0] + i) * cell, (origin[1] + j) * cell, (origin[2] + k) * cell, wear, at);
     }
   }
+  const bed=basin(r);
+  if(bed){
+    for(let k=0;k<size;k++)for(let i=0;i<size;i++){
+      const y=bedAt(bed,(origin[0]+i)*cell,(origin[2]+k)*cell);
+      if(y===32767)continue;
+      for(let j=0;j<size;j++){
+        const at=i+size*(j+size*k);
+        values[at]=cutBed(values[at],(origin[1]+j)*cell,y);
+      }
+    }
+  }
   // A surface only where the chunk's own corners (not its halo) hold both solid and air.
   let solid = false, air = false;
   const n = r.grid.chunkCells;
@@ -271,7 +299,28 @@ export function candidateChunks(r: Recipe): ChunkKey[] {
     for (let cy = Math.max(y0, idiv(lo - 1000, span)); cy <= Math.min(y1 - 1, idiv(hi + 1000, span)); cy++) keys.set(keyOf({ cx, cy, cz }), { cx, cy, cz });
   }
   for (const s of r.edits) for (const c of chunksTouched(r, s)) keys.set(keyOf(c), c);
+  for(const c of bedChunks(r))keys.set(keyOf(c),c);
   return [...keys.values()].sort((a, b) => a.cz - b.cz || a.cy - b.cy || a.cx - b.cx);
+}
+
+// A channel can intersect raised or recessed terrain. Only re-mesh
+// affected horizontal columns, including both sides of every normal halo.
+export function bedChunks(r:Recipe, marks=channels(r)){
+  const span=r.grid.cellMm*r.grid.chunkCells,halo=HALO*r.grid.cellMm;
+  const out=new Map<string,ChunkKey>();
+  for(const m of marks){
+    const margin=m.radius+halo;
+    for(let n=0;n<m.points.length;n++){
+      const [x,z]=m.points[n],[u,v]=m.points[Math.max(0,n-1)];
+      const lo=(a:number,b:number)=>Math.max(-32000/span,Math.floor((Math.min(a,b)-margin-1)/span));
+      const hi=(a:number,b:number)=>Math.min(32000/span-1,Math.floor((Math.max(a,b)+margin)/span));
+      for(let cx=lo(x,u);cx<=hi(x,u);cx++)for(let cz=lo(z,v);cz<=hi(z,v);cz++)
+        for(let cy=-8000/span;cy<24000/span;cy++){
+          const c={cx,cy,cz};out.set(keyOf(c),c);
+        }
+    }
+  }
+  return [...out.values()];
 }
 
 /** The value at a point (mm), read from the recipe directly: whether the visitor's head is in rock, say. */
@@ -282,7 +331,8 @@ export function fieldAt(r: Recipe, x: number, y: number, z: number): number {
     if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
     f = sculpt(r.seed, s, f, x, y, z);
   }
-  return f;
+  const bed=basin(r);
+  return bed?cutBed(f,y,bedAt(bed,x,z)):f;
 }
 
 /**
@@ -294,6 +344,7 @@ type Sample = (x: number, y: number, z: number) => number;
 
 export function fieldReader(r: Recipe, base?: Sample) {
   const span = r.grid.chunkCells * r.grid.cellMm;
+  const bed=basin(r);
   const entries = r.edits.map(s => ({ s, b: strokeBox(s) }));
   const columns = new Map<number, typeof entries>();
   // Bounds are ±1,000,000 mm, minimum span 200 mm plus the outer brush margin.
@@ -323,7 +374,7 @@ export function fieldReader(r: Recipe, base?: Sample) {
       if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
       f = sculpt(r.seed, s, f, x, y, z);
     }
-    return f;
+    return bed?cutBed(f,y,bedAt(bed,x,z)):f;
   };
   return Object.assign(sample, {
     top(x: number, z: number) {
@@ -331,11 +382,11 @@ export function fieldReader(r: Recipe, base?: Sample) {
       let top = height;
       const nearby = column(x, z);
       if (nearby) for (const { s, b } of nearby) {
-        if (s.op === "add" && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4] - STROKE_MARGIN_MM);
+        if ((s.op === "add" || s.op === "smooth") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4] - (s.op==="smooth"?s.radiusMm:STROKE_MARGIN_MM));
       }
       // An overlay only indexes the last stroke. Its base may contain raised ground.
       if (base) top = r.boundsMm[4];
-      else if (!nearby) return height;
+      else if (!nearby) return bed?Math.min(height,bedAt(bed,x,z)):height;
       return terrainTop(r, sample, x, z, top);
     },
   });
@@ -343,7 +394,7 @@ export function fieldReader(r: Recipe, base?: Sample) {
 
 /** Planting and path supports need the highest exposed surface. The field is
  * clipped to each brush box, so its magnitude cannot safely skip empty air.
- * Only Raise can put ground above the hills. Start at the highest possible
+ * Raise and Smooth can put ground above the hills. Start at the highest possible
  * add in this column, then bracket the surface in half-cell steps. */
 function terrainTop(r: Recipe, sample: Sample, x: number, z: number, top: number): number {
   let hi = Math.min(r.boundsMm[4], top);
@@ -376,7 +427,7 @@ export class BrushCache {
 
   prepare(r: Recipe) {
     const last = r.edits.at(-1);
-    if (last?.op !== "erode") return (c: ChunkKey) => chunkField(r, c, this.hills);
+    if (last?.op !== "erode" && last?.op !== "smooth") return (c: ChunkKey) => chunkField(r, c, this.hills);
     const base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
     const signature = JSON.stringify(base);
     if (signature !== this.signature) {

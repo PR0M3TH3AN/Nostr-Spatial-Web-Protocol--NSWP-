@@ -9,6 +9,10 @@ const fields = [
   "blocks",
   "lights",
   "plants",
+  "marks",
+  "sea",
+  "wind",
+  "sounds",
   "joints",
   "paint",
   "sky",
@@ -71,7 +75,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
       if (!Array.isArray(p) || !fields.includes(p[0]) || seen.has(p[0])) throw Error("Unknown or repeated field.");
       const field = p[0];
       seen.add(field);
-      if (["blocks", "lights", "plants", "joints"].includes(field)) {
+      if (["blocks", "lights", "plants", "marks", "joints"].includes(field)) {
         const a = next[field] ?? [];
         if (
           !Array.isArray(a) ||
@@ -86,11 +90,11 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
           throw Error("Invalid list edit.");
         const list = [...a];
         list.splice(p[1], p[2], ...(p[3] as typeof list));
-        if (!list.length && (field === "plants" || field === "joints")) delete next[field];
+        if (!list.length && (field === "plants" || field === "marks" || field === "joints")) delete next[field];
         else Object.assign(next, { [field]: list });
       } else {
         if (p.length !== 2) throw Error("Invalid setting.");
-        if (field === "paint" && p[1] === null) delete next.paint;
+        if ((field === "paint" || field === "sea" || field === "wind" || field === "sounds") && p[1] === null) delete next[field];
         else Object.assign(next, { [field]: p[1] });
       }
     }

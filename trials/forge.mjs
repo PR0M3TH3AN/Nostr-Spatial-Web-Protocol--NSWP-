@@ -1325,6 +1325,34 @@ try {
     await run("forge-undo");
     await run("fg-plant-pine");
     const clean = await forge();
+    await run("fg-tab-nature");
+    await run("fg-wind");
+    await run("fg-wind-power");
+    check("headset: set wind strength from the wrist", await ev(()=>window.__forge.wind().strength)===15,await forge());
+    await run("forge-undo");
+    check("headset: undo clears the wind setting",(await forge()).root===clean.root,await forge());
+    await run("fg-wind");
+    for (const kind of ["river", "forest", "sand"]) {
+      await run("fg-land-" + kind);
+      await aimTable(-.08,-.91,0);
+      await aimTable(-.08,-.91,1);
+      await aimTable(.06,-.91,1);
+      await aimTable(.06,-.91,0);
+      const mark=await ev(()=>window.__forge.recipe().studio?.marks?.at(-1));
+      check("headset: draw " + kind + " across the tabletop",mark?.kind===kind && mark.points.length>1,mark);
+      await run("forge-undo");
+      check("headset: one undo restores terrain after "+kind, (await forge()).root===clean.root,await forge());
+    }
+    await run("fg-tab-terrain");
+    await run("fg-smooth");
+    await aimTable(-.06,-.91,0);
+    await aimTable(-.06,-.91,1);
+    await aimTable(.04,-.91,1);
+    await aimTable(.04,-.91,0);
+    check("headset: smooth with a trigger sweep", !!(await settled(clean.strokes+1)) &&
+      await ev(()=>window.__forge.recipe().edits.at(-1)?.op==="smooth"),await forge());
+    await run("forge-undo");
+    check("headset: undo smoothing",(await settled(clean.strokes))?.root===clean.root,await forge());
     await run("fg-erode");
     await aimTable(-.08,-.91,0);
     await aimTable(-.08,-.91,1);

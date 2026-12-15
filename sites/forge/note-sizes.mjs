@@ -1,5 +1,8 @@
 // node --import tsx sites/forge/note-sizes.mjs. Local synthetic data and an ephemeral key only.
 // Same serialization, tag limits, origin, signature and verification as a public post. Never publishes.
+import { woodland } from "./woodland.mjs";
+import { chunkField, candidateChunks } from "./src/voxel/field.ts";
+import { meshChunk } from "./src/voxel/mc.ts";
 import { orchard } from "./orchard.mjs";
 import { finalizeEvent, prepareForWorld } from "@nswp/core";
 import { publicNote, openPost } from "./src/cloud.ts";
@@ -37,8 +40,10 @@ async function measure(name, blocks, strokes, samples = 1) {
 }
 async function measureRecipe(name,r){
   const recipe = checked(r);
-  const info = { name:"Workshop", root:await stateRoot(recipe), seed:recipe.seed, date:now*1000, count:recipe.edits.length,
-    world:"f19fb91dd2d324917c2bf8b7", parent:null, thumb:thumbnail([], recipe) };
+  const points = name === "Woodland"
+    ? candidateChunks(recipe).map(c => meshChunk(chunkField(recipe,c),recipe.grid.cellMm).positions) : [];
+  const info = { name:points.length ? name : "Workshop", root:await stateRoot(recipe), seed:recipe.seed, date:now*1000, count:recipe.edits.length,
+    world:"f19fb91dd2d324917c2bf8b7", parent:null, thumb:thumbnail(points, recipe) };
   const doc = { info, recipe };
   const file = fileOf(doc), data = await pack(file);
   const row = { name, json:file.length, gzip:atob(data).length, base64:data.length, event:null, message:null, tags:null };
@@ -58,4 +63,5 @@ for (const n of [1,100,500,1000,1500]) await measure(n + " dabs", 0, n);
 for (const n of [1,25,50,75,100,200]) await measure(n + " strokes x20", 0, n,20);
 await measure("128 rooms + 50 x20",128,50,20);
 await measureRecipe("Orchard cottage",orchard());
+await measureRecipe("Woodland",woodland());
 console.table(rows);
