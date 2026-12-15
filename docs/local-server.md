@@ -85,7 +85,10 @@ itself, at `/.well-known/nswp-meter` on every site's address
 (`scripts/meter-drop.mjs`): `POST` a body of `NSWP-METER {...}` (or
 `NSWP-METER-CHECK {...}`) lines, 64 KB at most. Each body is saved as a file
 of its own in `~/.local/state/nswp/meter-inbox/` (`NSWP_METER_INBOX` says
-another folder), and anything else is refused. It answers any page (`Access-Control-Allow-Origin: *`, and
+another folder), and anything else is refused. Any page on any device on the
+network may send there, so the inbox keeps only its newest 500 reports and
+50 MB at most: the oldest go first, and nothing else in the folder is touched.
+It answers any page (`Access-Control-Allow-Origin: *`, and
 `Access-Control-Allow-Private-Network: true` for a browser that asks
 before a public page reaches a home-network address). Read them with
 `node scripts/quest-meter-read.mjs ~/.local/state/nswp/meter-inbox`.

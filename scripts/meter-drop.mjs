@@ -6,13 +6,51 @@
 //
 // Only `NSWP-METER {...}` and `NSWP-METER-CHECK {...}` lines are taken, 64 KB at most a body, each saved as a file
 // of its own in ~/.local/state/nswp/meter-inbox/ (or NSWP_METER_INBOX), which scripts/quest-meter-read.mjs reads.
-// Nothing else is written, and nothing is ever sent back but whether it was saved.
-import { mkdirSync, writeFileSync } from "node:fs";
+// Nothing else is written, and nothing is ever sent back but whether it was saved. Any page on any device on this
+// network may send here, so the inbox is kept to its newest 500 reports and 50 MB: the oldest go first.
+import { mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 export const METER_DROP_PATH = "/.well-known/nswp-meter";
 export const METER_DROP_MOST = 64 * 1024;
+/** The most the inbox keeps: its newest reports, by count and by size together. */
+export const METER_INBOX_KEEP = { files: 500, bytes: 50 * 1024 * 1024 };
+const SAVED = /^\d{8}-\d{6}-[0-9a-f]{1,6}-meter\.txt$/;
+
+/**
+ * Drops the oldest reports until the inbox holds at most `keep.files` of them and `keep.bytes` in all. Only files
+ * this drop saved (by their name) are counted or removed: anything else in the folder is left alone. Returns the
+ * names removed.
+ */
+export function keepNewest(inbox, keep = METER_INBOX_KEEP) {
+  let saved;
+  try {
+    saved = readdirSync(inbox)
+      .filter((name) => SAVED.test(name))
+      .map((name) => {
+        const st = statSync(join(inbox, name));
+        return { name, at: st.mtimeMs, size: st.size };
+      });
+  } catch {
+    return [];
+  }
+  // Oldest first: by when it was written, then by name (which begins with the time it came).
+  saved.sort((a, b) => a.at - b.at || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  let bytes = saved.reduce((n, f) => n + f.size, 0);
+  const removed = [];
+  while (saved.length && (saved.length > keep.files || bytes > keep.bytes)) {
+    const oldest = saved.shift();
+    bytes -= oldest.size;
+    try {
+      unlinkSync(join(inbox, oldest.name));
+      removed.push(oldest.name);
+    } catch {
+      /* already gone */
+    }
+  }
+  return removed;
+}
 
 /** The folder reports are saved in. */
 export function meterInbox(env = process.env) {
@@ -51,7 +89,7 @@ const ASKED = {
  * Answers a request for METER_DROP_PATH: OPTIONS with what may be sent, POST by saving its meter lines, anything
  * else refused. `now` and `inbox` are for tests.
  */
-export function meterDrop(req, res, { inbox = meterInbox(), now = () => new Date() } = {}) {
+export function meterDrop(req, res, { inbox = meterInbox(), now = () => new Date(), keep = METER_INBOX_KEEP } = {}) {
   if (req.method === "OPTIONS") return res.writeHead(204, ASKED).end();
   if (req.method !== "POST") return res.writeHead(405, { ...ASKED, allow: "POST, OPTIONS", "content-type": "text/plain" }).end("POST a meter report here\n");
   const chunks = [];
@@ -81,7 +119,8 @@ export function meterDrop(req, res, { inbox = meterInbox(), now = () => new Date
     } catch {
       return res.writeHead(500, { ...ASKED, "content-type": "text/plain" }).end("not saved\n");
     }
-    console.log(`  meter: ${lines.length} line(s) saved as ${join(inbox, name)}`);
+    const dropped = keepNewest(inbox, keep);
+    console.log(`  meter: ${lines.length} line(s) saved as ${join(inbox, name)}${dropped.length ? ` (${dropped.length} oldest dropped: the inbox keeps its newest ${keep.files}, ${Math.round(keep.bytes / 1048576)} MB at most)` : ""}`);
     res.writeHead(200, { ...ASKED, "content-type": "application/json" }).end(JSON.stringify({ saved: name, lines: lines.length }));
   });
   req.on("error", () => {});
