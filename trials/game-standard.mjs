@@ -4,7 +4,9 @@
 // trials/game-example/game.js, drawn over this checkout's Gallery. With GAME_DIST (and GAME_ORIGIN, its address) it is
 // another world's build, served under its own content rules: its interface marked `data-nswp-game` on its root and
 // `data-nswp-game-panel` on each panel (the standard's "Checks" section), and the rows that read the reference
-// game's own state are left out and said so.
+// game's own state are left out and said so. A build with no `data-nswp-game` whose world menu has tabs
+// (`worldMenu({ tabs })`, the template's example game) is a game whose menu the kit draws: it is found by those tabs
+// and gets the kit-menu rows below instead.
 //
 // The rows, each a check:
 //   Arrive: the game's front page, BitPortal's arch quiet and reachable, no tile beside it, no sheet.
@@ -17,10 +19,19 @@
 //   The saves panel's Sign in: the kit's own sign-in, and no password field of the game's anywhere.
 //   A reload: the front page again, nothing of BitPortal's over it.
 //   The headset: the arch alone on the forearm opens BitPortal's menu with the game hidden; the arch's spot goes back.
+// A game whose menu the kit draws, the kit-menu rows:
+//   Arrive: the arch quiet and reachable, the game's tile beside it, no sheet.
+//   The summons: the game's own tab, never BitPortal's; again, put away. Escape puts it away.
+//   The arch: BitPortal's menu, never the game's tab; again, put away. The game's tile: its own tab.
+//   Its Sign in row, if it has one: the kit's own sign-in, and no password field anywhere.
+//   A reload: nothing of BitPortal's over it.
+//   The headset: palm up, the arch and the game's tile on the forearm; the tile opens the game's tab there, the arch
+//     BitPortal's menu, and the arch again puts it away.
 // Pictures go to SHOTS (game-standard-*.png). Sealed: nothing but this machine's own address resolves.
 //
 //   node scripts/build-sites.mjs gallery && npm run trial -- trials/game-standard.mjs
 //   GAME_DIST=<a world's dist> GAME_ORIGIN=https://<its address> npm run trial -- trials/game-standard.mjs
+//   (the template's example game: in a template checkout, src/scene.ts set to the game, npm run build, GAME_DIST=its dist)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill } from "./lib.mjs";
@@ -34,6 +45,9 @@ const SIGN_IN = "https://bitlogin.network";
 const DIST = process.env.GAME_DIST ?? join(NSWP, "sites", "gallery", "dist");
 // Our own reference game over the Gallery, unless another world's build is named: then its own interface is checked.
 const OURS = !process.env.GAME_DIST;
+/** Another world's game whose menu the kit draws (no `data-nswp-game`, a world menu with tabs): read from its first page. */
+let KIT = false;
+let KIT_READ = false;
 const GAME = readFileSync(join(NSWP, "trials", "game-example", "game.js"), "utf8");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".wasm": "application/wasm", ".webp": "image/webp", ".jpg": "image/jpeg", ".ktx2": "image/ktx2", ".hdr": "application/octet-stream", ".woff2": "font/woff2" };
 if (!existsSync(join(DIST, "index.html"))) throw new Error(OURS ? "Build the Gallery first: node scripts/build-sites.mjs gallery" : `No index.html in ${DIST}`);
@@ -100,6 +114,10 @@ async function open(opts, xr = false) {
       window.__startGame(window.__nswpTest.controls);
     }, GAME);
     await page.waitForTimeout(400);
+    if (!OURS && !KIT_READ) {
+      KIT = await page.evaluate(() => !document.querySelector("[data-nswp-game]") && (window.__nswpTest.controls.view().world?.tabs?.length ?? 0) > 0);
+      KIT_READ = true;
+    }
   };
   await page.goto(`${WORLD}/`, { timeout: 60000 });
   await start();
@@ -115,12 +133,16 @@ const seen = (page) =>
     const r = arch?.getBoundingClientRect();
     const deep = (d) => (d?.activeElement?.shadowRoot ? deep(d.activeElement.shadowRoot) : d?.activeElement);
     const g = window.__game;
+    const tile = root?.querySelector(".world-tile");
+    const t = showing(tile) ? tile.getBoundingClientRect() : null;
     return {
       panels: [...document.querySelectorAll("[data-nswp-game-panel]")].filter(showing).map((e) => e.dataset.nswpGamePanel),
       game: showing(document.querySelector("[data-nswp-game]")),
       sheet: showing(root?.querySelector(".sheet")),
       bar: showing(root?.querySelector(".bar")),
       tile: showing(root?.querySelector(".world-tile")),
+      tileAt: t ? [t.x + t.width / 2, t.y + t.height / 2] : null,
+      menuOf: window.__nswpTest?.controls?.menuOf ?? null,
       arch: arch ? { label: arch.getAttribute("aria-label"), back: arch.classList.contains("back"), at: [r.x + r.width / 2, r.y + r.height / 2] } : null,
       focus: deep(document)?.id ?? "",
       scroll: document.querySelector("[data-nswp-game] .slots")?.scrollTop ?? null,
@@ -141,6 +163,81 @@ const twoFingers = async (page) => {
   await cdp.detach();
 };
 
+/**
+ * The rows for a game whose menu the kit draws (its own tabs, `worldMenu({ tabs })`): the summons and its tile open
+ * those tabs, the arch opens BitPortal's. `press` is a real click or tap at a place.
+ */
+async function kitRows({ form, page, press, touch, summon, shot, row }) {
+  const button = (name) => page.locator("nswp-hud").getByRole("button", { name }).first();
+  const pressButton = async (name) => {
+    let b = await button(name).boundingBox({ timeout: 5000 }).catch(() => null);
+    // A row below the fold of the tab's own scrolling list (a long said line takes its room from there): scrolled
+    // to by a real wheel over the list, as a visitor scrolls, and said.
+    const list = await page.evaluate(() => {
+      const r = document.querySelector("nswp-hud")?.shadowRoot?.querySelector(".sheet .rows")?.getBoundingClientRect();
+      return r ? [r.x + r.width / 2, r.y + r.height / 2, r.bottom] : null;
+    });
+    if (b && list && b.y + b.height > list[2]) {
+      await page.mouse.move(list[0], list[1]);
+      await page.mouse.wheel(0, Math.ceil(b.y + b.height - list[2]) + 8);
+      await page.waitForTimeout(400);
+      console.log(`note: ${form}: ${String(name).replace(/^\/\^?|\$?\/$/g, "")} was below the fold of the tab's list; scrolled to by the wheel`);
+      b = await button(name).boundingBox({ timeout: 5000 }).catch(() => null);
+    }
+    if (b) await press([b.x + b.width / 2, b.y + b.height / 2]);
+    await page.waitForTimeout(500);
+    return !!b;
+  };
+  let s = await seen(page);
+  row("arrive: the arch quiet and reachable, the game's tile beside it, no sheet", !!s.arch && s.arch.label === "Menu" && !!s.tileAt && !s.sheet, s);
+  await shot("arrive");
+  await summon();
+  s = await seen(page);
+  // The game's rows, as the kit has them: its tabs are the sections the world gave.
+  const rows = await page.evaluate(() => {
+    const v = window.__nswpTest.controls.view();
+    return v.sections.filter((x) => v.world.tabs.includes(x.id)).flatMap((x) => x.items.map((i) => i.label));
+  });
+  const first = rows.find((l) => typeof l === "string" && l.length > 0);
+  const shown = async () => (first ? await button(first).isVisible().catch(() => false) : false);
+  row("the summons: the game's own tab, never BitPortal's", s.sheet && s.menuOf === "world" && (await shown()), { s, rows });
+  await shot("summons");
+  await summon();
+  s = await seen(page);
+  row("the summons again: put away", !s.sheet, s);
+  if (!touch) {
+    await summon();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    s = await seen(page);
+    row("Escape: the game's tab put away", !s.sheet, s);
+  }
+  if (s.arch) await press(s.arch.at);
+  await page.waitForTimeout(600);
+  s = await seen(page);
+  row("the arch: BitPortal's menu, never the game's tab", s.sheet && s.menuOf === "kit" && !(await shown()), s);
+  await shot("arch-open");
+  if (s.arch) await press(s.arch.at);
+  await page.waitForTimeout(600);
+  s = await seen(page);
+  row("the arch again: put away, the arch back", !s.sheet && s.arch?.label === "Menu", s);
+  if (s.tileAt) await press(s.tileAt);
+  await page.waitForTimeout(600);
+  s = await seen(page);
+  row("the game's tile: its own tab", s.sheet && s.menuOf === "world" && (await shown()), s);
+  if (rows.includes("Sign in")) {
+    const asked = signInAsked;
+    const pressed = await pressButton(/^Sign in$/);
+    await page.waitForTimeout(600);
+    s = await seen(page);
+    await shot("sign-in");
+    // The kit's own sign-in: the signer's window at a desk, its panel, or BitPortal's sheet at its You row.
+    row("its Sign in row: the kit's own sign-in, and no password field anywhere", pressed && (signInAsked > asked || s.signer || (s.sheet && s.menuOf === "kit")) && s.passwords === 0, { pressed, asked, now: signInAsked, pages: page.context().pages().length, signerRow: await page.evaluate(() => window.__nswpTest.controls.view().sections.flatMap((x) => x.items).find((i) => i.id === "signer") ?? null), s });
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(400);
+  } else skipped.push(`${form}: the game's tab has no Sign in row, so none was pressed`);
+}
+
 /** The rows at a desk or on a phone. `press` is a real click or tap at a place. */
 async function flatRows(form, opts) {
   const { ctx, page, start } = await open(opts);
@@ -158,6 +255,15 @@ async function flatRows(form, opts) {
     await page.waitForTimeout(500);
   };
   const row = (name, ok, got) => check(`${form}: ${name}`, ok, got);
+  if (KIT) {
+    await kitRows({ form, page, press, touch, summon, shot, row });
+    await page.reload({ timeout: 60000 });
+    await start();
+    const s = await seen(page);
+    row("a reload: nothing of BitPortal's over it", !s.sheet, s);
+    await ctx.close();
+    return;
+  }
 
   let s = await seen(page);
   row("arrive: the game's front page, the arch quiet and reachable, no tile beside it, no sheet", s.panels.includes("front") && !s.sheet && !s.tile && !!s.arch && s.arch.label === "Menu", s);
@@ -332,15 +438,15 @@ try {
       r.position.set(0.25, 0.9, -0.2);
       r.quaternion.set(0, 0, 0, 1);
     });
-  /** Where the arch is, in the room. */
-  const archAt = () =>
-    page.evaluate(() => {
+  /** Where the arch is in the room, or another of the arm's tiles by its name. */
+  const archAt = (name = "nswp-arch") =>
+    page.evaluate((name) => {
       let o = null;
       window.__nswpTest.console.group.traverse((n) => {
-        if (n.name === "nswp-arch" && n.visible) o = n;
+        if (n.name === name && n.visible) o = n;
       });
       return o ? o.getWorldPosition(o.position.clone()).toArray() : null;
-    });
+    }, name);
   const ahead = [-0.06, -0.3, 0.32];
   const palmUp = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
   await pose(ahead, palmUp);
@@ -348,10 +454,12 @@ try {
     const d = await described();
     return d.arm === "left" && d.buttons.includes("Menu") ? d : null;
   }, 5000);
-  check("headset: palm up, the arch alone on the forearm", !!up && up.buttons.length === 1, await described());
+  const tileName = KIT ? await page.evaluate(() => window.__nswpTest.controls.view().world?.name ?? "") : "";
+  if (KIT) check("headset: palm up, the arch and the game's tile on the forearm", !!up && up.buttons.length === 2 && up.buttons.includes(tileName), await described());
+  else check("headset: palm up, the arch alone on the forearm", !!up && up.buttons.length === 1, await described());
   await page.waitForTimeout(800);
-  const pressArch = async () => {
-    const at = await archAt();
+  const pressArch = async (name) => {
+    const at = await archAt(name);
     await aimRight(at, false);
     await page.waitForTimeout(300);
     await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
@@ -359,16 +467,30 @@ try {
     await rest();
     await page.waitForTimeout(900);
   };
-  const was = await seen(page);
-  await pressArch();
-  let d = await described();
-  let s = await seen(page);
-  await shot("open");
-  check("headset: the arch opens BitPortal's menu on the arm, the game hidden, the arch's spot the way back", d.open && d.mount === "wrist" && !s.game && d.buttons.some((b) => b.startsWith("Back to ")), { d, s });
-  await pressArch();
-  d = await described();
-  s = await seen(page);
-  check("headset: pressed there, the menu is put away and the game's panel is back, the arch in its spot", !d.open && s.game && JSON.stringify(s.panels) === JSON.stringify(was.panels) && d.buttons.includes("Menu"), { was: was.panels, d, s });
+  if (KIT) {
+    await pressArch("nswp-world-tile");
+    let d = await described();
+    await shot("tile");
+    check("headset: the game's tile opens its own tab on the arm", d.open && d.mount === "wrist" && d.menu === "world", d);
+    await pressArch();
+    d = await described();
+    await shot("open");
+    check("headset: the arch opens BitPortal's menu there", d.open && d.mount === "wrist" && d.menu === "kit", d);
+    await pressArch();
+    d = await described();
+    check("headset: the arch again puts it away, the arch and the tile in their spots", !d.open && d.buttons.includes("Menu") && d.buttons.includes(tileName), d);
+  } else {
+    const was = await seen(page);
+    await pressArch();
+    let d = await described();
+    let s = await seen(page);
+    await shot("open");
+    check("headset: the arch opens BitPortal's menu on the arm, the game hidden, the arch's spot the way back", d.open && d.mount === "wrist" && !s.game && d.buttons.some((b) => b.startsWith("Back to ")), { d, s });
+    await pressArch();
+    d = await described();
+    s = await seen(page);
+    check("headset: pressed there, the menu is put away and the game's panel is back, the arch in its spot", !d.open && s.game && JSON.stringify(s.panels) === JSON.stringify(was.panels) && d.buttons.includes("Menu"), { was: was.panels, d, s });
+  }
   check("headset: the session goes on through all of it", await page.evaluate(() => window.__nswpTest.state.xr === "presenting"), null);
   check("no page errors", errors.length === 0, errors);
 } catch (e) {
@@ -378,6 +500,6 @@ try {
   await browser.close();
 }
 for (const s of skipped) console.log(`not checked: ${s}`);
-console.log(`\ngame-standard (${OURS ? "our reference game over the Gallery" : DIST}): ${Object.keys(results).length - fail.length} of ${Object.keys(results).length} passed${elsewhere.size ? `; asked of elsewhere and refused: ${[...elsewhere].join(", ")}` : ""}`);
+console.log(`\ngame-standard (${OURS ? "our reference game over the Gallery" : `${DIST}${KIT ? ", a game whose menu the kit draws" : ""}`}): ${Object.keys(results).length - fail.length} of ${Object.keys(results).length} passed${elsewhere.size ? `; asked of elsewhere and refused: ${[...elsewhere].join(", ")}` : ""}`);
 if (fail.length) console.log(`failed: ${fail.join(" | ")}`);
 process.exit(fail.length ? 1 : 0);
