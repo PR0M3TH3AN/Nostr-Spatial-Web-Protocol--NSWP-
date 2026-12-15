@@ -31,6 +31,8 @@ It isn't named after BitBrowser because it works in every BitPortal world, in an
 
 An **Agents** row in the shell menu opens a panel over the world. The world keeps running behind it, and in VR it's a panel in the room: nothing leaves VR.
 
+In VR, a world's page owns the session, so the shell can't draw there itself. How the panel gets into every world's VR, and what a world can see in each case: [agents-panel-in-every-worlds-vr.md](agents-panel-in-every-worlds-vr.md).
+
 - **The list, grouped by computer:** each computer with online, asleep or offline. Under it, each session with:
   - its name, and whether it's Claude Code or Codex;
   - what it's doing now, in one line;
