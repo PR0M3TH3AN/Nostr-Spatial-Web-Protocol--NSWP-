@@ -32,6 +32,25 @@ export function toolbar(kit: WorldKit, f: Forge) {
     strong{display:block;font:600 12px/1.5 ui-monospace,monospace;color:var(--active);margin-bottom:3px}
     :host([data-explore]) nav{display:flex;justify-content:space-between}
     :host([data-explore]) .editing,:host([data-explore]) hr{display:none}
+    /* Keep the middle of the scene and the Portal bar clear. Names stay
+       visible; precise settings live on the inspector and wrist. */
+    @media(min-width:941px) and (min-height:621px) {
+      :host{--panel:#1d302f;--line:#506562;--ink:#fcf7e9;--muted:#dbdfd3;--active:#f3c381;
+        right:50%;transform:translateX(50%);top:68px;width:max-content;max-width:calc(100vw - 36px);
+        overflow:visible;border:none;box-shadow:none;background:transparent}
+      nav{display:flex;align-items:center;justify-content:center;border:1px solid #536963;background:var(--panel);
+        box-shadow:0 4px 12px #0002;border-radius:24px;gap:2px;padding:4px 8px}
+      hr{height:26px;width:1px;border:0;background:var(--line);margin:0 3px}
+      button{min-width:47px;padding:4px 5px;flex-direction:column;gap:2px;font-size:11px;border-radius:16px}
+      button svg{height:18px;width:18px}
+      button:hover,button:focus-visible{background:#435957}
+      button[aria-pressed=true]{background:var(--active)}
+      output{margin:5px auto 0;width:max-content;min-height:0;background:#1d302fea;border-radius:20px;
+        padding:5px 14px;pointer-events:none}
+      strong{display:inline;margin-right:8px;color:#a6efd0}
+      :host([data-drawing]){pointer-events:none}
+      :host([data-drawing]) nav{display:none}
+    }
     @media(max-width:940px),(max-height:620px){
       :host{top:74px;right:10px;width:auto;max-width:calc(100vw - 20px);max-height:calc(100dvh - 213px)}
       nav{display:flex;overflow:auto;scrollbar-width:thin}
@@ -135,6 +154,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
     () => c.run("forge-walk"),
     () => f.view.landing,
   );
+  const turn = button("Turn", "M4 18V5h11v13M9 18h12l-4-4m4 4-4 4", () => c.run("fg-turn"));
+  turn.title = "Rotate the selected room’s doorway";
   const release = button("Clear", "M5 5l14 14M19 5L5 19", () => c.run("fg-release"));
   release.title = "Put the tool away (Escape)";
   const fit = button("Fit", "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", () => c.run("forge-fit"));
@@ -165,6 +186,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
     if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || scale !== f.group.scale.x)) return;
     dirty = false;
     drawing = b.drawing;
+    host.toggleAttribute("data-drawing", drawing);
+    turn.hidden = b.selectedBlock?.type !== "room";
     scale = f.group.scale.x;
     lastUndo = f.canUndo;
     lastRedo = f.canRedo;
@@ -184,7 +207,9 @@ export function toolbar(kit: WorldKit, f: Forge) {
       f.view.landing ? "Choose open ground to walk there." :
       tool === "select" ? (b.pick ? "Editor opens selection properties." : "Pick a brush or a light.") :
       tool === "light" ? "Tap a surface to place a light." :
-      tool === "room" ? "Drag at least 3 × 3 m. Door faces +Z." :
+      tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :
+      tool === "room" ? (b.drawing ? "Release to build." : "Drag 3 × 3 m or more. " +
+        (b.door === "Auto" ? "Doors face a nearby floor." : "Door locked to " + b.door + ".")) :
       tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
       tool !== "off" ? (f.view.active ? "Drag to sculpt. Scroll to zoom." : "Drag to sculpt. Scroll for radius.") :
       f.view.active ? "Drag to pan. Scroll to zoom." : "Drag to look. WASD to walk.";

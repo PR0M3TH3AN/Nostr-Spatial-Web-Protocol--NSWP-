@@ -22,7 +22,7 @@ Browser checks below use the independent build. Desktop runs at 1100 × 700 and 
 | Tool | What to do | What was exercised |
 | --- | --- | --- |
 | Editor | Open the inspector after selecting an object. Use Build, Terrain and Lighting to change task. | Dock hidden during inspector. Wrist changes sections. Changing section disarms drawing tools. |
-| Room | Drag an outline at least 3 × 3 m. The door faces world +Z. | Real desktop drag, save, reload, W/S through both sides of the 1.5 m doorway. Wrist selection. |
+| Room | Drag an outline at least 3 × 3 m. The mint threshold faces one clear adjacent floor or defaults to +Z. Turn rotates the selected entrance. | Real desktop drag, save, reload, W/S through both sides of the 1.5 m doorway. Wrist selection. |
 | Wall | Drag along the dominant axis. Check width against the grid. | Mouse drag and undo, solid jambs, wrist selection. |
 | Floor | Drag a platform, cross the edge and release movement. | Mouse drag and undo. Keyboard walking onto and off a 20 cm slab. Unit paths for a seam, corners, thresholds, low ceilings and overhead slabs. Wrist selection. |
 | Select | Pick a room or bulb and open Editor. | Click the room, repaint, enter a width, move X by one snap, delete, undo and compare the original root. Wrist selection. Bulb selection by pointing still needs hardware evaluation. |
@@ -30,6 +30,7 @@ Browser checks below use the independent build. Desktop runs at 1100 × 700 and 
 | Raise / Add ground | Hold and sweep. Wheel changes radius on the ground. | Mouse and simulated controller strokes. Check one stroke, no unintended step, air at the eyes, and eased support after an edit. |
 | Dig | Sweep through a hill, then undo and redo. | Mouse stroke, exact root recovery, wrist selection. |
 | Light | Tap a surface. Adjust tint, power and range. | Desktop placement and individual changes followed by undo. Reload checks light count. Wrist selection. Check bulb aim, falloff and placement height in headset. |
+| Kits | Select a sample, paint or use one tool. Expand Mix and share only when needed. | Browser capture and paste preview, undo, natural terrain and kit radius. Wrist tab entry. Real headset keyboard and clipboard still need testing. |
 | Sky and lighting | Change sky, ambient strength, sun strength, direction and altitude. | Each desktop setting changes the root without generating additional voxel mesh bytes. A lighting edit survives the simulated device-to-device save. |
 | Undo and Redo | Use dock, Ctrl/Cmd+Z and redo, or B/Y while editing. | Desktop Ctrl+Z/Y and dock buttons. Simulated B restores the pre-stroke root. Check Y and left-handed comfort on device. |
 | Overview / God’s eye | Zoom, pan and fit. Use one grip to move, two to scale and turn. | Room tool survives entry. Fit returns to framing. Touch pinch and simulated two-grip scale preserve the revision. Unit checks cover midpoint, yaw, clamping and one-hand release. |

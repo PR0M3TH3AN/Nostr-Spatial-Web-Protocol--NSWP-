@@ -1,7 +1,13 @@
+import { paint, type Paint } from "../catalog.js";
+
 /** Optional, canonical extension. Older recipes without a layout keep their original hash. All lengths in mm. */
 export type Brush = "room" | "wall" | "floor";
 export type Finish = "gray" | "orange";
+export const faces = ["+Z", "-X", "-Z", "+X"] as const;
+export type Face = (typeof faces)[number];
 export interface Block {
+  door?: Face;
+  tint?: number;
   type: Brush;
   x: number;
   y: number;
@@ -21,6 +27,7 @@ export interface Lamp {
   color: number;
 }
 export interface Studio {
+  paint?: Paint;
   blocks: Block[];
   lights: Lamp[];
   sky: number;
@@ -74,11 +81,15 @@ export function layout(input: unknown): Studio {
       thickness = n(b.thickness, 100, 500);
     if (p.x + w > 32000 || p.z + d > 32000 || p.y + h > 24000 || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
       throw Error("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
-    return { ...p, type, w, d, h, thickness, finish: finish(b.finish) };
+    if (b.door !== undefined && (type !== "room" || !faces.includes(b.door))) throw Error("Unsupported doorway.");
+    return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
+      ...(b.tint !== undefined ? { tint: n(b.tint, 0, 0xffffff) } : {}),
+      ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
   return {
     blocks,
     lights,
+    ...(s.paint !== undefined ? { paint: paint(s.paint) } : {}),
     sky: n(s.sky, 0, 0xffffff),
     fill: n(s.fill, 0, 400),
     sun: n(s.sun, 0, 600),
@@ -90,8 +101,10 @@ export function layout(input: unknown): Studio {
 
 /** A room is a single editable brush with a floor, three walls and a split fourth wall with a 1.5 × 2.2 m opening. */
 export function pieces(b: Block) {
-  const { x, y, z, w, h, d, thickness: t } = b;
   if (b.type !== "room") return [b];
+  const { x, y, z, h, thickness: t } = b;
+  const across = b.door === "+X" || b.door === "-X";
+  const w = across ? b.d : b.w, d = across ? b.w : b.d;
   const side = (w - 1500) / 2;
   return [
     [x, y - t, z, w, t, d],
@@ -101,7 +114,45 @@ export function pieces(b: Block) {
     [x, y, z + d - t, side, h, t],
     [x + w - side, y, z + d - t, side, h, t],
     [x + side, y + 2200, z + d - t, 1500, h - 2200, t],
-  ].map(([x, y, z, w, h, d]) => ({ ...b, x, y, z, w, h, d }));
+  ].map(([u, y, v, width, h, depth]) => {
+    if (b.door === "-X" || b.door === "-Z") v = z + d - (v - z) - depth;
+    return across
+      ? { ...b, x: x + (v - z), y, z: z + (u - x), w: depth, h, d: width }
+      : { ...b, x: u, y, z: v, w: width, h, d: depth };
+  });
+}
+
+/** Only infer from an unambiguous, level approach. Never rewrite a neighbour.
+ * Keep the opening free of head-height obstructions and high thresholds. */
+export function approach(room: Block, neighbours: Block[]): Face | undefined {
+  if (room.type !== "room" || room.w < 3000 || room.d < 3000) return;
+  let result: Face | undefined;
+  for (const side of faces) {
+    const across = side === "+X" || side === "-X";
+    const positive = side === "+X" || side === "+Z";
+    const edge = across ? room.x + (positive ? room.w : 0) : room.z + (positive ? room.d : 0);
+    const center = across ? room.z + room.d / 2 : room.x + room.w / 2;
+    let path = false;
+    for (const p of neighbours) {
+      if (p === room || p.y + p.h <= room.y - 500 || p.y >= room.y + 2200) continue;
+      const start = across ? p.x : p.z, end = start + (across ? p.w : p.d);
+      const near = positive ? start - edge : edge - end;
+      const far = positive ? end - edge : edge - start;
+      const lo = across ? p.z : p.x, hi = lo + (across ? p.d : p.w);
+      if (lo >= center + 750 || hi <= center - 750 || near > 500 || far <= -room.thickness) continue;
+      if (p.type !== "floor" || p.y + p.h > room.y + 500 ||
+          (near < 230 && p.y + p.h > room.y + 200)) {
+        path = false;
+        break;
+      }
+      if (Math.abs(near) <= 250 && far >= 750 && lo <= center - 500 && hi >= center + 500) path = true;
+    }
+    if (path) {
+      if (result) return;
+      result = side;
+    }
+  }
+  return result;
 }
 
 export function footprint(type: Brush, start: number[], end: number[], snap: number, height: number, thickness: number, finish: Finish): Block {

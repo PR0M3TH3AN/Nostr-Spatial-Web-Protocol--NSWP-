@@ -1,6 +1,6 @@
 # Forge Alpha
 
-**Start at a desk.** Open **Overview**, choose **Room** and drag a rectangle at least 3 m across in each direction. Its door opens toward the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
+**Start at a desk.** Open **Overview**, choose **Room** and drag a rectangle at least 3 m across in each direction. The mint threshold shows the entrance. Without a nearby floor it faces the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
 
 **On a phone** the workspace starts in Explore. Open **Worlds** for saves or **Edit** to show a sliding strip of tools. **In VR** turn the wrist toward you and choose the Forge tile for Editor or My Worlds. The arch opens BitPortal.
 
@@ -20,10 +20,12 @@ Edits autosave on this browser. Browser storage is plaintext and scoped by accou
 | Control | How to use it |
 | --- | --- |
 | Editor → Build | Choose Room, Wall or Floor. Hold a trigger, drag a mouse or drag a finger. Release to commit the snapped outline. |
-| Room | Draw a footprint at least 3 × 3 m. The open-top shell has a floor and a 1.5 × 2.2 m doorway facing +Z. Draw a raised floor above a room to close the top. |
+| Room | Draw a footprint at least 3 × 3 m. The open-top shell has a floor and a 1.5 × 2.2 m doorway. Draw a floor up to one side first to orient it. Turn cycles the selected door. Editor → Build → New doors locks a direction. Draw a raised floor above a room to close the top. |
 | Select | Tap a brush or bulb. Open Build or Lighting for its parameters. Nudges use the current snap interval. |
 | Grid | Thin lines every 25 cm, darker lines every metre and light lines every 4 m. Gray and orange share the same metric coordinates. Natural terrain shading remains optional. |
 | Lighting | Place a point light on a surface. Adjust its height, tint, power and range. Set the plain sky color, ambient fill and sun strength, azimuth and elevation. |
+| Editor → Kits | Preview Studio, Orchard or Fjord. Apply paint independently of building settings, Raise and Dig. Pin a selected brush color in Build to protect it from later palette swaps. |
+| Mix and share | Mix individual colors, capture the current setup under a name, copy a code or paste one to preview. The custom tile lasts for this session. Keep the code to reuse the tools. [Design and limits](kits.md) |
 | Terrain | Choose Add ground or Dig. Change brush radius with the buttons or scroll at ground level. B or Y undoes while editing. Desktop also supports Ctrl/Cmd+Z and redo. |
 | God’s eye | In VR hold one grip to translate and two to scale and rotate. Tracked fingertip pinches can grab the model. On a flat screen drag with no brush active, pinch and twist, or scroll to zoom. |
 | Walk here | Choose open ground in the model with a tap or trigger. Return to ground goes back to the previous location. Fit landscape restores the overview framing. |

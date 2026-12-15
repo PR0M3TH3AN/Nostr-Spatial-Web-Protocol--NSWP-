@@ -1,9 +1,10 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { choices, construction } from "./catalog.js";
+import { library } from "./kits.js";
+import { choices, construction, original } from "./catalog.js";
 import type { Tool } from "./blockout.js";
-import { MAX_BLOCKS, MAX_LIGHTS, type Studio } from "./voxel/studio.js";
+import { faces, MAX_BLOCKS, MAX_LIGHTS, type Studio } from "./voxel/studio.js";
 
 function cycle<T>(options: T[], v: T) {
   return options[(options.indexOf(v) + 1) % options.length];
@@ -30,14 +31,15 @@ export function authoring(kit: WorldKit, f: Forge) {
     label: "Editor",
     icon: "raise",
     note: () =>
+      f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
       f.panel === "build"
-        ? b.state.blocks.length + " / " + MAX_BLOCKS + " brushes · Drag to draw. Rooms open toward +Z. Grid lines every 25 cm, 1 m and 4 m."
+        ? b.state.blocks.length + " / " + MAX_BLOCKS + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
           ? b.state.lights.length + " / " + MAX_LIGHTS + " lights · Select a bulb to adjust it. Tap a surface to place a light."
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom.",
   });
   const actions: UiAction[] = [];
-  for (const panel of ["build", "terrain", "lighting"] as const)
+  for (const panel of ["build", "terrain", "lighting", "kits"] as const)
     actions.push({
       id: "fg-tab-" + panel,
       section: "forge",
@@ -51,7 +53,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     });
   actions.push(
     { id: "fg-release", section: "forge", icon: "close", label: "Put tool away", hidden: () => !f.editing && !f.view.landing, act: () => f.setMode("off") },
-    { id: "fg-explore", section: "forge", icon: "step", label: () => f.exploring ? "Edit world" : "Explore on foot", act: () => f.explore(!f.exploring) },
+    { id: "fg-explore", section: "forge", hidden: () => f.panel === "kits", icon: "step", label: () => f.exploring ? "Edit world" : "Explore on foot", act: () => f.explore(!f.exploring) },
   );
   let section = "build";
   const add = (row: UiAction) => {
@@ -112,6 +114,21 @@ export function authoring(kit: WorldKit, f: Forge) {
   tool("room", "Room", "room");
   tool("floor", "Floor", "full");
   tool("select", "Select", "pin");
+  add({
+    id: "fg-entrance",
+    label: () => "New doors · " + (b.door === "Auto" ? "Face floor" : b.door),
+    hidden: () => b.tool !== "room",
+    act() { b.door = cycle(["Auto", ...faces], b.door); },
+  });
+  add({
+    id: "fg-turn",
+    label: () => "Turn door · " + (b.selectedBlock?.door ?? "+Z"),
+    hidden: () => b.selectedBlock?.type !== "room",
+    act: () => change(s => {
+      const p = s.blocks[b.pick!.index];
+      p.door = cycle([...faces], p.door ?? "+Z");
+    }),
+  });
   const current = () => construction.findIndex(({ settings: s }) =>
     b.snap === s.snap && b.height === s.height && b.thickness === s.thickness && b.finish === s.finish);
   add({
@@ -181,6 +198,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     act: () =>
       change((s) => {
         const p = s.blocks[b.pick!.index];
+        delete p.tint;
         p.finish = p.finish === "gray" ? "orange" : "gray";
       }),
   });
@@ -202,6 +220,16 @@ export function authoring(kit: WorldKit, f: Forge) {
         }),
     });
   }
+  add({
+    id: "fg-pin-tint",
+    hidden: noBlock,
+    label: () => b.selectedBlock?.tint === undefined ? "Pin this color" : "Use kit color",
+    act: () => change(s => {
+      const p = s.blocks[b.pick!.index];
+      if (p.tint === undefined) p.tint = (s.paint ?? original)[p.finish];
+      else delete p.tint;
+    }),
+  });
   transform(false);
   section = "lighting";
   tool("light", "Place light", "pin");
@@ -251,5 +279,7 @@ export function authoring(kit: WorldKit, f: Forge) {
   }
 
   transform(true);
+  section = "kits";
+  library(f, c, add, change);
   c.add(...actions);
 }

@@ -53,3 +53,76 @@ export async function readPreset(text: string, expected: string): Promise<ToolPr
   if (canonical(p) !== encoded || await sha256Hex(encoded) !== expected) return invalid();
   return result;
 }
+
+// Resolved paint is portable without the catalog. Grid pigments are sRGB hex,
+// natural surfaces are linear RGB in thousandths to preserve the original shader.
+export type Paint = Record<Finish, number> & { grass: number[]; rock: number[] };
+export const original: Paint = {
+  ...gridColors,
+  grass: surfaces.grass.map(c => c * 1000),
+  rock: surfaces.rock.map(c => c * 1000),
+};
+
+export function paint(p: Paint): Paint {
+  const bounded = (v: number, max: number) => {
+    if (!Number.isSafeInteger(v) || v < 0 || v > max || Object.is(v, -0)) throw Error("Invalid pigment.");
+    return v;
+  };
+  function rgb(a: number[]) {
+    if (!Array.isArray(a) || a.length !== 3) throw Error("Expected three channels.");
+    return a.map(v => bounded(v, 1000));
+  }
+  return { gray: bounded(p.gray, 0xffffff), orange: bounded(p.orange, 0xffffff), grass: rgb(p.grass), rock: rgb(p.rock) };
+}
+
+export function surfaceIndices(normals: Float32Array) {
+  const ids = new Uint8Array(normals.length / 3);
+  for (let i = 0; i < ids.length; i++) ids[i] = normals[3 * i + 1] > surfaces.steep ? 1 : 0;
+  return ids;
+}
+
+export type Collection = {
+  v: 1;
+  name: string;
+  paint: Paint;
+  build: Construction;
+  raise: number;
+  dig: number;
+};
+export const collections: Collection[] = [
+  { v: 1, name: "Studio", paint: original, build: construction[0].settings, raise: 1500, dig: 1500 },
+  {
+    v: 1, name: "Orchard", build: construction[1].settings, raise: 3000, dig: 750,
+    paint: { gray: 0xebe0bb, orange: 0xad583d, grass: [200, 385, 157], rock: [510, 457, 365] },
+  },
+  {
+    v: 1, name: "Fjord", build: { snap: 500, height: 4000, thickness: 250, finish: "orange" }, raise: 4000, dig: 1250,
+    paint: { gray: 0xb9d5d5, orange: 0x486576, grass: [144, 325, 279], rock: [260, 308, 374] },
+  },
+];
+
+function checked(c: Collection): Collection {
+  if (!c || c.v !== 1 || typeof c.name !== "string" || !/^[a-z0-9][a-z0-9 _-]{0,27}$/i.test(c.name))
+    throw Error("Use 1–28 letters, digits, spaces, _ or - for the kit name.");
+  const { snap, height, thickness, finish } = c.build;
+  if (!choices.snap.includes(snap) || !choices.height.includes(height) || !choices.thickness.includes(thickness) ||
+      (finish !== "orange" && finish !== "gray")) throw Error("Unknown construction settings.");
+  for (const r of [c.raise, c.dig])
+    if (!Number.isInteger(r) || r < 500 || r > 4000 || r % 250) throw Error("Invalid sculpt radius.");
+  return { v: 1, name: c.name, paint: paint(c.paint), build: { snap, height, thickness, finish }, raise: c.raise, dig: c.dig };
+}
+
+// A checksum catches corruption, it makes no claim about who made a kit.
+// Only this bounded data shape is accepted. There is no URL or script loader.
+export async function encodeKit(c: Collection) {
+  const body = canonical(checked(c));
+  return "fg1." + await sha256Hex(body) + "." + body;
+}
+export async function decodeKit(code: string): Promise<Collection> {
+  if (code.length > 500 || !/^fg1\.[a-f0-9]{64}\./.test(code)) throw Error("Expected a Forge kit.");
+  try {
+    const c = checked(JSON.parse(code.slice(69)));
+    if (await encodeKit(c) === code) return c;
+  } catch { /* No untrusted content in error messages. */ }
+  throw Error("Damaged or unsupported Forge kit.");
+}

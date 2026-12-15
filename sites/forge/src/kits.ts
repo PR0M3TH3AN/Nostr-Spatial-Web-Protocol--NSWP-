@@ -1,0 +1,148 @@
+import type { UiAction } from "nswp-sdk/ui";
+import type { WorldKit } from "../../shared/world.js";
+import type { Forge } from "./forge.js";
+import { collections, decodeKit, encodeKit, original, type Collection } from "./catalog.js";
+import type { Studio } from "./voxel/studio.js";
+
+const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
+const linear = (rgb: number[]) => "color(srgb-linear " + rgb.map(v => v / 1000).join(" ") + ")";
+
+// A reusable swatch, drawn once, even in stereo. No scene, remote images or GPU readback.
+function sample({ paint: p }: Collection) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const c = canvas.getContext("2d")!;
+  c.fillStyle = "#dae8e8";
+  c.fillRect(0, 0, 128, 128);
+  function shape(color: string, ...points: number[]) {
+    c.beginPath();
+    for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]);
+    c.closePath();
+    c.fillStyle = color;
+    c.fill();
+  }
+  shape(linear(p.rock), 0, 60, 30, 19, 52, 44, 96, 12, 128, 50, 128, 100, 0, 100);
+  shape(linear(p.grass), 0, 54, 128, 74, 128, 128, 0, 128);
+  shape(hex(p.gray), 23, 76, 64, 60, 105, 76, 66, 97);
+  shape(hex(p.orange), 23, 76, 23, 47, 64, 31, 64, 60);
+  shape(hex(p.gray), 64, 31, 105, 47, 105, 76, 64, 60);
+  shape("#172f3444", 64, 31, 105, 47, 105, 76, 64, 60);
+  shape(hex(p.orange), 23, 47, 53, 61, 53, 90, 23, 76);
+  shape(hex(p.orange), 73, 62, 105, 47, 105, 76, 73, 92);
+  shape("#172f3444", 23, 47, 53, 61, 53, 90, 23, 76);
+  shape(hex(p.gray), 54, 91, 68, 97, 35, 128, 13, 128);
+  return canvas;
+}
+
+export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) => void,
+  change: (apply: (s: Studio) => void) => Promise<void>) {
+  let chosen = collections[0], shared = "", custom: Collection | undefined;
+  let image: HTMLCanvasElement | null = null, revision = 0;
+  const b = f.blockout;
+  let expanded = false;
+  function choose(kit: Collection) {
+    chosen = kit;
+    shared = "";
+    const token = ++revision;
+    void encodeKit(kit).then(code => {
+      if (token !== revision) return;
+      shared = code;
+      c.add();
+    }).catch(() => f.refuse("Unable to prepare this kit."));
+  }
+  add({
+    id: "fg-kit-apply", label: () => "Paint world · " + chosen.name, icon: "panel", tone: "primary",
+    act: () => change(s => {
+      if (chosen === collections[0]) delete s.paint;
+      else s.paint = structuredClone(chosen.paint);
+    }),
+  });
+  add({
+    id: "fg-kit-build", label: "Use building settings", icon: "room",
+    act() {
+      Object.assign(b, chosen.build);
+      f.panel = "build";
+      f.setMode("off", "room");
+    },
+  });
+  // Lazy pictures keep Worlds and the editing hot path free of catalog work.
+  for (const [i, kit] of collections.entries()) {
+    let tile: HTMLCanvasElement | undefined;
+    add({
+      id: "fg-kit-" + i, kind: "tile", label: kit.name, picture: () => tile ??= sample(kit),
+      on: () => chosen === kit, act: () => choose(kit),
+    });
+  }
+  add({
+    id: "fg-kit-custom", kind: "tile", label: () => custom?.name ?? "Custom",
+    picture: () => image, hidden: () => !custom, on: () => custom === chosen,
+    act() { if (custom) choose(custom); },
+  });
+  add({
+    id: "fg-kit-inspect", kind: "line",
+    label: () => chosen.name + " · " + chosen.build.height / 1000 + " m walls · " + chosen.build.snap / 1000 + " m snap",
+    act() {},
+  });
+  for (const op of ["raise", "dig"] as const) add({
+    id: "fg-kit-" + op, icon: "raise",
+    label: () => (op === "raise" ? "Raise" : "Dig") + " · " + chosen[op] / 1000 + " m radius",
+    act() {
+      f.panel = "terrain";
+      f.setMode(op === "raise" ? "add" : "dig");
+      f.radiusM = chosen[op] / 1000;
+      f.note();
+    },
+  });
+  add({
+    id: "fg-kit-more", label: () => expanded ? "Hide mixing and sharing" : "Mix and share",
+    on: () => expanded, act() { expanded = !expanded; },
+  });
+  add({
+    id: "fg-kit-reset", label: "Restore studio paint", hidden: () => !b.state.paint,
+    act: () => change(s => { delete s.paint; }),
+  });
+  for (const slot of ["gray", "orange", "grass", "rock"] as const) {
+    add({
+      id: "fg-mix-" + slot, hidden: () => !expanded, label: () => "Mix " + slot + " · " + chosen.name,
+      act() {
+        const p = structuredClone(b.state.paint ?? original);
+        if (slot === "gray" || slot === "orange") p[slot] = chosen.paint[slot];
+        else p[slot] = [...chosen.paint[slot]];
+        return change(s => { s.paint = p; });
+      },
+    });
+  }
+  function preview(kit: Collection) {
+    custom = kit;
+    image = sample(kit);
+    choose(kit);
+    c.say("Preview · " + kit.name + ". Choose paint or tools to apply.");
+  }
+  add({
+    id: "fg-kit-create", hidden: () => !expanded, kind: "field", label: "Capture current kit as",
+    async act(value) {
+      const { snap, height, thickness, finish } = b;
+      const r = Math.round(f.radiusM * 1000);
+      try {
+        const code = await encodeKit({
+          v: 1, name: value?.trim() ?? "", paint: b.state.paint ?? original,
+          build: { snap, height, thickness, finish },
+          raise: f.mode === "add" ? r : Math.round((f.radii.add ?? chosen.raise / 1000) * 1000),
+          dig: f.mode === "dig" ? r : Math.round((f.radii.dig ?? chosen.dig / 1000) * 1000),
+        });
+        preview(await decodeKit(code));
+      } catch (error) { f.refuse((error as Error).message); }
+    },
+  });
+  add({
+    id: "fg-kit-share", label: "Copy kit code", kind: "copy", copy: () => shared, hidden: () => !expanded || !shared, act() {},
+  });
+  add({
+    id: "fg-kit-import", hidden: () => !expanded, label: "Preview kit code", kind: "field",
+    async act(value) {
+      try { preview(await decodeKit(value?.trim() ?? "")); }
+      catch (error) { f.refuse((error as Error).message); }
+    },
+  });
+  choose(chosen);
+}

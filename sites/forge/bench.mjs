@@ -11,7 +11,7 @@ const terrain = normalize({ seed: 7, edits: [
 ] });
 const fields = candidateChunks(terrain).map(c => chunkField(terrain, c)).filter(f => f.crosses);
 const hash = createHash("sha256");
-let bytes = 0, wideBytes = 0;
+let rgbBytes = 0, bytes = 0, wideBytes = 0;
 const times = [];
 for (let pass = 0; pass < 7; pass++) {
   const start = performance.now();
@@ -21,14 +21,15 @@ for (let pass = 0; pass < 7; pass++) {
     // Widen indices for a byte-for-byte comparison with the original mesh worker.
     hash.update(m.positions).update(m.normals).update(Uint32Array.from(m.indices));
     const attributes = m.positions.byteLength + 2 * m.normals.byteLength; // includes RGB
-    bytes += attributes + m.indices.byteLength;
+    rgbBytes += attributes + m.indices.byteLength;
+    bytes += m.positions.byteLength + m.normals.byteLength + m.normals.length / 3 + m.indices.byteLength;
     wideBytes += attributes + 4 * m.indices.length;
   }
   if (pass >= 2) times.push(performance.now() - start);
 }
 const digest = hash.digest("hex");
 if (digest !== "15d9deaa696a8db9a15dc5f98c50f9f80ff7f15cb098ab046497f4f2b7620981") throw Error("Seed 7 mesh differs from reference 9ff4535e");
-console.log({ meshes: fields.length, medianMs: times.sort((a,b) => a-b)[2], bytes, wideBytes, digest });
+console.log({ meshes: fields.length, medianMs: times.sort((a,b) => a-b)[2], bytes, rgbBytes, wideBytes, digest });
 
 const r = normalize({ seed: 7, edits: Array.from({ length: 128 }, (_, i) => ({
   id: i+1, op: i%2 ? "add" : "dig", radiusMm: 800,

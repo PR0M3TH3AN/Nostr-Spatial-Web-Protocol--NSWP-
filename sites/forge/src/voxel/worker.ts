@@ -1,11 +1,11 @@
 /**
  * The Forge's mesher, off the page's thread: given a recipe and chunk names, each chunk's field and surface, timed.
- * Each answer names its job. The page stages the full batch and ignores canceled previews. Colours are chosen here too, from the slope: grass where the ground lies flat, rock
- * where it is steep. They are drawing only, never part of the world's state.
+ * Each answer names its job. The page stages the full batch and ignores canceled previews. Transfer one slope index per vertex.
+ * The palette stays on the page so repainting never needs a field job.
  *
  * No world, kit or DOM dependency beyond a worker's own `postMessage`: this file can move into the kit as it is.
  */
-import { surfaces } from "../catalog.js";
+import { surfaceIndices } from "../catalog.js";
 import { sha256Hex } from "./canonical.js";
 import { chunkField, HillCache, parseKey } from "./field.js";
 import { meshChunk, type ChunkMesh } from "./mc.js";
@@ -23,7 +23,7 @@ export interface MeshAnswer {
   job: number;
   key: string;
   /** Null where the chunk holds no surface. */
-  mesh: { positions: Float32Array; normals: Float32Array; colors: Float32Array; indices: ChunkMesh["indices"] } | null;
+  mesh: { positions: Float32Array; normals: Float32Array; ids: Uint8Array; indices: ChunkMesh["indices"] } | null;
   hillHit?: boolean;
   fieldMs: number;
   meshMs: number;
@@ -33,7 +33,6 @@ export interface MeshAnswer {
 }
 
 const hills = new HillCache();
-const { grass: GRASS, rock: ROCK, steep: STEEP } = surfaces;
 
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void };
 
@@ -60,15 +59,9 @@ async function make(job: number, recipe: Recipe, key: string, digest?: boolean):
     let mesh: MeshAnswer["mesh"] = null;
     const transfer: Transferable[] = [];
     if (m && m.indices.length) {
-      const colors = new Float32Array(m.normals.length);
-      for (let i = 0; i < m.normals.length; i += 3) {
-        const c = m.normals[i + 1]! > STEEP ? GRASS : ROCK;
-        colors[i] = c[0]!;
-        colors[i + 1] = c[1]!;
-        colors[i + 2] = c[2]!;
-      }
-      mesh = { positions: m.positions, normals: m.normals, colors, indices: m.indices };
-      transfer.push(m.positions.buffer, m.normals.buffer, colors.buffer, m.indices.buffer);
+      const ids = surfaceIndices(m.normals);
+      mesh = { positions: m.positions, normals: m.normals, ids, indices: m.indices };
+      transfer.push(m.positions.buffer, m.normals.buffer, ids.buffer, m.indices.buffer);
     }
     const answer: MeshAnswer = { job, key, mesh, hillHit: hills.hits !== before, fieldMs: t1 - t0, meshMs: t2 - t1, digest: digest ? await sha256Hex(new Uint8Array(f.values.buffer)) : null };
     return [answer, transfer];

@@ -609,6 +609,11 @@ try {
     await drag(m.page, [453, 243], [597, 360], 4);
     check("build: drag a room", await until((f) => f.ready && f.blocks === 1), await m.forge());
     const room = (await m.forge()).root;
+    await click("Turn");
+    check("dock: rotate opening", await until(f => f.ready && f.root !== room) &&
+      await m.ev(() => window.__forge.recipe().studio.blocks[0].door === "-X"), await m.forge());
+    await click("Undo");
+    check("dock: original entrance restored", await until(f => f.ready && f.root === room), await m.forge());
     await click("Select");
     await m.page.mouse.click(520, 280);
     await click("Editor");
@@ -686,6 +691,62 @@ try {
     });
     await next.frames(8);
     await next.shot("interior");
+    await next.page.close();
+    await m.page.bringToFront();
+    await click("Editor");
+    await row(/^Kits/);
+    await row(/Orchard/);
+    await m.shot("kits");
+    check("kits: inspect before applying", (await m.forge()).root === a.root, await m.forge());
+    await row(/^Mix and share/);
+    const capture = sheet.getByRole("textbox", { name: /Capture current kit/ });
+    await capture.fill("My cottage", {timeout: 4000});
+    await capture.press("Enter");
+    const custom = sheet.getByText("My cottage", {exact:true}).first();
+    await custom.waitFor({state:"visible", timeout:4000});
+    check("kits: capture shows a new tile without editing", (await m.forge()).root === a.root, await m.forge());
+    const code = await m.ev(() => window.__nswpTest.controls.view().sections.find(s => s.id === "forge")
+      .items.find(a => a.id === "fg-kit-share")?.copy);
+    const paste = sheet.getByRole("textbox", { name: /Preview kit code/ });
+    await row(/^Orchard$/);
+    await paste.fill(code, {timeout:4000});
+    await paste.press("Enter");
+    check("kits: paste a complete code to preview without applying", await m.until(async () =>
+      await sheet.getByText(/Paint world · My cottage/).first().isVisible() && (await m.forge()).root === a.root, 3000), await m.forge());
+    await row(/^Orchard$/);
+    await row(/^Paint world · Orchard/);
+    check("kits: palette without worker jobs", await until(f => f.ready && f.root !== a.root &&
+      f.meshing.bytes === a.meshing.bytes) && (await scene()).paint?.gray === 0xebe0bb, await scene());
+    await row(/^Close$/);
+    await click("Undo");
+    check("kits: undo restores original world", await until(f => f.ready && f.root === a.root), await m.forge());
+    await click("Editor");
+    await row(/^Build/);
+    await row(/^Terrain material/);
+    await until(f => f.ready && f.root !== a.root);
+    await row(/^Terrain material/);
+    await row(/^Close$/);
+    check("kits: natural material renders", await m.until(async () => (await scene()).surface === "natural", 2500), await scene());
+    await m.frames(6);
+    await m.shot("natural");
+    await click("Editor");
+    await row(/^Kits/);
+    await row(/^Raise · 3 m/);
+    check("kits: explicit radius from selected sample", await until(f => f.radiusM === 3 && f.mode === "add"), await m.forge());
+    await row(/^Close$/);
+    await click("Floor");
+    await drag(m.page, [342,279], [427,319], 4);
+    await until(f => f.ready && f.blocks === 2);
+    await click("Room");
+    await m.page.mouse.move(342,319);
+    await m.frames(3);
+    await m.page.mouse.down();
+    await m.page.mouse.move(427,410,{steps:6});
+    await m.frames(3);
+    await m.shot("approach");
+    await m.page.mouse.up();
+    check("build: floor suggests an entrance on the north wall", await until(f => f.ready && f.blocks === 3) &&
+      (await scene()).blocks[2].door === "-Z", await scene());
     check("build: no errors", !m.errors.length && !next.errors.length, [m.errors, next.errors]);
     await ctx.close();
   }
@@ -799,7 +860,7 @@ try {
     const consoleState = () => ev(() => window.__nswpTest.console.describe());
     await h.until(async () => (await consoleState()).mount === "wrist", 2500);
     for (const [name, tool] of [["Forge"], ["Build"], ["Room","room"], ["Wall","wall"], ["Floor","floor"], ["Select","select"],
-      ["Lighting"], ["Place light","light"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["My Worlds"]]) {
+      ["Lighting"], ["Place light","light"], ["Kits"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["My Worlds"]]) {
       const pressed = await ev(n => window.__nswpTest.console.pressLabelled(n), name);
       await frames(3);
       const f = await forge(), menu = await consoleState();

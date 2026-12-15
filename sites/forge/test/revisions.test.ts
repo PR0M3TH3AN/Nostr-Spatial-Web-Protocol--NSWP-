@@ -13,7 +13,7 @@ class ControlledWorker {
     for (const key of keys) out.push((error, empty) => {
       const points = new Float32Array([0,0,0, 0,0,1, 1,0,0]);
       this.onmessage({ data: { job, key, fieldMs: 1, meshMs: 1, digest: null, error,
-        mesh: error || empty ? null : { positions: points, normals: points, colors: points, indices: new Uint32Array([0,1,2]) } } });
+        mesh: error || empty ? null : { positions: points, normals: points, ids: new Uint8Array(3), indices: new Uint32Array([0,1,2]) } } });
     });
   }
 }

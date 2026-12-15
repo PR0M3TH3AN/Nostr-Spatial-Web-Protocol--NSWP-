@@ -13,7 +13,7 @@ import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
 import { candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import { LIMITS, recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
-import { Blockout, type Tool } from "./blockout.js";
+import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { studio, layout, type Studio } from "./voxel/studio.js";
 import { Overview } from "./overview.js";
 import { sculpt } from "./catalog.js";
@@ -75,7 +75,7 @@ export class Forge {
   readonly group = new THREE.Group();
   readonly blockout: Blockout;
   showSigns = false;
-  panel: "build" | "lighting" | "terrain" = "terrain";
+  panel: "build" | "lighting" | "terrain" | "kits" = "terrain";
   private building: number | "mouse" | null = null;
   private get hand() {
     return this.building ?? this.stroke?.hand;
@@ -136,7 +136,7 @@ export class Forge {
     }
   }
 
-  private readonly material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+  private readonly material = groundMaterial();
   private readonly meshes = new Map<string, THREE.Mesh>();
   private readonly jobs: MeshJobs;
   private displayed: Snapshot;
@@ -151,6 +151,7 @@ export class Forge {
   private previewWanted: string[] = [];
   mode: Mode = "off";
   radiusM = sculpt.add.radiusMm / 1000;
+  readonly radii: Partial<Record<"add" | "dig", number>> = {};
   get root(): string | null {
     return this.displayed.root;
   }
@@ -266,7 +267,7 @@ export class Forge {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(a.mesh.positions, 3));
     g.setAttribute("normal", new THREE.BufferAttribute(a.mesh.normals, 3));
-    g.setAttribute("color", new THREE.BufferAttribute(a.mesh.colors, 3));
+    g.setAttribute("surfaceId", new THREE.BufferAttribute(a.mesh.ids, 1));
     g.setIndex(new THREE.BufferAttribute(a.mesh.indices, 1));
     // Marching Cubes emits positions inside the chunk. Avoid a vertex scan on the XR thread.
     const { cx, cy, cz } = parseKey(a.key);
@@ -300,8 +301,8 @@ export class Forge {
     answers.forEach((a, i) => {
       if (a.hillHit) this.stats.hillHits++;
       if (a.mesh) {
-        const { positions, normals, colors, indices } = a.mesh;
-        this.stats.bytes += positions.byteLength + normals.byteLength + colors.byteLength + indices.byteLength;
+        const { positions, normals, ids, indices } = a.mesh;
+        this.stats.bytes += positions.byteLength + normals.byteLength + ids.byteLength + indices.byteLength;
         this.stats.triangles += indices.length / 3;
       }
       this.stats.fieldMs.push(a.fieldMs);
@@ -1015,6 +1016,7 @@ export class Forge {
     }
     this.view.landing = false;
 
+    if (this.mode !== "off") this.radii[this.mode] = this.radiusM;
     this.mode = mode;
     // While sculpting, the terrain means "fire": a headset's trigger on it is the Forge's, not a step to where it points.
     this.means?.done();
