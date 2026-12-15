@@ -105,6 +105,10 @@ try {
       .catch((e) => {
         throw Error(e + " " + errors.join());
       });
+    if (published && doc.recipe.studio?.entities) {
+      const check=await page.evaluate(()=>window.__forge.arrival());
+      if(!check.ok)throw Error(slug+" "+check.message);
+    }
     if (doc.recipe.studio.backdrop)
       await page.waitForFunction(() => window.__nswpTest.state.forge.skyTriangles > 0, null, { timeout: 30000 });
     const data = await page.evaluate(() => ({

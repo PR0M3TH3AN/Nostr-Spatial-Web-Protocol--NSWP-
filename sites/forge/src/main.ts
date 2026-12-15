@@ -10,7 +10,7 @@
  *   ?root=<hex>    reopen the state kept on this device under that hash (checked against it)
  *   ?recipe=<url>  open a recipe from a file (same site), checked and named by its hash
  *   ?seed=<n>      a new world from a seed
- * With none, the last state kept on this device, or a new world from seed 1.
+ * Use ?resume=1 for the guest draft. Plain arrivals always open a flat, unsaved editor.
  */
 import * as THREE from "three";
 import { arrival } from "nswp-sdk";
@@ -24,6 +24,7 @@ import { myWorlds } from "./worlds.js";
 import { opening } from "./opening.js";
 
 import { doorAt, readLevel, visit } from "./doors.js";
+import { entryPoint, defaultEntrance } from "./entities.js";
 import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
@@ -46,7 +47,7 @@ void startWorld({
   site: level ? "forge-" + level.slug : "forge",
   quiet: !level,
   title: level?.name ?? "The Forge · Alpha",
-  items: level?.items ?? "none",
+  items: level?.items ?? "allowed",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
   purpose:
     level?.summary ??
@@ -54,19 +55,7 @@ void startWorld({
   palette: { ground: 0x202630, accent: 0xffad54, text: "#f5f7ff" },
   environment: { skyline: false, constellations: false, dust: false },
   entryPoints: {
-    "main-entrance": {
-      position: [0, 0, 4],
-      yaw: 0,
-      places: [
-        { position: [-1.2, 0, 4], yaw: 0 },
-        { position: [1.2, 0, 4], yaw: 0 },
-        { position: [-2.4, 0, 4], yaw: 0 },
-        { position: [2.4, 0, 4], yaw: 0 },
-        { position: [0, 0, 5.2], yaw: 0 },
-        { position: [-1.2, 0, 5.2], yaw: 0 },
-        { position: [1.2, 0, 5.2], yaw: 0 },
-      ],
-    },
+    "main-entrance": entryPoint(level?.spawn ?? defaultEntrance),
   },
   doors: level ? [] : studio.doors,
   middle: [0, 0],
@@ -172,6 +161,7 @@ void startWorld({
     void load
       .then(async (o) => {
         forge = new Forge(kit, o.recipe);
+        forge.published = !!level;
         forge.watch();
         if (!level) {
           forge.listenDesk();
@@ -184,18 +174,20 @@ void startWorld({
         }
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
-        if (!(await forge.build(!source && o.from !== "recovery"))) return;
+        if (!(await forge.build(!source && o.from !== "recovery" && o.from !== "new"))) return;
         if (level) {
+          if (level.spawn) forge.arrivePublished(true);
           guests = company(kit, forge, level);
           kit.controls.add({
             id: "open-in-forge", section: "travel", icon: "raise", label: "Open in the Forge",
             act: () => visit(kit, level, true),
           });
         } else {
+          forge.inspectEntrance();
           authoring(kit, forge);
           rows(forge);
           forge.team = new Coop(kit, forge);
-          myWorlds(kit, forge, editing);
+          myWorlds(kit, forge, editing, o.from === "new");
           kit.controls.setPlaying(true);
           refreshTools = toolbar(kit, forge);
         }
@@ -231,6 +223,7 @@ void startWorld({
         recipe: () => (forge ? structuredClone(forge.recipe()) : null),
         offset: () => forge?.groundOffset ?? null,
         groundHere: () => forge?.groundHere() ?? null,
+        arrival: () => forge?.checkEntrance(),
         eyeClear: () => forge?.eyeClearNow() ?? null,
         canStand: (x: number, z: number) => forge?.canStand(x, z) ?? false,
         signs: () => forge?.signTops() ?? null,

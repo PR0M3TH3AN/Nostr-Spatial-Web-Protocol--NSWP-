@@ -112,8 +112,9 @@ async function profile(mode) {
     await panel.getByText("Portable items · Off").waitFor();
     await page.waitForFunction(() => window.__forge.recipe().studio.visitors.items === "none");
     assert.equal(await page.evaluate(() => window.__nswpTest.hud.open), false);
-    await panel.getByText("Browse #forge examples").click();
-    await panel.getByText("Visit Woodland", { exact: true }).click();
+    await panel.getByText("Official worlds", { exact: true }).click();
+    await panel.getByRole("button", { name: /^Woodland/ }).first().click();
+    await panel.getByText("Travel here", { exact: true }).click();
     assert.equal((await travel("/woodland")).naddr.identifier, "forge-woodland");
     console.log(mode, "editor handoff, settings and confirmed return to Woodland");
   } catch (e) {

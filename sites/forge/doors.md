@@ -5,7 +5,7 @@ The editor lives at https://forge.bitblocks.network/. Each listed project gets a
 ## Share from the editor
 
 1. In My Worlds choose **Share current landscape publicly…**. A public post includes the editable landscape. Keep confidential work in local or private account saves.
-2. For a Cyberspace listing choose **Post only · Configure a door**. Review portable items, player models, local guide and local companion. All four start off. Confirm the public post with your signer.
+2. For a Cyberspace listing choose **Post only · Configure a door**. Review portable items, player models, local guide and local companion. Portable items start allowed. Creators can turn them off. Player models, the guide and the companion start off. Confirm the public post with your signer.
 3. Give the Forge operator the public nevent to review. Anyone can open the post directly. A door also requires approval from the host that owns its address.
 
 Every new public landscape carries the visible hashtag **#forge** and Nostr topic `["t","forge"]`. So does every landscape door. Search Cyberspace for **#forge** or filter relay queries by `"#t":["forge"]` and kind 1 for editable posts or 37300 for doors. Private saves never enter this flow.

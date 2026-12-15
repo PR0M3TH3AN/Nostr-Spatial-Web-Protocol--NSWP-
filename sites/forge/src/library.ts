@@ -186,6 +186,15 @@ export class Library {
     if (recipe) this.store.setItem(this.prefix + info.root, recipeText(recipe));
     this.store.setItem(this.prefix + "library", writeList(rows));
   }
+  // Keep an unnamed autosave reachable before the next drawing moves the last pointer.
+  async recoverDraft(current?:string|null) {
+    const root=this.store.getItem(this.prefix+"last");
+    if(!root || root===current || !isHex64(root) || this.list().some(r=>r.root===root))return;
+    const recipe=checked(JSON.parse(this.store.getItem(this.prefix+root)??"null"));
+    if(await stateRoot(recipe)!==root) throw Error("Draft does not match its hash.");
+    if(!recipe.studio && !recipe.edits.length && recipe.terrain.heightMm===0 && recipe.seed===1)return;
+    if(!this.list().some(r=>r.root===root))this.put({world:id(),root,name:"Recovered draft",date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
+  }
   async get(info: Entry) {
     const text = this.store.getItem(this.prefix + info.root);
     if (!text) return null;

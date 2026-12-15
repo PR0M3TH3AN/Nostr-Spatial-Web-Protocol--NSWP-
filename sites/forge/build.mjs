@@ -1,6 +1,6 @@
 // Standalone Forge alpha. This world has its own publisher and is released independently.
 import { connectSrc } from "../../scripts/site-connect.mjs";
-import { verifyEvent, getTagValue } from "@nswp/core";
+import { ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
 import { ravine } from "./ravine.mjs";
 import { woodland } from "./woodland.mjs";
 import { orchard } from "./orchard.mjs";
@@ -37,6 +37,7 @@ const common = {
 await build({
   ...common,
   entryPoints: { app: join(dir, "src", "main.ts") },
+  define: { __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
@@ -119,7 +120,7 @@ const csp = [
 ].join("; ");
 const headers = [
   {
-    source: "/(.*)",
+    source: "/((?!item-box\\.html$).*)",
     headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "no-referrer" },
@@ -167,6 +168,15 @@ const carried = headers[0].headers.map((h) =>
     ? { ...h, value: csp.replace(/connect-src [^;]+/, connectSrc({ world: true, carries: true })) }
     : h,
 );
+// Mirror the standard world build. Item code belongs only in the isolated kit page.
+writeFileSync(join(out,"item-box.html"), ITEM_BOX_HTML);
+headers.push({source:"/item-box\\.html", headers:[
+  {key:"Content-Security-Policy",value:itemBoxCsp(framers)},
+  {key:"Cache-Control",value:"no-cache"},
+  {key:"Referrer-Policy",value:"no-referrer"},
+  {key:"X-Content-Type-Options",value:"nosniff"}
+]});
+if(world.items==="allowed") headers.push({source:"/(?:index\\.html)?",headers:carried});
 for (const row of catalog) {
   const { slug, author, world: id, root: hash, post, name, items, skins, npc, companion } = row;
   const d = "forge-" + slug;
@@ -253,6 +263,9 @@ if (!process.argv.includes("--before-pictures")) {
       writeFileSync(join(out, "previews", file), bytes);
     }
   }
+  writeFileSync(join(out,"forge-doors.json"),JSON.stringify(catalog.map(row=>({
+    row:{...row,published:read("posts/"+row.post+".json").created_at},event:read(row.slug+".event.json")
+  }))));
   mkdirSync(join(out, ".well-known"));
   writeFileSync(join(out, ".well-known/nswp.json"), JSON.stringify(manifest, null, 2) + "\n");
 }

@@ -2,15 +2,64 @@
 
 **Start at a desk.** Open **Overview**, choose **Room** and drag a rectangle at least 3 m across in each direction. The mint threshold shows the entrance. Without a nearby floor it faces the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
 
-**On a phone** the workspace opens in Edit with no brush selected. Slide the tool strip or choose **Worlds** for saves. **In VR** turn the wrist toward you and choose the Forge tile for Editor, My Worlds or Co-op. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+**On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** turn the wrist toward you and choose the Forge tile for Editor or My Worlds. Co-op is under Editor. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+
+## Move between map and street
+
+Open **Overview**. With **Pan** selected, drag to move the landscape and double-click open ground to stand there. Scroll at the point you want to inspect. Right-drag or hold Shift and drag to orbit and tilt. Middle drag pans even with a brush selected. **Fit** restores the overhead view. On touch, use two fingers to pan, pinch and turn, **Tilt** to switch angle, then **Walk** and tap open ground. In VR use the grips to move and scale the miniature and **Walk** to land.
+
+The **Forge** inspector on desktop and touch keeps tool settings beside the canvas. **Done** closes it and leaves the tool ready. The same actions are on the wrist. The arch gives the screen to BitPortal. Use its bag for portable items. Enter **Explore** to use an item without a brush capturing your input. Use **Space** on foot with tools put away, or **Jump** in Explore. On a published example, choose **People** in the kit menu or interact with the guide. Ask “where am I?” or say “hello”. If enabled, call a companion and try “follow me” or “stay”. Responses use local skills and the door description.
+
+## Draw a volume or link levels
+
+1. Choose **Volumes** or **Editor → Entities → Volumes & doors**. Cycle **Type**, choose a signal or destination where needed, then close the inspector. Drag over terrain or a floor. Across a doorway, drag from jamb to jamb.
+2. Reopen **Volumes**. A light outline marks the selection. Cycle **Next** to inspect existing boxes. Set position, dimensions, elevation and rotation, or delete the selection. Choose **New volume** before changing defaults to draw another kind.
+3. Choose **Explore** to test. Put the entrance and the spot where you return to walking clear of walls. Use **Walk** to pick another landing if it is blocked. Return to Edit to reset the local signal state.
+
+| Type | Behavior in Explore |
+| --- | --- |
+| Boundary | The orange box disappears. It blocks locomotion and proposed arrivals. It cannot stop physical room-scale motion. |
+| Trigger | Enter the yellow box to switch a signal on. Leave to switch it off. |
+| Sound & music | Preview an effect, a short melody or the next kit music track. Walk in or switch its signal on to hear it. |
+| Door | Use a solid, paneled door to request travel. |
+| Water portal | Use the rippling BitPortal surface to request travel. |
+| Level transition | Walk through a hidden region or activate its signal with a switch or trigger. |
+
+**Example.** Draw a trigger across the entrance to a hall. Set it to signal 3. Place a **Sound & music** volume with **chimes** on 3, then add a sign with alternate text on 3. Entering the hall changes the text and plays a phrase. Use another channel for a **Level transition** at the far end. Choose a catalog destination or paste a world door’s `naddr`. The visitor can review the destination in BitPortal and stay. A level link makes no promise to transfer campaign state.
+
+Use a separate signal for each independent interaction. Same-channel sensing areas work together while occupied. Starting inside one requires leaving and returning before it can fire. Co-editing shares the authored data. The current playtest runs locally.
+
+## Browse worlds
+
+The Forge door and the site root start a blank editor. When a local draft is available, choose **Continue your world** or **Start new** on the toolbar or in the wrist Editor. Starting new leaves the previous draft in **My Worlds**. Use `?resume=1` to request the last local workspace explicitly. A direct link to a reviewed level opens that destination as a visitor.
+
+Open **Worlds** or the **My Worlds** wrist tab. Browse Official for releases from the Forge key, Community for signed public #forge creations, or your own posts when signed in. Search titles, descriptions, kits or author keys. Filter by category and switch from newest to door ratings. Ratings reflect your own and available followed accounts' votes. Public results are a bounded relay sample. Newer verified posts replace older versions by maker and world. Private saves and device drafts stay separate.
+
+Choose **Edit a copy** to build on another maker's post. **Travel here** goes to a reviewed door. If there is only a recipe, **Playtest a copy** explores it locally. A public post on its own does not publish a door.
+
+## Make a sign, button or gate
+
+Use **Signs** or **Editor → Entities → Signs & buttons**. Aim at a wall, ground or a console top to place a panel. Set width, face, type, colour and text. Use **Letters** for a label without a backing. There are four system font families, widths from 0.2 to 8 m and up to 16 panels per world.
+
+For a working entrance, put a **Switch** beside a doorway. Set its text to “Open” and its second text to “Close”. Place **Gate · open on signal** in the opening. Give both the same signal number. Explore and use the switch to open the passage. Add a display with the same signal to show “Locked” or “Welcome” across the room.
+
+**Start game** sets a signal and **Stop game** clears it. Use that to switch screens or spawn and remove a simple prop. Wind and travel to a reviewed level are also available. Button rules run through the Director locally. Play state resets between tests. The controls do not delete arbitrary objects or launch a campaign by themselves.
+
+## Choose the main entrance
+
+Select **Overview → Entities** on desktop. In VR open **Editor → Entities → Player spawn** on the wrist. Aim at open terrain or a walkable floor. Tap or drag with the trigger to move the group. The golden figure is the first arrival. Seven mint figures show the other places reserved for a room. The arrow points forward. Turn by 15° at a time, use Free for fine placement or Snap for alignment, then choose **Test arrival**. End co-op before testing. Close the inspector to resume other tools.
+
+If a saved entrance is blocked, visitors use a clear place at the default entrance or nearby. Opening the world for editing selects the original entrance for repair. A crossed marker needs attention. Look for a drop, water, a wall or a low ceiling. The check uses all eight places. An unfinished entrance can stay in a draft. **Restore** returns to the original positions. Old landscapes keep those positions until edited. Entrance placement uses the normal save, co-op and undo paths. This first entity is the default entrance only. Named spawns and in-editor panorama capture are separate work.
+
+Plants and newly placed terrain lights follow the rendered soil. Raising or digging updates the preview. If soil disappears, unsupported growth is hidden until support returns. Building elevations stay fixed. Existing lights and lights placed on structures keep their authored height. Test arrival again after changing the ground or a floor. A door still requires the [operator workflow](doors.md).
 
 ## Visitors and makers
 
 A published path such as /woodland opens a regular BitPortal room. In **Travel**, choose **Open in the Forge** and confirm the crossing. The kit carries the reviewed slug in the entry field of the editor door. A visitor edits a local copy. The maker can continue a matching current account revision. Saving or publishing always takes a separate action.
 
-In the editor choose **Worlds → Browse #forge examples**, then **Visit** for the full room or **Edit** for a copy. The arch still gives access to the kit while the editor steps aside. F2 previews edits only in the workshop.
+In the editor choose **Worlds → Official worlds**, then select a world and choose **Travel here** for the full room or **Edit** for a copy. The arch still gives access to the kit while the editor steps aside. F2 previews edits only in the workshop.
 
-**My Worlds → Visitor settings** controls portable items, player skins, the local guide and a visitor-summoned companion. New worlds start with all four enabled. Finish co-op before changing these choices. Settings travel in the recipe and a door request signs them again. Mismatches are rejected. Existing signed rooms retain their settings. Scripted items require the separately reviewed kit item runner and headers.
+**My Worlds → Visitor settings** controls portable items, player skins, the local guide and a visitor-summoned companion. New worlds start with all four enabled. Finish co-op before changing these choices. Settings travel in the recipe and a door request signs them again. Mismatches are rejected. Existing signed rooms retain their settings. Forge serves the kit’s isolated item runner and its security headers.
 
 Sharing a public post requires a full login. Choose **Share current landscape publicly** to sign in or secure a guest account. Returning with the same revision resumes the review. Publishing needs a separate confirmation. Door signing still requires the planned BitLogin and kit support.
 
@@ -18,14 +67,14 @@ Sharing a public post requires a full login. Choose **Share current landscape pu
 
 1. Enter Woodland through Cyberspace in BitBrowser. Check that the wrist opens Travel and People. Look for any editor strip or Visit/Edit panel.
 2. Walk forward with the left stick and turn. Check that the terrain follows your feet. Try a controller trigger, then a grip. Neither should sculpt or scale the landscape.
-3. Ask the guide about the room and call and dismiss the local companion in People. Check a second visitor’s skin. After the item runner ships, try an allowed portable item and confirm a restricted room refuses it.
+3. Ask the guide about the room and call and dismiss the local companion in People. Check a second visitor’s skin. Try an allowed portable item and confirm a restricted room refuses it.
 4. Use **Travel → Open in the Forge**. Confirm the editor address, check that Woodland opens and verify the editor controls replace the visitor HUD. Make one edit and save a copy.
-5. From the wrist open **My Worlds → Browse #forge examples → Visit Woodland**. Confirm the crossing, verify the original terrain, then return to Cyberspace.
+5. From the wrist open **My Worlds → Official worlds → Woodland → Travel here**. Confirm the crossing, verify the original terrain, then return to Cyberspace.
 
 ## Create together
 
 1. Everyone joins the same BitPortal room and opens the same revision. An empty flat studio works too. For a shared design use the same file or exact public event. Enter **Overview** or use **Co-op → Enter Overview**.
-2. One builder chooses **Co-op → Host shared editing**. Others choose **Ask to join**. Check the name and short session key before pressing **Allow**. Use a private room for private designs. Everyone in the room can read the edit messages, including people without permission to edit.
+2. One builder chooses **Editor → Co-op → Host shared editing**. Others choose **Ask to join**. Check the name and short session key before pressing **Allow**. Use a private room for private designs. Everyone in the room can read the edit messages, including people without permission to edit.
 3. Sculpt, erode, place structures, plant and change the lighting. A drag previews locally. On release the host checks and orders the proposal. Wait for the revision number before the next action. Disjoint concurrent strokes can both land. If an edit conflicts, try it again on the latest revision. Undo removes your latest independent terrain stroke. Layout undo and redo are unavailable during the session.
 4. Use **My Worlds** on the host to save the current revision to the device or to BitLogin. Other builders can save a copy. Each client also keeps its usual local recovery state when space permits. Publishing a public Nostr event requires a separate review and confirmation. Anyone with a copy can share it independently.
 5. The host can remove builders or end the session. Each client keeps its last verified version. End co-op to walk, switch worlds or replace scenery. If the host disappears, compare hashes and choose a shared save before hosting again. There is no automatic host election.
@@ -90,7 +139,7 @@ Open `?recipe=/ravine.json` for [Ravine](ravine.mjs), an editable terrain study 
 
 ## Verification
 
-Build the core first with `npm run build -w @nswp/core`. Run `npm run test:forge`, `node sites/forge/build.mjs`, `npm run trial -- trials/forge.mjs --vulkan --stereo` and `npm run gate -- --quick`. The trial substitutes a temporary signer and relays, exercises mobile and desktop, and emulates controllers in stereo. It makes no public posts.
+Build the core first with `npm run build -w @nswp/core`. Run `npm run test:forge`, `node sites/forge/build.mjs`, `npm run trial -- trials/forge.mjs --vulkan --stereo` and `npm run gate -- --quick`. Run `npm run trial -- trials/forge-play.mjs` after building the sites to exercise jumping, items, map gestures, volume editing, collision and local conversation. The trial substitutes a temporary signer and relays, exercises mobile and desktop, and emulates controllers in stereo. It makes no public posts.
 
 Run `node --import tsx sites/forge/bench.mjs` to compare a full replay with a warm erosion preview on the same 12 chunks of Ravine. The benchmark checks positions, normals, exposure and indices. It times field generation and meshing in one process. Worker messaging, the editor, display and headset compositor are excluded.
 

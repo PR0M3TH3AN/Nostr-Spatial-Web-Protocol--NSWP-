@@ -350,7 +350,7 @@ export class SketchLayer {
     }
     return true;
   }
-  aim(ray: T.Ray, best: number, out: T.Vector3) {
+  aim(ray: T.Ray, best: number, out: T.Vector3,normal?:T.Vector3) {
     let picked: { index: number; support: boolean } | undefined;
     const pos = this.geometry.attributes.position;
     for (const group of this.groups) {
@@ -371,6 +371,10 @@ export class SketchLayer {
         if (d > best) continue;
         best = d;
         out.copy(hit);
+        if(normal){
+          T.Triangle.getNormal(a,b,c,normal);
+          if(normal.dot(ray.direction)>0)normal.negate();
+        }
         picked = {
           index: group.index,
           support: group.cells.some(

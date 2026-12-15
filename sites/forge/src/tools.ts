@@ -1,5 +1,9 @@
+import {actions as actionsForSigns,fonts,styles,signs,type Sign} from "./signs.js";
+import { zoneTools } from "./zone-tools.js";
+import {catalog} from "./doors.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
+import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { library } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
@@ -36,6 +40,9 @@ export function authoring(kit: WorldKit, f: Forge) {
     label: "Editor",
     icon: "raise",
     note: () =>
+      f.panel==="visit" ? "Visiting a published level" :
+      f.panel==="team" ? "Share a revision with other builders in this room." :
+      f.panel==="entities" ? b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
       f.panel==="nature" ? "Paint a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
       f.panel === "build"
@@ -48,8 +55,13 @@ export function authoring(kit: WorldKit, f: Forge) {
           : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom.",
   });
-  const actions: UiAction[] = [];
-  for (const panel of ["build", "terrain", "nature", "lighting", "kits"] as const)
+  const actions: UiAction[] = [
+    { id: "fg-continue", label: "Continue your world", section: "forge", icon: "rewind",
+      hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.resume() },
+    { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
+      hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
+  ];
+  for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits"] as const)
     actions.push({
       id: "fg-tab-" + panel,
       section: "forge",
@@ -63,7 +75,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     });
   actions.push(
     { id: "fg-release", section: "forge", icon: "close", label: "Put tool away", hidden: () => !f.editing && !f.view.landing, act: () => f.setMode("off") },
-    { id: "fg-explore", section: "forge", hidden: () => f.panel === "kits", icon: "step", label: () => f.exploring ? "Edit world" : "Explore on foot", act: () => f.explore(!f.exploring) },
+    { id: "fg-explore", section: "forge", icon: "step", label: () => f.exploring ? "Edit world" : "Explore on foot", act: () => f.explore(!f.exploring) },
   );
   let section = "build";
   const add = (row: UiAction) => {
@@ -107,6 +119,7 @@ export function authoring(kit: WorldKit, f: Forge) {
                 translate(s,b.pick!.index,axis === "x" ? delta : 0,axis === "z" ? delta : 0);
                 return;
               }
+              if (!("type" in o) && axis==="y" && o.aboveSoil!==undefined) o.aboveSoil+=delta;
               o[axis] += delta;
               if ("type" in o && axis === "y" && o.type === "room") {
                 // Keep the base and bottom landing fixed when raising a room.
@@ -536,6 +549,70 @@ export function authoring(kit: WorldKit, f: Forge) {
   }
 
   transform(true);
+  section = "entities";
+  zoneTools(f,c,add,change);
+  const panels=f.displays;
+  const sign=()=>panels.current;
+  const hiddenSign=()=>b.tool!=="sign";
+  const update=(patch:Partial<Sign>)=>{
+    if(!panels.selected){
+      const next={...panels.draft,...patch};
+      try{signs([{...next,id:"000000000000"}]);panels.draft=next;c.add();}
+      catch(e){f.refuse((e as Error).message);}
+      return;
+    }
+    return change(s=>{
+      const i=s.signs?.findIndex(p=>p.id===panels.selected)??-1;
+      if(i>=0)s.signs![i]={...s.signs![i],...patch};
+    });
+  };
+  add({id:"fg-sign",icon:"note",label:"Signs & buttons",on:()=>!hiddenSign(),act:()=>{f.panel="entities";f.setMode("off",hiddenSign()?"sign":null);}});
+  const control=(a:UiAction)=>add({...a,hidden:()=>hiddenSign()||!!a.hidden?.()});
+  control({id:"fg-sign-info",kind:"line",label:()=>panels.selected?"Selected · Tap another sign to edit it":"New sign · Tap a surface to place",act(){}});
+  control({id:"fg-sign-new",icon:"note",label:"Copy settings to a new sign",hidden:()=>!panels.selected,act(){
+    panels.draft={...sign(),id:"",y:0};delete panels.draft.soil;panels.selected="";
+  }});
+  control({id:"fg-sign-text",kind:"field",label:()=>"Text · "+sign().text,act:v=>update({text:v?.trim()??""})});
+  const verbs={none:"Display",toggle:"Switch",start:"Start game",stop:"Stop game",wind:"Toggle wind",level:"Travel to level",gate:"Gate · open on signal",spawn:"Prop · spawn on signal",remove:"Prop · remove on signal"};
+  control({id:"fg-sign-action",icon:"play",label:()=>"Role · "+verbs[sign().action],act:()=>{
+    const action=cycle(actionsForSigns,sign().action);
+    return update({action,level:action==="level"?catalog[0].slug:undefined});
+  }});
+  control({id:"fg-sign-level",label:()=>"Level · "+(catalog.find(d=>d.slug===sign().level)?.name??"Unavailable"),hidden:()=>sign().action!=="level",act:()=>update({level:cycle(catalog.map(d=>d.slug),sign().level!)})});
+  control({id:"fg-sign-channel",label:()=>"Signal · "+sign().channel,hidden:()=>sign().action==="level",act:()=>update({channel:sign().channel%16+1})});
+  control({id:"fg-sign-next",kind:"field",label:()=>"When on · "+(sign().next||"Same text"),act:v=>update({next:v?.trim()??""})});
+  control({id:"fg-sign-font",label:()=>"Typeface · "+sign().font,act:()=>update({font:cycle(fonts,sign().font)})});
+  control({id:"fg-sign-style",label:()=>"Surface · "+sign().style,act:()=>update({style:cycle(styles,sign().style)})});
+  control({id:"fg-sign-custom",kind:"field",label:"Custom colour · #RRGGBB",act:v=>{
+    if(!v||!/^#?[0-9a-f]{6}$/i.test(v.trim()))return f.refuse("Use a colour such as #ffedc0.");
+    return update({color:parseInt(v.trim().replace("#",""),16)});
+  }});
+  control({id:"fg-sign-color",label:()=>"Colour · "+hex(sign().color),act:()=>update({color:cycle(tones,sign().color)})});
+  control({id:"fg-sign-width",kind:"field",label:()=>"Width 0.2–8 m · "+metres(sign().width),act:v=>update({width:Math.round(Number(v)*1000)})});
+  for(const dir of [-1,1]){
+    const suffix=dir>0?"-plus":"-minus";
+    control({id:"fg-sign-yaw"+suffix,hidden:()=>!panels.selected,label:()=>"Turn "+dir*15+"° · "+sign().yaw+"°",act:()=>update({yaw:(sign().yaw+360+dir*15)%360})});
+    control({id:"fg-sign-tilt"+suffix,hidden:()=>!panels.selected,label:()=>"Tilt "+dir*15+"° · "+sign().tilt+"°",act:()=>update({tilt:Math.max(-90,Math.min(90,sign().tilt+dir*15))})});
+    control({id:"fg-sign-y"+suffix,hidden:()=>!panels.selected,label:()=>dir>0?"Lift 10 cm":"Lower 10 cm",act:()=>update({y:sign().y+dir*100})});
+  }
+  control({id:"fg-sign-delete",icon:"close",tone:"warn",hidden:()=>!panels.selected,label:"Delete selected sign",act:()=>change(s=>{s.signs=s.signs?.filter(p=>p.id!==panels.selected);})});
+
+  const inactive=()=>b.tool!=="spawn";
+  add({id:"fg-spawn", icon:"step", label:"Player spawn", on:()=>!inactive(),
+    act:()=>{f.panel="entities"; f.setMode("off",inactive()?"spawn":null);}});
+  add({id:"fg-arrival-status",kind:"line",hidden:inactive,
+    label:()=> "Main entrance · "+entrance(b.state.entities).yaw+"° · "+(f.arrival?.message??"Checking…"), act(){}});
+  for(const turn of [1,-1])add({
+    id:turn>0?"fg-spawn-left":"fg-spawn-right",icon:"repeat",hidden:inactive,
+    label:turn>0?"Turn left 15°":"Turn right 15°",
+    act:()=>change(s=>{
+      const prior=entrance(s.entities);
+      s.entities=[{...prior,yaw:(prior.yaw+turn*15+360)%360}];
+    }),
+  });
+  add({id:"fg-spawn-test",icon:"step",hidden:inactive,label:"Test arrival",act:()=>f.testEntrance()});
+  add({id:"fg-spawn-reset",icon:"rewind",hidden:()=>inactive()||!b.state.entities,
+    label:"Restore default entrance",act:()=>change(s=>{delete s.entities;})});
   section = "kits";
   library(f, c, add, change);
   c.add(...actions);

@@ -1,3 +1,6 @@
+import {zones,type Zone} from "../zones.js";
+import {signs,type Sign} from "../signs.js";
+import { entities, type Entity } from "../entities.js";
 import { visitorPolicy, type Policy } from "../policy.js";
 import { normalize, type Recipe } from "./recipe.js";
 import { endpoints, stairCount, validateSketch, type Sketch } from "./sketch.js";
@@ -34,6 +37,7 @@ export interface Block {
   finish: Finish;
 }
 export interface Lamp {
+  aboveSoil?: number;
   x: number;
   y: number;
   z: number;
@@ -98,6 +102,9 @@ function marks(input?:Mark[]){
   return list.length?list:undefined;
 }
 export interface Studio {
+  entities?: Entity[];
+  signs?:Sign[];
+  zones?:Zone[];
   visitors?: Policy;
   wind?:WindSettings;
   sounds?:WindSounds;
@@ -146,6 +153,7 @@ export function layout(input: unknown): Studio {
     throw Error("Layout exceeds the editor limits.");
   const lights = s.lights.map((l) => ({
     ...point(l),
+    ...(l.aboveSoil===undefined ? {} : {aboveSoil:n(l.aboveSoil,-32000,32000)}),
     color: n(l.color, 0, 0xffffff),
     power: n(l.power, 0, 300),
     range: n(l.range, 500, 24000),
@@ -192,8 +200,12 @@ export function layout(input: unknown): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
   const joints = links(blocks, s.joints);
+  const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
   const planting=plants(s.plants), strokes=marks(s.marks);
   return {
+    ...(placed ? {entities:placed} : {}),
+    ...(volumes?{zones:volumes}:{}),
+    ...(panels?{signs:panels}:{}),
     ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),
     ...(s.visitors !== undefined ? { visitors: visitorPolicy(s.visitors) } : {}),
     ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),

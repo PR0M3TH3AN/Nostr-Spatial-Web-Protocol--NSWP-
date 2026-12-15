@@ -64,8 +64,9 @@ export interface WorldKit {
   editorRayBlocked?(slot: number): boolean;
   editorCovered?(): boolean;
   editMenu?(tab: string): void;
+  closeEditor?(): void;
   visitWorld?(url: string | undefined, title: string, naddr: string, entryPoint?: string): void;
-  editView?(change: () => void, landing?: [number, number]): void;
+  editView?(change: () => void, landing?: [number, number], yaw?: number, recovery?: EntryPointSpec): void;
   scene: THREE.Scene;
   /**
    * The words of a performance on the visitor's screen and in a headset, as they are sung (protocol/18-performances.md,
@@ -139,6 +140,8 @@ export interface WorldKit {
    * connect to the context's own destination: nothing of the visitor's would rule it.
    */
   audio: { context: BaseAudioContext; music: AudioNode; effects: AudioNode };
+  /** Advance this world’s playlist if available, keeping the visitor’s mix. */
+  nextMusic?(): boolean;
   /**
    * Step the place's music back to a tenth for a moment of this world's own (a performance, a speech), and have it
    * back by calling what this returns. Counted with every other reason, the visitor's own music among them: the
@@ -962,20 +965,29 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   /** The room's presence, once it is made (after the world builds): `kit.say` and `kit.heard` go to it. */
   let presenceNow: { say(name: string, value: unknown, options?: { roomOnly?: boolean }): boolean; heard(name: string, fn: (k: string, v: unknown) => void): () => void } | null = null;
   const heardLater: { name: string; fn: (k: string, v: unknown) => void; stop?: () => void; gone?: boolean }[] = [];
+  let pendingLanding: (() => void) | undefined;
   const kit: WorldKit = {
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
     editMenu: (tab) => hud.setOpen(true, tab),
+    closeEditor: () => hud.setOpen(false),
     visitWorld: (url, title, naddr, entryPoint) => void goLink(url, title, naddr, entryPoint),
     editorRayBlocked: (slot) => {
       aimFrom(controllers[slot]!);
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
     },
     editingBlocked: () => xrConsole.open || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
-    editView: (change, landing) => faded(() => {
-      stroll.stop();
-      change();
-      if (landing && canStand(...landing)) putHead(...landing);
-    }),
+    editView: (change, landing, yaw, recovery) => {
+      const move = () => faded(() => {
+        stroll.stop();
+        change();
+        if (landing && canStand(...landing)) putHead(...landing, yaw === undefined ? undefined : yaw - 180);
+      });
+      if (!recovery) return move();
+      // Terrain arrives asynchronously. Keep room arrivals on the same safe
+      // formation and wait for the Airlock to finish before moving the rig.
+      arrivalPlaces.splice(0, arrivalPlaces.length, ...entryPlaces(recovery, ENTRY_PLACES_ROOMS));
+      pendingLanding = move;
+    },
     scene,
     solid: (footprint) => solids.add(footprint),
     seat: (seat, options) => addSeat(seat, options),
@@ -999,6 +1011,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       sounds.setAcoustics(acoustics);
     },
     audio: { context: sounds.context, music: sounds.input("music"), effects: sounds.input("effects") },
+    nextMusic: () => sounds.nextPiece(),
     holdMusicBack: (reason) => sounds.holdBack(reason),
     jukeboxChannel,
     sound(cue) {
@@ -2739,6 +2752,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     });
     guard("the world's own update", () => {
       if (worldUpdateBroken) throw new Error("a trial's world update, thrown every frame");
+      if (pendingLanding && crossing.state === "none") {
+        const move = pendingLanding;
+        pendingLanding = undefined;
+        move();
+      }
       handle.update?.(t, dt);
     });
     // Set by the steps below (as casts, so the checker doesn't take them for null after a step that set them).

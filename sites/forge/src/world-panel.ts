@@ -151,6 +151,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     true,
   );
   return {
+    dismiss,
     open() {
       host.hidden = false;
       workspace.hidden = true;

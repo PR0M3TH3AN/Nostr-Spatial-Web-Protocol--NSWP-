@@ -1,3 +1,4 @@
+import {inspector as makeInspector} from "./inspector.js";
 import { worldPanel } from "./world-panel.js";
 import { connection } from "./voxel/architecture.js";
 import { faces } from "./voxel/studio.js";
@@ -11,7 +12,13 @@ export function toolbar(kit: WorldKit, f: Forge) {
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge workspace");
   host.hidden = true;
+  const sheet=makeInspector(kit,f,host);
+  f.openInspector=()=>{
+    if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
+    else sheet.open();
+  };
   const worlds = worldPanel(kit, host);
+  f.closeWorlds = worlds.dismiss;
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
@@ -21,6 +28,10 @@ export function toolbar(kit: WorldKit, f: Forge) {
       border:1px solid var(--line);background:var(--panel);box-shadow:0 5px 16px #0003;border-radius:12px;
       user-select:none;pointer-events:auto;box-sizing:border-box }
     :host([hidden]),[hidden]{display:none!important}
+    .resume{display:flex;justify-content:center;gap:4px;margin:4px auto;width:fit-content;max-width:100%;
+      padding:3px;background:var(--panel);border-radius:24px;flex-wrap:wrap}
+    .resume button{min-height:44px;padding:0 9px;justify-content:center;border-radius:22px}
+    .resume button:first-child{background:var(--active);color:#14191f;font-weight:650}
     nav[aria-busy=true]{opacity:.6;cursor:progress}
     nav[aria-busy=true] button{cursor:progress}
     nav{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:6px}
@@ -31,9 +42,26 @@ export function toolbar(kit: WorldKit, f: Forge) {
     button:disabled{opacity:.44;cursor:default}
     button[aria-pressed=true]{background:var(--active);color:#14191f;font-weight:650}
     button svg{height:17px;width:17px;flex-shrink:0;pointer-events:none}
+    nav button{flex-shrink:0}
+    :host([data-entity]) nav .other-tool,:host([data-entity]) nav hr:nth-of-type(2),:host([data-entity]) nav hr:nth-of-type(3){display:none}
+    .inspector{display:flex;flex-direction:column;position:fixed;z-index:1;background:#1d302ffa;
+      width:212px;max-width:calc(100vw - 24px);padding:9px 10px;color:#fcf7e9;border:1px solid #65857b;
+      box-shadow:0 5px 20px #0003;border-radius:18px;box-sizing:border-box}
+    .inspector header,.actions{display:flex;align-items:center;justify-content:space-between;gap:4px}
+    .inspector header{font-weight:630;padding-left:5px}
+    .inspector small{color:#adf1d4;margin:0 5px 8px;font-size:12px}
+    .inspector small[data-invalid]{color:#ffb699}
+    .inspector button{border-radius:12px;min-width:36px;justify-content:center;flex-direction:row;font-size:12px}
+    .actions button{background:#314b47;min-height:36px;flex:1}
+    .actions button.primary{flex:0 0 auto;min-width:104px;background:#f3c381;color:#192824;font-weight:650}
+    .actions svg{width:15px}
+    .actions .primary svg{display:none}
+    .actions button:hover{box-shadow:inset 0 0 0 2px #c0e6da}
+    .inspector button[disabled]{cursor:default}
     hr{grid-column:1/-1;width:100%;border:0;border-top:1px solid var(--line);margin:3px 0}
     output{display:block;background:#111923;padding:10px 12px;min-height:51px;font-size:12px;color:var(--muted)}
     strong{display:block;font:600 12px/1.5 ui-monospace,monospace;color:var(--active);margin-bottom:3px}
+    :host(:not([data-explore])) .play-only{display:none}
     :host([data-explore]) nav{display:flex;justify-content:space-between}
     :host([data-explore]) .editing,:host([data-explore]) hr{display:none}
     /* Keep the middle of the scene and the Portal bar clear. Names stay
@@ -66,6 +94,19 @@ export function toolbar(kit: WorldKit, f: Forge) {
       button{min-width:52px;min-height:45px;justify-content:center;flex-direction:column;gap:2px;font-size:11px}
       output{min-height:0;padding:5px 9px;font-size:11px} strong{display:inline;margin-right:7px}
     }
+    @media(min-width:941px) and (min-height:621px){
+      .inspector{position:absolute;left:calc(50% + var(--x));top:var(--y)}
+    }
+    @media(max-width:940px),(max-height:620px){
+      .inspector{top:max(80px,calc(env(safe-area-inset-top) + 68px));left:50%;transform:translateX(-50%);width:280px}
+      .inspector button{min-height:44px}
+      .inspector .primary svg,.inspector>button svg{display:none}
+      .inspector header button svg{display:block}
+      :host([data-entity]) output{display:none}
+    }
+    @media(max-height:440px){
+      .inspector{left:auto;right:10px;transform:none;width:212px;max-height:calc(100dvh - 92px);overflow:auto}
+    }
     @media(max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
   `;
   const nav = document.createElement("nav"),
@@ -94,6 +135,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     svg.setAttribute("aria-hidden", "true");
     el.onclick = () => {
       if (f.transitioning) return;
+      el.blur();
       act();
       refresh();
     };
@@ -113,9 +155,11 @@ export function toolbar(kit: WorldKit, f: Forge) {
   };
   button("Worlds", "M3 6h7l2 2h9v12H3zM3 11h18", () => worlds.open());
   const explore = button("Explore", "M12 2l8 19-8-4-8 4z", () => c.run("fg-explore"));
+  const jump=button("Jump","M12 21V4m-7 7 7-7 7 7",()=>c.run("jump"));
+  jump.className="play-only";
   explore.title = "Switch between editing and exploring (F2)";
   divide();
-  button("Editor", "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M9 15v6", () => kit.editMenu?.("forge"));
+  button("Editor", "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M9 15v6", () => sheet.open());
   button(
     "Select",
     "M5 3l14 10-7 1-4 7z",
@@ -125,7 +169,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
   divide();
   const raise = button("Raise", "M2 19h20M6 15l6-10 6 10M12 5v11", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
   const nature=button("Nature","M12 2Q3 12 5 17a8 8 0 0 0 14-3Q18 9 12 2M8 15q1 4 5 4",()=>{
-    c.run("fg-tab-nature");kit.editMenu?.("forge");
+    c.run("fg-tab-nature");sheet.open();
   },()=>f.panel==="nature");
   nature.title="Water, wind, forests and ground textures";
   const smooth=button("Smooth","M2 14q4-9 9-3t11-3M2 19h20",()=>{f.panel="terrain";c.run("fg-smooth");},()=>f.mode==="smooth");
@@ -172,6 +216,45 @@ export function toolbar(kit: WorldKit, f: Forge) {
   const hints = button("Hints","M3 16L16 3M5 4h4v4H5zM16 15h4v4h-4z",
     () => c.run("fg-align"),()=>f.blockout.alignment.mode==="Magnet");
   hints.title="Cycle alignment suggestions, magnetic joins and off";
+  const signage=button("Signs","M3 4h18v13H3zM12 17v5M7 8h10M12 8v5",()=>{
+    f.panel="entities";
+    if(f.blockout.tool!=="sign")c.run("fg-sign");
+    sheet.open();
+  },()=>f.blockout.tool==="sign");
+  signage.title="Signs, screens and buttons";
+  const volume=button("Volumes","M3 7l9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10",()=>{
+    f.panel="entities";
+    if(f.blockout.tool!=="zone")c.run("fg-zones");
+    sheet.open();
+  },()=>f.blockout.tool==="zone");
+  volume.title="Invisible boundaries, audio, triggers and level doors";
+  const entities = button("Entities","M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM4 11h16m-8 0v5m-5 6 5-6 5 6",
+    ()=>{f.panel="entities"; c.run("fg-spawn");},()=>f.blockout.tool==="spawn");
+  entities.title="Place the main entrance and check multiplayer arrival";
+  const left=button("Left","M4 11a8 8 0 1 1 3 8M4 4v7h7",()=>c.run("fg-spawn-left"));
+  const right=button("Right","M20 11a8 8 0 1 0-3 8m3-15v7h-7",()=>c.run("fg-spawn-right"));
+  const test=button("Test arrival","M6 3l14 9-14 9z",()=>c.run("fg-spawn-test"));
+  const reset=button("Restore","M4 11a8 8 0 1 1 3 8M4 4v7h7M12 7v6h4",()=>c.run("fg-spawn-reset"));
+  reset.title="Restore default entrance";
+  const dismiss=button("Close inspector","M5 5l14 14M19 5 5 19",()=>c.run("fg-release"));
+  dismiss.setAttribute("aria-label","Close inspector");
+  dismiss.lastChild!.remove();
+  test.classList.add("primary");
+  const inspector=document.createElement("section"), title=document.createElement("header"),
+    status=document.createElement("small"), actions=document.createElement("div");
+  inspector.className="inspector";
+  inspector.setAttribute("aria-label","Main entrance");
+  inspector.hidden=true;
+  title.append("Main entrance",dismiss);
+  actions.className="actions";
+  left.title="Turn left 15°";
+  right.title="Turn right 15°";
+  left.setAttribute("aria-label","Left");
+  right.setAttribute("aria-label","Right");
+  left.lastChild!.remove();
+  right.lastChild!.remove();
+  actions.append(left,test,right);
+  inspector.append(title,status,actions,reset);
   const light = button(
     "Light",
     "M9 18h6v-3a7 7 0 1 0-6 0zM10 21h4",
@@ -184,6 +267,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     "M2 12Q12-2 22 12 12 26 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
     () => c.run("forge-view"),
   );
+  const tilt=button("Tilt","M3 15l8-10 10 4-8 10z",()=>f.tiltView(),()=>f.view.inclination>.5);
   const walk = button(
     "Walk",
     "M12 22Q-2 3 12 3t0 19M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
@@ -201,7 +285,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
   });
   const kits = button("Kits","M3 7l9-4 9 4-9 5zM3 12l9 5 9-5M3 17l9 5 9-5", () => {
     c.run("fg-tab-kits");
-    kit.editMenu?.("forge");
+    sheet.open();
   });
   let singleJoin = -1;
   const inside = button("Inside", "M3 11l9-7 9 7M5 12v8h14v-8M10 20v-6h4v6", () => {
@@ -219,16 +303,44 @@ export function toolbar(kit: WorldKit, f: Forge) {
   const label = (el: HTMLButtonElement, text: string) => {
     if (el.lastChild!.textContent !== text) el.lastChild!.textContent = text;
   };
-  shadow.append(style, nav, meter);
+  for(const el of nav.querySelectorAll("button")){
+    if(["Select","Nature","Wall","Room","Path","Floor","Light"].includes(el.textContent??""))el.classList.add("other-tool");
+  }
+  const resume = document.createElement("div");
+  resume.className = "resume";
+  resume.hidden = true;
+  for (const [id, text] of [["fg-continue", "Continue your world"], ["fg-blank", "Start new"]]) {
+    const choice = document.createElement("button");
+    choice.textContent = text;
+    choice.onclick = () => c.run(id);
+    resume.append(choice);
+  }
+  shadow.append(style, resume, nav, meter, inspector);
+  const wide=matchMedia("(min-width:941px) and (min-height:621px)");
+  let lastX=NaN,lastY=NaN;
+  const positionInspector=()=>{
+    const anchor=f.inspectorAnchor();
+    const half=innerWidth/2;
+    const x=anchor?Math.round(anchor.x*half):half;
+    const gap=Math.min(half-232,Math.max(60,Math.round(f.group.scale.x*innerHeight*1.3)));
+    const dx=x+gap+224<half?x+gap:x-gap-212;
+    const dy=anchor?Math.round((1-anchor.y)*innerHeight/2)-75:120;
+    const nextX=Math.max(12-half,Math.min(half-224,dx)),nextY=Math.max(106,Math.min(innerHeight-202,dy));
+    if(nextX!==lastX)inspector.style.setProperty("--x",(lastX=nextX)+"px");
+    if(nextY!==lastY)inspector.style.setProperty("--y",(lastY=nextY)+"px");
+  };
   document.body.append(host);
   let busy = false;
   let dirty = true, scale = 0, drawing = false, lastUndo = false, lastRedo = false;
+  let previousArrival = f.arrival;
   c.subscribe(() => { dirty = true; });
   return () => {
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
-    const hidden = worlds.update(covered) || covered;
+    const hidden = worlds.update(covered) || sheet.update(covered) || covered;
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
     if (hidden) return;
+    const showOffer = !!f.startOffer?.visible();
+    if (resume.hidden === showOffer) resume.hidden = !showOffer;
     if (busy !== f.transitioning) {
       busy = f.transitioning;
       nav.setAttribute("aria-busy", String(busy));
@@ -236,6 +348,11 @@ export function toolbar(kit: WorldKit, f: Forge) {
       dirty = true;
     }
     const b = f.blockout;
+    if (previousArrival !== f.arrival) {
+      previousArrival = f.arrival;
+      dirty = true;
+    }
+    if (b.tool==="spawn" && !b.drawing && wide.matches) positionInspector();
     if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || scale !== f.group.scale.x)) return;
     dirty = false;
     drawing = b.drawing;
@@ -247,7 +364,17 @@ export function toolbar(kit: WorldKit, f: Forge) {
     trace.hidden=!drawingTool;
     hints.hidden=!drawingTool && b.tool!=="path" && !b.selectedBlock?.sketch;
     label(hints,b.alignment.mode==="Off"?"No hints":b.alignment.mode);
-    light.hidden=!!room || drawingTool || b.tool==="path";
+    const spawn=b.tool==="spawn";
+    host.toggleAttribute("data-entity",spawn);
+    inspector.hidden=!spawn||drawing;
+    if(spawn){
+      const text=(b.state.entities?.[0]?.yaw??0)+"° · "+(f.arrival?.message??"Checking…");
+      if(status.textContent!==text)status.textContent=text;
+      status.toggleAttribute("data-invalid",!f.arrival?.ok);
+      test.disabled=!f.arrival?.ok||!!f.team?.active;
+    }
+    reset.hidden=!spawn||!b.state.entities;
+    light.hidden=spawn || !!room || drawingTool || b.tool==="path";
     const joins = room && !b.selectedBlock?.sketch && !drawing ? faces.map((_,i) => i).filter(i =>
       connection(b.state,b.pick!.index,faces[i])?.target !== undefined) : [];
     align.hidden = !b.tool || b.tool === "light" || b.tool==="plant" || b.tool==="land";
@@ -271,7 +398,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     label(view, f.view.active ? "Ground" : "Overview");
     label(release, f.view.active ? "Pan" : "Clear");
     const overview = f.view.active;
-    if (walk.hidden !== !overview) walk.hidden = fit.hidden = !overview;
+    if (walk.hidden !== !overview) walk.hidden = tilt.hidden = fit.hidden = !overview;
     const idle = !f.editing && !f.view.landing;
     if (release.disabled !== idle) release.disabled = idle;
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
@@ -280,6 +407,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const tool = b.tool ?? f.mode;
     const help = busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
       f.view.landing ? "Choose open ground to walk there." :
+      tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
       tool==="smooth" ? "Brush over bumps and seams · Repeat for a softer slope" :
       tool==="land" ? (b.layer==="river"?"Drag downhill · Trace over a ledge to make a waterfall":b.layer==="forest"?"Tap for a grove or drag for a forest · Nature for size":"Drag to paint · Nature for settings") :
       tool==="erode" ? "Drag to weather · Repeat to deepen · Terrain → Natural ground for full coverage" :
@@ -297,8 +425,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
       tool === "wall" && b.free ? "Drag a wall in any direction." :
       tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
       tool !== "off" ? (f.view.active ? "Drag to sculpt. Scroll to zoom." : "Drag to sculpt. Scroll for radius.") :
-      f.view.active ? "Drag to pan. Scroll to zoom." : "Drag to look. WASD to walk.";
-    const measure = b.dimensions || (b.tool==="land"?b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.plantScale+"%":f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : "Radius " + f.radiusM + " m");
+      f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
+    const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.plantScale+"%":f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : "Radius " + f.radiusM + " m");
     const info = f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;
     const cue = drawing && b.alignment.label ? b.alignment.label + (b.alignment.mode==="Magnet" ? " · Aligned" : " · Guide") : help;

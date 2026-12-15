@@ -1,6 +1,6 @@
 # Forge implementation plan
 
-Draft · 14 December 2026 · [Authoring specification](forge-authoring.md) · [Feasibility and evidence](forge-edit-from-inside.md)
+Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [Feasibility and evidence](forge-edit-from-inside.md)
 
 **First playable milestone.** Make the hillside pump house from an empty patch entirely inside Forge. Walk down to the stream, ring the bell, find out why the caretaker did or did not arrive, correct the design, then open it on a second device. This milestone is larger than the first collaborative terrain trial. Keep the smaller trial independently runnable throughout.
 
@@ -23,6 +23,93 @@ Start with fixtures and pure functions for these boundaries. A complete package 
 ## Alpha checkpoint
 
 The separate Alpha build and door use the same editor for desktop, touch and WebXR. See [the walkthrough and remaining physical checks](../../sites/forge/usability.md) and [measured storage limits](../../sites/forge/storage.md). Full device acceptance remains open. The first catalog slice includes built-in surface definitions, two construction presets, the sculpt operations and a local reader for hash-pinned data. Pack discovery, signing, third-party imports, overrides, inheritance and a composite asset lock remain future work. No external tool executes in the editor.
+
+## Phase C · Give a place a purpose
+
+15 December 2026. This is the next implementation sequence after the landscape and construction alpha. It bridges stages 4–6 below. Keep the earlier tests as acceptance criteria. A feature in this sequence is a proposal until it has an implementation and evidence.
+
+**Starting point.** Forge has small editable voxel scenes, freehand building and landscape tools, local kit presets, environment settings, host-ordered co-editing and account saves. Woodland and five other examples have reviewed doors. A person can publish a public recipe today. A site operator still prepares each listing, preview and deployment. The current guide and companion are local demonstrations. Shared actor simulation, third-party kit packages, recovery after a host leaves and streaming multiple regions remain separate work. See [current limits](../../sites/forge/README.md), [kit support](../../sites/forge/kits.md) and [operator workflow](../../sites/forge/doors.md).
+
+**First local implementation.** C1 and C2 have one working example, the main entrance. It supports the desktop and touch inspector, wrist actions, a shared eight-person formation, undo, co-op patches and a first-person test. Terrain attachment is active for planting and new free-standing lights. Existing lights retain their elevation. Signs and buttons now cover an initial part of C8 and C10. A local Director runs fixed press rules on 16 channels for paired text states, a gate, simple props and wind. See [the entrance example](../../sites/forge/README.md#make-a-sign-button-or-gate). Named spawns, general object bindings, shared runtime state and a visual graph remain open. See [controls](../../sites/forge/README.md#choose-the-main-entrance), [saved data](../../sites/forge/storage.md#phase-c-placement-data) and [device checks](../../sites/forge/usability.md#physical-review-still-needed).
+
+**Creator test.** Starting with an empty place in a headset, build the pump house, choose where a group arrives, see the entrance through a miniature arch, give the caretaker a reason to visit the bell and publish a playable revision. A second person must be able to discover the door and play it. The creator must be able to update it from a laptop. No agent, terminal, secret key export or manual file copying should be required of a creator.
+
+### C1. Place, select and inspect entities
+
+An entity is an authored object with a stable identity, a type and bounded data. Its editor representation and its gameplay behavior are separate. Keep placement and validation independent of rendering. Store integer millimetres in recipe space and degrees about the vertical. Reference an entity by ID across moves, revisions and undo. Allocate new IDs when duplicating, remap internal connections together and flag broken external references. Reject unknown capabilities, duplicate IDs, unbounded arrays and executable data. Omit unused extensions so existing signed roots survive. Share accepted changes through the same co-op and undo path as other layout edits. Tool focus, preview meshes, graph layout and live animation never enter the recipe.
+
+Use a small **Entities** entry. Start with a placement choice, then show only actions relevant to the selection. Grab to move, pull to change extent, select to inspect and connect to give an action a consequence. Use trigger or pointer for edits, grips for tabletop movement. Preserve Free and Snap. A gesture previews locally and commits once on release. Cancel leaves history untouched. A compact floating inspector should stay readable and reachable without covering the subject. Provide equivalent wrist actions, touch targets and keyboard labels. Dismiss it on deselection. The Arch owns the switch to BitPortal. Hide guides, volumes and authoring controls in Play and captures.
+
+Prefer a single selected object's handles and batched markers. Allocate on demand. No per-object update loop, scene-wide raycasts, new lights or continuous camera feeds for editing aids. Do expensive validation on changes, not every headset frame. Show text or shape as well as color for warnings.
+
+**Ground attachment.** Store horizontal position and an intentional offset. Derive support from the surface being displayed, including transient previews, accepted edits, remote changes, undo and reload. Use soil for plants and the walkable floor for people. A tunnel below a tree must leave it on the hillside. Hide unsupported growth until soil returns. Keep authored building elevations, foundations and room relationships fixed. A light mounted to a structure follows its mount, while a free-standing light keeps its height above the soil. Avoid ongoing physics or a full scene scan just to keep objects grounded.
+
+### C2. Player arrival
+
+Start with the stable **main-entrance** spawn. Place the feet on a supporting surface. Show facing, a person at scale, and seven nearby places for a room. Rotate the whole group. Generate the extra places from the anchor and reuse the kit's occupancy selection. Preserve legacy entry coordinates when no entity exists. Check the walking boundary, foot support, drops, head clearance, nearby walls, other arrivals and water. Indicate exactly which places fail. Recheck after changes to structures, terrain or water and before listing. Keep an unfinished draft editable. Never silently move the published entrance to hide a failure.
+
+**Test arrival** should use the same support and heading as a new visitor, under a comfort fade. Explicitly entering Play is independent of walking somewhere in the editor. A returning visitor keeps the kit's normal resume behavior. Test undo, cancel, copy, reload, co-op replay, raised floors, slopes, blocked places and all eight positions in a room. Extend later to additional named entrances, teams, conditional respawns and checkpoints with explicit fallback rules.
+
+### C3. Door camera
+
+Attach a camera to the default spawn. Independent scenic cameras can produce gallery views. Only an actual entry view qualifies for a door. Follow [NSWP-04](../../protocol/04-previews.md) at standing eye height with the panorama centre along −Z. Show facing separately. Capture an accepted revision and consistent sky, foliage and water state. Exclude authoring aids, controller models, avatars, private UI, other visitors and other doors' preview surfaces. A camera captures the rendered world only.
+
+Reuse the kit's six-view projection and soft-copy pipeline. For Quest, schedule faces across frames, restore render target, XR state and visibility before yielding, release temporary buffers on success, interrupt or failure and keep head tracking live. Generate a 2048 × 1024 WebP and a softened 256 × 128 copy from that same image. Verify dimensions, type, byte ceilings and SHA-256 of both. Inspect the real portal effect on a miniature arch, retake or discard. Invalidate the pair when the revision changes. Test seams, cancellation, context loss and memory recovery. No image leaves the device on capture.
+
+### C4. BitLogin and Blossom
+
+Offer separate actions to keep a private draft or share a public image pair. Use the existing signer file dialog with the creator's own servers. The standard file flow can return the public URL. Bring the VR confirmation path to parity, returning a hash-matching URL only for an explicitly public save. A private or canceled save never becomes a preview. No author keys in Forge. Give guests a local export path. Verify both public files by fetching the bytes before allowing submission, handle unavailable servers and partial saves, and retry only missing copies. Keep URLs and hashes in the listing data. Keep pixels out of editable Nostr recipes. Respect the client's preview mirroring and consent rules.
+
+### C5. Environment
+
+One global sky entity exposes an orbit for the sun, ambient and direct illumination, sky tint, haze, skybox, a time scrubber, sunrise and sunset presets, and an optional clock. Manual placements must round-trip without adopting a running clock. Distinguish the authored starting state from simulated time. Let Director actions address bounded changes such as an approaching storm or eclipse. Local weather volumes can override specific properties with clear priority and blending at the boundary.
+
+### C6. Bring lights and wind into the inspector
+
+Wrap the existing controls and data so old rooms retain their appearance. Pull the radius of a light and preview falloff. Turn a windsock for direction and stretch it for strength. Gusts, leaves, creaks and air follow the existing wind field and kit choices. Preserve the light budget, sound limits and mute settings. Test that changing one entity never rebuilds unrelated meshes.
+
+### C7. Make publishing self-service
+
+From My Worlds, show the selected revision, address, creator, title, description, audience, warnings, topics including #forge, item and skin permissions, guide and companion settings. Offer Playtest, validate dependencies and arrivals, capture the door, review what becomes public, then sign the editable post and request listing. A post alone remains useful. Show separate states for saved, posted, submitted, approved and discoverable. Check relay readback, origin verification and a clean Cyberspace search. Never claim success on an upload alone.
+
+Keep a stable creator/project URL under the Forge domain. The listing pins a reviewed post ID, recipe root, options and both preview hashes. Preserve existing slugs. Design host approval or scoped delegation before automating admission. A creator signature by itself cannot authorize a route on someone else's origin. Keep the publisher key off client devices, verify ownership and revisions, support rejection, withdrawal and rollback, and retain the last verified door on an interrupted update. Test impersonation, stale files, failed relays and concurrent updates. Resolve manifest scaling with NSWP before changing any shared format.
+
+### C8. Sound, triggers and interactions
+
+Place a speaker with a radius, effect emitter, portal, checkpoint, item, bell, valve or trigger volume. Drag boundaries and test enter, exit and use. Connect a bell to a lamp by selecting a compatible action. Show a readable sentence, scope, conditions, once and cooldown. Validate action types, ownership, duplicate event IDs and bounded cycles. Only a successful world action emits its success event. Support incoming links and clear errors after deletion or replacement.
+
+### C9. Characters and skills
+
+Place a character and edit appearance, traits, home, relationships, schedule and patrol points beside it. Browse and equip pinned, compatible skills. Explain required sensors and actions before adding a skill. Follow the [authoring specification](forge-authoring.md) for item permissions and skills. Test that an NPC and player attempting the same action face the same world rules. The bell emits a sound stimulus. Hearing, priorities and a valid route decide whether the caretaker investigates. Start with deterministic on-device behavior.
+
+### From volumes to playable game rules
+
+**Available in the local build.** [Volumes and doors](../../sites/forge/README.md#draw-a-volume-or-link-levels) share the existing signal channels with displays, gates and buttons. A Director converts entry, exit and deliberate use into local effects. Creators can audition effects, music phrases and playlist changes. Boundaries and the two door styles block walking. Door use and transitions hand off to the Airlock. The six examples have local guides and optional companions. The editor and new door candidates start with portable items allowed. The existing signed editor announcement still needs a separate release before it advertises that change.
+
+**Next playable test.** Build an original two-room mystery in one scene. The caretaker hears a bell, sees who enters the archive and can report that observation. A switch changes a sign and opens a gate. The exit offers a second level. Use this as the small test for each capability before building larger games.
+
+1. **Actor and action model.** Give every player and NPC a session ID, appearance, capabilities, role, permitted items, current state and observations. A seat may be human or local AI. Both request the same actions, with identical range, line of sight, inventory and phase checks. A returning player can reclaim their seat. Pin the ID separately from any temporary disguise. Prove that a prohibited action fails for either controller and that a missing skill has a visible explanation.
+2. **Director graph.** Start from the object in the world. Pick an event, optional conditions and one or more typed effects. Draw links only while inspecting them. Highlight the affected entities in the scene. Preview the last event, actor, rule, reason and outcome, including a refused action. Add timers with cancellation, one-shot flags, cooldowns, counters, actor filters, named destinations, signal routing and deterministic reset. Compile to validated rules with stable IDs and bounded work. Keep existing numbered signals as the simplest connection. Reject missing targets and unbounded cycles.
+3. **Richer audio.** Add signed kit sound references, local audition, radius, attenuation, fade, loop, voice priority and captions. Give tracks explicit start, crossfade and stop actions. Route through visitor mix, ducking and mute settings. Budget voices, cache short clips, stream long tracks, and release buffers at exit. Send a cue ID, location and start time to eligible listeners. Keep a character’s heard event separate from the visitor’s volume preference. A missing asset must leave the game completable.
+4. **Rounds and authority.** The play host owns the clock, actor roster, assignments, validated events and win checks. The authoring host owns the revision. Freeze the revision for a match. Run lobby, assignment, preparation, play, resolution and reset from a reusable recipe. Fill optional seats with NPCs. Record sequence numbers, deduplicate effects and test host loss during a timer. A late joiner gets a public snapshot and their own private view. Never put secrets in a public post, broadcast snapshot, debug panel for players or NPC prompt. For hidden roles a player-host can still inspect its own process. Decide whether a trusted referee is needed before promising competitive secrecy.
+5. **Knowledge and conversation.** Bound each actor’s memory by recency and relevance. Track first-hand sight, sound, testimony and uncertainty separately. Let the author inspect an NPC’s evidence during isolated rehearsal. Test two NPCs on opposite sides of a closed door. Both may hear the bell but only the witness can identify the visitor. Keep local skill decisions usable without an API. Optional dialogue models get only that actor’s allowed evidence and can propose actions through the same validator.
+6. **Linked chapters.** Keep current explicit travel confirmation. Add destination entrance IDs and a versioned allowlist of checkpoint fields. Bind a handoff to the intended recipient, source revision and destination. Preserve the old checkpoint if travel is declined or a door is unavailable. Prevent reciprocal arrival loops and duplicate rewards. Door policy applies independently at each end. Start with personal progress before moving a whole party.
+
+**Reuse tests for community games**
+
+| Original scenario | Author combines | Evidence for acceptance |
+| --- | --- | --- |
+| The Missing Ledger | Secret roles, access tags, observations, discussion, votes and a timed reveal | Swapping a player for an NPC produces the same legal choices. Revealing the ledger resolves the round exactly once. |
+| The Museum After Hours | Prop disguises, hiding phase, seeker roles, inspection, safe return and a clock | A transformed actor retains its ID, fits its new space, can return to standing and leaves no duplicate prop after reset. |
+| The Flooded Archive | Co-op objectives, pressure plates, changing ambience, guide dialogue and a second door | A disconnected teammate can rejoin. Declining the door leaves the party in a playable room. |
+
+Measure on Quest 3S with one and then several actors. Record p95 and p99 frame time, simulation cost, draw calls, active voices, memory and network traffic. Target 72 Hz, about 13.9 ms per frame. Stagger expensive sensing, reuse navigation data and shed distant presentation work while keeping timers and required game events authoritative. A browser simulation checks behavior only.
+
+### C10. Director and playtesting
+
+**Place** shows local links only. **Logic** expands the same typed rules into a movable board with searchable ports, reverse links, reusable encounters and highlighted causes. **Play** hides the tools and runs an isolated, restartable simulation. Step through a bounded trace of events, decisions, rejected attempts and successful changes. Never store a second graph that can diverge from the rule cards. Separate the simulation authority from edit ordering and view culling. Test repeat entry, simultaneous use, delayed cancellation, a blocked route, reconnect and a second independent copy of the encounter.
+
+**Performance and release evidence.** Target 72 Hz on Quest 3S, about 13.9 ms per presented frame. Compare the same scene without the tool, selected, dragging, capturing and after return to Play. Log frame times, missed frames, draw calls, triangles and peak memory. Check both controllers, comfort fades, legibility, dismissal and Arch exclusivity on hardware. Label simulated XR and desktop results separately. Use disposable local accounts and relays for automated publishing tests.
 
 ## Delivery order
 

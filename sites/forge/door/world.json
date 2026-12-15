@@ -40,7 +40,7 @@
   "status": "beta",
   "audience": "general",
   "category": "app",
-  "items": "none",
+  "items": "allowed",
   "entryPoints": [
     "main-entrance"
   ],

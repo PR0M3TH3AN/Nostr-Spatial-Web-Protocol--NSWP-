@@ -262,6 +262,108 @@ try {
       pictures.some(p => p[2] === "pano") && pictures.every(([, url, , hash]) => url === entry + "previews/" + hash + ".webp" &&
         createHash("sha256").update(readFileSync(join(DIST, "previews", hash + ".webp"))).digest("hex") === hash), folder);
   }
+  {
+    const ctx=await context(), m=await open(ctx);
+    const dock=m.page.getByLabel("Forge workspace");
+    const click=async name=>{
+      await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
+      await m.frames(4);
+    };
+    await click("Overview");
+    await m.until(async()=>(await m.forge()).overview,4000);
+    const rootY = () => m.ev(() => {
+      let scene = window.__nswpTest.console.group;
+      while (scene.parent) scene = scene.parent;
+      const oak = scene.getObjectByName("forge-oak");
+      return oak?.count ? oak.instanceMatrix.array[13] : null;
+    });
+    await click("Plant");
+    await m.page.mouse.click(542, 360);
+    await m.settled(0);
+    const start = await rootY();
+    await click("Pan");
+    await click("Raise");
+    await m.page.mouse.move(542, 360);
+    await m.page.mouse.down();
+    const rose = await m.until(async () => (await rootY()) > start + 0.2, 4000);
+    await m.page.mouse.up();
+    await m.settled(1);
+    const raised = await rootY();
+    check("plant: the oak follows the preview and the committed mound", start === 4 && rose && raised > start + 0.2, {start, rose, raised});
+    await click("Undo");
+    await m.settled(0);
+    check("plant: undo lowers the same tree", (await rootY()) === start, await rootY());
+    await click("Undo");
+    await m.settled(0);
+    await click("Pan");
+    const base=await m.forge();
+    await click("Entities");
+    const at=()=>m.ev(()=>window.__forge.recipe().studio?.entities?.[0]);
+    check("spawn: inspect without an edit",(await m.forge()).root===base.root && (await m.forge()).entrance==="8/8 clear",await m.forge());
+    await drag(m.page,[490,355],[602,330],4);
+    await m.settled(0);
+    const placed=await at(), original=(await m.forge()).root;
+    check("spawn: drag creates one entrance without meshing",placed?.x>0 && (await m.forge()).meshing.bytes===base.meshing.bytes,placed);
+    await click("Left");
+    check("spawn: rotate one group",(await at())?.yaw===15,await at());
+    await click("Undo");
+    check("spawn: undo turn",(await m.forge()).root===original,await m.forge());
+    await click("Redo");
+    await m.page.mouse.move(600,330);
+    await m.page.mouse.wheel(0,-670);
+    await m.frames(4);
+    await m.shot("entrance");
+    await click("Test arrival");
+    const landed=await m.until(async()=>(await m.forge()).exploring,4000);
+    const [x,z]=await m.ev(()=>window.__nswpTest.where());
+    const yaw = await m.ev(() => window.__nswpTest.headLook().yaw);
+    check("spawn: test arrival faces the arrow", yaw === 15, yaw);
+    check("spawn: test at authored position and hide markers",landed && !(await m.forge()).entrance &&
+      Math.hypot(x-placed.x/1000,z-placed.z/1000)<.05 && !m.errors.length,{placed,x,z,errors:m.errors});
+    await ctx.close();
+  }
+  {
+    const ctx=await context(),m=await open(ctx);
+    const run=(id,v)=>m.ev(([id,v])=>window.__nswpTest.controls.run(id,v),[id,v]);
+    const rows=()=>m.ev(()=>Object.fromEntries(window.__nswpTest.controls.view().sections.flatMap(s=>s.items).map(i=>[i.id,i.label])));
+    await m.page.getByLabel("Forge workspace").getByRole("button",{name:"Signs",exact:true}).click({timeout:4000});
+    await m.frames(4);
+    check("panels: toolbar opens sign properties",!!(await rows())["fg-sign-text"],Object.keys(await rows()));
+    await run("fg-sign-text","Start");await run("fg-sign-next","Playing");await run("fg-sign-action");
+    await m.page.getByLabel("Forge inspector").getByRole("button",{name:"Close",exact:true}).click();
+    await run("forge-view");
+    await m.until(async()=>(await m.forge()).overview,4000);
+    await m.frames(5);
+    await m.page.mouse.click(549,362);
+    await m.settled(0);
+    const sig=await m.ev(()=>window.__forge.recipe().studio?.signs?.[0]);
+    check("panels: place a switch on flat ground",sig?.text==="Start"&&sig?.next==="Playing"&&sig?.action==="toggle"&&sig?.tilt===90,sig);
+    const root=(await m.forge()).root;
+    await run("fg-explore");await m.until(async()=>(await m.forge()).exploring,3000);
+    await m.frames(5);
+    const signal=await m.ev(()=>{
+      const t=window.__nswpTest;
+      const button=t.controls.meantThings().find(r=>r.says==="Press button");
+      if(button)t.controls.meanOn("use",button.thing);
+      return t.state["forge-signal"];
+    });
+    check("panels: kit use triggers the Director without editing",signal?.on&&signal?.channel===1&&root===(await m.forge()).root,[signal,m.errors]);
+    await m.ev(()=>localStorage.setItem("nswp:full","1"));
+    const a=await open(ctx);
+    const draft=await a.ev(()=>({last:localStorage.getItem("forge:last"),height:window.__forge.recipe().terrain.heightMm}));
+    check("draft: return to an empty editor with no floating full screen shortcut",draft.last===root&&draft.height===0&&!(await a.forge()).exploring&&(await a.forge()).root!==root&&!(await a.page.locator("nswp-hud .full").isVisible()),draft);
+    await a.ev(()=>window.__nswpTest.controls.run("fg-draft"));
+    check("draft: resume the authored signs",!!await a.until(async()=>(await a.forge()).root===root,5000),a.errors);
+    await a.page.close();await m.page.bringToFront();
+    await run("fg-browse-official");await m.frames(3);
+    check("worlds: official worlds available without relay",!!(await rows())["fg-result-0"],await rows());
+    await run("fg-query","Woodland");await run("fg-result-0");await m.frames(3);
+    check("worlds: travel separate from edit",(await rows())["fg-travel"]==="Travel here",await rows());
+    await run("fg-edit-post");
+    const opened=await m.until(async()=>{const f=await m.forge();return f.ready&&f.root!==root&&!f.exploring;},9000);
+    check("worlds: edit signed Woodland copy",opened&&!m.errors.length&&!a.errors.length,[m.errors,a.errors,await m.forge()]);
+    await ctx.close();
+  }
   // ---- Arriving, as a visitor does: the address alone, a fresh device. What the kit owes every world is here: its menu
   // (the mark) and the way to Cyberspace on its toolbar; and the picture is the look a visitor arrives to.
   {
@@ -641,7 +743,7 @@ try {
     await click("Select");
     await m.page.mouse.click(520, 280);
     await click("Editor");
-    const sheet = m.page.locator("nswp-hud");
+    const sheet = m.page.getByLabel("Forge inspector");
     const row = async name => sheet.getByRole("button", { name }).first().click({ timeout: 4000 });
     check("dock: select opens brush inspector, sheet covers shortcuts", await sheet.getByText(/Repaint gray/).first().isVisible() && !await dock.isVisible(), await m.forge());
     await row(/New brushes · Standard/);
@@ -703,7 +805,7 @@ try {
     );
     await run("forge-undo");
     check("build: undo sky", await until((f) => f.root === a.root), await m.forge());
-    const next = await open(ctx);
+    const next = await open(ctx,"?resume=1");
     check(
       "build: reload brushes and lights",
       (await next.forge()).root === a.root && (await next.forge()).blocks === 1 && (await next.forge()).lights === 1,
@@ -776,7 +878,7 @@ try {
   }
   // Corruption must not silently replace an existing save with the default hills.
   await d.ev((root) => localStorage.setItem(`forge:${root}`, JSON.stringify({ seed: 42 })), root2);
-  const recovery = await open(deskCtx);
+  const recovery = await open(deskCtx,"?resume=1");
   const recovered = await recovery.ev(() => ({
     from: window.__nswpTest.state["forge-open"].from,
     saved: window.__nswpTest.state.forge.saved,
@@ -814,6 +916,11 @@ try {
     const m = await open(ctx, "?seed=11");
     const dock = m.page.getByLabel("Forge workspace");
     const tap = async name => dock.getByRole("button", {name, exact:true}).tap({ timeout: 3500 });
+    check("mobile: editor by default", await dock.getByText("Explore", {exact:true}).isVisible() && !(await m.forge()).exploring, await m.forge());
+    await tap("Explore");
+    await m.frames(4);
+    check("mobile: explore hides drawing tools", await dock.getByText("Edit", {exact:true}).isVisible() && !await dock.getByText("Room").isVisible(), await m.forge());
+    await tap("Edit");
     check("mobile: editor ready without an active brush", await dock.getByText("Explore", {exact:true}).isVisible() && (await m.forge()).mode === "off", await m.forge());
     await tap("Worlds");
     await m.frames(4);
@@ -852,6 +959,26 @@ try {
       before.overview && after.scale > before.scale * 1.7 && after.root === before.root && !m.errors.length,
       { before, after, errors: m.errors },
     );
+    await tap("Entities");
+    await m.frames(3);
+    await m.page.touchscreen.tap(197,402);
+    await m.frames(5);
+    await m.shot("mobile-entrance");
+    await tap("Left");
+    await m.frames(4);
+    check("mobile: place and turn the entrance",await m.ev(()=>window.__forge.recipe().studio?.entities?.[0]?.yaw===15),await m.forge());
+    await tap("Restore");
+    await m.frames(4);
+    await tap("Close inspector");
+    await m.frames(3);
+    check("mobile: dismiss entity inspector",(await m.forge()).tool===null,await m.forge());
+    await tap("Undo");
+    await m.frames(4);
+    await tap("Undo");
+    await m.frames(4);
+    await tap("Undo");
+    await m.frames(4);
+    check("mobile: undo returns to the unmodified world",(await m.forge()).root===before.root,await m.forge());
     await tap("Erode");
     await m.frames(4);
     for (const [i,x,y] of [[0,126,415],[1,164,392],[2,211,380],[3,262,400]]) {
@@ -886,7 +1013,7 @@ try {
       await frames(5);
     };
     const row = async name => {
-      await page.locator("nswp-hud").getByRole("button",{name}).first().click({timeout:4000});
+      await page.getByLabel("Forge inspector").getByRole("button",{name}).first().click({timeout:4000});
       await frames(5);
     };
     const scene = () => ev(() => window.__forge.recipe().studio);
@@ -1061,7 +1188,7 @@ try {
     await page.mouse.click(370,475);
     await frames(5);
     await click("Kits");
-    const row=async name=>{await page.locator("nswp-hud").getByRole("button",{name}).first().click({timeout:4000});await frames(5);};
+    const row=async name=>{await page.getByLabel("Forge inspector").getByRole("button",{name}).first().click({timeout:4000});await frames(5);};
     await row(/^Orchard$/);
     await row(/^Paint world/);
     await row(/^Restyle room/);
@@ -1201,7 +1328,7 @@ try {
     const consoleState = () => ev(() => window.__nswpTest.console.describe());
     await h.until(async () => (await consoleState()).mount === "wrist", 2500);
     for (const [name, tool] of [["Forge"], ["Build"], ["Room","room"], ["Wall","wall"], ["Floor","floor"], ["Select","select"], ["Path","path"],
-      ["Lighting"], ["Place light","light"], ["Kits"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["My Worlds"]]) {
+      ["Lighting"], ["Place light","light"], ["Entities"], ["Player spawn","spawn"], ["Kits"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["My Worlds"]]) {
       const pressed = await ev(n => window.__nswpTest.console.pressLabelled(n), name);
       await frames(3);
       const f = await forge(), menu = await consoleState();
@@ -1287,6 +1414,15 @@ try {
       await frames(6);
     };
     const run = async id => { await ev(id => window.__nswpTest.controls.run(id),id); await frames(6); };
+    await run("fg-tab-entities");
+    await run("fg-spawn");
+    await aimTable(.11,-.94,1);
+    await aimTable(.09,-.90,1);
+    await aimTable(.09,-.90,0);
+    const entry=await ev(()=>window.__forge.recipe().studio?.entities?.[0]);
+    check("headset: place and move entrance with the trigger",entry?.id==="main-entrance" && entry.x>0,entry);
+    await run("forge-undo");
+    check("headset: one undo restores original root",(await forge()).root===f0h.root,await forge());
     await run("fg-tab-build");
     await run("fg-build-room");
     await aimTable(-0.11,-0.94,0);

@@ -7,7 +7,7 @@ export function startAgent(
     tier: "npc" | "companion";
     idle: false;
     canStand: (x: number, z: number) => boolean;
-    say: () => void;
+    say: (line:string) => void;
   },
   role: string,
 ): Agent;
