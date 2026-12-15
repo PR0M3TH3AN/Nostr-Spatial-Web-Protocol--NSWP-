@@ -793,6 +793,12 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     press refuses it, and they arrive as before; a grant after that is asked
     on again. `arrivalTimes().why` says which it was: `"grant"` or
     `"arrival"`.
+  - **The controllers come with it.** three connects a controller only when
+    the session says a source was added after `setSession`, and a held
+    session has said so already. So `addViewControls` says it again once, for
+    the sources there are (`sayInputSources`, from `nswp-sdk/arrive` and
+    `nswp-sdk/three`, for a world that takes the session with `takeArrival()`
+    itself: call it right after `renderer.xr.setSession(session)`).
   - **However early the grant.** A grant the browser gives before the world's
     modules have loaded is lost: nothing of the kit's is there yet to hear it
     (Worlds' perf-2040 probe of COMBATRIG, 2026-12-15). A world that wants it

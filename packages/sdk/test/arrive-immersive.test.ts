@@ -179,6 +179,26 @@ describe("arriving in a headset at once", () => {
     expect(build).toMatch(/<meta charset="utf-8">\n<script src="\.\/early\.js"><\/script>\n/);
   });
 
+  it("tells three of the controllers a session taken over has already, once, and of none where it has none", async () => {
+    const { sayInputSources } = await import("../src/arrive.js");
+    const left = { handedness: "left" } as XRInputSource;
+    const right = { handedness: "right" } as XRInputSource;
+    const session = Object.assign(new EventTarget(), { inputSources: [left, right] }) as unknown as XRSession;
+    const heard: { added: XRInputSource[]; removed: XRInputSource[] }[] = [];
+    session.addEventListener("inputsourceschange", (e) => void heard.push(e as unknown as (typeof heard)[number]));
+    sayInputSources(session);
+    expect(heard.map((e) => [e.added, e.removed])).toEqual([[[left, right], []]]);
+    const bare = Object.assign(new EventTarget(), { inputSources: [] }) as unknown as XRSession;
+    const none = vi.fn();
+    bare.addEventListener("inputsourceschange", none);
+    sayInputSources(bare);
+    expect(none).not.toHaveBeenCalled();
+    // Right after three takes the session, on every way in: the held session, a carried one, and Enter VR.
+    const three = readFileSync(new URL("../src/three.ts", import.meta.url), "utf8");
+    expect(three).toMatch(/await d\.renderer\.xr\.setSession\(session\);\n    sayInputSources\(session\);/);
+    expect(three.match(/xr\.setSession\(/g)).toHaveLength(1);
+  });
+
   it("is light, and the view takes the held session over before it listens for the grant itself", async () => {
     const src = readFileSync(new URL("../src/arrive.ts", import.meta.url), "utf8");
     // No three.js, and none of the world's kit: it runs before the rest of a world's code is read.

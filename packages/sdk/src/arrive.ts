@@ -127,7 +127,8 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
 }
 
 /**
- * The session asked for on arriving, for the world's renderer to take over (`renderer.xr.setSession`): null if none
+ * The session asked for on arriving, for the world's renderer to take over (`renderer.xr.setSession`, then
+ * `sayInputSources(session)`, so its controllers reach the world): null if none
  * was asked for, or it was taken already. Once taken, the kit's quiet room stops drawing; the promise is null if the
  * browser refused it, or it ended before it was taken.
  */
@@ -140,6 +141,28 @@ export function takeArrival(): Promise<XRSession | null> | null {
     holding = null;
     return session && !ended.has(session) ? session : null;
   });
+}
+
+/**
+ * Tell three of the controllers a session has already. three connects a controller (`renderer.xr.getController(i)`,
+ * and with it every select and squeeze) only when the session says a source was added, after `setSession`. A session
+ * held before the world's view took it over (`arriveImmersive`) had said so already, to no one: the visitor
+ * arrived in VR with nothing they pressed reaching the world (Worlds, COMBATRIG, 2026-12-15). So it is said again, once,
+ * for the sources there are now. three takes no source twice, and a session just started has none yet.
+ */
+export function sayInputSources(session: XRSession): void {
+  const added = [...(session.inputSources ?? [])];
+  if (!added.length) return;
+  type ChangeInit = { session: XRSession; added: XRInputSource[]; removed: XRInputSource[] };
+  const Change = (globalThis as { XRInputSourcesChangeEvent?: new (type: string, init: ChangeInit) => Event }).XRInputSourcesChangeEvent;
+  const plain = () => Object.assign(new Event("inputsourceschange"), { session, added, removed: [] as XRInputSource[] });
+  let event: Event;
+  try {
+    event = Change ? new Change("inputsourceschange", { session, added, removed: [] }) : plain();
+  } catch {
+    event = plain();
+  }
+  session.dispatchEvent(event);
 }
 
 /** When each step of arriving came, for a trial or a meter. */
