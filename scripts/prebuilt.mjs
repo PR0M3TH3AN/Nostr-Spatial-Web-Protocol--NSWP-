@@ -7,16 +7,17 @@
 //
 // The content rules are the build's own, as before: `vercel build` turns the folder's vercel.json into the output's
 // routes exactly as Vercel's own static build does (the same builder, @vercel/static), and `headersKept` checks that
-// every header and redirect the folder's vercel.json names is in those routes before anything is uploaded.
+// every header and redirect the folder's vercel.json names is in those routes before anything is uploaded, and
+// `filesKept` that every file of the folder is in the output.
 //
 //   const stage = prebuild(dist, { orgId, projectId });     // a folder of its own, with .vercel/output in it
 //   const url = deployPrebuilt(stage, { prod: true });       // the deployment's address
 //
 // Never run to look at it: deploying is the owner's word, each time (docs/release.md).
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 /**
  * The project's settings for a folder that is already the site: nothing to install, nothing to build, served from its
@@ -51,6 +52,20 @@ export function headersKept(vercelJson, outputConfig) {
   return lost;
 }
 
+/** Every file under `dir`, by its path from `dir`, leaving out a .vercel folder. */
+const filesUnder = (dir, base = dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.name === ".vercel" ? [] : e.isDirectory() ? filesUnder(join(dir, e.name), base) : [relative(base, join(dir, e.name))]));
+
+/**
+ * The files of a site's folder that its Build Output doesn't carry: each one would be missing once deployed. Its
+ * vercel.json is no file of the site's (it becomes the routes, which `headersKept` checks). Empty when all are there.
+ * (BitPortal's lines, tried against its build, 2026-12-15.)
+ */
+export function filesKept(dist, outputStatic) {
+  const sent = new Set(existsSync(outputStatic) ? filesUnder(outputStatic) : []);
+  return filesUnder(dist).filter((f) => f !== "vercel.json" && !sent.has(f));
+}
+
 const run = (cmd, args, cwd, env) => execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
 
 /**
@@ -71,6 +86,8 @@ export function prebuild(dist, { orgId, projectId, prod = true, into } = {}) {
   const rules = existsSync(join(dist, "vercel.json")) ? JSON.parse(readFileSync(join(dist, "vercel.json"), "utf8")) : {};
   const lost = headersKept(rules, config);
   if (lost.length) throw new Error(`The Build Output for ${dist} would lose some of its content rules, and is not to be deployed:\n  ${lost.join("\n  ")}`);
+  const missing = filesKept(dist, join(stage, ".vercel", "output", "static"));
+  if (missing.length) throw new Error(`The Build Output for ${dist} is missing ${missing.length} of its files, and is not to be deployed:\n  ${missing.slice(0, 10).join("\n  ")}${missing.length > 10 ? `\n  and ${missing.length - 10} more` : ""}`);
   return stage;
 }
 
