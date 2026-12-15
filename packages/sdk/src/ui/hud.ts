@@ -39,7 +39,7 @@ const A = MARK.arch;
 const L = MARK.sill;
 import { ago } from "./feed.js";
 import { chatParts } from "./chat.js";
-import { sayStays, type Controls, type UiCard, type UiItemView, type UiView } from "./model.js";
+import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiView } from "./model.js";
 import { createHoldWatch, isSummons } from "./summon.js";
 import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
@@ -2584,7 +2584,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     line.addEventListener("animationend", () => line.classList.remove("coming"), { once: true });
     // In the sheet's strip one line shows. A press on it puts it away, and is nothing else: where it has grown
     // over the place a row was a moment ago, that row is out of sight, and is not what is pressed.
-    const whole = more ? `${text}. ${more}` : text;
+    const whole = sayWhole(text, more);
     line.title = whole;
     let going: ReturnType<typeof setTimeout> | undefined;
     let gone: ReturnType<typeof setTimeout> | undefined;

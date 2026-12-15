@@ -10,7 +10,7 @@ import { CHAT_LIMITS, emojiOnly, cleanLightningAddress, DEFAULT_RELAYS, guestNam
 import { askOwn, relaysOf, sendWell } from "./relay-book.js";
 import { type Member, type RoomSession } from "./room.js";
 
-import type { Controls } from "./ui/model.js";
+import { sayWhole, type Controls } from "./ui/model.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 import { askWorldSigner } from "./signer-ask.js";
 import { vrOrAside } from "./ui/vr-way.js";
@@ -215,7 +215,7 @@ export function addRoomControls(
     : "Joining lets you see and hear others here. It shows your IP address to them.";
   /** Said for a moment, and kept as the Room row's words until a room's own status takes over: whole there. */
   const tell = (text: string, more?: string) => {
-    last = more ? `${text}. ${more}` : text;
+    last = sayWhole(text, more);
     controls.say(text, more);
   };
   const status = () => {

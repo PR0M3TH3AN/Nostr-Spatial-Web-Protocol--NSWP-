@@ -702,6 +702,19 @@ const LOADING_WORDS = 80;
  * seconds is not enough to read three lines of it.
  */
 export const SAY_STAYS = { least: 4200, most: 10_000, easy: 60, each: 70 } as const;
+/**
+ * A said line and the rest behind its More (`say(text, more)`), as one: the whole words that More shows. Joined with
+ * ". " only where the line doesn't already end in a mark of its own (. ! ? … : ; , and any closing quote or bracket
+ * after one), so "You are in the room." and its rest read "room. Others", never "room.. Others" (BitPortal,
+ * 2026-12-15). Every place in the kit that shows the whole uses this; a client drawing its own words should too.
+ */
+export const sayWhole = (text: string, more?: string): string => {
+  const line = String(text ?? "").trimEnd();
+  const rest = String(more ?? "").trim();
+  if (!rest) return line;
+  if (!line) return rest;
+  return /[.!?…:;,]["'”’»)\]]*$/u.test(line) ? `${line} ${rest}` : `${line}. ${rest}`;
+};
 export const sayStays = (text: string): number => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text].length - SAY_STAYS.easy) * SAY_STAYS.each);
 
 export function cleanLoading(state: { fraction?: unknown; words?: unknown } | null | undefined): UiLoading | null {

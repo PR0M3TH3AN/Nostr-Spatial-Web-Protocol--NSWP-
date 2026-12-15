@@ -19,7 +19,7 @@
  * The console owns it (console.ts), so every world with the kit's console has it, with nothing for the world to do.
  */
 import * as THREE from "three";
-import { sayStays, type Controls } from "./ui/model.js";
+import { sayStays, sayWhole, type Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { hypot } from "@nswp/core";
 
@@ -200,14 +200,14 @@ export function createSaidLine(controls: Controls): SaidLine {
     more = String(rest ?? "").trim();
     opened = false;
     // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
-    until = now() + sayStays(more ? `${next}. ${more}` : next) / 1000;
+    until = now() + sayStays(sayWhole(next, more)) / 1000;
     paint();
   });
   // More pressed, here or on the menu's own strip (`said:more`): the rest in place, for as long as the whole needs.
   controls.onSignal((name) => {
     if (name !== "said:more" || !more || opened || !words) return;
     opened = true;
-    words = `${words}. ${more}`;
+    words = sayWhole(words, more);
     until = now() + sayStays(words) / 1000;
     paint();
   });

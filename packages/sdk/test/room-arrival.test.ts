@@ -38,7 +38,7 @@ describe("arriving still among people", () => {
     // Told as the line and the rest: the strip shows the line, the Room row keeps the whole.
     const src = readFileSync(join(import.meta.dirname, "../src/room-controls.ts"), "utf8");
     expect(src).toMatch(/tell\(said\.line, said\.more\);/);
-    expect(src).toMatch(/last = more \? `\$\{text\}\. \$\{more\}` : text;\n\s*controls\.say\(text, more\);/);
+    expect(src).toMatch(/last = sayWhole\(text, more\);\n\s*controls\.say\(text, more\);/);
   });
 
   it("keeps a refresh of this page as it was, the visitor's own microphone included", () => {
