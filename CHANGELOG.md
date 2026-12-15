@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Forge is Astra's** (`sites/sites.json`, `sites/vercel-projects.json`, `scripts/release-all.mjs` back to eleven sites, `scripts/build-sites.mjs` without the `workers` field, `sites/previews`; `sites/announcements/forge.event.json`, retired; docs/backlog/forge-hash-to-world.md, owner-quest-checks 87): on the owner's word of 2026-12-15 ("Keep Astra's Alpha", "let astra run forge"), Astra runs the Forge, live as "The Forge · Alpha" with its own key and its own deploys to nswp-forge. NSWP's release no longer builds, lists or deploys it, and NSWP's official-key listing is retired (id 8e2e8d44…). `sites/forge` and `trials/forge.mjs` stay, where Astra's PRs land; `node sites/forge/build.mjs` builds it alone again, for its trial.
 ## 0.157.0
 
 - **The kit's plugin, cut for kit 0.157.0** (`plugins/bitportal-kit/`, version 0.157.0): nothing in it changed since kit 0.156.0, so there is nothing new to publish.
