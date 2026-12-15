@@ -3,7 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { carriedOver, carriedWords } from "../src/room-controls.js";
+import { MENU_LIMITS } from "@nswp/core";
+import { carriedLine, carriedOver, carriedWords } from "../src/room-controls.js";
 import { clientRoomWord, forgetClientWord, heardClientHas } from "../src/client-frame.js";
 
 describe("arriving still among people", () => {
@@ -19,6 +20,25 @@ describe("arriving still among people", () => {
     expect(offered).toBe("You are still in the room, as you were where you came from: others here can see you. Your microphone is off here: Mic, beside Leave, turns it on. Leave is where Join was.");
     expect(offered).not.toMatch(/was on|stays on|still on/);
     expect(carriedWords({ from: "there", mic: false }, false)).toBe("You are still in the room, as you were where you came from: others here can see you. Leave is where Join was.");
+  });
+
+  it("says where they stand in one line, and the rest behind More (docs/backlog/room-notice-one-line.md)", () => {
+    const arrived = carriedLine({ from: "arrived", mic: false }, false);
+    expect(arrived).toEqual({ line: "You are in the room", more: "Others here can see you. Your microphone is off: Mic, beside Leave, turns it on. Leave is where Join was. Arrive unseen, in Room, keeps you out until you join." });
+    const there = carriedLine({ from: "there", mic: false, offerMic: true }, false);
+    expect(there).toEqual({ line: "You are still in the room", more: "As you were where you came from: others here can see you. Your microphone is off here: Mic, beside Leave, turns it on. Leave is where Join was." });
+    expect(carriedLine({ from: "refresh", mic: true }, true)).toEqual({ line: "You are still in the room", more: "Others here can see and hear you. Your microphone is on. Leave is where Join was." });
+    // Every way of it fits what a client carries up (`more`, protocol/02-doors.md), and says nothing the whole didn't.
+    for (const c of [{ from: "arrived", mic: false }, { from: "there", mic: false }, { from: "there", mic: false, offerMic: true }, { from: "refresh", mic: true }, { from: "refresh", mic: false }] as const)
+      for (const heard of [true, false]) {
+        const { line, more } = carriedLine(c, heard);
+        expect([...more].length).toBeLessThanOrEqual(MENU_LIMITS.sayMore);
+        expect(carriedWords(c, heard).toLowerCase().replace(/[^a-z]/g, "")).toBe(`${line}${more}`.toLowerCase().replace(/[^a-z]/g, ""));
+      }
+    // Told as the line and the rest: the strip shows the line, the Room row keeps the whole.
+    const src = readFileSync(join(import.meta.dirname, "../src/room-controls.ts"), "utf8");
+    expect(src).toMatch(/tell\(said\.line, said\.more\);/);
+    expect(src).toMatch(/last = sayWhole\(text, more\);\n\s*controls\.say\(text, more\);/);
   });
 
   it("keeps a refresh of this page as it was, the visitor's own microphone included", () => {
@@ -44,7 +64,7 @@ describe("arriving still among people", () => {
     // The client's word is waited for before the join, so they join as they will be seen (the look it says).
     expect(src).toMatch(/const word = carried\.from !== "refresh" \? await clientRoomWord\(namedHere\) : null;\n(\s*\/\/[^\n]*\n|\s*if \(carried[^\n]*\n)*\s*await presence\.join\(carried\.from === "refresh" \? invited : null\);\n(\s*\/\/[^\n]*\n)*\s*const open = carried\.mic \|\| \(carried\.from === "there" && word\?\.mic === true\);/);
     expect(src.indexOf("if (heard) refresh();", at)).toBeGreaterThan(at);
-    expect(src.indexOf("if (heard) refresh();", at)).toBeLessThan(src.indexOf("tell(carriedWords(", at));
+    expect(src.indexOf("if (heard) refresh();", at)).toBeLessThan(src.indexOf("tell(said.line, said.more);", at));
   });
 
   it("with the client's own word that the microphone was on there: says it is on, or that the browser didn't allow it", () => {

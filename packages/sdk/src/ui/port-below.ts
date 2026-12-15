@@ -468,7 +468,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   let heldAsTheyLeft: MenuSettings["holding"] = undefined;
   const watchers = new Set<() => void>();
   const viewers = new Set<() => void>();
-  const sayers = new Set<(text: string) => void>();
+  const sayers = new Set<(text: string, more?: string) => void>();
   let origin = "";
   let speaks = false;
   let world: MenuWorld | null = null;
@@ -814,7 +814,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     // Shown under the world's name: a world's words are never put in the client's mouth.
     if (word.what === "say") {
       const text = `${world?.title || new URL(origin).host}: ${word.say}`;
-      for (const fn of [...sayers]) fn(text);
+      for (const fn of [...sayers]) fn(text, word.more);
       return;
     }
     // Only while its headset session runs, where only the world can draw the console.
@@ -968,7 +968,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       say({ press: row.id, ...(row.kind === "field" && typed !== undefined ? { field: typed.slice(0, MENU_LIMITS.field) } : {}) });
       return true;
     },
-    say: (text) => controls.say(text),
+    say: (text, more) => controls.say(text, more),
     onSay(fn) {
       sayers.add(fn);
       const stop = controls.onSay(fn);

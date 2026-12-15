@@ -442,8 +442,12 @@ export interface Controls {
    * the thing is, so that a world needn't hang a sign in front of it.
    */
   setTarget(text: string, detail?: string[]): void;
-  /** A few words shown for a moment. */
-  say(text: string): void;
+  /**
+   * A few words shown for a moment. `more`, where given, is the rest of them: the line shows alone, with a More
+   * press beside it that shows the rest in place (the room's notice: "You are in the room", and More). So a long
+   * notice takes one line of the menu's strip, and never pushes a tab's rows out of sight.
+   */
+  say(text: string, more?: string): void;
   /**
    * The world is still loading, though the visitor is in it: a slim line in the HUD and the headset console says so,
    * in the world's own words (plain text, at most 80 characters) and with how far along it is (0 to 1) where it can
@@ -520,8 +524,8 @@ export interface Controls {
   view(): UiView;
   /** Be told when something changed: a new action, the theme, the target. Returns how to stop being told. */
   subscribe(fn: () => void): () => void;
-  /** Be told when there is something to say. */
-  onSay(fn: (text: string) => void): () => void;
+  /** Be told when there is something to say: the line, and the rest behind More where there is one. */
+  onSay(fn: (text: string, more?: string) => void): () => void;
   /**
    * Say that something happened, by a short name: a control was pressed
    * (`press`, which `run` says itself), the menu opened, a room was joined.
@@ -698,6 +702,19 @@ const LOADING_WORDS = 80;
  * seconds is not enough to read three lines of it.
  */
 export const SAY_STAYS = { least: 4200, most: 10_000, easy: 60, each: 70 } as const;
+/**
+ * A said line and the rest behind its More (`say(text, more)`), as one: the whole words that More shows. Joined with
+ * ". " only where the line doesn't already end in a mark of its own (. ! ? … : ; , and any closing quote or bracket
+ * after one), so "You are in the room." and its rest read "room. Others", never "room.. Others" (BitPortal,
+ * 2026-12-15). Every place in the kit that shows the whole uses this; a client drawing its own words should too.
+ */
+export const sayWhole = (text: string, more?: string): string => {
+  const line = String(text ?? "").trimEnd();
+  const rest = String(more ?? "").trim();
+  if (!rest) return line;
+  if (!line) return rest;
+  return /[.!?…:;,]["'”’»)\]]*$/u.test(line) ? `${line} ${rest}` : `${line}. ${rest}`;
+};
 export const sayStays = (text: string): number => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text].length - SAY_STAYS.easy) * SAY_STAYS.each);
 
 export function cleanLoading(state: { fraction?: unknown; words?: unknown } | null | undefined): UiLoading | null {
@@ -764,7 +781,7 @@ export function createControls(opts: ControlsOptions): Controls {
   for (const s of opts.sections ?? []) addSection(s);
   const actions: UiAction[] = [];
   const listeners = new Set<() => void>();
-  const sayers = new Set<(text: string) => void>();
+  const sayers = new Set<(text: string, more?: string) => void>();
   const signals = new Set<(name: string) => void>();
   let covered: ControlsCover = { top: 0, bottom: 0, left: 0, right: 0 };
   let movingAs: ControlsMoving = "casual";
@@ -1064,8 +1081,8 @@ export function createControls(opts: ControlsOptions): Controls {
       detail = next;
       changed();
     },
-    say(text) {
-      for (const fn of sayers) fn(text);
+    say(text, more) {
+      for (const fn of sayers) fn(text, more || undefined);
     },
     run(id, typed, file) {
       const a = actions.find((x) => x.id === id);

@@ -44,6 +44,8 @@ export const MENU_LIMITS = {
   hand: 2,
   /** Characters in words shown for a moment. */
   say: 200,
+  /** Characters in the rest of them, shown only when the visitor presses More beside them (`more`). */
+  sayMore: 300,
   /** Characters of text a `copy` row carries. */
   copy: 2000,
   /** Characters typed into a `field` row. */
@@ -770,7 +772,7 @@ export type MenuWordDown =
 export type MenuWordUp =
   | { what: "world"; world: MenuWorld }
   | { what: "key"; key: MenuKey }
-  | { what: "say"; say: string }
+  | { what: "say"; say: string; more?: string }
   | { what: "settings"; settings: TravelSettings }
   | { what: "picture"; id: string; picture: unknown }
   | { what: "save"; id: string; save: Blob; type: MenuSaveType }
@@ -781,7 +783,7 @@ export type MenuWordUp =
 const isMenu = (data: unknown): data is Record<string, unknown> => isObject(data) && data.nswp === "menu";
 /** Only `settings` is said both ways. A word with anything of the other side's in it is not this side's to read. */
 const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar"] as const;
-const UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show"] as const;
+const UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show"] as const;
 const hasAny = (data: Record<string, unknown>, names: readonly string[]): boolean => names.some((n) => data[n] !== undefined);
 
 /**
@@ -868,7 +870,12 @@ export function readMenuWordUp(data: unknown, opts: MenuReadOptions = {}): MenuW
   if (data.key !== undefined) return (MENU_KEYS as readonly unknown[]).includes(data.key) ? { what: "key", key: data.key as MenuKey } : null;
   if (data.say !== undefined) {
     const text = line(data.say, MENU_LIMITS.say);
-    return text ? { what: "say", say: text } : null;
+    if (!text) return null;
+    // One line shown, and the rest of it behind More beside it: the rest is refused with the line where it isn't
+    // plain words of its own size, so a word is never shown cut.
+    if (data.more === undefined) return { what: "say", say: text };
+    const more = line(data.more, MENU_LIMITS.sayMore);
+    return more ? { what: "say", say: text, more } : null;
   }
   if (data.settings !== undefined) return isObject(data.settings) ? { what: "settings", settings: reportedSettings(data.settings) } : null;
   if (data.picture !== undefined) {

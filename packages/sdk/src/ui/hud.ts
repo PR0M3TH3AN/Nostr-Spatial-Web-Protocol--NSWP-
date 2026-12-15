@@ -39,7 +39,7 @@ const A = MARK.arch;
 const L = MARK.sill;
 import { ago } from "./feed.js";
 import { chatParts } from "./chat.js";
-import { archSwaps, sayStays, type Controls, type UiCard, type UiItemView, type UiView } from "./model.js";
+import { archSwaps, sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiView } from "./model.js";
 import { createHoldWatch, isSummons } from "./summon.js";
 import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
@@ -240,6 +240,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .sheet > .says.one { height: calc(${LOOK.text.line}em + ${LOOK.says.pad}px); overflow: hidden; }
 .sheet > .says .say { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; pointer-events: auto; cursor: pointer; }
 .sheet > .says .say:not(:last-child) { display: none; }
+/* More, beside a line that has the rest of its words behind it: pressed, the rest shows in place. */
+.say-more { margin-left: .35em; padding: 0 .25em; border: 0; background: none; color: rgb(var(--accent)); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; pointer-events: auto; }
+.sheet > .says .say.opened { -webkit-line-clamp: 8; }
 
 /* ---- what the room writes: at the right-hand side. Put away, the newest lines pass by; open, a list and a place to write. */
 .chat { position: absolute; right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 54px);
@@ -2581,30 +2584,58 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   addEventListener("keyup", swallow, listening);
   for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) addEventListener(type, onTouch, watching);
 
-  const stopSay = controls.onSay((text) => {
+  const stopSay = controls.onSay((text, more) => {
     const line = el("div", { class: "say glass coming" }, text);
     line.addEventListener("animationend", () => line.classList.remove("coming"), { once: true });
     // In the sheet's strip one line shows. A press on it puts it away, and is nothing else: where it has grown
     // over the place a row was a moment ago, that row is out of sight, and is not what is pressed.
-    line.title = text;
+    const whole = sayWhole(text, more);
+    line.title = whole;
+    let going: ReturnType<typeof setTimeout> | undefined;
+    let gone: ReturnType<typeof setTimeout> | undefined;
     const away = () => {
+      clearTimeout(going);
+      clearTimeout(gone);
       line.remove();
       fitSays();
       keepSaysClear();
+    };
+    // Longer words stay longer: four seconds is enough for a short line, and not for a long one.
+    const stay = (words: string) => {
+      clearTimeout(going);
+      clearTimeout(gone);
+      line.classList.remove("going");
+      const stays = sayStays(words);
+      going = setTimeout(() => line.classList.add("going"), stays - 600);
+      gone = setTimeout(away, stays);
     };
     line.addEventListener("click", (e) => {
       e.stopPropagation();
       away();
     });
+    // The rest behind More, beside the line (the room's notice): pressed, it is shown in place, and stays as long as
+    // the whole needs. Only the visitor's press opens it; the line alone is all that takes room before then.
+    if (more) {
+      const words = el("span", {}, text);
+      const open = el("button", { class: "say-more", type: "button" }, "More");
+      open.addEventListener("click", (e) => {
+        e.stopPropagation();
+        words.textContent = whole;
+        open.remove();
+        line.classList.add("opened");
+        fitSays();
+        keepSaysClear();
+        stay(whole);
+      });
+      line.replaceChildren(words, " ", open);
+    }
     says.append(line);
     while (says.childElementCount > 3) says.firstElementChild?.remove();
     fitSays();
     // Where they stand, and the chat's lines above them, at once: not at the next look a moment later.
     keepSaysClear();
-    // Longer words stay longer: four seconds is enough for a short line, and not for a long one.
-    const stays = sayStays(text);
-    setTimeout(() => line.classList.add("going"), stays - 600);
-    setTimeout(away, stays);
+    // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
+    stay(whole);
   });
   const stop = controls.subscribe(draw);
   // Something in the world asks for the menu on one of its sections: pressing someone's picture asks for People.

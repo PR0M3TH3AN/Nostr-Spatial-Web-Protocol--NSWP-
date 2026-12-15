@@ -73,6 +73,27 @@ describe("the headset's menu, laid out as the flat one", () => {
     expect(Number.isInteger(heights[0])).toBe(true);
   });
 
+  it("makes a said line's More pressable in the strip, and lays the whole out once it is pressed (room-notice-one-line)", () => {
+    const v = view((c) => {
+      c.addSection({ id: "bag", label: "Bag" });
+      for (let i = 0; i < 3; i++) c.add({ id: `r${i}`, section: "bag", label: `Row ${i}`, act });
+    });
+    const line = laySheet(v, "bag", { measure, width: 780, most: 420, says: "You are in the room", saysMore: true });
+    // The line with More behind it: one line, and the strip is the press (a ray's, an engine's) that shows the rest.
+    expect(line.says.id).toBe("says-more");
+    expect(line.says.lines).toEqual(["You are in the room"]);
+    expect(boxAt(line, "says-more", 0)).toEqual(line.says);
+    // With nothing behind it, or nothing said, it is no press.
+    expect(laySheet(v, "bag", { measure, width: 780, most: 420, says: "Saved" }).says.id).toBe("says");
+    expect(laySheet(v, "bag", { measure, width: 780, most: 420, saysMore: true }).says.id).toBe("says");
+    expect(boxAt(laySheet(v, "bag", { measure, width: 780, most: 420, says: "Saved" }), "says-more", 0)).toBeNull();
+    // Pressed: the whole, in place, as tall as it wraps; the sheet the size it was.
+    const whole = laySheet(v, "bag", { measure, width: 780, most: 420, says: "You are in the room. Others here can see you. Your microphone is off: Mic, beside Leave, turns it on. Leave is where Join was. Arrive unseen, in Room, keeps you out until you join." });
+    expect(whole.says.id).toBe("says");
+    expect(whole.says.lines!.length).toBeGreaterThan(1);
+    expect(whole.height).toBe(line.height);
+  });
+
   it("scrolls a tab that is taller than its room, and says so", () => {
     const v = view((c) => {
       for (let i = 0; i < 40; i++) c.add({ id: `r${i}`, section: "sound", label: `Row ${i}`, act });

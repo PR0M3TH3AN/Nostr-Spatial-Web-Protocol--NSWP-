@@ -106,7 +106,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.157.0";
+  var KIT_VERSION = "0.158.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8259,6 +8259,8 @@ ${roomName}`)));
     hand: 2,
     /** Characters in words shown for a moment. */
     say: 200,
+    /** Characters in the rest of them, shown only when the visitor presses More beside them (`more`). */
+    sayMore: 300,
     /** Characters of text a `copy` row carries. */
     copy: 2e3,
     /** Characters typed into a `field` row. */
@@ -8618,7 +8620,7 @@ ${roomName}`)));
     }
   };
   var isMenu = (data) => isObject(data) && data.nswp === "menu";
-  var UP_ONLY = ["world", "key", "say", "picture", "save", "id", "making", "show"];
+  var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show"];
   var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
   function readMenuWordDown(data) {
     if (!isMenu(data) || hasAny(data, UP_ONLY))
@@ -13524,6 +13526,13 @@ ${e.o.says}`;
   }
   var LOADING_WORDS = 80;
   var SAY_STAYS = { least: 4200, most: 1e4, easy: 60, each: 70 };
+  var sayWhole = (text2, more) => {
+    const line3 = String(text2 ?? "").trimEnd();
+    const rest = String(more ?? "").trim();
+    if (!rest) return line3;
+    if (!line3) return rest;
+    return /[.!?…:;,]["'”’»)\]]*$/u.test(line3) ? `${line3} ${rest}` : `${line3}. ${rest}`;
+  };
   var sayStays = (text2) => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text2].length - SAY_STAYS.easy) * SAY_STAYS.each);
   function cleanLoading(state) {
     if (!state || typeof state !== "object") return null;
@@ -13819,8 +13828,8 @@ ${e.o.says}`;
         detail = next;
         changed();
       },
-      say(text2) {
-        for (const fn of sayers) fn(text2);
+      say(text2, more) {
+        for (const fn of sayers) fn(text2, more || void 0);
       },
       run(id2, typed, file) {
         const a = actions.find((x) => x.id === id2);
@@ -66446,8 +66455,8 @@ if (fuv.x <= 1.0) {
       if (has && name.startsWith("show:")) above2.say({ show: name.slice(5) });
     });
     const tick = setInterval(changed, 400);
-    const stopSay = controls2.onSay((text2) => {
-      if (has && text2) above2.say({ say: text2.slice(0, MENU_LIMITS.say) });
+    const stopSay = controls2.onSay((text2, more) => {
+      if (has && text2) above2.say({ say: text2.slice(0, MENU_LIMITS.say), ...more ? { more: more.slice(0, MENU_LIMITS.sayMore) } : {} });
     });
     const setHas = (next) => {
       if (next === has) return know();
@@ -66740,7 +66749,7 @@ if (fuv.x <= 1.0) {
       view: () => controls2.view(),
       subscribe: (fn) => controls2.subscribe(fn),
       run: (id2, typed, file) => controls2.run(id2, typed, file),
-      say: (text2) => controls2.say(text2),
+      say: (text2, more) => controls2.say(text2, more),
       onSay: (fn) => controls2.onSay(fn),
       signal: (name) => controls2.signal(name),
       onSignal: (fn) => controls2.onSignal(fn),
@@ -67115,6 +67124,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .sheet > .says.one { height: calc(${SHEET_LOOK.text.line}em + ${SHEET_LOOK.says.pad}px); overflow: hidden; }
 .sheet > .says .say { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; pointer-events: auto; cursor: pointer; }
 .sheet > .says .say:not(:last-child) { display: none; }
+/* More, beside a line that has the rest of its words behind it: pressed, the rest shows in place. */
+.say-more { margin-left: .35em; padding: 0 .25em; border: 0; background: none; color: rgb(var(--accent)); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; pointer-events: auto; }
+.sheet > .says .say.opened { -webkit-line-clamp: 8; }
 
 /* ---- what the room writes: at the right-hand side. Put away, the newest lines pass by; open, a list and a place to write. */
 .chat { position: absolute; right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 54px);
@@ -69011,26 +69023,51 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     addEventListener("keydown", onSummonKey, listening);
     addEventListener("keyup", swallow, listening);
     for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) addEventListener(type, onTouch, watching3);
-    const stopSay = controls2.onSay((text2) => {
+    const stopSay = controls2.onSay((text2, more) => {
       const line3 = el("div", { class: "say glass coming" }, text2);
       line3.addEventListener("animationend", () => line3.classList.remove("coming"), { once: true });
-      line3.title = text2;
+      const whole2 = sayWhole(text2, more);
+      line3.title = whole2;
+      let going;
+      let gone;
       const away = () => {
+        clearTimeout(going);
+        clearTimeout(gone);
         line3.remove();
         fitSays();
         keepSaysClear();
+      };
+      const stay = (words2) => {
+        clearTimeout(going);
+        clearTimeout(gone);
+        line3.classList.remove("going");
+        const stays = sayStays(words2);
+        going = setTimeout(() => line3.classList.add("going"), stays - 600);
+        gone = setTimeout(away, stays);
       };
       line3.addEventListener("click", (e) => {
         e.stopPropagation();
         away();
       });
+      if (more) {
+        const words2 = el("span", {}, text2);
+        const open4 = el("button", { class: "say-more", type: "button" }, "More");
+        open4.addEventListener("click", (e) => {
+          e.stopPropagation();
+          words2.textContent = whole2;
+          open4.remove();
+          line3.classList.add("opened");
+          fitSays();
+          keepSaysClear();
+          stay(whole2);
+        });
+        line3.replaceChildren(words2, " ", open4);
+      }
       says.append(line3);
       while (says.childElementCount > 3) says.firstElementChild?.remove();
       fitSays();
       keepSaysClear();
-      const stays = sayStays(text2);
-      setTimeout(() => line3.classList.add("going"), stays - 600);
-      setTimeout(away, stays);
+      stay(whole2);
     });
     const stop = controls2.subscribe(draw);
     const onPageFocus = () => {
@@ -69979,7 +70016,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       rows,
       note,
       said: said3,
-      says: { id: "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...saysLines.length ? { lines: saysLines } : {} },
+      says: { id: o.saysMore && saysLines.length ? "says-more" : "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...saysLines.length ? { lines: saysLines } : {} },
       pin,
       close
     };
@@ -70035,6 +70072,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     if (L2.pin?.id === id2) return L2.pin;
     if (L2.close.id === id2) return L2.close;
+    if (id2 === "says-more" && L2.says.id === id2) return L2.says;
     const row = L2.rows.find((b) => b.id === id2 && b.kind !== "line");
     if (!row || !L2.rowsAt) return null;
     const scroll = Math.max(0, Math.min(rowsScroll, L2.rowsContent - L2.rowsAt.h));
@@ -70608,11 +70646,21 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let barLayout = null;
     let says = "";
     let saysUntil = 0;
-    controls2.onSay((text2) => {
+    let saysRest = "";
+    let saysOpened = false;
+    controls2.onSay((text2, rest) => {
       says = String(text2 ?? "");
-      saysUntil = performance.now() + sayStays(says);
+      saysRest = String(rest ?? "").trim();
+      saysOpened = false;
+      saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
     });
-    const saidNow = () => says && performance.now() < saysUntil ? says : "";
+    controls2.onSignal((name) => {
+      if (name !== "said:more" || !saysRest || saysOpened || !saidNow()) return;
+      saysOpened = true;
+      saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
+    });
+    const saidNow = () => says && performance.now() < saysUntil ? saysOpened ? sayWhole(says, saysRest) : says : "";
+    const saysMore = () => !!saysRest && !saysOpened && !!saidNow();
     const d = {
       sheet,
       bar,
@@ -70640,7 +70688,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         let drew = false;
         if (sig !== sheetDrawn) {
           sheetDrawn = sig;
-          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now } : {} });
+          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
           shownTab = d.section;
           d.tabsScroll = sheetLayout.tabsScroll;
           sheet.width = Math.round(sheetLayout.width * k);
@@ -70680,6 +70728,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           return null;
         }
         for (const b of [L2.pin, L2.close]) if (b && within4(b)) return b.id;
+        if (L2.says.id === "says-more" && within4(L2.says)) return L2.says.id;
         return null;
       },
       barAt(x, y) {
@@ -70745,6 +70794,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return;
     }
     if (id2 === "close") return "close";
+    if (id2 === "says-more") return void controls2.signal("said:more");
     if (id2.startsWith("tab:")) return o.setSection(id2.slice(4));
     if (id2 === "tabs-left" || id2 === "tabs-right") {
       d.tabsScroll = Math.max(0, d.tabsScroll + (id2 === "tabs-left" ? -240 : 240));
@@ -73704,9 +73754,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     let reloadingForMic = false;
     let last = invited ? "You were invited to a private room. Joining shows your IP address to the others in it." : "Joining lets you see and hear others here. It shows your IP address to them.";
-    const tell2 = (text2) => {
-      last = text2;
-      controls2.say(text2);
+    const tell2 = (text2, more) => {
+      last = sayWhole(text2, more);
+      controls2.say(text2, more);
     };
     const status = () => {
       const s = presence3.session;
@@ -74577,7 +74627,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (heard) refresh();
           const early2 = 2500 - performance.now();
           if (early2 > 0) await new Promise((done) => setTimeout(done, early2));
-          tell2(carriedWords(open3 && !lent ? { from: carried2.from, mic: false, offerMic: true } : word?.mic && carried2.from === "there" ? { from: carried2.from, mic: true } : carried2, heard));
+          const said3 = carriedLine(open3 && !lent ? { from: carried2.from, mic: false, offerMic: true } : word?.mic && carried2.from === "there" ? { from: carried2.from, mic: true } : carried2, heard);
+          tell2(said3.line, said3.more);
         } catch (err) {
           const why = `${carried2.from === "arrived" ? "Couldn't join" : "Couldn't stay joined"}: ${err instanceof Error ? err.message : String(err)}`;
           if (/Sign in, then join\.$/.test(why)) {
@@ -74635,6 +74686,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const there = carried2.from === "there" ? ", as you were where you came from" : "";
     if (heard) return `You are still in the room${there}: others here can see and hear you. Your microphone is on. Leave is where Join was.`;
     return `You are still in the room${there}: others here can see you.${carried2.mic ? " Your microphone is off here: the browser didn't allow it." : ""}${carried2.offerMic ? " Your microphone is off here: Mic, beside Leave, turns it on." : ""} Leave is where Join was.`;
+  }
+  function carriedLine(carried2, heard) {
+    const words2 = carriedWords(carried2, heard);
+    const line3 = carried2.from === "arrived" ? "You are in the room" : "You are still in the room";
+    const rest = words2.slice(line3.length).replace(/^[,:]\s*/, "");
+    return { line: line3, more: rest.charAt(0).toUpperCase() + rest.slice(1) };
   }
 
   // packages/sdk/src/engine-people.ts

@@ -14,7 +14,7 @@
  */
 import { ICONS, type IconName } from "./ui/icons.js";
 import { chatParts } from "./ui/chat.js";
-import { sayStays, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
+import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
 import { FAINT_KEY, scrollMore, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
 import { skinOf } from "./ui/skin.js";
@@ -154,6 +154,12 @@ export interface LayOptions {
    * and go. Left out, the strip is one line high.
    */
   says?: string;
+  /**
+   * The line said has the rest of its words behind More, not yet pressed: the strip is pressable, as `says-more`
+   * (`sheetAt`, `boxAt`), and a press shows the rest in place (`said:more`). Opened, `says` is the whole, and the strip
+   * takes the room it wraps to, as the flat strip's does.
+   */
+  saysMore?: boolean;
 }
 
 /** The most lines a said line takes in the sheet's strip, as the flat strip's `line-clamp`. */
@@ -403,7 +409,7 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
     rows,
     note,
     said,
-    says: { id: "says", kind: "says", x: 1 + LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...(saysLines.length ? { lines: saysLines } : {}) },
+    says: { id: o.saysMore && saysLines.length ? "says-more" : "says", kind: "says", x: 1 + LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...(saysLines.length ? { lines: saysLines } : {}) },
     pin,
     close,
   };
@@ -484,6 +490,7 @@ export function boxAt(L: SheetLayout, id: string, rowsScroll: number): MenuBox |
   }
   if (L.pin?.id === id) return L.pin;
   if (L.close.id === id) return L.close;
+  if (id === "says-more" && L.says.id === id) return L.says;
   const row = L.rows.find((b) => b.id === id && b.kind !== "line");
   if (!row || !L.rowsAt) return null;
   const scroll = Math.max(0, Math.min(rowsScroll, L.rowsContent - L.rowsAt.h));
@@ -1162,11 +1169,22 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
   // strip is as tall as it wraps (`laySheet`), so the rows and the note stand where the flat sheet's do.
   let says = "";
   let saysUntil = 0;
-  controls.onSay((text) => {
+  // The rest behind More, and whether More was pressed (here, or on the headset's said line: `said:more`).
+  let saysRest = "";
+  let saysOpened = false;
+  controls.onSay((text, rest) => {
     says = String(text ?? "");
-    saysUntil = performance.now() + sayStays(says);
+    saysRest = String(rest ?? "").trim();
+    saysOpened = false;
+    saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
   });
-  const saidNow = () => (says && performance.now() < saysUntil ? says : "");
+  controls.onSignal((name) => {
+    if (name !== "said:more" || !saysRest || saysOpened || !saidNow()) return;
+    saysOpened = true;
+    saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
+  });
+  const saidNow = () => (says && performance.now() < saysUntil ? (saysOpened ? sayWhole(says, saysRest) : says) : "");
+  const saysMore = () => !!saysRest && !saysOpened && !!saidNow();
   const d: MenuDrawing = {
     sheet,
     bar,
@@ -1195,7 +1213,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;
-        sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...(now ? { says: now } : {}) });
+        sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
         shownTab = d.section;
         d.tabsScroll = sheetLayout.tabsScroll;
         sheet.width = Math.round(sheetLayout.width * k);
@@ -1235,6 +1253,8 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
         return null;
       }
       for (const b of [L.pin, L.close]) if (b && within(b)) return b.id;
+      // A said line with the rest behind More: the strip is More.
+      if (L.says.id === "says-more" && within(L.says)) return L.says.id;
       return null;
     },
     barAt(x, y) {
