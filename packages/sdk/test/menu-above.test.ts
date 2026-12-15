@@ -68,7 +68,13 @@ const make = (o: { framed?: boolean; since?: number | null; before?: unknown[]; 
     keyFns.get("keydown")?.(ev);
     return ev;
   };
-  return { controls, above, sent, say: (w: unknown) => hear?.(w), pressed, key, signals, went: () => went, worlds: () => sent.filter((w) => w.world).map((w) => w.world as Record<string, unknown>) };
+  const wheel = (deltaY: number, overrides: Partial<WheelEvent> = {}) => {
+    const e = { deltaY, deltaX: 0, deltaMode: 0, timeStamp: performance.now(), preventDefault: vi.fn(),
+      composedPath: () => [{ tagName: "CANVAS" }], ...overrides };
+    keyFns.get("wheel")?.(e);
+    return e;
+  };
+  return { wheel, controls, above, sent, say: (w: unknown) => hear?.(w), pressed, key, signals, went: () => went, worlds: () => sent.filter((w) => w.world).map((w) => w.world as Record<string, unknown>) };
 };
 
 describe("who has the menu", () => {
@@ -387,6 +393,34 @@ describe("what a world takes from above", () => {
 });
 
 describe("the visitor's few keys", () => {
+  it("sends only deliberate desktop steps to the bar and lets the scene and zoom consume their own wheel", () => {
+    vi.stubGlobal("matchMedia", (s: string) => ({ matches: s.includes("fine") }));
+    try {
+      const w = make();
+      w.wheel(100);
+      w.say(HAS);
+      w.wheel(100, { defaultPrevented: true });
+      w.wheel(-100, { ctrlKey: true });
+      w.wheel(10, { deltaX: 50 });
+      w.wheel(100, { composedPath: () => [] });
+      w.wheel(18);
+      vi.advanceTimersByTime(200);
+      w.wheel(25);
+      expect(w.sent.filter(s => s.key)).toHaveLength(0);
+      w.wheel(15);
+      w.wheel(-3, { deltaMode: 1 });
+      w.key({ key: "Enter" });
+      w.key({ key: "Enter" });
+      w.wheel(100);
+      vi.advanceTimersByTime(2600);
+      w.key({ key: "Enter" });
+      expect(w.sent.filter(s => s.key).map(s => s.key)).toEqual(["bar-next", "bar-prev", "bar-choose", "bar-next"]);
+      expect(w.pressed).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("go upward by name, and the summons is never heard by the world", () => {
     const w = make();
     w.say(HAS);

@@ -1,0 +1,96 @@
+import * as THREE from "three";
+
+const up = new THREE.Vector3(0, 1, 0);
+const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+export const clampScale = (s: number) => THREE.MathUtils.clamp(s, 0.006, 0.4);
+
+/** Move the model around a fixed point in its own coordinates. No edits, jobs or camera transforms. */
+export class Overview {
+  active = false;
+  landing = false;
+  private mask = 0;
+  private readonly middle = new THREE.Vector3();
+  private readonly local = new THREE.Vector3();
+  private readonly rotation = new THREE.Quaternion();
+  private readonly tmp = new THREE.Vector3();
+  private span = 0;
+  private angle = 0;
+  private scale = 1;
+
+  constructor(private model: THREE.Group) {}
+  fit(camera: THREE.Camera, xr: boolean) {
+    this.reset();
+    this.active = true;
+    const m = this.model;
+    camera.getWorldPosition(m.position);
+    camera.getWorldQuaternion(m.quaternion);
+    if (xr) {
+      const forward = this.tmp.set(0, 0, -1).applyQuaternion(m.quaternion).setY(0);
+      if (forward.lengthSq() < 0.01) forward.set(0, 0, -1);
+      m.position.addScaledVector(forward.normalize(), 0.86);
+      m.position.y -= 0.55;
+      m.quaternion.setFromAxisAngle(up, Math.atan2(-forward.x, -forward.z));
+      m.scale.setScalar(0.017);
+    } else {
+      m.position.add(this.tmp.set(0, 0, -2).applyQuaternion(m.quaternion));
+      m.quaternion.multiply(tilt);
+      const p = camera.projectionMatrix.elements;
+      m.scale.setScalar(clampScale(3.35 / (64 * Math.max(p[0], p[5]))));
+    }
+    m.position.add(this.tmp.set(0, -4 * m.scale.x, 0).applyQuaternion(m.quaternion));
+    m.updateMatrixWorld();
+  }
+  exit(height: number) {
+    this.reset();
+    this.active = this.landing = false;
+    this.model.position.set(0, -height, 0);
+    this.model.quaternion.identity();
+    this.model.scale.setScalar(1);
+    this.model.updateMatrixWorld();
+  }
+  reset() {
+    this.mask = 0;
+  }
+  private place(anchor: THREE.Vector3, at: THREE.Vector3, scale: number) {
+    const m = this.model;
+    m.scale.setScalar(clampScale(scale));
+    m.position.copy(at).sub(this.tmp.copy(anchor).multiplyScalar(m.scale.x).applyQuaternion(m.quaternion));
+  }
+  // Re-anchor when either hand joins/leaves. Clamp absolute scale while retaining the grabbed point.
+  grab(a: THREE.Vector3 | null, b: THREE.Vector3 | null) {
+    const mask = (a ? 1 : 0) | (b ? 2 : 0);
+    if (!mask) {
+      this.reset();
+      return false;
+    }
+    const both = a && b;
+    const span = both ? a!.distanceTo(b!) : 1;
+    if (span < 0.065) {
+      this.reset();
+      return true;
+    }
+    const at = this.middle.copy((a ?? b)!);
+    if (both) at.lerp(b!, 0.5);
+    const horizontal = both && Math.hypot(b!.x - a!.x, b!.z - a!.z) > 0.06;
+    const angle = horizontal ? Math.atan2(b!.x - a!.x, b!.z - a!.z) : 0;
+    const key = mask + (horizontal ? 4 : 0);
+    if (key !== this.mask) {
+      this.mask = key;
+      this.model.worldToLocal(this.local.copy(at));
+      this.rotation.copy(this.model.quaternion);
+      this.span = span;
+      this.scale = this.model.scale.x;
+      this.angle = angle;
+    } else {
+      this.model.quaternion.setFromAxisAngle(up, angle - this.angle).multiply(this.rotation);
+      this.place(this.local, at, (this.scale * span) / this.span);
+    }
+    return true;
+  }
+  // Two screen points on a plane parallel to the display at the same depth.
+  drag(from: THREE.Vector3, to: THREE.Vector3, ratio: number, angle: number) {
+    this.model.worldToLocal(this.local.copy(from));
+    this.model.rotateY(angle);
+    this.place(this.local, to, this.model.scale.x * ratio);
+  }
+}

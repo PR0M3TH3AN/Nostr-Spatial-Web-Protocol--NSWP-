@@ -5,6 +5,7 @@
  *
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
+import { layout, type Studio } from "./studio.js";
 import { canonical, sha256Hex } from "./canonical.js";
 
 export const SCHEMA = "bp.forge/0";
@@ -28,6 +29,7 @@ export interface Recipe {
   grid: { cellMm: number; chunkCells: number; fieldEncoding: "i16-mm-v1" };
   terrain: { preset: "rolling-hills"; baseMm: number; heightMm: number };
   edits: Stroke[];
+  studio?: Studio;
 }
 
 /**
@@ -58,7 +60,7 @@ const int = (v: unknown, what: string, lo = Number.MIN_SAFE_INTEGER, hi = Number
 export function normalize(input: unknown): Recipe {
   if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error("a recipe is an object");
   const r = input as Record<string, unknown>;
-  for (const k of Object.keys(r)) if (!["schema", "seed", "units", "boundsMm", "grid", "terrain", "edits"].includes(k)) throw new Error(`unknown key "${k}"`);
+  for (const k of Object.keys(r)) if (!["schema", "seed", "units", "boundsMm", "grid", "terrain", "edits", "studio"].includes(k)) throw new Error(`unknown key "${k}"`);
   const schema = r.schema ?? SCHEMA;
   if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
   if ((r.units ?? "mm") !== "mm") throw new Error("units must be mm");
@@ -108,7 +110,7 @@ export function normalize(input: unknown): Recipe {
     if (radiusMm === 0 || pointsMm.length === 0) return;
     edits.push({ id, op: o.op, radiusMm, pointsMm });
   });
-  return { schema: SCHEMA, seed, units: "mm", boundsMm, grid, terrain, edits };
+  return { schema: SCHEMA, seed, units: "mm", boundsMm, grid, terrain, edits, ...(r.studio === undefined ? {} : { studio: layout(r.studio) }) };
 }
 
 /** The recipe's canonical bytes (UTF-8 of its JCS text), normalized first. */

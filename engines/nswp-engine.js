@@ -8287,7 +8287,7 @@ ${roomName}`)));
   var MENU_MAKING_MS = 6e4;
   var MENU_VISITOR_TABS = ["you", "figure", "bag", "wallet", "files", "following", "messages", "look"];
   var MENU_WORLD_TABS = ["travel", "room", "people", "camera", "panels", "view", "scores", "achievements", "guests", "sound", "help", "moving"];
-  var MENU_KEYS = ["summon", "escape", "menu", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+  var MENU_KEYS = ["summon", "escape", "menu", "bar-next", "bar-prev", "bar-choose", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
   var MENU_CARD_PICTURE = "card:";
   var MENU_TURNING_HZ = 5;
   var MENU_ROW_KINDS = ["button", "swatch", "tile", "line", "copy", "field", "file", "save"];
@@ -65962,6 +65962,24 @@ if (fuv.x <= 1.0) {
     controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
   }
 
+  // packages/sdk/src/ui/bar-wheel.ts
+  function barWheel() {
+    let amount = 0, last = -Infinity;
+    return (e) => {
+      if (e.defaultPrevented || e.buttons || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || !Number.isFinite(e.deltaY)) return 0;
+      if (e.timeStamp - last > 180 || amount * e.deltaY < 0) amount = 0;
+      last = e.timeStamp;
+      amount += e.deltaMode === 0 ? e.deltaY : Math.sign(e.deltaY) * 48;
+      if (Math.abs(amount) < 40) return 0;
+      amount = 0;
+      return e.deltaY < 0 ? -1 : 1;
+    };
+  }
+  var overWorld = (e) => {
+    const el2 = e.composedPath()[0];
+    return el2?.tagName === "CANVAS" || el2?.tagName === "BODY";
+  };
+
   // packages/sdk/src/visitor-switches.ts
   var VISITOR_SWITCHES = [
     "people-pictures",
@@ -66550,10 +66568,34 @@ if (fuv.x <= 1.0) {
     const tell2 = (key) => above2.say({ key });
     const typing = (e) => {
       const at = e.composedPath?.()[0];
-      return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
+      return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT" || at.isContentEditable === true);
+    };
+    const notch = barWheel();
+    let browsingUntil = 0;
+    const canBrowse = () => {
+      if (!has || open3 || startingForm() !== "desk" || controls2.hud === "own" || controls2.presence !== "full") return false;
+      return controls2.view().keys.hotbar;
+    };
+    const wheel = (e) => {
+      if (!has || open3 || !overWorld(e)) return;
+      const dir = notch(e);
+      if (!dir || !canBrowse()) return;
+      e.preventDefault();
+      browsingUntil = performance.now() + 2400;
+      tell2(dir > 0 ? "bar-next" : "bar-prev");
+    };
+    const cancelBrowse = () => {
+      browsingUntil = 0;
     };
     const onKey = (e) => {
       if (!has || !plainPress(e) || typing(e)) return;
+      const choose = e.key === "Enter" && !e.repeat && !e.shiftKey && !e.ctrlKey && performance.now() < browsingUntil;
+      cancelBrowse();
+      if (choose && canBrowse()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return tell2("bar-choose");
+      }
       if (isSummons(e, plainPress)) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -66573,6 +66615,9 @@ if (fuv.x <= 1.0) {
       if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();
     };
     const listening = { capture: true };
+    keys?.addEventListener("wheel", wheel, { passive: false });
+    keys?.addEventListener("pointerdown", cancelBrowse, listening);
+    keys?.addEventListener("blur", cancelBrowse);
     keys?.addEventListener("keydown", onKey, listening);
     keys?.addEventListener("keyup", swallow, listening);
     const since = above2.sinceHere();
@@ -66631,6 +66676,9 @@ if (fuv.x <= 1.0) {
         above2.hear(null);
         setSaver(null);
         hearPlaying(false);
+        keys?.removeEventListener("wheel", wheel);
+        keys?.removeEventListener("pointerdown", cancelBrowse, listening);
+        keys?.removeEventListener("blur", cancelBrowse);
         keys?.removeEventListener("keydown", onKey, listening);
         keys?.removeEventListener("keyup", swallow, listening);
         stopOpening();
@@ -67029,6 +67077,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .key[aria-pressed="true"] .arch { background: rgba(var(--accent), ${alpha(SHEET_LOOK.key.onFill)}); color: rgb(var(--accent)); border-color: rgb(var(--accent)); }
 .key.primary .arch { background: rgb(var(--accent)); color: rgb(var(--glass)); border-color: rgb(var(--accent)); box-shadow: 0 0 18px rgba(var(--accent), .45); }
 .key.warn .arch { border-color: rgba(var(--warn), .7); color: rgb(var(--warn)); background: rgba(var(--warn), .08); }
+.key[aria-current="true"] .arch { outline: 3px solid rgb(var(--accent)); outline-offset: 2px; transform: translateY(-2px); }
+.key[aria-current="true"] .num { background: rgb(var(--accent)); color: rgb(var(--glass)); }
+.key[aria-current="true"] .name { color: rgb(var(--accent)); }
 .key:disabled { opacity: .5; cursor: default; }
 
 /* ---- a few words for a moment: bottom left */
@@ -67558,7 +67609,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     bar.addEventListener(
       "wheel",
       (e) => {
-        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || hotbar.scrollWidth <= hotbar.clientWidth) return;
+        if (startingForm() === "desk" && !open3 && !chatOnly && !host.classList.contains("no-hotbar-keys")) return;
+        if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || hotbar.scrollWidth <= hotbar.clientWidth) return;
         e.preventDefault();
         hotbar.scrollLeft += e.deltaY;
       },
@@ -68463,6 +68515,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       pinIt.title = here?.pinned ? "" : view2.pinsFull ? "Take a tab off your bar to keep another on it." : "It stays on your bar in every world that has this tab.";
       const barNow = JSON.stringify([view2.hotbar, view2.pins, open3 ? section : "", view2.hotbar.map((i) => i.kept && i.picture ? markOf2(i.picture()) : 0)]);
       if (barNow !== barDrawn) {
+        clearChoice();
         barDrawn = barNow;
         const firstKept = view2.hotbar.findIndex((i) => i.kept);
         const firstWorld = view2.hotbar.findIndex((i) => !!i.world && !i.kept);
@@ -68779,8 +68832,49 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!controls2.setPinned(here.id, !here.pinned)) return controls2.say("Your bar is full. Take a tab off it to keep another on it.");
       controls2.say(here.pinned ? `${here.label} is off your bar.` : `${here.label} is on your bar, here and in every world that has it.`);
     });
+    let choice, choiceTimer = 0;
+    function clearChoice() {
+      if (!choice) return;
+      choice.removeAttribute("aria-current");
+      choice = void 0;
+      clearTimeout(choiceTimer);
+    }
+    const canBrowse = () => !host.hidden && (up || host.dataset.presence === "full") && !chatOnly && !open3 && chatState !== "open" && !bar.hidden && host.hasAttribute("data-bar") && !host.classList.contains("no-hotbar-keys") && startingForm() === "desk";
+    const browse = (dir) => {
+      if (!canBrowse()) return;
+      const keys = Array.from(hotbar.querySelectorAll("button.key:not(:disabled)"));
+      if (!keys.length) return;
+      let i = choice ? keys.indexOf(choice) : -1;
+      if (i < 0) i = dir > 0 ? -1 : 0;
+      clearChoice();
+      choice = keys[(i + dir + keys.length) % keys.length];
+      choice.setAttribute("aria-current", "true");
+      stopSliding();
+      choice.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      choiceTimer = window.setTimeout(clearChoice, 2500);
+    };
+    const choose = () => {
+      const b = choice;
+      clearChoice();
+      if (!b || !canBrowse() || !hotbar.contains(b)) return;
+      b.click();
+    };
+    const notch = barWheel();
+    const wheel = (e) => {
+      if (e.defaultPrevented || !overWorld(e) && !e.composedPath().includes(bar) || !canBrowse()) return;
+      const dir = notch(e);
+      if (!dir) return;
+      e.preventDefault();
+      browse(dir);
+    };
+    addEventListener("wheel", wheel, { passive: false });
+    addEventListener("pointerdown", clearChoice, true);
+    addEventListener("blur", clearChoice);
     const pressKey = (key) => {
       if (host.hidden || chatOnly) return;
+      if (key === "bar-next" || key === "bar-prev") return browse(key === "bar-next" ? 1 : -1);
+      if (key === "bar-choose") return choose();
+      clearChoice();
       if (key === "summon") return summon();
       if (key === "escape" && up && !open3) return stepOut();
       if (key === "escape") {
@@ -68801,7 +68895,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const onKey = (e) => {
       if (host.hidden || !plainPress(e)) return;
       const at = e.composedPath()[0];
-      if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
+      if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT" || at.isContentEditable)) return clearChoice();
+      if (choice && e.key === "Enter" && !e.repeat && !e.ctrlKey && !e.shiftKey && canBrowse()) {
+        e.preventDefault();
+        return choose();
+      }
+      clearChoice();
       if (e.key === "Escape" && !chatOnly && up && !open3) {
         e.preventDefault();
         return stepOut();
@@ -68997,6 +69096,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         document.removeEventListener("visibilitychange", pressOver);
         stopSay();
         if (saysClear) clearInterval(saysClear);
+        clearChoice();
+        removeEventListener("wheel", wheel);
+        removeEventListener("pointerdown", clearChoice, true);
+        removeEventListener("blur", clearChoice);
         removeEventListener("keydown", onKey);
         removeEventListener("keydown", onEscapeFirst, true);
         stopLeft();

@@ -2,7 +2,7 @@
 // (sites/forge/src/voxel/field.ts, mc.ts).
 import { describe, expect, it } from "vitest";
 import { sha256Hex } from "../src/voxel/canonical.js";
-import { candidateChunks, chunkField, chunksTouched, keyOf, idiv, type ChunkKey } from "../src/voxel/field.js";
+import { candidateChunks, chunkField, chunksTouched, HillCache, fieldAt, fieldReader, strokeTouches, keyOf, idiv, type ChunkKey } from "../src/voxel/field.js";
 import { EDGES, caseTriangles, meshChunk, type ChunkMesh } from "../src/voxel/mc.js";
 import { normalize, type Recipe } from "../src/voxel/recipe.js";
 
@@ -153,4 +153,82 @@ describe("the case table", () => {
     expect(count.size).toBeGreaterThan(100);
     expect([...count.values()].filter((n) => n !== 2)).toEqual([]);
   });
+});
+
+it("includes a neighbour when the brush margin just meets its last halo sample", () => {
+  for (const edge of [-8000, 0, 8000]) {
+    const r = normalize({ seed: 7, edits: [{id: 1, op: "add", radiusMm: 1000, pointsMm: [[edge + 2250, 7000, 4000]]}] });
+    const left = { cx: edge / 8000 - 1, cy: 0, cz: 0 };
+    expect(chunksTouched(r, r.edits[0]!).map(keyOf)).toContain(keyOf(left));
+  }
+});
+
+it("agrees with full regeneration after edits, undo and redo across signed borders", () => {
+  const cells: ChunkKey[] = [];
+  for (let cz = -2; cz < 2; cz++) for (let cy = -1; cy < 2; cy++) for (let cx = -2; cx < 2; cx++) cells.push({ cx, cy, cz });
+  const base = normalize({ seed: 73, grid: { chunkCells: 8 }, boundsMm: [-4000,-2000,-4000,4000,4000,4000], terrain: { baseMm: 0 } });
+  let seed = 139;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
+  const coord = () => random() % 8001 - 4000;
+  const edits = Array.from({ length: 12 }, (_, i) => ({
+    id: i+1, op: i%2 ? "dig" : "add", radiusMm: 250 + random()%750,
+    pointsMm: [[coord(), 0, coord()], [coord(), 1250, coord()]],
+  }));
+  const incremental = new Map(cells.map(c => [keyOf(c), chunkField(base, c).values]));
+  let previous = 0;
+  for (const count of [...edits.map(e => e.id), 11, 10, 11, 12]) {
+    const recipe = normalize({ ...base, edits: edits.slice(0, count) });
+    const s = normalize({ ...base, edits: [edits[Math.min(previous, count)]] }).edits[0]!;
+    const touched = chunksTouched(recipe, s);
+    expect(touched).toEqual(cells.filter(c => strokeTouches(recipe, s, c)));
+    for (const c of touched) incremental.set(keyOf(c), chunkField(recipe, c).values);
+    for (const c of cells) {
+      const full = chunkField(recipe, c).values;
+      const actual = incremental.get(keyOf(c))!;
+      expect(actual.every((v, i) => v === full[i])).toBe(true);
+    }
+    previous = count;
+  }
+});
+
+it("keeps the exact signed field for indexed rays and the bounded fallback", () => {
+  for (const r of [RECIPE, normalize({ seed: 1234, grid: { cellMm: 50, chunkCells: 4 },
+    edits: [{ id: 1, op: "add", radiusMm: 2000, pointsMm: [[-30000,4000,-30000],[30000,4000,30000]] }] })]) {
+    const read = fieldReader(r);
+    let mismatches = 0;
+    for (let i = 0; i < 12000; i++) {
+      const x = (i*139)%32000 - 16000, y = (i*317)%14000 - 4000, z = (i*17)%18000 - 9000;
+      if (read(x, y, z) !== fieldAt(r, x, y, z)) mismatches++;
+    }
+    expect(mismatches).toBe(0);
+  }
+});
+
+it("shares hill samples across layers and edits, invalidates changed terrain and bounds memory", () => {
+  const cache = new HillCache();
+  const compare = (r: Recipe, cx: number, cy = 0) => {
+    const c = { cx, cy, cz: 0 };
+    const full = chunkField(r, c).values;
+    expect(chunkField(r, c, cache).values.every((v, i) => v === full[i])).toBe(true);
+  };
+  compare(RECIPE, 0);
+  compare({ ...RECIPE, edits: [] }, 0, 1);
+  compare({ ...RECIPE, seed: 41 }, 0);
+  compare({ ...RECIPE, terrain: { ...RECIPE.terrain, baseMm: 500 } }, 0);
+  expect(cache.hits).toBe(1);
+  const small = normalize({ seed: 3, grid: { chunkCells: 4, cellMm: 100 } });
+  for (let x = -32; x <= 32; x++) compare(small, x);
+  compare(small, -32);
+  expect(cache.hits).toBe(1);
+});
+
+it("uses compact indices for hills and keeps 32-bit indices for dense chunks", () => {
+  expect(meshOf({ cx: 0, cy: 0, cz: 0 }).indices).toBeInstanceOf(Uint16Array);
+  // Alternating signs cross every edge, well beyond the 16-bit vertex limit.
+  const size = 35;
+  const values = Int16Array.from({ length: size ** 3 }, (_, i) => i % 2 ? -1 : 1);
+  const mesh = meshChunk({ key: "0,0,0", origin: [-1,-1,-1], size, values, crosses: true }, 250);
+  expect(mesh.indices).toBeInstanceOf(Uint32Array);
+  expect(mesh.indices.some(i => i > 65535)).toBe(true);
+  expect(mesh.indices.every(i => i < mesh.positions.length / 3)).toBe(true);
 });

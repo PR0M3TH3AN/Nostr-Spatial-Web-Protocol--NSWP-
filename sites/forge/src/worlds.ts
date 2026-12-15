@@ -1,0 +1,536 @@
+import { worldSigner } from "nswp-sdk/three";
+import type { UiAction } from "nswp-sdk/ui";
+import type { WorldKit } from "../../shared/world.js";
+import type { Forge } from "./forge.js";
+import { Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
+import { Library, fileOf, fromFile, id, localPrefix, merge, picture, title, type Document, type Entry } from "./library.js";
+import { newRecipe, stateRoot, type Recipe } from "./voxel/recipe.js";
+
+const pageSize = 4;
+const dated = (r: Entry) => new Date(r.date).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+const key = (r: Entry) => r.world + r.root;
+
+export function myWorlds(kit: WorldKit, f: Forge) {
+  const c = kit.controls,
+    signer = worldSigner();
+  const params = new URLSearchParams(location.search);
+  const link = params.get("open") || params.get("nevent") || params.get("naddr");
+  let who = account(signer),
+    busy = false,
+    status = "",
+    flat = true,
+    page = 0;
+  let rows: Entry[] = [],
+    selected: Entry | undefined,
+    active: Entry | undefined,
+    history = "";
+  let publishSize = "";
+  let confirm: Document | undefined,
+    shared = "";
+  if (who) f.prefix = localPrefix(who);
+  const library = () => new Library(localStorage, who);
+  const local = () => library().list();
+  const say = (text: string) => {
+    status = text;
+    c.say(text);
+    c.add();
+  };
+  const signed = () => !!who && who === account(signer);
+  const reset = () => {
+    selected = undefined;
+    history = "";
+    page = 0;
+    confirm = undefined;
+  };
+  const images = new Map<string, HTMLCanvasElement>();
+  const image = (row: Entry) => {
+    if (!images.has(key(row))) {
+      if (images.size >= 12) images.clear();
+      images.set(key(row), picture(row));
+    }
+    return images.get(key(row))!;
+  };
+  let shown: Entry[] = [];
+  function display() {
+    const seen = new Set<string>();
+    shown = rows.filter((r) => {
+      if (history) return r.world === history;
+      if (seen.has(r.world)) return false;
+      seen.add(r.world);
+      return true;
+    });
+    page = Math.max(0, Math.min(page, Math.ceil(shown.length / pageSize) - 1));
+    c.add();
+  }
+  let pendingRefresh = false;
+  const check = (owner: string | null) => {
+    if (owner !== who || who !== account(signer)) throw Error("Account changed. Try again.");
+  };
+  async function run(text: string, task: () => Promise<void>) {
+    if (busy) {
+      c.say("Please wait for My Worlds.");
+      return;
+    }
+    busy = true;
+    status = text;
+    c.add();
+    try {
+      await task();
+    } catch (e) {
+      say((e instanceof Error ? e.message : "World unavailable.").slice(0, 116));
+    } finally {
+      busy = false;
+      display();
+      if (pendingRefresh) {
+        pendingRefresh = false;
+        void refreshNow();
+      }
+    }
+  }
+  async function refresh() {
+    const owner = who;
+    rows = local();
+    reset();
+    display();
+    if (!active && !owner) active = rows.find((r) => r.root === f.root);
+    if (owner) {
+      const remote = await new Cloud(signer).index();
+      check(owner);
+      rows = merge(rows, remote);
+      if (active) active = rows.find((r) => key(r) === key(active!)) ?? active;
+      status = remote.length + " account revisions · " + rows.filter((r) => !r.event).length + " local only";
+    } else status = signer.device ? "Device-only pairing. Sign in fully for saves." : "Local only · Sign in with BitLogin to sync.";
+  }
+  const refreshNow = () => run("Checking My Worlds…", refresh);
+  function snapshot(name?: string): Document {
+    const { root, recipe, thumb } = f.snapshot();
+    const copy = name !== undefined;
+    const label = copy ? title(name) : active?.name || "Landscape " + recipe.seed;
+    if (!label) throw Error("Enter a name for your copy.");
+    return {
+      recipe,
+      info: {
+        root,
+        name: label,
+        date: Date.now(),
+        thumb,
+        seed: recipe.seed,
+        count: f.strokes,
+        world: (!copy && active?.world) || id(),
+        parent: copy ? root : active?.event ? active.root : (active?.parent ?? null),
+      },
+    };
+  }
+  function keep(doc: Document) {
+    const lib = library();
+    lib.put(doc.info, doc.recipe);
+    f.prefix = lib.prefix;
+    localStorage.setItem(lib.prefix + "last", doc.info.root);
+    rows = merge(rows, lib.list());
+    active = rows.find((r) => key(r) === key(doc.info))!;
+  }
+  function save(name?: string) {
+    return run("Saving on this device…", async () => {
+      check(who);
+      const doc = snapshot(name);
+      keep(doc);
+      reset();
+      if (!who) return say("Saved on this device only. Sign in for account saves.");
+      const owner = who;
+      status = "Saved locally · Confirming with BitLogin…";
+      display();
+      try {
+        const remote = await new Cloud(signer).save(doc, rows);
+        check(owner);
+        rows = merge(rows, remote);
+        active = remote.find((r) => key(r) === key(doc.info))!;
+        library().put(active);
+        say("Account save confirmed · " + active.name);
+      } catch (e) {
+        throw Error("Local copy kept. " + (e as Error).message);
+      }
+    });
+  }
+  // Resolve and verify everything first. Preserve unsaved edits locally before changing scenes.
+  function load(get: () => Promise<{ recipe: Recipe; info?: Entry }>, copy = false) {
+    return run("Opening landscape…", async () => {
+      const owner = who,
+        root = f.root;
+      if (!f.ready) throw Error("Finish sculpting first.");
+      const { recipe, info } = await get();
+      check(owner);
+      if (!f.ready || root !== f.root) throw Error("Landscape changed. Open again when ready.");
+      if ((f.strokes || f.recipe().studio) && root !== active?.root && !rows.some((r) => r.root === root)) {
+        const draft = snapshot();
+        // A guest drawing must not be silently promoted to an account save.
+        new Library(localStorage, f.prefix === "forge:" ? null : owner).put(draft.info, draft.recipe);
+      }
+      await f.load(recipe, localPrefix(owner), () => owner === account(signer));
+      check(owner);
+      reset();
+      active = info && !copy ? info : undefined;
+      if (info && copy) keep(snapshot(title(Array.from(info.name).slice(0, 29).join("") + " copy")));
+      else if (info) library().put(info, recipe);
+      rows = merge(rows, local());
+      say(copy ? "Opened a new local copy. Save to sync it." : "Opened " + (active?.name ?? "new landscape"));
+    });
+  }
+  function open(copy = false) {
+    const row = selected!;
+    return load(
+      async () => {
+        const cached = await library()
+          .get(row)
+          .catch((err) => {
+            if (!row.event) throw err;
+            return null;
+          });
+        if (cached) return cached;
+        if (!row.event) throw Error("No local recipe. Refresh your account.");
+        const doc = await new Cloud(signer).exact(row.event);
+        if (key(doc.info) !== key(row)) throw Error("Wrong account revision.");
+        return { recipe: doc.recipe, info: row };
+      },
+      copy || rows.find((r) => r.world === row.world)?.root !== row.root,
+    );
+  }
+  const fromRef = (s: string, latest = false) =>
+    load(() => resolveWorld(s, signer, latest || (s.startsWith("https://") && new URL(s).searchParams.get("latest") === "1")), true);
+  function create(seed: number) {
+    return load(async () => {
+      const recipe = newRecipe(seed);
+      if (flat) recipe.terrain.heightMm = 0;
+      return { recipe };
+    });
+  }
+  const actions: UiAction[] = [];
+  const add = (a: UiAction) => {
+    const hidden = a.hidden;
+    actions.push({ ...a, section: "my-worlds", hidden: () => busy || !!hidden?.() });
+  };
+  const none = () => !selected,
+    main = () => !!selected || !!history || !!confirm;
+  const back = () => {
+    if (selected) selected = undefined;
+    else reset();
+    display();
+  };
+  c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save", note: () => status });
+  c.worldMenu({ name: "Forge", icon: "raise", tabs: ["forge", "my-worlds"] });
+  actions.push({ id: "fg-status", section: "my-worlds", kind: "line", label: () => status, hidden: () => !busy, act() {} });
+  add({
+    id: "fg-login",
+    icon: "key",
+    label: () => "Sign in at " + (signer.host || "BitLogin"),
+    hidden: () => signed() || signer.device,
+    act() {
+      if (account(signer) || signer.device) return;
+      if (signer.guest) {
+        // The kit's primary guest action creates an account. A returning builder wants their existing one.
+        if (!c.run("sign-in-from-phone") && !signer.unlock()) say("Open BitPortal to sign in.");
+      } else if (!c.run("signer")) say("Open BitPortal to sign in.");
+    },
+  });
+  add({
+    id: "fg-secure",
+    icon: "key",
+    label: "Secure this guest as a new account",
+    hidden: () => !signer.guest || !!who || signer.device,
+    act() {
+      if (signer.guest && !account(signer)) c.run("signer");
+    },
+  });
+  add({
+    id: "fg-link",
+    icon: "link",
+    label: "Open linked world as a copy",
+    tone: "primary",
+    hidden: () => !link || main(),
+    act: () => fromRef(link!, params.get("latest") === "1"),
+  });
+  add({
+    id: "fg-save",
+    icon: "save",
+    tone: "primary",
+    hidden: main,
+    label: () => (who ? "Save to account" : "Save locally") + " · " + (active?.name ?? "Landscape " + f.recipe().seed),
+    act: () => save(),
+  });
+  add({
+    id: "fg-back",
+    icon: "previous",
+    label: () => (selected && history ? "Back to versions" : "Back to My Worlds"),
+    hidden: () => !selected && !history && !confirm,
+    act: back,
+  });
+  add({
+    id: "fg-count",
+    kind: "line",
+    icon: "list",
+    label: () =>
+      shown.length
+        ? (history ? "Versions" : "Worlds") + " · " + (page + 1) + " / " + Math.ceil(shown.length / pageSize)
+        : "Save a landscape to see it here.",
+    hidden: () => !!selected || !!confirm,
+    act() {},
+  });
+  for (let i = 0; i < pageSize; i++) {
+    const row = () => shown[page * pageSize + i];
+    add({
+      id: "fg-tile-" + i,
+      kind: "tile",
+      picture: () => (row() ? image(row()) : null),
+      mark: () => (row()?.event ? "check" : "save"),
+      label: () => (row() ? row().name + " · " + dated(row()) : ""),
+      hidden: () => !!selected || !!confirm || !row(),
+      act() {
+        selected = row();
+      },
+    });
+  }
+  add({
+    id: "fg-prev",
+    icon: "previous",
+    label: "Previous",
+    hidden: () => !!selected || !!confirm || page === 0,
+    act() {
+      page--;
+    },
+  });
+  add({
+    id: "fg-next",
+    icon: "next",
+    label: "Next",
+    hidden: () => !!selected || !!confirm || (page + 1) * pageSize >= shown.length,
+    act() {
+      page++;
+    },
+  });
+  add({
+    id: "fg-details",
+    kind: "tile",
+    picture: () => (selected ? image(selected) : null),
+    label: () => selected?.name ?? "",
+    hidden: none,
+    act() {},
+  });
+  add({
+    id: "fg-meta",
+    kind: "line",
+    label: () =>
+      selected
+        ? [dated(selected), "Seed " + selected.seed, selected.count + " strokes", selected.event ? "Account" : "Local only"].join(" · ")
+        : "",
+    hidden: none,
+    act() {},
+  });
+  add({ id: "fg-open", icon: "play", tone: "primary", label: "Open world", hidden: () => none() || !!history, act: () => open() });
+  add({ id: "fg-copy", icon: "repeat", label: () => (history ? "Restore as a copy" : "Open as a copy"), hidden: none, act: () => open(true) });
+  add({
+    id: "fg-history",
+    icon: "rewind",
+    label: "Version history",
+    hidden: () => none() || !!history,
+    act() {
+      history = selected!.world;
+      selected = undefined;
+      page = 0;
+      display();
+    },
+  });
+  add({
+    id: "fg-exact",
+    kind: "copy",
+    icon: "link",
+    label: "Copy private version · nevent",
+    hidden: () => !selected?.event || !who,
+    copy: () => (selected?.event && who ? eventRef(selected.event, who) : ""),
+    act() {},
+  });
+  add({
+    id: "fg-latest",
+    kind: "copy",
+    icon: "link",
+    label: "Copy private latest · naddr",
+    hidden: () => !selected?.address || !who,
+    copy: () => (selected?.address && who ? headRef(selected.address, who) : ""),
+    act() {},
+  });
+  add({ id: "fg-as", icon: "note", kind: "field", label: "Save as", hidden: main, act: (name) => save(name ?? "") });
+  add({ id: "fg-refresh", icon: "repeat", label: "Refresh My Worlds", hidden: main, act: refreshNow });
+  add({
+    id: "fg-draft",
+    icon: "rewind",
+    label: "Resume this device’s account draft",
+    hidden: () => main() || !who || !hasDraft(),
+    act: () =>
+      load(async () => {
+        const prefix = localPrefix(who),
+          root = localStorage.getItem(prefix + "last");
+        const recipe = JSON.parse(localStorage.getItem(prefix + root) ?? "null");
+        if (!root || (await stateRoot(recipe)) !== root) throw Error("Draft does not match its hash.");
+        return { recipe, info: rows.find((r) => r.root === root) };
+      }),
+  });
+  function hasDraft() {
+    try {
+      return !!localStorage.getItem(localPrefix(who) + "last");
+    } catch {
+      return false;
+    }
+  }
+  add({
+    id: "fg-new",
+    icon: "shuffle",
+    label: "New world · random seed",
+    hidden: main,
+    act: () => create(crypto.getRandomValues(new Uint32Array(1))[0]),
+  });
+  add({
+    id: "fg-flat",
+    icon: "look",
+    label: () => (flat ? "Terrain · Flat" : "Terrain · Rolling hills"),
+    hidden: main,
+    act() {
+      flat = !flat;
+    },
+  });
+  add({
+    id: "fg-seed",
+    kind: "field",
+    icon: "raise",
+    label: "New from seed",
+    hidden: main,
+    act: (s) => {
+      if (!s || !/^\d{1,10}$/.test(s.trim()) || +s > 0xffffffff) return say("Choose a seed from 0 to 4294967295.");
+      return create(+s);
+    },
+  });
+  add({ id: "fg-reference", kind: "field", icon: "link", label: "Open nevent or naddr", hidden: main, act: (s) => fromRef(s ?? "") });
+  add({
+    id: "fg-files",
+    icon: "bag",
+    label: "Open from BitLogin Files",
+    hidden: () => main() || !who,
+    act: () =>
+      load(async () => {
+        const file = await signer.pickFile();
+        if (!file) throw Error("No file selected.");
+        return fromFile(file.bytes);
+      }, true),
+  });
+  add({
+    id: "fg-backup",
+    icon: "save",
+    label: "Save private copy to Files",
+    hidden: () => main() || !who,
+    act: () =>
+      run("Waiting for Files…", async () => {
+        const doc = snapshot();
+        const saved = await signer.saveFile({
+          name: doc.info.name + ".forge.json",
+          type: "application/json",
+          private: true,
+          bytes: fileOf(doc),
+        });
+        say(saved?.private ? "Private file saved." : "Private save not confirmed.");
+      }),
+  });
+  add({
+    id: "fg-size-check",
+    icon: "size",
+    label: "Check world size",
+    hidden: main,
+    act: () => run("Measuring this revision…", async () => {
+      const doc = snapshot();
+      const size = await storageSize(doc);
+      if (doc.info.root !== f.root) throw Error("World changed. Check again.");
+      const post = size.message ? "Public post ≈ " + size.message + " bytes" : "Too large for one public post";
+      const account = size.parts ? "Account data · " + size.parts + (size.parts === 1 ? " part" : " parts") : "Use Files";
+      say(post + " · " + account + " · File " + size.file + " bytes");
+    }),
+  });
+  add({
+    id: "fg-share",
+    icon: "link",
+    label: "Share current landscape publicly…",
+    hidden: () => main() || !who,
+    act: () => run("Checking public post size…", async () => {
+      const owner = who;
+      const doc = snapshot();
+      const size = await storageSize(doc);
+      check(owner);
+      if (!signed() || doc.info.root !== f.root) throw Error("Landscape or account changed.");
+      if (!size.message) throw Error("Too large for a public post. " + (size.parts ? "Save to account or Files." : "Use Files."));
+      publishSize = "About " + size.message + " bytes · " + size.encoded + "/" + POST_CHARS + " encoded characters. Relay limits vary.";
+      status = "Review before sharing.";
+      confirm = doc;
+    }),
+  });
+  add({
+    id: "fg-warning",
+    kind: "line",
+    label: () => "Anyone can read and copy “" + confirm?.info.name + "” and its edits from your public Nostr feed.",
+    hidden: () => !confirm,
+    act() {},
+  });
+  add({
+    id: "fg-post-size",
+    kind: "line",
+    label: () => publishSize,
+    hidden: () => !confirm,
+    act() {},
+  });
+  add({
+    id: "fg-publish",
+    icon: "note",
+    tone: "warn",
+    label: "Publish public Nostr post",
+    hidden: () => !confirm,
+    act: () =>
+      run("Publishing…", async () => {
+        const doc = confirm!;
+        confirm = undefined;
+        if (doc.info.root !== f.root || !signed()) throw Error("Landscape or account changed.");
+        shared = await share(doc, signer);
+        say("Published. Copy your public link below.");
+      }),
+  });
+  add({ id: "fg-post", kind: "copy", label: "Copy last public nevent", copy: () => shared, hidden: () => main() || !shared, act() {} });
+  add({
+    id: "fg-url",
+    kind: "copy",
+    label: "Copy latest public world link",
+    copy: () => location.origin + "/?open=" + shared + "&latest=1",
+    hidden: () => main() || !shared,
+    act() {},
+  });
+  c.add(...actions);
+  signer.onChange(() => {
+    const next = account(signer);
+    if (next === who) {
+      if (!who && !busy)
+        status = signer.device ? "Device-only pairing. Sign in fully for saves." : "Local only · Sign in with BitLogin to sync.";
+      return;
+    }
+    const previous = who;
+    who = next;
+    active = undefined;
+    shared = "";
+    rows = [];
+    images.clear();
+    reset();
+    display();
+    if (previous && f.prefix !== "forge:") {
+      // Clear the previous account's in-memory terrain and history even on a shared headset.
+      f.group.visible = false;
+      location.reload();
+    } else {
+      f.prefix = localPrefix(who);
+      if (busy) pendingRefresh = true;
+      else void refreshNow();
+    }
+  });
+  void refreshNow();
+  if (link) kit.editMenu?.("my-worlds");
+}
