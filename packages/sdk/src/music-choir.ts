@@ -144,6 +144,8 @@ interface Performing {
   held?: { instrument: THREE.Object3D; bow: THREE.Object3D | null; pose: HeldPose | null; body?: HeldBody };
   /** Its instrument and bow, made with the choir and drawn with every other player's in one call, until they are in its hands. */
   heldModels?: { instrument: THREE.Object3D; bow: THREE.Object3D | null };
+  /** Its body's joints by name, found once for the body it has (a search of its every part, each frame, otherwise). */
+  joints?: { body: THREE.Object3D; byName: Map<string, THREE.Object3D | null> };
 }
 
 const at0 = () => ({ at: new THREE.Vector3(), fingers: new THREE.Vector3(0, -1, 0.2).normalize(), palm: new THREE.Vector3(1, 0, 0) });
@@ -735,8 +737,10 @@ export class Choir implements PartTaker {
     // The wall clock, not the performance's: every device shows the same performer looking the same way while it waits.
     const now = (Date.now() / 1000) % 86_400;
     const talks = waiting ? this.talking(now) : null;
-    // How much of each Docent to work out, nearest first, as a room does (the kit's limits).
-    this.group.updateMatrixWorld(true);
+    // How much of each Docent to work out, nearest first, as a room does (the kit's limits). Only the choir's own place
+    // is needed for that: each figure works out its own as it is posed, and the renderer the rest once a frame.
+    // Working out every part of every figure here as well cost as much as the renderer's pass over the whole hall.
+    this.group.updateWorldMatrix(true, false);
     const eyes = this.performers.map((s) => this.group.localToWorld(s.place.clone().add(new THREE.Vector3(0, DOCENT_STANDING_EYES, 0))));
     const plan = docentPlan(eyes.map((e) => (this.heardFrom ? e.distanceTo(this.heardFrom) : 0)), DOCENT_LIMITS);
     this.performers.forEach((s, i) => {
@@ -755,9 +759,14 @@ export class Choir implements PartTaker {
         const unit = 1 / (body.scale.y || 1);
         // Its joints where they are now, as it sits, in its body's own space.
         body.updateWorldMatrix(true, true);
+        // Its joints found once, and read from the matrices just worked out (`getWorldPosition` would work out every
+        // ancestor's again).
+        if (s.joints?.body !== body) s.joints = { body, byName: new Map() };
+        const byName = s.joints.byName;
         const joint = (name: string) => {
-          const b = body.getObjectByName(name);
-          return b ? body.worldToLocal(b.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3();
+          if (!byName.has(name)) byName.set(name, body.getObjectByName(name) ?? null);
+          const b = byName.get(name);
+          return b ? body.worldToLocal(new THREE.Vector3().setFromMatrixPosition(b.matrixWorld)) : new THREE.Vector3();
         };
         const floor = body.worldToLocal(this.group.localToWorld(s.place.clone())).y;
         const heldBody = { neck: joint("neck"), eye: joint("eye"), shoulder: { left: joint("leftUpperArm"), right: joint("rightUpperArm") }, knee: { left: joint("leftLowerLeg"), right: joint("rightLowerLeg") }, reach: file.arms.upper + file.arms.fore, floor, unit };
