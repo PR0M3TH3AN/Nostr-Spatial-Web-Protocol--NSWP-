@@ -48,9 +48,10 @@ One **Agents** panel in the menu BitPortal draws over every world, beside Your c
   - It streams an attached session's turns.
 - **Messages over open relays, sealed:**
   - Everything goes as NIP-17 gift wraps (NIP-44 encryption) to and from the owner's key, over his own relay and a few public ones, so the computers needn't share a network.
-  - A relay sees only that sealed messages pass, their sizes and times. It never sees who they're for or what they say.
+  - A relay sees the recipient's key on each sealed message (a gift wrap's `p` tag, so it can be delivered), and how many there are and how big. It never sees who sent one or what it says. Each one's real time is hidden too: NIP-59 dates the wrap and the seal up to two days back on purpose.
 - **Who may command:**
-  - only the owner's key, signed by his own signer (BitLogin), per command;
+  - only the owner's key, sealed by his own signer (BitLogin) for each command. In NIP-17 the seal carries the signature; the message inside is unsigned on purpose, and a host checks that its key matches the seal's;
+  - a command's time is the inner message's own, since the wrap's and the seal's are dated back on purpose;
   - each host keeps a list of keys it obeys;
   - commands carry a time and a one-time number, so a copied message can't be replayed;
   - an agent's message is never taken as the owner's word.
@@ -60,7 +61,7 @@ One **Agents** panel in the menu BitPortal draws over every world, beside Your c
 
 The owner asked for this power, and it's his to use. This list is what it means, not a reason to hold any of it back:
 - Whoever holds the owner's signing key can run agents on every computer with a host. That key is already the one that matters most; it now also reaches the computers.
-- Messages are sealed, but the public relays see when he's busy, and roughly how much.
+- Messages are sealed, but the public relays see his npub and each host's npub receiving them, and roughly when and how much. They never see the sender or the words. (NSWP-Agents' correction, 2026-12-15.)
 - A computer that is off or asleep can't answer. Its sessions show as away until it's back.
 
 ## Phases
@@ -74,6 +75,13 @@ The owner asked for this power, and it's his to use. This list is what it means,
    - hold-to-speak dictation and read-aloud in BitBrowser.
 3. **Start, stop, attach, and answering prompts in place.**
 4. **Any other computer:** add one by a link or a pairing request, as Your computers does.
+
+## Decided (2026-12-15, by the orchestrator on the owner's standing word)
+
+- **"Send" is his words, as typed:** a send sealed by an allowlisted owner key puts his exact words into the session.
+  - Agent keys keep D322's rule: a fixed prompt, and the agent reads its mailbox.
+- **Relays:** the hosts take a list of relays. Before the first live run across computers, the owner is shown a recommended list of public relays, with the exact commands.
+- **Claude app sessions:** the live way in is the Sessions channel loaded in that session, which is his config step. Without it, the panel shows the session, and sending says to open it in the Claude app.
 
 ## Open
 
