@@ -193,9 +193,16 @@ describe("arriving in a headset at once", () => {
     bare.addEventListener("inputsourceschange", none);
     sayInputSources(bare);
     expect(none).not.toHaveBeenCalled();
+    // What the session said itself while three took it over, three heard: only the others are said.
+    heard.length = 0;
+    sayInputSources(session, [left]);
+    expect(heard.map((e) => e.added)).toEqual([[right]]);
+    heard.length = 0;
+    sayInputSources(session, [left, right]);
+    expect(heard).toEqual([]);
     // Right after three takes the session, on every way in: the held session, a carried one, and Enter VR.
     const three = readFileSync(new URL("../src/three.ts", import.meta.url), "utf8");
-    expect(three).toMatch(/await d\.renderer\.xr\.setSession\(session\);\n    sayInputSources\(session\);/);
+    expect(three).toMatch(/session\.addEventListener\("inputsourceschange", hear\);\n    try \{\n      await d\.renderer\.xr\.setSession\(session\);\n    \} finally \{\n      session\.removeEventListener\("inputsourceschange", hear\);\n    \}\n    sayInputSources\(session, heard\);/);
     expect(three.match(/xr\.setSession\(/g)).toHaveLength(1);
   });
 

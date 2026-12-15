@@ -798,7 +798,15 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     session has said so already. So `addViewControls` says it again once, for
     the sources there are (`sayInputSources`, from `nswp-sdk/arrive` and
     `nswp-sdk/three`, for a world that takes the session with `takeArrival()`
-    itself: call it right after `renderer.xr.setSession(session)`).
+    itself: call it right after `renderer.xr.setSession(session)`). It leaves
+    out a source the session said it added while `setSession` ran, which three
+    heard itself: said again, three would connect it twice, and every
+    `"connected"` listener would run twice. `addViewControls` listens from just
+    before `setSession` to just after; a world doing it itself passes what it
+    heard (`sayInputSources(session, heard)`). `trials/arrive-immersive.mjs`
+    presses each hand's trigger and squeeze after arriving, counts each hand's
+    `"connected"` (once for its ray, once for its grip), and opens the menu on
+    the left wrist and presses Leave VR on it.
   - **However early the grant.** A grant the browser gives before the world's
     modules have loaded is lost: nothing of the kit's is there yet to hear it
     (Worlds' perf-2040 probe of COMBATRIG, 2026-12-15). A world that wants it

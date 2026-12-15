@@ -538,8 +538,16 @@ export async function addViewControls(
   };
   const begin = async (session: XRSession, carried = false) => {
     meter?.watch(session);
-    await d.renderer.xr.setSession(session);
-    sayInputSources(session);
+    // The sources the session says it added while three takes it over, three hears too: only the others are said again.
+    const heard = new Set<XRInputSource>();
+    const hear = (e: Event) => void (e as XRInputSourcesChangeEvent).added?.forEach((s) => heard.add(s));
+    session.addEventListener("inputsourceschange", hear);
+    try {
+      await d.renderer.xr.setSession(session);
+    } finally {
+      session.removeEventListener("inputsourceschange", hear);
+    }
+    sayInputSources(session, heard);
     if (carried) faceRoom(session);
     d.onState?.("presenting");
     session.addEventListener("end", () => {

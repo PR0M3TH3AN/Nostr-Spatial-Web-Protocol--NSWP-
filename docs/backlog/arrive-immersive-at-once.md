@@ -36,6 +36,11 @@
   held session had sent it already. Our Grove on 0.159.1 had the same fault: a trigger press reached nothing.
   `addViewControls` now says the session's sources once right after `setSession` (`sayInputSources`, exported for a
   world that calls `takeArrival()` itself), and `trials/arrive-immersive.mjs` presses the trigger after arriving.
+- **Only the unheard sources (after 0.159.2):** BitPortal's arrive-in-vr also found the wrist menu, and so Leave VR,
+  out of reach on 0.159.1 (50 of 50 with 0.159.2). A source the session adds while `setSession` runs, three hears
+  itself, so saying it again would fire `"connected"` twice: `begin()` now listens over `setSession` and
+  `sayInputSources(session, heard)` leaves those out. `trials/arrive-immersive.mjs` now presses both hands' trigger
+  and squeeze, counts each hand's `"connected"`, opens the wrist menu by its arch and presses Leave VR (19 checks).
 - **Done looks like:** arrival to `requestSession` under 1 s for any world that calls it, in a sealed made-up-headset
   trial with a dispatched `sessiongranted`, before and after. Then the template wired, the docs and the plugin skill.
 - **State:** built (2026-12-15): `arriveImmersive` and `takeArrival` in the kit, our own sites calling it from
