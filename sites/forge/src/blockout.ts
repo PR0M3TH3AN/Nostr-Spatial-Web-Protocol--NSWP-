@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { footprint, pieces, layout, studio, MAX_BLOCKS, MAX_LIGHTS, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
 
+import { gridColors as colors, construction } from "./catalog.js";
+
 export type Tool = Brush | "light" | "select";
-const colors = { gray: 0x99a1ab, orange: 0xd56b28 };
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -62,10 +63,10 @@ function gridMaterial(instanced: boolean) {
 export class Blockout {
   state = studio();
   tool: Tool | null = null;
-  snap = 500;
-  height = 3000;
-  thickness = 200;
-  finish: Finish = "orange";
+  snap: number = construction[0].settings.snap;
+  height: number = construction[0].settings.height;
+  thickness: number = construction[0].settings.thickness;
+  finish: Finish = construction[0].settings.finish;
   light = { color: 0xffdda0, power: 55, range: 8000 };
   lightHeight = 2000;
   pick: { light: boolean; index: number } | null = null;

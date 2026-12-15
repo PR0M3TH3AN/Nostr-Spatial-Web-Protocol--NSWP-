@@ -2,7 +2,7 @@ import { worldSigner } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { Cloud, account, eventRef, headRef, resolveWorld, share } from "./cloud.js";
+import { Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
 import { Library, fileOf, fromFile, id, localPrefix, merge, picture, title, type Document, type Entry } from "./library.js";
 import { newRecipe, stateRoot, type Recipe } from "./voxel/recipe.js";
 
@@ -24,6 +24,7 @@ export function myWorlds(kit: WorldKit, f: Forge) {
     selected: Entry | undefined,
     active: Entry | undefined,
     history = "";
+  let publishSize = "";
   let confirm: Document | undefined,
     shared = "";
   if (who) f.prefix = localPrefix(who);
@@ -436,22 +437,47 @@ export function myWorlds(kit: WorldKit, f: Forge) {
       }),
   });
   add({
+    id: "fg-size-check",
+    icon: "size",
+    label: "Check world size",
+    hidden: main,
+    act: () => run("Measuring this revision…", async () => {
+      const doc = snapshot();
+      const size = await storageSize(doc);
+      if (doc.info.root !== f.root) throw Error("World changed. Check again.");
+      const post = size.message ? "Public post ≈ " + size.message + " bytes" : "Too large for one public post";
+      const account = size.parts ? "Account data · " + size.parts + (size.parts === 1 ? " part" : " parts") : "Use Files";
+      say(post + " · " + account + " · File " + size.file + " bytes");
+    }),
+  });
+  add({
     id: "fg-share",
     icon: "link",
     label: "Share current landscape publicly…",
     hidden: () => main() || !who,
-    act() {
-      try {
-        confirm = snapshot();
-      } catch {
-        say("Finish sculpting first.");
-      }
-    },
+    act: () => run("Checking public post size…", async () => {
+      const owner = who;
+      const doc = snapshot();
+      const size = await storageSize(doc);
+      check(owner);
+      if (!signed() || doc.info.root !== f.root) throw Error("Landscape or account changed.");
+      if (!size.message) throw Error("Too large for a public post. " + (size.parts ? "Save to account or Files." : "Use Files."));
+      publishSize = "About " + size.message + " bytes · " + size.encoded + "/" + POST_CHARS + " encoded characters. Relay limits vary.";
+      status = "Review before sharing.";
+      confirm = doc;
+    }),
   });
   add({
     id: "fg-warning",
     kind: "line",
     label: () => "Anyone can read and copy “" + confirm?.info.name + "” and its edits from your public Nostr feed.",
+    hidden: () => !confirm,
+    act() {},
+  });
+  add({
+    id: "fg-post-size",
+    kind: "line",
+    label: () => publishSize,
     hidden: () => !confirm,
     act() {},
   });

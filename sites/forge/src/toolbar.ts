@@ -172,8 +172,10 @@ export function toolbar(kit: WorldKit, f: Forge) {
     label(explore, f.exploring ? "Edit" : "Explore");
     label(view, f.view.active ? "Ground" : "Overview");
     label(release, f.view.active ? "Pan" : "Clear");
-    if (walk.hidden === f.view.active) walk.hidden = fit.hidden = !f.view.active;
-    if (release.disabled === (f.editing || f.view.landing)) release.disabled = !f.editing && !f.view.landing;
+    const overview = f.view.active;
+    if (walk.hidden !== !overview) walk.hidden = fit.hidden = !overview;
+    const idle = !f.editing && !f.view.landing;
+    if (release.disabled !== idle) release.disabled = idle;
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
     refresh();

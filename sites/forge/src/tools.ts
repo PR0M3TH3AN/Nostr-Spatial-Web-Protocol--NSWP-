@@ -1,6 +1,7 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
+import { choices, construction } from "./catalog.js";
 import type { Tool } from "./blockout.js";
 import { MAX_BLOCKS, MAX_LIGHTS, type Studio } from "./voxel/studio.js";
 
@@ -111,12 +112,21 @@ export function authoring(kit: WorldKit, f: Forge) {
   tool("room", "Room", "room");
   tool("floor", "Floor", "full");
   tool("select", "Select", "pin");
+  const current = () => construction.findIndex(({ settings: s }) =>
+    b.snap === s.snap && b.height === s.height && b.thickness === s.thickness && b.finish === s.finish);
+  add({
+    id: "fg-preset",
+    label: () => "New brushes · " + (["Standard", "Fine"][current()] ?? "Custom"),
+    act() {
+      Object.assign(b, construction[(current() + 1) % construction.length].settings);
+    },
+  });
   add({
     id: "fg-snap",
     icon: "size",
     label: () => "Snap · " + metres(b.snap),
     act() {
-      b.snap = cycle([250, 500, 1000, 2000], b.snap);
+      b.snap = cycle(choices.snap, b.snap);
     },
   });
   add({
@@ -124,7 +134,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     icon: "raise",
     label: () => "Wall height · " + metres(b.height),
     act() {
-      b.height = cycle([2500, 3000, 3500, 4000, 5000, 6000], b.height);
+      b.height = cycle(choices.height, b.height);
     },
   });
   add({
@@ -132,7 +142,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     icon: "size",
     label: () => "Thickness · " + metres(b.thickness),
     act() {
-      b.thickness = cycle([100, 200, 250, 500], b.thickness);
+      b.thickness = cycle(choices.thickness, b.thickness);
     },
   });
   add({

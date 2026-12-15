@@ -12,7 +12,7 @@ import {
   type Filter,
   type NostrEvent,
 } from "@nswp/core";
-import { Cloud, eventRef, headRef, pointer, openPost, publicNote } from "../src/cloud.js";
+import { Cloud, eventRef, headRef, pointer, openPost, publicNote, storageSize } from "../src/cloud.js";
 import { checked, fileOf, fromFile, Library, id, thumbnail, type Document } from "../src/library.js";
 import { Overview } from "../src/overview.js";
 import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
@@ -127,8 +127,12 @@ it("refuses readback loss, locked devices, altered files and oversized layouts",
 it("validates shared posts against actual signer policy and the Forge origin", async () => {
   const data = await doc(),
     key = crypto.getRandomValues(new Uint8Array(32));
+  data.info.name = "🌋 Café";
   const post = await publicNote(data);
   const signed = finalizeEvent(prepareForWorld(post, origin, ++clock)!, key);
+  const size = await storageSize(data);
+  expect(size.message).toBe(new TextEncoder().encode(JSON.stringify(["EVENT", signed])).length);
+  expect(size.parts).toBe(1);
   expect(await openPost(signed)).toEqual(data);
   await expect(openPost(finalizeEvent(prepareForWorld(post, "https://elsewhere.test", ++clock)!, key))).rejects.toThrow();
   await expect(openPost({ ...signed, content: "changed" })).rejects.toThrow();
@@ -186,7 +190,12 @@ it("assembles multi-slot saves and fails safely with a missing chunk", async () 
   }
   data.info.root = await stateRoot(data.recipe);
   data.info.count = data.recipe.edits.length;
+  const size = await storageSize(data);
+  expect(size.message).toBeNull();
+  expect(size.parts).toBeGreaterThan(1);
+  await expect(publicNote(data)).rejects.toThrow(/Too large/);
   const [row] = await cloud.save(data, []);
+  expect(net.db.size).toBe(size.parts! + 2);
   expect(net.db.size).toBeGreaterThan(3);
   expect((await cloud.exact(row.event!)).info.root).toBe(data.info.root);
   net.db.delete(net.db.keys().next().value!);
@@ -237,4 +246,21 @@ it("crosses thresholds, four edges, seams and corners in both directions without
   walk(t => [-8 + t, -6], 4, 4);
   expect(b.floor(-6, 6, 4.501, 4)).toBe(4);
   expect(b.clear(-6, 4, 6, 1.6)).toBe(false);
+});
+
+it("resolves only pinned local data presets and keeps values in existing brushes", async () => {
+  const { construction, readPreset, sculpt, surfaces } = await import("../src/catalog.js");
+  const { canonical, sha256Hex } = await import("../src/voxel/canonical.js");
+  const read = async (p: unknown) => readPreset(JSON.stringify(p), await sha256Hex(canonical(p)));
+  for (const entry of [...construction, sculpt.add, sculpt.dig]) expect(await read(entry)).toEqual(entry);
+  expect(surfaces).toEqual({ grass: [0.33,0.47,0.22], rock: [0.42,0.38,0.33], steep: 0.72 });
+  const tool = construction[1];
+  await expect(readPreset(JSON.stringify(tool), "0".repeat(64))).rejects.toThrow();
+  for (const bad of [{ ...tool, version: 2 }, { ...tool, script: "unknown" }, { ...tool, op: "other" },
+    { ...tool, settings: { ...tool.settings, snap: 0 } }, { ...sculpt.dig, radiusMm: 4001 }])
+    await expect(read(bad)).rejects.toThrow();
+  const b = { ...tool.settings };
+  const wall = footprint("wall", [0,4,0], [1.25,4,0], b.snap, b.height, b.thickness, b.finish);
+  Object.assign(b, construction[0].settings);
+  expect(wall).toMatchObject({ w: 1250, h: 2500, thickness: 100, finish: "gray" });
 });

@@ -16,6 +16,7 @@ import { LIMITS, recipeText, type Recipe, type Stroke } from "./voxel/recipe.js"
 import { Blockout, type Tool } from "./blockout.js";
 import { studio, layout, type Studio } from "./voxel/studio.js";
 import { Overview } from "./overview.js";
+import { sculpt } from "./catalog.js";
 import { checked, thumbnail } from "./library.js";
 import { MeshJobs } from "./jobs.js";
 import type { MeshAnswer } from "./voxel/worker.js";
@@ -128,7 +129,6 @@ export class Forge {
         throw Error("Could not open. Kept the previous landscape.");
       }
       this.requested = this.strokes;
-      this.exploring = false;
       this.setMode("off");
     } finally {
       this.switching = false;
@@ -150,7 +150,7 @@ export class Forge {
   private previewBusy = false;
   private previewWanted: string[] = [];
   mode: Mode = "off";
-  radiusM = 1.5;
+  radiusM = sculpt.add.radiusMm / 1000;
   get root(): string | null {
     return this.displayed.root;
   }

@@ -615,6 +615,10 @@ try {
     const sheet = m.page.locator("nswp-hud");
     const row = async name => sheet.getByRole("button", { name }).first().click({ timeout: 4000 });
     check("dock: select opens brush inspector, sheet covers shortcuts", await sheet.getByText(/Repaint gray/).first().isVisible() && !await dock.isVisible(), await m.forge());
+    await row(/New brushes · Standard/);
+    check("build: Fine changes defaults without editing the selection", await sheet.getByText(/Snap · 0.25 m/).first().isVisible() &&
+      (await m.forge()).root === room, await m.forge());
+    await row(/New brushes · Fine/);
     await row(/Repaint gray/);
     check("build: repaint selected room", await until(f => f.ready && f.root !== room), await m.forge());
     await row(/^Close$/);
@@ -629,6 +633,22 @@ try {
       await click("Undo");
       check("dock: undo " + name, await until(f => f.ready && f.root === room), await m.forge());
     }
+    await click("Select");
+    await m.page.mouse.click(520, 280);
+    await click("Editor");
+    const width = sheet.getByRole("textbox", {name: /^Width ·/});
+    await width.fill("12.5", {timeout: 4000});
+    await width.press("Enter");
+    const scene = () => m.ev(() => window.__forge.recipe().studio);
+    check("build: numeric width commits in metres", await m.until(async () => (await scene()).blocks[0].w === 12500, 2500), await scene());
+    const roomX = (await scene()).blocks[0].x;
+    await row(/^Move X \+/);
+    check("build: selected brush moves by one snap", await m.until(async () => (await scene()).blocks[0].x === roomX+500, 2500), await scene());
+    await row(/^Remove selected brush/);
+    check("build: remove and undo from history", await until(f => f.ready && f.blocks === 0), await m.forge());
+    await row(/^Close$/);
+    for (let i = 0; i < 3; i++) await click("Undo");
+    check("build: recover exact original room", await until(f => f.ready && f.root === room), await m.forge());
     await click("Pan");
     await click("Fit");
     check("dock: fit finishes before drawing", await until(f => f.overview && f.ready), await m.forge());
@@ -639,6 +659,12 @@ try {
     await m.shot("blockout");
     const a = await m.forge();
     await click("Editor");
+    for (const label of ["Selected · Tint", "Selected · Power", "Selected · Range", "Ambient ·", "Sun ·", "Sun direction ·", "Sun altitude ·"]) {
+      await row(new RegExp("^" + label));
+      check("lighting: " + label, await until(f => f.ready && f.root !== a.root && f.meshing.bytes === a.meshing.bytes), await m.forge());
+      await row(/^Undo/);
+      check("lighting: undo " + label, await until(f => f.ready && f.root === a.root), await m.forge());
+    }
     await row(/^Sky ·/);
     await row(/^Close$/);
     check(
@@ -707,6 +733,7 @@ try {
     await tap("Edit");
     await tap("Worlds");
     await m.frames(4);
+    await m.page.waitForTimeout(500);
     await m.shot("mobile-library");
     const saved = await m.press(/Save locally/);
     check("mobile: save from menu", saved && (await m.until(() => m.ev(() => !!localStorage.getItem("forge:library")), 2500)), m.errors);
@@ -887,6 +914,12 @@ try {
       confirmed && events.size === 3 && !JSON.stringify([...events.values()]).includes("Private workshop"),
       [await status(h), events.size],
     );
+    await ev(() => window.__nswpTest.controls.run("fg-size-check"));
+    check("My Worlds: estimate locally without publishing", await h.until(async () => (await status(h))?.includes("Public post ≈"), 3000) && events.size === 3, await status(h));
+    await ev(() => window.__nswpTest.controls.run("fg-share"));
+    check("My Worlds: public review includes size and still needs confirmation", await h.until(() =>
+      ev(() => window.__nswpTest.controls.view().sections.some(s => s.items.some(i => i.id === "fg-post-size" && i.label.includes("Relay limits")))), 3000) && events.size === 3, await status(h));
+    await ev(() => window.__nswpTest.controls.run("fg-back"));
     const laptop = await context(false, false, true);
     const tab = await open(laptop, "?seed=32");
     const tile = await tab.until(

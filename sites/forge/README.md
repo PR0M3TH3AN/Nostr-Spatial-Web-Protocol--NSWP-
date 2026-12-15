@@ -1,5 +1,9 @@
 # Forge Alpha
 
+**Start at a desk.** Open **Overview**, choose **Room** and drag a rectangle at least 3 m across in each direction. Its door opens toward the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
+
+**On a phone** the workspace starts in Explore. Open **Worlds** for saves or **Edit** to show a sliding strip of tools. **In VR** turn the wrist toward you and choose the Forge tile for Editor or My Worlds. The arch opens BitPortal.
+
 ## Open a world on another device
 
 1. Open **Forge → My Worlds**. Desktop and phone also have a **Worlds** shortcut. In a headset use the Forge tile beside the arch in the wrist menu.
@@ -34,6 +38,6 @@ Edits autosave on this browser. Browser storage is plaintext and scoped by accou
 
 ## Verification
 
-Run `npm run test:forge`, `node sites/forge/build.mjs`, `npm run trial -- trials/forge.mjs --vulkan --stereo` and `npm run gate -- --quick`. The trial substitutes a temporary signer and relays, exercises mobile and desktop, and emulates controllers in stereo. It makes no public posts.
+Build the core first with `npm run build -w @nswp/core`. Run `npm run test:forge`, `node sites/forge/build.mjs`, `npm run trial -- trials/forge.mjs --vulkan --stereo` and `npm run gate -- --quick`. The trial substitutes a temporary signer and relays, exercises mobile and desktop, and emulates controllers in stereo. It makes no public posts.
 
-Before release, try a physical Quest 3S and a separate laptop signed in at the same origin. Check VR keyboard entry, grip tracking, hand tracking, comfort fade, doorway clearance, reconnect and a private Files round trip. Measure frame times with a dense sculpt and all four lights. The checked-in signed event and panoramas describe the prior release until a separate deployment and door update.
+Before release, try a physical Quest 3S and a separate laptop signed in at the same origin. Check VR keyboard entry, grip tracking, hand tracking, comfort fade, doorway clearance, reconnect and a private Files round trip. Measure frame times with a dense sculpt and all four lights. Use the Alpha door in `sites/forge/door/`. Its signed description and pictures are unchanged. The separate NSWP listing was retired. The shared release does not deploy this site.

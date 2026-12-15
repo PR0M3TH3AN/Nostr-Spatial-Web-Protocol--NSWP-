@@ -15,6 +15,7 @@
 import * as THREE from "three";
 import { startWorld } from "../../shared/world.js";
 import { Forge, WELCOME_AT } from "./forge.js";
+import { sculpt } from "./catalog.js";
 import { toolbar } from "./toolbar.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
@@ -63,7 +64,7 @@ void startWorld({
           label: "Add ground",
           hotbar: true,
           on: () => f.mode === "add",
-          act: () => f.setMode(f.mode === "add" ? "off" : "add"),
+          act: () => f.setMode(f.mode === "add" ? "off" : sculpt.add.op),
         },
         {
           id: "forge-dig",
@@ -73,7 +74,7 @@ void startWorld({
           label: "Dig",
           hotbar: true,
           on: () => f.mode === "dig",
-          act: () => f.setMode(f.mode === "dig" ? "off" : "dig"),
+          act: () => f.setMode(f.mode === "dig" ? "off" : sculpt.dig.op),
         },
         { id: "forge-undo", section, icon: "rewind", label: "Undo", hotbar: true, act: () => void f.undo() },
         { id: "forge-redo", section, icon: "forward", label: "Redo", hotbar: true, act: () => void f.redo() },

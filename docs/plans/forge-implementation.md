@@ -20,6 +20,10 @@ Build on [sites/forge](../../sites/forge/src/main.ts). The divisions below are p
 
 Start with fixtures and pure functions for these boundaries. A complete package manager, graph renderer and distributed service are unnecessary for the first test. Design data can live in a sidecar while the original terrain trial continues to exchange only the unchanged terrain recipe. Label a terrain-only export explicitly. Never describe it as a save of a furnished world.
 
+## Alpha checkpoint
+
+The separate Alpha build and door use the same editor for desktop, touch and WebXR. See [the walkthrough and remaining physical checks](../../sites/forge/usability.md) and [measured storage limits](../../sites/forge/storage.md). Full device acceptance remains open. The first catalog slice includes built-in surface definitions, two construction presets, the sculpt operations and a local reader for hash-pinned data. Pack discovery, signing, third-party imports, overrides, inheritance and a composite asset lock remain future work. No external tool executes in the editor.
+
 ## Delivery order
 
 Each stage ends with a demonstrable result and failure tests. Preserve a fallback to the last passing stage. Split work by the steps below so a device failure can be isolated to one change.

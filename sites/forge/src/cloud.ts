@@ -1,6 +1,7 @@
 import {
   DEFAULT_RELAYS,
   SAVE_KIND,
+  prepareForWorld,
   encodeNaddr,
   getTagValue,
   verifyEvent,
@@ -125,8 +126,9 @@ export class Cloud {
   async save(doc: Document, known: Entry[]) {
     const { world, root } = doc.info;
     const packed = await pack(fileOf(doc));
-    const parts = packed.match(/.{1,30500}/g) ?? [];
-    if (!parts.length || parts.length > 4) throw Error("Large world. Use Save to Files for this revision.");
+    const parts: string[] = [];
+    for (let i = 0; i < packed.length; i += PART_CHARS) parts.push(packed.slice(i, i + PART_CHARS));
+    if (!parts.length || parts.length > MAX_PARTS) throw Error("Large world. Use Save to Files for this revision.");
     const remote = await this.index();
     const cached = known.filter((row) => row.event && row.address);
     const all = merge(cached, remote);
@@ -179,7 +181,7 @@ export class Cloud {
       o?.format !== "forge-chunks/1" ||
       typeof o.first !== "string" ||
       !Array.isArray(o.ids) ||
-      o.ids.length > 3 ||
+      o.ids.length >= MAX_PARTS ||
       !o.ids.every(isHex64)
     )
       throw Error("This is not an editable Forge revision.");
@@ -209,14 +211,31 @@ export class Cloud {
 // A voluntary public post is separate from the encrypted library. BitLogin permits
 // ordinary notes, not an arbitrary addressable kind. No relay or fetch URLs from a post.
 const origin = "https://forge.bitblocks.network";
-export async function publicNote(doc: Document) {
-  const data = await pack(fileOf(doc));
-  if (data.length > 20800) throw Error("Too large for one public post. Use Files.");
+const PART_CHARS = 30500, MAX_PARTS = 4;
+export const POST_CHARS = 20800;
+function note(doc: Document, data: string) {
+  if (data.length > POST_CHARS) throw Error("Too large for one public post. Use Files.");
   return {
     kind: 1,
     content: "The Forge · " + doc.info.name + "\nAn editable landscape for " + origin,
     tags: [["t", "forge"], ["d", "forge-" + doc.info.world], ["x", doc.info.root], ...data.match(/.{1,400}/g)!.map((s) => ["forge-v1", s])],
   };
+}
+export async function publicNote(doc: Document) {
+  return note(doc, await pack(fileOf(doc)));
+}
+
+// On demand only. Keys, IDs and Schnorr signatures are fixed-width hex. Size the entire
+// UTF-8 relay message, including the signer's origin tag, without requesting a signature.
+export async function storageSize(doc: Document) {
+  const file = fileOf(doc);
+  const data = await pack(file);
+  const parts = Math.ceil(data.length / PART_CHARS);
+  const prepared = data.length <= POST_CHARS && prepareForWorld(note(doc, data), origin, Math.floor(Date.now() / 1000));
+  const message = prepared ? new TextEncoder().encode(JSON.stringify(["EVENT", {
+    ...prepared, id: "0".repeat(64), pubkey: "0".repeat(64), sig: "0".repeat(128),
+  }])).length : null;
+  return { file: file.length, encoded: data.length, message, parts: parts <= MAX_PARTS ? parts : null };
 }
 export async function openPost(e: NostrEvent) {
   if (e.kind !== 1 || e.tags.length > 60 || !verifyEvent(e) || getTagValue(e, "nswp:world") !== origin) throw Error("Not a signed Forge post.");
@@ -224,7 +243,7 @@ export async function openPost(e: NostrEvent) {
     .filter((t) => t[0] === "forge-v1")
     .map((t) => t[1])
     .join("");
-  if (!data || data.length > 20800) throw Error("Unsupported shared world.");
+  if (!data || data.length > POST_CHARS) throw Error("Unsupported shared world.");
   const doc = await fromFile(await unpack(data));
   if ("forge-" + doc.info.world !== getTagValue(e, "d") || doc.info.root !== getTagValue(e, "x")) throw Error("Wrong shared revision.");
   return doc;

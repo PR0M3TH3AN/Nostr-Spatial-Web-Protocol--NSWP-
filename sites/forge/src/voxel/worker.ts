@@ -5,6 +5,7 @@
  *
  * No world, kit or DOM dependency beyond a worker's own `postMessage`: this file can move into the kit as it is.
  */
+import { surfaces } from "../catalog.js";
 import { sha256Hex } from "./canonical.js";
 import { chunkField, HillCache, parseKey } from "./field.js";
 import { meshChunk, type ChunkMesh } from "./mc.js";
@@ -32,7 +33,7 @@ export interface MeshAnswer {
 }
 
 const hills = new HillCache();
-const GRASS = [0.33, 0.47, 0.22], ROCK = [0.42, 0.38, 0.33], STEEP = 0.72;
+const { grass: GRASS, rock: ROCK, steep: STEEP } = surfaces;
 
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void };
 
