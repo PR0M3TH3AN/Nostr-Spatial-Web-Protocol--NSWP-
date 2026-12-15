@@ -14,7 +14,7 @@ So it is a BitPortal feature for every visitor, not a tool for the owner alone: 
 - BitBrowser: voice in and out, in a headset.
 - The orchestrator: the order of work and this page.
 
-**Status:** asked.
+**Status:** the priority (the owner, 2026-12-15: "lets make this a priority. start documenting how it could work. Then ill ask astra to weigh in."). Next: NSWP-Agents writes the design in nswp-agents docs/plans; Astra weighs in; then phase 1.
 
 ## What is there already
 
