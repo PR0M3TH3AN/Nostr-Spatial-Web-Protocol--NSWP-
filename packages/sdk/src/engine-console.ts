@@ -253,7 +253,7 @@ function sheetConsole(controls: Controls, presenting: boolean, input?: string): 
  * - `press`: `"open"` or `"world"`, at a trigger on it. The arch opens BitPortal's menu, or puts it away; the world's
  *   tile opens the world's own tabs, or is the world's press (`world_menu_pressed`). Where the arch is a toggle with
  *   the game's own interface (`worldMenu`'s `toggle`), there is no world's tile (`world` false), and while BitPortal's
- *   menu is open the arch's half shows the world's tile and its press puts the menu away and is the world's press.
+ *   menu is open the arch's half shows the world's tile and its press puts the menu away (`menu_toggled(false)`).
  * - `have`: the `stamp` of the picture the engine already holds.
  *
  * It answers with JSON: `stamp` (take `NSWP.armTilesPixels()` again when it changes), `w` and `h` (the picture: the
@@ -278,9 +278,8 @@ export function armTiles(input?: string): string {
     const m = sheetFor(controls);
     const tile = controls.worldTile;
     if (ask.press === "open" && backToGame(view)) {
-      // The arch, worn as the game's tile while BitPortal's menu is open: back to the game.
+      // The arch, worn as the game's tile while BitPortal's menu is open: back to the game, as Close puts it away.
       setOpen(false);
-      tile?.press?.();
     } else if (ask.press === "world" && view.world?.toggle) {
       /* a toggle has no tile beside the arch */
     } else if (ask.press === "world" && tile?.press) tile.press();

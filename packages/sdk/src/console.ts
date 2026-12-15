@@ -301,12 +301,9 @@ export function createConsole(
   /** The arch pressed: BitPortal's menu. The world's tile: the world's own, or its press. Pressed again, put away. */
   const openMenu = (which: "kit" | "world") => {
     const w = controls.view().world;
-    // The arch, worn as the game's tile while BitPortal's menu is open: back to the game.
-    if (which === "kit" && backToGame()) {
-      setOpen(false, mount);
-      controls.worldTile?.press?.();
-      return;
-    }
+    // The arch, worn as the game's tile while BitPortal's menu is open: back to the game, as Close puts the menu away
+    // (the game hears menuClose; its press would toggle its own menu).
+    if (which === "kit" && backToGame()) return setOpen(false, mount);
     if (which === "world" && w?.press) {
       controls.worldTile?.press?.();
       return;

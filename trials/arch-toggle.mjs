@@ -3,12 +3,12 @@
 // and there is no tile beside the arch; while BitPortal's menu is open, the arch's own spot shows the game's tile, and
 // pressing it puts BitPortal's menu away and calls the game's press. In the Gallery, with that tile given:
 //   Desk (1100 x 700, a mouse): no tile beside the arch; the arch clicked opens BitPortal's menu and its spot then says
-//      "Back to The Range" with the game's face; clicked again, the menu is put away, the game's press is called once,
+//      "Back to The Range" with the game's face; clicked again, the menu is put away, the game's press isn't called (the game hears the menu close),
 //      and the arch is back.
 //   Phone (390 x 844, touch): the same, by taps.
 //   Arm (a made-up Quest 3, iwer): palm up, the arch alone on the forearm (no tile beside it); pressed with the right
 //      trigger, BitPortal's menu opens and the arch's spot is "Back to The Range"; pressed there, the menu is put away,
-//      the game's press is called once, and the arch is back.
+//      the game's press isn't called (the game hears the menu close), and the arch is back.
 // What is real: this checkout's build of the Gallery under its own content rules, its kit, a real Chrome, real mouse
 // clicks and touch taps. Made up: the headset and its hands (iwer), and the game's tile. Sealed: nothing but this
 // machine's own address resolves. Pictures go to SHOTS (arch-toggle-*.png).
@@ -205,7 +205,7 @@ try {
   const after = await described();
   const backs = await page.evaluate(() => window.__backs);
   await shot("arm-back");
-  check("arm: pressed in the arch's spot, the menu is put away, the game's press is called once, and the arch is back", !after.open && backs === 1 && after.buttons.includes("Menu"), { after, backs });
+  check("arm: pressed in the arch's spot, the menu is put away, the game's press isn't called (the game hears the menu close), and the arch is back", !after.open && backs === 0 && after.buttons.includes("Menu"), { after, backs });
   check("the headset session goes on through all of it", await page.evaluate(() => window.__nswpTest.state.xr === "presenting"), null);
   check("no page errors", errors.length === 0, errors);
 } finally {
@@ -277,7 +277,7 @@ async function flat() {
     await p.waitForTimeout(600);
     const after = await read();
     await p.screenshot({ path: join(SHOTS, `arch-toggle-${form}-back.png`) });
-    out[`${form}: pressed in the arch's spot, the menu is put away, the game's press is called once, and the arch is back`] = { ok: !after.sheet && after.backs === 1 && !after.back && after.label === "Menu", got: after };
+    out[`${form}: pressed in the arch's spot, the menu is put away, the game's press isn't called (the game hears the menu close), and the arch is back`] = { ok: !after.sheet && after.backs === 0 && !after.back && after.label === "Menu", got: after };
     await ctx.close();
   }
   return out;

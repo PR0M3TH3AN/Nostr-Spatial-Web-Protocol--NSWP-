@@ -831,8 +831,8 @@ func claim_keys(claimed: bool) -> void:
 ##
 ## With {"press": true, "toggle": true}, the arch is a toggle with the game's own interface (a
 ## game that draws its own): no tile beside the arch; while BitPortal's menu is open, the arch's own
-## spot shows the tile, and its press puts that menu away and is `world_menu_pressed`, back to the
-## game. The same at a desk, on a phone and on the forearm.
+## spot shows the tile, and its press puts that menu away (`menu_toggled(false)`, as Close), back
+## to the game. The same at a desk, on a phone and on the forearm.
 ##
 ## The visitor's summons then opens the world's menu first, with the arch one step away. An empty
 ## `name` takes the tile away. Returns false where it is refused: a name that could pass for
