@@ -39,6 +39,8 @@ const BRUSH_MIN_M = 0.5,
 const WALKING = 0.35;
 /** How far above their feet a spot may be clear for them to step there (m): no walking into a wall. */
 const STEP_UP = 1.2;
+// Keep the terrain slope allowance separate from the thickest walkable construction step.
+const SLAB_STEP = 0.501;
 /** How long a standing visitor takes to settle onto ground an edit changed under them (s): one eased move. */
 const SETTLE_S = 0.3;
 /** Air kept round the eye (m): the eye and a point this far each way along each axis. The camera's near plane is 0.05 m. */
@@ -77,13 +79,27 @@ export class Forge {
   private get hand() {
     return this.building ?? this.stroke?.hand;
   }
-  private get editing() {
+  get editing() {
     return !!this.blockout.tool || this.mode !== "off";
   }
   private readonly changes: { at: number; before?: Studio; after: Studio }[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   private switching = false;
+  get transitioning() { return this.switching; }
+  // A world-local choice. Never overwrite the visitor's movement preference in other worlds.
+  exploring = false;
+  get cursorFree() { return !this.exploring || this.view.active || this.editing || this.switching; }
+  explore(on: boolean) {
+    if (this.switching) return;
+    this.exploring = on;
+    this.setMode("off");
+    if (on && this.view.active) {
+      this.toggleView(false);
+      if (!this.switching && this.view.active) this.exploring = false;
+    }
+    this.kit.controls.add();
+  }
   prefix = "forge:";
   get ready() {
     return this.built && !this.pending && !this.stroke && this.building === null && !this.switching;
@@ -112,6 +128,7 @@ export class Forge {
         throw Error("Could not open. Kept the previous landscape.");
       }
       this.requested = this.strokes;
+      this.exploring = false;
       this.setMode("off");
     } finally {
       this.switching = false;
@@ -144,6 +161,7 @@ export class Forge {
   settles = 0;
   /** Where the last respawn was (the recipe's frame, mm), what the field read there, and the stroke being made. */
   private lastRespawn: { headMm: number[]; f: number; offset: number; stroking: unknown } | null = null;
+  private walkingTarget: number | null = null;
   private lastFoot: THREE.Vector2 | null = null;
   private lastHead: THREE.Vector3 | null = null;
   private settle: { from: number; to: number; t: number; ms: number; frames: number } | null = null;
@@ -335,6 +353,7 @@ export class Forge {
       if (!this.ready) return false;
       if (this.blockout.begin(at)) this.building = hand;
       else {
+        if (this.blockout.pick) this.panel = this.blockout.pick.light ? "lighting" : "build";
         this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
         this.kit.controls.add();
       }
@@ -553,6 +572,7 @@ export class Forge {
     const ms = performance.now() - start;
     if (kind === "load") {
       this.settle = null;
+      this.walkingTarget = null;
       this.lastFoot = null;
       this.stats.loadMs = Math.round(ms);
       const h = this.lastHead;
@@ -574,7 +594,7 @@ export class Forge {
     this.displayed = { recipe: r, history, root, revision: this.displayed.revision + 1, saved };
     if (this.lastHead) this.follow(this.lastHead, 0);
     this.settleOnto(r);
-    if (kind === "layout" && !this.showSigns) {
+    if (!this.showSigns && kind === "layout") {
       this.liftSigns(r);
       this.note();
       return true;
@@ -624,6 +644,8 @@ export class Forge {
       redoable: this.displayed.history.length - this.strokes,
       mode: this.mode,
       tool: this.blockout.tool,
+      exploring: this.exploring,
+      panel: this.panel,
       blocks: this.blockout.state.blocks.length,
       lights: this.blockout.state.lights.length,
       radiusM: this.radiusM,
@@ -656,7 +678,11 @@ export class Forge {
   // ---- The ground under the visitor.
 
   /** The top of the ground below `fromY` (m, the recipe's frame) at (x, z), or null if (x, fromY, z) is in rock. */
-  groundBelow(r: Recipe, x: number, z: number, fromY: number): number | null {
+  groundBelow(r: Recipe, x: number, z: number, fromY: number, slabLimit = fromY): number | null {
+    if (!r.edits.length && !r.terrain.heightMm) {
+      const y = r.terrain.baseMm / 1000;
+      return fromY < y ? null : this.blockout.floor(x, z, slabLimit, y);
+    }
     const xm = Math.round(x * 1000),
       zm = Math.round(z * 1000);
     let y = Math.round(fromY * 1000);
@@ -671,11 +697,11 @@ export class Forge {
           if (this.sample(r, xm, mid, zm) < 0) lo = mid;
           else hi = mid;
         }
-        return this.blockout.floor(x, z, fromY, hi / 1000);
+        return this.blockout.floor(x, z, slabLimit, hi / 1000);
       }
       y = below;
     }
-    return this.blockout.floor(x, z, fromY, r.boundsMm[1] / 1000);
+    return this.blockout.floor(x, z, slabLimit, r.boundsMm[1] / 1000);
   }
 
   /** The first place above `fromY` with room to stand (2 m of air): where someone buried comes up. */
@@ -702,7 +728,8 @@ export class Forge {
     const h = this.lastHead;
     if (!h) return;
     this.settle = null;
-    const to = this.groundBelow(r, h.x, h.z, this.groundOffset + h.y);
+    this.walkingTarget = null;
+    const to = this.groundBelow(r, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP);
     if (to === null || Math.abs(to - this.groundOffset) < 0.005) return;
     this.settle = { from: this.groundOffset, to, t: 0, ms: 0, frames: 0 };
     this.settles++;
@@ -711,7 +738,7 @@ export class Forge {
   /** The top of the ground under the visitor's feet now (m, the recipe's frame), or null in rock: for a trial. */
   groundHere(): number | null {
     const h = this.lastHead;
-    return h ? this.groundBelow(this.recipe(), h.x, h.z, this.groundOffset + h.y) : null;
+    return h ? this.groundBelow(this.recipe(), h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP) : null;
   }
 
   /**
@@ -737,6 +764,7 @@ export class Forge {
         stroking: this.stroke ? { ...this.stroke.s, pointsMm: this.stroke.s.pointsMm.slice() } : null,
       };
       this.groundOffset = this.clearAbove(r, head.x, head.z, headY, head.y);
+      this.walkingTarget = null;
       this.respawns++;
       this.settle = null;
       this.kit.sound("land");
@@ -747,8 +775,16 @@ export class Forge {
       foot.set(head.x, head.z);
       if (speed > WALKING && !this.stroke) {
         this.settle = null;
-        const target = this.groundBelow(r, head.x, head.z, headY);
-        if (target !== null) this.groundOffset += (target - this.groundOffset) * Math.min(1, dt * 6);
+        this.walkingTarget = this.groundBelow(r, head.x, head.z, headY, this.groundOffset + SLAB_STEP);
+      }
+      // Keep easing to the last step after releasing movement. Never sample a new
+      // destination while stationary or leave the visitor floating at an edge.
+      if (this.walkingTarget !== null && !this.stroke) {
+        const delta = this.walkingTarget - this.groundOffset;
+        if (Math.abs(delta) < 0.001) {
+          this.groundOffset = this.walkingTarget;
+          this.walkingTarget = null;
+        } else this.groundOffset += delta * Math.min(1, dt * 6);
       } else if (this.settle) {
         const st = this.settle;
         st.t = Math.min(1, st.t + dt / SETTLE_S);
@@ -776,7 +812,7 @@ export class Forge {
     const b = this.recipe().boundsMm;
     if (x * 1000 < b[0] + 500 || x * 1000 > b[3] - 500 || z * 1000 < b[2] + 500 || z * 1000 > b[5] - 500) return false;
     const r = this.recipe();
-    const ground = this.groundBelow(r, x, z, this.groundOffset + STEP_UP);
+    const ground = this.groundBelow(r, x, z, this.groundOffset + STEP_UP, this.groundOffset + SLAB_STEP);
     return (
       ground !== null && this.blockout.clear(x, ground, z, this.lastHead?.y ?? 1.6) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
     );
@@ -936,21 +972,24 @@ export class Forge {
       level = y;
     }
     this.switching = true;
+    this.note();
     this.settle = null;
-    this.setMode("off");
+    this.walkingTarget = null;
+    // Reframe without dropping an already chosen brush. Walk here deliberately releases it.
+    const mode = this.mode, tool = this.blockout.tool;
+    this.cancel();
+    if (enter) this.exploring = false;
     const change = () => {
       if (enter) {
         this.view.fit(this.camera!, !!this.renderer?.xr.isPresenting);
-        this.kit.controls.say(
-          this.renderer?.xr.isPresenting ? "Grip to move. Spread both grips to zoom." : "Drag to move. Pinch or scroll to zoom.",
-        );
+        if (this.renderer?.xr.isPresenting) this.kit.controls.say("Grip to move. Spread both grips to zoom.");
       } else {
         this.view.exit(level);
         this.lastFoot = null;
         this.groundOffset = level;
       }
       this.switching = false;
-      this.setMode("off");
+      this.setMode(mode, tool);
       this.placeSigns();
       this.kit.controls.add();
     };
@@ -968,6 +1007,7 @@ export class Forge {
 
   setMode(mode: Mode, tool: Tool | null = null) {
     this.cancel();
+    if (mode !== "off" || tool) this.exploring = false;
     this.blockout.tool = tool;
     if (!tool) {
       this.blockout.pick = null;
@@ -996,6 +1036,7 @@ export class Forge {
   resize(by: number): void {
     this.radiusM = Math.max(BRUSH_MIN_M, Math.min(BRUSH_MAX_M, Math.round((this.radiusM + by) * 4) / 4));
     this.note();
+    this.kit.controls.add();
   }
 
   /** The renderer and camera, as the frame is drawn (the kit hands them to the scene). */
@@ -1036,14 +1077,15 @@ export class Forge {
     };
     let panning = false;
     const mine = (e: Event) =>
-      !this.switching && (this.editing || this.view.active) && !this.renderer?.xr.isPresenting && e.target === this.renderer?.domElement;
+      !this.switching && !this.kit.editorCovered?.() && (this.editing || this.view.active) && !this.renderer?.xr.isPresenting && e.target === this.renderer?.domElement;
     addEventListener(
       "pointerdown",
       (e) => {
         if (!mine(e) || e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.renderer!.domElement.setPointerCapture(e.pointerId);
         if (this.view.active && this.camera) {
-          e.stopPropagation();
-          this.renderer!.domElement.setPointerCapture(e.pointerId);
           fingers.set(e.pointerId, new THREE.Vector2(e.clientX, e.clientY));
           if (fingers.size > 1 || (!this.editing && !this.view.landing)) {
             this.cancel();
@@ -1090,6 +1132,7 @@ export class Forge {
       { capture: true },
     );
     const release = (e: PointerEvent) => {
+      if (this.renderer?.domElement.hasPointerCapture(e.pointerId)) e.stopPropagation();
       if (fingers.delete(e.pointerId)) e.stopPropagation();
       if (!fingers.size) {
         panning = false;
@@ -1102,7 +1145,8 @@ export class Forge {
         release(e);
         if (this.hand !== "mouse") return;
         e.stopPropagation();
-        void this.end();
+        if (this.kit.editorCovered?.()) this.cancel();
+        else void this.end();
       },
       { capture: true },
     );
@@ -1122,7 +1166,8 @@ export class Forge {
     addEventListener(
       "wheel",
       (e) => {
-        if (!mine(e)) return;
+        if (!mine(e) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !e.deltaY ||
+            (!this.view.active && this.mode === "off")) return;
         e.preventDefault();
         e.stopPropagation();
         if (this.view.active && this.camera) {
@@ -1136,7 +1181,20 @@ export class Forge {
       { capture: true, passive: false },
     );
     addEventListener("keydown", (e) => {
-      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("textarea,input"))) return;
+      const target = e.composedPath()[0];
+      if (this.kit.editorCovered?.() || e.defaultPrevented ||
+          (target instanceof HTMLElement && (target.isContentEditable || target.matches("textarea,input,select")))) return;
+      if (e.code === "F2" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        this.explore(!this.exploring);
+        return;
+      }
+      if (e.code === "Escape" && !e.repeat && (this.editing || this.view.landing)) {
+        e.preventDefault();
+        this.setMode("off");
+        this.kit.controls.add();
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey)) return;
       if (e.code === "KeyZ" && !e.shiftKey) void this.undo();
       else if (e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey)) void this.redo();
@@ -1146,10 +1204,10 @@ export class Forge {
   }
 
   private showBrush(at: THREE.Vector3 | null): void {
-    this.brush.visible = !!at && (this.mode !== "off" || this.view.landing);
+    this.brush.visible = !!at && (this.editing || this.view.landing) && !this.blockout.drawing;
     if (at) {
       this.brush.position.copy(at);
-      this.brush.scale.setScalar(this.radiusM);
+      this.brush.scale.setScalar(this.mode !== "off" ? this.radiusM : this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x));
     }
   }
 
@@ -1226,7 +1284,9 @@ export class Forge {
     const o = this.aimOrigin,
       q = this.aimRotation;
     let aimed: THREE.Vector3 | null = null;
-    for (const i of [0, 1]) {
+    const first = this.hands[1]?.handedness === "right" ? 1 : 0;
+    for (let slot = 0; slot < 2; slot++) {
+      const i = slot === 0 ? first : 1 - first;
       const src = this.hands[i];
       const held = !!src?.gamepad?.buttons[0]?.pressed;
       // B or Y (xr-standard's sixth button), while a brush is chosen: undo. The kit reads it only for a held item.
@@ -1234,15 +1294,19 @@ export class Forge {
       if (up && !this.upper[i] && this.editing && this.ready) void this.undo();
       this.upper[i] = up;
       const c = x.getController(i);
+      if (held && !this.triggerWas[i] && this.kit.editorRayBlocked?.(i)) {
+        this.triggerWas[i] = true;
+        continue;
+      }
       if (this.hand === i && !c.visible) this.cancel();
       c.getWorldPosition(o);
       c.getWorldQuaternion(q);
-      const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || (!aimed && (this.mode !== "off" || this.view.landing))));
+      const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || (!aimed && (this.editing || this.view.landing))));
       const at: THREE.Vector3 | null =
         !src || !c.visible || !wantsAim || (!this.editing && !this.view.landing)
           ? null
           : this.hit(o, this.aimDirection.set(0, 0, -1).applyQuaternion(q));
-      if (at && (this.hand === i || !aimed)) aimed = at;
+      if (at && (this.hand === i || held || !aimed)) aimed = at;
       const pressed = held && !this.triggerWas[i];
       this.triggerWas[i] = held;
       if (this.hand === i) {

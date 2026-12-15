@@ -1,4 +1,5 @@
 // Builds the reference sites into sites/<name>/dist as plain static files.
+import { createHash } from "node:crypto";
 import { build } from "esbuild";
 import { copySitePages } from "./site-pages.mjs";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -302,8 +303,11 @@ for (const s of sites) {
       const door = join(dir, "door");
       for (const preview of JSON.parse(readFileSync(join(door, "forge.event.json"), "utf8")).tags) {
         if (preview[0] !== "preview") continue;
-        const file = preview.find((s) => /^[0-9a-f]{64}$/.test(s));
-        if (file) cpSync(join(door, "previews", file + ".webp"), join(out, "previews", file + ".webp"));
+        const file = preview[3];
+        if (!/^[0-9a-f]{64}$/.test(file)) throw Error("Invalid Forge door image digest");
+        const source = join(door, "previews", file + ".webp");
+        if (createHash("sha256").update(readFileSync(source)).digest("hex") !== file) throw Error("Forge door image changed");
+        cpSync(source, join(out, "previews", file + ".webp"));
       }
     }
     // The starter items' models (protocol/17-items.md), named by hash, kept by one world for every world to fetch.

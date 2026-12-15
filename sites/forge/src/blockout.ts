@@ -3,6 +3,15 @@ import { footprint, pieces, layout, studio, MAX_BLOCKS, MAX_LIGHTS, type Block, 
 
 export type Tool = Brush | "light" | "select";
 const colors = { gray: 0x99a1ab, orange: 0xd56b28 };
+// Use the same circular footprint to find support and clearance. Otherwise the leading
+// edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
+const FOOT = 0.23;
+function overlaps(b: THREE.Box3, x: number, z: number) {
+  const dx = Math.max(0, b.min.x - x, x - b.max.x);
+  const dz = Math.max(0, b.min.z - z, z - b.max.z);
+  return dx * dx + dz * dz < FOOT * FOOT;
+}
+
 const up = new THREE.Vector3(0, 1, 0);
 const white = new THREE.Color(0xffffff);
 const boxOf = (p: Block) =>
@@ -110,6 +119,7 @@ export class Blockout {
 
   apply(s: Studio) {
     this.state = s;
+    if (!this.selectedBlock && !this.selectedLight) this.pick = null;
     if (s.surface !== "natural") this.ground.color.setHex(colors[s.surface]);
     this.scene.background = new THREE.Color(s.sky);
     this.fill.intensity = s.fill / 100;
@@ -166,12 +176,12 @@ export class Blockout {
   floor(x: number, z: number, from: number, base: number | null) {
     if (base === null) return null;
     for (const { box: b, floor } of this.colliders)
-      if (floor && x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z && b.max.y <= from && b.max.y > base) base = b.max.y;
+      if (floor && b.max.y <= from && b.max.y > base && overlaps(b, x, z)) base = b.max.y;
     return base;
   }
   clear(x: number, y: number, z: number, head: number) {
     for (const { box: b } of this.colliders) {
-      if (x < b.min.x - 0.23 || x > b.max.x + 0.23 || z < b.min.z - 0.23 || z > b.max.z + 0.23) continue;
+      if (!overlaps(b, x, z)) continue;
       if (b.min.y < y + head + 0.12 && b.max.y > y + 0.025) return false;
     }
     return true;

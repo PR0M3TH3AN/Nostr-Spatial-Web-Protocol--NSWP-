@@ -28,6 +28,7 @@ import {
   SAVE_KIND,
   verifyEvent,
 } from "@nswp/core";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
@@ -246,6 +247,16 @@ async function drag(page, [x0, y0], [x1, y1], steps = 12) {
 
 let timing = null;
 try {
+  const manifest = JSON.parse(readFileSync(join(DIST, ".well-known/nswp.json"), "utf8"));
+  for (const folder of ["announcements", "forge/door"]) {
+    const door = JSON.parse(readFileSync(join(NSWP, "sites", folder, "forge.event.json"), "utf8"));
+    const pictures = door.tags.filter(([key]) => key === "preview");
+    const entry = manifest.worlds.forge.entry.url;
+    check("doors: " + folder + " signed, authorized and served intact", verifyEvent(door) &&
+      manifest.publishers[door.pubkey]?.worlds.includes("forge") && getTagValue(door, "r") === entry &&
+      pictures.some(p => p[2] === "pano") && pictures.every(([, url, , hash]) => url === entry + "previews/" + hash + ".webp" &&
+        createHash("sha256").update(readFileSync(join(DIST, "previews", hash + ".webp"))).digest("hex") === hash), folder);
+  }
   // ---- Arriving, as a visitor does: the address alone, a fresh device. What the kit owes every world is here: its menu
   // (the mark) and the way to Cyberspace on its bar; and the picture is the look a visitor arrives to.
   {
@@ -269,7 +280,50 @@ try {
     const opened = await ev(() => window.__nswpTest.state["forge-open"]);
     check("arrive: a fresh device opens a new world, its terrain made and its root shown", opened?.from === "new" && !opened.refused && f?.strokes === 0 && f.chunks > 0 && /^[0-9a-f]{64}$/.test(f.root), { opened, f });
     check("arrive: no page errors", errors.length === 0, errors);
+    const chosen = hud.locator(".hotbar .key[aria-current=true]");
+    const scroll = async (delta) => { await page.mouse.wheel(0, delta); await a.frames(3); };
+    await page.mouse.move(500, 400);
+    await scroll(-100);
+    check("bar: scroll up highlights Dig without running it", (await chosen.textContent({ timeout: 2000 }))?.startsWith("Dig") && (await a.forge()).mode === "off", await chosen.allTextContents());
+    await scroll(100);
+    check("bar: wrap to Cyberspace without travelling", (await chosen.allTextContents())[0]?.includes("Cyberspace") && page.url().startsWith(WORLD), page.url());
+    await scroll(-100);
+    await page.keyboard.press("Enter");
+    check("bar: confirm once, then sculpt owns wheel", await a.until(async () => (await a.forge()).mode === "dig", 2000), await a.forge());
+    const radius = (await a.forge()).radiusM;
+    await scroll(-100);
+    check("bar: ground brush gets radius first", (await a.forge()).radiusM > radius && !(await chosen.count()), await a.forge());
     await arriveCtx.close();
+
+    // A known flat course in the same saved format the editor uses. Exercise the kit's
+    // movement checks too. A direct teleport is used only to set up each starting point.
+    const walkCtx = await context();
+    const plain = await open(walkCtx);
+    const course = await plain.ev(() => window.__forge.recipe());
+    const brush = { x: -2000, y: 4050, z: -2000, w: 4000, h: 3000, d: 4000, thickness: 200, finish: "orange" };
+    course.studio = { sky: 0x637184, fill: 115, sun: 195, azimuth: 45, elevation: 50, surface: "gray", lights: [],
+      blocks: [{ ...brush, type: "room" }, { ...brush, x: 4000, y: 4000, h: 200, type: "floor" }] };
+    files.set("/recipes/course.json", JSON.stringify(course));
+    const coursePage = await open(walkCtx, "?recipe=/recipes/course.json");
+    const walk = async (x, z, key, goal) => {
+      await coursePage.ev(([x,z]) => { window.__nswpTest.teleport(x,z); window.__nswpTest.face(0,0); }, [x,z]);
+      await coursePage.frames(4);
+      const where = () => coursePage.ev(() => window.__nswpTest.where()[1]);
+      await coursePage.page.keyboard.down(key);
+      const reached = await coursePage.until(async () => goal(await where()), 2500);
+      await coursePage.page.keyboard.up(key);
+      return { reached, z: await where() };
+    };
+    const inside = await walk(0, 3, "KeyW", z => z < 1);
+    const outside = await walk(0, 1, "KeyS", z => z > 2.6);
+    check("walk: enter and leave through the split wall", (await coursePage.forge()).blocks === 2 && inside.reached && outside.reached, { inside, outside, state: await coursePage.forge() });
+    const top = await walk(6, 3, "KeyW", z => z < 1);
+    const height = () => coursePage.ev(() => window.__forge.offset());
+    const onSlab = await coursePage.until(async () => Math.abs(await height() - 4.2) < 0.005, 2000);
+    const beyond = await walk(6, 1, "KeyW", z => z < -2.4);
+    check("walk: step onto a floor, off the far edge and settle after stopping", top.reached && onSlab && beyond.reached &&
+      await coursePage.until(async () => Math.abs(await height() - 4) < 0.005, 2000) && !coursePage.errors.length, { top, onSlab, beyond, height: await height(), errors: coursePage.errors });
+    await walkCtx.close();
   }
   // ---- A desk.
   const deskCtx = await context();
@@ -540,20 +594,52 @@ try {
     const m = await open(ctx);
     const run = (a) => m.ev((a) => window.__nswpTest.controls.run(a), a);
     const until = (ask) => m.until(async () => ask(await m.forge()), 4000);
-    await run("forge-view");
-    await until((f) => f.overview);
-    await run("fg-tab-build");
-    await run("fg-build-room");
+    const dock = m.page.getByLabel("Forge workspace");
+    const click = async name => {
+      await dock.getByRole("button", { name, exact: true }).click({ timeout: 4000 });
+      await m.frames(3);
+    };
+    await m.ev(() => window.__nswpTest.fps.setEnabled(true));
+    await click("Explore");
+    await m.page.keyboard.press("F2");
+    await click("Room");
+    await click("Overview");
+    check("dock: edit even with intense movement, keep room through view change", await until(f => f.overview && f.tool === "room" && !f.exploring) && await m.ev(() => !document.pointerLockElement), await m.forge());
     await drag(m.page, [453, 243], [597, 360], 4);
     check("build: drag a room", await until((f) => f.ready && f.blocks === 1), await m.forge());
-    await run("fg-tab-lighting");
-    await run("fg-lighting-light");
+    const room = (await m.forge()).root;
+    await click("Select");
+    await m.page.mouse.click(520, 280);
+    await click("Editor");
+    const sheet = m.page.locator("nswp-hud");
+    const row = async name => sheet.getByRole("button", { name }).first().click({ timeout: 4000 });
+    check("dock: select opens brush inspector, sheet covers shortcuts", await sheet.getByText(/Repaint gray/).first().isVisible() && !await dock.isVisible(), await m.forge());
+    await row(/Repaint gray/);
+    check("build: repaint selected room", await until(f => f.ready && f.root !== room), await m.forge());
+    await row(/^Close$/);
+    await click("Undo");
+    await click("Redo");
+    await click("Undo");
+    check("dock: undo redo preserves selection history", await until(f => f.ready && f.root === room), await m.forge());
+    for (const name of ["Wall", "Floor"]) {
+      await click(name);
+      await drag(m.page, [630, 375], [740, 420], 4);
+      check("dock: draw " + name, await until(f => f.ready && f.blocks === 2), await m.forge());
+      await click("Undo");
+      check("dock: undo " + name, await until(f => f.ready && f.root === room), await m.forge());
+    }
+    await click("Pan");
+    await click("Fit");
+    check("dock: fit finishes before drawing", await until(f => f.overview && f.ready), await m.forge());
+    await click("Light");
     await m.page.mouse.click(520, 280);
     check("build: add light", await until((f) => f.ready && f.lights === 1), await m.forge());
     await m.page.waitForTimeout(3000);
     await m.shot("blockout");
     const a = await m.forge();
-    await run("fg-sky");
+    await click("Editor");
+    await row(/^Sky ·/);
+    await row(/^Close$/);
     check(
       "build: change sky without remeshing",
       await until((f) => f.ready && f.root !== a.root && f.meshing.bytes === a.meshing.bytes),
@@ -614,11 +700,11 @@ try {
   {
     const ctx = await context(false, true);
     const m = await open(ctx, "?seed=11");
-    await m.ev(() => {
-      const t = window.__nswpTest;
-      t.controls.menuOf = "world";
-      t.hud.setOpen(true, "my-worlds");
-    });
+    const dock = m.page.getByLabel("Forge workspace");
+    const tap = async name => dock.getByRole("button", {name, exact:true}).tap({ timeout: 3500 });
+    check("mobile: explore first, no accidental drawing tools", await dock.getByText("Edit", {exact:true}).isVisible() && !await dock.getByText("Room").isVisible(), await m.forge());
+    await tap("Edit");
+    await tap("Worlds");
     await m.frames(4);
     await m.shot("mobile-library");
     const saved = await m.press(/Save locally/);
@@ -676,6 +762,35 @@ try {
     const m = await forge();
     const f0h = m;
     check("headset: in add mode", m?.mode === "add", m);
+    await ev(() => {
+      window.__xr.quaternion.set(-Math.sin(Math.PI / 12), 0, 0, Math.cos(Math.PI / 12));
+      const l = window.__xr.controllers.left;
+      l.position.set(-0.06, 1.3, -0.32);
+      l.quaternion.set(0, 0, Math.SQRT1_2, Math.SQRT1_2);
+    });
+    const consoleState = () => ev(() => window.__nswpTest.console.describe());
+    await h.until(async () => (await consoleState()).mount === "wrist", 2500);
+    for (const [name, tool] of [["Forge"], ["Build"], ["Room","room"], ["Wall","wall"], ["Floor","floor"], ["Select","select"],
+      ["Lighting"], ["Place light","light"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["My Worlds"]]) {
+      const pressed = await ev(n => window.__nswpTest.console.pressLabelled(n), name);
+      await frames(3);
+      const f = await forge(), menu = await consoleState();
+      check("wrist: " + name, !!pressed && menu.mount === "wrist" && (!tool || (f.tool ?? f.mode) === tool) && f.root === m.root,
+        { pressed, menu, tool: f.tool, mode: f.mode });
+    }
+    await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
+    await frames(4);
+    await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    await frames(3);
+    check("wrist: trigger on menu cannot edit", (await forge()).root === m.root && !(await forge()).stroking, await forge());
+    await ev(() => {
+      window.__nswpTest.console.pressLabelled("Close");
+      window.__xr.quaternion.set(0,0,0,1);
+      const left = window.__xr.controllers.left;
+      left.position.set(-0.3, 0.95, -0.2);
+      left.quaternion.set(0,0,0,1);
+    });
+    await frames(8);
     const where0 = await ev(() => window.__nswpTest.where());
     const off0 = await ev(() => window.__forge.offset());
     /** The right hand ahead and low, pointing down and ahead at the hills, swept from left to right by `s`. */

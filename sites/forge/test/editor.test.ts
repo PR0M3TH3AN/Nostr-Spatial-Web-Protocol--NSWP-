@@ -205,3 +205,36 @@ it("uses the room doorway for walking, blocks walls and supports raised floors",
   expect(b.clear(1, 4.05, 1.9, 1.6)).toBe(false);
   expect(b.floor(5, 5, 5, 4)).toBeCloseTo(4.2);
 });
+
+it("crosses thresholds, four edges, seams and corners in both directions without walking through walls", async () => {
+  const { Scene, MeshBasicMaterial } = await import("three");
+  const { Blockout } = await import("../src/blockout.js");
+  const b = new Blockout(new Scene(), new Group(), new MeshBasicMaterial());
+  const s = (await doc()).recipe.studio!;
+  const slab = (x: number, y: number, z: number) => footprint("floor", [x, y, z], [x + 4, y, z + 4], 500, 3000, 200, "gray");
+  s.blocks.push(slab(4, 4, 4), slab(8, 4.1, 4), slab(-8, 6, -8), slab(-8, 4.8, 4));
+  b.apply(s);
+  const walk = (path: (t: number) => number[], start: number, end: number) => {
+    let y = start;
+    for (const sign of [1, -1]) {
+      for (let i = -40; i <= 40; i++) {
+        const [x, z] = path(sign * i / 40);
+        y = b.floor(x, z, y + 0.501, 4)!;
+        expect(b.clear(x, y, z, 1.6)).toBe(true);
+      }
+      expect(y).toBeCloseTo(sign > 0 ? end : start);
+    }
+  };
+  for (const x of [-0.5, 0, 0.5]) walk(t => [x, 2 + t], 4.05, 4);
+  expect(b.clear(0.54, 4.05, 1.9, 1.6)).toBe(false);
+  expect(b.clear(0, 4.05, 1.9, 2.1)).toBe(false);
+  walk(t => [4 - t, 6], 4.2, 4);
+  walk(t => [6, 4 - t], 4.2, 4);
+  walk(t => [6, 8 + t], 4.2, 4);
+  walk(t => [8 + t, 6], 4.2, 4.3);
+  walk(t => [12 + t, 6], 4.3, 4);
+  walk(t => [4 - t, 4 - t], 4.2, 4);
+  walk(t => [-8 + t, -6], 4, 4);
+  expect(b.floor(-6, 6, 4.501, 4)).toBe(4);
+  expect(b.clear(-6, 4, 6, 1.6)).toBe(false);
+});

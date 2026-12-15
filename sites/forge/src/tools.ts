@@ -44,9 +44,14 @@ export function authoring(kit: WorldKit, f: Forge) {
       icon: panel === "terrain" ? "raise" : panel === "build" ? "room" : "look",
       on: () => f.panel === panel,
       act() {
+        if (panel !== f.panel && b.tool !== "select") f.setMode("off");
         f.panel = panel;
       },
     });
+  actions.push(
+    { id: "fg-release", section: "forge", icon: "close", label: "Put tool away", hidden: () => !f.editing && !f.view.landing, act: () => f.setMode("off") },
+    { id: "fg-explore", section: "forge", icon: "step", label: () => f.exploring ? "Edit world" : "Explore on foot", act: () => f.explore(!f.exploring) },
+  );
   let section = "build";
   const add = (row: UiAction) => {
     const panel = section;
@@ -64,14 +69,6 @@ export function authoring(kit: WorldKit, f: Forge) {
       act: () => {
         f.panel = sectionFor(id);
         f.setMode("off", b.tool === id ? null : id);
-        if (b.tool && !kit.editorCovered?.())
-          c.say(
-            id === "select"
-              ? "Point at a brush or light."
-              : id === "light"
-                ? "Tap to place a point light."
-                : "Drag on the ground to draw a " + id + ".",
-          );
       },
     });
   }
@@ -82,13 +79,13 @@ export function authoring(kit: WorldKit, f: Forge) {
     for (const [axis, name] of [
       ["x", "X"],
       ["z", "Z"],
-      ["y", "Height"],
+      ["y", "Y"],
     ] as const) {
       for (const d of [-1, 1]) {
         add({
           id: "fg-" + tab + axis + (d < 0 ? "-minus" : "-plus"),
           hidden,
-          label: () => name + (d < 0 ? " −" : " +") + metres(b.snap),
+          label: () => "Move " + name + (d < 0 ? " −" : " +") + metres(b.snap),
           act: () =>
             change((s) => {
               const o = (isLight ? s.lights : s.blocks)[b.pick!.index];
@@ -169,7 +166,7 @@ export function authoring(kit: WorldKit, f: Forge) {
   add({
     id: "fg-repaint",
     icon: "panel",
-    label: "Swap selected material",
+    label: () => "Repaint " + (b.selectedBlock?.finish === "gray" ? "orange" : "gray"),
     hidden: noBlock,
     act: () =>
       change((s) => {
@@ -185,7 +182,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     add({
       id: "fg-size-" + axis,
       kind: "field",
-      label: name + " in metres",
+      label: () => name + " · " + metres(b.selectedBlock?.[axis] ?? 0),
       hidden: noBlock,
       act: (v) =>
         change((s) => {

@@ -161,6 +161,7 @@ void startWorld({
       },
     });
     return {
+      freeCursor: () => forge?.cursorFree ?? true,
       get hideFromPreview() {
         return forge?.previewExclusions() ?? [];
       },
