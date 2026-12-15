@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Meter reports over https, and the Workshop's meter check** (new `scripts/meter-drop.mjs`, wired into `scripts/serve-local.mjs`; new `sites/workshop/pages/meter-check/`; `scripts/quest-meter-read.mjs`; new `trials/meter-check.mjs`; docs/local-server.md, docs/owner-quest-checks.md check 86): a world can't send its meter report to the laptop's plain-http drop page (its content rules allow https connections only), so the local server now takes `NSWP-METER` lines at `/.well-known/nswp-meter` on every site's https address and saves them in `~/.local/state/nswp/meter-inbox/`; `quest-meter-read` reads that folder. The Workshop's new meter check, on a public https site as a world is, tries each way a report could get there (by itself before VR and in VR, and on a trigger pull) and says what happened, for the owner's Quest check 86: whether the meter can send itself and keep him in VR.
 ## 0.156.0
 
 - **The kit's plugin, cut for kit 0.156.0** (`plugins/bitportal-kit/`, version 0.156.0): changed since kit 0.155.0: controls-in-every-mode, port-a-game. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

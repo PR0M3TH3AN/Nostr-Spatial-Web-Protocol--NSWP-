@@ -57,6 +57,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   menu opens. See 83 below.
 - **85. The arch as a toggle, in a game** (three minutes; once COMBATRIG takes up the next kit release): your "I see
   the arch icon as a toggle" of 2026-12-14. See 85 below.
+- **86. Can the meter's report send itself?** (five minutes; once the next kit release is live): whether a world may
+  send its meter report to the laptop by itself, so you can stay in VR. See 86 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1708,6 +1710,27 @@ only in a made-up headset and in a desktop Chrome. In COMBATRIG, in VR, in the Q
 
 - Say: whether each press did what its Expect says, in the headset, at the desk and on the phone.
 - Say: whether the game's tile in the arch's spot is clear enough as "back to the game", or wants words.
+
+## 86. Can the meter's report send itself? (five minutes; once the Workshop's meter check is live, with the next kit release)
+
+**Why:** today a meter report reaches the laptop only if you leave VR and press a button at the bottom of the page.
+This finds out whether a world may send it by itself when the run ends, so you can stay in VR; and if not, whether a
+pull of the trigger in VR may send it. A world can't reach the laptop's drop page as it is (plain http, which every
+world's content rules refuse), so the laptop now also takes reports over https, at the address its pages already use.
+Tried only in a made-up headset. Do it first in BitBrowser, then in the Quest's own browser. The laptop must be on.
+
+1. Open `https://192.168.68.82:4300/`. If a certificate warning comes up, check the fingerprint against the one at the
+   top of this page (it begins `73:F7:D2:09`), and accept.
+2. Open `https://workshop.bitblocks.network/meter-check/?meterTo=192.168.68.82:4300`. If the browser asks to look for
+   or connect to devices on your local network, allow it, and remember what it said.
+3. Press **Start**. In VR the view is dark blue: wait about 10 seconds. When it turns amber and the controllers buzz,
+   pull the trigger. Green means done.
+4. Come back to the check page (leave VR if you are still in it) and read its five lines.
+
+- Say: for each browser, what each line says, word for word (or a photo of the page).
+- Say: whether a question about the local network came up, when (before VR, in VR, never), and what you answered.
+- Say: whether VR stayed on after the pull, or a page opened.
+- The laptop's inboxes show what arrived either way.
 
 ## 87. The Forge: sculpt a world in your headset (five minutes; live since kit 0.156.0, 2026-12-15)
 
