@@ -59,6 +59,8 @@ GAME_DIST=<the world's dist> GAME_ORIGIN=https://<its address> npm run trial -- 
 
 For that, mark the game's interface: `data-nswp-game` on its root and `data-nswp-game-panel="<name>"` on each panel (its front page `front`, its play HUD `play`). A world's own build gets the kit's rows (the arch, the sheet, the tile, the reload) and says which rows read the reference game's own state and were left out. A real headset still needs a person: the last row of the matrix.
 
+A game whose menu the kit draws (its own tabs, `worldMenu({ tabs })`, as the template's example game) needs no marks: a build with no `data-nswp-game` whose world menu has tabs is found by them, and checked by rows of their own. The arrival (the arch quiet, the game's tile beside it, no sheet); the summons opening the game's tab, never BitPortal's, and again putting it away; Escape; the arch opening BitPortal's menu, never the game's tab; the game's tile opening its tab; its Sign in row, if it has one, opening the kit's own sign-in with no password field anywhere; a reload; and on the forearm, the arch and the tile, each opening its own menu there. For the template's example: in a template checkout set `src/scene.ts` to the game, `npm run build`, and give its `dist` as `GAME_DIST`.
+
 With the reference game it is a step of the release gate (`npm run gate`, `trial:game-standard`): a kit change that breaks it stops the release.
 
 ## Acceptance matrix
