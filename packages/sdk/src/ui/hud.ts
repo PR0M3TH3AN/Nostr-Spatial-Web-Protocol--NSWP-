@@ -126,6 +126,12 @@ svg { width: ${LOOK.text.icon}em; height: ${LOOK.text.icon}em; fill: none; strok
   pointer-events: auto; display: grid; place-items: center; width: ${T.w}px; height: ${T.h}px; padding: 0; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; }
 .menu .mark { margin-bottom: ${T.h - A.h - 2 * A.y}px; }
 .menu:hover, .menu[aria-expanded="true"] { border-color: rgb(var(--accent)); }
+/* The arch as a toggle: while BitPortal's menu is open, its spot wears the game's face, in the game's colour. */
+.back-face { display: none; place-items: center; width: ${Math.round(T.w * 0.6)}px; height: ${Math.round(T.w * 0.6)}px; border-radius: 7px; overflow: hidden; color: rgb(var(--world)); }
+.back-face svg { width: 78%; height: 78%; }
+:is(.menu, .quiet).back .mark { display: none; }
+:is(.menu, .quiet).back .back-face { display: grid; }
+:is(.menu, .quiet).back { border-color: rgb(var(--world)); }
 /* The hint: on hover with a mouse, and nowhere else. Below the tile, or above it in a bottom corner; its own corner's side. */
 .hint { display: none; position: absolute; top: calc(100% + 6px); right: 0; white-space: nowrap; pointer-events: none;
   padding: 4px 8px; border-radius: 7px; font-size: .82em; font-weight: 600; letter-spacing: .01em;
@@ -665,8 +671,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // everywhere? With no text? Still have the color changes of course."). Its name is still read aloud, and its key
   // still opens it; a hint says both on hover with a mouse (the owner: "Yes, hover hint"), and nowhere else.
   const hint = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
-  const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint());
-  const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), hint());
+  // Where the arch is a toggle with a game's own interface (`worldMenu`'s `toggle`), the game's face, worn in the
+  // arch's spot while BitPortal's menu is open.
+  const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
+  const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
+  const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
   // The world's own tile, just left of the menu's (`controls.worldMenu`): its face is the world's icon or picture.
   const worldFace = el("span", { class: "face", "aria-hidden": "true" });
   const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
@@ -866,9 +875,24 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const drawWorldTile = (whole: UiView) => {
     const w = whole.world;
     host.style.setProperty("--world", rgb(w?.accent ?? whole.theme.accent));
-    worldTile.hidden = !w || whole.presence === "hidden";
+    // A toggle has no tile beside the arch: it is worn in the arch's spot while BitPortal's menu is open.
+    worldTile.hidden = !w || whole.presence === "hidden" || w.toggle;
     worldTile.setAttribute("aria-expanded", String(open && controls.menuOf === "world"));
     menu.setAttribute("aria-expanded", String(open && controls.menuOf === "kit"));
+    const back = backToGame(whole);
+    for (const b of [menu, quiet]) {
+      b.classList.toggle("back", back);
+      b.setAttribute("aria-label", back && w ? `Back to ${w.name}` : "Menu");
+      if (back && w) {
+        const words = b.querySelector(".hint");
+        if (words) words.textContent = `Back to ${w.name}`;
+        const face = b.querySelector(".back-face");
+        if (face && face.getAttribute("data-icon") !== (w.icon ?? "list")) {
+          face.setAttribute("data-icon", w.icon ?? "list");
+          face.replaceChildren(...[icon(w.icon ?? "list")].filter((x): x is NonNullable<typeof x> => !!x));
+        }
+      }
+    }
     if (!w) return void (worldDrawn = "");
     const picture = w.picture?.() ?? null;
     const said = JSON.stringify([w.name, w.icon, w.press, picture ? markOf(picture) : 0]);
@@ -913,6 +937,14 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       /* said every time, then: better than never */
     }
     controls.say("BitPortal's menu: the arch, or ← then Enter.");
+  };
+  /** The arch's spot is the way back to the game: a toggle world's, with BitPortal's menu open. */
+  const backToGame = (whole: UiView): boolean => !!whole.world?.toggle && open && controls.menuOf === "kit";
+  /** Back to the game, from the arch's spot: BitPortal's menu put away, and the game's own press. */
+  const goBack = () => {
+    if (up) stepOut();
+    else setOpen(false);
+    controls.pressWorld();
   };
   /** The world's own menu, on its first tab: or the world's own press, for a menu the kit doesn't draw. */
   const openWorld = (first = false) => {
@@ -1878,7 +1910,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // Stepped in, or where the world has the screen, the summons is the way: "~" says it, and puts it away again.
     const hintWords = up ? "BitPortal's menu. ~ puts it all away" : view.keys.menu ? `Menu, ${view.keys.menu.toUpperCase()}` : "Menu";
     const quietWords = "Menu, ~";
-    for (const [b, w] of [[menu, hintWords], [quiet, quietWords]] as const) { const words = b.querySelector(".hint"); if (words && words.textContent !== w) words.textContent = w; }
+    // Not while the arch's spot is the way back to a game: its hint says so (drawWorldTile).
+    for (const [b, w] of [[menu, hintWords], [quiet, quietWords]] as const) { const words = b.querySelector(".hint"); if (!b.classList.contains("back") && words && words.textContent !== w) words.textContent = w; }
     title.textContent = view.title;
     address.textContent = view.address;
     sayWho(whole.sections.find((section) => section.id === "you")?.card ?? null);
@@ -2309,10 +2342,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       setOpen(true, back);
     }
   });
-  menu.addEventListener("click", () => (open && controls.menuOf === "kit" ? setOpen(false) : openKit()));
+  menu.addEventListener("click", () => (backToGame(controls.view()) ? goBack() : open && controls.menuOf === "kit" ? setOpen(false) : openKit()));
   worldTile.addEventListener("click", () => (open && controls.menuOf === "world" ? setOpen(false) : openWorld()));
   // The mark, where the world has the screen: the step in. With a free cursor, the mouse resting on it does the same.
-  quiet.addEventListener("click", () => (up ? stepOut() : stepIn()));
+  quiet.addEventListener("click", () => (backToGame(controls.view()) ? goBack() : up ? stepOut() : stepIn()));
   let markRest: ReturnType<typeof setTimeout> | null = null;
   quiet.addEventListener("pointerenter", (e) => {
     if (e.pointerType !== "mouse" || document.pointerLockElement) return;

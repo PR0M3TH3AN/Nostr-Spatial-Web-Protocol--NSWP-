@@ -188,6 +188,14 @@ export interface UiWorldMenu {
   tabs?: string[];
   /** Instead of tabs: what pressing the tile does, for a menu the world draws itself. */
   press?: () => void;
+  /**
+   * With `press`: the arch is a toggle with the world's own interface, for a game that draws its own (the owner,
+   * 2026-12-14: "I see the arch icon as a toggle"; docs/world-owned-interface.md, "The Arch is a toggle"). No tile
+   * beside the arch: while BitPortal's menu is open, the arch's own spot shows this tile, and pressing it puts
+   * BitPortal's menu away and calls `press`, back to the game. At a desk, on a phone and on the arm alike. Without
+   * `press` it is not read.
+   */
+  toggle?: boolean;
 }
 
 /** The world's tile as drawn (`UiView.world`). */
@@ -201,6 +209,8 @@ export interface UiWorldView {
   tabs: string[];
   /** The tile is a press of the world's own (`press`), not tabs. */
   press: boolean;
+  /** The arch is a toggle with the world's own interface (`UiWorldMenu.toggle`): the tile is drawn only in the arch's spot, while BitPortal's menu is open. */
+  toggle: boolean;
 }
 
 /** Names a world's tile may not take: the arch is BitPortal's, and nothing passes for it. */
@@ -1132,7 +1142,7 @@ export function createControls(opts: ControlsOptions): Controls {
         corner: hudNow() === "own" ? skin.mark.corner : corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
-        world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...(worldTile.picture ? { picture: worldTile.picture } : {}), accent: worldColours().accent, tabs: worldTabs().filter((id) => shown.some((x) => x.id === id)), press: !!worldTile.press } : null,
+        world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...(worldTile.picture ? { picture: worldTile.picture } : {}), accent: worldColours().accent, tabs: worldTabs().filter((id) => shown.some((x) => x.id === id)), press: !!worldTile.press, toggle: !!worldTile.press && worldTile.toggle === true } : null,
         chat: chat.view(),
         feed: feed.view(),
         letters: letters.view(),

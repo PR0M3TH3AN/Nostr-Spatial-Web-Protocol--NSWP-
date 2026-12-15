@@ -205,7 +205,7 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
   for (const s of shown) if (tileTabs.includes(s.id)) s.world = true;
   return {
     ...base,
-    world: tile && (tile.press || tileTabs.length) ? { name: tile.name, icon: iconOf(tile.icon), accent: from.accent ?? base.theme.accent, tabs: tileTabs, press: !!tile.press } : null,
+    world: tile && (tile.press || tileTabs.length) ? { name: tile.name, icon: iconOf(tile.icon), accent: from.accent ?? base.theme.accent, tabs: tileTabs, press: !!tile.press, toggle: !!tile.press && tile.toggle === true } : null,
     title: world.title || base.title,
     address: from.address,
     target: world.target[0] ?? "",

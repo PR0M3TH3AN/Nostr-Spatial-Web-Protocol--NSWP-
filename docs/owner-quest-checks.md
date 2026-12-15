@@ -55,6 +55,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   0.153.0, live): the fixes for this afternoon's failed sign-in. See 81 below.
 - **83. The menu on your arm holds still** (two minutes; after the next kit release): press a tab the moment the
   menu opens. See 83 below.
+- **85. The arch as a toggle, in a game** (three minutes; once COMBATRIG takes up the next kit release): your "I see
+  the arch icon as a toggle" of 2026-12-14. See 85 below.
 
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
@@ -1660,7 +1662,7 @@ signed with the desktop's test key, so it installs over your current build). The
 
 - Say: what you saw at each Expect, and where it differed.
 
-## 83. The menu on your arm holds still (two minutes; after the next kit release)
+## 83. The menu on your arm holds still (two minutes; live since kit 0.155.0)
 
 **Why:** the menu on your arm slid a few centimetres in its first half second as it unfolded, so a quick press on a tab
 missed (BitPortal measured it, 2026-12-14). Now it opens whole, where it stays. Tried only in a made-up headset. In the
@@ -1685,3 +1687,22 @@ in a made-up headset. On the Quest, in BitPortal's room (BitBrowser or the Quest
 - Say: whether both times the headset ended signed in, with your name in the room, without a second press.
 - Say: whether the page left the room or reloaded (for now it may, once; staying in place comes with BitPortal's next
   update).
+
+## 85. The arch as a toggle, in a game (three minutes; once COMBATRIG takes up the next kit release)
+
+**Why:** your answer of 2026-12-14: "I see the arch icon as a toggle". The kit now does it for any game that asks
+(`worldMenu` with `toggle`): while the game's interface is up, the arch is in its spot and opens BitPortal's menu;
+while BitPortal's menu is open, that same spot shows the game's tile, and pressing it goes back to the game. Tried
+only in a made-up headset and in a desktop Chrome. In COMBATRIG, in VR, in the Quest's own browser or BitBrowser:
+
+1. Turn your left hand palm up. Look at the forearm.
+   - Expect: the arch alone, with no game tile beside it.
+2. Press the arch with your right hand.
+   - Expect: BitPortal's menu opens on your arm, and where the arch was is now COMBATRIG's tile, in its colour.
+3. Press that tile.
+   - Expect: BitPortal's menu goes away, COMBATRIG's own interface comes back, and the arch is back in its spot.
+4. Do 2 and 3 three times, quickly.
+5. Take the headset off and do the same at your desk with the mouse (the arch top right), then on your phone.
+
+- Say: whether each press did what its Expect says, in the headset, at the desk and on the phone.
+- Say: whether the game's tile in the arch's spot is clear enough as "back to the game", or wants words.
