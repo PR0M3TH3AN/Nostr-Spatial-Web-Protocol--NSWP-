@@ -75385,6 +75385,18 @@ ${who2}`;
     return !!a && !!b && a.origin === b.origin && a.path === b.path && (!b.hash || a.hash === b.hash);
   }
 
+  // packages/sdk/src/reduced-motion.ts
+  var reducedMotionQuery = null;
+  function prefersReducedMotion() {
+    try {
+      if (typeof matchMedia !== "function") return false;
+      if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
+      return reducedMotionQuery.query.matches;
+    } catch {
+      return false;
+    }
+  }
+
   // packages/sdk/src/engine.ts
   var VERSION = 31;
   var KIT = KIT_VERSION;
@@ -75404,13 +75416,7 @@ ${who2}`;
       return "";
     }
   };
-  var prefersStill2 = () => {
-    try {
-      return matchMedia("(prefers-reduced-motion: reduce)").matches;
-    } catch {
-      return false;
-    }
-  };
+  var prefersStill2 = prefersReducedMotion;
   var room2 = null;
   var holdDoors = false;
   if (typeof document !== "undefined" && tag?.dataset.crossing !== "off") {
