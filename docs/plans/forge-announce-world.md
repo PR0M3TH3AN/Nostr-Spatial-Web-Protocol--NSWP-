@@ -146,17 +146,16 @@ The signer's words (BitLogin's doc), drawn by the kit in VR exactly as sent:
 > Revision <short root>. [Announce] [Not now]
 
 - **An update** says "Update your world <old title>", and shows the old and new title and address where they differ.
-- **A guest** reads, every time: "This world is signed by a guest account that lives in this browser only. If this
-  site's data is cleared, nobody can update it again. Secure your account first to keep it."
-  - "Secure this account" is offered first, on the same screen.
-  - A guest kept only for this visit (a private window, Brave's default) reads instead that the window forgets the
-    key when it closes. It is warned, never refused.
-  - Decided (the orchestrator, 2026-12-15, from the owner's words): guests publish.
-- **[BitLogin] The question in VR:** guests never pair a phone, so the VR way's opt-in would leave a guest in a
-  headset unable to publish.
+- **A guest is asked to log in first** (the owner, 2026-12-15: "Yes everyone but some limits apply like for
+  publishing the world. That should require a login."). Publishing a world needs a logged-in account; a guest key never
+  signs a door.
+  - A guest who presses Publish is offered, in the same panel and in VR: "Publishing a world needs a login. Secure
+    this account, or sign in." Securing keeps the same key, so the world is theirs with nothing to redo.
+  - Once logged in, the publish goes on from where it was; nothing the maker set is lost.
+  - Refused for a guest with `why: "login"`. This replaces the earlier "guests publish" reading.
+- **In VR, for everyone (the owner, 2026-12-15, "Yes everyone"):** the signer sends `what: "announce"` to every
+  logged-in maker in a headset, with no phone pairing needed, and to a guest the login offer above.
   - The kit draws `what: "announce"` for anyone the signer sends it to.
-  - Whether the signer sends it to every signed-in maker in VR, guests included, is BitLogin's switch. Recommended:
-    yes.
   - The ask is bound to the asking origin, which already decides whether the door verifies. A page faking the panel
     gains nothing it couldn't get by asking.
 - **In the kit (`ui/vr-way.ts`):**
