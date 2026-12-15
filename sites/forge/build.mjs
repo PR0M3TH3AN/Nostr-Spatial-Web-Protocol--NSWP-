@@ -1,4 +1,6 @@
 // Standalone Forge alpha. This world has its own publisher and is released independently.
+import { connectSrc } from "../../scripts/site-connect.mjs";
+import { verifyEvent, getTagValue } from "@nswp/core";
 import { ravine } from "./ravine.mjs";
 import { orchard } from "./orchard.mjs";
 import { createHash } from "node:crypto";
@@ -13,16 +15,36 @@ const root = join(dir, "..", "..");
 const config = JSON.parse(readFileSync(join(root, "sites/sites.json"), "utf8"));
 const world = JSON.parse(readFileSync(join(dir, "door", "world.json"), "utf8"));
 const publisher = "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396";
-const framers = [new URL(config.airlock).origin, ...config.trustedClients.map(url => new URL(url).origin)];
+const read = (file) => JSON.parse(readFileSync(join(dir, "door", file), "utf8"));
+const catalog = read("catalog.json");
+const shooting = process.argv.includes("--before-pictures");
+const framers = [new URL(config.airlock).origin, ...config.trustedClients.map((url) => new URL(url).origin)];
 const out = join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out,"ravine.json"),JSON.stringify(ravine()));
-writeFileSync(join(out,"orchard.json"),JSON.stringify(orchard()));
-const common = { bundle: true, format: "esm", target: "es2022", minify: process.env.NSWP_MINIFY !== "0", legalComments: "linked", logLevel: "warning" };
-await build({ ...common, entryPoints: { app: join(dir, "src", "main.ts") }, splitting: true, outdir: out, chunkNames: "chunks/[name]-[hash]" });
+writeFileSync(join(out, "ravine.json"), JSON.stringify(ravine()));
+writeFileSync(join(out, "orchard.json"), JSON.stringify(orchard()));
+const common = {
+  bundle: true,
+  format: "esm",
+  target: "es2022",
+  minify: process.env.NSWP_MINIFY !== "0",
+  legalComments: "linked",
+  logLevel: "warning",
+};
+await build({
+  ...common,
+  entryPoints: { app: join(dir, "src", "main.ts") },
+  splitting: true,
+  outdir: out,
+  chunkNames: "chunks/[name]-[hash]",
+});
 // The mesher's worker, a file of its own beside the page.
-await build({ ...common, entryPoints: { "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") }, outdir: out });
+await build({
+  ...common,
+  entryPoints: { "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
+  outdir: out,
+});
 writeFileSync(
   join(out, "index.html"),
   `<!doctype html>
@@ -49,9 +71,18 @@ writeFileSync(
 );
 // The mark as the page's icon, in the Forge's own accent, as every world's (scripts/build-sites.mjs): the kit's
 // `markSvg`, bundled from its source, and the kit's tile for a phone's home screen.
-const markModule = await build({ entryPoints: [join(root, "packages", "sdk", "src", "ui", "mark.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+const markModule = await build({
+  entryPoints: [join(root, "packages", "sdk", "src", "ui", "mark.ts")],
+  bundle: true,
+  write: false,
+  format: "esm",
+  platform: "neutral",
+  logLevel: "silent",
+});
 const { markSvg } = await import(`data:text/javascript;base64,${Buffer.from(markModule.outputFiles[0].text).toString("base64")}`);
-const accent = readFileSync(join(dir, "src", "main.ts"), "utf8").match(/accent:\s*0x([0-9a-fA-F]{6})\b/)?.[1]?.toLowerCase();
+const accent = readFileSync(join(dir, "src", "main.ts"), "utf8")
+  .match(/accent:\s*0x([0-9a-fA-F]{6})\b/)?.[1]
+  ?.toLowerCase();
 writeFileSync(join(out, "mark.svg"), `${markSvg({ accent: accent ? `#${accent}` : undefined, tile: false })}\n`);
 cpSync(join(root, "packages", "sdk", "assets", "mark", "mark-tile-180.png"), join(out, "mark-tile-180.png"));
 // The kit's own sounds, held hands and Docent, as every world serves them itself.
@@ -85,32 +116,111 @@ const csp = [
   `frame-ancestors 'self' ${framers.join(" ")}`,
 ].join("; ");
 const headers = [
-  { source: "/(.*)", headers: [
-    { key: "X-Content-Type-Options", value: "nosniff" },
-    { key: "Referrer-Policy", value: "no-referrer" },
-    { key: "Content-Security-Policy", value: csp },
-    { key: "Permissions-Policy", value: "xr-spatial-tracking=(self), microphone=(self)" },
-    { key: "Cache-Control", value: "no-cache" },
-  ] },
-  { source: "/previews/(.*)", headers: [
-    { key: "Access-Control-Allow-Origin", value: "*" },
-    { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
-  ] },
-  { source: "/.well-known/nswp.json", headers: [
-    { key: "Access-Control-Allow-Origin", value: "*" },
-    { key: "Content-Type", value: "application/json; charset=utf-8" },
-  ] },
+  {
+    source: "/(.*)",
+    headers: [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "Content-Security-Policy", value: csp },
+      { key: "Permissions-Policy", value: "xr-spatial-tracking=(self), microphone=(self)" },
+      { key: "Cache-Control", value: "no-cache" },
+    ],
+  },
+  {
+    source: "/previews/(.*)",
+    headers: [
+      { key: "Access-Control-Allow-Origin", value: "*" },
+      { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+    ],
+  },
+  {
+    source: "/.well-known/nswp.json",
+    headers: [
+      { key: "Access-Control-Allow-Origin", value: "*" },
+      { key: "Content-Type", value: "application/json; charset=utf-8" },
+    ],
+  },
 ];
 const manifest = {
-  schema: "nswp/manifest/0.3", kit: KIT_VERSION, listing: "allow",
+  schema: "nswp/manifest/0.3",
+  kit: KIT_VERSION,
+  listing: "allow",
   publishers: { [publisher]: { worlds: [world.d] } },
-  worlds: { [world.d]: {
-    entry: { url: world.url, modes: world.modes }, entry_points: world.entryPoints,
-    capabilities: world.capabilities, rooms: { transports: ["mesh"], max_mesh: 8 },
-    airlock: config.airlock,
-  } },
+  worlds: {
+    [world.d]: {
+      entry: { url: world.url, modes: world.modes },
+      entry_points: world.entryPoints,
+      capabilities: world.capabilities,
+      rooms: { transports: ["mesh"], max_mesh: 8 },
+      airlock: config.airlock,
+    },
+  },
   relays: config.relays,
 };
+const rewrites = [];
+const approved = [];
+mkdirSync(join(out, "posts"));
+const carried = headers[0].headers.map((h) =>
+  h.key === "Content-Security-Policy"
+    ? { ...h, value: csp.replace(/connect-src [^;]+/, connectSrc({ world: true, carries: true })) }
+    : h,
+);
+for (const row of catalog) {
+  const { slug, author, world: id, root: hash, post, name, items, skins, npc, companion } = row;
+  const d = "forge-" + slug;
+  if (
+    !/^[a-z][a-z0-9-]{1,38}$/.test(slug) ||
+    !/[a-f0-9]{64}/.test(post) ||
+    post.length !== 64 ||
+    manifest.worlds[d] ||
+    !["none", "allowed"].includes(items) ||
+    [skins, npc, companion].some((x) => typeof x !== "boolean")
+  )
+    throw Error("Invalid door configuration");
+  const url = new URL("/" + slug, world.url).href;
+  const event = read("posts/" + post + ".json");
+  const policy = ["forge-door", items, skins ? "models" : "simple", npc ? "guide" : "none", companion ? "follow" : "none"];
+  const match = (e) =>
+    verifyEvent(e) &&
+    e.tags.some((t) => t[0] === "t" && t[1] === "forge") &&
+    getTagValue(e, "x") === hash &&
+    e.tags.filter((t) => t[0] === "forge-door").length === 1 &&
+    e.tags.some((t) => JSON.stringify(t) === JSON.stringify(policy));
+  if (
+    !match(event) ||
+    event.kind !== 1 ||
+    event.id !== post ||
+    event.pubkey !== author ||
+    getTagValue(event, "d") !== "forge-" + id ||
+    getTagValue(event, "nswp:world") !== new URL(world.url).origin
+  )
+    throw Error("Bad post for " + slug);
+  writeFileSync(join(out, "posts", post + ".json"), JSON.stringify(event));
+  rewrites.push({ source: "/" + slug, destination: "/index.html" });
+  if (items === "allowed" || skins) headers.push({ source: "/" + slug, headers: carried });
+  if (shooting) continue;
+  const announcement = read(slug + ".event.json");
+  const parsedDoor = parseWorldEvent(announcement);
+  if (
+    !match(announcement) ||
+    announcement.pubkey !== publisher ||
+    !parsedDoor.ok ||
+    getTagValue(announcement, "d") !== d ||
+    getTagValue(announcement, "e") !== post ||
+    getTagValue(announcement, "items") !== items ||
+    getTagValue(announcement, "title") !== name ||
+    getTagValue(announcement, "r") !== url ||
+    !announcement.content.includes("#forge")
+  )
+    throw Error("Unverified door " + slug);
+  approved.push(parsedDoor.value);
+  manifest.publishers[publisher].worlds.push(d);
+  manifest.worlds[d] = {
+    ...manifest.worlds[world.d],
+    entry: { url, modes: world.modes },
+    ...(skins ? { avatar: { formats: ["vrm", "glb"] } } : {}),
+  };
+}
 const parsed = parseManifest(manifest);
 if (!parsed.ok) throw Error(JSON.stringify(parsed.errors));
 const announced = parseWorldEvent({ ...buildWorldEvent(world), pubkey: publisher });
@@ -119,17 +229,32 @@ if (!announced.ok || !verifyOrigin(announced.value, parsed.value, new URL("/.wel
 if (!process.argv.includes("--before-pictures")) {
   mkdirSync(join(out, "previews"));
   for (const type of ["pano", "pano-soft"]) {
-    const image = world.previews.find(p => p.type === type);
+    const image = world.previews.find((p) => p.type === type);
     const file = image.sha256 + ".webp";
     const bytes = readFileSync(join(dir, "door", "previews", file));
     if (image.url !== new URL("previews/" + file, world.url).href || createHash("sha256").update(bytes).digest("hex") !== image.sha256)
       throw Error("Preview mismatch for " + type);
     writeFileSync(join(out, "previews", file), bytes);
   }
+  for (const door of approved) {
+    if (!verifyOrigin(door, parsed.value, new URL("/.well-known/nswp.json", world.url).href).verified)
+      throw Error("Wrong origin " + door.title);
+    for (const type of ["pano", "pano-soft"]) {
+      const image = door.previews.find((p) => p.type === type);
+      const file = image.sha256 + ".webp",
+        bytes = readFileSync(join(dir, "door", "previews", file));
+      if (
+        createHash("sha256").update(bytes).digest("hex") !== image.sha256 ||
+        new URL("previews/" + file, world.url).href !== image.url
+      )
+        throw Error("Preview mismatch");
+      writeFileSync(join(out, "previews", file), bytes);
+    }
+  }
   mkdirSync(join(out, ".well-known"));
   writeFileSync(join(out, ".well-known/nswp.json"), JSON.stringify(manifest, null, 2) + "\n");
 }
-writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers }, null, 2) + "\n");
+writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers, rewrites }, null, 2) + "\n");
 const html = join(out, "index.html");
 writeFileSync(html, stampPage(readFileSync(html, "utf8"), KIT_VERSION, headers));
 console.log(`The Forge: built into ${out}`);

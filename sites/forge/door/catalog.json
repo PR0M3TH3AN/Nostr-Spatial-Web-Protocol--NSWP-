@@ -1,0 +1,72 @@
+[
+  {
+    "slug": "emberwick",
+    "name": "Emberwick",
+    "kit": "Orchard",
+    "summary": "Climb the old mill lane through a hillside village of timber cottages.",
+    "world": "6e5f67f179e282d221481c4c",
+    "root": "317b132e38374274d0d3a127684aa2d353d9dd9c2e536bca2335057906d2de69",
+    "author": "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396",
+    "post": "6d77ad5a1e261bc717e96e61f54b3825d2f76ce0fde74597626e96724700ba72",
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
+  },
+  {
+    "slug": "signal-nine",
+    "name": "Signal Nine",
+    "kit": "Fjord",
+    "summary": "Follow the orange causeway to a relay station between two pine ridges.",
+    "world": "242b79bf7b0b04c676bf0822",
+    "root": "1985b94abed27984d2ccfa5fbf2972e15eb3783c2311849b996dea95c75c2e32",
+    "author": "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396",
+    "post": "24bfd3732dabd0e1249c36ff4e4a702e76844ca65832c5fb13e7eb1241d75e13",
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
+  },
+  {
+    "slug": "afterlight",
+    "name": "Afterlight",
+    "kit": "Neon",
+    "summary": "Explore a midnight arcade of stacked towers, skybridges and colored light.",
+    "world": "1a60dd32ffb7aabf81ae594f",
+    "root": "67c2a9d374f1a34f1362f262964cd035a7e9b020cd71c5e35c08ec6c08afb56c",
+    "author": "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396",
+    "post": "bc35c91cd6fb89f4dee013756c6c1fd34cc0f3aab051485dee97741030bbf278",
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
+  },
+  {
+    "slug": "court-of-the-sun",
+    "name": "Court of the Sun",
+    "kit": "Atrium",
+    "summary": "Walk a double colonnade to the sun court and its terraced archive.",
+    "world": "1b4ff6768e826545e149cf18",
+    "root": "16260c105206155c4a109168ae3f8c1e826fb0d699829aff948207513cdc9cd7",
+    "author": "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396",
+    "post": "8f51764286747578835c64e72d072c3c7ee8995a307320b7c2211468d38dc26b",
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
+  },
+  {
+    "slug": "switchyard",
+    "name": "Switchyard",
+    "kit": "Studio",
+    "summary": "Take the high lanes or follow the arrows through a measured orange test course.",
+    "world": "743bf0e894e365c56be77be3",
+    "root": "26624c752ff85f3b3add517f9272ddfba52cf991152f01450fa2e93073dff953",
+    "author": "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396",
+    "post": "ca3aae4b87b0b32fa3f4d63d9b50407fc48d6411b496c6eb40077876a7549514",
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
+  }
+]

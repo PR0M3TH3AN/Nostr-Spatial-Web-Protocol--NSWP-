@@ -1,3 +1,4 @@
+import {doorAt} from "./doors.js";
 import { connection } from "./voxel/architecture.js";
 import { faces } from "./voxel/studio.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -78,7 +79,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const el = document.createElement("button");
     el.type = "button";
     el.title = text;
-    if (text !== "Worlds" && text !== "Explore") el.className = "editing";
+    if (text !== "Worlds" && text !== "Visit" && text !== "Explore") el.className = "editing";
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("stroke", "currentColor");
@@ -110,6 +111,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     c.run("fg-" + f.panel + "-" + t);
   };
   button("Worlds", "M3 6h7l2 2h9v12H3zM3 11h18", () => kit.editMenu?.("my-worlds"));
+  if(doorAt(location.pathname))button("Visit","M3 6h18v13H3zM8 6v13",()=>kit.editMenu?.("forge-visit"));
   const explore = button("Explore", "M12 2l8 19-8-4-8 4z", () => c.run("fg-explore"));
   explore.title = "Switch between editing and exploring (F2)";
   divide();

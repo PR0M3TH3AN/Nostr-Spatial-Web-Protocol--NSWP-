@@ -1,0 +1,32 @@
+{
+  "emberwick": {
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
+  },
+  "signal-nine": {
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
+  },
+  "afterlight": {
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
+  },
+  "court-of-the-sun": {
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
+  },
+  "switchyard": {
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
+  }
+}

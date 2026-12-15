@@ -14,7 +14,7 @@
  */
 import * as THREE from "three";
 import { Coop } from "./coop.js";
-import { startWorld } from "../../shared/world.js";
+import { startWorld, type Door } from "../../shared/world.js";
 import { Forge, WELCOME_AT } from "./forge.js";
 import { sculpt } from "./catalog.js";
 import { toolbar } from "./toolbar.js";
@@ -22,6 +22,10 @@ import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { opening } from "./opening.js";
 
+import { doorAt, readLevel } from "./doors.js";
+import { company } from "./company.js";
+
+const level = doorAt(location.pathname);
 let forge: Forge | null = null;
 /** Where its doors stand (`doors` below), to hold each on the ground under it. */
 const DOORS: [number, number, number][] = [
@@ -29,28 +33,48 @@ const DOORS: [number, number, number][] = [
   [5.5, 0, 7.5],
 ];
 
-void startWorld({
-  site: "forge",
-  quiet: true,
-  title: "The Forge · Alpha",
-  items: "none",
-  purpose:
-    "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
-  palette: { ground: 0x202630, accent: 0xffad54, text: "#f5f7ff" },
-  environment: { skyline: false, constellations: false, dust: false },
-  entryPoints: { "main-entrance": { position: [0, 0, 4], yaw: 0, places: [{ position: [-1.2, 0, 4], yaw: 0 }, { position: [1.2, 0, 4], yaw: 0 }, { position: [-2.4, 0, 4], yaw: 0 }, { position: [2.4, 0, 4], yaw: 0 }, { position: [0, 0, 5.2], yaw: 0 }, { position: [-1.2, 0, 5.2], yaw: 0 }, { position: [1.2, 0, 5.2], yaw: 0 }] } },
-  // Doors onward, behind and either side of where a visitor arrives, as every world has: each stands on the ground
-  // under it however that is sculpted (`holdDoor` below).
+// The workshop exits belong only to the editor. A published level can
+// build freely at those coordinates.
+const studio: {doors:Door[]} = {
   doors: [
     { to: "gallery", label: "The Gallery", position: [-5.5, 0, 7.5] },
     { to: "workshop", label: "The Workshop", position: [5.5, 0, 7.5] },
   ],
+};
+void startWorld({
+  site: level ? "forge-" + level.slug : "forge",
+  quiet: true,
+  title: level?.name ?? "The Forge · Alpha",
+  items: level?.items ?? "none",
+  avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
+  purpose:
+    level?.summary ??
+    "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
+  palette: { ground: 0x202630, accent: 0xffad54, text: "#f5f7ff" },
+  environment: { skyline: false, constellations: false, dust: false },
+  entryPoints: {
+    "main-entrance": {
+      position: [0, 0, 4],
+      yaw: 0,
+      places: [
+        { position: [-1.2, 0, 4], yaw: 0 },
+        { position: [1.2, 0, 4], yaw: 0 },
+        { position: [-2.4, 0, 4], yaw: 0 },
+        { position: [2.4, 0, 4], yaw: 0 },
+        { position: [0, 0, 5.2], yaw: 0 },
+        { position: [-1.2, 0, 5.2], yaw: 0 },
+        { position: [1.2, 0, 5.2], yaw: 0 },
+      ],
+    },
+  },
+  doors: level ? [] : studio.doors,
   middle: [0, 0],
   reach: 31,
   welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
   // No music of its own: the kit's recorded pieces, which its build serves with the kit's sounds.
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
+    let guests: ((dt: number) => void) | undefined;
     let refreshTools: (() => void) | undefined;
     const environment = kit.scene.getObjectByName("environment");
     if (environment) environment.visible = false;
@@ -95,7 +119,14 @@ void startWorld({
           on: () => f.view.landing,
           act: () => f.walkHere(),
         },
-        { id: "forge-fit", section, icon: "full", label: "Fit landscape to view", hidden: () => !f.view.active, act: () => f.toggleView(true) },
+        {
+          id: "forge-fit",
+          section,
+          icon: "full",
+          label: "Fit landscape to view",
+          hidden: () => !f.view.active,
+          act: () => f.toggleView(true),
+        },
         {
           id: "forge-bigger",
           section,
@@ -116,39 +147,61 @@ void startWorld({
             f.updateSign();
           },
         },
-        { id: "forge-smaller", section, hidden: () => f.panel !== "terrain", icon: "size", label: "Smaller brush", act: () => f.resize(-0.25) },
+        {
+          id: "forge-smaller",
+          section,
+          hidden: () => f.panel !== "terrain",
+          icon: "size",
+          label: "Smaller brush",
+          act: () => f.resize(-0.25),
+        },
       );
     };
     // Its door picture waits for its ground (scripts/capture-previews.mjs): the terrain is made after the kit is ready.
     kit.note("picture-ready", false);
-    void opening(new URL(location.href)).then(async (o) => {
-      forge = new Forge(kit, o.recipe);
-      forge.watch();
-      forge.listenDesk();
-      forge.listenHeadset();
+    const load = level
+      ? readLevel(level).then(({ recipe }) => ({ recipe, from: "recipe" as const, refused: undefined }))
+      : opening(new URL(location.href));
+    void load
+      .then(async (o) => {
+        forge = new Forge(kit, o.recipe);
+        forge.watch();
+        if (level) forge.exploring = true;
+        forge.listenDesk();
+        forge.listenHeadset();
 
-      kit.note("forge-open", { from: o.from, refused: o.refused });
-      if (!(await forge.build(o.from !== "recovery"))) return;
-      authoring(kit, forge);
-      rows(forge);
-      forge.team = new Coop(kit, forge);
-      myWorlds(kit, forge);
-      kit.controls.setPlaying(true);
-      refreshTools = toolbar(kit, forge);
-      if (o.refused) forge.refuse(o.refused);
-      // The kit's welcome sign (drawn at `welcome`), held above the ground like the hash's: nothing sculpted buries it.
-      const welcome = kit.scene.children.find(
-        (o) => o instanceof THREE.Sprite && Math.abs(o.position.x - WELCOME_AT[0]) < 1e-6 && Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6,
-      );
-      if (welcome) forge.holdSign(welcome, WELCOME_AT[0], WELCOME_AT[1]);
-      // The kit's doorways, stood after this world's build: found where its doors say, and held on the ground.
-      for (const door of DOORS) {
-        const gate = kit.scene.children.find((o) => o instanceof THREE.Group && Math.abs(o.position.x - door[0]) < 1e-6 && Math.abs(o.position.z - door[2]) < 1e-6);
-        if (gate) forge.holdDoor(gate, door[0], door[2]);
-      }
-      kit.note("forge-ready", true);
-      kit.note("picture-ready", true);
-    });
+        kit.note("forge-open", { from: o.from, refused: o.refused });
+        if (!(await forge.build(!level && o.from !== "recovery"))) return;
+        authoring(kit, forge);
+        rows(forge);
+        forge.team = new Coop(kit, forge);
+        if (level) guests = company(kit, forge, level);
+        myWorlds(kit, forge, level);
+        kit.controls.setPlaying(true);
+        refreshTools = toolbar(kit, forge);
+        if (o.refused) forge.refuse(o.refused);
+        // The kit's welcome sign (drawn at `welcome`), held above the ground like the hash's: nothing sculpted buries it.
+        const welcome = kit.scene.children.find(
+          (o) =>
+            o instanceof THREE.Sprite &&
+            Math.abs(o.position.x - WELCOME_AT[0]) < 1e-6 &&
+            Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6,
+        );
+        if (welcome) forge.holdSign(welcome, WELCOME_AT[0], WELCOME_AT[1]);
+        // The kit's doorways, stood after this world's build: found where its doors say, and held on the ground.
+        for (const door of level ? [] : DOORS) {
+          const gate = kit.scene.children.find(
+            (o) => o instanceof THREE.Group && Math.abs(o.position.x - door[0]) < 1e-6 && Math.abs(o.position.z - door[2]) < 1e-6,
+          );
+          if (gate) forge.holdDoor(gate, door[0], door[2]);
+        }
+        kit.note("forge-ready", true);
+        kit.note("picture-ready", true);
+      })
+      .catch(() => {
+        kit.controls.say("Cannot open this Forge world. Reload to retry.");
+        kit.note("forge-error", true);
+      });
     // A trial's: the terrain's digest, and where a point of the terrain (the recipe's frame, m) is on the screen.
     Object.assign(window, {
       __forge: {
@@ -157,6 +210,7 @@ void startWorld({
         offset: () => forge?.groundOffset ?? null,
         groundHere: () => forge?.groundHere() ?? null,
         eyeClear: () => forge?.eyeClearNow() ?? null,
+        canStand: (x: number, z: number) => forge?.canStand(x, z) ?? false,
         signs: () => forge?.signTops() ?? null,
         doors: () => forge?.doorFeet() ?? null,
       },
@@ -172,8 +226,9 @@ void startWorld({
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         forge.headsetFrame();
         forge.follow(kit.head, dt);
+        guests?.(dt);
       },
-      canStand: (x, z) => forge?.canStand(x, z) ?? true,
+      canStand: (x, z) => forge?.canStand(x, z) ?? !level,
     };
   },
 });
