@@ -163,8 +163,14 @@ export function createConsole(
   /** What a ray rests on while the menu is put away: the arch or the world's tile. */
   let aimedTile: "open" | "world" | null = null;
 
+  /**
+   * The arch's spot is the way back to the game: a world whose arch is a toggle with its own interface
+   * (`worldMenu`'s `toggle`), with BitPortal's menu open. The arch then wears the world's tile, and its press goes back.
+   */
+  const backToGame = () => !!controls.view().world?.toggle && open && controls.menuOf === "kit";
   const paintArch = (hot: boolean) => {
-    paintArchTile(archCanvas.getContext("2d")!, archCanvas.width, archCanvas.height, controls.theme, hot);
+    if (backToGame()) paintWorldTile(archCanvas.getContext("2d")!, archCanvas.width, archCanvas.height, controls.view(), hot);
+    else paintArchTile(archCanvas.getContext("2d")!, archCanvas.width, archCanvas.height, controls.theme, hot);
     arch.texture.needsUpdate = true;
   };
   let worldPainted = "";
@@ -295,6 +301,12 @@ export function createConsole(
   /** The arch pressed: BitPortal's menu. The world's tile: the world's own, or its press. Pressed again, put away. */
   const openMenu = (which: "kit" | "world") => {
     const w = controls.view().world;
+    // The arch, worn as the game's tile while BitPortal's menu is open: back to the game.
+    if (which === "kit" && backToGame()) {
+      setOpen(false, mount);
+      controls.worldTile?.press?.();
+      return;
+    }
     if (which === "world" && w?.press) {
       controls.worldTile?.press?.();
       return;
@@ -423,7 +435,8 @@ export function createConsole(
       const floats = tracked.length === 0 && presence !== "hidden" && !own;
       const showTiles = !!armGrip || (floats && !open);
       arch.mesh.visible = showTiles;
-      worldTile.mesh.visible = showTiles && !!armGrip && !!view.world;
+      // A toggle has no tile beside the arch: the arch wears it while BitPortal's menu is open.
+      worldTile.mesh.visible = showTiles && !!armGrip && !!view.world && !view.world.toggle;
 
       const flat = hypot(facing.x, facing.z) || 1;
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
@@ -519,12 +532,12 @@ export function createConsole(
     describe() {
       const said = sm.describe();
       const w = controls.view().world;
-      const tiles = [...(arch.mesh.visible ? ["Menu"] : []), ...(worldTile.mesh.visible && w ? [w.name] : [])];
+      const tiles = [...(arch.mesh.visible ? [backToGame() && w ? `Back to ${w.name}` : "Menu"] : []), ...(worldTile.mesh.visible && w ? [w.name] : [])];
       return { showing: group.visible, open, mount, section: open ? said.section : "", sections: open ? said.sections : [], buttons: open ? [...said.buttons, ...tiles] : tiles, lines: open ? said.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said.note : "", card: open ? said.card : "", arm, menu: controls.menuOf };
     },
     pressLabelled(label) {
       const w = controls.view().world;
-      if (label === "Menu" && arch.mesh.visible) {
+      if ((label === "Menu" || (w && backToGame() && label === `Back to ${w.name}`)) && arch.mesh.visible) {
         con.press("open");
         return true;
       }

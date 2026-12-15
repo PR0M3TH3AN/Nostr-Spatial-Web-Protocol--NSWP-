@@ -251,7 +251,9 @@ function sheetConsole(controls: Controls, presenting: boolean, input?: string): 
  *
  * - `aimed`: `"open"` (the arch) or `"world"` (the world's tile) while a hand points at it, else `""`: it is lit.
  * - `press`: `"open"` or `"world"`, at a trigger on it. The arch opens BitPortal's menu, or puts it away; the world's
- *   tile opens the world's own tabs, or is the world's press (`world_menu_pressed`).
+ *   tile opens the world's own tabs, or is the world's press (`world_menu_pressed`). Where the arch is a toggle with
+ *   the game's own interface (`worldMenu`'s `toggle`), there is no world's tile (`world` false), and while BitPortal's
+ *   menu is open the arch's half shows the world's tile and its press puts the menu away and is the world's press.
  * - `have`: the `stamp` of the picture the engine already holds.
  *
  * It answers with JSON: `stamp` (take `NSWP.armTilesPixels()` again when it changes), `w` and `h` (the picture: the
@@ -275,7 +277,13 @@ export function armTiles(input?: string): string {
   if (ask.press === "open" || ask.press === "world") {
     const m = sheetFor(controls);
     const tile = controls.worldTile;
-    if (ask.press === "world" && tile?.press) tile.press();
+    if (ask.press === "open" && backToGame(view)) {
+      // The arch, worn as the game's tile while BitPortal's menu is open: back to the game.
+      setOpen(false);
+      tile?.press?.();
+    } else if (ask.press === "world" && view.world?.toggle) {
+      /* a toggle has no tile beside the arch */
+    } else if (ask.press === "world" && tile?.press) tile.press();
     else if (ask.press === "world" && !view.world) {
       /* no world's tile: nothing to press */
     } else {
@@ -292,13 +300,13 @@ export function armTiles(input?: string): string {
   }
   const aimed = ask.aimed === "open" || ask.aimed === "world" ? ask.aimed : "";
   const world = view.world;
-  const sig = JSON.stringify([view.theme.accent, view.theme.ink, view.theme.glass, world?.name, world?.icon, world?.accent, world?.picture?.() ? 1 : 0, aimed]);
+  const sig = JSON.stringify([view.theme.accent, view.theme.ink, view.theme.glass, world?.name, world?.icon, world?.accent, world?.picture?.() ? 1 : 0, aimed, backToGame(controls.view())]);
   if (sig !== tilesSig) {
     tilesSig = sig;
     tilesAimed = aimed;
     tilesStamp++;
   }
-  return JSON.stringify({ stamp: tilesStamp, w, h, world: !!world, open });
+  return JSON.stringify({ stamp: tilesStamp, w, h, world: !!world && !world.toggle, open });
 }
 
 /** The two tiles' picture as it now is: `w` by `h` pixels, four bytes each, from the top row down. About 570 kB. */
@@ -316,13 +324,19 @@ export function armTilesPixels(): Uint8ClampedArray | null {
   const hg = half.getContext("2d")!;
   const view = parts.controls.view();
   g.clearRect(0, 0, c.width, c.height);
-  paintArchTile(hg, half.width, half.height, view.theme, tilesAimed === "open");
+  if (backToGame(view)) paintWorldTile(hg, half.width, half.height, view, tilesAimed === "open");
+  else paintArchTile(hg, half.width, half.height, view.theme, tilesAimed === "open");
   g.drawImage(half, 0, 0);
   paintWorldTile(hg, half.width, half.height, view, tilesAimed === "world");
   g.drawImage(half, ARM_TILE_PX.w, 0);
   return g.getImageData(0, 0, c.width, c.height).data;
 }
 
+/**
+ * The arch's half is the way back to the game: a toggle world's, with the console open (a toggle is a press, with no
+ * tabs of the world's own, so an open console is BitPortal's menu).
+ */
+const backToGame = (view: { world: { toggle: boolean } | null }): boolean => !!view.world?.toggle && open;
 let tilesStamp = 0;
 let tilesSig = "";
 let tilesAimed: "open" | "world" | "" = "";
