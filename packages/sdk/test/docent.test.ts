@@ -674,6 +674,37 @@ describe("the Docent's screens", () => {
     d.showFace(null);
     expect(d.showing.face).toBe("set");
   });
+
+  it("speaks for as long as it is told, its eye in the set's speaking faces, then gives back what it showed", async () => {
+    ready();
+    const d = createDocent(look, { designation: { emoji: "👋", title: "Guide" } });
+    await d.ready;
+    d.showFace("happy");
+    d.speaking(1);
+    expect(d.isSpeaking).toBe(true);
+    expect(d.showing.face).toBe("named");
+    // A face the world shows meanwhile comes after.
+    d.showFace("curious");
+    d.step(0.5);
+    expect(d.isSpeaking).toBe(true);
+    d.speaking(1);
+    d.step(0.6);
+    expect(d.isSpeaking).toBe(true);
+    d.step(0.5);
+    expect(d.isSpeaking).toBe(false);
+    expect(d.showing.face).toBe("named");
+    d.showFace(null);
+    expect(d.showing.face).toBe("set");
+    // 0 stops at once, and gives back what it showed.
+    d.speaking(3);
+    d.speaking(0);
+    expect(d.isSpeaking).toBe(false);
+    expect(d.showing.face).toBe("set");
+    for (const bad of [Number.NaN, -1]) {
+      d.speaking(bad);
+      expect(d.isSpeaking).toBe(false);
+    }
+  });
 });
 
 describe("a performer's body over the step (perform)", () => {

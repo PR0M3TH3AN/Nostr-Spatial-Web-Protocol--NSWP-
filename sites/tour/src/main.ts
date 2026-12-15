@@ -4,6 +4,9 @@
  */
 import * as THREE from "three";
 import { addArchFrame, addLamp, createAlloy, MeshBuilder } from "nswp-sdk/home";
+import { createDocent, DOCENT_STANDING_EYES } from "nswp-sdk/three";
+import { checkConversation } from "nswp-sdk/dialogue";
+import { GUIDE } from "./guide.js";
 import { startWorld } from "../../shared/world.js";
 import { hypot } from "@nswp/core";
 
@@ -15,6 +18,13 @@ const stops: [string, string][] = [
   ["5 of 5: Home", "The menu always has a way back to the room you came from. Your headset's own button always gets you out, too."],
 ];
 const at = (i: number) => 1 - i * 4.2; // how far along the path each stop is
+/**
+ * Where the guide stands: left of the path, beside the first ring, in sight at a desk from where visitors arrive
+ * (about 31° to the left of straight on; nearer the start, it was out of a desk's view).
+ */
+const GUIDE_AT: [number, number] = [-2.2, 1.4];
+/** Which way a head at (x, z) faces to look at (tx, tz): radians about Y, 0 facing -Z. */
+const facingTo = (x: number, z: number, tx: number, tz: number) => Math.atan2(-(tx - x), -(tz - z));
 /**
  * Where each stop's sign hangs beside its ring (across, up): staggered, so that from where a visitor arrives the
  * first is read whole and each one after shows past the one before it, instead of all five in one line, each
@@ -61,6 +71,27 @@ void startWorld({
     // A doorway's frame on its own, for the stop about doors. It leads nowhere: the real ones are at the end.
     addArchFrame(path.at([-2.9, 0, at(2) - 0.3], 35));
 
+    // The guide: a Docent by the start that talks (kit.talk), turned to where visitors arrive, and to whoever it talks
+    // with. A Docent is posed from its head in the room, its group left where the scene's origin is (as every Docent
+    // the kit draws), so the head goes where it stands, at a standing visitor's eyes.
+    const problems = checkConversation(GUIDE);
+    if (problems.length) console.warn(`[nswp] the Tour's guide: ${problems.join("; ")}`);
+    const guide = createDocent("tour-guide", { designation: { emoji: "👋", title: "Guide" } });
+    guide.group.name = "tour-guide-docent";
+    guide.head.position.set(GUIDE_AT[0], DOCENT_STANDING_EYES, GUIDE_AT[1]);
+    guide.head.rotation.y = facingTo(GUIDE_AT[0], GUIDE_AT[1], 0, 5);
+    kit.scene.add(guide.group);
+    // What a click, a tap or the trigger meets, standing where the guide stands: an unseen body its size, round it.
+    const body = new THREE.Group();
+    body.name = "tour-guide";
+    body.position.set(GUIDE_AT[0], 0, GUIDE_AT[1]);
+    const reach = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.1, 2, 8), new THREE.MeshBasicMaterial({ visible: false }));
+    reach.position.y = 0.85;
+    body.add(reach);
+    kit.scene.add(body);
+    const talk = kit.talk({ who: body, name: "Guide", conversation: GUIDE, face: guide });
+    let last: number | null = null;
+
     // What lights up when a stop is reached: a marker over its ring.
     const marker = new MeshBuilder().at();
     marker.lathe([[0.0005, -0.22], [0.16, 0], [0.0005, 0.22]], [0, 0, 0], 4, () => ({ glow: 1 }));
@@ -79,6 +110,15 @@ void startWorld({
       canStand: (x, z) => Math.abs(x) < 4.6 && z < 8 && z > -21.4,
       update(t) {
         light.tick(t);
+        const dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
+        last = t;
+        if (talk.isOpen) {
+          // Turned to whoever it is talking with, easing round.
+          const want = facingTo(GUIDE_AT[0], GUIDE_AT[1], kit.head.x, kit.head.z);
+          const turn = Math.atan2(Math.sin(want - guide.head.rotation.y), Math.cos(want - guide.head.rotation.y));
+          guide.head.rotation.y += turn * (1 - Math.exp(-dt * 4));
+        }
+        guide.step(dt);
         stops.forEach((_, i) => {
           markers[i]!.rotation.y = t * 1.2;
           if (reached[i] || hypot(kit.head.x, kit.head.z - at(i)) > 1.05) return;

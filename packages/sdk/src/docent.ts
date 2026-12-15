@@ -146,6 +146,14 @@ export interface DocentFigure extends Figure {
    */
   showFace(name: string | null): void;
   /**
+   * Speak for `seconds`: the eye shows the set's speaking faces in turn (`DOCENT_SPEAKING`: its mouth shut, then
+   * open), then settles back to what it showed. Each call starts the time again; 0 stops at once. For figures a world
+   * makes (a character talking, `addTalk`'s `face`), as `showFace`; a named face shown while it speaks comes after.
+   */
+  speaking(seconds: number): void;
+  /** Whether it is speaking now. */
+  readonly isSpeaking: boolean;
+  /**
    * A performer's body over the step, from a world's own reading of its music (nswp-sdk/music): each number eased in
    * over a few frames, laid on the bones' stepped pose every step so nothing piles up from one frame to the next, and
    * nothing at all at null. `sway`: the chest's roll, radians, + to its left, within ±0.25. `breath`: 0 to 1, the chest
@@ -236,6 +244,9 @@ const clampTo = (v: number, most: number) => Math.max(-most, Math.min(most, Numb
 
 /** Where a person's eyes are above the floor they stand on, as worlds set it: the Docent's feet go this far below. */
 export const DOCENT_STANDING_EYES = 1.6;
+
+/** The set's faces a speaking Docent's eye shows in turn (its mouth shut, then open), and how long each stays, seconds. */
+export const DOCENT_SPEAKING = { faces: ["smile", "curious"], flip: 0.16 } as const;
 /** How fast a Docent grows or shrinks to a size its visitor said, in metres a second: never at a jump. */
 const DOCENT_EASE = 0.02;
 /** The neck takes this share of a turn; the head the rest. */
@@ -959,6 +970,10 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
   let faceWanted: HTMLCanvasElement | null = null;
   /** A named face from the set a world shows over the rest (`showFace`), or null. */
   let faceNamed: string | null = null;
+  /** Speaking (`speaking`): how long is left, how long it has spoken, and the named face to give back after. */
+  let speakingLeft = 0;
+  let spokenFor = 0;
+  let faceAfter: string | null = null;
   let bannerWanted: HTMLCanvasElement | null = null;
   /** An agent's designation, from the world that draws it: one emoji, or "" for a person. */
   const designated = emojiOnly(options.designation?.emoji ?? "")?.[0] ?? "";
@@ -1058,7 +1073,25 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
     b.spine.rotation.x += performNow.lean;
   };
 
+  const stopSpeaking = () => {
+    speakingLeft = 0;
+    faceNamed = faceAfter;
+    faceAfter = null;
+    showFace();
+  };
   const step = (dt: number, level: 0 | 1 | 2 = 0, moves: DocentMoves = "full", onScreen?: number) => {
+    if (speakingLeft > 0) {
+      speakingLeft -= dt;
+      spokenFor += dt;
+      if (speakingLeft <= 0) stopSpeaking();
+      else {
+        const face = DOCENT_SPEAKING.faces[Math.floor(spokenFor / DOCENT_SPEAKING.flip) % DOCENT_SPEAKING.faces.length]!;
+        if (face !== faceNamed) {
+          faceNamed = face;
+          showFace();
+        }
+      }
+    }
     const b = body;
     if (!b) return;
     const { file, model } = b;
@@ -1411,9 +1444,24 @@ export function createDocent(look: Look | string, options: DocentOptions = {}): 
       showFace();
     },
     showFace(name) {
+      if (speakingLeft > 0) return void (faceAfter = name);
       if (name === faceNamed) return;
       faceNamed = name;
       showFace();
+    },
+    speaking(seconds) {
+      const s = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+      if (s === 0) return void (speakingLeft > 0 && stopSpeaking());
+      if (speakingLeft <= 0) {
+        faceAfter = faceNamed;
+        spokenFor = 0;
+        faceNamed = DOCENT_SPEAKING.faces[0];
+        showFace();
+      }
+      speakingLeft = s;
+    },
+    get isSpeaking() {
+      return speakingLeft > 0;
     },
     perform(p) {
       performWant = p ? { sway: clampTo(p.sway, DOCENT_PERFORM_MOST.sway), breath: Math.max(0, Math.min(1, p.breath)), nod: clampTo(p.nod, DOCENT_PERFORM_MOST.nod), lean: clampTo(p.lean, DOCENT_PERFORM_MOST.lean) } : null;

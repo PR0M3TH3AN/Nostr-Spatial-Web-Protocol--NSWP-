@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { memoryStore, type Conversation } from "../src/dialogue.js";
-import { addTalk, ENDED_STAYS_S, OPENING_MS, TALK_HINT, TALK_PANEL, talkLines, WALK_AWAY } from "../src/talk.js";
+import { addTalk, ENDED_STAYS_S, lineSeconds, OPENING_MS, TALK_HINT, TALK_PANEL, talkLines, WALK_AWAY } from "../src/talk.js";
 import { createControls } from "../src/ui/model.js";
 
 const GUIDE: Conversation = {
@@ -25,7 +25,7 @@ const GUIDE: Conversation = {
   },
 };
 
-function world(store = memoryStore()) {
+function world(store = memoryStore(), face?: { speaking(seconds: number): void }) {
   const controls = createControls({ title: "A world" });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(70, 1.5, 0.05, 100);
@@ -49,6 +49,7 @@ function world(store = memoryStore()) {
     camera,
     parent: scene,
     presenting: () => presenting,
+    ...(face ? { face } : {}),
   });
   const line = (i: number) => talk.panel.getObjectByName(`nswp-talk-line-${i}`)!;
   return { controls, scene, camera, who, talk, said, line, inHeadset: (on: boolean) => void (presenting = on) };
@@ -114,7 +115,7 @@ describe("addTalk", () => {
     expect(store.load("kit", "me")!.flags).toEqual({ "met-guide": true });
   });
 
-  it("on a phone held upright, all of the panel is in view; at a desk it hangs beside them", async () => {
+  it("on a phone held upright, all of the panel is in view, under their face; at a desk it hangs beside them, clear of it", async () => {
     const sides = (w: ReturnType<typeof world>) => {
       w.scene.updateMatrixWorld(true);
       return [-TALK_PANEL.wide / 2, TALK_PANEL.wide / 2].map((x) => w.talk.panel.localToWorld(new THREE.Vector3(x, 0, 0)).project(w.camera).x);
@@ -125,6 +126,9 @@ describe("addTalk", () => {
     await Promise.resolve();
     phone.controls.meanOn("use", phone.who);
     for (const x of sides(phone)) expect(Math.abs(x)).toBeLessThan(1);
+    // Its top under the line from the eyes to their face (at the eyes' height here), so the face that speaks is seen.
+    const top = phone.talk.panel.localToWorld(new THREE.Vector3(0, (phone.talk.panel.children[0] as THREE.Mesh).scale.y / 2, 0)).y;
+    expect(top).toBeLessThan(phone.camera.position.y - TALK_PANEL.underFace + 0.005);
     const desk = world();
     await Promise.resolve();
     desk.controls.meanOn("use", desk.who);
@@ -132,6 +136,26 @@ describe("addTalk", () => {
     expect(left).toBeGreaterThan(-1);
     expect(right).toBeLessThan(1);
     expect((left! + right!) / 2).toBeGreaterThan(0.1);
+    // Its near edge clears the line to them.
+    const them = desk.who.getWorldPosition(new THREE.Vector3()).setY(desk.camera.position.y).project(desk.camera).x;
+    expect(left!).toBeGreaterThan(them + 0.05);
+  });
+
+  it("their face speaks each line for as long as it takes to say, and stops when it closes", async () => {
+    expect(lineSeconds("Hi.")).toBe(0.8);
+    expect(lineSeconds("x".repeat(30))).toBe(2);
+    expect(lineSeconds("x".repeat(500))).toBe(6);
+    vi.useFakeTimers({ toFake: ["performance", "Date"] });
+    const spoke: number[] = [];
+    const w = world(memoryStore(), { speaking: (s) => void spoke.push(s) });
+    await Promise.resolve();
+    w.controls.meanOn("use", w.who);
+    expect(spoke).toEqual([lineSeconds("Welcome! Ask me anything.")]);
+    vi.advanceTimersByTime(OPENING_MS + 50);
+    w.controls.meanOn("interact", w.line(0));
+    expect(spoke.length).toBe(2);
+    w.talk.close();
+    expect(spoke.at(-1)).toBe(0);
   });
 
   it("walking away ends it", async () => {

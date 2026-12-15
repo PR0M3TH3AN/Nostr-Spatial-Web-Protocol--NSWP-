@@ -60393,6 +60393,7 @@ if (fuv.x <= 1.0) {
   var DOCENT_PERFORM_MOST = { sway: 0.25, breath: 1, nod: 0.3, lean: 0.3 };
   var clampTo = (v2, most) => Math.max(-most, Math.min(most, Number.isFinite(v2) ? v2 : 0));
   var DOCENT_STANDING_EYES = 1.6;
+  var DOCENT_SPEAKING = { faces: ["smile", "curious"], flip: 0.16 };
   var DOCENT_EASE = 0.02;
   var DOCENT_NECK_SHARE = 0.3;
   var DOCENT_TURN_AT = 45 * Math.PI / 180;
@@ -60852,6 +60853,9 @@ if (fuv.x <= 1.0) {
     };
     let faceWanted = null;
     let faceNamed = null;
+    let speakingLeft = 0;
+    let spokenFor = 0;
+    let faceAfter = null;
     let bannerWanted = null;
     const designated = emojiOnly(options.designation?.emoji ?? "")?.[0] ?? "";
     const shown5 = { face: null, chest: null };
@@ -60932,7 +60936,25 @@ if (fuv.x <= 1.0) {
       b.neck.rotation.x += performNow.nod;
       b.spine.rotation.x += performNow.lean;
     };
+    const stopSpeaking = () => {
+      speakingLeft = 0;
+      faceNamed = faceAfter;
+      faceAfter = null;
+      showFace();
+    };
     const step = (dt, level2 = 0, moves = "full", onScreen) => {
+      if (speakingLeft > 0) {
+        speakingLeft -= dt;
+        spokenFor += dt;
+        if (speakingLeft <= 0) stopSpeaking();
+        else {
+          const face = DOCENT_SPEAKING.faces[Math.floor(spokenFor / DOCENT_SPEAKING.flip) % DOCENT_SPEAKING.faces.length];
+          if (face !== faceNamed) {
+            faceNamed = face;
+            showFace();
+          }
+        }
+      }
       const b = body;
       if (!b) return;
       const { file, model: model2 } = b;
@@ -61224,9 +61246,24 @@ if (fuv.x <= 1.0) {
         showFace();
       },
       showFace(name) {
+        if (speakingLeft > 0) return void (faceAfter = name);
         if (name === faceNamed) return;
         faceNamed = name;
         showFace();
+      },
+      speaking(seconds) {
+        const s = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+        if (s === 0) return void (speakingLeft > 0 && stopSpeaking());
+        if (speakingLeft <= 0) {
+          faceAfter = faceNamed;
+          spokenFor = 0;
+          faceNamed = DOCENT_SPEAKING.faces[0];
+          showFace();
+        }
+        speakingLeft = s;
+      },
+      get isSpeaking() {
+        return speakingLeft > 0;
       },
       perform(p) {
         performWant = p ? { sway: clampTo(p.sway, DOCENT_PERFORM_MOST.sway), breath: Math.max(0, Math.min(1, p.breath)), nod: clampTo(p.nod, DOCENT_PERFORM_MOST.nod), lean: clampTo(p.lean, DOCENT_PERFORM_MOST.lean) } : null;
