@@ -15,6 +15,17 @@
  * visit, which an https page may make to a computer on the same network where it may not send to one.
  *
  * One line turns it on in any world: `startMeter({ label: "my-world" })` before VR starts. The kit's worlds do already.
+ *
+ * Where the time goes, by the world's own phases (Astra's lessons from the COMBATRIG port, 2026-12-14): a world names
+ * each phase as it begins, `meterPhase("briefing")`, any name it likes. The report then has a start-up track (every
+ * phase's and the kit's own marks, VR's start, its first frame and its first input, each with its time from the page's
+ * start and the long tasks until the next) and each phase's VR frames, the first included: the steady run (5 s on, in
+ * 30-s parts) hides early hitches and mixes a briefing with play. Without `?meter`, `meterPhase` does nothing.
+ *
+ * Its frame times are the page's own frame callbacks: how often the page was asked for a frame and how long it took.
+ * What the headset delivered (frames shown, stale or dropped by the compositor) isn't seen from a page; BitBrowser's
+ * own trace says that. A rate the session doesn't give is assumed (`hzSource: "assumed"`), and a GPU time not given is
+ * `"not given"`, never a guess. Each run has an id of its own, made up on the spot, to match it with the device's trace.
  */
 
 /** The meter's fixed numbers. */
@@ -31,6 +42,11 @@ export const METER = {
   assumedHz: 72,
   /** Seen, then reported, this long after the run ends: long tasks are told a little late. */
   settleMs: 600,
+  /** Marks kept in a page (the world's phases and the kit's own), and a phase's name's length. */
+  mostMarks: 64,
+  nameChars: 40,
+  /** Long tasks kept for the start-up track. */
+  mostLongTasks: 4000,
 } as const;
 
 export const METER_FORMAT = "nswp-meter/1";
@@ -55,9 +71,28 @@ export interface MeterPart {
   triangles: number | null;
 }
 
+/** A mark on the start-up track: a world's phase or one of the kit's own, its time from the page's start, and the long tasks from it until the next mark. */
+export interface MeterMark {
+  name: string;
+  by: "world" | "kit";
+  atMs: number;
+  longTasks: number;
+  longTaskMs: number;
+}
+
+/** A world's phase and its VR frames (the first frame on, warm-up included): the same numbers as a part. */
+export interface MeterPhase extends MeterPart {
+  name: string;
+  atMs: number;
+}
+
 export interface MeterReport {
   format: typeof METER_FORMAT;
+  /** This run's own id, made up when it began: nothing about who or where. */
+  run: string;
   label: string;
+  /** The world's or the game's own version, where it gives one. */
+  version?: string;
   /** "BitBrowser", "Quest Browser" or another browser's short name. */
   browser: string;
   userAgent: string;
@@ -77,6 +112,12 @@ export interface MeterReport {
   device: { cores?: number; memoryGb?: number; eyeWidth?: number; eyeHeight?: number; foveation?: number; frameRates?: number[] };
   parts: MeterPart[];
   whole: MeterPart;
+  /** What the frame times are: the page's own frame callbacks, not the frames the headset delivered. */
+  cadence: "page";
+  /** The kit's marks and the world's phases, in time order. */
+  startup: MeterMark[];
+  /** Each of the world's phases that had VR frames or long tasks in the run. */
+  phases: MeterPhase[];
 }
 
 /** What `?meter` and `?meterTo` ask for, or null when the meter isn't asked for. */
@@ -185,6 +226,11 @@ export class MeterCount {
   private part = -1;
   private readonly parts: PartSamples[];
   private lastScript: { list: number[]; index: number } | null = null;
+  /** The world's phases, by when each began, and the frames since VR's first in each. */
+  private readonly phaseMarks: { name: string; at: number; s: PartSamples }[] = [];
+  private phaseLast: number | null = null;
+  private phaseLastAt: number | null = null;
+  private phaseScript: { list: number[]; index: number } | null = null;
 
   constructor(o: { seconds: number; warmupMs?: number; partSeconds?: number }) {
     this.seconds = o.seconds;
@@ -200,6 +246,11 @@ export class MeterCount {
       this.first = t;
       this.state = "warming";
     }
+    if (f.hz !== undefined && Number.isFinite(f.hz) && f.hz > 0) {
+      this.hz = f.hz;
+      this.hzSource = "session";
+    }
+    this.phaseFrame(t, f);
     if (this.state === "warming") {
       if (t < this.first + this.warmupMs) return {};
       this.state = "counting";
@@ -224,10 +275,6 @@ export class MeterCount {
     const elapsed = t - this.countStart!;
     const i = Math.min(this.parts.length - 1, Math.floor(elapsed / this.partMs));
     const s = this.parts[i]!;
-    if (f.hz !== undefined && Number.isFinite(f.hz) && f.hz > 0) {
-      this.hz = f.hz;
-      this.hzSource = "session";
-    }
     s.intervals.push(interval);
     s.missed += Math.max(0, Math.round((interval * this.hz) / 1000) - 1);
     if (f.scriptMs !== undefined) {
@@ -248,8 +295,52 @@ export class MeterCount {
     return out;
   }
 
+  /** A world's phase began at `at` (on the frames' clock): the frames from then are its, until the next. */
+  phase(name: string, at: number): void {
+    if (this.phaseMarks.length >= METER.mostMarks || !Number.isFinite(at)) return;
+    this.phaseMarks.push({ name, at, s: emptyPart() });
+    this.phaseMarks.sort((a, b) => a.at - b.at);
+  }
+
+  /** The phase going at `t`: the last to begin by then. */
+  private phaseOf(t: number): PartSamples | null {
+    let found: PartSamples | null = null;
+    for (const p of this.phaseMarks) if (p.at <= t) found = p.s;
+    return found;
+  }
+
+  /** A frame for its phase: every frame from VR's first, the warm-up's too. */
+  private phaseFrame(t: number, f: MeterFrame): void {
+    if (t === this.phaseLastAt) {
+      if (this.phaseScript && f.scriptMs !== undefined) this.phaseScript.list[this.phaseScript.index]! += f.scriptMs;
+      return;
+    }
+    if (this.phaseLastAt !== null && t < this.phaseLastAt) return;
+    this.phaseLastAt = t;
+    const before = this.phaseLast;
+    this.phaseLast = t;
+    this.phaseScript = null;
+    const s = before === null ? null : this.phaseOf(t);
+    if (!s || before === null) return;
+    const interval = t - before;
+    s.intervals.push(interval);
+    s.missed += Math.max(0, Math.round((interval * this.hz) / 1000) - 1);
+    if (f.scriptMs !== undefined) {
+      s.script.push(f.scriptMs);
+      this.phaseScript = { list: s.script, index: s.script.length - 1 };
+    }
+    if (f.calls !== undefined) s.calls.push(f.calls);
+    if (f.triangles !== undefined) s.triangles.push(f.triangles);
+  }
+
+  /** Each of the world's phases with frames or long tasks in it, and when it began. */
+  phases(): MeterPhase[] {
+    return this.phaseMarks.filter((p) => p.s.intervals.length || p.s.longTasks).map((p) => ({ name: p.name, atMs: Math.round(p.at), ...summarise(p.s) }));
+  }
+
   /** The session was hidden (its menu up): the gap until the next frame isn't counted. */
   hide(): void {
+    if (this.state !== "done") this.phaseLast = null;
     if (this.state !== "counting") return;
     this.hidden++;
     this.last = null;
@@ -257,8 +348,13 @@ export class MeterCount {
 
   /** A long task (from a PerformanceObserver), timed on the same clock as the frames. */
   longTask(start: number, durationMs: number): void {
-    if (this.countStart === null || start < this.countStart) return;
     if (this.endAt !== null && start > this.endAt) return;
+    const phase = this.first !== null && start >= this.first ? this.phaseOf(start) : null;
+    if (phase) {
+      phase.longTasks++;
+      phase.longTaskMs += durationMs;
+    }
+    if (this.countStart === null || start < this.countStart) return;
     const i = Math.min(this.parts.length - 1, Math.floor((start - this.countStart) / this.partMs));
     this.parts[i]!.longTasks++;
     this.parts[i]!.longTaskMs += durationMs;
@@ -266,8 +362,9 @@ export class MeterCount {
 
   /** The GPU's time for the frame at `t`, once the browser has it. */
   gpu(t: number, ms: number): void {
-    if (this.countStart === null || t < this.countStart || !Number.isFinite(ms)) return;
-    if (this.endAt !== null && t > this.endAt) return;
+    if (!Number.isFinite(ms) || (this.endAt !== null && t > this.endAt)) return;
+    if (this.first !== null && t >= this.first) this.phaseOf(t)?.gpu.push(ms);
+    if (this.countStart === null || t < this.countStart) return;
     const i = Math.min(this.parts.length - 1, Math.floor((t - this.countStart) / this.partMs));
     this.parts[i]!.gpu.push(ms);
   }
@@ -323,6 +420,8 @@ export interface MeterOptions {
   label?: string | (() => string);
   /** The kit's version, where a world has it. */
   kit?: string;
+  /** The world's or the game's own version, to match reports across builds. */
+  version?: string;
   /** Calls and triangles drawn in the frame just ended (three: `() => renderer.info.render`). */
   stats?: () => { calls: number; triangles: number } | undefined;
   /** The context VR draws with, for the GPU's time where the browser gives a timer query. */
@@ -339,6 +438,8 @@ export interface MeterHandle {
   watch(session: object): void;
   /** Ends the run now (the report says it was stopped). */
   stop(): void;
+  /** The same as `meterPhase`. */
+  phase(name: string): void;
 }
 
 type Pulse = { pulse?: (value: number, ms: number) => unknown };
@@ -442,22 +543,127 @@ function offerSend(to: string, report: MeterReport): void {
   document.body.append(box);
 }
 
-let meterStarted = false;
+/**
+ * The meter, once it is on: the one handle every caller is given, and the options it reports with, a later caller's
+ * filling in what the first left out. A game that starts the meter itself and the kit that starts it for every world
+ * share one run, one report, and both are told of it.
+ */
+let meterOn: { handle: MeterHandle; o: MeterOptions; told: ((report: MeterReport) => void)[] } | null = null;
+
+/** What a later caller of `startMeter` adds: each option the meter is still without, and its own `onReport`. */
+function fillIn(on: NonNullable<typeof meterOn>, o: MeterOptions): void {
+  const into = on.o as Record<string, unknown>;
+  for (const name of ["label", "kit", "version", "stats", "gl"] as const) if (into[name] === undefined && o[name] !== undefined) into[name] = o[name];
+  if (o.onReport && !on.told.includes(o.onReport)) on.told.push(o.onReport);
+}
 
 /**
- * Turns the meter on when the page's address asks for it (`?meter`), and does nothing otherwise. Call once, before VR
- * starts: it measures each immersive session the page starts or is offered from then on, one run each. A world that
+ * The page's start-up track while the meter is asked for: every mark (the world's phases, the kit's own) and every long
+ * task since the page began (a long-task observer's buffer gives those before it), and the run going on, if any.
+ */
+interface Track {
+  marks: { name: string; by: "world" | "kit"; at: number }[];
+  longTasks: { start: number; ms: number }[];
+  observer: PerformanceObserver | null;
+  run: MeterCount | null;
+}
+let meterTrack: Track | null = null;
+/** Whether the address was read and didn't ask: nothing is kept then, and a phase costs no more than this test. */
+let trackRefused = false;
+
+function trackFor(search?: string): Track | null {
+  if (meterTrack) return meterTrack;
+  if (trackRefused && search === undefined) return null;
+  const asked = meterAsked(search ?? (typeof location !== "undefined" ? location.search : ""));
+  if (!asked) {
+    if (search === undefined) trackRefused = true;
+    return null;
+  }
+  const t: Track = { marks: [], longTasks: [], observer: null, run: null };
+  if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask")) {
+    t.observer = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (t.longTasks.length < METER.mostLongTasks) t.longTasks.push({ start: e.startTime, ms: e.duration });
+        t.run?.longTask(e.startTime, e.duration);
+      }
+    });
+    try {
+      t.observer.observe({ type: "longtask", buffered: true });
+    } catch {
+      t.observer = null;
+    }
+  }
+  return (meterTrack = t);
+}
+
+const pageNow = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
+function markOn(t: Track, name: string, by: "world" | "kit", at = pageNow()): void {
+  if (t.marks.length >= METER.mostMarks) return;
+  const named = String(name).slice(0, METER.nameChars);
+  t.marks.push({ name: named, by, at });
+  if (by === "world") t.run?.phase(named, at);
+  try {
+    performance.mark?.(`nswp-meter:${named}`);
+  } catch {
+    /* a timeline mark is a nicety */
+  }
+}
+
+/**
+ * The world's phase from now, by any name it likes (`"briefing"`, `"Deploy"`, `"cockpit"`): the meter's report gives
+ * each phase's time from the page's start and its long tasks, and its VR frames if it had any. Call it as each phase
+ * begins, before VR or in it. Nothing at all unless the address asks for the meter (`?meter`).
+ */
+export function meterPhase(name: string): void {
+  const t = trackFor();
+  if (t) markOn(t, name, "world");
+}
+
+/** The start-up track's marks in time order, each with the long tasks from it until the next. */
+function startupTrack(t: Track): MeterMark[] {
+  const marks = [...t.marks].sort((a, b) => a.at - b.at);
+  return marks.map((m, i) => {
+    const until = marks[i + 1]?.at ?? Infinity;
+    const tasks = t.longTasks.filter((l) => l.start >= m.at && l.start < until);
+    return { name: m.name, by: m.by, atMs: Math.round(m.at), longTasks: tasks.length, longTaskMs: Math.round(tasks.reduce((n, l) => n + l.ms, 0)) };
+  });
+}
+
+/** A run's own id: random, and nothing else. */
+function runId(): string {
+  const bytes = new Uint8Array(8);
+  const c = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto;
+  if (c?.getRandomValues) c.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Turns the meter on when the page's address asks for it (`?meter`), and does nothing otherwise (null). Call it before
+ * VR starts: it measures each immersive session the page starts or is offered from then on, one run each. A world that
  * is handed its sessions some other way passes each to `watch` (the kit does, for every session it begins).
+ *
+ * Every call gets the same handle, in whatever order: a game that calls it as well as the kit (every kit world does)
+ * shares the one run. The first caller's options stand; a later caller's fill in any it left out (label, kit,
+ * version, stats, gl), and every caller's `onReport` is told.
  */
 export function startMeter(o: MeterOptions = {}): MeterHandle | null {
   const search = o.search ?? (typeof location !== "undefined" ? location.search : "");
   const asked = meterAsked(search);
-  if (!asked || meterStarted) return null;
-  meterStarted = true;
+  if (meterOn) {
+    fillIn(meterOn, o);
+    return meterOn.handle;
+  }
+  if (!asked) return null;
+  const told = o.onReport ? [o.onReport] : [];
+  const shared: MeterOptions = { ...o, onReport: (report) => told.forEach((tell) => tell(report)) };
+  const t = trackFor(search)!;
   let current: { session: MeterSession; stop: () => void } | null = null;
   const watch = (session: MeterSession) => {
     if (!session || typeof session.requestAnimationFrame !== "function" || current) return;
-    const run = meterRun(session, asked, o, () => {
+    markOn(t, "vr start", "kit");
+    const run = meterRun(session, asked, shared, t, () => {
       if (current === run) current = null;
     });
     current = run;
@@ -476,24 +682,28 @@ export function startMeter(o: MeterOptions = {}): MeterHandle | null {
     };
   }
   console.info(`NSWP meter on: ${asked.seconds} s from 5 s after VR starts${asked.to ? `, report offered to ${asked.to}` : ""}.`);
-  return { seconds: asked.seconds, watch: (session) => watch(session as MeterSession), stop: () => current?.stop() };
+  const handle: MeterHandle = { seconds: asked.seconds, watch: (session) => watch(session as MeterSession), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
+  meterOn = { handle, o: shared, told };
+  return handle;
 }
 
-function meterRun(session: MeterSession, asked: { seconds: number; to: string | null }, o: MeterOptions, done: () => void) {
+function meterRun(session: MeterSession, asked: { seconds: number; to: string | null }, o: MeterOptions, track: Track, done: () => void) {
   const count = new MeterCount({ seconds: asked.seconds });
+  const run = runId();
   const timer = gpuTimer(o.gl, (t, ms) => count.gpu(t, ms));
   let reported = false;
-  const observer =
-    typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask")
-      ? new PerformanceObserver((list) => {
-          for (const e of list.getEntries()) count.longTask(e.startTime, e.duration);
-        })
-      : null;
-  try {
-    observer?.observe({ type: "longtask" });
-  } catch {
-    /* not given */
-  }
+  // The world's phases so far (the frames go to the last begun) and, through the track, the ones to come and its long tasks.
+  for (const m of track.marks) if (m.by === "world") count.phase(m.name, m.at);
+  track.run = count;
+  let firstFrame = true;
+  let firstInput = true;
+  const input = () => {
+    if (!firstInput) return;
+    firstInput = false;
+    markOn(track, "first input", "kit");
+  };
+  session.addEventListener("selectstart", input);
+  session.addEventListener("squeezestart", input);
   // Frame times and long tasks on one clock: the callback's timestamp is performance.now()'s.
   const raf = session.requestAnimationFrame.bind(session);
   session.requestAnimationFrame = (callback: (t: number, frame: unknown) => void) =>
@@ -509,6 +719,10 @@ function meterRun(session: MeterSession, asked: { seconds: number; to: string | 
           timer?.poll();
         } catch {
           /* read next time */
+        }
+        if (firstFrame) {
+          firstFrame = false;
+          markOn(track, "first frame", "kit", t);
         }
         const stats = o.stats?.();
         const step = count.frame(t, {
@@ -534,14 +748,16 @@ function meterRun(session: MeterSession, asked: { seconds: number; to: string | 
     if (reported) return;
     reported = true;
     setTimeout(() => {
-      observer?.disconnect();
+      if (track.run === count) track.run = null;
       const { parts, whole } = count.summary();
       const layer = session.renderState?.baseLayer;
       const nav = navigator as Navigator & { deviceMemory?: number };
       const ua = nav.userAgent ?? "";
       const r: MeterReport = {
         format: METER_FORMAT,
+        run,
         label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
+        ...(o.version ? { version: String(o.version).slice(0, METER.nameChars) } : {}),
         browser: browserName(ua),
         userAgent: ua.slice(0, 200),
         page: typeof location !== "undefined" ? location.origin + location.pathname : "",
@@ -563,6 +779,9 @@ function meterRun(session: MeterSession, asked: { seconds: number; to: string | 
         },
         parts,
         whole,
+        cadence: "page",
+        startup: startupTrack(track),
+        phases: count.phases(),
       };
       console.info("NSWP-METER " + JSON.stringify(r));
       (globalThis as { __nswpMeter?: MeterReport }).__nswpMeter = r;
@@ -576,5 +795,8 @@ function meterRun(session: MeterSession, asked: { seconds: number; to: string | 
 
 /** For tests: lets `startMeter` be called again. */
 export function resetMeterForTests(): void {
-  meterStarted = false;
+  meterOn = null;
+  meterTrack?.observer?.disconnect();
+  meterTrack = null;
+  trackRefused = false;
 }

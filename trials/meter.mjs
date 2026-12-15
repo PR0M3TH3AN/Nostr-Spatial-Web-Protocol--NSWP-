@@ -1,5 +1,5 @@
 // The headset meter in a kit world (packages/core/src/meter.ts; docs/headset-checklist.md, "Measuring the frame rate").
-// The Grove opened with ?meter=10&meterTo=192.168.68.85:8898 in a made-up Quest 3: VR starts with no press (the
+// The Grove opened with ?meter=10&meterTo=192.168.68.82:8898 in a made-up Quest 3: VR starts with no press (the
 // browser's grant stood in for), the run counts from 5 s for 10 s, and one `NSWP-METER {...}` line comes to the console
 // with frames counted, calls and triangles from the kit's renderer, the run ended by time, and the "Send meter report"
 // button on the page, whose address is the laptop's /meter page with that same line after the "#". The button is not
@@ -70,7 +70,7 @@ const open = async (query) => {
 let meterAsked = new Set();
 try {
   {
-    const { ctx, page, errors, lines, asked, until, presenting } = await open("?meter=10&meterTo=192.168.68.85:8898");
+    const { ctx, page, errors, lines, asked, until, presenting } = await open("?meter=10&meterTo=192.168.68.82:8898");
     check("meter: VR starts", !!presenting);
     check("meter: says it is on", lines.some((l) => l.startsWith("NSWP meter on: 10 s")), lines);
     const line = await until(() => lines.find((l) => l.startsWith("NSWP-METER ")), 90000);
@@ -84,10 +84,14 @@ try {
       check("meter: calls and triangles from the kit's renderer", report.whole.calls > 0 && report.whole.triangles > 0, report.whole);
       check("meter: names the world, the kit and the page without its query", !!report.label && !!report.kit && report.page === `${WORLD}/`, { label: report.label, kit: report.kit, page: report.page });
       check("meter: the format", report.format === "nswp-meter/1", report.format);
+      // The start-up track: the kit's own marks in order, each from the page's start; the page's cadence said; a run id.
+      const kit = (report.startup ?? []).filter((m) => m.by === "kit").map((m) => m.name);
+      check("meter: a start-up track with the kit's VR start and first frame, in order", kit[0] === "vr start" && kit[1] === "first frame" && report.startup.every((m, i, a) => !i || m.atMs >= a[i - 1].atMs), report.startup);
+      check("meter: its run id, and the frame times said to be the page's own", /^[0-9a-f]{16}$/.test(report.run ?? "") && report.cadence === "page", { run: report.run, cadence: report.cadence });
     }
     const href = await until(() => page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent === "Send meter report")), 5000);
     check("meter: the Send meter report button is up", !!href);
-    check("meter: nothing asked of the laptop (the button wasn't pressed)", !asked.some((o) => o.includes("192.168.68.85")), [...new Set(asked)]);
+    check("meter: nothing asked of the laptop (the button wasn't pressed)", !asked.some((o) => o.includes("192.168.68.82")), [...new Set(asked)]);
     meterAsked = new Set(asked);
     check("meter: VR still on, nothing thrown", (await page.evaluate(() => window.__nswpTest.state.xr)) === "presenting" && errors.length === 0, errors);
     console.log(JSON.stringify({ report }, null, 1));
