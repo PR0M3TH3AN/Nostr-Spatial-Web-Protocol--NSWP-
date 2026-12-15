@@ -142,6 +142,20 @@ try {
   else results[`asked at ${times.asked} ms from the page's start (measured only: a world from before arriveImmersive)`] = "measured";
   check("asked once only, and given", asks.length === 1 && asks[0].given, asks);
   check("the world's view took that session over: presenting, in the one session asked for", presentingAt !== null && same, { presentingAt, same, readyAt });
+  // The controllers, in the session taken over: three connects a controller only when the session says a source was
+  // added, and a session held before the world's view took it had said so already (Worlds, COMBATRIG, 2026-12-15: a
+  // carried arrival couldn't press anything). Where the world has the kit's hooks: both hands known, and a trigger
+  // pressed reaches the world.
+  if (presentingAt !== null && (await ev(() => typeof window.__nswpTest?.input === "function"))) {
+    const hands = await until(() => ev(() => { const s = window.__nswpTest.input().slots; return s.filter((x) => x.hand).length === 2 ? s.map((x) => x.hand) : null; }), 3000);
+    await ev(() => void (window.__nswpTest.state.lastSelect = null));
+    await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
+    await page.waitForTimeout(350);
+    await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    const selected = await until(() => ev(() => window.__nswpTest.state.lastSelect ?? null), 2000);
+    check("in the session taken over, both controllers are seen by the kit's input (this alone held before the fix too)", !!hands, await ev(() => window.__nswpTest.input().slots.map((x) => x.hand)));
+    check("in the session taken over, a trigger pressed reaches the world (select: three connected the controller)", selected !== null, selected);
+  }
   check("nothing thrown", errors.length === 0, errors);
   await ctx.close();
 
