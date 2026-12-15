@@ -68950,7 +68950,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       while (says.childElementCount > 3) says.firstElementChild?.remove();
       fitSays();
       keepSaysClear();
-      stay(text2);
+      stay(whole2);
     });
     const stop = controls2.subscribe(draw);
     const onPageFocus = () => {

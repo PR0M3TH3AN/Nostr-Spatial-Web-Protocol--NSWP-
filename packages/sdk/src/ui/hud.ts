@@ -2574,7 +2574,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     fitSays();
     // Where they stand, and the chat's lines above them, at once: not at the next look a moment later.
     keepSaysClear();
-    stay(text);
+    // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
+    stay(whole);
   });
   const stop = controls.subscribe(draw);
   // Something in the world asks for the menu on one of its sections: pressing someone's picture asks for People.
