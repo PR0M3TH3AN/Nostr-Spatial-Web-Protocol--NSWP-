@@ -217,7 +217,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     const show = !!chatSide && mount === "floating" && !!L;
     chat.visible = show;
     if (!show || !chatSide || !L) return;
-    const sig = JSON.stringify([chatSide, view.theme, view.chat.version, view.feed.version, view.letters.version, sides, chatHot, L.height, Math.floor(Date.now() / 60000)]);
+    const sig = JSON.stringify([chatSide, view.theme, view.chat.version, view.feed.version, view.letters.version, view.letters.suggestion, sides, chatHot, L.height, Math.floor(Date.now() / 60000)]);
     if (sig === chatDrawn) return;
     chatDrawn = sig;
     chatLayout = layChat(view, chatSide, { measure, height: L.height });
@@ -345,6 +345,11 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         if (id.startsWith("chat-tab:")) chatSide = id.slice(9) as ChatSide;
         else if (id === "chat-close") chatSide = null;
         else if (id === "chat-write") writeInChat();
+        // The conversation's suggestion, sent with one press: never without one.
+        else if (id === "chat-suggestion") {
+          const trouble = controls.letters.take();
+          if (trouble) controls.say(trouble);
+        }
         // A link someone wrote: the page's way through their Airlock, with the card (ui/chat.ts, `follow`).
         else if (id.startsWith("chat-link:")) {
           const url = chatLayout?.links.find((k) => k.box.id === id)?.url;

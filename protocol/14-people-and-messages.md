@@ -86,6 +86,16 @@ message this way, and a client says so, never falling back to somewhere the
 reader isn't looking. A client offers to write its visitor's list the first
 time they open their messages, from their own relays, with their say.
 
+**Relays that ask the reader to sign in (NIP-42).** An inbox relay may keep
+a person's messages for them alone, and refuse to give them, or to take
+new ones, until whoever asks signs in. It refuses with a reason beginning
+"auth-required:". A client signs in to exactly that relay, with the
+challenge that relay sent on that connection, and asks again. It never
+signs in to a relay that didn't ask, and never sends one relay's challenge
+to another. In code: core's `queryRelays` and `publishEvent` take an
+`auth`, `isRelayAuthFor` checks what it signed, and `createMessages`' hand
+takes an `auth` the same way.
+
 **What a reader keeps beside the words,** where a message says it, each
 the first of its kind and only in its one form: the message it answers
 (`replyTo`, an `e` tag with an id, marked `reply`), its subject (`subject`,

@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Relay sign-in for private messages** (NIP-42): core's `queryRelays` and `publishEvent` take an `auth(relay, challenge)`, used only when a relay refuses with "auth-required:", only for that relay and its own challenge, once a connection (a challenge sent after the refusal is waited for a moment). `createMessages`' hand takes the same `auth`, as the Sessions tab's does. `isRelayAuthFor` checks a sign-in. Without `auth`, nothing changes.
+- **A suggested next message in a conversation** (`controls.letters`): `suggestion` on what is attached is drawn faded where the visitor writes, and one press sends it (`take`: Tab or Send on the empty box at a desk, "Send it" in the headset). Never sent on its own; nothing drawn when there is none.
+
 - **BitPortal Agents' messages are in `@nswp/core`** (`agents.ts`, vectors `agents.json`): kind 24140 rumors in NIP-17 wraps, moved from nswp-agents' `sessions-channel/agents-format.mjs` so its hosts and BitPortal's panel share one copy. `buildAgentsRumor`, `wrapAgentsRumor`, `readAgentsRumor`, `openAgentsWrap` and `isAgentsFresh`; a `v` other than 1 is now dropped. protocol/14-people-and-messages.md says what each holds.
 
 ## 0.160.2

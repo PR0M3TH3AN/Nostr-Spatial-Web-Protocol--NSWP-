@@ -6199,6 +6199,68 @@ var NSWP = (() => {
   var RELAY_ANSWER_MS = 1500;
   var RELAY_KEEP_MS = 3e4;
   var RELAY_SUBS_PER_SOCKET = 8;
+  var AUTH_KIND = 22242;
+  var RELAY_AUTH_MS = 4e3;
+  function isRelayAuthFor(event, relay, challenge2) {
+    if (!verifyEvent(event) || event.kind !== AUTH_KIND || event.content !== "")
+      return false;
+    const one = (name) => event.tags.filter((t) => t[0] === name);
+    const r = one("relay"), c = one("challenge");
+    return r.length === 1 && c.length === 1 && r[0][1] === relay && c[0][1] === challenge2;
+  }
+  function signInOn(c, auth) {
+    if (c.signIn)
+      return c.signIn;
+    if (c.ended)
+      return Promise.resolve(false);
+    const attempt = (async () => {
+      if (!c.challenge)
+        await new Promise((resolve) => {
+          const waiters = c.challengeWait ?? (c.challengeWait = /* @__PURE__ */ new Set());
+          const go2 = () => {
+            clearTimeout(timer);
+            waiters.delete(go2);
+            resolve();
+          };
+          const timer = setTimeout(go2, RELAY_ANSWER_MS);
+          waiters.add(go2);
+        });
+      const challenge2 = c.challenge;
+      if (!challenge2 || c.ended)
+        return false;
+      let event = null;
+      try {
+        event = await auth(c.url, challenge2);
+      } catch {
+        event = null;
+      }
+      if (!event || !isRelayAuthFor(event, c.url, challenge2) || c.ended || c.challenge !== challenge2)
+        return false;
+      const sent = event;
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => finish(false), RELAY_AUTH_MS);
+        const finish = (ok) => {
+          clearTimeout(timer);
+          if (c.authWait?.id === sent.id)
+            c.authWait = void 0;
+          resolve(ok);
+        };
+        c.authWait = { id: sent.id, done: finish };
+        try {
+          c.ws.send(JSON.stringify(["AUTH", sent]));
+        } catch {
+          finish(false);
+        }
+      });
+    })();
+    c.signIn = attempt;
+    void attempt.then((ok) => {
+      if (!ok && c.signIn === attempt)
+        c.signIn = void 0;
+    });
+    return attempt;
+  }
+  var wantsAuth = (words2) => typeof words2 === "string" && words2.startsWith("auth-required:");
   var conns = /* @__PURE__ */ new Map();
   var keepMs = () => typeof document !== "undefined" ? RELAY_KEEP_MS : 0;
   var relayCounts = { opened: 0, shared: 0 };
@@ -6206,6 +6268,9 @@ var NSWP = (() => {
     if (c.ended)
       return;
     c.ended = true;
+    c.authWait?.done(false);
+    for (const go2 of [...c.challengeWait ?? []])
+      go2();
     clearTimeout(c.idle);
     const list = conns.get(c.url)?.filter((x) => x !== c) ?? [];
     if (list.length)
@@ -6254,6 +6319,16 @@ var NSWP = (() => {
         }
         if (!Array.isArray(data))
           return;
+        if (data[0] === "AUTH" && typeof data[1] === "string") {
+          if (made.challenge !== data[1] && made.challenge)
+            made.signIn = void 0;
+          made.challenge = data[1];
+          for (const go2 of [...made.challengeWait ?? []])
+            go2();
+          return;
+        }
+        if (data[0] === "OK" && made.authWait && data[1] === made.authWait.id)
+          return made.authWait.done(data[2] === true);
         for (const u of [...made.users])
           u.heard(data);
       };
@@ -6287,6 +6362,7 @@ var NSWP = (() => {
       let deadline = joinedAt + timeoutMs;
       let hardest = deadline;
       let heardBefore = 0;
+      let signing = false;
       const done = (s) => {
         if (status[url])
           return;
@@ -6344,8 +6420,29 @@ var NSWP = (() => {
             deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
           } else if (data[0] === "EOSE")
             done("eose");
-          else if (data[0] === "CLOSED")
-            done(`closed: ${String(data[2] ?? "")}`);
+          else if (data[0] === "CLOSED") {
+            const c = conn;
+            if (!o.auth || signing || !c || !wantsAuth(data[2]))
+              return done(`closed: ${String(data[2] ?? "")}`);
+            signing = true;
+            const refused = `closed: ${String(data[2] ?? "")}`;
+            clearTimeout(timer);
+            void signInOn(c, o.auth).then((ok) => {
+              if (status[url])
+                return;
+              if (!ok || c.ended)
+                return done(refused);
+              try {
+                c.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+              } catch {
+                return done(refused);
+              }
+              const now = Date.now();
+              deadline = now + timeoutMs;
+              hardest = now + timeoutMs + fair;
+              timer = setTimeout(due, timeoutMs);
+            });
+          }
         },
         ended: (s) => done(s)
       };
@@ -6359,11 +6456,12 @@ var NSWP = (() => {
     })));
     return { events: [...byId.values()], relays: status };
   }
-  async function publishEvent(relays, event, timeoutMs = 6e3) {
+  async function publishEvent(relays, event, timeoutMs = 6e3, o = {}) {
     const status = {};
     await Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
       let conn = null;
       let sent = false;
+      let signing = false;
       const done = (s) => {
         if (status[url])
           return;
@@ -6373,7 +6471,7 @@ var NSWP = (() => {
           leaveRelay(conn, user);
         resolve();
       };
-      const timer = setTimeout(() => done("timeout"), timeoutMs);
+      let timer = setTimeout(() => done("timeout"), timeoutMs);
       const user = {
         opened() {
           if (status[url] || sent || !conn)
@@ -6382,8 +6480,28 @@ var NSWP = (() => {
           conn.ws.send(JSON.stringify(["EVENT", event]));
         },
         heard(data) {
-          if (data[0] === "OK" && data[1] === event.id)
-            done(data[2] ? "ok" : `rejected: ${String(data[3] ?? "")}`);
+          if (data[0] !== "OK" || data[1] !== event.id)
+            return;
+          if (data[2])
+            return done("ok");
+          const refused = `rejected: ${String(data[3] ?? "")}`;
+          const c = conn;
+          if (!o.auth || signing || !c || !wantsAuth(data[3]))
+            return done(refused);
+          signing = true;
+          clearTimeout(timer);
+          void signInOn(c, o.auth).then((ok) => {
+            if (status[url])
+              return;
+            if (!ok || c.ended)
+              return done(refused);
+            try {
+              c.ws.send(JSON.stringify(["EVENT", event]));
+            } catch {
+              return done(refused);
+            }
+            timer = setTimeout(() => done("timeout"), timeoutMs);
+          });
         },
         // As before: a connection that fails says so; one closed with no OK is waited out to the bound.
         ended: (s) => void (s.startsWith("error") && done(s))
@@ -13364,15 +13482,28 @@ ${e.o.says}`;
     let said3 = "";
     let version = 0;
     let count3 = 0;
+    let taken = "";
+    const suggested = () => {
+      const mine = opts;
+      if (!mine?.suggestion) return "";
+      let words2 = "";
+      try {
+        words2 = cleanMessage(mine.suggestion(), mine.limit ?? MESSAGE_LIMITS.chars);
+      } catch {
+        return "";
+      }
+      return words2 && words2 !== taken ? words2 : "";
+    };
     const bump2 = () => {
       version++;
       changed();
     };
-    return {
+    const ui = {
       attach(next) {
         opts = next;
         waiting3 = [];
         said3 = "";
+        taken = "";
         bump2();
       },
       detach() {
@@ -13385,6 +13516,12 @@ ${e.o.says}`;
       touch: bump2,
       seen() {
         opts?.seen?.();
+      },
+      take() {
+        const words2 = suggested();
+        if (!words2) return null;
+        taken = words2;
+        return ui.send(words2);
       },
       send(text2) {
         const mine = opts;
@@ -13424,10 +13561,12 @@ ${e.o.says}`;
           said: said3,
           lead: name && opts?.lead ? opts.lead(name) : name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
           limit: opts?.limit ?? MESSAGE_LIMITS.chars,
+          suggestion: suggested(),
           version
         };
       }
     };
+    return ui;
   }
 
   // packages/sdk/src/ui/icons.ts
@@ -68177,7 +68316,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         chatWhose.hidden = false;
         chatWhose.textContent = controls2.view().title;
       }
-      const now = JSON.stringify([chatState, showing2, c.version, c.ready, f.version, f.ready, l.version, l.ready, showing2 === "feed" ? [Math.floor(Date.now() / 6e4), f.lead] : showing2 === "letters" ? [Math.floor(Date.now() / 6e4), l.title] : 0]);
+      const now = JSON.stringify([chatState, showing2, c.version, c.ready, f.version, f.ready, l.version, l.ready, l.suggestion, showing2 === "feed" ? [Math.floor(Date.now() / 6e4), f.lead] : showing2 === "letters" ? [Math.floor(Date.now() / 6e4), l.title] : 0]);
       if (now === chatDrawn) return;
       chatDrawn = now;
       chat.dataset.state = chatState;
@@ -68199,8 +68338,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       feedSaid.hidden = showing2 === "room";
       chatField.maxLength = showing2 === "feed" ? f.limit : showing2 === "letters" ? l.limit : c.limit;
       const words2 = showing2 === "feed" ? "Write a post" : showing2 === "letters" ? `Write to ${l.with}, privately` : "Write to the room";
-      chatField.placeholder = words2;
-      chatField.setAttribute("aria-label", words2);
+      const suggestion = showing2 === "letters" ? l.suggestion : "";
+      chatField.placeholder = suggestion || words2;
+      chatField.setAttribute("aria-label", suggestion ? `${words2}. Suggested: ${suggestion}. Tab or Send sends it.` : words2);
       chatSend.textContent = showing2 === "feed" ? "Send out a post" : "Send";
       if (showing2 === "feed") {
         feedLead.textContent = f.lead;
@@ -68307,6 +68447,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     chatForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const text2 = chatField.value;
+      if (!text2.trim() && dockTab === "letters" && controls2.letters.view().suggestion) {
+        chatHint.textContent = controls2.letters.take() ?? "";
+        return chatField.focus({ preventScroll: true });
+      }
       if (!text2.trim()) return setChatOpen(false);
       const trouble = dockTab === "feed" ? controls2.feed.send(text2) : dockTab === "letters" ? controls2.letters.send(text2) : controls2.chat.send(text2);
       chatHint.textContent = trouble ?? "";
@@ -68319,6 +68463,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (e.key === "Escape") {
         e.preventDefault();
         setChatOpen(false);
+      }
+      if (e.key === "Tab" && !e.shiftKey && !chatField.value.trim() && dockTab === "letters" && controls2.letters.view().suggestion) {
+        e.preventDefault();
+        chatHint.textContent = controls2.letters.take() ?? "";
       }
     });
     chatField.addEventListener("keypress", (e) => e.stopPropagation());
@@ -73124,8 +73272,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function createMessages(opts) {
     const { hand } = opts;
     const now = opts.now ?? (() => Date.now());
-    const query = opts.query ?? queryRelays;
-    const publish = opts.publish ?? publishEvent;
+    const auth = hand.auth ? (relay, challenge2) => hand.auth(relay, challenge2) : void 0;
+    const query = opts.query ?? (auth ? (relays, filter, timeoutMs, o = {}) => queryRelays(relays, filter, timeoutMs, { ...o, auth }) : queryRelays);
+    const publish = opts.publish ?? (auth ? (relays, event, timeoutMs, o = {}) => publishEvent(relays, event, timeoutMs, { ...o, auth }) : publishEvent);
     const usual = () => opts.relays ?? DEFAULT_RELAYS;
     const store2 = (() => {
       if (opts.storage !== void 0) return opts.storage;

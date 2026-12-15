@@ -1400,6 +1400,30 @@ counted), whether its owner's last message is still not answered, and
 "open" for the thread that is up.
 You add nothing here either. A deployed world never has it.
 
+**For a client that fills these itself** (BitPortal's own Messages and
+Agents panels, at `nswp-sdk/ui`):
+
+- **Relays that ask the visitor to sign in.** Many inbox relays keep
+  private messages for the person they're for, and give or take them only
+  after a sign-in (NIP-42). Give `createMessages`' hand an
+  `auth(relay, challenge)`, as the Sessions tab's hand has. It's asked only
+  when a relay refuses with "auth-required:", and only for that relay, with
+  the challenge that relay sent. It returns the signed kind 22242, or null.
+  Without it, such a relay is passed over, as before. Core's `queryRelays`
+  and `publishEvent` take the same `auth`, for a page that calls relays
+  itself.
+- **A suggested next message.** A conversation put up with
+  `controls.letters.attach({ ..., suggestion: () => words })` shows those
+  words faded in the box where the visitor writes: an agent's own suggested
+  next prompt, as Claude Code and Codex show one. One press sends it: Tab or
+  Send on the empty box at a desk, or the trigger on "Send it" in the
+  headset. It's never sent on its own, and once it's sent the same words
+  aren't suggested again. When there's no suggestion, nothing is drawn.
+
+A world's own Messages tab can't sign in to relays yet: its signer, the
+visitor's sign-in address, signs a relay sign-in only for the owner's
+Sessions relay.
+
 Where they haven't let your world yet, call `worldSigner().want(["follows"])`
 and then `worldSigner().unlock()`, both from the same press. Don't ask on
 arrival: ask when they press the thing that needs it.
