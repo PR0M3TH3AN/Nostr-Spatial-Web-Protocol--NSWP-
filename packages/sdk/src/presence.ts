@@ -377,7 +377,8 @@ export interface Presence {
    * never a relay. Kept for the next room joined, and said there by itself. False, and nothing said, for a name or
    * value outside those limits, or with no room joined.
    */
-  say(name: string, value: unknown): boolean;
+  /** With roomOnly the value expires when leaving, before a new room can hear it. */
+  say(name: string, value: unknown, options?: { roomOnly?: boolean }): boolean;
   /**
    * Be told each member's value of `name` (their session key, and the value): at once for each held now, then each
    * new one, and `null` when they hold it no more, leave or drop (as `onGone`), or when this visitor leaves the room.
@@ -2663,7 +2664,7 @@ export function createPresence(d: PresenceOptions): Presence {
       const pan = THREE.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5);
       return { distance: Math.round(distance * 100) / 100, pan: Math.round(pan * 100) / 100 };
     },
-    say: (name, value) => roomSay.say(name, value),
+    say: (name, value, options) => roomSay.say(name, value, options),
     heard: (name, fn) => roomSay.heard(name, fn),
     onGone(fn) {
       goneFns.add(fn);

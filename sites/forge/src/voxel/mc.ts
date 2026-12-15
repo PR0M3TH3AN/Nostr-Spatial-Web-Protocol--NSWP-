@@ -100,6 +100,7 @@ export interface ChunkMesh {
   /** Metres, world space. */
   positions: Float32Array;
   normals: Float32Array;
+  wear: Uint8Array;
   indices: Uint16Array | Uint32Array;
 }
 
@@ -113,6 +114,7 @@ export function meshChunk(f: ChunkField, cellMm: number): ChunkMesh {
   const slice = S * S * 3;
   const vertexOf = new Int32Array(slice * 2).fill(-1);
   const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+  const exposure: number[] | undefined = f.wear ? [] : undefined;
   const m = cellMm / 1000;
   const slope = (i: number, j: number, k: number): V3 => [at(i + 1, j, k) - at(i - 1, j, k), at(i, j + 1, k) - at(i, j - 1, k), at(i, j, k + 1) - at(i, j, k - 1)];
   const vertex = (i: number, j: number, k: number, axis: number): number => {
@@ -123,6 +125,11 @@ export function meshChunk(f: ChunkField, cellMm: number): ChunkMesh {
     d[axis] = 1;
     const f0 = at(i, j, k), f1 = at(i + d[0], j + d[1], k + d[2]);
     const t = f0 / (f0 - f1);
+    if (exposure && f.wear) {
+      const a = i + S * (j + S * k);
+      const b = a + (axis === 0 ? 1 : axis === 1 ? S : S * S);
+      exposure.push(Math.round(f.wear[a]! + (f.wear[b]! - f.wear[a]!) * t));
+    }
     const g = [f.origin[0] + i, f.origin[1] + j, f.origin[2] + k];
     pos.push((g[0]! + (axis === 0 ? t : 0)) * m, (g[1]! + (axis === 1 ? t : 0)) * m, (g[2]! + (axis === 2 ? t : 0)) * m);
     const s0 = slope(i, j, k), s1 = slope(i + d[0], j + d[1], k + d[2]);
@@ -157,5 +164,5 @@ export function meshChunk(f: ChunkField, cellMm: number): ChunkMesh {
   }
   // Keep the all-ones index reserved. Dense chunks can still use the full 32-bit range.
   const indices = pos.length / 3 <= 65535 ? Uint16Array.from(idx) : Uint32Array.from(idx);
-  return { key: f.key, positions: Float32Array.from(pos), normals: Float32Array.from(nor), indices };
+  return { key: f.key, positions: Float32Array.from(pos), normals: Float32Array.from(nor), wear: exposure ? Uint8Array.from(exposure) : new Uint8Array(pos.length / 3), indices };
 }

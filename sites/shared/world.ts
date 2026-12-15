@@ -210,7 +210,8 @@ export interface WorldKit {
    * `null` holds it no more. The latest of each, at most one a second, over the room's own connections. Kept for the
    * next room and said there by itself. False, and nothing said, outside the limits or with no room joined.
    */
-  say(name: string, value: unknown): boolean;
+  /** With roomOnly the value expires when leaving, before a new room can hear it. */
+  say(name: string, value: unknown, options?: { roomOnly?: boolean }): boolean;
   /**
    * Be told each member's value of `name` (their session key and the value): at once for each held now, then each new
    * one, and `null` when they let it go, leave or drop, or when this visitor leaves the room (`presence.heard`). Stays
@@ -954,7 +955,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Whether the world's one mesh is built: a bench asked for after it is drawn into a mesh of its own.
   let builderBuilt = false;
   /** The room's presence, once it is made (after the world builds): `kit.say` and `kit.heard` go to it. */
-  let presenceNow: { say(name: string, value: unknown): boolean; heard(name: string, fn: (k: string, v: unknown) => void): () => void } | null = null;
+  let presenceNow: { say(name: string, value: unknown, options?: { roomOnly?: boolean }): boolean; heard(name: string, fn: (k: string, v: unknown) => void): () => void } | null = null;
   const heardLater: { name: string; fn: (k: string, v: unknown) => void; stop?: () => void; gone?: boolean }[] = [];
   const kit: WorldKit = {
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
@@ -1039,7 +1040,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       else toHang.push([content, place]);
     },
     offerItem: (thing, item) => offerItem(thing, item),
-    say: (name, value) => presenceNow?.say(name, value) ?? false,
+    say: (name, value, options) => presenceNow?.say(name, value, options) ?? false,
     heard: (name, fn) => {
       if (presenceNow) return presenceNow.heard(name, fn);
       // Asked while the world builds, before the room's presence is made: taken up as it is.

@@ -13,6 +13,7 @@
  * With none, the last state kept on this device, or a new world from seed 1.
  */
 import * as THREE from "three";
+import { Coop } from "./coop.js";
 import { startWorld } from "../../shared/world.js";
 import { Forge, WELCOME_AT } from "./forge.js";
 import { sculpt } from "./catalog.js";
@@ -30,10 +31,11 @@ const DOORS: [number, number, number][] = [
 
 void startWorld({
   site: "forge",
+  quiet: true,
   title: "The Forge · Alpha",
   items: "none",
   purpose:
-    "Choose Add ground or Dig. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
+    "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x202630, accent: 0xffad54, text: "#f5f7ff" },
   environment: { skyline: false, constellations: false, dust: false },
   entryPoints: { "main-entrance": { position: [0, 0, 4], yaw: 0, places: [{ position: [-1.2, 0, 4], yaw: 0 }, { position: [1.2, 0, 4], yaw: 0 }, { position: [-2.4, 0, 4], yaw: 0 }, { position: [2.4, 0, 4], yaw: 0 }, { position: [0, 0, 5.2], yaw: 0 }, { position: [-1.2, 0, 5.2], yaw: 0 }, { position: [1.2, 0, 5.2], yaw: 0 }] } },
@@ -62,7 +64,6 @@ void startWorld({
           hidden: () => f.panel !== "terrain",
           icon: "raise",
           label: "Add ground",
-          hotbar: true,
           on: () => f.mode === "add",
           act: () => f.setMode(f.mode === "add" ? "off" : sculpt.add.op),
         },
@@ -72,18 +73,16 @@ void startWorld({
           hidden: () => f.panel !== "terrain",
           icon: "dig",
           label: "Dig",
-          hotbar: true,
           on: () => f.mode === "dig",
           act: () => f.setMode(f.mode === "dig" ? "off" : sculpt.dig.op),
         },
-        { id: "forge-undo", section, icon: "rewind", label: "Undo", hotbar: true, act: () => void f.undo() },
-        { id: "forge-redo", section, icon: "forward", label: "Redo", hotbar: true, act: () => void f.redo() },
+        { id: "forge-undo", section, icon: "rewind", label: "Undo", act: () => void f.undo() },
+        { id: "forge-redo", section, icon: "forward", label: "Redo", act: () => void f.redo() },
         {
           id: "forge-view",
           section,
           icon: "look",
           label: () => (f.view.active ? "Return to ground" : "God’s eye"),
-          hotbar: true,
           on: () => f.view.active,
           act: () => f.toggleView(),
         },
@@ -92,7 +91,6 @@ void startWorld({
           section,
           icon: "step",
           label: "Walk here",
-          hotbar: true,
           hidden: () => !f.view.active,
           on: () => f.view.landing,
           act: () => f.walkHere(),
@@ -133,7 +131,9 @@ void startWorld({
       if (!(await forge.build(o.from !== "recovery"))) return;
       authoring(kit, forge);
       rows(forge);
+      forge.team = new Coop(kit, forge);
       myWorlds(kit, forge);
+      kit.controls.setPlaying(true);
       refreshTools = toolbar(kit, forge);
       if (o.refused) forge.refuse(o.refused);
       // The kit's welcome sign (drawn at `welcome`), held above the ground like the hash's: nothing sculpted buries it.
@@ -169,6 +169,7 @@ void startWorld({
       update(_t, dt) {
         if (!forge) return;
         refreshTools?.();
+        forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         forge.headsetFrame();
         forge.follow(kit.head, dt);
       },

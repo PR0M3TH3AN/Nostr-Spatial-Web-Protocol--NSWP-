@@ -1,7 +1,26 @@
+import { normalize, type Recipe } from "./recipe.js";
+import { endpoints, stairCount, validateSketch, type Sketch } from "./sketch.js";
+import { boundsOK, samePlane, toPlan, validateFrame, type Frame } from "./frame.js";
+import { links, type Joint } from "./joints.js";
+import { forms, profiles, type Profile, paint, type Paint } from "../catalog.js";
+
 /** Optional, canonical extension. Older recipes without a layout keep their original hash. All lengths in mm. */
 export type Brush = "room" | "wall" | "floor";
 export type Finish = "gray" | "orange";
+export const faces = ["+Z", "-X", "-Z", "+X"] as const;
+export type Face = (typeof faces)[number];
 export interface Block {
+  frame?: Frame;
+  sketch?: Sketch;
+  cladding?: "boards" | "stone" | "panels";
+  door?: Face;
+  steps?: number;
+  base?: number;
+  profile?: Profile;
+  roof?: true;
+  windows?: true;
+  trim?: true;
+  tint?: number;
   type: Brush;
   x: number;
   y: number;
@@ -20,7 +39,41 @@ export interface Lamp {
   range: number;
   color: number;
 }
+export type Plant = { kind:"oak" | "pine" | "grass"; x:number; z:number };
+export const MAX_TREES=96, MAX_GRASS=320;
+function plants(input:Plant[]|undefined){
+  if(input===undefined)return;
+  if(!Array.isArray(input) || input.length>MAX_TREES+MAX_GRASS) throw Error("Too many plantings.");
+  let trees=0,grass=0;
+  const out=input.map(({kind,x,z})=>{
+    if (kind!=="oak" && kind!=="pine" && kind!=="grass") throw Error("Unknown plant.");
+    if(kind==="grass") grass++; else trees++;
+    return {kind,x:n(x,-32000,32000),z:n(z,-32000,32000)};
+  });
+  if(trees>MAX_TREES || grass>MAX_GRASS) throw Error("Up to 96 trees and 320 grass patches.");
+  return out.length?out:undefined;
+}
+export interface Backdrop {
+  source: Recipe;
+  scale: number;
+  yaw: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+// Only one scenery layer. Check this before descending, including for hostile imports.
+function scenery(v: Backdrop): Backdrop {
+  if (!v?.source || v.source.studio?.backdrop !== undefined) throw Error("Nested skyboxes are not supported.");
+  return { source: normalize(v.source), scale: n(v.scale, 4, 12), yaw: n(v.yaw, 0, 359),
+    x: n(v.x, -16000, 16000), y: n(v.y, -8000, 24000), z: n(v.z, -16000, 16000) };
+}
+
 export interface Studio {
+  backdrop?: Backdrop;
+  plants?: Plant[];
+  paint?: Paint;
+  joints?: Joint[];
   blocks: Block[];
   lights: Lamp[];
   sky: number;
@@ -67,18 +120,53 @@ export function layout(input: unknown): Studio {
   const blocks = s.blocks.map((b) => {
     const type = b.type;
     if (type !== "room" && type !== "wall" && type !== "floor") throw Error("Unknown brush.");
-    const p = point(b),
-      w = n(b.w, 100, 64000),
-      d = n(b.d, 100, 64000),
+    if (b.cladding!==undefined && !["boards","stone","panels"].includes(b.cladding)) throw Error("Unknown cladding.");
+    const frame = validateFrame(b);
+    const p = frame ? { x:n(b.x,-128000,128000), z:n(b.z,-128000,128000), y:n(b.y,-8000,24000) } : point(b),
+      w = n(b.w, 100, frame ? 91000 : 64000),
+      d = n(b.d, 100, frame ? 91000 : 64000),
       h = n(b.h, 100, 12000),
       thickness = n(b.thickness, 100, 500);
-    if (p.x + w > 32000 || p.z + d > 32000 || p.y + h > 24000 || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
+    if ((!b.sketch && !boundsOK(frame,p.x,p.z,w,d)) || p.y + h > 24000 || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
       throw Error("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
-    return { ...p, type, w, d, h, thickness, finish: finish(b.finish) };
+    if (b.door !== undefined && (type !== "room" || !faces.includes(b.door))) throw Error("Unsupported doorway.");
+    if ([b.profile,b.roof,b.windows,b.trim,b.steps,b.base].some(v => v !== undefined) && type !== "room")
+      throw Error("Architecture needs a room.");
+    if (b.profile !== undefined && !profiles.includes(b.profile)) throw Error("Unknown architecture.");
+    for (const flag of [b.roof,b.windows,b.trim])
+      if (flag !== undefined && flag !== true) throw Error("Unknown room option.");
+    if (b.roof && p.y + h + roofHeight(b) > 24000) throw Error("Lower the roof to fit the map.");
+    if (b.steps !== undefined) {
+      const run = stairCount(n(b.steps, 100, 3000)) * 320;
+      const side = b.door ?? "+Z";
+      const across = side.endsWith("X");
+      const x = across ? p.x + (side === "+X" ? w : -run) : p.x + w/2-900;
+      const z = across ? p.z+d/2-900 : p.z + (side === "+Z" ? d : -run);
+      if ((!b.sketch && !boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run)) || p.y - b.steps < -8000) throw Error("Keep the stairs inside the map.");
+    }
+    const sketch=b.sketch===undefined ? undefined : validateSketch(b);
+    return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
+      ...(b.cladding ? { cladding:b.cladding } : {}),
+      ...(sketch ? { sketch } : {}),
+      ...(frame ? { frame } : {}),
+      ...(b.profile ? { profile: b.profile } : {}),
+      ...(b.roof ? { roof: true as const } : {}),
+      ...(b.windows ? { windows: true as const } : {}),
+      ...(b.trim ? { trim: true as const } : {}),
+      ...(b.base !== undefined ? { base: n(b.base, 100, Math.min(12000, p.y + 8000)) } : {}),
+      ...(b.steps !== undefined ? { steps: b.steps } : {}),
+      ...(b.tint !== undefined ? { tint: n(b.tint, 0, 0xffffff) } : {}),
+      ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
+  const joints = links(blocks, s.joints);
+  const planting=plants(s.plants);
   return {
+    ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),
+    ...(planting ? {plants:planting} : {}),
+    ...(joints ? { joints } : {}),
     blocks,
     lights,
+    ...(s.paint !== undefined ? { paint: paint(s.paint) } : {}),
     sky: n(s.sky, 0, 0xffffff),
     fill: n(s.fill, 0, 400),
     sun: n(s.sun, 0, 600),
@@ -88,10 +176,18 @@ export function layout(input: unknown): Studio {
   };
 }
 
+export function roofHeight(b: Block) {
+  const pitch = forms[b.profile ?? "civic"].pitch;
+  return 180 + Math.min(3000, Math.round(Math.min(b.w, b.d) * pitch));
+}
+export { stairCount };
+
 /** A room is a single editable brush with a floor, three walls and a split fourth wall with a 1.5 × 2.2 m opening. */
 export function pieces(b: Block) {
-  const { x, y, z, w, h, d, thickness: t } = b;
   if (b.type !== "room") return [b];
+  const { x, y, z, h, thickness: t } = b;
+  const across = b.door === "+X" || b.door === "-X";
+  const w = across ? b.d : b.w, d = across ? b.w : b.d;
   const side = (w - 1500) / 2;
   return [
     [x, y - t, z, w, t, d],
@@ -101,18 +197,63 @@ export function pieces(b: Block) {
     [x, y, z + d - t, side, h, t],
     [x + w - side, y, z + d - t, side, h, t],
     [x + side, y + 2200, z + d - t, 1500, h - 2200, t],
-  ].map(([x, y, z, w, h, d]) => ({ ...b, x, y, z, w, h, d }));
+  ].map(([u, y, v, width, h, depth]) => {
+    if (b.door === "-X" || b.door === "-Z") v = z + d - (v - z) - depth;
+    return across
+      ? { ...b, x: x + (v - z), y, z: z + (u - x), w: depth, h, d: width }
+      : { ...b, x: u, y, z: v, w: width, h, d: depth };
+  });
 }
 
-export function footprint(type: Brush, start: number[], end: number[], snap: number, height: number, thickness: number, finish: Finish): Block {
+/** Only infer from an unambiguous, level approach. Never rewrite a neighbour.
+ * Keep the opening free of head-height obstructions and high thresholds. */
+export function approach(room: Block, neighbours: Block[]): Face | undefined {
+  if (room.type !== "room" || room.w < 3000 || room.d < 3000) return;
+  let result: Face | undefined;
+  for (const side of faces) {
+    const across = side === "+X" || side === "-X";
+    const positive = side === "+X" || side === "+Z";
+    const edge = across ? room.x + (positive ? room.w : 0) : room.z + (positive ? room.d : 0);
+    const center = across ? room.z + room.d / 2 : room.x + room.w / 2;
+    let path = false;
+    for (const p of neighbours) {
+      if (p.sketch?.width) {
+        const mid=toPlan(room.frame, across?edge:center, across?center:edge);
+        if (endpoints(p).some(q=>Math.abs(q.y-room.y)<=250 && Math.hypot(q.x-mid.x,q.z-mid.z)<=400)) path=true;
+        continue;
+      }
+      if (p.sketch || !samePlane(room,p) || p === room || p.y + p.h <= room.y - 500 || p.y >= room.y + 2200) continue;
+      const start = across ? p.x : p.z, end = start + (across ? p.w : p.d);
+      const near = positive ? start - edge : edge - end;
+      const far = positive ? end - edge : edge - start;
+      const lo = across ? p.z : p.x, hi = lo + (across ? p.d : p.w);
+      if (lo >= center + 750 || hi <= center - 750 || near > 500 || far <= -room.thickness) continue;
+      if (p.type !== "floor" || p.y + p.h > room.y + 500 ||
+          (near < 230 && p.y + p.h > room.y + 200)) {
+        path = false;
+        break;
+      }
+      if (Math.abs(near) <= 250 && far >= 750 && lo <= center - 500 && hi >= center + 500) path = true;
+    }
+    if (path) {
+      if (result) return;
+      result = side;
+    }
+  }
+  return result;
+}
+
+export function footprint(type: Brush, start: number[], end: number[], snap: number, height: number, thickness: number, finish: Finish, edge?: 0 | 2, exactStart=false, exactEnd=false): Block {
   const round = (v: number) => Math.round((v * 1000) / snap) * snap || 0;
-  const x = round(start[0]),
-    z = round(start[2]),
-    x1 = round(end[0]),
-    z1 = round(end[2]);
+  // When extending an off-grid building, keep its seam and storey exact
+  // even if the next corner uses the spacing grid.
+  const x = exactStart || edge === 0 ? Math.round(start[0]*1000) : round(start[0]),
+    z = exactStart || edge === 2 ? Math.round(start[2]*1000) : round(start[2]),
+    x1 = exactEnd ? Math.round(end[0]*1000) : round(end[0]),
+    z1 = exactEnd ? Math.round(end[2]*1000) : round(end[2]);
   const w = Math.abs(x1 - x),
     d = Math.abs(z1 - z),
-    y = Math.round((start[1] * 1000) / 50) * 50 || 0;
+    y = exactStart || snap === 1 || edge !== undefined ? Math.round(start[1]*1000) || 0 : Math.round((start[1] * 1000) / 50) * 50 || 0;
   const b = { type, x: Math.min(x, x1), z: Math.min(z, z1), y, w, d, h: height, thickness, finish };
   if (type === "wall") {
     if (w >= d) {

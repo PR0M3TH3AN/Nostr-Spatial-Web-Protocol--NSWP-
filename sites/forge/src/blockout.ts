@@ -1,9 +1,21 @@
+import { weathered } from "./weathering.js";
+export { groundMaterial } from "./weathering.js";
+import { Planting, spacing, type Seed } from "./planting.js";
+import { surfaceTile, surfaceKind } from "./finishes.js";
+import { Alignment } from "./alignment.js";
+import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
+import { SketchLayer } from "./sketch-layer.js";
+import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, type Frame } from "./voxel/frame.js";
+import { Roofs } from "./roofs.js";
+import { resize, sockets } from "./voxel/joints.js";
+import { architecture, MAX_PARTS, type Part } from "./voxel/architecture.js";
+import { Handles, pull } from "./handles.js";
 import * as THREE from "three";
-import { footprint, pieces, layout, studio, MAX_BLOCKS, MAX_LIGHTS, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
+import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS, MAX_GRASS, MAX_TREES, type Plant, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
 
-import { gridColors as colors, construction } from "./catalog.js";
+import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 
-export type Tool = Brush | "light" | "select";
+export type Tool = Brush | "plant" | "path" | "light" | "select";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -15,24 +27,35 @@ function overlaps(b: THREE.Box3, x: number, z: number) {
 
 const up = new THREE.Vector3(0, 1, 0);
 const white = new THREE.Color(0xffffff);
-const boxOf = (p: Block) =>
+const boxOf = (p: Part) =>
   new THREE.Box3(
     new THREE.Vector3(p.x, p.y, p.z).multiplyScalar(0.001),
     new THREE.Vector3(p.x + p.w, p.y + p.h, p.z + p.d).multiplyScalar(0.001),
   );
 
 /** Recipe-space grid. Box faces and the terrain share a metre. Fade subpixel lines by footprint in each eye. */
-function gridMaterial(instanced: boolean) {
+function gridMaterial(instanced: boolean, guides: { value: number }, traced=false) {
+  const building=instanced || traced;
   const mat = new THREE.MeshLambertMaterial({ color: instanced ? 0xffffff : colors.gray });
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.showGuides = guides;
+    if(building) shader.uniforms.forgeTile={value:surfaceTile()};
     shader.vertexShader =
+      (building ? "attribute float finishKind; varying float surfaceKind;\n" : "") + (instanced ? "attribute vec2 planCenter;\n" : "") +
       "varying vec3 coord;\nvarying vec3 axis;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\naxis=abs(normal);\ncoord=" + (instanced ? "(instanceMatrix*vec4(position,1.)).xyz" : "position") + ";",
+        "#include <begin_vertex>\naxis=abs(normal);\n" + (instanced ? `
+          surfaceKind=finishKind;
+          // Measure in the brush plane so an oblique wall still has metre marks.
+          coord.xz=planCenter+position.xz*vec2(length(instanceMatrix[0].xz),length(instanceMatrix[2].xz));
+          coord.y=instanceMatrix[3].y+position.y*instanceMatrix[1].y;
+        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;"),
       );
     shader.fragmentShader =
+      (building ? "uniform sampler2D forgeTile; varying float surfaceKind;\n" : "") +
       `
+      uniform float showGuides;
       varying vec3 coord;
       varying vec3 axis;
       float ruled(vec2 uv,float width){
@@ -48,19 +71,102 @@ function gridMaterial(instanced: boolean) {
         `
       #include <color_fragment>
       vec2 plane=axis.y>=max(axis.x,axis.z)?coord.xz:(axis.x>axis.z?coord.zy:coord.xy);
+      ${building ? "if(surfaceKind<0.5){" : ""}
       float minor=ruled(plane*4.,.82);
       float major=ruled(plane,1.3);
       float section=ruled(plane*.25,1.65);
-      diffuseColor.rgb*=1.-.16*minor-.32*major;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.89,.97),section*.55);
+      diffuseColor.rgb*=1.-showGuides*(.16*minor+.32*major);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.89,.97),section*.55*showGuides);
+      ${building ? `} else if(surfaceKind>2.5){
+        vec4 texel=texture2D(forgeTile,plane*.5);
+        float shade=surfaceKind<3.5?texel.r:surfaceKind<4.5?texel.g:surfaceKind<5.5?texel.b:texel.a;
+        diffuseColor.rgb*=shade*1.16;
+      }else if(surfaceKind>1.5){totalEmissiveRadiance+=diffuseColor.rgb*0.85;}` : ""}
     `,
       );
   };
-  mat.customProgramCacheKey = () => (instanced ? "building-grid" : "terrain-grid");
+  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid");
   return mat;
 }
 
 export class Blockout {
+  readonly guides = { value:1 };
+  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true));
+  private readonly preview = new SketchLayer(true);
+  readonly alignment=new Alignment();
+  tracing=false;
+  pathWidth=1600;
+  follow=true;
+  terrain?: Ground;
+  readonly planting:Planting;
+  seed:Seed="oak";
+  private draftPlants?:Plant[];
+  private plantChanged=false;
+  private readonly plantHeights=new Map<number,number>();
+  refreshPlants(terrainChanged=false){
+    if(terrainChanged)this.plantHeights.clear();
+    this.planting.apply(this.draftPlants??this.state.plants,(x,z)=>{
+      const key=x*65536+z;
+      let value=this.plantHeights.get(key);
+      if(value===undefined){
+        value=this.terrain?.(x,z)??0;
+        if(this.plantHeights.size>=1024)this.plantHeights.clear();
+        this.plantHeights.set(key,value);
+      }
+      return value;
+    }, this.state.paint??original, (x,y,z,h)=>this.clear(x,y,z,h));
+  }
+  private plant(at:THREE.Vector3){
+    const list=this.draftPlants!, kind=this.seed;
+    const x=Math.round(at.x*1000),z=Math.round(at.z*1000);
+    if(Math.abs(x)>32000 || Math.abs(z)>32000)return;
+    const nearby=(p:Plant)=> (x-p.x)**2+(z-p.z)**2<(1000*spacing[kind])**2;
+    if(kind==="erase"){
+      const kept=list.filter(p=>!nearby(p));
+      if(kept.length===list.length)return;
+      this.draftPlants=kept;
+    } else {
+      const grass=kind==="grass";
+      if(list.some(p=>nearby(p) && grass===(p.kind==="grass"))) return;
+      if(!this.clear(at.x,at.y,at.z,grass ? .25 : 2) || at.y+(grass ? .5 : 6)>24) {
+        if(!this.plantChanged)this.traceError="Plant on open ground.";
+        return;
+      }
+      const count=list.reduce((n,p)=>n+Number(grass===(p.kind==="grass")),0);
+      if(count>=(grass?MAX_GRASS:MAX_TREES)){
+        if(!this.plantChanged)this.traceError="Planting limit reached. Clear a patch first.";
+        return;
+      }
+      list.push({kind,x,z});
+    }
+    this.plantChanged=true;
+    this.traceError="";
+    this.refreshPlants();
+  }
+  get sketching() { return this.tool==="path" || (this.tracing && (this.tool==="wall" || this.tool==="room" || this.tool==="floor")); }
+  free = false;
+  get interval() { return this.free ? 1 : this.snap; }
+  private workPlane?: Frame;
+  private sharedEdge?: 0 | 2;
+  private anchorGuide=false;
+  private readonly localAim = new THREE.Ray();
+  private readonly previewFrame = new THREE.Matrix4();
+  private transform(frame?: Frame, m = new THREE.Matrix4()) {
+    if (!frame) return m.identity();
+    const x = frame.x/1000, z = frame.z/1000;
+    m.makeRotationY(-radians(frame));
+    const e = m.elements;
+    return m.setPosition(x-x*e[0]-z*e[8], 0, z-x*e[2]-z*e[10]);
+  }
+  profile?: Profile;
+  readonly roofs = new Roofs();
+  private readonly ranges: { start: number; end: number; bounds: THREE.Box3; matrix: THREE.Matrix4; inverse: THREE.Matrix4 }[] = [];
+  private invalid = "";
+  readonly handles = new Handles();
+  readonly screenUp = new THREE.Vector3(0,0,-1);
+  private lastDelta = 0;
+  private lastKnot?:Point;
+  private moving: number[] = [];
   state = studio();
   tool: Tool | null = null;
   snap: number = construction[0].settings.snap;
@@ -73,17 +179,31 @@ export class Blockout {
   private start: number[] | null = null;
   private pending: Block | null = null;
   private target = new THREE.Vector3();
-  private readonly ground = gridMaterial(false);
-  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true), MAX_BLOCKS * 7);
+  private readonly ground = gridMaterial(false,this.guides);
+  private readonly wornGrid = weathered(gridMaterial(false,this.guides), true);
+  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides), MAX_BLOCKS * MAX_PARTS);
+  private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
+  private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
   private readonly lamps = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.13, 1), new THREE.MeshBasicMaterial(), MAX_LIGHTS);
   private readonly outline = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry()),
     new THREE.LineBasicMaterial({ color: 0xffbb58, depthTest: false, transparent: true }),
   );
+  door: Face | "Auto" = "Auto";
+  private inferred?: Face;
+  // Reuse one instanced preview for a room and up to four neighbours. Only update matrices on a snap change.
+  private readonly ghost = new THREE.InstancedMesh(this.boxes.geometry,
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.48, depthWrite: false }), MAX_PARTS * 5);
+  private readonly threshold = new THREE.Mesh(this.boxes.geometry,
+    new THREE.MeshBasicMaterial({ color: 0x91ffcf, depthTest: false, transparent: true, opacity: 0.86 }));
+  private readonly previewMatrix = new THREE.Matrix4();
+  private readonly opening = new THREE.LineSegments(
+    this.outline.geometry, new THREE.LineBasicMaterial({ color: 0x91ffcf, depthTest: false, transparent: true }),
+  );
   private readonly fill = new THREE.HemisphereLight(0xf3f7ff, 0x636979);
   private readonly sun = new THREE.DirectionalLight(0xfff2db);
   private readonly lights: THREE.PointLight[] = [];
-  private colliders: { box: THREE.Box3; index: number; floor: boolean }[] = [];
+  private colliders: { box: THREE.Box3; index: number; floor: boolean; ceiling?: boolean; detail?: boolean }[] = [];
   private readonly ray = new THREE.Ray();
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
@@ -92,24 +212,49 @@ export class Blockout {
   constructor(
     private scene: THREE.Scene,
     private model: THREE.Group,
-    private natural: THREE.Material,
+    private natural: THREE.Material & { paint?: (p: Paint) => void },
   ) {
-    this.outline.visible = false;
+    this.planting=new Planting(model);
+    this.opening.visible = this.outline.visible = false;
+    this.opening.renderOrder = 6;
+    this.threshold.visible = this.ghost.visible = false;
+    this.threshold.renderOrder = 5;
+    this.ghost.frustumCulled = false;
+    this.ghost.renderOrder = 4;
+    this.guideLine.setAttribute("position",this.guidePoints);
+    this.stroke.visible=false;
+    this.stroke.frustumCulled=false;
+    this.stroke.renderOrder=7;
+    model.add(this.sketches.mesh,this.preview.mesh,this.stroke,this.alignment.mesh);
+    model.add(this.roofs.cap, this.roofs.peak, this.handles.mesh, this.opening, this.threshold, this.ghost);
     this.outline.renderOrder = 5;
+    this.boxes.geometry.setAttribute("planCenter",this.planCenter);
+    this.boxes.geometry.setAttribute("finishKind",this.finishKind);
     this.boxes.count = this.lamps.count = 0;
     model.add(this.boxes, this.lamps, this.outline, this.fill, this.sun, this.sun.target);
     this.apply(studio());
   }
 
-  get material() {
-    return this.state.surface === "natural" ? this.natural : this.ground;
+  terrainMaterial(worn: boolean) {
+    return this.state.surface === "natural" ? this.natural : worn ? this.wornGrid : this.ground;
   }
   get drawing() {
     return !!this.start;
   }
   get dimensions() {
     const p = this.pending;
-    return p ? [p.w, p.d, p.h].map((n) => n / 1000).join(" × ") + " m" : "";
+    if (this.traceError) return this.traceError;
+    if(this.draftPlants)return this.seed+" · "+this.draftPlants.length+" planted";
+    if (p?.sketch && this.sketching) {
+      const count=p.sketch.points.length;
+      return (isStrip(p) ? p.sketch.width ? p.sketch.width/1000+" m path" : "Curve" : "Closed plan") + " · " + count+" points";
+    }
+    if (this.handles.active === "move" && p && this.selectedBlock) {
+      return "Move " + (p.x-this.selectedBlock.x)/1000 + " × " + (p.z-this.selectedBlock.z)/1000 + " m";
+    }
+    if (this.handles.active === "turn" && p) return (p.frame?.angle ?? 0)/100 + "°";
+    return this.invalid || (p ? [p.w, p.d, p.h].map((n) => n / 1000).join(" × ") + " m" +
+      (this.inferred ? " · Door meets floor" : "") : "");
   }
   get selectedLight() {
     return this.pick?.light ? this.state.lights[this.pick.index] : undefined;
@@ -118,28 +263,84 @@ export class Blockout {
     return this.pick && !this.pick.light ? this.state.blocks[this.pick.index] : undefined;
   }
 
+  // The plant brush, natural ground and light controls never change the
+  // building buffers. Compare the resolved data once per accepted edit.
+  private structureKey="";
   apply(s: Studio) {
     this.state = s;
     if (!this.selectedBlock && !this.selectedLight) this.pick = null;
-    if (s.surface !== "natural") this.ground.color.setHex(colors[s.surface]);
+    const palette = s.paint ?? original;
+    this.natural.paint?.(palette);
+    this.wornGrid.paint(palette);
+    if (s.surface !== "natural") {
+      this.ground.color.setHex(palette[s.surface]);
+      this.wornGrid.color.copy(this.ground.color);
+    }
     this.scene.background = new THREE.Color(s.sky);
     this.fill.intensity = s.fill / 100;
     this.sun.intensity = s.sun / 100;
     this.sun.position.setFromSphericalCoords(10, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
+    const key=JSON.stringify([s.blocks,s.joints,palette]);
+    const changed=this.structureKey!==key;
+    if(changed) {
+      this.buildStructures(s,palette);
+      this.structureKey=key;
+    }
+    this.updateLights(s,changed);
+    this.lastScale = 0;
+    this.rescale();
+    this.highlight();
+  }
+  private buildStructures(s:Studio,palette:Paint) {
     this.colliders = [];
-    const matrix = new THREE.Matrix4(),
-      color = new THREE.Color();
+    this.ranges.length = 0;
+    this.roofs.reset();
+    this.sketches.reset();
+    this.alignment.rebuild(s.blocks);
+    const ports = sockets(s.blocks, s.joints);
+    const matrix = new THREE.Matrix4(), color = new THREE.Color();
     let i = 0;
     s.blocks.forEach((b, index) => {
-      for (const piece of pieces(b)) {
-        const box = boxOf(piece);
-        this.colliders.push({ box, index, floor: b.type === "floor" || (b.type === "room" && piece.y < b.y) });
-        matrix.makeScale(piece.w / 1000, piece.h / 1000, piece.d / 1000).setPosition(box.getCenter(this.tmp));
-        this.boxes.setMatrixAt(i, matrix);
-        this.boxes.setColorAt(i++, color.setHex(colors[piece.finish]));
+      const bounds = new THREE.Box3(), plan = this.transform(b.frame);
+      const start = i;
+      const primary = b.tint ?? palette[b.finish];
+      const accent = palette[b.finish === "gray" ? "orange" : "gray"];
+      if (b.sketch) {
+        this.sketches.add(b,index,primary,accent);
+        // Leave a slot so ordinary instanced brush ranges still match recipe indices.
+        this.ranges.push({start,end:i,bounds,matrix:plan,inverse:plan});
+        return;
       }
+      for (const piece of architecture(b, ports[index])) {
+        const box = boxOf(piece);
+        const ceiling = !!b.roof && piece.y === b.y + b.h;
+        bounds.union(box);
+        this.colliders.push({ box, index, floor: !!piece.support, detail: piece.detail, ceiling });
+        if (ceiling) matrix.makeScale(0,0,0);
+        else matrix.makeScale(piece.w / 1000, piece.h / 1000, piece.d / 1000).setPosition(box.getCenter(this.tmp));
+        this.boxes.setMatrixAt(i, matrix.premultiply(plan));
+        this.planCenter.setXY(i,(piece.x+piece.w/2)/1000,(piece.z+piece.d/2)/1000);
+        this.finishKind.setX(i,surfaceKind(b,piece.detail,piece.glow));
+        color.setHex(piece.accent ? accent : primary);
+        if (b.profile && piece.accent && !piece.glow) color.multiplyScalar(b.profile === "timber" ? 0.42 : 0.73);
+        if (b.profile && piece.support && piece.y + piece.h === b.y) color.multiplyScalar(0.72);
+        this.boxes.setColorAt(i++,color);
+      }
+      this.ranges.push({ start, end:i, bounds:bounds.clone().applyMatrix4(plan),
+        matrix:plan, inverse:plan.clone().invert() });
+      this.roofs.add(b,index,accent,plan);
     });
+    this.roofs.finish();
+    this.sketches.finish();
     this.boxes.count = i;
+    for (const attr of [this.finishKind, this.planCenter]) {
+      attr.clearUpdateRanges();
+      if (i) attr.addUpdateRange(0,i * attr.itemSize);
+      attr.needsUpdate = true;
+    }
+  }
+  private updateLights(s:Studio,changed:boolean) {
+    const matrix=new THREE.Matrix4();
     this.lamps.count = s.lights.length;
     while (this.lights.length > s.lights.length) this.lights.pop()!.removeFromParent();
     s.lights.forEach((l, index) => {
@@ -154,56 +355,107 @@ export class Blockout {
       this.lamps.setMatrixAt(index, matrix.makeTranslation(light.position));
       this.lamps.setColorAt(index, light.color.clone().lerp(white, 0.4));
     });
-    for (const m of [this.boxes, this.lamps]) {
+    for (const m of changed ? [this.boxes, this.lamps] : [this.lamps]) {
+      m.instanceMatrix.clearUpdateRanges();
+      if (m.count) m.instanceMatrix.addUpdateRange(0, m.count * 16);
       m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      if (m.instanceColor) {
+        m.instanceColor.clearUpdateRanges();
+        if (m.count) m.instanceColor.addUpdateRange(0, m.count * 3);
+        m.instanceColor.needsUpdate = true;
+      }
       m.computeBoundingSphere();
       m.visible = m.count > 0;
     }
-    this.lastScale = 0;
-    this.rescale();
-    this.highlight();
   }
   rescale() {
     const scale = this.model.scale.x;
     if (scale === this.lastScale) return;
     this.lastScale = scale;
+    if (!this.drawing) this.handleSetup();
     for (let i = 0; i < this.lights.length; i++) {
       const l = this.state.lights[i];
       this.lights[i].intensity = l.power * scale * scale;
       this.lights[i].distance = l.range * 0.001 * scale;
     }
   }
+  private handleSetup() {
+    const linked = this.state.joints?.some(pair => pair.includes(this.pick?.index ?? -1));
+    this.handles.show(this.tool === "select" ? this.selectedBlock : undefined, this.model.scale.x, !linked);
+  }
   floor(x: number, z: number, from: number, base: number | null) {
     if (base === null) return null;
-    for (const { box: b, floor } of this.colliders)
-      if (floor && b.max.y <= from && b.max.y > base && overlaps(b, x, z)) base = b.max.y;
-    return base;
+    for (const group of this.ranges) {
+      if (!overlaps(group.bounds,x,z)) continue;
+      const local = this.tmp.set(x,0,z).applyMatrix4(group.inverse);
+      for (let i=group.start; i<group.end; i++) {
+        const { box: b, floor } = this.colliders[i];
+        if (floor && b.max.y <= from && b.max.y > base && overlaps(b, local.x, local.z)) base = b.max.y;
+      }
+    }
+    return this.sketches.floor(x,z,from,base,FOOT);
   }
   clear(x: number, y: number, z: number, head: number) {
-    for (const { box: b } of this.colliders) {
-      if (!overlaps(b, x, z)) continue;
-      if (b.min.y < y + head + 0.12 && b.max.y > y + 0.025) return false;
+    for (const group of this.ranges) {
+      if (!overlaps(group.bounds,x,z)) continue;
+      const local = this.tmp.set(x,0,z).applyMatrix4(group.inverse);
+      for (let i=group.start; i<group.end; i++) {
+        const { box: b, detail } = this.colliders[i];
+        if (!detail && b.min.y < y + head + 0.12 && b.max.y > y + 0.025 && overlaps(b,local.x,local.z)) return false;
+      }
     }
-    return true;
+    return this.sketches.clear(x,y+0.025,z,y+head+0.12,FOOT);
+  }
+  get hasRoof() { return !!this.roofs.cap.count || this.sketches.hasRoof; }
+  cutaway(hide: boolean) {
+    this.roofs.cutaway = hide;
+    this.sketches.cutaway(hide);
+    this.preview.cutaway(hide);
+    for (const mesh of [this.roofs.peak,this.roofs.cap]) mesh.visible = !hide && mesh.count > 0;
   }
   // Intersect only the small analytic brush boxes. During a drag use the plane through its first point.
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
+    if(this.tool==="plant" && !landing)return terrain;
     this.ray.set(o, d);
     this.hover = null;
+    if (this.handles.active !== undefined) return this.handles.project(this.ray, this.at);
+    if (this.tool === "select" && !landing && this.handles.mesh.visible) {
+      const handle = this.handles.hit(this.ray, this.at);
+      if (handle) return handle;
+    }
     if (this.start && this.tool !== "light" && Math.abs(d.y) > 0.0001) {
       const t = (this.start[1] - o.y) / d.y;
-      if (t >= 0) return this.ray.at(t, this.at);
+      if (t >= 0) {
+        this.ray.at(t,this.at);
+        if (this.sketching && (Math.abs(this.at.x)>32 || Math.abs(this.at.z)>32)) return null;
+        return this.at;
+      }
     }
     let best = terrain ? o.distanceToSquared(terrain) : Infinity;
     let hit = terrain;
-    for (const { box, index, floor } of this.colliders) {
-      if (!this.ray.intersectBox(box, this.tmp)) continue;
-      const dist = o.distanceToSquared(this.tmp);
-      if (dist > best) continue;
-      best = dist;
-      this.hover = { index, light: false };
-      hit = landing && !floor ? null : this.at.copy(this.tmp);
+    for (const group of this.ranges) {
+      if (!this.ray.intersectsBox(group.bounds)) continue;
+      const local = this.localAim.copy(this.ray).applyMatrix4(group.inverse);
+      for (let i=group.start; i<group.end; i++) {
+        const { box, index, floor, ceiling, detail } = this.colliders[i];
+        if (detail || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
+        this.tmp.applyMatrix4(group.matrix);
+        const dist = o.distanceToSquared(this.tmp);
+        if (dist > best) continue;
+        best = dist;
+        this.hover = { index, light: false };
+        hit = landing && !floor ? null : this.at.copy(this.tmp);
+      }
+    }
+    const sketch=this.sketches.aim(this.ray,best,this.at);
+    if (sketch) {
+      best=o.distanceToSquared(this.at);
+      this.hover={index:sketch.index,light:false};
+      hit=landing && !sketch.support ? null : this.at;
+    }
+    if (!this.start && !landing && this.tool && this.tool!=="select" && this.tool!=="light") {
+      const guide=hit && this.alignment.find(hit.x*1000,hit.z*1000,hit.y*1000,this.model.scale.x);
+      this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
     if (this.tool === "select")
       for (let i = 0; i < this.lights.length; i++) {
@@ -219,29 +471,347 @@ export class Blockout {
   }
   begin(at: THREE.Vector3) {
     if (this.tool === "select") {
+      const selected = this.selectedBlock;
+      // A first tap selects. Drag the selected surface itself to reposition.
+      if (selected && (this.handles.begin(this.ray, at, this.screenUp) ||
+          (this.hover && !this.hover.light && this.pick?.index === this.hover.index && this.handles.slide(this.ray, at)))) {
+        if (this.handles.active === "move") this.moving = [...connected(this.state,this.pick!.index)];
+        this.start = at.toArray();
+        this.lastDelta = 0;
+        this.pending = this.selectedBlock;
+        return true;
+      }
       this.pick = this.hover;
       this.highlight();
       return false;
     }
     this.pick = null;
+    this.workPlane = undefined;
+    this.sharedEdge = undefined;
+    this.anchorGuide=false;
     this.start = at.toArray();
+    this.alignment.reset();
+    this.stroke.visible=false;
+    if(this.tool==="plant"){
+      this.draftPlants=[...this.state.plants??[]];
+      this.plantChanged=false;
+      this.plant(at);
+      return true;
+    }
+    if (this.sketching) {
+      this.samples=[];
+      const hovered=this.hover && !this.hover.light && this.state.blocks[this.hover.index];
+      if (hovered && this.tool==="wall" && hovered.type==="wall" && this.alignment.mode==="Magnet") {
+        this.start[1]=hovered.y/1000;
+      }
+      if (hovered && this.tool==="path" && hovered.sketch?.width) this.start[1]=(hovered.y+160)/1000;
+      this.outline.visible=false;
+      this.sample(at);
+      return true;
+    }
+    if (this.tool!=="light" && this.alignment.mode==="Magnet") {
+      const guide=this.alignment.find(at.x*1000,at.z*1000,at.y*1000,this.model.scale.x);
+      if (guide) {
+        this.start=[guide.x/1000,guide.height/1000,guide.z/1000];
+        this.anchorGuide=true;
+      }
+    }
+    if (this.tool === "room" && this.hover && !this.hover.light) {
+      const room = this.state.blocks[this.hover.index];
+      if (room.type === "room" && !room.sketch) {
+        // Starting on the edge of a neighbour should extend its storey.
+        const {x,z} = toPlan(room.frame,at.x*1000,at.z*1000,true);
+        this.workPlane = room.frame;
+        this.anchorGuide=false;
+        this.start = [x/1000,at.y,z/1000];
+        const nearest = [room.x,room.x+room.w,room.z,room.z+room.d];
+        const distances = nearest.map((v,i) => Math.abs((i < 2 ? x : z)-v));
+        const min = Math.min(...distances);
+        if (min <= room.thickness + 1) {
+          const i = distances.indexOf(min);
+          this.sharedEdge = i < 2 ? 0 : 2;
+          this.start[this.sharedEdge] = nearest[i]/1000;
+          this.start[1] = (room.y - 50) / 1000;
+        }
+      }
+    }
     this.move(at);
     return true;
   }
+  private samples: Point[] = [];
+  private traceError = "";
+  private readonly guideLine = new THREE.BufferGeometry();
+  private readonly guidePoints = new THREE.BufferAttribute(new Float32Array((MAX_SAMPLES+2)*3),3);
+  private readonly stroke = new THREE.Line(this.guideLine,new THREE.LineBasicMaterial({
+    color:0xffdb93,transparent:true,depthTest:false,depthWrite:false,
+  }));
+  private drawLine(points: Point[],y: number,close: boolean,valid: boolean,heights?: number[]) {
+    const p=this.guidePoints;
+    for (let i=0;i<points.length+Number(close);i++) {
+      const q=points[i%points.length];
+      p.setXYZ(i,q[0]/1000,y+(heights?.[i%points.length] ?? 0)/1000,q[1]/1000);
+    }
+    p.needsUpdate=true;
+    p.clearUpdateRanges();
+    p.addUpdateRange(0,(points.length+Number(close))*3);
+    this.guideLine.setDrawRange(0,points.length+Number(close));
+    this.stroke.material.color.setHex(valid ? 0xffdb93 : 0xff6859);
+    this.stroke.visible=true;
+  }
+  private showSketch(b: Block) {
+    this.preview.reset();
+    this.preview.add(b,0,b.tint ?? (this.state.paint ?? original)[b.finish]);
+    this.preview.finish();
+    this.outline.visible=false;
+    this.showOpening();
+    if (b.sketch?.entrance!==undefined) {
+      const pts=knots(b), i=b.sketch.entrance;
+      const [x,z]=worldPoint(b,pts[i]), [u,v]=worldPoint(b,pts[(i+1)%pts.length]);
+      this.threshold.visible=true;
+      this.threshold.position.set((x+u)/2000,b.y/1000+0.01,(z+v)/2000);
+      this.threshold.scale.set(1.5,0.02,1.2);
+      this.threshold.rotation.y=-Math.atan2(v-z,u-x);
+    }
+  }
+  private align(at: THREE.Vector3, start?: Point, skip=-1, step=this.interval) {
+    const x=at.x*1000, z=at.z*1000;
+    const guide=this.alignment, scale=this.model.scale.x;
+    const match=guide.find(x,z,at.y*1000,scale,skip,start);
+    guide.show(match,at.y+0.03,scale,start);
+    if (match && guide.mode==="Magnet") return [match.x,match.z] as Point;
+    return [Math.round(x/step)*step,Math.round(z/step)*step] as Point;
+  }
+  private sample(at: THREE.Vector3) {
+    const points=this.samples, first=points[0], tool=this.tool!;
+    if (tool==="select" || tool==="light" || tool==="plant") return;
+    const closed=tool==="room" || tool==="floor";
+    const y=this.start![1], scale=this.model.scale.x;
+    const tol=Math.min(240,Math.max(45,3/scale));
+    // Quantise only the finished corners and endpoints. Rounding every raw
+    // sample turns a diagonal into a staircase and can fold a wide path.
+    let p=this.align(at,first,-1,1);
+    if (points.length && distance(points[points.length-1],p)<tol*0.6) return;
+    if (points.length===MAX_SAMPLES) {
+      this.samples=points.filter((_,i)=>i%2===0);
+    }
+    const line=this.samples;
+    if (closed && line.length>=3 && this.alignment.mode!=="Off" && distance(first,p)<Math.max(100,this.alignment.radius(scale)*1.4)) {
+      p=first;
+      this.alignment.show({x:p[0],z:p[1],height:y*1000,name:"Close"},y+0.03,scale);
+    }
+    line.push(p);
+    this.traceError="";
+    this.pending=null;
+    this.preview.reset();
+    this.showOpening();
+    const controls=simplify(line,closed,Math.max(tol,tool==="path" ? this.pathWidth*0.1 : 0));
+    const pts: Point[]=[];
+    for (const point of controls) {
+      let q=point;
+      if (!this.free && (closed || point===line[0] || point===p)) {
+        const m=this.alignment.mode==="Magnet" && this.alignment.find(...point,y*1000,scale,-1,first);
+        if (!m) q=[Math.round(point[0]/this.snap)*this.snap,Math.round(point[1]/this.snap)*this.snap];
+      }
+      if (!pts.length || distance(pts[pts.length-1],q)>=100) pts.push(q);
+    }
+    if (closed && pts.length>1 && distance(pts[0],pts[pts.length-1])<100) pts.pop();
+    if (pts.length>=(closed?3:2)) {
+      const b=trace(tool,pts,Math.round(y*1000),this.height,this.thickness,this.finish,this.pathWidth);
+      try {
+        if (b.type==="room" && (b.w<3000 || b.d<3000)) throw Error("Draw a room at least 3 m across.");
+        if (b.type==="room" && this.profile) Object.assign(b,{profile:this.profile,roof:true,windows:true,trim:true});
+        if (b.type==="room") b.sketch!.entrance=pathDoor(b,this.state.blocks) ?? b.sketch!.entrance;
+        if (this.follow && this.terrain) fitTrail(b,this.terrain);
+        validateSketch(b);
+        this.pending=b;
+        this.showSketch(b);
+      } catch (e) { this.traceError=(e as Error).message; }
+    }
+    this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError,this.pending?.sketch?.grades ? knotHeights(this.pending) : undefined);
+  }
   move(at: THREE.Vector3) {
-    if (!this.start || !this.tool || this.tool === "select") return;
+    if (!this.start || !this.tool) return;
+    if(this.tool==="plant")return this.plant(at);
+    if (this.tool==="path" || this.sketching) { this.sample(at); return; }
     if (this.tool === "light") {
       this.target.copy(at).addScaledVector(up, this.lightHeight * 0.001);
+      this.outline.rotation.y = 0;
       this.outline.position.copy(this.target);
       this.outline.scale.setScalar(0.3);
     } else {
-      const b = (this.pending = footprint(this.tool, this.start, at.toArray(), this.snap, this.height, this.thickness, this.finish));
-      boxOf(b).getCenter(this.outline.position);
+      let b: Block;
+      const old = this.pending;
+      if (this.tool === "select") {
+        if (this.handles.active===undefined || !this.selectedBlock) return;
+        if (typeof this.handles.active==="number") {
+          const selected=this.selectedBlock;
+          if (this.handles.stationary(at,this.model.scale.x) && old===selected) return;
+          const [x,z]=this.align(at,undefined,this.pick!.index);
+          if (this.lastKnot && x===this.lastKnot[0] && z===this.lastKnot[1]) return;
+          this.lastKnot=[x,z];
+          const p=toPlan(selected.frame,x,z,true), line=knots(selected);
+          line[this.handles.active]=[Math.round(p.x),Math.round(p.z)];
+          b=reshape(selected,line);
+          if (this.follow && this.terrain) fitTrail(b,this.terrain);
+        } else if (this.handles.active === "move") {
+          const dx = at.x - this.start[0], dz = at.z - this.start[2];
+          // Ignore a small amount of controller jitter on taps at tabletop scale.
+          if (old === this.selectedBlock && Math.hypot(dx,dz)*this.model.scale.x < 0.004) return;
+          const step = this.interval;
+          b = shifted(this.selectedBlock, Math.round(dx*1000/step)*step, Math.round(dz*1000/step)*step);
+        } else {
+          const delta = this.handles.delta(at, this.interval);
+          if (this.lastDelta === delta) return;
+          this.lastDelta = delta;
+          if (this.handles.active === "turn") {
+            b = { ...this.selectedBlock, frame: angleFrame(this.selectedBlock,(this.selectedBlock.frame?.angle ?? 0) + delta) };
+          } else b = pull(this.selectedBlock, this.handles.active, delta);
+        }
+      } else if (this.free && this.tool === "wall") {
+        const [x,z]=this.align(at,[this.start[0]*1000,this.start[2]*1000]);
+        b = freeWall(this.start,[x/1000,at.y,z/1000],this.height,this.thickness,this.finish);
+      } else {
+        const start=toPlan(this.workPlane,this.start[0]*1000,this.start[2]*1000);
+        const guide=this.alignment.find(at.x*1000,at.z*1000,this.start[1]*1000,this.model.scale.x,-1,[start.x,start.z]);
+        this.alignment.show(guide,at.y+0.03,this.model.scale.x,[start.x,start.z]);
+        const lock=guide && this.alignment.mode==="Magnet";
+        const end=toPlan(this.workPlane,lock ? guide.x : at.x*1000,lock ? guide.z : at.z*1000,true);
+        b = footprint(this.tool,this.start,[end.x/1000,at.y,end.z/1000],this.interval,this.height,this.thickness,this.finish,this.sharedEdge,this.anchorGuide,!!lock);
+        if (this.workPlane) b.frame = this.workPlane;
+      }
+      this.pending = b;
+      if (b.sketch) {
+        this.traceError="";
+        this.preview.reset();
+        try {
+          validateSketch(b);
+          this.sketches.mask(this.pick!.index);
+          this.showSketch(b);
+        } catch (e) {
+          this.traceError=(e as Error).message;
+          this.sketches.mask();
+        }
+        this.drawLine(knots(b).map(p=>worldPoint(b,p)),(b.y+b.h)/1000,!isStrip(b),!this.traceError,b.sketch.grades?knotHeights(b):undefined);
+        return;
+      }
+      if (this.tool !== "select" && b.type === "room") {
+        if (this.profile) Object.assign(b, { profile: this.profile, roof: true, windows: true, trim: true });
+        this.inferred = this.door === "Auto" ? approach(b, this.state.blocks) : undefined;
+        b.door = this.door === "Auto" ? this.inferred ?? "+Z" : this.door;
+      }
+      if (!old || old.x !== b.x || old.y !== b.y || old.z !== b.z || old.w !== b.w || old.d !== b.d ||
+          old.frame?.angle !== b.frame?.angle || old.h !== b.h || old.door !== b.door || old.thickness !== b.thickness || old.finish !== b.finish) {
+        this.showOpening(b);
+        this.ghost.visible = b.w >= 100 && b.d >= 100 && (b.type !== "room" || this.opening.visible);
+        if (this.ghost.visible) {
+          this.invalid = "";
+          let parts: Part[];
+          try {
+            if (this.moving.length > 1) {
+              // For a whole building preview only its envelopes, bounded by
+              // MAX_BLOCKS even when every room has dozens of trim pieces.
+              const dx = b.x-this.selectedBlock!.x, dz = b.z-this.selectedBlock!.z;
+              parts = this.moving.map(i => shifted(this.state.blocks[i],dx,dz));
+              this.maskSelection(true, this.moving);
+            } else if (this.handles.active && this.pick) {
+              const draft = { ...this.state, blocks: this.state.blocks.slice() };
+              const changed = resize(draft, this.pick.index, b);
+              const ports = sockets(draft.blocks, draft.joints);
+              parts = changed.flatMap(i => architecture(draft.blocks[i], ports[i]));
+              this.maskSelection(true, changed);
+            } else parts = architecture(b);
+          } catch (e) {
+            this.invalid = (e as Error).message;
+            this.ghost.visible = false;
+            this.maskSelection(false);
+            this.outline.material.color.setHex(0xff6a56);
+            return;
+          }
+          this.outline.material.color.setHex(0xffbb58);
+          this.ghost.material.color.setHex(b.tint ?? (this.state.paint ?? original)[b.finish]);
+          this.transform(b.frame,this.previewFrame);
+          this.ghost.count = parts.length;
+          for (const [i, p] of parts.entries()) {
+            this.previewMatrix.makeScale(p.w / 1000, p.h / 1000, p.d / 1000)
+              .setPosition((p.x + p.w / 2) / 1000, (p.y + p.h / 2) / 1000, (p.z + p.d / 2) / 1000);
+            this.ghost.setMatrixAt(i, this.previewMatrix.premultiply(this.previewFrame));
+          }
+          this.ghost.instanceMatrix.clearUpdateRanges();
+          this.ghost.instanceMatrix.addUpdateRange(0, parts.length * 16);
+          this.ghost.instanceMatrix.needsUpdate = true;
+        }
+      }
+      this.orientOutline(b);
       this.outline.scale.set(Math.max(0.02, b.w * 0.001), b.h * 0.001, Math.max(0.02, b.d * 0.001));
     }
     this.outline.visible = true;
   }
+  private orientOutline(b: Block) {
+    boxOf(b).getCenter(this.outline.position).applyMatrix4(this.transform(b.frame,this.previewFrame));
+    this.outline.rotation.y = -radians(b.frame);
+  }
+  private showOpening(b?: Block) {
+    this.threshold.visible = this.opening.visible = !!b && b.type === "room" && b.w >= 3000 && b.d >= 3000;
+    if (!this.opening.visible || !b) return;
+    const side = b.door ?? "+Z";
+    const across = side === "+X" || side === "-X";
+    const sign = side === "+X" || side === "+Z" ? 1 : -1;
+    this.opening.position.set(
+      b.x + b.w / 2 + (across ? sign * (b.w - b.thickness) / 2 : 0),
+      b.y + 1100,
+      b.z + b.d / 2 + (across ? 0 : sign * (b.d - b.thickness) / 2),
+    ).multiplyScalar(0.001);
+    this.opening.position.applyMatrix4(this.transform(b.frame,this.previewFrame));
+    this.opening.rotation.y = this.threshold.rotation.y = -radians(b.frame);
+    this.threshold.position.copy(this.opening.position);
+    this.threshold.position.y = (b.y + 10) / 1000;
+    this.threshold.scale.set(across ? 1.2 : 1.5, 0.02, across ? 1.5 : 1.2);
+    this.opening.scale.set(across ? b.thickness : 1500, 2200, across ? 1500 : b.thickness).multiplyScalar(0.001);
+  }
+  // Keep collision at the committed revision. Hide only the old instance
+  // transforms while the ghost is shown, restoring them even on cancellation.
+  private masked: number[] = [];
+  private maskSelection(hide: boolean, changed: number[] = []) {
+    if (hide === !!this.masked.length) return;
+    const owners = hide ? changed : this.masked;
+    this.masked = hide ? owners : [];
+    this.roofs.mask(owners, hide);
+    for (const index of owners) {
+      const { start, end, matrix: plan } = this.ranges[index];
+      for (let i = start; i < end; i++) {
+        const { box, ceiling } = this.colliders[i];
+        if (ceiling) continue;
+        const size = box.getSize(this.tmp);
+        const matrix = hide ? this.previewMatrix.makeScale(0,0,0) :
+          this.previewMatrix.makeScale(size.x,size.y,size.z).setPosition(box.getCenter(this.tmp));
+        this.boxes.setMatrixAt(i, matrix.premultiply(plan));
+      }
+      this.boxes.instanceMatrix.addUpdateRange(start * 16, (end-start) * 16);
+    }
+    this.boxes.instanceMatrix.needsUpdate = true;
+  }
+  overlays() {
+    return [this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.outline];
+  }
   cancel() {
+    if(this.draftPlants){
+      this.draftPlants=undefined;
+      if(this.plantChanged)this.refreshPlants();
+    }
+    this.maskSelection(false);
+    this.sketches.mask();
+    this.preview.reset();
+    this.alignment.reset();
+    this.stroke.visible=false;
+    this.samples=[];
+    this.traceError="";
+    this.invalid = "";
+    this.outline.material.color.setHex(0xffbb58);
+    this.handles.active = undefined;
+    this.lastKnot=undefined;
+    this.moving = [];
+    this.ghost.visible = false;
+    this.inferred = undefined;
     this.start = null;
     this.pending = null;
     this.highlight();
@@ -249,11 +819,21 @@ export class Blockout {
   highlight() {
     const b = this.selectedBlock,
       l = this.selectedLight;
+    this.handleSetup();
+    this.stroke.visible=false;
+    if (b?.sketch) {
+      this.showOpening();
+      this.outline.visible=false;
+      if (this.tool==="select") this.drawLine(knots(b).map(p=>worldPoint(b,p)),(b.y+b.h)/1000,!isStrip(b),true,knotHeights(b));
+      return;
+    }
+    this.showOpening(b);
     this.outline.visible = !!b || !!l;
     if (b) {
-      boxOf(b).getCenter(this.outline.position);
+      this.orientOutline(b);
       this.outline.scale.set(b.w, b.h, b.d).multiplyScalar(0.001);
     } else if (l) {
+      this.outline.rotation.y = 0;
       this.outline.position.set(l.x, l.y, l.z).multiplyScalar(0.001);
       this.outline.scale.setScalar(0.38);
     }
@@ -261,9 +841,25 @@ export class Blockout {
   finishDrag() {
     const s = structuredClone(this.state);
     const b = this.pending;
+    const pulled = this.handles.active;
+    const error=this.traceError, plants=this.draftPlants;
     this.cancel();
+    if (error) throw Error(error);
+    if(plants){
+      if(!this.plantChanged)return this.state;
+      s.plants=plants;
+      return layout(s);
+    }
+    if (!b && this.sketching) throw Error("Trace a longer shape.");
+    if (pulled !== undefined && b && this.pick) {
+      const p = this.selectedBlock!;
+      if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) return this.state;
+      if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
+      else resize(s, this.pick.index, b);
+      return layout(s);
+    }
     if (b) {
-      if (b.w < 100 || b.d < 100) throw Error("Drag out a larger footprint on the grid.");
+      if (b.w < 100 || b.d < 100) throw Error("Drag out a larger footprint.");
       s.blocks.push(b);
     } else if (this.tool === "light") {
       const [x, y, z] = this.target.toArray().map((v) => Math.round(v * 1000));

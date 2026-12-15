@@ -18,13 +18,16 @@ export class Overview {
   private scale = 1;
 
   constructor(private model: THREE.Group) {}
-  fit(camera: THREE.Camera, xr: boolean) {
+  fit(camera: THREE.Camera, xr: boolean, head?: THREE.Vector3) {
     this.reset();
     this.active = true;
     const m = this.model;
     camera.getWorldPosition(m.position);
     camera.getWorldQuaternion(m.quaternion);
     if (xr) {
+      // The renderer's XR array camera may be relative to the rig. Use the
+      // kit's world-space head so the model and tracked hands share a frame.
+      if (head) m.position.copy(head);
       const forward = this.tmp.set(0, 0, -1).applyQuaternion(m.quaternion).setY(0);
       if (forward.lengthSq() < 0.01) forward.set(0, 0, -1);
       m.position.addScaledVector(forward.normalize(), 0.86);

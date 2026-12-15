@@ -18,6 +18,7 @@ From the repository root after building core, run `node --import tsx sites/forge
 | --- | ---: | ---: | ---: | ---: |
 | Empty | 668 | 342 | 456 | 1,094 |
 | One room | 890 | 474 | 632 | 1,270 |
+| Orchard cottage with 155 plant positions | 7,115 | 1,883 | 2,512 | 3,230 |
 | 128 similar rooms in a grid | 14,116 | 976 | 1,304 | 1,974 |
 | 100 one-point dabs | 7,461 | 1,640 | 2,188 | 2,890 |
 | 1,000 one-point dabs | 69,632 | 12,381 | 16,508 | 17,786 |
@@ -26,6 +27,18 @@ From the repository root after building core, run `node --import tsx sites/forge
 | 128 rooms and 50 paths of 20 samples | 35,421 | 9,357 | 12,476 | 13,594 |
 
 The samples use a radius of 500 mm and deterministic varying positions. Repeated dimensions and coordinates compress well. The cost of a continuous stroke rises with the number and unpredictability of its samples. A fixed number of edits per event would be misleading. The illustrative 4 KB facility, 122 KB region and 493 edits per note in the design discussion are hypotheses, not measurements of Forge.
+
+## Where kit assets live
+
+**In this build**, the world site ships the local generators and the optional Orchard recipe. Private NSWP-12 saves and public editable posts describe the same level. Each brush records the resolved profile, appearance overrides, outline, openings and support choices. Each planting records its species and position. Common colors appear once in the palette. The recipe hash covers these inputs. The generated vertices, texture pixels and instance buffers stay on the device. No external package is required and the current recipe hash does not pin the renderer or its code.
+
+**For future external kits**, follow [NSWP-17 cross-world item file resolution](../../protocol/17-items.md#where-a-file-is-fetched-from). This is a proposed asset contract. A design asset does not give anyone a portable inventory item or permission to use one.
+
+1. The maker publishes immutable files on their world’s HTTPS site, for example `https://maker.example/assets/<sha256>.glb`. The server permits cross-origin reads of public files and long-lived caching for hash names. Serve one copy per digest. Keep previous releases reachable when the site changes.
+2. The maker signs a release manifest naming compatible slots, file hashes, locations, sizes, costs, license and available detail levels. Pin its publisher, version and digest once in the level’s dependency list. A thousand trees can then share one short slot reference. The recipe root includes the pins. Updating a kit is an explicit new revision.
+3. On open, verify the level and the pinned manifest before fetching files. Reuse verified bytes by digest. Follow the visitor’s own-hosts preference. Otherwise try the maker’s eligible URL first, then permitted hash mirrors. Use the item reader’s address, credential, redirect and size rules, and verify each digest before decoding. Check decoded costs too. Do not fetch executable generators from a recipe.
+4. A missing cosmetic asset may use a marked preview fallback. Keep the last playable revision until all required collision and interaction dependencies resolve. Respect redistribution rights when mirroring or exporting a level. The maker’s site may disappear, so test reopening with its mirror and with neither copy available.
+5. Public asset requests can reveal interest in a kit. Encrypting an account save does not make a public file private. Keep unpublished assets local until a private distribution design is approved. No external kit reader, upload or new event kind is activated by this build.
 
 ## Proposed larger worlds
 

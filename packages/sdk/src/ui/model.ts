@@ -1311,3 +1311,6 @@ export function createControls(opts: ControlsOptions): Controls {
 }
 
 export { DEFAULT_THEME };
+
+/** Quiet tab worlds have their own always-available controls. The arch hands the screen to the kit. */
+export const archSwaps = (v: UiView) => !!v.world && (v.world.toggle || (v.presence === "quiet" && v.level === "quiet" && v.world.tabs.length > 0));

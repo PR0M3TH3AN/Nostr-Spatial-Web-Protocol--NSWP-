@@ -8,7 +8,8 @@ import { valueJson, valueName, valueWord, VALUE_EVERY_MS, VALUE_MEMBERS } from "
  */
 export interface RoomSay {
   /** Say `value` under `name` to everyone in the room now, and to later joiners; `null` holds it no more. */
-  say(name: string, value: unknown): boolean;
+  /** With roomOnly the value expires when leaving, before a new room can hear it. */
+  say(name: string, value: unknown, options?: { roomOnly?: boolean }): boolean;
   /** Be told each member's value of `name`: at once for each held now, then each new one, `null` when it goes. */
   heard(name: string, fn: (sessionPubkey: string, value: unknown) => void): () => void;
   /** A room joined: what this page holds is said in it, and its members' values are read from it. */
@@ -33,7 +34,7 @@ export function createRoomSay(o: { now?: () => number; later?: (fn: () => void, 
   let count = 0;
   let line: RoomSayLine | null = null;
   /** What this page holds, by name: its JSON, and when it last changed (to rank it for newcomers). */
-  const own = new Map<string, { json: string; changedAt: number }>();
+  const own = new Map<string, { json: string; changedAt: number; roomOnly: boolean }>();
   /** When a name was last said, held or let go: no oftener than once a second each. */
   const sentAt = new Map<string, number>();
   const pending = new Map<string, unknown>();
@@ -75,7 +76,8 @@ export function createRoomSay(o: { now?: () => number; later?: (fn: () => void, 
   };
 
   return {
-    say(name, value) {
+    say(name, value, options) {
+      const roomOnly = !!options?.roomOnly;
       if (!line || !valueName(name)) return false;
       const json = valueJson(value);
       if (json === null) return false;
@@ -84,8 +86,8 @@ export function createRoomSay(o: { now?: () => number; later?: (fn: () => void, 
         if (!was) return true;
         own.delete(name);
       } else {
-        if (was?.json === json) return true;
-        own.set(name, { json, changedAt: now() });
+        if (was?.json === json && was.roomOnly === roomOnly) return true;
+        own.set(name, { json, changedAt: now(), roomOnly });
       }
       soon(name);
       return true;
@@ -105,6 +107,7 @@ export function createRoomSay(o: { now?: () => number; later?: (fn: () => void, 
       return () => void set.delete(fn);
     },
     attach(session) {
+      if (line) for (const [name, h] of own) if (h.roomOnly) own.delete(name);
       forgetHeard();
       for (const t of pending.values()) cancel(t);
       pending.clear();
@@ -150,6 +153,7 @@ export function createRoomSay(o: { now?: () => number; later?: (fn: () => void, 
     },
     left() {
       line = null;
+      for (const [name, h] of own) if (h.roomOnly) own.delete(name);
       for (const t of pending.values()) cancel(t);
       pending.clear();
       forgetHeard();

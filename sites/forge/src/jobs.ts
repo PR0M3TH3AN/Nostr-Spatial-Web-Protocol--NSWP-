@@ -48,7 +48,7 @@ export class MeshJobs {
       let i = 0;
       for (const k of pending) parts[i++ % parts.length]!.push(k);
       try {
-        parts.forEach((p, n) => p.length && this.workers[n]!.postMessage({ job, recipe, keys: p, digest } satisfies MeshJob));
+        parts.forEach((p, n) => p.length && this.workers[n]!.postMessage({ job, recipe: { ...recipe, studio: undefined }, keys: p, digest } satisfies MeshJob));
       } catch (e) {
         this.stop(String(e));
       }

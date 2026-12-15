@@ -194,7 +194,8 @@ async function kitRows({ form, page, press, touch, summon, shot, row }) {
     return { pressed: !!b, scrolled };
   };
   let s = await seen(page);
-  row("arrive: the arch quiet and reachable, the game's tile beside it, no sheet", !!s.arch && s.arch.label === "Menu" && !!s.tileAt && !s.sheet, s);
+  const quietTabs = await page.evaluate(() => window.__nswpTest.controls.view().presence === "quiet" && window.__nswpTest.controls.view().level === "quiet");
+  row("arrive: reachable arch, tile only in full mode, no sheet", !!s.arch && s.arch.label === "Menu" && (quietTabs ? !s.tileAt && !s.bar : !!s.tileAt) && !s.sheet, s);
   await shot("arrive");
   await summon();
   s = await seen(page);
@@ -221,15 +222,17 @@ async function kitRows({ form, page, press, touch, summon, shot, row }) {
   await page.waitForTimeout(600);
   s = await seen(page);
   row("the arch: BitPortal's menu, never the game's tab", s.sheet && s.menuOf === "kit" && !(await shown()), s);
+  if (quietTabs) row("the game mark replaces the arch while Portal is open", s.arch?.back && !s.tileAt, s);
   await shot("arch-open");
   if (s.arch) await press(s.arch.at);
   await page.waitForTimeout(600);
   s = await seen(page);
   row("the arch again: put away, the arch back", !s.sheet && s.arch?.label === "Menu", s);
-  if (s.tileAt) await press(s.tileAt);
+  if (quietTabs) await summon();
+  else if (s.tileAt) await press(s.tileAt);
   await page.waitForTimeout(600);
   s = await seen(page);
-  row("the game's tile: its own tab", s.sheet && s.menuOf === "world" && (await shown()), s);
+  row("reopening the game shows its own tab", s.sheet && s.menuOf === "world" && (await shown()), s);
   if (rows.includes("Sign in")) {
     const asked = signInAsked;
     const said = await page.evaluate(() => document.querySelector("nswp-hud")?.shadowRoot?.querySelector(".sheet .says .say:last-child")?.textContent?.trim() ?? "");
@@ -369,7 +372,9 @@ try {
   const { page, until } = await open({ viewport: { width: 1100, height: 700 } }, true);
   const shot = (name) => page.screenshot({ path: join(SHOTS, `game-standard-headset-${name}.png`) });
   if (OURS) await page.evaluate(() => document.getElementById("play").click());
-  await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
+  const quiet = KIT && await page.evaluate(() => window.__nswpTest.controls.view().presence === "quiet" && window.__nswpTest.controls.view().level === "quiet");
+  if (quiet) await page.locator("nswp-hud").getByRole("button", { name: "Menu", exact: true }).click();
+  await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "view"));
   const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
   await until(() => enter.isVisible(), 10000);
   const vr = await enter.boundingBox({ timeout: 5000 }).catch(() => null);
@@ -482,6 +487,7 @@ try {
     await pressArch();
     d = await described();
     await shot("open");
+    if (quiet) check("headset: only the return mark remains beside the Portal sheet", d.buttons.includes(`Back to ${tileName}`) && !d.buttons.includes(tileName), d);
     check("headset: the arch opens BitPortal's menu there", d.open && d.mount === "wrist" && d.menu === "kit", d);
     await pressArch();
     d = await described();

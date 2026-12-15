@@ -1,3 +1,5 @@
+import { connection } from "./voxel/architecture.js";
+import { faces } from "./voxel/studio.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Tool } from "./blockout.js";
@@ -32,14 +34,37 @@ export function toolbar(kit: WorldKit, f: Forge) {
     strong{display:block;font:600 12px/1.5 ui-monospace,monospace;color:var(--active);margin-bottom:3px}
     :host([data-explore]) nav{display:flex;justify-content:space-between}
     :host([data-explore]) .editing,:host([data-explore]) hr{display:none}
+    /* Keep the middle of the scene and the Portal bar clear. Names stay
+       visible; precise settings live on the inspector and wrist. */
+    @media(min-width:941px) and (min-height:621px) {
+      :host{--panel:#1d302f;--line:#506562;--ink:#fcf7e9;--muted:#dbdfd3;--active:#f3c381;
+        right:50%;transform:translateX(50%);top:max(14px,env(safe-area-inset-top));width:max-content;max-width:calc(100vw - 164px);
+        overflow:visible;border:none;box-shadow:none;background:transparent}
+      nav{display:flex;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:thin;border:1px solid #536963;background:var(--panel);
+        box-shadow:0 4px 12px #0002;border-radius:24px;gap:2px;padding:4px 8px}
+      hr{height:26px;width:1px;border:0;background:var(--line);margin:0 3px}
+      button{min-width:44px;padding:4px 5px;flex-direction:column;gap:2px;font-size:11px;border-radius:16px}
+      button svg{height:18px;width:18px}
+      button:hover,button:focus-visible{background:#435957}
+      button[aria-pressed=true]{background:var(--active)}
+      output{margin:5px auto 0;width:max-content;min-height:0;background:#1d302fea;border-radius:20px;
+        padding:5px 14px;pointer-events:none}
+      strong{display:inline;margin-right:8px;color:#a6efd0}
+      :host([data-drawing]){pointer-events:none}
+      :host([data-drawing]) nav{display:none}
+    }
+    @media(min-width:941px) and (max-width:1060px) and (min-height:621px){
+      button{min-width:38px;font-size:10px;padding-inline:3px}
+      hr{margin-inline:1px}
+    }
     @media(max-width:940px),(max-height:620px){
-      :host{top:74px;right:10px;width:auto;max-width:calc(100vw - 20px);max-height:calc(100dvh - 213px)}
+      :host{top:12px;right:84px;width:auto;max-width:calc(100vw - 96px);max-height:calc(100dvh - 115px)}
       nav{display:flex;overflow:auto;scrollbar-width:thin}
       hr{width:1px;border:0;border-left:1px solid var(--line);flex:none}
       button{min-width:52px;min-height:45px;justify-content:center;flex-direction:column;gap:2px;font-size:11px}
       output{min-height:0;padding:5px 9px;font-size:11px} strong{display:inline;margin-right:7px}
     }
-    @media(max-height:440px){:host{top:60px;max-height:64px}output{display:none}}
+    @media(max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
   `;
   const nav = document.createElement("nav"),
     meter = document.createElement("output"),
@@ -96,8 +121,23 @@ export function toolbar(kit: WorldKit, f: Forge) {
     () => f.blockout.tool === "select",
   );
   divide();
-  button("Raise", "M2 19h20M6 15l6-10 6 10M12 5v11", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
-  button("Dig", "M2 6h5l5 12 5-12h5M12 3v10", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.mode === "dig");
+  const raise = button("Raise", "M2 19h20M6 15l6-10 6 10M12 5v11", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
+  const erode = button("Erode","M2 9l7-6 6 6 4-3 3 3M2 14q5-6 10-2t10 0M2 19q5-6 10-2t10 0", () => {
+    f.panel = "terrain";
+    c.run("fg-erode");
+  }, () => f.mode === "erode");
+  const pattern = button("Runoff","M5 3c10 4-7 11 2 18M15 3c10 4-7 11 2 18", () => c.run("fg-pattern"));
+  pattern.title = "Switch between runoff channels and rock strata";
+  const strength = button("Medium","M4 20v-5m8 5V9m8 11V3", () => c.run("fg-strength"));
+  strength.title = "Cycle erosion strength";
+  const plants=button("Plant","M12 21V9m0 5C5 15 3 11 3 6c6 0 9 3 9 8zm0-4c0-5 3-8 9-8 0 6-3 8-9 8",()=>{
+    const b=f.blockout;
+    f.panel="terrain";
+    const next=b.tool!=="plant"?"oak":b.seed==="oak"?"pine":b.seed==="pine"?"grass":b.seed==="grass"?"erase":"oak";
+    c.run("fg-plant-"+next);
+  },()=>f.blockout.tool==="plant");
+  plants.title="Cycle oak, pine, grass and erase";
+  const dig = button("Dig", "M2 6h5l5 12 5-12h5M12 3v10", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.mode === "dig");
   divide();
   button(
     "Wall",
@@ -117,7 +157,15 @@ export function toolbar(kit: WorldKit, f: Forge) {
     () => tool("floor"),
     () => f.blockout.tool === "floor",
   );
-  button(
+  button("Path","M3 21c-1-9 16-3 14-10C16 7 5 8 9 3M9 21c-1-5 14-3 12-11C20 5 10 6 14 3",
+    () => tool("path"), () => f.blockout.tool==="path");
+  const trace = button("Trace","M3 18Q5 3 12 12T21 6M3 18h.1M21 6h.1",
+    () => c.run("fg-trace"), () => f.blockout.tracing);
+  trace.title="Trace a curve or a closed floor plan";
+  const hints = button("Hints","M3 16L16 3M5 4h4v4H5zM16 15h4v4h-4z",
+    () => c.run("fg-align"),()=>f.blockout.alignment.mode==="Magnet");
+  hints.title="Cycle alignment suggestions, magnetic joins and off";
+  const light = button(
     "Light",
     "M9 18h6v-3a7 7 0 1 0-6 0zM10 21h4",
     () => tool("light"),
@@ -135,6 +183,26 @@ export function toolbar(kit: WorldKit, f: Forge) {
     () => c.run("forge-walk"),
     () => f.view.landing,
   );
+  const align = button("Snap","M4 4h16v16H4zM4 12h16M12 4v16", () => {
+    f.blockout.free = !f.blockout.free;
+    c.add();
+  }, () => !f.blockout.free);
+  align.title = "Toggle snapping and free placement (G)";
+  const connect = button("Connect","M3 4h8v5m0 6v5H3zm18 0h-8v-5m0-6V4h8zM5 12h14", () => {
+    f.panel = "build";
+    if (singleJoin >= 0) c.run("fg-join-" + singleJoin);
+  });
+  const kits = button("Kits","M3 7l9-4 9 4-9 5zM3 12l9 5 9-5M3 17l9 5 9-5", () => {
+    c.run("fg-tab-kits");
+    kit.editMenu?.("forge");
+  });
+  let singleJoin = -1;
+  const inside = button("Inside", "M3 11l9-7 9 7M5 12v8h14v-8M10 20v-6h4v6", () => {
+    f.panel = "build";
+    c.run("fg-cutaway");
+  });
+  const turn = button("Turn", "M4 18V5h11v13M9 18h12l-4-4m4 4-4 4", () => c.run("fg-turn"));
+  turn.title = "Rotate the selected room’s doorway";
   const release = button("Clear", "M5 5l14 14M19 5L5 19", () => c.run("fg-release"));
   release.title = "Put the tool away (Escape)";
   const fit = button("Fit", "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", () => c.run("forge-fit"));
@@ -165,6 +233,29 @@ export function toolbar(kit: WorldKit, f: Forge) {
     if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || scale !== f.group.scale.x)) return;
     dirty = false;
     drawing = b.drawing;
+    host.toggleAttribute("data-drawing", drawing);
+    const room = b.tool === "select" && b.selectedBlock?.type === "room";
+    const drawingTool=b.tool==="wall" || b.tool==="room" || b.tool==="floor";
+    plants.hidden=!!b.tool && b.tool!=="plant";
+    label(plants,b.tool==="plant"?({oak:"Oak",pine:"Pine",grass:"Grass",erase:"Erase"})[b.seed]:"Plant");
+    trace.hidden=!drawingTool;
+    hints.hidden=!drawingTool && b.tool!=="path" && !b.selectedBlock?.sketch;
+    label(hints,b.alignment.mode==="Off"?"No hints":b.alignment.mode);
+    light.hidden=!!room || drawingTool || b.tool==="path";
+    const joins = room && !b.selectedBlock?.sketch && !drawing ? faces.map((_,i) => i).filter(i =>
+      connection(b.state,b.pick!.index,faces[i])?.target !== undefined) : [];
+    align.hidden = !b.tool || b.tool === "light" || b.tool==="plant";
+    label(align, b.free ? "Free" : "Snap");
+    singleJoin = joins.length === 1 ? joins[0] : -1;
+    connect.hidden = singleJoin === -1;
+    kits.hidden = !room;
+    pattern.hidden = strength.hidden = f.mode !== "erode";
+    label(pattern, f.pattern === "runoff" ? "Runoff" : "Strata");
+    label(strength, f.intensity);
+    raise.hidden = erode.hidden = dig.hidden = !!b.tool && b.tool !== "light";
+    inside.hidden = !f.view.active || !b.hasRoof;
+    label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
+    turn.hidden = b.selectedBlock?.type !== "room";
     scale = f.group.scale.x;
     lastUndo = f.canUndo;
     lastRedo = f.canRedo;
@@ -182,15 +273,26 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const tool = b.tool ?? f.mode;
     const help = busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
       f.view.landing ? "Choose open ground to walk there." :
+      tool==="erode" ? "Drag to weather · Repeat to deepen · Terrain → Natural ground for full coverage" :
+      tool==="plant" ? "Drag on ground · Tap the plant icon to cycle oak, pine, grass and erase" :
+      b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
+        tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
+      tool === "select" && b.selectedBlock?.sketch ? "Drag gold points to reshape · Mint lifts · Violet rotates" :
+      tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
+        "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Editor turns group" : "Violet rotates")) :
       tool === "select" ? (b.pick ? "Editor opens selection properties." : "Pick a brush or a light.") :
       tool === "light" ? "Tap a surface to place a light." :
-      tool === "room" ? "Drag at least 3 × 3 m. Door faces +Z." :
+      tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :
+      tool === "room" ? (b.drawing ? "Release to build." : "Drag 3 × 3 m or more. " +
+        (b.door === "Auto" ? "Doors face a nearby floor." : "Door locked to " + b.door + ".")) :
+      tool === "wall" && b.free ? "Drag a wall in any direction." :
       tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
       tool !== "off" ? (f.view.active ? "Drag to sculpt. Scroll to zoom." : "Drag to sculpt. Scroll for radius.") :
       f.view.active ? "Drag to pan. Scroll to zoom." : "Drag to look. WASD to walk.";
-    const measure = b.dimensions || (f.mode === "off" ? "Snap " + b.snap / 1000 + " m" : "Radius " + f.radiusM + " m");
-    const info = f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure;
+    const measure = b.dimensions || (f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : "Radius " + f.radiusM + " m");
+    const info = f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;
-    if (hint.textContent !== help) hint.textContent = help;
+    const cue = drawing && b.alignment.label ? b.alignment.label + (b.alignment.mode==="Magnet" ? " · Aligned" : " · Guide") : help;
+    if (hint.textContent !== cue) hint.textContent = cue;
   };
 }
