@@ -41,6 +41,9 @@ An **Agents** row in the shell menu opens a panel over the world. The world keep
   - type and send;
   - or **hold to speak**: hold a button at a desk, the grip in the headset, or the button on a phone. Your words show as you speak and go when you let go.
   - **Read replies aloud** is a switch per session.
+- **The suggested next prompt:** Claude Code and Codex both show a suggested next prompt as faded text in their input. The panel shows it the same way, faded in the message box, and one press sends it: Tab or Send at a desk, a pull of the trigger in the headset, or saying "send it". It's never sent on its own. (The owner, 2026-12-15: "Can we somehow include that in the Bitbrowser chat as well?")
+  - Where the tool writes its suggestion somewhere a host can read, the host passes it on with the session's messages. NSWP-Agents is checking this for both tools.
+  - Where it doesn't, the panel shows no suggestion, rather than spending a model call on one. Making a suggestion of its own is a later choice, and the owner's, since each one would cost a call.
 - **Answer in place:** a permission prompt shows the exact command with **Allow once**, **Allow for this session** and **Say no**. A question gets an **Answer** box.
 - **Start one, stop one, open on its computer:** start on a computer, in a folder, as Claude Code or Codex. Stop ends its turn. "Open on the laptop" opens it in the Claude app or a terminal there.
 - **Add a computer:** a link or a pairing request, as Your computers does.
