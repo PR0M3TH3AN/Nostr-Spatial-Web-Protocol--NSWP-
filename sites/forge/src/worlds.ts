@@ -26,7 +26,7 @@ const pageSize = 4;
 const dated = (r: Entry) => new Date(r.date).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
 const key = (r: Entry) => r.world + r.root;
 
-export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
+export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = false) {
   const c = kit.controls,
     signer = worldSigner();
   const params = new URLSearchParams(location.search);
@@ -45,6 +45,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
   let confirm: Document | undefined,
     shared = "";
   if (who) f.prefix = localPrefix(who);
+  const initial = f.recipe();
+  let suggested: string | null = null;
+  if (offerDraft && !link && !level) {
+    f.startOffer = {
+      visible: () => !!suggested && !busy && !f.exploring && !f.editing && !f.team?.active && f.recipe() === initial,
+      resume() {
+        if (suggested && this.visible()) void resume(suggested);
+      },
+      dismiss() { offerDraft = false; suggested = null; c.add(); },
+    };
+  }
   const library = () => new Library(localStorage, who);
   const local = () => library().list();
   const say = (text: string) => {
@@ -115,6 +126,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
       check(owner);
     }
     rows = local();
+    if (offerDraft && f.startOffer && f.recipe() === initial) {
+      const last = localStorage.getItem(localPrefix(owner) + "last");
+      suggested = last && last !== f.root && rows.some(r => r.root === last) ? last : null;
+    }
     reset();
     display();
     if (owner) {
@@ -205,7 +220,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
       if (info && copy) keep(snapshot(title(Array.from(info.name).slice(0, 29).join("") + " copy")));
       else if (info) library().put(info, recipe);
       rows = merge(rows, local());
-      if (play) f.testEntrance();
+      if (play) f.arrivePublished();
+      else f.inspectEntrance();
       if (!kit.editingBlocked?.()) kit.closeEditor?.();
       say(copy ? "Opened a new local copy. Save to sync it." : "Opened " + (active?.name ?? "new landscape"));
     });
@@ -477,15 +493,18 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
     icon: "rewind",
     label: "Resume last draft on this device",
     hidden: () => main() || !hasDraft(),
-    act: () =>
-      load(async () => {
-        const prefix = localPrefix(who),
-          root = localStorage.getItem(prefix + "last");
-        const recipe = checked(JSON.parse(localStorage.getItem(prefix + root) ?? "null"));
-        if (!root || (await stateRoot(recipe)) !== root) throw Error("Draft does not match its hash.");
-        return { recipe, info: rows.find((r) => r.root === root) };
-      }),
+    act: () => resume(),
   });
+  function resume(expected?: string) {
+    return load(async () => {
+      const prefix = localPrefix(who);
+      const root = localStorage.getItem(prefix + "last");
+      if (!root || (expected && expected !== root)) throw Error("Draft changed. Refresh My Worlds.");
+      const recipe = checked(JSON.parse(localStorage.getItem(prefix + root) ?? "null"));
+      if ((await stateRoot(recipe)) !== root) throw Error("Draft does not match its hash.");
+      return { recipe, info: rows.find((r) => r.root === root) };
+    });
+  }
   function hasDraft() {
     try {
       return !!localStorage.getItem(localPrefix(who) + "last");
@@ -707,6 +726,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
     }
     const previous = who;
     who = next;
+    suggested = null;
     active = undefined;
     shared = "";
     browse.close();

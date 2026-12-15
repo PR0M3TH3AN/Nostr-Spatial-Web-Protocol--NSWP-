@@ -31,7 +31,7 @@ Use a separate signal for each independent interaction. Same-channel sensing are
 
 ## Browse worlds
 
-The Forge door and the site root start a blank editor. A previous local draft stays available in **My Worlds**. Use `?resume=1` to request the last local workspace explicitly. A direct link to a reviewed level opens that destination as a visitor.
+The Forge door and the site root start a blank editor. When a local draft is available, choose **Continue your world** or **Start new** on the toolbar or in the wrist Editor. Starting new leaves the previous draft in **My Worlds**. Use `?resume=1` to request the last local workspace explicitly. A direct link to a reviewed level opens that destination as a visitor.
 
 Open **Worlds** or the **My Worlds** wrist tab. Browse Official for releases from the Forge key, Community for signed public #forge creations, or your own posts when signed in. Search titles, descriptions, kits or author keys. Filter by category and switch from newest to door ratings. Ratings reflect your own and available followed accounts' votes. Public results are a bounded relay sample. Newer verified posts replace older versions by maker and world. Private saves and device drafts stay separate.
 
@@ -49,7 +49,7 @@ For a working entrance, put a **Switch** beside a doorway. Set its text to “Op
 
 Select **Overview → Entities** on desktop. In VR open **Editor → Entities → Player spawn** on the wrist. Aim at open terrain or a walkable floor. Tap or drag with the trigger to move the group. The golden figure is the first arrival. Seven mint figures show the other places reserved for a room. The arrow points forward. Turn by 15° at a time, use Free for fine placement or Snap for alignment, then choose **Test arrival**. End co-op before testing. Close the inspector to resume other tools.
 
-A crossed marker needs attention. Look for a drop, water, a wall or a low ceiling. The check uses all eight places. An unfinished entrance can stay in a draft. **Restore** returns to the original positions. Old landscapes keep those positions until edited. Entrance placement uses the normal save, co-op and undo paths. This first entity is the default entrance only. Named spawns and in-editor panorama capture are separate work.
+If a saved entrance is blocked, visitors use a clear place at the default entrance or nearby. Opening the world for editing selects the original entrance for repair. A crossed marker needs attention. Look for a drop, water, a wall or a low ceiling. The check uses all eight places. An unfinished entrance can stay in a draft. **Restore** returns to the original positions. Old landscapes keep those positions until edited. Entrance placement uses the normal save, co-op and undo paths. This first entity is the default entrance only. Named spawns and in-editor panorama capture are separate work.
 
 Plants and newly placed terrain lights follow the rendered soil. Raising or digging updates the preview. If soil disappears, unsupported growth is hidden until support returns. Building elevations stay fixed. Existing lights and lights placed on structures keep their authored height. Test arrival again after changing the ground or a floor. A door still requires the [operator workflow](doors.md).
 

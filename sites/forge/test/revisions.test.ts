@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import * as THREE from "three";
+import { checkArrival, defaultEntrance } from "../src/entities.js";
 import { Forge } from "../src/forge.js";
 import { normalize, stateRoot } from "../src/voxel/recipe.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
@@ -34,14 +35,15 @@ async function fixture() {
   vi.stubGlobal("document", { baseURI: "https://forge.test/" });
   vi.stubGlobal("localStorage", { setItem: (key: string, text: string) => storage.set(key, text) });
   const scene = new THREE.Scene();
-  const f = new Forge({ scene, sign: () => new THREE.Sprite(), controls: { say() {} }, sound() {},
+  const move = vi.fn((change: () => void) => change());
+  const f = new Forge({ scene, editView: move, sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {},
     note: (_: string, payload: typeof notes[number]) => notes.push(payload) } as unknown as WorldKit,
     normalize({ seed: 7, edits: [{ id: 1, op: "add", radiusMm: 1500, pointsMm: [[0,4000,0]] }] }));
   const load = f.build();
   flush();
   await load;
   const chunks = () => f.group.children.filter(o => o.name.startsWith("chunk ")).map(o => o.uuid).sort();
-  return { f, storage, notes, chunks };
+  return { f, storage, notes, chunks, move };
 }
 
 it("never reports the new stroke count with the old hash, even while undo is pending", async () => {
@@ -186,4 +188,26 @@ it("keeps a preview over the head from moving or burying the visitor", async () 
   expect(chunks()).toEqual(before);
   expect(f.respawns).toBe(0);
   f.cancel();
+});
+
+it("keeps entrance tests strict and recovers visitors without editing the saved world", async () => {
+  const { f, move, notes, storage } = await fixture();
+  const root = f.root;
+  const support = { height: () => 4000, water: () => 0, clear: () => false };
+  const bad = checkArrival(defaultEntrance, support);
+  const good = checkArrival(defaultEntrance, { ...support, clear: () => true });
+  const checks = vi.spyOn(f, "checkEntrance").mockReturnValue(bad);
+  f.testEntrance();
+  expect(move).not.toHaveBeenCalled();
+  checks.mockReturnValueOnce(bad).mockReturnValueOnce(good);
+  f.arrivePublished(true);
+  expect(move).toHaveBeenCalledWith(expect.any(Function), [0, 4], 0, expect.objectContaining({ position: [0, 0, 4] }));
+  expect(notes).toContainEqual({ reason: bad.message, x: 0, z: 4000 });
+  expect(f.exploring).toBe(true);
+  expect(storage.get("forge:last")).toBe(root);
+  expect(await stateRoot(f.recipe())).toBe(root);
+  move.mockClear();
+  f.arrivePublished(true);
+  expect(move).not.toHaveBeenCalled();
+  expect(notes).toContainEqual({ reason: bad.message, unavailable: true });
 });

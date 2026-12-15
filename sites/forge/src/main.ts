@@ -161,12 +161,13 @@ void startWorld({
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
         if (!(await forge.build(!level && o.from !== "recovery" && o.from !== "new"))) return;
-        if(level?.spawn && !forge.checkEntrance().ok) throw Error("Blocked arrival");
+        if (level?.spawn) forge.arrivePublished(true);
+        else if (!level) forge.inspectEntrance();
         authoring(kit, forge);
         rows(forge);
         forge.team = new Coop(kit, forge);
         if (level) guests = company(kit, forge, level);
-        myWorlds(kit, forge, level);
+        myWorlds(kit, forge, level, o.from === "new");
         kit.controls.setPlaying(true);
         refreshTools = toolbar(kit, forge);
         if (o.refused) forge.refuse(o.refused);

@@ -26,6 +26,10 @@ export function toolbar(kit: WorldKit, f: Forge) {
       border:1px solid var(--line);background:var(--panel);box-shadow:0 5px 16px #0003;border-radius:12px;
       user-select:none;pointer-events:auto;box-sizing:border-box }
     :host([hidden]),[hidden]{display:none!important}
+    .resume{display:flex;justify-content:center;gap:4px;margin:4px auto;width:fit-content;max-width:100%;
+      padding:3px;background:var(--panel);border-radius:24px;flex-wrap:wrap}
+    .resume button{min-height:44px;padding:0 9px;justify-content:center;border-radius:22px}
+    .resume button:first-child{background:var(--active);color:#14191f;font-weight:650}
     nav[aria-busy=true]{opacity:.6;cursor:progress}
     nav[aria-busy=true] button{cursor:progress}
     nav{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:6px}
@@ -301,7 +305,16 @@ export function toolbar(kit: WorldKit, f: Forge) {
   for(const el of nav.querySelectorAll("button")){
     if(["Select","Nature","Wall","Room","Path","Floor","Light"].includes(el.textContent??""))el.classList.add("other-tool");
   }
-  shadow.append(style, nav, meter, inspector);
+  const resume = document.createElement("div");
+  resume.className = "resume";
+  resume.hidden = true;
+  for (const [id, text] of [["fg-continue", "Continue your world"], ["fg-blank", "Start new"]]) {
+    const choice = document.createElement("button");
+    choice.textContent = text;
+    choice.onclick = () => c.run(id);
+    resume.append(choice);
+  }
+  shadow.append(style, resume, nav, meter, inspector);
   const wide=matchMedia("(min-width:941px) and (min-height:621px)");
   let lastX=NaN,lastY=NaN;
   const positionInspector=()=>{
@@ -325,6 +338,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const hidden = sheet.update(covered)||covered;
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
     if (hidden) return;
+    const showOffer = !!f.startOffer?.visible();
+    if (resume.hidden === showOffer) resume.hidden = !showOffer;
     if (busy !== f.transitioning) {
       busy = f.transitioning;
       nav.setAttribute("aria-busy", String(busy));

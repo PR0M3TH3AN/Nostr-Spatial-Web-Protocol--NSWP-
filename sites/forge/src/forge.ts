@@ -19,7 +19,7 @@ import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
 import { outside, validateClearance } from "./voxel/architecture.js";
 import { studio, layout, type Block, stairCount, type Studio } from "./voxel/studio.js";
-import { checkArrival, entrance, type Spawn, type ArrivalCheck } from "./entities.js";
+import { checkArrival, defaultEntrance, entrance, type Spawn, type ArrivalCheck } from "./entities.js";
 import { ArrivalMarkers } from "./markers.js";
 import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
@@ -105,6 +105,7 @@ export class Forge {
   private switching = false;
   get transitioning() { return this.switching; }
   // A world-local choice. Never overwrite the visitor's movement preference in other worlds.
+  startOffer?: { visible(): boolean; resume(): void; dismiss(): void };
   exploring = false;
   get cursorFree() { return !this.exploring || this.view.active || this.editing || this.switching; }
   explore(on: boolean) {
@@ -1211,6 +1212,41 @@ export class Forge {
     if(!this.ready||this.team?.active)return this.refuse("Finish editing and end co-op to test arrival.");
     const spawn=entrance(this.blockout.state.entities), check=this.checkEntrance(spawn,Math.max(this.lastHead?.y??1.6,1.8));
     if(!check.ok)return this.refuse(check.message);
+    this.land(spawn, check);
+  }
+
+  inspectEntrance() {
+    if (!this.recipe().studio?.entities?.length || this.checkEntrance().ok) return;
+    this.panel = "entities";
+    this.setMode("off", "spawn");
+    this.kit.controls.say("Check the main entrance. " + this.arrival?.message);
+  }
+
+  arrivePublished(alreadyPlaced = false) {
+    const spawn = entrance(this.blockout.state.entities);
+    const height = Math.max(this.lastHead?.y ?? 1.6, 1.8);
+    const saved = this.checkEntrance(spawn, height);
+    if (saved.ok) {
+      if (!alreadyPlaced) this.land(spawn, saved);
+      return;
+    }
+    // Never change a signed recipe to repair a bad placement. Try the
+    // original formation first, then a bounded set of nearby clear places.
+    for (const [x, z] of [[0, 4000], [0, 0], [-6000, 4000], [6000, 4000], [0, -6000]]) {
+      const candidate = { ...defaultEntrance, x, z };
+      const check = this.checkEntrance(candidate, height);
+      if (!check.count) continue;
+      const clear = check.spots.filter(p => !p.issue);
+      const safe = { ...check, spots: clear };
+      this.kit.note("forge-arrival-fallback", { reason: saved.message, x: clear[0].x, z: clear[0].z });
+      this.land(candidate, safe, alreadyPlaced);
+      return;
+    }
+    this.kit.note("forge-arrival-fallback", { reason: saved.message, unavailable: true });
+    this.kit.controls.say("No clear landing nearby. Choose another world from the menu.");
+  }
+
+  private land(spawn: Spawn, check: ArrivalCheck, recover = false) {
     const {x,y,z}=check.spots[0];
     this.setMode("off");
     this.switching=true;
@@ -1227,7 +1263,10 @@ export class Forge {
       this.placeSigns();
       this.kit.controls.add();
     };
-    if(this.kit.editView)this.kit.editView(enter,[x/1000,z/1000],spawn.yaw);
+    const [first, ...places] = check.spots.map(p => ({
+      position: [p.x / 1000, 0, p.z / 1000] as [number, number, number], yaw: spawn.yaw,
+    }));
+    if (this.kit.editView) this.kit.editView(enter, [x/1000, z/1000], spawn.yaw, recover ? { ...first, places } : undefined);
     else enter();
   }
   tiltView(){

@@ -65,8 +65,8 @@ export interface WorldKit {
   editorCovered?(): boolean;
   editMenu?(tab: string): void;
   closeEditor?(): void;
-  visitWorld?(url: string | undefined,title: string,naddr:string): void;
-  editView?(change: () => void, landing?: [number, number], yaw?: number): void;
+  visitWorld?(url: string | undefined, title: string, naddr: string): void;
+  editView?(change: () => void, landing?: [number, number], yaw?: number, recovery?: EntryPointSpec): void;
   scene: THREE.Scene;
   /**
    * The words of a performance on the visitor's screen and in a headset, as they are sung (protocol/18-performances.md,
@@ -965,21 +965,29 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   /** The room's presence, once it is made (after the world builds): `kit.say` and `kit.heard` go to it. */
   let presenceNow: { say(name: string, value: unknown, options?: { roomOnly?: boolean }): boolean; heard(name: string, fn: (k: string, v: unknown) => void): () => void } | null = null;
   const heardLater: { name: string; fn: (k: string, v: unknown) => void; stop?: () => void; gone?: boolean }[] = [];
+  let pendingLanding: (() => void) | undefined;
   const kit: WorldKit = {
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
     editMenu: (tab) => hud.setOpen(true, tab),
     closeEditor: () => hud.setOpen(false),
-    visitWorld: (url,title,naddr) => void goLink(url,title,naddr),
+    visitWorld: (url, title, naddr) => void goLink(url, title, naddr),
     editorRayBlocked: (slot) => {
       aimFrom(controllers[slot]!);
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
     },
     editingBlocked: () => xrConsole.open || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
-    editView: (change, landing, yaw) => faded(() => {
-      stroll.stop();
-      change();
-      if (landing && canStand(...landing)) putHead(...landing, yaw === undefined ? undefined : yaw - 180);
-    }),
+    editView: (change, landing, yaw, recovery) => {
+      const move = () => faded(() => {
+        stroll.stop();
+        change();
+        if (landing && canStand(...landing)) putHead(...landing, yaw === undefined ? undefined : yaw - 180);
+      });
+      if (!recovery) return move();
+      // Terrain arrives asynchronously. Keep room arrivals on the same safe
+      // formation and wait for the Airlock to finish before moving the rig.
+      arrivalPlaces.splice(0, arrivalPlaces.length, ...entryPlaces(recovery, ENTRY_PLACES_ROOMS));
+      pendingLanding = move;
+    },
     scene,
     solid: (footprint) => solids.add(footprint),
     seat: (seat, options) => addSeat(seat, options),
@@ -1299,7 +1307,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    * and their Airlock shows the whole card (`ask`), whatever "Ask at each door" says: where it really leads, and
    * whether it is a world at all. A link that didn't open lets them go on, as a door does, with nothing to step out of.
    */
-  const goLink = async (url: string | undefined,title="a link from the chat",naddr?:string) => {
+  const goLink = async (url: string | undefined, title = "a link from the chat", naddr?: string) => {
     if (state.leaving) return;
     state.leaving = true;
     state.left = "chosen";
@@ -1309,7 +1317,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (left) controls.say(left);
     await crossing.leave({ title, address: url ? host(url) : "BitPortal" });
     document.body.classList.add("leaving");
-    await portal.go({ ...(url?{url}:{}), ...(naddr?{naddr}:{}) }, {
+    await portal.go({ ...(url ? { url } : {}), ...(naddr ? { naddr } : {}) }, {
       xrSession: renderer.xr.getSession(),
       ...travelling(),
       moving: movingNow(),
@@ -2744,6 +2752,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     });
     guard("the world's own update", () => {
       if (worldUpdateBroken) throw new Error("a trial's world update, thrown every frame");
+      if (pendingLanding && crossing.state === "none") {
+        const move = pendingLanding;
+        pendingLanding = undefined;
+        move();
+      }
       handle.update?.(t, dt);
     });
     // Set by the steps below (as casts, so the checker doesn't take them for null after a step that set them).
