@@ -2,6 +2,8 @@
 
 Every Claude Code and Codex session on every computer you've hooked up, in one panel, in every world. Sign in with BitLogin, and they're there. You can read them, talk or type to them, answer their questions, send them pictures and clips, and start or stop them, at a desk, on a phone or in the headset.
 
+**Why it matters most: building worlds together with agents.** The owner, 2026-12-15: "I think this BitBrowser agents flow will be much esier for me and other users to colab with agents to build in bitportal or forge". A builder stands in the world being built, in BitPortal or the Forge. They talk to the agents working on it, watch each change land, and say what to fix, without leaving the headset. Every visitor who builds gets this, not only the owner.
+
 **Status:** design, for Astra to weigh in on (2026-12-15). Nothing beyond small tests is built until then.
 
 **Where it came from:** [the backlog page](../backlog/all-my-agents-in-bitportal.md) holds the owner's words, and what he asked for since.
