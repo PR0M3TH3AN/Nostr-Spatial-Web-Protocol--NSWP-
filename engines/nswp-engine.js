@@ -69998,7 +69998,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       rows,
       note,
       said: said3,
-      says: { id: "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...saysLines.length ? { lines: saysLines } : {} },
+      says: { id: o.saysMore && saysLines.length ? "says-more" : "says", kind: "says", x: 1 + SHEET_LOOK.rows.pad, y: saysTop, w: saysW, h: saysNow, ...saysLines.length ? { lines: saysLines } : {} },
       pin,
       close
     };
@@ -70054,6 +70054,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     if (L2.pin?.id === id2) return L2.pin;
     if (L2.close.id === id2) return L2.close;
+    if (id2 === "says-more" && L2.says.id === id2) return L2.says;
     const row = L2.rows.find((b) => b.id === id2 && b.kind !== "line");
     if (!row || !L2.rowsAt) return null;
     const scroll = Math.max(0, Math.min(rowsScroll, L2.rowsContent - L2.rowsAt.h));
@@ -70627,11 +70628,21 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let barLayout = null;
     let says = "";
     let saysUntil = 0;
-    controls2.onSay((text2) => {
+    let saysRest = "";
+    let saysOpened = false;
+    controls2.onSay((text2, rest) => {
       says = String(text2 ?? "");
-      saysUntil = performance.now() + sayStays(says);
+      saysRest = String(rest ?? "").trim();
+      saysOpened = false;
+      saysUntil = performance.now() + sayStays(saysRest ? `${says}. ${saysRest}` : says);
     });
-    const saidNow = () => says && performance.now() < saysUntil ? says : "";
+    controls2.onSignal((name) => {
+      if (name !== "said:more" || !saysRest || saysOpened || !saidNow()) return;
+      saysOpened = true;
+      saysUntil = performance.now() + sayStays(`${says}. ${saysRest}`);
+    });
+    const saidNow = () => says && performance.now() < saysUntil ? saysOpened ? `${says}. ${saysRest}` : says : "";
+    const saysMore = () => !!saysRest && !saysOpened && !!saidNow();
     const d = {
       sheet,
       bar,
@@ -70659,7 +70670,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         let drew = false;
         if (sig !== sheetDrawn) {
           sheetDrawn = sig;
-          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now } : {} });
+          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
           shownTab = d.section;
           d.tabsScroll = sheetLayout.tabsScroll;
           sheet.width = Math.round(sheetLayout.width * k);
@@ -70699,6 +70710,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           return null;
         }
         for (const b of [L2.pin, L2.close]) if (b && within4(b)) return b.id;
+        if (L2.says.id === "says-more" && within4(L2.says)) return L2.says.id;
         return null;
       },
       barAt(x, y) {
@@ -70764,6 +70776,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return;
     }
     if (id2 === "close") return "close";
+    if (id2 === "says-more") return void controls2.signal("said:more");
     if (id2.startsWith("tab:")) return o.setSection(id2.slice(4));
     if (id2 === "tabs-left" || id2 === "tabs-right") {
       d.tabsScroll = Math.max(0, d.tabsScroll + (id2 === "tabs-left" ? -240 : 240));

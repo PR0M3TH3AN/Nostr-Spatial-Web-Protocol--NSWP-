@@ -85,6 +85,8 @@ export function pressMenu(controls: Controls, d: MenuDrawing, id: string, o: Pre
     return;
   }
   if (id === "close") return "close";
+  // A said line's More: the rest in place, in the strip and on the headset's said line alike.
+  if (id === "says-more") return void controls.signal("said:more");
   if (id.startsWith("tab:")) return o.setSection(id.slice(4));
   if (id === "tabs-left" || id === "tabs-right") {
     d.tabsScroll = Math.max(0, d.tabsScroll + (id === "tabs-left" ? -240 : 240));
