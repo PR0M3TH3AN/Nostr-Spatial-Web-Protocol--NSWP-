@@ -59,7 +59,7 @@ try {
       const c = window.__nswpTest?.controls;
       if (!c?.onSay) return;
       clearInterval(hook);
-      c.onSay((t) => window.__said.push(t));
+      c.onSay((t, more) => window.__said.push(more ? `${t}. ${more}` : t));
     }, 20);
   });
   // Every relay answers that it has nothing, and keeps nothing: nobody is met.
@@ -152,7 +152,7 @@ try {
       const c = window.__nswpTest?.controls;
       if (!c?.onSay) return;
       clearInterval(hook);
-      c.onSay((t) => window.__said.push(t));
+      c.onSay((t, more) => window.__said.push(more ? `${t}. ${more}` : t));
     }, 20);
   }, CLIENT);
   await there.routeWebSocket(/^wss?:\/\//, (ws) =>
@@ -189,7 +189,7 @@ try {
     await cp.waitForTimeout(250);
   }
   results["arrived by that link"] = arrived;
-  check("arrived by that link under the client: \"still in the room\", the microphone on without a press", !!arrived && arrived.mic === true && arrived.said.some((t) => /^You are still in the room, as you were where you came from: .*Your microphone is on\./.test(t)) && /Your microphone is on\./.test(arrived.note ?? ""), { arrived, frame: !!frame });
+  check("arrived by that link under the client: \"still in the room\", the microphone on without a press", !!arrived && arrived.mic === true && arrived.said.some((t) => /^You are still in the room\. As you were where you came from: .*Your microphone is on\./.test(t)) && /Your microphone is on\./.test(arrived.note ?? ""), { arrived, frame: !!frame });
   check("arrived: no page errors", thereErrors.length === 0, thereErrors);
   await there.close();
 } finally {

@@ -213,9 +213,10 @@ export function addRoomControls(
   let last = invited
     ? "You were invited to a private room. Joining shows your IP address to the others in it."
     : "Joining lets you see and hear others here. It shows your IP address to them.";
-  const tell = (text: string) => {
-    last = text;
-    controls.say(text);
+  /** Said for a moment, and kept as the Room row's words until a room's own status takes over: whole there. */
+  const tell = (text: string, more?: string) => {
+    last = more ? `${text}. ${more}` : text;
+    controls.say(text, more);
   };
   const status = () => {
     const s = presence.session;
@@ -1270,7 +1271,8 @@ export function addRoomControls(
         // these wait until the visitor has had a moment to see where they are.
         const early = 2500 - performance.now();
         if (early > 0) await new Promise((done) => setTimeout(done, early));
-        tell(carriedWords(open && !lent ? { from: carried.from, mic: false, offerMic: true } : word?.mic && carried.from === "there" ? { from: carried.from, mic: true } : carried, heard));
+        const said = carriedLine(open && !lent ? { from: carried.from, mic: false, offerMic: true } : word?.mic && carried.from === "there" ? { from: carried.from, mic: true } : carried, heard);
+        tell(said.line, said.more);
       } catch (err) {
         const why = `${carried.from === "arrived" ? "Couldn't join" : "Couldn't stay joined"}: ${err instanceof Error ? err.message : String(err)}`;
         // A world whose rooms are for people who are signed in: signing in starts there, as from Join.
@@ -1362,6 +1364,20 @@ export function carriedWords(carried: Carried, heard: boolean): string {
   const there = carried.from === "there" ? ", as you were where you came from" : "";
   if (heard) return `You are still in the room${there}: others here can see and hear you. Your microphone is on. Leave is where Join was.`;
   return `You are still in the room${there}: others here can see you.${carried.mic ? " Your microphone is off here: the browser didn't allow it." : ""}${carried.offerMic ? " Your microphone is off here: Mic, beside Leave, turns it on." : ""} Leave is where Join was.`;
+}
+
+/**
+ * The same words as one line and the rest (the orchestrator, 2026-12-15: "It becomes one line, "You are in the
+ * room", with a "More" that opens the rest in place. Sign in must never need a scroll on a phone or at a desk"). The
+ * line is where they stand; the rest, behind More, is what others see and hear and the one press for the microphone.
+ * In the menu's strip the line takes one line, so a tab's rows are never pushed out of sight by it
+ * (docs/backlog/room-notice-one-line.md).
+ */
+export function carriedLine(carried: Carried, heard: boolean): { line: string; more: string } {
+  const words = carriedWords(carried, heard);
+  const line = carried.from === "arrived" ? "You are in the room" : "You are still in the room";
+  const rest = words.slice(line.length).replace(/^[,:]\s*/, "");
+  return { line, more: rest.charAt(0).toUpperCase() + rest.slice(1) };
 }
 
 /**

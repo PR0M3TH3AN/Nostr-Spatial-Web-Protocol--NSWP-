@@ -35,9 +35,9 @@ export interface WorldPort {
    */
   run(id: string, typed?: string, file?: Blob): boolean;
   /** Words from the menu itself, shown for a moment ("Your bar is full"). */
-  say(text: string): void;
-  /** Words to show for a moment, from the world or the menu. */
-  onSay(fn: (text: string) => void): () => void;
+  say(text: string, more?: string): void;
+  /** Words to show for a moment, from the world or the menu: the line, and the rest behind More where there is one. */
+  onSay(fn: (text: string, more?: string) => void): () => void;
   /** The menu says something happened: it came up or went (`menuOpen`, `menuClose`), the chat did, a press was made. */
   signal(name: string): void;
   /** The world asks something of the menu by name (to open on a tab, to look again). */
@@ -64,7 +64,7 @@ export function portHere(controls: Controls): WorldPort {
     view: () => controls.view(),
     subscribe: (fn) => controls.subscribe(fn),
     run: (id, typed, file) => controls.run(id, typed, file),
-    say: (text) => controls.say(text),
+    say: (text, more) => controls.say(text, more),
     onSay: (fn) => controls.onSay(fn),
     signal: (name) => controls.signal(name),
     onSignal: (fn) => controls.onSignal(fn),
