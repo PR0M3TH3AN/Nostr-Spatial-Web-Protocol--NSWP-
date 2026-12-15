@@ -28,5 +28,11 @@
     "skins": true,
     "npc": true,
     "companion": true
+  },
+  "woodland": {
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
   }
 }

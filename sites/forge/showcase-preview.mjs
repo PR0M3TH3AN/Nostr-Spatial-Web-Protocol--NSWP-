@@ -141,6 +141,7 @@ try {
       content: "body > :not(#stage):not(script):not(style),#stage>:not(canvas){visibility:hidden!important}",
     });
     const pose = {
+      woodland: [1.8, 5.25, 5, 1],
       emberwick: [0, 3, 0, 5],
       "signal-nine": [0, 5, 0, 9],
       afterlight: [0, 3, 0, 15],
@@ -153,7 +154,7 @@ try {
     }, pose);
     await page.waitForTimeout(600);
     await page.screenshot({ path: join(screens, slug + ".png") });
-    if (published && ["emberwick", "afterlight", "signal-nine", "court-of-the-sun", "switchyard"].includes(slug)) {
+    if (published && ["woodland", "emberwick", "afterlight", "signal-nine", "court-of-the-sun", "switchyard"].includes(slug)) {
       await hiddenStyle.evaluate((el) => el.remove());
       const visitButton = page.getByRole("button", { name: "Visit", exact: true }).first();
       if (!(await visitButton.isVisible())) throw Error("No Visit control");
@@ -174,6 +175,15 @@ try {
       await page.evaluate(() => window.__nswpTest.controls.run("visit-guide"));
       await page.waitForTimeout(800);
       await page.screenshot({ path: join(screens, slug + "-agents.png") });
+      if (slug === "woodland") {
+        // Walk along the dry bank. The other levels have a central path.
+        await page.evaluate(() => window.__nswpTest.teleport(0, 8));
+        await page.waitForFunction(() => window.__nswpTest.state["forge-follower"]?.[1] > 4.3, null, {timeout:10000});
+        await page.evaluate(() => window.__nswpTest.controls.run("visit-companion"));
+        if (errors.length) throw Error(errors.join());
+        await page.close();
+        continue;
+      }
       await page.evaluate(() => window.__nswpTest.teleport(0, -3));
       await page.waitForFunction(() => window.__nswpTest.state["forge-follower"]?.[1] < 2.6, null, { timeout: 10000 });
       await page.evaluate(() => window.__nswpTest.controls.run("visit-companion"));

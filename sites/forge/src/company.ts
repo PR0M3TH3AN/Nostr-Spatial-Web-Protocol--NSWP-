@@ -28,7 +28,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
         const x = ((i % n) + 0.5) / 4 - radius,
           z = (Math.floor(i / n) + 0.5) / 4 - radius;
         const h = floor(x, z);
-        cells[i] = Number(h !== null && h >= 3.8 && h <= 4.49 && f.blockout.clear(x, h, z, 1.6));
+        cells[i] = Number(h !== null && h >= 3.8 && h <= 4.49 && dry(x, z, h) && f.blockout.clear(x, h, z, 1.6));
         i++;
       } while (i < cells.length && performance.now() < end);
       if (i < cells.length) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -47,12 +47,15 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
   }
   const current = () => f.root === door.root && f.exploring && !f.view.active && !f.team?.active;
   const floor = (x: number, z: number) => f.groundBelow(f.recipe(), x, z, 4.5, 4.5);
+  const dry = (x: number, z: number, y: number) => (f.blockout.plan?.level(x * 1000, z * 1000) ?? -32768) <= y * 1000;
   async function summon(role: "guide" | "companion") {
     if (!current() || actors.has(role)) return;
-    const x = role === "guide" ? -1.55 : 1.55,
-      z = role === "guide" ? 0 : 3;
+    // The standard spot can lie below a pond. Try the bank beside the entrance.
+    const x = role === "guide" ? -1.55 : 1.55;
+    let z = role === "guide" ? 0 : 3;
+    if (!dry(x, z, floor(x, z) ?? -Infinity)) z = 3.65;
     const base = floor(x, z);
-    if (base === null || !f.blockout.clear(x, base, z, 1.6)) {
+    if (base === null || !dry(x, z, base) || !f.blockout.clear(x, base, z, 1.6)) {
       c.say("No space for a guide here.");
       return;
     }

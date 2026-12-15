@@ -1,5 +1,6 @@
-// Five editable plans, expressed in metres. Only Forge brushes and kit pigments.
+// Editable plans, expressed in metres. Only Forge brushes and kit pigments.
 // No scene geometry or runtime hooks. Run with node --import tsx.
+import { woodland } from "./woodland.mjs";
 import { collections } from "./src/catalog.ts";
 import { checked, thumbnail } from "./src/library.ts";
 import { stateRoot } from "./src/voxel/recipe.ts";
@@ -447,6 +448,7 @@ function studio() {
   return r;
 }
 export const tours = [
+  ["woodland", "Woodland", "Orchard", "Follow the shore of a forest pond to a waterfall. Watch gusts move through the pines and ferns.", woodland],
   ["emberwick", "Emberwick", "Orchard", "Climb the old mill lane through a hillside village of timber cottages.", orchard],
   ["signal-nine", "Signal Nine", "Fjord", "Follow the orange causeway to a relay station between two pine ridges.", fjord],
   ["afterlight", "Afterlight", "Neon", "Explore a midnight arcade of stacked towers, skybridges and colored light.", neon],

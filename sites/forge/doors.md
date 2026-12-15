@@ -18,7 +18,7 @@ Run from the repository root with the packages built. Review the author, content
 node --import tsx sites/forge/review-post.mjs SLUG NEVENT_OR_HEX_ID KIT "Short description"
 ```
 
-This stages a signed candidate in door/catalog.json and door/posts. The original author retains their signature. For the five first-party examples, edit showcase.mjs and door/policies.json instead. Run `node --import tsx sites/forge/prepare-showcase.mjs posts --update-live` for a revision of a live example. Check the diff before proceeding. Both signing commands use the Forge publisher at ~/.config/nswp/forge.key locally. Never copy it into the checkout or deployment.
+This stages a signed candidate in door/catalog.json and door/posts. The original author retains their signature. For the six first-party examples, edit showcase.mjs and door/policies.json instead. Run `node --import tsx sites/forge/prepare-showcase.mjs posts --update-live` for a revision of a live example. Check the diff before proceeding. Both signing commands use the Forge publisher at ~/.config/nswp/forge.key locally. Never copy it into the checkout or deployment.
 
 Each kind 1 post has an immutable ID. The author's project identifier stays stable across revisions. The door uses the Forge publisher and a stable d tag of forge-SLUG. Its e tag pins the reviewed post, x pins the recipe hash and forge-door repeats the creator's choices. An author's newer post needs a fresh review to change the public door. The app verifies the signed post from /posts/ID.json and falls back to relays for that exact event.
 
@@ -48,6 +48,6 @@ node --import tsx sites/forge/release-doors.mjs --readback DOOR_ID ...
 
 ## Visitor features and limits
 
-The kit handles rooms, voice, saves, allowed portable items and optional VRM or GLB player models. Recipes contain data only. An enabled guide greets visitors. **Visit → Call local companion** starts a follower on this device. Its walkable map covers the nearly level central 20 m square of the demos. Check that area on every new candidate. Actors pause in editing, overview and co-editing. They have no shared simulation, personal cross-world identity or remote AI service.
+The kit handles rooms, voice, saves, allowed portable items and optional VRM or GLB player models. Recipes contain data only. An enabled guide greets visitors. **Visit → Call local companion** starts a follower on this device. Its walkable map covers the nearly level central 20 m square of the demos. Check that area on every new candidate. Woodland uses the dry shore beside the entrance for both agents. Actors pause in editing, overview and co-editing. They have no shared simulation, personal cross-world identity or remote AI service.
 
 The optional agent code uses the NSWP Agents playground rules. Run `node sites/forge/refresh-rules.mjs /path/to/nswp-agents` to regenerate src/rules.mjs from the pinned commit in that script. Three.js stays external to that bundle.
