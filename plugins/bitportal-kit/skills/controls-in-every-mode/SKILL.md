@@ -167,6 +167,7 @@ controls.worldMenu({ name: "COMBATRIG", icon: "trophy", press: () => game.showIn
 ```
 
 - In games the key left of 1 and a two-finger hold summon your own menu first. The Arch opens BitPortal directly. Hide game panels until dismissal and restore the same state.
+- Start with tabs the kit draws (the first line above): they are the same at a desk, on a phone and on the forearm, so the menu works in a headset from the first second. The template's example game does this (`src/scenes/game.ts`: Pause, Start over, Sign in, and play stops on `menuOpen`). A menu you draw yourself as a page over the view isn't shown in a headset: keep the game playable there without it.
 - A game that draws its own interface gives `toggle: true` with its `press`: the arch is then a toggle. No tile beside it; while BitPortal's menu is open the arch's spot shows your tile ("Back to …"), and its press puts BitPortal's menu away as Close does: restore your view on `menuClose` (`controls.onSignal`). Your `press` is the summons's; the arch, the quiet mark too, is BitPortal's. At a desk, on a phone and on the arm alike. `trials/game-standard.mjs` in the NSWP repository checks a game against the standard; `trials/game-example/game.js` there is a reference.
 - It is refused (false, and a line in the console) for a name that could pass for BitPortal's ("BitPortal", "Menu"), the arch's or a door's icon, BitPortal's own tabs, or a name over 24 characters.
 - Shift with `~` is yours, for a console of your own. The plain `~` is the visitor's.
