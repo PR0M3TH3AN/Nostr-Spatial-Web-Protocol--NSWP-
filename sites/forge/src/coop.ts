@@ -169,9 +169,11 @@ export class Coop {
         this.inbox.set(who, frame.op);
         void this.drain();
       });
-    c.addSection({ id: "forge-team", label: "Co-op", icon: "room", note: () => this.status });
-    const section = "forge-team";
-    c.add(
+    const section = "forge";
+    c.add({id:"fg-tab-team",section,label:"Co-op",icon:"room",on:()=>f.panel==="team",act:()=>{f.setMode("off");f.panel="team";}});
+    const addTeam=(...rows:Parameters<typeof c.add>)=>c.add(...rows.map(row=>({...row,hidden:()=>f.panel!=="team"||!!row.hidden?.()})));
+    addTeam(
+      {id:"team-status",section,kind:"line",label:()=>this.status,act(){}},
       {
         id: "team-info",
         section,
@@ -200,7 +202,7 @@ export class Coop {
       const offered = () => this.offers()[i],
         waiting = () => this.waiting()[i],
         peer = () => this.live?.seats[i];
-      c.add(
+      addTeam(
         {
           id: "team-join-" + i,
           section,

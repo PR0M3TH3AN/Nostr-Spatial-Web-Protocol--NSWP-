@@ -12,6 +12,8 @@ export function asBackdrop(recipe: Recipe): Backdrop {
   const source = structuredClone(recipe);
   if (source.studio) {
     source.studio.lights = [];
+    delete source.studio.entities;
+    delete source.studio.signs;
     delete source.studio.backdrop;
   }
   return { source, scale: 8, x: 0, z: 0, y: Math.min(24000, Math.max(-8000, hillsHeight(source, 0, 0) + 300)), yaw: 0 };

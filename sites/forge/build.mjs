@@ -37,6 +37,7 @@ const common = {
 await build({
   ...common,
   entryPoints: { app: join(dir, "src", "main.ts") },
+  define: { __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
@@ -253,6 +254,9 @@ if (!process.argv.includes("--before-pictures")) {
       writeFileSync(join(out, "previews", file), bytes);
     }
   }
+  writeFileSync(join(out,"forge-doors.json"),JSON.stringify(catalog.map(row=>({
+    row:{...row,published:read("posts/"+row.post+".json").created_at},event:read(row.slug+".event.json")
+  }))));
   mkdirSync(join(out, ".well-known"));
   writeFileSync(join(out, ".well-known/nswp.json"), JSON.stringify(manifest, null, 2) + "\n");
 }

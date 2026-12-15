@@ -145,7 +145,7 @@ try {
           v.name,
           v.errors,
           (await v.state())?.team,
-          await v.ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "forge-team")),
+          await v.ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "forge")),
         );
       throw Error(name);
     }
@@ -154,6 +154,7 @@ try {
   await need("Peers in the same room", async () => others(await a.room()).length && others(await b.room()).length);
   for (const v of [a, b]) {
     await need("Forge ready · " + v.name, async () => (await v.state())?.ready);
+    await v.act("fg-tab-team");
     await v.act("team-view");
     await need("Overview · " + v.name, async () => (await v.state()).overview);
   }
@@ -169,6 +170,8 @@ try {
       y = await b.state();
     return x.team.includes("Revision " + n) && y.team.includes("Revision " + n) && x.ready && y.ready && x.root === y.root;
   };
+  await b.act("fg-tab-terrain");
+  await a.act("fg-tab-terrain");
   await b.act("fg-natural");
   await need("Guest paint confirmed with the same hash", () => same(1));
   await a.act("forge-add");
@@ -185,9 +188,11 @@ try {
   await need("Builder room on both clients", async () => (await same(4)) && (await a.state()).blocks === 1);
   const late = await visitor("Late editor");
   await need("Late editor loaded", async () => (await late.state())?.ready);
+  await late.act("fg-tab-team");
   await late.act("team-view");
   await need("New arrival sees the host", () => late.has("team-join-0"));
   await late.act("team-join-0");
+  await a.act("fg-tab-team");
   await need("Second permission request", () => a.has("team-allow-0"));
   await a.act("team-allow-0");
   await need("Late replay reconstructs all four revisions", async () => (await late.state()).root === (await a.state()).root);

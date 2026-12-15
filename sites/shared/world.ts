@@ -64,7 +64,9 @@ export interface WorldKit {
   editorRayBlocked?(slot: number): boolean;
   editorCovered?(): boolean;
   editMenu?(tab: string): void;
-  editView?(change: () => void, landing?: [number, number]): void;
+  closeEditor?(): void;
+  visitWorld?(url: string,title: string,naddr:string): void;
+  editView?(change: () => void, landing?: [number, number], yaw?: number): void;
   scene: THREE.Scene;
   /**
    * The words of a performance on the visitor's screen and in a headset, as they are sung (protocol/18-performances.md,
@@ -960,15 +962,17 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const kit: WorldKit = {
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
     editMenu: (tab) => hud.setOpen(true, tab),
+    closeEditor: () => hud.setOpen(false),
+    visitWorld: (url,title,naddr) => void goLink(url,title,naddr),
     editorRayBlocked: (slot) => {
       aimFrom(controllers[slot]!);
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
     },
     editingBlocked: () => xrConsole.open || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
-    editView: (change, landing) => faded(() => {
+    editView: (change, landing, yaw) => faded(() => {
       stroll.stop();
       change();
-      if (landing && canStand(...landing)) putHead(...landing);
+      if (landing && canStand(...landing)) putHead(...landing, yaw === undefined ? undefined : yaw - 180);
     }),
     scene,
     solid: (footprint) => solids.add(footprint),
@@ -1288,7 +1292,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    * and their Airlock shows the whole card (`ask`), whatever "Ask at each door" says: where it really leads, and
    * whether it is a world at all. A link that didn't open lets them go on, as a door does, with nothing to step out of.
    */
-  const goLink = async (url: string) => {
+  const goLink = async (url: string,title="a link from the chat",naddr?:string) => {
     if (state.leaving) return;
     state.leaving = true;
     state.left = "chosen";
@@ -1296,9 +1300,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     sounds.play("cross");
     const left = bagging.leftBehind();
     if (left) controls.say(left);
-    await crossing.leave({ title: "a link from the chat", address: host(url) });
+    await crossing.leave({ title, address: host(url) });
     document.body.classList.add("leaving");
-    await portal.go({ url }, {
+    await portal.go({ url, ...(naddr?{naddr}:{}) }, {
       xrSession: renderer.xr.getSession(),
       ...travelling(),
       moving: movingNow(),

@@ -47,7 +47,7 @@ for (const { slug, doc, name, kit, summary } of demos) {
     if (!template) throw Error("Signing policy declined " + slug);
     post = finalizeEvent(template, secret);
   }
-  const row = { slug, name, kit, summary, world, root, author: publisher, post: post.id, ...p };
+  const row = { slug, name, kit, summary, world, root, author: publisher, post: post.id, ...(doc.recipe.studio?.entities ? {spawn:doc.recipe.studio.entities[0]} : {}), ...p };
   await verifyLevel(row, post);
   if (mode === "posts") put("posts/" + post.id + ".json", post);
   rows.push(row);

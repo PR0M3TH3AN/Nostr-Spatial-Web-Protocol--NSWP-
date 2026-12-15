@@ -6,6 +6,8 @@ import { type Recipe, type Stroke } from "./voxel/recipe.js";
 import { studio, type Studio } from "./voxel/studio.js";
 
 const fields = [
+  "entities",
+  "signs",
   "blocks",
   "lights",
   "plants",
@@ -75,7 +77,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
       if (!Array.isArray(p) || !fields.includes(p[0]) || seen.has(p[0])) throw Error("Unknown or repeated field.");
       const field = p[0];
       seen.add(field);
-      if (["blocks", "lights", "plants", "marks", "joints"].includes(field)) {
+      if (["signs", "entities", "blocks", "lights", "plants", "marks", "joints"].includes(field)) {
         const a = next[field] ?? [];
         if (
           !Array.isArray(a) ||
@@ -90,7 +92,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
           throw Error("Invalid list edit.");
         const list = [...a];
         list.splice(p[1], p[2], ...(p[3] as typeof list));
-        if (!list.length && (field === "plants" || field === "marks" || field === "joints")) delete next[field];
+        if (!list.length && (field === "signs" || field === "entities" || field === "plants" || field === "marks" || field === "joints")) delete next[field];
         else Object.assign(next, { [field]: list });
       } else {
         if (p.length !== 2) throw Error("Invalid setting.");

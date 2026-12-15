@@ -10,7 +10,7 @@
  *   ?root=<hex>    reopen the state kept on this device under that hash (checked against it)
  *   ?recipe=<url>  open a recipe from a file (same site), checked and named by its hash
  *   ?seed=<n>      a new world from a seed
- * With none, the last state kept on this device, or a new world from seed 1.
+ * Use ?resume=1 for the guest draft. Plain arrivals always open a flat, unsaved editor.
  */
 import * as THREE from "three";
 import { Coop } from "./coop.js";
@@ -23,6 +23,7 @@ import { myWorlds } from "./worlds.js";
 import { opening } from "./opening.js";
 
 import { doorAt, readLevel } from "./doors.js";
+import { entryPoint, defaultEntrance } from "./entities.js";
 import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
@@ -53,19 +54,7 @@ void startWorld({
   palette: { ground: 0x202630, accent: 0xffad54, text: "#f5f7ff" },
   environment: { skyline: false, constellations: false, dust: false },
   entryPoints: {
-    "main-entrance": {
-      position: [0, 0, 4],
-      yaw: 0,
-      places: [
-        { position: [-1.2, 0, 4], yaw: 0 },
-        { position: [1.2, 0, 4], yaw: 0 },
-        { position: [-2.4, 0, 4], yaw: 0 },
-        { position: [2.4, 0, 4], yaw: 0 },
-        { position: [0, 0, 5.2], yaw: 0 },
-        { position: [-1.2, 0, 5.2], yaw: 0 },
-        { position: [1.2, 0, 5.2], yaw: 0 },
-      ],
-    },
+    "main-entrance": entryPoint(level?.spawn ?? defaultEntrance),
   },
   doors: level ? [] : studio.doors,
   middle: [0, 0],
@@ -171,7 +160,8 @@ void startWorld({
         forge.listenHeadset();
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
-        if (!(await forge.build(!level && o.from !== "recovery"))) return;
+        if (!(await forge.build(!level && o.from !== "recovery" && o.from !== "new"))) return;
+        if(level?.spawn && !forge.checkEntrance().ok) throw Error("Blocked arrival");
         authoring(kit, forge);
         rows(forge);
         forge.team = new Coop(kit, forge);
@@ -211,6 +201,7 @@ void startWorld({
         recipe: () => (forge ? structuredClone(forge.recipe()) : null),
         offset: () => forge?.groundOffset ?? null,
         groundHere: () => forge?.groundHere() ?? null,
+        arrival: () => forge?.checkEntrance(),
         eyeClear: () => forge?.eyeClearNow() ?? null,
         canStand: (x: number, z: number) => forge?.canStand(x, z) ?? false,
         signs: () => forge?.signTops() ?? null,

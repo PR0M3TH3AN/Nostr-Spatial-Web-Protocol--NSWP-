@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge discovery and controls.** Start blank, recover local drafts and browse verified #forge posts, official worlds and rated doors. Edit or visit from My Worlds. Place signs and wire buttons to local Director signals.
+
+- **Forge entrances and ground attachment.** Place and turn a group of eight in Entities, then test the arrival. A reviewed world can use its saved entrance. Trees, ground cover and new free-standing lights follow sculpted terrain while buildings keep their elevations.
+
 ## 0.159.0
 
 - **The kit's plugin, cut for kit 0.159.0** (`plugins/bitportal-kit/`, version 0.159.0): changed since kit 0.158.0: add-the-kit-to-an-existing-site, port-a-game. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

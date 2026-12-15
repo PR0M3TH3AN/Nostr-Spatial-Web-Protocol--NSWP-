@@ -170,12 +170,47 @@ export class Planting {
       const tree=kind==="pine"||kind==="oak";
       const a=mesh.instanceMatrix.array;
       for(let i=0;i<mesh.count;i++){
+        if(a[i*16+13]<-999)continue;
         const dx=a[i*16+12]-x,dz=a[i*16+14]-z;
         const d2=dx*dx+dz*dz;
         if(tree)this.trees=Math.max(this.trees,1-d2/100);
         this.brush=Math.max(this.brush,1-d2/(tree?49:12));
       }
     }
+  }
+  // The visible plants stay in their existing batches during a stroke.
+  // Only changed columns need a new height. The accepted recipe is untouched.
+  private readonly lifted = new Map<T.InstancedMesh,Map<number,number>>();
+  preview(columns: Set<number>, support: (x:number,z:number)=>number) {
+    for(const mesh of this.batches.values()){
+      const data=mesh.instanceMatrix.array;
+      let changed=false;
+      for(let i=0;i<mesh.count;i++){
+        const at=16*i, x=Math.round(data[at+12]*1000), z=Math.round(data[at+14]*1000);
+        if(!columns.has(Math.min(3,Math.floor(x/8000))*8+Math.min(3,Math.floor(z/8000))))continue;
+        const y=support(x,z);
+        // Unsupported roots are clipped by the vertex shader until soil returns.
+        const next=Number.isFinite(y)?y/1000:-1000;
+        if(Math.abs(next-data[at+13])<.0001)continue;
+        let saved=this.lifted.get(mesh);
+        if(!saved)this.lifted.set(mesh,saved=new Map());
+        if(!saved.has(at))saved.set(at,data[at+13]);
+        data[at+13]=next;
+        changed=true;
+      }
+      if(changed){
+        mesh.frustumCulled=false;
+        mesh.instanceMatrix.needsUpdate=true;
+      }
+    }
+  }
+  restore(){
+    for(const [mesh,saved] of this.lifted){
+      for(const [at,y] of saved)mesh.instanceMatrix.array[at+13]=y;
+      mesh.instanceMatrix.needsUpdate=true;
+      mesh.frustumCulled=true;
+    }
+    this.lifted.clear();
   }
   constructor(private group: T.Group,wind:Wind) {
     this.material.onBeforeCompile=shader=>{
@@ -184,6 +219,7 @@ export class Planting {
       shader.uniforms.forgeWindClock=wind.clock;
       shader.vertexShader=windGLSL+"attribute vec2 forgeFlex; uniform vec2 forgePlantEye;\n"+shader.vertexShader.replace(
         "#include <begin_vertex>",`#include <begin_vertex>
+        if(instanceMatrix[3].y < -999.){gl_Position=vec4(2.,2.,2.,1.);return;}
         float clearance=length(forgePlantEye-instanceMatrix[3].xz);
         float radius=length(instanceMatrix[0].xyz);
         float thin=smoothstep(.14,.42+radius*1.46,clearance);

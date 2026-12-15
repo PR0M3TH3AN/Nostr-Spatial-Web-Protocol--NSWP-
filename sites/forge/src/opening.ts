@@ -25,7 +25,7 @@ export async function opening(location: URL): Promise<Opening> {
         return { recipe: checked(JSON.parse(new TextDecoder().decode(bytes))), from: "recipe" };
       }
       if (seed !== null) return { recipe: newRecipe(Number(seed) >>> 0), from: "seed" };
-      root = localStorage.getItem("forge:last");
+      root = q.get("resume")==="1" ? localStorage.getItem("forge:last") : null;
       if (root === null) {
         const recipe = newRecipe(1);
         recipe.terrain.heightMm = 0;

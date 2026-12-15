@@ -2,12 +2,36 @@
 
 **Start at a desk.** Open **Overview**, choose **Room** and drag a rectangle at least 3 m across in each direction. The mint threshold shows the entrance. Without a nearby floor it faces the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
 
-**On a phone** the workspace starts in Explore. Open **Worlds** for saves or **Edit** to show a sliding strip of tools. **In VR** turn the wrist toward you and choose the Forge tile for Editor, My Worlds or Co-op. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+**On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** turn the wrist toward you and choose the Forge tile for Editor or My Worlds. Co-op is under Editor. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+
+## Browse worlds
+
+The Forge door and the site root start a blank editor. A previous local draft stays available in **My Worlds**. Use `?resume=1` to request the last local workspace explicitly. A direct link to a reviewed level opens that destination as a visitor.
+
+Open **Worlds** or the **My Worlds** wrist tab. Browse Official for releases from the Forge key, Community for signed public #forge creations, or your own posts when signed in. Search titles, descriptions, kits or author keys. Filter by category and switch from newest to door ratings. Ratings reflect your own and available followed accounts' votes. Public results are a bounded relay sample. Newer verified posts replace older versions by maker and world. Private saves and device drafts stay separate.
+
+Choose **Edit a copy** to build on another maker's post. **Travel here** goes to a reviewed door. If there is only a recipe, **Playtest a copy** explores it locally. A public post on its own does not publish a door.
+
+## Make a sign, button or gate
+
+Use **Signs** or **Editor → Entities → Signs & buttons**. Aim at a wall, ground or a console top to place a panel. Set width, face, type, colour and text. Use **Letters** for a label without a backing. There are four system font families, widths from 0.2 to 8 m and up to 16 panels per world.
+
+For a working entrance, put a **Switch** beside a doorway. Set its text to “Open” and its second text to “Close”. Place **Gate · open on signal** in the opening. Give both the same signal number. Explore and use the switch to open the passage. Add a display with the same signal to show “Locked” or “Welcome” across the room.
+
+**Start game** sets a signal and **Stop game** clears it. Use that to switch screens or spawn and remove a simple prop. Wind and travel to a reviewed level are also available. Button rules run through the Director locally. Play state resets between tests. The controls do not delete arbitrary objects or launch a campaign by themselves.
+
+## Choose the main entrance
+
+Select **Overview → Entities** on desktop. In VR open **Editor → Entities → Player spawn** on the wrist. Aim at open terrain or a walkable floor. Tap or drag with the trigger to move the group. The golden figure is the first arrival. Seven mint figures show the other places reserved for a room. The arrow points forward. Turn by 15° at a time, use Free for fine placement or Snap for alignment, then choose **Test arrival**. End co-op before testing. Close the inspector to resume other tools.
+
+A crossed marker needs attention. Look for a drop, water, a wall or a low ceiling. The check uses all eight places. An unfinished entrance can stay in a draft. **Restore** returns to the original positions. Old landscapes keep those positions until edited. Entrance placement uses the normal save, co-op and undo paths. This first entity is the default entrance only. Named spawns and in-editor panorama capture are separate work.
+
+Plants and newly placed terrain lights follow the rendered soil. Raising or digging updates the preview. If soil disappears, unsupported growth is hidden until support returns. Building elevations stay fixed. Existing lights and lights placed on structures keep their authored height. Test arrival again after changing the ground or a floor. A door still requires the [operator workflow](doors.md).
 
 ## Create together
 
 1. Everyone joins the same BitPortal room and opens the same revision. An empty flat studio works too. For a shared design use the same file or exact public event. Enter **Overview** or use **Co-op → Enter Overview**.
-2. One builder chooses **Co-op → Host shared editing**. Others choose **Ask to join**. Check the name and short session key before pressing **Allow**. Use a private room for private designs. Everyone in the room can read the edit messages, including people without permission to edit.
+2. One builder chooses **Editor → Co-op → Host shared editing**. Others choose **Ask to join**. Check the name and short session key before pressing **Allow**. Use a private room for private designs. Everyone in the room can read the edit messages, including people without permission to edit.
 3. Sculpt, erode, place structures, plant and change the lighting. A drag previews locally. On release the host checks and orders the proposal. Wait for the revision number before the next action. Disjoint concurrent strokes can both land. If an edit conflicts, try it again on the latest revision. Undo removes your latest independent terrain stroke. Layout undo and redo are unavailable during the session.
 4. Use **My Worlds** on the host to save the current revision to the device or to BitLogin. Other builders can save a copy. Each client also keeps its usual local recovery state when space permits. Publishing a public Nostr event requires a separate review and confirmation. Anyone with a copy can share it independently.
 5. The host can remove builders or end the session. Each client keeps its last verified version. End co-op to walk, switch worlds or replace scenery. If the host disappears, compare hashes and choose a shared save before hosting again. There is no automatic host election.

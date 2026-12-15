@@ -8,7 +8,7 @@ import type { Forge } from "./forge.js";
 // give a scene, credentials, network or an external decider to a recipe.
 export function company(kit: WorldKit, f: Forge, door: Door) {
   const c = kit.controls,
-    section = "forge-visit";
+    section = "forge";
   const actors = new Map<string, ReturnType<typeof actor>>();
   let time = 0,
     started = false,
@@ -102,8 +102,10 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
       kit.note("forge-" + role, false);
     }
   }
-  c.addSection({ id: section, label: "Visit", icon: "look", note: () => door.name + " · " + door.kit });
-  c.add(
+  f.panel="visit";
+  c.add({id:"fg-tab-visit",section,label:"Visit · "+door.name,icon:"look",on:()=>f.panel==="visit",act(){f.setMode("off");f.panel="visit";}});
+  const addVisit=(...rows:Parameters<typeof c.add>)=>c.add(...rows.map(row=>({...row,hidden:()=>f.panel!=="visit"||!!row.hidden?.()})));
+  addVisit(
     { id: "visit-about", section, kind: "line", label: () => door.summary, act() {} },
     {
       id: "visit-guide",

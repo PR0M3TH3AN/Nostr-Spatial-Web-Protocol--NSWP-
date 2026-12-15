@@ -159,9 +159,12 @@ it("verifies the last-used save and leaves it untouched on a failed open", async
   const root = f.root!;
   vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: vi.fn() });
   const here = new URL("https://forge.test/");
-  expect((await opening(here)).from).toBe("last");
+  expect((await opening(here)).from).toBe("new");
+  expect((await opening(here)).recipe.terrain.heightMm).toBe(0);
+  const resume=new URL("?resume=1",here);
+  expect((await opening(resume)).from).toBe("last");
   storage.set("forge:" + root, JSON.stringify({ seed: 5 }));
-  const fallback = await opening(here);
+  const fallback = await opening(resume);
   expect(fallback.from).toBe("recovery");
   expect((await opening(new URL("?root=" + root, here))).from).toBe("recovery");
   const build = f.build(false);

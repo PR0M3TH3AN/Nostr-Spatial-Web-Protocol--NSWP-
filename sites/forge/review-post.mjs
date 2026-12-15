@@ -37,6 +37,7 @@ const row = {
   summary,
   world,
   root,
+  ...(doc.recipe.studio?.entities ? {spawn:doc.recipe.studio.entities[0]} : {}),
   author: e.pubkey,
   post: id,
   items,

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { getTagValue, verifyEvent, parseWorldEvent, finalizeEvent, prepareForWorld } from "@nswp/core";
 import { catalog, doorAt, origin, publisher, verifyLevel } from "../src/doors.js";
 import { publicNote } from "../src/cloud.js";
+import { defaultEntrance } from "../src/entities.js";
 import { policyTag } from "../src/policy.js";
 const read = (file: string) => JSON.parse(readFileSync(new URL("../door/" + file, import.meta.url), "utf8"));
 it("keeps projects and room paths distinct", () => {
@@ -27,6 +28,8 @@ for (const row of catalog)
     expect(door.tags).toContainEqual(policyTag(row));
     expect(door.tags).toContainEqual(["t", "forge"]);
     expect(door.content).toContain("#forge");
+    const spawn = row.spawn ?? defaultEntrance;
+    await expect(verifyLevel({ ...row, spawn: { ...spawn, yaw: (spawn.yaw + 1) % 360 } }, event)).rejects.toThrow("entrance");
     await expect(verifyLevel({ ...row, companion: !row.companion }, event)).rejects.toThrow();
     await expect(verifyLevel({ ...row, author: "0".repeat(64) }, event)).rejects.toThrow();
     await expect(verifyLevel(row, { ...event, content: "different" })).rejects.toThrow();

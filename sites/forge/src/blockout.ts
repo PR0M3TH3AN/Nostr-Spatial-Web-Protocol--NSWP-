@@ -1,3 +1,4 @@
+import { entrance, type Spawn } from "./entities.js";
 import { Landscape, N, small } from "./landscape.js";
 import {Wind} from "./wind.js";
 import {Water} from "./water.js";
@@ -18,7 +19,7 @@ import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS,
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 
-export type Tool = Brush | "land" | "plant" | "path" | "light" | "select";
+export type Tool = Brush | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -101,6 +102,7 @@ export class Blockout {
   pathWidth=1600;
   follow=true;
   terrain?: Ground;
+  soil?: Ground;
   readonly planting:Planting;
   seed:Seed="oak";
   layer:Layer="pond";
@@ -155,6 +157,8 @@ export class Blockout {
     this.waterKey=waterKey;
   }
   private waterDirty=false;
+  draftSpawn?: Spawn;
+  onSpawnPreview?: (spawn?:Spawn)=>void;
   private draftPlants?:Plant[];
   private plantChanged=false;
   private readonly plantHeights=new Map<number,number>();
@@ -166,7 +170,7 @@ export class Blockout {
       const key=x*65536+z;
       let value=this.plantHeights.get(key);
       if(value===undefined){
-        value=this.terrain?.(x,z)??0;
+        value=(this.soil ?? this.terrain)?.(x,z)??0;
         if(this.plantHeights.size>=2048)this.plantHeights.clear();
         this.plantHeights.set(key,value);
       }
@@ -178,7 +182,7 @@ export class Blockout {
       const y=sample(p.x,p.z),h=(small(p)?.5:6)*(p.scale??100)/100;
       if(!Number.isFinite(y)||y<this.plan!.level(p.x,p.z)-30||y/1000+h>24)return false;
       // A tree needs stable soil across its roots. Reject cliffs and lips.
-      if(!small(p)&&!manual.includes(p)){
+      if(!small(p)){
         const reach=Math.round(375*(p.scale??100)/100);
         for(const [dx,dz] of [[reach,0],[-reach,0],[0,reach],[0,-reach]]){
           const y2=sample(p.x+dx,p.z+dz);
@@ -320,6 +324,7 @@ export class Blockout {
   get dimensions() {
     const p = this.pending;
     if (this.traceError) return this.traceError;
+    if (this.draftSpawn) return "Main entrance";
     if(this.draftMark)return this.layer+" · "+this.radius/1000+" m radius";
     if(this.draftPlants)return this.seed+" · "+this.draftPlants.length+" planted";
     if (p?.sketch && this.sketching) {
@@ -419,6 +424,9 @@ export class Blockout {
       attr.needsUpdate = true;
     }
   }
+  followSoil(){
+    if(this.state.lights.some(l=>l.aboveSoil!==undefined))this.updateLights(this.state,false);
+  }
   private updateLights(s:Studio,changed:boolean) {
     const matrix=new THREE.Matrix4();
     this.lamps.count = s.lights.length;
@@ -430,9 +438,11 @@ export class Blockout {
         this.model.add(light);
       }
       const light = this.lights[index];
-      light.position.set(l.x, l.y, l.z).multiplyScalar(0.001);
+      const h=l.aboveSoil===undefined?l.y:(this.soil?.(l.x,l.z)??NaN)+l.aboveSoil;
+      light.visible=Number.isFinite(h);
+      light.position.set(l.x, light.visible?h:0, l.z).multiplyScalar(0.001);
       light.color.setHex(l.color);
-      this.lamps.setMatrixAt(index, matrix.makeTranslation(light.position));
+      this.lamps.setMatrixAt(index, light.visible?matrix.makeTranslation(light.position):matrix.makeScale(0,0,0));
       this.lamps.setColorAt(index, light.color.clone().lerp(white, 0.4));
     });
     for (const m of changed ? [this.boxes, this.lamps] : [this.lamps]) {
@@ -494,16 +504,22 @@ export class Blockout {
     for (const mesh of [this.roofs.peak,this.roofs.cap]) mesh.visible = !hide && mesh.count > 0;
   }
   // Intersect only the small analytic brush boxes. During a drag use the plane through its first point.
+  private readonly contact=new THREE.Vector3();
+  readonly faceNormal=new THREE.Vector3();
+  readonly aimDir=new THREE.Vector3();
+  get onSoil(){return !this.hover;}
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
     if((this.tool==="plant"||this.tool==="land") && !landing)return terrain;
     this.ray.set(o, d);
+    this.aimDir.copy(d);
+    this.faceNormal.set(0,1,0);
     this.hover = null;
     if (this.handles.active !== undefined) return this.handles.project(this.ray, this.at);
     if (this.tool === "select" && !landing && this.handles.mesh.visible) {
       const handle = this.handles.hit(this.ray, this.at);
       if (handle) return handle;
     }
-    if (this.start && this.tool !== "light" && Math.abs(d.y) > 0.0001) {
+    if (this.start && this.tool !== "light" && this.tool !== "spawn" && Math.abs(d.y) > 0.0001) {
       const t = (this.start[1] - o.y) / d.y;
       if (t >= 0) {
         this.ray.at(t,this.at);
@@ -519,6 +535,15 @@ export class Blockout {
       for (let i=group.start; i<group.end; i++) {
         const { box, index, floor, ceiling, detail } = this.colliders[i];
         if (detail || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
+        if(this.tool==="sign" && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
+          const n=this.faceNormal.set(0,0,0);
+          let edge=Infinity;
+          for(const axis of ["x","y","z"] as const)for(const side of ["min","max"] as const){
+            const gap=Math.abs(this.tmp[axis]-box[side][axis]);
+            if(gap<edge){edge=gap;n.set(0,0,0);n[axis]=side==="min"?-1:1;}
+          }
+          n.transformDirection(group.matrix);
+        }
         this.tmp.applyMatrix4(group.matrix);
         const dist = o.distanceToSquared(this.tmp);
         if (dist > best) continue;
@@ -527,18 +552,19 @@ export class Blockout {
         hit = landing && !floor ? null : this.at.copy(this.tmp);
       }
     }
-    const sketch=this.sketches.aim(this.ray,best,this.at);
+    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"?this.faceNormal:undefined);
     if (sketch) {
       best=o.distanceToSquared(this.at);
       this.hover={index:sketch.index,light:false};
       hit=landing && !sketch.support ? null : this.at;
     }
-    if (!this.start && !landing && this.tool && this.tool!=="select" && this.tool!=="light") {
+    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="select" && this.tool!=="light") {
       const guide=hit && this.alignment.find(hit.x*1000,hit.z*1000,hit.y*1000,this.model.scale.x);
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
     if (this.tool === "select")
       for (let i = 0; i < this.lights.length; i++) {
+        if(!this.lights[i].visible)continue;
         const p = this.lights[i].position;
         const dist = o.distanceToSquared(p);
         if (dist < best && this.ray.distanceSqToPoint(p) < 0.09) {
@@ -572,6 +598,10 @@ export class Blockout {
     this.start = at.toArray();
     this.alignment.reset();
     this.stroke.visible=false;
+    if(this.tool==="spawn"){
+      this.move(at);
+      return true;
+    }
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
       this.draftMark={kind:this.layer,radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{depth:this.waterDepth}:{}),...(this.layer==="forest"?{scale:this.plantScale}:{})};
@@ -668,7 +698,7 @@ export class Blockout {
   }
   private sample(at: THREE.Vector3) {
     const points=this.samples, first=points[0], tool=this.tool!;
-    if (tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
+    if (tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
     const closed=tool==="room" || tool==="floor";
     const y=this.start![1], scale=this.model.scale.x;
     const tol=Math.min(240,Math.max(45,3/scale));
@@ -715,7 +745,17 @@ export class Blockout {
     this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError,this.pending?.sketch?.grades ? knotHeights(this.pending) : undefined);
   }
   move(at: THREE.Vector3) {
-    if (!this.start || !this.tool) return;
+    if (!this.start || !this.tool || this.tool==="sign") return;
+    if(this.tool==="spawn"){
+      const snap=(v:number)=>Math.round(v*1000/this.interval)*this.interval||0;
+      const x=snap(at.x), z=snap(at.z);
+      const floor=this.hover && !this.hover.light ? Math.round(at.y*1000) : undefined;
+      if(this.draftSpawn?.x===x && this.draftSpawn.z===z && this.draftSpawn.floor===floor)return;
+      const {kind,id,yaw}=entrance(this.state.entities);
+      this.draftSpawn={kind,id,yaw,x,z,...(floor===undefined?{}:{floor})};
+      this.onSpawnPreview?.(this.draftSpawn);
+      return;
+    }
     if(this.tool==="land")return this.traceLand(at);
     if(this.tool==="plant")return this.plant(at);
     if (this.tool==="path" || this.sketching) { this.sample(at); return; }
@@ -881,6 +921,10 @@ export class Blockout {
   }
   cancel() {
     this.draftMark=undefined;
+    if(this.draftSpawn){
+      this.draftSpawn=undefined;
+      this.onSpawnPreview?.();
+    }
     if(this.draftPlants){
       this.draftPlants=undefined;
       if(this.plantChanged)this.refreshPlants();
@@ -921,7 +965,7 @@ export class Blockout {
       this.outline.scale.set(b.w, b.h, b.d).multiplyScalar(0.001);
     } else if (l) {
       this.outline.rotation.y = 0;
-      this.outline.position.set(l.x, l.y, l.z).multiplyScalar(0.001);
+      this.outline.position.copy(this.lights[this.pick!.index].position);
       this.outline.scale.setScalar(0.38);
     }
   }
@@ -929,9 +973,16 @@ export class Blockout {
     const s = structuredClone(this.state);
     const b = this.pending;
     const pulled = this.handles.active;
+    const spawn=this.draftSpawn;
     const error=this.traceError, plants=this.draftPlants, mark=this.draftMark;
     this.cancel();
     if (error) throw Error(error);
+    if(spawn){
+      const prior=this.state.entities?.[0];
+      if(prior && prior.x===spawn.x && prior.z===spawn.z && prior.floor===spawn.floor)return this.state;
+      s.entities=[spawn];
+      return layout(s);
+    }
     if(mark){
       if(mark.kind==="grow"||mark.kind==="shrink"||mark.kind==="clear"){
         s.plants=s.plants?.filter(p=>{
@@ -962,7 +1013,9 @@ export class Blockout {
       s.blocks.push(b);
     } else if (this.tool === "light") {
       const [x, y, z] = this.target.toArray().map((v) => Math.round(v * 1000));
-      s.lights.push({ x, y, z, ...this.light });
+      const soil=this.soil?.(x,z);
+      if(!this.hover && soil!==undefined && !Number.isFinite(soil))throw Error("Place the light over solid ground.");
+      s.lights.push({ x, y, z, ...this.light, ...(!this.hover && soil!==undefined && Number.isFinite(soil)?{aboveSoil:y-soil}:{}) });
     } else throw Error("Choose a brush.");
     const next = layout(s);
     this.pick = { light: !b, index: (b ? next.blocks : next.lights).length - 1 };
