@@ -14,7 +14,7 @@
  */
 import { ICONS, type IconName } from "./ui/icons.js";
 import { chatParts } from "./ui/chat.js";
-import { sayStays, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
+import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
 import { FAINT_KEY, scrollMore, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
 import { skinOf } from "./ui/skin.js";
@@ -1176,14 +1176,14 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
     says = String(text ?? "");
     saysRest = String(rest ?? "").trim();
     saysOpened = false;
-    saysUntil = performance.now() + sayStays(saysRest ? `${says}. ${saysRest}` : says);
+    saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
   });
   controls.onSignal((name) => {
     if (name !== "said:more" || !saysRest || saysOpened || !saidNow()) return;
     saysOpened = true;
-    saysUntil = performance.now() + sayStays(`${says}. ${saysRest}`);
+    saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
   });
-  const saidNow = () => (says && performance.now() < saysUntil ? (saysOpened ? `${says}. ${saysRest}` : says) : "");
+  const saidNow = () => (says && performance.now() < saysUntil ? (saysOpened ? sayWhole(says, saysRest) : says) : "");
   const saysMore = () => !!saysRest && !saysOpened && !!saidNow();
   const d: MenuDrawing = {
     sheet,
