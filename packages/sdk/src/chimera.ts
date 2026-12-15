@@ -7,6 +7,11 @@ export interface SpeechMix {
   audible(): boolean;
   holdMusicBack(reason: string): () => void;
 }
+// Optional spatial route for a single line. Connect the supplied node to the voices bus.
+export interface Speaker {
+  output: AudioNode;
+  speaking(seconds: number): void;
+}
 type Result = "played" | "silent" | "unavailable" | "cancelled";
 const MAX_PCM = 2 * 1024 * 1024;
 
@@ -95,7 +100,7 @@ export function createChimera(
     cache.clear();
     size = 0;
   }
-  async function speak(line: SpeechLine, next?: SpeechLine): Promise<Result> {
+  async function speak(line: SpeechLine, next?: SpeechLine, speaker?: Speaker): Promise<Result> {
     const id = ++generation;
     stopSource?.();
     if (!audible()) {
@@ -109,7 +114,7 @@ export function createChimera(
       if (!audible()) return "silent";
       const source = ctx.createBufferSource();
       source.buffer = buf;
-      source.connect(mix.voices);
+      source.connect(speaker?.output ?? mix.voices);
       const lift = mix.holdMusicBack("character");
       function end() {
         if (stopSource !== halt) return;
@@ -117,6 +122,7 @@ export function createChimera(
         source.onended = null;
         source.disconnect();
         lift();
+        speaker?.speaking(0);
       }
       function halt() {
         end();
@@ -129,6 +135,7 @@ export function createChimera(
       stopSource = halt;
       source.onended = end;
       source.start();
+      speaker?.speaking(buf.duration);
       if (next)
         void Promise.resolve()
           .then(() => {

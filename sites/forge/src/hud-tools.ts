@@ -25,6 +25,7 @@ type Preview = {
   wrist: boolean;
   review: (layout: GameLayout, maker: string, post: string) => void;
   reset: () => void;
+  update: () => void;
 };
 const previews = new WeakMap<Forge, Preview>();
 export const previewFor = (f: Forge) => previews.get(f);
@@ -93,6 +94,7 @@ export function hudTools(
       source = "From " + maker.slice(0, 12) + " · post " + post.slice(0, 12);
       c.add();
     },
+    update: () => radio.update(),
     reset() {
       pending = undefined;
       source = "";

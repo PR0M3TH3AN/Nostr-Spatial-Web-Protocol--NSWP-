@@ -163,6 +163,7 @@ try {
   assert.equal(reads, before + 2);
   assert.equal(await reader.page.evaluate(() => window.__nswpTest.state.forge.root), root);
   assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.game.pieces.length), 8);
+  assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.ranger.actor.name), "Mira");
   await reader.ctx.close();
   assert.deepEqual(errors, []);
   console.log("Woodland Dive verified in a fresh profile", {

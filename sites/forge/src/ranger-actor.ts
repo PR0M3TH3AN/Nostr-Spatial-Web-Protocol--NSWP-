@@ -1,0 +1,179 @@
+import { CapsuleGeometry, Group, Mesh, MeshBasicMaterial } from "three";
+import { createDocent, DOCENT_STANDING_EYES } from "nswp-sdk/three";
+import { memoryStore } from "nswp-sdk/dialogue";
+import type { WorldKit } from "../../shared/world.js";
+import type { Forge } from "./forge.js";
+import type { Sign } from "./signs.js";
+import type { Ranger, RangerRadio } from "./ranger.js";
+import type { radioFor } from "./ranger-radio.js";
+import { stationTalk, trailChoice } from "./ranger-talk.js";
+
+// Resolve once on entering Play. Do not sample the field during animation.
+function perch(f: Forge, p: Sign) {
+  const b = f.blockout,
+    r = f.recipe();
+  const base = p.soil ? b.soil?.(p.x, p.z) : p.y;
+  if (base == null) return;
+  for (const [dx, dz] of [
+    [0.53, 0.82],
+    [0.53, 1.02],
+    [-0.43, 0.82],
+    [-0.38, 1.02],
+    [0, 1.2],
+    [-0.55, 1.3],
+    [0.65, 1.3],
+    [1, 0],
+    [-1, 0],
+    [0, -1.15],
+    [0, 1.65],
+  ] as const) {
+    const x = p.x / 1000 + dx,
+      z = p.z / 1000 + dz;
+    const y = f.groundBelow(r, x, z, base / 1000 + 1.6);
+    if (y === null || (b.plan?.level(x * 1000, z * 1000) ?? -32768) > y * 1000) continue;
+    if (
+      f.volumes.clear(x, y, z, 1.75) &&
+      b.clear(x, y, z, 1.75) &&
+      f.displays.clear(x, y, z, 1.75) &&
+      f.eyeClear(r, x, y + 1.6, z)
+    )
+      return { x, y, z };
+  }
+}
+
+export function spawnRanger(
+  kit: WorldKit,
+  f: Forge,
+  profile: Ranger,
+  station: Sign,
+  radio: ReturnType<typeof radioFor>,
+  ranger: RangerRadio,
+  available: () => boolean,
+  refilled: () => boolean,
+) {
+  const a = profile.actor!,
+    at = perch(f, station);
+  if (!at) return;
+  const { x, y, z } = at;
+  const conversation = stationTalk(a, profile.greeting);
+  const guide = createDocent("forge-" + a.id, { designation: { emoji: "🌲", title: a.name } });
+  const body = new Group();
+  body.name = "forge-station-ranger";
+  const reach = new Mesh(new CapsuleGeometry(0.3, 1.1, 2, 8), new MeshBasicMaterial({ visible: false }));
+  reach.position.y = 0.85;
+  body.add(reach);
+  const facing = () => Math.atan2(x - kit.head.x, z - kit.head.z);
+  guide.head.rotation.y = facing();
+  function place() {
+    body.position.set(x, y - f.groundOffset, z);
+    guide.head.position.copy(body.position);
+    guide.head.position.y += DOCENT_STANDING_EYES;
+  }
+  place();
+  kit.scene.add(guide.group, body);
+  let disposed = false,
+    ready = false,
+    elapsed = 0;
+  void guide.ready.then((ok) => {
+    if (!disposed) ready = ok;
+  });
+  const closeBy = () => !disposed && available() && guide.head.position.distanceToSquared(kit.head) <= 9;
+  const trail = trailChoice(
+    closeBy,
+    () => !!a.trail && refilled(),
+    () => f.displays.signals.revealTrail(a.trail!),
+  );
+  // The kit's listener already follows the camera in this context. Only the source moves.
+  let output: PannerNode | undefined;
+  function position() {
+    if (!output) return;
+    output.positionX.value = x;
+    output.positionY.value = guide.head.position.y - 0.1;
+    output.positionZ.value = z;
+  }
+  function say(text: string, caption = false) {
+    if (!closeBy()) return;
+    ranger.greeted = true;
+    if (!kit.audio.canSpeak() || kit.audio.context.state !== "running") {
+      radio.say(profile, text, "actor", undefined, caption);
+      return;
+    }
+    if (!output) {
+      output = kit.audio.context.createPanner();
+      output.panningModel = "equalpower";
+      output.refDistance = 1.8;
+      output.connect(kit.audio.voices);
+    }
+    position();
+    radio.say(profile, text, "actor", { output, speaking: (seconds) => guide.speaking(seconds) }, caption);
+  }
+  const talk = kit.talk({
+    who: body,
+    frameReplies: true,
+    name: a.name,
+    conversation,
+    store: memoryStore(),
+    face: {
+      speaking(seconds) {
+        if (!seconds) radio.stopActor();
+      },
+      get isSpeaking() {
+        return guide.isSpeaking;
+      },
+    },
+    host: {
+      state: (thing, key) =>
+        thing === "station" && key === "phase" ? (ranger.greeted ? trail.phase() : "first") : undefined,
+      play: trail.play,
+      say,
+    },
+  });
+  return {
+    get open() {
+      return talk.isOpen;
+    },
+    get accepted() {
+      return trail.accepted;
+    },
+    closeBy,
+    greet() {
+      say(profile.greeting, true);
+    },
+    start() {
+      if (closeBy()) talk.open();
+    },
+    update(dt: number, covered: boolean) {
+      if (body.position.y !== y - f.groundOffset) {
+        place();
+        position();
+      }
+      const dist = guide.head.position.distanceToSquared(kit.head);
+      if (covered || dist > 9 || !available()) {
+        if (talk.isOpen) talk.close();
+        radio.stopActor();
+      }
+      guide.group.visible = ready && dist < 32 * 32;
+      if (!guide.group.visible) return;
+      elapsed += dt;
+      if (elapsed < (dist < 25 ? 1 / 36 : dist < 144 ? 1 / 12 : 1 / 5)) return;
+      const step = Math.min(0.25, elapsed);
+      elapsed = 0;
+      if (dist < 25) {
+        const delta = facing() - guide.head.rotation.y;
+        guide.head.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-step * 5));
+      }
+      guide.step(step, dist < 25 ? 0 : dist < 144 ? 1 : 2, dist < 25 ? "full" : "glide");
+    },
+    dispose() {
+      disposed = true;
+      talk.dispose();
+      radio.stopActor();
+      output?.disconnect();
+      body.removeFromParent();
+      reach.material.dispose();
+      reach.geometry.dispose();
+      guide.group.removeFromParent();
+      guide.dispose();
+    },
+  };
+}

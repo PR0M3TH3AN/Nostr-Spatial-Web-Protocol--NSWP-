@@ -1398,6 +1398,7 @@ export class Forge {
       const at=aim(e as PointerEvent);
       if(at)this.toggleView(false,at);
     },true);
+    const editorPointers = new Set<number>();
     const mine = (e: Event) =>
       !this.switching && !this.kit.editorCovered?.() && (this.editing || this.view.active) && !this.renderer?.xr.isPresenting && e.target === this.renderer?.domElement;
     addEventListener(
@@ -1409,6 +1410,7 @@ export class Forge {
         if (e.button !== 0&&!orbit&&!pan) return;
         e.preventDefault();
         e.stopPropagation();
+        editorPointers.add(e.pointerId);
         this.renderer!.domElement.setPointerCapture(e.pointerId);
         if (this.view.active && this.camera) {
           fingers.set(e.pointerId, new THREE.Vector2(e.clientX, e.clientY));
@@ -1464,7 +1466,8 @@ export class Forge {
       { capture: true },
     );
     const release = (e: PointerEvent) => {
-      if (this.renderer?.domElement.hasPointerCapture(e.pointerId)) e.stopPropagation();
+      // Touchscreens also capture ordinary taps implicitly. Only consume editor gestures.
+      if (editorPointers.delete(e.pointerId)) e.stopPropagation();
       if (fingers.delete(e.pointerId)) e.stopPropagation();
       if (!fingers.size) {
         panning = orbiting = false;
@@ -1491,6 +1494,7 @@ export class Forge {
       { capture: true },
     );
     addEventListener("blur", () => {
+      editorPointers.clear();
       fingers.clear();
       panning = orbiting = false;
       this.cancel();

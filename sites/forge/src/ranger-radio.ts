@@ -20,16 +20,19 @@ function createRadio(kit: WorldKit, f: Forge) {
     holdMusicBack: (reason) => kit.holdMusicBack(reason),
   });
   let active = false,
+    positional = false,
     preview = false,
     serial = 0,
     session = -1;
   function stop() {
     serial++;
+    positional = false;
     active = false;
     player.stop();
   }
   function reset() {
     serial++;
+    positional = false;
     active = false;
     player.dispose();
   }
@@ -37,8 +40,15 @@ function createRadio(kit: WorldKit, f: Forge) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) reset();
   });
-  function say(r: Ranger, text: string, mode: "preview" | "radio" | "warning" = "radio") {
-    kit.controls.say("Ranger · " + text);
+  function say(
+    r: Ranger,
+    text: string,
+    mode: "preview" | "radio" | "warning" | "actor" = "radio",
+    speaker?: Parameters<typeof player.speak>[2],
+    caption = true,
+  ) {
+    positional = mode === "actor";
+    if (caption) kit.controls.say((r.actor?.name ?? "Ranger") + " · " + text);
     const id = ++serial,
       start = performance.now();
     active = true;
@@ -47,8 +57,8 @@ function createRadio(kit: WorldKit, f: Forge) {
     // Explicit press for the first transmission, including in immersive sessions.
     const line: SpeechLine = { text, voice: r.voice, mood: mode === "warning" ? "urgent" : "neutral" };
     const next: SpeechLine | undefined =
-      mode === "radio" && text === r.greeting ? { ...line, text: warning, mood: "urgent" } : undefined;
-    void player.speak(line, next).then((status) => {
+      (mode === "radio" || positional) && text === r.greeting ? { ...line, text: warning, mood: "urgent" } : undefined;
+    void player.speak(line, next, speaker).then((status) => {
       if (id !== serial) return;
       kit.note("forge-speech", {
         mode,
@@ -66,6 +76,9 @@ function createRadio(kit: WorldKit, f: Forge) {
   }
   return {
     say,
+    stopActor() {
+      if (positional) stop();
+    },
     reset,
     stop,
     update() {

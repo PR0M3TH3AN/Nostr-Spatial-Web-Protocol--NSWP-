@@ -58,6 +58,29 @@ async function profile(mode) {
       body: readFileSync(file),
     });
   });
+  // Stub recognition only. Real Chimera playback still runs in the worker.
+  await ctx.addInitScript((local) => {
+    window.__dictation = { starts: 0, cancelled: 0 };
+    window.SpeechRecognition = class {
+      static async available() {
+        return local ? "available" : "unavailable";
+      }
+      start() {
+        window.__dictation.starts++;
+        window.__dictation.local = !!this.processLocally;
+      }
+      stop() {
+        const result = [{ transcript: "Welcome to the grove." }];
+        result.isFinal = true;
+        this.onresult({ resultIndex: 0, results: [result] });
+        this.onend();
+      }
+      abort() {
+        window.__dictation.cancelled++;
+        setTimeout(() => this.stop(), 30);
+      }
+    };
+  }, mode !== "mobile");
   const page = await ctx.newPage();
   const voiceFiles = [];
   page.on("request", (r) => {
@@ -139,6 +162,34 @@ async function profile(mode) {
       await role("fg-hud-radio-listen").click();
       await page.waitForFunction(() => window.__nswpTest.state["forge-speech"]?.status === "silent");
       await page.evaluate(() => window.__nswpTest.sounds.setLevels({ voices: 1 }));
+      await role("fg-hud-radio-dictate").click();
+      const record = role("fg-hud-radio-record");
+      await record.waitFor();
+      if (mode === "mobile") await inspector.getByText(/may send microphone audio/).waitFor();
+      assert.equal(await page.evaluate(() => window.__dictation.starts), 0);
+      await record.click();
+      assert.equal(await page.evaluate(() => window.__dictation.local), mode !== "mobile");
+      await role("fg-hud-radio-stop").click();
+      await inspector.getByText("Welcome to the grove.", { exact: true }).waitFor();
+      await run("fg-hud-radio-correct", "Meet me at the spring.");
+      await role("fg-hud-radio-audition").click();
+      assert.ok(
+        await page.evaluate(() => window.__forge.recipe().studio.ranger.greeting.startsWith("Welcome to the spring")),
+      );
+      await role("fg-hud-radio-accept").click();
+      await page.waitForFunction(() => window.__forge.recipe().studio.ranger.greeting === "Meet me at the spring.");
+      await run("forge-undo");
+      await page.waitForFunction(() =>
+        window.__forge.recipe().studio.ranger.greeting.startsWith("Welcome to the spring"),
+      );
+      await role("fg-hud-radio-dictate").click();
+      await record.click();
+      await role("fg-hud-radio-discard").click();
+      await page.waitForTimeout(90);
+      assert.equal(await page.evaluate(() => window.__dictation.cancelled), 1);
+      assert.ok(
+        await page.evaluate(() => window.__forge.recipe().studio.ranger.greeting.startsWith("Welcome to the spring")),
+      );
       await role("fg-hud-radio-back").click();
       await role("fg-hud-other").click();
       await role("fg-hud-style").click();
@@ -158,7 +209,35 @@ async function profile(mode) {
     await runtime.getByText("Field journal").click();
     await page.waitForFunction(() => window.__nswpTest.hud.open && window.__nswpTest.controls.menuOf === "world");
     await runtime.waitFor({ state: "hidden" });
-    await hud.getByText("Toggle trail marker", { exact: true }).first().click();
+    const talk = () => page.evaluate(() => window.__nswpTest.talks()[0]);
+    assert.equal((await talk())?.name, "Mira");
+    assert.equal(await hud.getByText("Toggle trail marker", { exact: true }).count(), 0);
+    await hud.getByText("Talk to Mira", { exact: true }).first().click();
+    await page.waitForFunction(() => window.__nswpTest.talks()[0]?.open && window.__nswpTest.talks()[0].speaking);
+    assert.ok(!(await talk()).lines.includes("Show the ridge trail."));
+    await page.waitForTimeout(430);
+    await shot("talk");
+    const answer = async (line) => {
+      const [x, y] = await page.evaluate((line) => {
+        let top = window.__nswpTest.console.group;
+        while (top.parent) top = top.parent;
+        let cam;
+        top.traverse((o) => {
+          if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+        });
+        const pt = cam.position.clone().fromArray(window.__nswpTest.talkLine(0, line)).project(cam);
+        return [((pt.x + 1) * innerWidth) / 2, ((1 - pt.y) * innerHeight) / 2];
+      }, line);
+      const { width, height } = page.viewportSize();
+      assert.ok(x > 0 && x < width && y > 0 && y < height, "Visible reply " + line + " at " + x + "," + y);
+      if (mode === "mobile") await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+    };
+    await answer("Which way is the ridge?");
+    await page.waitForFunction(() => window.__nswpTest.talks()[0]?.says.includes("stone path"));
+    await answer("Goodbye.");
+    await page.waitForFunction(() => !window.__nswpTest.talks()[0]?.open && !window.__nswpTest.talks()[0]?.speaking);
+    await runtime.getByText("Field journal").click();
     await hud.getByText("Find the station", { exact: true }).first().click();
     await hud
       .getByText(/Air station ·/)
@@ -208,7 +287,42 @@ async function profile(mode) {
           !window.__nswpTest.console.group.getObjectByName("game-wrist").visible,
       );
       assert.ok(!(await runtime.isVisible()));
+      await run("game-menu");
+      await run("game-talk");
+      await page.waitForFunction(
+        () => window.__nswpTest.talks()[0]?.open && window.__nswpTest.talks()[0].way === "headset",
+      );
+      // Aim the emulated controller at the actual line mesh, in the tracked rig's space.
+      await page.evaluate(() => {
+        let root = window.__nswpTest.console.group;
+        while (root.parent) root = root.parent;
+        let camera;
+        root.traverse((o) => {
+          if (!camera && o.isPerspectiveCamera && o.parent && o.parent !== root) camera = o;
+        });
+        const target = camera.parent.worldToLocal(
+          camera.position.clone().fromArray(window.__nswpTest.talkLine(0, "How do I refill?")),
+        );
+        const p = camera.position.clone().set(0.08, 1.35, -0.2);
+        const dir = target.sub(p).normalize();
+        const turn = camera.quaternion.clone().setFromUnitVectors(p.clone().set(0, 0, -1), dir);
+        const hand = window.__xr.controllers.right;
+        hand.position.set(p.x, p.y, p.z);
+        hand.quaternion.set(turn.x, turn.y, turn.z, turn.w);
+      });
+      await page.waitForTimeout(650);
+      const trigger = async (value) =>
+        page.evaluate((value) => {
+          window.__xr.controllers.right.updateButtonValue("trigger", value);
+          return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))));
+        }, value);
+      await trigger(1);
+      await trigger(0);
+      await page.waitForFunction(() => window.__nswpTest.talks()[0]?.says.includes("Each refill takes one filter."));
+      await page.evaluate(() => window.__nswpTest.controls.signal("show:game"));
+      await page.waitForFunction(() => !window.__nswpTest.talks()[0].open);
       await run("fg-explore");
+      await page.waitForFunction(() => window.__nswpTest.talks().length === 0);
       await run("fg-tab-hud");
       await run("fg-hud-radio");
       await page.evaluate(() => {
@@ -220,6 +334,17 @@ async function profile(mode) {
           window.__nswpTest.state["forge-speech"]?.status === "played" && window.__nswpTest.state.xr === "presenting",
       );
       console.log("XR preview", await page.evaluate(() => window.__nswpTest.state["forge-speech"]));
+      await run("fg-hud-radio-dictate");
+      await page.waitForFunction(() =>
+        window.__nswpTest.controls
+          .view()
+          .sections.find((s) => s.id === "forge")
+          .items.some((i) => i.id === "fg-hud-radio-record"),
+      );
+      await run("fg-hud-radio-record");
+      await page.evaluate(() => window.__nswpTest.console.setOpen(false));
+      await page.waitForFunction(() => window.__dictation.cancelled === 1);
+      await page.evaluate(() => window.__nswpTest.controls.signal("show:forge"));
       await run("fg-hud-radio-back");
       await page.waitForFunction(() => !window.__nswpTest.sounds.heldBackBy.includes("character"));
     } else {
@@ -261,9 +386,28 @@ async function profile(mode) {
           .first()
           .waitFor();
         await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
+        await runtime.getByText("Field journal").click();
+        await hud.getByText("Talk to Mira", { exact: true }).first().click();
+        await page.waitForFunction(() => window.__nswpTest.talks()[0]?.lines[0] === "Show the ridge trail.");
+        await page.waitForTimeout(450);
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(
+          () =>
+            window.__nswpTest.state["forge-signal"]?.on && window.__nswpTest.state["forge-signal"].source === "ranger",
+        );
+        await page.keyboard.press("Escape");
+        await runtime.getByText("Field journal").click();
+        await hud.getByText("Toggle trail marker", { exact: true }).first().click();
+        await page.waitForFunction(
+          () =>
+            window.__nswpTest.state["forge-signal"]?.on === false &&
+            window.__nswpTest.state["forge-signal"].channel === 2,
+        );
+        await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
       }
       await run("fg-explore");
       await runtime.waitFor({ state: "detached" });
+      await page.waitForFunction(() => window.__nswpTest.talks().length === 0);
       if (mode === "desk") {
         await ctx.route("**/chimera/*/chimera.wasm", (route) => route.abort());
         await load("/?example=woodland-dive");
@@ -291,6 +435,8 @@ async function profile(mode) {
       await page.evaluate(() => [
         window.__nswpTest?.state.xr,
         window.__nswpTest?.where?.(),
+        window.__nswpTest?.talks?.(),
+        window.__nswpTest?.state["forge-speech"],
         window.__nswpTest?.controls.view().presence,
       ]),
     );

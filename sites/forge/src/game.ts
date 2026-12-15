@@ -1,3 +1,4 @@
+import { spawnRanger } from "./ranger-actor.js";
 import { RangerRadio } from "./ranger.js";
 import { radioFor, warning } from "./ranger-radio.js";
 import { createGameHud, type GameButton } from "nswp-sdk/three";
@@ -16,12 +17,14 @@ import { Expedition } from "./dive.js";
 import { previewFor } from "./hud-tools.js";
 
 // The projection belongs to this visit. Never put it in the scene or its co-op patch.
-export function gameInterface(kit: WorldKit, f: Forge) {
+export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
   const c = kit.controls,
     b = f.blockout,
     signals = f.displays.signals;
   const editor = previewFor(f);
   const radio = radioFor(kit, f);
+  let npc: ReturnType<typeof spawnRanger>;
+  let filledHere = false;
   let ranger = new RangerRadio(),
     approachClock = 0;
   let hud: ReturnType<typeof createGameHud> | undefined, layout: GameLayout | undefined;
@@ -85,6 +88,7 @@ export function gameInterface(kit: WorldKit, f: Forge) {
       nearby,
     );
     const profile = b.state.ranger;
+    if (result.ok && nearby === profile?.actor?.station) filledHere = true;
     const reply = ranger.refill(result.ok);
     if (profile) radio.say(profile, reply ?? result.message.replace("3 m", "three meters"));
     else c.say(result.message);
@@ -95,8 +99,13 @@ export function gameInterface(kit: WorldKit, f: Forge) {
     !!(attached && f.playing && layout?.pieces.some((p) => p.id === id && displayed(p, view)));
   const title = (id: GameRole) => layout?.pieces.find((p) => p.id === id)?.label ?? id;
   const rows = () => layout?.pieces.find((p) => p.id === "menu")?.rows;
+  function locked(row: GameRow) {
+    return (
+      row.action === "signal" && !!npc && !npc.accepted && !!row.channel && row.channel === b.state.ranger?.actor?.trail
+    );
+  }
   function choose(row: GameRow) {
-    if (!gameOwnsInput()) return;
+    if (!gameOwnsInput() || locked(row)) return;
     switch (row.action) {
       case "refill":
         refill();
@@ -193,11 +202,20 @@ export function gameInterface(kit: WorldKit, f: Forge) {
           page = 0;
         },
       );
+    row(
+      "talk",
+      () => "Talk to " + b.state.ranger?.actor?.name,
+      () => onPage("menu") && !!npc?.closeBy(),
+      () => {
+        kit.closeEditor?.();
+        npc?.start();
+      },
+    );
     for (let i = 0; i < 8; i++)
       row(
         "choice-" + i,
         () => rows()?.[i]?.label ?? "",
-        () => onPage("menu") && !!rows()?.[i],
+        () => onPage("menu") && !!rows()?.[i] && !locked(rows()![i]),
         () => choose(rows()![i]),
       );
     row(
@@ -339,6 +357,7 @@ export function gameInterface(kit: WorldKit, f: Forge) {
   }
   return (dt: number) => {
     radio.update();
+    editor?.update();
     const s = b.state,
       active = f.playing,
       drawPreview = !active && f.panel === "hud" && (f.hudInspect || (f.inXR && !!editor?.wrist));
@@ -349,6 +368,9 @@ export function gameInterface(kit: WorldKit, f: Forge) {
     if (playing !== running || session !== f.gameSession) {
       if (session !== f.gameSession || !running) radio.reset();
       else radio.stop();
+      npc?.dispose();
+      npc = undefined;
+      filledHere = false;
       ranger = new RangerRadio();
       session = f.gameSession;
       actor = running ? new Expedition() : undefined;
@@ -356,6 +378,25 @@ export function gameInterface(kit: WorldKit, f: Forge) {
       z = position.z;
       travel = 0;
       stations = s.signs?.filter((p) => p.action === "start" && p.channel === s.dive) ?? [];
+      const link = s.ranger?.actor;
+      const home = link && stations.find((p) => p.id === link.station);
+      if (running && allowNpc && s.ranger && link && home && s.visitors?.npc !== false) {
+        npc = spawnRanger(
+          kit,
+          f,
+          s.ranger,
+          home,
+          radio,
+          ranger,
+          () =>
+            session === f.gameSession &&
+            f.playing &&
+            !f.transitioning &&
+            !b.water.submerged &&
+            b.state.visitors?.npc !== false,
+          () => filledHere && !!station(home.id) && !covered(),
+        );
+      }
       near = false;
       current = "";
     }
@@ -380,17 +421,19 @@ export function gameInterface(kit: WorldKit, f: Forge) {
       travel = moved > 0.001 ? 0.16 : Math.max(0, travel - dt);
       actor.advance(dt, !!s.dive && b.water.submerged, travel > 0);
       if (s.dive && s.ranger) {
+        npc?.update(dt, covered());
         if (moved > 2.5) radio.stop();
         approachClock -= dt;
         if (ranger.low(actor.air, actor.diving)) radio.say(s.ranger, warning, "warning");
         else if (!ranger.greeted && approachClock <= 0 && !actor.diving && !covered() && b.wind.interacted) {
           approachClock = 0.25;
-          if (ranger.approach(!!station())) radio.say(s.ranger, s.ranger.greeting);
+          if (npc?.closeBy()) npc.greet();
+          else if (!npc && ranger.approach(!!station())) radio.say(s.ranger, s.ranger.greeting);
         }
       }
     }
     if (!hud || !layout) return;
-    const busy = covered();
+    const busy = covered() || !!npc?.open;
     if (busy) {
       hud.hide();
       if (c.menuOf === "kit") current = "";
@@ -425,6 +468,8 @@ export function gameInterface(kit: WorldKit, f: Forge) {
           view.diving,
           current,
           near,
+          npc?.closeBy(),
+          npc?.accepted,
           ...layout.pieces.map((p) => view.signal(p.channel)),
         ].join(",");
         if (key !== last) {

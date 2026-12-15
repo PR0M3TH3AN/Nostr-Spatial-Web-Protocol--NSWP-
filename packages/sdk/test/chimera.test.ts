@@ -28,7 +28,11 @@ function setup() {
   const bus = {
     context: {
       state: "running",
-      createBuffer: (_: number, length: number) => ({ length, getChannelData: () => new Float32Array(length) }),
+      createBuffer: (_: number, length: number) => ({
+        length,
+        duration: length / 24000,
+        getChannelData: () => new Float32Array(length),
+      }),
       createBufferSource: () => {
         const s = { connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() };
         sources.push(s);
@@ -93,4 +97,21 @@ it("recovers from missing assets and never plays a delayed line after leaving", 
   player.dispose();
   expect(await again).toBe("cancelled");
   expect(sources).toHaveLength(0);
+});
+
+it("ties an actor's face to playback and detaches on interruption and completion", async () => {
+  const { player, sources, finish } = setup();
+  const speaker = { output: {} as AudioNode, speaking: vi.fn() };
+  const pending = player.speak(line, undefined, speaker);
+  expect(speaker.speaking).not.toHaveBeenCalled();
+  finish();
+  expect(await pending).toBe("played");
+  expect(sources[0].connect).toHaveBeenCalledWith(speaker.output);
+  const stale = sources[0].onended;
+  await player.speak(line, undefined, speaker);
+  stale();
+  expect(speaker.speaking.mock.calls).toEqual([[10], [0], [10]]);
+  sources[1].onended();
+  expect(speaker.speaking.mock.calls).toEqual([[10], [0], [10], [0]]);
+  player.dispose();
 });

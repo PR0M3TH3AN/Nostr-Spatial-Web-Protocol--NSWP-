@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Woodland Dive station ranger.** Mira answers questions in spatial audio, marks the trail on request after a refill and leaves play with the expedition. Authors can configure the ranger, review a dictated greeting and keep older radio-only worlds. Touch replies work during Explore.
+
 - **Optional local character speech.** The kit can render short English lines with Chimera in a dedicated worker. Woodland Dive adds an editable ranger radio, a low-air warning and refill feedback. Speech follows the visitor’s Voices setting. Captions and dive rules work with the voice off.
 
 ## 0.160.1

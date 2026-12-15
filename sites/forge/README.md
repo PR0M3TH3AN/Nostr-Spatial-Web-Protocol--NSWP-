@@ -167,8 +167,16 @@ Open **My Worlds → Woodland Dive** in the development build, then **HUD → Ra
 - Explore on foot. After interacting, approach within three metres of the station. The ranger greets you once per visit. Dive to 25% air to hear the urgent warning. A successful refill re-arms it. Check a failed refill too. It should explain the problem and leave the filters alone.
 - Change **Sound → Voices** or turn off all sound. Captions still appear in play. Speech uses no microphone, external provider or model server. The first line loads the local engine and dictionary. Switching worlds or leaving play clears the audio cache.
 
+### Meet Mira
+
+In Woodland Dive, choose **Explore → Field journal → Talk to Mira** near the air station or interact with the ranger directly. Ask about the station or ridge. Dive, return to the surface and refill. Ask Mira to show the ridge trail, then check the sign on your left. Only then does the journal offer the marker toggle. Each playtest starts fresh.
+
+In **HUD → Ranger radio**, rename Mira, choose another station or change her directions. **Trail after refill** cycles through alternate-text signs on other channels and Off. Keep the channel dedicated to the marker if you want Mira to control its first activation. **Switch to radio only** removes the actor settings. Undo restores them. A missing station, a blocked shore or a world with NPCs disabled skips actor placement.
+
+**Dictate greeting** checks browser recognition support. Start explicitly after reviewing where processing happens. Your browser may send audio to its provider if local recognition is unavailable. Stop within 15 seconds or wait for the time limit. Review the draft, replace the text or listen to it before choosing **Use as greeting**. Discard it or exit the inspector to cancel. Forge stores only the accepted text with the world. Manual typing remains available.
+
 ### Adding speech to a kit world
 
 The optional player takes the world's AudioContext, a Voices bus through the room limiter, an interaction and mute predicate, and a music hold function. Use the Forge build's asset copy and hash checks in [build.mjs](build.mjs). Bundle the worker separately and serve it and the licensed files at the same versioned path on your own origin. Leave worlds without WebAssembly support caption-only.
 
-Call `speak(line, next)` after displaying your caption. The optional next line warms a single likely reply. Each request replaces the foreground line. Wait for game events independently of the speech result. Use `stop()` on interruption or teleport and `dispose()` on teardown. The 2 MiB cap applies to cached mono PCM. It excludes worker memory, the dictionary and active audio. The sample uses a radio, so it stays centered while walking.
+Call `speak(line, next)` after displaying your caption. The optional next line warms a single likely reply. Each request replaces the foreground line. Wait for game events independently of the speech result. Use `stop()` on interruption or teleport and `dispose()` on teardown. The 2 MiB cap applies to cached mono PCM. It excludes worker memory, the dictionary and active audio. Radio lines stay centered. For a character, pass a third argument with an output node connected to Voices and a speaking(seconds) callback. The player reports the clip duration on start and zero on end or interruption. The same visitor mix and worker handle both routes.

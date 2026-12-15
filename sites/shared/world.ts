@@ -105,12 +105,12 @@ export interface WorldKit {
   /**
    * A character that talks (docs/controls-kit.md, "Talking with a character"; `addTalk`): `use` on `who` opens its
    * conversation in a panel beside it, chosen by a click, a tap, the trigger, or ↑ ↓ and F; walking away ends it. The
-   * story is kept in the visitor's saves, for this world. Check the conversation with `checkConversation` as you
+   * story uses the visitor's saves unless a caller provides a store for a playtest. Check the conversation with `checkConversation` as you
    * write it. `host` is the rest of what the conversation may ask of the world (`DialogueHost`). `face`, a Docent's
    * (`createDocent`), speaks each line as it is said. `who` stands where its origin is and is what a press meets: for a
    * Docent (posed from its head, its group left at the origin), an unseen body standing where its head is.
    */
-  talk(o: { who: THREE.Object3D; name: string; conversation: Conversation; says?: string; show?: (line: string) => string; face?: { speaking(seconds: number): void }; host?: Partial<Omit<DialogueHost, "world" | "visitor" | "store">> }): Talk;
+  talk(o: { who: THREE.Object3D; name: string; conversation: Conversation; frameReplies?: boolean; store?: StoryStore; says?: string; show?: (line: string) => string; face?: { speaking(seconds: number): void; readonly isSpeaking?: boolean }; host?: Partial<Omit<DialogueHost, "world" | "visitor" | "store">> }): Talk;
   /** One builder for everything that stays still. Its tone is this world's metal. */
   builder: MeshBuilder;
   /** This world's metal with a little of its accent in it: for seats, leaves, things to notice. */
@@ -997,7 +997,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     gamePosition: () => rig.position,
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
     editMenu: (tab) => hud.setOpen(true, tab),
-    closeEditor: () => hud.setOpen(false),
+    closeEditor: () => renderer.xr.isPresenting ? xrConsole.setOpen(false) : hud.setOpen(false),
     visitWorld: (url, title, naddr, entryPoint) => void goLink(url, title, naddr, entryPoint),
     editorRayBlocked: (slot) => {
       aimFrom(controllers[slot]!);
@@ -1022,15 +1022,22 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         who: t.who,
         name: t.name,
         conversation: t.conversation,
+        ...(t.frameReplies ? { frameReplies: true } : {}),
         ...(t.says ? { says: t.says } : {}),
         ...(t.show ? { show: t.show } : {}),
         ...(t.face ? { face: t.face } : {}),
         // One story for each world, in the visitor's own saves: the save is theirs, so `visitor` isn't part of it.
-        host: { ...t.host, world: cfg.site, visitor: "visitor", store: (stories ??= savedStories(worldSaves())) },
+        host: { ...t.host, world: cfg.site, visitor: "visitor", store: t.store ?? (stories ??= savedStories(worldSaves())) },
         camera,
         parent: scene,
         presenting: () => renderer.xr.isPresenting,
       });
+      const dispose = talk.dispose;
+      talk.dispose = () => {
+        if (!talks.delete(talk)) return;
+        talkFaces.delete(talk);
+        dispose();
+      };
       talks.add(talk);
       if (t.face) talkFaces.set(talk, t.face);
       return talk;

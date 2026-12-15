@@ -1,8 +1,9 @@
+import { greetingDraft } from "./ranger-draft.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Studio } from "./voxel/studio.js";
 import type { UiAction } from "nswp-sdk/ui";
-import { newRanger, rangerPresets, shuffleVoice, dials, type Dial } from "./ranger.js";
+import { stationActor, newRanger, rangerPresets, shuffleVoice, dials, type Dial } from "./ranger.js";
 import { radioFor } from "./ranger-radio.js";
 
 export function rangerTools(
@@ -18,12 +19,20 @@ export function rangerTools(
   const current = () => f.blockout.state.ranger;
   const radio = radioFor(kit, f);
   const show = () => editing && !!current() && !!f.blockout.state.dive;
+  const draft = greetingDraft(kit, f, radio, show, add, change);
   function exit() {
+    draft.cancel();
     editing = false;
     radio.stop();
   }
   function button(id: string, label: UiAction["label"], act: UiAction["act"], extra: Partial<UiAction> = {}) {
-    add({ id: "fg-hud-radio-" + id, hidden: () => !show(), label, act, ...extra });
+    add({
+      id: "fg-hud-radio-" + id,
+      label,
+      act,
+      ...extra,
+      hidden: () => !show() || draft.open() || !!extra.hidden?.(),
+    });
   }
   add({
     id: "fg-hud-radio",
@@ -56,6 +65,72 @@ export function rangerTools(
         s.ranger!.greeting = text?.trim() ?? "";
       }),
     { kind: "field" },
+  );
+  button("dictate", "Dictate greeting…", draft.begin);
+  const stations = () =>
+    f.blockout.state.signs?.filter((p) => p.action === "start" && p.channel === f.blockout.state.dive) ?? [];
+  const actorOnly = () => !show() || !current()?.actor;
+  button(
+    "place",
+    () => (current()?.actor ? "Switch to radio only" : "Place ranger at air station"),
+    async () => {
+      const home = stations()[0];
+      if (!current()?.actor && !home) return kit.controls.say("Add a Start sign on the air station channel first.");
+      await change((s) => {
+        if (s.ranger!.actor) delete s.ranger!.actor;
+        else s.ranger!.actor = stationActor(crypto.randomUUID().replaceAll("-", "").slice(0, 12), home!.id);
+      });
+    },
+  );
+  button(
+    "name",
+    () => "Rename " + current()?.actor?.name,
+    (text) =>
+      change((s) => {
+        s.ranger!.actor!.name = text ?? "";
+      }),
+    { kind: "field", hidden: actorOnly },
+  );
+  button(
+    "home",
+    () =>
+      "Station · " + (stations().find((p) => p.id === current()?.actor?.station)?.text ?? "Choose a Start sign") + " ›",
+    () => {
+      const list = stations();
+      if (!list.length) return kit.controls.say("Add a Start sign on the air station channel first.");
+      return change((s) => {
+        const a = s.ranger!.actor!;
+        a.station = list[(list.findIndex((p) => p.id === a.station) + 1) % list.length]!.id;
+      });
+    },
+    { hidden: actorOnly },
+  );
+  button(
+    "directions",
+    () => "Directions · " + current()?.actor?.directions,
+    (text) =>
+      change((s) => {
+        s.ranger!.actor!.directions = text ?? "";
+      }),
+    { kind: "field", hidden: actorOnly },
+  );
+  button(
+    "trail",
+    () => "Trail after refill · " + (current()?.actor?.trail ?? "Off") + " ›",
+    () =>
+      change((s) => {
+        const a = s.ranger!.actor!;
+        const channels = [
+          ...new Set(
+            s.signs?.filter((p) => p.action === "none" && p.next && p.channel !== s.dive).map((p) => p.channel),
+          ),
+        ];
+        const n = channels[channels.indexOf(a.trail ?? 0) + 1];
+        if (n) a.trail = n;
+        else delete a.trail;
+        if (!channels.length) kit.controls.say("Add a sign with alternate text on another channel.");
+      }),
+    { hidden: actorOnly },
   );
   for (const [name, preset] of Object.entries(rangerPresets))
     button(name, "Use " + name + " preset", () =>
@@ -102,5 +177,5 @@ export function rangerTools(
       delete s.ranger;
     });
   });
-  return { show, exit };
+  return { show, exit, update: draft.update };
 }

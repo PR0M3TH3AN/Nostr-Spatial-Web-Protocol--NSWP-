@@ -1,4 +1,4 @@
-import {newRanger} from "./ranger.js";
+import { newRanger, stationActor } from "./ranger.js";
 import { gamePiece, type GameLayout, type GameView } from "nswp-sdk/ui";
 import { defaults } from "./signs.js";
 import type { Studio } from "./voxel/studio.js";
@@ -31,14 +31,14 @@ export function woodlandDive(studio: Studio) {
   const pond = studio.marks?.find((m) => m.kind === "pond");
   if (!pond) throw Error("Woodland pond unavailable.");
   pond.depth = 2600;
-  studio.ranger = newRanger();
+  studio.ranger = { ...newRanger(), actor: { ...stationActor("addecaf00103", "addecaf00101"), trail: 2 } };
   studio.dive = 1;
   studio.game = woodlandLayout();
   studio.signs = [
     {
       ...defaults,
       id: "addecaf00101",
-      x: 920,
+      x: 125,
       y: 2630,
       z: 2060,
       width: 890,

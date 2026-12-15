@@ -209,7 +209,7 @@ void startWorld({
           );
           if (gate) forge.holdDoor(gate, door[0], door[2]);
         }
-        updateHud = gameInterface(kit, forge);
+        updateHud = gameInterface(kit, forge, level?.npc !== false);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
       })

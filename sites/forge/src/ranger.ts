@@ -1,6 +1,10 @@
 import { checkLine, speechVoice, voiceRanges, type SpeechVoice } from "../../../packages/sdk/src/chimera-profile.js";
 
-export type Ranger = { voice: SpeechVoice; greeting: string };
+export type StationActor = { id: string; name: string; station: string; trail?: number; directions: string };
+export type Ranger = { voice: SpeechVoice; greeting: string; actor?: StationActor };
+export function stationActor(id: string, station: string): StationActor {
+  return { id, station, name: "Mira", directions: "Follow the stone path up the bank. The ridge is on your left." };
+}
 export const rangerPresets = {
   feminine: { engine: "chimera-60ae9f9", language: "en", shape: 90, pitch: 175, pace: 96, breath: 8, roughness: 2 },
   masculine: { engine: "chimera-60ae9f9", language: "en", shape: 10, pitch: 117, pace: 98, breath: 6, roughness: 6 },
@@ -10,9 +14,35 @@ export const newRanger = (): Ranger => ({
   voice: { ...rangerPresets.feminine },
 });
 export function readRanger(v: Ranger): Ranger {
-  if (!v || Object.keys(v).some((k) => k !== "voice" && k !== "greeting")) throw Error("Unknown ranger settings");
+  if (!v || Object.keys(v).some((k) => k !== "voice" && k !== "greeting" && k !== "actor"))
+    throw Error("Unknown ranger settings");
   const line = checkLine({ voice: v.voice, text: v.greeting, mood: "neutral" });
-  return { voice: line.voice, greeting: line.text };
+  const r: Ranger = { voice: line.voice, greeting: line.text };
+  if (v.actor !== undefined) {
+    const a = v.actor;
+    const validId = (id: unknown) => typeof id === "string" && /^[0-9a-f]{12}$/.test(id);
+    if (
+      !a ||
+      Object.keys(a).some((k) => !["id", "name", "station", "trail", "directions"].includes(k)) ||
+      !validId(a.id) ||
+      !validId(a.station) ||
+      typeof a.name !== "string" ||
+      !a.name.trim() ||
+      a.name.length > 24 ||
+      /[\x00-\x1f<>]/.test(a.name) ||
+      (a.trail !== undefined && (!Number.isInteger(a.trail) || a.trail < 1 || a.trail > 16))
+    )
+      throw Error("Invalid station actor");
+    const directions = checkLine({ ...line, text: a.directions }).text;
+    r.actor = {
+      id: a.id,
+      name: a.name.trim(),
+      station: a.station,
+      directions,
+      ...(a.trail === undefined ? {} : { trail: a.trail }),
+    };
+  }
+  return r;
 }
 
 export type Dial = keyof typeof voiceRanges;
