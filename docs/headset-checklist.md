@@ -124,7 +124,15 @@ Where it goes:
   a public one is refused), a **Send meter report** button comes up on the
   page when the run ends. Leave VR and press it: it opens the laptop's drop
   page at `/meter`, which saves the report in its inbox. This works in every
-  browser, a build without a log too.
+  browser, a build without a log too. Until it is pressed the report is kept
+  in the tab (the world's own `sessionStorage`, the newest 10), so a reload,
+  or the next test's link back into the same world, doesn't lose it: the
+  button comes back at once, and one press sends every report waiting
+  ("Send 3 meter reports").
+- With `&meterNote=<a name>` too (letters, digits, spaces and `. , : _ + -`,
+  40 at most), the report carries it as `note`, and `quest-meter-read`
+  prints it: a test's link can say which build or setting the run was
+  (`&meterNote=B optimised`).
 
 **Where the time goes, by phase.** A world or game names its phases as each
 begins, with any names it likes, from `@nswp/core`: `meterPhase("briefing")`,

@@ -1,6 +1,6 @@
 /** The headset meter (meter.ts): the counting apart from any browser, what the address asks, and one run through a made-up session. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { browserName, METER, MeterCount, meterAddress, meterAsked, meterLink, meterPhase, resetMeterForTests, startMeter, type MeterReport } from "../src/index.js";
+import { browserName, keptReports, METER, MeterCount, meterAddress, meterAsked, meterLink, meterLinkFor, meterNote, meterPhase, resetMeterForTests, startMeter, type MeterReport } from "../src/index.js";
 
 const P = 1000 / 72;
 
@@ -190,13 +190,22 @@ describe("what the address asks", () => {
   it("is off without ?meter, 120 s with it bare, and held between 10 and 600 s", () => {
     expect(meterAsked("")).toBeNull();
     expect(meterAsked("?perf=1")).toBeNull();
-    expect(meterAsked("?meter")).toEqual({ seconds: 120, to: null });
-    expect(meterAsked("?meter=1")).toEqual({ seconds: 120, to: null });
-    expect(meterAsked("?meter=150")).toEqual({ seconds: 150, to: null });
-    expect(meterAsked("?meter=3")).toEqual({ seconds: 10, to: null });
-    expect(meterAsked("?meter=9999")).toEqual({ seconds: 600, to: null });
+    expect(meterAsked("?meter")).toEqual({ seconds: 120, to: null, note: null });
+    expect(meterAsked("?meter=1")).toEqual({ seconds: 120, to: null, note: null });
+    expect(meterAsked("?meter=150")).toEqual({ seconds: 150, to: null, note: null });
+    expect(meterAsked("?meter=3")).toEqual({ seconds: 10, to: null, note: null });
+    expect(meterAsked("?meter=9999")).toEqual({ seconds: 600, to: null, note: null });
     expect(meterAsked("?meter=abc")).toBeNull();
-    expect(meterAsked("?meter=150&meterTo=192.168.68.82:8898")).toEqual({ seconds: 150, to: "192.168.68.82:8898" });
+    expect(meterAsked("?meter=150&meterTo=192.168.68.82:8898")).toEqual({ seconds: 150, to: "192.168.68.82:8898", note: null });
+  });
+
+  it("carries a run's name from its link, plain and short", () => {
+    expect(meterAsked("?meter=60&meterTo=192.168.68.82:8898&meterNote=B%20optimised")).toEqual({ seconds: 60, to: "192.168.68.82:8898", note: "B optimised" });
+    expect(meterNote("D, cadence+log 2")).toBe("D, cadence+log 2");
+    expect(meterNote("  A   today's  build  ")).toBe("A todays build");
+    expect(meterNote('<img src=x onerror="1">')).toBe("img srcx onerror1");
+    expect(meterNote("x".repeat(80))).toBe("x".repeat(40));
+    for (const none of [null, "", "   ", "<>\"'"]) expect(meterNote(none)).toBeNull();
   });
 
   it("offers a report only to a computer on this network", () => {
@@ -289,6 +298,68 @@ describe("startMeter", () => {
     vi.stubGlobal("navigator", { xr, userAgent: "test" });
     expect(startMeter({ search: "" })).toBeNull();
     expect(startMeter({ search: "", version: "2" })).toBeNull();
+  });
+
+  /** A tab's own sessionStorage, made up. */
+  function tabStore() {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)), removeItem: (k: string) => void m.delete(k), get size() { return m.size; } };
+  }
+  /** One short run: VR begun, a few frames, stopped, reported. */
+  async function oneRun(xr: ReturnType<typeof madeUpXr>["xr"], sessions: ReturnType<typeof madeUpXr>["sessions"], handle: { stop(): void }) {
+    const session = (await xr.requestSession("immersive-vr")) as unknown as { requestAnimationFrame: (cb: (t: number) => void) => number };
+    const loop = () => session.requestAnimationFrame(loop);
+    loop();
+    let t = 0;
+    while (t < 200) sessions.at(-1)!.frame((t += P));
+    handle.stop();
+    vi.advanceTimersByTime(METER.settleMs);
+  }
+
+  it("keeps each report in the tab until sent, its name from the link, so one press sends them all", async () => {
+    vi.useFakeTimers();
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "x" });
+    vi.stubGlobal("sessionStorage", tabStore());
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const reports: MeterReport[] = [];
+    const handle = startMeter({ search: "?meter=10&meterTo=192.168.68.82:8898&meterNote=B%20optimised", onReport: (r) => reports.push(r) })!;
+    await oneRun(xr, sessions, handle);
+    await oneRun(xr, sessions, handle);
+    expect(reports.map((r) => r.note)).toEqual(["B optimised", "B optimised"]);
+    const kept = keptReports();
+    expect(kept).toEqual(reports.map((r) => "NSWP-METER " + JSON.stringify(r)));
+    // One link, both lines: the drop page saves them as one file, a line each.
+    expect(decodeURIComponent(meterLinkFor("192.168.68.82:8898", kept).split("#")[1]!).split("\n")).toEqual(kept);
+    expect(meterLink("192.168.68.82:8898", reports[0]!)).toBe(meterLinkFor("192.168.68.82:8898", [kept[0]!]));
+  });
+
+  it("keeps only the newest, by count and by size, and nothing without meterTo", async () => {
+    vi.useFakeTimers();
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "x" });
+    const store = tabStore();
+    vi.stubGlobal("sessionStorage", store);
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const reports: MeterReport[] = [];
+    const handle = startMeter({ search: "?meter=10&meterTo=192.168.68.82:8898", onReport: (r) => reports.push(r) })!;
+    for (let i = 0; i < METER.keptReports + 2; i++) await oneRun(xr, sessions, handle);
+    expect(keptReports()).toEqual(reports.slice(-METER.keptReports).map((r) => "NSWP-METER " + JSON.stringify(r)));
+    // Big ones already waiting: the oldest go until all of them fit in one visit to the drop page.
+    const big = (n: number) => `NSWP-METER {"run":"${n}","pad":"${"x".repeat(9000)}"}`;
+    store.setItem("nswp-meter-unsent", JSON.stringify([1, 2, 3, 4, 5, 6, 7].map(big)));
+    await oneRun(xr, sessions, handle);
+    const kept = keptReports();
+    expect(kept.join("\n").length).toBeLessThanOrEqual(METER.keptChars);
+    expect(kept.at(-1)).toBe("NSWP-METER " + JSON.stringify(reports.at(-1)));
+    expect(kept.slice(0, -1)).toEqual([2, 3, 4, 5, 6, 7].map(big).slice(-(kept.length - 1)));
+    // Without meterTo, nothing is kept at all.
+    resetMeterForTests();
+    const bare = tabStore();
+    vi.stubGlobal("sessionStorage", bare);
+    const plain = startMeter({ search: "?meter=10" })!;
+    await oneRun(xr, sessions, plain);
+    expect(bare.size).toBe(0);
   });
 
   it("does nothing unless the address asks", () => {
