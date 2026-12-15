@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Public game files.** Keep small worlds inline or sign a compact index after verifying the public terrain and studio files saved through BitLogin. Browsing skips file downloads. Opening checks the exact recipe and HUD. Woodland Dive is the first local release test.
+
 - **Forge play tools.** Draw invisible barriers, trigger sounds and music, connect levels with doors or Director signals, and speak to local guides. The editor has its own inspector and map controls. Forge serves the kit’s isolated item runner and honors the creator’s item policy.
 
 - **Forge discovery and controls.** Start blank, recover local drafts and browse verified #forge posts, official worlds and rated doors. Edit or visit from My Worlds. Place signs and wire buttons to local Director signals.

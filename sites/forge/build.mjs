@@ -45,7 +45,7 @@ await build({
 // The mesher's worker, a file of its own beside the page.
 await build({
   ...common,
-  entryPoints: { "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
+  entryPoints: { "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
   outdir: out,
 });
 writeFileSync(

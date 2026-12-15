@@ -98,7 +98,7 @@ A worker samples a 1 m terrain grid and combines it with buildings, roofs and si
 
 Edits autosave on this browser. Browser storage is plaintext and scoped by account for signed-in edits. A shared browser profile is not a private vault. Local-only changes need an explicit save to sync. Another device's changes can prevent saving. Refresh and open the latest version or choose **Save as** to preserve a separate branch. Simultaneous editing has no distributed lock or automatic merge.
 
-**Open nevent or naddr** accepts a signed revision reference or a private latest-world address. Private references require the original account. A public post requires a separate sharing action and confirmation. It puts the name and editable recipe on the author's public Nostr feed. Anyone can copy them. The public latest link looks up subsequent signed posts from the same author for that project. Opening a reference, a shared link or a file creates a copy. A link alone never replaces the current project.
+**Open nevent or naddr** accepts a signed revision reference or a private latest-world address. Private references require the original account. A public post requires a separate sharing action and confirmation. It shares the name and editable recipe through the author’s public Nostr feed, either inline or by reference. Anyone can copy them. The public latest link looks up subsequent signed posts from the same author for that project. Opening a reference, a shared link or a file creates a copy. A link alone never replaces the current project.
 
 ## Authoring
 
@@ -129,12 +129,20 @@ Try `?recipe=/woodland.json` for [Woodland](woodland.mjs), a forest pond fed by 
 
 Open `?recipe=/ravine.json` for [Ravine](ravine.mjs), an editable terrain study with a dry channel, exposed banks and pines. [Try both erosion brushes and change the rock angle](kits.md#weather-a-landscape).
 
+## Share a larger game
+
+In **My Worlds**, open Woodland Dive or your own game. Choose **Share current landscape publicly**. Small worlds fit in one post by default. Choose **Use public Blossom files** to try packaging one. Larger worlds go straight to file review. Preparing the review stays on your device.
+
+Confirm each public file through BitLogin. Check the verified hosts, then choose **Publish public Nostr post**. Canceling a post leaves already uploaded files public. Keep the files available so older releases can still be opened. For unpublished work choose **Save to account** or **Save private copy to Files** instead.
+
+A public link opens as a copy after you confirm. A file host can see a request for the selected game. The visitor’s file-host preference applies. [Storage details and local browser trial](storage.md#versioned-public-game-files)
+
 ## Implementation and limits
 
 - Existing voxel recipes retain their hashes. The optional `studio` field stores bounded parametric brushes, local rotations, room connections, point lights and global settings. World units are integer millimetres. Scaling the shared terrain group leaves the recipe unchanged. The history of the layout and strokes supports undo during the session. Saved revisions preserve the scene and terrain strokes.
 - The default 64 × 64 m workspace supports 128 brushes, four unshadowed point lights, 96 trees and 320 grass patches. Rectangular brushes use one instanced mesh with up to two additional batches for roofs. Traced shapes share a separate indexed mesh. Collision and picking check individual brush bounds before testing their solids. The grid shader attenuates lines as they approach subpixel width. Shader compilation and fill cost still need real Quest profiling.
 - The BitLogin world signer derives the NSWP-12 addresses, encrypts and signs the revisions, per-world heads and library index. Forge checks signatures, owner, address, decrypted contents and recipe hash. Each save takes three to six slot writes. Confirmations depend on relay retention and availability. Save limits can delay a retry. Files is the private fallback for larger recipes.
-- The library permits up to 512 rows subject to the compressed index fitting one save. A revision can use four 30,500-character compressed base64 parts. File import is limited to 512 KiB and public posts to 20,800 base64 characters. No signing keys belong in Forge.
+- The library permits up to 512 rows subject to the compressed index fitting one save. A revision can use four 30,500-character compressed base64 parts. File import is limited to 512 KiB. Public posts have a 20,800-character Base64 budget for an inline file or the release index. No signing keys belong in Forge.
 - A public revision uses an ordinary kind 1 post with a Forge origin tag and an author-scoped project identifier. A private latest address uses kind 37304. Public posts do not provide a replaceable public naddr.
 
 ## Verification

@@ -86,7 +86,9 @@ Place a character and edit appearance, traits, home, relationships, schedule and
 
 **Available in the local build.** [Volumes and doors](../../sites/forge/README.md#draw-a-volume-or-link-levels) share the existing signal channels with displays, gates and buttons. A Director converts entry, exit and deliberate use into local effects. Creators can audition effects, music phrases and playlist changes. Boundaries and the two door styles block walking. Door use and transitions hand off to the Airlock. The six examples have local guides and optional companions. The editor and new door candidates start with portable items allowed. The existing signed editor announcement still needs a separate release before it advertises that change.
 
-**Next playable test.** Build an original two-room mystery in one scene. The caretaker hears a bell, sees who enters the archive and can report that observation. A switch changes a sign and opens a gate. The exit offers a second level. Use this as the small test for each capability before building larger games.
+**First voiced game.** Start with Woodland Dive in the sequence below. Keep the published Woodland landscape intact.
+
+**Follow-up test.** Build an original two-room mystery in one scene. The caretaker hears a bell, sees who enters the archive and can report that observation. A switch changes a sign and opens a gate. The exit offers a second level. Use this as the small test for each capability before building larger games.
 
 1. **Actor and action model.** Give every player and NPC a session ID, appearance, capabilities, role, permitted items, current state and observations. A seat may be human or local AI. Both request the same actions, with identical range, line of sight, inventory and phase checks. A returning player can reclaim their seat. Pin the ID separately from any temporary disguise. Prove that a prohibited action fails for either controller and that a missing skill has a visible explanation.
 2. **Director graph.** Start from the object in the world. Pick an event, optional conditions and one or more typed effects. Draw links only while inspecting them. Highlight the affected entities in the scene. Preview the last event, actor, rule, reason and outcome, including a refused action. Add timers with cancellation, one-shot flags, cooldowns, counters, actor filters, named destinations, signal routing and deterministic reset. Compile to validated rules with stable IDs and bounded work. Keep existing numbered signals as the simplest connection. Reject missing targets and unbounded cycles.
@@ -110,6 +112,57 @@ Measure on Quest 3S with one and then several actors. Record p95 and p99 frame t
 **Place** shows local links only. **Logic** expands the same typed rules into a movable board with searchable ports, reverse links, reusable encounters and highlighted causes. **Play** hides the tools and runs an isolated, restartable simulation. Step through a bounded trace of events, decisions, rejected attempts and successful changes. Never store a second graph that can diverge from the rule cards. Separate the simulation authority from edit ordering and view culling. Test repeat entry, simultaneous use, delayed cancellation, a blocked route, reconnect and a second independent copy of the encounter.
 
 **Performance and release evidence.** Target 72 Hz on Quest 3S, about 13.9 ms per presented frame. Compare the same scene without the tool, selected, dragging, capturing and after return to Play. Log frame times, missed frames, draw calls, triangles and peak memory. Check both controllers, comfort fades, legibility, dismissal and Arch exclusivity on hardware. Label simulated XR and desktop results separately. Use disposable local accounts and relays for automated publishing tests.
+
+## Woodland Dive · From a published world to a voiced game
+
+This is the next sequence inside C7–C10. One editor, one Play button and one release review should work for a solo author with a BitLogin account and no website. Keep the Forge runtime and trusted generators on the shared host. Everything a creator publishes is data. The existing [HUD example](../forge-game-hud.md) supplies the pond, exposure, filters, field journal, station and trail sign. The ranger, story and speech below are planned. Preserve the original Woodland and its public door.
+
+### 1. Versioned releases and Blossom
+
+**Local progress, 15 December 2026.** Woodland Dive opens from either an inline post or a signed release index with verified terrain and studio files. My Worlds offers both paths. The sealed [browser trial](../../trials/forge-release.mjs) uses a disposable signer, simulated public files, a fresh mobile profile and both forms of file confirmation. It does not test live servers or physical XR. Both game files are currently required before entry. Region streaming, redundant hosting and the ranger remain open.
+
+Start with a Forge-only document inside the ordinary signed #forge post. Keep small editable worlds inline and old links readable. Split larger snapshots at stable semantic boundaries. A release pins the normalized recipe root, schema and exact compressed bytes of each external part. See [storage and limits](../../sites/forge/storage.md). Keep account drafts encrypted and independent of sharing. A size check, preview, login, private save or search never uploads a public file.
+
+- Show the title, what will be public, destination, costs and bytes before confirmation. Let the visitor's signer handle each explicit public file save. Verify full public readback including size and digest. Reuse unchanged parts by digest after rechecking availability. If a save is private, refused, incomplete or cannot be located, stop. Explain that an already uploaded public part may remain accessible even if posting is canceled. Sign the release last, check relay readback and keep the previous playable revision. Signing a world and approving a Cyberspace route remain separate.
+- Keep creator key and stable project ID together. Pin an exact post for play and let the creator publish a new revision without changing the project. Resolve updates outside a running match. Validate references, audience, authorship, allowed file hosts, sizes before and after decompression, supported schemas, decoded work and root before activation. Never run downloaded code. Avoid network requests for unselected search results.
+- Next split chapters by region and language. Keep spawn collision, critical logic, captions and a fallback greeting available at arrival. Page future dialogue on approach or chapter transition. Package reusable characters separately only when independently published. Avoid a relay lookup per line, actor or flag. Add independent mirror checks, complete offline export with license checks, rollback, and a retry for missing copies. Large files do not lift simulation, geometry or memory limits.
+- **Prove** both inline and external round trips with Woodland Dive, a one-part edit, stale revision, wrong hash, decompression overflow, missing file, invalid signature, private result and no reads while browsing. Repeat from a clean device with the previous release available. Measure worker startup, transfer, peak memory and frame intervals.
+
+### 2. Shared Chimera playback
+
+Expose optional local speech to any world through the kit, building on [existing dialogue work](../backlog/dialogue-into-the-kit.md). Ship the third-party engine and dictionary with their licenses. Obtain the owner’s explicit MIT licensing decision before moving private nswp-agents voice adapter code into the public kit. Lazy-load versioned, same-origin assets once. Start with one synthesis worker, one foreground utterance, one likely next line and a bounded audio cache keyed by engine version, language, text, mood and resolved voice. Cancel obsolete work on interruption, actor removal, reset, teleport and exit. Never block interaction, timers or subtitles on synthesis. Gate audio on interaction, route through the visitor's limiter, mix and mute settings, position at the actor and drive mouth movement from playback. Do not autoplay on arrival. Recorded performances need a separately approved asset and rights path. Compare silence, cold speech, warm speech and interrupted speech at 72 Hz on Quest 3S. Record audio underruns and time to first sound.
+
+### 3. Character and voice inspector
+
+Place the ranger at the station. Select an actor in the scene to inspect appearance, equipment, personality, home, knowledge, patrol, relationships, skills, voice and dialogue. Start with masculine, feminine and custom presets, then tune supported pitch, pace, breath, roughness and vocal shape. Preview a neutral phrase or selected line. Lock controls, randomize the rest within safe ranges, undo, and save resolved values and engine version. A rename never rerolls a voice. Mood overrides such as urgent or hushed affect one line. Separate stable actor ID from instance, appearance and display name. Duplicate with a new identity and remap internal links.
+
+### 4. Dialogue writing and dictation
+
+Start with one line beside the actor. Add replies, variants, conditions, mood, subtitle text and localized versions under stable IDs. Hold to dictate into a focused field, release, review, correct, audition and explicitly accept. Prefer on-device recognition. Explain browser processing and possible remote handling before opt-in. Discard microphone audio immediately. Dictation enters text only. Spoken instructions may propose wiring for separate review and never submit, trigger actions or press keys. Desktop offers keyboard and drag, XR offers pointing and trigger, mobile offers touch targets and system text input. Keep manual text available if permission, memory or recognition fails. Cancel or undo without creating a line.
+
+### 5. Branches and Director actions
+
+Use the kit conversation validator and runner. Start with a readable When / If / Then card, point at a target, then expand into the same typed graph as the Director. Connect actions only through permitted sockets. Show a failed condition and trace the last event in rehearsal. The host checks range, inventory, role, cooldown and action result. Send allowed line IDs, parameters and audience once per event. Each visitor renders captions and speech locally. Presentation never determines game progress.
+
+| Woodland Dive event | Ranger response | Acceptance check |
+| --- | --- | --- |
+| First approach | Explain the spring and air station. Offer directions or leave. | Returning skips the introduction. |
+| Air crosses the low threshold underwater | Give one urgent surface warning. | No repeated warning each frame. Re-arm after refill. |
+| Try to refill away from the station or without a filter | Explain the failed condition. | Keep inventory, quest and marker unchanged. |
+| Confirmed refill at the surface | Point toward the ridge and offer to show the trail. | Consume one filter. Only the accepted choice enables the marker. A replay spends nothing. |
+| Discover the pump, then restore water | Change the journal and thank the player. | Alternate order, interruption and reconnect cannot duplicate credit. |
+
+### 6. Private progress and continuity
+
+Scope private BitPortal saves by creator key, stable campaign or project ID and slot within the visitor's account. Record checkpoint version, revision, quest flags, relationships, seen lines and reward IDs. Migrate explicitly between compatible revisions. A remix gets its own identity. Keep editor preview state disposable. Test saving on Quest and resuming on desktop, two campaigns on the same origin, account switching and failed migration. The room host owns shared facts, while personal observations stay private. Keep secrets out of published JSON, shared traces, snapshots and prompts. A player-host can inspect its process. Test host recovery and late join before claiming secret-role fairness.
+
+### 7. Reusable characters and behaviours
+
+Publish an optional signed character package with voice, appearance slots, authored dialogue, skill pins, required capabilities, attribution and remix rights. Resolve pinned versions and remap local entity sockets on import. Show missing dependencies before play. Updating a package is a deliberate new world revision. Prove two independent copies of the ranger with different voices, quest targets and histories.
+
+### 8. Optional model dialogue
+
+Keep the complete adventure playable offline once required content is cached. Optional models receive only permitted observations, testimony and authored knowledge for that actor. Require visitor consent for providers, bound costs, latency and context, and retain an authored fallback. Treat generated text and proposed actions as untrusted. The same validator and authority decide consequences. Test a refused request, contradictory testimony, timeout and a disabled provider. Reuse the scenario tests above for mystery, disguise, survival and co-op games.
 
 ## Delivery order
 
