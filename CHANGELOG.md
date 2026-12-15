@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.159.0
+
+- **The kit's plugin, cut for kit 0.159.0** (`plugins/bitportal-kit/`, version 0.159.0): changed since kit 0.158.0: add-the-kit-to-an-existing-site, port-a-game. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **Forge landscape tools.** Use Nature to flood low ground, draw waterways, paint ground finishes and grow mixed forests. Terrain adds smoothing, ferns and plant scale. Wind bends vegetation and drives local sounds and water ripples. Water and wind sound choices travel with a kit. The editable Woodland example and a sealed walkthrough cover these tools.
 
 - **The Forge** opens five signed #forge landscapes at individual room paths. Public posts can include a request for a reviewed door with item, player model, guide and local companion settings. The Forge publisher signs approved listings separately.
