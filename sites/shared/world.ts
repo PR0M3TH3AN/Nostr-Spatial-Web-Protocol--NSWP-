@@ -388,6 +388,8 @@ type TestHooks = {
   /** This visitor's size as their headset has read it (`Presence.sizeRead`). */
   sizeRead?: () => unknown;
   /** Where each controller's target ray and grip are in the world, and whether each is tracked: for trials. */
+  /** three's own controller spaces: each hand's ray, then its grip (`trials/arrive-immersive.mjs` hears what reaches them). */
+  xrSpaces?: () => THREE.Object3D[];
   xrHands?: () => { head: number[]; floor: number[]; hands: { ray: number[]; aim: number[]; grip: number[]; rayShown: boolean; gripShown: boolean }[] };
   /** What this visitor holds in their own hand in a headset, for a trial (`Presence.ownHeld`). */
   ownHeld?: () => unknown;
@@ -801,6 +803,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   stepBack = (on) => sounds.stepBack(on);
   stepBack(musicAbove);
   hooks.sounds = sounds;
+  // three's own controller spaces, for a trial to hear what reaches them (trials/arrive-immersive.mjs).
+  hooks.xrSpaces = () => [0, 1].flatMap((i) => [renderer.xr.getController(i), renderer.xr.getControllerGrip(i)]);
   hooks.xrHands = () => ({
     head: camera.getWorldPosition(new THREE.Vector3()).toArray(),
     floor: rig.getWorldPosition(new THREE.Vector3()).toArray(),

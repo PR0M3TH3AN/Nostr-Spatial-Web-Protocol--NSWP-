@@ -22,8 +22,31 @@
   - A grant later on the page (a sign-in window closed) is the world's own way in, as before. With no grant, nothing
     changes.
   - A page with its own way into VR (BitPortal's way home) calls `takeArrival()` itself.
+- **Early grants and the arrival alone (0.159.1):** Worlds' perf-2040 probe of live COMBATRIG (kit 0.158.0) found:
+  - A grant given before the kit's module loads (at the page's start, at DOMContentLoaded, or at 490 ms on a cold
+    load) is lost for good: the page never asks.
+  - BitBrowser grants the arriving page's first ask with no press, so an immersive `#nswp` arrival alone is reason
+    enough to ask.
+
+  Now `arriveImmersive` also asks at once on an arrival that says `immersive`. If refused, it asks again at a grant.
+  An early listener (a one-line script first in the page's head, in docs/controls-kit.md) counts a grant heard before
+  any module, and the kit takes that as heard. `trials/arrive-early.mjs` measures both, before and after.
+- **Controllers in a held session (0.159.2):** Worlds found in COMBATRIG's trial that a carried arrival couldn't press
+  anything. three r180 and later connect controllers only on an `inputsourceschange` after `setSession`, and the
+  held session had sent it already. Our Grove on 0.159.1 had the same fault: a trigger press reached nothing.
+  `addViewControls` now says the session's sources once right after `setSession` (`sayInputSources`, exported for a
+  world that calls `takeArrival()` itself), and `trials/arrive-immersive.mjs` presses the trigger after arriving.
+- **Only the unheard sources (after 0.159.2):** BitPortal's arrive-in-vr also found the wrist menu, and so Leave VR,
+  out of reach on 0.159.1 (50 of 50 with 0.159.2). A source the session adds while `setSession` runs, three hears
+  itself, so saying it again would fire `"connected"` twice: `begin()` now listens over `setSession` and
+  `sayInputSources(session, heard)` leaves those out. `trials/arrive-immersive.mjs` now presses both hands' trigger
+  and squeeze, counts each hand's `"connected"`, opens the wrist menu by its arch and presses Leave VR (19 checks).
 - **Done looks like:** arrival to `requestSession` under 1 s for any world that calls it, in a sealed made-up-headset
   trial with a dispatched `sessiongranted`, before and after. Then the template wired, the docs and the plugin skill.
+- **The world's own arrival (`immersive: true`):** BitPortal's /walk/ arrives with `#…&xr=1` and /go/ with the
+  Airlock's own fragment, so the arrival-alone ask (it read only `#nswp=`) never fired there; it asked only at a grant.
+  `arriveImmersive({ immersive: true })` asks at once just as `#nswp=` with `immersive` does: same held session,
+  same refusal fallback, same quiet room. Asked by the orchestrator for BitPortal, 2026-12-15.
 - **State:** built (2026-12-15): `arriveImmersive` and `takeArrival` in the kit, our own sites calling it from
   `startWorld`. Next: the template wired after the release, then COMBATRIG (Worlds), then the owner's crossing on his
   Quest (with BitBrowser's longer hold).

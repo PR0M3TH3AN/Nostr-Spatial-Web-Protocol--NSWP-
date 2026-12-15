@@ -9,6 +9,18 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge discovery and controls.** Start blank, recover local drafts and browse verified #forge posts, official worlds and rated doors. Edit or visit from My Worlds. Place signs and wire buttons to local Director signals.
 
 - **Forge entrances and ground attachment.** Place and turn a group of eight in Entities, then test the arrival. A reviewed world can use its saved entrance. Trees, ground cover and new free-standing lights follow sculpted terrain while buildings keep their elevations.
+- **A world with its own arrival fragment asks at once too** (`packages/sdk/src/arrive.ts`: `arriveImmersive({ immersive: true })`, for a page whose own arrival says the visitor was in a headset, such as BitPortal's `#…&xr=1`, asks as a `#nswp=` arrival with `immersive` does; left out or false, only `#nswp=` is read).
+- **A controller the session announces while the world takes it over is connected once** (`packages/sdk/src/three.ts` `begin` listens for `inputsourceschange` over `setSession`; `sayInputSources(session, heard?)` in `packages/sdk/src/arrive.ts` leaves out what three heard itself, so no world's `"connected"` listener runs twice). `trials/arrive-immersive.mjs` now presses both hands' trigger and squeeze, counts each hand's `"connected"`, and opens the wrist menu and presses Leave VR (19 of 19); `sites/shared/world.ts` gains the `xrSpaces` test hook.
+
+## 0.159.2
+
+- **The kit's plugin, cut for kit 0.159.2** (`plugins/bitportal-kit/`, version 0.159.2): changed since kit 0.159.1: add-the-kit-to-an-existing-site. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
+- **A carried arrival's controllers reach the world** (`packages/sdk/src/arrive.ts` `sayInputSources`, from `nswp-sdk/arrive` and `nswp-sdk/three`, called in `addViewControls`' `begin` right after `renderer.xr.setSession`). three connects a controller, and with it every select and squeeze, only when the session says a source was added after `setSession`. A session held by `arriveImmersive` (0.159.0) had already said so, so a visitor who arrived in VR pressed nothing that reached the world; Worlds found it in COMBATRIG. The kit now says it again once, for the sources there are. `trials/arrive-immersive.mjs` now presses the trigger after the arrival: on the Grove, the press didn't reach the world on 0.159.1, and does now.
+
+## 0.159.1
+
+- **The kit's plugin, cut for kit 0.159.1** (`plugins/bitportal-kit/`, version 0.159.1): changed since kit 0.159.0: add-the-kit-to-an-existing-site. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
+- **Arriving in a headset: an early grant heard, and the arrival alone asks** (`packages/sdk/src/arrive.ts`, `ui/headset.ts`, `packages/sdk/assets/early.js`, `scripts/build-sites.mjs`). `arriveImmersive` asks at once where `#nswp=` says `immersive`; if the browser refuses, it asks again at a grant (`arrivalTimes().why`). The kit's early listener, `early.js`, loaded before any module, counts a `sessiongranted` heard before the kit loaded (`window.nswpGranted`), and the kit takes it as heard. Every world we build loads it first, as a file of its own under `script-src 'self'`. Worlds' perf-2040 probe found such a grant lost for good. `trials/arrive-early.mjs`: 2 of 7 on 0.159.0's code, 7 of 7 now (docs/controls-kit.md, "However early the grant").
 
 ## 0.159.0
 

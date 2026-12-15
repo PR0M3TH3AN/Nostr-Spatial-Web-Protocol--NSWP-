@@ -11,8 +11,16 @@
  */
 import { holdFullscreen } from "./fullscreen.js";
 
-/** How many times the browser has said a session may start with no press, on this page. */
-let grants = 0;
+/**
+ * How many times the browser has said a session may start with no press, on this page. A browser may say so before
+ * any module of a world's has loaded, when nothing here could hear it (Worlds' perf-2040 probe, 2026-12-15: a grant at
+ * the page's start was lost for good). A world that wants it heard however early puts the early listener first in its
+ * page (docs/controls-kit.md, "Asked for at once"), which counts them in `nswpGranted`: taken as heard here.
+ */
+let grants = (() => {
+  const early = (globalThis as { nswpGranted?: unknown }).nswpGranted;
+  return typeof early === "number" && Number.isInteger(early) && early > 0 ? early : 0;
+})();
 const waitingForGrant = new Set<(again: boolean) => void>();
 // Where a browser does carry a session on (a headset's own may, between two pages of one site), it says so with
 // this event, and says it early: before a world is built. So it is listened for from the moment this is loaded.

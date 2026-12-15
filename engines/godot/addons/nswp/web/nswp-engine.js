@@ -106,7 +106,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.159.0";
+  var KIT_VERSION = "0.159.2";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -21284,7 +21284,10 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/ui/headset.ts
-  var grants = 0;
+  var grants = (() => {
+    const early2 = globalThis.nswpGranted;
+    return typeof early2 === "number" && Number.isInteger(early2) && early2 > 0 ? early2 : 0;
+  })();
   var waitingForGrant = /* @__PURE__ */ new Set();
   try {
     if (typeof navigator !== "undefined" && navigator.xr && !/WebXRViewer\//i.test(navigator.userAgent)) {

@@ -11,6 +11,13 @@
  *   arriveImmersive();
  *   // ...then the scene, the renderer, and addViewControls, which takes the session over.
  *
+ * It asks at once, too, where the visitor's arrival says they left a headset session to come (`#nswp=`, `immersive`,
+ * or the world's own arrival, which it says with `arriveImmersive({ immersive: true })`):
+ * a browser that carries one may grant the page's first ask with no press and no word before (BitBrowser does). A
+ * browser that doesn't refuses that ask, and nothing more comes of it: they arrive as before, and a grant after it is
+ * asked for again. And a world that wants a grant heard however early, before its modules have loaded, puts the early
+ * listener first in its page (docs/controls-kit.md).
+ *
  * Granted, it asks for the session at once and holds it, drawing the kit's own quiet room in it: dark, with "Arriving
  * at <world>" and a line that moves, until the world's renderer takes the session over (`addViewControls` does, with
  * `renderer.xr.setSession`: it never asks twice). Nothing happens where nothing is granted: a visitor who comes from
@@ -33,6 +40,13 @@ export interface ArriveImmersiveOptions {
   title?: string;
   /** The card's colour, as `#rrggbb`: the world's own accent. The kit's own, if not given. */
   accent?: string;
+  /**
+   * The page's own arrival says the visitor left a headset session to come (BitPortal's `#…&xr=1`, an Airlock's own
+   * fragment): asked for at once, with no grant, exactly as on a `#nswp=` arrival that says `immersive`. The same held
+   * session, and a refusal the same: asked again at a grant. Leave it out (or false) and only `#nswp=` is read; false
+   * never stops that.
+   */
+  immersive?: boolean;
 }
 
 export interface ArrivalTimes {
@@ -42,6 +56,8 @@ export interface ArrivalTimes {
   given: number | null;
   /** When the world took it over, or null. */
   taken: number | null;
+  /** What it was asked for on: the browser's grant, or the arrival saying they were in a headset; null if not asked. */
+  why: "grant" | "arrival" | null;
 }
 
 const ended = new WeakSet<XRSession>();
@@ -49,7 +65,29 @@ let wanted = false;
 let asked: Promise<XRSession | null> | null = null;
 let taken = false;
 let holding: { stop(): void } | null = null;
-const times: ArrivalTimes = { called: null, asked: null, given: null, taken: null };
+const times: ArrivalTimes = { called: null, asked: null, given: null, taken: null, why: null };
+/** The browser's first grant on this page has been heard (asked on or not). */
+let granted = false;
+
+/** The longest `#nswp=` value read (LIMITS.arrivalChars in @nswp/core, which this light entry doesn't bring). */
+const ARRIVAL_CHARS = 16 * 1024;
+/**
+ * Does this page's arrival (`#nswp=`, protocol/03-arrival.md) say the visitor left a headset session to come? Read as
+ * the kit loads, before a world's own reading (`arrival.read()`) takes it from the address. Only that one word is
+ * read: what anyone writing a link could say, and all it does is ask, which the browser decides.
+ */
+const cameImmersive = ((): boolean => {
+  try {
+    if (typeof location === "undefined" || typeof location.hash !== "string") return false;
+    const value = new URLSearchParams(location.hash.slice(1)).get("nswp");
+    if (!value || value.length > ARRIVAL_CHARS) return false;
+    const bytes = Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const json = JSON.parse(new TextDecoder().decode(bytes)) as { v?: unknown; immersive?: unknown } | null;
+    return typeof json?.v === "string" && json.v.startsWith("nswp/arrival/") && json.immersive === true;
+  } catch {
+    return false;
+  }
+})();
 
 /**
  * Ask for a carried headset session the moment the browser grants one, and hold it until the world takes it over.
@@ -61,11 +99,9 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
   times.called = performance.now();
   const xr = typeof navigator !== "undefined" ? navigator.xr : undefined;
   if (!xr) return;
-  // The first grant on the page is the carried session. A grant after it (a sign-in window over the world closed) is
-  // the world's own way in to answer, as it always was.
-  whenSessionGranted((again) => {
-    if (again || asked || taken) return;
+  const ask = (why: "grant" | "arrival") => {
     times.asked = performance.now();
+    times.why = why;
     asked = xr.requestSession("immersive-vr", ARRIVE_SESSION_INIT).then(
       (session) => {
         times.given = performance.now();
@@ -76,13 +112,31 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
         if (!taken) holding = holdArrival(session, o.title || (typeof document !== "undefined" ? document.title : "") || location.hostname, o.accent);
         return session;
       },
-      () => null,
+      () => {
+        // Asked on the arrival alone, and refused: this browser wants a grant or a press. A grant heard since, or
+        // still to come, is asked on as if this had never been, unless the world's view has taken over already.
+        if (why === "arrival" && !taken) {
+          asked = null;
+          times.asked = times.why = null;
+          if (granted) ask("grant");
+        }
+        return null;
+      },
     );
+  };
+  // The first grant on the page is the carried session. A grant after it (a sign-in window over the world closed) is
+  // the world's own way in to answer, as it always was.
+  whenSessionGranted((again) => {
+    if (again) return;
+    granted = true;
+    if (!asked && !taken) ask("grant");
   });
+  if (!asked && (cameImmersive || o.immersive === true)) ask("arrival");
 }
 
 /**
- * The session asked for on arriving, for the world's renderer to take over (`renderer.xr.setSession`): null if none
+ * The session asked for on arriving, for the world's renderer to take over (`renderer.xr.setSession`, then
+ * `sayInputSources(session)`, so its controllers reach the world): null if none
  * was asked for, or it was taken already. Once taken, the kit's quiet room stops drawing; the promise is null if the
  * browser refused it, or it ended before it was taken.
  */
@@ -95,6 +149,31 @@ export function takeArrival(): Promise<XRSession | null> | null {
     holding = null;
     return session && !ended.has(session) ? session : null;
   });
+}
+
+/**
+ * Tell three of the controllers a session has already. three connects a controller (`renderer.xr.getController(i)`,
+ * and with it every select and squeeze) only when the session says a source was added, after `setSession`. A session
+ * held before the world's view took it over (`arriveImmersive`) had said so already, to no one: the visitor
+ * arrived in VR with nothing they pressed reaching the world (Worlds, COMBATRIG, 2026-12-15). So it is said again, once,
+ * for the sources there are now. A session just started has none yet. `heard`: sources the session has said it added
+ * since just before `setSession`, which three heard itself: they are left out, as three would tell its controllers of
+ * them again ("connected" a second time).
+ */
+export function sayInputSources(session: XRSession, heard: Iterable<XRInputSource> = []): void {
+  const known = new Set(heard);
+  const added = [...(session.inputSources ?? [])].filter((s) => !known.has(s));
+  if (!added.length) return;
+  type ChangeInit = { session: XRSession; added: XRInputSource[]; removed: XRInputSource[] };
+  const Change = (globalThis as { XRInputSourcesChangeEvent?: new (type: string, init: ChangeInit) => Event }).XRInputSourcesChangeEvent;
+  const plain = () => Object.assign(new Event("inputsourceschange"), { session, added, removed: [] as XRInputSource[] });
+  let event: Event;
+  try {
+    event = Change ? new Change("inputsourceschange", { session, added, removed: [] }) : plain();
+  } catch {
+    event = plain();
+  }
+  session.dispatchEvent(event);
 }
 
 /** When each step of arriving came, for a trial or a meter. */
