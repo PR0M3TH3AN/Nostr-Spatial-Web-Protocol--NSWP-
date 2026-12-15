@@ -93,6 +93,7 @@ Do these in order. Steps marked **HUMAN** are the owner's: stop, say so, and giv
    On a signed world it also checks that the manifest vouches for the announcement. `previews/` and `signed/` are part of the world: keep them with it. The key never goes with them.
 6. **HUMAN: put it online.** `dist/` is a folder of plain files, for the host chosen in step 1, at the address in `url`. There is no command for this: how to upload is each host's own. Do not deploy or upload `dist/` yourself.
    The host must send `Access-Control-Allow-Origin: *` for `/.well-known/nswp.json`, `/previews/` and `/pictures/`. The build writes `dist/vercel.json` (Vercel) and `dist/_headers` (Netlify, Cloudflare Pages).
+   On Vercel, the human sends it only the built site, so Vercel builds nothing and bills no build minutes: `cd dist && vercel link && vercel build --prod && vercel deploy --prebuilt --prod`, with the project's Framework Preset "Other" and no build or install command (the template's README, "Hosting notes").
 7. **You: check the live site.** This only reads.
    ```sh
    npm run check:live -- https://your-world.example/

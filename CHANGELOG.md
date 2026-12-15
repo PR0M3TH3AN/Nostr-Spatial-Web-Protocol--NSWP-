@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Every deploy is prebuilt** (the owner's rule, 2026-12-15): `scripts/prebuilt.mjs` lays each built site out as Vercel's Build Output here (`vercel build`), refuses output that loses any header or redirect of the site's `vercel.json`, and uploads only that (`vercel deploy --prebuilt`), so Vercel runs no build. `release:all` (the worlds, the Starter Home, The Foundry, BitPortal) and `deploy:sites` use it; `packages/core/test/prebuilt.test.ts` holds the check, and refuses a script that deploys without `--prebuilt`. A plain deploy billed at least 4 build CPU minutes for a 3 s copy.
+
 - **Talking with a world's characters: `nswp-sdk/dialogue`** (`packages/sdk/src/dialogue.ts`, a new entry with no three.js; from nswp-agents, released under MIT by the owner 2026-12-15). Conversations as data with `checkConversation`, `DialogueRunner` (conditions, effects, the quest log, baked lines, a voice's hook), `matchOption` for their own words with no model, `memoryStore`, and `savedStories(saves)`, the story kept in the kit's saves (NSWP-12), written at most once a minute and when the page is hidden. 14 tests (`packages/sdk/test/dialogue.test.ts`). BitPortal's `scripts/sdk-entries.mjs` must name `./dialogue` before the next release.
 
 ## 0.159.3
