@@ -1,5 +1,11 @@
 # Signing in from the phone, reliably
 
+> **Top priority (the owner, 2026-12-15):** "This interaction is probably the most important thing in the entire
+> ecosystem stack", said of the whole loop: sign in on the phone, the headset scans its QR in BitBrowser or any world,
+> and then everything in BitPortal knows you automatically. Work on this loop goes before other new work in BitLogin
+> and BitBrowser, and it is proved end to end, not in parts.
+
+
 - **Asked:** 2026-12-07, by the owner, word for word: "when can we get phone login working reliably? Login within the
   headset sucks"
 - **Who:** BitLogin (its `/headset/` page, the phone's `/pair/`, the hand-off), the kit (the "Sign In using Phone"
