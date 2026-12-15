@@ -786,6 +786,34 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   each step came. The kit's own worlds and the template call it from the top of
   `startWorld` (`trials/arrive-immersive.mjs` measures it;
   docs/backlog/arrive-immersive-at-once.md).
+  - **On the arrival alone.** Where the visitor's arrival says they left a
+    headset session to come (`#nswp=`, `immersive`), it asks at once with no
+    grant: a browser that carries the session may grant the page's first ask
+    with no word before (BitBrowser does). A browser that wants a grant or a
+    press refuses it, and they arrive as before; a grant after that is asked
+    on again. `arrivalTimes().why` says which it was: `"grant"` or
+    `"arrival"`.
+  - **However early the grant.** A grant the browser gives before the world's
+    modules have loaded is lost: nothing of the kit's is there yet to hear it
+    (Worlds' perf-2040 probe of COMBATRIG, 2026-12-15). A world that wants it
+    heard puts this first in its page's `<head>`, before any module, and the
+    kit counts it as heard when it loads (`trials/arrive-early.mjs`):
+
+    <!-- early listener -->
+    ```html
+    <script>
+      // First in the head, before any module: a headset session carried from the page before is heard however early (nswp-sdk/arrive).
+      if (navigator.xr && !/WebXRViewer\//.test(navigator.userAgent)) navigator.xr.addEventListener("sessiongranted", function () { window.nswpGranted = (window.nswpGranted || 0) + 1; });
+    </script>
+    ```
+
+    A page whose Content-Security-Policy says `script-src 'self'` (the kit's
+    own worlds do) won't run a script written in the page: serve the kit's own
+    file (`packages/sdk/assets/early.js`; the template copies it to
+    `vendor/nswp/sdk/early.js`) and load it there instead, as
+    `<script src="early.js"></script>`, still first and not a module. The
+    kit's own worlds do. It helps a world with no `arriveImmersive` as well:
+    `addViewControls` answers a grant it heard.
 - **A world is never reloaded under someone signing in.** A world updated
   while its page was open loads the latest when the page is shown again with
   nothing in hand; signing in counts as something in hand, from the press that

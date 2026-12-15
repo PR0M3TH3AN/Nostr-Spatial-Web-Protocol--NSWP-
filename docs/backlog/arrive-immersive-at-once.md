@@ -22,6 +22,15 @@
   - A grant later on the page (a sign-in window closed) is the world's own way in, as before. With no grant, nothing
     changes.
   - A page with its own way into VR (BitPortal's way home) calls `takeArrival()` itself.
+- **Early grants and the arrival alone (0.159.1):** Worlds' perf-2040 probe of live COMBATRIG (kit 0.158.0) found:
+  - A grant given before the kit's module loads (at the page's start, at DOMContentLoaded, or at 490 ms on a cold
+    load) is lost for good: the page never asks.
+  - BitBrowser grants the arriving page's first ask with no press, so an immersive `#nswp` arrival alone is reason
+    enough to ask.
+
+  Now `arriveImmersive` also asks at once on an arrival that says `immersive`. If refused, it asks again at a grant.
+  An early listener (a one-line script first in the page's head, in docs/controls-kit.md) counts a grant heard before
+  any module, and the kit takes that as heard. `trials/arrive-early.mjs` measures both, before and after.
 - **Done looks like:** arrival to `requestSession` under 1 s for any world that calls it, in a sealed made-up-headset
   trial with a dispatched `sessiongranted`, before and after. Then the template wired, the docs and the plugin skill.
 - **State:** built (2026-12-15): `arriveImmersive` and `takeArrival` in the kit, our own sites calling it from
