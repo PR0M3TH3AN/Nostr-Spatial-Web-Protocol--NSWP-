@@ -2,6 +2,7 @@ import { normalize, type Recipe } from "./recipe.js";
 import { endpoints, stairCount, validateSketch, type Sketch } from "./sketch.js";
 import { boundsOK, samePlane, toPlan, validateFrame, type Frame } from "./frame.js";
 import { links, type Joint } from "./joints.js";
+import {windSettings,windSounds,type WindSettings,type WindSounds} from "../wind-settings.js";
 import { forms, profiles, type Profile, paint, type Paint } from "../catalog.js";
 
 /** Optional, canonical extension. Older recipes without a layout keep their original hash. All lengths in mm. */
@@ -39,16 +40,16 @@ export interface Lamp {
   range: number;
   color: number;
 }
-export type Plant = { kind:"oak" | "pine" | "grass"; x:number; z:number };
+export type Plant = { kind:"oak" | "pine" | "grass" | "fern"; x:number; z:number; scale?:number };
 export const MAX_TREES=96, MAX_GRASS=320;
 function plants(input:Plant[]|undefined){
   if(input===undefined)return;
   if(!Array.isArray(input) || input.length>MAX_TREES+MAX_GRASS) throw Error("Too many plantings.");
   let trees=0,grass=0;
-  const out=input.map(({kind,x,z})=>{
-    if (kind!=="oak" && kind!=="pine" && kind!=="grass") throw Error("Unknown plant.");
-    if(kind==="grass") grass++; else trees++;
-    return {kind,x:n(x,-32000,32000),z:n(z,-32000,32000)};
+  const out=input.map(({kind,x,z,scale})=>{
+    if (kind!=="oak" && kind!=="pine" && kind!=="grass" && kind!=="fern") throw Error("Unknown plant.");
+    if(kind==="grass" || kind==="fern") grass++; else trees++;
+    return {kind,...(scale===undefined || scale===100 ? {} : {scale:n(scale,20,250)}),x:n(x,-32000,32000),z:n(z,-32000,32000)};
   });
   if(trees>MAX_TREES || grass>MAX_GRASS) throw Error("Up to 96 trees and 320 grass patches.");
   return out.length?out:undefined;
@@ -69,7 +70,37 @@ function scenery(v: Backdrop): Backdrop {
     x: n(v.x, -16000, 16000), y: n(v.y, -8000, 24000), z: n(v.z, -16000, 16000) };
 }
 
+// Compact strokes. The third coordinate is the water surface in recipe mm.
+export const layers = ["pond","river","drain","grass","soil","rock","sand","restore","forest","clear","grow","shrink"] as const;
+export type Layer = typeof layers[number];
+export type Mark = {kind:Layer; radius:number; points:[number,number,number][]; scale?:number;depth?:number};
+function marks(input?:Mark[]){
+  if(input===undefined)return;
+  if(!Array.isArray(input)||input.length>256) throw Error("Up to 256 landscape strokes.");
+  let budget=0;
+  const list=input.map((m):Mark=>{
+    if(!layers.includes(m.kind)||!Array.isArray(m.points)||!m.points.length||m.points.length>96)throw Error("Invalid landscape stroke.");
+    const radius=n(m.radius,250,10000);
+    const points=m.points.map((p):[number,number,number]=>{
+      if(!Array.isArray(p)||p.length!==3)throw Error("Bad landscape point.");
+      return [n(p[0],-32000,32000),n(p[1],-32000,32000),n(p[2],-8000,24000)];
+    });
+    if(m.kind==="pond"&&points.some(p=>p[2]!==points[0][2]))throw Error("A pond needs one level.");
+    if(m.kind==="river"&&points.some((p,i)=>i>0&&p[2]>points[i-1][2]))throw Error("A river must flow downhill.");
+    for(let i=0;i<points.length;i++){
+      const [x,z]=points[i], [u,v]=points[Math.max(0,i-1)];
+      budget+=(2*radius+Math.abs(x-u)+500)*(2*radius+Math.abs(z-v)+500);
+    }
+    if(budget>48_000_000_000)throw Error("Landscape brush budget reached. Undo a stroke.");
+    return {kind:m.kind,radius,points,...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000)}:{}),...(m.kind==="forest"?{scale:n(m.scale??100,20,250)}:{})};
+  });
+  return list.length?list:undefined;
+}
 export interface Studio {
+  wind?:WindSettings;
+  sounds?:WindSounds;
+  sea?:number;
+  marks?: Mark[];
   backdrop?: Backdrop;
   plants?: Plant[];
   paint?: Paint;
@@ -159,9 +190,13 @@ export function layout(input: unknown): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
   const joints = links(blocks, s.joints);
-  const planting=plants(s.plants);
+  const planting=plants(s.plants), strokes=marks(s.marks);
   return {
     ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),
+    ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),
+    ...(s.sounds!==undefined ? {sounds:windSounds(s.sounds)} : {}),
+    ...(s.sea!==undefined ? {sea:n(s.sea,-8000,24000)} : {}),
+    ...(strokes ? {marks:strokes} : {}),
     ...(planting ? {plants:planting} : {}),
     ...(joints ? { joints } : {}),
     blocks,

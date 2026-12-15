@@ -14,7 +14,7 @@ export const SCHEMA = "bp.forge/0";
 export interface Stroke {
   /** Stable, increasing: the n-th stroke made in this world's history. */
   id: number;
-  op: "add" | "dig" | "erode";
+  op: "add" | "dig" | "erode" | "smooth";
   pattern?: "runoff" | "strata";
   strength?: number;
   radiusMm: number;
@@ -93,12 +93,13 @@ export function normalize(input: unknown): Recipe {
   e.forEach((s, i) => {
     const o = s as Record<string, unknown>;
     if (typeof o !== "object" || o === null) throw new Error(`edits[${i}] is an object`);
-    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm"].includes(k) && !(o.op === "erode" && (k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
+    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm"].includes(k) && !(o.op === "smooth" && k==="strength") && !(o.op === "erode" && (k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
     const id = int(o.id, `edits[${i}].id`, 1);
     if (id <= lastId) throw new Error(`edits[${i}].id: ids rise in order`);
     lastId = id;
-    if (o.op !== "add" && o.op !== "dig" && o.op !== "erode") throw new Error(`edits[${i}].op: add, dig or erode`);
+    if (o.op !== "add" && o.op !== "dig" && o.op !== "erode" && o.op !== "smooth") throw new Error(`edits[${i}].op: add, dig, smooth or erode`);
     const weather: Pick<Stroke, "pattern" | "strength"> = {};
+    if(o.op==="smooth")weather.strength=int(o.strength,"smooth strength",1,3);
     if (o.op === "erode") {
       if (o.pattern !== "runoff" && o.pattern !== "strata") throw Error("Unknown erosion pattern.");
       weather.pattern = o.pattern;

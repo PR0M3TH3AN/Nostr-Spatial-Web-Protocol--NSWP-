@@ -7,15 +7,17 @@ import { Library, fileOf, fromFile, id, localPrefix, merge, picture, title, type
 import { asBackdrop } from "./scenery.js";
 import { newRecipe, stateRoot, type Recipe } from "./voxel/recipe.js";
 
+import { catalog, readLevel, type Door } from "./doors.js";
+import type { Policy } from "./policy.js";
 const pageSize = 4;
 const dated = (r: Entry) => new Date(r.date).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
 const key = (r: Entry) => r.world + r.root;
 
-export function myWorlds(kit: WorldKit, f: Forge) {
+export function myWorlds(kit: WorldKit, f: Forge, level?: Door) {
   const c = kit.controls,
     signer = worldSigner();
   const params = new URLSearchParams(location.search);
-  const link = params.get("open") || params.get("nevent") || params.get("naddr");
+  const link = level ? null : params.get("open") || params.get("nevent") || params.get("naddr");
   let who = account(signer),
     busy = false,
     status = "",
@@ -26,6 +28,7 @@ export function myWorlds(kit: WorldKit, f: Forge) {
     active: Entry | undefined,
     history = "";
   let publishSize = "";
+  let listing: Policy | undefined;
   let confirm: Document | undefined,
     shared = "";
   if (who) f.prefix = localPrefix(who);
@@ -107,7 +110,9 @@ export function myWorlds(kit: WorldKit, f: Forge) {
     if (f.team?.blocked) throw Error("Wait for the host to confirm changes.");
     const { root, recipe, thumb } = f.snapshot();
     const copy = name !== undefined;
-    const label = copy ? title(name) : active?.name || "Landscape " + recipe.seed;
+    const label = copy
+      ? title(name)
+      : active?.name || (level && level.root === root ? level.name + " copy" : "Landscape " + recipe.seed);
     if (!label) throw Error("Enter a name for your copy.");
     return {
       recipe,
@@ -193,7 +198,8 @@ export function myWorlds(kit: WorldKit, f: Forge) {
   function skybox() {
     const row = selected!;
     return run("Preparing scenery…", async () => {
-      const owner = who, root = f.root;
+      const owner = who,
+        root = f.root;
       if (!f.ready) throw Error("Finish the current edit first.");
       const { recipe } = await retrieve(row);
       check(owner);
@@ -207,10 +213,7 @@ export function myWorlds(kit: WorldKit, f: Forge) {
   }
   function open(copy = false) {
     const row = selected!;
-    return load(
-      () => retrieve(row),
-      copy || rows.find((r) => r.world === row.world)?.root !== row.root,
-    );
+    return load(() => retrieve(row), copy || rows.find((r) => r.world === row.world)?.root !== row.root);
   }
   const fromRef = (s: string, latest = false) =>
     load(() => resolveWorld(s, signer, latest || (s.startsWith("https://") && new URL(s).searchParams.get("latest") === "1")), true);
@@ -234,7 +237,7 @@ export function myWorlds(kit: WorldKit, f: Forge) {
     display();
   };
   c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save", note: () => status });
-  c.worldMenu({ name: "Forge", icon: "raise", tabs: ["forge", "my-worlds", "forge-team"] });
+  c.worldMenu({ name: "Forge", icon: "raise", tabs: [...(level ? ["forge-visit"] : []), "forge", "my-worlds", "forge-team"] });
   actions.push({ id: "fg-status", section: "my-worlds", kind: "line", label: () => status, hidden: () => !busy, act() {} });
   add({
     id: "fg-login",
@@ -271,7 +274,12 @@ export function myWorlds(kit: WorldKit, f: Forge) {
     icon: "save",
     tone: "primary",
     hidden: main,
-    label: () => f.team?.active && !f.team.hosting ? "Save a co-op copy" : (who ? "Save to account" : "Save locally") + " · " + (active?.name ?? "Landscape " + f.recipe().seed),
+    label: () =>
+      f.team?.active && !f.team.hosting
+        ? "Save a co-op copy"
+        : (who ? "Save to account" : "Save locally") +
+          " · " +
+          (active?.name ?? (level && level.root === f.root ? level.name + " copy" : "Landscape " + f.recipe().seed)),
     act: () => save(),
   });
   add({
@@ -337,14 +345,22 @@ export function myWorlds(kit: WorldKit, f: Forge) {
     kind: "line",
     label: () =>
       selected
-        ? [dated(selected), "Seed " + selected.seed, selected.count + " strokes", selected.event ? "Account" : "Local only"].join(" · ")
+        ? [dated(selected), "Seed " + selected.seed, selected.count + " strokes", selected.event ? "Account" : "Local only"].join(
+            " · ",
+          )
         : "",
     hidden: none,
     act() {},
   });
   add({ id: "fg-open", icon: "play", tone: "primary", label: "Open world", hidden: () => none() || !!history, act: () => open() });
   add({ id: "fg-skybox", icon: "look", label: "Use as 3D skybox", hidden: none, act: skybox });
-  add({ id: "fg-copy", icon: "repeat", label: () => (history ? "Restore as a copy" : "Open as a copy"), hidden: none, act: () => open(true) });
+  add({
+    id: "fg-copy",
+    icon: "repeat",
+    label: () => (history ? "Restore as a copy" : "Open as a copy"),
+    hidden: none,
+    act: () => open(true),
+  });
   add({
     id: "fg-history",
     icon: "rewind",
@@ -376,6 +392,25 @@ export function myWorlds(kit: WorldKit, f: Forge) {
     act() {},
   });
   add({ id: "fg-as", icon: "note", kind: "field", label: "Save as", hidden: main, act: (name) => save(name ?? "") });
+  let examples = false;
+  add({
+    id: "fg-examples",
+    icon: "look",
+    label: () => (examples ? "Hide #forge examples" : "Browse #forge examples"),
+    hidden: main,
+    act() {
+      examples = !examples;
+      c.add();
+    },
+  });
+  for (const demo of catalog)
+    add({
+      id: "fg-example-" + demo.slug,
+      icon: "play",
+      hidden: () => main() || !examples,
+      label: () => demo.name + " · " + demo.kit,
+      act: () => load(() => readLevel(demo), true),
+    });
   add({ id: "fg-refresh", icon: "repeat", label: "Refresh My Worlds", hidden: main, act: refreshNow });
   add({
     id: "fg-draft",
@@ -460,31 +495,35 @@ export function myWorlds(kit: WorldKit, f: Forge) {
     icon: "size",
     label: "Check world size",
     hidden: main,
-    act: () => run("Measuring this revision…", async () => {
-      const doc = snapshot();
-      const size = await storageSize(doc);
-      if (doc.info.root !== f.root) throw Error("World changed. Check again.");
-      const post = size.message ? "Public post ≈ " + size.message + " bytes" : "Too large for one public post";
-      const account = size.parts ? "Account data · " + size.parts + (size.parts === 1 ? " part" : " parts") : "Use Files";
-      say(post + " · " + account + " · File " + size.file + " bytes");
-    }),
+    act: () =>
+      run("Measuring this revision…", async () => {
+        const doc = snapshot();
+        const size = await storageSize(doc);
+        if (doc.info.root !== f.root) throw Error("World changed. Check again.");
+        const post = size.message ? "Public post ≈ " + size.message + " bytes" : "Too large for one public post";
+        const account = size.parts ? "Account data · " + size.parts + (size.parts === 1 ? " part" : " parts") : "Use Files";
+        say(post + " · " + account + " · File " + size.file + " bytes");
+      }),
   });
   add({
     id: "fg-share",
     icon: "link",
     label: "Share current landscape publicly…",
     hidden: () => main() || !who,
-    act: () => run("Checking public post size…", async () => {
-      const owner = who;
-      const doc = snapshot();
-      const size = await storageSize(doc);
-      check(owner);
-      if (!signed() || doc.info.root !== f.root) throw Error("Landscape or account changed.");
-      if (!size.message) throw Error("Too large for a public post. " + (size.parts ? "Save to account or Files." : "Use Files."));
-      publishSize = "About " + size.message + " bytes · " + size.encoded + "/" + POST_CHARS + " encoded characters. Relay limits vary.";
-      status = "Review before sharing.";
-      confirm = doc;
-    }),
+    act: () =>
+      run("Checking public post size…", async () => {
+        const owner = who;
+        const doc = snapshot();
+        const size = await storageSize(doc);
+        check(owner);
+        if (!signed() || doc.info.root !== f.root) throw Error("Landscape or account changed.");
+        if (!size.message) throw Error("Too large for a public post. " + (size.parts ? "Save to account or Files." : "Use Files."));
+        publishSize =
+          "About " + size.message + " bytes · " + size.encoded + "/" + POST_CHARS + " encoded characters. Relay limits vary.";
+        status = "Review before sharing.";
+        listing = undefined;
+        confirm = doc;
+      }),
   });
   add({
     id: "fg-warning",
@@ -501,6 +540,42 @@ export function myWorlds(kit: WorldKit, f: Forge) {
     act() {},
   });
   add({
+    id: "fg-listing",
+    icon: "link",
+    hidden: () => !confirm,
+    label: () => (listing ? "Door candidate · Switch to post only" : "Post only · Configure a door"),
+    act() {
+      listing = listing ? undefined : { items: "none", skins: false, npc: false, companion: false };
+      c.add();
+    },
+  });
+  for (const [key, label] of [
+    ["items", "Portable items"],
+    ["skins", "Player skins"],
+    ["npc", "Local guide"],
+    ["companion", "Local companion"],
+  ] as const) {
+    add({
+      id: "fg-policy-" + key,
+      icon: "look",
+      hidden: () => !confirm || !listing,
+      label: () => label + " · " + (listing?.[key] === true || listing?.[key] === "allowed" ? "On" : "Off"),
+      act() {
+        if (!listing) return;
+        if (key === "items") listing.items = listing.items === "none" ? "allowed" : "none";
+        else listing[key] = !listing[key];
+        c.add();
+      },
+    });
+  }
+  add({
+    id: "fg-list-info",
+    kind: "line",
+    hidden: () => !confirm || !listing,
+    label: "Signs these settings with the post. A Cyberspace listing needs site approval and a separate signature.",
+    act() {},
+  });
+  add({
     id: "fg-publish",
     icon: "note",
     tone: "warn",
@@ -511,11 +586,22 @@ export function myWorlds(kit: WorldKit, f: Forge) {
         const doc = confirm!;
         confirm = undefined;
         if (doc.info.root !== f.root || !signed()) throw Error("Landscape or account changed.");
-        shared = await share(doc, signer);
-        say("Published. Copy your public link below.");
+        const options = listing && { ...listing };
+        if (!(await storageSize(doc, options)).message) throw Error("Too large with door settings.");
+        shared = await share(doc, signer, options);
+        say(
+          options ? "Posted for review. Copy the public nevent for the Forge publisher." : "Published. Copy your public link below.",
+        );
       }),
   });
-  add({ id: "fg-post", kind: "copy", label: "Copy last public nevent", copy: () => shared, hidden: () => main() || !shared, act() {} });
+  add({
+    id: "fg-post",
+    kind: "copy",
+    label: "Copy last public nevent",
+    copy: () => shared,
+    hidden: () => main() || !shared,
+    act() {},
+  });
   add({
     id: "fg-url",
     kind: "copy",

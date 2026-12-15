@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge landscape tools.** Use Nature to flood low ground, draw waterways, paint ground finishes and grow mixed forests. Terrain adds smoothing, ferns and plant scale. Wind bends vegetation and drives local sounds and water ripples. Water and wind sound choices travel with a kit. The editable Woodland example and a sealed walkthrough cover these tools.
+
+- **The Forge** opens five signed #forge landscapes at individual room paths. Public posts can include a request for a reviewed door with item, player model, guide and local companion settings. The Forge publisher signs approved listings separately.
+
 - **Arriving in a headset at once** (`packages/sdk/src/arrive.ts` `arriveImmersive`, `takeArrival`, `arrivalTimes`, from `nswp-sdk/three` and, light, the package's `./arrive` (the template's `vendor/nswp/sdk/arrive.js`); `three.ts` `addViewControls`; `sites/shared/world.ts`; `trials/arrive-immersive.mjs`; docs/controls-kit.md; plugin skills add-the-kit-to-an-existing-site, port-a-game; docs/backlog/arrive-immersive-at-once.md): a world calls `arriveImmersive()` first thing. At a browser's first `sessiongranted` it asks for the headset session at once and holds it in the kit's quiet room ("Arriving at <world>") until `addViewControls` takes it over, rather than asking only once the scene is built (COMBATRIG asked at 4.3 s, past BitBrowser's ~3 s hold: a drop to a flat, white window). The kit's own worlds call it from `startWorld`.
 - **Forge co-op and scenery.** Host a shared tabletop, approve up to three other editors, replay accepted edits and save a revision explicitly. Use a saved landscape as a 3D skybox. [Walkthrough and limits](sites/forge/README.md#create-together).
 - **World interfaces and rooms.** Playing worlds with quiet presence and kit-drawn tabs can use the arch to switch interfaces. Room values can opt out of replay on travel with `{ roomOnly: true }`. Existing messages keep their wire format.

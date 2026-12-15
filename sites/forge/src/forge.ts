@@ -11,7 +11,8 @@ import { hypot3 } from "@nswp/core";
 import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
-import { candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
+import {changedChannels,basin} from "./voxel/basins.js";
+import { bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import { LIMITS, recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { toPlan } from "./voxel/frame.js";
@@ -84,7 +85,7 @@ export class Forge {
   readonly blockout: Blockout;
   readonly skybox = new Skybox(this.group, why => why ? this.refuse(why) : this.note());
   showSigns = false;
-  panel: "build" | "lighting" | "terrain" | "kits" = "terrain";
+  panel: "build" | "lighting" | "terrain" | "nature" | "kits" = "terrain";
   private building: number | "mouse" | null = null;
   private get hand() {
     return this.building ?? this.stroke?.hand;
@@ -387,19 +388,32 @@ export class Forge {
     if (this.strokes >= LIMITS.strokes) return (this.refuse("Undo some strokes to make room."), false);
     const id = (this.displayed.history.at(-1)?.id ?? 0) + 1;
     if (!Number.isSafeInteger(id)) return (this.refuse("No more stroke IDs are available."), false);
-    const erosion = this.mode === "erode" ? { pattern: this.pattern, strength: this.strength } : {};
-    this.stroke = { s: { id, op: this.mode, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.toMm(at)] }, hand };
+    const erosion = this.mode === "smooth" ? {strength:this.strength} : this.mode === "erode" ? { pattern: this.pattern, strength: this.strength } : {};
+    this.stroke = { s: { id, op: this.mode, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand };
     this.preview(chunksTouched(this.recipe(), this.stroke.s).map(keyOf));
     this.note();
     return true;
   }
 
+  private sculptPoint(at:THREE.Vector3){
+    const p=this.toMm(at);
+    if(this.mode!=="smooth")return p;
+    const field=this.reader(this.recipe()),step=Math.round(this.radiusM*430);
+    let sum=0,count=0;
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const h=field.top(p[0]+i*step,p[2]+j*step);
+      if(Number.isFinite(h)&&Math.abs(h-p[1])<=this.radiusM*1000){sum+=h;count++;}
+    }
+    if(count)p[1]=Math.round(sum/count);
+    return p;
+  }
   extend(at: THREE.Vector3): void {
     if (this.building !== null) return this.blockout.move(at);
     const st = this.stroke;
     if (!st) return;
-    const p = this.toMm(at);
     const last = st.s.pointsMm[st.s.pointsMm.length - 1]!;
+    if(st.s.op==="smooth" && Math.hypot(at.x*1000-last[0],at.z*1000-last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING))return;
+    const p = this.sculptPoint(at);
     if (hypot3(p[0] - last[0], p[1] - last[1], p[2] - last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING)) return;
     st.s.pointsMm.push(p);
     // Only the chunks the newest piece reaches change.
@@ -424,7 +438,7 @@ export class Forge {
       .then((answers) => {
         if (this.stroke !== st) return;
         // Check a transient overlay without rebuilding the index of earlier strokes.
-        this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
+        if(!basin(r))this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
         const h = this.lastHead;
         if (!this.view.active && h && !this.eyeClear(preview, h.x, this.groundOffset + h.y, h.z)) {
           this.clearPreviews();
@@ -486,7 +500,7 @@ export class Forge {
     await this.schedule(history, true);
   }
 
-  // Layout changes share the editor timeline, but never invalidate a voxel chunk.
+  // Only a changed watercourse recuts terrain during a layout edit.
   private async setLayout(value: Studio | undefined, branch: boolean) {
     this.switching = true;
     try {
@@ -638,10 +652,14 @@ export class Forge {
 
   private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true): Promise<boolean> {
     const start = performance.now();
+    const previous=this.recipe();
+    const cuts = kind === "layout" ? changedChannels(previous, r) : [];
+    const recut = cuts.length > 0;
+    if (recut) keys = bedChunks(r, cuts).map(keyOf);
     let root: string, text: string;
     try {
       text = recipeText(r);
-      if (r.studio?.backdrop && text.length > MAX_BYTES) throw Error("Combined landscape exceeds 512 KiB. Use a smaller skybox.");
+      if (text.length > MAX_BYTES) throw Error("Combined landscape exceeds 512 KiB. Reduce the edits or skybox size.");
       const [answers, hash] = await Promise.all([this.jobs.run(r, keys), sha256Hex(text)]);
       if (!valid()) return false;
       root = hash;
@@ -658,6 +676,7 @@ export class Forge {
         this.blockout.pick = null;
       }
       this.blockout.apply(r.studio ?? studio());
+      if (kind === "load") this.blockout.wind.reset(r.seed);
       this.skybox.apply(r);
       for (const mesh of this.meshes.values()) mesh.material = this.blockout.terrainMaterial(mesh.userData.worn);
     } else if (kind === "commit") this.changes.splice(this.cursor);
@@ -684,7 +703,7 @@ export class Forge {
       }
     }
     this.displayed = { recipe: r, history, root, revision: this.displayed.revision + 1, saved };
-    this.blockout.refreshPlants(kind!=="layout");
+    this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout");
     if (this.lastHead) this.follow(this.lastHead, 0);
     this.settleOnto(r);
     if (!this.showSigns && kind === "layout") {
@@ -740,6 +759,9 @@ export class Forge {
       redoable: this.displayed.history.length - this.strokes,
       mode: this.mode,
       tool: this.blockout.tool,
+      layer:this.blockout.layer,
+      water:this.blockout.state.sea,
+      marks:this.blockout.state.marks?.length??0,
       exploring: this.exploring,
       panel: this.panel,
       blocks: this.blockout.state.blocks.length,
@@ -775,7 +797,7 @@ export class Forge {
 
   /** The top of the ground below `fromY` (m, the recipe's frame) at (x, z), or null if (x, fromY, z) is in rock. */
   groundBelow(r: Recipe, x: number, z: number, fromY: number, slabLimit = fromY): number | null {
-    if (!r.edits.length && !r.terrain.heightMm) {
+    if (!r.edits.length && !r.terrain.heightMm && !basin(r)) {
       const y = r.terrain.baseMm / 1000;
       return fromY < y ? null : this.blockout.floor(x, z, slabLimit, y);
     }
@@ -1008,8 +1030,8 @@ export class Forge {
       o.copy(start);
     }
     const aim = (p: THREE.Vector3 | null) => (this.blockout.tool || this.view.landing ? this.blockout.aim(o, d, p, this.view.landing) : p);
-    if (this.building !== null && this.blockout.tool !== "light" && this.blockout.tool!=="plant") return aim(null);
-    if (!r.edits.length && !r.terrain.heightMm) {
+    if (this.building !== null && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
+    if (!r.edits.length && !r.terrain.heightMm && !basin(r)) {
       const t = (r.terrain.baseMm / 1000 - o.y) / d.y;
       if (t > 0 && t <= (this.view.active ? 100 : AIM_FAR_M)) {
         const p = o.clone().addScaledVector(d, t);
@@ -1117,7 +1139,7 @@ export class Forge {
     this.view.landing = false;
 
     if (this.mode !== "off") this.radii[this.mode] = this.radiusM;
-    if (mode !== "off") this.radiusM = this.radii[mode] ?? (mode === "erode" ? 2.5 : sculpt[mode].radiusMm / 1000);
+    if (mode !== "off") this.radiusM = this.radii[mode] ?? (mode === "erode" || mode==="smooth" ? 2.5 : sculpt[mode].radiusMm / 1000);
     this.mode = mode;
     // While sculpting, the terrain means "fire": a headset's trigger on it is the Forge's, not a step to where it points.
     this.means?.done();
@@ -1127,7 +1149,7 @@ export class Forge {
         : this.kit.controls.means([
             {
               meaning: "fire",
-              says: tool ? tool[0].toUpperCase() + tool.slice(1) : mode === "off" ? "Explore" : mode === "add" ? "Add ground" : mode === "erode" ? "Erode" : "Dig",
+              says: tool ? tool[0].toUpperCase() + tool.slice(1) : mode === "off" ? "Explore" : mode === "add" ? "Add ground" : mode === "erode" ? "Erode" : mode==="smooth" ? "Smooth" : "Dig",
               things: [this.inputSurface],
             },
           ]);
@@ -1137,7 +1159,12 @@ export class Forge {
   }
 
   resize(by: number): void {
-    this.radiusM = Math.max(BRUSH_MIN_M, Math.min(BRUSH_MAX_M, Math.round((this.radiusM + by) * 4) / 4));
+    const b=this.blockout;
+    if(b.tool==="land"){
+      if(b.layer==="forest")b.forestRadius=Math.max(2000,Math.min(10000,b.forestRadius+by*2000));
+      else b.landRadius=Math.max(250,Math.min(8000,b.landRadius+by*1000));
+    }else if(b.tool==="plant")b.plantScale=Math.max(20,Math.min(250,b.plantScale+by*40));
+    else this.radiusM = Math.max(BRUSH_MIN_M, Math.min(BRUSH_MAX_M, Math.round((this.radiusM + by) * 4) / 4));
     this.note();
     this.kit.controls.add();
   }
@@ -1270,7 +1297,7 @@ export class Forge {
       "wheel",
       (e) => {
         if (!mine(e) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !e.deltaY ||
-            (!this.view.active && this.mode === "off")) return;
+            (!this.view.active && this.mode === "off" && this.blockout.tool!=="land" && this.blockout.tool!=="plant")) return;
         e.preventDefault();
         e.stopPropagation();
         if (this.building !== null) return;
@@ -1315,9 +1342,15 @@ export class Forge {
   }
 
   private showBrush(at: THREE.Vector3 | null): void {
-    this.brush.visible = !!at && (this.editing || this.view.landing) && !this.blockout.drawing;
+    this.brush.visible = !!at && (this.editing || this.view.landing) && (!this.blockout.drawing||this.blockout.tool==="land");
     if (at) {
       this.brush.position.copy(at);
+      const b=this.blockout;
+      if(b.tool==="land"&&!this.view.landing){
+        this.brush.scale.set(b.radius/1000,.14,b.radius/1000);
+        (this.brush.material as THREE.MeshBasicMaterial).color.set(["pond","river","drain"].includes(b.layer)?0x53cfff:0x92ef7b);
+        return;
+      }
       this.brush.scale.setScalar(this.mode !== "off" ? this.radiusM : this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x));
     }
   }
@@ -1331,6 +1364,7 @@ export class Forge {
       if (!x) return void (tries++ < 600 && requestAnimationFrame(hook));
       for (const i of [0, 1]) {
         const c = x.getController(i);
+        c.addEventListener("selectstart", () => this.blockout.wind.touch());
         c.addEventListener("connected", (e) => void (this.hands[i] = (e as unknown as { data: XRInputSource }).data));
         c.addEventListener("disconnected", () => {
           if (this.hand === i) this.cancel();
