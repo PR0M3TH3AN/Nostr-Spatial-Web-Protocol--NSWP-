@@ -21,6 +21,9 @@ const steps = [
   ["plugin:check", "every name the kit's plugin teaches is still the kit's, but what is written down"],
   ["typecheck", "types"],
   ["test", "tests"],
+  // One trial, in a browser on this machine, sealed: the game standard every game relies on (docs/world-owned-interface.md,
+  // "Checks"), over the Gallery the build step made. Under a minute. The orchestrator's word of 2026-12-14.
+  ["trial:game-standard", "a game's own interface with the kit's: summons, arch, way back, Escape, sign-in, at a desk, a phone and a headset"],
   ...(quick ? [] : [["build:godot", "the Godot world"]]),
 ];
 const began = Date.now();

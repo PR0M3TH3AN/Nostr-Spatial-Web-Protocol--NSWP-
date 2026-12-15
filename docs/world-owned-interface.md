@@ -54,6 +54,8 @@ GAME_DIST=<the world's dist> GAME_ORIGIN=https://<its address> npm run trial -- 
 
 For that, mark the game's interface: `data-nswp-game` on its root and `data-nswp-game-panel="<name>"` on each panel (its front page `front`, its play HUD `play`). A world's own build gets the kit's rows (the arch, the sheet, the tile, the reload) and says which rows read the reference game's own state and were left out. A real headset still needs a person: the last row of the matrix.
 
+With the reference game it is a step of the release gate (`npm run gate`, `trial:game-standard`): a kit change that breaks it stops the release.
+
 ## Acceptance matrix
 
 Run each row for a fresh URL and through the client. Record build, device, entry, expected and observed result. Report emulation and hardware separately.
