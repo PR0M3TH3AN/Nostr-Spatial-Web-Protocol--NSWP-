@@ -30,12 +30,18 @@ export interface Alloy extends THREE.ShaderMaterial {
   aim(amount: number): void;
 }
 
-/** The sky as the reflections see it. Shared with the sky dome so the two agree. */
+/**
+ * The sky as the reflections see it. Shared with the sky dome so the two agree. Worked out for every pixel of every
+ * alloy, the sky and the ground: its powers are taken by squaring (x⁹ = x⁸·x, x⁶⁰ = x³²·x¹⁶·x⁸·x⁴), the same values
+ * as `pow`, which a graphics card works out through a logarithm and an exponential each time.
+ */
 export const SKY_GLSL = `
 vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   float h = clamp(d.y, -1.0, 1.0);
-  float band = pow(1.0 - abs(h), 9.0);
-  float line = pow(1.0 - abs(h), 60.0);
+  float x = 1.0 - abs(h);
+  float x2 = x * x; float x4 = x2 * x2; float x8 = x4 * x4; float x16 = x8 * x8; float x32 = x16 * x16;
+  float band = x8 * x;
+  float line = x32 * x16 * x8 * x4;
   vec3 up = mix(ground * 0.55, ground * 0.2, smoothstep(0.0, 0.7, h));
   vec3 base = h > 0.0 ? up : ground;
   return base + accent * (band * 0.4 + line * 0.9);
@@ -74,18 +80,23 @@ export function createAlloy(accent: THREE.ColorRepresentation, opts: AlloyOption
       ${SKY_GLSL}
       void main(){
         vec3 N = normalize(vNormal);
-        vec3 V = normalize(cameraPosition - vWorld);
+        // Toward the eye, and how far: worked out once, for the light and for the distance's fade (below).
+        vec3 toEye = cameraPosition - vWorld;
+        float far = length(toEye);
+        vec3 V = toEye / far;
         float facing = max(dot(N, V), 0.0);
+        // How far it turns away, to the third and fourth powers, by multiplying (see SKY_GLSL).
+        float away = 1.0 - facing; float away3 = away * away * away; float away4 = away3 * away;
         // Form: a light from above and in front, and more from the sky than from the floor.
         float key = max(dot(N, normalize(vec3(0.35, 0.8, 0.5))), 0.0);
         float dome = 0.5 + 0.5 * N.y;
         vec3 c = vTone * (0.3 + 0.6 * dome + 0.75 * key);
         // The place reflected in it, strongest at a glancing angle, as on real metal.
-        float fresnel = pow(1.0 - facing, 4.0);
+        float fresnel = away4;
         vec3 mirror = skyGlow(reflect(-V, N), uAccent, uGround);
         c += mirror * (0.1 + 0.75 * fresnel) * uGloss;
         // A rim of the place's light where the surface turns away.
-        c += uAccent * pow(1.0 - facing, 3.0) * 0.16;
+        c += uAccent * away3 * 0.16;
         // Colours that shift with the angle, for things meant to be looked at.
         if (uSheen > 0.0) {
           vec3 shift = 0.5 + 0.5 * cos(6.2831 * (facing * 1.2 + vec3(0.0, 0.33, 0.67)) + vWorld.y * 1.5);
@@ -99,7 +110,6 @@ export function createAlloy(accent: THREE.ColorRepresentation, opts: AlloyOption
           c = mix(c, light * (0.8 + 0.6 * pulse + 0.5 * uAim), vGlow);
         }
         // Distance takes it into the ground's colour.
-        float far = length(cameraPosition - vWorld);
         c = mix(c, uGround, smoothstep(55.0, 290.0, far) * (1.0 - vGlow * 0.5));
         gl_FragColor = vec4(c, uOpacity);
         #include <colorspace_fragment>
