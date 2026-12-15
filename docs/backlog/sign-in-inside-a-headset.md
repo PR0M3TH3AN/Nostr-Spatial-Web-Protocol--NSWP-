@@ -6,6 +6,11 @@
 - **Who:** a design first (the orchestrator with BitLogin, the owner
   choosing); then BitLogin and the kit. The menus' half is
   `headset-menu-like-the-flat-one`, already designed.
+- **Phone QR read by the headset (2026-12-15):** the owner, asked whether to build it: "Yes, build it". He wants
+  sign-in in VR "really smooth and reliable". The phone shows a QR code; the headset reads it with its cameras
+  (BitBrowser's docs/qr-scan.md: Camera2 passthrough, zxing-cpp on the headset, his yes covering that download) and
+  signs in with nothing typed. BitBrowser first proves the camera runs during VR; BitLogin specifies what the code
+  carries and how its page asks for a scan; the short code stays for browsers without a scanner.
 - **State (2026-12-08):** live: Way 1, BitLogin's own `/headset/` page from the world's Sign In using Phone (BitLogin
   6983e66; the kit's `outOfVr`, kit 0.94.0), and the VR way at every pairing (BitLogin 74, 2026-11-30;
   `everything-in-vr`). Way 2, device keys: built and off (the kit's half since kit 0.99.0), to be put to the owner as
