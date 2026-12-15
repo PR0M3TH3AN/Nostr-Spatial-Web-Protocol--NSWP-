@@ -87,7 +87,7 @@ try {
       check("meter: the run's name from the link, as its note", report.note === "B optimised", report.note);
       // The start-up track: the kit's own marks in order, each from the page's start; the page's cadence said; a run id.
       const kit = (report.startup ?? []).filter((m) => m.by === "kit").map((m) => m.name);
-      check("meter: a start-up track with the kit's VR start and first frame, in order", kit[0] === "vr start" && kit[1] === "first frame" && report.startup.every((m, i, a) => !i || m.atMs >= a[i - 1].atMs), report.startup);
+      check("meter: a start-up track from the page's start, with the kit's VR start and first frame, in order", kit[0] === "page start" && report.startup[0].atMs === 0 && kit[1] === "vr start" && kit[2] === "first frame" && report.startup.every((m, i, a) => !i || m.atMs >= a[i - 1].atMs), report.startup);
       check("meter: its run id, and the frame times said to be the page's own", /^[0-9a-f]{16}$/.test(report.run ?? "") && report.cadence === "page", { run: report.run, cadence: report.cadence });
     }
     const href = await until(() => page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent === "Send meter report")), 5000);
