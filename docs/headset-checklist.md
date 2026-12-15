@@ -129,6 +129,15 @@ Where it goes:
   or the next test's link back into the same world, doesn't lose it: the
   button comes back at once, and one press sends every report waiting
   ("Send 3 meter reports").
+- In BitBrowser, with no `?meter` at all: every world visit is metered for
+  BitBrowser's own test log, unasked and unseen (no button, no buzz, no
+  console report). When the page is hidden or left, the visit's summary
+  (`nswp-meter-visit/1`: its start-up track and each VR run, at most
+  60,000 bytes) is handed to the browser through `window.nswp.meter`, which
+  writes it to the log as one `perfmeter` line, beside that visit's
+  `perfworld` line. `quest-meter-read` prints each visit's runs. The page
+  sends nothing anywhere itself, and other browsers see no change. This
+  needs a BitBrowser build that offers `nswp.can("meter")`.
 - With `&meterNote=<a name>` too (letters, digits, spaces and `. , : _ + -`,
   40 at most), the report carries it as `note`, and `quest-meter-read`
   prints it: a test's link can say which build or setting the run was

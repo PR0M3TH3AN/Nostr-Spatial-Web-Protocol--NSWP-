@@ -1,6 +1,6 @@
 /** The headset meter (meter.ts): the counting apart from any browser, what the address asks, and one run through a made-up session. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { browserName, keptReports, METER, MeterCount, meterAddress, meterAsked, meterLink, meterLinkFor, meterNote, meterPhase, resetMeterForTests, startMeter, type MeterReport } from "../src/index.js";
+import { browserName, keptReports, METER, METER_VISIT_FORMAT, MeterCount, meterAddress, meterAsked, meterLink, meterLinkFor, meterNote, meterPhase, meterVisitLine, resetMeterForTests, startMeter, type MeterReport, type MeterVisit } from "../src/index.js";
 
 const P = 1000 / 72;
 
@@ -360,6 +360,131 @@ describe("startMeter", () => {
     const plain = startMeter({ search: "?meter=10" })!;
     await oneRun(xr, sessions, plain);
     expect(bare.size).toBe(0);
+  });
+
+  /** BitBrowser's bridge, made up: it offers the meter and keeps what it is handed; and the page's own events. */
+  function browserThatTakesIt(offers = true) {
+    const handed: string[] = [];
+    vi.stubGlobal("nswp", { can: (name: string) => offers && name === "meter", meter: (line: string) => void handed.push(line), navigate: () => false });
+    const on: Record<string, () => void> = {};
+    vi.stubGlobal("addEventListener", (type: string, fn: () => void) => void (on[type] = fn));
+    const doc = { visibilityState: "visible", addEventListener: (type: string, fn: () => void) => void (on[type] = fn) };
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("location", { search: "", origin: "https://grove.bitblocks.network", pathname: "/" });
+    return { handed, hide: () => ((doc.visibilityState = "hidden"), on.visibilitychange?.()), show: () => void (doc.visibilityState = "visible"), leave: () => on.pagehide?.() };
+  }
+
+  it("meters each visit in a browser that takes it, unasked and unfelt, and hands it the summary when the page goes", async () => {
+    vi.useFakeTimers();
+    let now = 0;
+    vi.stubGlobal("performance", { now: () => now, mark: () => undefined });
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "Mozilla/5.0 (Android 14; Mobile VR) Chrome/150 Wolvic/1.8" });
+    const lines: string[] = [];
+    vi.spyOn(console, "info").mockImplementation((...a: unknown[]) => void lines.push(a.map(String).join(" ")));
+    const browser = browserThatTakesIt();
+    const told: MeterReport[] = [];
+    const handle = startMeter({ label: "Grove", kit: "0.160.1", onReport: (r) => told.push(r) })!;
+    expect(handle.seconds).toBe(METER.visitSeconds);
+    now = 400;
+    meterPhase("hangar");
+    now = 1000;
+    const session = (await xr.requestSession("immersive-vr")) as unknown as EventTarget & { requestAnimationFrame: (cb: (t: number) => void) => number };
+    const loop = () => session.requestAnimationFrame(loop);
+    loop();
+    let t = 1000;
+    while (t < 70_000) sessions[0]!.frame((t += P));
+    now = t;
+    // The page is left with VR still on: the run is ended there and reported at once, with no timer to wait for.
+    browser.leave();
+    expect(browser.handed).toHaveLength(1);
+    const visit = JSON.parse(browser.handed[0]!) as MeterVisit;
+    expect(visit).toMatchObject({ format: METER_VISIT_FORMAT, label: "Grove", kit: "0.160.1", browser: "BitBrowser", page: "https://grove.bitblocks.network/" });
+    expect(visit.startup.map((m) => m.name)).toEqual(["page start", "hangar", "vr start", "first frame"]);
+    expect(visit.runs).toHaveLength(1);
+    expect(visit.runs[0]).toMatchObject({ endReason: "left", endedEarly: true, asked: METER.visitSeconds });
+    expect(visit.runs[0]!.parts.length).toBe(3);
+    expect(told).toHaveLength(1);
+    // Nothing felt, nothing on screen, no report line in the console: only that the meter is on.
+    expect(sessions[0]!.buzzes).toBe(0);
+    expect(lines.some((l) => l.startsWith("NSWP-METER"))).toBe(false);
+    expect(lines.filter((l) => l.startsWith("NSWP meter on"))).toHaveLength(1);
+    // Hidden again with no new run: nothing new to hand.
+    browser.hide();
+    expect(browser.handed).toHaveLength(1);
+  });
+
+  it("hands each run once: a VR run that ended goes with the next hiding, the earlier ones not again", async () => {
+    vi.useFakeTimers();
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "x" });
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const browser = browserThatTakesIt();
+    startMeter({ label: "Grove" });
+    const vrFor = async (ms: number) => {
+      const session = (await xr.requestSession("immersive-vr")) as unknown as EventTarget & { requestAnimationFrame: (cb: (t: number) => void) => number };
+      const loop = () => session.requestAnimationFrame(loop);
+      loop();
+      let t = 0;
+      while (t < ms) sessions.at(-1)!.frame((t += P));
+      session.dispatchEvent(new Event("end"));
+      vi.advanceTimersByTime(METER.settleMs);
+    };
+    await vrFor(8000);
+    browser.hide();
+    browser.show();
+    await vrFor(9000);
+    browser.hide();
+    browser.leave();
+    expect(browser.handed.map((l) => (JSON.parse(l) as MeterVisit).runs.map((r) => r.endReason))).toEqual([["vr-ended"], ["vr-ended"]]);
+    const [a, b] = browser.handed.map((l) => (JSON.parse(l) as MeterVisit).runs[0]!.run);
+    expect(a).not.toBe(b);
+  });
+
+  it("is off where the browser doesn't take it, and the address's own run, felt and offered, is handed over as well", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    browserThatTakesIt(false);
+    expect(startMeter({ label: "Grove" })).toBeNull();
+    meterPhase("hangar");
+    resetMeterForTests();
+    vi.unstubAllGlobals();
+    vi.useFakeTimers();
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "x" });
+    const browser = browserThatTakesIt();
+    const handle = startMeter({ search: "?meter=10", label: "Grove" })!;
+    expect(handle.seconds).toBe(10);
+    const session = (await xr.requestSession("immersive-vr")) as unknown as EventTarget & { requestAnimationFrame: (cb: (t: number) => void) => number };
+    const loop = () => session.requestAnimationFrame(loop);
+    loop();
+    let t = 0;
+    while (t < 20_000) sessions[0]!.frame((t += P));
+    vi.advanceTimersByTime(METER.settleMs);
+    expect(sessions[0]!.buzzes).toBeGreaterThan(0);
+    browser.leave();
+    expect((JSON.parse(browser.handed[0]!) as MeterVisit).runs.map((r) => [r.endReason, r.asked])).toEqual([["time", 10]]);
+  });
+
+  it("keeps a visit's line to its size: the oldest runs' parts go first, then the oldest runs, the newest kept whole", () => {
+    const part = { frames: 2160, medianMs: 13.9, p95Ms: 15.2, p99Ms: 22.1, worstMs: 48.3, missed: 12, missedPct: 0.6, scriptMedianMs: 4.1, scriptP95Ms: 7.7, longTasks: 1, longTaskMs: 80, gpuMedianMs: null, gpuP95Ms: null, calls: 212, triangles: 180_000 };
+    const run = (n: number, parts: number) => ({ run: String(n), endReason: "left", parts: Array.from({ length: parts }, (_, i) => ({ part: i + 1, ...part })), whole: part, phases: [], startup: [] }) as unknown as MeterReport;
+    const visit = (runs: MeterReport[]): MeterVisit => ({ format: METER_VISIT_FORMAT, label: "Grove", browser: "BitBrowser", page: "https://grove.bitblocks.network/", atS: 3600, startup: [], runs });
+    const small = visit([run(1, 4)]);
+    expect(meterVisitLine(small)).toBe(JSON.stringify(small));
+    // Five half-hour runs (15 KB each here): too much for one line.
+    const big = visit([run(1, 60), run(2, 60), run(3, 60), run(4, 60), run(5, 60)]);
+    const line = meterVisitLine(big)!;
+    expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(METER.visitBytes);
+    const kept = JSON.parse(line) as MeterVisit;
+    expect(kept.runs.map((r) => [r.run, r.parts.length])).toEqual([["1", 0], ["2", 0], ["3", 60], ["4", 60], ["5", 60]]);
+    expect(kept.partsLeftOut).toBe(2);
+    expect(big.runs[0]!.parts).toHaveLength(60);
+    // Past even that, the oldest runs go.
+    const many = visit(Array.from({ length: 400 }, (_, i) => run(i, 1)));
+    const fewer = JSON.parse(meterVisitLine(many)!) as MeterVisit;
+    expect(fewer.runsLeftOut).toBeGreaterThan(0);
+    expect(fewer.runs.at(-1)!.run).toBe("399");
+    expect(fewer.runs.length + fewer.runsLeftOut!).toBe(400);
   });
 
   it("does nothing unless the address asks", () => {

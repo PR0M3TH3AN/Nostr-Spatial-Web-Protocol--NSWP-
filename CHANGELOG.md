@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Every BitBrowser visit metered for its test log, with no press** (`packages/core/src/meter.ts` `meterVisitLine`, `MeterVisit`, `METER_VISIT_FORMAT`, `METER.visitSeconds`, `METER.visitBytes`; `scripts/quest-meter-read.mjs`; docs/headset-checklist.md; `trials/meter.mjs`): where the browser offers it (`window.nswp.can("meter")`, BitBrowser only), the meter runs on every visit without `?meter` and without being seen or felt: no button, no buzz, no console report, a run of up to 30 minutes. When the page is hidden or left, the run going on is ended there (`endReason: "left"`) and reported at once, and the visit's summary (`nswp-meter-visit/1`: the start-up track and each VR run not yet handed, at most 60,000 bytes, the oldest runs' parts left out first) goes to `nswp.meter`, for BitBrowser to write to its test log as one `perfmeter` line beside that visit's `perfworld`. `quest-meter-read` reads those lines. The page sends nothing anywhere itself; no new host and no content-rule change. Other browsers see no change.
 ## 0.160.1
 
 - **The kit's plugin, cut for kit 0.160.1** (`plugins/bitportal-kit/`, version 0.160.1): nothing in it changed since kit 0.160.0, so there is nothing new to publish.
