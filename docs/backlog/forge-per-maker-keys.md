@@ -31,9 +31,10 @@ one, and one leaked key would put every Forge door in doubt.
 
 ## The kit's side
 
-A narrow ask, `announce` (`signer.announceWorld`), put to the maker by its fields. The signer writes every tag of the
-kind 37300 door itself, bound to the asking origin, and checks it against §7.3 before asking. It never widens `sign`
-or `propose`. The request, its checks, the confirm on a page and in VR, and what BitLogin has to build:
+A narrow ask, `announceWorld`, agreed with BitLogin (its `docs/announce-world.md`, PR 190). The site names fields,
+and the signer writes every tag of the kind 37300 door itself, bound to the asking origin. It never widens `sign` or
+`propose`. NSWP's part, which BitLogin waits on: the `revision` tag's name and shape in NSWP-01, with vectors from
+the generator. Also the kit's §7.3 pre-check and the confirm drawn in VR. All in
 [docs/plans/forge-announce-world.md](../plans/forge-announce-world.md). Design for review; nothing is built yet.
 
 ## Done looks like
