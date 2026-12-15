@@ -47,6 +47,36 @@ window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false });
 window.__xr.installRuntime({ forceInstall: true });
 window.__asks = [];
 window.__violations = [];
+// three's controller spaces (the world's \`xrSpaces\` hook), heard from the moment the world sets the hook, before its view
+// takes the session over: each "connected". Set, not looked for: the world's start runs on without a pause for a timer.
+window.__connected = [];
+let testHooks;
+Object.defineProperty(window, "__nswpTest", {
+  configurable: true,
+  get: () => testHooks,
+  set(hooks) {
+    testHooks = hooks;
+    if (!hooks || typeof hooks !== "object") return;
+    let spaces;
+    Object.defineProperty(hooks, "xrSpaces", {
+      configurable: true,
+      enumerable: true,
+      get: () => spaces,
+      set(fn) {
+        spaces = fn;
+        window.__spacesHeardAt = Math.round(performance.now());
+        if (typeof fn === "function") for (const o of fn()) o.addEventListener("connected", (e) => window.__connected.push(e.data?.handedness ?? ""));
+      },
+    });
+  },
+});
+// Each inputsourceschange the session is told of, the headset's own and the kit's: when, and the hands it adds.
+window.__sourcesSaid = [];
+const dispatch = EventTarget.prototype.dispatchEvent;
+EventTarget.prototype.dispatchEvent = function (e) {
+  if (e?.type === "inputsourceschange") window.__sourcesSaid.push([Math.round(performance.now()), [...(e.added ?? [])].map((s) => s.handedness)]);
+  return dispatch.call(this, e);
+};
 document.addEventListener("securitypolicyviolation", (e) => window.__violations.push(e.violatedDirective + " " + (e.blockedURI || "inline")));
 const ask = navigator.xr.requestSession.bind(navigator.xr);
 navigator.xr.requestSession = (...a) => {
@@ -155,6 +185,102 @@ try {
     const selected = await until(() => ev(() => window.__nswpTest.state.lastSelect ?? null), 2000);
     check("in the session taken over, both controllers are seen by the kit's input (this alone held before the fix too)", !!hands, await ev(() => window.__nswpTest.input().slots.map((x) => x.hand)));
     check("in the session taken over, a trigger pressed reaches the world (select: three connected the controller)", selected !== null, selected);
+
+    // Each hand's trigger and squeeze, heard by three's own controller spaces; each hand connected once only (the kit
+    // says again only the sources three hadn't heard: a second "connected" runs every world's own listener twice).
+    if (await ev(() => typeof window.__nswpTest.xrSpaces === "function")) {
+      const connected = await ev(() => window.__connected);
+      console.log(`connected heard: ${JSON.stringify(connected)}, listening from ${await ev(() => window.__spacesHeardAt ?? null)} ms; sources said to the session [ms, hands]: ${JSON.stringify(await ev(() => window.__sourcesSaid))}`);
+      await ev(() => {
+        window.__heard = [];
+        for (const o of window.__nswpTest.xrSpaces()) for (const t of ["selectstart", "squeezestart", "connected"]) o.addEventListener(t, (e) => window.__heard.push(`${t} ${e.data?.handedness ?? ""}`));
+      });
+      for (const side of ["right", "left"])
+        for (const button of ["trigger", "squeeze"]) {
+          await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 1), [side, button]);
+          await page.waitForTimeout(250);
+          await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 0), [side, button]);
+          await page.waitForTimeout(250);
+        }
+      const heard = await ev(() => window.__heard);
+      for (const side of ["right", "left"]) {
+        check(`in the session taken over, the ${side} trigger reaches three's controller (selectstart)`, heard.includes(`selectstart ${side}`), heard);
+        check(`in the session taken over, the ${side} squeeze reaches three's controller (squeezestart)`, heard.includes(`squeezestart ${side}`), heard);
+      }
+      // Each hand: its ray and its grip, connected once each, from the page's start (the spaces heard from as soon as the
+      // world made them, before its view took the session over).
+      const once = ["left", "right"].every((side) => connected.filter((h) => h === side).length === 2);
+      check("each hand connected once only (its ray and grip, once each), and not again since", once && !heard.some((h) => h.startsWith("connected")), { connected, heard });
+    }
+
+    // The menu on the left wrist, its arch pressed with the right trigger, and Leave VR on its bar, pressed: the way
+    // out of VR is in reach (BitPortal's arrive-in-vr found it wasn't, on 0.159.1).
+    if (await ev(() => typeof window.__nswpTest.console?.describe === "function")) {
+      const room = (fn, arg) =>
+        ev(
+          ([body, a]) => {
+            let top = window.__nswpTest.console.group;
+            while (top.parent) top = top.parent;
+            let cam = null;
+            top.traverse((o) => {
+              if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+            });
+            const rig = cam.parent;
+            rig.updateMatrixWorld(true);
+            const eyes = cam.getWorldPosition(cam.position.clone());
+            return new Function("rig", "eyes", "a", body)(rig, eyes, a);
+          },
+          [fn, arg],
+        );
+      // Looking down at the forearm: the head tipped 30 degrees, the left palm up ahead (as trials/arm-menu-still.mjs).
+      await ev(() => window.__xr.quaternion.set(-Math.sin(Math.PI / 12), 0, 0, Math.cos(Math.PI / 12)));
+      await room(`const at = rig.worldToLocal(eyes.clone().set(eyes.x - 0.06, eyes.y - 0.3, eyes.z - 0.32)); const c = window.__xr.controllers.left; c.position.set(at.x, at.y, at.z); c.quaternion.set(0, 0, Math.SQRT1_2, Math.SQRT1_2);`);
+      const archAt = () => ev(() => { let o = null; window.__nswpTest.console.group.traverse((n) => { if (n.name === "nswp-arch" && n.visible) o = n; }); return o ? o.getWorldPosition(o.position.clone()).toArray() : null; });
+      /**
+       * The right controller pointed at `target` in the room, and its trigger pulled and let go. On the arm (the arch, the
+       * menu and its bar lie flat on the forearm, small) from 30 cm out in front of the face it is drawn on, straight at
+       * it, as BitPortal's arrive-in-vr does: a ray from the height of the hands grazes them. Each step waits for frames,
+       * not time: the kit reads a controller once a frame, and a slow machine's frame can outlast a quick press.
+       */
+      const frames = (k) => ev((k) => new Promise((done) => { const next = (j) => (j ? requestAnimationFrame(() => next(j - 1)) : done(true)); next(k); }), k);
+      const pressAt = async (target) => {
+        await room(`const top = rig.parent ? (() => { let t = rig; while (t.parent) t = t.parent; return t; })() : rig;
+          const at = eyes.clone().set(...a);
+          let face = null;
+          for (const name of ["nswp-menu-sheet", "nswp-arch"]) {
+            let o = null;
+            window.__nswpTest.console.group.traverse((n) => { if (n.name === name && n.visible) o = n; });
+            if (!o || o.getWorldPosition(eyes.clone()).distanceTo(at) > 0.4) continue;
+            face = eyes.clone().set(0, 0, 1).applyQuaternion(o.getWorldQuaternion(top.quaternion.clone())).normalize();
+            if (face.dot(eyes.clone().sub(at)) < 0) face.negate();
+            break;
+          }
+          const p = rig.worldToLocal(face ? at.clone().addScaledVector(face, 0.3) : eyes.clone().set(eyes.x + 0.2, eyes.y - 0.2, eyes.z - 0.1));
+          const d = rig.worldToLocal(at.clone()).sub(p).normalize();
+          const w = 1 - d.z;
+          const n = Math.hypot(d.y, -d.x, 0, w) || 1;
+          const c = window.__xr.controllers.right;
+          c.position.set(p.x, p.y, p.z);
+          c.quaternion.set(d.y / n, -d.x / n, 0, w / n);`, target);
+        await page.waitForTimeout(400);
+        await frames(2);
+        await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
+        await page.waitForTimeout(150);
+        await frames(2);
+        await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+        await frames(2);
+        await page.waitForTimeout(400);
+      };
+      const arch = await until(() => archAt(), 5000);
+      if (arch) await pressAt(arch);
+      const open = await until(() => ev(() => { const d = window.__nswpTest.console.describe(); return d.open && d.mount === "wrist" ? d : null; }), 4000);
+      check("in the session taken over, the menu comes up on the left wrist, its arch pressed with the right trigger", !!open, { arch, menu: await ev(() => window.__nswpTest.console.describe()) });
+      // The kit's VR key on the menu's bar (`hotbar`), as BitPortal's trial finds it.
+      const leave = open ? await until(() => ev(() => { for (const k of ["bar:Leave VR", "bar:VR", "Leave VR"]) { const at = window.__nswpTest.console.sheet?.whereIs(k); if (at) return at; } return null; }), 3000) : null;
+      if (leave) await pressAt(leave);
+      const left = leave ? await until(() => ev(() => (window.__nswpTest.state.xr !== "presenting" ? window.__nswpTest.state.xr : null)), 4000) : null;
+      check("in the session taken over, Leave VR on the menu, pressed with the trigger, ends the session", !!left, { leave, xr: await ev(() => window.__nswpTest.state.xr) });
+    }
   }
   check("nothing thrown", errors.length === 0, errors);
   await ctx.close();

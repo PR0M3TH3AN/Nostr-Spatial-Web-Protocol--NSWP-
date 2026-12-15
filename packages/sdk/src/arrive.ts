@@ -148,10 +148,13 @@ export function takeArrival(): Promise<XRSession | null> | null {
  * and with it every select and squeeze) only when the session says a source was added, after `setSession`. A session
  * held before the world's view took it over (`arriveImmersive`) had said so already, to no one: the visitor
  * arrived in VR with nothing they pressed reaching the world (Worlds, COMBATRIG, 2026-12-15). So it is said again, once,
- * for the sources there are now. three takes no source twice, and a session just started has none yet.
+ * for the sources there are now. A session just started has none yet. `heard`: sources the session has said it added
+ * since just before `setSession`, which three heard itself: they are left out, as three would tell its controllers of
+ * them again ("connected" a second time).
  */
-export function sayInputSources(session: XRSession): void {
-  const added = [...(session.inputSources ?? [])];
+export function sayInputSources(session: XRSession, heard: Iterable<XRInputSource> = []): void {
+  const known = new Set(heard);
+  const added = [...(session.inputSources ?? [])].filter((s) => !known.has(s));
   if (!added.length) return;
   type ChangeInit = { session: XRSession; added: XRInputSource[]; removed: XRInputSource[] };
   const Change = (globalThis as { XRInputSourcesChangeEvent?: new (type: string, init: ChangeInit) => Event }).XRInputSourcesChangeEvent;
