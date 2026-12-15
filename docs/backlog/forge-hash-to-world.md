@@ -5,10 +5,14 @@
   builder to do a proof of concept on this voxel forge world editor idea?"
 - **Who:** the Worlds session (the proof of concept, in `sites/forge`); the NSWP builder later, for any part that moves
   into the kit.
-- **State:** the proof of concept is built (2026-12-11, `sites/forge`; its PR), its trial green on the laptop. Since
-  2026-12-14 a listed world, on the owner's word ("Do it public with a real door."): built by `npm run build` with the
-  others, at https://forge.bitblocks.network/ (Vercel project nswp-forge), deployed by the kit release, announced by
-  the official key, with a door in Cyberspace. Next: the owner's Quest 3S (how sculpting feels, and headset mesh times).
+- **State:** Astra runs the Forge from 2026-12-15, at the owner's word ("Keep Astra's Alpha", "let astra run forge"):
+  its code, its deploys to the Vercel project nswp-forge, and its door (the Forge's own key, 1ebcbe55…, d `forge`).
+  Live is Astra's "The Forge · Alpha" at https://forge.bitblocks.network/, with its door in Cyberspace (the starter
+  set re-signed to it). NSWP's release no longer builds, lists or deploys it (NSWP's official-key listing of
+  2026-12-14 is retired, id 8e2e8d44…, `sites/announcements/forge.event.json`). `sites/forge` and
+  `trials/forge.mjs` stay here, where Astra's PRs land; `node sites/forge/build.mjs` builds it for its trial. Before:
+  the proof of concept built 2026-12-11, and listed by NSWP for one release (0.156.0) on the owner's word of 2026-12-14.
+  Next: the owner's Quest 3S (Quest check 87, on the Alpha).
 
 - **Next, from the owner (2026-12-14): Astra's main job.** "Can you hand this to Astra as its main job to explore the
   feasibility of this and get it working with the quest 3S and bitbrowser as its target? I would like for this to be an

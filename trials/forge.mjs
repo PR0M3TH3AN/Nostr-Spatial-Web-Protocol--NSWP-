@@ -1,4 +1,4 @@
-// The Forge (sites/forge), as built for the public (node sites/forge/build.mjs, or npm run build), under its own rules: sculpted at a
+// The Forge (sites/forge), as built by its own build (node sites/forge/build.mjs), under its own rules: sculpted at a
 // desk by real mouse presses and in a made-up headset (iwer) by its trigger, undone and redone, and reopened from
 // its hash, on this device and in a clean one.
 //

@@ -430,13 +430,57 @@ describe("startMeter", () => {
     vi.advanceTimersByTime(METER.settleMs);
     const r = reports[0]!;
     expect(r.version).toBe("combatrig 2.4.1");
-    expect(r.startup.map((m) => `${m.by}:${m.name}`)).toEqual(["world:hangar", "world:briefing", "kit:vr start", "kit:first frame", "world:cockpit", "kit:first input"]);
-    expect(r.startup[0]).toMatchObject({ atMs: 100, longTasks: 0 });
+    expect(r.startup.map((m) => `${m.by}:${m.name}`)).toEqual(["kit:page start", "world:hangar", "world:briefing", "kit:vr start", "kit:first frame", "world:cockpit", "kit:first input"]);
+    expect(r.startup[0]).toMatchObject({ atMs: 0, longTasks: 0 });
+    expect(r.startup[1]).toMatchObject({ atMs: 100, longTasks: 0 });
     expect(r.phases.map((p) => p.name)).toEqual(["briefing", "cockpit"]);
     expect(r.phases[0]!.frames + r.phases[1]!.frames).toBeGreaterThan(100);
     // A second run is another id.
     resetMeterForTests();
     expect(r.run).not.toBe("");
+  });
+
+  it("counts a long task from before any mark under the page's start, and each later one under the mark before it", async () => {
+    vi.useFakeTimers();
+    let now = 0;
+    vi.stubGlobal("performance", { now: () => now, mark: () => undefined });
+    // A browser's long-task watcher, buffered: what ran before it was made is given as soon as it is.
+    const tasks = [
+      { startTime: 20, duration: 2400 },
+      { startTime: 2600, duration: 120 },
+      { startTime: 3100, duration: 80 },
+    ];
+    class Watcher {
+      static supportedEntryTypes = ["longtask"];
+      constructor(private tell: (l: { getEntries: () => typeof tasks }) => void) {}
+      observe(o: { type: string; buffered?: boolean }) {
+        if (o.type === "longtask" && o.buffered) this.tell({ getEntries: () => tasks });
+      }
+      disconnect() {}
+    }
+    vi.stubGlobal("PerformanceObserver", Watcher);
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "x" });
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const reports: MeterReport[] = [];
+    // The game's first mark comes after its module body ran (2,420 ms of it); its split pieces after that.
+    now = 2500;
+    const handle = startMeter({ search: "?meter=10", onReport: (r) => reports.push(r) })!;
+    meterPhase("boot: data");
+    now = 3000;
+    meterPhase("boot: scene");
+    now = 3500;
+    const session = (await xr.requestSession("immersive-vr")) as unknown as EventTarget & { requestAnimationFrame: (cb: (t: number) => void) => number };
+    const loop = () => session.requestAnimationFrame(loop);
+    loop();
+    let t = 3500;
+    while (t < 4000) sessions[0]!.frame((t += P));
+    handle.stop();
+    vi.advanceTimersByTime(METER.settleMs);
+    const rows = Object.fromEntries(reports[0]!.startup.map((m) => [m.name, [m.atMs, m.longTasks, m.longTaskMs]]));
+    expect(rows["page start"]).toEqual([0, 1, 2400]);
+    expect(rows["boot: data"]).toEqual([2500, 1, 120]);
+    expect(rows["boot: scene"]).toEqual([3000, 1, 80]);
   });
 
   it("keeps nothing for a phase when the address doesn't ask", () => {

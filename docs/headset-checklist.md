@@ -140,8 +140,12 @@ begins, with any names it likes, from `@nswp/core`: `meterPhase("briefing")`,
 also has:
 
 - a start-up track: every phase's time from the page's start and the long
-  tasks until the next mark, with the kit's own marks (`vr start`, `first
-  frame`, `first input`) among them;
+  tasks until the next mark, with the kit's own marks (`page start` at 0,
+  `vr start`, `first frame`, `first input`) among them. A long task counts
+  under the mark before it begins, so one from before a game's first mark
+  (its module body, say) is under `page start`; to see a long start-up split
+  into pieces, mark each piece after it yields, since marks made inside one
+  task all come after that task began;
 - each phase's VR frames, from the very first (the warm-up's too), with the
   same numbers as a part: an early hitch shows in its phase, and a briefing
   isn't mixed with play. The 30-s parts are as they were.
