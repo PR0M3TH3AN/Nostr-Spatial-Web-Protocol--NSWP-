@@ -121,7 +121,7 @@ async function drag(page, [x0, y0], [x1, y1], steps = 12) {
 let timing = null;
 try {
   // ---- Arriving, as a visitor does: the address alone, a fresh device. What the kit owes every world is here: its menu
-  // (the mark), the way to Cyberspace on its bar, and Enter VR; and the picture is the look a visitor arrives to.
+  // (the mark) and the way to Cyberspace on its bar; and the picture is the look a visitor arrives to.
   {
     const arriveCtx = await context();
     const a = await open(arriveCtx, "");
@@ -133,9 +133,10 @@ try {
     const hud = page.locator("nswp-hud");
     const bar = await hud.getByRole("button", { name: /^(Go to )?Cyberspace\b/ }).first().isVisible({ timeout: 5000 }).catch(() => false);
     check("arrive: Cyberspace is a key on the bar a visitor sees", bar, bar);
-    const vr = await hud.getByRole("button", { name: /Enter VR/ }).first().isVisible({ timeout: 5000 }).catch(() => false);
+    // Enter VR is offered only where a headset is (a desk without one is shown none): the headset part below goes in
+    // by a real press of it.
     const menu = await hud.getByRole("button", { name: /menu/i }).first().isVisible({ timeout: 5000 }).catch(() => false);
-    check("arrive: the kit's menu button and Enter VR are shown", menu && vr, { menu, vr });
+    check("arrive: the kit's menu button is shown", menu, menu);
     const f = await a.forge();
     const opened = await ev(() => window.__nswpTest.state["forge-open"]);
     check("arrive: a fresh device opens a new world, its terrain made and its root shown", opened?.from === "new" && !opened.refused && f?.strokes === 0 && f.chunks > 0 && /^[0-9a-f]{64}$/.test(f.root), { opened, f });
