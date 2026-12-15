@@ -25,7 +25,12 @@ function median(n, fn) {
   }
   return times.sort((a,b) => a-b)[4];
 }
-const applyMs = median(1, () => model.apply(data));
+function rebuildScene(scene) {
+  // Alternate the pigment so every pass actually rebuilds the architecture.
+  scene.blocks[0].tint = scene.blocks[0].tint===0x616161 ? 0x636363 : 0x616161;
+  model.apply(scene);
+}
+const applyMs = median(1, () => rebuildScene(data));
 const down = new Vector3(0,-1,0), origin = new Vector3();
 let hits = 0;
 const queryMs = median(2000, i => {
@@ -53,7 +58,7 @@ for (let i=0;i<128;i++) {
   mixed.blocks.push(b);
 }
 const shapes=layout(mixed);
-const rebuild=median(1,()=>model.apply(shapes));
+const rebuild=median(1,()=>rebuildScene(shapes));
 const query=median(2000,i=>{
   const x=(i%16)*4-30,z=(Math.floor(i/16)%8)*8-28;
   const y=model.floor(x,z,4.5,4);
@@ -74,3 +79,18 @@ const strokeMs = median(1,()=>{
 console.log({ sketches:shapes.blocks.length, batches:group.children.filter(m=>m.isMesh && m.visible).length,
   triangles:geo.drawRange.count/3, rebuildMedianMs:+rebuild.toFixed(3),
   floorClearAimMedianUs:+(query*1000).toFixed(3), strokeMsPerSample:+(strokeMs/80).toFixed(3) });
+
+// Saturate the planting budget and dress all 32 traced buildings.
+for (const b of mixed.blocks) if(b.type==="room") Object.assign(b,{profile:"timber",windows:true,roof:true,trim:true});
+mixed.plants=Array.from({length:416},(_,i)=>({
+  kind:i<48?"pine":i<96?"oak":"grass",x:(i%32)*1900-30000,z:Math.floor(i/32)*4800-30000
+}));
+const garden=layout(mixed);
+model.terrain=()=>1000;
+const fittedMs=median(1,()=>rebuildScene(garden));
+const sameMs=median(1,()=>model.apply(garden));
+const plantingMs=median(1,()=>model.refreshPlants(true));
+const trees=[...model.planting.batches.values()];
+console.log({fittedRooms:32,sketchTriangles:geo.drawRange.count/3,rebuildMedianMs:+fittedMs.toFixed(3),
+ unchangedArchitectureMs:+sameMs.toFixed(3), plantingMs:+plantingMs.toFixed(3),plantBatches:trees.map(m=>m.count),
+ plantTriangles:trees.reduce((sum,m)=>sum+m.count*m.geometry.index.count/3,0)});

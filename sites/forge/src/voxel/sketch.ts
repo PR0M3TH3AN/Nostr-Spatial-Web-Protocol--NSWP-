@@ -1,3 +1,4 @@
+import { forms } from "../catalog.js";
 import { toPlan } from "./frame.js";
 import type { Block, Brush, Finish } from "./studio.js";
 
@@ -5,7 +6,15 @@ import type { Block, Brush, Finish } from "./studio.js";
 // The same contours feed the renderer, picking, clearance and foot support.
 export type Point = [number, number];
 export type Sketch = { points: Point[]; width?: number; entrance?: number; grades?: number[] };
-export type Solid = { rim: Point[]; bottom: number; top: number; support: boolean; levels?: number[] };
+export type Solid = {
+  role?: "foundation" | "trim" | "band" | "step" | "roof";
+  rim: Point[];
+  bottom: number;
+  top: number;
+  support: boolean;
+  levels?: number[];
+};
+export const stairCount = (rise: number) => Math.ceil(rise / 200);
 export const MAX_KNOTS = 24;
 export const MAX_SAMPLES = 256;
 export const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -229,6 +238,139 @@ export function fitTrail(b: Block, height: Ground) {
   if (grades.some((v) => v !== 0)) b.sketch.grades = grades;
   else delete b.sketch.grades;
 }
+// The outside of an edge is determined by the winding, including inside a recess.
+function winding(pts: Point[]) {
+  return Math.sign(pts.reduce((area, p, i) => area + cross([0, 0], p, pts[(i + 1) % pts.length]), 0));
+}
+function edgeFrame(pts: Point[], i: number, sign: number) {
+  const a = pts[i],
+    end = pts[(i + 1) % pts.length],
+    length = distance(a, end);
+  const dx = (end[0] - a[0]) / length,
+    dz = (end[1] - a[1]) / length;
+  const at = (u: number, v: number): Point => [a[0] + dx * u + sign * dz * v, a[1] + dz * u - sign * dx * v];
+  return { length, at };
+}
+export function approachPoint(b: Block, offset: number) {
+  const pts = knots(b);
+  const { length, at } = edgeFrame(pts, b.sketch!.entrance!, winding(pts));
+  return worldPoint(b, at(length / 2, b.thickness / 2 + offset));
+}
+
+// Use a single watertight perimeter for the slab and cap. A tight recess
+// can close under an outward offset. Keep the original contour in that case.
+function perimeter(pts: Point[], rim: Point[]) {
+  for (let i = 0; i < rim.length; i++) {
+    const q = rim[(i + 1) % rim.length];
+    if (distance(rim[i], q) < 1) return pts;
+    for (let j = i + 2; j < rim.length; j++) {
+      if (!i && j === rim.length - 1) continue;
+      if (meets(rim[i], q, rim[j], rim[(j + 1) % rim.length])) return pts;
+    }
+  }
+  return rim;
+}
+
+function shell(b: Block, pts: Point[]) {
+  const { h, y, thickness: t } = b,
+    half = t / 2;
+  const style = forms[b.profile ?? "civic"],
+    sign = winding(pts);
+  const joints = sides(pts, t, true);
+  // Preserve the exact floor bounds of early, unfitted sketches.
+  const rim =
+    b.base || b.roof || b.steps
+      ? perimeter(
+          pts,
+          joints.map((pair) => pair[sign > 0 ? 1 : 0]),
+        )
+      : pts;
+  const out: Solid[] = [{ rim, bottom: y - Math.max(t, b.base ?? 0), top: y, support: true, role: "foundation" }];
+  for (let i = 0; i < pts.length; i++) {
+    const { length, at } = edgeFrame(pts, i, sign);
+    const [a, c] = joints[i],
+      [d, e] = joints[(i + 1) % pts.length];
+    const door = i === b.sketch!.entrance;
+    // Keep the opening between the two mitres, even at acute corners.
+    const spare = Math.max(t, distance(a, pts[i]), distance(d, pts[(i + 1) % pts.length]));
+    const span = length - 2 * spare;
+    const window = !door && b.windows && span >= 850;
+    const box = (u: number, v: number, w: number, depth: number, bottom: number, top: number, role: Solid["role"]) => {
+      out.push({
+        rim: [at(u, v), at(u + w, v), at(u + w, v + depth), at(u, v + depth)],
+        bottom: y + bottom,
+        top: y + top,
+        role,
+        support: role === "step",
+      });
+    };
+    if (!door && !window) out.push({ rim: [a, d, e, c], bottom: y, top: y + h, support: false });
+    else {
+      // Frame a long frontage with a pair of windows. Leave space at
+      // both mitres and between frames, and never squeeze the doorway.
+      const openings = [{ center: length / 2, width: door ? 1500 : Math.min(style.window, span - 200), door }];
+      if (door && b.windows && span > 4900) {
+        const width = Math.min(style.window, (span - 1500) / 2 - 1000);
+        const offset = 750 + (span - 1500) / 4;
+        openings.unshift({ center: length / 2 - offset, width, door: false });
+        openings.push({ center: length / 2 + offset, width, door: false });
+      }
+      let prevL = a,
+        prevR = c;
+      for (const { width, center, door: passage } of openings) {
+        const left = center - width / 2,
+          right = center + width / 2;
+        const l = at(left, -sign * half),
+          r = at(left, sign * half),
+          m = at(right, -sign * half),
+          n = at(right, sign * half);
+        const sill = passage ? 0 : style.sill,
+          head = passage ? 2200 : style.head;
+        out.push(
+          { rim: [prevL, l, r, prevR], bottom: y, top: y + h, support: false },
+          { rim: [l, m, n, r], bottom: y + head, top: y + h, support: false },
+        );
+        if (sill) out.push({ rim: [l, m, n, r], bottom: y, top: y + sill, support: false });
+        prevL = m;
+        prevR = n;
+        if (b.trim) {
+          const trim = Math.min(style.trim, left * 0.7, (length - right) * 0.7);
+          for (const x of [left - trim, right]) box(x, half, trim, 65, sill, head, "trim");
+          box(left - trim, half, width + 2 * trim, 90, head, head + trim, "trim");
+          if (sill) {
+            box(left - trim, half, width + 2 * trim, 115, sill - trim, sill, "trim");
+            if (b.profile === "timber" || b.profile === "civic") {
+              box(center - 23, half - 40, 46, 55, sill, head, "trim");
+              box(left, half - 45, width, 45, sill + (head - sill) * 0.64, sill + (head - sill) * 0.64 + 46, "trim");
+            } else if (b.profile === "hull") {
+              for (const x of [left + width / 4, right - width / 4]) box(x - 32, half - 50, 64, 80, sill, head, "trim");
+            }
+          } else if (b.profile === "timber" || b.profile === "civic") {
+            box(left - trim - 80, half, width + 2 * trim + 160, 520, head + trim, head + trim + 105, "trim");
+          }
+        }
+      }
+      out.push({ rim: [prevL, d, e, prevR], bottom: y, top: y + h, support: false });
+      if (door && b.steps) {
+        const count = stairCount(b.steps);
+        for (let j = 0; j < count; j++)
+          box(length / 2 - 900, half + j * 320, 1800, 320, -b.steps, -Math.round(((j + 1) * b.steps) / (count + 1)), "step");
+      }
+    }
+    if (b.trim) {
+      const band = b.profile === "hull" ? 180 : 95;
+      box(0, half, length, 95, h - band, h, "band");
+      if (b.profile === "timber" && length > 2200) {
+        box(0, half, 135, 65, 0, h - band, "trim");
+        box(length - 135, half, 135, 65, 0, h - band, "trim");
+      }
+    }
+  }
+  // Always last so cutaway can omit just the roof's indices.
+  if (b.roof) out.push({ rim, bottom: y + h, top: y + h + 180, support: false, role: "roof" });
+  return out;
+}
+
 export function solids(b: Block): Solid[] {
   const pts = knots(b),
     strip = isStrip(b),
@@ -240,24 +382,14 @@ export function solids(b: Block): Solid[] {
       add(pts, b.y, b.y + b.h, true);
       return result;
     }
-    add(pts, b.y - b.thickness, b.y, true);
+    return shell(b, pts);
   }
   const joints = sides(line, b.sketch!.width ?? b.thickness, !strip);
   for (let i = 0; i < line.length - Number(strip); i++) {
     const j = (i + 1) % line.length;
     const [a, c] = joints[i],
       [d, e] = joints[j];
-    if (b.sketch!.entrance === i) {
-      const start = line[i],
-        end = line[j],
-        len = distance(start, end);
-      const u = lerp(start, end, 0.5 - 750 / len),
-        v = lerp(start, end, 0.5 + 750 / len);
-      const [[l, r], [m, n]] = sides([u, v], b.thickness, false);
-      add([a, l, r, c], b.y, b.y + b.h);
-      add([l, m, n, r], b.y + 2200, b.y + b.h);
-      add([m, d, e, n], b.y, b.y + b.h);
-    } else if (b.sketch!.grades) {
+    if (b.sketch!.grades) {
       const grades = b.sketch!.grades!,
         lo = b.y + Math.min(grades[i], grades[j]);
       const hi = b.y + b.h + Math.max(grades[i], grades[j]);
@@ -282,8 +414,7 @@ export function validateSketch(b: Block): Sketch {
       : s.entrance !== undefined
   )
     throw Error("Invalid entrance.");
-  if ([b.door, b.steps, b.base, b.profile, b.windows, b.roof, b.trim].some((v) => v !== undefined))
-    throw Error("Use a rectangular room for these fittings.");
+  if (b.door !== undefined) throw Error("Choose a traced edge for this entrance.");
   for (const p of s.points) {
     if (!Array.isArray(p) || p.length !== 2 || !p.every((v) => Number.isSafeInteger(v) && v >= 0 && v <= 91000))
       throw Error("Invalid trace point.");

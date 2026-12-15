@@ -1,4 +1,4 @@
-import { endpoints, validateSketch, type Sketch } from "./sketch.js";
+import { endpoints, stairCount, validateSketch, type Sketch } from "./sketch.js";
 import { boundsOK, samePlane, toPlan, validateFrame, type Frame } from "./frame.js";
 import { links, type Joint } from "./joints.js";
 import { forms, profiles, type Profile, paint, type Paint } from "../catalog.js";
@@ -11,6 +11,7 @@ export type Face = (typeof faces)[number];
 export interface Block {
   frame?: Frame;
   sketch?: Sketch;
+  cladding?: "boards" | "stone" | "panels";
   door?: Face;
   steps?: number;
   base?: number;
@@ -37,7 +38,22 @@ export interface Lamp {
   range: number;
   color: number;
 }
+export type Plant = { kind:"oak" | "pine" | "grass"; x:number; z:number };
+export const MAX_TREES=96, MAX_GRASS=320;
+function plants(input:Plant[]|undefined){
+  if(input===undefined)return;
+  if(!Array.isArray(input) || input.length>MAX_TREES+MAX_GRASS) throw Error("Too many plantings.");
+  let trees=0,grass=0;
+  const out=input.map(({kind,x,z})=>{
+    if (kind!=="oak" && kind!=="pine" && kind!=="grass") throw Error("Unknown plant.");
+    if(kind==="grass") grass++; else trees++;
+    return {kind,x:n(x,-32000,32000),z:n(z,-32000,32000)};
+  });
+  if(trees>MAX_TREES || grass>MAX_GRASS) throw Error("Up to 96 trees and 320 grass patches.");
+  return out.length?out:undefined;
+}
 export interface Studio {
+  plants?: Plant[];
   paint?: Paint;
   joints?: Joint[];
   blocks: Block[];
@@ -86,6 +102,7 @@ export function layout(input: unknown): Studio {
   const blocks = s.blocks.map((b) => {
     const type = b.type;
     if (type !== "room" && type !== "wall" && type !== "floor") throw Error("Unknown brush.");
+    if (b.cladding!==undefined && !["boards","stone","panels"].includes(b.cladding)) throw Error("Unknown cladding.");
     const frame = validateFrame(b);
     const p = frame ? { x:n(b.x,-128000,128000), z:n(b.z,-128000,128000), y:n(b.y,-8000,24000) } : point(b),
       w = n(b.w, 100, frame ? 91000 : 64000),
@@ -107,10 +124,11 @@ export function layout(input: unknown): Studio {
       const across = side.endsWith("X");
       const x = across ? p.x + (side === "+X" ? w : -run) : p.x + w/2-900;
       const z = across ? p.z+d/2-900 : p.z + (side === "+Z" ? d : -run);
-      if (!boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run) || p.y - b.steps < -8000) throw Error("Keep the stairs inside the map.");
+      if ((!b.sketch && !boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run)) || p.y - b.steps < -8000) throw Error("Keep the stairs inside the map.");
     }
     const sketch=b.sketch===undefined ? undefined : validateSketch(b);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
+      ...(b.cladding ? { cladding:b.cladding } : {}),
       ...(sketch ? { sketch } : {}),
       ...(frame ? { frame } : {}),
       ...(b.profile ? { profile: b.profile } : {}),
@@ -123,7 +141,9 @@ export function layout(input: unknown): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
   const joints = links(blocks, s.joints);
+  const planting=plants(s.plants);
   return {
+    ...(planting ? {plants:planting} : {}),
     ...(joints ? { joints } : {}),
     blocks,
     lights,
@@ -141,7 +161,7 @@ export function roofHeight(b: Block) {
   const pitch = forms[b.profile ?? "civic"].pitch;
   return 180 + Math.min(3000, Math.round(Math.min(b.w, b.d) * pitch));
 }
-export const stairCount = (rise: number) => Math.ceil(rise / 200);
+export { stairCount };
 
 /** A room is a single editable brush with a floor, three walls and a split fourth wall with a 1.5 × 2.2 m opening. */
 export function pieces(b: Block) {

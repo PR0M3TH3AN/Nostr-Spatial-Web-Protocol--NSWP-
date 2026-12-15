@@ -1,4 +1,4 @@
-import { intersectRims, solids, worldPoint, type Point } from "./sketch.js";
+import { approachPoint, intersectRims, solids, worldPoint, type Point } from "./sketch.js";
 import { radians, toPlan, type Frame } from "./frame.js";
 import { forms } from "../catalog.js";
 import { faces, pieces, stairCount, type Block, type Studio, type Face } from "./studio.js";
@@ -156,9 +156,31 @@ export function validateClearance(s: Studio) {
   if (!s.joints?.length && !s.blocks.some(b => b.steps)) return;
   const ports = sockets(s.blocks, s.joints);
   const parts = s.blocks.map((b,i) => architecture(b, ports[i]));
-  const sketches = s.blocks.filter(b=>b.sketch).flatMap(b=>solids(b).map(p=>({
-    ...p, rim:p.rim.map(q=>worldPoint(b,q)),
-  })));
+  const sketches = s.blocks.flatMap((b,owner)=>!b.sketch ? [] : solids(b).filter(p=>p.role!=='trim' && p.role!=='band').map(p=>{
+    const rim=p.rim.map(q=>worldPoint(b,q)), xs=rim.map(p=>p[0]), zs=rim.map(p=>p[1]);
+    return {...p, owner, rim, left:Math.min(...xs),right:Math.max(...xs),front:Math.min(...zs),back:Math.max(...zs)};
+  }));
+  for (const step of sketches) {
+    if(step.role!=="step") continue;
+    const blocked=(p:Point[],low:number,high:number)=> low<step.top+2100 && high>step.bottom && intersectRims(step.rim,p);
+    // The first tread shares an edge with its own jambs and foundation.
+    // Leave their boundary out of the test while still checking a return wall.
+    const inset=step.rim.map(([x,z],i):Point=>{
+      const [u,v]=step.rim[(i+2)%4];
+      return [x+(u-x)*.001,z+(v-z)*.001];
+    });
+    if(sketches.some(p=>{
+      if(p.left>step.right || p.right<step.left || p.front>step.back || p.back<step.front) return false;
+      if(p.owner!==step.owner) return blocked(p.rim,p.bottom,p.top);
+      return p.role!=="step" && p.bottom<step.top+2100 && p.top>step.bottom && intersectRims(p.rim,inset);
+    }) ||
+       parts.some((pieces,i)=>pieces.some(p=>{
+         if (p.detail || p.y>=step.top+2100 || p.y+p.h<=step.bottom) return false;
+         const {x,z,w,d}=p;
+         const rim:Point[]=[[x,z],[x+w,z],[x+w,z+d],[x,z+d]];
+         return blocked(rim.map(q=>worldPoint(s.blocks[i],q)),p.y,p.y+p.h);
+       }))) throw Error("Keep entrances and stairs clear.");
+  }
   function clear(space: Part, owner: number, other?: number) {
     if (sketches.length) {
       const { x,z,w,d }=space;
@@ -184,6 +206,10 @@ export function validateClearance(s: Studio) {
 }
 
 export function outside(b: Block, distance: number) {
+  if(b.sketch) {
+    const [x,z]=approachPoint(b,distance);
+    return {x:x/1000,z:z/1000};
+  }
   const face = b.door ?? "+Z";
   const across = face.endsWith("X"), sign = face.startsWith("+") ? 1 : -1;
   const p = toPlan(b.frame,b.x+b.w/2 + (across ? sign*(b.w/2+distance) : 0),

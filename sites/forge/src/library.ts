@@ -93,6 +93,7 @@ export function thumbnail(geometry: Iterable<ArrayLike<number>>, recipe?: Recipe
     }
   }
   const tile = (mm: number) => Math.max(0, Math.min(11, Math.floor(((mm + 32000) * 12) / 64000)));
+  for (const p of recipe?.studio?.plants ?? []) pixels[tile(p.z)*12+tile(p.x)]=252;
   for (const block of recipe?.studio?.blocks ?? []) {
     if (block.sketch) {
       const strip=isStrip(block);
@@ -135,7 +136,7 @@ export function picture(info: Revision) {
         v = 31 + (x + z) * 3 - offset;
       ctx.fillStyle = h === 255 ? "#924321" : "#344453";
       ctx.fillRect(u, v, 10, offset + 8);
-      ctx.fillStyle = h === 255 ? "#ee8f4e" : h === 254 ? "#bac8d3" : h === 253 ? "#fff1b0" : "hsl(211 14% " + (24 + offset * 1.7) + "%)";
+      ctx.fillStyle = h === 255 ? "#ee8f4e" : h === 254 ? "#bac8d3" : h === 253 ? "#fff1b0" : h===252 ? "#86b875" : "hsl(211 14% " + (24 + offset * 1.7) + "%)";
       ctx.fillRect(u, v, 10, 4);
     }
   ctx.fillStyle = "#dcffe2";

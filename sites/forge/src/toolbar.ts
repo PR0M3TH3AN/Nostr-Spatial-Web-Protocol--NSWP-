@@ -122,6 +122,13 @@ export function toolbar(kit: WorldKit, f: Forge) {
   );
   divide();
   const raise = button("Raise", "M2 19h20M6 15l6-10 6 10M12 5v11", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
+  const plants=button("Plant","M12 21V9m0 5C5 15 3 11 3 6c6 0 9 3 9 8zm0-4c0-5 3-8 9-8 0 6-3 8-9 8",()=>{
+    const b=f.blockout;
+    f.panel="terrain";
+    const next=b.tool!=="plant"?"oak":b.seed==="oak"?"pine":b.seed==="pine"?"grass":b.seed==="grass"?"erase":"oak";
+    c.run("fg-plant-"+next);
+  },()=>f.blockout.tool==="plant");
+  plants.title="Cycle oak, pine, grass and erase";
   const dig = button("Dig", "M2 6h5l5 12 5-12h5M12 3v10", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.mode === "dig");
   divide();
   button(
@@ -221,19 +228,21 @@ export function toolbar(kit: WorldKit, f: Forge) {
     host.toggleAttribute("data-drawing", drawing);
     const room = b.tool === "select" && b.selectedBlock?.type === "room";
     const drawingTool=b.tool==="wall" || b.tool==="room" || b.tool==="floor";
+    plants.hidden=!!b.tool && b.tool!=="plant";
+    label(plants,b.tool==="plant"?({oak:"Oak",pine:"Pine",grass:"Grass",erase:"Erase"})[b.seed]:"Plant");
     trace.hidden=!drawingTool;
     hints.hidden=!drawingTool && b.tool!=="path" && !b.selectedBlock?.sketch;
     label(hints,b.alignment.mode==="Off"?"No hints":b.alignment.mode);
     light.hidden=!!room || drawingTool || b.tool==="path";
     const joins = room && !b.selectedBlock?.sketch && !drawing ? faces.map((_,i) => i).filter(i =>
       connection(b.state,b.pick!.index,faces[i])?.target !== undefined) : [];
-    align.hidden = !b.tool || b.tool === "light";
+    align.hidden = !b.tool || b.tool === "light" || b.tool==="plant";
     label(align, b.free ? "Free" : "Snap");
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
-    kits.hidden = !room || !!b.selectedBlock?.sketch;
+    kits.hidden = !room;
     raise.hidden = dig.hidden = !!b.tool && b.tool !== "light";
-    inside.hidden = !f.view.active || !b.roofs.cap.count;
+    inside.hidden = !f.view.active || !b.hasRoof;
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
     turn.hidden = b.selectedBlock?.type !== "room";
     scale = f.group.scale.x;
@@ -253,6 +262,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const tool = b.tool ?? f.mode;
     const help = busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
       f.view.landing ? "Choose open ground to walk there." :
+      tool==="plant" ? "Drag on ground · Tap the plant icon to cycle oak, pine, grass and erase" :
       b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
         tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
       tool === "select" && b.selectedBlock?.sketch ? "Drag gold points to reshape · Mint lifts · Violet rotates" :

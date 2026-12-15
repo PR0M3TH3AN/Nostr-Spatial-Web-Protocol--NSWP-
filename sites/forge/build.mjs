@@ -1,4 +1,5 @@
 // Standalone Forge alpha. This world has its own publisher and is released independently.
+import { orchard } from "./orchard.mjs";
 import { createHash } from "node:crypto";
 import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampPage, buildWorldEvent } from "@nswp/core";
 import { build } from "esbuild";
@@ -15,6 +16,7 @@ const framers = [new URL(config.airlock).origin, ...config.trustedClients.map(ur
 const out = join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+writeFileSync(join(out,"orchard.json"),JSON.stringify(orchard()));
 const common = { bundle: true, format: "esm", target: "es2022", minify: process.env.NSWP_MINIFY !== "0", legalComments: "linked", logLevel: "warning" };
 await build({ ...common, entryPoints: { app: join(dir, "src", "main.ts") }, splitting: true, outdir: out, chunkNames: "chunks/[name]-[hash]" });
 // The mesher's worker, a file of its own beside the page.

@@ -1,3 +1,5 @@
+import { Planting, spacing, type Seed } from "./planting.js";
+import { surfaceTile, surfaceKind } from "./finishes.js";
 import { Alignment } from "./alignment.js";
 import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { SketchLayer } from "./sketch-layer.js";
@@ -7,11 +9,11 @@ import { resize, sockets } from "./voxel/joints.js";
 import { architecture, MAX_PARTS, type Part } from "./voxel/architecture.js";
 import { Handles, pull } from "./handles.js";
 import * as THREE from "three";
-import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
+import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS, MAX_GRASS, MAX_TREES, type Plant, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 
-export type Tool = Brush | "path" | "light" | "select";
+export type Tool = Brush | "plant" | "path" | "light" | "select";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -30,12 +32,14 @@ const boxOf = (p: Part) =>
   );
 
 /** Recipe-space grid. Box faces and the terrain share a metre. Fade subpixel lines by footprint in each eye. */
-function gridMaterial(instanced: boolean, guides: { value: number }) {
+function gridMaterial(instanced: boolean, guides: { value: number }, traced=false) {
+  const building=instanced || traced;
   const mat = new THREE.MeshLambertMaterial({ color: instanced ? 0xffffff : colors.gray });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.showGuides = guides;
+    if(building) shader.uniforms.forgeTile={value:surfaceTile()};
     shader.vertexShader =
-      (instanced ? "attribute float finishKind; attribute vec2 planCenter; varying float surfaceKind;\n" : "") +
+      (building ? "attribute float finishKind; varying float surfaceKind;\n" : "") + (instanced ? "attribute vec2 planCenter;\n" : "") +
       "varying vec3 coord;\nvarying vec3 axis;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
@@ -44,10 +48,10 @@ function gridMaterial(instanced: boolean, guides: { value: number }) {
           // Measure in the brush plane so an oblique wall still has metre marks.
           coord.xz=planCenter+position.xz*vec2(length(instanceMatrix[0].xz),length(instanceMatrix[2].xz));
           coord.y=instanceMatrix[3].y+position.y*instanceMatrix[1].y;
-        ` : "coord=position;"),
+        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;"),
       );
     shader.fragmentShader =
-      (instanced ? "varying float surfaceKind;\n" : "") +
+      (building ? "uniform sampler2D forgeTile; varying float surfaceKind;\n" : "") +
       `
       uniform float showGuides;
       varying vec3 coord;
@@ -64,18 +68,22 @@ function gridMaterial(instanced: boolean, guides: { value: number }) {
         "#include <color_fragment>",
         `
       #include <color_fragment>
-      ${instanced ? "if(surfaceKind<0.5){" : ""}
       vec2 plane=axis.y>=max(axis.x,axis.z)?coord.xz:(axis.x>axis.z?coord.zy:coord.xy);
+      ${building ? "if(surfaceKind<0.5){" : ""}
       float minor=ruled(plane*4.,.82);
       float major=ruled(plane,1.3);
       float section=ruled(plane*.25,1.65);
       diffuseColor.rgb*=1.-showGuides*(.16*minor+.32*major);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.89,.97),section*.55*showGuides);
-      ${instanced ? "}else if(surfaceKind>1.5){totalEmissiveRadiance+=diffuseColor.rgb*0.85;}" : ""}
+      ${building ? `} else if(surfaceKind>2.5){
+        vec4 texel=texture2D(forgeTile,plane*.5);
+        float shade=surfaceKind<3.5?texel.r:surfaceKind<4.5?texel.g:surfaceKind<5.5?texel.b:texel.a;
+        diffuseColor.rgb*=shade*1.16;
+      }else if(surfaceKind>1.5){totalEmissiveRadiance+=diffuseColor.rgb*0.85;}` : ""}
     `,
       );
   };
-  mat.customProgramCacheKey = () => (instanced ? "building-grid" : "terrain-grid");
+  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid");
   return mat;
 }
 
@@ -87,7 +95,7 @@ export function groundMaterial() {
     shader.uniforms.forgeGrass = { value: grass };
     shader.uniforms.forgeRock = { value: rock };
     shader.vertexShader = "attribute float surfaceId; uniform vec3 forgeGrass, forgeRock; varying vec3 pigment;\n" +
-      shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\npigment=mix(forgeRock,forgeGrass,surfaceId);");
+      shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\npigment=mix(forgeRock,forgeGrass,surfaceId)*(0.96+0.045*sin(position.x*1.2+position.z*0.7)+0.035*cos(position.z*2.6-position.x));");
     shader.fragmentShader = "varying vec3 pigment;\n" +
       shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb*=pigment;");
   };
@@ -101,13 +109,58 @@ export function groundMaterial() {
 
 export class Blockout {
   readonly guides = { value:1 };
-  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides));
+  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true));
   private readonly preview = new SketchLayer(true);
   readonly alignment=new Alignment();
   tracing=false;
   pathWidth=1600;
   follow=true;
   terrain?: Ground;
+  readonly planting:Planting;
+  seed:Seed="oak";
+  private draftPlants?:Plant[];
+  private plantChanged=false;
+  private readonly plantHeights=new Map<number,number>();
+  refreshPlants(terrainChanged=false){
+    if(terrainChanged)this.plantHeights.clear();
+    this.planting.apply(this.draftPlants??this.state.plants,(x,z)=>{
+      const key=x*65536+z;
+      let value=this.plantHeights.get(key);
+      if(value===undefined){
+        value=this.terrain?.(x,z)??0;
+        if(this.plantHeights.size>=1024)this.plantHeights.clear();
+        this.plantHeights.set(key,value);
+      }
+      return value;
+    }, this.state.paint??original, (x,y,z,h)=>this.clear(x,y,z,h));
+  }
+  private plant(at:THREE.Vector3){
+    const list=this.draftPlants!, kind=this.seed;
+    const x=Math.round(at.x*1000),z=Math.round(at.z*1000);
+    if(Math.abs(x)>32000 || Math.abs(z)>32000)return;
+    const nearby=(p:Plant)=> (x-p.x)**2+(z-p.z)**2<(1000*spacing[kind])**2;
+    if(kind==="erase"){
+      const kept=list.filter(p=>!nearby(p));
+      if(kept.length===list.length)return;
+      this.draftPlants=kept;
+    } else {
+      const grass=kind==="grass";
+      if(list.some(p=>nearby(p) && grass===(p.kind==="grass"))) return;
+      if(!this.clear(at.x,at.y,at.z,grass ? .25 : 2) || at.y+(grass ? .5 : 6)>24) {
+        if(!this.plantChanged)this.traceError="Plant on open ground.";
+        return;
+      }
+      const count=list.reduce((n,p)=>n+Number(grass===(p.kind==="grass")),0);
+      if(count>=(grass?MAX_GRASS:MAX_TREES)){
+        if(!this.plantChanged)this.traceError="Planting limit reached. Clear a patch first.";
+        return;
+      }
+      list.push({kind,x,z});
+    }
+    this.plantChanged=true;
+    this.traceError="";
+    this.refreshPlants();
+  }
   get sketching() { return this.tool==="path" || (this.tracing && (this.tool==="wall" || this.tool==="room" || this.tool==="floor")); }
   free = false;
   get interval() { return this.free ? 1 : this.snap; }
@@ -178,6 +231,7 @@ export class Blockout {
     private model: THREE.Group,
     private natural: THREE.Material & { paint?: (p: Paint) => void },
   ) {
+    this.planting=new Planting(model);
     this.opening.visible = this.outline.visible = false;
     this.opening.renderOrder = 6;
     this.threshold.visible = this.ghost.visible = false;
@@ -207,6 +261,7 @@ export class Blockout {
   get dimensions() {
     const p = this.pending;
     if (this.traceError) return this.traceError;
+    if(this.draftPlants)return this.seed+" · "+this.draftPlants.length+" planted";
     if (p?.sketch && this.sketching) {
       const count=p.sketch.points.length;
       return (isStrip(p) ? p.sketch.width ? p.sketch.width/1000+" m path" : "Curve" : "Closed plan") + " · " + count+" points";
@@ -225,6 +280,9 @@ export class Blockout {
     return this.pick && !this.pick.light ? this.state.blocks[this.pick.index] : undefined;
   }
 
+  // The plant brush, natural ground and light controls never change the
+  // building buffers. Compare the resolved data once per accepted edit.
+  private structureKey="";
   apply(s: Studio) {
     this.state = s;
     if (!this.selectedBlock && !this.selectedLight) this.pick = null;
@@ -235,6 +293,18 @@ export class Blockout {
     this.fill.intensity = s.fill / 100;
     this.sun.intensity = s.sun / 100;
     this.sun.position.setFromSphericalCoords(10, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
+    const key=JSON.stringify([s.blocks,s.joints,palette]);
+    const changed=this.structureKey!==key;
+    if(changed) {
+      this.buildStructures(s,palette);
+      this.structureKey=key;
+    }
+    this.updateLights(s,changed);
+    this.lastScale = 0;
+    this.rescale();
+    this.highlight();
+  }
+  private buildStructures(s:Studio,palette:Paint) {
     this.colliders = [];
     this.ranges.length = 0;
     this.roofs.reset();
@@ -249,7 +319,7 @@ export class Blockout {
       const primary = b.tint ?? palette[b.finish];
       const accent = palette[b.finish === "gray" ? "orange" : "gray"];
       if (b.sketch) {
-        this.sketches.add(b,index,primary);
+        this.sketches.add(b,index,primary,accent);
         // Leave a slot so ordinary instanced brush ranges still match recipe indices.
         this.ranges.push({start,end:i,bounds,matrix:plan,inverse:plan});
         return;
@@ -263,7 +333,7 @@ export class Blockout {
         else matrix.makeScale(piece.w / 1000, piece.h / 1000, piece.d / 1000).setPosition(box.getCenter(this.tmp));
         this.boxes.setMatrixAt(i, matrix.premultiply(plan));
         this.planCenter.setXY(i,(piece.x+piece.w/2)/1000,(piece.z+piece.d/2)/1000);
-        this.finishKind.setX(i,piece.glow ? 2 : b.profile ? 1 : 0);
+        this.finishKind.setX(i,surfaceKind(b,piece.detail,piece.glow));
         color.setHex(piece.accent ? accent : primary);
         if (b.profile && piece.accent && !piece.glow) color.multiplyScalar(b.profile === "timber" ? 0.42 : 0.73);
         if (b.profile && piece.support && piece.y + piece.h === b.y) color.multiplyScalar(0.72);
@@ -281,6 +351,9 @@ export class Blockout {
       if (i) attr.addUpdateRange(0,i * attr.itemSize);
       attr.needsUpdate = true;
     }
+  }
+  private updateLights(s:Studio,changed:boolean) {
+    const matrix=new THREE.Matrix4();
     this.lamps.count = s.lights.length;
     while (this.lights.length > s.lights.length) this.lights.pop()!.removeFromParent();
     s.lights.forEach((l, index) => {
@@ -295,7 +368,7 @@ export class Blockout {
       this.lamps.setMatrixAt(index, matrix.makeTranslation(light.position));
       this.lamps.setColorAt(index, light.color.clone().lerp(white, 0.4));
     });
-    for (const m of [this.boxes, this.lamps]) {
+    for (const m of changed ? [this.boxes, this.lamps] : [this.lamps]) {
       m.instanceMatrix.clearUpdateRanges();
       if (m.count) m.instanceMatrix.addUpdateRange(0, m.count * 16);
       m.instanceMatrix.needsUpdate = true;
@@ -307,9 +380,6 @@ export class Blockout {
       m.computeBoundingSphere();
       m.visible = m.count > 0;
     }
-    this.lastScale = 0;
-    this.rescale();
-    this.highlight();
   }
   rescale() {
     const scale = this.model.scale.x;
@@ -349,12 +419,16 @@ export class Blockout {
     }
     return this.sketches.clear(x,y+0.025,z,y+head+0.12,FOOT);
   }
+  get hasRoof() { return !!this.roofs.cap.count || this.sketches.hasRoof; }
   cutaway(hide: boolean) {
     this.roofs.cutaway = hide;
+    this.sketches.cutaway(hide);
+    this.preview.cutaway(hide);
     for (const mesh of [this.roofs.peak,this.roofs.cap]) mesh.visible = !hide && mesh.count > 0;
   }
   // Intersect only the small analytic brush boxes. During a drag use the plane through its first point.
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
+    if(this.tool==="plant" && !landing)return terrain;
     this.ray.set(o, d);
     this.hover = null;
     if (this.handles.active !== undefined) return this.handles.project(this.ray, this.at);
@@ -431,6 +505,12 @@ export class Blockout {
     this.start = at.toArray();
     this.alignment.reset();
     this.stroke.visible=false;
+    if(this.tool==="plant"){
+      this.draftPlants=[...this.state.plants??[]];
+      this.plantChanged=false;
+      this.plant(at);
+      return true;
+    }
     if (this.sketching) {
       this.samples=[];
       const hovered=this.hover && !this.hover.light && this.state.blocks[this.hover.index];
@@ -516,7 +596,7 @@ export class Blockout {
   }
   private sample(at: THREE.Vector3) {
     const points=this.samples, first=points[0], tool=this.tool!;
-    if (tool==="select" || tool==="light") return;
+    if (tool==="select" || tool==="light" || tool==="plant") return;
     const closed=tool==="room" || tool==="floor";
     const y=this.start![1], scale=this.model.scale.x;
     const tol=Math.min(240,Math.max(45,3/scale));
@@ -552,6 +632,7 @@ export class Blockout {
       const b=trace(tool,pts,Math.round(y*1000),this.height,this.thickness,this.finish,this.pathWidth);
       try {
         if (b.type==="room" && (b.w<3000 || b.d<3000)) throw Error("Draw a room at least 3 m across.");
+        if (b.type==="room" && this.profile) Object.assign(b,{profile:this.profile,roof:true,windows:true,trim:true});
         if (b.type==="room") b.sketch!.entrance=pathDoor(b,this.state.blocks) ?? b.sketch!.entrance;
         if (this.follow && this.terrain) fitTrail(b,this.terrain);
         validateSketch(b);
@@ -563,6 +644,7 @@ export class Blockout {
   }
   move(at: THREE.Vector3) {
     if (!this.start || !this.tool) return;
+    if(this.tool==="plant")return this.plant(at);
     if (this.tool==="path" || this.sketching) { this.sample(at); return; }
     if (this.tool === "light") {
       this.target.copy(at).addScaledVector(up, this.lightHeight * 0.001);
@@ -725,6 +807,10 @@ export class Blockout {
     return [this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.outline];
   }
   cancel() {
+    if(this.draftPlants){
+      this.draftPlants=undefined;
+      if(this.plantChanged)this.refreshPlants();
+    }
     this.maskSelection(false);
     this.sketches.mask();
     this.preview.reset();
@@ -769,9 +855,14 @@ export class Blockout {
     const s = structuredClone(this.state);
     const b = this.pending;
     const pulled = this.handles.active;
-    const error=this.traceError;
+    const error=this.traceError, plants=this.draftPlants;
     this.cancel();
     if (error) throw Error(error);
+    if(plants){
+      if(!this.plantChanged)return this.state;
+      s.plants=plants;
+      return layout(s);
+    }
     if (!b && this.sketching) throw Error("Trace a longer shape.");
     if (pulled !== undefined && b && this.pick) {
       const p = this.selectedBlock!;

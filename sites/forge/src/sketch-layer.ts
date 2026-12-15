@@ -1,9 +1,25 @@
 import * as T from "three";
+import { toPlan } from "./voxel/frame.js";
 import { contains, isStrip, solids, worldPoint, type Point } from "./voxel/sketch.js";
-import type { Block } from "./voxel/studio.js";
+import { roofHeight, type Block } from "./voxel/studio.js";
 
+import { surfaceKind } from "./finishes.js";
+const triangulate = (rim: Point[]) =>
+  T.ShapeUtils.triangulateShape(
+    rim.map((p) => new T.Vector2(...p)),
+    [],
+  );
 type Cell = { levels?: number[]; thickness: number; rim: Point[]; bounds: T.Box3; support: boolean };
-type Range = { index: number; bounds: T.Box3; first: number; end: number; cells: Cell[] };
+type Range = {
+  index: number;
+  bounds: T.Box3;
+  first: number;
+  end: number;
+  trim: number;
+  roof: number;
+  cap?: Uint32Array;
+  cells: Cell[];
+};
 const up = new T.Vector3(0, 1, 0);
 const down = new T.Vector3(0, -1, 0);
 const a = new T.Vector3(),
@@ -11,6 +27,7 @@ const a = new T.Vector3(),
   c = new T.Vector3(),
   hit = new T.Vector3();
 const normal = new T.Vector3();
+const stone = new T.Color(0x817769);
 
 // One pooled, indexed batch per layer. Only rebuild the preview during a drag.
 // Flat normals on the caps, continuous side normals around rounded bends.
@@ -22,6 +39,32 @@ export class SketchLayer {
   private capacity = 0;
   private readonly groups: Range[] = [];
   private hidden?: { range: Range; indices: Uint32Array };
+  private inside = false;
+  get hasRoof() {
+    return this.groups.some((g) => g.roof < g.end);
+  }
+  cutaway(hide: boolean) {
+    if (this.inside === hide) return;
+    const masked = this.hidden?.range.index;
+    this.mask();
+    this.inside = hide;
+    for (const g of this.groups) this.cover(g);
+    if (masked !== undefined) this.mask(masked);
+  }
+  private cover(g: Range) {
+    const ix = this.geometry.index!;
+    if (g.roof === g.end) return;
+    if (this.inside) {
+      g.cap = ix.array.slice(g.roof, g.end) as Uint32Array;
+      ix.array.fill(0, g.roof, g.end);
+    } else if (g.cap) {
+      ix.array.set(g.cap, g.roof);
+      g.cap = undefined;
+    }
+    ix.addUpdateRange(g.roof, g.end - g.roof);
+    ix.needsUpdate = true;
+  }
+  private finishKind = 0;
   private readonly color = new T.Color();
   constructor(preview = false, measured?: T.MeshLambertMaterial) {
     const material = preview
@@ -50,6 +93,9 @@ export class SketchLayer {
       if (this.vertices) attr.array.set(g.getAttribute(name).array);
       g.setAttribute(name, attr);
     }
+    const kinds = new T.BufferAttribute(new Uint8Array(n), 1).setUsage(T.DynamicDrawUsage);
+    if (this.vertices) kinds.array.set(g.getAttribute("finishKind").array);
+    g.setAttribute("finishKind", kinds);
     const ix = new T.BufferAttribute(new Uint32Array(n * 3), 1).setUsage(T.DynamicDrawUsage);
     if (this.indices) ix.array.set(g.index!.array);
     g.setIndex(ix);
@@ -58,6 +104,7 @@ export class SketchLayer {
   private vertex(p: Point, y: number, n: T.Vector3) {
     const i = this.vertices++,
       attrs = this.geometry.attributes;
+    attrs.finishKind.setX(i, this.finishKind);
     attrs.position.setXYZ(i, p[0], y, p[1]);
     attrs.normal.setXYZ(i, n.x, n.y, n.z);
     attrs.color.setXYZ(i, this.color.r, this.color.g, this.color.b);
@@ -68,15 +115,98 @@ export class SketchLayer {
     ix[this.indices++] = j;
     ix[this.indices++] = k;
   }
-  add(block: Block, index: number, color: number) {
+  // Split each ear at the same ridge. Clipping triangles (not the entire
+  // contour) keeps both arms of a U and every re-entrant corner independent.
+  private pitched(block: Block, outline: Point[], lo: number, rise: number) {
+    const rim: Point[] = outline.map(([x, z]) => [x / 1000, z / 1000]);
+    const projected = (p: Point): Point => {
+      if (!block.frame) return p;
+      const q = toPlan(block.frame, p[0] * 1000, p[1] * 1000);
+      return [q.x / 1000, q.z / 1000];
+    };
+    const xs = rim.map((p) => p[0]),
+      zs = rim.map((p) => p[1]);
+    const span = (v: number[]) => Math.max(...v) - Math.min(...v);
+    const axis = span(xs) < span(zs) ? 0 : 1,
+      values = axis ? zs : xs;
+    const half = span(values) / 2,
+      mid = Math.min(...values) + half;
+    const height = (p: Point) => lo + rise * (1 - Math.abs(p[axis] - mid) / half);
+    const face = (p: Point, q: Point, r: Point, yp = height(p), yq = height(q), yr = height(r)) => {
+      p = projected(p);
+      q = projected(q);
+      r = projected(r);
+      a.set(q[0] - p[0], yq - yp, q[1] - p[1]);
+      b.set(r[0] - p[0], yr - yp, r[1] - p[1]);
+      normal.crossVectors(a, b);
+      if (normal.lengthSq() < 1e-16) return;
+      normal.normalize();
+      const v = this.vertices;
+      this.reserve(v + 3);
+      this.vertex(p, yp, normal);
+      this.vertex(q, yq, normal);
+      this.vertex(r, yr, normal);
+      this.tri(v, v + 1, v + 2);
+    };
+    const split = (p: Point, q: Point): Point => {
+      const t = (mid - p[axis]) / (q[axis] - p[axis]);
+      return [p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])];
+    };
+    for (const [i, j, k] of triangulate(rim)) {
+      const tri = [rim[k], rim[j], rim[i]];
+      for (const side of [-1, 1]) {
+        const poly: Point[] = [];
+        for (let m = 0; m < 3; m++) {
+          const p = tri[m],
+            q = tri[(m + 1) % 3],
+            u = (p[axis] - mid) * side,
+            v = (q[axis] - mid) * side;
+          if (u >= 0) poly.push(p);
+          if (u * v < 0) poly.push(split(p, q));
+        }
+        for (let n = 2; n < poly.length; n++) face(poly[0], poly[n - 1], poly[n]);
+      }
+    }
+    for (let i = 0; i < rim.length; i++) {
+      const p = rim[i],
+        q = rim[(i + 1) % rim.length];
+      const side = (p: Point, q: Point) => {
+        face(p, q, p, lo, lo, height(p));
+        face(p, q, q, height(p), lo, height(q));
+      };
+      if ((p[axis] - mid) * (q[axis] - mid) < 0) {
+        const m = split(p, q);
+        side(p, m);
+        side(m, q);
+      } else side(p, q);
+    }
+  }
+  add(block: Block, index: number, color: number, accent = color) {
     const cells: Cell[] = [],
       bounds = new T.Box3();
     const first = this.indices;
-    this.color.setHex(color);
-    const list = solids(block),
-      strip = isStrip(block);
+    let trim: number | undefined, roof: number | undefined;
+    const strip = isStrip(block),
+      list = solids(block);
+    const detail = (s: (typeof list)[number]) => s.role === "trim" || s.role === "band";
+    if (block.trim)
+      list.sort((a, b) => Number(detail(a)) - Number(detail(b)) + 2 * (Number(a.role === "roof") - Number(b.role === "roof")));
     for (let k = 0; k < list.length; k++) {
       const solid = list[k];
+      const cap = solid.role === "roof",
+        decor = detail(solid);
+      if (cap) roof = this.indices;
+      if (decor) trim ??= this.indices;
+      const glow = solid.role === "band" && block.profile === "tower";
+      this.color.setHex(decor || cap ? accent : color);
+      if (block.profile && decor && !glow) this.color.multiplyScalar(block.profile === "timber" ? 0.42 : 0.73);
+      if (block.profile && solid.role === "foundation") this.color.multiplyScalar(0.72);
+      if (cap && block.profile === "timber") this.color.multiplyScalar(0.82);
+      this.finishKind = surfaceKind(block, decor, glow, cap);
+      if (block.profile && (solid.role === "foundation" || solid.role === "step")) {
+        this.finishKind = block.profile === "timber" || block.profile === "civic" ? 4 : 5;
+        this.color.lerp(stone, 0.48);
+      }
       const rim = solid.rim.map((p) => {
         const [x, z] = worldPoint(block, p);
         return [x / 1000, z / 1000] as Point;
@@ -88,7 +218,7 @@ export class SketchLayer {
       box.max.y = hi;
       const levels = solid.levels?.map((v) => v / 1000),
         thickness = block.h / 1000;
-      cells.push({ rim, bounds: box, support: solid.support, levels, thickness });
+      if (!decor) cells.push({ rim, bounds: box, support: solid.support, levels, thickness });
       bounds.union(box);
       const n = rim.length,
         base = this.vertices;
@@ -98,18 +228,16 @@ export class SketchLayer {
           const q = rim[(i + 1) % n];
           return s + p[0] * q[1] - p[1] * q[0];
         }, 0) < 0;
-      const floor = solid.support && !strip;
+      const floor = (solid.support && !strip) || cap;
+      const rise = cap ? (roofHeight(block) - 180) / 1000 : 0;
       // Top faces must wind clockwise in XZ. Earcut returns the opposite.
       const top = (i: number) => (levels ? levels[i] : hi);
       const bottom = (i: number) => (levels ? levels[i] - thickness : lo);
       for (let i = 0; i < n; i++) this.vertex(rim[i], top(i), up);
       for (let i = 0; i < n; i++) this.vertex(rim[i], bottom(i), down);
       if (floor) {
-        for (const [i, j, l] of T.ShapeUtils.triangulateShape(
-          rim.map((p) => new T.Vector2(...p)),
-          [],
-        )) {
-          this.tri(base + l, base + j, base + i);
+        for (const [i, j, l] of triangulate(rim)) {
+          if (!rise) this.tri(base + l, base + j, base + i);
           this.tri(base + n + i, base + n + j, base + n + l);
         }
       } else {
@@ -148,8 +276,22 @@ export class SketchLayer {
           this.tri(v + 1, v + 3, v + 2);
         }
       }
+      if (rise) {
+        bounds.max.y = hi + rise;
+        this.pitched(block, solid.rim, hi, rise);
+      }
     }
-    this.groups.push({ index, bounds, cells, first, end: this.indices });
+    const group = {
+      index,
+      bounds,
+      cells,
+      first,
+      end: this.indices,
+      trim: trim ?? roof ?? this.indices,
+      roof: roof ?? this.indices,
+    };
+    this.groups.push(group);
+    if (this.inside) this.cover(group);
   }
   finish() {
     const g = this.geometry;
@@ -162,7 +304,7 @@ export class SketchLayer {
     for (const attr of [...Object.values(g.attributes), g.index!]) {
       if (!(attr instanceof T.BufferAttribute)) continue;
       attr.clearUpdateRanges();
-      attr.addUpdateRange(0, attr === g.index ? this.indices : this.vertices * 3);
+      attr.addUpdateRange(0, attr === g.index ? this.indices : this.vertices * attr.itemSize);
       attr.needsUpdate = true;
     }
     this.mesh.visible = true;
@@ -215,7 +357,12 @@ export class SketchLayer {
       if (!ray.intersectsBox(group.bounds)) continue;
       const ix = this.hidden?.range === group ? this.hidden.indices : this.geometry.index!.array;
       const offset = this.hidden?.range === group ? group.first : 0;
-      for (let i = group.first - offset; i < group.end - offset; i += 3) {
+      const end = (this.inside ? group.trim : group.end) - offset;
+      for (let i = group.first - offset; i < end; i += 3) {
+        if (i === group.trim - offset && group.trim < group.roof) {
+          i = group.roof - offset;
+          if (i >= end) break;
+        }
         a.fromBufferAttribute(pos, ix[i]);
         b.fromBufferAttribute(pos, ix[i + 1]);
         c.fromBufferAttribute(pos, ix[i + 2]);

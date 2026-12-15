@@ -1017,6 +1017,70 @@ try {
     check("trace: all four shapes reopen without terrain jobs during edits",
       (await opened.forge()).root===root && (await opened.forge()).blocks===4 &&
       (await forge()).meshing.bytes===before.meshing.bytes && !opened.errors.length && !h.errors.length,[h.errors,opened.errors]);
+    await opened.page.close();
+    await page.bringToFront();
+    const run = async id => { await ev(id=>window.__nswpTest.controls.run(id),id); await frames(5); };
+    await click("Select");
+    await page.mouse.click(370,475);
+    await frames(5);
+    await click("Kits");
+    const row=async name=>{await page.locator("nswp-hud").getByRole("button",{name}).first().click({timeout:4000});await frames(5);};
+    await row(/^Orchard$/);
+    await row(/^Paint world/);
+    await row(/^Restyle room/);
+    await row(/^Close$/);
+    const fitted=(await scene())[2];
+    check("trace: selected room accepts an Orchard roof, trim and windows",fitted.profile==="timber" && fitted.roof && fitted.trim && fitted.windows,fitted);
+    const styled=(await forge()).root;
+    await click("Inside");
+    await click("Roofs");
+    check("trace: cutaway preserves the freeform building",styled===(await forge()).root,await forge());
+    await click("Pan");
+    await click("Plant");
+    await run("fg-natural");
+    await draw([[553,294],[535,361],[548,427],[579,515]]);
+    await click("Oak");
+    await draw([[316,336],[363,337],[410,345]]);
+    await click("Pine");
+    await draw([[372,535],[434,539],[507,542]]);
+    const plants=()=>ev(()=>window.__forge.recipe().studio?.plants??[]);
+    const planted=await plants();
+    check("plant: all three species on the desktop",["oak","pine","grass"].every(k=>planted.some(p=>p.kind===k)),planted);
+    const garden=(await forge()).root;
+    await click("Grass");
+    await page.mouse.click(553,294);
+    await frames(6);
+    check("plant: erase a patch",(await plants()).length<planted.length,await plants());
+    await click("Undo");
+    check("plant: undo restores the planting",garden===(await forge()).root,await forge());
+    await click("Pan");
+    await h.shot("garden");
+    await click("Ground");
+    await h.until(async()=>!(await forge()).overview,3000);
+    await ev(()=>{window.__nswpTest.teleport(-7,24);window.__nswpTest.face(-24,2);});
+    await frames(12);
+    await h.shot("cottage");
+    const reopened=await open(ctx,"?root="+garden);
+    check("plant: garden and fitted room reopen by hash",(await reopened.forge()).root===garden &&
+        (await reopened.ev(()=>window.__forge.recipe().studio?.plants?.length))===planted.length &&
+        !reopened.errors.length && !h.errors.length && (await forge()).meshing.bytes===before.meshing.bytes,[h.errors,reopened.errors]);
+    const cottage=await open(ctx,"?recipe=/orchard.json");
+    await cottage.page.keyboard.press("F2");
+    await cottage.ev(()=>{window.__nswpTest.teleport(5.7,2);window.__nswpTest.face(29,4);});
+    await cottage.frames(10);
+    await cottage.shot("orchard");
+    const house=await cottage.ev(()=>window.__forge.recipe().studio);
+    check("sample: editable Orchard cottage",house?.blocks[0]?.steps===800 && house?.plants.length>80 && !cottage.errors.length,cottage.errors);
+    await cottage.ev(()=>{window.__nswpTest.teleport(-2.05,-5);window.__nswpTest.face(0,0);});
+    await cottage.frames(5);
+    await cottage.page.keyboard.down("KeyW");
+    const inside=await cottage.until(async()=>await cottage.ev(()=>window.__nswpTest.where()[1]<-8.2),3200);
+    await cottage.page.keyboard.up("KeyW");
+    check("sample: walk up stairs through traced door",!!inside,await cottage.forge());
+    await cottage.page.keyboard.down("KeyS");
+    const left=await cottage.until(async()=>await cottage.ev(()=>window.__nswpTest.where()[1]>-5.4),3200);
+    await cottage.page.keyboard.up("KeyS");
+    check("sample: walk back down to path",!!left,await cottage.forge());
     await ctx.close();
   }
   // ---- A made-up headset.
@@ -1168,6 +1232,14 @@ try {
     check("headset: trace a curved wall on the tabletop",curved?.type==="wall" && curved.sketch?.points.length>=3,curved);
     await run("forge-undo");
     check("headset: one undo for the whole curve",(await forge()).root===f0h.root,await forge());
+    await run("fg-tab-terrain");
+    await run("fg-plant-pine");
+    await aimTable(-.08,-.91,0);
+    await aimTable(-.08,-.91,1);
+    await aimTable(-.08,-.91,0);
+    check("headset: a pine planted with the trigger",await ev(()=>window.__forge.recipe().studio?.plants?.[0].kind)==="pine",await forge());
+    await run("forge-undo");
+    await run("fg-plant-pine");
     const before = await forge();
     const spread = (span, grip) =>
       ev(

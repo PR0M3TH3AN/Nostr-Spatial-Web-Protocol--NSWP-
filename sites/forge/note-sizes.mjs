@@ -1,5 +1,6 @@
 // node --import tsx sites/forge/note-sizes.mjs. Local synthetic data and an ephemeral key only.
 // Same serialization, tag limits, origin, signature and verification as a public post. Never publishes.
+import { orchard } from "./orchard.mjs";
 import { finalizeEvent, prepareForWorld } from "@nswp/core";
 import { publicNote, openPost } from "./src/cloud.ts";
 import { checked, fileOf, pack, thumbnail } from "./src/library.ts";
@@ -32,8 +33,11 @@ async function measure(name, blocks, strokes, samples = 1) {
     });
     r.edits.push({ id:i+1, op: i%2 ? "add" : "dig", radiusMm:500, pointsMm });
   }
+  return measureRecipe(name,r);
+}
+async function measureRecipe(name,r){
   const recipe = checked(r);
-  const info = { name:"Workshop", root:await stateRoot(recipe), seed:7, date:now*1000, count:strokes,
+  const info = { name:"Workshop", root:await stateRoot(recipe), seed:recipe.seed, date:now*1000, count:recipe.edits.length,
     world:"f19fb91dd2d324917c2bf8b7", parent:null, thumb:thumbnail([], recipe) };
   const doc = { info, recipe };
   const file = fileOf(doc), data = await pack(file);
@@ -53,4 +57,5 @@ for (const n of [0,1,32,128]) await measure(n + " rooms", n, 0);
 for (const n of [1,100,500,1000,1500]) await measure(n + " dabs", 0, n);
 for (const n of [1,25,50,75,100,200]) await measure(n + " strokes x20", 0, n,20);
 await measure("128 rooms + 50 x20",128,50,20);
+await measureRecipe("Orchard cottage",orchard());
 console.table(rows);

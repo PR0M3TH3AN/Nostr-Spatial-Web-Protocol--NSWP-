@@ -68,7 +68,6 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
   add({
     id: "fg-kit-build", label: "Use building settings", icon: "room",
     act() {
-      b.tracing=false;
       b.profile = chosen.profile;
       Object.assign(b, chosen.build);
       f.panel = "build";
@@ -76,11 +75,14 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     },
   });
   add({
-    id: "fg-kit-room", icon: "room", hidden: () => b.selectedBlock?.type !== "room" || !!b.selectedBlock.sketch,
+    id: "fg-kit-room", icon: "room", hidden: () => b.selectedBlock?.type !== "room",
     label: () => "Restyle room · " + chosen.name,
     act: () => change(s => {
       const p = s.blocks[b.pick!.index];
-      if (chosen.profile) p.profile = chosen.profile;
+      if (chosen.profile) {
+        if (!p.profile && p.sketch && !p.trim && !p.roof && !p.windows) Object.assign(p,{roof:true,trim:true,windows:true});
+        p.profile = chosen.profile;
+      }
       else delete p.profile;
     }),
   });

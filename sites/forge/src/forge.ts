@@ -15,6 +15,7 @@ import { candidateChunks, chunksTouched, fieldReader, hillsHeight, keyOf, parseK
 import { LIMITS, recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { toPlan } from "./voxel/frame.js";
+import { knots, lerp } from "./voxel/sketch.js";
 import { outside, validateClearance } from "./voxel/architecture.js";
 import { studio, layout, type Block, stairCount, type Studio } from "./voxel/studio.js";
 import { Overview } from "./overview.js";
@@ -501,8 +502,10 @@ export class Forge {
       return Math.round(b.y - 1000*ground);
     };
     if (!stairs) {
-      const depth = Math.max(...[b.x+50,b.x+b.w-50].flatMap(x =>
-        [b.z+50,b.z+b.d-50].map(z => { const p=toPlan(b.frame,x,z); return sample(p.x/1000,p.z/1000); })));
+      const pts = b.sketch ? knots(b) : undefined;
+      const probes = pts ? pts.flatMap((p,i)=>[p,lerp(p,pts[(i+1)%pts.length],.5)]) :
+        [b.x+50,b.x+b.w-50].flatMap(x => [b.z+50,b.z+b.d-50].map(z => [x,z]));
+      const depth = Math.max(...probes.map(([x,z])=>{ const p=toPlan(b.frame,x,z); return sample(p.x/1000,p.z/1000); }));
       if (depth <= b.thickness) throw Error("The room already rests on its support.");
       return depth;
     }
@@ -637,6 +640,7 @@ export class Forge {
       }
     }
     this.displayed = { recipe: r, history, root, revision: this.displayed.revision + 1, saved };
+    this.blockout.refreshPlants(kind!=="layout");
     if (this.lastHead) this.follow(this.lastHead, 0);
     this.settleOnto(r);
     if (!this.showSigns && kind === "layout") {
@@ -957,7 +961,7 @@ export class Forge {
       o.copy(start);
     }
     const aim = (p: THREE.Vector3 | null) => (this.blockout.tool || this.view.landing ? this.blockout.aim(o, d, p, this.view.landing) : p);
-    if (this.building !== null && this.blockout.tool !== "light") return aim(null);
+    if (this.building !== null && this.blockout.tool !== "light" && this.blockout.tool!=="plant") return aim(null);
     if (!r.edits.length && !r.terrain.heightMm) {
       const t = (r.terrain.baseMm / 1000 - o.y) / d.y;
       if (t > 0 && t <= (this.view.active ? 100 : AIM_FAR_M)) {

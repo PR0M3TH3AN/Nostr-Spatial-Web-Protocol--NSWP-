@@ -42,6 +42,7 @@ export function authoring(kit: WorldKit, f: Forge) {
           : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + MAX_BLOCKS + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
           ? b.state.lights.length + " / " + MAX_LIGHTS + " lights · Select a bulb to adjust it. Tap a surface to place a light."
+          : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom.",
   });
   const actions: UiAction[] = [];
@@ -211,6 +212,7 @@ export function authoring(kit: WorldKit, f: Forge) {
           const i=(p.sketch.entrance!+j)%pts.length;
           if (distance(pts[i],pts[(i+1)%pts.length])>=1500+2*p.thickness) {
             p.sketch.entrance=i;
+            if (p.steps) p.steps=f.supportDepth(p,true);
             return;
           }
         }
@@ -224,9 +226,9 @@ export function authoring(kit: WorldKit, f: Forge) {
   // studio revision and selection, so the wrist does no per-frame scans.
   let cached: Studio | undefined, selected = -1;
   let neighbours: ReturnType<typeof connection>[] = [];
-  const room = () => b.selectedBlock?.type === "room" && !b.selectedBlock.sketch;
+  const room = () => b.selectedBlock?.type === "room";
   const neighbour = (side: number) => {
-    if (!room()) return;
+    if (!room() || b.selectedBlock?.sketch) return;
     const index = b.pick!.index;
     if (cached !== b.state || selected !== index) {
       selected = index;
@@ -242,7 +244,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     act: () => change(s => toggleConnection(s,b.pick!.index,face)),
   }));
   add({
-    id: "fg-cutaway", icon: "look", hidden: () => !f.view.active || !b.roofs.cap.count,
+    id: "fg-cutaway", icon: "look", hidden: () => !f.view.active || !b.hasRoof,
     label: () => b.roofs.cutaway ? "Show roofs" : "Look inside",
     act() { b.cutaway(!b.roofs.cutaway); },
   });
@@ -356,6 +358,16 @@ export function authoring(kit: WorldKit, f: Forge) {
     });
   }
   add({
+    id:"fg-cladding",hidden:noBlock,
+    label:()=>"Surface · "+(b.selectedBlock?.cladding ?? "Inherit"),
+    act:()=>change(s=>{
+      const p=s.blocks[b.pick!.index];
+      const next=cycle(["boards","stone","panels",undefined] as const,p.cladding);
+      if(next)p.cladding=next;
+      else delete p.cladding;
+    }),
+  });
+  add({
     id: "fg-pin-tint",
     hidden: noBlock,
     label: () => b.selectedBlock?.tint === undefined ? "Pin this color" : "Use kit color",
@@ -366,6 +378,20 @@ export function authoring(kit: WorldKit, f: Forge) {
     }),
   });
   transform(false);
+  section = "terrain";
+  for(const kind of ["oak","pine","grass","erase"] as const) add({
+    id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
+    label:kind==="erase"?"Erase plants":kind==="grass"?"Paint grass":kind==="oak"?"Plant oak":"Plant pine",
+    on:()=>b.tool==="plant"&&b.seed===kind,
+    act(){
+      const off=b.tool==="plant"&&b.seed===kind;
+      f.setMode("off",off?null:"plant");
+      b.seed=kind;
+    }
+  });
+  add({id:"fg-natural",label:"Natural ground",icon:"look",
+    on:()=>b.state.surface==="natural",
+    act:()=>change(s=>{s.surface=s.surface==="natural"?"gray":"natural";})});
   section = "lighting";
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");
