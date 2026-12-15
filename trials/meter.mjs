@@ -84,6 +84,10 @@ try {
       check("meter: calls and triangles from the kit's renderer", report.whole.calls > 0 && report.whole.triangles > 0, report.whole);
       check("meter: names the world, the kit and the page without its query", !!report.label && !!report.kit && report.page === `${WORLD}/`, { label: report.label, kit: report.kit, page: report.page });
       check("meter: the format", report.format === "nswp-meter/1", report.format);
+      // The start-up track: the kit's own marks in order, each from the page's start; the page's cadence said; a run id.
+      const kit = (report.startup ?? []).filter((m) => m.by === "kit").map((m) => m.name);
+      check("meter: a start-up track with the kit's VR start and first frame, in order", kit[0] === "vr start" && kit[1] === "first frame" && report.startup.every((m, i, a) => !i || m.atMs >= a[i - 1].atMs), report.startup);
+      check("meter: its run id, and the frame times said to be the page's own", /^[0-9a-f]{16}$/.test(report.run ?? "") && report.cadence === "page", { run: report.run, cadence: report.cadence });
     }
     const href = await until(() => page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent === "Send meter report")), 5000);
     check("meter: the Send meter report button is up", !!href);
