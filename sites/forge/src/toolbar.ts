@@ -1,3 +1,4 @@
+import {doorAt} from "./doors.js";
 import { connection } from "./voxel/architecture.js";
 import { faces } from "./voxel/studio.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -78,7 +79,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const el = document.createElement("button");
     el.type = "button";
     el.title = text;
-    if (text !== "Worlds" && text !== "Explore") el.className = "editing";
+    if (text !== "Worlds" && text !== "Visit" && text !== "Explore") el.className = "editing";
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("stroke", "currentColor");
@@ -110,6 +111,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     c.run("fg-" + f.panel + "-" + t);
   };
   button("Worlds", "M3 6h7l2 2h9v12H3zM3 11h18", () => kit.editMenu?.("my-worlds"));
+  if(doorAt(location.pathname))button("Visit","M3 6h18v13H3zM8 6v13",()=>kit.editMenu?.("forge-visit"));
   const explore = button("Explore", "M12 2l8 19-8-4-8 4z", () => c.run("fg-explore"));
   explore.title = "Switch between editing and exploring (F2)";
   divide();
@@ -122,6 +124,11 @@ export function toolbar(kit: WorldKit, f: Forge) {
   );
   divide();
   const raise = button("Raise", "M2 19h20M6 15l6-10 6 10M12 5v11", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
+  const nature=button("Nature","M12 2Q3 12 5 17a8 8 0 0 0 14-3Q18 9 12 2M8 15q1 4 5 4",()=>{
+    c.run("fg-tab-nature");kit.editMenu?.("forge");
+  },()=>f.panel==="nature");
+  nature.title="Water, wind, forests and ground textures";
+  const smooth=button("Smooth","M2 14q4-9 9-3t11-3M2 19h20",()=>{f.panel="terrain";c.run("fg-smooth");},()=>f.mode==="smooth");
   const erode = button("Erode","M2 9l7-6 6 6 4-3 3 3M2 14q5-6 10-2t10 0M2 19q5-6 10-2t10 0", () => {
     f.panel = "terrain";
     c.run("fg-erode");
@@ -133,10 +140,10 @@ export function toolbar(kit: WorldKit, f: Forge) {
   const plants=button("Plant","M12 21V9m0 5C5 15 3 11 3 6c6 0 9 3 9 8zm0-4c0-5 3-8 9-8 0 6-3 8-9 8",()=>{
     const b=f.blockout;
     f.panel="terrain";
-    const next=b.tool!=="plant"?"oak":b.seed==="oak"?"pine":b.seed==="pine"?"grass":b.seed==="grass"?"erase":"oak";
+    const next=b.tool!=="plant"?"oak":b.seed==="oak"?"pine":b.seed==="pine"?"grass":b.seed==="grass"?"erase":b.seed==="erase"?"fern":"oak";
     c.run("fg-plant-"+next);
   },()=>f.blockout.tool==="plant");
-  plants.title="Cycle oak, pine, grass and erase";
+  plants.title="Cycle oak, pine, grass, erase and fern";
   const dig = button("Dig", "M2 6h5l5 12 5-12h5M12 3v10", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.mode === "dig");
   divide();
   button(
@@ -237,22 +244,23 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const room = b.tool === "select" && b.selectedBlock?.type === "room";
     const drawingTool=b.tool==="wall" || b.tool==="room" || b.tool==="floor";
     plants.hidden=!!b.tool && b.tool!=="plant";
-    label(plants,b.tool==="plant"?({oak:"Oak",pine:"Pine",grass:"Grass",erase:"Erase"})[b.seed]:"Plant");
+    label(plants,b.tool==="plant"?({oak:"Oak",pine:"Pine",grass:"Grass",fern:"Fern",erase:"Erase"})[b.seed]:"Plant");
     trace.hidden=!drawingTool;
     hints.hidden=!drawingTool && b.tool!=="path" && !b.selectedBlock?.sketch;
     label(hints,b.alignment.mode==="Off"?"No hints":b.alignment.mode);
     light.hidden=!!room || drawingTool || b.tool==="path";
     const joins = room && !b.selectedBlock?.sketch && !drawing ? faces.map((_,i) => i).filter(i =>
       connection(b.state,b.pick!.index,faces[i])?.target !== undefined) : [];
-    align.hidden = !b.tool || b.tool === "light" || b.tool==="plant";
+    align.hidden = !b.tool || b.tool === "light" || b.tool==="plant" || b.tool==="land";
     label(align, b.free ? "Free" : "Snap");
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
     kits.hidden = !room;
-    pattern.hidden = strength.hidden = f.mode !== "erode";
+    pattern.hidden = f.mode !== "erode";
+    strength.hidden = f.mode !== "erode" && f.mode !== "smooth";
     label(pattern, f.pattern === "runoff" ? "Runoff" : "Strata");
     label(strength, f.intensity);
-    raise.hidden = erode.hidden = dig.hidden = !!b.tool && b.tool !== "light";
+    smooth.hidden = raise.hidden = erode.hidden = dig.hidden = !!b.tool && b.tool !== "light";
     inside.hidden = !f.view.active || !b.hasRoof;
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
     turn.hidden = b.selectedBlock?.type !== "room";
@@ -273,6 +281,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const tool = b.tool ?? f.mode;
     const help = busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
       f.view.landing ? "Choose open ground to walk there." :
+      tool==="smooth" ? "Brush over bumps and seams · Repeat for a softer slope" :
+      tool==="land" ? (b.layer==="river"?"Drag downhill · Trace over a ledge to make a waterfall":b.layer==="forest"?"Tap for a grove or drag for a forest · Nature for size":"Drag to paint · Nature for settings") :
       tool==="erode" ? "Drag to weather · Repeat to deepen · Terrain → Natural ground for full coverage" :
       tool==="plant" ? "Drag on ground · Tap the plant icon to cycle oak, pine, grass and erase" :
       b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
@@ -289,7 +299,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
       tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
       tool !== "off" ? (f.view.active ? "Drag to sculpt. Scroll to zoom." : "Drag to sculpt. Scroll for radius.") :
       f.view.active ? "Drag to pan. Scroll to zoom." : "Drag to look. WASD to walk.";
-    const measure = b.dimensions || (f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : "Radius " + f.radiusM + " m");
+    const measure = b.dimensions || (b.tool==="land"?b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.plantScale+"%":f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : "Radius " + f.radiusM + " m");
     const info = f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;
     const cue = drawing && b.alignment.label ? b.alignment.label + (b.alignment.mode==="Magnet" ? " · Aligned" : " · Guide") : help;

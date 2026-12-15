@@ -1,0 +1,19 @@
+{
+  "root": "16260c105206155c4a109168ae3f8c1e826fb0d699829aff948207513cdc9cd7",
+  "previews": [
+    {
+      "url": "https://forge.bitblocks.network/previews/da1376b53ef62f7d9c7107bde491d01872b4b75a6368553e5a8af2f94e31f9e8.webp",
+      "type": "pano",
+      "sha256": "da1376b53ef62f7d9c7107bde491d01872b4b75a6368553e5a8af2f94e31f9e8",
+      "width": 2048,
+      "height": 1024
+    },
+    {
+      "url": "https://forge.bitblocks.network/previews/a9149369ad965c750807298127cd1fa7ec489d504b11c5cd2fc1053ac55393e9.webp",
+      "type": "pano-soft",
+      "sha256": "a9149369ad965c750807298127cd1fa7ec489d504b11c5cd2fc1053ac55393e9",
+      "width": 256,
+      "height": 128
+    }
+  ]
+}

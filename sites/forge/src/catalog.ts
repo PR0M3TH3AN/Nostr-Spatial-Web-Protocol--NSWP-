@@ -1,5 +1,6 @@
 // Built-in data only. Catalog IDs identify presets. Recipes store the concrete values
 // produced by tools so an author changing presets cannot change earlier saves.
+import {windSounds,type WindSounds} from "./wind-settings.js";
 import { canonical, sha256Hex } from "./voxel/canonical.js";
 import type { Finish } from "./voxel/studio.js";
 
@@ -58,9 +59,17 @@ export async function readPreset(text: string, expected: string): Promise<ToolPr
 // natural surfaces are linear RGB in thousandths to preserve the original shader.
 export const cliffAngles = [25, 35, 45, 55, 65] as const;
 export const cliffAngle = (p: Paint) => p.cliff ?? surfaces.cliff;
+export const waters = {
+  Lagoon: [0x238f96, 0x0b4855, 0xe1cf94],
+  Glacier: [0x539dc8, 0x193867, 0xc4d4dd],
+  Marsh: [0x698452, 0x213e38, 0x917555],
+  Plasma: [0x9956e8, 0x381b62, 0x62d4cb],
+} as const;
+export type WaterStyle = keyof typeof waters;
 export type Paint = Record<Finish, number> & {
   grass: number[]; rock: number[];
   soil?: number[];
+  water?: WaterStyle;
   /** How much layered sediment shows through fractured stone, in percent. */
   bedding?: number;
   cliff?: typeof cliffAngles[number];
@@ -80,9 +89,11 @@ export function paint(p: Paint): Paint {
     if (!Array.isArray(a) || a.length !== 3) throw Error("Expected three channels.");
     return a.map(v => bounded(v, 1000));
   }
+  if (p.water !== undefined && (typeof p.water !== "string" || !Object.hasOwn(waters,p.water))) throw Error("Invalid water style.");
   if (p.cliff !== undefined && !cliffAngles.includes(p.cliff)) throw Error("Invalid cliff angle.");
   return {
     gray: bounded(p.gray, 0xffffff), orange: bounded(p.orange, 0xffffff), grass: rgb(p.grass), rock: rgb(p.rock),
+    ...(p.water ? {water:p.water} : {}),
     ...(p.bedding !== undefined ? { bedding: bounded(p.bedding, 100) } : {}),
     ...(p.soil !== undefined ? { soil: rgb(p.soil) } : {}),
     ...(p.cliff !== undefined ? { cliff: p.cliff } : {}),
@@ -100,6 +111,7 @@ export const forms = {
   civic: { window: 2200, sill: 1050, head: 2100, pitch: 0, trim: 160 },
 } as const;
 export type Collection = {
+  sounds?: WindSounds;
   profile?: Profile;
   v: 1;
   name: string;
@@ -111,22 +123,22 @@ export type Collection = {
 export const collections: Collection[] = [
   { v: 1, name: "Studio", paint: original, build: construction[0].settings, raise: 1500, dig: 1500 },
   {
-    v: 1, name: "Orchard", profile: "timber", build: construction[1].settings, raise: 3000, dig: 750,
-    paint: { gray: 0xebe0bb, orange: 0xad583d, grass: [200, 385, 157], rock: [510, 457, 365], soil: [249, 142, 70], cliff: 55, bedding: 85 },
+    v: 1, name: "Orchard", sounds:{air:"Breeze",rustle:"Leaves",creak:"Timber"}, profile: "timber", build: construction[1].settings, raise: 3000, dig: 750,
+    paint: { water: "Marsh", gray: 0xebe0bb, orange: 0xad583d, grass: [200, 385, 157], rock: [510, 457, 365], soil: [249, 142, 70], cliff: 55, bedding: 85 },
   },
   {
-    v: 1, name: "Fjord", profile: "hull", build: { snap: 500, height: 4000, thickness: 250, finish: "orange" }, raise: 4000, dig: 1250,
-    paint: { gray: 0xb9d5d5, orange: 0x486576, grass: [144, 325, 279], rock: [260, 308, 374], soil: [121, 99, 81], cliff: 35, bedding: 25 },
+    v: 1, name: "Fjord", sounds:{air:"Whistle",rustle:"Needles",creak:"Timber"}, profile: "hull", build: { snap: 500, height: 4000, thickness: 250, finish: "orange" }, raise: 4000, dig: 1250,
+    paint: { water: "Glacier", gray: 0xb9d5d5, orange: 0x486576, grass: [144, 325, 279], rock: [260, 308, 374], soil: [121, 99, 81], cliff: 35, bedding: 25 },
   },
   {
-    v: 1, name: "Neon", profile: "tower", build: { snap: 500, height: 3500, thickness: 200, finish: "gray" },
+    v: 1, name: "Neon", sounds:{air:"Whistle",rustle:"Off",creak:"Off"}, profile: "tower", build: { snap: 500, height: 3500, thickness: 200, finish: "gray" },
     raise: 2000, dig: 1000,
-    paint: { gray: 0x39435c, orange: 0x48edce, grass: [100,145,196], rock: [90,80,146], soil: [176,77,153], cliff: 25, bedding: 100 },
+    paint: { water: "Plasma", gray: 0x39435c, orange: 0x48edce, grass: [100,145,196], rock: [90,80,146], soil: [176,77,153], cliff: 25, bedding: 100 },
   },
   {
-    v: 1, name: "Atrium", profile: "civic", build: { snap: 1000, height: 4000, thickness: 250, finish: "gray" },
+    v: 1, name: "Atrium", sounds:{air:"Breeze",rustle:"Leaves",creak:"Bamboo"}, profile: "civic", build: { snap: 1000, height: 4000, thickness: 250, finish: "gray" },
     raise: 2500, dig: 1000,
-    paint: { gray: 0xddd9c9, orange: 0x465968, grass: [201,310,170], rock: [360,365,370], soil: [210,186,148], cliff: 45, bedding: 10 },
+    paint: { water: "Lagoon", gray: 0xddd9c9, orange: 0x465968, grass: [201,310,170], rock: [360,365,370], soil: [210,186,148], cliff: 45, bedding: 10 },
   },
 ];
 
@@ -139,7 +151,7 @@ function checked(c: Collection): Collection {
   for (const r of [c.raise, c.dig])
     if (!Number.isInteger(r) || r < 500 || r > 4000 || r % 250) throw Error("Invalid sculpt radius.");
   if (c.profile !== undefined && !profiles.includes(c.profile)) throw Error("Unsupported architecture.");
-  return { v: 1, name: c.name, ...(c.profile ? { profile: c.profile } : {}), paint: paint(c.paint), build: { snap, height, thickness, finish }, raise: c.raise, dig: c.dig };
+  return { v: 1, name: c.name, ...(c.sounds!==undefined?{sounds:windSounds(c.sounds)}:{}), ...(c.profile ? { profile: c.profile } : {}), paint: paint(c.paint), build: { snap, height, thickness, finish }, raise: c.raise, dig: c.dig };
 }
 
 // A checksum catches corruption, it makes no claim about who made a kit.

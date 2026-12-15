@@ -211,6 +211,12 @@ try {
     "Builder undoes only their own hill",
     async () => (await same(8)) && (await late.state()).root === (await a.state()).root && (await a.state()).strokes === 1,
   );
+  await late.act("fg-tab-nature");
+  await late.act("fg-wind");
+  await late.act("fg-wind-power");
+  await need("Wind settings converge on all three clients", async () =>
+    (await same(9)) && (await late.state()).root === (await a.state()).root &&
+    await b.ev(() => window.__forge.wind().strength === 15));
   await a.act("team-remove-0");
   await need("Access revoked", async () => !(await b.state()).team);
   await a.act("team-leave");

@@ -1,3 +1,4 @@
+import {channels} from "./voxel/basins.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { MeshAnswer, MeshJob } from "./voxel/worker.js";
 
@@ -48,7 +49,9 @@ export class MeshJobs {
       let i = 0;
       for (const k of pending) parts[i++ % parts.length]!.push(k);
       try {
-        parts.forEach((p, n) => p.length && this.workers[n]!.postMessage({ job, recipe: { ...recipe, studio: undefined }, keys: p, digest } satisfies MeshJob));
+        const marks=channels(recipe);
+        const studio=marks.length?{...recipe.studio!,blocks:[],lights:[],plants:undefined,backdrop:undefined,marks}:undefined;
+        parts.forEach((p, n) => p.length && this.workers[n]!.postMessage({ job, recipe: { ...recipe, studio }, keys: p, digest } satisfies MeshJob));
       } catch (e) {
         this.stop(String(e));
       }

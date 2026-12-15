@@ -129,6 +129,8 @@ it("validates shared posts against actual signer policy and the Forge origin", a
     key = crypto.getRandomValues(new Uint8Array(32));
   data.info.name = "🌋 Café";
   const post = await publicNote(data);
+  expect(post.content).toContain("#forge");
+  expect(post.tags).toContainEqual(["t", "forge"]);
   const signed = finalizeEvent(prepareForWorld(post, origin, ++clock)!, key);
   const size = await storageSize(data);
   expect(size.message).toBe(new TextEncoder().encode(JSON.stringify(["EVENT", signed])).length);

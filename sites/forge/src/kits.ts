@@ -1,6 +1,7 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
+import {woodlandSounds,voices} from "./wind-settings.js";
 import { cliffAngle, collections, decodeKit, encodeKit, original, type Collection } from "./catalog.js";
 import type { Studio } from "./voxel/studio.js";
 
@@ -123,12 +124,22 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     id: "fg-kit-reset", label: "Restore studio paint", hidden: () => !b.state.paint,
     act: () => change(s => { delete s.paint; }),
   });
-  for (const slot of ["gray", "orange", "grass", "rock", "soil"] as const) {
+  add({
+    id:"fg-kit-sounds", label:()=>"Use sounds · "+chosen.name,
+    act:()=>change(s=>{if(chosen.sounds)s.sounds={...chosen.sounds};else delete s.sounds;}),
+  });
+  for(const key of Object.keys(voices) as (keyof typeof voices)[])add({
+    id:"fg-mix-"+key,hidden:()=>!expanded,
+    label:()=>"Mix "+key+" · "+(chosen.sounds??woodlandSounds)[key],
+    act:()=>change(s=>{s.sounds={...s.sounds??woodlandSounds,[key]:(chosen.sounds??woodlandSounds)[key]};}),
+  });
+  for (const slot of ["gray", "orange", "grass", "rock", "soil", "water"] as const) {
     add({
       id: "fg-mix-" + slot, hidden: () => !expanded, label: () => "Mix " + slot + " · " + chosen.name,
       act() {
         const p = structuredClone(b.state.paint ?? original);
         if (slot === "gray" || slot === "orange") p[slot] = chosen.paint[slot];
+        else if (slot === "water") p.water = chosen.paint.water ?? "Lagoon";
         else if (slot === "soil") {
           if (chosen.paint.soil) p.soil = [...chosen.paint.soil];
           else delete p.soil;
@@ -151,6 +162,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       try {
         const code = await encodeKit({
           v: 1, name: value?.trim() ?? "", ...(b.profile ? { profile: b.profile } : {}), paint: b.state.paint ?? original,
+          ...(b.state.sounds?{sounds:b.state.sounds}:{}),
           build: { snap, height, thickness, finish },
           raise: f.mode === "add" ? r : Math.round((f.radii.add ?? chosen.raise / 1000) * 1000),
           dig: f.mode === "dig" ? r : Math.round((f.radii.dig ?? chosen.dig / 1000) * 1000),

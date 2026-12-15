@@ -4,7 +4,8 @@ import { meshChunk } from "./voxel/mc.js";
 import { isStrip, knots, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { roofHeight, type Backdrop } from "./voxel/studio.js";
 import { type Recipe } from "./voxel/recipe.js";
-import { original, cliffAngle } from "./catalog.js";
+import { Landscape, small } from "./landscape.js";
+import { waters, original, cliffAngle } from "./catalog.js";
 
 // A self-contained, one-level snapshot. No links to accounts, parent skies or live saves.
 export function asBackdrop(recipe: Recipe): Backdrop {
@@ -98,8 +99,23 @@ export function sceneryMesh(source: Recipe) {
     if (b.roof) prism(ring, y + h, y + h + roofHeight(b), paint.orange, 0.52);
   }
   const sample = fieldReader(source);
-  for (const p of s?.plants ?? []) {
-    if (p.kind === "grass") continue;
+  const plan=s && (s.sea!==undefined||s.marks?.length)?new Landscape():undefined;
+  const plants=plan?.compile(s!,s?.plants??[],p=>sample.top(p.x,p.z)>=plan.level(p.x,p.z))??s?.plants??[];
+  if(plan?.wet){
+    const tint=waters[paint.water??"Lagoon"][0];
+    for(let j=-32000;j<32000;j+=1000){
+      for(let i=-32000;i<32000;){
+        const y=plan.level(i+500,j+500);
+        let end=i+1000;
+        while(end<32000&&plan.level(end+500,j+500)===y)end+=1000;
+        if(y>=-8000)prism([[i,j],[end,j],[end,j+1000],[i,j+1000]],y-350,y,tint);
+        i=end;
+      }
+    }
+  }
+  for (const p of plants) {
+    if (small(p)) continue;
+    const size=(p.scale??100)/100;
     const y = sample.top(p.x, p.z);
     if (!Number.isFinite(y)) continue;
     const pine = p.kind === "pine";
@@ -108,8 +124,8 @@ export function sceneryMesh(source: Recipe) {
         p.x + Math.cos((i * 2 * Math.PI) / 5) * radius,
         p.z + Math.sin((i * 2 * Math.PI) / 5) * radius,
       ]);
-    prism(ring(115), y - 800, y + 1270, 0x65523c);
-    prism(ring(pine ? 780 : 1150), y + 720, y + (pine ? 3800 : 2800), pine ? 0x32594c : 0x688047, pine ? 0.04 : 0.65);
+    prism(ring(115*size), y - 800, y + 1270*size, 0x65523c);
+    prism(ring((pine ? 780 : 1150)*size), y + 720*size, y + (pine ? 3800 : 2800)*size, pine ? 0x32594c : 0x688047, pine ? 0.04 : 0.65);
   }
   return {
     groundTriangles,
