@@ -13526,6 +13526,13 @@ ${e.o.says}`;
   }
   var LOADING_WORDS = 80;
   var SAY_STAYS = { least: 4200, most: 1e4, easy: 60, each: 70 };
+  var sayWhole = (text2, more) => {
+    const line3 = String(text2 ?? "").trimEnd();
+    const rest = String(more ?? "").trim();
+    if (!rest) return line3;
+    if (!line3) return rest;
+    return /[.!?…:;,]["'”’»)\]]*$/u.test(line3) ? `${line3} ${rest}` : `${line3}. ${rest}`;
+  };
   var sayStays = (text2) => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text2].length - SAY_STAYS.easy) * SAY_STAYS.each);
   function cleanLoading(state) {
     if (!state || typeof state !== "object") return null;
@@ -69008,7 +69015,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const stopSay = controls2.onSay((text2, more) => {
       const line3 = el("div", { class: "say glass coming" }, text2);
       line3.addEventListener("animationend", () => line3.classList.remove("coming"), { once: true });
-      const whole2 = more ? `${text2}. ${more}` : text2;
+      const whole2 = sayWhole(text2, more);
       line3.title = whole2;
       let going;
       let gone;
@@ -70634,14 +70641,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       says = String(text2 ?? "");
       saysRest = String(rest ?? "").trim();
       saysOpened = false;
-      saysUntil = performance.now() + sayStays(saysRest ? `${says}. ${saysRest}` : says);
+      saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
     });
     controls2.onSignal((name) => {
       if (name !== "said:more" || !saysRest || saysOpened || !saidNow()) return;
       saysOpened = true;
-      saysUntil = performance.now() + sayStays(`${says}. ${saysRest}`);
+      saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
     });
-    const saidNow = () => says && performance.now() < saysUntil ? saysOpened ? `${says}. ${saysRest}` : says : "";
+    const saidNow = () => says && performance.now() < saysUntil ? saysOpened ? sayWhole(says, saysRest) : says : "";
     const saysMore = () => !!saysRest && !saysOpened && !!saidNow();
     const d = {
       sheet,
@@ -73737,7 +73744,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let reloadingForMic = false;
     let last = invited ? "You were invited to a private room. Joining shows your IP address to the others in it." : "Joining lets you see and hear others here. It shows your IP address to them.";
     const tell2 = (text2, more) => {
-      last = more ? `${text2}. ${more}` : text2;
+      last = sayWhole(text2, more);
       controls2.say(text2, more);
     };
     const status = () => {
