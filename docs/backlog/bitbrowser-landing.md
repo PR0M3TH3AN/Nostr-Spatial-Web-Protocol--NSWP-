@@ -19,6 +19,9 @@
     Wolvic's files must be published with the first download (BitBrowser's note, 2026-12-11; the page says they "come
     with the download"). The two fork repositories in the owner's GitHub (on hold in BitBrowser's TODO) are the likely
     way.
+- **Asked again (2026-12-14):** the owner: "we need to start thinking about getting that landing page for bitbrowser
+  up". BitBrowser is asked to bring the page up to date; it goes on Vercel at browser.bitblocks.network once the owner
+  adds the Cloudflare record. The download stays "coming soon" until the four points above.
 - **State:** built, not live (2026-12-11): BitBrowser PR 72 merged (site/index.html, one static page, nothing loaded
   from elsewhere, "coming soon" for the download). Live needs the owner's Cloudflare record and his word. Earlier: briefed (2026-12-11): the owner, to "build the page now, the download later": "Yes, build it now". BitBrowser
   builds a static page in its own look, with "coming soon" for the download and no APK link; no deploy until the
