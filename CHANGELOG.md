@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Arriving in a headset: an early grant heard, and the arrival alone asks** (`packages/sdk/src/arrive.ts`, `ui/headset.ts`, `packages/sdk/assets/early.js`, `scripts/build-sites.mjs`). `arriveImmersive` asks at once where `#nswp=` says `immersive`; if the browser refuses, it asks again at a grant (`arrivalTimes().why`). The kit's early listener, `early.js`, loaded before any module, counts a `sessiongranted` heard before the kit loaded (`window.nswpGranted`), and the kit takes it as heard. Every world we build loads it first, as a file of its own under `script-src 'self'`. Worlds' perf-2040 probe found such a grant lost for good. `trials/arrive-early.mjs`: 2 of 7 on 0.159.0's code, 7 of 7 now (docs/controls-kit.md, "However early the grant").
+
 ## 0.159.0
 
 - **The kit's plugin, cut for kit 0.159.0** (`plugins/bitportal-kit/`, version 0.159.0): changed since kit 0.158.0: add-the-kit-to-an-existing-site, port-a-game. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
