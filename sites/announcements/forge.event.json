@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1797300734,
+  "created_at": 1797301881,
   "tags": [
     [
       "d",
@@ -130,5 +130,7 @@
     ]
   ],
   "content": "Choose Add ground or Dig and drag across the hills, or hold the trigger in a headset. Every stroke can be undone and redone. The world is kept as a recipe, a seed and your strokes in order, named by the hash of that recipe, and your own device makes the terrain from it: reopen any state you made here from its hash. Doors lead on to the Gallery and the Workshop. An early experiment: what you sculpt stays on your device, so others in the room walk their own hills, not yours.",
-  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c"
+  "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
+  "id": "c2f8b11f68974ed52499665763710bd4f3885779dc3d624d78dfc9b12f6790f5",
+  "sig": "7afadf315564a901b8f5b6d336c3302b63924c75ee41cd7848db4a124420f9c36b3c7b466cb4c728e169996060b268d394d81c523eb045fdbb5c48557870143a"
 }
