@@ -260,7 +260,8 @@ describe("arriving in a headset at once", () => {
     const take = three.indexOf("const arriving = takeArrival();");
     expect(take).toBeGreaterThan(0);
     expect(take).toBeLessThan(three.indexOf("whenSessionGranted((again) => void enter(!again));"));
-    expect(three).toContain("const init = ARRIVE_SESSION_INIT;");
+    // The view asks with what the arrival asks with: the kit's own features and any the world added.
+    expect(three).toContain("const init = () => sessionInit();");
     expect(three).toContain("if (supported && d.arrived && !presenting() && !arriving) {");
     const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { exports: Record<string, string> };
     expect(pkg.exports["./arrive"]).toBe("./src/arrive.ts");
