@@ -886,6 +886,126 @@ func main_door(url: String) -> bool:
 	return bool(_js.mainDoor(url))
 
 
+## The door to the visitor's main place (Cyberspace, under BitPortal), stood by the kit where the
+## world placed none (docs/backlog/the-cyberspace-door.md): near where `visitor` arrives and in
+## sight, on the first spot the kit names (`NSWP.mainDoorPlaces`) whose floor this world's own rays
+## find, clear of its doors, facing them. The same rule as the Three.js kit's (`mainDoorSpot`).
+## `NswpVisitor` asks for it itself unless its `main_door` is off. Where no spot is clear, it stands
+## on the least blocked (fewest points not clear, the earlier of those as few; of the spots near or
+## hiding a door only if every spot is), with a warning: a world always has its door. Nothing where
+## the visitor's client names no main place or a door here already leads there. Returns the door.
+func place_main_door(visitor: Node3D) -> Node3D:
+	main_door_tried = []
+	if _js == null or not visitor.is_inside_tree():
+		main_door_tried.append("no kit script")
+		return null
+	var doors: Array = []
+	for id: String in _doors:
+		var d: Variant = _doors[id].door
+		if d is NswpPortal and main_door(d.url):
+			main_door_tried.append("a door here leads there")
+			return null
+		if d is Node3D:
+			doors.append([d.global_position.x, d.global_position.z])
+	var at := visitor.global_position
+	var asked := {"at": [at.x, at.z], "yaw": visitor.global_rotation_degrees.y, "doors": doors}
+	var got: Variant = JSON.parse_string(str(_js.mainDoorPlaces(JSON.stringify(asked))))
+	if not got is Dictionary or not got.get("place") is Dictionary:
+		main_door_tried.append("no main place")
+		return null
+	var space := visitor.get_world_3d().direct_space_state
+	var mine: Array[RID] = []
+	if visitor is CollisionObject3D:
+		mine.append(visitor.get_rid())
+	var least: Variant = null
+	var fewest := 1 << 30
+	for spot: Variant in got.get("spots", []):
+		var why := _clear_for_door(space, spot, at, mine)
+		if why != "":
+			main_door_tried.append("%s, %s: %s" % [spot.x, spot.z, why])
+			var blocked := _blocked_for_door(space, spot, at, mine)
+			if blocked < fewest:
+				least = spot
+				fewest = blocked
+			continue
+		main_door_tried.append("%s, %s: taken" % [spot.x, spot.z])
+		return _stand_main_door(visitor, got.place, spot, at)
+	if least == null:
+		for spot: Variant in got.get("rest", []):
+			var blocked := _blocked_for_door(space, spot, at, mine)
+			if blocked < fewest:
+				least = spot
+				fewest = blocked
+	if least == null:
+		main_door_tried.append("no spot")
+		return null
+	var of: int = (least.get("points", []) as Array).size() + 1
+	main_door_tried.append("%s, %s: taken, the least blocked (%d of %d)" % [least.x, least.z, fewest, of])
+	push_warning("[nswp] The main door: no spot near where visitors arrive is clear, so it stands at (%s, %s), the least blocked (%d of its %d points). Leave it clear floor in sight of the arrival, or turn NswpVisitor's main_door off." % [least.x, least.z, fewest, of])
+	return _stand_main_door(visitor, got.place, least, at)
+
+
+## The main door, made and stood on `spot`, facing where the visitor arrived (`place_main_door`).
+func _stand_main_door(visitor: Node3D, place: Dictionary, spot: Dictionary, at: Vector3) -> Node3D:
+	var gate := NswpGate.new()
+	gate.name = "NswpMainDoor"
+	gate.url = str(place.url)
+	gate.label = str(place.title)
+	gate.main_place = 1
+	gate.to_main = true
+	# Walked into by the visitor alone (every `NswpVisitor` is in the group "visitor"): left as any body, the floor
+	# it stands on walks through it the moment it is made, and the visitor goes to their main place on arriving.
+	gate.visitor_group = "visitor"
+	visitor.get_parent().add_child(gate)
+	gate.global_position = Vector3(float(spot.x), at.y, float(spot.z))
+	gate.global_rotation_degrees = Vector3(0.0, float(spot.facing), 0.0)
+	return gate
+
+
+## Why the main place's door is where it is, or isn't anywhere: each spot `place_main_door` tried,
+## in order, and what it found. For the trials, and a world's maker wondering where it went.
+var main_door_tried: Array = []
+
+
+## How many of a spot's points aren't floor level with the arrival, and one more if something
+## stands between there and the door: for the least blocked where none is clear.
+func _blocked_for_door(space: PhysicsDirectSpaceState3D, spot: Dictionary, at: Vector3, mine: Array[RID]) -> int:
+	var blocked := 0
+	for p: Variant in spot.get("points", []):
+		var down := PhysicsRayQueryParameters3D.create(Vector3(float(p[0]), at.y + 1.2, float(p[1])), Vector3(float(p[0]), at.y - 0.6, float(p[1])))
+		down.exclude = mine
+		var hit := space.intersect_ray(down)
+		if hit.is_empty() or absf(hit.position.y - at.y) > 0.35 or hit.normal.y < 0.7:
+			blocked += 1
+	var across := PhysicsRayQueryParameters3D.create(at + Vector3(0, 1.0, 0), Vector3(float(spot.x), at.y + 1.0, float(spot.z)))
+	across.exclude = mine
+	if not space.intersect_ray(across).is_empty():
+		blocked += 1
+	return blocked
+
+
+## Why a spot won't do, or "" where it will: every point it needs is floor a visitor could stand
+## on, level with where they arrived, and nothing stands between there and the door.
+func _clear_for_door(space: PhysicsDirectSpaceState3D, spot: Dictionary, at: Vector3, mine: Array[RID]) -> String:
+	for p: Variant in spot.get("points", []):
+		var x := float(p[0])
+		var z := float(p[1])
+		var down := PhysicsRayQueryParameters3D.create(Vector3(x, at.y + 1.2, z), Vector3(x, at.y - 0.6, z))
+		down.exclude = mine
+		var hit := space.intersect_ray(down)
+		if hit.is_empty():
+			return "no floor at %s, %s" % [x, z]
+		if absf(hit.position.y - at.y) > 0.35 or hit.normal.y < 0.7:
+			return "floor at %s, %s is %.2f m off or steep" % [x, z, hit.position.y - at.y]
+	# Nothing in the way at a person's waist, from where they arrive to the door.
+	var across := PhysicsRayQueryParameters3D.create(at + Vector3(0, 1.0, 0), Vector3(float(spot.x), at.y + 1.0, float(spot.z)))
+	across.exclude = mine
+	var between := space.intersect_ray(across)
+	if not between.is_empty():
+		return "%s in the way" % str(between.collider.name if between.collider else "something")
+	return ""
+
+
 ## Whether the visitor wants things still: their look's Motion is off, or their system asks for
 ## less motion. What moves by itself holds still while this is true. Ask it a few times a second at most.
 func still() -> bool:

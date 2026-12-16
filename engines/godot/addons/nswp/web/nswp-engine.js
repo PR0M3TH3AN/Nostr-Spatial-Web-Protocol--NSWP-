@@ -68,6 +68,7 @@ var NSWP = (() => {
     loading: () => loading3,
     main: () => main,
     mainDoor: () => mainDoor,
+    mainDoorPlaces: () => mainDoorPlaces,
     menu: () => menu,
     model: () => model,
     moved: () => moved,
@@ -12665,8 +12666,8 @@ postMessage({ t: "started" });
     }
     if (took === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
       const more = (await foundRelays({ not: tried, now, ...o.query ? { query: o.query } : {} })).open;
-      for (let round2 = 0; round2 < BACKUP_ROUNDS && took === 0; round2++) {
-        const batch = more.slice(round2 * BACKUP_AT_ONCE, (round2 + 1) * BACKUP_AT_ONCE);
+      for (let round3 = 0; round3 < BACKUP_ROUNDS && took === 0; round3++) {
+        const batch = more.slice(round3 * BACKUP_AT_ONCE, (round3 + 1) * BACKUP_AT_ONCE);
         if (!batch.length) break;
         const last = await publish(batch, event).catch(() => ({ relays: Object.fromEntries(batch.map((r) => [r, "error: not sent"])) }));
         learnFrom(last.relays, now());
@@ -19054,7 +19055,7 @@ ${e.o.says}`;
     let changing = false;
     let starting = null;
     let disposed = false;
-    let round2 = 0;
+    let round3 = 0;
     let endTimer;
     let graceTimer;
     let retryTimer;
@@ -19144,13 +19145,13 @@ ${e.o.says}`;
         return;
       }
       const said3 = due ? await askAbout(r) : "unknown";
-      if (disposed || mine !== round2) return;
+      if (disposed || mine !== round3) return;
       if (said3 === "stands") return openUp(r);
       if (state !== "ending") shut(said3 === "taken-back" ? "taken-back" : "unchecked");
     };
     const look = async (ended = false) => {
       if (disposed || state === "free") return;
-      const mine = ++round2;
+      const mine = ++round3;
       const signer = opts.signer();
       if (signer && !unwatch) unwatch = signer.onChange(() => void look());
       const buyer = signer?.state === "unlocked" ? signer.pubkey : null;
@@ -19173,7 +19174,7 @@ ${e.o.says}`;
       if (!signer || !buyer) return shut(signer ? "signed-out" : "no-signer");
       if (held2 && held2.buyer !== buyer) held2 = null;
       const got = await Promise.all(listings.map((l) => signer.have(l).then((r) => r ? believe(r.event, l, buyer) : null).catch(() => null)));
-      if (disposed || mine !== round2) return;
+      if (disposed || mine !== round3) return;
       const found2 = best([...got, held2 && !takenBack.has(held2.fulfillment) ? held2 : null]);
       if (found2) return take(found2, mine);
       if (state === "ending") return;
@@ -19459,7 +19460,7 @@ ${e.o.says}`;
         }
         keepGood(receipt.fulfillment, now());
         asked2.set(receipt.fulfillment, now());
-        round2++;
+        round3++;
         openUp(receipt);
         return true;
       },
@@ -20397,13 +20398,13 @@ ${e.o.says}`;
     }
     return first !== null && ids.includes(first) ? [first, ...rest] : rest;
   }
-  function songBeside(order, current, step, round2) {
+  function songBeside(order, current, step, round3) {
     if (order.length === 0) return null;
     const at = current === null ? -1 : order.indexOf(current);
     if (at === -1) return order[0];
     const to = at + step;
     if (to >= 0 && to < order.length) return order[to];
-    return round2 ? order[(to + order.length) % order.length] : null;
+    return round3 ? order[(to + order.length) % order.length] : null;
   }
   function songRefusal(file, have) {
     const ext = (file.name ?? "").split(".").pop()?.toLowerCase() ?? "";
@@ -62885,8 +62886,8 @@ if (fuv.x <= 1.0) {
         across.normalize();
         const over = new Vector3().crossVectors(across, dir).normalize();
         const off = spread * Math.sqrt(Math.random());
-        const round2 = Math.random() * Math.PI * 2;
-        dir.applyAxisAngle(over, off * Math.cos(round2)).applyAxisAngle(across, off * Math.sin(round2)).normalize();
+        const round3 = Math.random() * Math.PI * 2;
+        dir.applyAxisAngle(over, off * Math.cos(round3)).applyAxisAngle(across, off * Math.sin(round3)).normalize();
       }
       return dir;
     };
@@ -76377,6 +76378,91 @@ ${who2}`;
     return !!a && !!b && a.origin === b.origin && a.path === b.path && (!b.hash || a.hash === b.hash);
   }
 
+  // packages/sdk/src/main-door-spot.ts
+  var MAIN_DOOR_SPOTS = [
+    [-30, 5],
+    [30, 5],
+    [-38, 5],
+    [38, 5],
+    [-45, 5],
+    [45, 5],
+    [-30, 6.5],
+    [30, 6.5],
+    [-40, 6.5],
+    [40, 6.5],
+    [-30, 3.8],
+    [30, 3.8],
+    [-42, 3.8],
+    [42, 3.8],
+    [-22, 7.5],
+    [22, 7.5],
+    [-14, 8.5],
+    [14, 8.5],
+    [0, 7]
+  ];
+  var MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, mainHalf: 1.28, doorHalf: 1.01, openingHalf: PORTAL_WIDTH / 2, hiddenMost: 0.25 };
+  var RAD = Math.PI / 180;
+  function spotsFor(o) {
+    const [ax, az] = o.at;
+    return MAIN_DOOR_SPOTS.map((spot) => {
+      const [deg, far] = spot;
+      const a = (o.yaw + deg) * RAD;
+      const x = ax - Math.sin(a) * far;
+      const z = az - Math.cos(a) * far;
+      const doors3 = o.doors ?? [];
+      const why = doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : null;
+      const facing = Math.atan2(ax - x, az - z) / RAD;
+      const { floor, between } = floorFor(ax, az, x, z);
+      return { x: round2(x), z: round2(z), facing: round2(facing), points: [...floor, ...between], floor, between, spot, why };
+    });
+  }
+  function mainDoorCandidates(o, which = "clear of the doors") {
+    return spotsFor(o).filter((c) => c.why === null === (which === "clear of the doors")).map(({ x, z, facing, points, floor, between }) => ({ x, z, facing, points, floor, between }));
+  }
+  function floorFor(ax, az, x, z) {
+    const { halfWide, before } = MAIN_DOOR_ROOM;
+    const tx = ax - x;
+    const tz = az - z;
+    const len = Math.hypot(tx, tz) || 1;
+    const fx = tx / len;
+    const fz = tz / len;
+    const sx = -fz;
+    const sz = fx;
+    const points = [];
+    for (const back of [-0.35, 0, 0.35])
+      for (const k of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) points.push([x + sx * halfWide * k + fx * back, z + sz * halfWide * k + fz * back]);
+    points.push(
+      [x + fx * before, z + fz * before],
+      [x + fx * before + sx * halfWide * 0.5, z + fz * before + sz * halfWide * 0.5],
+      [x + fx * before - sx * halfWide * 0.5, z + fz * before - sz * halfWide * 0.5]
+    );
+    const between = [];
+    const { openingHalf } = MAIN_DOOR_ROOM;
+    for (const k of [0, -0.5, 0.5, -1, 1]) {
+      const ex = x + sx * openingHalf * k;
+      const ez = z + sz * openingHalf * k;
+      const lx = ax - ex;
+      const lz = az - ez;
+      const steps = Math.max(2, Math.ceil(Math.hypot(lx, lz) / 0.25));
+      for (let i = 1; i < steps; i++) between.push([ex + lx * i / steps, ez + lz * i / steps]);
+    }
+    const r = (ps) => ps.map(([px, pz]) => [round2(px), round2(pz)]);
+    return { floor: r(points), between: r(between) };
+  }
+  function hides(at, door2, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf) {
+    const lx = door2[0] - at[0];
+    const lz = door2[1] - at[1];
+    const len = Math.hypot(lx, lz);
+    if (len < 1e-6) return false;
+    const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
+    if (along <= 0 || along >= len) return false;
+    const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
+    const { mainHalf, hiddenMost } = MAIN_DOOR_ROOM;
+    const seen = doorHalf * along / len;
+    return off < mainHalf + seen * (1 - 2 * hiddenMost);
+  }
+  var round2 = (v2) => Math.round(v2 * 1e3) / 1e3;
+
   // packages/sdk/src/reduced-motion.ts
   var reducedMotionQuery = null;
   function prefersReducedMotion() {
@@ -76390,7 +76476,7 @@ ${who2}`;
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 31;
+  var VERSION = 32;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
@@ -76544,6 +76630,17 @@ ${who2}`;
   }
   function mainDoor(url) {
     return leadsToMainPlace(typeof url === "string" ? url : "");
+  }
+  function mainDoorPlaces(json) {
+    const place = arrival.mainPlace();
+    if (!place) return JSON.stringify({ place: null, spots: [] });
+    const o = read5(json);
+    const num5 = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : 0;
+    const pair = (v2) => Array.isArray(v2) ? [num5(v2[0]), num5(v2[1])] : [0, 0];
+    const doors3 = Array.isArray(o.doors) ? o.doors.slice(0, 200).map(pair) : [];
+    const spots = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 });
+    const rest = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 }, "the rest");
+    return JSON.stringify({ place: { title: place.title, url: place.url }, spots, rest });
   }
   function wantsStill() {
     return prefersStill2() || engineParts()?.controls.theme.motion === false;
