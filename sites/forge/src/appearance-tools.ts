@@ -1,8 +1,22 @@
+import { applyMaterial, decodeMaterial, encodeMaterial, shelf, saveShelf, type Material } from "./material-library.js";
+import { sampleBall } from "./sample-ball.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
 import type { Studio } from "./voxel/studio.js";
-import { original, waters, type Paint } from "./catalog.js";
-import { banks, slots, textures, waves, noon, type Slot, type Waves, type Day, type FinishLayer } from "./environment.js";
+import { cliffAngle, original, waters, type Paint } from "./catalog.js";
+import {
+  fronts,
+  type Climate,
+  banks,
+  slots,
+  textures,
+  waves,
+  noon,
+  type Slot,
+  type Waves,
+  type Day,
+  type FinishLayer,
+} from "./environment.js";
 import { mineralColors, deposits, highland } from "./geology.js";
 
 type Add = (a: UiAction) => void;
@@ -150,6 +164,142 @@ export function appearance(f: Forge, add: Add, change: Change) {
           choosing = false;
         },
       });
+    let right = false,
+      library = false,
+      selected: Material | undefined,
+      code = "";
+    const saved = shelf();
+    const remember = (m: Material) => {
+      if (saved.some((v) => v.name === m.name)) throw Error("That name is taken. Use a new name.");
+      saveShelf([...saved, m]);
+      saved.push(m);
+    };
+    const pick = async (m?: Material) => {
+      selected = m;
+      code = "";
+      if (m) {
+        const result = await encodeMaterial(m);
+        if (selected === m) code = result;
+      }
+      f.resize(0);
+    };
+    const outside = () => hide() || water() || !library;
+    const noSample = () => outside() || !selected;
+    const sample = sampleBall();
+    add({
+      id: "fg-mat-library",
+      hidden: () => hide() || water(),
+      label: () => (library ? "Close material library" : "Save & share material ›"),
+      async act() {
+        library = !library;
+        if (library) await pick(saved[0]);
+      },
+    });
+    add({
+      id: "fg-mat-save",
+      kind: "field",
+      hidden: outside,
+      label: "Save current material on device",
+      async act(name) {
+        try {
+          const m = await decodeMaterial(
+            await encodeMaterial({
+              name: name?.trim() ?? "",
+              layer: { ...finish(), color: baseColor(palette(), slot) },
+              tile: palette().tile,
+            }),
+          );
+          remember(m);
+          await pick(m);
+        } catch (e) {
+          f.refuse((e as Error).message);
+        }
+      },
+    });
+    add({
+      id: "fg-mat-import",
+      kind: "field",
+      hidden: outside,
+      label: "Preview material code",
+      async act(input) {
+        try {
+          await pick();
+          await pick(await decodeMaterial(input?.trim() ?? ""));
+        } catch (e) {
+          f.refuse((e as Error).message);
+        }
+      },
+    });
+    add({
+      id: "fg-mat-saved",
+      hidden: noSample,
+      kind: "tile",
+      label: () => "Preview · " + selected?.name,
+      picture: () => (selected ? sample(selected.layer.color!, selected.layer, selected.tile, right, false) : null),
+      act() {
+        right = !right;
+        f.note();
+      },
+    });
+    add({
+      id: "fg-mat-next",
+      hidden: () => outside() || !saved.length,
+      label: () => "Browse saved (" + saved.length + ")",
+      act: () => pick(saved[(saved.indexOf(selected!) + 1) % saved.length]),
+    });
+    add({
+      id: "fg-mat-keep",
+      hidden: () => noSample() || saved.includes(selected!),
+      label: "Save preview on device",
+      act() {
+        try {
+          remember(selected!);
+          f.resize(0);
+        } catch (e) {
+          f.refuse((e as Error).message);
+        }
+      },
+    });
+    add({
+      id: "fg-mat-use",
+      hidden: noSample,
+      label: () => "Apply to " + names[slot],
+      act: () => edit((p) => applyMaterial(p, slot, selected!), !water() && slot !== "gray" && slot !== "orange"),
+    });
+    add({
+      id: "fg-mat-share",
+      kind: "copy",
+      hidden: () => noSample() || !code,
+      label: "Copy material code",
+      copy: () => code,
+      act() {},
+    });
+    add({
+      id: "fg-mat-forget",
+      hidden: () => noSample() || !saved.includes(selected!),
+      label: () => "Remove " + selected?.name + " from device",
+      async act() {
+        try {
+          saveShelf(saved.filter((m) => m !== selected));
+          saved.splice(saved.indexOf(selected!), 1);
+          await pick(saved[0]);
+        } catch (e) {
+          f.refuse((e as Error).message);
+        }
+      },
+    });
+    const ball = sampleBall();
+    add({
+      id: "fg-mat-preview",
+      kind: "tile",
+      hidden: hide,
+      label: () => (right ? "Light from right" : "Light from left"),
+      picture: () => ball(baseColor(palette(), slot), finish(), palette().tile, right, water()),
+      act() {
+        right = !right;
+        f.note();
+      },
+    });
     add({
       id: "fg-mat-color",
       kind: "field",
@@ -174,6 +324,78 @@ export function appearance(f: Forge, add: Add, change: Change) {
       );
     }
     const solid = () => hide() || water();
+    let picker = false;
+    add({
+      id: "fg-mat-choose",
+      hidden: solid,
+      label: () => (picker ? "Close patterns" : "Browse patterns ›"),
+      act() {
+        picker = !picker;
+      },
+    });
+    // Cache the small grayscale thumbnails independently of the live finish.
+    for (const pattern of textures) {
+      if (pattern === "image") continue;
+      const preview = sampleBall(40);
+      add({
+        id: "fg-mat-type-" + pattern,
+        kind: "tile",
+        hidden: () => solid() || !picker,
+        label: pattern[0].toUpperCase() + pattern.slice(1),
+        on: () => (finish().pattern ?? "grain") === pattern,
+        picture: () => preview(0xc6c6c6, { pattern, mix: 92, bump: 32, tint: 0x434343 }, undefined, false, false),
+        act() {
+          picker = false;
+          return tune({ pattern });
+        },
+      });
+    }
+    let noise = false;
+    add({
+      id: "fg-mat-noise",
+      hidden: solid,
+      label: () => (noise ? "Close noise settings" : "Noise & gradient ›"),
+      act() {
+        noise = !noise;
+      },
+    });
+    const fold = () => solid() || !noise;
+    add({
+      id: "fg-mat-tint",
+      kind: "field",
+      hidden: fold,
+      label: () => "Second color · " + hex(finish().tint ?? 0xffffff),
+      act(value) {
+        if (!value || !/^#?[0-9a-f]{6}$/i.test(value.trim())) return f.refuse("Enter #RRGGBB.");
+        return tune({ tint: parseInt(value.trim().replace("#", ""), 16) });
+      },
+    });
+    add({
+      id: "fg-mat-untint",
+      hidden: () => fold() || finish().tint === undefined,
+      label: "Remove second color",
+      act: () =>
+        edit((p) => {
+          delete p.finishes?.[slot]?.tint;
+        }),
+    });
+    for (const [key, label, start, max] of [
+      ["seed", "Noise seed", 0, 255],
+      ["contrast", "Contrast", 50, 100],
+      ["warp", "Distortion", 0, 100],
+      ["octave", "Fine noise", 0, 100],
+      ["rotate", "Rotation", 0, 359],
+    ] as const)
+      slider(
+        "fg-mat-" + key,
+        label,
+        fold,
+        () => finish()[key] ?? start,
+        (n) => tune({ [key]: n }),
+        max,
+        0,
+        (n) => n + (key === "rotate" ? "°" : key === "seed" ? "" : "%"),
+      );
     add({
       id: "fg-mat-pattern",
       hidden: solid,
@@ -296,6 +518,32 @@ export function appearance(f: Forge, add: Add, change: Change) {
         (n) => set({ [k]: n }),
         k === "speed" ? 200 : 100,
       );
+    for (const [key, label, start] of [
+      ["clarity", "Water clarity", 65],
+      ["edge", "Shore foam", 55],
+      ["reach", "Surf width", 40],
+      ["scatter", "Shore scatter", 0],
+    ] as const)
+      slider(
+        "fg-wave-" + key,
+        label,
+        hide,
+        () => palette().waterFX?.[key] ?? start,
+        (n) =>
+          edit((p) => {
+            p.waterFX = { ...p.waterFX, [key]: n };
+          }),
+      );
+    const sets = ["Pebbles", "Shells", "Driftwood", "Mixed"] as const;
+    add({
+      id: "fg-wave-debris",
+      hidden: () => hide() || !palette().waterFX?.scatter,
+      label: () => "Scatter · " + (palette().waterFX?.debris ?? "Mixed"),
+      act: () =>
+        edit((p) => {
+          p.waterFX = { ...p.waterFX, debris: cycle(sets, p.waterFX?.debris ?? "Mixed") };
+        }),
+    });
     for (const k of ["shore", "bed"] as const) {
       const current = () => palette().waterFX?.[k] ?? banks(palette().water ?? "Lagoon")[k];
       add({
@@ -320,6 +568,53 @@ export function appearance(f: Forge, add: Add, change: Change) {
     });
   }
   function sky() {
+    const weather = () => state().climate;
+    const off = () => !weather();
+    const forecast = (patch: Partial<Climate>) =>
+      change((s) => {
+        s.climate = { kind: "Rain", amount: 55, sound: 35, channel: 0, ...s.climate, ...patch };
+      });
+    add({
+      id: "fg-day-weather",
+      label: () => "Weather · " + (weather()?.kind ?? "Clear"),
+      act() {
+        const w = weather();
+        return forecast({ kind: w ? cycle(fronts, w.kind) : "Rain" });
+      },
+    });
+    add({
+      id: "fg-day-clear",
+      hidden: off,
+      label: "Clear weather",
+      act: () =>
+        change((s) => {
+          delete s.climate;
+        }),
+    });
+    slider(
+      "fg-day-amount",
+      "Intensity",
+      off,
+      () => weather()!.amount,
+      (n) => forecast({ amount: n }),
+    );
+    slider(
+      "fg-day-sound",
+      "Weather sound",
+      off,
+      () => weather()!.sound,
+      (n) => forecast({ sound: n }),
+    );
+    slider(
+      "fg-day-signal",
+      "Signal (0 always on)",
+      off,
+      () => weather()!.channel,
+      (n) => forecast({ channel: n }),
+      16,
+      0,
+      String,
+    );
     const d = () => state().atmosphere;
     const hide = () => !d();
     const set = (patch: Partial<Day>) =>
@@ -371,5 +666,65 @@ export function appearance(f: Forge, add: Add, change: Change) {
     });
     add({ id: "fg-day-info", hidden: hide, label: "Walk to preview the sky and shadows.", kind: "line", act() {} });
   }
-  return { materials, water, sky };
+  function slopes() {
+    const hide = () => state().surface !== "natural";
+    const angle = (n: number) => n + "°";
+    for (const [key, label, get, max, format] of [
+      ["angle", "Rock starts", () => cliffAngle(palette()), 90, angle],
+      ["earthAngle", "Earth starts", () => palette().earthAngle ?? Math.max(0, cliffAngle(palette()) - 8), 90, angle],
+      ["blend", "Slope feather", () => palette().blend ?? 12, 45, angle],
+      ["variation", "Edge breakup", () => palette().variation ?? 50, 100, percent],
+      ["bedding", "Rock layers", () => palette().bedding ?? 65, 100, percent],
+    ] as const)
+      slider(
+        "fg-slope-" + key,
+        label,
+        hide,
+        get,
+        (n) =>
+          edit((p) => {
+            p[key] = n;
+          }),
+        max,
+        0,
+        format,
+      );
+  }
+  function radius(land: boolean) {
+    const b = f.blockout;
+    const forest = () => land && b.layer === "forest";
+    const mm = () => (land ? b.radius : Math.round(f.radiusM * 1000));
+    const active = () => (land ? b.tool === "land" : f.mode !== "off");
+    const set = (v: number) => {
+      const n = Math.round(v / 250) * 250;
+      if (!Number.isFinite(n) || n < (forest() ? 2000 : land ? 250 : 500) || n > 1000000)
+        return f.refuse("Use a positive radius up to the recipe precision limit of 1 km.");
+      if (land) {
+        if (forest()) b.forestRadius = n;
+        else b.landRadius = n;
+      } else f.radiusM = n / 1000;
+      f.resize(0);
+    };
+    const id = land ? "fg-range-land" : "fg-range-sculpt";
+    slider(
+      id,
+      "Radius",
+      () => !active(),
+      () => Math.round(mm() / 250),
+      async (n) => set(n * 250),
+      () => Math.max(256, Math.ceil(mm() / 250)),
+      () => (forest() ? 8 : land ? 1 : 2),
+      (n) => n / 4 + " m",
+    );
+    add({
+      id: id + "-entry",
+      kind: "field",
+      hidden: () => !active() || f.inXR,
+      label: "Set radius in metres",
+      act: (v) => {
+        if (v) set(Number(v) * 1000);
+      },
+    });
+  }
+  return { materials, water, sky, slopes, radius };
 }

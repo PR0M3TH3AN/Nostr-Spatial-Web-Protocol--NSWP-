@@ -1,3 +1,4 @@
+import {designs} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
@@ -11,7 +12,7 @@ import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { library } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
-import { patterns, waters, type WaterStyle, choices, cliffAngle, cliffAngles, construction, original } from "./catalog.js";
+import { patterns, waters, type WaterStyle, choices, construction, original } from "./catalog.js";
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
 import { rotate, translate } from "./voxel/frame.js";
@@ -48,7 +49,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel==="comments" ? "Local, unencrypted · Close to draw. Tap to pin, drag to sketch. Reopen Comments to add text." :
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Share a revision with other builders in this room." :
-      f.panel==="entities" ? b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
+      f.panel==="entities" ? b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
       f.panel==="nature" ? "Paint a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
       f.panel === "hud" ? "Preview values are local. Explore on foot to play." :
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
@@ -59,7 +60,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         : f.panel === "lighting"
           ? b.state.lights.length + " / " + MAX_LIGHTS + " lights · Select a bulb to adjust it. Tap a surface to place a light."
           : f.mode==="erode" && f.transport ? "Drag across a slope. Release to move sediment. Use short strokes for detail."
-          : f.mode==="erode" ? "Drag to weather the ground. Repeat for deeper cuts. Natural ground shows the kit across the landscape."
+          : f.mode==="erode" ? "Drag to shape the ground. Enable paint to expose earth and rock."
           : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom."),
   });
@@ -412,6 +413,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   transform(false);
   const environment=appearance(f,add,change);
   section = "terrain";
+  environment.radius(false);
   environment.materials();
   add({id:"fg-smooth",label:"Smooth terrain",icon:"size",on:()=>f.mode==="smooth",
     act:()=>f.setMode(f.mode==="smooth"?"off":"smooth")});
@@ -452,19 +454,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({ id: "fg-strength", icon: "size", hidden: () => f.mode !== "erode" && f.mode!=="smooth",
     label: () => "Strength · " + f.intensity,
     act() { f.strength = 1 + f.strength % 3; f.note(); } });
-  add({ id: "fg-cliff", icon: "raise", hidden: () => b.state.surface !== "natural" && f.mode !== "erode",
-    label: () => "Rock slope · " + cliffAngle(b.state.paint ?? original) + "°",
-    act: () => change(s => {
-      const p = s.paint ?? original;
-      s.paint = { ...p, cliff: cycle(cliffAngles, cliffAngle(p)) };
-    }) });
-  add({ id: "fg-bedding", icon: "look", hidden: () => b.state.surface !== "natural" && f.mode !== "erode",
-    label: () => "Rock layers · " + (b.state.paint?.bedding ?? 65) + "%",
-    act: () => change(s => {
-      const p = s.paint ?? original;
-      const bedding = [0, 25, 50, 75, 100].find(n => n > (p.bedding ?? 65)) ?? 0;
-      s.paint = { ...p, bedding };
-    }) });
+  add({id:"fg-wear",hidden:()=>f.mode!=="erode",label:"Paint exposed earth & rock",on:()=>f.paintErosion,
+    act:()=>{f.paintErosion=!f.paintErosion;f.note();}});
+  environment.slopes();
   for(const kind of ["oak","pine","grass","fern","erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
     label:kind==="erase"?"Erase plants":kind==="fern"?"Plant fern":kind==="grass"?"Paint grass":kind==="oak"?"Plant oak":"Plant pine",
@@ -493,6 +485,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     on:()=>b.state.surface==="natural",
     act:()=>change(s=>{s.surface=s.surface==="natural"?"gray":"natural";})});
   section = "nature";
+  environment.radius(true);
   environment.water();
   let weather=false;
   const wind=()=>b.state.wind??calm;
@@ -621,6 +614,17 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   transform(true);
   section = "entities";
   zoneTools(f,c,add,change);
+  const stamp=f.stickers, noDecal=()=>b.tool!=="decal";
+  add({id:"fg-decal",label:"Surface decals",on:()=>!noDecal(),act:()=>f.setMode("off",noDecal()?"decal":null)});
+  add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:noDecal,
+    act(){stamp.kind=cycle(designs,stamp.kind);stamp.erase=false;c.add();}});
+  for (const [key,label,max,step] of [["size","Decal width",49,100],["angle","Turn decal",359,1]] as const){
+    const min=key==="size"?100:0;
+    add({id:"fg-decal-"+key,hidden:noDecal,label,kind:"slider",
+      slider:{value:()=>(stamp[key]-min)/step,max:()=>max,text:()=>stamp[key]+(min?" mm":"°")},
+      act(v){const n=Number(v);if(Number.isInteger(n)&&n>=0&&n<=max){stamp[key]=min+n*step;c.add();}}});
+  }
+  add({id:"fg-decal-erase",hidden:noDecal,label:"Erase decals",on:()=>stamp.erase,act(){stamp.erase=!stamp.erase;c.add();}});
   const panels=f.displays;
   const sign=()=>panels.current;
   const hiddenSign=()=>b.tool!=="sign";

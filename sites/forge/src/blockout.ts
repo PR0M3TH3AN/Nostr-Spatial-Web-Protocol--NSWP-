@@ -4,6 +4,7 @@ import { surfaces3D,highland } from "./geology.js";
 import { Landscape, N, small } from "./landscape.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
+import {Weather} from "./weather.js";
 import {Water} from "./water.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
 import { weathered,weatherTile } from "./weathering.js";
@@ -23,7 +24,7 @@ import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS,
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 
-export type Tool = Brush | "zone" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select";
+export type Tool = Brush | "zone" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -120,6 +121,7 @@ export class Blockout {
   follow=true;
   terrain?: Ground;
   soil?: Ground;
+  bed?:(x:number,z:number,ceiling:number)=>number;
   readonly planting:Planting;
   seed:Seed="oak";
   layer:Layer="pond";
@@ -133,6 +135,7 @@ export class Blockout {
   readonly wind = new Wind();
   readonly atmosphere:Atmosphere;
   readonly water:Water;
+  readonly weather:Weather;
   plan?:Landscape;
   private mask?:THREE.DataTexture;
   facingAt?:(x:number,y:number,z:number)=>number;
@@ -143,7 +146,7 @@ export class Blockout {
     const prev=pts.at(-1);
     if(Math.abs(x)>32000||Math.abs(z)>32000)return;
     const y=Math.max(-8000,Math.min(24000,Math.round(at.y*1000)))||0;
-    if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing?prev[2]-y:0)<Math.min(400,m.radius*.38))return;
+    if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
     if(pts.length>=96){this.traceError="Use a shorter stroke.";return;}
     let h=0;
     if(m.facing){h=y;m.facing.push(this.facingAt!(x,y,z));}
@@ -164,7 +167,7 @@ export class Blockout {
   private applyLand(s:Studio){
     this.surfacePaint=!!s.marks?.some(m=>m.facing);
     const marks=s.marks?.filter(m=>!m.facing);
-    const key=JSON.stringify([s.sea,marks?.length?marks:null,s.plants,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
+    const key=JSON.stringify([s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     if(this.marksKey===key)return;
     this.marksKey=key;
     this.atmosphere.invalidate();
@@ -196,7 +199,7 @@ export class Blockout {
   private draftPlants?:Plant[];
   private plantChanged=false;
   private readonly plantHeights=new Map<number,number>();
-  refreshPlants(terrainChanged=false,layoutOnly=false){
+  refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[]){
     if(layoutOnly && !this.plantingDirty && !terrainChanged)return;
     this.plantingDirty=false;
     if(terrainChanged)this.plantHeights.clear();
@@ -226,7 +229,9 @@ export class Blockout {
       return this.clear(p.x/1000,y/1000,p.z/1000,h);
     })??manual;
     if(this.mask)this.mask.needsUpdate=true;
-    if(this.waterDirty){this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon");this.waterDirty=false;}
+    if(this.waterDirty)this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon");
+    if(this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
+    this.waterDirty=false;
     this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h));
   }
   private plant(at:THREE.Vector3){
@@ -328,6 +333,7 @@ export class Blockout {
     private natural: THREE.Material & { layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
     this.water=new Water(model,this.wind);
+    this.weather=new Weather(scene);
     this.planting=new Planting(model,this.wind);
     this.opening.visible = this.outline.visible = false;
     this.opening.renderOrder = 6;
@@ -348,6 +354,7 @@ export class Blockout {
     model.add(this.boxes, this.lamps, this.outline, this.fill, this.sun, this.sun.target);
     for(const m of [this.boxes,this.roofs.cap,this.roofs.peak,this.sketches.mesh])m.castShadow=m.receiveShadow=true;
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill);
+    this.water.reflectSky(this.atmosphere.reflection);
     this.apply(studio());
   }
 
@@ -576,7 +583,7 @@ export class Blockout {
       for (let i=group.start; i<group.end; i++) {
         const { box, index, floor, ceiling, detail } = this.colliders[i];
         if (detail || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
-        if(this.tool==="sign" && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
+        if((this.tool==="sign"||this.tool==="decal") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
           const n=this.faceNormal.set(0,0,0);
           let edge=Infinity;
           for(const axis of ["x","y","z"] as const)for(const side of ["min","max"] as const){
@@ -593,13 +600,13 @@ export class Blockout {
         hit = landing && !floor ? null : this.at.copy(this.tmp);
       }
     }
-    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"?this.faceNormal:undefined);
+    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="decal"?this.faceNormal:undefined);
     if (sketch) {
       best=o.distanceToSquared(this.at);
       this.hover={index:sketch.index,light:false};
       hit=landing && !sketch.support ? null : this.at;
     }
-    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="select" && this.tool!=="light") {
+    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light") {
       const guide=hit && this.alignment.find(hit.x*1000,hit.z*1000,hit.y*1000,this.model.scale.x);
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
@@ -645,7 +652,7 @@ export class Blockout {
     }
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
-      this.draftMark={kind:this.layer,radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{depth:this.waterDepth}:{}),...(this.layer==="forest"?{scale:this.plantScale}:{})};
+      this.draftMark={kind:this.layer,radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{scale:this.plantScale}:{})};
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
         this.draftMark.facing=[];
         this.draftMark.softness=this.softness??(this.state.paint?.geology??highland).softness;
@@ -743,7 +750,7 @@ export class Blockout {
   }
   private sample(at: THREE.Vector3) {
     const points=this.samples, first=points[0], tool=this.tool!;
-    if (tool==="zone" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
+    if (tool==="zone" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
     const closed=tool==="room" || tool==="floor";
     const y=this.start![1], scale=this.model.scale.x;
     const tol=Math.min(240,Math.max(45,3/scale));
@@ -790,7 +797,7 @@ export class Blockout {
     this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError,this.pending?.sketch?.grades ? knotHeights(this.pending) : undefined);
   }
   move(at: THREE.Vector3) {
-    if (!this.start || !this.tool || this.tool==="sign") return;
+    if (!this.start || !this.tool || this.tool==="sign" || this.tool==="decal") return;
     if(this.tool==="zone"){
       this.draftZone=drawZone(this.zoneKind,this.start,at.toArray(),this.interval,this.zoneChannel,this.zoneLevel,this.zoneCue,
         this.draftZone?.id??crypto.randomUUID().replaceAll("-","").slice(0,12));

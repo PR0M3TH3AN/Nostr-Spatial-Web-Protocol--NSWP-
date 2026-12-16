@@ -12,9 +12,11 @@ export function patch(s: Stroke) {
   const r = s.radiusMm,
     xs = s.pointsMm.map((p) => p[0]),
     zs = s.pointsMm.map((p) => p[2]);
-  const x = Math.min(...xs) - r,
-    z = Math.min(...zs) - r;
-  return { x, z, dx: (Math.max(...xs) + r - x) / (N - 1), dz: (Math.max(...zs) + r - z) / (N - 1) };
+  // Keep the storm lattice on the map even when the footprint exceeds it.
+  const clip = (q:number) => r<=4000?q:Math.max(-32000,Math.min(32000,q));
+  const x = clip(Math.min(...xs) - r),
+    z = clip(Math.min(...zs) - r);
+  return { x, z, dx: (clip(Math.max(...xs) + r) - x) / (N - 1), dz: (clip(Math.max(...zs) + r) - z) / (N - 1) };
 }
 const bounds = new WeakMap<Stroke, ReturnType<typeof patch>>();
 export function displacement(s: Stroke, x: number, z: number) {
@@ -23,8 +25,8 @@ export function displacement(s: Stroke, x: number, z: number) {
     b = patch(s);
     bounds.set(s, b);
   }
-  const u = (x - b.x) / b.dx,
-    v = (z - b.z) / b.dz;
+  const u = Math.min(N-1,Math.max(0,(x - b.x) / b.dx)),
+    v = Math.min(N-1,Math.max(0,(z - b.z) / b.dz));
   const i = Math.min(N - 2, Math.floor(u)),
     j = Math.min(N - 2, Math.floor(v));
   const data = s.flow!,

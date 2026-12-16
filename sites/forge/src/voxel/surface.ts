@@ -14,10 +14,10 @@ export function changedSurfaces(before: Recipe, after: Recipe) {
     for (const m of [a[i], b[i]])
       if (m)
         for (const [x, z, y] of m.points) {
-          const lo = (v: number) => Math.floor((v - m.radius - 1) / 8000),
-            hi = (v: number) => Math.floor((v + m.radius) / 8000);
+          const lo = (v: number) => Math.max(-4, Math.floor((v - m.radius - 1) / 8000)),
+            hi = (v: number) => Math.min(3, Math.floor((v + m.radius) / 8000));
           for (let cx = lo(x); cx <= hi(x); cx++)
-            for (let cy = lo(y); cy <= hi(y); cy++) for (let cz = lo(z); cz <= hi(z); cz++) keys.add(keyOf({ cx, cy, cz }));
+            for (let cy = Math.max(-1,lo(y)); cy <= Math.min(2,hi(y)); cy++) for (let cz = lo(z); cz <= hi(z); cz++) keys.add(keyOf({ cx, cy, cz }));
         }
   }
   return keys;

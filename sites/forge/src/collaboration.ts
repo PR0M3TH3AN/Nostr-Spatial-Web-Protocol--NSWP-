@@ -8,6 +8,7 @@ import { studio, type Studio } from "./voxel/studio.js";
 const fields = [
   "entities",
   "signs",
+  "decals",
   "zones",
   "blocks",
   "lights",
@@ -23,6 +24,7 @@ const fields = [
   "paint",
   "sky",
   "atmosphere",
+  "climate",
   "fill",
   "sun",
   "azimuth",
@@ -69,8 +71,8 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
   const r = { ...base };
   if ("stroke" in edit) {
     const s = edit.stroke;
-    if (!s?.pointsMm?.length || s.pointsMm.length > 96 || s.radiusMm > 4000)
-      throw Error("Use a shorter stroke or smaller brush.");
+    if (!s?.pointsMm?.length || s.pointsMm.length > 96)
+      throw Error("Use a shorter stroke.");
     r.edits = [...base.edits, { ...s, id: (base.edits.at(-1)?.id ?? 0) + 1 }];
   } else if ("remove" in edit) {
     if (!base.edits.some((s) => s.id === edit.remove)) throw Error("That stroke has already gone.");
@@ -83,7 +85,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
       if (!Array.isArray(p) || !fields.includes(p[0]) || seen.has(p[0])) throw Error("Unknown or repeated field.");
       const field = p[0];
       seen.add(field);
-      if (["zones", "signs", "entities", "blocks", "lights", "plants", "marks", "joints"].includes(field)) {
+      if (["zones", "signs", "decals", "entities", "blocks", "lights", "plants", "marks", "joints"].includes(field)) {
         const a = next[field] ?? [];
         if (
           !Array.isArray(a) ||
@@ -98,11 +100,11 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
           throw Error("Invalid list edit.");
         const list = [...a];
         list.splice(p[1], p[2], ...(p[3] as typeof list));
-        if (!list.length && (field === "zones" || field === "signs" || field === "entities" || field === "plants" || field === "marks" || field === "joints")) delete next[field];
+        if (!list.length && (field === "decals" || field === "zones" || field === "signs" || field === "entities" || field === "plants" || field === "marks" || field === "joints")) delete next[field];
         else Object.assign(next, { [field]: list });
       } else {
         if (p.length !== 2) throw Error("Invalid setting.");
-        if ((field === "atmosphere" || field === "paint" || field === "sea" || field === "wind" || field === "sounds" || field === "game" || field === "dive" || field === "ranger") && p[1] === null) delete next[field];
+        if ((field === "climate" || field === "atmosphere" || field === "paint" || field === "sea" || field === "wind" || field === "sounds" || field === "game" || field === "dive" || field === "ranger") && p[1] === null) delete next[field];
         else Object.assign(next, { [field]: p[1] });
       }
     }
@@ -110,7 +112,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
   }
   const result = checked(r);
   if ("stroke" in edit) {
-    if (result.edits.length !== base.edits.length + 1 || chunksTouched(result, result.edits.at(-1)!).length > 24)
+    if (result.edits.length !== base.edits.length + 1 || chunksTouched(result, result.edits.at(-1)!).length * result.edits.at(-1)!.pointsMm.length > 2304)
       throw Error("Use a shorter stroke.");
   }
   if (result.studio) validateClearance(result.studio);

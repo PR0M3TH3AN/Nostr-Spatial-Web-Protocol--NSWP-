@@ -73,7 +73,7 @@ function checkBudget(r: Recipe) {
   let work = 0;
   for (const s of r.edits) {
     const b = strokeBox(s);
-    work += s.pointsMm.length * [0, 1, 2].reduce((v, i) => v * (1 + Math.ceil((b[i + 3] - b[i]) / 250)), 1);
+    work += s.pointsMm.length * [0, 1, 2].reduce((v, i) => v * (1 + Math.ceil((Math.min(r.boundsMm[i+3],b[i+3]) - Math.max(r.boundsMm[i],b[i])) / 250)), 1);
     if (work > 300_000_000) throw Error("This landscape exceeds the alpha sculpting budget.");
   }
 }

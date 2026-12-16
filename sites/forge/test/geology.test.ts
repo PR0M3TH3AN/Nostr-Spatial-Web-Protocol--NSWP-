@@ -147,7 +147,8 @@ it("allows a separate paint stamp and sculpt preset with bounded kit data", asyn
   const code = await encodeKit(kit);
   expect(code.length).toBeLessThanOrEqual(1024);
   expect(await decodeKit(code)).toEqual(kit);
-  await expect(encodeKit({ ...kit, coating: { ...kit.coating, radius: 9000 } })).rejects.toThrow();
+  await expect(encodeKit({ ...kit, coating: { ...kit.coating, radius: 9000 } })).resolves.toBeTruthy();
+  await expect(encodeKit({ ...kit, coating: { ...kit.coating, radius: 1_000_001 } })).rejects.toThrow();
   await expect(encodeKit({ ...kit, brush: { ...kit.brush, pattern: "script" as never } })).rejects.toThrow();
 });
 it("uses wind direction only when baking, and thermal transfer leaves flat areas alone", () => {

@@ -5,6 +5,9 @@ import { slots, textures, type Finishes } from "./environment.js";
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
   private knobs = slots.map(() => new T.Vector4());
+  private freq = slots.map(() => new T.Vector2());
+  private pattern = slots.map(() => new T.Vector4());
+  private tint = slots.map(() => new T.Vector4());
   private light = slots.map(() => new T.Vector4());
   private tile = new T.DataTexture(new Uint8Array(256), 16, 16, T.RedFormat);
   private code?: string;
@@ -30,6 +33,11 @@ export class CoatingShader {
         on ? (f.mix ?? 50) / 100 : 0,
         on ? (f.bump ?? 20) * 0.00027 : 0,
       );
+      this.freq[i]!.set((f?.contrast ?? 50) / 50, (f?.octave ?? 0) / 100);
+      const a = ((f?.rotate ?? 0) * Math.PI) / 180;
+      this.pattern[i]!.set(Math.cos(a), Math.sin(a), (f?.seed ?? 0) / 255, (f?.warp ?? 0) / 100);
+      const tone = new T.Color(f?.tint ?? 0);
+      this.tint[i]!.set(tone.r, tone.g, tone.b, f?.tint === undefined ? 0 : 1);
       this.light[i]!.set((f?.rough ?? 68) / 100, on ? (f.shine ?? 12) / 100 : 0, on ? (f.reflect ?? 0) / 100 : 0, +on);
     });
     if (p.tile !== this.code) {
@@ -47,23 +55,38 @@ export class CoatingShader {
       coatOn: this.active,
       coatK: { value: this.knobs },
       coatL: { value: this.light },
+      coatPattern: { value: this.pattern },
+      coatTint: { value: this.tint },
+      coatFreq: { value: this.freq },
       coatSky: { value: this.sky },
     });
     shader.fragmentShader =
       `
      uniform vec4 coatK[${slots.length}],coatL[${slots.length}];
      uniform vec3 coatSky;
+     uniform vec4 coatPattern[${slots.length}],coatTint[${slots.length}];
+     uniform vec2 coatFreq[${slots.length}];
      uniform sampler2D coatTile,coatNoise;
      uniform bool coatOn;
-     float coatDetail(vec2 uv, vec4 k){
-       uv*=k.y;
+     float coatDetail(vec2 uv, vec4 k,int slotId){
+       vec4 m=coatPattern[slotId];
+       vec2 freq=coatFreq[slotId];
+       uv=mat2(m.x,m.y,-m.y,m.x)*uv*k.y+vec2(17.,41.)*m.z;
+       if(m.w>0.)uv+=(texture2D(coatNoise,uv*.097).rg-.5)*m.w*2.;
        vec2 g=texture2D(coatNoise,uv*.24).rg;
        float f=g.g;
-       if(k.x>3.5)f=texture2D(coatTile,uv).r;
+       if(k.x>9.5)f=texture2D(coatTile,uv).r;
+       else if(k.x>8.5)f=1.-abs(g.r+g.g*.35-.67)*2.;
+       else if(k.x>7.5)f=smoothstep(.05,.48,length(fract(uv*2.+g*.44)-.5));
+       else if(k.x>6.5)f=.5+.46*sin(length(uv*vec2(1.,.22))*32.+g.r*6.);
+       else if(k.x>5.5)f=.5+.48*sin(uv.x*8.+g.r*12.+g.g*2.);
+       else if(k.x>4.5)f=abs(g.r-.5)*2.4+.23*g.g;
+       else if(k.x>3.5)f=g.r;
        else if(k.x>2.5)f=1.-smoothstep(.35,.54,length(fract(uv*3.+g*.15)-.5));
        else if(k.x>1.5)f=.5+.42*sin(uv.y*29.+g.r*5.);
        else if(k.x>.5)f=smoothstep(.005,.09,abs(g.r-.5+.06*(g.g-.5)))*.87;
-       return (f-.5)*(1.-smoothstep(.045,.32,length(fwidth(uv))));
+       if(freq.y>0.)f+=(texture2D(coatNoise,uv*.93).r-.5)*freq.y;
+       return clamp((f-.5)*freq.x,-.5,.5)*(1.-smoothstep(.045,.32,length(fwidth(uv))));
      }
    ` +
       shader.fragmentShader.replace(
@@ -89,7 +112,9 @@ export const layerGLSL = `
     vec4 k=coatK[coatSlot];
     finishLight=coatL[coatSlot];
     finishLight.yz*=coatWeight;
-    float detail=coatDetail(coatUV,k)*coatWeight;
+    float detail=coatDetail(coatUV,k,coatSlot)*coatWeight;
+    vec4 tint=coatTint[coatSlot];
+    diffuseColor.rgb=mix(diffuseColor.rgb,tint.rgb,tint.w*coatWeight*clamp(.5+detail,0.,1.)*k.z);
     diffuseColor.rgb*=1.+detail*k.z;
     forgeHeight+=detail*k.w;
   }

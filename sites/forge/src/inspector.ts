@@ -124,6 +124,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     p.textContent = s;
     main.append(p);
   };
+  let materialsVisible=false;
   let dirty = true,
     previous = "";
   function profileEditor() {
@@ -215,14 +216,15 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       const title = !compact ? "" :
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
-        /^(forge-(smaller|bigger)|fg-(forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
+        /^(forge-(smaller|bigger)|fg-(range-|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
         /^fg-(mat-|cladding|repaint|pin-tint|surface)/.test(id) ? "Materials" :
         /^fg-(day-|sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
         /^fg-plant-/.test(id) ? "Plants" : "Settings";
       if (!buckets.has(title)) buckets.set(title, []);
       buckets.get(title)!.push(item);
     }
-    const order = ["Transform", "Architecture", "Brush", "Plants", "Materials", "Settings", "Environment"];
+    const materialOpen=section.items.some(r=>r.id==="fg-mat-slot");
+    const order = [...(materialOpen?["Materials"]:[]),"Transform", "Architecture", "Brush", "Plants", "Materials", "Settings", "Environment"];
     for (const [title, items] of [...buckets].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
       if (title) {
         const h = document.createElement("h3");
@@ -237,7 +239,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           text(row.label);
           continue;
         }
-        if(row.id==="fg-mat-color"){
+        if(row.id==="fg-mat-color"||row.id==="fg-mat-tint"){
           const input=document.createElement("input"),label=document.createElement("label");
           input.id=label.htmlFor=row.id;
           label.textContent=row.label;
@@ -265,15 +267,16 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
           control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
           control.onchange=()=>{control.blur();update()};
-          if(/^fg-(wave|day|mat)-/.test(row.id)){
+          if(/^fg-(wave|day|mat|slope|range|decal)-/.test(row.id)){
             const suffix=row.slider.text?.()??"";
             const clock=suffix.includes(":");
-            const delta=clock?0:parseInt(suffix)-row.slider.value();
+            const unit=row.id==='fg-decal-size'?100:row.id.startsWith('fg-range-')?.25:1;
+            const delta=clock?0:parseFloat(suffix)-row.slider.value()*unit;
             label.textContent=row.label+" · "+suffix;
             control.setAttribute("aria-label",row.label);
             control.oninput=()=>{
-              const n=Number(control.value)+delta;
-              label.textContent=row.label+" · "+(clock?String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0"):n+suffix.replace(/^\d+/,""));
+              const n=Number(control.value)*unit+delta;
+              label.textContent=row.label+" · "+(clock?String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0"):n+suffix.replace(/^\d+(\.\d+)?/,""));
             };
             control.onchange=()=>{control.blur();c.run(row.id,control.value)};
           }
@@ -330,12 +333,14 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         b.dataset.id = row.id;
         b.dataset.tone = row.tone;
         if (row.on !== null) b.setAttribute("aria-pressed", String(row.on));
+        if(row.id.startsWith("fg-mat-type-"))b.style.cssText="display:inline-flex;align-items:center;flex-direction:column;width:48%;margin:2px 1%;padding:4px;gap:2px;";
         if (row.kind === "tile" && row.picture) {
           const pic = row.picture();
           if (pic) {
             const thumb = document.createElement("canvas");
-            thumb.width = thumb.height = 64;
-            thumb.getContext("2d")?.drawImage(pic, 0, 0, 64, 64);
+            thumb.width = thumb.height = row.id==="fg-mat-preview"||row.id==="fg-mat-saved"?104:64;
+            if(thumb.width===104)thumb.style.cssText="width:96px;height:96px;flex:none";
+            thumb.getContext("2d")?.drawImage(pic, 0, 0, thumb.width,thumb.height);
             b.append(thumb);
           }
         }
@@ -374,7 +379,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       more.onclick = () => { contextual = false; previous = ""; render(); };
       main.append(more);
     }
-    main.scrollTop = scroll;
+    main.scrollTop = materialOpen!==materialsVisible?0:scroll;
+    materialsVisible=materialOpen;
     if (key) root.querySelector<HTMLElement>('[data-id="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
     dirty = false;
   }

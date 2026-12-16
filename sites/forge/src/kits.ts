@@ -77,6 +77,8 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       b.softness=undefined;
     }),
   });
+  add({id:"fg-kit-weather",hidden:()=>!chosen.climate,label:"Use weather",
+    act:()=>change(s=>{s.climate=structuredClone(chosen.climate)})});
   add({
     id:"fg-kit-day",hidden:()=>!chosen.atmosphere,label:"Use daylight & clouds",
     act:()=>change(s=>{s.atmosphere=structuredClone(chosen.atmosphere)}),
@@ -226,6 +228,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       const r = Math.round(f.radiusM * 1000);
       try {
         const code = await encodeKit({
+          ...(b.state.climate?{climate:b.state.climate}:{}),
           ...(b.state.atmosphere?{atmosphere:b.state.atmosphere}:{}),
           coating:f.captureCoating(),brush:f.captureBrush()??chosen.brush, v: 1, name: value?.trim() ?? "", ...(b.profile ? { profile: b.profile } : {}), paint: b.state.paint ?? original,
           ...(b.state.sounds?{sounds:b.state.sounds}:{}),

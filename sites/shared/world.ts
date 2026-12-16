@@ -301,6 +301,8 @@ export interface WorldConfig {
    * nothing carried is drawn or works here. It must be what the world's announcement says.
    */
   items?: ItemsRule;
+  /** A temporary restriction for authoring views. Can only narrow the manifest rule. */
+  itemsActive?(): boolean;
   /**
    * What this world offers to put in its visitors' bags (`items_offered` in its world.json, which its manifest says
    * too): each an item's coordinate or an `naddr` naming one, at most 60. Left out, nothing. Its Bag shows them as
@@ -915,6 +917,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const itemsRule = cleanItemsRule((onMyNetwork ? new URLSearchParams(location.search).get("items") : null) ?? cfg.items);
   // Its own lists of the items it takes (protocol/17-items.md, "A world's lists"), as its announcement says them; on
   // this machine, a trial's in their place.
+  const activeRule = (): ItemsRule => cfg.itemsActive && !cfg.itemsActive() ? "none" : itemsRule;
   const trialLists = isLocalHost(location.hostname) && window.__nswpTrial?.itemLists ? window.__nswpTrial.itemLists : null;
   const itemLists = (): ItemLists => trialLists ?? cfg.itemLists ?? {};
   const trialTrying = isLocalHost(location.hostname) && Array.isArray(window.__nswpTrial?.trying) ? window.__nswpTrial.trying : null;
@@ -1001,7 +1004,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const kit: WorldKit = {
     gameArm: () => xrConsole.gameAnchor,
     gameHealth: () => playNow?.health,
-    gameItems: () => itemsRule !== "none",
+    gameItems: () => activeRule() !== "none",
     crossingActive: () => crossing.state !== "none",
     gamePosition: () => rig.position,
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
@@ -2210,7 +2213,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.talks = () => [...talks].map((t) => ({ ...t.describe(), speaking: typeof talkFaces.get(t)?.isSpeaking === "boolean" ? talkFaces.get(t)!.isSpeaking! : null }));
   hooks.talkLine = (i, line) => [...talks][i]?.whereIs(line) ?? null;
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
-  const presence = (presenceNow = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: () => itemsRule, itemLists, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } }));
+  const presence = (presenceNow = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, itemScripts: itemsRule !== "none", sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } }));
   // What the world asked to be told while it was built (`kit.heard`), now that there is a presence to tell it.
   for (const h of heardLater.splice(0)) if (!h.gone) h.stop = presence.heard(h.name, h.fn);
   // A trial's: say a value, and keep what is heard of a name to read back.
@@ -2330,7 +2333,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Their bag, and the one thing in their hand (protocol/17-items.md). It is looked through here, and changed
   // at their home. In a world that draws nothing carried, it says so.
   // For a client that draws the menu: what is in hand, the rule here for what is carried, and who is in the room.
-  facts.items = itemsRule;
+  facts.items = activeRule();
   facts.holding = () => presence.holding ?? "";
   facts.room = () => {
     const now = travelling();
@@ -2366,12 +2369,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // A proof that comes with a receipt, and showing what they bought turned on or off: said to the room again.
   selling?.onChange(() => presence.retellPaid());
   onBoughtChange(() => presence.retellPaid());
+  let stowing = false;
   const bagging = addBagControls(controls, {
     bag,
     items,
     ...(selling ? { selling } : {}),
     me: visitor,
-    rule: () => itemsRule,
+    rule: activeRule,
     itemLists,
     place: () => cfg.title,
     holding: () => presence.holding,
@@ -2832,6 +2836,19 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     guard("people", () => {
       // Shut in the crossing's room, nobody else is in it with the visitor, wherever they happen to be standing.
       presence.setHidden(crossing.state !== "none");
+      if (cfg.itemsActive) {
+        const rule = activeRule();
+        if (rule !== facts.items) {
+          facts.items = rule;
+          bagging.refresh();
+        }
+        // Also catch an asynchronous equip completing across a mode change.
+        if (rule === "none" && presence.holding && !stowing) {
+          state.holding = null;
+          stowing = true;
+          void presence.setHolding("").finally(() => { stowing = false; });
+        }
+      }
       presence.update(dt);
     });
     guard("the place", () => {

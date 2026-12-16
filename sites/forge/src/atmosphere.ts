@@ -17,6 +17,8 @@ export function daylight(minutes: number, azimuth: number) {
 }
 
 export class Atmosphere {
+  private dry=0;
+  private airColor=new T.Color();
   private haze = new T.FogExp2(0, 0);
   private prior: T.Scene["fog"];
   private offset = new T.Vector3();
@@ -34,6 +36,10 @@ export class Atmosphere {
     drift: { value: new T.Vector2() },
     coverage: { value: 0 },
   };
+  get reflection(){
+    const {zenith,skyLight,drift,coverage}=this.uniforms;
+    return {zenith,skyLight,drift,coverage};
+  }
   private velocity = new T.Vector2();
   private dome = new T.Mesh(
     new T.SphereGeometry(1, 24, 12),
@@ -110,6 +116,7 @@ export class Atmosphere {
   apply(s: Studio, reflection: T.Color, sunlight: T.Vector4) {
     const d = s.atmosphere;
     this.configured = !!d;
+    this.dry=0;this.airColor.setHex(s.sky);
     this.requested = false;
     this.fill.color.setHex(0xf3f7ff);
     this.fill.groundColor.setHex(0x636979);
@@ -127,8 +134,8 @@ export class Atmosphere {
     this.fill.intensity *= 0.38 + 0.72 * lit;
     reflection.copy(horizon);
     sunlight.set(sun.x, sun.y, sun.z, Math.min(1, this.sun.intensity * 1.25));
-    this.haze.color.copy(horizon);
-    this.haze.density = d.haze * 0.00036;
+    this.airColor.copy(horizon);
+    this.dry = d.haze * 0.00036;
     const u = this.uniforms;
     u.sunDir.value.copy(sun);
     u.horizon.value.copy(horizon);
@@ -145,10 +152,12 @@ export class Atmosphere {
   invalidate() {
     this.sun.shadow.needsUpdate = true;
   }
-  update(dt: number, motion: boolean, overview: boolean, submerged: boolean) {
+  update(dt: number, motion: boolean, overview: boolean, submerged: boolean, fog=0,tint=0x8797af) {
     this.dome.visible = this.configured && !overview && !submerged;
     if (!submerged) {
-      if (this.dome.visible && this.haze.density > 0) {
+      this.haze.density=this.dry+fog;
+      this.haze.color.setHex(tint).lerp(this.airColor,1-Math.min(.8,fog*12));
+      if (!overview && this.haze.density > 0) {
         if (this.scene.fog !== this.haze) this.prior = this.scene.fog;
         this.scene.fog = this.haze;
       } else if (this.scene.fog === this.haze) this.scene.fog = this.prior;

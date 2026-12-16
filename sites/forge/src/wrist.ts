@@ -22,7 +22,7 @@ const pages: Page[] = [
   { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(cladding|repaint|pin-tint)$/ },
   { panel: "terrain", key: "sculpt", label: "Brush profile", rows: /^fg-sculpt-/ },
   { panel: "terrain", key: "plants", label: "Individual plants", rows: /^fg-(plant-|size-terrain)/ },
-  { panel: "terrain", key: "ground", label: "Ground & rock", rows: /^(fg-(natural|cliff|bedding|rock-type|soil-type|cover-type|snow|damp)|forge-signs)$/ },
+  { panel: "terrain", key: "ground", label: "Ground & rock", rows: /^(fg-(natural|slope-.+|cliff|bedding|rock-type|soil-type|cover-type|snow|damp)|forge-signs)$/ },
   { panel: "nature", key: "water", label: "Water & rivers", rows: /^fg-(water-|sea|land-(pond|river|drain))/ },
   {
     panel: "nature",
@@ -171,7 +171,7 @@ export class Wrist {
       return this.root;
     if (this.root) return false;
     if (id === "forge-smaller" || id === "forge-bigger") return !this.page && f.mode !== "off";
-    if (id === "fg-width-up" || id === "fg-width-down")
+    if (id === "fg-range-land" || id === "fg-width-up" || id === "fg-width-down")
       return !!this.page && this.page.rows.test("fg-land-" + f.blockout.layer);
     if (id.startsWith("fg-light-") && !f.blockout.selectedLight && f.blockout.tool !== "light") return false;
     return page === this.page;
@@ -203,7 +203,7 @@ export class Wrist {
         hidden: () => (this.f.inXR && !this.show(a.id, page)) || !!a.hidden?.(),
         act: (value, file) => {
           if (this.f.inXR) {
-            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || a.kind === "tile") {
+            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-mat-"))) {
               this.open();
               this.resetScroll?.();
             }

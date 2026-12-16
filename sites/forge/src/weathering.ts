@@ -61,7 +61,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const grass = new T.Color(),
     rock = new T.Color(),
     soil = new T.Color();
-  const limits = new T.Vector2(), bedding = { value: 0.65 };
+  const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
   const prepare = mat.onBeforeCompile.bind(mat);
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v2" : "weather-natural-v2");
   mat.onBeforeCompile = (shader, renderer) => {
@@ -74,7 +74,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       forgeGrass: { value: grass },
       forgeRock: { value: rock },
       forgeSoil: { value: soil },
-      forgeSlopes: { value: limits },
+      forgeSlopes: { value: limits }, forgeEdges:edges,
       forgeBedding: bedding,
       forgeWeather: { value: weatherTile() },
     });
@@ -104,7 +104,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       uniform vec3 forgeSand,forgeDeep,forgeShore,forgeBottom;
       uniform vec2 forgeStyle;
       uniform vec3 forgeGrass, forgeRock, forgeSoil;
-      uniform vec2 forgeSlopes;
+      uniform vec4 forgeSlopes;
+      uniform float forgeEdges;
       uniform float forgeBedding;
       uniform sampler2D forgeWeather;
     ` +
@@ -120,8 +121,9 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       vec4 bed=texture2D(forgeWeather,vec2(side.x,level+.12*seam.r));
       float fleck=(turf.r-.5)*.40+(bed.r-.5)*.27+(turf.g-.5)*.15+(seam.r-.5)*.23;
       float exposure=clamp(vLand.w*(1.+fleck),0.,1.);
-      float slope=1.-smoothstep(forgeSlopes.x,forgeSlopes.y,vUp+fleck);
-      float worn=max(smoothstep(.04,.50,exposure),smoothstep(.0,.75,slope));
+      float slope=1.-smoothstep(forgeSlopes.x,forgeSlopes.y,vUp+fleck*forgeEdges);
+      float earthMask=1.-smoothstep(forgeSlopes.z,forgeSlopes.w,vUp+fleck*forgeEdges);
+      float worn=max(smoothstep(.04,.50,exposure),earthMask);
       float stone=max(slope,smoothstep(.48,.95,exposure+.13*slope));
       vec3 cover=forgeGrass*(.57+.48*turf.r+.4*turf.g);
       vec3 earth=forgeSoil*(.44+.65*turf.g+.38*bed.r);
@@ -183,7 +185,11 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       int coatSlot=stone>.5?2:(worn>.5?1:0);
       if(forgeKinds.x>=0.){
         float split=1.-smoothstep(.012,.055,abs(bed.r+.36*seam.g-.67));
-        strata*=1.-.32*split;
+        float shelf=smoothstep(.58,.87,bed.b+.24*seam.g-.18*turf.r);
+        strata*=(1.-.35*split)*(.87+.24*shelf+.13*seam.a);
+        strata=mix(strata,earth,.17*(1.-smoothstep(.13,.67,vUp))*split);
+        float talus=smoothstep(.28,.83,earthMask)*(1.-stone);
+        earth=mix(earth,strata,talus*smoothstep(.42,.73,bed.g+.21*seam.r));
         forgeHeight-=.009*stone*split*(1.-smoothstep(.02,.12,length(fwidth(side))));
       }
       vec3 groundColor=mix(mix(cover,earth,worn),strata,stone)*(1.-.19*exposure);
@@ -210,7 +216,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
             coatSlot=depth+fleck>.15?6:5;
           }
           float glint=smoothstep(.78,.97,1.-abs(turf.g+seam.r-1.)*2.);
-          vec3 shore=mix(bank,silt*(.85+.32*glint),smoothstep(-.08,.43,depth+fleck));
+          float fringe=depth+fleck+.12*(seam.r-.5);
+          bank*=1.-.31*smoothstep(-.31,.01,fringe);
+          bank=mix(bank,strata*.82,.28*smoothstep(.62,.83,turf.g+.17*bed.r));
+          vec3 shore=mix(bank,silt*(.85+.32*glint),smoothstep(-.18,.48,fringe));
           diffuseColor.rgb=mix(diffuseColor.rgb,shore,smoothstep(-.64,-.17,depth+fleck));
         }
         if(mask.g>0.){
@@ -269,7 +278,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       if(f?.accent?.color!==undefined)accent.setHex(f.accent.color);
       bedding.value = (p.bedding ?? 65) / 100;
       const a = cliffAngle(p);
-      limits.set(Math.cos(((a + 12) * Math.PI) / 180), Math.cos(((a - 12) * Math.PI) / 180));
+      const width=Math.max(.25,p.blend??12), soilSlope=p.earthAngle??Math.max(0,a-8);
+      const cos=(n:number)=>Math.cos(Math.max(0,Math.min(90,n))*Math.PI/180);
+      limits.set(cos(a+width),cos(a-width),cos(soilSlope+width),cos(soilSlope-width));
+      edges.value=(p.variation??50)/50;
     },
   });
 }

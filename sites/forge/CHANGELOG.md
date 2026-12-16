@@ -2,6 +2,10 @@
 
 ## Next
 
+- **Material library.** Preview a procedural finish on a sphere, select a pattern and gradient, save it locally and share its compact code. See [Make and share a material](kits.md#make-and-share-a-material).
+- **Sculpt and play.** New erosion starts with painting off. Set larger brush radii and tune natural slope blending. Editor mode stows portable items. Explore respects visitor policy.
+- **Land and water.** New ponds and rivers shape supporting beds. Adjust clarity, shore foam and optional debris. Choose signal-controlled weather or add surface decals. See the [creation checklist](creation-checklist.md).
+
 - **Water, materials and daylight.** Tune lake and river waves separately, paint shores and beds by water depth, customize material colors and relief, and share the settings in a kit. Walk to preview moving clouds, dawn, dusk, haze and optional cached sun shadows. [Environment controls](kits.md#environment-controls).
 
 - **Terrain materials and paint.** Highlands, Badlands and Moraine add swappable stone, soil, ground and accent slots, dampness and snow lines. New paint follows the touched surface with a soft edge. Terrain workers bake local shading and update paint without rebuilding the mesh.

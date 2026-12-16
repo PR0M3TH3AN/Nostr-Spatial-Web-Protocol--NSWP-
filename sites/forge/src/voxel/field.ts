@@ -12,7 +12,7 @@
  */
 import {displacement} from "./flow.js";
 import {shape} from "./forms.js";
-import { basin,bedAt,cutBed,channels } from "./basins.js";
+import { basin,apron,bedAt,cutBed,channels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 
 /** The field's limits: a value saturates here (Int16). */
@@ -190,6 +190,7 @@ function applyProfile(s: Stroke, col: Column, f: number, y: number, wear?: Uint8
   // level stroke crossing a deep ravine must not draw a floating shelf.
   const amount = blend || s.flow ? w*ease(saturate(2-2*Math.abs(dy-f)/s.radiusMm)) : w;
   const next = clamp16(Math.round(f + amount*(blend ? dy-f : col.delta)));
+  if (s.shapeOnly) return next;
   if (wear && s.op === "erode") wear[at] = Math.max(0,Math.min(255, wear[at]! + Math.round(s.flow ? (next-f)*1.25 : w*140 + (next-f)*.4)));
   else if (wear && next !== f) wear[at] = 0;
   return next;
@@ -235,7 +236,7 @@ function sculpt(seed: number, s: Stroke, f: number, x: number, y: number, z: num
     : valueNoise(seed, x + warp, z - warp, 1450, 4);
   const ridge = 1 - Math.abs(band - 32768) / 32768;
   const relief = ridge * ridge;
-  if (wear) wear[at] = Math.min(255, wear[at]! + Math.round(weight * (270 + relief * 180)));
+  if (wear && !s.shapeOnly) wear[at] = Math.min(255, wear[at]! + Math.round(weight * (270 + relief * 180)));
   // Cap the high frequency term on large brushes to avoid deep spikes.
   return clamp16(f + Math.round(weight * (s.radiusMm * 0.11 + Math.min(550, s.radiusMm * 0.18) * relief)));
 }
@@ -336,7 +337,7 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
   for (let e = prefix ? r.edits.length - 1 : 0; e < r.edits.length; e++) {
     const s = r.edits[e]!;
     if (!strokeTouches(r, s, c)) continue;
-    if (s.op === "erode") wear ??= new Uint8Array(values.length);
+    if (s.op === "erode" && !s.shapeOnly) wear ??= new Uint8Array(values.length);
     const b = strokeBox(s);
     const range = (axis: number) => [Math.max(0, Math.ceil(b[axis]! / cell) - origin[axis]!), Math.min(size - 1, Math.floor(b[axis + 3]! / cell) - origin[axis]!)] as const;
     const [i0, i1] = range(0), [j0, j1] = range(1), [k0, k1] = range(2);
@@ -359,11 +360,12 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
   const bed=basin(r);
   if(bed){
     for(let k=0;k<size;k++)for(let i=0;i<size;i++){
-      const y=bedAt(bed,(origin[0]+i)*cell,(origin[2]+k)*cell);
+      const x=(origin[0]+i)*cell,z=(origin[2]+k)*cell,y=bedAt(bed.cut,x,z);
+      const floor=bed.fill?bedAt(bed.fill,x,z,true):undefined;
       if(y===32767)continue;
       for(let j=0;j<size;j++){
         const at=i+size*(j+size*k);
-        values[at]=cutBed(values[at],(origin[1]+j)*cell,y);
+        values[at]=cutBed(values[at],(origin[1]+j)*cell,y,floor);
       }
     }
   }
@@ -408,7 +410,7 @@ export function bedChunks(r:Recipe, marks=channels(r)){
   const span=r.grid.cellMm*r.grid.chunkCells,halo=HALO*r.grid.cellMm;
   const out=new Map<string,ChunkKey>();
   for(const m of marks){
-    const margin=m.radius+halo;
+    const margin=m.radius+apron(m)+halo;
     for(let n=0;n<m.points.length;n++){
       const [x,z]=m.points[n],[u,v]=m.points[Math.max(0,n-1)];
       const lo=(a:number,b:number)=>Math.max(-32000/span,Math.floor((Math.min(a,b)-margin-1)/span));
@@ -431,7 +433,7 @@ export function fieldAt(r: Recipe, x: number, y: number, z: number): number {
     f = sculpt(r.seed, s, f, x, y, z);
   }
   const bed=basin(r);
-  return bed?cutBed(f,y,bedAt(bed,x,z)):f;
+  return bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f;
 }
 
 /**
@@ -473,7 +475,7 @@ export function fieldReader(r: Recipe, base?: Sample) {
       if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
       f = sculpt(r.seed, s, f, x, y, z);
     }
-    return bed?cutBed(f,y,bedAt(bed,x,z)):f;
+    return bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f;
   };
   return Object.assign(sample, {
     top(x: number, z: number) {
@@ -485,7 +487,11 @@ export function fieldReader(r: Recipe, base?: Sample) {
       }
       // An overlay only indexes the last stroke. Its base may contain raised ground.
       if (base) top = r.boundsMm[4];
-      else if (!nearby) return bed?Math.min(height,bedAt(bed,x,z)):height;
+      else {
+        const baseFloor=bed?.fill?bedAt(bed.fill,x,z,true):32767;
+        if(baseFloor!==32767)top=Math.max(top,baseFloor);
+        if(!nearby)return bed?Math.min(top,bedAt(bed.cut,x,z)):height;
+      }
       return terrainTop(r, sample, x, z, top);
     },
   });

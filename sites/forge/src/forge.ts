@@ -15,6 +15,7 @@ import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
 import {presets,type Landform} from "./voxel/forms.js";
+import {Stickers} from "./decals.js";
 import {changedSurfaces} from "./voxel/surface.js";
 import {changedChannels,basin} from "./voxel/basins.js";
 import { bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
@@ -54,7 +55,6 @@ interface Snapshot {
 }
 
 const BRUSH_MIN_M = 0.5,
-  BRUSH_MAX_M = 4,
   POINT_SPACING = 0.25;
 /** Faster than this along the ground (m/s) is walking: the ground under them is followed. Slower, it is kept. */
 const WALKING = 0.35;
@@ -94,6 +94,7 @@ class Timings {
 export class Forge {
   team?: Coop;
   readonly group = new THREE.Group();
+  readonly stickers=new Stickers(this.group);
   readonly blockout: Blockout;
   readonly skybox = new Skybox(this.group, why => why ? this.refuse(why) : this.note());
   showSigns = false;
@@ -198,6 +199,7 @@ export class Forge {
   private previewBusy = false;
   private previewWanted: string[] = [];
   mode: Mode = "off";
+  paintErosion = false;
   radiusM = sculpt.add.radiusMm / 1000;
   readonly radii: Partial<Record<Stroke["op"], number>> = {};
   pattern: NonNullable<Stroke["pattern"]> = "runoff";
@@ -315,6 +317,7 @@ export class Forge {
     this.volumes=new Volumes(this.group,kit,this.displays.signals);
     this.blockout.onZonePreview=p=>this.volumes.previewZone(p);
     this.blockout.soil=(x,z)=>soil(this.meshes,this.previews,x,z);
+    this.blockout.bed=(x,z,ceiling)=>soil(this.meshes,this.previews,x,z,ceiling);
     this.blockout.onSpawnPreview=(draft)=>this.showEntrance(draft);
     this.blockout.facingAt=(x,y,z)=>{
       const {x:a,y:b,z:c}=this.paintNormal(x,y,z);
@@ -478,6 +481,14 @@ export class Forge {
     if (this.team?.blocked) return (this.refuse("Waiting for co-op to sync."), false);
     if (this.blockout.tool) {
       if (!this.ready) return false;
+      if(this.blockout.tool==="decal"){
+        try {
+          if(this.blockout.onSoil)this.blockout.faceNormal.copy(this.paintNormal(Math.round(at.x*1000),Math.round(at.y*1000),Math.round(at.z*1000)));
+          const decals=this.stickers.place(this.blockout,at);
+          void this.change({...this.blockout.state,decals}).catch(e=>this.refuse(e.message));
+        } catch(e){this.refuse((e as Error).message);}
+        return false;
+      }
       if(this.blockout.tool==="sign"){
         const signs=this.displays.place(at);
         if(signs)void this.change({...this.blockout.state,signs}).catch(err=>this.refuse(err.message));
@@ -498,11 +509,11 @@ export class Forge {
     if (this.strokes >= LIMITS.strokes) return (this.refuse("Undo some strokes to make room."), false);
     const id = (this.displayed.history.at(-1)?.id ?? 0) + 1;
     if (!Number.isSafeInteger(id)) return (this.refuse("No more stroke IDs are available."), false);
-    const erosion = this.mode === "smooth" ? {strength:this.strength} : this.mode === "erode" ? { pattern: this.pattern, strength: this.strength } : {};
+    const erosion = this.mode === "smooth" ? {strength:this.strength} : this.mode === "erode" ? { pattern: this.pattern, strength: this.strength, ...(!this.paintErosion?{shapeOnly:true as const}:{}) } : {};
     // Freeze the settings on press. Peers and undo replay the gesture alone.
     const shape = this.spherical ? {} : { profile:{...this.profile, height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})} };
     this.stroke = { s: { id, op: this.mode, ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand };
-    if(!physical(this.stroke.s.pattern))this.preview(chunksTouched(this.recipe(), this.stroke.s).map(keyOf));
+    if(this.stroke.s.radiusMm<=8000&&!physical(this.stroke.s.pattern))this.preview(chunksTouched(this.recipe(), this.stroke.s).map(keyOf));
     this.note();
     return true;
   }
@@ -531,7 +542,7 @@ export class Forge {
     if (hypot3(p[0] - last[0], p[1] - last[1], p[2] - last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING)) return;
     st.s.pointsMm.push(p);
     // Only the chunks the newest piece reaches change.
-    if(!physical(st.s.pattern))this.preview(chunksTouched(this.recipe(), { ...st.s, pointsMm: [last, p] }).map(keyOf));
+    if(st.s.radiusMm<=8000&&!physical(st.s.pattern))this.preview(chunksTouched(this.recipe(), { ...st.s, pointsMm: [last, p] }).map(keyOf));
     if (st.s.pointsMm.length >= (physical(st.s.pattern)?flowPoints:this.team?.active ? 96 : LIMITS.points)) void this.end();
   }
 
@@ -630,6 +641,8 @@ export class Forge {
       return;
     }
     const history = [...r.edits, st.s];
+    try {checked({...r,edits:history});}
+    catch(err){this.clearPreviews();this.refuse((err as Error).message);return;}
     this.requested = history.length;
     await this.schedule(history, true);
   }
@@ -880,7 +893,8 @@ export class Forge {
     this.displays.apply(r.studio?.signs,kind==="load");
     this.displays.play(this.playing);
     this.volumes.play(this.playing);
-    this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout");
+    this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys);
+    this.stickers.apply(this.blockout,kind!=="layout"||recut);
     if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
     this.showEntrance();
     if (this.lastHead) this.follow(this.lastHead, 0);
@@ -1482,11 +1496,13 @@ export class Forge {
 
   resize(by: number): void {
     const b=this.blockout;
+    const r=b.tool==="land"?b.radius/1000:this.radiusM;
+    if(b.tool!=="plant" && Math.abs(by)===.25) by*=Math.max(1,Math.floor(r/4));
     if(b.tool==="land"){
-      if(b.layer==="forest")b.forestRadius=Math.max(2000,Math.min(10000,b.forestRadius+by*2000));
-      else b.landRadius=Math.max(250,Math.min(8000,b.landRadius+by*1000));
+      if(b.layer==="forest")b.forestRadius=Math.max(2000,Math.min(LIMITS.radiusMm,b.forestRadius+by*2000));
+      else b.landRadius=Math.max(250,Math.min(LIMITS.radiusMm,b.landRadius+by*1000));
     }else if(b.tool==="plant")b.plantScale=Math.max(20,Math.min(250,b.plantScale+by*40));
-    else this.radiusM = Math.max(BRUSH_MIN_M, Math.min(BRUSH_MAX_M, Math.round((this.radiusM + by) * 4) / 4));
+    else this.radiusM = Math.max(BRUSH_MIN_M, Math.min(LIMITS.radiusMm/1000, Math.round((this.radiusM + by) * 4) / 4));
     this.note();
     this.kit.controls.add();
   }

@@ -36,6 +36,7 @@ void startWorld({
   quiet: !level,
   title: level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "allowed",
+  itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
   purpose:
     level?.summary ??
@@ -294,7 +295,10 @@ void startWorld({
           if (kit.scene.background === backdrop) kit.scene.background = originalSky;
           originalSky = undefined;
         }
-        b.atmosphere.update(dt,kit.controls.theme.motion,forge.view.active,b.water.submerged);
+        const climate=b.state.climate;
+        const active=climate&&(!climate.channel||forge.displays.signals.active(climate.channel));
+        b.weather.update(kit,dt,active?climate:undefined,b,forge.view.active||b.water.submerged,forge.groundOffset);
+        b.atmosphere.update(dt,kit.controls.theme.motion,forge.view.active,b.water.submerged,b.weather.fog,b.weather.tint);
         b.wind.update(kit,dt,b.planting,forge.view.active,b.water.submerged,b.state.sounds);
         // The room can be ready while the arrival doors still cover the view.
         // Start the expedition, its wrist HUD and Mira together once inside.

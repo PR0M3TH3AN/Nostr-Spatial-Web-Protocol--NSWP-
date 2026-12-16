@@ -1,6 +1,6 @@
 // One bounded plan for water, hand-painted ground and generated planting.
 // Work in recipe space, irrespective of the visitor's scale or origin.
-import { drop } from "./voxel/basins.js";
+import { drop,lip } from "./voxel/basins.js";
 import { MAX_TREES, MAX_GRASS, type Studio, type Plant, type Mark } from "./voxel/studio.js";
 export const N = 256,
   CELL = 64000 / N,
@@ -25,6 +25,7 @@ const hash = (x: number, z: number, s: number) => {
 export class Landscape {
   levels = new Int16Array(N * N).fill(DRY);
   grade = new Uint8Array(N * N);
+  bank = new Uint8Array(N*N);
   flow = new Int8Array(N * N * 2);
   rgba = new Uint8Array(N * N * 4);
   private depths = new Uint16Array(N * N);
@@ -68,8 +69,9 @@ export class Landscape {
           if (water) {
             // Hold the lip of a fall up to the ledge, then drop in one cell.
             const fall = kind === "river" && drop(h - w, Math.sqrt(len2));
+            this.bank[a] = m.natural?Math.round(255*clamp(Math.sqrt(d2)/r)):0;
             this.grade[a] = kind === "river" ? Math.round(255 * clamp((h - w) / Math.sqrt(len2))) : 0;
-            this.levels[a] = kind === "drain" ? DRY : Math.round(h + (w - h) * (fall ? Number(t > 0.55) : t));
+            this.levels[a] = kind === "drain" ? DRY : Math.round(h + (w - h) * (fall ? Number(lip(t,(px*dz-pz*dx)/Math.sqrt(len2),m.natural)) : t));
             this.rgba[q + 3] = kind === "drain" ? 1 : 0;
             const speed = kind === "river" ? 100 / Math.sqrt(len2) : 0;
             this.flow[2 * a] = Math.round(dx * speed);
@@ -106,7 +108,7 @@ export class Landscape {
   // Manual placements have first claim on the world budget. Generate the
   // canopy before the understory so shade can select ferns instead of grass.
   compile(s: Studio, manual: Plant[], allow: (p: Plant) => boolean) {
-    this.grade.fill(0);
+    this.grade.fill(0);this.bank.fill(0);
     this.levels.fill(DRY);
     this.flow.fill(0);
     this.rgba.fill(0);
@@ -120,7 +122,7 @@ export class Landscape {
         if (this.rgba[i * 4 + 3] === 1) continue; // Explicitly drained.
         if (this.levels[i] < s.sea) {
           this.levels[i] = s.sea;
-          this.grade[i] = 0;
+          this.grade[i] = this.bank[i]=0;
           this.flow[2 * i] = this.flow[2 * i + 1] = 0;
         }
       }
@@ -172,8 +174,9 @@ export class Landscape {
           );
           if (understory) {
             if (plants.length - trees.length >= MAX_GRASS) break;
-            if (near < 300 ** 2 || rnd < 0.21) continue;
-            add({ x, z, kind: near < 1950 ** 2 ? "fern" : "grass", scale: Math.round(Math.min(210, factor * (0.52 + rnd * 0.73))) });
+            const patch=.5+.25*Math.sin(x*.0014+z*.00039)+.25*Math.sin(z*.00175-x*.00065);
+            if (near < 300 ** 2 || rnd < .09+.37*patch) continue;
+            add({ x, z, kind: near < (1550+800*patch) ** 2 ? "fern" : "grass", scale: Math.round(Math.min(210, factor * (0.52 + rnd * 0.73))) });
           } else {
             const scale = Math.round(Math.min(250, Math.max(20, factor * (0.34 + depth * 1.14) * (0.85 + 0.35 * rnd))));
             if (near < (1470 + scale * 3) ** 2 || (depth < 0.18 && rnd < 0.35)) continue;
