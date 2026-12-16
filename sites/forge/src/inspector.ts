@@ -1,41 +1,68 @@
+import { influence } from "./voxel/field.js";
 import type { Voice } from "nswp-sdk/three";
 import { commentVoice } from "./comment-voice.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 
 // Same registered actions as the wrist. Account, files and travel stay in the kit.
-export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
+export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide: MediaQueryList) {
   const c = kit.controls;
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge inspector");
   host.hidden = true;
+  let contextual = false;
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
- :host{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(78px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));z-index:11;display:flex;flex-direction:column;width:min(344px,calc(100vw - 100px));max-height:fit-content;background:#172c2bf7;border-radius:22px;border:1px solid #587970;box-shadow:0 10px 34px #08151155;color:#fcf7e9;font:500 14px/1.4 system-ui;overflow:hidden}
+ :host{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(78px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));z-index:11;display:flex;flex-direction:column;width:min(344px,calc(100vw - 100px));max-height:fit-content;background:#202020fa;border-radius:22px;border:1px solid #494949;box-shadow:0 10px 34px #00000044;color:#f4f4f4;font:500 14px/1.4 system-ui;overflow:hidden}
  :host([hidden]){display:none}
- header{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #40605a}
- b{color:#ffcc88;font:700 12px ui-monospace,monospace;letter-spacing:.18em}
+ header{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #444444}
+ b{color:#dddddd;font:700 12px ui-monospace,monospace;letter-spacing:.18em}
  strong{font-weight:560;flex:1;text-transform:capitalize}
- main{padding:10px;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#5e8076 transparent;scrollbar-width:thin}
- button,input{font:inherit;color:inherit;background:#2b4542;border:1px solid transparent;padding:9px 12px;border-radius:11px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
- button{min-height:40px}button:hover{background:#3c5f59}
- button:focus-visible,input:focus-visible{outline:2px solid #8affdc}
+ main{padding:10px;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#666666 transparent;scrollbar-width:thin}
+ button,input{font:inherit;color:inherit;background:#323232;border:1px solid transparent;padding:9px 12px;border-radius:11px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+ button{min-height:40px}button:hover{background:#444444;color:#fff}
+ button:focus-visible,input:focus-visible{outline:2px solid #ffffff}
  nav{display:flex;flex-wrap:wrap;gap:5px;padding-bottom:10px}
  nav button{font-size:12px;min-height:32px;padding:6px 10px}
  main>button,form{display:block;width:100%;margin:4px 0}
- p,label{display:block;margin:5px 6px 10px;color:#c1ddd2;font-size:13px;overflow-wrap:anywhere}
+ p,label{display:block;margin:5px 6px 10px;color:#cccccc;font-size:13px;overflow-wrap:anywhere}
  label{margin-bottom:4px}
  form{padding-top:7px}
- input{width:calc(100% - 46px);background:#102320;box-sizing:border-box;cursor:text}
+ input{width:calc(100% - 46px);background:#171717;box-sizing:border-box;cursor:text}
  form button{margin-left:4px}
- [aria-pressed=true]{background:#aee3cf;color:#14302e}
- [data-tone=primary]{background:#f3c381;color:#1e2922}
- [data-tone=warn]{color:#ffb19f}
+ [aria-pressed=true],[aria-pressed=true]:hover{background:#eee;color:#161616}
+ [data-tone=primary],[data-tone=primary]:hover{background:#eee;color:#181818}
+ [data-tone=warn]{color:#fff;border:1px dashed #aaa}
  canvas{height:36px;width:36px;vertical-align:middle;margin-right:12px;border-radius:8px}
  @media(max-width:780px) and (min-height:501px){:host([data-layout]){top:179px}}
  @media(max-height:500px){:host([data-layout]){right:8px;top:6px;left:auto;bottom:8px;width:min(42vw,344px)}}
  @media(max-width:620px){:host{left:8px;right:auto;top:8px;bottom:clamp(12px,22vh,172px);width:calc(100vw - 86px)}button{min-height:44px}input{font-size:16px}}
+ @media ${wide.media}{
+   :host{top:70px;right:12px;bottom:120px;width:clamp(232px,21vw,310px);height:fit-content;
+     max-height:calc(100dvh - 190px);border-radius:10px;font-size:13px;background:#202020;box-shadow:0 3px 10px #0002}
+   header{padding:9px 12px;gap:8px}header b{font-size:10px;color:#aaa}header button{min-height:28px}
+   main{padding:6px 10px 10px}
+   nav{gap:4px}nav button{min-height:28px;font-size:11px;padding:4px 7px}
+   main>button,form{margin:3px 0}
+   button,input{min-height:35px;padding:7px 9px;border-radius:6px}
+   p,label{font-size:12px}p{line-height:1.5}
+   main h3{font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:#bbb;
+     padding:12px 3px 4px;margin:10px 0 3px;border-top:1px solid #444}
+   main h3:first-of-type{margin-top:0;border:0;padding-top:4px}
+   form button{padding-inline:6px}
+   .profile{margin:5px 0 8px}
+   .profile svg{display:block;background:#181818;border-radius:5px;width:100%;height:48px}
+   .profile label{margin:5px 1px 0;display:flex;justify-content:space-between}
+   .profile output{font-variant-numeric:tabular-nums;color:#fff}
+   .profile input{display:block;width:100%;padding:0;min-height:18px;accent-color:#eee;cursor:ew-resize;margin:0}
+   @media(max-height:680px){
+     header{padding:6px 10px}
+     main{padding:5px 9px 7px}
+     main h3{margin:6px 0 2px;padding:7px 3px 3px}
+     button,input{min-height:30px;padding:5px 8px}
+   }
+ }
  `;
   const header = document.createElement("header"),
     brand = document.createElement("b"),
@@ -99,7 +126,60 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
   };
   let dirty = true,
     previous = "";
-  const panelKey=()=>f.panel+":"+f.blockout.tool+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id:"");
+  function profileEditor() {
+    const box = document.createElement("div");
+    box.className = "profile";
+    const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("viewBox","0 0 210 48");
+    svg.setAttribute("aria-label","Brush falloff");
+    const line = document.createElementNS("http://www.w3.org/2000/svg","path");
+    line.setAttribute("stroke","#eee");
+    line.setAttribute("fill","#ffffff18");
+    svg.append(line);
+    box.append(svg);
+    const draw = (core:number) => {
+      const points = [];
+      for (let i=-100; i<=100; i+=2) {
+        const w = influence(Math.abs(i)/100,core,f.curve);
+        points.push((105+i)+","+(f.mode==="dig" && f.curve!=="level" ? 6+36*w : 42-36*w));
+      }
+      line.setAttribute("d","M"+points.join(" L"));
+    };
+    draw(f.profile.core);
+    function slider(key:"core"|"height"|"noise"|"scale", name:string, min:number,max:number,step:number) {
+      const input = document.createElement("input"), label=document.createElement("label"), out=document.createElement("output");
+      label.textContent=name;
+      label.htmlFor=input.id="brush-"+key;
+      input.type="range";
+      input.min=String(min); input.max=String(max); input.step=String(step);
+      input.value=String(f.profile[key]);
+      input.setAttribute("aria-label",name);
+      const preview = () => {
+        const v = input.valueAsNumber;
+        out.value = key==="height" || key==="scale" ? v/1000+" m" : v+"%";
+        input.setAttribute("aria-valuetext",out.value);
+        if (key==="core") draw(v);
+      };
+      input.oninput=preview;
+      input.onchange=()=>{
+        f.profile[key]=input.valueAsNumber;
+        f.note();
+        c.add();
+      };
+      input.onblur=()=>queueMicrotask(update);
+      preview();
+      label.append(out);
+      box.append(label,input);
+    }
+    slider("core","Inner radius",0,85,5);
+    if (f.mode!=="smooth" && f.curve!=="level") {
+      slider("height",f.mode==="dig"?"Depth":"Height",10,Math.min(2000,Math.floor(f.radiusM*45)*10),10);
+      slider("noise","Noise",0,100,5);
+      slider("scale","Feature size",500,8000,250);
+    }
+    main.append(box);
+  }
+  const panelKey=()=>f.panel+":"+f.mode+":"+f.blockout.tool+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id:"");
   function render() {
     const section = c.view().sections.find((s) => s.id === "forge");
     if (!section) return;
@@ -114,109 +194,148 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
     heading.textContent =
       f.panel === "comments" && f.pen.reviews.open ? "Private reviews" :
       f.panel === "hud" ? "Game HUD" : f.panel === "visit" ? "Visit" : f.panel === "entities" && f.blockout.tool === "zone" ? "Volumes & doors" : f.panel;
+    const compact = wide.matches && contextual;
+    brand.textContent = compact ? "TOOL" : "FORGE";
+    const current = f.blockout.tool ?? (f.mode === "add" ? "Raise" : f.mode);
+    if (compact && current !== "off") heading.textContent = current;
     const tabs = document.createElement("nav");
-    tabs.hidden=f.panel==="comments";
+    tabs.hidden=compact || f.panel==="comments";
     if(tabs.hidden)tabs.style.display="none";
     main.replaceChildren(tabs);
-    if (!(f.panel === "visit" && f.exploring)) text(section.note);
-    for (const row of section.items) {
-      if (f.panel==="comments" && !/^(fg-comment-|fg-release$|forge-view$)/.test(row.id)) continue;
-      if(f.panel==="hud" && !/^(fg-tab-|fg-hud-|fg-explore$|forge-(undo|redo)$)/.test(row.id)) continue;
-      if (f.panel === "visit" && f.exploring && !row.id.startsWith("visit-") && row.id !== "fg-explore") continue;
-      if (row.kind === "line") {
-        text(row.label);
-        continue;
+    if (!compact && !(f.panel === "visit" && f.exploring)) text(section.note);
+    const buckets = new Map<string, typeof section.items>();
+    for (const item of section.items) {
+      const id = item.id;
+      if (compact && id.startsWith("fg-sculpt-") && id !== "fg-sculpt-curve") continue;
+      if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-continue|fg-blank)$/.test(id)) continue;
+      if (compact && /^(fg-(tab-.+|build-(wall|room|floor|path|select)|lighting-(light|select)|release|smooth|erode|trace|align|free|turn|cutaway|strength|pattern)|forge-(add|dig))$/.test(id)) continue;
+      if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant") continue;
+      if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;
+      if (compact && (!f.editing || id === "forge-signs" || id === "fg-surface")) continue;
+      const title = !compact ? "" :
+        /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
+        /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
+        /^(forge-(smaller|bigger)|fg-(sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
+        /^fg-(cladding|repaint|pin-tint|surface)/.test(id) ? "Materials" :
+        /^fg-(sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
+        /^fg-plant-/.test(id) ? "Plants" : "Settings";
+      if (!buckets.has(title)) buckets.set(title, []);
+      buckets.get(title)!.push(item);
+    }
+    const order = ["Transform", "Architecture", "Brush", "Plants", "Materials", "Settings", "Environment"];
+    for (const [title, items] of [...buckets].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
+      if (title) {
+        const h = document.createElement("h3");
+        h.textContent = title;
+        main.append(h);
       }
-      if (row.kind === "slider" && row.slider) {
-        const label=document.createElement("label"), control=document.createElement("input");
-        label.textContent=row.label;
-        control.type="range";
-        control.min="0";control.max=String(row.slider.max());control.value=String(row.slider.value());
-        control.dataset.id=row.id;control.setAttribute("aria-label","Preview value");control.style.width="100%";
-        control.style.accentColor="#aee3cf";control.style.cursor="ew-resize";
-        control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
-        control.onchange=()=>{control.blur();update()};
-        main.append(label,control);
-        continue;
-      }
-      if (row.kind === "field") {
-        const form = document.createElement("form"),
-          label = document.createElement("label"),
-          input = document.createElement("input"),
-          apply = document.createElement("button");
-        input.id = label.htmlFor = row.id;
-        label.textContent = row.label;
-        input.dataset.id = row.id;
-        input.value = (samePanel ? old.get(row.id) : "") ?? "";
-        input.autocomplete = "off";
-        if (row.id === "fg-comment-save") {
-          input.placeholder = "What should change here?";
-          input.maxLength = 500;
-          input.required = true;
+      for (const row of items) {
+        if (f.panel==="comments" && !/^(fg-comment-|fg-release$|forge-view$)/.test(row.id)) continue;
+        if(f.panel==="hud" && !/^(fg-tab-|fg-hud-|fg-explore$|forge-(undo|redo)$)/.test(row.id)) continue;
+        if (f.panel === "visit" && f.exploring && !row.id.startsWith("visit-") && row.id !== "fg-explore") continue;
+        if (row.kind === "line") {
+          text(row.label);
+          continue;
         }
-        apply.textContent = "↵";
-        apply.setAttribute("aria-label", "Apply " + row.label);
-        apply.type = "submit";
-        form.onsubmit = (e) => {
-          e.preventDefault();
-          if(row.id==="fg-comment-save"){
-            stopVoice();
-            input.blur();
-            c.run(row.id,input.value);
-          }else if (c.run(row.id, input.value)) input.value = "";
-        };
-        form.append(label, input, apply);
-        main.append(form);
-        if(row.id==="fg-comment-save"){
-          if(!voice){
-            voice=commentVoice();
-            voice.subscribe(()=>{if(!host.hidden && f.panel==="comments")c.add();});
+        if (row.kind === "slider" && row.slider) {
+          const label=document.createElement("label"), control=document.createElement("input");
+          label.textContent=row.label;
+          control.type="range";
+          control.min="0";control.max=String(row.slider.max());control.value=String(row.slider.value());
+          control.dataset.id=row.id;control.setAttribute("aria-label","Preview value");control.style.width="100%";
+          control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
+          control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
+          control.onchange=()=>{control.blur();update()};
+          main.append(label,control);
+          continue;
+        }
+        if (row.kind === "field") {
+          const form = document.createElement("form"),
+            label = document.createElement("label"),
+            input = document.createElement("input"),
+            apply = document.createElement("button");
+          input.id = label.htmlFor = row.id;
+          label.textContent = row.label;
+          input.dataset.id = row.id;
+          input.value = (samePanel ? old.get(row.id) : "") ?? "";
+          input.autocomplete = "off";
+          if (row.id === "fg-comment-save") {
+            input.placeholder = "What should change here?";
+            input.maxLength = 500;
+            input.required = true;
           }
-          if(voice.source){
-            const mic=document.createElement("button");
-            mic.dataset.id="fg-comment-mic";
-            mic.textContent=voice.state==="listening"?"Stop and review":voice.state==="working"?"Transcribing…":voice.state==="asking"?"Allow browser transcription":"Dictate";
-            mic.disabled=voice.state==="working";
-            mic.dataset.tone="primary";
-            mic.onclick=dictate;
-            main.append(mic);
-            if(notice)text(notice);
-          } else if(navigator.maxTouchPoints) text("Tap the field to type or use your keyboard microphone. Your keyboard may send audio to its provider.");
+          apply.textContent = "↵";
+          apply.setAttribute("aria-label", "Apply " + row.label);
+          apply.type = "submit";
+          form.onsubmit = (e) => {
+            e.preventDefault();
+            if(row.id==="fg-comment-save"){
+              stopVoice();
+              input.blur();
+              c.run(row.id,input.value);
+            }else if (c.run(row.id, input.value)) input.value = "";
+          };
+          form.append(label, input, apply);
+          main.append(form);
+          if(row.id==="fg-comment-save"){
+            if(!voice){
+              voice=commentVoice();
+              voice.subscribe(()=>{if(!host.hidden && f.panel==="comments")c.add();});
+            }
+            if(voice.source){
+              const mic=document.createElement("button");
+              mic.dataset.id="fg-comment-mic";
+              mic.textContent=voice.state==="listening"?"Stop and review":voice.state==="working"?"Transcribing…":voice.state==="asking"?"Allow browser transcription":"Dictate";
+              mic.disabled=voice.state==="working";
+              mic.dataset.tone="primary";
+              mic.onclick=dictate;
+              main.append(mic);
+              if(notice)text(notice);
+            } else if(navigator.maxTouchPoints) text("Tap the field to type or use your keyboard microphone. Your keyboard may send audio to its provider.");
+          }
+          continue;
         }
-        continue;
-      }
-      const b = document.createElement("button");
-      b.dataset.id = row.id;
-      b.dataset.tone = row.tone;
-      if (row.on !== null) b.setAttribute("aria-pressed", String(row.on));
-      if (row.kind === "tile" && row.picture) {
-        const pic = row.picture();
-        if (pic) {
-          const thumb = document.createElement("canvas");
-          thumb.width = thumb.height = 64;
-          thumb.getContext("2d")?.drawImage(pic, 0, 0, 64, 64);
-          b.append(thumb);
+        const b = document.createElement("button");
+        b.dataset.id = row.id;
+        b.dataset.tone = row.tone;
+        if (row.on !== null) b.setAttribute("aria-pressed", String(row.on));
+        if (row.kind === "tile" && row.picture) {
+          const pic = row.picture();
+          if (pic) {
+            const thumb = document.createElement("canvas");
+            thumb.width = thumb.height = 64;
+            thumb.getContext("2d")?.drawImage(pic, 0, 0, 64, 64);
+            b.append(thumb);
+          }
         }
-      }
-      if(row.id==="fg-comment-ink"){
-        const swatch=document.createElement("span");
-        swatch.style.cssText="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:9px;background:#"+f.pen.color.toString(16).padStart(6,"0");
-        b.append(swatch);
-      }
-      b.append(row.label);
-      b.onclick = () => {
-        if (row.kind === "copy") {
-          if (row.copy)
-            void navigator.clipboard.writeText(row.copy).then(
-              () => c.say("Copied"),
-              () => c.say("Clipboard unavailable."),
-            );
-          return;
+        if(row.id==="fg-comment-ink"){
+          const swatch=document.createElement("span");
+          swatch.style.cssText="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:9px;background:#"+f.pen.color.toString(16).padStart(6,"0");
+          b.append(swatch);
         }
-        if (c.run(row.id) && ["fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
-          dismiss();
-      };
-      (row.id.startsWith("fg-tab-") ? tabs : main).append(b);
+        b.append(row.label);
+        b.onclick = () => {
+          if (row.kind === "copy") {
+            if (row.copy)
+              void navigator.clipboard.writeText(row.copy).then(
+                () => c.say("Copied"),
+                () => c.say("Clipboard unavailable."),
+              );
+            return;
+          }
+          b.blur();
+          if (c.run(row.id) && ["fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
+            dismiss();
+        };
+        (row.id.startsWith("fg-tab-") ? tabs : main).append(b);
+        if (compact && row.id === "fg-sculpt-curve" && !f.spherical) profileEditor();
+      }
+    }
+    if (compact) {
+      const more = document.createElement("button");
+      more.textContent = "All editor settings ›";
+      more.onclick = () => { contextual = false; previous = ""; render(); };
+      main.append(more);
     }
     main.scrollTop = scroll;
     if (key) root.querySelector<HTMLElement>('[data-id="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
@@ -234,6 +353,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
     )
       render();
   }
+  wide.addEventListener("change", () => { previous = ""; dirty = true; });
   c.subscribe(() => {
     if (!dirty && !host.hidden) queueMicrotask(update);
     dirty = true;
@@ -249,13 +369,16 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
     true,
   );
   return {
-    open() {
+    dismiss,
+    open(forTool = false) {
+      contextual = forTool && wide.matches;
       host.hidden = false;
-      workspace.hidden = true;
+      workspace.hidden = !wide.matches;
       previous = "";
       render();
     },
     update(covered: boolean) {
+      if (contextual && !host.hidden && !f.editing) dismiss();
       if (covered && !host.hidden) { stopVoice(); host.hidden = true; f.pen.reviews.cancelSend(); }
       update();
       f.inspectingComments = !host.hidden && f.panel==="comments" && f.pen.enabled;

@@ -24,7 +24,7 @@ const tones = [0xffdda0, 0xffffff, 0x9bcfff, 0xff8855, 0x86ffbc, 0xbb88ff];
 const hex = (c: number) => "#" + c.toString(16).padStart(6, "0").toUpperCase();
 const metres = (n: number) => n / 1000 + " m";
 
-export function authoring(kit: WorldKit, f: Forge) {
+export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const b = f.blockout,
     c = kit.controls;
   const change = async (apply: (s: Studio) => void) => {
@@ -84,6 +84,8 @@ export function authoring(kit: WorldKit, f: Forge) {
       },
     });
   actions.push(
+    { id: "fg-tab-team", section: "forge", label: "Co-op", icon: "room", on: () => f.panel === "team",
+      act() { f.setMode("off"); f.panel = "team"; } },
     { id: "fg-release", section: "forge", icon: "close", label: "Put tool away", hidden: () => !f.editing && !f.view.landing, act: () => f.setMode("off") },
     { id: "fg-explore", section: "forge", icon: "step", label: () => f.exploring ? "Edit world" : "Explore on foot", act: () => f.explore(!f.exploring) },
   );
@@ -410,9 +412,29 @@ export function authoring(kit: WorldKit, f: Forge) {
   add({ id: "fg-erode", label: "Erode", icon: "dig",
     on: () => f.mode === "erode",
     act: () => f.setMode(f.mode === "erode" ? "off" : "erode") });
+  add({ id:"fg-sculpt-curve", icon:"raise", hidden:()=>f.mode==="off",
+    label:()=>"Curve · "+f.curveLabel, act() {
+      const curves = f.shaping ? ["round","ridge","linear","level","volume"] as const : ["round","ridge","linear"] as const;
+      const next = curves[(curves.findIndex(c => c === (f.spherical ? "volume" : f.curve))+1)%curves.length]!;
+      if (f.shaping) f.volume = next === "volume";
+      if (next !== "volume") f.profile.curve = next;
+      f.note();
+    } });
+  const texture = () => f.mode !== "off" && !f.spherical && f.curve !== "level" && f.mode !== "smooth";
+  add({id:"fg-sculpt-core", icon:"size", hidden:()=>f.mode==="off" || f.spherical,
+    label:()=>"Inner radius · "+f.profile.core+"%", act:()=>f.adjustCore(f.profile.core>=80?-85:10)});
+  add({id:"fg-sculpt-height", icon:"raise", hidden:()=>!texture(),
+    label:()=>"Height · "+f.brushHeight/1000+" m", act(){
+      f.profile.height=cycle([50,100,200,400,600,800,1200,1600].filter(h=>h<=f.radiusM*450),f.brushHeight);
+      f.note();
+    }});
+  add({id:"fg-sculpt-noise", icon:"size", hidden:()=>!texture(),
+    label:()=>"Noise · "+f.profile.noise+"%", act(){f.profile.noise=cycle([0,25,50,75,100],f.profile.noise); f.note();}});
+  add({id:"fg-sculpt-scale", icon:"size", hidden:()=>!texture() || !f.profile.noise && f.mode!=="erode",
+    label:()=>"Feature size · "+f.profile.scale/1000+" m", act(){f.profile.scale=cycle([500,1000,1500,2000,3000,4000,6000,8000],f.profile.scale); f.note();}});
   add({ id: "fg-pattern", icon: "raise", hidden: () => f.mode !== "erode",
-    label: () => f.pattern === "runoff" ? "Pattern · Runoff" : "Pattern · Strata",
-    act() { f.pattern = f.pattern === "runoff" ? "strata" : "runoff"; f.note(); } });
+    label: () => "Pattern · "+f.pattern[0]!.toUpperCase()+f.pattern.slice(1),
+    act() { f.pattern = cycle(["runoff","strata","gullies","scree"] as const, f.pattern); f.note(); } });
   add({ id: "fg-strength", icon: "size", hidden: () => f.mode !== "erode" && f.mode!=="smooth",
     label: () => "Strength · " + f.intensity,
     act() { f.strength = 1 + f.strength % 3; f.note(); } });
@@ -634,5 +656,5 @@ export function authoring(kit: WorldKit, f: Forge) {
   const resetScroll = () => {
     if (kit.editingBlocked?.() && c.menuOf === "world") c.signal("show:forge");
   };
-  c.add(...f.wrist.navigation(resetScroll), ...f.wrist.rows(...actions));
+  c.add(...f.wrist.arrange(f.wrist.navigation(resetScroll), [...actions, ...basics], () => c.signal("hide:forge")));
 }

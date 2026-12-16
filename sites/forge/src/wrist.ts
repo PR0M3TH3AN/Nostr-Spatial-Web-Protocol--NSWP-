@@ -1,4 +1,5 @@
 import type { UiAction } from "nswp-sdk/ui";
+import { illustrated, priority, readyToDraw } from "./wrist-art.js";
 import type { Forge } from "./forge.js";
 
 // The inspector and wrist run the same registered actions. Assign rows to pages
@@ -16,6 +17,7 @@ const pages: Page[] = [
   { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|angle|size-[wdh]$)/ },
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-)/ },
   { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(cladding|repaint|pin-tint)$/ },
+  { panel: "terrain", key: "sculpt", label: "Brush profile", rows: /^fg-sculpt-/ },
   { panel: "terrain", key: "plants", label: "Individual plants", rows: /^fg-(plant-|size-terrain)/ },
   { panel: "terrain", key: "ground", label: "Ground & rock", rows: /^(fg-(natural|cliff|bedding)|forge-signs)$/ },
   { panel: "nature", key: "water", label: "Water & rivers", rows: /^fg-(water-|sea|land-(pond|river|drain))/ },
@@ -33,6 +35,7 @@ const pages: Page[] = [
   { panel: "entities", key: "type", label: "Sign appearance", rows: /^fg-sign-(font|style|custom|color|width)$/ },
   { panel: "entities", key: "pose", label: "Position sign", rows: /^fg-sign-(yaw|tilt|y)-/ },
   { panel: "kits", key: "samples", label: "Choose a kit", rows: /^fg-kit-(\d+|custom)$/ },
+  { panel: "hud", key: "preview", label: "Preview", rows: /^fg-hud-(preview|wet|wrist)$/ },
   { panel: "hud", key: "dive", label: "Diving rules", rows: /^fg-hud-(demo|dive|channel|missing)$/ },
   { panel: "hud", key: "layout", label: "Save & reuse", rows: /^fg-hud-(keep|copy|recall|import|off)$/ },
   {
@@ -73,7 +76,9 @@ export class Wrist {
 
   get hint() {
     if (!this.f.inXR) return;
-    if (this.root) return this.f.exploring ? "Exploring on foot" : "Choose a tool or change your view.";
+    if (this.root) return this.f.exploring ? "Exploring on foot" : "";
+    if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, then drag to build. Reopen for settings.";
+    if (this.f.panel === "terrain" && !this.page) return "Hold trigger to sculpt. B or Y undoes a stroke.";
     if (this.page) return this.page.label;
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)
       return this.f.pen.finishing
@@ -111,6 +116,17 @@ export class Wrist {
           if (f.panel === "comments") f.setMode("off");
         },
       },
+      {
+        id: "fg-wrist-home",
+        section: "forge",
+        icon: "raise",
+        label: "All tools",
+        hidden: () => !f.inXR || f.exploring || this.root || this.focused || !this.page,
+        act: () => {
+          this.home();
+          this.resetScroll?.();
+        },
+      },
       ...pages.map((p): UiAction => ({
         id: "fg-wrist-" + p.key,
         section: "forge",
@@ -137,7 +153,7 @@ export class Wrist {
       return this.root || (f.panel === "comments" && !f.pen.finishing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
-    if (id === "fg-release") return this.root;
+    if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
     if (
       id.startsWith("fg-tab-") ||
       id === "fg-continue" ||
@@ -155,6 +171,18 @@ export class Wrist {
     if (id.startsWith("fg-light-") && !f.blockout.selectedLight && f.blockout.tool !== "light") return false;
     return page === this.page;
   }
+
+  // The kit packs consecutive picture tiles into a common grid. Sort once
+  // before registration so a newly visible field never splits the tool row.
+  // The desktop inspector keeps its existing controls and labels.
+  arrange(nav: UiAction[], actions: UiAction[], dismiss: () => void) {
+    this.dismiss = dismiss;
+    return [...nav, ...this.rows(...actions)]
+      .sort((a, b) => priority(a.id) - priority(b.id))
+      .map(a => illustrated(a, () => this.f.inXR));
+  }
+
+  private dismiss?: () => void;
 
   rows(...actions: UiAction[]): UiAction[] {
     return actions.map((a) => {
@@ -176,7 +204,13 @@ export class Wrist {
             }
             if (a.id === "fg-explore") this.home();
           }
-          return a.act(value, file);
+          const result = a.act(value, file);
+          // Only direct manipulation closes the tray. Configuration, destructive
+          // commands, messages, grants and confirmations remain explicit.
+          if (this.f.inXR && ((readyToDraw(a.id) && a.on?.()) || (a.id === "fg-explore" && this.f.exploring))) {
+            this.dismiss?.();
+          }
+          return result;
         },
       };
     });

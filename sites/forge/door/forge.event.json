@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1797381862,
+  "created_at": 1797402634,
   "tags": [
     [
       "d",
@@ -20,16 +20,16 @@
     ],
     [
       "preview",
-      "https://forge.bitblocks.network/previews/25c30bc92c0e2b435cf6890042dbefa1807fadc85fc8d9f820bf42ee80ed7cd2.webp",
+      "https://forge.bitblocks.network/previews/caa6b28410a26bdf6ab3094a49462d93323979f89c4bcd6c721dea3eca04ce9d.webp",
       "pano",
-      "25c30bc92c0e2b435cf6890042dbefa1807fadc85fc8d9f820bf42ee80ed7cd2",
+      "caa6b28410a26bdf6ab3094a49462d93323979f89c4bcd6c721dea3eca04ce9d",
       "2048x1024"
     ],
     [
       "preview",
-      "https://forge.bitblocks.network/previews/506013eeab854d7b15c2648eb2334e7dfae798984f42553d8e757cf47f152c75.webp",
+      "https://forge.bitblocks.network/previews/2067f6728c14631c46d980c56a42859d417fa3f8b052a6d497386a04aeb9ab3d.webp",
       "pano-soft",
-      "506013eeab854d7b15c2648eb2334e7dfae798984f42553d8e757cf47f152c75",
+      "2067f6728c14631c46d980c56a42859d417fa3f8b052a6d497386a04aeb9ab3d",
       "256x128"
     ],
     [
@@ -145,8 +145,8 @@
       "Spatial world listing: The Forge · Alpha"
     ]
   ],
-  "content": "Start on a blank canvas in VR, desktop or mobile. In VR point at Forge tools or turn your wrist up and select Forge. Choose Terrain and Add ground, close the menu and hold the trigger to sculpt. Find Emberwick, shown in the preview, and other examples in My Worlds. Save locally or privately with BitLogin. Editing terrain underfoot may shift your viewpoint. #forge",
+  "content": "Start on a blank gray grid in VR, desktop or mobile. Turn your wrist up and choose Forge, then Terrain and Add ground. Hold the trigger to sculpt. At a desk, choose a tool on the left and adjust it on the right. Find examples in My Worlds. Save locally or privately with BitLogin. Editing terrain underfoot may shift your viewpoint. #forge",
   "pubkey": "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396",
-  "id": "f4425c4d39920c81f9482291476735f3ed39a856a72efa379e530d75f7a80316",
-  "sig": "519de55d76563b058b6d5883129a9bdc7e60c21150040dec4cdae386d2cd94f7800d989bef2377446ee93f368d207bc2973a69a7e886b50d55697d2303d49090"
+  "id": "1c70b0499a8ab02182a91eadd428c817ca95b360bebfe62fafeb47b0d9f207f1",
+  "sig": "3cb43f107ef0e5d4c67082c2d6c6ff75ca4d56cd4463cc43a465caa47ea669dec5a680bccdbb606c5c5c9c29238d937e774dd40a651af0198f92ccc2b638db50"
 }

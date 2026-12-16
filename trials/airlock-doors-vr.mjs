@@ -110,6 +110,22 @@ async function visit({ immersive, refuseFirst = false }) {
     const t0 = Date.now();
     const done = await until(async () => {
       const s = await crossing();
+      if (process.env.FORGE_EDITOR === "1" && s === "opening" && !seen.includes(s)) {
+        const atDoor = await ev(() => {
+          let scene = window.__nswpTest.console.group;
+          while (scene.parent) scene = scene.parent;
+          const table = scene.getObjectByName("forge-terrain");
+          window.__tableAtDoor = table?.matrixWorld.toArray();
+          return { visible: table?.visible, scale: table?.scale.x, overview: window.__nswpTest.state.forge?.overview };
+        });
+        const vr = (await xr()) === "presenting";
+        check("Forge miniature visible during opening " + (vr ? "XR" : "desk") + (refuseFirst ? " after offer" : ""),
+          atDoor.visible && atDoor.overview && (vr ? atDoor.scale === .017 : atDoor.scale < .1), atDoor);
+        if (process.env.FORGE_PREVIEW && vr) {
+          await page.waitForTimeout(680);
+          await page.screenshot({ path: "/tmp/forge-vr-opening.png" });
+        }
+      }
       if (seen.at(-1) !== s) seen.push(s);
       return s === "none";
     }, ms);

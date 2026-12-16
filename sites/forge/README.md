@@ -1,14 +1,32 @@
 # Forge Alpha
 
+**Desktop workspace.** The top bar holds Worlds, history, view controls, Comments, Team, HUD, Editor and Explore. The arch stays in the upper right. Select a tool on the left to draw straight away. The right panel shows that tool’s properties. Use the small row above the canvas for snapping, tracing and other frequent adjustments. Close the panel with Done to keep drawing, or open Editor for the full settings. On compact screens the controls fold back into the scrollable strip.
+
 **Start at a desk.** A blank editor opens in **Overview**. Choose **Room** and drag a rectangle at least 3 m across in each direction. The mint threshold shows the entrance. Without a nearby floor it faces the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
 
-**On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** the blank editor starts in God’s eye with a tabletop landscape and no preset doors. Grip to move it, then spread both grips to zoom. Choose **Return to ground** to walk. Turn the wrist toward you and choose the Forge tile for Editor or My Worlds. Co-op is under Editor. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+**On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** the blank editor starts in God’s eye with a tabletop landscape and no preset doors. Grip to move it, then spread both grips to zoom. Choose **Return to ground** to walk. Turn the wrist toward you and choose the Forge tile for Editor or My Worlds. The large wrist tiles use the desktop toolbar icons. Co-op is under Editor. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+
+## Desktop shortcuts and sculpting
+
+The docked workspace stays open at 941 CSS pixels wide and above, even on short laptop screens. Choose **Room** for the architecture inspector. **Explore** tests the level on foot. Choose **Edit** and then **Overview** to resume tabletop editing.
+
+In desktop Overview use **V** for Select, **H** for Pan, **B** for Raise and **E** for Dig. Hold **Space** while dragging to pan temporarily. **[** and **]** change brush size. Add **Shift** to change the inner radius. **G** toggles snap, **T** tilts an idle map and **F2** switches between Edit and Explore. Use **Ctrl** or **Cmd** with **Z** to undo and **Shift + Z** to redo. Typing takes precedence. On foot Space remains Jump.
+
+Choose a terrain tool and adjust its properties on the right. In VR reopen **Terrain → Brush profile** after selecting the tool. Each pass applies once along its path. Drag again to build up or cut deeper.
+
+- **Round** feathers smoothly. **Ridge** makes a narrow crest. **Linear** makes a constant grade. Inner radius controls how much of the center gets full strength.
+- **Level** blends toward the height where the stroke started. **Volume** restores the original spherical brush for overhangs and tunnels. Both are available with Raise and Dig.
+- Height or depth sets the central change on a clean pass, limited to 45% of radius to keep it within the active layer. Noise varies relief. Feature size controls its wavelength.
+- **Erode** cycles Runoff, Strata, Gullies and Scree in the options row. These are seeded patterns, not a water simulation. **Smooth** blends toward sampled neighboring heights. Both have three strengths.
+- The world stores the settings and path with each new gesture. Earlier strokes keep their original shape. Everyone editing a new profile together needs an updated Forge client.
 
 ## Move between map and street
 
-In God’s eye the black figure at the edge is 1.8 m tall. On a flat overhead map it faces the screen for readability. Tilt the map or use the headset to see it standing on its base. X is red, Y is green and points up, Z is blue. Choose **XYZ** on the toolbar or **Scale figure & XYZ** on the wrist to hide both guides. The guides never become part of the world or its door preview.
+In God’s eye the black figure at the edge is 1.8 m tall. On a flat overhead map it faces the screen for readability. Tilt the map or use the headset to see it standing on its base. The monochrome XYZ compass follows the map orientation in the lower right of the desktop viewport. In VR, raise either forearm to see it above the arch while the menu is closed. Y is up. Choose **XYZ** on the toolbar or **Scale figure & XYZ** on the wrist to hide both guides. The guides never become part of the world or its door preview.
 
-The wrist opens to categories. For example choose **Nature → Water & rivers** for rivers or **Build → Grid & alignment** for snapping. Back returns one level. The controller trigger operates the selected tool with the menu closed.
+Coming through the editor door in VR, the model waits just beyond the sill. Grip to bring it closer or use **Fit landscape to view**. A direct headset visit starts with the model close at hand. Published games keep their own player entrances.
+
+Turn your wrist and press **Forge**. Pick **Build → Room**, **Terrain → Add ground** or **Nature → Water → River**. The tray closes when you choose a drawing tool. Drag with the trigger. Press Forge again for the same tool’s settings. **‹ Tools** brings back the categories. Inside a group, go back one level or press **All tools** to jump to the start. Settings and confirmations stay open. Use **My Worlds** for saves and the Arch for BitPortal.
 
 Open **Overview**. With **Pan** selected, drag to move the landscape and double-click open ground to stand there. Scroll at the point you want to inspect. Right-drag or hold Shift and drag to orbit and tilt. Middle drag pans even with a brush selected. **Fit** restores the overhead view. On touch, use two fingers to pan, pinch and turn, **Tilt** to switch angle, then **Walk** and tap open ground. In VR use the grips to move and scale the miniature and **Walk** to land.
 
@@ -16,7 +34,7 @@ The **Forge** inspector on desktop and touch keeps tool settings beside the canv
 
 ## Leave a spatial comment
 
-1. Open Woodland Dive in the editor at `/?edit=woodland-dive`. In **Comments**, choose a pen colour and width. Choose **Done** to close the inspector. In VR use **Editor → Comments** on your wrist.
+1. Open Woodland Dive in the editor at `/?edit=woodland-dive`. In **Comments**, choose a pen colour and width. Choose **Done** to close the inspector. In VR press **Editor → Comments** for pen settings and private reviews, then lower your wrist to draw.
 2. Tap to pin or hold and drag to draw. **Surface** follows terrain, building collision and signs. Water and foliage are not pick targets. Use **Plane** to continue at the depth of the first hit of a stroke, even across a gap. **Controller tip** draws in midair in VR. Undo and redo affect strokes while drawing. Changing scale keeps the marks in recipe space.
 3. In VR press **B** or choose **Finish drawing**. **Y** undoes a stroke. Cycle the drawing’s colour or keep it, then choose **Dictate message**, **Type message** or **Save drawing only**. Check your words and choose **Save comment on device**. Drawing-only notes carry the label “Drawing only”. Closing the menu cancels voice and keeps the drawing. On desktop and touch reopen **Comments**, dictate or type in the field, then press Enter.
 

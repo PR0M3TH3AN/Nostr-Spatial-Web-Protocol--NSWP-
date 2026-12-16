@@ -1,4 +1,4 @@
-// Capture the editable Emberwick example, with external requests disabled. Use the kit's full and softened preview sizes.
+// Capture the blank gray editor, with external requests disabled. Use the kit's full and softened preview sizes.
 import { createHash } from "node:crypto";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, extname } from "node:path";
@@ -69,8 +69,14 @@ try {
       return route.fulfill({ body: readFileSync(join(dist, path)), contentType: types[extname(path)] ?? "application/octet-stream", headers: rules(path) });
     } catch { return route.fulfill({ status: 404 }); }
   });
-  await page.goto("https://forge.test/?edit=emberwick");
+  await page.goto("https://forge.test/");
   await page.waitForFunction(() => window.__nswpTest?.state?.["forge-ready"] && window.__nswpTest.state.ready, null, { timeout: 90000 });
+  await page.waitForFunction(() => window.__nswpTest.state.forge.overview);
+  // A tilted tabletop reads through the door, including at the horizon.
+  await page.getByLabel("Forge workspace").getByRole("button", {name:"Tilt", exact:true}).click();
+  await page.mouse.move(640,360);
+  await page.mouse.wheel(0,-295);
+  await page.waitForTimeout(500);
   const shot = await page.evaluate(() => window.__nswpTest.capturePreview(2048));
   const picture = await keep("forge", shot);
   const file = join(dir, "door", "world.json");

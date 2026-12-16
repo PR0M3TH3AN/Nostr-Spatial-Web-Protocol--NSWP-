@@ -535,6 +535,7 @@ try {
     // A hill: a sweep across the hills ahead.
     await drag(page, [430, 410], [670, 400]);
     const f1 = await settled(1);
+    check("desk: default surface pass records its falloff", await ev(()=>window.__forge.recipe().edits.at(-1)?.profile?.curve==="round"), f1);
     const where1 = await ev(() => window.__nswpTest.where());
     check("desk: a drag adds one stroke, a new root", !!f1 && f1.root !== f0.root, f1);
     check("desk: sculpting is not a walk: they stand where they stood", Math.hypot(where1[0] - where0[0], where1[1] - where0[1]) < 0.05, {
@@ -547,7 +548,14 @@ try {
     // A cave: dig into the same ground.
     check("desk: Dig pressed on its toolbar", await press(/^Dig/), null);
     await d.until(async () => (await forge())?.mode === "dig", 5000);
-    // The wheel over the view (the mouse is still on the bar's Dig).
+    // Dig defaults to a surface pass. To cut a cave and later exercise
+    // burial recovery, explicitly use the full sphere for these gestures.
+    const panel = page.getByLabel("Forge inspector");
+    for (const shape of ["Round","Ridge","Linear","Level"])
+      await panel.getByRole("button", {name:"Curve · "+shape,exact:true}).click({timeout:4000});
+    await panel.getByRole("button",{name:"Curve · Volume",exact:true}).waitFor();
+    check("desk: the volume brush is selectable", (await forge()).brushCurve === "Volume", await forge());
+    // The wheel over the view.
     await page.mouse.move(550, 380);
     for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100);
     await drag(page, [520, 405], [580, 402], 8);
@@ -591,7 +599,7 @@ try {
     await frames(30);
     const walked = await ev(() => ({ off: window.__forge.offset(), where: window.__nswpTest.where() }));
     check("desk: walking elsewhere, the ground under them is followed", walked.off !== off0, { off0, walked });
-    // Buried: the biggest add over their own head brings them up out of it.
+    // Buried: the biggest volume add over their own head brings them up out of it.
     await press(/Add ground/);
     await d.until(async () => (await forge())?.mode === "add", 5000);
     await page.mouse.move(550, 380);
@@ -600,6 +608,7 @@ try {
     await frames(8);
     const before = (await forge()).respawns;
     const offBefore = await ev(() => window.__forge.offset());
+    check("desk: Raise retained Volume for the burial test", (await forge()).brushCurve === "Volume", await forge());
     await drag(page, [550, 420], [552, 418], 2);
     const b = await settled(3);
     await d.until(async () => !(await forge())?.settling, 5000);
@@ -745,7 +754,7 @@ try {
     await click("Editor");
     const sheet = m.page.getByLabel("Forge inspector");
     const row = async name => sheet.getByRole("button", { name }).first().click({ timeout: 4000 });
-    check("dock: select opens brush inspector, sheet covers shortcuts", await sheet.getByText(/Repaint gray/).first().isVisible() && !await dock.isVisible(), await m.forge());
+    check("dock: select opens properties beside the accessible tool rail", await sheet.getByText(/Repaint gray/).first().isVisible() && await dock.isVisible() && await dock.getByRole("button", {name:"Room",exact:true}).isVisible(), await m.forge());
     await row(/New brushes · Standard/);
     check("build: Fine changes defaults without editing the selection", await sheet.getByText(/Snap · 0.25 m/).first().isVisible() &&
       (await m.forge()).root === room, await m.forge());
@@ -793,7 +802,7 @@ try {
     for (const label of ["Selected · Tint", "Selected · Power", "Selected · Range", "Ambient ·", "Sun ·", "Sun direction ·", "Sun altitude ·"]) {
       await row(new RegExp("^" + label));
       check("lighting: " + label, await until(f => f.ready && f.root !== a.root && f.meshing.bytes === a.meshing.bytes), await m.forge());
-      await row(/^Undo/);
+      await click("Undo");
       check("lighting: undo " + label, await until(f => f.ready && f.root === a.root), await m.forge());
     }
     await row(/^Sky ·/);
@@ -1329,6 +1338,13 @@ try {
       ["‹ Tools"], ["Kits"], ["‹ Tools"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["‹ Tools"], ["My Worlds"]]) {
       const pressed = await ev(n => window.__nswpTest.console.pressLabelled(n), name);
       await frames(3);
+      if (tool) {
+        const closed = await consoleState();
+        check("wrist: " + name + " ready to use without Close", !closed.open, closed);
+        const reopened = await ev(() => window.__nswpTest.console.pressLabelled("Forge"));
+        await frames(3);
+        check("wrist: " + name + " settings reopen", reopened && (await consoleState()).open, await consoleState());
+      }
       const f = await forge(), menu = await consoleState();
       if (["Forge","Build","Room","Lighting","Place light"].includes(name)) {
         const ids = await ev(() => window.__nswpTest.controls.view().sections.find(s => s.id === "forge").items.map(r => r.id));

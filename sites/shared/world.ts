@@ -242,6 +242,9 @@ export interface WorldKit {
 }
 
 export interface WorldHandle {
+  /** Optional first frame behind the arrival doors. The frame is fixed when the chamber is placed.
+   * Return false while loading. A failed scene must never trap the visitor in the chamber. */
+  prepareArrival?(frame: { origin: THREE.Vector3; forward: THREE.Vector3 }, xr: boolean): boolean;
   update?(t: number, dt: number): void;
   /** Temporarily leave the cursor with a desktop editor, without changing the visitor's settings. */
   freeCursor?(): boolean;
@@ -2661,7 +2664,18 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let offered = backToHeadset;
   if (context) {
     camera.updateMatrixWorld(true);
-    crossing.arrive({ title: cfg.title, address: location.host, ready: opened, hold: () => offered });
+    const prepare = handle.prepareArrival;
+    const frame = prepare && {
+      origin: camera.getWorldPosition(new THREE.Vector3()),
+      forward: camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize(),
+    };
+    let started: number | undefined;
+    crossing.arrive({ title: cfg.title, address: location.host, ready: opened, hold: () => {
+      if (offered) return true;
+      if (!frame || !prepare) return false;
+      started ??= performance.now();
+      return performance.now() - started < 5000 && !prepare(frame, renderer.xr.isPresenting);
+    } });
   }
   let facedBy: number | null = null;
   hooks.faced = () => facedBy;

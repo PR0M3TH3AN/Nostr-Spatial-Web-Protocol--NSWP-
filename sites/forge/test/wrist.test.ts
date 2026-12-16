@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { toolPaths, toolStroke, toolbarInk } from "../src/tool-icons.js";
+import { illustrated } from "../src/wrist-art.js";
 import type { Forge } from "../src/forge.js";
 import { Wrist } from "../src/wrist.js";
 
@@ -53,7 +55,7 @@ it("the wrist starts with categories, shows only relevant settings and backs up 
   editor.mode = "add";
   expect(ids()).toContain("forge-bigger");
   press("fg-wrist-plants");
-  expect(ids()).toEqual(["fg-wrist-back", "fg-plant-pine"]);
+  expect(ids()).toEqual(["fg-wrist-back", "fg-wrist-home", "fg-plant-pine"]);
   press("fg-wrist-back");
   expect(ids()).toContain("forge-add");
   press("fg-wrist-back");
@@ -73,7 +75,7 @@ it("an empty transform page stays hidden and an unrelated brush width stays out 
   expect(ids()).toContain("fg-buildx-plus");
   editor.panel = "nature";
   press("fg-wrist-water");
-  expect(ids()).toEqual(["fg-wrist-back", "fg-land-river", "fg-width-up"]);
+  expect(ids()).toEqual(["fg-wrist-back", "fg-wrist-home", "fg-land-river", "fg-width-up"]);
   editor.blockout.layer = "forest";
   expect(ids()).not.toContain("fg-width-up");
 });
@@ -93,4 +95,59 @@ it("exploring hides authoring actions until returning to edit", () => {
   const { editor, ids } = menu();
   editor.exploring = true;
   expect(ids()).toEqual(["fg-explore"]);
+});
+
+it("a brush selection closes once and reopens on its controls, with a direct path home", () => {
+  const { editor, wrist } = menu();
+  let draw = false, closed = 0;
+  const rows = wrist.arrange(wrist.navigation(), [
+    { id: "fg-tab-terrain", label: "Terrain", act() {} },
+    { id: "fg-plant-pine", label: "Pine", on: () => draw, act() { draw = !draw; } },
+    { id: "fg-size-terrain", label: "Size", act() {} },
+  ], () => closed++);
+  const get = (id: string) => rows.find(r => r.id === id && !r.hidden?.())!;
+  expect(get("fg-tab-terrain").kind).toBe("tile");
+  get("fg-tab-terrain").act();
+  get("fg-wrist-plants").act();
+  expect(closed).toBe(0);
+  expect(get("fg-plant-pine").kind).toBe("tile");
+  get("fg-plant-pine").act();
+  expect(closed).toBe(1);
+  get("fg-size-terrain").act();
+  expect(closed).toBe(1);
+  get("fg-wrist-home").act();
+  expect(get("fg-tab-terrain")).toBeDefined();
+  editor.inXR = false;
+  expect(get("fg-tab-terrain").kind).toBeUndefined();
+  expect(get("fg-tab-terrain").picture).toBeUndefined();
+  get("fg-plant-pine").act();
+  get("fg-plant-pine").act();
+  expect(closed).toBe(1);
+});
+
+it("draws the desktop outlines on the wrist and reuses the raster between frames", () => {
+  const stroke = vi.fn();
+  const context = { translate() {}, scale() {}, stroke, lineWidth: 0, strokeStyle: "", lineJoin: "" };
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
+  vi.stubGlobal("Path2D", class { constructor(public path: string) {} });
+  try {
+    const shortcuts = {
+      "fg-tab-comments": "Comments", "fg-tab-hud": "HUD", "fg-tab-kits": "Kits", "fg-tab-nature": "Nature",
+      "fg-tab-entities": "Entities", "fg-tab-lighting": "Light", "fg-explore": "Explore",
+      "forge-view": "View", "forge-walk": "Walk", "forge-add": "Raise", "forge-dig": "Dig",
+      "fg-smooth": "Smooth", "fg-erode": "Erode", "fg-wrist-plants": "Plant",
+      "fg-build-wall": "Wall", "fg-build-room": "Room", "fg-build-floor": "Floor",
+      "fg-build-select": "Select", "fg-build-path": "Path", "fg-sign": "Signs", "fg-zones": "Volumes",
+    } as const;
+    for (const [id, key] of Object.entries(shortcuts)) {
+      const tile = illustrated({ id, label: key, act() {} }, () => true);
+      const image = tile.picture!();
+      expect(stroke).toHaveBeenLastCalledWith(expect.objectContaining({ path: toolPaths[key] }));
+      expect(tile.picture!()).toBe(image);
+    }
+    expect(stroke).toHaveBeenCalledTimes(Object.keys(shortcuts).length);
+    expect(context).toMatchObject({ lineWidth: toolStroke, strokeStyle: toolbarInk, lineJoin: "round" });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

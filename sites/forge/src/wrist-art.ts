@@ -1,0 +1,83 @@
+import type { UiAction } from "nswp-sdk/ui";
+import { toolPaths as tools, toolStroke, toolbarInk } from "./tool-icons.js";
+
+// The wrist groups several desktop shortcuts into a category. Use a familiar
+// shortcut for its cover, and a distinct outline for each extra brush.
+const rock = "M2 16l4-8 9-3 7 7-2 7-9 2zM6 8l6 4 7-3m-7 3-1 9";
+const forest = "M7 5L2 16h8M7 16v4M16 2L9 17h14zM16 17v5";
+const grass = "M6 21Q6 13 2 8Q8 9 10 15Q10 8 15 4Q13 10 14 15Q17 9 22 9Q18 15 18 21Z";
+const erase = "M3 14l11-11 7 7-11 11H9zM8 9l7 7M9 21h13";
+const icons: Record<string, string> = {
+  "fg-tab-build": tools.Inside, "fg-tab-terrain": tools.Raise,
+  "fg-tab-nature": tools.Nature, "fg-tab-lighting": tools.Light,
+  "fg-tab-entities": tools.Entities, "fg-tab-hud": tools.HUD,
+  "fg-tab-kits": tools.Kits, "fg-tab-comments": tools.Comments, "fg-tab-team": tools.Team,
+  "fg-explore": tools.Explore, "forge-view": tools.View, "forge-walk": tools.Walk,
+  "forge-add": tools.Raise, "forge-dig": tools.Dig, "fg-smooth": tools.Smooth, "fg-erode": tools.Erode,
+  "fg-build-wall": tools.Wall, "fg-build-room": tools.Room, "fg-build-floor": tools.Floor,
+  "fg-build-path": tools.Path, "fg-build-select": tools.Select,
+  "fg-lighting-select": tools.Select, "fg-lighting-light": tools.Light,
+  "fg-spawn": tools.Entities, "fg-sign": tools.Signs, "fg-zones": tools.Volumes,
+  "fg-wrist-plants": tools.Plant, "fg-wrist-ground": rock, "fg-wrist-water": tools.Nature,
+  "fg-wrist-forest": forest, "fg-wrist-paint": "M4 14l11-11a4 4 0 0 1 6 5L11 18C10 22 6 22 2 21Q5 19 4 14zM5 14l6 4",
+  "fg-wind": "M2 8h10a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3",
+  "fg-wrist-sky": "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
+  "fg-wrist-skybox": "M2 19L9 6l4 7 3-5 6 11zM6 12l3 2 3-2M13 13l2 3",
+  "fg-plant-oak": "M7 17C1 17 1 8 6 8C7 1 17 1 18 8C23 8 23 17 17 17zM12 22V10m0 5 4-3",
+  "fg-plant-pine": "M12 2l6 8h-3l6 8H3l6-8H6zM12 18v4",
+  "fg-plant-grass": grass, "fg-plant-erase": erase,
+  "fg-plant-fern": "M12 21V9M12 13Q2 13 3 5Q10 5 12 13M12 17Q12 8 21 9Q20 17 12 17M12 20Q4 21 3 15Q10 14 12 20",
+  "fg-land-pond": tools.Nature, "fg-land-river": tools.Runoff, "fg-land-drain": erase,
+  "fg-land-forest": forest, "fg-land-grow": tools.Jump, "fg-land-shrink": "M12 3v17m-7-7 7 7 7-7",
+  "fg-land-clear": erase, "fg-land-grass": grass, "fg-land-rock": rock, "fg-land-restore": erase,
+  "fg-land-sand": "M2 17q5-8 10-3t10-2M2 21h20M5 8h2m4-4h2m4 5h2",
+  "fg-land-soil": "M2 7l10-3 10 3v10l-10 3-10-3zM2 7l10 3 10-3M2 12l10 3 10-3m-10-2v10",
+};
+const names: Record<string, string> = {
+  "fg-wrist-plants": "Plants", "fg-wrist-ground": "Ground", "fg-wrist-water": "Water", "fg-wrist-paint": "Textures",
+  "fg-wrist-forest": "Forest", "fg-wrist-sky": "Daylight", "fg-wrist-skybox": "Skybox", "fg-smooth": "Smooth",
+  "fg-land-river": "River", "fg-land-pond": "Pond", "fg-zones": "Volumes", "fg-sign": "Signs",
+  "fg-land-forest": "Forest", "fg-land-shrink": "Shrink", "fg-land-grow": "Grow", "fg-land-clear": "Clear",
+  "fg-land-restore": "Erase", "fg-plant-erase": "Erase",
+};
+// One raster per distinct path, created only when a visible tile needs it.
+const pictures = new Map<string, HTMLCanvasElement>();
+function stamp(path: string) {
+  let canvas = pictures.get(path);
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 192;
+    const g = canvas.getContext("2d")!;
+    // Retain comfortable margins around the enlarged toolbar glyph.
+    g.translate(24, 24);
+    g.scale(6, 6);
+    g.lineJoin = "round";
+    g.lineWidth = toolStroke;
+    g.strokeStyle = toolbarInk;
+    g.stroke(new Path2D(path));
+    pictures.set(path, canvas);
+  }
+  return canvas;
+}
+
+export const readyToDraw = (id: string) =>
+  /^(forge-(add|dig|walk)|fg-(build-(wall|floor|room|path|select)|lighting-(light|select)|plant-.+|land-.+|erode|smooth|spawn))$/.test(id);
+export function priority(id: string) {
+  if (id === "fg-wrist-back" || id === "fg-wrist-home") return 0;
+  if (id === "forge-reference" || id === "forge-fit") return 0;
+  if (id.startsWith("fg-tab-")) return 1;
+  if (id === "forge-add" || id === "forge-dig") return 2;
+  if (icons[id]) return id.startsWith("fg-wrist-") ? 4 : 3;
+  return 5;
+}
+export function illustrated(a: UiAction, xr: () => boolean): UiAction {
+  const icon = icons[a.id];
+  if (!icon) return a;
+  return {
+    ...a,
+    get kind() { return xr() ? "tile" as const : a.kind; },
+    get label() { return xr() ? names[a.id] ?? a.label : a.label; },
+    get picture() { return xr() ? picture : a.picture; },
+  };
+  function picture() { return stamp(icon); }
+}

@@ -71,6 +71,23 @@ export class Overview {
     m.position.add(this.tmp.set(0, -4 * m.scale.x, 0).applyQuaternion(m.quaternion));
     m.updateMatrixWorld();
   }
+  /** The chamber doors are 1.86 m from the centre. Keep the entire square beyond
+   * the sill, even when the visitor leans or looks sideways before it opens. */
+  atDoor(origin: THREE.Vector3, forward: THREE.Vector3, eyeHeight: number) {
+    this.reset();
+    this.active = true;
+    this.landing = false;
+    this.pitch = 0;
+    const m = this.model;
+    const direction = this.tmp.copy(forward).setY(0);
+    if (direction.lengthSq() < .01) direction.set(0, 0, -1);
+    m.scale.setScalar(.017);
+    m.position.copy(origin).addScaledVector(direction.normalize(), 2.58);
+    m.position.y = Math.max(.45, eyeHeight - .75) - 4 * m.scale.x;
+    m.quaternion.setFromAxisAngle(up, Math.atan2(-direction.x, -direction.z));
+    this.screenRight.set(1, 0, 0).applyQuaternion(m.quaternion);
+    m.updateMatrixWorld();
+  }
   exit(height: number) {
     this.reset();
     this.active = this.landing = false;

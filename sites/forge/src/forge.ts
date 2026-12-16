@@ -16,7 +16,7 @@ import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
 import {changedChannels,basin} from "./voxel/basins.js";
 import { bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
-import { LIMITS, recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
+import { LIMITS, recipeText, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
@@ -117,6 +117,7 @@ export class Forge {
   private cursor = 0;
   readonly view = new Overview(this.group);
   private switching = false;
+  get busyDrawing() { return this.hand != null || this.blockout.drawing; }
   get transitioning() { return this.switching; }
   // A world-local choice. Never overwrite the visitor's movement preference in other worlds.
   startOffer?: { visible(): boolean; resume(): void; dismiss(): void };
@@ -197,6 +198,19 @@ export class Forge {
   readonly radii: Partial<Record<Stroke["op"], number>> = {};
   pattern: NonNullable<Stroke["pattern"]> = "runoff";
   strength = 2;
+  readonly profile: BrushProfile = { curve:"round", core:10, height:400, noise:0, scale:2000 };
+  volume = false;
+  get shaping() { return this.mode === "add" || this.mode === "dig"; }
+  get brushHeight() { return Math.min(this.profile.height, Math.floor(this.radiusM*45)*10); }
+  get spherical() { return this.shaping && this.volume; }
+  get curve() { return !this.shaping && this.profile.curve === "level" ? "round" : this.profile.curve; }
+  get curveLabel() { return this.spherical ? "Volume" : this.curve[0]!.toUpperCase() + this.curve.slice(1); }
+  adjustCore(step:number) {
+    if (this.spherical) return;
+    this.profile.core = Math.max(0,Math.min(85,this.profile.core+step));
+    this.note();
+    this.kit.controls.add();
+  }
   get intensity() { return ["Light", "Medium", "Deep"][this.strength - 1]!; }
   get root(): string | null {
     return this.displayed.root;
@@ -216,6 +230,7 @@ export class Forge {
   private built = false;
   private renderer: THREE.WebGLRenderer | null = null;
   private camera: THREE.Camera | null = null;
+  get editorCamera() { return this.camera; }
   private readonly ray = new THREE.Raycaster();
   // The kit only needs to know whether the terrain claims this trigger. Avoid a second raycast
   // against every triangle in every chunk each time it checks for a pointed-at action.
@@ -224,6 +239,8 @@ export class Forge {
   private readonly localRay = new THREE.Ray();
   private readonly inverse = new THREE.Matrix4();
   private readonly brush: THREE.Mesh;
+  private readonly coreRing = new THREE.Mesh(new THREE.RingGeometry(.965,1,48),
+    new THREE.MeshBasicMaterial({ color:0xffffff, side:THREE.DoubleSide, transparent:true, opacity:.85, depthWrite:false }));
   private means: { done(): void } | null = null;
   private rootSign: THREE.Sprite | null = null;
   /** Signs held above the ground under them, wherever a stroke puts it: each with the top of that ground (m). */
@@ -291,6 +308,9 @@ export class Forge {
       new THREE.MeshBasicMaterial({ color: 0x8cff6a, transparent: true, opacity: 0.25, depthWrite: false }),
     );
     this.brush.visible = false;
+    this.coreRing.rotation.x = -Math.PI/2;
+    this.coreRing.position.y = 1.01;
+    this.brush.add(this.coreRing);
     this.group.add(this.brush);
     const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
     this.jobs = new MeshJobs(n);
@@ -439,7 +459,9 @@ export class Forge {
     const id = (this.displayed.history.at(-1)?.id ?? 0) + 1;
     if (!Number.isSafeInteger(id)) return (this.refuse("No more stroke IDs are available."), false);
     const erosion = this.mode === "smooth" ? {strength:this.strength} : this.mode === "erode" ? { pattern: this.pattern, strength: this.strength } : {};
-    this.stroke = { s: { id, op: this.mode, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand };
+    // Freeze the settings on press. Peers and undo replay the gesture alone.
+    const shape = this.spherical ? {} : { profile:{...this.profile, height:this.brushHeight, curve:this.curve} };
+    this.stroke = { s: { id, op: this.mode, ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand };
     this.preview(chunksTouched(this.recipe(), this.stroke.s).map(keyOf));
     this.note();
     return true;
@@ -465,6 +487,7 @@ export class Forge {
     const last = st.s.pointsMm[st.s.pointsMm.length - 1]!;
     if(st.s.op==="smooth" && Math.hypot(at.x*1000-last[0],at.z*1000-last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING))return;
     const p = this.sculptPoint(at);
+    if (st.s.profile?.curve === "level") p[1] = st.s.pointsMm[0]![1];
     if (hypot3(p[0] - last[0], p[1] - last[1], p[2] - last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING)) return;
     st.s.pointsMm.push(p);
     // Only the chunks the newest piece reaches change.
@@ -858,6 +881,7 @@ export class Forge {
       blocks: this.blockout.state.blocks.length,
       lights: this.blockout.state.lights.length,
       radiusM: this.radiusM,
+      brushCurve:this.curveLabel, brushCore:this.profile.core,
       chunks: this.stats.chunks,
       workers: this.jobs.count,
       // Totals for applied worker results, including previews. Not per-frame render counters.
@@ -1092,7 +1116,7 @@ export class Forge {
       const r = this.recipe();
       const x = r.boundsMm[0]/1000;
       const y = this.groundBelow(r,x+.25,0,r.boundsMm[4]/1000) ?? r.terrain.baseMm/1000;
-      this.guide.position.set(x-5.65, y, 0);
+      this.guide.position.set(x-2.25, y, 0);
     }
     if(this.guide) this.guide.visible = show;
     for (const s of this.signs) {
@@ -1261,14 +1285,6 @@ export class Forge {
     this.arrival=this.checkEntrance(spawn);
     (this.markers??=new ArrivalMarkers(this.group)).show(spawn,this.arrival);
   }
-  private readonly anchorScreen=new THREE.Vector3();
-  inspectorAnchor(){
-    if(!this.arrival||!this.camera||this.renderer?.xr.isPresenting)return;
-    const p=this.arrival.spots[0];
-    const at=this.anchorScreen.set(p.x/1000, (Number.isFinite(p.y)?p.y:4000)/1000+.85,p.z/1000);
-    this.group.localToWorld(at).project(this.camera);
-    if(at.z>=-1 && at.z<=1 && Math.abs(at.x)<1 && Math.abs(at.y)<1)return at;
-  }
   testEntrance(){
     if(!this.ready||this.team?.active)return this.refuse("Finish editing and end co-op to test arrival.");
     const spawn=entrance(this.blockout.state.entities), check=this.checkEntrance(spawn,Math.max(this.lastHead?.y??1.6,1.8));
@@ -1402,8 +1418,15 @@ export class Forge {
     this.kit.controls.add();
   }
 
+  private framedXR?: boolean;
+  tableReady(xr: boolean) {
+    return this.group.visible && this.view.active && this.framedXR === xr;
+  }
+
   /** The renderer and camera, as the frame is drawn (the kit hands them to the scene). */
   watch(blank: boolean): void {
+    // Even on a very slow build, never reveal a partially loaded 1:1 landscape.
+    if (blank) this.group.visible = false;
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
@@ -1416,13 +1439,15 @@ export class Forge {
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.
       const xr = this.inXR;
-      if ((!blank && lastXR === xr) || this.published || !this.ready || this.kit.crossingActive?.()) return;
+      if ((!blank && lastXR === xr) || this.published || !this.ready) return;
       const refit = this.view.active && lastXR !== xr;
       lastXR = xr;
       if (!blank && !refit) return;
       blank = false;
       if (this.playing) return;
       this.view.fit(camera, xr, this.kit.head);
+      this.framedXR = xr;
+      this.group.visible = true;
       this.setMode(this.mode, this.blockout.tool, this.pen.enabled);
       this.placeSigns();
       this.note();
@@ -1458,7 +1483,9 @@ export class Forge {
         angle: b ? Math.atan2(b.y - a.y, b.x - a.x) : 0,
       };
     };
-    let panning = false, orbiting=false;
+    let panning = false, orbiting=false, spacePan=false;
+    addEventListener("keyup", e => { if (e.code === "Space") spacePan = false; }, true);
+    addEventListener("blur", () => { spacePan = false; });
     const pivot=new THREE.Vector3();
     const anchor=(e:PointerEvent|WheelEvent)=>{
       const at=aim(e as PointerEvent);
@@ -1479,7 +1506,7 @@ export class Forge {
       (e) => {
         if (!mine(e))return;
         const orbit=this.view.active&&(e.button===2||e.button===0&&e.shiftKey);
-        const pan=this.view.active&&e.button===1;
+        const pan=this.view.active&&(e.button===1 || spacePan && e.button===0);
         if (e.button !== 0&&!orbit&&!pan) return;
         e.preventDefault();
         e.stopPropagation();
@@ -1595,6 +1622,13 @@ export class Forge {
       const target = e.composedPath()[0];
       if (this.kit.editorCovered?.() || e.defaultPrevented ||
           (target instanceof HTMLElement && (target.isContentEditable || target.matches("textarea,input,select")))) return;
+      if (e.code === "Space" && this.view.active && !this.inXR && !this.playing && !this.switching &&
+          !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing &&
+          !(target instanceof HTMLElement && target.closest("button,[role=button]"))) {
+        if (!e.repeat) spacePan = true;
+        e.preventDefault();
+        return;
+      }
       // Quiet HUD worlds own their keys. Delegate to the one kit jump, including its landing and sounds.
       if (e.code === "Space" && !e.ctrlKey && !e.altKey && !e.metaKey && !this.view.active && !this.editing &&
           !this.switching && !this.hand && !(target instanceof HTMLElement && target.closest("button,[role=button]"))) {
@@ -1635,6 +1669,13 @@ export class Forge {
     this.brush.visible = !!at && (this.editing || this.view.landing) && (!this.blockout.drawing||this.blockout.tool==="land");
     if (at) {
       this.brush.position.copy(at);
+      this.coreRing.visible = false;
+      if (this.mode !== "off" && !this.spherical) {
+        this.brush.scale.set(this.radiusM,.06,this.radiusM);
+        this.coreRing.scale.setScalar(Math.max(.035,this.profile.core/100));
+        this.coreRing.visible = true;
+        return;
+      }
       if(this.pen.enabled){
         this.brush.scale.setScalar(Math.min(.3,.025 / this.group.scale.x));
         this.penColour();
@@ -1692,7 +1733,7 @@ export class Forge {
       }
       return;
     }
-    const blocked = this.switching || this.kit.editingBlocked?.();
+    const blocked = this.switching || this.kit.crossingActive?.() || this.kit.editingBlocked?.();
     if (blocked) this.view.reset();
     const grabbing = !blocked && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
     if (this.grabbing && !grabbing) this.note();

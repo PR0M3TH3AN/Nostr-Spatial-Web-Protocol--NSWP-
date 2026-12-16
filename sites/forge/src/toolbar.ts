@@ -1,3 +1,5 @@
+import { compass } from "./compass.js";
+import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
 import { worldPanel } from "./world-panel.js";
 import { connection } from "./voxel/architecture.js";
@@ -12,7 +14,9 @@ export function toolbar(kit: WorldKit, f: Forge) {
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge workspace");
   host.hidden = true;
-  const sheet=makeInspector(kit,f,host);
+  const wide = matchMedia("(min-width:941px)");
+  const sheet=makeInspector(kit,f,host,wide);
+  const axes = compass();
   f.openInspector=()=>{
     if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
     else sheet.open();
@@ -22,7 +26,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
-    :host { --ink:#edf2f7; --muted:#b7c6d6; --panel:#1b2530; --line:#405061; --active:#ffb45e;
+    :host { --ink:#eeeeee; --muted:#cccccc; --panel:#202020; --line:#424242; --active:#eeeeee;
       position:fixed;right:14px;top:76px;z-index:9;color:var(--ink);font:500 13px/1.35 system-ui,sans-serif;
       width:196px;max-height:calc(100dvh - 94px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
       border:1px solid var(--line);background:var(--panel);box-shadow:0 5px 16px #0003;border-radius:12px;
@@ -31,83 +35,135 @@ export function toolbar(kit: WorldKit, f: Forge) {
     .resume{display:flex;justify-content:center;gap:4px;margin:4px auto;width:fit-content;max-width:100%;
       padding:3px;background:var(--panel);border-radius:24px;flex-wrap:wrap}
     .resume button{min-height:44px;padding:0 9px;justify-content:center;border-radius:22px}
-    .resume button:first-child{background:var(--active);color:#14191f;font-weight:650}
+    .resume button:first-child{background:var(--active);color:#141414;font-weight:650}
     nav[aria-busy=true]{opacity:.6;cursor:progress}
     nav[aria-busy=true] button{cursor:progress}
     nav{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:6px}
     button{font:inherit;border:1px solid transparent;display:flex;align-items:center;gap:6px;white-space:nowrap;
       padding:0 6px;color:inherit;background:transparent;cursor:pointer;min-height:36px;touch-action:manipulation;border-radius:6px}
-    button:hover,button:focus-visible{background:#354657;border-color:var(--muted)}
+    button:hover,button:focus-visible{background:#414141;border-color:var(--muted)}
     button:focus-visible{outline:2px solid var(--active);outline-offset:-2px}
     button:disabled{opacity:.44;cursor:default}
-    button[aria-pressed=true]{background:var(--active);color:#14191f;font-weight:650}
+    button[aria-pressed=true]{background:var(--active);color:#141414;font-weight:650}
     button svg{height:17px;width:17px;flex-shrink:0;pointer-events:none}
     nav button{flex-shrink:0}
-    :host([data-entity]) nav .other-tool,:host([data-entity]) nav hr:nth-of-type(2),:host([data-entity]) nav hr:nth-of-type(3){display:none}
-    .inspector{display:flex;flex-direction:column;position:fixed;z-index:1;background:#1d302ffa;
-      width:212px;max-width:calc(100vw - 24px);padding:9px 10px;color:#fcf7e9;border:1px solid #65857b;
+    @media not all and ${wide.media}{:host([data-entity]) nav .other-tool,:host([data-entity]) nav hr:nth-of-type(2),:host([data-entity]) nav hr:nth-of-type(3){display:none}}
+    .inspector{display:flex;flex-direction:column;position:fixed;z-index:1;background:#202020fa;
+      width:212px;max-width:calc(100vw - 24px);padding:9px 10px;color:#f4f4f4;border:1px solid #555555;
       box-shadow:0 5px 20px #0003;border-radius:18px;box-sizing:border-box}
     .inspector header,.actions{display:flex;align-items:center;justify-content:space-between;gap:4px}
     .inspector header{font-weight:630;padding-left:5px}
-    .inspector small{color:#adf1d4;margin:0 5px 8px;font-size:12px}
+    .inspector small{color:#cccccc;margin:0 5px 8px;font-size:12px}
     .inspector small[data-invalid]{color:#ffb699}
     .inspector button{border-radius:12px;min-width:36px;justify-content:center;flex-direction:row;font-size:12px}
-    .actions button{background:#314b47;min-height:36px;flex:1}
-    .actions button.primary{flex:0 0 auto;min-width:104px;background:#f3c381;color:#192824;font-weight:650}
+    .actions button{background:#333333;min-height:36px;flex:1}
+    .actions button.primary{flex:0 0 auto;min-width:104px;background:#eeeeee;color:#181818;font-weight:650}
     .actions svg{width:15px}
     .actions .primary svg{display:none}
-    .actions button:hover{box-shadow:inset 0 0 0 2px #c0e6da}
+    .actions button:hover{box-shadow:inset 0 0 0 2px #eeeeee}
     .inspector button[disabled]{cursor:default}
     hr{grid-column:1/-1;width:100%;border:0;border-top:1px solid var(--line);margin:3px 0}
-    output{display:block;background:#111923;padding:10px 12px;min-height:51px;font-size:12px;color:var(--muted)}
+    output{display:block;background:#191919;padding:10px 12px;min-height:51px;font-size:12px;color:var(--muted)}
     strong{display:block;font:600 12px/1.5 ui-monospace,monospace;color:var(--active);margin-bottom:3px}
     :host(:not([data-explore])) .play-only{display:none}
     :host([data-explore]) nav{display:flex;justify-content:space-between}
     :host([data-explore]) .editing,:host([data-explore]) hr{display:none}
-    /* Keep the middle of the scene and the Portal bar clear. Names stay
-       visible; precise settings live on the inspector and wrist. */
-    @media(min-width:941px) and (min-height:621px) {
-      :host{--panel:#1d302f;--line:#506562;--ink:#fcf7e9;--muted:#dbdfd3;--active:#f3c381;
-        right:50%;transform:translateX(50%);top:max(14px,env(safe-area-inset-top));width:max-content;max-width:calc(100vw - 164px);
-        overflow:visible;border:none;box-shadow:none;background:transparent}
-      nav{display:flex;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:thin;border:1px solid #536963;background:var(--panel);
-        box-shadow:0 4px 12px #0002;border-radius:24px;gap:2px;padding:4px 8px}
-      hr{height:26px;width:1px;border:0;background:var(--line);margin:0 3px}
-      button{min-width:44px;padding:4px 5px;flex-direction:column;gap:2px;font-size:11px;border-radius:16px}
-      button svg{height:18px;width:18px}
-      button:hover,button:focus-visible{background:#435957}
-      button[aria-pressed=true]{background:var(--active)}
-      output{margin:5px auto 0;width:max-content;min-height:0;background:#1d302fea;border-radius:20px;
-        padding:5px 14px;pointer-events:none}
-      strong{display:inline;margin-right:8px;color:#a6efd0}
-      :host([data-drawing]){pointer-events:none}
-      :host([data-drawing]) nav{display:none}
+    .compass {position:fixed;right:18px;bottom:18px;width:90px;height:90px;pointer-events:none}
+    @media not all and ${wide.media}{.compass{height:64px;width:64px;bottom:14px;right:14px}}
+    @media ${wide.media}{
+      :host{inset:0;width:auto;max-height:none;overflow:visible;background:transparent;pointer-events:none;
+        box-shadow:none;border:none;border-radius:0;--panel:#202020;--muted:#cacaca;--line:#484848;--active:#f4f4f4;--ink:#f4f4f4;
+        --side:clamp(232px,21vw,310px);--rail:132px;--edge:12px}
+      nav{display:contents}
+      nav hr{display:none}
+      .top,.rail,.options,.inspector,.resume{position:fixed;pointer-events:auto;
+        border:1px solid var(--line);background:var(--panel);border-radius:10px;box-shadow:0 3px 10px #0002;box-sizing:border-box}
+      .top{top:12px;left:var(--edge);right:74px;min-height:46px;padding:5px 8px;display:flex;align-items:center;gap:4px;overflow:auto;scrollbar-width:thin}
+      .brand{display:flex;align-items:center;gap:8px;margin:0 12px 0 5px;letter-spacing:.16em;font-size:13px;font-weight:740}
+      .brand svg{width:22px;height:22px}
+      .top section{display:flex;align-items:center;gap:2px}
+      .top section+section{border-left:1px solid #474747;padding-left:6px}
+      .top section:last-child{margin-left:auto}
+      :host([data-explore]) .top{right:auto}
+      :host([data-explore]) .top section:last-child{margin-left:4px}
+      button{min-height:34px;padding:0 8px;font-size:12px;gap:6px;font-weight:520}
+      button:hover,button:focus-visible{background:#3e3e3e;border-color:#666}
+      button:focus-visible{outline-color:white}
+      button[aria-pressed=true],.top button[data-tool=Explore]{background:#eee;color:#181818}
+      .top button[data-tool=Explore]{padding:0 13px;font-weight:650;margin-left:5px}
+      .top [data-tool=Undo],.top [data-tool=Redo]{width:33px;justify-content:center;font-size:0;gap:0}
+      .rail{left:var(--edge);top:70px;width:var(--rail);max-height:calc(100dvh - 86px);padding:0 7px 7px;
+        overflow-y:auto;scrollbar-width:thin;scrollbar-color:#666 transparent}
+      .rail section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+      .rail section+section{margin-top:6px;border-top:1px solid #414141}
+      .rail h2{grid-column:1/-1;margin:10px 5px 3px;font-size:10px;font-weight:620;letter-spacing:.115em;text-transform:uppercase;color:#bbb}
+      .rail button{padding:5px 0;flex-direction:column;justify-content:center;gap:4px;font-size:11px;line-height:14px;min-height:50px}
+      .rail button[aria-pressed=true]:disabled{opacity:1}
+      .rail button svg{height:21px;width:21px}
+      .options{display:flex;gap:2px;max-width:calc(100vw - var(--side) - 196px);overflow-x:auto;
+        padding:4px;top:70px;left:156px;scrollbar-width:thin}
+      .options:not(:has(button:not([hidden]))){display:none}
+      .inspector{right:var(--edge);top:70px;width:var(--side)}
+      .actions button,.inspector button{background:#343434;color:#eee}
+      .actions .primary{background:#eee;color:#202020}
+      .inspector small{color:#ccc}
+      output{position:fixed;bottom:13px;left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;
+        color:#ddd;padding:8px 13px;min-height:0;max-width:calc(100vw - 330px);border-radius:7px;background:#202020f7;line-height:1.4}
+      strong{margin:0;color:white;white-space:nowrap;font-size:12px;padding-right:12px;border-right:1px solid #555}
+      .resume{left:50%;transform:translateX(-50%);top:69px;margin:0;z-index:2;padding:5px}
+      .resume:not([hidden])~nav .options{top:130px}
+      .resume button:first-child{border-radius:6px}
+      :host([data-explore]) nav{display:contents}
+      :host([data-explore]) .rail,:host([data-explore]) .options,:host([data-explore]) .top section:nth-of-type(2){display:none}
+      :host([data-drawing]) .top,:host([data-drawing]) .rail,:host([data-drawing]) .options{pointer-events:none;opacity:.6}
+      @media(max-height:860px){
+        .rail button{min-height:42px;padding:3px 0;gap:2px}
+        .rail button svg{height:18px;width:18px}
+        .rail h2{margin:7px 5px 2px}
+      }
+      @media(max-height:710px){
+        .rail button{min-height:37px;padding:2px 0;gap:1px}
+        .rail button svg{height:16px;width:16px}
+        .rail h2{margin:5px 5px 1px}
+        .rail section+section{margin-top:4px}
+      }
+      @media(max-height:650px){
+        .rail section{row-gap:1px}
+        .rail section+section{margin-top:2px}
+        .rail button{min-height:clamp(31px,calc(11dvh - 34px),37px);padding:0}
+        .rail h2{margin:3px 5px 1px}
+        .rail{padding-bottom:3px}
+      }
+      @media(max-width:1190px){
+        .brand{font-size:0;margin-right:2px;gap:0}
+        .top button{padding:0 6px;gap:4px}
+        .top section{gap:0}
+        .top section+section{padding-left:3px}
+        .top button[data-tool=Explore]{padding:0 7px}
+      }
+      @media(max-width:1060px){
+        .top button[data-tool=Comments],.top button[data-tool=HUD],.top button[data-tool=Editor],
+        .top button[data-tool=Team],.top button[data-tool=XYZ],.top button[data-tool=Tilt]{font-size:0;gap:0;width:34px;justify-content:center}
+      }
     }
-    @media(min-width:941px) and (max-width:1060px) and (min-height:621px){
-      button{min-width:38px;font-size:10px;padding-inline:3px}
-      hr{margin-inline:1px}
-    }
-    @media(max-width:940px),(max-height:620px){
+    @media not all and ${wide.media}{
       :host{top:12px;right:84px;width:auto;max-width:calc(100vw - 96px);max-height:calc(100dvh - 115px)}
       nav{display:flex;overflow:auto;scrollbar-width:thin}
       hr{width:1px;border:0;border-left:1px solid var(--line);flex:none}
       button{min-width:52px;min-height:45px;justify-content:center;flex-direction:column;gap:2px;font-size:11px}
       output{min-height:0;padding:5px 9px;font-size:11px} strong{display:inline;margin-right:7px}
     }
-    @media(min-width:941px) and (min-height:621px){
-      .inspector{position:absolute;left:calc(50% + var(--x));top:var(--y)}
-    }
-    @media(max-width:940px),(max-height:620px){
+    @media not all and ${wide.media}{
       .inspector{top:max(80px,calc(env(safe-area-inset-top) + 68px));left:50%;transform:translateX(-50%);width:280px}
       .inspector button{min-height:44px}
       .inspector .primary svg,.inspector>button svg{display:none}
       .inspector header button svg{display:block}
       :host([data-entity]) output{display:none}
     }
-    @media(max-height:440px){
+    @media(max-width:940px) and (max-height:440px){
       .inspector{left:auto;right:10px;transform:none;width:212px;max-height:calc(100dvh - 92px);overflow:auto}
     }
-    @media(max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
+    @media(max-width:940px) and (max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
   `;
   const nav = document.createElement("nav"),
     meter = document.createElement("output"),
@@ -117,26 +173,36 @@ export function toolbar(kit: WorldKit, f: Forge) {
   nav.setAttribute("aria-label", "Editing tools");
   const divide = () => nav.append(document.createElement("hr"));
   const states: (() => void)[] = [];
-  function button(text: string, path: string, act: () => void, on?: () => boolean) {
+  type Shortcut = keyof typeof toolPaths;
+  const buttons = new Map<Shortcut, HTMLButtonElement>();
+  const adjustable: Shortcut[] = ["Wall","Room","Floor","Path","Select","Light","Raise","Dig","Smooth","Erode","Plant"];
+  function button(text: keyof typeof toolPaths, act: () => void, on?: () => boolean) {
     const el = document.createElement("button");
     el.type = "button";
     el.title = text;
+    el.dataset.tool = text;
+    buttons.set(text, el);
     if (text !== "Worlds" && text !== "Explore") el.className = "editing";
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", "1.65");
+    svg.setAttribute("stroke-width", String(toolStroke));
     svg.setAttribute("stroke-linejoin", "round");
     svg.setAttribute("fill", "none");
     const shape = document.createElementNS(svg.namespaceURI, "path");
-    shape.setAttribute("d", path);
+    shape.setAttribute("d", toolPaths[text]);
     svg.append(shape);
     el.append(svg, text);
     svg.setAttribute("aria-hidden", "true");
     el.onclick = () => {
       if (f.transitioning) return;
       el.blur();
+      if (wide.matches && (text === "Entities" || text === "Worlds" || text === "Explore" || text === "Clear")) sheet.dismiss();
       act();
+      if (wide.matches && adjustable.includes(text)) {
+        // Control actions run in a microtask. Read the new tool after its action.
+        queueMicrotask(() => f.editing ? sheet.open(true) : sheet.dismiss());
+      }
       refresh();
     };
     if (on) states.push(() => {
@@ -153,95 +219,88 @@ export function toolbar(kit: WorldKit, f: Forge) {
     f.panel = t === "light" ? "lighting" : "build";
     c.run("fg-" + f.panel + "-" + t);
   };
-  button("Worlds", "M3 6h7l2 2h9v12H3zM3 11h18", () => worlds.open());
-  const explore = button("Explore", "M12 2l8 19-8-4-8 4z", () => c.run("fg-explore"));
-  const jump=button("Jump","M12 21V4m-7 7 7-7 7 7",()=>c.run("jump"));
+  button("Worlds", () => worlds.open());
+  const explore = button("Explore", () => c.run("fg-explore"));
+  const jump=button("Jump",()=>c.run("jump"));
   jump.className="play-only";
   explore.title = "Switch between editing and exploring (F2)";
   divide();
-  button("Comments", "M4 4h16v12H9l-5 5zM8 8h8M8 12h5", () => {
+  button("Comments", () => {
     c.run("fg-tab-comments");
     sheet.open();
   }, () => f.pen.enabled);
-  button("HUD", "M3 4h18v14H3zM7 8h6M7 11h4M16 14h2", () => { c.run("fg-tab-hud"); sheet.open(); });
-  button("Editor", "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M9 15v6", () => sheet.open());
-  button(
-    "Select",
-    "M5 3l14 10-7 1-4 7z",
+  button("Team", () => { c.run("fg-tab-team"); sheet.open(); });
+  button("HUD", () => { c.run("fg-tab-hud"); sheet.open(); });
+  button("Editor", () => sheet.open());
+  button("Select",
     () => tool("select"),
     () => f.blockout.tool === "select",
   );
   divide();
-  const raise = button("Raise", "M2 19h20M6 15l6-10 6 10M12 5v11", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
-  const nature=button("Nature","M12 2Q3 12 5 17a8 8 0 0 0 14-3Q18 9 12 2M8 15q1 4 5 4",()=>{
+  const raise = button("Raise", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
+  const nature=button("Nature",()=>{
     c.run("fg-tab-nature");sheet.open();
   },()=>f.panel==="nature");
   nature.title="Water, wind, forests and ground textures";
-  const smooth=button("Smooth","M2 14q4-9 9-3t11-3M2 19h20",()=>{f.panel="terrain";c.run("fg-smooth");},()=>f.mode==="smooth");
-  const erode = button("Erode","M2 9l7-6 6 6 4-3 3 3M2 14q5-6 10-2t10 0M2 19q5-6 10-2t10 0", () => {
+  const smooth=button("Smooth",()=>{f.panel="terrain";c.run("fg-smooth");},()=>f.mode==="smooth");
+  const erode = button("Erode", () => {
     f.panel = "terrain";
     c.run("fg-erode");
   }, () => f.mode === "erode");
-  const pattern = button("Runoff","M5 3c10 4-7 11 2 18M15 3c10 4-7 11 2 18", () => c.run("fg-pattern"));
-  pattern.title = "Switch between runoff channels and rock strata";
-  const strength = button("Medium","M4 20v-5m8 5V9m8 11V3", () => c.run("fg-strength"));
+  const pattern = button("Runoff", () => c.run("fg-pattern"));
+  pattern.title = "Cycle runoff, strata, gullies and scree";
+  const strength = button("Medium", () => c.run("fg-strength"));
   strength.title = "Cycle erosion strength";
-  const plants=button("Plant","M12 21V9m0 5C5 15 3 11 3 6c6 0 9 3 9 8zm0-4c0-5 3-8 9-8 0 6-3 8-9 8",()=>{
+  const plants=button("Plant",()=>{
     const b=f.blockout;
     f.panel="terrain";
     const next=b.tool!=="plant"?"oak":b.seed==="oak"?"pine":b.seed==="pine"?"grass":b.seed==="grass"?"erase":b.seed==="erase"?"fern":"oak";
     c.run("fg-plant-"+next);
   },()=>f.blockout.tool==="plant");
   plants.title="Cycle oak, pine, grass, erase and fern";
-  const dig = button("Dig", "M2 6h5l5 12 5-12h5M12 3v10", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.mode === "dig");
+  const dig = button("Dig", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.mode === "dig");
   divide();
-  button(
-    "Wall",
-    "M4 6l13-3 3 2v14l-3 2-13-3zM17 3v18M4 12h13",
+  button("Wall",
     () => tool("wall"),
     () => f.blockout.tool === "wall",
   );
-  button(
-    "Room",
-    "M9 20H4V4h16v16h-5M4 10h7V4",
+  button("Room",
     () => tool("room"),
     () => f.blockout.tool === "room",
   );
-  button(
-    "Floor",
-    "M2 12l10-6 10 6-10 6zM2 12v3l10 6 10-6v-3",
+  button("Floor",
     () => tool("floor"),
     () => f.blockout.tool === "floor",
   );
-  button("Path","M3 21c-1-9 16-3 14-10C16 7 5 8 9 3M9 21c-1-5 14-3 12-11C20 5 10 6 14 3",
+  button("Path",
     () => tool("path"), () => f.blockout.tool==="path");
-  const trace = button("Trace","M3 18Q5 3 12 12T21 6M3 18h.1M21 6h.1",
+  const trace = button("Trace",
     () => c.run("fg-trace"), () => f.blockout.tracing);
   trace.title="Trace a curve or a closed floor plan";
-  const hints = button("Hints","M3 16L16 3M5 4h4v4H5zM16 15h4v4h-4z",
+  const hints = button("Hints",
     () => c.run("fg-align"),()=>f.blockout.alignment.mode==="Magnet");
   hints.title="Cycle alignment suggestions, magnetic joins and off";
-  const signage=button("Signs","M3 4h18v13H3zM12 17v5M7 8h10M12 8v5",()=>{
+  const signage=button("Signs",()=>{
     f.panel="entities";
     if(f.blockout.tool!=="sign")c.run("fg-sign");
     sheet.open();
   },()=>f.blockout.tool==="sign");
   signage.title="Signs, screens and buttons";
-  const volume=button("Volumes","M3 7l9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10",()=>{
+  const volume=button("Volumes",()=>{
     f.panel="entities";
     if(f.blockout.tool!=="zone")c.run("fg-zones");
     sheet.open();
   },()=>f.blockout.tool==="zone");
   volume.title="Invisible boundaries, audio, triggers and level doors";
-  const entities = button("Entities","M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM4 11h16m-8 0v5m-5 6 5-6 5 6",
+  const entities = button("Entities",
     ()=>{f.panel="entities"; c.run("fg-spawn");},()=>f.blockout.tool==="spawn");
   entities.title="Place the main entrance and check multiplayer arrival";
-  const left=button("Left","M4 11a8 8 0 1 1 3 8M4 4v7h7",()=>c.run("fg-spawn-left"));
-  const right=button("Right","M20 11a8 8 0 1 0-3 8m3-15v7h-7",()=>c.run("fg-spawn-right"));
-  const test=button("Test arrival","M6 3l14 9-14 9z",()=>c.run("fg-spawn-test"));
-  const reset=button("Restore","M4 11a8 8 0 1 1 3 8M4 4v7h7M12 7v6h4",()=>c.run("fg-spawn-reset"));
+  const left=button("Left",()=>c.run("fg-spawn-left"));
+  const right=button("Right",()=>c.run("fg-spawn-right"));
+  const test=button("Test arrival",()=>c.run("fg-spawn-test"));
+  const reset=button("Restore",()=>c.run("fg-spawn-reset"));
   reset.title="Restore default entrance";
-  const dismiss=button("Close inspector","M5 5l14 14M19 5 5 19",()=>c.run("fg-release"));
+  const dismiss=button("Close inspector",()=>c.run("fg-release"));
   dismiss.setAttribute("aria-label","Close inspector");
   dismiss.lastChild!.remove();
   test.classList.add("primary");
@@ -260,53 +319,47 @@ export function toolbar(kit: WorldKit, f: Forge) {
   right.lastChild!.remove();
   actions.append(left,test,right);
   inspector.append(title,status,actions,reset);
-  const light = button(
-    "Light",
-    "M9 18h6v-3a7 7 0 1 0-6 0zM10 21h4",
+  const light = button("Light",
     () => tool("light"),
     () => f.blockout.tool === "light",
   );
   divide();
-  const view = button(
-    "View",
-    "M2 12Q12-2 22 12 12 26 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  const view = button("View",
     () => c.run("forge-view"),
   );
-  const tilt=button("Tilt","M3 15l8-10 10 4-8 10z",()=>f.tiltView(),()=>f.view.inclination>.5);
-  const walk = button(
-    "Walk",
-    "M12 22Q-2 3 12 3t0 19M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  const tilt=button("Tilt",()=>f.tiltView(),()=>f.view.inclination>.5);
+  const walk = button("Walk",
     () => c.run("forge-walk"),
     () => f.view.landing,
   );
-  const align = button("Snap","M4 4h16v16H4zM4 12h16M12 4v16", () => {
+  const align = button("Snap", () => {
     f.blockout.free = !f.blockout.free;
     c.add();
   }, () => !f.blockout.free);
   align.title = "Toggle snapping and free placement (G)";
-  const connect = button("Connect","M3 4h8v5m0 6v5H3zm18 0h-8v-5m0-6V4h8zM5 12h14", () => {
+  const connect = button("Connect", () => {
     f.panel = "build";
     if (singleJoin >= 0) c.run("fg-join-" + singleJoin);
   });
-  const kits = button("Kits","M3 7l9-4 9 4-9 5zM3 12l9 5 9-5M3 17l9 5 9-5", () => {
+  const kits = button("Kits", () => {
     c.run("fg-tab-kits");
     sheet.open();
   });
   let singleJoin = -1;
-  const inside = button("Inside", "M3 11l9-7 9 7M5 12v8h14v-8M10 20v-6h4v6", () => {
+  const inside = button("Inside", () => {
     f.panel = "build";
     c.run("fg-cutaway");
   });
-  const turn = button("Turn", "M4 18V5h11v13M9 18h12l-4-4m4 4-4 4", () => c.run("fg-turn"));
+  const turn = button("Turn", () => c.run("fg-turn"));
   turn.title = "Rotate the selected room’s doorway";
-  const release = button("Clear", "M5 5l14 14M19 5L5 19", () => c.run("fg-release"));
+  const release = button("Clear", () => c.run("fg-release"));
   release.title = "Put the tool away (Escape)";
-  const guide = button("XYZ", "M8 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4M8 8v7l-3 6M8 15l3 6M3 13l5-4 5 4M18 4v13h5M18 17l-4 4", () => c.run("forge-reference"), () => f.showScale);
+  const guide = button("XYZ", () => c.run("forge-reference"), () => f.showScale);
   guide.title="Toggle 1.8 m scale figure and XYZ axes";
-  const fit = button("Fit", "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", () => c.run("forge-fit"));
+  const fit = button("Fit", () => c.run("forge-fit"));
   divide();
-  const undo = button("Undo", "M4 10h10a5 5 0 0 1 0 10H9M10 4l-6 6 6 6", () => c.run("forge-undo"));
-  const redo = button("Redo", "M20 10H10a5 5 0 0 0 0 10h5M14 4l6 6-6 6", () => c.run("forge-redo"));
+  const undo = button("Undo", () => c.run("forge-undo"));
+  const redo = button("Redo", () => c.run("forge-redo"));
   const label = (el: HTMLButtonElement, text: string) => {
     if (el.lastChild!.textContent !== text) el.lastChild!.textContent = text;
   };
@@ -322,20 +375,74 @@ export function toolbar(kit: WorldKit, f: Forge) {
     choice.onclick = () => c.run(id);
     resume.append(choice);
   }
-  shadow.append(style, resume, nav, meter, inspector);
-  const wide=matchMedia("(min-width:941px) and (min-height:621px)");
-  let lastX=NaN,lastY=NaN;
-  const positionInspector=()=>{
-    const anchor=f.inspectorAnchor();
-    const half=innerWidth/2;
-    const x=anchor?Math.round(anchor.x*half):half;
-    const gap=Math.min(half-232,Math.max(60,Math.round(f.group.scale.x*innerHeight*1.3)));
-    const dx=x+gap+224<half?x+gap:x-gap-212;
-    const dy=anchor?Math.round((1-anchor.y)*innerHeight/2)-75:120;
-    const nextX=Math.max(12-half,Math.min(half-224,dx)),nextY=Math.max(106,Math.min(innerHeight-202,dy));
-    if(nextX!==lastX)inspector.style.setProperty("--x",(lastX=nextX)+"px");
-    if(nextY!==lastY)inspector.style.setProperty("--y",(lastY=nextY)+"px");
-  };
+  shadow.append(style, resume, nav, meter, inspector, axes.canvas);
+  const strip = [...nav.childNodes];
+  function layout() {
+    if (!wide.matches) {
+      nav.replaceChildren(...strip);
+      return;
+    }
+    const dock = (name: string) => {
+      const part = document.createElement("div");
+      part.className = name;
+      return part;
+    };
+    const top = dock("top"), rail = dock("rail"), options = dock("options");
+    const brand = document.createElement("span");
+    brand.className = "brand";
+    brand.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v5"/></svg>FORGE';
+    top.append(brand);
+    const group = (parent: HTMLElement, name: string, keys: Shortcut[]) => {
+      const section = document.createElement("section");
+      section.setAttribute("aria-label", name);
+      if (parent === rail) {
+        const heading = document.createElement("h2");
+        heading.textContent = name;
+        section.append(heading);
+      }
+      for (const key of keys) section.append(buttons.get(key)!);
+      parent.append(section);
+    };
+    group(top,"Project",["Worlds","Undo","Redo"]);
+    group(top,"View",["View","Tilt","Walk","Fit","XYZ"]);
+    group(top,"Workspace",["Comments","Team","HUD","Editor","Explore","Jump"]);
+    group(rail,"Tools",["Select","Clear"]);
+    group(rail,"Build",["Wall","Room","Floor","Path"]);
+    group(rail,"Terrain",["Raise","Dig","Smooth","Erode","Plant","Nature"]);
+    group(rail,"Scene",["Light","Entities","Signs","Volumes","Kits"]);
+    for (const key of [align, hints, trace, connect, turn, inside, pattern, strength]) options.append(key);
+    nav.replaceChildren(top, rail, options);
+  }
+  layout();
+  // Use the same actions and contextual inspector as a pointer selection.
+  const keys = new Map<string, Shortcut>([["KeyV","Select"],["KeyH","Clear"],["KeyB","Raise"],["KeyE","Dig"]]);
+  for (const [code, name] of keys) {
+    const button = buttons.get(name)!;
+    button.setAttribute("aria-keyshortcuts",code.slice(-1));
+    button.title += " (" + code.slice(-1) + ")";
+  }
+  addEventListener("keydown", e => {
+    if (host.hidden || !wide.matches || !f.view.active || f.playing || f.inXR || f.transitioning ||
+        f.busyDrawing || kit.editorCovered?.() || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    const target = e.composedPath()[0];
+    if (target instanceof HTMLElement && (target.isContentEditable || target.closest("textarea,input,select,[role=textbox]"))) return;
+    const step = e.code === "BracketLeft" ? -1 : e.code === "BracketRight" ? 1 : 0;
+    const name = keys.get(e.code);
+    if (step && (f.mode !== "off" || !e.shiftKey && (f.blockout.tool === "plant" || f.blockout.tool === "land"))) {
+      if (e.shiftKey) f.adjustCore(step * 5);
+      else f.resize(step * .25);
+    } else if (name && !e.shiftKey) {
+      const button = buttons.get(name)!;
+      if (button.hidden || button.disabled) return;
+      if (!e.repeat) {
+        if (button.getAttribute("aria-pressed") !== "true") button.click();
+        else if (name !== "Clear") sheet.open(true);
+      }
+    } else return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  wide.addEventListener("change", () => { layout(); dirty = true; });
   document.body.append(host);
   let busy = false;
   let dirty = true, scale = 0, drawing = false, lastUndo = false, lastRedo = false;
@@ -343,7 +450,12 @@ export function toolbar(kit: WorldKit, f: Forge) {
   c.subscribe(() => { dirty = true; });
   return () => {
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
-    const hidden = worlds.update(covered) || sheet.update(covered) || covered;
+    const browsing = worlds.update(covered);
+    const inspecting = sheet.update(covered || browsing || f.exploring);
+    const hidden = covered || browsing || (inspecting && !wide.matches);
+    const showAxes = f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
+      (f.inXR ? !kit.editingBlocked?.() : !hidden);
+    axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
     if (hidden) return;
     const showOffer = !!f.startOffer?.visible();
@@ -355,25 +467,29 @@ export function toolbar(kit: WorldKit, f: Forge) {
       dirty = true;
     }
     const b = f.blockout;
+    if (host.hasAttribute("data-properties") !== inspecting) {
+      host.toggleAttribute("data-properties", inspecting);
+      dirty = true;
+    }
     if (previousArrival !== f.arrival) {
       previousArrival = f.arrival;
       dirty = true;
     }
-    if (b.tool==="spawn" && !b.drawing && wide.matches) positionInspector();
+
     if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || scale !== f.group.scale.x)) return;
     dirty = false;
     drawing = b.drawing;
     host.toggleAttribute("data-drawing", drawing);
     const room = b.tool === "select" && b.selectedBlock?.type === "room";
     const drawingTool=b.tool==="wall" || b.tool==="room" || b.tool==="floor";
-    plants.hidden=!!b.tool && b.tool!=="plant";
+    plants.hidden=!wide.matches && !!b.tool && b.tool!=="plant";
     label(plants,b.tool==="plant"?({oak:"Oak",pine:"Pine",grass:"Grass",fern:"Fern",erase:"Erase"})[b.seed]:"Plant");
     trace.hidden=!drawingTool;
     hints.hidden=!drawingTool && b.tool!=="path" && !b.selectedBlock?.sketch;
     label(hints,b.alignment.mode==="Off"?"No hints":b.alignment.mode);
     const spawn=b.tool==="spawn";
     host.toggleAttribute("data-entity",spawn);
-    inspector.hidden=!spawn||drawing;
+    inspector.hidden=!spawn||drawing||(wide.matches && inspecting);
     if(spawn){
       const text=(b.state.entities?.[0]?.yaw??0)+"° · "+(f.arrival?.message??"Checking…");
       if(status.textContent!==text)status.textContent=text;
@@ -381,19 +497,19 @@ export function toolbar(kit: WorldKit, f: Forge) {
       test.disabled=!f.arrival?.ok||!!f.team?.active;
     }
     reset.hidden=!spawn||!b.state.entities;
-    light.hidden=spawn || !!room || drawingTool || b.tool==="path";
+    light.hidden=!wide.matches && (spawn || !!room || drawingTool || b.tool==="path");
     const joins = room && !b.selectedBlock?.sketch && !drawing ? faces.map((_,i) => i).filter(i =>
       connection(b.state,b.pick!.index,faces[i])?.target !== undefined) : [];
     align.hidden = !b.tool || b.tool === "light" || b.tool==="plant" || b.tool==="land";
     label(align, b.free ? "Free" : "Snap");
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
-    kits.hidden = !room;
+    kits.hidden = !wide.matches && !room;
     pattern.hidden = f.mode !== "erode";
     strength.hidden = f.mode !== "erode" && f.mode !== "smooth";
-    label(pattern, f.pattern === "runoff" ? "Runoff" : "Strata");
+    label(pattern, f.pattern[0]!.toUpperCase()+f.pattern.slice(1));
     label(strength, f.intensity);
-    smooth.hidden = raise.hidden = erode.hidden = dig.hidden = !!b.tool && b.tool !== "light";
+    smooth.hidden = raise.hidden = erode.hidden = dig.hidden = !wide.matches && !!b.tool && b.tool !== "light";
     inside.hidden = !f.view.active || !b.hasRoof;
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
     turn.hidden = b.selectedBlock?.type !== "room";
@@ -411,6 +527,13 @@ export function toolbar(kit: WorldKit, f: Forge) {
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
     refresh();
+    const symbol = f.view.active ? toolPaths.Pan : toolPaths.Clear;
+    const path = release.querySelector("path")!;
+    if (path.getAttribute("d") !== symbol) path.setAttribute("d", symbol);
+    const edit = buttons.get("Editor")!;
+    edit.setAttribute("aria-pressed", String(inspecting));
+    release.setAttribute("aria-pressed",String(idle));
+    release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
     const tool = b.tool ?? f.mode;
     const help = busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
       f.pen.enabled ? "Tap to pin · Drag to draw · Comments to add text" :
@@ -432,7 +555,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
         (b.door === "Auto" ? "Doors face a nearby floor." : "Door locked to " + b.door + ".")) :
       tool === "wall" && b.free ? "Drag a wall in any direction." :
       tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
-      tool !== "off" ? (f.view.active ? "Drag to sculpt. Scroll to zoom." : "Drag to sculpt. Scroll for radius.") :
+      f.shaping && !f.spherical && f.curve === "level" ? "Drag to level at the first point’s height" :
+      tool !== "off" ? (f.view.active ? "Drag to sculpt · [ ] radius · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
       f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
     const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.plantScale+"%":f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : "Radius " + f.radiusM + " m");
     const info = f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
