@@ -791,7 +791,9 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   and holds it, showing the kit's quiet room: dark, a card ahead at eye height,
   "Arriving at <title>" in `accent` (`#rrggbb`), and a line that moves. Then
   `addViewControls` takes that session over (`renderer.xr.setSession`), turned
-  to face the room, and never asks twice. With no grant, nothing changes. A
+  to face the room, and never asks twice. The quiet room stays up while the
+  world's shader programs are made (`warmPrograms`, below), so the world's first
+  frame in the headset doesn't stop to compile them. With no grant, nothing changes. A
   later grant on the page (a sign-in window closed) is the world's own way in,
   as before. A page with its own way into VR takes the held session with
   `takeArrival()`: a promise of the session, or null if none was asked for; it
@@ -824,6 +826,20 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     presses each hand's trigger and squeeze after arriving, counts each hand's
     `"connected"` (once for its ray, once for its grip), and opens the menu on
     the left wrist and presses Leave VR on it.
+  - **The world's programs, made behind it** (`warmPrograms(renderer, scene,
+    camera)`, from `nswp-sdk/three`). three makes a material's shader program
+    the first time a frame draws it, and a world's first frame draws nearly
+    everything: on BitPortal's Cyberspace arrival (a made-up headset, the
+    processor slowed four times) that one frame spent 260 to 420 ms compiling.
+    So `addViewControls` makes them while the quiet room is still up (it draws
+    on, taken or not, until the world's own layer takes its place), with
+    three's `compileAsync` (the browser compiles on its own threads where it
+    can) and three's first-use check, and only then hands the session over. A
+    world that hides its own view while it loads does the same itself:
+    `await warmPrograms(renderer, scene, camera)` before
+    `renderer.setAnimationLoop`. It never throws, does nothing in a session
+    already drawing, and waits `WARM.withinMs` (3 s) at most: what isn't
+    finished by then is left to the first frame, as before.
   - **However early the grant.** A grant the browser gives before the world's
     modules have loaded is lost: nothing of the kit's is there yet to hear it
     (Worlds' perf-2040 probe of COMBATRIG, 2026-12-15). A world that wants it
