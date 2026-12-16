@@ -332,7 +332,7 @@ function drawn(_renderer: THREE.WebGLRenderer, scene: THREE.Scene, window: THREE
       listed.delete(window);
     });
   }
-  if (!(scene as THREE.Scene).isScene || scenes.has(scene)) return;
+  if (!scene?.isScene || scenes.has(scene)) return;
   const root = new THREE.Group();
   root.name = "nswp-window-batch";
   root.matrixAutoUpdate = false;
