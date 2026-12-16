@@ -145,3 +145,8 @@
   0034); the browser keeps only those public fields, never a key. The picture comes from their kind 0 profile.
 - **Who:** BitBrowser (engine call, Settings area, address-bar button, the confirmation); BitLogin (calls it on sign-in,
   on /connect/, and `signedIn(null)` on sign-out).
+
+**And every open site follows (the owner, the same minute):** "and once logged in, any site that is open, refreshed or
+whatever shuld be logged in now." BitLogin's frames tell each other when the account changes (same origin, same store),
+each tells its world "state changed", and the world (the kit's identity row, BitPortal's shell) takes it up live, with
+no reload and no Allow. A reload or a newly opened site is signed in from the start. Sign-out follows the same way.
