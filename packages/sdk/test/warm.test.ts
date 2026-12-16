@@ -180,3 +180,25 @@ describe("the kit's veil, a headset session held since arriving", () => {
     expect(order).toEqual(["compileAsync", "compiled", "checked floor", "checked sign", "setSession"]);
   });
 });
+
+describe("the shared label atlas", () => {
+  it("is put in the scene and made with everything else, so a label's program isn't left to the first frame", async () => {
+    const pen = new Proxy({}, { get: () => () => {}, set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) });
+    const { warmPrograms } = await import("../src/warm.js");
+    const { makeLabel, labelAtlas } = await import("../src/label-atlas.js");
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const sign = makeLabel("Welcome", { paint: (c) => ((c.width = 200), (c.height = 50)), shape: () => {} }, { depthWrite: false });
+    scene.add(sign);
+    const { renderer, order } = fakeRenderer();
+    const sent = vi.fn();
+    (renderer as unknown as { copyTextureToTexture: unknown }).copyTextureToTexture = sent;
+    await warmPrograms(renderer as unknown as THREE.WebGLRenderer, scene, camera);
+    expect(labelAtlas.batchesOf(scene)).toHaveLength(1);
+    expect(order).toContain("checked nswp label atlas");
+    // Its words went on their page here too, not in the first frame.
+    expect(sent).toHaveBeenCalledTimes(1);
+    sign.material.dispose();
+  });
+});
