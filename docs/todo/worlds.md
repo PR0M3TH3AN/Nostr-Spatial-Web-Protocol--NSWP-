@@ -34,12 +34,18 @@ Each goes in from main when the orchestrator says, since the kit release is stil
 
 ## The Grove: over the headset's budget, after the band
 
-- [ ] **What the Grove can merge or drop for a headset.** The orchestrator, 2026-12-14: in a headset the Grove's own
+- [x] **What the Grove can merge or drop for a headset.** The orchestrator, 2026-12-14: in a headset the Grove's own
   scene costs 45 calls per eye, from its door offers, sprites and the environment. So it stays over the 50-a-eye
   budget even once the kit's hands are cut. Count its calls by part in the made-up headset, the way
   `trials/cathedral-stands.mjs` `PARTS=1` counts them. Then merge what shares a material, and drop or batch the door
   offers' and sprites' calls, with before and after counts and pictures. Done when the Grove's own calls leave room
   for the kit's under 50 a eye.
+  - **Done, 2026-12-15:** counted by object on main b47e096a, only 8 of the 45 desk calls are the Grove's own
+    code (its one built mesh, the ball, six glows); the rest is the kit's door, door offers, sky and labels. The six
+    glows are now one draw (`glows` in `sites/grove/src/main.ts`, the kit's halo material, squares facing the eye):
+    45 → 40 at a desk, 54 → 49 an eye in iwer stereo, triangles the same. The look in the same frame is the same, the
+    difference smaller than the frame's own from one draw to the next. The door offers (16 a desk frame, the kit's
+    `door-offers.ts`) are the next cut, and Performance's (`docs/backlog/headset-calls-per-eye.md`, item 6).
 
 ## The Cathedral: on hold
 

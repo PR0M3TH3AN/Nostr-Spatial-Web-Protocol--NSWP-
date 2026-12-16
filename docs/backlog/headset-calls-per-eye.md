@@ -47,11 +47,22 @@ an eye, were the same in both:
    The kit's own headset drawing is included, as a visitor's headset draws it. Before, the headset was printed and not
    judged.
 
+6. **The Grove's own scene, from Worlds (2026-12-15).** Counted by object on main b47e096a (held hands in): only 8 of
+   the 45 desk calls are the Grove's own code, its one built mesh, the ball and six glows (the hearth's two, the four
+   lamps'). The six glows are one draw now, the kit's halo material on one mesh of squares that face the eye as a
+   sprite does (`sites/grove/src/main.ts`, `glows`). Where one arrives: 45 → 40 at a desk, 108 → 98 in iwer's Quest 3
+   in stereo, **54 → 49 an eye**, the triangles the same. The look, the sprites and the merged glows drawn in the
+   same frame of the same page: the difference is smaller than the frame's own between two draws. The rest of the
+   Grove's 40 is the kit's: the door offers (8 tiles a door, 16 calls for its two doors, `door-offers.ts`), each
+   door's arch, portal, glow and name, the sky and ground (10), the "The Grove" label. That leaves one call of room
+   an eye; the door offers in one draw a door (one texture for a door's tiles) would give 14 more, in every world
+   with doors. That is the kit's, for Performance.
+
 ## Done looks like
 
 - The held hands merged and live: 6 calls an eye for both hands.
 - The Cathedral within 50 calls an eye at every stand in `cathedral-look`'s headset (45 at z −18 after the hands).
-- The Grove within 50 an eye, once Worlds trims its own scene.
+- The Grove within 50 an eye, once Worlds trims its own scene: 49 where one arrives, from 2026-12-15 (item 6).
 
 ## Must not
 

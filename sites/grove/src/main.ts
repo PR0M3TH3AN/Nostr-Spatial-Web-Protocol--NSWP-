@@ -3,7 +3,7 @@
  * It exists for sitting down and talking with whoever else is here.
  */
 import * as THREE from "three";
-import { addCrystal, addLamp, addTree, MeshBuilder } from "nswp-sdk/home";
+import { addCrystal, addLamp, addTree, createHalo, MeshBuilder } from "nswp-sdk/home";
 import { startWorld } from "../../shared/world.js";
 import { hypot } from "@nswp/core";
 
@@ -16,6 +16,54 @@ const STAND_TOP = 0.8;
 const BALL = 0.065;
 /** How long a thrown ball lies where it came to rest before it is back on its stand, in seconds. */
 const BALL_BACK = 10;
+
+/**
+ * The Grove's glows, all drawn at once: each is the kit's halo (`createHalo`, the same picture, colour, added light,
+ * fog and tone), one square of a single mesh that turns to face the eye as a sprite does, instead of a sprite of its
+ * own. Six sprites were six draw calls a frame, and twelve in a headset; this is one, and two. The mesh stands at the
+ * first glow, so it is sorted among the see-through things where that one was.
+ */
+function glows(color: THREE.Color, list: readonly (readonly [x: number, y: number, z: number, size: number])[]): THREE.Mesh {
+  const material = (createHalo(color, 1).material as THREE.SpriteMaterial).clone();
+  // Three's sprite shader, where each square's middle and size come from the mesh's own data, not from its matrix.
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("void main() {", "attribute vec3 glowAt;\nattribute float glowSize;\nvoid main() {")
+      .replace("vec4 mvPosition = modelViewMatrix[ 3 ];", "vec4 mvPosition = modelViewMatrix * vec4( glowAt, 1.0 );")
+      .replace("vec2 scale = vec2( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ) );", "vec2 scale = vec2( glowSize );");
+  };
+  material.customProgramCacheKey = () => "grove-glows";
+  const [ox, oy, oz] = list[0]!;
+  const corner: number[] = [], uv: number[] = [], at: number[] = [], size: number[] = [], index: number[] = [];
+  let reach = 0;
+  list.forEach(([x, y, z, s], i) => {
+    for (const [cx, cy] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] as const) {
+      corner.push(cx, cy, 0);
+      uv.push(cx + 0.5, cy + 0.5);
+      at.push(x - ox, y - oy, z - oz);
+      size.push(s);
+    }
+    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    reach = Math.max(reach, Math.hypot(x - ox, y - oy, z - oz) + s * Math.SQRT1_2);
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(corner, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setAttribute("glowAt", new THREE.Float32BufferAttribute(at, 3));
+  geometry.setAttribute("glowSize", new THREE.Float32BufferAttribute(size, 1));
+  geometry.setIndex(index);
+  // Where the squares are drawn is the shader's: what three culls by is every glow's whole reach.
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), reach);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "grove-glows";
+  mesh.position.set(ox, oy, oz);
+  // Three hands a sprite's material the sprite's own `center` each draw: a mesh has none, so it is given one, the
+  // middle of each square, as a sprite's is.
+  Object.assign(mesh, { center: new THREE.Vector2(0.5, 0.5) });
+  // Light added, never in the way: nothing aims at a glow.
+  mesh.raycast = () => {};
+  return mesh;
+}
 
 void startWorld({
   site: "grove",
@@ -49,8 +97,8 @@ void startWorld({
     // Its light: a flame of the same stuff among the crystals.
     grove.at([hx, 0, hz]);
     for (const [x, z, tall] of [[0.34, 0.2, 1.0], [-0.3, 0.26, 0.8], [0.02, -0.38, 0.9]] as const) grove.lathe([[0.0005, 0.28], [0.13, 0.28 + tall * 0.3], [0.0005, 0.28 + tall]], [x, 0, z], 5, () => ({ glow: 1 }));
-    kit.halo([hx, 1.1, hz], 4.2);
-    kit.halo([hx, 0.4, hz], 2.4);
+    // Its glow, and each lamp's: drawn together, below (`glows`).
+    const glowing: [number, number, number, number][] = [[hx, 1.1, hz, 4.2], [hx, 0.4, hz, 2.4]];
     // Five seats in a ring, all facing the hearth, with the side towards the way in left open.
     for (const turn of [65, 125, 180, 235, 295]) {
       const a = (turn * Math.PI) / 180;
@@ -60,8 +108,9 @@ void startWorld({
     }
     for (const [x, z] of [[-2.4, 3.2], [2.4, 3.2], [-5.4, -6.4], [5.4, -6.4]] as const) {
       addLamp(grove.at([x, 0, z]));
-      kit.halo([x, 1.64, z]);
+      glowing.push([x, 1.64, z, 1.5]);
     }
+    kit.scene.add(glows(kit.accent, glowing));
     // Lantern trees: a ring round the clearing, more of them thinning out behind, none in a doorway.
     const clear = (x: number, z: number) => hypot(x, z - 5) > 3 && hypot(x + 3.2, z + 9) > 2.6 && hypot(x - 3.2, z + 9) > 2.6;
     const tree = (i: number, angle: number, out: number) => {
