@@ -450,10 +450,12 @@ async function visit(device, tryScript = TRY) {
     const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
     const b = await enter.boundingBox({ timeout: 15000 }).catch(() => null);
     if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    else errors.push("headset: no Enter VR button in nswp-hud to press");
     const pressedAt = await fr.evaluate(() => performance.now()).catch(() => null);
     // In session: the made-up headset's own word (its frames are not counted under iwer: XRSession's own
     // requestAnimationFrame is not the one the page calls), else the world's, else frames counted.
-    await until(async () => (await page.evaluate(() => !!window.__xr?.activeSession).catch(() => false)) || fr.evaluate(() => window.__nswpTest?.state?.xr === "presenting" || window.__perf.xrFrames > 30), 30000);
+    const inSession = await until(async () => (await page.evaluate(() => !!window.__xr?.activeSession).catch(() => false)) || fr.evaluate(() => window.__nswpTest?.state?.xr === "presenting" || window.__perf.xrFrames > 30), 30000);
+    if (!inSession) errors.push("headset: no XR session 30 s after the press: this run measured a flat page");
     if (FROM_LOAD) { const t = await arrival(device, fr, cdp, profileAt, pressedAt, errors); await ctx.close(); return t; }
     await page.waitForTimeout(2000);
   } else if (device === "phone") await page.touchscreen.tap(195, 420).catch(() => {});

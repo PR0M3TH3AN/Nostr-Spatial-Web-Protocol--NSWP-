@@ -5,7 +5,8 @@
 //   node quest-run.mjs --check            read-only checks only: device, package names, foreground, sockets, atrace
 //
 // What it does: checks one authorized device and that the headset is idle (the foreground is the home shell or the
-// browser), holds the proximity sensor closed (given back on every exit), clears and streams logcat, opens the
+// browser), holds the proximity sensor closed (given back on every exit), streams logcat from its start time (never
+// clearing the headset's buffer), opens the
 // browser on about:blank, attaches over remote debugging (Chrome DevTools Protocol over `adb forward`), puts an XR
 // counter in the page before it loads, starts a page trace, loads the address, enters VR (the page's own arrival,
 // else a trusted click on its Launch / Enter VR control), runs the plan's fixed headings through the page's test
@@ -137,8 +138,10 @@ async function run() {
   try {
     adb("shell", "am", "broadcast", "-a", "com.oculus.vrpowermanager.prox_close"); mark("proxClosed");
     adb("shell", "am", "force-stop", pkg);
-    adb("logcat", "-c");
-    logcat = spawn(ADB, ["logcat", "-v", "epoch"], { stdio: ["ignore", "pipe", "ignore"] });
+    // The headset's log buffer is never cleared (it is someone else's headset): read from this run's start time only.
+    const since = sh("date +'%m-%d %H:%M:%S.000'");
+    meta.logcatSince = since;
+    logcat = spawn(ADB, ["logcat", "-v", "epoch", "-T", since], { stdio: ["ignore", "pipe", "ignore"] });
     const logOut = createWriteStream(join(OUT, "logcat.txt")); logcat.stdout.pipe(logOut);
     meta.startTemp = sh("dumpsys battery | grep temperature");
     adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "about:blank", "-p", pkg); mark("browserOpened");
