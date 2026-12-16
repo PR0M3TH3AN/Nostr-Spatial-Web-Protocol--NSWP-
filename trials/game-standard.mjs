@@ -34,7 +34,7 @@
 //   (the template's example game: in a template checkout, src/scene.ts set to the game, npm run build, GAME_DIST=its dist)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const THREE = await import(`${NSWP}/node_modules/three/build/three.module.js`);
 /** A ray's turn in the room from its yaw, pitch and roll, in degrees: as arm-up.test.ts makes them. */
@@ -442,7 +442,7 @@ try {
     );
   const release = async () => {
     await page.waitForTimeout(120);
-    await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    await releaseRead(page);
   };
   const rest = () =>
     page.evaluate(() => {

@@ -193,3 +193,91 @@ export const drawRate = async (page, ms = 2000) => {
   const b = await page.evaluate(() => window.__nswpTest.framesDrawn());
   return Math.round(((b - a) * 10000) / (Date.now() - t)) / 10;
 };
+
+/**
+ * Page frames, `count` of them, run in the page. A made-up headset (iwer) runs one headset frame for each of the page's
+ * own animation frames, and reads its controllers' buttons and dispatches `selectstart`, `select` and `selectend` then:
+ * three page frames hold at least two headset frames. A page that draws no frames (hidden) is waited on for a second.
+ */
+export const headsetFrames = (page, count = 3) =>
+  page.evaluate(
+    (count) =>
+      new Promise((done) => {
+        setTimeout(() => done(null), 1000);
+        const step = () => (--count <= 0 ? done(null) : requestAnimationFrame(step));
+        requestAnimationFrame(step);
+      }),
+    count,
+  );
+
+/**
+ * Let go of a made-up controller's trigger, held let go until the headset has read it: its `select` is dispatched then,
+ * from where that hand points. The pull is read first (headset frames before letting go), and nothing that comes next
+ * (turning the hand to the next target, pulling again) can land before the release is read. Waiting a while alone
+ * let a release and the next pull fall between two headset frames on a busy machine: no press, and the select came
+ * later from where the hand pointed next (arm-menu-still's B and C, about half its runs, 2026-12-16).
+ */
+export async function releaseRead(page, side = "right") {
+  await headsetFrames(page);
+  await page.evaluate((side) => window.__xr.controllers[side].updateButtonValue("trigger", 0), side);
+  // A press that leaves the page (a door taken) ends it here: the release was read.
+  await headsetFrames(page).catch(() => null);
+}
+
+/**
+ * The headset's menu opened as a visitor opens it (docs/backlog/headset-menu-on-the-arm.md): no controller button opens
+ * it since the owner's word of 2026-12-09 ("Worlds should have access to all the face buttons"); the head tipped down
+ * 30 degrees to the left forearm, its palm turned up ahead (the arch shows on it), the arch found by its words
+ * (`console.sheet.whereIs("Menu")`) and pressed with the right trigger from beside the eyes. As trials/arm-menu-still.mjs
+ * and trials/talk.mjs. The head and the left hand are left as they are, so the menu stays on the arm; the right hand is
+ * left pointing at the arch. Answers the console's `describe()` once it is open on the arm, or what it was at the end.
+ */
+export async function openArmMenu(page, { waitMs = 5000 } = {}) {
+  // The eyes' camera, found from the console's group (no eval: the worlds' content rules refuse it).
+  await page.evaluate(() => {
+    window.__xr.quaternion.set(-Math.sin(Math.PI / 12), 0, 0, Math.cos(Math.PI / 12));
+    let top = window.__nswpTest.console.group; while (top.parent) top = top.parent; let c = null; top.traverse((o) => { if (!c && o.isPerspectiveCamera && o.parent && o.parent !== top) c = o; });
+    const rig = c.parent;
+    rig.updateMatrixWorld(true);
+    const eyes = c.getWorldPosition(c.position.clone());
+    const at = rig.worldToLocal(eyes.clone().set(eyes.x - 0.06, eyes.y - 0.3, eyes.z - 0.32));
+    const l = window.__xr.controllers.left;
+    l.position.set(at.x, at.y, at.z);
+    l.quaternion.set(0, 0, Math.SQRT1_2, Math.SQRT1_2);
+  });
+  const until = async (fn, ms) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const v = await fn();
+      if (v || Date.now() > end) return v;
+      await page.waitForTimeout(150);
+    }
+  };
+  const arch = await until(() => page.evaluate(() => window.__nswpTest.console.sheet?.whereIs("Menu") ?? null), waitMs);
+  if (arch) {
+    // Held a moment palm up, as the arch keeps to an arm turned up a moment (arm-up.ts).
+    await page.waitForTimeout(400);
+    await page.evaluate(
+      (arch) => {
+        let top = window.__nswpTest.console.group; while (top.parent) top = top.parent; let c = null; top.traverse((o) => { if (!c && o.isPerspectiveCamera && o.parent && o.parent !== top) c = o; });
+        const rig = c.parent;
+        rig.updateMatrixWorld(true);
+        const eyes = c.getWorldPosition(c.position.clone());
+        const p = rig.worldToLocal(eyes.clone().set(eyes.x + 0.2, eyes.y - 0.2, eyes.z - 0.1));
+        const d = rig.worldToLocal(eyes.clone().set(...arch)).sub(p).normalize();
+        const w = 1 - d.z;
+        const n = Math.hypot(d.y, -d.x, 0, w) || 1;
+        const r = window.__xr.controllers.right;
+        r.position.set(p.x, p.y, p.z);
+        r.quaternion.set(d.y / n, -d.x / n, 0, w / n);
+      },
+      arch,
+    );
+    await headsetFrames(page);
+    await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
+    await page.waitForTimeout(150);
+    await releaseRead(page);
+  }
+  const open = await until(() => page.evaluate(() => { const d = window.__nswpTest.console.describe(); return d.open && d.mount === "wrist" ? d : null; }), waitMs);
+  return open ?? { ...(await page.evaluate(() => window.__nswpTest.console.describe())), arch };
+}

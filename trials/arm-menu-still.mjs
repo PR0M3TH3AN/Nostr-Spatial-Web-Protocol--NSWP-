@@ -16,7 +16,7 @@
 //   node scripts/build-sites.mjs gallery && npm run trial -- trials/arm-menu-still.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const THREE = await import(`${NSWP}/node_modules/three/build/three.module.js`);
 /** A ray's turn in the room from its yaw, pitch and roll, in degrees: as arm-up.test.ts makes them. */
@@ -157,10 +157,14 @@ try {
       },
       { target, pull },
     );
+  // Let go, held let go until the headset has read it (`releaseRead`): waiting a while alone, the next aim and pull
+  // could land between two headset frames, the trigger never read as let go. That was this trial's B and C failing, in
+  // about half its runs on a busy machine, from before #1776 (2026-12-16): the trial's, not the kit's.
   const release = async () => {
     await page.waitForTimeout(120);
-    await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    await releaseRead(page);
   };
+
   const rest = () =>
     page.evaluate(() => {
       const r = window.__xr.controllers.right;
@@ -263,8 +267,13 @@ try {
   check("B. opened again and another tab pressed in its first frames, where it comes to rest: that tab is up", !!other && after.open && after.section === other.label.toLowerCase(), { other, before: before.section, after: after.section });
   await shot("quick-press");
 
-  // ---- C. You pressed from the first frame the menu shows, at the page's own speed and at a quarter of it.
-  const youAt = await page.evaluate(() => window.__nswpTest.console.sheet?.whereIs("You") ?? null);
+  // ---- C. You pressed from the first frame the menu shows, at the page's own speed and at a quarter of it. Where You
+  // comes to rest, read with the menu open on the arm (put away, the sheet is where the hand is, not where it opens).
+  if (!(await described()).open) {
+    await page.evaluate(() => window.__nswpTest.controls.signal("show:travel"));
+    await page.waitForTimeout(400);
+  }
+  const youAt = (await described()).open ? await page.evaluate(() => window.__nswpTest.console.sheet?.whereIs("You") ?? null) : null;
   const cdp = await ctx.newCDPSession(page);
   for (const slow of [1, 4]) {
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: slow });

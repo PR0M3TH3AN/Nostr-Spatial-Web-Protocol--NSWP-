@@ -16,7 +16,7 @@
 //   npm run trial -- trials/headset-said.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, siteRules, fulfill, releaseRead, openArmMenu } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.test";
@@ -114,13 +114,6 @@ try {
     for (const n of ["sheet", "bar"]) { const o = g.getObjectByName(n); if (o?.visible) o.traverse((m) => m.isMesh && m.visible && menuParts.push(box(m))); }
     return { said: box(said), opacity: said?.material?.opacity ?? 0, menu: merge(menuParts), saying: window.__nswpTest.console.saying };
   });
-  const press = async (side, id) => {
-    await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 1), [side, id]);
-    await page.waitForTimeout(350);
-    await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 0), [side, id]);
-    await page.waitForTimeout(350);
-  };
-
   // ---- The blaster in hand.
   let held = await ev((c) => window.__nswpTest.hold(c), COORD);
   if (!held.ok) held = await ev((c) => window.__nswpTest.hold(c), COORD);
@@ -141,9 +134,10 @@ try {
   await ev(() => window.__nswpTest.breakWorldUpdate(false));
 
   // ---- The menu open: a row of the People tab pressed with the trigger says its words, under the menu.
-  await press("left", "y-button");
-  const openNow = await until(() => ev(() => window.__nswpTest.console.describe().open), 5000);
-  check("Y on the free hand opens the menu", !!openNow, await ev(() => window.__nswpTest.console.describe()));
+  // Opened as a visitor opens it, from the arch on the left forearm: no controller button opens it since the owner's
+  // word of 2026-12-09 (docs/backlog/headset-menu-on-the-arm.md). This pressed Y until then, and failed since.
+  const openNow = await openArmMenu(page);
+  check("the menu opens from the arch on the left forearm", !!openNow?.open, openNow);
   await page.waitForTimeout(700);
   const aimAt = (side, target) => ev(([side, target]) => {
     let top = window.__nswpTest.console.group;
@@ -167,7 +161,7 @@ try {
   const trigger = async (side) => {
     await ev((s) => window.__xr.controllers[s].updateButtonValue("trigger", 1), side);
     await page.waitForTimeout(150);
-    await ev((s) => window.__xr.controllers[s].updateButtonValue("trigger", 0), side);
+    await releaseRead(page, side);
     await page.waitForTimeout(400);
   };
   const where = (label) => ev((l) => window.__nswpTest.console.sheet?.whereIs(l) ?? null, label);
@@ -189,6 +183,22 @@ try {
   const rowLabel = await until(() => ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "people")?.items.find((i) => i.id === "people-pictures")?.label ?? null), 5000);
   const row = rowLabel ? await until(() => where(rowLabel), 5000) : null;
   if (row) {
+    // Looking at the row pressed, as a visitor does: the menu is on the left forearm, low and to the left, not ahead.
+    await ev((target) => {
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      let cam = null;
+      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+      const rig = cam.parent;
+      rig.updateMatrixWorld(true);
+      const eyes = cam.getWorldPosition(cam.position.clone());
+      const d = rig.worldToLocal(eyes.clone().set(...target)).sub(rig.worldToLocal(eyes.clone())).normalize();
+      const yaw = Math.atan2(-d.x, -d.z);
+      const pitch = Math.asin(Math.max(-1, Math.min(1, d.y)));
+      const q = new cam.quaternion.constructor().setFromEuler(new cam.rotation.constructor(pitch, yaw, 0, "YXZ"));
+      window.__xr.quaternion.set(q.x, q.y, q.z, q.w);
+    }, row);
+    await page.waitForTimeout(400);
     await aimAt("right", row);
     await page.waitForTimeout(300);
     await trigger("right");
