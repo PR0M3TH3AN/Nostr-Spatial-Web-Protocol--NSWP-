@@ -447,19 +447,20 @@ async function visit(device, tryScript = TRY) {
   if (PRESS_NOTHING) {
     // Nothing pressed: the page as it stands for someone who has only arrived.
   } else if (device === "headset") {
-    const hudButton = (name) => page.locator("nswp-hud").getByRole("button", { name }).first();
-    // The HUD keeps what doesn't fit its row behind "More" (it does at a slowed processor, --cpu, where it lays out
-    // before the row's width is known): Enter VR is pressed where it shows, after opening More if it is there.
-    const enterShown = async () => (await hudButton(/^Enter VR/).boundingBox({ timeout: 500 }).catch(() => null));
+    // Enter VR's box read in one call in the page, from the HUD's open shadow root. At a slowed processor (--cpu) a
+    // locator's short waits time out on the busy page and read a shown key as missing (2026-12-16: the key was shown
+    // from the first look, nothing hid it, and the bar was never rebuilt).
+    const enterBox = () =>
+      page.evaluate(() => {
+        const s = document.querySelector("nswp-hud")?.shadowRoot;
+        const b = s && [...s.querySelectorAll("button")].find((x) => /^Enter VR/.test(x.getAttribute("aria-label") || x.textContent || "") && x.getClientRects().length);
+        if (!b) return null;
+        const r = b.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      }, undefined).catch(() => null);
     let b = null;
     for (const end = Date.now() + (slow > 1 ? 45000 : 15000); !b && Date.now() < end; ) {
-      b = await enterShown();
-      if (b) break;
-      const more = await hudButton(/^More$/).boundingBox({ timeout: 500 }).catch(() => null);
-      if (more) {
-        await page.mouse.click(more.x + more.width / 2, more.y + more.height / 2);
-        b = await hudButton(/^Enter VR/).boundingBox({ timeout: 2000 }).catch(() => null);
-      }
+      b = await enterBox();
       if (!b) await page.waitForTimeout(500);
     }
     if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
