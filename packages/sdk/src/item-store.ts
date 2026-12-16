@@ -16,7 +16,7 @@
  * marker. A visitor who would rather nothing were fetched has one switch for all items
  * (`showsItems`).
  */
-import { DEFAULT_RELAYS, ITEM_KIND, isTryingHost, isTryingItem, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent, type GlbCount, type Item, type ItemInput, type NostrEvent, type QueryResult } from "@nswp/core";
+import { DEFAULT_RELAYS, ITEM_KIND, ITEM_THUMB_MOST, isTryingHost, isTryingItem, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent, type GlbCount, type Item, type ItemInput, type NostrEvent, type QueryResult } from "@nswp/core";
 import { sha256 as sha256Of } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { fetchAtByHash, fetchByHashSaying, onFileHostsChange, type FileFault } from "./file-hosts.js";
@@ -32,7 +32,7 @@ export const ITEM_BUDGET = {
   /** The most one of an item's sounds may weigh, in bytes. */
   sound: 150_000,
   /** The most an item's own small picture (`thumb`) may weigh, in bytes: shown only until its model is drawn. */
-  thumb: 200_000,
+  thumb: ITEM_THUMB_MOST,
 } as const;
 
 const ITEMS_KEY = "nswp:items";

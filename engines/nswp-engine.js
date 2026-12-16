@@ -9582,173 +9582,121 @@ ${roomName}`)));
     };
   }
 
-  // packages/core/dist/file-hosts.js
-  var FILE_HOST_LIST_KIND = 10063;
-  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"];
-  var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
-  function onceEachHost(urls, same = SAME_FILES) {
-    const seen = /* @__PURE__ */ new Set();
-    const out = [];
-    for (const url of urls) {
-      const group = same.find((g) => g.some((host) => url.startsWith(host)));
-      if (group) {
-        if (seen.has(group))
-          continue;
-        seen.add(group);
+  // packages/core/dist/glb.js
+  function tintSlot(name) {
+    return typeof name === "string" ? /^tint[:_]([a-z][a-z0-9-]{0,23})$/.exec(name)?.[1] ?? "" : "";
+  }
+  var MODEL_BUDGET = {
+    /** The most a model file may weigh, in bytes. */
+    bytes: 2e6,
+    /** The most triangles, meshes and materials a model may have. */
+    triangles: 2e4,
+    meshes: 40,
+    materials: 16,
+    /** The longest side of any picture a model's surfaces may use, in pixels. */
+    texture: 1024
+  };
+  var u322 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
+  function pictureSize(b) {
+    if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
+      const be = (at) => (b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]) >>> 0;
+      return [be(16), be(20)];
+    }
+    if (b.length >= 4 && b[0] === 255 && b[1] === 216) {
+      for (let at = 2; at + 9 < b.length; ) {
+        if (b[at] !== 255)
+          return null;
+        const marker = b[at + 1];
+        const length = b[at + 2] << 8 | b[at + 3];
+        if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204)
+          return [b[at + 7] << 8 | b[at + 8], b[at + 5] << 8 | b[at + 6]];
+        if (length < 2)
+          return null;
+        at += 2 + length;
       }
-      if (!out.includes(url))
-        out.push(url);
-    }
-    return out;
-  }
-  var FILE_HOST_LIMITS = { list: 6, url: 200 };
-  function cleanFileHost(input) {
-    if (typeof input !== "string" || input.length > FILE_HOST_LIMITS.url)
-      return null;
-    try {
-      const u = new URL(input.trim());
-      if (u.protocol !== "https:" || u.username || u.password)
-        return null;
-      u.search = "";
-      u.hash = "";
-      const href = u.href;
-      return href.endsWith("/") ? href : `${href}/`;
-    } catch {
       return null;
     }
-  }
-  function fileExtension(hint2) {
-    try {
-      const last = new URL(hint2).pathname.split("/").pop() ?? "";
-      const ext = /\.[a-z0-9]{1,8}$/i.exec(last)?.[0];
-      return ext ? ext.toLowerCase() : "";
-    } catch {
-      return "";
+    if (b.length >= 30 && b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 && b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80) {
+      const kind = String.fromCharCode(b[12], b[13], b[14], b[15]);
+      if (kind === "VP8X")
+        return [1 + (b[24] | b[25] << 8 | b[26] << 16), 1 + (b[27] | b[28] << 8 | b[29] << 16)];
+      if (kind === "VP8 ")
+        return [(b[26] | b[27] << 8) & 16383, (b[28] | b[29] << 8) & 16383];
+      if (kind === "VP8L")
+        return [1 + ((b[22] & 63) << 8 | b[21]), 1 + ((b[24] & 15) << 10 | b[23] << 2 | (b[22] & 192) >> 6)];
     }
-  }
-  function fileAt(host, sha2562, hint2 = "") {
-    return `${host}${sha2562}${fileExtension(hint2)}`;
-  }
-  var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
-  function publicAddressProblem(url) {
-    if (typeof url !== "string")
-      return "address";
-    let u;
-    try {
-      u = new URL(url);
-    } catch {
-      return "address";
-    }
-    if (u.protocol !== "https:" || u.username || u.password)
-      return "address";
-    const host = u.hostname.toLowerCase();
-    if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host))
-      return "name";
-    if (u.port !== "")
-      return "port";
     return null;
   }
-  function hintProblem(hint2, sha2562) {
-    if (typeof hint2 !== "string" || /[?#]/.test(hint2))
-      return "address";
-    const problem = publicAddressProblem(hint2);
-    if (problem === "address")
-      return "address";
-    const last = new URL(hint2).pathname.split("/").pop() ?? "";
-    if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last))
-      return "not-hash";
-    return problem;
-  }
-  function onFileHost(url, hosts2) {
-    let href;
+  function readGlb(bytes, budget = MODEL_BUDGET) {
+    if (!(bytes instanceof Uint8Array) || bytes.length < 20 || u322(bytes, 0) !== 1179937895 || u322(bytes, 4) !== 2)
+      return { ok: false, why: "not-glb" };
+    if (bytes.length > budget.bytes)
+      return { ok: false, why: "too-big" };
+    const total = u322(bytes, 8);
+    const jsonLength = u322(bytes, 12);
+    if (total > bytes.length || u322(bytes, 16) !== 1313821514 || 20 + jsonLength > bytes.length)
+      return { ok: false, why: "not-glb" };
+    let json;
     try {
-      const u = new URL(url);
-      if (u.protocol !== "https:" || u.username || u.password)
-        return false;
-      href = u.href;
+      json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(20, 20 + jsonLength)));
     } catch {
-      return false;
+      return { ok: false, why: "unreadable" };
     }
-    return hosts2.some((host) => href.startsWith(host));
-  }
-  function parseFileHostList(events2, pubkey) {
-    const newest2 = events2.filter((e) => e.kind === FILE_HOST_LIST_KIND && e.pubkey === pubkey && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
-    if (!newest2)
-      return [];
-    const hosts2 = [];
-    for (const tag2 of newest2.tags) {
-      if (tag2[0] !== "server")
-        continue;
-      const host = cleanFileHost(tag2[1]);
-      if (host && !hosts2.includes(host))
-        hosts2.push(host);
-      if (hosts2.length >= FILE_HOST_LIMITS.list)
-        break;
-    }
-    return hosts2;
-  }
-
-  // packages/core/dist/acoustics.js
-  var REVERB_LIMITS = {
-    decay: { least: 0.1, most: 8 },
-    wet: { least: 0, most: 1, usual: 0.3 },
-    predelay: { least: 0, most: 0.2, usual: 0.02 },
-    tone: { least: 500, most: 16e3, usual: 6e3 }
-  };
-  var within2 = (v2, least, most, usual) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(most, Math.max(least, v2)) : usual;
-  function cleanAcoustics(input) {
-    const raw = input && typeof input === "object" ? input.reverb : void 0;
-    if (!raw || typeof raw !== "object" || typeof raw.decay !== "number" || !Number.isFinite(raw.decay))
-      return { reverb: null };
-    const L2 = REVERB_LIMITS;
-    return {
-      reverb: {
-        decay: within2(raw.decay, L2.decay.least, L2.decay.most, L2.decay.least),
-        wet: within2(raw.wet, L2.wet.least, L2.wet.most, L2.wet.usual),
-        predelay: within2(raw.predelay, L2.predelay.least, L2.predelay.most, L2.predelay.usual),
-        tone: within2(raw.tone, L2.tone.least, L2.tone.most, L2.tone.usual),
-        way: raw.way === "network" ? "network" : "room"
+    if (!json || typeof json !== "object")
+      return { ok: false, why: "unreadable" };
+    const binAt = 20 + jsonLength;
+    const bin = binAt + 8 <= bytes.length && u322(bytes, binAt + 4) === 5130562 ? bytes.subarray(binAt + 8, Math.min(bytes.length, binAt + 8 + u322(bytes, binAt))) : new Uint8Array(0);
+    const list = (name) => Array.isArray(json[name]) ? json[name].filter((x) => !!x && typeof x === "object") : [];
+    if (list("buffers").some((b) => b.uri !== void 0) || list("images").some((i) => i.uri !== void 0))
+      return { ok: false, why: "outside" };
+    if (Array.isArray(json.extensionsRequired) && json.extensionsRequired.some((x) => !budget.extensions?.includes(x)))
+      return { ok: false, why: "needs-more" };
+    const accessors = list("accessors");
+    const views = list("bufferViews");
+    const meshes = list("meshes");
+    let triangles = 0;
+    let parts4 = 0;
+    let morphs = 0;
+    for (const mesh of meshes) {
+      for (const p of Array.isArray(mesh.primitives) ? mesh.primitives : []) {
+        parts4++;
+        if (Array.isArray(p.targets))
+          morphs = Math.max(morphs, p.targets.length);
+        const mode = typeof p.mode === "number" ? p.mode : 4;
+        const from = typeof p.indices === "number" ? p.indices : p.attributes?.POSITION;
+        const count4 = typeof from === "number" && typeof accessors[from]?.count === "number" ? accessors[from].count : 0;
+        triangles += mode === 4 ? Math.floor(count4 / 3) : mode === 5 || mode === 6 ? Math.max(0, count4 - 2) : Math.ceil(count4 / 3);
       }
-    };
-  }
-  var IMPULSE_MOST_SECONDS = 8;
-  function rng(seed) {
-    let s = seed >>> 0 || 1;
-    return () => {
-      s ^= s << 13;
-      s >>>= 0;
-      s ^= s >>> 17;
-      s ^= s << 5;
-      s >>>= 0;
-      return s / 4294967296;
-    };
-  }
-  function roomImpulse(sampleRate, reverb) {
-    const decay = Math.min(REVERB_LIMITS.decay.most, Math.max(REVERB_LIMITS.decay.least, reverb.decay));
-    const pre = Math.round(Math.min(REVERB_LIMITS.predelay.most, Math.max(0, reverb.predelay)) * sampleRate);
-    const tail = Math.round(Math.min(IMPULSE_MOST_SECONDS, decay * 1.2) * sampleRate);
-    const length = pre + tail;
-    const fall = 6.907755 / (decay * sampleRate);
-    const ears = [new Float32Array(length), new Float32Array(length)];
-    for (let ear = 0; ear < 2; ear++) {
-      const next = rng(2654435769 ^ ear * 2246822507 ^ Math.round(decay * 1e3));
-      const out = ears[ear];
-      let dull = 0;
-      let energy = 0;
-      const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
-      for (let i = 0; i < tail; i++) {
-        const corner = reverb.tone * (1 - 0.75 * (i / tail));
-        const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
-        dull += k * (next() * 2 - 1 - dull);
-        const v2 = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
-        out[pre + i] = v2;
-        energy += v2 * v2;
-      }
-      const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
-      for (let i = pre; i < length; i++)
-        out[i] *= scale;
     }
-    return ears;
+    let texture = 0;
+    for (const image of list("images")) {
+      const view2 = typeof image.bufferView === "number" ? views[image.bufferView] : void 0;
+      const at = typeof view2?.byteOffset === "number" ? view2.byteOffset : 0;
+      const length = typeof view2?.byteLength === "number" ? view2.byteLength : 0;
+      const size = view2 && at + length <= bin.length ? pictureSize(bin.subarray(at, at + length)) : null;
+      if (!size)
+        return { ok: false, why: "needs-more" };
+      texture = Math.max(texture, size[0], size[1]);
+    }
+    const materials = list("materials");
+    const joints = /* @__PURE__ */ new Set();
+    for (const skin of list("skins"))
+      for (const j of Array.isArray(skin.joints) ? skin.joints : [])
+        if (typeof j === "number")
+          joints.add(j);
+    const count3 = {
+      triangles,
+      // What a renderer makes a mesh of is each part of each mesh.
+      meshes: parts4,
+      materials: materials.length,
+      texture,
+      animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, 8),
+      materialNames: materials.map((m) => typeof m.name === "string" ? m.name : ""),
+      joints: joints.size,
+      morphs
+    };
+    const within4 = parts4 > 0 && parts4 <= budget.meshes && triangles <= budget.triangles && count3.materials <= budget.materials && texture <= budget.texture && count3.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
+    return within4 ? { ok: true, count: count3 } : { ok: false, why: "over-budget" };
   }
 
   // packages/core/dist/play.js
@@ -9999,6 +9947,196 @@ ${roomName}`)));
     return null;
   }
 
+  // packages/core/dist/make-item.js
+  var ITEM_THUMB_MOST = 2e5;
+  function overHatLimits(bytes, count3) {
+    const over = [];
+    if (bytes > HAT_BUDGET.bytes)
+      over.push(`${Math.ceil(bytes / 1e3)} KB of ${HAT_BUDGET.bytes / 1e3} KB at most`);
+    if (count3.triangles > HAT_BUDGET.triangles)
+      over.push(`${count3.triangles.toLocaleString("en")} triangles of ${HAT_BUDGET.triangles} at most`);
+    if (count3.meshes > HAT_BUDGET.meshes)
+      over.push(`${count3.meshes} parts of ${HAT_BUDGET.meshes} at most`);
+    if (count3.materials > HAT_BUDGET.materials)
+      over.push(`${count3.materials} materials of ${HAT_BUDGET.materials} at most`);
+    if (count3.texture > HAT_BUDGET.texture)
+      over.push("a picture, which a hat may not have");
+    if (count3.joints > HAT_BUDGET.joints)
+      over.push("a skeleton, which a hat may not have");
+    if (count3.morphs > HAT_BUDGET.morphs)
+      over.push("shapes that morph, which a hat may not have");
+    return over.join(", ") || "more than a hat may have";
+  }
+
+  // packages/core/dist/file-hosts.js
+  var FILE_HOST_LIST_KIND = 10063;
+  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"];
+  var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
+  function onceEachHost(urls, same = SAME_FILES) {
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const url of urls) {
+      const group = same.find((g) => g.some((host) => url.startsWith(host)));
+      if (group) {
+        if (seen.has(group))
+          continue;
+        seen.add(group);
+      }
+      if (!out.includes(url))
+        out.push(url);
+    }
+    return out;
+  }
+  var FILE_HOST_LIMITS = { list: 6, url: 200 };
+  function cleanFileHost(input) {
+    if (typeof input !== "string" || input.length > FILE_HOST_LIMITS.url)
+      return null;
+    try {
+      const u = new URL(input.trim());
+      if (u.protocol !== "https:" || u.username || u.password)
+        return null;
+      u.search = "";
+      u.hash = "";
+      const href = u.href;
+      return href.endsWith("/") ? href : `${href}/`;
+    } catch {
+      return null;
+    }
+  }
+  function fileExtension(hint2) {
+    try {
+      const last = new URL(hint2).pathname.split("/").pop() ?? "";
+      const ext = /\.[a-z0-9]{1,8}$/i.exec(last)?.[0];
+      return ext ? ext.toLowerCase() : "";
+    } catch {
+      return "";
+    }
+  }
+  function fileAt(host, sha2562, hint2 = "") {
+    return `${host}${sha2562}${fileExtension(hint2)}`;
+  }
+  var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
+  function publicAddressProblem(url) {
+    if (typeof url !== "string")
+      return "address";
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return "address";
+    }
+    if (u.protocol !== "https:" || u.username || u.password)
+      return "address";
+    const host = u.hostname.toLowerCase();
+    if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host))
+      return "name";
+    if (u.port !== "")
+      return "port";
+    return null;
+  }
+  function hintProblem(hint2, sha2562) {
+    if (typeof hint2 !== "string" || /[?#]/.test(hint2))
+      return "address";
+    const problem = publicAddressProblem(hint2);
+    if (problem === "address")
+      return "address";
+    const last = new URL(hint2).pathname.split("/").pop() ?? "";
+    if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last))
+      return "not-hash";
+    return problem;
+  }
+  function onFileHost(url, hosts2) {
+    let href;
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "https:" || u.username || u.password)
+        return false;
+      href = u.href;
+    } catch {
+      return false;
+    }
+    return hosts2.some((host) => href.startsWith(host));
+  }
+  function parseFileHostList(events2, pubkey) {
+    const newest2 = events2.filter((e) => e.kind === FILE_HOST_LIST_KIND && e.pubkey === pubkey && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
+    if (!newest2)
+      return [];
+    const hosts2 = [];
+    for (const tag2 of newest2.tags) {
+      if (tag2[0] !== "server")
+        continue;
+      const host = cleanFileHost(tag2[1]);
+      if (host && !hosts2.includes(host))
+        hosts2.push(host);
+      if (hosts2.length >= FILE_HOST_LIMITS.list)
+        break;
+    }
+    return hosts2;
+  }
+
+  // packages/core/dist/acoustics.js
+  var REVERB_LIMITS = {
+    decay: { least: 0.1, most: 8 },
+    wet: { least: 0, most: 1, usual: 0.3 },
+    predelay: { least: 0, most: 0.2, usual: 0.02 },
+    tone: { least: 500, most: 16e3, usual: 6e3 }
+  };
+  var within2 = (v2, least, most, usual) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(most, Math.max(least, v2)) : usual;
+  function cleanAcoustics(input) {
+    const raw = input && typeof input === "object" ? input.reverb : void 0;
+    if (!raw || typeof raw !== "object" || typeof raw.decay !== "number" || !Number.isFinite(raw.decay))
+      return { reverb: null };
+    const L2 = REVERB_LIMITS;
+    return {
+      reverb: {
+        decay: within2(raw.decay, L2.decay.least, L2.decay.most, L2.decay.least),
+        wet: within2(raw.wet, L2.wet.least, L2.wet.most, L2.wet.usual),
+        predelay: within2(raw.predelay, L2.predelay.least, L2.predelay.most, L2.predelay.usual),
+        tone: within2(raw.tone, L2.tone.least, L2.tone.most, L2.tone.usual),
+        way: raw.way === "network" ? "network" : "room"
+      }
+    };
+  }
+  var IMPULSE_MOST_SECONDS = 8;
+  function rng(seed) {
+    let s = seed >>> 0 || 1;
+    return () => {
+      s ^= s << 13;
+      s >>>= 0;
+      s ^= s >>> 17;
+      s ^= s << 5;
+      s >>>= 0;
+      return s / 4294967296;
+    };
+  }
+  function roomImpulse(sampleRate, reverb) {
+    const decay = Math.min(REVERB_LIMITS.decay.most, Math.max(REVERB_LIMITS.decay.least, reverb.decay));
+    const pre = Math.round(Math.min(REVERB_LIMITS.predelay.most, Math.max(0, reverb.predelay)) * sampleRate);
+    const tail = Math.round(Math.min(IMPULSE_MOST_SECONDS, decay * 1.2) * sampleRate);
+    const length = pre + tail;
+    const fall = 6.907755 / (decay * sampleRate);
+    const ears = [new Float32Array(length), new Float32Array(length)];
+    for (let ear = 0; ear < 2; ear++) {
+      const next = rng(2654435769 ^ ear * 2246822507 ^ Math.round(decay * 1e3));
+      const out = ears[ear];
+      let dull = 0;
+      let energy = 0;
+      const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
+      for (let i = 0; i < tail; i++) {
+        const corner = reverb.tone * (1 - 0.75 * (i / tail));
+        const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
+        dull += k * (next() * 2 - 1 - dull);
+        const v2 = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
+        out[pre + i] = v2;
+        energy += v2 * v2;
+      }
+      const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
+      for (let i = pre; i < length; i++)
+        out[i] *= scale;
+    }
+    return ears;
+  }
+
   // packages/core/dist/item-box.js
   var WORKER_HEAD = `"use strict";
 const __on = Object.create(null);
@@ -10118,123 +10256,6 @@ postMessage({ t: "started" });
       said3.push(`Some of your ${what.length > 1 ? `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}` : what[0]} from before didn't fit to come here.`);
     }
     return said3.length ? said3.join(" ") : null;
-  }
-
-  // packages/core/dist/glb.js
-  function tintSlot(name) {
-    return typeof name === "string" ? /^tint[:_]([a-z][a-z0-9-]{0,23})$/.exec(name)?.[1] ?? "" : "";
-  }
-  var MODEL_BUDGET = {
-    /** The most a model file may weigh, in bytes. */
-    bytes: 2e6,
-    /** The most triangles, meshes and materials a model may have. */
-    triangles: 2e4,
-    meshes: 40,
-    materials: 16,
-    /** The longest side of any picture a model's surfaces may use, in pixels. */
-    texture: 1024
-  };
-  var u322 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
-  function pictureSize(b) {
-    if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
-      const be = (at) => (b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]) >>> 0;
-      return [be(16), be(20)];
-    }
-    if (b.length >= 4 && b[0] === 255 && b[1] === 216) {
-      for (let at = 2; at + 9 < b.length; ) {
-        if (b[at] !== 255)
-          return null;
-        const marker = b[at + 1];
-        const length = b[at + 2] << 8 | b[at + 3];
-        if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204)
-          return [b[at + 7] << 8 | b[at + 8], b[at + 5] << 8 | b[at + 6]];
-        if (length < 2)
-          return null;
-        at += 2 + length;
-      }
-      return null;
-    }
-    if (b.length >= 30 && b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 && b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80) {
-      const kind = String.fromCharCode(b[12], b[13], b[14], b[15]);
-      if (kind === "VP8X")
-        return [1 + (b[24] | b[25] << 8 | b[26] << 16), 1 + (b[27] | b[28] << 8 | b[29] << 16)];
-      if (kind === "VP8 ")
-        return [(b[26] | b[27] << 8) & 16383, (b[28] | b[29] << 8) & 16383];
-      if (kind === "VP8L")
-        return [1 + ((b[22] & 63) << 8 | b[21]), 1 + ((b[24] & 15) << 10 | b[23] << 2 | (b[22] & 192) >> 6)];
-    }
-    return null;
-  }
-  function readGlb(bytes, budget = MODEL_BUDGET) {
-    if (!(bytes instanceof Uint8Array) || bytes.length < 20 || u322(bytes, 0) !== 1179937895 || u322(bytes, 4) !== 2)
-      return { ok: false, why: "not-glb" };
-    if (bytes.length > budget.bytes)
-      return { ok: false, why: "too-big" };
-    const total = u322(bytes, 8);
-    const jsonLength = u322(bytes, 12);
-    if (total > bytes.length || u322(bytes, 16) !== 1313821514 || 20 + jsonLength > bytes.length)
-      return { ok: false, why: "not-glb" };
-    let json;
-    try {
-      json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(20, 20 + jsonLength)));
-    } catch {
-      return { ok: false, why: "unreadable" };
-    }
-    if (!json || typeof json !== "object")
-      return { ok: false, why: "unreadable" };
-    const binAt = 20 + jsonLength;
-    const bin = binAt + 8 <= bytes.length && u322(bytes, binAt + 4) === 5130562 ? bytes.subarray(binAt + 8, Math.min(bytes.length, binAt + 8 + u322(bytes, binAt))) : new Uint8Array(0);
-    const list = (name) => Array.isArray(json[name]) ? json[name].filter((x) => !!x && typeof x === "object") : [];
-    if (list("buffers").some((b) => b.uri !== void 0) || list("images").some((i) => i.uri !== void 0))
-      return { ok: false, why: "outside" };
-    if (Array.isArray(json.extensionsRequired) && json.extensionsRequired.some((x) => !budget.extensions?.includes(x)))
-      return { ok: false, why: "needs-more" };
-    const accessors = list("accessors");
-    const views = list("bufferViews");
-    const meshes = list("meshes");
-    let triangles = 0;
-    let parts4 = 0;
-    let morphs = 0;
-    for (const mesh of meshes) {
-      for (const p of Array.isArray(mesh.primitives) ? mesh.primitives : []) {
-        parts4++;
-        if (Array.isArray(p.targets))
-          morphs = Math.max(morphs, p.targets.length);
-        const mode = typeof p.mode === "number" ? p.mode : 4;
-        const from = typeof p.indices === "number" ? p.indices : p.attributes?.POSITION;
-        const count4 = typeof from === "number" && typeof accessors[from]?.count === "number" ? accessors[from].count : 0;
-        triangles += mode === 4 ? Math.floor(count4 / 3) : mode === 5 || mode === 6 ? Math.max(0, count4 - 2) : Math.ceil(count4 / 3);
-      }
-    }
-    let texture = 0;
-    for (const image of list("images")) {
-      const view2 = typeof image.bufferView === "number" ? views[image.bufferView] : void 0;
-      const at = typeof view2?.byteOffset === "number" ? view2.byteOffset : 0;
-      const length = typeof view2?.byteLength === "number" ? view2.byteLength : 0;
-      const size = view2 && at + length <= bin.length ? pictureSize(bin.subarray(at, at + length)) : null;
-      if (!size)
-        return { ok: false, why: "needs-more" };
-      texture = Math.max(texture, size[0], size[1]);
-    }
-    const materials = list("materials");
-    const joints = /* @__PURE__ */ new Set();
-    for (const skin of list("skins"))
-      for (const j of Array.isArray(skin.joints) ? skin.joints : [])
-        if (typeof j === "number")
-          joints.add(j);
-    const count3 = {
-      triangles,
-      // What a renderer makes a mesh of is each part of each mesh.
-      meshes: parts4,
-      materials: materials.length,
-      texture,
-      animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, 8),
-      materialNames: materials.map((m) => typeof m.name === "string" ? m.name : ""),
-      joints: joints.size,
-      morphs
-    };
-    const within4 = parts4 > 0 && parts4 <= budget.meshes && triangles <= budget.triangles && count3.materials <= budget.materials && texture <= budget.texture && count3.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
-    return within4 ? { ok: true, count: count3 } : { ok: false, why: "over-budget" };
   }
 
   // packages/core/dist/look-model.js
@@ -58655,7 +58676,7 @@ void main() {
     /** The most one of an item's sounds may weigh, in bytes. */
     sound: 15e4,
     /** The most an item's own small picture (`thumb`) may weigh, in bytes: shown only until its model is drawn. */
-    thumb: 2e5
+    thumb: ITEM_THUMB_MOST
   };
   var ITEMS_KEY = "nswp:items";
   var watchers8 = /* @__PURE__ */ new Set();
@@ -58989,17 +59010,6 @@ void main() {
   }
 
   // packages/sdk/src/items.ts
-  function overHatLimits(bytes, count3) {
-    const over = [];
-    if (bytes > HAT_BUDGET.bytes) over.push(`${Math.ceil(bytes / 1e3)} KB of ${HAT_BUDGET.bytes / 1e3} KB at most`);
-    if (count3.triangles > HAT_BUDGET.triangles) over.push(`${count3.triangles.toLocaleString("en")} triangles of ${HAT_BUDGET.triangles} at most`);
-    if (count3.meshes > HAT_BUDGET.meshes) over.push(`${count3.meshes} parts of ${HAT_BUDGET.meshes} at most`);
-    if (count3.materials > HAT_BUDGET.materials) over.push(`${count3.materials} materials of ${HAT_BUDGET.materials} at most`);
-    if (count3.texture > HAT_BUDGET.texture) over.push("a picture, which a hat may not have");
-    if (count3.joints > HAT_BUDGET.joints) over.push("a skeleton, which a hat may not have");
-    if (count3.morphs > HAT_BUDGET.morphs) over.push("shapes that morph, which a hat may not have");
-    return over.join(", ") || "more than a hat may have";
-  }
   function applyTints(root, item, tints = {}) {
     root.traverse((o) => {
       const mesh = o;

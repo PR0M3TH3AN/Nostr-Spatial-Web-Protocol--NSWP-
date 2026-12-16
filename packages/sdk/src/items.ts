@@ -18,7 +18,7 @@
  * Fetching a model tells the place that keeps it the visitor's address, as fetching a picture does. A visitor
  * who would rather not has one switch for all items (`showsItems`).
  */
-import { canBeWorn, HAT_BUDGET, readGlb, tintSlot, type GlbCount, type Item } from "@nswp/core";
+import { canBeWorn, HAT_BUDGET, overHatLimits, readGlb, tintSlot, type Item } from "@nswp/core";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createItemStore, ITEM_BUDGET, showsItems, type ItemStore, type ItemStoreOptions, type ModelNamed } from "./item-store.js";
@@ -50,18 +50,8 @@ export interface Items extends ItemStore {
 /** A hat ready to wear, or why it isn't. */
 export type Worn = { ok: true; model: THREE.Object3D; clips: THREE.AnimationClip[] } | { ok: false; said: string };
 
-/** Why a hat's file is over the hat's limits, in a few plain words: "1,200 triangles of 800 at most". */
-export function overHatLimits(bytes: number, count: GlbCount): string {
-  const over: string[] = [];
-  if (bytes > HAT_BUDGET.bytes) over.push(`${Math.ceil(bytes / 1000)} KB of ${HAT_BUDGET.bytes / 1000} KB at most`);
-  if (count.triangles > HAT_BUDGET.triangles) over.push(`${count.triangles.toLocaleString("en")} triangles of ${HAT_BUDGET.triangles} at most`);
-  if (count.meshes > HAT_BUDGET.meshes) over.push(`${count.meshes} parts of ${HAT_BUDGET.meshes} at most`);
-  if (count.materials > HAT_BUDGET.materials) over.push(`${count.materials} materials of ${HAT_BUDGET.materials} at most`);
-  if (count.texture > HAT_BUDGET.texture) over.push("a picture, which a hat may not have");
-  if (count.joints > HAT_BUDGET.joints) over.push("a skeleton, which a hat may not have");
-  if (count.morphs > HAT_BUDGET.morphs) over.push("shapes that morph, which a hat may not have");
-  return over.join(", ") || "more than a hat may have";
-}
+/** Why a hat's file is over the hat's limits, in a few plain words: the core's, which a maker is told too (`makeItem`). */
+export { overHatLimits } from "@nswp/core";
 
 /**
  * Colour the parts of a drawn item that its holder may choose (protocol/17-items.md, "A holder's own colours"):
