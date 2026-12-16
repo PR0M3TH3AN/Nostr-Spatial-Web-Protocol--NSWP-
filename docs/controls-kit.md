@@ -330,6 +330,13 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   and its stick 200 (2,400 and 491 in the model it comes from, the most a
   surface moves 1.5 mm), each with the edges of its full shape, which the file
   carries: 3,782 triangles an eye fewer for the two, the same outline.
+  While both controllers are shown, the two sides' controllers are drawn
+  together (`held-pair.ts`): one mesh and one set of lines for both, each
+  point where its own side would have put it, so the pair is four draws for
+  each eye where it was six. Either side hidden (holding something, not
+  tracked, or still having its programs made) draws itself, as before; so
+  does each side until the pair's own program is made, at most
+  `WARM.handsWithinMs` after both are first shown.
 - **A world's own held things in the same hand.** A thing that isn't a Bag
   item (a world's own blaster) goes in the kit's held hand by its grip with
   one call from `nswp-sdk/three`: `holdInHand(thing, palm, how, side,
