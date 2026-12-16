@@ -1733,12 +1733,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   scene.add(marks.group);
   hooks.marks = () => marks.info();
   hooks.path = () => stroll.path.map(([x, z]) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100]);
-  const stepTo = (spot: THREE.Vector3) => {
+  const stepTo = (spot: THREE.Vector3, seen = false) => {
     // Seated, a step anywhere stands them first (docs/plans/seats.md, part 3): the walk is theirs again after. And a
     // step of their own puts aside a walk to a seat.
     sitting.going = null;
     if (sitting.place) return sitting.standUp();
-    if (!floorIsClear()) return;
+    // A press on the floor: the floor where the ray meets it must be seen, nothing in front of it. A step towards a door
+    // (`seen`) was aimed at the door itself, which the ray met: the floor the ray last met says nothing of that, and was
+    // often none at all (a level ray at a far door), so a trigger on a far door stepped nowhere (2026-12-16).
+    if (!seen && !floorIsClear()) return;
     camera.getWorldPosition(headAt);
     // In a headset a step is a jump, which is what sits well there, at the pace of someone running: a press that
     // comes too soon does nothing, and the ring on the floor is dim until one would. On a flat screen it is
@@ -2067,7 +2070,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         allGates()[press.door]!.group.getWorldPosition(gateAt);
         camera.getWorldPosition(headAt);
         const back = Math.min(1, (PRESS.doorReach * 0.9) / Math.max(1e-6, floorFar(headAt, gateAt)));
-        stepTo(new THREE.Vector3(gateAt.x + (headAt.x - gateAt.x) * back, 0, gateAt.z + (headAt.z - gateAt.z) * back));
+        stepTo(new THREE.Vector3(gateAt.x + (headAt.x - gateAt.x) * back, 0, gateAt.z + (headAt.z - gateAt.z) * back), true);
       } else if (press.does === "floor") {
         const spot = floorUnder();
         if (spot) stepTo(spot);

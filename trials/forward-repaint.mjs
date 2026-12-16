@@ -10,7 +10,7 @@
 //   npm run trial -- trials/forward-repaint.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, siteRules, fulfill, releaseRead } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, siteRules, fulfill, releaseRead, openArmMenu } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.test";
@@ -65,17 +65,11 @@ try {
   await page.waitForTimeout(800);
   await ev(() => { for (const side of ["left", "right"]) window.__xr.controllers[side].position.y = 0.6; });
 
-  const press = async (side, id) => {
-    await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 1), [side, id]);
-    await page.waitForTimeout(350);
-    await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 0), [side, id]);
-    await page.waitForTimeout(350);
-  };
-
   // ---- The menu open on People, the Profile pictures row pointed at and pressed with the trigger.
-  await press("left", "y-button");
-  const openNow = await until(() => ev(() => window.__nswpTest.console.describe().open), 5000);
-  check("Y on the free hand opens the menu", !!openNow, await ev(() => window.__nswpTest.console.describe()));
+  // Opened as a visitor opens it, from the arch on the left forearm: no controller button opens it since the owner's
+  // word of 2026-12-09 (docs/backlog/headset-menu-on-the-arm.md). This pressed Y until then, and failed since.
+  const openNow = await openArmMenu(page);
+  check("the menu opens from the arch on the left forearm", !!openNow?.open, openNow);
   await page.waitForTimeout(700);
   const aimAt = (side, target) => ev(([side, target]) => {
     let top = window.__nswpTest.console.group;
