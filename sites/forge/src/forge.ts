@@ -255,7 +255,11 @@ export class Forge {
     private readonly hands: readonly (XRInputSource | null)[] = [null, null],
   ) {
     kit.controls.onSignal?.(name => {
-      if(name === "menuClose") this.pen.resume();
+      // The console signals before its open flag changes. It also steps aside
+      // temporarily for the XR keyboard, which still blocks editing.
+      if (name === "menuClose" && this.pen.finishing) queueMicrotask(() => {
+        if (!kit.editingBlocked?.()) this.pen.resume();
+      });
     });
     this.displayed = { recipe, root: null, history: recipe.edits, revision: 0, saved: false };
     this.requested = recipe.edits.length;

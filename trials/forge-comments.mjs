@@ -76,7 +76,7 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud, 
       const field = popup.getByLabel("Comment", {exact:true});
       await field.waitFor();
       await popup.waitForFunction(() => !document.querySelector("#draft").disabled);
-      assert.match(await field.inputValue(), /grove/);
+      assert.equal(await field.inputValue(), "Grove");
       await field.fill("Light the grove from the left.");
       await popup.getByRole("button", {name:"Use draft"}).click();
       await page.waitForFunction(() => window.__nswpTest.console.describe().buttons.includes("Save comment on device"));
