@@ -50,6 +50,12 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   the first launch's "Sign in with your phone", your phone's QR, then every world knowing you with no Allow. See 94 below.
 - **97. The window to your room while you sign in** (five minutes; once BitBrowser 19j is in the update feed): open
   BitLogin's sign-in, see your real room in a small window low in front of you, your hands gone and the pointer kept.
+- **98. The menu the right size from the first seconds** (two minutes; live since kit 0.162.0): cross from one world to
+  another, press Menu within two seconds, and it is about the size it is on your wrist, close in front; turn a palm up
+  and it goes on to that forearm without growing. See 98 below.
+- **99. COMBATRIG's horizon, buildings and rails in your headset** (five minutes; once COMBATRIG #58 is live): the far
+  hills your trial pictures were missing, with nothing floating in the sky, and the buildings, roads and railway the
+  headset now draws in far fewer pieces. See 99 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -1948,3 +1954,53 @@ and your hands, so you can see the phone in your hand. BitBrowser wolvic 0077 (P
 
 Say back: did it appear where you hold your phone, could you read your phone's screen through it (the code, and
 the QR), and did your hands stay out of the way? If anything is off, say which number.
+
+## 98. The menu the right size from the first seconds (two minutes; live since kit 0.162.0)
+
+Your words, 2026-12-16: "they got big when i was in VR. The menus got very large". Right after you cross into a
+world, the headset tells the page where your hands are a moment after the session starts. A menu opened in that
+moment came up full size, a metre ahead (three times its size on your wrist), and stayed that big. Since kit 0.162.0
+(NSWP #1776) it opens at your wrist's size, close in front, and goes on to your forearm when you turn a palm up.
+
+1. **Straight after a crossing:** in any world, go through a door to another world. As soon as the new world is
+   there, within about two seconds, press the small Menu arch low in front of you.
+   - Expect: the menu about as big as it is on your wrist, about 45 cm in front, a little below your eyes. Not a
+     big sheet a metre away.
+2. **Your hands come:** keep the menu open and hold both controllers (or hands) down at your sides for a moment.
+   - Expect: the menu stays the same size, where it opened.
+3. **Onto your arm:** turn your left palm up in front of you, as to read a watch.
+   - Expect: the menu goes on to that forearm, lying beside it, the same size as before. It doesn't grow or jump
+     in size.
+4. **As before, once settled:** close it, wait a few seconds, then turn a palm up and open the menu from the arch
+   on your forearm as usual.
+   - Expect: exactly as it was before this fix.
+
+**Say:** whether the first menu after a crossing was wrist-sized or big; and if anything grew, jumped or opened far
+away, at which step.
+
+## 99. COMBATRIG's horizon, buildings and rails in your headset (five minutes; once COMBATRIG #58 is live)
+
+Your words, 2026-12-16: "there are alot of missing terrain and floating rocks or plants in your screenshots". In a
+headset the far hills and mesas had been painted over by the sky since 2026-12-13, so the trees, rocks and lamps on
+them hung in the air; the desk was never affected. COMBATRIG #58 brings the hills back. Since 2026-12-15 the headset
+also draws COMBATRIG's facades, lot pads, roads, buildings, the hangar and the railway as merged pages: in the
+cockpit about 400 fewer draws a frame than before them. Measured only in a made-up headset on the laptop.
+
+1. **The horizon:** in BitBrowser with the test log on, arrive at COMBATRIG from BitPortal, Deploy a contract, and
+   sit in the cockpit for a minute, looking all round.
+   - Expect: hills and mesas along the horizon, the trees and rocks standing on them. Nothing floating in the sky.
+2. **Buildings and roads:** look at the buildings near and far, the roads and the lot pads under them.
+   - Expect: as on the desk: walls whole, windows in place, roads lying flat on the ground. Nothing black, missing
+     or flickering.
+3. **The railway:** walk or drive until the railway line is in sight. Look at it from the cockpit, then on foot,
+   close up and down the line. If there's a tunnel, look into its mouth.
+   - Expect: rails, sleepers and ballast as on the desk, with no gaps, doubled rails or flicker; the tunnel mouth
+     whole.
+4. **The hangar:** get out on foot and go into the hangar beside you at the start.
+   - Expect: its walls and roof whole and its lights on. The big plain wall you see from the cockpit is its outside,
+     in shade, as designed.
+5. **Out and back in:** leave VR from the menu, then enter VR again.
+   - Expect: everything as before, with no long pause on the way back in.
+
+**Say:** whether the horizon looks right now; anything black, missing, floating or flickering, and at which step;
+and whether it feels smoother than your first COMBATRIG try. The log gives the frame rates.

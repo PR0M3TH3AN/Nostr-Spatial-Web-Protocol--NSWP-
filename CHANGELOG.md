@@ -6,6 +6,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **The skyline in one draw** (`packages/sdk/src/environment.ts` `bakePlaced`; `floor-clear.ts`; docs/grid-look.md): the environment's towers and arches, four kinds of tower and the arches as five InstancedMeshes of the same alloy, are one shape and one draw. Four draws an eye less in every world and home that has the environment, BitPortal's own included. Baked exactly as the alloy drew them instanced (positions by each placement, normals by its own 3 × 3), and placed from the same seed, so nothing seen changes. The skyline is marked `nswpNoHit` (never tried by a pointer's ray) and the new `nswpFar` (passed over whole by `floorIsClear`): 85 to 300 m out, it is never in reach, and as one shape round the whole place every ray would otherwise be tried against its triangles.
 
+- **Leaving VR to sign in says what the visitor sees.** `VR_ASIDE_SAYS["sign-in"]` is "Taking you out of VR to sign in with BitLogin. Press Back into VR when you're done." (it named BitLogin's own window, where a headset's sign-in now opens BitLogin's panel over the world under BitPortal), and `VR_WINDOW_SAYS["sign-in"]` "BitLogin is open, here in VR. Sign in there, and you stay where you are."
+
 ## 0.162.0
 
 - **The kit's plugin, cut for kit 0.162.0** (`plugins/bitportal-kit/`, version 0.162.0): changed since kit 0.161.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
