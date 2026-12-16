@@ -22085,7 +22085,7 @@ ${e.o.says}`;
     hideAfter: 0.5
   };
   var ARM_TILE = { width: 0.045, gap: 0.01 };
-  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2 };
+  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
   var FOREARM = {
     /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
     wrist: { back: 0.038, y: 0.056, z: 8e-3 },
