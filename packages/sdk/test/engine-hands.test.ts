@@ -281,6 +281,20 @@ describe("the menu on the arm, for an engine that gives its grips", () => {
     expect(gone).toMatchObject({ arm: "", armDropped: true });
   });
 
+  it("doesn't move the menu to a hand pointing at it or pressing it, its wrist turned up: the other palm down, it goes", () => {
+    const rightUp = (more: Record<string, unknown>) => ({ ...pad("right", 1), grip: { at: [0.15, 1.35, -0.25], palm: [0, 1, 0] }, ...more });
+    expect(ask([pad("left", 1)]).arm).toBe("");
+    expect(ask([pad("left", 1)]).arm).toBe("left");
+    // The right hand presses a row, then keeps its ray on the menu, its palm turned up; the left palm turns down.
+    expect(ask([pad("left", 1), rightUp({ trigger: 1, pointing: true })]).arm).toBe("left");
+    const seen = [1, 2, 3, 4].map(() => ask([pad("left", 0), rightUp({ pointing: true })], 0.2));
+    expect(seen.map((s) => s.arm)).not.toContain("right");
+    expect(seen.some((s) => s.armDropped)).toBe(true);
+    // Pointing elsewhere, a moment later, that hand brings the arch up as before.
+    const after = [1, 2, 3, 4, 5, 6, 7, 8].map(() => ask([pad("left", 0), rightUp({})], 0.2).arm);
+    expect(after.at(-1)).toBe("right");
+  });
+
   it("answers where the arch and the menu go on that forearm (`armPlace`), where the grip came with its `along`", () => {
     const along = [0, -Math.SQRT1_2, Math.SQRT1_2];
     const up = (more: Record<string, unknown> = {}) => {
