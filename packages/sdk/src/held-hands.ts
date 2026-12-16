@@ -17,6 +17,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { PadLike } from "./actions.js";
+import { holdUntilWarm } from "./warm.js";
 
 export type HeldSide = "left" | "right";
 
@@ -117,6 +118,8 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
   const group = new THREE.Group();
   group.name = "nswp-held-hand";
   group.add(ctl.scene, hand.scene);
+  // Their programs made between frames once they are on a hand, not inside a frame of the headset's first seconds.
+  holdUntilWarm(group);
   const edges = new THREE.LineBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55 });
   const shell = rimMaterial({ color: 0xc8dcf2, rim: 0xe8fbff, opacity: 0.16, rimPower: 3.0 });
   mergedController(ctl.scene, shell, edges);

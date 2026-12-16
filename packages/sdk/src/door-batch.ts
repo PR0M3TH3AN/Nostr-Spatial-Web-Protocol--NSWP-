@@ -17,6 +17,7 @@
 import * as THREE from "three";
 import { DOOR_GLOW_STRENGTH, PORTAL_HEIGHT, PORTAL_SPRING as SPRING, PORTAL_WIDTH } from "./gate-size.js";
 import { onSceneFrame } from "./scene-frame.js";
+import { holdUntilWarm } from "./warm.js";
 
 /** A doorway drawn here: its opening and light meshes, their colours (read each frame) and how aimed at it is. */
 export interface BatchedDoor {
@@ -235,6 +236,8 @@ function frame(scene: THREE.Scene): void {
     root.matrixAutoUpdate = false;
     root.matrixWorldAutoUpdate = false;
     root.userData.nswpNoHit = true;
+    // Its programs made between frames, not inside the frame that first draws a doorway this way.
+    holdUntilWarm(root);
     own = { root, veils: new Batch(() => (veilShape ??= new THREE.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT)), doorVeilMaterial(), "nswp door veils", root), glows: new Batch(glowShape!, doorGlowMaterial(), "nswp door lights", root) };
     scenes.set(scene, own);
   }
