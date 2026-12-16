@@ -4,7 +4,8 @@
   details, "like a steam store page". Field names settled with BitBrowser on 2026-12-16; the kit's part is this.
 - **Who:** the NSWP builder (the kit and our worlds' page); BitBrowser (its Airlock, BitBrowser PR 135 for the check);
   the template's page with the release after this.
-- **State (2026-12-16):** built, branch door-card. BitBrowser reads the third argument from its next engine build.
+- **State (2026-12-16):** merged (NSWP 1799, 456fc074), out with the kit release after 0.163.0. BitBrowser reads the
+  third argument (BitBrowser PR 135, chromium 0037, wolvic 0084).
 
 ## The card
 
