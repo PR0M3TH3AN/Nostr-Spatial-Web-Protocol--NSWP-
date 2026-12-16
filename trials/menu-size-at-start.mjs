@@ -28,7 +28,8 @@ const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.
 // The kit's own figures, from its source: the arm's size and how long a session without hands is waited on.
 const ARM_UP = readFileSync(join(NSWP, "packages", "sdk", "src", "arm-up.ts"), "utf8");
 const ARM_SCALE = Number(/ARM_MENU = \{ scale: ([\d.]+)/.exec(ARM_UP)[1]);
-const WAIT_S = Number(/ARM_MENU = \{[^}]*waitS: ([\d.]+)/.exec(ARM_UP)[1]);
+// (A kit from before it has no wait: then 4 s, so the trial says what such a kit does rather than stopping.)
+const WAIT_S = Number(/ARM_MENU = \{[^}]*waitS: ([\d.]+)/.exec(ARM_UP)?.[1] ?? 4);
 
 const results = {};
 const fail = [];
