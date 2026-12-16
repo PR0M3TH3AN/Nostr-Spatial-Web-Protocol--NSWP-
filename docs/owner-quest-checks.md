@@ -61,6 +61,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **101. The door home and two hands at once** (three minutes; live since kit 0.163.0): in each world the door to
   BitPortal is in sight on arrival and never in front of the welcome; with both hands pointing at different things,
   only the hand you last moved or pressed with lights anything. See 101 below.
+- **102. COMBATRIG drawn once for both eyes** (five minutes; live since COMBATRIG #61): the cockpit with and without
+  `?xrmultiview=1`, the meter on; the only way to learn if it helps, since no made-up headset can switch it on. See 102 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2047,3 +2049,20 @@ eight worlds), not on a Quest.
 
 **Say:** any world where the door home was hard to find or blocked, and whether the lit row ever disagreed with the hand
 you pressed.
+
+## 102. COMBATRIG drawn once for both eyes (five minutes; live since COMBATRIG #61)
+
+Multiview draws the scene once for both eyes instead of twice, which can save a lot on a Quest. COMBATRIG now has it,
+switched off unless the address asks for it. No made-up headset can switch it on (the test headset only makes the
+plain kind of layer), so your Quest is the only place to learn whether it works and helps.
+
+1. **Without it:** in BitBrowser with the test log on, open `https://www.combatrig.net/?perf=1`, enter VR, Deploy a
+   contract and sit in the cockpit for a minute, looking all round.
+2. **With it:** leave VR, open `https://www.combatrig.net/?perf=1&xrmultiview=1`, and do the same.
+   - Expect: the same picture in both eyes as without it: nothing doubled, black, swimming or only in one eye, and
+     the HUD where it was.
+   - The log's `[combatrig:multiview]` line says whether it engaged; if not, `mvWhy` says why.
+3. **Compare:** whether the second run felt smoother. The log has the frame times and draws for both.
+
+**Say:** whether anything looked wrong in either eye in step 2, and whether it felt smoother. I'll read the rest from
+the log.
