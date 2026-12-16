@@ -237,8 +237,10 @@ try {
 } finally {
   await browser.close();
 }
-const EXPECTED = new Set(["https://bitlogin.network", "https://bitblocks-ice.bitunlock.workers.dev"]);
-check("nothing was asked for but the pages here, the world's sign-in address and its ICE service, and all refused", [...elsewhere].every((o) => EXPECTED.has(o)), [...elsewhere]);
+// BitLogin at each address's own: bitlogin.network for the old one, and login.bitportal.network for the new one, under
+// bitportal.network (the kit's one-site login since 2026-12-10, packages/sdk/src/signer-site.ts `signerForPage`).
+const EXPECTED = new Set(["https://bitlogin.network", "https://login.bitportal.network", "https://bitblocks-ice.bitunlock.workers.dev"]);
+check("nothing was asked for but the pages here, the world's sign-in address at each of its addresses and its ICE service, and all refused", [...elsewhere].every((o) => EXPECTED.has(o)), [...elsewhere]);
 console.log(JSON.stringify({ ...results, askedForElsewhere: [...elsewhere] }, null, 1));
 if (fail.length) {
   console.error(`world-carry: ${fail.length} failed: ${fail.join("; ")}`);
