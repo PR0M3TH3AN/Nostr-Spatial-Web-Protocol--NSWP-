@@ -5,7 +5,7 @@
   `runSearch` → `buildCatalog` → core's `verifyEvent` → `getEventHash` / `serializeEvent` took about 2.6 ms of each
   slow frame on average, hashing again events it had already verified.
 - **Who:** the NSWP builder (`packages/core/src/event.ts`). Performance measures before and after.
-- **State (2026-12-16):** built in the NSWP PR after 1819: a `WeakMap` to what was found good, compared field by field (tags string by string). Tests in `packages/core/test/verify-once.test.ts`. Performance to measure before and after. BitPortal worked round it in its PR 550
+- **State (2026-12-16): done, live in kit 0.165.0.** Built in NSWP 1820 (merged 8cf6193): a `WeakMap` to what was found good, compared field by field (tags string by string), nothing added to or frozen on the caller's event. Tests in `packages/core/test/verify-once.test.ts`. Measured below.
   (`src/shared/verified.ts`, verified events remembered by object). It drops that once a kit release has this.
 
 ## Today
@@ -38,5 +38,22 @@ hash. It is safe only if an object changed after it was verified doesn't pass on
 ## Done when
 
 - The tests above pass in `packages/core`.
-- Performance's before-and-after on the same search frame shows the hash gone from `buildCatalog`.
+- Performance's before-and-after on the same search frame shows the hash gone from `buildCatalog`. **Not shown:** no
+  search frame came up in either build (see Measured).
 - BitPortal is told it can drop its own `verified.ts`.
+
+## Measured (2026-12-16)
+
+- **A microbenchmark (the NSWP builder, laptop):** 300 catalog-sized events (12 tags, 600 letters each), the same
+  objects verified again per rebuild, 20 rebuilds: **2.97 ms** a rebuild before (each id hashed again, signature
+  remembered), **0.14 ms** after (known). This is the evidence that stands.
+- **The real frame (Performance):** BitPortal 549 (without its own `verified.ts`, which would hide the kit's path), core
+  vendored from abd8da7d (before 1820) and from 0c00eadb (1820), made-up Quest 3, processor 4× slower, runs
+  alternated, 4 visits each.
+  - No catalog rebuild landed in either build. `verifyEvent`, `getEventHash` and `buildCatalog` took 0.00 ms a frame;
+    frame p50 (6.4–7.0 ms) and the page's own frame (2.9–3.3 ms) were the same within noise. Arrival's long tasks held
+    no search, catalog, verify or hash in either build.
+  - So **no real-frame difference was seen.** The 25 ms search frame BitPortal saw is rare: a rebuild as relay events
+    arrive, at the wrong moment. 1820 costs nothing measurable on frames that don't search.
+  - `verifyCounts.known` wasn't read in the page: BitPortal bundles core into a chunk with nothing reachable from outside.
+- **BitPortal** is told it can drop `verified.ts` once it vendors 0.165.0.
