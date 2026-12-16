@@ -18,29 +18,39 @@ import { DOOR_SPACING } from "./gate-size.js";
 
 /**
  * The spots tried, in order: degrees to the left of the way visitors face as they arrive (negative is to the right),
- * and metres away along the floor. Near enough to read its sign at once, far enough not to stand in their way.
+ * and metres away along the floor. All within 45° of the way they face, so it is in view as they arrive, at a desk and
+ * in a headset (the orchestrator, 2026-12-15: "the door is meant to be seen on arriving"). To one side first; then
+ * further out and nearer the middle, past the world's doors where they stand to either side; straight ahead last.
  */
 export const MAIN_DOOR_SPOTS: readonly (readonly [degrees: number, metres: number])[] = [
   [-30, 5],
   [30, 5],
-  [-45, 6],
-  [45, 6],
-  [-20, 7],
-  [20, 7],
-  [-60, 4.5],
-  [60, 4.5],
+  [-38, 5],
+  [38, 5],
+  [-45, 5],
+  [45, 5],
+  [-30, 6.5],
+  [30, 6.5],
+  [-40, 6.5],
+  [40, 6.5],
   [-30, 3.8],
   [30, 3.8],
-  [-90, 4],
-  [90, 4],
+  [-42, 3.8],
+  [42, 3.8],
+  [-22, 7.5],
+  [22, 7.5],
+  [-14, 8.5],
+  [14, 8.5],
+  [0, 7],
 ];
 
 /**
  * How much floor the door needs, in metres: half its width with its wings and a little room (`halfWide`), and how far
- * in front of it a visitor stands to walk in (`before`). From any other door's middle, at least `fromDoors`. And from
- * the line between where they arrive and any of the world's doors behind it, at least `fromSight`, so it hides none.
+ * in front of it a visitor stands to walk in (`before`). From any other door's middle, at least `fromDoors`. And how
+ * much of the world's own doors it may hide from where visitors arrive (`hiddenMost`, a part of a door's width), as
+ * the doors are drawn: the main door's frame with its wings is `mainHalf` either side of its middle, a door's `doorHalf`.
  */
-export const MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, fromSight: 2 } as const;
+export const MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, mainHalf: 1.28, doorHalf: 1.01, hiddenMost: 0.25 } as const;
 
 export interface MainDoorSpotOptions {
   /** Where visitors arrive, on the floor: x and z. */
@@ -66,28 +76,54 @@ export interface MainDoorCandidate extends MainDoorSpot {
   points: [number, number][];
 }
 
+/** Each spot as tried, and why it was passed over: too near a door, it would hide one, or no floor. null: taken. */
+export interface MainDoorTry {
+  x: number;
+  z: number;
+  /** Degrees to the left of the way they face, and metres away (`MAIN_DOOR_SPOTS`). */
+  spot: readonly [number, number];
+  why: "near a door" | "hides a door" | "no floor" | "not tried" | null;
+}
+
 const RAD = Math.PI / 180;
 
-/**
- * The spots to try, in order, each clear of the world's doors, with the floor it needs: the whole door's width, room in
- * front to walk up to it, and the way back to where they arrive. An engine with floors of its own (Godot) tries these
- * with its own rays; `mainDoorSpot` with a world's `canStand`.
- */
-export function mainDoorCandidates(o: Omit<MainDoorSpotOptions, "canStand">): MainDoorCandidate[] {
+/** Every spot in order, where it is and the floor it needs, and why it can't be, before any floor is asked. */
+function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">): (MainDoorCandidate & { spot: readonly [number, number]; why: "near a door" | "hides a door" | null })[] {
   const [ax, az] = o.at;
-  const out: MainDoorCandidate[] = [];
-  for (const [deg, far] of MAIN_DOOR_SPOTS) {
+  return MAIN_DOOR_SPOTS.map((spot) => {
+    const [deg, far] = spot;
     const a = (o.yaw + deg) * RAD;
     // Facing -Z at yaw 0, turning left (toward -X) as it grows: as a camera's rotation.y does.
     const x = ax - Math.sin(a) * far;
     const z = az - Math.cos(a) * far;
-    if ((o.doors ?? []).some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors)) continue;
-    if ((o.doors ?? []).some((d) => hides([ax, az], d, [x, z]))) continue;
+    const doors = o.doors ?? [];
+    const why = doors.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : null;
     // Its front (+Z) turned toward where they arrive.
     const facing = Math.atan2(ax - x, az - z) / RAD;
-    out.push({ x: round(x), z: round(z), facing: round(facing), points: floorFor(ax, az, x, z) });
-  }
-  return out;
+    return { x: round(x), z: round(z), facing: round(facing), points: floorFor(ax, az, x, z), spot, why };
+  });
+}
+
+/**
+ * The spots to try, in order, each clear of the world's doors and hiding none of them, with the floor it needs: the
+ * whole door's width, room in front to walk up to it, and the way back to where they arrive. An engine with floors of
+ * its own (Godot) tries these with its own rays; `mainDoorSpot` with a world's `canStand`.
+ */
+export function mainDoorCandidates(o: Omit<MainDoorSpotOptions, "canStand">): MainDoorCandidate[] {
+  return spotsFor(o)
+    .filter((c) => c.why === null)
+    .map(({ x, z, facing, points }) => ({ x, z, facing, points }));
+}
+
+/** Every spot as tried, in order, and why each before the one taken was passed over: for a trial, or a world's maker. */
+export function mainDoorTries(o: MainDoorSpotOptions): MainDoorTry[] {
+  let taken = false;
+  return spotsFor(o).map(({ x, z, spot, why, points }) => {
+    if (taken) return { x, z, spot, why: "not tried" };
+    const reason = why ?? (points.every(([px, pz]) => o.canStand(px, pz)) ? null : "no floor");
+    if (reason === null) taken = true;
+    return { x, z, spot, why: reason };
+  });
 }
 
 /** The first clear spot for the main door, or null. */
@@ -123,7 +159,9 @@ function floorFor(ax: number, az: number, x: number, z: number): [number, number
 
 /**
  * Whether a door standing at `spot` would hide the world's door at `door` from someone standing at `at`: it is nearer
- * than that door, and within `MAIN_DOOR_ROOM.fromSight` of the line between them.
+ * than that door, and covers more than `MAIN_DOOR_ROOM.hiddenMost` of its width as seen from there. At the spot's
+ * distance along the line, the far door looks `doorHalf * along / len` wide either side of the line; the main door
+ * covers `mainHalf` either side of its own middle, `off` from the line.
  */
 function hides(at: readonly [number, number], door: readonly [number, number], spot: readonly [number, number]): boolean {
   const lx = door[0] - at[0];
@@ -134,7 +172,9 @@ function hides(at: readonly [number, number], door: readonly [number, number], s
   const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
   if (along <= 0 || along >= len) return false;
   const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
-  return off < MAIN_DOOR_ROOM.fromSight;
+  const { mainHalf, doorHalf, hiddenMost } = MAIN_DOOR_ROOM;
+  const seen = (doorHalf * along) / len;
+  return off < mainHalf + seen * (1 - 2 * hiddenMost);
 }
 
 const round = (v: number) => Math.round(v * 1000) / 1000;

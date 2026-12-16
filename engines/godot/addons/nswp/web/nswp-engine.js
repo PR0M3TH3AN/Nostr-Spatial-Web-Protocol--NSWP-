@@ -75717,32 +75717,41 @@ ${who2}`;
   var MAIN_DOOR_SPOTS = [
     [-30, 5],
     [30, 5],
-    [-45, 6],
-    [45, 6],
-    [-20, 7],
-    [20, 7],
-    [-60, 4.5],
-    [60, 4.5],
+    [-38, 5],
+    [38, 5],
+    [-45, 5],
+    [45, 5],
+    [-30, 6.5],
+    [30, 6.5],
+    [-40, 6.5],
+    [40, 6.5],
     [-30, 3.8],
     [30, 3.8],
-    [-90, 4],
-    [90, 4]
+    [-42, 3.8],
+    [42, 3.8],
+    [-22, 7.5],
+    [22, 7.5],
+    [-14, 8.5],
+    [14, 8.5],
+    [0, 7]
   ];
-  var MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, fromSight: 2 };
+  var MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, mainHalf: 1.28, doorHalf: 1.01, hiddenMost: 0.25 };
   var RAD = Math.PI / 180;
-  function mainDoorCandidates(o) {
+  function spotsFor(o) {
     const [ax, az] = o.at;
-    const out = [];
-    for (const [deg, far] of MAIN_DOOR_SPOTS) {
+    return MAIN_DOOR_SPOTS.map((spot) => {
+      const [deg, far] = spot;
       const a = (o.yaw + deg) * RAD;
       const x = ax - Math.sin(a) * far;
       const z = az - Math.cos(a) * far;
-      if ((o.doors ?? []).some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors)) continue;
-      if ((o.doors ?? []).some((d) => hides([ax, az], d, [x, z]))) continue;
+      const doors3 = o.doors ?? [];
+      const why = doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : null;
       const facing = Math.atan2(ax - x, az - z) / RAD;
-      out.push({ x: round2(x), z: round2(z), facing: round2(facing), points: floorFor(ax, az, x, z) });
-    }
-    return out;
+      return { x: round2(x), z: round2(z), facing: round2(facing), points: floorFor(ax, az, x, z), spot, why };
+    });
+  }
+  function mainDoorCandidates(o) {
+    return spotsFor(o).filter((c) => c.why === null).map(({ x, z, facing, points }) => ({ x, z, facing, points }));
   }
   function floorFor(ax, az, x, z) {
     const { halfWide, before } = MAIN_DOOR_ROOM;
@@ -75773,7 +75782,9 @@ ${who2}`;
     const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
     if (along <= 0 || along >= len) return false;
     const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
-    return off < MAIN_DOOR_ROOM.fromSight;
+    const { mainHalf, doorHalf, hiddenMost } = MAIN_DOOR_ROOM;
+    const seen = doorHalf * along / len;
+    return off < mainHalf + seen * (1 - 2 * hiddenMost);
   }
   var round2 = (v2) => Math.round(v2 * 1e3) / 1e3;
 

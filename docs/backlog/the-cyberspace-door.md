@@ -33,8 +33,8 @@
   - **Built (2026-12-15), the builder, with one change to item 1:** only the Cathedral and the Library stand a door hall
     (`createDoorHall`), each fed other worlds' doors; our other worlds place their doors by hand, the template from its
     `world.json`, Godot from its scene. So the door isn't put in a hall: the kit stands it near where the visitor arrives,
-    in sight, on the first of a dozen spots ahead and to one side whose floor, room in front and way back are clear and
-    which keeps clear of the world's own doors (`mainDoorSpot`, `packages/sdk/src/main-door-spot.ts`). Our worlds' page
+    in sight, on the first of the spots within 45° of the way they face whose floor, room in front and way back are clear,
+    which keeps clear of the world's own doors and hides none of them from the arrival (`mainDoorSpot`, `packages/sdk/src/main-door-spot.ts`). Our worlds' page
     and Godot's `NswpVisitor` (`Nswp.place_main_door`, through `NSWP.mainDoorPlaces`, engine script version 32) do it
     by themselves; `mainDoor: false` (Godot: `main_door`) for none. The template takes it in its page after the kit
     release. Trials: `trials/main-door-placed.mjs` (every world of ours, a press in the Grove, none without a main place,

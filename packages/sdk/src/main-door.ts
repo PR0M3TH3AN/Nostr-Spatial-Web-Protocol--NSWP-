@@ -18,6 +18,7 @@ import { MAIN_DOOR_NEON } from "./gate-size.js";
 import { MeshBuilder } from "./mesh.js";
 import { addMainDoorFrame } from "./models.js";
 import { resolveTheme } from "./ui/theme.js";
+import { createAlloy } from "./alloy.js";
 import { leadsToMainPlace } from "./main-place.js";
 
 export { leadsToMainPlace };
@@ -122,6 +123,93 @@ export function hyperspaceMaterial(detail: MainDoorDetail = "full"): THREE.Shade
         c += uBlue * (exp(-d * 22.0) * 0.45 + exp(-p.y * 7.0) * 0.6);
         c *= 1.0 + uAim * 0.45;
         gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+let oneDrawGeometry: THREE.BufferGeometry | null = null;
+/**
+ * The frame with its neon and the opening, as one geometry, so the door is drawn in one call where it was two (the
+ * orchestrator, 2026-12-15: a door the kit stands in every world should cost as little as it can). A vertex attribute,
+ * `part`, says which: 0 the frame, 1 the opening (a plane `PORTAL_WIDTH` by `MAIN_DOOR_HEIGHT`, standing on the floor).
+ * Drawn in `mainDoorMaterial`. Built once and shared.
+ */
+export function mainDoorGeometry(): THREE.BufferGeometry {
+  if (oneDrawGeometry) return oneDrawGeometry;
+  const frame = mainDoorFrameGeometry();
+  const n = frame.getAttribute("position").count;
+  const w = PORTAL_WIDTH / 2;
+  const h = MAIN_DOOR_HEIGHT;
+  // Two triangles, facing +Z, its foot on the floor.
+  const plane = [-w, 0, 0, w, 0, 0, w, h, 0, -w, 0, 0, w, h, 0, -w, h, 0];
+  const join = (name: string, size: number, extra: number[]) => {
+    const was = frame.getAttribute(name).array as ArrayLike<number>;
+    const out = new Float32Array(n * size + extra.length);
+    out.set(was as Float32Array, 0);
+    out.set(extra, n * size);
+    return new THREE.Float32BufferAttribute(out, size);
+  };
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", join("position", 3, plane));
+  g.setAttribute("normal", join("normal", 3, Array.from({ length: 6 }, () => [0, 0, 1]).flat()));
+  g.setAttribute("tone", join("tone", 3, new Array(18).fill(0)));
+  g.setAttribute("glow", join("glow", 1, new Array(6).fill(0)));
+  g.setAttribute("flow", join("flow", 1, new Array(6).fill(0)));
+  g.setAttribute("color", join("color", 3, new Array(18).fill(0)));
+  const part = new Float32Array(n + 6);
+  part.fill(1, n);
+  g.setAttribute("part", new THREE.Float32BufferAttribute(part, 1));
+  g.computeBoundingSphere();
+  oneDrawGeometry = g;
+  return g;
+}
+
+/**
+ * The main place's door in one material: the frame in alloy (alloy.ts, lit warm, its neon pulsing), the opening in
+ * hyperspace (`hyperspaceMaterial`), chosen by `part` (`mainDoorGeometry`). Its uniforms are both of theirs, the
+ * hyperspace's clock as `uHyperTime` (held while the visitor wants things still) beside the alloy's `uTime`, and one
+ * `uAim` for both. Drawn on both sides, as the opening is.
+ */
+export function mainDoorMaterial(detail: MainDoorDetail = "full"): THREE.ShaderMaterial {
+  const alloy = createAlloy(MAIN_DOOR_NEON, { gloss: 0.9 });
+  const hyper = hyperspaceMaterial(detail);
+  const alloyBody = alloy.fragmentShader
+    .replace("void main(){", "vec4 alloyColor(){")
+    .replace(/gl_FragColor = vec4\(c, uOpacity\);\s*#include <colorspace_fragment>/, "return vec4(c, uOpacity);");
+  const hyperBody = hyper.fragmentShader
+    .replace("uniform float uTime; uniform float uAim; ", "")
+    .replace(/\buTime\b/g, "uHyperTime")
+    .replace("void main(){", "vec4 hyperColor(){")
+    .replace(/gl_FragColor = vec4\(c, 1\.0\);\s*#include <colorspace_fragment>/, "return vec4(c, 1.0);");
+  if (alloyBody === alloy.fragmentShader || !alloyBody.includes("vec4 alloyColor(){") || !alloyBody.includes("return vec4(c, uOpacity);")) throw new Error("mainDoorMaterial: the alloy's shader isn't as expected");
+  if (!hyperBody.includes("vec4 hyperColor(){") || !hyperBody.includes("return vec4(c, 1.0);") || hyperBody.includes("uniform float uTime")) throw new Error("mainDoorMaterial: hyperspace's shader isn't as expected");
+  alloy.dispose();
+  hyper.dispose();
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: { ...THREE.UniformsUtils.clone(alloy.uniforms), ...THREE.UniformsUtils.clone(hyper.uniforms), uHyperTime: { value: 0 } },
+    vertexShader: `
+      attribute vec3 tone; attribute float glow; attribute float flow; attribute float part;
+      uniform float uH;
+      varying vec3 vWorld; varying vec3 vNormal; varying vec3 vTone; varying float vGlow; varying float vFlow;
+      varying vec3 vP; varying vec3 vEye; varying float vPart;
+      void main(){
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vWorld = w.xyz;
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        vTone = tone; vGlow = glow; vFlow = flow; vPart = part;
+        // The opening's own space, centred on it, as hyperspace has it; and where the eye is in that space.
+        vec3 mid = vec3(0.0, uH * 0.5, 0.0);
+        vP = position - mid;
+        vEye = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz - mid;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `${alloyBody}
+      ${hyperBody}
+      varying float vPart;
+      void main(){
+        gl_FragColor = vPart < 0.5 ? alloyColor() : hyperColor();
         #include <colorspace_fragment>
       }`,
   });

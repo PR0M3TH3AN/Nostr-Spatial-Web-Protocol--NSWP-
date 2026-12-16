@@ -745,7 +745,7 @@ export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, 
 export { createFloorMarks, type FloorMarks } from "./floor-mark.js";
 export { DOOR_REACH, DOOR_SPACING } from "./gate-size.js";
 export { hyperspaceMaterial, leadsToMainPlace, mainDoorDetail, mainDoorFrameGeometry, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SCALE, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING, type MainDoorDetail } from "./main-door.js";
-export { mainDoorCandidates, mainDoorSpot, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions } from "./main-door-spot.js";
+export { mainDoorCandidates, mainDoorSpot, mainDoorTries, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions, type MainDoorTry } from "./main-door-spot.js";
 export { doorArcStep, doorRow, doorsOnArc, doorsTooClose, type DoorPlace } from "./door-layout.js";
 export { addJump, createJump, JUMP_GRAVITY, JUMP_HEIGHT, JUMP_SPEED, type AddJumpOptions, type Jump } from "./jump.js";
 export { viewScale } from "./sign.js";

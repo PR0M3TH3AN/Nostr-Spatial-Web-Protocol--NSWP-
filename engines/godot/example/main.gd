@@ -345,6 +345,7 @@ func _report() -> void:
 		"notes": _notes,
 		"room_said": _room_said,
 		"main_door": _main_door_report(eyes),
+		"main_door_tried": Nswp.main_door_tried,
 	})
 	# A value a test says to the room for this world: `window.nswpRoomSay`, as JSON [name, value,
 	# n] (n only makes a repeat a change). Taken only when it changes; what `room_say` gave is

@@ -18,7 +18,7 @@ import { createAlloy, type Alloy } from "./alloy.js";
 import { createEnvironment } from "./environment.js";
 import { MeshBuilder } from "./mesh.js";
 import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING, PORTAL_SIGN_HEIGHT, PORTAL_SPRING as SPRING } from "./gate-size.js";
-import { hyperspaceMaterial, leadsToMainPlace, mainDoorDetail, mainDoorFrameGeometry, mainDoorStill } from "./main-door.js";
+import { leadsToMainPlace, mainDoorDetail, mainDoorGeometry, mainDoorMaterial, mainDoorStill } from "./main-door.js";
 import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, addTable, addWall, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH } from "./models.js";
 import { createPortalWindow, textSprite, type PortalWindowOptions } from "./three.js";
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
@@ -343,15 +343,18 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   const group = new THREE.Group();
   // The frame: polished metal, or (a neon place) its edges as lit lines, unlit and untouched by tone mapping.
   const wire = !main && opts.frame === "wire";
-  const alloy = wire ? null : createAlloy(color, main ? { gloss: 0.9 } : { gloss: 0.75 });
+  // The main place's door: its frame, its neon and its hyperspace in one draw (main-door.ts `mainDoorMaterial`).
+  const oneDraw = main ? mainDoorMaterial(mainDoorDetail()) : null;
+  const alloy = wire || main ? null : createAlloy(color, { gloss: 0.75 });
   const wireMaterial = wire ? new THREE.MeshBasicMaterial({ color, toneMapped: false }) : null;
-  const frame = new THREE.Mesh(main ? mainDoorFrameGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), (alloy ?? wireMaterial)!);
-  // What fills the opening: the veil, or the main place's hyperspace.
-  const veil = main ? hyperspaceMaterial(mainDoorDetail()) : veilMaterial(color);
+  const frame = new THREE.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), (oneDraw ?? alloy ?? wireMaterial)!);
+  // What fills the opening: the veil; the main place's door draws its hyperspace with its frame, and keeps the opening
+  // here only to be pointed at and walked into, never drawn.
+  const veil = main ? oneDraw! : veilMaterial(color);
   const still = main ? mainDoorStill() : null;
   let hyperTime = 0;
   const plane = new THREE.PlaneGeometry(PORTAL_WIDTH, height);
-  const target = new THREE.Mesh(plane, veil);
+  const target = new THREE.Mesh(plane, main ? new THREE.MeshBasicMaterial({ visible: false }) : veil);
   target.name = "portal";
   target.position.y = height / 2;
   // Its light, in a colour of its own (`setGlow`): the colour it was made with until told otherwise. The main place's
@@ -466,10 +469,12 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       }
       aim += (gate.aimed - aim) * Math.min(1, dt * 12);
       // Hyperspace's own clock, held while the visitor wants things still: its turning with the angle stays.
-      if (still) veil.uniforms.uTime!.value = hyperTime = still() ? hyperTime : hyperTime + Math.max(0, Math.min(dt, 0.1));
+      if (still) veil.uniforms.uHyperTime!.value = hyperTime = still() ? hyperTime : hyperTime + Math.max(0, Math.min(dt, 0.1));
       else veil.uniforms.uTime!.value = t;
       veil.uniforms.uAim!.value = aim;
       glow.material.uniforms.uAim!.value = aim;
+      // The main door's neon pulses on the alloy's clock, as any frame's lights do.
+      if (oneDraw) oneDraw.uniforms.uTime!.value = t;
       if (alloy) {
         alloy.tick(t);
         alloy.aim(aim);
@@ -487,7 +492,8 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       plane.dispose();
       glow.material.dispose();
       offers.dispose();
-      (alloy ?? wireMaterial)!.dispose();
+      (alloy ?? wireMaterial)?.dispose();
+      if (main) (target.material as THREE.Material).dispose();
       for (const w of windows) {
         const material = w.material as THREE.ShaderMaterial;
         for (const u of Object.values(material.uniforms ?? {}))
@@ -735,7 +741,7 @@ export function createHome(layout: Layout, opts: HomeOptions = {}): Home {
 export { PORTAL_WIDTH, PORTAL_HEIGHT } from "./models.js";
 // The door to the visitor's main place, where a world placed none (docs/backlog/the-cyberspace-door.md).
 export { leadsToMainPlace } from "./main-door.js";
-export { mainDoorCandidates, mainDoorSpot, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions } from "./main-door-spot.js";
+export { mainDoorCandidates, mainDoorSpot, mainDoorTries, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions, type MainDoorTry } from "./main-door-spot.js";
 export { createDoorOffers, doorOfferPlaces, OFFER_COLUMN_X, OFFER_ICONS, OFFER_TILE, OFFER_TILES_KEPT, offerTilesInfo, type DoorOffers, type DoorOffersOptions } from "./door-offers.js";
 export { createEnvironment, GROUND, type Environment, type EnvironmentOptions } from "./environment.js";
 // Glowing walls where a place ends (docs/backlog/cyberspace-glowing-walls-and-detail.md): light only, for any world.

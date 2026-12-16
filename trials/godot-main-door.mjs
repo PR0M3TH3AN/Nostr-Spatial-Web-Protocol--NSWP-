@@ -186,6 +186,7 @@ try {
       check("D. with a main place, the visitor stands its door by itself, drawn as the main door", !!d && d.url === MAIN.url && d.main === true, d);
       check("D. in view as they arrive", !!d && d.ahead && d.screen[0] > 0 && d.screen[0] < 1100 && d.screen[1] > 0 && d.screen[1] < 760, d);
       results["D. where"] = d?.at ?? null;
+      results["D. spots tried"] = (await read()).main_door_tried ?? null;
       results["D. frames in three seconds, the door in view"] = await frames(p);
       {
         const file = join(OUT, "godot-placed.png");

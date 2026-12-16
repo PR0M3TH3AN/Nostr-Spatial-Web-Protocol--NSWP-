@@ -6,8 +6,8 @@
 //     where the visitor arrives, and pictures of each, at a desk and in a made-up headset (iwer, a Quest 3, entered
 //     with a real press), and from where they arrive turned straight to it, in SHOTS/main-door-placed/ (for the report,
 //     never committed);
-//   - it hides none of the world's own doors from where the visitor arrives: it stands at least 2 m off the line from
-//     there to each door behind it (the orchestrator, 2026-12-15: in a headset it mustn't block the arrival's view);
+//   - it hides none of the world's own doors from where the visitor arrives: no more than a quarter of any door's width
+//     behind it (the orchestrator, 2026-12-15: in a headset it mustn't block the arrival's view);
 //   - in the Grove, a real mouse click on it goes to Cyberspace's address (the navigation is refused and counted), as
 //     the Travel tab's first row does; pointed at, it names where it leads;
 //   - the same world arrived at with no main place has no such door; nor does one whose arrival names a main place on
@@ -93,21 +93,12 @@ const open = async (name, main, headset = false) => {
   for (let i = 0; i < 200 && (await ev((d) => window.__nswpTest.framesDrawn() < d + 20, d0)); i++) await page.waitForTimeout(150);
   await page.waitForTimeout(800);
   /** The door, as the page has it, and where it is on the screen from where the visitor stands. */
+  /** The door, as the page has it, and where it is on the screen from where the visitor stands (the page's camera). */
   const door = () =>
     ev(() => {
-      let top = window.__nswpTest.console.group;
-      while (top.parent) top = top.parent;
-      const d = top.getObjectByName("nswp-main-door");
-      if (!d) return null;
-      let cam = null;
-      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
-      cam.updateMatrixWorld(true);
-      const p = d.getWorldPosition(d.position.clone());
-      const mid = p.clone().setY(p.y + 1.3).project(cam);
-      // The floor a metre and a half in front of it (its front is +Z), where a press walks them up to it.
-      const front = p.clone().add(d.getWorldDirection(p.clone()).multiplyScalar(1.5)).project(cam);
-      const px = (v) => ({ x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight });
-      return { at: [Math.round(p.x * 100) / 100, Math.round(p.z * 100) / 100], screen: { ...px(mid), ahead: mid.z < 1 }, front: px(front) };
+      const v = window.__nswpTest.mainDoorView?.() ?? null;
+      if (!v) return null;
+      return { at: v.at.map((n) => Math.round(n * 100) / 100), screen: v.mid, front: v.front };
     });
   const calls = async () => {
     const seen = [];
@@ -133,7 +124,7 @@ const open = async (name, main, headset = false) => {
   return { ctx, page, ev, went, errors, door, calls, enterHeadset };
 };
 
-/** As the kit's rule (main-door-spot.ts `hides`): nearer than the door, and within 2 m of the line to it. */
+/** As the kit's rule (main-door-spot.ts `hides`): nearer than the door, and covering more than a quarter of its width. */
 const hides = (at, door, spot) => {
   const lx = door[0] - at[0];
   const lz = door[1] - at[1];
@@ -141,7 +132,9 @@ const hides = (at, door, spot) => {
   if (len < 1e-6) return false;
   const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
   if (along <= 0 || along >= len) return false;
-  return Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len < 2;
+  const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
+  // The main door's frame with its wings is 1.28 m either side of its middle; a door's 1.01 m, seen at the spot's distance.
+  return off < 1.28 + ((1.01 * along) / len) * 0.5;
 };
 try {
   for (const name of NAMES) {
@@ -152,6 +145,7 @@ try {
     try {
       const placed = await w.ev(() => window.__nswpTest.state.mainDoor);
       const d = await w.door();
+      results[n("spots passed over")] = await w.ev(() => (window.__nswpTest.state.mainDoorTried ?? []).filter((s) => s.why).map((s) => `${s.spot.join(",")}: ${s.why}`));
       check(n("the door to Cyberspace stands by itself"), !!placed && !!d && placed.to === MAIN.url, { placed, d });
       if (d) {
         const inView = d.screen.ahead && d.screen.x > 0 && d.screen.x < 1100 && d.screen.y > 0 && d.screen.y < 700;

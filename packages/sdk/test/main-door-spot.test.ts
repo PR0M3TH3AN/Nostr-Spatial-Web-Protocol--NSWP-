@@ -3,7 +3,7 @@
 // doors, facing them. The doors placed in our worlds, seen and pressed, are trials/main-door-placed.mjs's.
 import { describe, expect, it } from "vitest";
 import { mainDoorPlaces } from "../src/engine.js";
-import { MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, mainDoorCandidates, mainDoorSpot } from "../src/main-door-spot.js";
+import { MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, mainDoorCandidates, mainDoorSpot, mainDoorTries } from "../src/main-door-spot.js";
 
 const open = () => true;
 const RAD = Math.PI / 180;
@@ -62,9 +62,11 @@ describe("the main door's spot", () => {
     const behind: [number, number] = [first.x * 3, first.z * 3];
     const s = mainDoorSpot({ at: [0, 0], yaw: 0, canStand: open, doors: [behind] })!;
     expect([s.x, s.z]).not.toEqual([first.x, first.z]);
-    // Off the line from them to that door by at least fromSight.
+    // Off the line from them to that door by the main door's half and three quarters of that door's, as seen there.
     const len = Math.hypot(behind[0], behind[1]);
-    expect(Math.abs(s.x * behind[1] - s.z * behind[0]) / len).toBeGreaterThanOrEqual(MAIN_DOOR_ROOM.fromSight);
+    const along = (s.x * behind[0] + s.z * behind[1]) / len;
+    const off = Math.abs(s.x * behind[1] - s.z * behind[0]) / len;
+    if (along > 0 && along < len) expect(off).toBeGreaterThanOrEqual(MAIN_DOOR_ROOM.mainHalf + ((MAIN_DOOR_ROOM.doorHalf * along) / len) * (1 - 2 * MAIN_DOOR_ROOM.hiddenMost));
     // A door of the world's off to the other side, well clear of the line: the first spot stands.
     const other = mainDoorSpot({ at: [0, 0], yaw: 0, canStand: open, doors: [[-first.x * 3, first.z * 3]] })!;
     expect([other.x, other.z]).toEqual([first.x, first.z]);
@@ -76,12 +78,33 @@ describe("the main door's spot", () => {
     expect(mainDoorSpot({ at: [0, 0], yaw: 0, canStand: (x, z) => Math.abs(x) < 1 && Math.abs(z) < 1 })).toBeNull();
   });
 
-  it("tries a dozen spots, none behind them and none further than 7 m", () => {
-    expect(MAIN_DOOR_SPOTS.length).toBe(12);
+  it("tries only spots in view as they arrive: within 45° of the way they face, none further than 8.5 m", () => {
     for (const [deg, far] of MAIN_DOOR_SPOTS) {
-      expect(Math.abs(deg)).toBeLessThanOrEqual(90);
-      expect(far).toBeLessThanOrEqual(7);
+      expect(Math.abs(deg)).toBeLessThanOrEqual(45);
+      expect(far).toBeLessThanOrEqual(8.5);
     }
+    // Straight ahead only last.
+    expect(MAIN_DOOR_SPOTS.findIndex(([deg]) => deg === 0)).toBe(MAIN_DOOR_SPOTS.length - 1);
+  });
+
+  it("in our worlds' layouts, with their doors ahead, a spot in view hides none of them", () => {
+    // Where each of our worlds has visitors arrive and its own doors stand (sites/*/src/main.ts), floor everywhere.
+    const worlds: [string, [number, number], [number, number][]][] = [
+      ["gallery", [0, 5], [[-1.7, -8.4], [1.7, -8.4]]],
+      ["grove", [0, 5], [[-3.2, -9], [3.2, -9]]],
+      ["arcade", [0, 5], [[-4.2, -2.2], [4.2, -2.2]]],
+      ["observatory", [0, 5], [[-6.2, -8.6], [6.2, -8.6]]],
+      ["workshop", [0, 5], [[-3.8, -17], [0, -17], [3.8, -17]]],
+    ];
+    for (const [, at, doors] of worlds) expect(mainDoorSpot({ at, yaw: 0, canStand: open, doors })).not.toBeNull();
+  });
+
+  it("says why each spot before the one taken was passed over", () => {
+    const tries = mainDoorTries({ at: [0, 0], yaw: 0, canStand: (x) => x < 0.5 });
+    const taken = tries.findIndex((t) => t.why === null);
+    expect(taken).toBeGreaterThan(0);
+    expect(tries.slice(0, taken).every((t) => t.why === "no floor")).toBe(true);
+    expect(tries.slice(taken + 1).every((t) => t.why === "not tried")).toBe(true);
   });
 });
 

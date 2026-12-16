@@ -3080,12 +3080,15 @@ door.
 ([the backlog](backlog/the-cyberspace-door.md), State 2026-12-15): a visitor
 whose client names a main place (Cyberspace, under BitPortal) finds its door
 near where they arrive, in sight. `mainDoorSpot({ at, yaw, canStand, doors })`
-says where: the first of a dozen spots ahead and to one side of the way they
-face as they arrive (`MAIN_DOOR_SPOTS`, the right first, since the welcome
-sign is a little to the left), 3.8 to 7 m off, where the whole door with its
-wings, room in front to walk up to it and the floor back to them are all
-somewhere a visitor can stand (`canStand`), and at least 3.5 m from the
-world's own doors (`MAIN_DOOR_ROOM`). It faces them. Where no spot is clear,
+says where: the first of the spots in `MAIN_DOOR_SPOTS`, all within 45° of
+the way they face as they arrive so it is in view at a desk and in a headset
+(to one side first, the right before the left since the welcome sign is a
+little to the left; then further out; straight ahead last), where the whole
+door with its wings, room in front to walk up to it and the floor back to
+them are all somewhere a visitor can stand (`canStand`), at least 3.5 m from
+the world's own doors, and hiding no more than a quarter of any of them as
+seen from where they arrive (`MAIN_DOOR_ROOM`). It faces them.
+`mainDoorTries` says why each spot before it was passed over. Where no spot is clear,
 none is placed; the Travel tab's first row still goes there. It is walked
 into, pointed at ("Cyberspace, at portal.example") and pressed as any door,
 and it goes as that first row does (`portal.main`).
