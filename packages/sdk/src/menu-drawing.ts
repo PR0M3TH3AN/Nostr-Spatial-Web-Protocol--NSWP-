@@ -182,6 +182,20 @@ function layRows(o: LayOptions, s: UiSectionView, scale: number, inner: number):
   const m = o.measure;
   const two = (o.width ?? LOOK.sheet.wide) >= LOOK.sheet.wide;
   const gap = LOOK.rows.gap;
+  // One texture and one scroll position. Row coordinates also drive ray hits.
+  if (s.world && s.toolRail && inner >= 444 && scale <= 1.25) {
+    const tools = s.items.filter(i => i.kind === "tile");
+    const fields = s.items.filter(i => i.kind !== "tile");
+    if (tools.length && fields.some(i => i.kind === "slider")) {
+      const rail = tools.length > 4 || inner >= 600 ? 216 : 110;
+      const column = (items: UiItemView[], width: number) =>
+        layRows({ ...o, width }, { ...s, items, toolRail: false }, scale, width);
+      const left = column(tools, rail);
+      const right = column(fields, inner - rail - gap);
+      for (const b of right.boxes) b.x += rail + gap;
+      return { boxes: [...left.boxes, ...right.boxes], height: Math.max(left.height, right.height) };
+    }
+  }
   const colW = two ? (inner - gap) / 2 : inner;
   const boxes: MenuBox[] = [];
   // The grid's rows: each is as tall as the tallest thing in it. A full-width thing starts a row of its own.

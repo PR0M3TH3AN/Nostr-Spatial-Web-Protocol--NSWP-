@@ -172,7 +172,7 @@ export class Water {
         froth: { value: this.foam },
         surface: { value: this.surface },
         optics:{value:this.optics},shoreMap:{value:null},
-        zenith:{value:new T.Color()},skyLight:{value:new T.Vector3()},coverage:{value:0},drift:{value:new T.Vector2()},
+        zenith:{value:new T.Color()},skyLight:{value:new T.Vector3()},coverage:{value:0},formation:{value:new T.Vector2(0,1)},drift:{value:new T.Vector2()},
         skyTint: { value: this.sky },
         sunlight: { value: this.sunlight },
         submerged: { value: false },
@@ -217,7 +217,7 @@ export class Water {
       uniform bool submerged;
       uniform float clockS;
       varying float bank;
-      uniform vec2 forgeDrift,drift;
+      uniform vec2 forgeDrift,drift,formation;
       varying float lift;
       uniform sampler2D shoreMap;
       uniform vec3 optics,zenith,skyLight;
@@ -251,6 +251,7 @@ export class Water {
           sky=mix(skyTint,zenith,sqrt(h));
           if(coverage>0.){
             vec2 q=r.xz/(h+.12)*skyLight.z;
+            q.x=q.x*formation.y+formation.x;
             float cloud=texture2D(grain,q-drift).r;
             float edge=.79-.6*coverage;
             sky=mix(sky,mix(vec3(.03,.04,.08),vec3(.94,.97,1.),skyLight.x),

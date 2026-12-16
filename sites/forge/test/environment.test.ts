@@ -23,7 +23,7 @@ const full: Paint = {
     ]),
   ),
 };
-const sky = { ...noon, shadows: true, minutes: 378 };
+const sky = { ...noon, shadows: true, minutes: 378, stretch: 42, pattern: 57 };
 it("round-trips the complete texture and daylight kit with room for the co-op envelope", async () => {
   const before = studio(),
     after = layout({ ...before, paint: full, atmosphere: sky });
@@ -56,7 +56,7 @@ it("refuses malformed texture, shader, wave and sky data at import", async () =>
     { waterFX: { shore: "anything" } },
   ])
     expect(() => paint({ ...original, ...extra } as Paint)).toThrow();
-  for (const extra of [{ minutes: 1440 }, { clouds: -1 }, { scale: 0 }, { shadows: 3 }, { haze: Infinity }, { speed: 3.2 }])
+  for (const extra of [{ stretch: 101 }, { pattern: -1 }, { minutes: 1440 }, { clouds: -1 }, { scale: 0 }, { shadows: 3 }, { haze: Infinity }, { speed: 3.2 }])
     expect(() => layout({ ...studio(), atmosphere: { ...sky, ...extra } as typeof sky })).toThrow();
   await expect(stamp(new Blob(["<svg/>"], { type: "image/svg+xml" }))).rejects.toThrow();
   await expect(stamp(new Blob(["x".repeat(34)], { type: "image/png" }))).rejects.toThrow();

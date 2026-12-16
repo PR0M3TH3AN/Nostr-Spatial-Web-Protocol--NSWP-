@@ -116,23 +116,27 @@ export function toolbar(kit: WorldKit, f: Forge) {
       :host([data-explore]) nav{display:contents}
       :host([data-explore]) .rail,:host([data-explore]) .options,:host([data-explore]) .top section:nth-of-type(2){display:none}
       :host([data-drawing]) .top,:host([data-drawing]) .rail,:host([data-drawing]) .options{pointer-events:none;opacity:.6}
-      @media(max-height:860px){
+      @media(max-height:940px){
         .rail button{min-height:42px;padding:3px 0;gap:2px}
         .rail button svg{height:18px;width:18px}
         .rail h2{margin:7px 5px 2px}
       }
-      @media(max-height:710px){
+      @media(max-height:820px){
         .rail button{min-height:37px;padding:2px 0;gap:1px}
         .rail button svg{height:16px;width:16px}
         .rail h2{margin:5px 5px 1px}
         .rail section+section{margin-top:4px}
       }
-      @media(max-height:650px){
+      @media(max-height:760px){
         .rail section{row-gap:1px}
         .rail section+section{margin-top:2px}
-        .rail button{min-height:clamp(31px,calc(11dvh - 34px),37px);padding:0}
+        .rail button{min-height:clamp(31px,calc(8dvh - 21px),37px);padding:0}
         .rail h2{margin:3px 5px 1px}
         .rail{padding-bottom:3px}
+      }
+      @media(max-height:685px){
+        .rail button{flex-direction:row;gap:3px;font-size:10px;min-height:29px}
+        .rail button svg{width:12px;height:12px}
       }
       @media(max-width:1190px){
         .brand{font-size:0;margin-right:2px;gap:0}
@@ -223,6 +227,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
   const explore = button("Explore", () => c.run("fg-explore"));
   const jump=button("Jump",()=>c.run("jump"));
   jump.className="play-only";
+  const bag=button("Bag",()=>c.signal("show:bag"));
+  bag.className="play-only";
   explore.title = "Switch between editing and exploring (F2)";
   divide();
   button("Comments", () => {
@@ -238,10 +244,19 @@ export function toolbar(kit: WorldKit, f: Forge) {
   );
   divide();
   const raise = button("Raise", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
-  const nature=button("Nature",()=>{
-    c.run("fg-tab-nature");sheet.open();
-  },()=>f.panel==="nature");
-  nature.title="Water, wind, forests and ground textures";
+  for(const name of ["Water","Paint","Nature","Materials","Surfaces","Sky","Settings"] as const){
+    button(name,()=>{
+      if(name==="Surfaces"){
+        f.panel="build";
+        if(f.blockout.tool!=="select")f.setMode("off","select");
+      }else{
+        f.setMode("off");
+        f.panel=name==="Sky"?"lighting":name==="Materials"||name==="Settings"?"terrain":"nature";
+      }
+      c.add();
+      queueMicrotask(()=>sheet.open(false,name));
+    },()=>sheet.focus()===name);
+  }
   const smooth=button("Smooth",()=>{f.panel="terrain";c.run("fg-smooth");},()=>f.mode==="smooth");
   const erode = button("Erode", () => {
     f.panel = "terrain";
@@ -409,11 +424,12 @@ export function toolbar(kit: WorldKit, f: Forge) {
     };
     group(top,"Project",["Worlds","Undo","Redo"]);
     group(top,"View",["View","Tilt","Walk","Fit","XYZ"]);
-    group(top,"Workspace",["Comments","Team","HUD","Editor","Explore","Jump"]);
+    group(top,"Workspace",["Comments","Team","HUD","Editor","Explore","Jump","Bag"]);
     group(rail,"Tools",["Select","Clear"]);
     group(rail,"Build",["Wall","Room","Floor","Path"]);
-    group(rail,"Terrain",["Raise","Dig","Smooth","Erode","Plant","Nature"]);
-    group(rail,"Scene",["Light","Entities","Signs","Volumes","Kits","Studio"]);
+    group(rail,"Terrain",["Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature"]);
+    group(rail,"Finish",["Surfaces","Materials"]);
+    group(rail,"Scene",["Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings"]);
     for (const key of [align, hints, trace, connect, turn, inside, pattern, strength]) options.append(key);
     nav.replaceChildren(top, rail, options);
   }
@@ -521,6 +537,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     scale = f.group.scale.x;
     lastUndo = f.canUndo;
     lastRedo = f.canRedo;
+    bag.hidden = !f.exploring || !kit.gameItems?.();
     host.toggleAttribute("data-explore", f.exploring);
     label(explore, f.exploring ? "Edit" : "Explore");
     label(view, f.view.active ? "Ground" : "Overview");
@@ -540,12 +557,12 @@ export function toolbar(kit: WorldKit, f: Forge) {
     release.setAttribute("aria-pressed",String(idle));
     release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
     const tool = b.tool ?? f.mode;
-    const help = f.bench?.active ? "Select a part · Drag to turn · Scroll to zoom" : busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
+    const help = f.bench?.active ? "Select a part · Drag to turn · Scroll to zoom" : busy ? "Updating view…" : f.exploring ? "Escape or F2 to return." : f.placing?"Click to place a copy · Esc to finish" :
       f.pen.enabled ? "Tap to pin · Drag to draw · Comments to add text" :
       f.view.landing ? "Choose open ground to walk there." :
       tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
       tool==="smooth" ? "Brush over bumps and seams · Repeat for a softer slope" :
-      tool==="land" ? (b.layer==="river"?"Drag downhill · Trace over a ledge to make a waterfall":b.layer==="forest"?"Tap for a grove or drag for a forest · Nature for size":"Drag to paint · Nature for settings") :
+      tool==="land" ? (b.layer==="river"?"Drag downhill · Trace over a ledge to make a waterfall":b.layer==="forest"?"Tap for a grove or drag for a forest · Nature for size":"Drag to paint · Paint for settings") :
       tool==="erode" && f.transport ? "Drag across a slope · Release to move sediment" :
       tool==="erode" ? "Drag to weather · Repeat to deepen · Terrain → Natural ground for full coverage" :
       tool==="plant" ? "Drag on ground · Tap the plant icon to cycle oak, pine, grass and erase" :
@@ -562,7 +579,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
       tool === "wall" && b.free ? "Drag a wall in any direction." :
       tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
       f.shaping && !f.spherical && f.curve === "level" ? "Drag to level at the first point’s height" :
-      tool !== "off" ? (f.view.active ? "Drag to sculpt · [ ] radius · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
+      tool !== "off" ? (f.view.active ? "Drag to sculpt · Shift + wheel for size · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
       f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
     const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.plantScale+"%":f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
     const info = f.bench?.active ? "Studio" : f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);

@@ -143,7 +143,7 @@ it("rejects malformed references and signed identity mismatch before a fetch", a
     { url: "https://localhost/" + pins[0].hash },
     { url: pins[0].url + "?token=x" },
     { bytes: -1 },
-    { decoded: 512 * 1024 },
+    { decoded: 1024 * 1024 },
     { slot: "script" },
     { hash: "0".repeat(64) },
   ]) {

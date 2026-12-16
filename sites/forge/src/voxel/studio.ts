@@ -1,3 +1,4 @@
+import {readAssets,type Asset} from "../studio-assets.js";
 import {surfaces3D} from "../geology.js";
 import {readRanger,type Ranger} from "../ranger.js";
 import {decodeGameLayout,type GameLayout} from "../../../../packages/sdk/src/ui/game-layout.js";
@@ -88,7 +89,7 @@ export type Layer = typeof layers[number];
 export type Mark = {kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
 function marks(input?:Mark[]){
   if(input===undefined)return;
-  if(!Array.isArray(input)||input.length>256) throw Error("Up to 256 landscape strokes.");
+  if(!Array.isArray(input)||input.length>512) throw Error("Up to 512 landscape strokes.");
   let budget=0;
   const list=input.map((m):Mark=>{
     if(!layers.includes(m.kind)||!Array.isArray(m.points)||!m.points.length||m.points.length>96)throw Error("Invalid landscape stroke.");
@@ -105,7 +106,7 @@ function marks(input?:Mark[]){
       const [x,z]=points[i], [u,v]=points[Math.max(0,i-1)];
       budget+=Math.min(64500,width+Math.abs(x-u))*Math.min(64500,width+Math.abs(z-v));
     }
-    if(budget>48_000_000_000)throw Error("Landscape brush budget reached. Undo a stroke.");
+    if(budget>96_000_000_000)throw Error("Landscape brush budget reached. Undo a stroke.");
     if(m.facing!==undefined){
       if(!surfaces3D.some(k=>m.kind===k)||!Array.isArray(m.facing)||m.facing.length!==points.length)throw Error("Invalid surface stroke.");
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
@@ -118,6 +119,7 @@ function marks(input?:Mark[]){
 export interface Studio {
   entities?: Entity[];
   signs?:Sign[];
+  models?:Asset[];
   decals?:Decal[];
   zones?:Zone[];
   visitors?: Policy;
@@ -143,7 +145,7 @@ export interface Studio {
   elevation: number;
   surface: Finish | "natural";
 }
-export const MAX_BLOCKS = 128,
+export const MAX_BLOCKS = 256,
   MAX_LIGHTS = 4;
 export const studio = (): Studio => ({
   blocks: [],
@@ -224,6 +226,7 @@ export function layout(input: unknown): Studio {
   const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
   const planting=plants(s.plants), strokes=marks(s.marks);
   return {
+    ...(s.models===undefined?{}:{models:readAssets(s.models)}),
     ...(placed ? {entities:placed} : {}),
     ...(volumes?{zones:volumes}:{}),
     ...(stickers?{decals:stickers}:{}),

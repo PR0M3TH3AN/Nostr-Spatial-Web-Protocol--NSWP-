@@ -1,3 +1,6 @@
+import { assetId } from "./studio-assets.js";
+import { decodeDraft, type Model } from "./studio-model.js";
+const studioSlot = "forge-studio-lantern-v1";
 import { decode as decodeFile, RELEASE, readRelease, type Pin } from "./release-codec.js";
 import { openRelease, releaseOf } from "./release.js";
 import { policyTag, type Policy } from "./policy.js";
@@ -57,6 +60,20 @@ export function pointer(input: string) {
 
 // NSWP-12. The signer alone knows the account's save addresses and encryption keys.
 // Immutable revision slots, a moving per-world head, and a compact index for clean devices.
+// Relays can acknowledge an event before it is visible to readers. Retry
+// observation only. Never silently sign or send a second version.
+async function confirmRead<T>(read: () => Promise<T>, ok: (result: T) => boolean) {
+  for (const delay of [0, 320, 1000]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      const result = await read();
+      if (ok(result)) return result;
+    } catch (error) {
+      if (delay === 1000) throw error;
+    }
+  }
+  throw Error("Relay confirmation pending. Refresh before retrying.");
+}
 export class Cloud {
   private owner: string;
   private own: string[] = [];
@@ -109,7 +126,8 @@ export class Cloud {
   }
   // The private review index and drawing parts never share slots with the world library.
   async reviewRead(name: string) {
-    if (name !== "forge-reviews-v1" && name !== "forge-reviewer-v1" && !/^fg-r-[a-f0-9]{24}-[012]$/.test(name)) throw Error("Invalid review slot.");
+    if (name !== "forge-reviews-v1" && name !== "forge-reviewer-v1" && !/^fg-r-[a-f0-9]{24}-[012]$/.test(name))
+      throw Error("Invalid review slot.");
     const d = await this.address(name);
     const latest = (await this.read({ "#d": [d], limit: 4 }))[0];
     if (!latest) return null;
@@ -121,6 +139,27 @@ export class Cloud {
     } else if (!/^fg-r-[a-f0-9]{24}-[012]$/.test(name) || expected !== null) throw Error("Invalid review slot.");
     // Drawing slots get fresh random names, including retries.
     await this.put(name, data);
+  }
+  // Private account draft. Only deliberate world placements enter a public recipe.
+  async studioRead() {
+    const d = await this.address(studioSlot);
+    const e = (await this.read({ "#d": [d], limit: 4 }))[0];
+    if (!e) return null;
+    const data = JSON.parse((await this.opened(e, studioSlot)).data);
+    const model = decodeDraft(JSON.stringify(data.model));
+    if (data.format !== "forge-studio/1" || data.hash !== assetId(model)) throw Error("The private model failed verification.");
+    return { id: e.id, model, hash: data.hash as string };
+  }
+  async studioSave(model: Model, expected: string | null) {
+    const copy = decodeDraft(JSON.stringify(model)),
+      hash = assetId(copy);
+    const latest = await this.studioRead();
+    if (latest?.hash === hash) return latest;
+    if ((latest?.id ?? null) !== expected)
+      throw Error("Another draft is saved. Save your copy on this device, then open the account draft first.");
+    const data = JSON.stringify({ format: "forge-studio/1", hash, model: copy });
+    const e = await this.put(studioSlot, data);
+    return { id: e.id, model: copy, hash };
   }
   async index() {
     const d = await this.address(indexSlot);
@@ -140,7 +179,10 @@ export class Cloud {
       throw Error("Account save unavailable. Wait a minute and try again.");
     const sent = await sendWell(e, { own: this.own, usual: DEFAULT_RELAYS, publish: this.publish, query: this.query });
     if (!sent.took) throw Error("No relay confirmed the save.");
-    const back = (await this.read({ "#d": [d], limit: 4 }))[0];
+    const back = await confirmRead(
+      async () => (await this.read({ "#d": [d], limit: 4 }))[0],
+      (entry) => entry?.id === e.id,
+    );
     if (back?.id !== e.id || (await this.opened(back, name)).data !== data)
       throw Error("Could not confirm this revision. Refresh and retry.");
     return e;
@@ -155,7 +197,12 @@ export class Cloud {
     const cached = known.filter((row) => row.event && row.address);
     const all = merge(cached, remote);
     const conflict = remote.find((r) => r.world === world);
-    if (conflict && conflict.root !== root && conflict.root !== doc.info.parent && !cached.some((r) => r.event === conflict.event))
+    if (
+      conflict &&
+      conflict.root !== root &&
+      conflict.root !== doc.info.parent &&
+      !cached.some((r) => r.event === conflict.event)
+    )
       throw Error("Another device saved changes. Refresh, then open them or use Save As.");
     const address = await this.address(slot(world));
     const current = (await this.read({ "#d": [address], limit: 4 }))[0];
@@ -234,6 +281,7 @@ export class Cloud {
 // ordinary notes, not an arbitrary addressable kind. File hints are checked separately, only on open.
 const origin = "https://forge.bitblocks.network";
 const PART_CHARS = 30500,
+  // The signer permits six writes per minute. Reserve two for the head and index.
   MAX_PARTS = 4;
 export const POST_CHARS = 20800;
 function note(doc: Document, data: string, policy?: Policy) {
@@ -282,16 +330,23 @@ export async function storageSize(doc: Document, policy?: Policy) {
 }
 // Search reads the signed index only. Never follow a stranger's file hint just to display a result.
 export async function inspectPost(e: NostrEvent) {
-  if (e.kind !== 1 || e.tags.length > 60 || !verifyEvent(e) || getTagValue(e, "nswp:world") !== origin ||
-      ["nswp:world", "d", "x"].some(key => e.tags.filter(t => t[0] === key).length !== 1))
+  if (
+    e.kind !== 1 ||
+    e.tags.length > 60 ||
+    !verifyEvent(e) ||
+    getTagValue(e, "nswp:world") !== origin ||
+    ["nswp:world", "d", "x"].some((key) => e.tags.filter((t) => t[0] === key).length !== 1)
+  )
     throw Error("Not a signed Forge post.");
-  const data = e.tags.filter(t => t[0] === "forge-v1").map(t => t[1]).join("");
+  const data = e.tags
+    .filter((t) => t[0] === "forge-v1")
+    .map((t) => t[1])
+    .join("");
   if (!data || data.length > POST_CHARS) throw Error("Unsupported shared world.");
   const raw = decodeFile(await unpack(data));
   if (raw?.format !== RELEASE && raw?.format !== "forge-terrain/1") throw Error("Unsupported shared world.");
   const info = metadata(raw.info);
-  if ("forge-" + info.world !== getTagValue(e, "d") || info.root !== getTagValue(e, "x"))
-    throw Error("Wrong shared revision.");
+  if ("forge-" + info.world !== getTagValue(e, "d") || info.root !== getTagValue(e, "x")) throw Error("Wrong shared revision.");
   if (raw.format === RELEASE) {
     const release = readRelease(raw);
     return { info, recipe: undefined, read: () => openRelease(release) };
@@ -302,8 +357,7 @@ export async function inspectPost(e: NostrEvent) {
 export async function openPost(e: NostrEvent) {
   return (await inspectPost(e)).read();
 }
-export async function share(doc: Document, signer: Signer, policy?: Policy, pins?: Pin[],
-  current: () => boolean = () => true) {
+export async function share(doc: Document, signer: Signer, policy?: Policy, pins?: Pin[], current: () => boolean = () => true) {
   const author = account(signer);
   if (!author) throw Error("Sign in to publish.");
   const note = await publicNote(doc, policy, pins);
@@ -313,7 +367,8 @@ export async function share(doc: Document, signer: Signer, policy?: Policy, pins
   const e = await signer.sign(note);
   if (
     !e ||
-    !current() || !isWhatWasAsked(note, e) ||
+    !current() ||
+    !isWhatWasAsked(note, e) ||
     e.pubkey !== author ||
     account(signer) !== author ||
     !e.tags.some((t) => t[0] === "t" && t[1] === "forge") ||
@@ -326,7 +381,10 @@ export async function share(doc: Document, signer: Signer, policy?: Policy, pins
   const sent = await sendWell(e, { own, usual: DEFAULT_RELAYS });
   if (!sent.took) throw Error("No relay confirmed the post.");
   const ref = eventRef(e.id, author, 1);
-  await resolveWorld(ref, signer);
+  await confirmRead(
+    () => resolveWorld(ref, signer),
+    () => true,
+  );
   return ref;
 }
 export async function resolveWorld(input: string, signer: Signer, latest = false) {
@@ -350,11 +408,24 @@ export async function resolveWorld(input: string, signer: Signer, latest = false
   if (!latest) return original.read();
   const d = "forge-" + original.info.world;
   const posts = await askOwn({ authors: [e.pubkey], kinds: [1], "#d": [d], limit: 8 }, e.pubkey, { usual: DEFAULT_RELAYS });
-  const next = posts.events.filter(p => p.pubkey === e.pubkey && p.id !== e.id &&
-    p.created_at <= Date.now() / 1000 + 60 && newest(p, e) < 0 && getTagValue(p, "d") === d && verifyEvent(p)).sort(newest);
+  const next = posts.events
+    .filter(
+      (p) =>
+        p.pubkey === e.pubkey &&
+        p.id !== e.id &&
+        p.created_at <= Date.now() / 1000 + 60 &&
+        newest(p, e) < 0 &&
+        getTagValue(p, "d") === d &&
+        verifyEvent(p),
+    )
+    .sort(newest);
   // Bound network work. A broken update must leave the pinned release usable.
   if (next.length) {
-    try { return await openPost(next[0]); } catch { /* use the pinned revision */ }
+    try {
+      return await openPost(next[0]);
+    } catch {
+      /* use the pinned revision */
+    }
   }
   return original.read();
 }

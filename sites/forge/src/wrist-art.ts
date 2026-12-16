@@ -8,6 +8,14 @@ const forest = "M7 5L2 16h8M7 16v4M16 2L9 17h14zM16 17v5";
 const grass = "M6 21Q6 13 2 8Q8 9 10 15Q10 8 15 4Q13 10 14 15Q17 9 22 9Q18 15 18 21Z";
 const erase = "M3 14l11-11 7 7-11 11H9zM8 9l7 7M9 21h13";
 const icons: Record<string, string> = {
+  "fg-day-weather-Clear": "M12 5a7 7 0 1 0 .1 0M1 12h2m18 0h2M12 1v2m0 18v2",
+  "fg-day-weather-Rain": "M2 12a5 5 0 0 1 6-6 6 6 0 0 1 11 2 4 4 0 0 1 2 6M7 14l-3 6m9-6-3 6m9-6-3 6",
+  "fg-day-weather-Snow": "M12 2v20M3 7l18 10M3 17L21 7M8 3l4 4 4-4M8 21l4-4 4 4",
+  "fg-day-weather-Fog": "M3 6h14M8 10h13M3 14h13M8 18h13",
+  "fg-day-weather-Ash": "M2 19l6-8h6l7 8H2zM9 8L7 5m6 2 1-4m3 5 4-3",
+  "fg-day-weather-Dust": "M1 12q6-10 12 0t10 0M3 18q5-5 8 0M4 5h3m8 0h2",
+  "fg-quick-water": tools.Water, "fg-quick-paint": tools.Paint, "fg-quick-materials": tools.Materials,
+  "fg-quick-clouds": tools.Sky, "fg-quick-surface":tools.Surfaces,
   "fg-tab-build": tools.Inside, "fg-tab-terrain": tools.Raise,
   "fg-tab-nature": tools.Nature, "fg-tab-lighting": tools.Light,
   "fg-tab-entities": tools.Entities, "fg-tab-hud": tools.HUD,
@@ -73,9 +81,10 @@ function stamp(path: string) {
 export const readyToDraw = (id: string) =>
   /^(forge-(add|dig|walk)|fg-(build-(wall|floor|room|path|select)|lighting-(light|select)|plant-.+|land-.+|form-.+|erode|smooth|spawn))$/.test(id);
 export function priority(id: string) {
+  if (id==="fg-water-depth" || id==="fg-size-terrain" || id==="fg-size-nature" || id.startsWith("fg-range-")||id.startsWith("fg-tune-")||id==="fg-day-toggle"||id==="fg-day-time"||id==="fg-day-clouds"||id==="fg-day-scale"||id.endsWith("-range")) return 2;
   if (id === "fg-wrist-back" || id === "fg-wrist-home") return 0;
   if (id === "forge-reference" || id === "forge-fit") return 0;
-  if (id.startsWith("fg-tab-")) return 1;
+  if (id.startsWith("fg-tab-") || id.startsWith("fg-quick-")) return 1;
   if (id === "forge-add" || id === "forge-dig") return 2;
   if (icons[id]) return id.startsWith("fg-wrist-") ? 4 : 3;
   return 5;

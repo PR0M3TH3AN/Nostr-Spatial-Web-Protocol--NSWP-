@@ -1,3 +1,9 @@
+import { assetId, putModel, readAssets } from "../src/studio-assets.js";
+import { PlacedModels } from "../src/studio-instances.js";
+import { sha256Hex, canonical } from "../src/voxel/canonical.js";
+import { applyEdit, difference } from "../src/collaboration.js";
+import { newRecipe } from "../src/voxel/recipe.js";
+import { studio } from "../src/voxel/studio.js";
 import { it, expect } from "vitest";
 import * as T from "three";
 import { MODEL_BUDGET } from "@nswp/core";
@@ -5,6 +11,41 @@ import { Draft, decodeDraft, forms, lantern, limit } from "../src/studio-model.j
 import { enamel, Parts } from "../src/studio-mesh.js";
 import { coatings } from "../src/environment.js";
 
+it("pins one model per version and batches copies across terrain and co-op edits", async () => {
+  const m = lantern(),
+    pose = { x: 500, y: 0, z: 0, yaw: 45, scale: 100 };
+  const one = putModel(undefined, m, pose),
+    two = putModel(one, m, { ...pose, x: -500 });
+  expect(two).toHaveLength(1);
+  expect(two[0].hash).toBe(await sha256Hex(canonical(m)));
+  m.parts[0].x = 35;
+  const three = putModel(two, m, pose);
+  expect(three).toHaveLength(2);
+  expect(three[0].hash).not.toBe(assetId(m));
+  const before = { ...studio(), models: two },
+    after = { ...studio(), models: three };
+  expect(applyEdit({ ...newRecipe(1), studio: before }, difference(before, after)).studio?.models).toEqual(three);
+  const group = new T.Group(),
+    placed = new PlacedModels(group);
+  placed.apply(two, () => 0);
+  expect(group.children.length).toBe(4);
+  const mesh = group.children[0] as T.InstancedMesh;
+  expect(mesh.count).toBe(2);
+  placed.apply(two, () => 2);
+  expect(group.children[0]).toBe(mesh);
+  const transform = new T.Matrix4();
+  mesh.getMatrixAt(1, transform);
+  expect(transform.elements.slice(12, 15)).toEqual([-0.5, 2, 0]);
+  placed.apply([], () => null);
+  expect(group.children).toHaveLength(0);
+  for (const invalid of [
+    [{ ...one[0], model: m }],
+    [...one, ...one],
+    [{ ...one[0], poses: Array(65).fill(pose) }],
+    [{ ...one[0], poses: [{ ...pose, x: 99999 }] }],
+  ])
+    expect(() => readAssets(invalid)).toThrow();
+});
 it("keeps part identities, selection and undo local to a draft", () => {
   const d = new Draft(),
     first = d.part,
@@ -47,6 +88,7 @@ it("rejects unsupported or malformed drafts before replacing the working copy", 
   }
   expect(() => decodeDraft(" ".repeat(12001))).toThrow();
   for (const shape of forms) d.add(shape);
+  while (d.model.parts.length < limit) d.add();
   expect(d.model.parts).toHaveLength(limit);
   expect(() => d.add()).toThrow();
 });

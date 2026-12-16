@@ -596,22 +596,9 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       change((s) => {
         s.climate = { kind: "Rain", amount: 55, sound: 35, channel: 0, ...s.climate, ...patch };
       });
-    add({
-      id: "fg-day-weather",
-      label: () => "Weather · " + (weather()?.kind ?? "Clear"),
-      act() {
-        const w = weather();
-        return forecast({ kind: w ? cycle(fronts, w.kind) : "Rain" });
-      },
-    });
-    add({
-      id: "fg-day-clear",
-      hidden: off,
-      label: "Clear weather",
-      act: () =>
-        change((s) => {
-          delete s.climate;
-        }),
+    for(const kind of ["Clear",...fronts] as const) add({
+      id:"fg-day-weather-"+kind, label:kind, on:()=>(weather()?.kind??"Clear")===kind,
+      act:()=>kind==="Clear"?change(s=>{delete s.climate;}):forecast({kind})
     });
     slider(
       "fg-day-amount",
@@ -667,6 +654,8 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     for (const [k, name] of [
       ["clouds", "Cloud cover"],
       ["scale", "Cloud size"],
+      ["stretch", "Cloud stretch"],
+      ["pattern", "Cloud pattern"],
       ["speed", "Drift"],
       ["haze", "Distance haze"],
     ] as const)
@@ -674,7 +663,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         "fg-day-" + k,
         name,
         hide,
-        () => d()![k],
+        () => d()![k] ?? 0,
         (n) => set({ [k]: n }),
         100,
         k === "scale" ? 1 : 0,
@@ -748,5 +737,5 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       },
     });
   }
-  return { materials, water, sky, slopes, radius };
+  return { materials, water, sky, slopes, radius, slider };
 }

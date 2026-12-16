@@ -87,7 +87,7 @@ export type WaterFX = {
 };
 export type Finishes = { waterFX?: WaterFX; finishes?: Partial<Record<Slot, FinishLayer>>; tile?: string };
 export const noon = { minutes: 720, clouds: 48, scale: 65, speed: 35, haze: 30, shadows: false };
-export type Day = typeof noon;
+export type Day = typeof noon & { stretch?: number; pattern?: number };
 
 function check(ok: boolean): asserts ok {
   if (!ok) throw Error("Invalid environment settings.");
@@ -99,7 +99,9 @@ function keys(o: object, names: readonly string[]) {
   check(!!o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).every((k) => names.includes(k)));
 }
 export function day(d: Day) {
-  keys(d, Object.keys(noon));
+  keys(d, [...Object.keys(noon), "stretch", "pattern"]);
+  if (d.stretch !== undefined) bounds(d.stretch);
+  if (d.pattern !== undefined) bounds(d.pattern);
   bounds(d.minutes, 0, 1439);
   bounds(d.clouds);
   bounds(d.scale, 1);

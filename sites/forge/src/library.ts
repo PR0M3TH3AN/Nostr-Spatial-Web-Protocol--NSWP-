@@ -4,7 +4,7 @@ import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
 import { toPlan } from "./voxel/frame.js";
 import { strokeBox } from "./voxel/field.js";
 
-export const MAX_BYTES = 512 * 1024;
+export const MAX_BYTES = 1024 * 1024;
 export const indexSlot = "forge-library-v1";
 export const id = () => crypto.randomUUID().replaceAll("-", "").slice(0, 24);
 export const title = (s: unknown) => Array.from(cleanFileName(s)).slice(0, 36).join("");
@@ -39,7 +39,7 @@ export function metadata(o: Entry): Entry {
     o.seed > 0xffffffff ||
     !Number.isInteger(o.count) ||
     o.count < 0 ||
-    o.count > 4096 ||
+    o.count > 8192 ||
     typeof o.thumb !== "string" ||
     !/^[a-zA-Z0-9+/]{192}$/.test(o.thumb) ||
     (o.event !== undefined && !isHex64(o.event)) ||
@@ -74,7 +74,7 @@ function checkBudget(r: Recipe) {
   for (const s of r.edits) {
     const b = strokeBox(s);
     work += s.pointsMm.length * [0, 1, 2].reduce((v, i) => v * (1 + Math.ceil((Math.min(r.boundsMm[i+3],b[i+3]) - Math.max(r.boundsMm[i],b[i])) / 250)), 1);
-    if (work > 300_000_000) throw Error("This landscape exceeds the alpha sculpting budget.");
+    if (work > 600_000_000) throw Error("This landscape exceeds the alpha sculpting budget.");
   }
 }
 
@@ -171,7 +171,7 @@ export function merge(...sets: Entry[][]): Entry[] {
 
 export class Library {
   constructor(
-    private store: Pick<Storage, "getItem" | "setItem">,
+    private store: Pick<Storage, "getItem" | "setItem"> | typeof import("./device.js").device,
     readonly who: string | null,
   ) {}
   get prefix() {
@@ -180,23 +180,30 @@ export class Library {
   list() {
     return readList(this.store.getItem(this.prefix + "library"));
   }
-  put(info: Entry, recipe?: Recipe) {
+  put(info: Entry, recipe?: Recipe, last=false) {
     const rows = merge(this.list(), [metadata(info)]);
     if (rows.length > 512) throw Error("Library full. Existing saves preserved.");
-    if (recipe) this.store.setItem(this.prefix + info.root, recipeText(recipe));
-    this.store.setItem(this.prefix + "library", writeList(rows));
+    const entries:[string,string][]=[];
+    if(recipe)entries.push([this.prefix+info.root,recipeText(recipe)]);
+    entries.push([this.prefix+"library",writeList(rows)]);
+    if(last)entries.push([this.prefix+"last",info.root]);
+    if("write" in this.store)return this.store.write(this.prefix,entries);
+    for(const [key,value] of entries)this.store.setItem(key,value);
+  }
+  private body(key:string){
+    return "body" in this.store?this.store.body(key):this.store.getItem(key);
   }
   // Keep an unnamed autosave reachable before the next drawing moves the last pointer.
   async recoverDraft(current?:string|null) {
     const root=this.store.getItem(this.prefix+"last");
     if(!root || root===current || !isHex64(root) || this.list().some(r=>r.root===root))return;
-    const recipe=checked(JSON.parse(this.store.getItem(this.prefix+root)??"null"));
+    const recipe=checked(JSON.parse(await this.body(this.prefix+root)??"null"));
     if(await stateRoot(recipe)!==root) throw Error("Draft does not match its hash.");
     if(!recipe.studio && !recipe.edits.length && recipe.terrain.heightMm===0 && recipe.seed===1)return;
-    if(!this.list().some(r=>r.root===root))this.put({world:id(),root,name:"Recovered draft",date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
+    if(!this.list().some(r=>r.root===root))await this.put({world:id(),root,name:"Recovered draft",date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
   }
   async get(info: Entry) {
-    const text = this.store.getItem(this.prefix + info.root);
+    const text = await this.body(this.prefix + info.root);
     if (!text) return null;
     return verify(info, JSON.parse(text));
   }

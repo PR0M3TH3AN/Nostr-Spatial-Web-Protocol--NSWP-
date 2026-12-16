@@ -218,9 +218,10 @@ void startWorld({
           forge.inspectEntrance();
           authoring(kit, forge, rows(forge));
           forge.team = new Coop(kit, forge);
-          myWorlds(kit, forge, editing, o.from === "new");
+          const linkedWorld = myWorlds(kit, forge, editing, o.from === "new");
           kit.controls.setPlaying(true);
           refreshTools = toolbar(kit, forge);
+          if (linkedWorld) await linkedWorld;
           // A runner can take its owner straight to the trust prompt on desktop.
           // This never starts a login, sends feedback, or grants trust from a URL.
           const proposal = new URLSearchParams(location.hash.slice(1));
@@ -273,6 +274,8 @@ void startWorld({
         if (xr) forge.view.atDoor(frame.origin, frame.forward, kit.head.y);
         return true;
       },
+      jumpEnabled: () => !!level || !!forge?.playing,
+      editingCanvas:()=>!level&&!!forge&&(forge.view.active||forge.transitioning),
       freeCursor: level ? undefined : () => forge?.cursorFree ?? true,
       get hideFromPreview() {
         return forge?.previewExclusions() ?? [];

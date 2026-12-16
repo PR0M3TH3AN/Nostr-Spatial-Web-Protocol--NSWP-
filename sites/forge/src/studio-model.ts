@@ -15,7 +15,7 @@ type Shape = (typeof forms)[number];
 type Finish = (typeof finishes)[number];
 export type Part = Record<Field, number> & { id: number; name: string; shape: Shape; finish: Finish };
 export type Model = { version: 1; parts: Part[]; next: number };
-export const limit = 32;
+export const limit = 64;
 export const draftKey = "forge/studio/lantern/1";
 export function lantern(): Model {
   const parts: Part[] = [];
@@ -128,7 +128,7 @@ export class Draft {
   }
   add(shape?: Shape) {
     if (this.model.next >= 1e8) throw Error("No more part IDs available.");
-    if (this.model.parts.length >= limit) throw Error("All 32 parts in use.");
+    if (this.model.parts.length >= limit) throw Error("All 64 parts in use.");
     this.change((m, p) => {
       const part = shape
         ? { name: shape, shape, finish: "Brass" as const, x: 150, y: 220, z: 0, yaw: 0, width: 60, height: 60, depth: 60 }

@@ -1,3 +1,5 @@
+import { worldSigner } from "nswp-sdk/three";
+import { account, Cloud } from "./cloud.js";
 import * as T from "three";
 import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -157,6 +159,50 @@ export class Workbench {
     const d = this.draft,
       c = this.kit.controls;
     let shape = 0;
+    let sync = false,
+      owner = "",
+      head: string | null = null;
+    let status = "Private · BitLogin";
+    let scale = 100,
+      yaw = 0,
+      version = 0;
+    const transfer = async (save: boolean) => {
+      if (sync) return;
+      const signer = worldSigner(),
+        who = account(signer);
+      if (!who) {
+        c.say("Sign in with BitLogin in My Worlds to use private drafts.");
+        return;
+      }
+      if (owner !== who) {
+        owner = who;
+        head = null;
+      }
+      const cloud = new Cloud(signer);
+      sync = true;
+      const snapshot = d.model;
+      status = save ? "Saving private copy…" : "Opening private copy…";
+      c.add();
+      try {
+        const result = save ? await cloud.studioSave(snapshot, head) : await cloud.studioRead();
+        if (!result) throw Error("No private lantern saved to this account yet.");
+        if (who !== account(signer) || !this.active) throw Error("Studio or account changed. Open the draft again.");
+        if (!save) {
+          if (d.model !== snapshot) throw Error("Model changed during download. Open again.");
+          d.restore(JSON.stringify(result.model));
+          this.update();
+        }
+        head = result.id;
+        status = (save ? "Saved" : "Opened") + " · " + result.hash.slice(0, 8);
+        c.say(status + (save && snapshot !== d.model ? " · New edits are still unsaved" : ""));
+      } catch (error) {
+        status = (error as Error).message;
+        this.f.warning(status);
+      } finally {
+        sync = false;
+        c.add();
+      }
+    };
     const button = (id: string, label: UiAction["label"], action: () => void, hidden?: () => boolean) =>
       add({
         id: "fg-studio-" + id,
@@ -167,7 +213,7 @@ export class Workbench {
             action();
             this.update();
           } catch (e) {
-            c.say((e as Error).message);
+            this.f.warning((e as Error).message);
           }
         },
       });
@@ -182,6 +228,51 @@ export class Workbench {
         " parts · " +
         (this.view?.parts.triangles ?? 0) +
         " triangles",
+    );
+    const stored = () => this.f.blockout.state.models ?? [];
+    button("place", "Place in world", () => this.f.placeModel(d.model, yaw, scale));
+    for (const [key,label,lo,hi] of [["scale","Size",25,400],["turn","Heading",0,359]] as const) {
+      const current = () => key==="scale" ? scale : yaw;
+      add({
+        id:"fg-studio-"+key, kind:"slider", label,
+        slider:{value:()=>current()-lo,max:()=>hi-lo,text:()=>current()+(key==="scale"?"%":"°")},
+        act(value) {
+          const n=Number(value)+lo;
+          if(!Number.isInteger(n)||n<lo||n>hi)return;
+          if(key==="scale")scale=n;
+          else yaw=n;
+          c.add();
+        }
+      });
+    }
+    const asset = () => stored()[version % stored().length];
+    button(
+      "version",
+      () => "World version · " + (asset()?.hash.slice(0, 8) ?? "") + " ›",
+      () => {
+        version++;
+      },
+      () => stored().length < 2,
+    );
+    button(
+      "recall",
+      () => "Edit copy · " + (asset()?.hash.slice(0, 8) ?? ""),
+      () => d.restore(JSON.stringify(asset().model)),
+      () => !asset(),
+    );
+    button(
+      "remove-last",
+      "Remove last copy of this version",
+      () => {
+        const a = asset();
+        const next = { ...this.f.blockout.state };
+        next.models = stored()
+          .map((v) => (v !== a ? v : { ...a, poses: a.poses.slice(0, -1) }))
+          .filter((v) => v.poses.length);
+        if (!next.models.length) delete next.models;
+        void this.f.change(next).catch((e) => this.f.refuse(e.message));
+      },
+      () => !asset(),
     );
     line("selected", () => d.part.name + " #" + d.part.id + " · " + d.part.shape);
     for (const direction of [-1, 1])
@@ -276,10 +367,23 @@ export class Workbench {
           }
           c.add();
         } catch {
-          c.say("Could not save to this browser.");
+          this.f.warning("Device save unavailable. Use Save private draft or download a GLB.");
         }
       },
     });
+    line("private", () => status);
+    button(
+      "sync",
+      "Save private draft",
+      () => void transfer(true),
+      () => sync,
+    );
+    button(
+      "open",
+      "Open private draft",
+      () => void transfer(false),
+      () => sync,
+    );
     button("load", "Reopen draft", () => {
       const raw = localStorage.getItem(draftKey);
       if (!raw) throw Error("No lantern saved here yet.");

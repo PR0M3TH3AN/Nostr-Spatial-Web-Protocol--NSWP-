@@ -163,6 +163,8 @@ export interface UiCard {
 }
 
 export interface UiSection {
+  /** Lay world tool tiles beside their inspector on the wrist when space permits. */
+  toolRail?: boolean;
   id: string;
   label: string;
   icon?: IconName;
@@ -271,6 +273,8 @@ export interface UiItemView {
   world?: string;
 }
 export interface UiSectionView {
+  /** Lay world tool tiles beside their inspector on the wrist when space permits. */
+  toolRail?: boolean;
   id: string;
   label: string;
   icon: IconName | null;
@@ -1132,7 +1136,7 @@ export function createControls(opts: ControlsOptions): Controls {
       const known = new Set(sections.map((s) => s.id));
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }) as UiSection);
       const shown = [...sections, ...extra]
-        .map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), card: s.card?.() ?? null, items: showing.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...(worldTabs().includes(s.id) ? { world: true as const } : {}) }))
+        .map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), ...(s.toolRail ? { toolRail: true } : {}), card: s.card?.() ?? null, items: showing.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...(worldTabs().includes(s.id) ? { world: true as const } : {}) }))
         .filter((s) => s.items.length > 0 || s.note || s.card);
       return {
         title: opts.title,

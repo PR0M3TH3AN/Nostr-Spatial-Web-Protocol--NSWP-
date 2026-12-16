@@ -6,13 +6,21 @@
 
 **On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** the blank editor starts in God’s eye with a tabletop landscape and no preset doors. Grip to move it, then spread both grips to zoom. Choose **Return to ground** to walk. Turn the wrist toward you and choose the Forge tile for Editor or My Worlds. The large wrist tiles use the desktop toolbar icons. Co-op is under Editor. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
 
+## Editor and play
+
+On desktop **Escape** or **F2** returns from Explore. Escape closes an active dialogue first. **Settings** on the left opens **World Settings**. On the wrist choose the World Settings tab. **Portable items** governs play in this world. Save the world and review its visitor policy before sharing. Explore offers **Bag** when allowed. The editor always stows portable items. The editor reserves A and X for increasing and decreasing brush size. Hold to repeat. At a desk, Shift + wheel adjusts a brush and the wheel alone zooms the overview. Jump is available during play.
+
+Select **Sky** and enable **Sky & clouds** for time, cover, size, stretch, pattern, drift and haze. Choose a weather type directly. On the wrist, tool tiles and their controls share one canvas. Smaller layouts or enlarged type can stack the controls. The Quest system controls its own safety boundary.
+
+Use **Surfaces** to select a structure and change its finish. **Paint** applies a texture to land. **Materials** adjusts shared recipes. **Water** collects shore, wave, river and sea controls. **Studio** builds [reusable models](kits.md#studio-workbench).
+
 ## Desktop shortcuts and sculpting
 
 The docked workspace stays open at 941 CSS pixels wide and above, even on short laptop screens. Choose **Room** for the architecture inspector. **Explore** tests the level on foot. Choose **Edit** and then **Overview** to resume tabletop editing.
 
-In desktop Overview use **V** for Select, **H** for Pan, **B** for Raise and **E** for Dig. Hold **Space** while dragging to pan temporarily. **[** and **]** change brush size. Add **Shift** to change the inner radius. **G** toggles snap, **T** tilts an idle map and **F2** switches between Edit and Explore. Use **Ctrl** or **Cmd** with **Z** to undo and **Shift + Z** to redo. Typing takes precedence. On foot Space remains Jump.
+In desktop Overview use **V** for Select, **H** for Pan, **B** for Raise and **E** for Dig. Hold **Space** while dragging to pan temporarily. **[** and **]** change brush size. Add **Shift** to change the inner radius. **G** toggles snap, **T** tilts an idle map and **F2** switches between Edit and Explore. Use **Ctrl** or **Cmd** with **Z** to undo and **Shift + Z** to redo. Typing takes precedence. In play mode Space jumps.
 
-Choose a terrain tool and adjust its properties on the right. In VR reopen **Terrain → Brush profile** after selecting the tool. Each pass applies once along its path. Drag again to build up or cut deeper.
+Choose a terrain tool and adjust its properties on the right. In VR adjust the sliders on the wrist and open **Brush profile** for additional options. Each pass applies once along its path. Drag again to build up or cut deeper.
 
 - **Round** feathers smoothly. **Ridge** makes a narrow crest. **Linear** makes a constant grade. Inner radius controls how much of the center gets full strength.
 - **Level** blends toward the height where the stroke started. **Volume** restores the original spherical brush for overhangs and tunnels. Both are available with Raise and Dig.
@@ -26,11 +34,11 @@ In God’s eye the black figure at the edge is 1.8 m tall. On a flat overhead ma
 
 Coming through the editor door in VR, the model waits just beyond the sill. Grip to bring it closer or use **Fit landscape to view**. A direct headset visit starts with the model close at hand. Published games keep their own player entrances.
 
-Turn your wrist and press **Forge**. Pick **Build → Room**, **Terrain → Add ground** or **Nature → Water → River**. The tray closes when you choose a drawing tool. Drag with the trigger. Press Forge again for the same tool’s settings. **‹ Tools** brings back the categories. Inside a group, go back one level or press **All tools** to jump to the start. Settings and confirmations stay open. Use **My Worlds** for saves and the Arch for BitPortal.
+Turn your wrist and press **Forge**. Pick **Build → Room**, **Terrain → Add ground** or **Water → River & falls**. Tools with sliders keep the tray open for adjustments. Close it to draw with the trigger and press Forge again to return to the same settings. **‹ Tools** brings back the categories. Inside a group, go back one level or press **All tools** to jump to the start. Settings and confirmations stay open. Use **My Worlds** for saves and the Arch for BitPortal.
 
 Open **Overview**. With **Pan** selected, drag to move the landscape and double-click open ground to stand there. Scroll at the point you want to inspect. Right-drag or hold Shift and drag to orbit and tilt. Middle drag pans even with a brush selected. **Fit** restores the overhead view. On touch, use two fingers to pan, pinch and turn, **Tilt** to switch angle, then **Walk** and tap open ground. In VR use the grips to move and scale the miniature and **Walk** to land.
 
-The **Forge** inspector on desktop and touch keeps tool settings beside the canvas. **Done** closes it and leaves the tool ready. The same actions are on the wrist. The arch gives the screen to BitPortal. Use its bag for portable items. Enter **Explore** to use an item without a brush capturing your input. Use **Space** on foot with tools put away, or **Jump** in Explore. On a published example, choose **People** in the kit menu or interact with the guide. Ask “where am I?” or say “hello”. If enabled, call a companion and try “follow me” or “stay”. Responses use local skills and the door description.
+The **Forge** inspector on desktop and touch keeps tool settings beside the canvas. **Done** closes it and leaves the tool ready. The same actions are on the wrist. The arch gives the screen to BitPortal. Use its bag for portable items. Enter **Explore** to use an item without a brush capturing your input. Use **Space** or **Jump** in Explore. On a published example, choose **People** in the kit menu or interact with the guide. Ask “where am I?” or say “hello”. If enabled, call a companion and try “follow me” or “stay”. Responses use local skills and the door description.
 
 ## Leave a spatial comment
 
@@ -120,7 +128,7 @@ A published path such as /woodland opens a regular BitPortal room. In **Travel**
 
 In the editor choose **Worlds → Official worlds**, then select a world and choose **Travel here** for the full room or **Edit** for a copy. The arch still gives access to the kit while the editor steps aside. F2 previews edits only in the workshop.
 
-**My Worlds → Visitor settings** controls portable items, player skins, the local guide and a visitor-summoned companion. New worlds start with all four enabled. Finish co-op before changing these choices. Settings travel in the recipe and a door request signs them again. Mismatches are rejected. Existing signed rooms retain their settings. Forge serves the kit’s isolated item runner and its security headers.
+**World Settings** controls portable items, player skins, the local guide and a visitor-summoned companion. New worlds start with all four enabled. Finish co-op before changing these choices. Settings travel in the recipe and a door request signs them again. Mismatches are rejected. Existing signed rooms retain their settings. Forge serves the kit’s isolated item runner and its security headers.
 
 Sharing a public post requires a full login. Choose **Share current landscape publicly** to sign in or secure a guest account. Returning with the same revision resumes the review. Publishing needs a separate confirmation. Door signing still requires the planned BitLogin and kit support.
 
@@ -175,7 +183,7 @@ Edits autosave on this browser. Browser storage is plaintext and scoped by accou
 | Lighting | Place a point light on a surface. Adjust its height, tint, power and range. Set the plain sky color, ambient fill and sun strength, azimuth and elevation. |
 | Editor → Kits | Preview Studio, Orchard, Fjord, Neon or Atrium. Apply paint independently of building settings, Raise and Dig. Pin a selected brush color in Build to protect it from later palette swaps. |
 | Mix and share | Mix individual colors, capture the current setup under a name, copy a code or paste one to preview. The custom tile lasts for this session. Keep the code to reuse the tools. [Design and limits](kits.md) |
-| Nature | Draw ponds, rivers, forests or ground materials. Set wind, gusts and sound choices. [Landscape controls](kits.md#water-planting-and-wind) |
+| Water, Paint and Nature | Draw ponds, rivers, forests or ground materials. Set wind, gusts and sound choices. [Landscape controls](kits.md#water-planting-and-wind) |
 | Plant | In Terrain, paint oaks, pines, ferns or patches of grass. Select Erase plants to clear an area. On desktop, put tools away and use Plant to cycle brushes. |
 | Erode | Paint **Runoff** along a dry channel or **Strata** across a cliff. Tap the pattern or strength to cycle it. Use **Natural ground**, **Rock slope** and **Rock layers** in Terrain to change the material blend. |
 | Terrain | Choose Add ground, Dig, Smooth or Erode. Change brush radius with the buttons or scroll at ground level. B or Y undoes while editing. Desktop also supports Ctrl/Cmd+Z and redo. |
@@ -201,9 +209,9 @@ A public link opens as a copy after you confirm. A file host can see a request f
 ## Implementation and limits
 
 - Existing voxel recipes retain their hashes. The optional `studio` field stores bounded parametric brushes, local rotations, room connections, point lights and global settings. World units are integer millimetres. Scaling the shared terrain group leaves the recipe unchanged. The history of the layout and strokes supports undo during the session. Saved revisions preserve the scene and terrain strokes.
-- The default 64 × 64 m workspace supports 128 brushes, four unshadowed point lights, 96 trees and 320 grass patches. Rectangular brushes use one instanced mesh with up to two additional batches for roofs. Traced shapes share a separate indexed mesh. Collision and picking check individual brush bounds before testing their solids. The grid shader attenuates lines as they approach subpixel width. Shader compilation and fill cost still need real Quest profiling.
+- The default 64 × 64 m workspace supports 256 brushes, four unshadowed point lights, 96 trees and 320 grass patches. Rectangular brushes use one instanced mesh with up to two additional batches for roofs. Traced shapes share a separate indexed mesh. Collision and picking check individual brush bounds before testing their solids. The grid shader attenuates lines as they approach subpixel width. Shader compilation and fill cost still need real Quest profiling.
 - The BitLogin world signer derives the NSWP-12 addresses, encrypts and signs the revisions, per-world heads and library index. Forge checks signatures, owner, address, decrypted contents and recipe hash. Each save takes three to six slot writes. Confirmations depend on relay retention and availability. Save limits can delay a retry. Files is the private fallback for larger recipes.
-- The library permits up to 512 rows subject to the compressed index fitting one save. A revision can use four 30,500-character compressed base64 parts. File import is limited to 512 KiB. Public posts have a 20,800-character Base64 budget for an inline file or the release index. No signing keys belong in Forge.
+- The library permits up to 512 rows subject to the compressed index fitting one save. A revision can use four 30,500-character compressed base64 parts. File import is limited to 1 MiB. Public posts have a 20,800-character Base64 budget for an inline file or the release index. No signing keys belong in Forge.
 - A public revision uses an ordinary kind 1 post with a Forge origin tag and an author-scoped project identifier. A private latest address uses kind 37304. Public posts do not provide a replaceable public naddr.
 
 ## Verification

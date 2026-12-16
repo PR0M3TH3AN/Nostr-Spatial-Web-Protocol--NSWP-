@@ -72,6 +72,20 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
         text(row.label);
         continue;
       }
+      if (row.kind === "file") {
+        const label = document.createElement("label"), input = document.createElement("input");
+        label.textContent = row.label;
+        input.type = "file";
+        input.accept = ".json,application/json";
+        input.onchange = () => {
+          const file=input.files?.[0];
+          if(file)c.run(row.id, undefined, file);
+          input.value="";
+        };
+        label.append(input);
+        main.append(label);
+        continue;
+      }
       if (row.kind === "field") {
         const form = document.createElement("form"),
           label = document.createElement("label"),

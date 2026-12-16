@@ -10,6 +10,17 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge inspector");
   host.hidden = true;
+  type Focus="Water"|"Nature"|"Paint"|"Materials"|"Surfaces"|"Sky"|"Settings";
+  const palettes:Record<Focus,RegExp>={
+    Settings:/^fg-access-/,
+    Sky:/^fg-(day-|tune-|sky$|scene$)/,
+    Water:/^fg-(wave-|water-|sea$|land-(pond|river|drain)$|range-land|width-)/,
+    Paint:/^fg-(land-(grass|soil|rock|sand|mineral|restore)$|range-land|width-|accent|softness)/,
+    Nature:/^fg-(land-(forest|grow|shrink|clear)$|wind|range-land|width-|size-nature)/,
+    Materials:/^fg-(mat-|slope-|natural|rock-type|soil-type|cover-type|snow|damp)/,
+    Surfaces:/^fg-(size$|coat-|pin-tint|finish$|surface$)/
+  };
+  let focus:Focus|undefined;
   let contextual = false;
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
@@ -186,7 +197,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   }
   const panelKey=()=>f.panel+":"+f.mode+":"+f.blockout.tool+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id:"");
   function render() {
-    const section = c.view().sections.find((s) => s.id === "forge");
+    const section = c.view().sections.find((s) => s.id === (focus==="Settings"?"world-settings":"forge"));
     if (!section) return;
     const panel = panelKey();
     if(spokenFor && (!f.pen.current() || f.pen.book?.draft?.id!==spokenFor || f.pen.selected))stopVoice();
@@ -204,13 +215,20 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const current = f.blockout.tool ?? (f.mode === "add" ? "Raise" : f.mode);
     if (compact && current !== "off") heading.textContent = current;
     const tabs = document.createElement("nav");
-    tabs.hidden=f.panel==="studio" || compact || f.panel==="comments";
+    if(focus)heading.textContent=focus==="Nature"?"Plants & wind":focus;
+    tabs.hidden=!!focus || f.panel==="studio" || compact || f.panel==="comments";
     if(tabs.hidden)tabs.style.display="none";
     main.replaceChildren(tabs);
-    if (!compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
+    if(focus==="Settings"){heading.textContent="World Settings";text(section.note);}
+    if(focus==="Surfaces"&&!f.blockout.selectedBlock)text("Select a wall, floor, room or path to change its finish.");
+    if (!focus && !compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
     const buckets = new Map<string, typeof section.items>();
     for (const item of section.items) {
       const id = item.id;
+      if(focus&&!palettes[focus].test(id))continue;
+      if(focus==="Surfaces"&&f.blockout.selectedBlock&&(id==="fg-finish"||id==="fg-surface"))continue;
+      if(compact&&/^fg-(cladding|repaint)$/.test(id))continue;
+      if(compact&&f.panel==="terrain"&&/^fg-(mat-|slope-|natural|rock-type|soil-type|cover-type|snow|damp)/.test(id))continue;
       if(f.panel==="studio" && !id.startsWith("fg-studio-")) continue;
       if (compact && id.startsWith("fg-sculpt-") && id !== "fg-sculpt-curve") continue;
       if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-continue|fg-blank)$/.test(id)) continue;
@@ -218,18 +236,18 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant") continue;
       if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;
       if (compact && (!f.editing || id === "forge-signs" || id === "fg-surface")) continue;
-      const title = f.panel==="studio" ? (id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(save|load|export|cost)$/.test(id)?"Files":"") : !compact ? "" :
+      const title = focus ? (/^fg-day-(weather-|amount|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : f.panel==="studio" ? (id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(save|load|export|cost)$/.test(id)?"Files":/^fg-studio-(private|open|sync)$/.test(id)?"Account":/^fg-studio-(place|turn|scale|recall|remove-last|version)$/.test(id)?"Placement":"") : !compact ? "" :
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
         /^(forge-(smaller|bigger)|fg-(range-|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
-        /^fg-(mat-|cladding|repaint|pin-tint|surface)/.test(id) ? "Materials" :
+        /^fg-(coat-|mat-|cladding|repaint|pin-tint|surface)/.test(id) ? "Materials" :
         /^fg-(day-|sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
         /^fg-plant-/.test(id) ? "Plants" : "Settings";
       if (!buckets.has(title)) buckets.set(title, []);
       buckets.get(title)!.push(item);
     }
     const materialOpen=section.items.some(r=>r.id==="fg-mat-slot");
-    const order = f.panel==="studio" ? ["","Transform","Files"] : [...(materialOpen?["Materials"]:[]),"Transform", "Architecture", "Brush", "Plants", "Materials", "Settings", "Environment"];
+    const order = focus ? ["","Selected finish","Brush","Waves & banks","Wind","Material editor","Terrain rules","Weather"] : f.panel==="studio" ? ["","Placement","Transform","Files","Account"] : [...(materialOpen?["Materials"]:[]),"Transform", "Architecture", "Brush", "Plants", "Materials", "Settings", "Environment"];
     for (const [title, items] of [...buckets].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
       if (title) {
         const h = document.createElement("h3");
@@ -244,7 +262,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           text(row.label);
           continue;
         }
-        if(row.id==="fg-mat-color"||row.id==="fg-mat-tint"||row.id==="fg-mat-l-color"){
+        if(row.id==="fg-sky"||row.id==="fg-coat-tint"||row.id==="fg-mat-color"||row.id==="fg-mat-tint"||row.id==="fg-mat-l-color"){
           const input=document.createElement("input"),label=document.createElement("label");
           input.id=label.htmlFor=row.id;
           label.textContent=row.label;
@@ -272,7 +290,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
           control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
           control.onchange=()=>{control.blur();update()};
-          if(/^fg-(studio|wave|day|mat|slope|range|decal)-/.test(row.id)){
+          if(/^fg-(studio|wave|day|tune|mat|slope|range|decal|size|water)-/.test(row.id)){
             const suffix=row.slider.text?.()??"";
             const clock=suffix.includes(":");
             const unit=row.id==='fg-decal-size'?100:row.id.startsWith('fg-range-')?.25:1;
@@ -338,6 +356,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         b.dataset.id = row.id;
         b.dataset.tone = row.tone;
         if (row.on !== null) b.setAttribute("aria-pressed", String(row.on));
+        if(row.id.startsWith("fg-day-weather-"))b.style.cssText="display:inline-flex;justify-content:center;width:31%;margin:2px 1%";
         if(row.id.startsWith("fg-mat-type-"))b.style.cssText="display:inline-flex;align-items:center;flex-direction:column;width:48%;margin:2px 1%;padding:4px;gap:2px;";
         if (row.kind === "tile" && row.picture) {
           const pic = row.picture();
@@ -391,7 +410,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             return;
           }
           b.blur();
-          if (c.run(row.id) && ["fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
+          if (c.run(row.id) && ["fg-studio-place", "fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
             dismiss();
         };
         (row.id.startsWith("fg-tab-") ? tabs : main).append(b);
@@ -431,7 +450,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   addEventListener(
     "keydown",
     (e) => {
-      if (host.hidden || e.code !== "Escape") return;
+      if (host.hidden || e.code !== "Escape" || e.defaultPrevented) return;
       e.stopPropagation();
       e.preventDefault();
       dismiss();
@@ -440,7 +459,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   );
   return {
     dismiss,
-    open(forTool = false) {
+    focus:()=>host.hidden?undefined:focus,
+    open(forTool = false, palette?:Focus) {
+      focus=palette;
       contextual = forTool && wide.matches;
       host.hidden = false;
       workspace.hidden = !wide.matches;

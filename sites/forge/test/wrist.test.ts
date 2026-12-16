@@ -49,7 +49,7 @@ function menu() {
 
 it("the wrist starts with categories, shows only relevant settings and backs up one level", () => {
   const { editor, press, ids } = menu();
-  expect(ids()).toEqual(["fg-tab-terrain", "forge-view", "fg-explore"]);
+  expect(ids()).toEqual(["fg-quick-water", "fg-tab-terrain", "forge-view", "fg-explore"]);
   press("fg-tab-terrain");
   expect(ids()).toEqual(["fg-wrist-back", "fg-wrist-plants", "forge-add"]);
   editor.mode = "add";
@@ -97,7 +97,7 @@ it("exploring hides authoring actions until returning to edit", () => {
   expect(ids()).toEqual(["fg-explore"]);
 });
 
-it("a brush selection closes once and reopens on its controls, with a direct path home", () => {
+it("a plant stays beside its controls with a direct path home", () => {
   const { editor, wrist } = menu();
   let draw = false, closed = 0;
   const rows = wrist.arrange(wrist.navigation(), [
@@ -112,9 +112,9 @@ it("a brush selection closes once and reopens on its controls, with a direct pat
   expect(closed).toBe(0);
   expect(get("fg-plant-pine").kind).toBe("tile");
   get("fg-plant-pine").act();
-  expect(closed).toBe(1);
+  expect(closed).toBe(0);
   get("fg-size-terrain").act();
-  expect(closed).toBe(1);
+  expect(closed).toBe(0);
   get("fg-wrist-home").act();
   expect(get("fg-tab-terrain")).toBeDefined();
   editor.inXR = false;
@@ -122,7 +122,7 @@ it("a brush selection closes once and reopens on its controls, with a direct pat
   expect(get("fg-tab-terrain").picture).toBeUndefined();
   get("fg-plant-pine").act();
   get("fg-plant-pine").act();
-  expect(closed).toBe(1);
+  expect(closed).toBe(0);
 });
 
 it("draws the desktop outlines on the wrist and reuses the raster between frames", () => {

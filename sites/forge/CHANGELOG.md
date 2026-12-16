@@ -2,6 +2,10 @@
 
 ## Next
 
+- **Editor controls.** Escape returns to Forge from Explore. Edit with the wrist tool rail and sliders, change brush size with A and X, and set visitor permissions in World Settings. Sky and weather have direct controls.
+- **Recovery.** Device saves can spill to IndexedDB. Worlds offers a local file backup and import. Account saves confirm relay readback. Linked worlds wait for the opening action.
+- **Woodland lantern.** Save and reopen a private Studio draft through BitLogin and place versioned copies in a world.
+
 - **[Studio workbench](kits.md#studio-workbench).** Build and edit the Woodland lantern in a separate preview on the desktop or wrist, save an editable draft in this browser, and download a checked GLB on desktop. The world recipe stays unchanged.
 
 - **[Layered materials](kits.md#layered-materials).** Compose up to four layers per solid surface. Shape color with gradient stops and mask the result. Give bump, roughness, specular and sky reflection separate noise patterns. Save one material or share the entire kit.

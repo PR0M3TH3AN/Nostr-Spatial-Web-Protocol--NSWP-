@@ -37,6 +37,10 @@ import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
 import type { Coop } from "./coop.js";
 import { difference } from "./collaboration.js";
 import { Skybox } from "./skybox.js";
+import { PlacedModels } from "./studio-instances.js";
+import { putModel } from "./studio-assets.js";
+import type { Model } from "./studio-model.js";
+import { device } from "./device.js";
 import { checked, MAX_BYTES, thumbnail } from "./library.js";
 import { MeshJobs } from "./jobs.js";
 import type { MeshAnswer } from "./voxel/worker.js";
@@ -101,6 +105,17 @@ export class Forge {
   }
   team?: Coop;
   readonly group = new THREE.Group();
+  private readonly objects=new PlacedModels(this.group);
+  placing?:{model:Model;yaw:number;scale:number};
+  placeModel(model:Model,yaw:number,scale:number){
+    if(!this.view.active||!this.ready)return this.refuse("Open the overview and finish the current edit first.");
+    this.setMode("off");
+    this.placing={model,yaw,scale};
+    this.kit.controls.say("Point and press to place copies. Pan or put the tool away to finish.");
+    this.kit.closeEditor?.();
+    this.note();
+    this.kit.controls.add();
+  }
   readonly stickers=new Stickers(this.group);
   readonly blockout: Blockout;
   readonly skybox = new Skybox(this.group, why => why ? this.refuse(why) : this.note());
@@ -123,7 +138,7 @@ export class Forge {
     return this.pen.hand ?? this.building ?? this.stroke?.hand;
   }
   get editing() {
-    return this.pen.enabled || !!this.blockout.tool || this.mode !== "off";
+    return !!this.placing || this.pen.enabled || !!this.blockout.tool || this.mode !== "off";
   }
   private readonly changes: { at: number; before?: Studio; after: Studio }[] = [];
   private cursor = 0;
@@ -142,11 +157,20 @@ export class Forge {
   get inXR() { return !!this.renderer?.xr.isPresenting; }
   get playing() { return this.published || this.exploring; }
   get cursorFree() { return !this.exploring || this.view.active || this.editing || this.switching; }
+  private returnAbove=false;
   explore(on: boolean) {
     if (this.team?.active) return this.refuse("End co-op to walk the landscape.");
     if (this.switching) return;
+    const returning=this.exploring&&!on;
+    if(on&&!this.exploring)this.returnAbove=this.view.active;
+    if(on&&!this.ready)return this.refuse("Finish editing before exploring.");
     this.exploring = on;
     this.setMode("off");
+    if(returning){
+      if(document.pointerLockElement&&document.pointerLockElement===this.renderer?.domElement)document.exitPointerLock();
+      if(this.returnAbove&&!this.view.active)this.toggleView(true);
+      this.returnAbove=false;
+    }
     if (on && this.view.active) {
       this.toggleView(false);
       if (!this.switching && this.view.active) { this.exploring = false; this.setMode("off"); }
@@ -471,12 +495,15 @@ export class Forge {
 
   /**
    * A press the Forge won't make a stroke of is never quietly nothing: the visitor is told why in a few words (the
-   * kit's `say`, in a headset too), with the kit's notice sound, and the brush flashes. Kept in the note for a trial.
+   * kit's `say`, in a headset too), with the kit's error sound, and the brush flashes. Kept in the note for a trial.
    */
+  warning(text:string){
+    if(this.kit.warn)this.kit.warn(text);
+    else this.kit.controls.say(text);
+  }
   refuse(why: string): void {
     this.refused = { why, n: this.refused.n + 1 };
-    this.kit.controls.say(why);
-    this.kit.sound("notice");
+    this.warning(why);
     const m = this.brush.material as THREE.MeshBasicMaterial;
     m.color.set(0xff4a4a);
     setTimeout(() => m.color.set(brushColor(this.mode)), 450);
@@ -486,6 +513,16 @@ export class Forge {
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
     if(this.pen.enabled) return !!this.camera && this.pen.begin(at, hand, this.camera);
     if (this.team?.blocked) return (this.refuse("Waiting for co-op to sync."), false);
+    if(this.placing){
+      if(!this.ready)return false;
+      try{
+        const {model,yaw,scale}=this.placing;
+        const state=this.blockout.state;
+        const models=putModel(state.models,model,{x:Math.round(at.x*1000),y:Math.round(at.y*1000),z:Math.round(at.z*1000),yaw,scale});
+        void this.change({...state,models}).catch(e=>this.refuse(e.message));
+      }catch(e){this.refuse((e as Error).message)}
+      return false;
+    }
     if (this.blockout.tool) {
       if (!this.ready) return false;
       if(this.blockout.tool==="decal"){
@@ -817,9 +854,9 @@ export class Forge {
     const previous=this.recipe();
     // Inspector-only changes still hash, save and undo, but leave terrain,
     // sky, lights, planting and existing Director state intact.
-    const sceneKey = (s:Studio) => JSON.stringify({...s, game:undefined, dive:undefined, ranger:undefined});
+    const sceneKey = (s:Studio) => JSON.stringify({...s, game:undefined, dive:undefined, ranger:undefined,models:undefined});
     const interfaceOnly = kind==="layout" && !keys.length && !!r.studio && !!previous.studio &&
-      (r.studio.game!==undefined || previous.studio.game!==undefined || r.studio.dive!==previous.studio.dive || r.studio.ranger!==previous.studio.ranger) &&
+      (r.studio.models!==previous.studio.models || r.studio.game!==undefined || previous.studio.game!==undefined || r.studio.dive!==previous.studio.dive || r.studio.ranger!==previous.studio.ranger) &&
       sceneKey(previous.studio)===sceneKey(r.studio);
     const cuts = kind === "layout" && !interfaceOnly ? changedChannels(previous, r) : [];
     const recut = cuts.length > 0;
@@ -835,7 +872,7 @@ export class Forge {
     let root: string, text: string;
     try {
       text = recipeText(r);
-      if (text.length > MAX_BYTES) throw Error("Combined landscape exceeds 512 KiB. Reduce the edits or skybox size.");
+      if (new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
       const [answers, hash] = await Promise.all([interfaceOnly ? [] : this.jobs.run(r, keys,false,undefined,repaint), sha256Hex(text)]);
       if (!valid()) return false;
       root = hash;
@@ -866,6 +903,8 @@ export class Forge {
       this.skybox.apply(r,r.studio?.atmosphere?this.blockout.water.sky:undefined);
       for (const mesh of this.meshes.values()) mesh.material = this.blockout.terrainMaterial(mesh.userData.worn);
     } else if (kind === "commit") this.changes.splice(this.cursor);
+    if(!interfaceOnly || previous.studio?.models!==r.studio?.models)this.objects.apply(r.studio?.models,(x,z,from)=>
+      this.groundBelow(r,x,z,from)??this.groundBelow(r,x,z,r.boundsMm[4]/1000,from));
     const ms = performance.now() - start;
     if (kind === "load") {
       this.settle = null;
@@ -885,11 +924,10 @@ export class Forge {
     let saved = false;
     if (save) {
       try {
-        localStorage.setItem(this.prefix + root, text);
-        localStorage.setItem(this.prefix + "last", root);
+        await device.write(this.prefix,[[this.prefix+root,text],[this.prefix+"last",root]]);
         saved = true;
       } catch {
-        this.kit.controls.say("This device could not save the ground. Keep this page open.");
+        this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.");
       }
     }
     this.displayed = { recipe: r, history, root, revision: this.displayed.revision + 1, saved };
@@ -965,6 +1003,8 @@ export class Forge {
       strokes: this.strokes,
       redoable: this.displayed.history.length - this.strokes,
       mode: this.mode,
+      models:this.blockout.state.models?.reduce((n,a)=>n+a.poses.length,0)??0,
+      placing:!!this.placing,
       tool: this.blockout.tool,
       layer:this.blockout.layer,
       water:this.blockout.state.sea,
@@ -1245,6 +1285,7 @@ export class Forge {
       o.copy(start);
     }
     const aim = (p: THREE.Vector3 | null) => {
+      if(this.placing)return this.blockout.aim(o,d,p,true);
       if (this.pen.enabled || this.blockout.tool === "sign") {
         return this.displays.aim(o, d, this.blockout.aim(o, d, p, false));
       }
@@ -1429,6 +1470,7 @@ export class Forge {
       this.lastFoot=null;
       this.walkingTarget=null;
       this.blockout.cutaway(false);
+      this.returnAbove=!this.published;
       this.exploring=!this.published;
       this.switching=false;
       this.setMode("off");
@@ -1465,6 +1507,7 @@ export class Forge {
   }
 
   setMode(mode: Mode, tool: Tool | null = null, comments = false) {
+    this.placing=undefined;
     this.closeStudio();
     this.cancel();
     if (mode !== "off" || tool || comments) this.exploring = false;
@@ -1561,6 +1604,26 @@ export class Forge {
 
   /** A desk: while sculpting, a drag on the terrain is the Forge's, and nothing of the kit's (no turn, no step). */
   listenDesk(): void {
+    // Escape is consumed by the browser under pointer lock. Change ownership
+    // before the kit's lock listener decides whether to open the system menu.
+    let locked=false;
+    document.addEventListener("pointerlockchange",()=>{
+      const was=locked;
+      locked=document.pointerLockElement===this.renderer?.domElement;
+      if(was&&!locked&&this.exploring&&!this.kit.editorCovered?.()&&!this.kit.closeDialogue?.())this.explore(false);
+    },true);
+    addEventListener("keydown",e=>{
+      const target=e.composedPath()[0];
+      if(this.inXR||e.defaultPrevented||this.kit.editorCovered?.()||e.isComposing||
+         e.ctrlKey||e.metaKey||e.altKey||
+         (target instanceof HTMLElement&&(target.isContentEditable||target.matches("input,textarea,select"))))return;
+      if(document.querySelector('[aria-label="Forge worlds"]:not([hidden])'))return;
+      if(e.code!=="F2"&&!(e.code==="Escape"&&this.exploring))return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if(e.code==="Escape"&&this.kit.closeDialogue?.())return;
+      if(!e.repeat)this.explore(!this.exploring);
+    },true);
     const pointer = new THREE.Vector2();
     const aim = (e: PointerEvent): THREE.Vector3 | null => {
       const canvas = this.renderer?.domElement;
@@ -1714,10 +1777,11 @@ export class Forge {
     addEventListener(
       "wheel",
       (e) => {
-        if (!mine(e) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !e.deltaY ||
+        if (!mine(e) || e.ctrlKey || e.metaKey || e.altKey || !e.deltaY ||
             (!this.view.active && this.mode === "off" && this.blockout.tool!=="land" && this.blockout.tool!=="plant")) return;
         e.preventDefault();
         e.stopPropagation();
+        if (e.shiftKey && this.resizable()) return this.resize(e.deltaY < 0 ? 0.25 : -0.25);
         if (this.bench?.active) return this.bench.wheel(e.deltaY);
         if (this.building !== null) return;
         if (this.view.active && this.camera) {
@@ -1742,7 +1806,7 @@ export class Forge {
         return;
       }
       // Quiet HUD worlds own their keys. Delegate to the one kit jump, including its landing and sounds.
-      if (e.code === "Space" && !e.ctrlKey && !e.altKey && !e.metaKey && !this.view.active && !this.editing &&
+      if (e.code === "Space" && !e.ctrlKey && !e.altKey && !e.metaKey && this.playing && !this.view.active && !this.editing &&
           !this.switching && !this.hand && !(target instanceof HTMLElement && target.closest("button,[role=button]"))) {
         e.preventDefault();
         if (!e.repeat) this.kit.controls.run("jump");
@@ -1756,11 +1820,6 @@ export class Forge {
         this.blockout.free = !this.blockout.free;
         this.kit.controls.add();
         this.kit.controls.say(this.blockout.free ? "Free placement" : "Snap to grid");
-        return;
-      }
-      if (e.code === "F2" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        this.explore(!this.exploring);
         return;
       }
       if (e.code === "Escape" && !e.repeat && (this.editing || this.view.landing)) {
@@ -1796,6 +1855,7 @@ export class Forge {
         this.coreRing.visible = true;
         return;
       }
+      if(this.placing){this.brush.scale.setScalar(Math.max(.12,.008/this.group.scale.x));return}
       if(this.pen.enabled){
         this.brush.scale.setScalar(Math.min(.3,.025 / this.group.scale.x));
         this.penColour();
@@ -1847,6 +1907,12 @@ export class Forge {
     return source.visible ? source.getWorldPosition(p) : null;
   }
   /** Each frame in a headset: a hand whose trigger is held, pointing at the terrain, sculpts along where it points. */
+  private readonly repeatSize = [0, 0];
+  private resizable() {
+    const tool = this.blockout.tool;
+    return !this.playing && !this.bench?.active && (this.mode !== "off" || tool === "land" || tool === "plant");
+  }
+
   headsetFrame(): void {
     const x = this.renderer?.xr;
     if (!x?.isPresenting) {
@@ -1867,6 +1933,7 @@ export class Forge {
       this.brush.visible = false;
       for (let i = 0; i < 2; i++) {
         this.triggerWas[i] = !!this.hands[i]?.gamepad?.buttons[0]?.pressed;
+        this.repeatSize[i] = this.hands[i]?.gamepad?.buttons[4]?.pressed ? Infinity : 0;
         this.upper[i] = !!this.hands[i]?.gamepad?.buttons[5]?.pressed;
       }
       return;
@@ -1879,6 +1946,13 @@ export class Forge {
       const i = slot === 0 ? first : 1 - first;
       const src = this.hands[i];
       const held = !!src?.gamepad?.buttons[0]?.pressed;
+      // A grows, X shrinks. Latch during play, grabs and menus until release.
+      if (!src?.gamepad?.buttons[4]?.pressed) this.repeatSize[i] = 0;
+      else if (!this.ready || !this.resizable()) this.repeatSize[i] = Infinity;
+      else if (performance.now() >= this.repeatSize[i]) {
+        this.resize(src.handedness === "right" ? 0.25 : -0.25);
+        this.repeatSize[i] = performance.now() + (this.repeatSize[i] ? 125 : 350);
+      }
       // B finishes a comment, Y still undoes a stroke. Both undo with other brushes.
       const up = !!src?.gamepad?.buttons[5]?.pressed;
       if (up && !this.upper[i] && this.pen.enabled && src?.handedness === "right") {

@@ -3,6 +3,9 @@
 export const toolStroke = 1.65;
 export const toolbarInk = "#f4f4f4";
 export const toolPaths = {
+  Sky:"M6 19a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 0 8zM3 3l2 2m5-4v2M1 8h2",
+  Settings:"M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z",
+  Bag:"M4 8h16l1 13H3zM8 10V6a4 4 0 1 1 8 0v4",
   Team: "M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2.5 20a6 6 0 0 1 12 0M16.5 11.5a2.5 2.5 0 1 0 0-5M17.5 14.6A5 5 0 0 1 21.5 20",
   Worlds: "M3 6h7l2 2h9v12H3zM3 11h18",
   Explore: "M12 2l8 19-8-4-8 4z",
@@ -12,7 +15,11 @@ export const toolPaths = {
   Editor: "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M9 15v6",
   Select: "M5 3l14 10-7 1-4 7z",
   Raise: "M2 19h20M6 15l6-10 6 10M12 5v11",
-  Nature: "M12 2Q3 12 5 17a8 8 0 0 0 14-3Q18 9 12 2M8 15q1 4 5 4",
+  Nature: "M11 21V11M6 14L11 3l5 11h-3l4 4H5l4-4zM18 9l2-4 3 8h-4",
+  Paint: "M9 14L19 3q3-2 2 2L12 17M9 14c-6 0-3 5-7 6 6 2 10 0 10-3z",
+  Materials: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 3v18M12 8l4-4M12 13l7-7M12 18l9-9M15 20l6-6",
+  Surfaces: "M2 4h20v16H2zM2 9h20M2 15h20M8 4v5m8 0v6m-8 0v5",
+  Water: "M12 2Q3 12 5 17a8 8 0 0 0 14-3Q18 9 12 2M8 15q1 4 5 4",
   Smooth: "M2 14q4-9 9-3t11-3M2 19h20",
   Erode: "M2 9l7-6 6 6 4-3 3 3M2 14q5-6 10-2t10 0M2 19q5-6 10-2t10 0",
   Runoff: "M5 3c10 4-7 11 2 18M15 3c10 4-7 11 2 18",

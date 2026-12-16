@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import {lantern} from "../src/studio-model.js";
+import {expect, it } from "vitest";
 import { Group, Vector3 } from "three";
 import {
   finalizeEvent,
@@ -63,6 +64,22 @@ function relays() {
     },
   };
 }
+it("syncs an encrypted lantern across devices and refuses a stale writer",async()=>{
+  const key=crypto.getRandomValues(new Uint8Array(32)),net=relays();
+  const quest=new Cloud(device(key).signer,net.query,net.publish);
+  const laptop=new Cloud(device(key).signer,net.query,net.publish);
+  const other=new Cloud(device(crypto.getRandomValues(new Uint8Array(32))).signer,net.query,net.publish);
+  const model=lantern(),first=await quest.studioSave(model,null);
+  expect(await laptop.studioRead()).toEqual(first);
+  expect(await other.studioRead()).toBeNull();
+  expect(await quest.index()).toEqual([]);
+  expect([...net.db.values()].every(e=>!e.content.includes("Chimney"))).toBe(true);
+  model.parts[0].finish="Porcelain";
+  const next=await laptop.studioSave(model,first.id);
+  expect(next.hash).not.toBe(first.hash);
+  await expect(quest.studioSave(lantern(),first.id)).rejects.toThrow(/Another draft/);
+  expect(await quest.studioRead()).toEqual(next);
+});
 async function doc(seed = 1, previous?: Document): Promise<Document> {
   const recipe = newRecipe(seed);
   const s = (recipe.studio = studio());

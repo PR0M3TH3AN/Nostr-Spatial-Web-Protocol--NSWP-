@@ -35,10 +35,11 @@ export class Atmosphere {
     skyNoise: { value: weatherTile() },
     drift: { value: new T.Vector2() },
     coverage: { value: 0 },
+    formation: { value: new T.Vector2(0, 1) },
   };
   get reflection(){
-    const {zenith,skyLight,drift,coverage}=this.uniforms;
-    return {zenith,skyLight,drift,coverage};
+    const {zenith,skyLight,drift,coverage,formation}=this.uniforms;
+    return {zenith,skyLight,drift,coverage,formation};
   }
   private velocity = new T.Vector2();
   private dome = new T.Mesh(
@@ -58,7 +59,7 @@ export class Atmosphere {
       varying vec3 ray;
       uniform vec3 sunDir,horizon,zenith,skyLight;
       uniform sampler2D skyNoise;
-      uniform vec2 drift;
+      uniform vec2 drift, formation;
       uniform float coverage;
       void main(){
         vec3 d=normalize(ray);
@@ -75,6 +76,7 @@ export class Atmosphere {
         }
         if(coverage>0.){
           vec2 q=d.xz/(h+.12)*skyLight.z;
+          q.x=q.x*formation.y+formation.x;
           vec4 m=texture2D(skyNoise,q-drift);
           vec4 n=texture2D(skyNoise,q*2.52-drift*1.43+.16*m.r);
           float cloud=.65*m.r+.26*n.r+.09*n.g;
@@ -140,6 +142,7 @@ export class Atmosphere {
     u.sunDir.value.copy(sun);
     u.horizon.value.copy(horizon);
     u.zenith.value.copy(zenith);
+    u.formation.value.set((d.pattern ?? 0) * .01, 1 + (d.stretch ?? 0) * .04);
     u.coverage.value = d.clouds / 100;
     u.skyLight.value.set(lit, warm, 13 / (d.scale + 12));
     const a = ((s.wind?.heading ?? 90) * Math.PI) / 180;

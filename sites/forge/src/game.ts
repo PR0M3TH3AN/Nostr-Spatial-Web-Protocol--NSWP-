@@ -18,6 +18,33 @@ import { previewFor } from "./hud-tools.js";
 
 // The projection belongs to this visit. Never put it in the scene or its co-op patch.
 export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
+  // Keep transient messages in the free canvas column, clear of the rail,
+  // properties and bottom meter. Leave the arch's inline status alone.
+  const notices=document.querySelector("nswp-hud")?.shadowRoot;
+  if(notices){
+    const rule=document.createElement("style");
+    rule.textContent=`
+      @media(min-width:941px){
+        :host(:not([data-bar])) .says:not(.sheet>*){
+          left:calc(50% - 65px);transform:translateX(-50%);right:auto;
+          max-width:min(360px,calc(100vw - 530px));bottom:72px;
+        }
+      }
+      /* A running game reserves the sides for its controls. Stack the
+         newest notice first and let longer histories scroll inside the gap. */
+      :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*){
+        left:50%;right:auto;transform:translateX(-50%);bottom:56px!important;
+        max-width:min(440px,calc(100vw - 156px));max-height:84px;
+        display:flex;flex-direction:column-reverse;overflow:auto;overscroll-behavior:contain;
+      }
+      :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*) .say{flex:none}
+      @media(max-width:940px),(max-height:500px){
+        :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*){
+          bottom:max(6px,env(safe-area-inset-bottom))!important;max-height:68px;
+        }
+      }`;
+    notices.append(rule);
+  }
   const c = kit.controls,
     b = f.blockout,
     signals = f.displays.signals;
@@ -336,7 +363,7 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
         ? on
           ? { name: "Game", icon: "play", tabs: ["game"] }
           : null
-        : { name: "Forge", icon: "raise", tabs: on ? ["game", "forge", "my-worlds"] : ["forge", "my-worlds"] },
+        : { name: "Forge", icon: "raise", tabs: on ? ["game", "forge", "my-worlds"] : ["forge", "world-settings", "my-worlds"] },
     );
     if (f.published) c.setPlaying(on);
     current = "";
@@ -411,6 +438,7 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       clock = 1;
       readings.clear();
       if (playing) watch();
+      notices?.host.toggleAttribute("data-forge-play", playing && !!next);
       setWorld(playing && !!next);
       if (next) hud = createGameHud(next, preview ? editor?.move : undefined);
     }

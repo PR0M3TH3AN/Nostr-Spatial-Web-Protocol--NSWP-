@@ -63,7 +63,7 @@ export const DEFAULTS: Omit<Recipe, "seed" | "edits"> = {
 };
 
 /** The most strokes, points in one stroke, and the widest brush a recipe may hold (a bound before hashing). */
-export const LIMITS = { strokes: 4096, points: 512, radiusMm: 1_000_000 };
+export const LIMITS = { strokes: 8192, points: 512, radiusMm: 1_000_000 };
 
 const int = (v: unknown, what: string, lo = Number.MIN_SAFE_INTEGER, hi = Number.MAX_SAFE_INTEGER): number => {
   if (typeof v !== "number" || !Number.isSafeInteger(v) || v < lo || v > hi) throw new Error(`${what}: ${JSON.stringify(v)} is not a whole number from ${lo} to ${hi}`);

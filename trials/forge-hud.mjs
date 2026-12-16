@@ -14,7 +14,7 @@ const origin = privateTrial ? "https://forge.bitblocks.network" : "https://forge
 const browser = await chromium.launch({
   channel: "chrome",
   headless: true,
-  args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+  args: [...SEALED(), ...(process.argv.includes("--vulkan") ? ["--use-angle=vulkan", "--enable-features=Vulkan","--enable-gpu"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--ignore-gpu-blocklist"],
 });
 const errors = [];
 async function profile(mode) {
@@ -176,7 +176,7 @@ async function profile(mode) {
     const inspector = page.getByLabel("Forge inspector");
     if (privateTrial || process.argv.includes("--comments")) return await reviewTrial(page, mode, load, run, tools, inspector, hud, privateTrial);
     assert.equal(await runtime.count(), 0);
-    const role = (id) => inspector.locator('[data-id="' + id + '"]').first();
+    const role = (id) => id==="fg-explore" && mode==="desk" ? tools.getByRole("button",{name:"Explore",exact:true}) : inspector.locator('[data-id="' + id + '"]').first();
     const shot = (name) => page.screenshot({ path: "/tmp/forge-hud-" + mode + "-" + name + ".png" });
     if (mode !== "xr") {
       await tools.getByRole("button", { name: "HUD", exact: true }).click();
@@ -493,12 +493,15 @@ async function profile(mode) {
         await role("fg-explore").click();
         await runtime.getByText("Health").waitFor();
       }
+      // End the radio visit first. Its failed worker can still be requesting
+      // resources while we're navigating away from the Woodland Dive page.
+      await page.goto("about:blank");
       const count = voiceFiles.length;
       await load("/?recipe=/woodland.json");
       await run("fg-explore");
       await page.waitForFunction(() => window.__nswpTest.state.forge.exploring);
       assert.equal(await runtime.count(), 0);
-      assert.equal(voiceFiles.length, count);
+      assert.equal(voiceFiles.length, count, JSON.stringify(voiceFiles.slice(count)));
     }
     console.log(mode, "game HUD checks passed");
   } catch (e) {

@@ -12,6 +12,8 @@ type Page = {
 };
 
 const pages: Page[] = [
+  {panel:"studio",key:"placements",label:"Place & reuse",rows:/^fg-studio-(place|scale|turn|recall|version|remove-last)$/},
+  {panel:"studio",key:"drafts",label:"Private draft",rows:/^fg-studio-(private|sync|open)$/},
   {panel:"studio",key:"part",label:"Move & resize",rows:/^fg-studio-adjust-/},
   {panel:"terrain",key:"materials",label:"Materials",rows:/^fg-mat-/},
   {panel:"nature",key:"waves",label:"Waves & riverbeds",rows:/^fg-wave-/},
@@ -20,7 +22,7 @@ const pages: Page[] = [
   { panel: "build", key: "brush", label: "New brush settings", rows: /^fg-(preset|height|width|finish|surface)$/ },
   { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|angle|size-[wdh]$)/ },
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-)/ },
-  { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(cladding|repaint|pin-tint)$/ },
+  { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(coat-.+|cladding|repaint|pin-tint)$/ },
   { panel: "terrain", key: "sculpt", label: "Brush profile", rows: /^fg-sculpt-/ },
   { panel: "terrain", key: "plants", label: "Individual plants", rows: /^fg-(plant-|size-terrain)/ },
   { panel: "terrain", key: "ground", label: "Ground & rock", rows: /^(fg-(natural|slope-.+|cliff|bedding|rock-type|soil-type|cover-type|snow|damp)|forge-signs)$/ },
@@ -83,9 +85,9 @@ export class Wrist {
   get hint() {
     if (!this.f.inXR) return;
     if (this.root) return this.f.exploring ? "Exploring on foot" : "";
-    if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, then drag to build. Reopen for settings.";
+    if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, adjust it here, then drag to build.";
     if (this.f.panel === "terrain" && !this.page)
-      return this.f.mode==="erode"&&this.f.transport ? "Sweep a slope. Release to move sediment." : "Hold trigger to sculpt. B or Y undoes a stroke.";
+      return this.f.mode==="erode"&&this.f.transport ? "Sweep a slope. Release to move sediment." : "Trigger to sculpt · A bigger · X smaller · B or Y undo";
     if (this.page) return this.page.label;
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)
       return this.f.pen.finishing
@@ -109,6 +111,18 @@ export class Wrist {
     this.resetScroll = resetScroll;
     const f = this.f;
     return [
+      ...pages.filter(p => ["water","paint","materials","surface","clouds"].includes(p.key)).map((p): UiAction => ({
+        id: "fg-quick-" + p.key, section: "forge",
+        label: p.key === "surface" ? "Surfaces" : p.key === "clouds" ? "Sky" : p.key === "paint" ? "Paint" : p.key === "water" ? "Water" : "Materials",
+        hidden: () => !f.inXR || !this.root || f.exploring || !this.members.has(p),
+        act: () => {
+          f.setMode("off", p.key==="surface" ? "select" : null);
+          f.panel=p.panel;
+          this.open();
+          this.chosen=p;
+          this.resetScroll?.();
+        }
+      })),
       {
         id: "fg-wrist-back",
         section: "forge",
@@ -172,6 +186,12 @@ export class Wrist {
     )
       return this.root;
     if (this.root) return false;
+    if (id==="fg-size-nature") return this.page?.key==="forest";
+    if (id.startsWith("fg-tune-")) return f.panel==="lighting" ? this.page?.key==="sky" || this.page?.key==="clouds" : !this.page || this.page.key==="brush" || this.page.key==="sculpt";
+    if (this.page?.key==="water" && id.startsWith("fg-wave-")) return true;
+    if (this.page?.key==="clouds" && id==="fg-sky") return true;
+    if (this.page?.key==="surface" && id==="fg-build-select") return true;
+    if (/^fg-(sculpt-(core|height|noise|scale)|height|width)$/.test(id)) return false;
     if (id === "forge-smaller" || id === "forge-bigger") return !this.page && f.mode !== "off";
     if (id === "fg-range-land" || id === "fg-width-up" || id === "fg-width-down")
       return !!this.page && this.page.rows.test("fg-land-" + f.blockout.layer);
@@ -212,9 +232,9 @@ export class Wrist {
             if (a.id === "fg-explore") this.home();
           }
           const result = a.act(value, file);
-          // Only direct manipulation closes the tray. Configuration, destructive
-          // commands, messages, grants and confirmations remain explicit.
-          if (this.f.inXR && ((readyToDraw(a.id) && a.on?.()) || (a.id === "fg-explore" && this.f.exploring))) {
+          // Keep the active tool beside its controls, ready for a second adjustment.
+          const inspect = /^(forge-(add|dig)|fg-(build-(room|wall|floor|path)|plant-.+|land-.+|lighting-light|smooth|erode|form-.+))$/.test(a.id);
+          if (this.f.inXR && ((!inspect && readyToDraw(a.id) && a.on?.()) || (a.id === "fg-explore" && this.f.exploring))) {
             this.dismiss?.();
           }
           return result;
