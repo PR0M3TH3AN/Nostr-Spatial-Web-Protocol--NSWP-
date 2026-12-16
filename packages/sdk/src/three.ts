@@ -419,7 +419,7 @@ export function windowFragment(batched: boolean): string {
 `;
   const shared = `uniform sampler2D mask; uniform float useMask; uniform sampler2DArray softs; uniform float rippleS;
       uniform vec4 ripples[${PORTAL_WATER.ripples}];
-      varying vec3 vWorld; varying vec2 vUv; varying vec4 vLook; varying vec4 vState; varying vec3 vField; varying vec3 vCenter; varying mat3 vToLocal;
+      varying vec3 vWorld; varying vec2 vUv; flat varying vec4 vLook; flat varying vec4 vState; flat varying vec3 vField; flat varying vec3 vCenter; flat varying mat3 vToLocal;
       #define SOFT(at) texture(softs, vec3(at, vState.z))
       #define PANO(at) vec4(0.0)
       #define WINDOW_LOCALS float aspect = vLook.x; float reach = vLook.y; float flatPicture = vLook.z; float water = vLook.w; float time = vState.x; float still = vState.y; float softAmount = vState.w; float amount = 0.0; float rippling = 0.0; vec3 field = vField; vec3 center = vCenter; mat3 toLocal = vToLocal;

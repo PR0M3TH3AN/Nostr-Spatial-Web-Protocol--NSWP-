@@ -121,7 +121,8 @@ function sendLayers(renderer: THREE.WebGLRenderer, shown: Iterable<Layer>): void
 
 const quad = new THREE.PlaneGeometry(1, 1);
 const VERTEX = `attribute vec4 aLook; attribute vec4 aState; attribute vec3 aField;
-  varying vec3 vWorld; varying vec2 vUv; varying vec4 vLook; varying vec4 vState; varying vec3 vField; varying vec3 vCenter; varying mat3 vToLocal;
+  // What is a window's own is the same over its quad: flat, never worked out again for each point drawn.
+  varying vec3 vWorld; varying vec2 vUv; flat varying vec4 vLook; flat varying vec4 vState; flat varying vec3 vField; flat varying vec3 vCenter; flat varying mat3 vToLocal;
   void main(){
     vUv = uv; vLook = aLook; vState = aState; vField = aField;
     mat4 m = modelMatrix * instanceMatrix;
@@ -250,6 +251,8 @@ interface Drawn {
   width: number;
   height: number;
   layer: number;
+  /** How far from the eye, squared. */
+  far: number;
 }
 interface SceneWindows {
   root: THREE.Group;
@@ -272,13 +275,16 @@ function shownIn(o: THREE.Object3D | null, scene: THREE.Scene): boolean {
 }
 const groups = new Map<THREE.Texture | null, Drawn[]>();
 const sending: Layer[] = [];
-function frame(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+const eye = new THREE.Vector3();
+const byNearest = (a: Drawn, b: Drawn): number => a.far - b.far;
+function frame(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
   const own = scenes.get(scene);
   if (!own) return;
   frameNo++;
   if (own.root.parent !== scene) scene.add(own.root);
   for (const g of groups.values()) g.length = 0;
   sending.length = 0;
+  eye.setFromMatrixPosition(camera.matrixWorld);
   for (const window of listed) {
     const now = portalWindowNow(window);
     // Given back (its material disposed, its owner done with it): forgotten.
@@ -298,7 +304,7 @@ function frame(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
     const mask = (now.material.uniforms.useMask!.value as number) > 0.5 ? (now.material.uniforms.mask!.value as THREE.Texture) : null;
     let g = groups.get(mask);
     if (!g) groups.set(mask, (g = []));
-    g.push({ window, now, width: geometry.parameters.width, height: geometry.parameters.height, layer });
+    g.push({ window, now, width: geometry.parameters.width, height: geometry.parameters.height, layer, far: eye.distanceToSquared(CENTER.setFromMatrixPosition(window.matrixWorld)) });
   }
   if (sending.length) sendLayers(renderer, sending);
   for (const [mask, list] of groups) {
@@ -308,6 +314,8 @@ function frame(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
       own.batches.set(mask, (b = new Batch(mask, own.root)));
       everyBatch.add(b);
     }
+    // Nearest first, as three would have drawn them one by one: what is behind a near window is never worked out.
+    list.sort(byNearest);
     // While the shared draw's program is made, each window draws itself, as before.
     if (!b.write(list)) continue;
     for (const d of list) {
