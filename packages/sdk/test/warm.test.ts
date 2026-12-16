@@ -197,6 +197,27 @@ describe("the kit's veil, a headset session held since arriving", () => {
     await vi.waitFor(() => expect(renderer.xr.setSession).toHaveBeenCalledOnce());
     expect(order).toEqual(["compileAsync", "compiled", "checked floor", "checked sign", "setSession"]);
   });
+
+  it("offers the browser's own way in with the world's session features (sessionFeatures), read at the offer", async () => {
+    const offerSession = vi.fn(() => new Promise<never>(() => {}));
+    const xr = Object.assign(new EventTarget(), { isSessionSupported: async () => true, requestSession: vi.fn(), offerSession });
+    vi.stubGlobal("navigator", { xr, userAgent: "a headset" });
+    vi.stubGlobal("location", { hostname: "world.test", host: "world.test", hash: "", search: "", pathname: "/", href: "https://world.test/", origin: "https://world.test" });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+    vi.stubGlobal("document", Object.assign(new EventTarget(), { createElement: () => ({ getContext: () => null }), fullscreenElement: null }));
+    const { renderer } = fakeRenderer();
+    const { sessionFeatures } = await import("../src/three.js");
+    sessionFeatures("layers");
+    const { addViewControls } = await import("../src/three.js");
+    const { createControls } = await import("../src/ui/model.js");
+    const { rig, camera } = world();
+    const controls = createControls({ title: "A world" });
+    controls.add({ id: "fresh", label: "Fresh", act: () => {} });
+    await addViewControls(controls, { renderer: renderer as unknown as THREE.WebGLRenderer, rig, camera });
+    await vi.waitFor(() => expect(offerSession).toHaveBeenCalled());
+    expect(offerSession).toHaveBeenCalledWith("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking", "layers"] });
+    expect(xr.requestSession).not.toHaveBeenCalled();
+  });
 });
 
 describe("the shared label atlas", () => {

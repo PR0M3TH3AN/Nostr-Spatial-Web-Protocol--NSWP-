@@ -840,6 +840,18 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     `renderer.setAnimationLoop`. It never throws, does nothing in a session
     already drawing, and waits `WARM.withinMs` (3 s) at most: what isn't
     finished by then is left to the first frame, as before.
+  - **A world's own session features** (`sessionFeatures(...names)`, from
+    `nswp-sdk/arrive` and `nswp-sdk/three`, or `arriveImmersive({ features })`).
+    Every headset session the kit asks for (on arriving, at a press, and in the
+    browser's own way in, `offerSession`) asks for `local-floor` and
+    `hand-tracking` (`ARRIVE_SESSION_INIT`). A world that needs more, such as
+    `"layers"` for projection layers and multiview, or `"depth-sensing"`, adds
+    them here, in place of wrapping `navigator.xr.requestSession`. They are
+    always optional: a browser without one still gives the session, and
+    `session.enabledFeatures` says what it gave. Add them first thing, before
+    `arriveImmersive` asks (or give them to it as `features`): a session
+    already asked for keeps what it was asked with. `sessionInit()` is what
+    the kit asks with now.
   - **However early the grant.** A grant the browser gives before the world's
     modules have loaded is lost: nothing of the kit's is there yet to hear it
     (Worlds' perf-2040 probe of COMBATRIG, 2026-12-15). A world that wants it

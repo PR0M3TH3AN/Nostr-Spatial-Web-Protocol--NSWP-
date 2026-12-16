@@ -25,7 +25,7 @@ import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";
 import { offerHeadset, whenSessionGranted, type HeadsetOffer } from "./ui/headset.js";
-import { ARRIVE_SESSION_INIT, sayInputSources, takeArrival } from "./arrive.js";
+import { sayInputSources, sessionInit, takeArrival } from "./arrive.js";
 import { warmPrograms } from "./warm.js";
 import { hostVrAside } from "./ui/vr-aside.js";
 import { sayWhatStayed } from "./carried.js";
@@ -529,7 +529,9 @@ export async function addViewControls(
     offer = null;
     d.onOffer?.(false);
   };
-  const init = ARRIVE_SESSION_INIT;
+  // What every session is asked for: the kit's own features, and any the world added (`sessionFeatures`, arrive.ts),
+  // read at each ask, so features added after these controls were set up are asked for too.
+  const init = () => sessionInit();
   /** How many frames a carried session waits for the head's pose before it is let be. */
   const FACE_FRAMES = 90;
   /**
@@ -603,7 +605,7 @@ export async function addViewControls(
       const held = takeArrival();
       const arrived = held ? await held : null;
       if (arrived) return void (await begin(arrived, true, true));
-      await begin(await xr!.requestSession("immersive-vr", init), carried);
+      await begin(await xr!.requestSession("immersive-vr", init()), carried);
     } catch (err) {
       d.onState?.(`error: ${err instanceof Error ? err.message : String(err)}`);
       // The offer says so itself, and takes the next press. A browser that refused for want of a press in this
@@ -622,7 +624,7 @@ export async function addViewControls(
     const offers = xr as unknown as { offerSession?: (mode: string, init: object) => Promise<XRSession> } | undefined;
     if (!supported || presenting() || typeof offers?.offerSession !== "function") return;
     try {
-      offers.offerSession("immersive-vr", init).then(
+      offers.offerSession("immersive-vr", init()).then(
         (session) => void begin(session).catch(() => {}),
         () => {},
       );
@@ -785,7 +787,7 @@ export { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "./door-stayed.js";
  * on the page, true after. Returns how to stop. Starting a session while one is on is the caller's to skip.
  */
 export { whenSessionGranted } from "./ui/headset.js";
-export { arriveImmersive, arrivalTimes, sayInputSources, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
+export { arriveImmersive, arrivalTimes, sayInputSources, sessionFeatures, sessionInit, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
 export { warmPrograms, WARM, type Warmed } from "./warm.js";
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
