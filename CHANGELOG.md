@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **A door's offer tiles in one draw** (`packages/sdk/src/door-offers.ts`; docs/controls-kit.md, "A door's offer tiles in one draw"): the column of tiles beside each door, six tiles and six draws an eye a door, is one mesh and one draw, its pictures in cells of a shared 1024² page (one cell for each icon, lit or dark, pointed at or not, in a door's colour, shared by every door of that colour), each cell sent to the graphics card on its own. The tiles stay where they were for rays, drawn by nothing (`targets`, `offerOf`), so pointing and its words are as before. On main the workshop was over the draw budget at 57 draws an eye facing three doors, eighteen of them tiles.
+- **A door's offer tiles in one draw** (`packages/sdk/src/door-offers.ts`; docs/controls-kit.md, "A door's offer tiles in one draw"): the column of tiles beside each door, eight tiles and eight draws an eye a door, is one mesh and one draw, its pictures in cells of a shared 1024² page (one cell for each icon, lit or dark, pointed at or not, in a door's colour, shared by every door of that colour), each cell sent to the graphics card on its own. The tiles stay where they were for rays, drawn by nothing (`targets`, `offerOf`), so pointing and its words are as before. Draws an eye at the arrival (`npm run budget`): the workshop 57 to 36 (it was over the budget of 50, facing three doors), the gallery 50 to 36, the grove 44 to 30.
 
 ## 0.163.0
 

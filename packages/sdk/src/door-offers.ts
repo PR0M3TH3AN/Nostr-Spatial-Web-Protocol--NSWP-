@@ -76,8 +76,8 @@ export const OFFER_TILES_KEPT = 64;
 
 /**
  * The tile sheet. Every tile picture a door shows has a cell on a shared page (`SHEET`² pixels, cells of `CELL`²), so
- * a door's whole column is one mesh and one draw, where each tile was a mesh and a draw of its own: six draws an eye a
- * door, eighteen of the workshop's fifty-seven with three doors in view (`npm run budget`, 2026-12-16). A page is made on
+ * a door's whole column is one mesh and one draw, where each tile was a mesh and a draw of its own: eight draws an eye a
+ * door, the workshop 57 draws an eye with three doors in view and 36 with this (`npm run budget`, 2026-12-16). A page is made on
  * the graphics card empty and never sent whole: a cell is sent on its own (`copyTextureToTexture`), the first time a
  * column showing it is drawn, as the label atlas sends its rectangles (label-atlas.ts).
  */
