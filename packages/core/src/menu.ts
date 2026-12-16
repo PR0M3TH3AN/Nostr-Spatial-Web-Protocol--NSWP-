@@ -66,6 +66,10 @@ export const MENU_LIMITS = {
   covers: 8192,
   /** Boxes in a world's `buttons`: the buttons it draws over its view, which a client's lines keep clear of. */
   buttons: 8,
+  /** Characters in a message of a conversation a client lends a world (`clientTab.letters`): a session's 8,000. */
+  letter: 8000,
+  /** Lines of that conversation, the newest: older ones stay with the client. */
+  letterLines: 60,
 } as const;
 
 /**
@@ -738,6 +742,123 @@ const naddrOfLook = (text: string): boolean => {
   }
 };
 
+/**
+ * A tab of the client's own, lent to the world in its frame to draw in the world's own menu, where the client's can't
+ * be seen (a headset session: protocol/02-doors.md, "A tab the client lends"). Rows of four kinds, and the
+ * conversation it has up, if any. The world draws it and sends presses back by id; the client acts on a press only
+ * for an id it last lent. Whatever is lent, the world can read and press: a client lends only to a world it trusts
+ * as the visitor's own.
+ */
+export interface MenuClientTab {
+  id: string;
+  label: string;
+  icon?: string;
+  note?: string;
+  /** `button`, `line`, `field` and `copy` rows only. */
+  rows: MenuRow[];
+  letters?: MenuClientLetters;
+}
+
+/** The conversation a lent tab has up (the kit's letters view), as words: the newest lines that fit. */
+export interface MenuClientLetters {
+  /** What a press to send is for: `{ tabPress: id, typed }`. */
+  id: string;
+  with: string;
+  title: string;
+  lead: string;
+  /** How the last thing sent went, in a few words. */
+  said: string;
+  /** A next message suggested, or "". */
+  suggestion: string;
+  /** The most characters a message may have. */
+  limit: number;
+  lines: MenuClientLine[];
+}
+
+export interface MenuClientLine {
+  key: string;
+  mine: boolean;
+  who: string;
+  /** Plain text: cut to `MENU_LIMITS.letter` characters, with anything unseen but line breaks and tabs taken out. */
+  text: string;
+  /** When, in seconds. */
+  at: number;
+  /** Still on its way, or not sent. Absent: sent, or arrived. */
+  state?: "sending" | "failed";
+}
+
+const LENT_KINDS: readonly MenuRowKind[] = ["button", "line", "field", "copy"];
+const UNSEEN_BUT_LINES_ALL = new RegExp(UNSEEN_BUT_LINES.source, "g");
+/** A conversation's text, as shown: what can't be seen taken out, and cut to the limit. Display only: nothing is sent from it. */
+const shownText = (v: unknown, most: number): string | undefined => {
+  if (typeof v !== "string") return undefined;
+  const s = v.slice(0, most * 4).replace(UNSEEN_BUT_LINES_ALL, "");
+  if (!s.trim()) return undefined;
+  return count(s) <= most ? s : `${[...s].slice(0, most - 1).join("")}…`;
+};
+
+/**
+ * A lent tab as a world keeps it: everything unknown, over a limit or of another kind left out; the conversation's
+ * oldest lines left out until the whole is within `MENU_LIMITS.bytes`. Null if it isn't a tab at all. Never throws.
+ */
+export function cleanMenuClientTab(input: unknown): MenuClientTab | null {
+  if (!isObject(input)) return null;
+  const tabId = id(input.id);
+  const label = line(input.label, MENU_LIMITS.label);
+  if (!tabId || !label) return null;
+  const tab: MenuClientTab = { id: tabId, label, rows: [] };
+  if (typeof input.icon === "string" && ICON_NAME.test(input.icon)) tab.icon = input.icon;
+  const note = line(input.note, MENU_LIMITS.note);
+  if (note) tab.note = note;
+  const seen = new Set<string>();
+  for (const raw of (Array.isArray(input.rows) ? input.rows : []).slice(0, MENU_LIMITS.rows)) {
+    const row = readRow(raw, true, false, {});
+    if (!row || !LENT_KINDS.includes(row.kind) || seen.has(row.id)) continue;
+    seen.add(row.id);
+    delete row.picture;
+    delete row.bar;
+    tab.rows.push(row);
+  }
+  if (isObject(input.letters)) {
+    const l = input.letters;
+    const lettersId = id(l.id);
+    if (lettersId && !seen.has(lettersId)) {
+      const limit = typeof l.limit === "number" && Number.isInteger(l.limit) && l.limit > 0 ? Math.min(l.limit, MENU_LIMITS.letter) : MENU_LIMITS.letter;
+      const letters: MenuClientLetters = {
+        id: lettersId,
+        with: line(l.with, MENU_LIMITS.label) ?? "",
+        title: line(l.title, MENU_LIMITS.label) ?? "",
+        lead: line(l.lead, MENU_LIMITS.note) ?? "",
+        said: line(l.said, MENU_LIMITS.label) ?? "",
+        suggestion: shownText(l.suggestion, limit) ?? "",
+        limit,
+        lines: [],
+      };
+      const sent = Array.isArray(l.lines) ? l.lines.slice(-MENU_LIMITS.letterLines) : [];
+      const lines: MenuClientLine[] = [];
+      for (const raw of sent) {
+        if (!isObject(raw)) continue;
+        const key = id(raw.key);
+        const text = shownText(raw.text, MENU_LIMITS.letter);
+        if (!key || !text || typeof raw.at !== "number" || !Number.isFinite(raw.at)) continue;
+        lines.push({ key, mine: raw.mine === true, who: line(raw.who, MENU_LIMITS.label) ?? "", text, at: Math.max(0, Math.floor(raw.at)), ...(raw.state === "sending" || raw.state === "failed" ? { state: raw.state } : {}) });
+      }
+      // The newest lines that fit, with the rest of the tab, in the size a description may have.
+      let room = MENU_LIMITS.bytes - JSON.stringify({ ...tab, letters }).length;
+      let from = lines.length;
+      while (from > 0) {
+        const size = JSON.stringify(lines[from - 1]).length + 1;
+        if (size > room) break;
+        room -= size;
+        from--;
+      }
+      letters.lines = lines.slice(from);
+      tab.letters = letters;
+    }
+  }
+  return JSON.stringify(tab).length <= MENU_LIMITS.bytes ? tab : null;
+}
+
 /** What a client may say to a world. */
 export type MenuWordDown =
   | {
@@ -766,7 +887,9 @@ export type MenuWordDown =
   | { what: "sign"; sign: "out" }
   | { what: "playing"; playing: boolean }
   | { what: "covers"; covers: MenuCovers }
-  | { what: "mic"; mic: MenuMicAnswer };
+  | { what: "mic"; mic: MenuMicAnswer }
+  /** A tab of the client's lent to the world to draw in its own menu, or null to take it back. */
+  | { what: "clientTab"; tab: MenuClientTab | null };
 
 /** What a world may say to a client. */
 export type MenuWordUp =
@@ -778,12 +901,14 @@ export type MenuWordUp =
   | { what: "save"; id: string; save: Blob; type: MenuSaveType }
   | { what: "making"; id: string }
   | { what: "show"; show?: string }
-  | { what: "mic"; mic: "wanted" };
+  | { what: "mic"; mic: "wanted" }
+  /** A press on a row of a lent tab, or a message sent in its conversation (`typed`), by id. */
+  | { what: "tabPress"; id: string; typed?: string };
 
 const isMenu = (data: unknown): data is Record<string, unknown> => isObject(data) && data.nswp === "menu";
 /** Only `settings` is said both ways. A word with anything of the other side's in it is not this side's to read. */
-const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar"] as const;
-const UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show"] as const;
+const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar", "clientTab"] as const;
+const UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"] as const;
 const hasAny = (data: Record<string, unknown>, names: readonly string[]): boolean => names.some((n) => data[n] !== undefined);
 
 /**
@@ -809,6 +934,12 @@ export function readMenuWordDown(data: unknown): MenuWordDown | null {
     return { what: "has", has: true, v, settings: cleanMenuSettings(data.settings), ...room, ...look, ...avatar };
   }
   if (data.has === false) return { what: "has", has: false };
+  // A tab of the client's lent to this world, or taken back (null). Cleaned whole, or not a word at all.
+  if (data.clientTab !== undefined) {
+    if (data.clientTab === null) return { what: "clientTab", tab: null };
+    const tab = cleanMenuClientTab(data.clientTab);
+    return tab ? { what: "clientTab", tab } : null;
+  }
   if (data.settings !== undefined) return isObject(data.settings) ? { what: "settings", settings: cleanMenuSettings(data.settings) } : null;
   if (data.tile === true) return { what: "tile" };
   if (data.press !== undefined) {
@@ -905,6 +1036,16 @@ export function readMenuWordUp(data: unknown, opts: MenuReadOptions = {}): MenuW
   // its client (protocol/02-doors.md, "The client has the menu"). It carries nothing else. Whether the visitor really
   // pressed, the client tells for itself, from its own page's activation: a world can say this whenever it likes.
   if (data.mic !== undefined) return data.mic === "wanted" ? { what: "mic", mic: "wanted" } : null;
+  // A press on a lent tab's row, or a message sent in its conversation. Read for what it is: whether the id is one
+  // the client last lent, and may be typed into, only the client knows, and it checks. What was typed is carried
+  // whole or not at all.
+  if (data.tabPress !== undefined) {
+    const press = id(data.tabPress);
+    if (!press) return null;
+    if (data.typed === undefined) return { what: "tabPress", id: press };
+    const typed = whole(data.typed, MENU_LIMITS.letter);
+    return typed ? { what: "tabPress", id: press, typed } : null;
+  }
   return null;
 }
 

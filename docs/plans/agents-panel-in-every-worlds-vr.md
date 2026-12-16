@@ -2,7 +2,7 @@
 
 **Asked:** 2026-12-15, by the orchestrator, for [BitPortal Agents](bitportal-agents.md). The owner wants the Agents panel in VR in every world ("VR is the point"). The shell can't draw into a world's VR session, because the world's page owns it. What's the least the kit could do to show a shell panel there, with the world's own code unable to read the panel or send its commands? And what could a world still see?
 
-**Status:** a design, written first, NSWP builder, 2026-12-15. Way 3 is built: see "Way 3, as built".
+**Status:** a design, written first, NSWP builder, 2026-12-15. Way 3 is built: see "Way 3, as built". Way 4's kit half is built: see "Way 4, as built".
 
 ## In one paragraph
 
@@ -146,3 +146,22 @@ The order to build: 1 and 3, then 4, then 2.
 
 - On Quest Browser, a page asking for `dom-overlay` in `immersive-vr`: is `session.domOverlayState` set, and what `type` does it say?
 - With a frame from another address in the overlay: is it shown, and does a trigger press it?
+
+## Way 4, as built
+
+**The decision** (the orchestrator, 2026-12-15): one Agents client, the shell's. BitPortal's 515 panel already draws with the kit (its rows and the kit's letters view), so nothing of it is copied into worlds. A copy would be a second Agents client in each world's page, with its own computers list, signer permission and sent state, and the two could disagree. The owner's first rule is that VR and the desktop apps stay one session, in sync. So the shell lends its Agents tab to the world, as words, and the world's kit draws it.
+
+**The kit's half** (protocol/02-doors.md, "A tab the client lends"):
+- The client says `{ nswp: "menu", clientTab: {...} }` down, with the tab's rows (buttons, lines, fields, copy rows) and its open conversation (the newest lines that fit), again whenever it changes, at most eight times a second. `clientTab: null` takes it back.
+- The world's kit draws it in its own menu, after its own tabs, under ids that begin `lent:`, and opens the conversation in the letters view. It never describes the tab back upward.
+- A press goes up as `{ nswp: "menu", tabPress: id }`, with `typed` for a field or a message. The client acts only on an id it last lent, as that row's kind allows. A forged press is refused.
+- It is lent to one page: the next page in the frame has nothing until the client lends again.
+- In the kit: `MenuBelow.lendTab(section, { from, letters })` (ui/lend-tab.ts), and the world's end in `portAbove` (ui/lent-tab.ts).
+
+**BitPortal's half** (for its session):
+1. Lend only while the visitor is in a headset in the world (`world.state.headset.presenting`, from the world's own description), and only to a world announced by a key the visitor listed as theirs. Take it back when either stops (`lendTab(null)`).
+2. Lend the Agents tab with its conversation: `below.lendTab("agents", { letters: () => <an Agents session is the one open> })`. Its rows today are hidden in a headset under the shell's menu (`elsewhere`); while lent they must be there, so the tab's `away()` doesn't hide them for a lent world.
+3. Each new page in the frame needs lending again after the same check.
+
+**Where it isn't:** a world outside BitPortal's shell (straight in BitBrowser, or opened by itself) has no client page above it to lend anything. So does a world announced by a key that isn't theirs. Both get way 3: the Agents row takes the visitor to their room and back.
+

@@ -3454,6 +3454,40 @@ const files: Record<string, unknown> = {
     { name: "another_topic", word: { nswp: "screen", holds: true, filled: false }, expect: null },
     { name: "not_a_word", word: "menu", expect: null },
     { name: "a_worlds_word", word: { nswp: "menu", settings: { turn: 90 }, say: "Hello" }, expect: null },
+    // A tab the client lends the world (protocol/02-doors.md, "A tab the client lends").
+    {
+      name: "client_tab",
+      word: {
+        nswp: "menu",
+        clientTab: {
+          id: "agents",
+          label: "Agents",
+          icon: "chat",
+          rows: [
+            { id: "agents-s-1", label: "Fix the build, waiting on you", kind: "button", tone: "warn" },
+            { id: "agents-pic", label: "A tile", kind: "tile" },
+            { id: "agents-add", label: "Add a computer", kind: "field", bar: true },
+          ],
+          letters: { id: "agents-letters", with: "Fix the build", title: "Fix the build, on ThinkPad", lead: "", said: "", suggestion: "Run\u200b the tests", limit: 99999, lines: [{ key: "a1", mine: false, who: "Fix the build", text: "Shall I go on?", at: 100.5 }, { key: "a2", mine: true, who: "You", text: "Yes", at: 101, state: "sending" }] },
+        },
+      },
+      expect: {
+        what: "clientTab",
+        tab: {
+          id: "agents",
+          label: "Agents",
+          rows: [
+            { id: "agents-s-1", label: "Fix the build, waiting on you", kind: "button", tone: "warn" },
+            { id: "agents-add", label: "Add a computer", kind: "field" },
+          ],
+          icon: "chat",
+          letters: { id: "agents-letters", with: "Fix the build", title: "Fix the build, on ThinkPad", lead: "", said: "", suggestion: "Run the tests", limit: MENU_LIMITS.letter, lines: [{ key: "a1", mine: false, who: "Fix the build", text: "Shall I go on?", at: 100 }, { key: "a2", mine: true, who: "You", text: "Yes", at: 101, state: "sending" }] },
+        },
+      },
+    },
+    { name: "client_tab_taken_back", word: { nswp: "menu", clientTab: null }, expect: { what: "clientTab", tab: null } },
+    { name: "client_tab_with_no_label", word: { nswp: "menu", clientTab: { id: "agents", rows: [] } }, expect: null },
+    { name: "a_client_tab_with_a_press_in_it_is_a_worlds", word: { nswp: "menu", clientTab: null, tabPress: "agents-s-1" }, expect: null },
   ];
   for (const c of down) expectEqual(`menu-words/down ${c.name}`, readMenuWordDown(c.word), c.expect);
 
@@ -3503,6 +3537,13 @@ const files: Record<string, unknown> = {
     { name: "mic_wanted_carries_nothing_else", word: { nswp: "menu", mic: "wanted", pressed: true, at: 12 }, expect: { what: "mic", mic: "wanted" } },
     { name: "mic_answers_are_a_clients", word: { nswp: "menu", mic: "yours" }, expect: null },
     { name: "a_clients_word", word: { nswp: "menu", has: true, v: 1, settings: {} }, expect: null },
+    // A press on a tab the client lent, and a message sent in its conversation: by id, typed carried whole or not at all.
+    { name: "tab_press", word: { nswp: "menu", tabPress: "agents-s-1" }, expect: { what: "tabPress", id: "agents-s-1" } },
+    { name: "tab_press_typed", word: { nswp: "menu", tabPress: "agents-letters", typed: "Yes.\nThen the tests." }, expect: { what: "tabPress", id: "agents-letters", typed: "Yes.\nThen the tests." } },
+    { name: "tab_press_typed_with_something_unseen", word: { nswp: "menu", tabPress: "agents-letters", typed: "Yes\u202e" }, expect: null },
+    { name: "tab_press_typed_too_much", word: { nswp: "menu", tabPress: "agents-letters", typed: "x".repeat(MENU_LIMITS.letter + 1) }, expect: null },
+    { name: "tab_press_that_is_no_id", word: { nswp: "menu", tabPress: "agents s 1" }, expect: null },
+    { name: "a_tab_press_with_a_lent_tab_in_it_is_a_clients", word: { nswp: "menu", tabPress: "agents-s-1", clientTab: null }, expect: null },
   ];
   for (const c of up) expectEqual(`menu-words/up ${c.name}`, readMenuWordUp(c.word), c.expect);
 
