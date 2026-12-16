@@ -98,6 +98,11 @@ const THEN = flag("then") ? readFileSync(flag("then"), "utf8") : null;
 const INIT = flag("init") ? readFileSync(flag("init"), "utf8") : null;
 const SETTLE_MOST = Number(flag("settle", 30));
 const AB = !!flag("ab") && !!TRY;
+// --from-load=N: the arrival, not the settled world. The CPU profile and the long tasks run from the first byte, the
+// press comes as soon as the world is ready (no settling first), and N seconds after the press it all stops: each long
+// task is printed with when it began and what spent it. No window, no summary; --out keeps the tracks and, beside
+// it, each visit's raw .cpuprofile.
+const FROM_LOAD = Number(flag("from-load", 0));
 const REFUSE = flag("refuse") ? new RegExp(flag("refuse")) : null;
 const WAYS = AB ? DEVICES.flatMap((d) => [d, `${d}+try`]) : DEVICES;
 const SOFTWARE = !!flag("software");
@@ -402,7 +407,10 @@ async function visit(device, tryScript = TRY) {
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Performance.enable");
-  if (device === "phone") await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  // --cpu=N slows the processor N times on every device (the phone is slowed 4x without it): a Quest's arrival read on
+  // a laptop, whose tasks are otherwise too short to count as long.
+  const slow = Number(flag("cpu", 0)) || (device === "phone" ? 4 : 0);
+  if (slow > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: slow });
   const until = async (ask, ms) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
   // The frame that draws: the one whose page made a WebGL context (a world framed in BitPortal's shell, say).
   const drawing = async () => {
@@ -410,13 +418,20 @@ async function visit(device, tryScript = TRY) {
     for (const fr of page.frames()) if (await fr.evaluate(() => (window.__perf?.made.ctx ?? 0) > 0).catch(() => false)) return fr;
     return page.mainFrame();
   };
+  let profileAt = null;
+  if (FROM_LOAD) {
+    await cdp.send("Profiler.enable");
+    await cdp.send("Profiler.setSamplingInterval", { interval: 500 });
+    await cdp.send("Profiler.start");
+    profileAt = Date.now();
+  }
   await page.goto(`${ORIGIN}${PATH}`, { timeout: 180000, waitUntil: "commit" });
   // Ready: the world's own word where it gives one; a page with no test hook (a live site may have none) is taken as
   // ready ten seconds after its first frame.
   const readyOk = await until(async () => { const fr = await drawing(); return fr.evaluate(() => window.__perf?.ready != null || (window.__perf?.firstDraw != null && !window.__nswpTest && performance.now() - window.__perf.firstDraw > 10000 && ((window.__perf.ready = window.__perf.firstDraw), true))); }, 180000);
   let fr = await drawing();
   // Settled: no request for three seconds, --settle seconds at most.
-  const settledOk = !!(await until(() => Date.now() - net.lastAt > 3000, SETTLE_MOST * 1000));
+  const settledOk = FROM_LOAD ? false : !!(await until(() => Date.now() - net.lastAt > 3000, SETTLE_MOST * 1000));
   const loadOf = await fr.evaluate(() => {
     const nav = performance.getEntriesByType("navigation")[0];
     const fcp = performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? null;
@@ -435,9 +450,14 @@ async function visit(device, tryScript = TRY) {
     const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
     const b = await enter.boundingBox({ timeout: 15000 }).catch(() => null);
     if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-    await until(() => fr.evaluate(() => window.__nswpTest?.state?.xr === "presenting" || window.__perf.xrFrames > 30), 30000);
+    const pressedAt = await fr.evaluate(() => performance.now()).catch(() => null);
+    // In session: the made-up headset's own word (its frames are not counted under iwer: XRSession's own
+    // requestAnimationFrame is not the one the page calls), else the world's, else frames counted.
+    await until(async () => (await page.evaluate(() => !!window.__xr?.activeSession).catch(() => false)) || fr.evaluate(() => window.__nswpTest?.state?.xr === "presenting" || window.__perf.xrFrames > 30), 30000);
+    if (FROM_LOAD) { const t = await arrival(device, fr, cdp, profileAt, pressedAt, errors); await ctx.close(); return t; }
     await page.waitForTimeout(2000);
   } else if (device === "phone") await page.touchscreen.tap(195, 420).catch(() => {});
+  if (FROM_LOAD) { const t = await arrival(device, fr, cdp, profileAt, await fr.evaluate(() => performance.now()).catch(() => null), errors); await ctx.close(); return t; }
   const pressAt = Date.now();
   // --then=<file>: after the press, awaited, right before the window. A desk is clicked in its middle first.
   if (THEN) {
@@ -592,6 +612,56 @@ async function visit(device, tryScript = TRY) {
   };
 }
 
+/**
+ * --from-load: FROM_LOAD seconds after the press, the arrival's long tasks from the first byte, each with the functions
+ * that spent it (by self time, and by time inside them), read from a profile started before the page was asked for.
+ */
+async function arrival(device, fr, cdp, profileAt, pressedAt, errors) {
+  await new Promise((ok) => setTimeout(ok, FROM_LOAD * 1000));
+  const profile = (await cdp.send("Profiler.stop")).profile;
+  const page = await fr.evaluate(() => ({ origin: performance.timeOrigin, now: performance.now(), long: window.__perf.long, loaf: window.__perf.loaf, xr: window.__perf.xrFrames, ready: window.__perf.ready, firstDraw: window.__perf.firstDraw }));
+  // Each sample's time on the page's clock: the profile began at profileAt (wall), the page's clock at its timeOrigin.
+  const byId = new Map(profile.nodes.map((x) => [x.id, x]));
+  const parent = new Map();
+  for (const x of profile.nodes) for (const c of x.children ?? []) parent.set(c, x.id);
+  const name = (cf) => `${cf.functionName || "(anon)"} ${cf.url.split("/").pop()}:${cf.lineNumber + 1}`;
+  const samples = [];
+  let ts = profile.startTime;
+  for (let i = 0; i < profile.samples.length; i++) {
+    ts += profile.timeDeltas[i] ?? 0;
+    samples.push({ at: profileAt - page.origin + (ts - profile.startTime) / 1000, id: profile.samples[i], us: profile.timeDeltas[i + 1] ?? 0 });
+  }
+  const spent = (from, to, n) => {
+    const self = new Map(), inside = new Map();
+    let total = 0;
+    for (const s of samples) {
+      if (s.at < from || s.at >= to) continue;
+      total += s.us;
+      const k = name(byId.get(s.id).callFrame);
+      self.set(k, (self.get(k) ?? 0) + s.us);
+      const seen = new Set();
+      for (let id = s.id; id != null; id = parent.get(id)) {
+        const cf = byId.get(id).callFrame;
+        if (!cf.url) continue;
+        const key = name(cf);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        inside.set(key, (inside.get(key) ?? 0) + s.us);
+      }
+    }
+    const top = (m) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([fn, us]) => ({ fn, ms: r1(us / 1000) }));
+    return { ms: r1(total / 1000), self: top(self), inside: top(inside) };
+  };
+  const long = page.long.map((l) => ({ ...l, spent: spent(l.at, l.at + l.ms, 6) }));
+  const track = {
+    device, load: load(), pressedAt: pressedAt == null ? null : Math.round(pressedAt), readyAt: page.ready == null ? null : Math.round(page.ready), firstDrawAt: page.firstDraw == null ? null : Math.round(page.firstDraw), endAt: Math.round(page.now), xrFrames: page.xr,
+    long, longMs: sum(long.map((l) => l.ms)), loaf: page.loaf.slice().sort((a, b) => b.ms - a.ms).slice(0, 12),
+    whole: spent(0, page.now, 25), errors,
+  };
+  track.raw = profile;
+  return track;
+}
+
 /** The functions a CPU profile spent most time in, by self time. */
 function topFunctions(profile, n) {
   const self = new Map();
@@ -621,6 +691,14 @@ try {
       const r = await visit(device.replace(/\+try$/, ""), AB ? (device.endsWith("+try") ? TRY : null) : TRY);
       r.device = device;
       r.run = run;
+      if (FROM_LOAD) {
+        if (OUT) writeFileSync(`${OUT.replace(/\.json$/, "")}-${device}-${run}.cpuprofile`, JSON.stringify(r.raw));
+        delete r.raw;
+        results.runs.push(r);
+        console.log(`${device} run ${run} (load ${r.load}): ready at ${r.readyAt} ms, first draw ${r.firstDrawAt}, pressed ${r.pressedAt}, to ${r.endAt}; ${r.long.length} long tasks, ${r.longMs} ms; ${r.xrFrames} XR frames${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
+        for (const l of r.long) console.log(`  at ${String(l.at).padStart(6)} ms  ${String(l.ms).padStart(5)} ms   ${l.spent.inside.slice(0, 4).map((f) => `${f.fn} ${f.ms}`).join(" | ")}\n${" ".repeat(28)}self: ${l.spent.self.slice(0, 4).map((f) => `${f.fn} ${f.ms}`).join(" | ")}`);
+        continue;
+      }
       results.runs.push(r);
       console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms${r.loadMs.settleCapped ? ` (settle capped at ${SETTLE_MOST} s)` : ""}, ${r.loaded.distinct} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)})${r.loaded.repeated ? ` + ${r.loaded.repeated} repeated (${r1(r.loaded.repeatedBytes / 1e6)} MB a cache would keep)` : ""}, frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, heard ${r.heard.all}, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
       if (r.profile) for (const p of r.profile) console.log(`    ${String(p.ms).padStart(8)} ms ${String(p.share).padStart(5)}%  ${p.fn}`);
@@ -629,6 +707,10 @@ try {
   await browser.close();
 }
 
+if (FROM_LOAD) {
+  if (OUT) writeFileSync(OUT, JSON.stringify(results, null, 1));
+  process.exit(0);
+}
 // Each device across runs: the middle and the spread.
 const spread = (xs) => { const v = xs.filter((x) => x != null); if (!v.length) return null; const s = [...v].sort((a, b) => a - b); return { mid: s[Math.floor(s.length / 2)], min: s[0], max: s.at(-1) }; };
 results.summary = Object.fromEntries(WAYS.map((d) => {
