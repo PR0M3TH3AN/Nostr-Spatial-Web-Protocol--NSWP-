@@ -41,6 +41,7 @@ import { devicesOut } from "./devices-out.js";
 import { leavingOnPurpose } from "./leaving.js";
 import { CLIENT_WORD_MS, framed, onClientHas } from "./client-frame.js";
 import { signerForPage } from "./signer-site.js";
+import type { DoorCard } from "./door-card.js";
 
 export { arrivedSettings, arriveWith, currentSettings, reportSettings, type TravelSettings } from "./settings.js";
 export { mayFetchUnasked } from "./unasked.js";
@@ -57,6 +58,7 @@ export type { Pose, Transform } from "@nswp/core";
 export { guestName } from "@nswp/core";
 export { dropBrought, somethingBrought, takeBrought, watchBrought, type Brought } from "./bring.js";
 export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
+export { doorCard, DOOR_CARD, type CardPicture, type DoorCard } from "./door-card.js";
 
 const RETURN_KEY = "nswp:return-airlock";
 /** Where the visitor's client said their signer is, kept for the tab like the way back. */
@@ -487,6 +489,11 @@ export interface GoOptions {
   form?: Form;
   /** The visitor is moving the intense way here (`fps.enabled` at a desk, `input.intense` in a headset), and would go on doing so where they arrive. */
   moving?: "intense" | "casual";
+  /**
+   * What the door shows of where it leads (`doorCard(…)`), for a browser that takes doors itself to show on its
+   * Airlock's page, as this page's description: its third argument to `navigate`. An Airlock page isn't given it.
+   */
+  card?: DoorCard | null;
 }
 
 /** What a visitor's state adds to the link that takes them on. */
@@ -574,7 +581,7 @@ export const portal = {
       await new Promise<void>((done) => setTimeout(done, 0));
       let answer: unknown;
       try {
-        answer = browser.navigate(dest, handed);
+        answer = opts.card ? browser.navigate(dest, handed, opts.card) : browser.navigate(dest, handed);
       } catch {
         answer = false;
       }
@@ -744,7 +751,7 @@ declare global {
      * it offers something by name. There is no identity on it, and nothing that pays: a browser holds no key
      * (browser/spec.md, section 2a).
      */
-    nswp?: { navigate?: (dest: PortalDestination, carried?: AirlockUrlOptions) => void | Promise<boolean>; can?: (name: string) => boolean };
+    nswp?: { navigate?: (dest: PortalDestination, carried?: AirlockUrlOptions, card?: DoorCard) => void | Promise<boolean>; can?: (name: string) => boolean };
   }
 }
 
