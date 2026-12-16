@@ -15,7 +15,7 @@
 //   --costs         names the biggest costs even when within;  --out=file.json  keeps the whole result
 //   --software      draws with Chrome's software renderer (the counts are the same; the frames slower)
 //
-// Exit 0 within the budget, 1 over it (or a failing line), 2 when nothing could be measured. Draw calls and triangles
+// Exit 0 within the budget, 1 over it (or a failing line), 2 when nothing could be measured, 3 on a shader or WebGL line in the console. Draw calls and triangles
 // carry across machines; this machine's frame times do not, and none is judged here.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -105,6 +105,13 @@ try {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  // A shader three couldn't make, or a WebGL fault: the count is of a page that isn't drawing what it means to, so the
+  // run fails on it (exit 3) whatever its draws (trials serve the content rules, and fail on shader lines).
+  const shaderLines = [];
+  page.on("console", (m) => {
+    const t = m.text();
+    if (/THREE\.WebGLProgram|Shader Error|GL_INVALID|WebGL: |shader/i.test(t) && (m.type() === "error" || m.type() === "warning")) shaderLines.push(t.slice(0, 300));
+  });
   console.log(`draw budget: ${LIVE ? "live" : DIST} at ${ORIGIN}${PATH}`);
   await page.goto(`${ORIGIN}${PATH}`, { timeout: 180000, waitUntil: "commit" });
   // Ready: the world's own word (a kit world's, or BitPortal's), and no crossing under way; a page with no test hook (a
@@ -143,9 +150,10 @@ try {
     console.log(`\n${r.text}`);
     if (r.thenSaid !== undefined) console.log(`--then said: ${JSON.stringify(r.thenSaid)}`);
     if (errors.length) console.log(`\npage errors (not judged here): ${errors.join(" | ")}`);
+    if (shaderLines.length) console.log(`\nshader or WebGL lines in the console (judged: exit 3):\n  ${shaderLines.join("\n  ")}`);
     if (refused.size) console.log(`refused, off this site: ${[...refused].join(", ")}`);
-    if (OUT) writeFileSync(OUT, JSON.stringify({ origin: ORIGIN, path: PATH, dist: DIST, live: LIVE, ...r, errors, refused: [...refused] }, null, 1));
-    code = r.facings.some((f) => f.frames) ? (r.ok ? 0 : 1) : 2;
+    if (OUT) writeFileSync(OUT, JSON.stringify({ origin: ORIGIN, path: PATH, dist: DIST, live: LIVE, ...r, errors, shaderLines, refused: [...refused] }, null, 1));
+    code = shaderLines.length ? 3 : r.facings.some((f) => f.frames) ? (r.ok ? 0 : 1) : 2;
   }
 } finally {
   await browser.close();
