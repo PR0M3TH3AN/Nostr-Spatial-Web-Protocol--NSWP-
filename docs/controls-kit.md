@@ -731,8 +731,11 @@ scene.add(walls.group);
   beyond it, never covers them (the owner, seeing it in Cyberspace: "Keep
   the tint").
 - **Motion off:** the traces and motes stop where they are; the glow stays.
-- **What it costs:** one draw for each wall (a quad) and one for all the
-  motes; nothing on the processor each frame but a clock.
+- **What it costs:** one draw for all its walls together (every wall a quad
+  in one shape, its traces laid out along each wall as before) and one for
+  all the motes; nothing on the processor each frame but a clock, and a
+  few hundred numbers written again when a run's length changes. Cyberspace's
+  17 walls were 17 draws an eye, and are one.
   trials/glow-walls.mjs measures a hall with and without its walls on a
   phone-sized view.
 - In our worlds' page it is `kit.glowWalls({ segments, runs, … })`: added

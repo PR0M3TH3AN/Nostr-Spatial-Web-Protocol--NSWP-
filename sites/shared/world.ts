@@ -19,7 +19,7 @@ import type { MadeStatus, Voice, VoiceSpec } from "nswp-sdk/voice";
 import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
-import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorTries, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
+import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorTries, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
 import { warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
@@ -1733,12 +1733,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   scene.add(marks.group);
   hooks.marks = () => marks.info();
   hooks.path = () => stroll.path.map(([x, z]) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100]);
-  const stepTo = (spot: THREE.Vector3) => {
+  const stepTo = (spot: THREE.Vector3, seen = false) => {
     // Seated, a step anywhere stands them first (docs/plans/seats.md, part 3): the walk is theirs again after. And a
     // step of their own puts aside a walk to a seat.
     sitting.going = null;
     if (sitting.place) return sitting.standUp();
-    if (!floorIsClear()) return;
+    // A press on the floor: the floor where the ray meets it must be seen, nothing in front of it. A step towards a door
+    // (`seen`) was aimed at the door itself, which the ray met: the floor the ray last met says nothing of that, and was
+    // often none at all (a level ray at a far door), so a trigger on a far door stepped nowhere (2026-12-16).
+    if (!seen && !floorIsClear()) return;
     camera.getWorldPosition(headAt);
     // In a headset a step is a jump, which is what sits well there, at the pace of someone running: a press that
     // comes too soon does nothing, and the ring on the floor is dim until one would. On a flat screen it is
@@ -2067,7 +2070,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         allGates()[press.door]!.group.getWorldPosition(gateAt);
         camera.getWorldPosition(headAt);
         const back = Math.min(1, (PRESS.doorReach * 0.9) / Math.max(1e-6, floorFar(headAt, gateAt)));
-        stepTo(new THREE.Vector3(gateAt.x + (headAt.x - gateAt.x) * back, 0, gateAt.z + (headAt.z - gateAt.z) * back));
+        stepTo(new THREE.Vector3(gateAt.x + (headAt.x - gateAt.x) * back, 0, gateAt.z + (headAt.z - gateAt.z) * back), true);
       } else if (press.does === "floor") {
         const spot = floorUnder();
         if (spot) stepTo(spot);
@@ -2132,6 +2135,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
 
   // Walking into a doorway also goes through it.
   const local = new THREE.Vector3();
+  const localB = new THREE.Vector3();
+  /** Whether a straight walk over the floor goes through no doorway here: for a walk the kit makes, to a seat. */
+  const clearOfDoors = (a: readonly [number, number], b: readonly [number, number]): boolean =>
+    allGates().every((g) => {
+      g.group.worldToLocal(local.set(a[0], 0, a[1]));
+      g.group.worldToLocal(localB.set(b[0], 0, b[1]));
+      return !throughDoorway([local.x, local.z], [localB.x, localB.z], PORTAL_WIDTH / 2);
+    });
   const walkedInto = (): number => {
     const all = allGates();
     for (let i = 0; i < all.length; i++) {
@@ -2285,7 +2296,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (!place) return void controls.say("Someone is sitting there.");
     // In a headset: there at once, faded, as a step there is.
     if (renderer.xr.isPresenting) return sitOn(place);
-    sitting.going = { place, route: routeTo(seats.list, place, from), aim: null };
+    sitting.going = { place, route: routeTo(seats.list, place, from, clearOfDoors), aim: null };
   };
   /** The free place nearest the visitor, within reach of a row: null where none is. */
   const nearFree = (): SeatPlace | null => {
@@ -3110,8 +3121,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     }
     guard("marks and doorways", () => {
       marks.update({ hover, from: [head.x, head.z], path: going, t });
-      // Walking into a doorway goes through it, on foot or in a headset, with nothing brought up first.
-      const through = state.ready ? walkedInto() : -1;
+      // Walking into a doorway goes through it, on foot or in a headset, with nothing brought up first. Not while the
+      // kit walks them to a seat: that walk is the kit's, never a choice of a door (the Grove's bench, 2026-12-16).
+      const through = state.ready && !sitting.going ? walkedInto() : -1;
       if (through >= 0) void go(through, "walked");
       // A doorway walked into that hasn't taken them: let go of once they walk away from it.
       if (waitingOn && state.left === "walked" && Math.abs(fromDoorway(waitingOn, head)) >= DOOR_STAYED.back) letGo(false);

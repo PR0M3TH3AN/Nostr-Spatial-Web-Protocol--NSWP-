@@ -20,7 +20,7 @@
 //   npm run build && npm run trial -- trials/door-presses.mjs [desk|phone|headset]
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, HOST, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, HOST, ROOT as NSWP, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -186,7 +186,7 @@ try {
           await page.waitForTimeout(400);
           await ev((h) => window.__xr.controllers[h].updateButtonValue("trigger", 1), hand);
           await page.waitForTimeout(250);
-          await ev((h) => window.__xr.controllers[h].updateButtonValue("trigger", 0), hand);
+          await releaseRead(page, hand);
           await page.waitForTimeout(400);
         };
         check(n(`${w}: the far door stands beyond reach (${REACH} m), on the screen`), at.far > REACH + 1 && (device === "headset" || !!at.screen), at);
