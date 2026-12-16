@@ -1,4 +1,5 @@
 import {actions as actionsForSigns,fonts,styles,signs,type Sign} from "./signs.js";
+import { hudTools } from "./hud-tools.js";
 import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -40,10 +41,13 @@ export function authoring(kit: WorldKit, f: Forge) {
     label: "Editor",
     icon: "raise",
     note: () =>
+      f.panel==="comments" && f.pen.reviews.open ? "BitLogin sync is private to you. Agent sharing is separate. Local copies stay unencrypted." :
+      f.panel==="comments" ? "Local, unencrypted · Close to draw. Tap to pin, drag to sketch. Reopen Comments to add text." :
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Share a revision with other builders in this room." :
       f.panel==="entities" ? b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
       f.panel==="nature" ? "Paint a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
+      f.panel === "hud" ? "Preview values are local. Explore on foot to play." :
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
       f.panel === "build"
         ? b.tool === "select" && b.selectedBlock
@@ -61,14 +65,20 @@ export function authoring(kit: WorldKit, f: Forge) {
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];
-  for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits"] as const)
+  for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits", "hud", "comments"] as const)
     actions.push({
       id: "fg-tab-" + panel,
       section: "forge",
-      label: panel[0].toUpperCase() + panel.slice(1),
+      label: panel === "hud" ? "Game HUD" : panel[0].toUpperCase() + panel.slice(1),
       icon: panel === "terrain" ? "raise" : panel === "build" ? "room" : "look",
       on: () => f.panel === panel,
       act() {
+        if (panel === "comments") {
+          if (f.pen.enabled) return;
+          f.panel = panel;
+          f.setMode("off", null, true);
+          return;
+        }
         if (panel !== f.panel && b.tool !== "select") f.setMode("off");
         f.panel = panel;
       },
@@ -613,6 +623,10 @@ export function authoring(kit: WorldKit, f: Forge) {
   add({id:"fg-spawn-test",icon:"step",hidden:inactive,label:"Test arrival",act:()=>f.testEntrance()});
   add({id:"fg-spawn-reset",icon:"rewind",hidden:()=>inactive()||!b.state.entities,
     label:"Restore default entrance",act:()=>change(s=>{delete s.entities;})});
+  section = "comments";
+  f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"));
+  section = "hud";
+  hudTools(f, kit, add, change);
   section = "kits";
   library(f, c, add, change);
   c.add(...actions);

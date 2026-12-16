@@ -1,3 +1,5 @@
+import {readRanger,type Ranger} from "../ranger.js";
+import {decodeGameLayout,type GameLayout} from "../../../../packages/sdk/src/ui/game-layout.js";
 import {zones,type Zone} from "../zones.js";
 import {signs,type Sign} from "../signs.js";
 import { entities, type Entity } from "../entities.js";
@@ -106,6 +108,9 @@ export interface Studio {
   signs?:Sign[];
   zones?:Zone[];
   visitors?: Policy;
+  game?: GameLayout;
+  ranger?: Ranger;
+  dive?: number; // Channel of refill stations, independent of meter visibility.
   wind?:WindSettings;
   sounds?:WindSounds;
   sea?:number;
@@ -207,6 +212,9 @@ export function layout(input: unknown): Studio {
     ...(volumes?{zones:volumes}:{}),
     ...(panels?{signs:panels}:{}),
     ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),
+    ...(s.game !== undefined ? {game:decodeGameLayout(s.game)} : {}),
+    ...(s.ranger !== undefined ? {ranger:readRanger(s.ranger)} : {}),
+    ...(s.dive !== undefined ? {dive:n(s.dive,1,16)} : {}),
     ...(s.visitors !== undefined ? { visitors: visitorPolicy(s.visitors) } : {}),
     ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),
     ...(s.sounds!==undefined ? {sounds:windSounds(s.sounds)} : {}),

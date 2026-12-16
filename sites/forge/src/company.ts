@@ -9,6 +9,9 @@ import type { Forge } from "./forge.js";
 export function company(kit: WorldKit, f: Forge, door: Door) {
   const c = kit.controls,
     section = "people";
+  // An authored station ranger takes the place of the automatic tour guide.
+  // The companion still loads its navigation data only on request.
+  const autoGuide = door.npc && !(f.blockout.state.dive && f.blockout.state.ranger?.actor);
   const actors = new Map<string, ReturnType<typeof actor>>();
   let talking: "guide" | "companion" = "guide",
     reply = "";
@@ -162,7 +165,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
       section,
       label: "Ask the guide",
       icon: "look",
-      hidden: () => !current() || !door.npc,
+      hidden: () => !current() || !autoGuide,
       act() {
         talk("guide");
       },
@@ -184,7 +187,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
     {
       id: "visit-who",
       section,
-      hidden: () => !current() || !door.npc || !asked || !door.companion,
+      hidden: () => !current() || !autoGuide || !asked || !door.companion,
       label: () => "Speaking to · " + talking,
       act() {
         talking = talking === "guide" ? "companion" : "guide";
@@ -217,7 +220,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
   );
   return (dt: number) => {
     time += dt;
-    if (door.npc && !started && current() && time > 1) {
+    if (autoGuide && !started && current() && time > 1) {
       started = true;
       void summon("guide");
     }

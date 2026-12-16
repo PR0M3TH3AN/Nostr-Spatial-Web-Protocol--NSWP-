@@ -159,6 +159,11 @@ export function toolbar(kit: WorldKit, f: Forge) {
   jump.className="play-only";
   explore.title = "Switch between editing and exploring (F2)";
   divide();
+  button("Comments", "M4 4h16v12H9l-5 5zM8 8h8M8 12h5", () => {
+    c.run("fg-tab-comments");
+    sheet.open();
+  }, () => f.pen.enabled);
+  button("HUD", "M3 4h18v14H3zM7 8h6M7 11h4M16 14h2", () => { c.run("fg-tab-hud"); sheet.open(); });
   button("Editor", "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M9 15v6", () => sheet.open());
   button(
     "Select",
@@ -406,6 +411,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     refresh();
     const tool = b.tool ?? f.mode;
     const help = busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
+      f.pen.enabled ? "Tap to pin · Drag to draw · Comments to add text" :
       f.view.landing ? "Choose open ground to walk there." :
       tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
       tool==="smooth" ? "Brush over bumps and seams · Repeat for a softer slope" :

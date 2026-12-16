@@ -1,3 +1,4 @@
+import {woodlandDive} from "./dive.js";
 import { checked, MAX_BYTES } from "./library.js";
 import { stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
 
@@ -12,7 +13,8 @@ export async function opening(location: URL): Promise<Opening> {
   try {
     const q = location.searchParams;
     let root = q.get("root");
-    const file = q.get("recipe");
+    const dive = q.get("example") === "woodland-dive";
+    const file = dive ? "/woodland.json" : q.get("recipe");
     const seed = q.get("seed");
     if (root === null) {
       if (file !== null) {
@@ -22,7 +24,9 @@ export async function opening(location: URL): Promise<Opening> {
         if (!response.ok) throw Error("Missing recipe");
         const bytes = await response.arrayBuffer();
         if (bytes.byteLength > MAX_BYTES) throw Error("Too large");
-        return { recipe: checked(JSON.parse(new TextDecoder().decode(bytes))), from: "recipe" };
+        const recipe = checked(JSON.parse(new TextDecoder().decode(bytes)));
+        if (dive) woodlandDive(recipe.studio!);
+        return { recipe: dive ? checked(recipe) : recipe, from: "recipe" };
       }
       if (seed !== null) return { recipe: newRecipe(Number(seed) >>> 0), from: "seed" };
       root = q.get("resume")==="1" ? localStorage.getItem("forge:last") : null;
