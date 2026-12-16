@@ -29,15 +29,15 @@ waits on steps a and b. R2 is already on, and the address blossom.bitblocks.netw
   and 20 notes a day to 10 MB and 100 notes a day.
 - [ ] Tell the orchestrator. BitRelay confirms it from the relay's side.
 
-### 3. Publish kit plugin 0.166.0 with your key (2 minutes)
+### 3. Publish kit plugin 0.166.1 with your key (2 minutes)
 
 - [ ] In a terminal (it signs as BitPortal's official key, so it's yours to run):
 
 ```bash
-cd ~/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP- && rm -rf /tmp/bitportal-kit-0.166.0 && mkdir /tmp/bitportal-kit-0.166.0 && tar -xzf release/plugin/bitportal-kit-0.166.0.tar.gz -C /tmp/bitportal-kit-0.166.0 && node scripts/sign-as.mjs npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat tessera-release /tmp/bitportal-kit-0.166.0 --version 0.166.0
+cd ~/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP- && rm -rf /tmp/bitportal-kit-0.166.1 && mkdir /tmp/bitportal-kit-0.166.1 && tar -xzf release/plugin/bitportal-kit-0.166.1.tar.gz -C /tmp/bitportal-kit-0.166.1 && node scripts/sign-as.mjs npub123he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqlm2xat tessera-release /tmp/bitportal-kit-0.166.1 --version 0.166.1
 ```
 
-0.166.0 includes everything in 0.165.0, so you can skip publishing 0.165.0.
+0.166.1 includes everything in 0.165.0 and 0.166.0, so you can skip publishing those.
 
 ### 4. BitUnlock, for BitRelay's paid plans (when you choose; nothing is blocked today)
 
