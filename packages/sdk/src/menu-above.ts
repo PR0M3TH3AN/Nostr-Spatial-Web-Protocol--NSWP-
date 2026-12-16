@@ -28,6 +28,7 @@ export { helpWords } from "./ui/help.js";
 export { keepMenu, type KeptMenu } from "./menu-keeper.js";
 import { isSummons } from "./ui/summon.js";
 import { addViewCover, viewCovers } from "./view-covers.js";
+import { createLentTab, LENT } from "./ui/lent-tab.js";
 
 speakMenu(MENU_VERSION);
 
@@ -224,7 +225,8 @@ export function describeWorld(view: UiView, state: Partial<MenuState> = {}, help
     loading: view.loading,
     sections: [...view.sections]
       .sort((a, b) => Number(b.id === ASKS_FIRST) - Number(a.id === ASKS_FIRST))
-      .filter((s) => !leftOut.includes(s.id))
+      // Nor a tab the client lent (ui/lent-tab.ts): it is the client's own, and has it already.
+      .filter((s) => !leftOut.includes(s.id) && !s.id.startsWith(LENT))
       .map((s) => ({
         id: s.id,
         label: s.label,
@@ -427,6 +429,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     covers = null;
     if (has) describe();
     else {
+      // What the client lent is the client's: gone with it.
+      lent.take(null);
       if (waiting) clearTimeout(waiting);
       waiting = null;
       named = new Map();
@@ -508,6 +512,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
 
   let leaving: ReturnType<typeof setTimeout> | null = null;
   let open = false;
+  // A tab the client lends this world, drawn in its own menu (ui/lent-tab.ts): presses go up by the client's ids.
+  const lent = createLentTab(controls, (word) => has && above.say(word));
   // What the client last said its menu covers of this page. Forgotten whenever who has the menu changes.
   let covers: MenuCovers | null = null;
   const viewSize = (): { w: number; h: number } => opts.view?.() ?? { w: typeof innerWidth === "number" ? innerWidth : 0, h: typeof innerHeight === "number" ? innerHeight : 0 };
@@ -531,6 +537,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     if (word.what === "covers") return void (covers = word.covers);
     // The client's answer to this page's asking for the microphone (client-frame.ts, `askClientForMic`).
     if (word.what === "mic") return void heardClientMic(word.mic);
+    if (word.what === "clientTab") return void lent.take(word.tab);
     // Only for something this world last described: a press is by id, and nothing else can be pressed from above.
     // The world's tile pressed above, where it is a press of the world's own: only while it says it is one.
     if (word.what === "tile") return void (controls.view().world?.press && controls.worldTile?.press?.());
@@ -696,6 +703,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       keys?.removeEventListener("keydown", onKey as EventListener, listening);
       keys?.removeEventListener("keyup", swallow as EventListener, listening);
       stopOpening();
+      lent.take(null);
       watchers.clear();
       know();
       stopCover();

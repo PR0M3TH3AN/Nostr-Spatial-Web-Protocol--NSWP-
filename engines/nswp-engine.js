@@ -8399,7 +8399,11 @@ ${roomName}`)));
     /** Pixels, for any number in what a client says its menu covers of a world's view, and in a world's `buttons`. */
     covers: 8192,
     /** Boxes in a world's `buttons`: the buttons it draws over its view, which a client's lines keep clear of. */
-    buttons: 8
+    buttons: 8,
+    /** Characters in a message of a conversation a client lends a world (`clientTab.letters`): a session's 8,000. */
+    letter: 8e3,
+    /** Lines of that conversation, the newest: older ones stay with the client. */
+    letterLines: 60
   };
   var MENU_WAIT_MS = 100;
   var MENU_SHOW_KEEP_MS = 2e3;
@@ -8738,8 +8742,82 @@ ${roomName}`)));
       return false;
     }
   };
+  var LENT_KINDS = ["button", "line", "field", "copy"];
+  var UNSEEN_BUT_LINES_ALL = new RegExp(UNSEEN_BUT_LINES.source, "g");
+  var shownText = (v2, most) => {
+    if (typeof v2 !== "string")
+      return void 0;
+    const s = v2.slice(0, most * 4).replace(UNSEEN_BUT_LINES_ALL, "");
+    if (!s.trim())
+      return void 0;
+    return count(s) <= most ? s : `${[...s].slice(0, most - 1).join("")}\u2026`;
+  };
+  function cleanMenuClientTab(input) {
+    if (!isObject(input))
+      return null;
+    const tabId = id(input.id);
+    const label = line2(input.label, MENU_LIMITS.label);
+    if (!tabId || !label)
+      return null;
+    const tab = { id: tabId, label, rows: [] };
+    if (typeof input.icon === "string" && ICON_NAME.test(input.icon))
+      tab.icon = input.icon;
+    const note = line2(input.note, MENU_LIMITS.note);
+    if (note)
+      tab.note = note;
+    const seen = /* @__PURE__ */ new Set();
+    for (const raw of (Array.isArray(input.rows) ? input.rows : []).slice(0, MENU_LIMITS.rows)) {
+      const row = readRow(raw, true, false, {});
+      if (!row || !LENT_KINDS.includes(row.kind) || seen.has(row.id))
+        continue;
+      seen.add(row.id);
+      delete row.picture;
+      delete row.bar;
+      tab.rows.push(row);
+    }
+    if (isObject(input.letters)) {
+      const l = input.letters;
+      const lettersId = id(l.id);
+      if (lettersId && !seen.has(lettersId)) {
+        const limit = typeof l.limit === "number" && Number.isInteger(l.limit) && l.limit > 0 ? Math.min(l.limit, MENU_LIMITS.letter) : MENU_LIMITS.letter;
+        const letters = {
+          id: lettersId,
+          with: line2(l.with, MENU_LIMITS.label) ?? "",
+          title: line2(l.title, MENU_LIMITS.label) ?? "",
+          lead: line2(l.lead, MENU_LIMITS.note) ?? "",
+          said: line2(l.said, MENU_LIMITS.label) ?? "",
+          suggestion: shownText(l.suggestion, limit) ?? "",
+          limit,
+          lines: []
+        };
+        const sent = Array.isArray(l.lines) ? l.lines.slice(-MENU_LIMITS.letterLines) : [];
+        const lines = [];
+        for (const raw of sent) {
+          if (!isObject(raw))
+            continue;
+          const key = id(raw.key);
+          const text2 = shownText(raw.text, MENU_LIMITS.letter);
+          if (!key || !text2 || typeof raw.at !== "number" || !Number.isFinite(raw.at))
+            continue;
+          lines.push({ key, mine: raw.mine === true, who: line2(raw.who, MENU_LIMITS.label) ?? "", text: text2, at: Math.max(0, Math.floor(raw.at)), ...raw.state === "sending" || raw.state === "failed" ? { state: raw.state } : {} });
+        }
+        let room3 = MENU_LIMITS.bytes - JSON.stringify({ ...tab, letters }).length;
+        let from = lines.length;
+        while (from > 0) {
+          const size = JSON.stringify(lines[from - 1]).length + 1;
+          if (size > room3)
+            break;
+          room3 -= size;
+          from--;
+        }
+        letters.lines = lines.slice(from);
+        tab.letters = letters;
+      }
+    }
+    return JSON.stringify(tab).length <= MENU_LIMITS.bytes ? tab : null;
+  }
   var isMenu = (data) => isObject(data) && data.nswp === "menu";
-  var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show"];
+  var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"];
   var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
   function readMenuWordDown(data) {
     if (!isMenu(data) || hasAny(data, UP_ONLY))
@@ -8755,6 +8833,12 @@ ${roomName}`)));
     }
     if (data.has === false)
       return { what: "has", has: false };
+    if (data.clientTab !== void 0) {
+      if (data.clientTab === null)
+        return { what: "clientTab", tab: null };
+      const tab = cleanMenuClientTab(data.clientTab);
+      return tab ? { what: "clientTab", tab } : null;
+    }
     if (data.settings !== void 0)
       return isObject(data.settings) ? { what: "settings", settings: cleanMenuSettings(data.settings) } : null;
     if (data.tile === true)
@@ -13544,7 +13628,7 @@ ${e.o.says}`;
       },
       view() {
         const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
-        const given = opts ? opts.lines().map((l) => ({ ...l, state: "out" })) : [];
+        const given = opts ? opts.lines().map((l) => ({ ...l, state: l.state ?? "out" })) : [];
         let lines;
         if (opts?.ordered) {
           lines = given;
@@ -13559,7 +13643,7 @@ ${e.o.says}`;
           title: name && opts?.title ? opts.title(name) : name ? `${name}, privately` : "Private messages",
           with: name,
           lines,
-          said: said3,
+          said: said3 || (opts?.said?.() ?? ""),
           lead: name && opts?.lead ? opts.lead(name) : name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
           limit: opts?.limit ?? MESSAGE_LIMITS.chars,
           suggestion: suggested(),
@@ -66519,6 +66603,86 @@ if (fuv.x <= 1.0) {
     };
   }
 
+  // packages/sdk/src/ui/lent-tab.ts
+  var LENT = "lent:";
+  function createLentTab(controls2, say3) {
+    let tab = null;
+    let section = "";
+    let rows = [];
+    let letters = null;
+    const up = (id2, typed) => say3({ tabPress: id2, ...typed === void 0 ? {} : { typed } });
+    const putAway = () => {
+      for (const id2 of rows) controls2.remove(id2);
+      rows = [];
+      if (letters !== null) {
+        letters = null;
+        controls2.letters.detach();
+      }
+    };
+    return {
+      take(next) {
+        if (!next) {
+          tab = null;
+          putAway();
+          return;
+        }
+        const sectionNow = `${LENT}${next.id}`;
+        if (sectionNow !== section) putAway();
+        section = sectionNow;
+        tab = next;
+        for (const id2 of rows) controls2.remove(id2);
+        controls2.addSection({ id: section, label: next.label, ...next.icon ? { icon: next.icon } : {}, note: () => tab && `${LENT}${tab.id}` === section ? tab.note ?? "" : "" });
+        rows = next.rows.map((r) => `${LENT}${r.id}`);
+        controls2.add(
+          ...next.rows.map(
+            (r) => ({
+              id: `${LENT}${r.id}`,
+              section,
+              label: r.label,
+              ...r.short ? { short: r.short } : {},
+              ...r.icon ? { icon: r.icon } : {},
+              kind: r.kind,
+              ...r.on === void 0 ? {} : { on: () => r.on === true },
+              ...r.tone ? { tone: r.tone } : {},
+              ...r.kind === "copy" ? { copy: r.copy ?? "" } : {},
+              // A line is read, and a copy row is copied here: neither goes up. A field goes up with what was typed.
+              act: (typed) => {
+                if (r.kind === "button") up(r.id);
+                else if (r.kind === "field" && typed !== void 0) up(r.id, typed);
+              }
+            })
+          )
+        );
+        const l = next.letters;
+        if (!l) {
+          if (letters !== null) letters = null, controls2.letters.detach();
+          return;
+        }
+        if (letters === l.id) return void controls2.letters.touch();
+        letters = l.id;
+        const now = () => tab?.letters;
+        controls2.letters.attach({
+          with: () => now()?.with ?? "",
+          lines: () => (now()?.lines ?? []).map((x) => ({ key: x.key, mine: x.mine, who: x.who, text: x.text, at: x.at, ...x.state ? { state: x.state } : {} })),
+          ordered: true,
+          limit: l.limit,
+          title: (name) => now()?.title || name,
+          lead: () => now()?.lead ?? "",
+          said: () => now()?.said ?? "",
+          suggestion: () => now()?.suggestion ?? "",
+          // Sent up as words; the client sends it, and its next words show it on its way, or gone.
+          send: async (text2) => {
+            const id2 = now()?.id;
+            if (!id2) return { ok: false, said: "That conversation has gone." };
+            up(id2, text2);
+            return { ok: true, said: "" };
+          }
+        });
+        controls2.signal("open:letters");
+      }
+    };
+  }
+
   // packages/sdk/src/menu-above.ts
   speakMenu(MENU_VERSION);
   async function bitmapOf(from) {
@@ -66599,7 +66763,7 @@ if (fuv.x <= 1.0) {
       state: view2.heldSide === "left" ? { ...state, heldSide: "left" } : state,
       target: view2.target ? [view2.target, ...view2.detail].slice(0, 6) : [],
       loading: view2.loading,
-      sections: [...view2.sections].sort((a, b) => Number(b.id === ASKS_FIRST) - Number(a.id === ASKS_FIRST)).filter((s) => !leftOut.includes(s.id)).map((s) => ({
+      sections: [...view2.sections].sort((a, b) => Number(b.id === ASKS_FIRST) - Number(a.id === ASKS_FIRST)).filter((s) => !leftOut.includes(s.id) && !s.id.startsWith(LENT)).map((s) => ({
         id: s.id,
         label: s.label,
         ...s.icon ? { icon: s.icon } : {},
@@ -66748,6 +66912,7 @@ if (fuv.x <= 1.0) {
       covers = null;
       if (has) describe();
       else {
+        lent.take(null);
         if (waiting3) clearTimeout(waiting3);
         waiting3 = null;
         named2 = /* @__PURE__ */ new Map();
@@ -66815,6 +66980,7 @@ if (fuv.x <= 1.0) {
     };
     let leaving3 = null;
     let open3 = false;
+    const lent = createLentTab(controls2, (word) => has && above2.say(word));
     let covers = null;
     const viewSize = () => opts.view?.() ?? { w: typeof innerWidth === "number" ? innerWidth : 0, h: typeof innerHeight === "number" ? innerHeight : 0 };
     above2.hear((data) => {
@@ -66832,6 +66998,7 @@ if (fuv.x <= 1.0) {
       if (word.what === "playing") return void hearPlaying(word.playing);
       if (word.what === "covers") return void (covers = word.covers);
       if (word.what === "mic") return void heardClientMic(word.mic);
+      if (word.what === "clientTab") return void lent.take(word.tab);
       if (word.what === "tile") return void (controls2.view().world?.press && controls2.worldTile?.press?.());
       if (word.what === "press") {
         const row = named2.get(word.press);
@@ -66977,6 +67144,7 @@ if (fuv.x <= 1.0) {
         keys?.removeEventListener("keydown", onKey, listening);
         keys?.removeEventListener("keyup", swallow, listening);
         stopOpening();
+        lent.take(null);
         watchers10.clear();
         know();
         stopCover();
