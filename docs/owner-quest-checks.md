@@ -76,6 +76,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **107. A blocked world warns, and moves within a site go straight through** (three minutes; once BitBrowser 19q
   is in the update feed): a door to the block-list test world shows a warning with Go back; COMBATRIG's hangar and
   field move without the Airlock. See 107 below.
+- **108. The menu stays on its arm while the other hand presses it** (two minutes; once the next kit release is
+  live): press a row with your right hand turned up, then drop your left arm; the menu goes away, not to your right
+  wrist. See 108 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2168,3 +2171,21 @@ in the emulator and unit tests, never on a real headset.
    - Expect: no Airlock, no card, no share box at any of those moves.
 
 **Say:** whether the warning showed for the test world, and whether COMBATRIG's moves went straight through.
+
+## 108. The menu stays on its arm while the other hand presses it (two minutes; once the next kit release is live)
+
+**Why:** BitPortal found that the menu on your arm could jump to the hand pressing it. With the menu open on your left
+forearm, a right hand pressing a row from close in, its wrist turned toward your eyes, then the left arm dropped: the
+menu went to the right wrist and stayed open. Now a hand that is pointing at the menu, or pressed in the last half
+second, never takes it. Tried only in a made-up headset. In the Gallery, in VR, in the Quest's own browser or
+BitBrowser, with hands or controllers:
+
+1. Turn your left hand palm up and press the arch with your right hand.
+2. Bring your right hand in close, about a forearm's length from your eyes, and turn its wrist so the inside faces
+   you. Keep pointing at the menu and press a tab.
+3. Still pointing at the menu, drop your left arm.
+   - Expect: the menu goes away. It doesn't move to your right wrist.
+4. Now point your right hand away from the menu, wait a second, and turn it palm up.
+   - Expect: the arch comes to your right forearm as usual.
+
+**Say:** whether the menu ever followed your right hand in step 3, and whether step 4 still felt natural.

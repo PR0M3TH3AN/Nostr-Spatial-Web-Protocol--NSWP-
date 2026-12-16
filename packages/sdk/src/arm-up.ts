@@ -15,7 +15,10 @@ export interface ArmHand {
   at: Vec3;
   /** The way the palm faces, a unit vector. */
   palm: Vec3;
-  /** Pressing anything, or holding something of the world's: such a hand doesn't bring the arch up. */
+  /**
+   * Pressing anything, or a moment after (`createHandsInUse`), pointing at the menu, or holding something of the
+   * world's: such a hand doesn't bring the arch up, nor take it from the other hand.
+   */
   busy: boolean;
 }
 
@@ -37,6 +40,14 @@ export const ARM_UP = {
   /** Seconds a palm is up before the arch comes, and down before it goes. */
   showAfter: 0.3,
   hideAfter: 0.5,
+  /**
+   * Seconds a hand counts as busy after it pressed, or after its ray was last on the menu, the arch or the world's
+   * tile: so a hand pressing the menu doesn't take it to its own arm (BitPortal, 2026-12-16: the right hand pressed a
+   * row, its wrist turned to the eyes; the left palm turned down, and the menu went to the right wrist and stayed open).
+   */
+  heldAfter: 0.5,
+  /** How far from a hand's grip a ray may start and still be that hand's, in metres. */
+  rayFrom: 0.2,
 } as const;
 
 /**
@@ -220,6 +231,45 @@ export function palmUpNow(hands: readonly ArmHand[], head: Vec3, facing: Vec3, a
     }
   }
   return now;
+}
+
+/**
+ * Which hands count as busy, kept a moment (`ARM_UP.heldAfter`) after they last pressed or pointed at the menu: a hand
+ * that is using the menu never takes it to its own arm, though the menu's own arm keeps it as before (`palmUpNow`).
+ * `frame` moves its clock on; `use` says a hand is pressing or pointing at it now.
+ */
+export function createHandsInUse(): { frame(dt: number): void; use(side: "left" | "right"): void; busy(side: "left" | "right"): boolean; reset(): void } {
+  let clock = 0;
+  const until = { left: -1, right: -1 };
+  return {
+    frame(dt) {
+      clock += dt;
+    },
+    use(side) {
+      until[side] = clock + ARM_UP.heldAfter;
+    },
+    busy(side) {
+      return until[side] > clock;
+    },
+    reset() {
+      clock = 0;
+      until.left = until.right = -1;
+    },
+  };
+}
+
+/** The hand whose grip a ray starts nearest, within `ARM_UP.rayFrom`; or "" (a ray from the eyes: gaze and pinch). */
+export function rayHand(from: Vec3, hands: readonly { side: "left" | "right"; at: Vec3 }[]): "left" | "right" | "" {
+  let best: "left" | "right" | "" = "";
+  let most: number = ARM_UP.rayFrom;
+  for (const h of hands) {
+    const d = hypot3(h.at[0] - from[0], h.at[1] - from[1], h.at[2] - from[2]);
+    if (d < most) {
+      most = d;
+      best = h.side;
+    }
+  }
+  return best;
 }
 
 /**

@@ -16,7 +16,9 @@
  * **The menu on the arm.** An engine that gives each pad its `grip` (`{ at: [x, y, z], palm: [x, y, z] }`: where the
  * grip is in the room and the way its palm faces) and the `head` (`{ at, facing }`) is answered with `arm`: the hand
  * turned palm up, near and in view, held a moment, whose forearm the arch and the world's tile go on, or "" (arm-up.ts,
- * the same test as the kit's own worlds). `armDropped` is true the frame it went: a menu opened there is put away. Such
+ * the same test as the kit's own worlds). `armDropped` is true the frame it went: a menu opened there is put away. A
+ * pad with `pointing: true` has its ray on the menu, the arch or the world's tile: that hand, and one that pressed, for
+ * half a second after (`ARM_UP.heldAfter`), doesn't take the menu to its own arm. Such
  * an engine opens the menu from the arch, never from a button: `menu` is then the world's. One that gives no grips is
  * answered without `arm`, and opens the menu on `menu` (B or Y) as it always has.
  *
@@ -29,13 +31,15 @@ import { keepComfort, type ComfortKeeper } from "./comfort-controls.js";
 import { createStepPace, type StepPace } from "./stroll.js";
 import type { Controls } from "./ui/model.js";
 import { hypot, hypot3 } from "@nswp/core";
-import { armPlace, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmKept, type ArmPlace, type Vec3 } from "./arm-up.js";
+import { armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmKept, type ArmPlace, type Vec3 } from "./arm-up.js";
 
 let keeper: ComfortKeeper | null = null;
 let loco = new Locomotion();
 let pace: StepPace = createStepPace();
 let inSession = false;
 let armKeeper = createArmKeeper();
+/** A hand that pressed a moment ago (the engine's menu, say) doesn't take the menu to its own arm: as in the kit's console. */
+let handsInUse = createHandsInUse();
 /** The face of the arm's forearm seen in the last answer and the edge its menu was beside, and on which arm (`armPlace`'s `was`). */
 let armSeen: { on: string; kept: ArmKept } | undefined;
 let saidArm = false;
@@ -78,6 +82,7 @@ export function handsPresenting(on: boolean): void {
   // Nothing held over from the last session: a stick that was forward then steps nobody now, no arm turned up.
   loco = new Locomotion();
   armKeeper = createArmKeeper();
+  handsInUse.reset();
   armSeen = undefined;
 }
 
@@ -102,11 +107,11 @@ function readPads(input: unknown): HeldPad[] {
 const vec = (v: unknown): Vec3 | null => (Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number" && Number.isFinite(n)) ? [v[0], v[1], v[2]] : null);
 
 /**
- * Each pad's grip, where the engine gave one: its side, where it is, the way its palm faces, whether it is busy; and
- * its own z axis (`along`), where given, for `armPlace`.
+ * Each pad's grip, where the engine gave one: its side, where it is, the way its palm faces, whether it is busy, and
+ * whether its ray is on the menu (`pointing`); and its own z axis (`along`), where given, for `armPlace`.
  */
-function readGrips(input: unknown): (ArmHand & { z: Vec3 | null })[] {
-  const out: (ArmHand & { z: Vec3 | null })[] = [];
+function readGrips(input: unknown): (ArmHand & { z: Vec3 | null; pointing: boolean })[] {
+  const out: (ArmHand & { z: Vec3 | null; pointing: boolean })[] = [];
   for (const raw of Array.isArray(input) ? input.slice(0, 4) : []) {
     if (!raw || typeof raw !== "object") continue;
     const p = raw as Record<string, unknown>;
@@ -119,7 +124,7 @@ function readGrips(input: unknown): (ArmHand & { z: Vec3 | null })[] {
     const busy = num(p.trigger, 0, 1) > 0.5 || num(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
     const along = vec(g.along);
     const zn = along ? hypot3(along[0], along[1], along[2]) : 0;
-    out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null });
+    out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null, pointing: p.pointing === true });
   }
   return out;
 }
@@ -174,6 +179,11 @@ export function hands(input: string): string {
   const answer: HandsAnswer = { ...intent, fade: comfort.fade, mayStep: pace.ready, intense: isIntense(comfort), stepping: comfort.move === "steps" };
   // The menu on the arm, where the engine gave grips and a head: the same test as every world's.
   const grips = readGrips(o.pads);
+  handsInUse.frame(num(o.dt, 0, 0.25));
+  for (const g of grips) {
+    if (g.busy || g.pointing) handsInUse.use(g.side);
+    g.busy = handsInUse.busy(g.side);
+  }
   const h = o.head as Record<string, unknown> | undefined;
   const head = h && typeof h === "object" ? vec(h.at) : null;
   const facing = h && typeof h === "object" ? vec(h.facing) : null;
@@ -211,6 +221,7 @@ export function resetHands(now?: () => number): void {
   keeper = null;
   loco = new Locomotion();
   armKeeper = createArmKeeper();
+  handsInUse = createHandsInUse();
   armSeen = undefined;
   saidArm = false;
   pace = createStepPace(now ? { now } : {});

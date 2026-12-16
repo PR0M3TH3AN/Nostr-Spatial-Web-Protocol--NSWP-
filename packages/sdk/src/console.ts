@@ -42,7 +42,7 @@ import { createSaidLine } from "./said-line.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
-import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
+import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
 
 export interface XrConsole {
   readonly gameAnchor?: THREE.Group;
@@ -189,6 +189,8 @@ export function createConsole(
   /** The hand whose arm the arch is on, or "" for none: kept from frame to frame as in every world (arm-up.ts). */
   let arm: "left" | "right" | "" = "";
   const armKeeper = createArmKeeper();
+  /** The hands pressing, or pointing at the arch, the world's tile or the menu, and for a moment after: neither takes the arm. */
+  const inUse = createHandsInUse();
   /** What a ray rests on while the menu is put away: the arch or the world's tile. */
   let aimedTile: "open" | "world" | null = null;
 
@@ -243,6 +245,7 @@ export function createConsole(
   const menuTurn = new THREE.Quaternion();
   const basis = new THREE.Matrix4();
   const gripZ = new THREE.Vector3();
+  const rayGrip = new THREE.Vector3();
   const menuUp = new THREE.Vector3();
   const part = new THREE.Box3();
   /** The face of the forearm seen last frame and the edge the menu was beside, and on which arm, so neither flickers. */
@@ -285,15 +288,40 @@ export function createConsole(
     grip.getWorldQuaternion(turned);
     return out.set(side === "left" ? 1 : -1, 0, 0).applyQuaternion(turned);
   };
-  /** A hand pressing anything, or busy with something of the world's, doesn't bring the arch up. */
+  /**
+   * A hand pressing anything, or busy with something of the world's, doesn't bring the arch up. Nor does one that
+   * pressed, or pointed at the menu, a moment ago (`inUse`): it doesn't take the menu from the other arm.
+   */
   const handBusy = (side: "left" | "right") => {
     if (opts.busy?.(side)) return true;
     const session = opts.renderer.xr.getSession();
     for (const source of session?.inputSources ?? []) {
       if (source.handedness !== side || !source.gamepad) continue;
-      if (source.gamepad.buttons.some((b) => b.pressed)) return true;
+      if (source.gamepad.buttons.some((b) => b.pressed)) {
+        inUse.use(side);
+        return true;
+      }
     }
-    return false;
+    return inUse.busy(side);
+  };
+  /** What a ray rests on of the console's: the said line's More, the menu, the world's tile or the arch. */
+  const pickOn = (raycaster: THREE.Raycaster): string | null => {
+    if (!group.visible) return null;
+    // A said line with the rest behind More, low in view or under the open menu: More, pressed by a ray.
+    if (said.hit(raycaster)) return "said-more";
+    if (open) {
+      const onSheet = sm.pick(raycaster);
+      if (onSheet) return onSheet;
+    }
+    if (worldTile.mesh.visible && raycaster.intersectObject(worldTile.mesh, false).length) return "world";
+    if (arch.mesh.visible && raycaster.intersectObject(arch.mesh, false).length) return "open";
+    return null;
+  };
+  /** The hand a ray on the console comes from: the tracked grip it starts nearest. */
+  const pointedBy = (raycaster: THREE.Raycaster) => {
+    const o = raycaster.ray.origin;
+    const hands = grips.filter((g) => g.hand && g.grip.visible).map((g) => ({ side: g.hand as "left" | "right", at: g.grip.getWorldPosition(rayGrip).toArray() as [number, number, number] }));
+    return rayHand([o.x, o.y, o.z], hands);
   };
 
   // Something asks for the controls on one of their sections ("show:<section>": the kit's first-time question,
@@ -392,16 +420,12 @@ export function createConsole(
     },
     setOpen: (next) => setOpen(next, arm ? "wrist" : "floating"),
     pick(raycaster) {
-      if (!group.visible) return null;
-      // A said line with the rest behind More, low in view or under the open menu: More, pressed by a ray.
-      if (said.hit(raycaster)) return "said-more";
-      if (open) {
-        const onSheet = sm.pick(raycaster);
-        if (onSheet) return onSheet;
+      const hit = pickOn(raycaster);
+      if (hit) {
+        const side = pointedBy(raycaster);
+        if (side) inUse.use(side);
       }
-      if (worldTile.mesh.visible && raycaster.intersectObject(worldTile.mesh, false).length) return "world";
-      if (arch.mesh.visible && raycaster.intersectObject(arch.mesh, false).length) return "open";
-      return null;
+      return hit;
     },
     aim(hit) {
       if (open && hit !== "open" && hit !== "world" && hit !== "said-more") sm.aim(hit);
@@ -422,6 +446,7 @@ export function createConsole(
       sinceRead = 1;
     },
     update(dt, camera, presenting) {
+      inUse.frame(dt);
       if (!presenting) {
         said.update(dt, head, facing, group, false);
         if (group.visible) {
