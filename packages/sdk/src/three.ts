@@ -21,6 +21,8 @@ export { faceAsMeant, headYaw, turnAbout, turnVisitor } from "./turn.js";
 export {createChimera,speechVoice,voiceRanges,type SpeechVoice,type SpeechLine} from "./chimera.js";
 export { createGameHud, type GameButton } from "./game-hud.js";
 export { createConsole, type XrConsole } from "./console.js";
+// Which hand leads when both point (also from `nswp-sdk`): plain numbers, for a page that takes this entry only.
+export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
 import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";

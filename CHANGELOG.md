@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`createLeadHand` and `LEAD_HAND` from `nswp-sdk/three` too** (they were only in `nswp-sdk`), for a page that takes only that entry: BitPortal's room, `/go/` and `/computers/` light the last hand's target while the other presses (`docs/backlog/two-hands-one-aim.md`).
+
 - **The door's card** (`doorCard`, `DOOR_CARD`, `GoOptions.card`; `docs/backlog/the-door-card.md`). What a door shows of where it leads (its title, a summary, a hash-checked picture and logo, the place's signed announcement) is handed to a browser that takes doors itself as `navigate`'s third argument, for its Airlock's page about the place. Shown as the page's description; the place's own words only where its announcement is Verified for its origin. Our worlds' doors hand theirs.
 
 - **A door's offer tiles in one draw** (`packages/sdk/src/door-offers.ts`; docs/controls-kit.md, "A door's offer tiles in one draw"): the column of tiles beside each door, eight tiles and eight draws an eye a door, is one mesh and one draw, its pictures in cells of a shared 1024² page (one cell for each icon, lit or dark, pointed at or not, in a door's colour, shared by every door of that colour), each cell sent to the graphics card on its own. The tiles stay where they were for rays, drawn by nothing (`targets`, `offerOf`), so pointing and its words are as before. Draws an eye at the arrival (`npm run budget`): the workshop 57 to 36 (it was over the budget of 50, facing three doors), the gallery 50 to 36, the grove 44 to 30.
