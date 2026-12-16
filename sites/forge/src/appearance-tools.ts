@@ -1,4 +1,5 @@
 import { applyMaterial, decodeMaterial, encodeMaterial, shelf, saveShelf, type Material } from "./material-library.js";
+import { layerTools } from "./layer-tools.js";
 import { sampleBall } from "./sample-ball.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
@@ -85,7 +86,7 @@ export async function stamp(file: Blob) {
   }
 }
 
-export function appearance(f: Forge, add: Add, change: Change) {
+export function appearance(f: Forge, add: Add, change: Change, refresh: () => void) {
   const state = () => f.blockout.state;
   const palette = () => state().paint ?? original;
   const edit = (fn: (p: Paint) => void, natural = false) =>
@@ -140,6 +141,7 @@ export function appearance(f: Forge, add: Add, change: Change) {
       label: () => (open ? "Close materials" : "Edit materials ›"),
       act: () => {
         choosing = false;
+        layers.close();
         open = !open;
       },
     });
@@ -160,6 +162,7 @@ export function appearance(f: Forge, add: Add, change: Change) {
         color: () => hex(baseColor(palette(), choice)),
         on: () => choice === slot,
         act() {
+          layers.close();
           slot = choice;
           choosing = false;
         },
@@ -185,10 +188,10 @@ export function appearance(f: Forge, add: Add, change: Change) {
     };
     const outside = () => hide() || water() || !library;
     const noSample = () => outside() || !selected;
-    const sample = sampleBall();
+    const sample = sampleBall(104, f.blockout.materialAtlas, refresh);
     add({
       id: "fg-mat-library",
-      hidden: () => hide() || water(),
+      hidden: () => hide() || water() || layers.visible(),
       label: () => (library ? "Close material library" : "Save & share material ›"),
       async act() {
         library = !library;
@@ -288,7 +291,7 @@ export function appearance(f: Forge, add: Add, change: Change) {
         }
       },
     });
-    const ball = sampleBall();
+    const ball = sampleBall(104, f.blockout.materialAtlas, refresh);
     add({
       id: "fg-mat-preview",
       kind: "tile",
@@ -300,10 +303,29 @@ export function appearance(f: Forge, add: Add, change: Change) {
         f.note();
       },
     });
+    const layers = layerTools(
+      add,
+      () => hide() || water() || library,
+      () => f.inXR,
+      () => baseColor(palette(), slot),
+      () => finish().layers ?? [],
+      (list) =>
+        edit(
+          (p) => {
+            const layer = { ...finish(), color: baseColor(p, slot) };
+            if (list.length) layer.layers = list;
+            else delete layer.layers;
+            p.finishes = { ...p.finishes, [slot]: layer };
+          },
+          slot !== "gray" && slot !== "orange",
+        ),
+      (why) => f.refuse(why),
+    );
+    const basics = () => hide() || layers.visible() || (library && !water());
     add({
       id: "fg-mat-color",
       kind: "field",
-      hidden: hide,
+      hidden: basics,
       label: () => "Base color · " + hex(baseColor(palette(), slot)),
       act: (value) => {
         if (!value || !/^#?[0-9a-f]{6}$/i.test(value.trim())) return f.refuse("Enter #RRGGBB.");
@@ -315,7 +337,7 @@ export function appearance(f: Forge, add: Add, change: Change) {
       slider(
         "fg-mat-" + name.toLowerCase(),
         name,
-        () => hide() || !f.inXR,
+        () => basics() || !f.inXR,
         () => (baseColor(palette(), slot) >> shift) & 255,
         (n) => tune({ color: (baseColor(palette(), slot) & ~(255 << shift)) | (n << shift) }),
         255,
@@ -323,7 +345,7 @@ export function appearance(f: Forge, add: Add, change: Change) {
         String,
       );
     }
-    const solid = () => hide() || water();
+    const solid = () => basics() || water();
     let picker = false;
     add({
       id: "fg-mat-choose",
@@ -433,7 +455,7 @@ export function appearance(f: Forge, add: Add, change: Change) {
       slider(
         "fg-mat-" + key,
         label,
-        () => hide() || slot === "deep" || (water() && (key === "scale" || key === "mix")),
+        () => basics() || slot === "deep" || (water() && (key === "scale" || key === "mix")),
         () => finish()[key] ?? (water() ? defaults[key] : start),
         (n) => tune({ [key]: n }),
         key === "scale" ? 400 : 100,
@@ -442,7 +464,7 @@ export function appearance(f: Forge, add: Add, change: Change) {
     }
     add({
       id: "fg-mat-clear",
-      hidden: () => hide() || !palette().finishes?.[slot],
+      hidden: () => basics() || !palette().finishes?.[slot],
       label: () => "Reset " + names[slot],
       act: () =>
         edit((p) => {

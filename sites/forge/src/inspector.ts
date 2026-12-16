@@ -35,6 +35,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
  [data-tone=primary],[data-tone=primary]:hover{background:#eee;color:#181818}
  [data-tone=warn]{color:#fff;border:1px dashed #aaa}
  canvas{height:36px;width:36px;vertical-align:middle;margin-right:12px;border-radius:8px}
+ :host([data-layers]) main>button[data-id=fg-mat-preview]{display:flex;align-items:center;background:#171717}
+ :host([data-layers]) main>button[data-id^=fg-mat-l-pick-]{font-size:12px;line-height:1.25}
  @media(max-width:780px) and (min-height:501px){:host([data-layout]){top:179px}}
  @media(max-height:500px){:host([data-layout]){right:8px;top:6px;left:auto;bottom:8px;width:min(42vw,344px)}}
  @media(max-width:620px){:host{left:8px;right:auto;top:8px;bottom:clamp(12px,22vh,172px);width:calc(100vw - 86px)}button{min-height:44px}input{font-size:16px}}
@@ -239,11 +241,11 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           text(row.label);
           continue;
         }
-        if(row.id==="fg-mat-color"||row.id==="fg-mat-tint"){
+        if(row.id==="fg-mat-color"||row.id==="fg-mat-tint"||row.id==="fg-mat-l-color"){
           const input=document.createElement("input"),label=document.createElement("label");
           input.id=label.htmlFor=row.id;
           label.textContent=row.label;
-          input.type="color";input.value=row.label.slice(-7);
+          input.type="color";input.value=row.label.slice(-7);input.dataset.id=row.id;
           input.style.cssText="display:block;width:100%;padding:2px;cursor:pointer";
           input.onchange=()=>{input.blur();c.run(row.id,input.value)};
           main.append(label,input);
@@ -344,6 +346,24 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             b.append(thumb);
           }
         }
+        if(row.id.startsWith("fg-mat-l-stop-")){
+          const stops=items.filter(v=>v.id.startsWith("fg-mat-l-stop-"));
+          if(row===stops[0]){
+            const ramp=document.createElement("div");
+            ramp.style.cssText="height:20px;margin:10px 2px 4px;border:1px solid #fff3;border-radius:5px;background:linear-gradient(to right,"+
+              stops.map(v=>v.color+" "+v.label).join(",")+")";
+            main.append(ramp);
+          }
+          b.style.cssText="width:"+100/stops.length+"%;display:inline-block;padding:4px 0;font:11px system-ui;text-align:center;";
+          const swatch=document.createElement("span");
+          swatch.style.cssText="display:block;width:15px;height:15px;border-radius:50%;margin:0 auto 3px;box-shadow:0 0 0 1px #888;";
+          swatch.style.backgroundColor=row.color;
+          b.append(swatch);
+        }
+        if(/^fg-mat-l-(channel-|type-|add$|copy$|remove$|up$|down$|show$|insert$|delete$)/.test(row.id)){
+          const w=/channel-|add$|copy$|remove$|up$|down$|show$/.test(row.id)?31:48;
+          b.style.cssText="display:inline-block;text-align:center;vertical-align:middle;font-size:11px;padding:4px 1px;margin:2px 1%;width:"+w+"%;";
+        }
         if(row.id.startsWith("fg-mat-pick-")){
           const swatch=document.createElement("span");
           swatch.style.cssText="display:inline-block;width:24px;height:16px;vertical-align:middle;border-radius:3px;margin-right:9px;box-shadow:inset 0 0 0 1px #fff3";
@@ -379,7 +399,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       more.onclick = () => { contextual = false; previous = ""; render(); };
       main.append(more);
     }
-    main.scrollTop = materialOpen!==materialsVisible?0:scroll;
+    const stackVisible=section.items.some(r=>r.id.startsWith("fg-mat-l-"));
+    main.scrollTop = materialOpen!==materialsVisible||stackVisible!==host.hasAttribute("data-layers")?0:scroll;
+    host.toggleAttribute("data-layers",stackVisible);
     materialsVisible=materialOpen;
     if (key) root.querySelector<HTMLElement>('[data-id="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
     dirty = false;

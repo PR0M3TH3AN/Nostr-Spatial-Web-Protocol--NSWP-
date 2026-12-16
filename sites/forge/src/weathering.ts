@@ -53,10 +53,10 @@ export function weatherTile() {
 // All coordinates are in recipe metres, even while the tabletop moves.
 // Three base lookups. Geological palettes sample the same tile once more
 // for near detail. No second pass, extra geometry or per-frame CPU work.
-export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = false) {
+export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = false,coating=new CoatingShader()) {
   const map = { value: null as T.DataTexture|null }, enabled={value:false};
   const kind=new T.Vector4(-1,0,0,0),climate=new T.Vector4(), geological=new T.Color(), sediment=new T.Color(), carpet=new T.Color(), accent=new T.Color();
-  const coating=new CoatingShader(),shoreColor=new T.Color(),bedColor=new T.Color(),surfaceStyle=new T.Vector2();
+  const shoreColor=new T.Color(),bedColor=new T.Color(),surfaceStyle=new T.Vector2();
   const beach=new T.Color(), lake=new T.Color();
   const grass = new T.Color(),
     rock = new T.Color(),
@@ -183,6 +183,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         worn=max(worn,smoothstep(.74,.96,wet)*.63);
       }
       int coatSlot=stone>.5?2:(worn>.5?1:0);
+      // Fade to the continuous base at slot boundaries without sampling
+      // an adjacent stack. Preserve snow, litter and hand-painted edges.
+      float stackWeight=smoothstep(.0,.38,abs(stone-.5));
+      if(stone<=.5)stackWeight*=smoothstep(.0,.38,abs(worn-.5));
       if(forgeKinds.x>=0.){
         float split=1.-smoothstep(.012,.055,abs(bed.r+.36*seam.g-.67));
         float shelf=smoothstep(.58,.87,bed.b+.24*seam.g-.18*turf.r);
@@ -196,6 +200,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       if(forgeKinds.x>=0. && forgeClimate.x<25.){
         float snow=smoothstep(forgeClimate.x-1.,forgeClimate.x+.55,p.y+fleck*4.);
         snow*=smoothstep(.22,.74,vUp+fleck-.21*exposure);
+        stackWeight*=1.-snow;
         groundColor=mix(groundColor,vec3(.86,.92,1.)*(.82+.32*turf.r),snow);
       }
       diffuseColor.rgb=${grid ? "mix(diffuseColor.rgb,groundColor,smoothstep(0.,.26,vLand.w))" : "groundColor"};
@@ -204,6 +209,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         vec4 mask=texture2D(forgeLayers,landUV);
         float needles=clamp(mask.b*(1.55+fleck*.72),0.,1.);
         vec3 litter=mix(earth,vec3(.49,.245,.062),.34+.24*turf.g)*(.45+.7*turf.g);
+        stackWeight*=1.-needles*.85;
         diffuseColor.rgb=mix(diffuseColor.rgb,litter,needles*.85);
 
         if(mask.a>0.){
@@ -211,7 +217,9 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
           vec2 grit=mix(vec2(.68+.56*turf.r+.15*bed.g),vec2(.44+.8*bed.g+.25*seam.r),forgeStyle);
           vec3 silt=mix(forgeBottom*grit.y,forgeDeep,.21+.28*smoothstep(.6,3.,depth));
           vec3 bank=mix(forgeShore*grit.x,strata,.48*slope);
+          stackWeight*=1.-smoothstep(-.64,-.4,depth+fleck);
           if(depth+fleck>-.4){
+            stackWeight=smoothstep(-.4,-.12,depth+fleck)*smoothstep(.0,.25,abs(depth+fleck-.15));
             terrainCoverage=1.;
             coatSlot=depth+fleck>.15?6:5;
           }
@@ -224,6 +232,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         }
         if(mask.g>0.){
           terrainCoverage=max(terrainCoverage,mask.g);
+          stackWeight=mask.g>.5?smoothstep(.5,.88,mask.g):stackWeight*(1.-smoothstep(.12,.5,mask.g));
           if(mask.g>.5)coatSlot=mask.r<.35?0:mask.r<.59?1:mask.r<.82?2:3;
           vec3 underlying=diffuseColor.rgb;
           vec3 manual=mask.r<.35?cover:mask.r<.59?earth:mask.r<.82?strata:sand;
@@ -235,9 +244,11 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       vec3 hand=vPaint.r*cover+vPaint.g*earth+vPaint.b*strata+vPaint.a*sand+vLayers.x*spot;
       diffuseColor.rgb=diffuseColor.rgb*max(0.,1.-paintTotal)+hand/max(1.,paintTotal);
       diffuseColor.rgb*=mix(1.,forgeShade,terrainCoverage);
+      stackWeight=paintTotal>.5?smoothstep(.5,.88,paintTotal):stackWeight*(1.-smoothstep(.12,.5,paintTotal));
       if(paintTotal>.5)coatSlot=vLayers.x>.4?4:vPaint.a>.4?3:vPaint.b>.4?2:vPaint.g>.4?1:0;
       vec2 coatUV=mix(p.xz,vec2(dot(p.xz,vec2(.67,.74)),p.y),smoothstep(.45,.7,1.-abs(vUp)));
       float coatWeight=terrainCoverage;
+      float coatShade=forgeShade;
       ${layerGLSL}
       #include <alphamap_fragment>`,
       ).replace("#include <normal_fragment_maps>",`
@@ -248,9 +259,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
 
   };
   return Object.assign(mat, {
+    coating,
     layers(texture:T.DataTexture|null){map.value=texture;enabled.value=!!texture;},
-    paint(p: Paint,heading=90,horizon?:T.Color) {
-      coating.apply(p,horizon);
+    paint(p: Paint,heading=90,horizon?:T.Color,prepared=false) {
+      if(!prepared)coating.apply(p,horizon);
       const f=p.finishes,w=p.waterFX,auto=banks(p.water??"Lagoon");
       const shore=w?.shore??auto.shore,bottom=w?.bed??auto.bed;
       shoreColor.setHex(f?.shore?.color??mineralColors[shore]);

@@ -67,7 +67,7 @@ await build({...common,entryPoints:[join(root,"packages/sdk/src/chimera-worker.t
 // The mesher's worker, a file of its own beside the page.
 await build({
   ...common,
-  entryPoints: { "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
+  entryPoints: { "material-worker": join(dir, "src", "material-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
   outdir: out,
 });
 writeFileSync(

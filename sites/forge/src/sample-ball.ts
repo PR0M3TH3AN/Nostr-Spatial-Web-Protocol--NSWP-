@@ -1,19 +1,24 @@
+import type { MaterialAtlas } from "./material-atlas.js";
+import { side as n } from "./material-bake.js";
 import { weatherTile } from "./weathering.js";
 import type { FinishLayer } from "./environment.js";
 // A small, lit swatch. Rasterize only when the finish or the light changes.
 // No extra scene, WebGL context, frame callback or network texture.
-export function sampleBall(side = 104) {
+export function sampleBall(side = 104, atlas?: MaterialAtlas, notify?: () => void) {
   const mid = (side - 1) / 2,
     radius = (side * 48) / 104;
   let key = "",
     canvas: HTMLCanvasElement;
   return (color: number, f: FinishLayer, tile: string | undefined, right: boolean, water: boolean) => {
-    const id = JSON.stringify([color, f, tile, right, water]);
+    const stack = notify && f.layers?.some((l) => !l.off && l.opacity) ? atlas?.sample(f, notify) : undefined;
+    const id = JSON.stringify([color, f, tile, right, water, !!stack]);
     if (key === id) return canvas;
     canvas = document.createElement("canvas");
     canvas.width = canvas.height = side;
     const g = canvas.getContext("2d")!,
       pic = g.createImageData(side, side);
+    const index = (u: number, v: number) =>
+      4 * ((((Math.floor((u * n) / 124) % n) + n) % n) + n * (((Math.floor((v * n) / 124) % n) + n) % n));
     const noise = weatherTile().image.data!;
     const sample = (x: number, y: number) => {
       const rot = ((f.rotate ?? 0) * Math.PI) / 180,
@@ -82,20 +87,32 @@ export function sampleBall(side = 104) {
         const z = Math.sqrt(1 - x * x - y * y),
           u = Math.atan2(x, z) * scale,
           v = Math.asin(y) * scale;
+        const idx = index(u, v),
+          response = idx + 4 * n * n;
+        const amount = stack ? stack[idx + 3] / 255 : 0;
+        const grain = stack ? stack[response] / 255 : 0;
+        const roughness = stack ? stack[response + 1] / 255 : rough;
+        const specular = stack ? stack[response + 2] / 255 : shine;
+        const reflection = stack ? stack[response + 3] / 255 : reflect;
         const m = sample(u, v),
-          nx = x + bump * (m - sample(u + 2, v)),
-          ny = y + bump * (m - sample(u, v + 2));
+          nx = x + (1 - amount) * bump * (m - sample(u + 2, v)) + (stack ? grain - stack[index(u + 3, v) + 4 * n * n] / 255 : 0),
+          ny = y + (1 - amount) * bump * (m - sample(u, v + 2)) + (stack ? grain - stack[index(u, v + 3) + 4 * n * n] / 255 : 0);
         const norm = Math.hypot(nx, ny, z),
           light = Math.max(0, (lx * nx + 0.56 * ny + 0.62 * z) / norm);
-        const gloss = Math.pow(Math.max(0, (lx * nx + 0.56 * ny + 1.62 * z) / (1.8 * norm)), 8 + 240 * (1 - rough) ** 2) * shine;
+        const gloss =
+          Math.pow(Math.max(0, (lx * nx + 0.56 * ny + 1.62 * z) / (1.8 * norm)), 8 + 240 * (1 - roughness) ** 2) * specular;
         const k = 4 * (j * side + i);
         for (let c = 0; c < 3; c++) {
           const first = (color >> ((2 - c) * 8)) & 255,
             second = ((f.tint ?? color) >> ((2 - c) * 8)) & 255;
           const base = first + ((second - first) * m * (f.mix ?? 50)) / 100;
           const tint = ny * z > 0.08 ? 155 + c * 38 : 42 + c * 6;
-          const albedo = base * (0.45 + 0.72 * light) * (1 + ((m - 0.5) * (f.mix ?? 50)) / 72);
-          const edge = reflect * (0.18 + 0.76 * (1 - z) ** 2);
+          const underlying = base * (1 + ((m - 0.5) * (f.mix ?? 50)) / 72);
+          const pigment = stack
+            ? Math.pow(stack[idx + c] / 255 + (1 - amount) * (Math.max(0, underlying) / 255) ** 2.2, 1 / 2.2) * 255
+            : underlying;
+          const albedo = pigment * (0.45 + 0.72 * light);
+          const edge = reflection * (0.18 + 0.76 * (1 - z) ** 2);
           pic.data[k + c] = albedo * (1 - edge) + tint * edge + gloss * 255;
         }
         pic.data[k + 3] = 255;

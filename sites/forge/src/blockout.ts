@@ -98,6 +98,8 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
       .replace("#include <alphamap_fragment>",`
         int coatSlot=surfaceKind>=8.?8:7;
         float coatWeight=1.;
+        float coatShade=1.;
+        float stackWeight=1.;
         vec2 coatUV=plane;
         float forgeHeight=0.;
         ${layerGLSL}
@@ -113,6 +115,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
 export class Blockout {
   readonly guides = { value:1 };
   private cladding=new CoatingShader();
+  get materialAtlas(){return this.cladding.atlas;}
   readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true,this.cladding));
   private readonly preview = new SketchLayer(true);
   readonly alignment=new Alignment();
@@ -298,7 +301,7 @@ export class Blockout {
   private pending: Block | null = null;
   private target = new THREE.Vector3();
   private readonly ground = gridMaterial(false,this.guides);
-  private readonly wornGrid = weathered(gridMaterial(false,this.guides), true);
+  private readonly wornGrid = weathered(gridMaterial(false,this.guides), true,this.cladding);
   private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding), MAX_BLOCKS * MAX_PARTS);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
   private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
@@ -330,8 +333,9 @@ export class Blockout {
   constructor(
     private scene: THREE.Scene,
     private model: THREE.Group,
-    private natural: THREE.Material & { layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
+    private natural: THREE.Material & { coating?:CoatingShader;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
+    if(natural.coating)natural.coating.atlas=this.cladding.atlas;
     this.water=new Water(model,this.wind);
     this.weather=new Weather(scene);
     this.planting=new Planting(model,this.wind);
@@ -405,7 +409,7 @@ export class Blockout {
     this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
     this.cladding.apply(palette,this.water.sky);
     this.natural.paint?.(palette,s.wind?.heading,this.water.sky);
-    this.wornGrid.paint(palette,s.wind?.heading,this.water.sky);
+    this.wornGrid.paint(palette,s.wind?.heading,this.water.sky,true);
     if (s.surface !== "natural") {
       this.ground.color.setHex(palette[s.surface]);
       this.wornGrid.color.copy(this.ground.color);

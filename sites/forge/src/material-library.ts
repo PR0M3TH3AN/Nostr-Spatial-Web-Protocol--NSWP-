@@ -16,11 +16,12 @@ function validate(m: Material): Material {
 }
 export async function encodeMaterial(m: Material) {
   const body = canonical(validate(m));
+  if (body.length + 69 > 2560) throw Error("Material exceeds the sharing budget.");
   return "fm1." + (await sha256Hex(body)) + "." + body;
 }
 export async function decodeMaterial(code: string) {
   try {
-    if (code.length <= 768 && /^fm1\.[a-f0-9]{64}\./.test(code)) {
+    if (code.length <= 2560 && /^fm1\.[a-f0-9]{64}\./.test(code)) {
       const m = validate(JSON.parse(code.slice(69)));
       if ((await encodeMaterial(m)) === code) return m;
     }
@@ -29,6 +30,7 @@ export async function decodeMaterial(code: string) {
 }
 export function applyMaterial(p: Paint, slot: Slot, m: Material) {
   const { layer, tile } = validate(m);
+  if (layer.layers && (slot === "water" || slot === "deep")) throw Error("Choose a solid material.");
   if (tile && tile !== p.tile && Object.entries(p.finishes ?? {}).some(([k, f]) => k !== slot && f.pattern === "image"))
     throw Error("Another material uses the shared relief stamp. Reset that stamp first.");
   if (tile) p.tile = tile;
@@ -39,7 +41,7 @@ const key = "forge/materials/1";
 export function shelf() {
   try {
     const raw = localStorage.getItem(key);
-    if (raw && raw.length <= 32768) {
+    if (raw && raw.length <= 81920) {
       const entries = JSON.parse(raw);
       if (Array.isArray(entries) && entries.length <= 32) return entries.map(validate) as Material[];
     }

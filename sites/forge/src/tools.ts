@@ -411,7 +411,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }),
   });
   transform(false);
-  const environment=appearance(f,add,change);
+  const environment=appearance(f,add,change,()=>c.add());
   section = "terrain";
   environment.radius(false);
   environment.materials();

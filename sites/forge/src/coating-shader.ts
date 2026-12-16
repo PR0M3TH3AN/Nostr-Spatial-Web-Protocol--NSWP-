@@ -1,9 +1,12 @@
 import * as T from "three";
 import { slots, textures, type Finishes } from "./environment.js";
 
-// One optional layer per material. Only the dominant recipe at a point is
+import { MaterialAtlas } from "./material-atlas.js";
+
+// Only the dominant recipe at a point is
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
+  atlas = new MaterialAtlas();
   private knobs = slots.map(() => new T.Vector4());
   private freq = slots.map(() => new T.Vector2());
   private pattern = slots.map(() => new T.Vector4());
@@ -21,12 +24,14 @@ export class CoatingShader {
     this.tile.needsUpdate = true;
   }
   apply(p: Finishes, horizon?: T.Color) {
+    this.atlas.apply(p);
     this.sky.copy(horizon ?? new T.Color(0xbbd7ef));
     this.active.value = false;
     slots.forEach((slot, i) => {
       const f = p.finishes?.[slot];
-      const on = !!f && Object.keys(f).some((k) => k !== "color");
-      if (on && slot !== "water" && slot !== "deep") this.active.value = true;
+      const on = !!f && Object.keys(f).some((k) => k !== "color" && k !== "layers");
+      const stack = f?.layers?.some((l) => !l.off && l.opacity);
+      if ((on || stack) && slot !== "water" && slot !== "deep") this.active.value = true;
       this.knobs[i]!.set(
         textures.indexOf(f?.pattern ?? "grain"),
         100 / (f?.scale ?? 100),
@@ -38,7 +43,12 @@ export class CoatingShader {
       this.pattern[i]!.set(Math.cos(a), Math.sin(a), (f?.seed ?? 0) / 255, (f?.warp ?? 0) / 100);
       const tone = new T.Color(f?.tint ?? 0);
       this.tint[i]!.set(tone.r, tone.g, tone.b, f?.tint === undefined ? 0 : 1);
-      this.light[i]!.set((f?.rough ?? 68) / 100, on ? (f.shine ?? 12) / 100 : 0, on ? (f.reflect ?? 0) / 100 : 0, +on);
+      this.light[i]!.set(
+        (f?.rough ?? 68) / 100,
+        on ? (f.shine ?? 12) / 100 : 0,
+        on ? (f.reflect ?? 0) / 100 : 0,
+        +(on || !!stack),
+      );
     });
     if (p.tile !== this.code) {
       this.code = p.tile;
@@ -50,6 +60,8 @@ export class CoatingShader {
   }
   bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture) {
     Object.assign(shader.uniforms, {
+      coatStack: this.atlas.texture,
+      coatReady: { value: this.atlas.ready },
       coatTile: { value: this.tile },
       coatNoise: { value: grain },
       coatOn: this.active,
@@ -68,6 +80,8 @@ export class CoatingShader {
      uniform vec2 coatFreq[${slots.length}];
      uniform sampler2D coatTile,coatNoise;
      uniform bool coatOn;
+     uniform highp sampler2DArray coatStack;
+     uniform float coatReady[${slots.length}];
      float coatDetail(vec2 uv, vec4 k,int slotId){
        vec4 m=coatPattern[slotId];
        vec2 freq=coatFreq[slotId];
@@ -112,11 +126,22 @@ export const layerGLSL = `
     vec4 k=coatK[coatSlot];
     finishLight=coatL[coatSlot];
     finishLight.yz*=coatWeight;
-    float detail=coatDetail(coatUV,k,coatSlot)*coatWeight;
+    float detail=(k.z>0.||k.w>0.)?coatDetail(coatUV,k,coatSlot)*coatWeight:0.;
     vec4 tint=coatTint[coatSlot];
     diffuseColor.rgb=mix(diffuseColor.rgb,tint.rgb,tint.w*coatWeight*clamp(.5+detail,0.,1.)*k.z);
     diffuseColor.rgb*=1.+detail*k.z;
     forgeHeight+=detail*k.w;
+    vec2 uvStack=coatUV*.25*k.y;
+    vec2 dxStack=dFdx(coatUV)*.25*k.y,dyStack=dFdy(coatUV)*.25*k.y;
+    if(coatReady[coatSlot]>.5){
+      float slice=float(2*coatSlot);
+      vec4 pigment=textureGrad(coatStack,vec3(uvStack,slice),dxStack,dyStack);
+      vec4 response=textureGrad(coatStack,vec3(uvStack,slice+1.),dxStack,dyStack);
+      float coverage=coatWeight*stackWeight;
+      diffuseColor.rgb=diffuseColor.rgb*(1.-pigment.a*coverage)+pigment.rgb*coverage*coatShade;
+      forgeHeight+=((response.r-.5)*.027-detail*k.w*pigment.a)*coverage;
+      finishLight.xyz=mix(finishLight.xyz,response.gba*vec3(1.,coatWeight,coatWeight),stackWeight);
+    }
   }
 `;
 export const normalGLSL = `

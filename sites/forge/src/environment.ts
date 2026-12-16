@@ -15,7 +15,33 @@ export const textures = [
   "ridged",
   "image",
 ] as const;
+// Compact, integer-only material recipe. Channels share an evaluator but never
+// a mutable sampler. RGB stops are [position %, sRGB]. No executable nodes.
+export const blends = ["Normal", "Multiply", "Screen", "Overlay"] as const;
+export const mapKeys = ["bump", "rough", "shine", "reflect"] as const;
+export type MapKey = (typeof mapKeys)[number];
+export type Noise = [
+  pattern: number,
+  size: number,
+  seed: number,
+  contrast: number,
+  warp: number,
+  rotation: number,
+  detail: number,
+];
+export type Stop = [position: number, color: number];
+export type PaintLayer = {
+  noise: Noise;
+  ramp: Stop[];
+  blend: (typeof blends)[number];
+  opacity: number;
+  off?: true;
+  mask?: [source: Noise, threshold: number, feather: number, invert: 0 | 1];
+} & Partial<Record<MapKey, [source: Noise, low: number, high: number]>>;
+export const maxLayers = 4,
+  maxStops = 6;
 export type FinishLayer = {
+  layers?: PaintLayer[];
   color?: number;
   seed?: number;
   contrast?: number;
@@ -82,6 +108,55 @@ export function day(d: Day) {
   check(typeof d.shadows === "boolean");
   return { ...d };
 }
+function tuple(a: unknown, n: number): asserts a is unknown[] {
+  check(Array.isArray(a) && a.length === n);
+}
+function noise(a: Noise) {
+  tuple(a, 7);
+  // The optional PNG is a separate base finish. Layer sources are always procedural.
+  bounds(a[0], 0, textures.length - 2);
+  bounds(a[1], 10, 400);
+  bounds(a[2], 0, 255);
+  bounds(a[3]);
+  bounds(a[4]);
+  bounds(a[5], 0, 359);
+  bounds(a[6]);
+}
+function checkLayers(list: PaintLayer[]) {
+  check(Array.isArray(list) && list.length > 0 && list.length <= maxLayers);
+  for (const l of list) {
+    keys(l, ["noise", "ramp", "blend", "opacity", "off", "mask", ...mapKeys]);
+    check(blends.includes(l.blend) && (!("off" in l) || l.off === true));
+    bounds(l.opacity);
+    noise(l.noise);
+    check(Array.isArray(l.ramp) && l.ramp.length >= 2 && l.ramp.length <= maxStops);
+    let prev = -1;
+    for (const stop of l.ramp) {
+      tuple(stop, 2);
+      bounds(stop[0], prev + 1, 100);
+      bounds(stop[1], 0, 0xffffff);
+      prev = stop[0];
+    }
+    check(l.ramp[0][0] === 0 && prev === 100);
+    if ("mask" in l) {
+      const m = l.mask!;
+      tuple(m, 4);
+      noise(m[0]);
+      bounds(m[1]);
+      bounds(m[2]);
+      bounds(m[3], 0, 1);
+    }
+    for (const name of mapKeys)
+      if (name in l) {
+        const a = l[name]!;
+        tuple(a, 3);
+        noise(a[0]);
+        bounds(a[1]);
+        bounds(a[2]);
+      }
+  }
+}
+
 export function coatings(p: Finishes) {
   const out: Finishes = {};
   if (p.tile !== undefined) {
@@ -125,6 +200,7 @@ export function coatings(p: Finishes) {
       const v = p.finishes[k];
       if (v === undefined) continue;
       keys(v, [
+        "layers",
         "seed",
         "contrast",
         "warp",
@@ -141,7 +217,10 @@ export function coatings(p: Finishes) {
         "reflect",
       ]);
       for (const [key, value] of Object.entries(v)) {
-        if (key === "pattern") check(textures.some((t) => t === value) && (value !== "image" || !!p.tile));
+        if (key === "layers") {
+          check(k !== "water" && k !== "deep");
+          checkLayers(v.layers!);
+        } else if (key === "pattern") check(textures.some((t) => t === value) && (value !== "image" || !!p.tile));
         else
           bounds(
             value as number,
@@ -157,7 +236,7 @@ export function coatings(p: Finishes) {
                     : 100,
           );
       }
-      out.finishes[k] = { ...v };
+      out.finishes[k] = v.layers ? structuredClone(v) : { ...v };
     }
   }
   return out;

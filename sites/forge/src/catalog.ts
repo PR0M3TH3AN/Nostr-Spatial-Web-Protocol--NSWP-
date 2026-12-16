@@ -201,11 +201,14 @@ function checked(c: Collection): Collection {
 // Only this bounded data shape is accepted. There is no URL or script loader.
 export async function encodeKit(c: Collection) {
   const body = canonical(checked(c));
-  if(body.length+69>3072)throw Error('Kit exceeds 3072 characters.');
+  // Keep the old envelope for simple kits. The field can carry a full
+  // nine-slot library. Co-op messages have their own, smaller wire budget.
+  const limit=Object.values(c.paint.finishes??{}).some(f=>f.layers)?24576:3072;
+  if(body.length+69>limit)throw Error("Kit exceeds the sharing budget.");
   return "fg1." + await sha256Hex(body) + "." + body;
 }
 export async function decodeKit(code: string): Promise<Collection> {
-  if (code.length > 3072 || !/^fg1\.[a-f0-9]{64}\./.test(code)) throw Error("Expected a Forge kit.");
+  if (code.length > 24576 || !/^fg1\.[a-f0-9]{64}\./.test(code)) throw Error("Expected a Forge kit.");
   try {
     const c = checked(JSON.parse(code.slice(69)));
     if (await encodeKit(c) === code) return c;

@@ -73,7 +73,8 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     act: () => change(s => {
       if (chosen === collections[0]) delete s.paint;
       else s.paint = structuredClone(chosen.paint);
-      if(chosen.paint.geology||chosen.paint.finishes?.grass||chosen.paint.finishes?.soil||chosen.paint.finishes?.rock)s.surface="natural";
+      if(chosen.paint.geology||chosen.paint.finishes?.grass||chosen.paint.finishes?.soil||chosen.paint.finishes?.rock||
+         (["sand","accent","shore","bed"] as const).some(k=>chosen.paint.finishes?.[k]?.layers))s.surface="natural";
       b.softness=undefined;
     }),
   });
@@ -199,9 +200,9 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
             }
             p.tile=chosen.paint.tile;
           }
-          p.finishes={...p.finishes,[slot]:layer};
+          p.finishes={...p.finishes,[slot]:structuredClone(layer)};
         }else if(p.finishes)delete p.finishes[slot];
-        return change(s => { s.paint = p; });
+        return change(s => { s.paint = p;if(layer?.layers&&slot!=="gray"&&slot!=="orange")s.surface="natural"; });
       },
     });
   }
