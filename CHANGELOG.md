@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Workshop's main door a metre nearer the middle** (-2.5, 0.67): its two rows of exhibits start a metre further back, to the same far end, so the bench no longer refuses the kit's spot and the door is no longer half out of the arrival's view at a desk.
+
 - **Every doorway's veil and light in two draws a scene** (`packages/sdk/src/door-batch.ts`, `scene-frame.ts`; docs/controls-kit.md, "Every doorway's veil and light in two draws a scene"): each doorway's opening and its light were two draws of its own; now every doorway's veil in a scene is one instanced draw and every doorway's light another, the doorway's own shaders with its colour and aim from its instance. A doorway's `target` and light stay where they were for rays, drawing nothing; `setGlow`, aim, `showThrough` and `dispose` are unchanged. A doorway is drawn once its `update(t, dt)` runs, as every kit place, door hall and world already does it. The main place's door keeps its own two draws. The label atlas and the doors now share one `scene.onBeforeRender` hook a scene, and a world's own is still kept and called first.
 
 ## 0.164.0

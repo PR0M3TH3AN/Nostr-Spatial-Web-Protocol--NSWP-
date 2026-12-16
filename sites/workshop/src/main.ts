@@ -66,9 +66,11 @@ void startWorld({
     };
     const show = (list: Exhibit[], x: number) =>
       list.forEach(([name, about, make, glow], i) => {
-        // From z = 0, 3.2 m apart: room between the way in and the first exhibits for the kit's main door, in sight of
-        // the arrival with no exhibit, sign or panel in front of it (2026-12-16; they started 2 m further forward).
-        const z = -i * 3.2;
+        // From z = -1, 2.95 m apart, to the same far end: room between the way in and the first exhibits for the kit's
+        // main door, in sight of the arrival with no exhibit, sign or panel in front of it. Starting at z = 0 the bench
+        // (the first on the left) refused the kit's spot nearest the middle, and the door stood at the left edge of the
+        // arrival's view, half out of a desk's frame (2026-12-16; they started 2 m further forward before that).
+        const z = -1 - i * 2.95;
         stand(x, z, 1.05);
         // Each part faces the aisle.
         shop.at([x, 0.1, z], x < 0 ? 90 : -90);

@@ -21,7 +21,8 @@ const WORLDS = [
   ["grove", 5, 1.6, 5],
   ["arcade", 2, 1.6, 2],
   ["observatory", 2, 1.6, 2],
-  ["workshop", 1, 1.6, 1],
+  // The bench on show, and the table of things to pick up by the way in (solid since 1779, the Cyberspace door).
+  ["workshop", 2, 1.6, 1],
   ["library", 4, 1.6, 4],
   // Twenty-two pews, each a back and two ends, and each a seat.
   ["cathedral", 66, 1.2, 22],
