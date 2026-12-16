@@ -2935,8 +2935,44 @@ var NSWP = (() => {
   }
   var VERIFIED_MOST = 4096;
   var verified = /* @__PURE__ */ new Set();
-  var verifyCounts = { checked: 0, remembered: 0 };
+  var verifyCounts = { checked: 0, remembered: 0, known: 0 };
+  var foundGood = /* @__PURE__ */ new WeakMap();
+  var unchangedSince = (e, was) => {
+    if (e.id !== was.id || e.sig !== was.sig || e.pubkey !== was.pubkey || e.kind !== was.kind || e.created_at !== was.created_at || e.content !== was.content)
+      return false;
+    const tags = e.tags;
+    if (!Array.isArray(tags) || tags.length !== was.tags.length)
+      return false;
+    for (let i = 0; i < tags.length; i++) {
+      const tag2 = tags[i];
+      const then = was.tags[i];
+      if (!Array.isArray(tag2) || tag2.length !== then.length)
+        return false;
+      for (let j = 0; j < tag2.length; j++)
+        if (tag2[j] !== then[j])
+          return false;
+    }
+    return true;
+  };
   function verifyEvent(v2) {
+    if (typeof v2 === "object" && v2 !== null) {
+      const was = foundGood.get(v2);
+      if (was) {
+        if (unchangedSince(v2, was)) {
+          verifyCounts.known++;
+          return true;
+        }
+        foundGood.delete(v2);
+      }
+    }
+    const ok = verifyInFull(v2);
+    if (ok) {
+      const e = v2;
+      foundGood.set(e, { id: e.id, sig: e.sig, pubkey: e.pubkey, kind: e.kind, created_at: e.created_at, content: e.content, tags: e.tags.map((t) => t.slice()) });
+    }
+    return ok;
+  }
+  function verifyInFull(v2) {
     if (!hasEventShape(v2))
       return false;
     if (getEventHash(v2) !== v2.id)
