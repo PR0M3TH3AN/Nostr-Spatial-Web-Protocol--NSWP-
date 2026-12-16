@@ -69526,7 +69526,21 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       keepSaysClear();
       stay(whole2);
     });
-    const stop = controls2.subscribe(draw);
+    let framed2 = false;
+    let queued = false;
+    const drawSoon = () => {
+      if (typeof requestAnimationFrame !== "function") return draw();
+      if (framed2) return void (queued = true);
+      framed2 = true;
+      requestAnimationFrame(() => {
+        framed2 = false;
+        if (!queued) return;
+        queued = false;
+        drawSoon();
+      });
+      draw();
+    };
+    const stop = controls2.subscribe(drawSoon);
     const onPageFocus = () => {
       if (chatState === "open" && !host.hidden && (document.activeElement === document.body || document.activeElement === null)) chatField.focus({ preventScroll: true });
     };
