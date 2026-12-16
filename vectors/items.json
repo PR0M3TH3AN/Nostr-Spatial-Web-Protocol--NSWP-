@@ -1,5 +1,5 @@
 {
-  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder. `checking`: what a maker is told of a description before it is signed (`itemProblems`): `errors` stop it being signed at all, and `buildItem` is null exactly where there is one (`built`); `warnings` are what a reader leaves out alone, the rest kept. Each is a `code`, a `path` into the description and a `message` for its maker. `building`: the tags a signer that writes them itself puts on a description, from what its maker said (`buildItem`; BitLogin's `item` ask): every tag in this order, whatever order the input came in, numbers to three places as written here, and null where `checking` finds an error. Kind 37303, `created_at` the signer's, content empty.",
+  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder. `checking`: what a maker is told of a description before it is signed (`itemProblems`): `errors` stop it being signed at all, and `buildItem` is null exactly where there is one (`built`); `warnings` are what a reader leaves out alone, the rest kept. Each is a `code`, a `path` into the description and a `message` for its maker. `building`: the tags a signer that writes them itself puts on a description, from what its maker said (`buildItem`; BitLogin's `item` ask): every tag in this order, whatever order the input came in, numbers to three places as written here, and null where `checking` finds an error. Kind 37303, `created_at` the signer's, content empty. A thing for sale (`sale`, from a platform's terms as selling.json's) also gives `maker`, the key that signs it: its share is written under that key, so a signer puts its own there.",
   "testKeys": {
     "note": "TEST-ONLY keys derived from public strings: sha256(utf8(label)). Anyone can sign as them. Signatures use 32 zero bytes of BIP-340 aux randomness so they are reproducible.",
     "key1": {
@@ -5463,6 +5463,272 @@
           0.1
         ]
       },
+      "expect": null
+    },
+    {
+      "name": "for_sale_through_a_platform",
+      "why": "For sale through a platform, from its terms: 1,000 sats for 30 days, a shop offered 10%. The sale's tags come after the licence and before `alt`: the price, the service, the platform and every share, the maker's (82%) under `maker`, the key that signs it.",
+      "input": {
+        "d": "tin-mug-for-sale",
+        "title": "Tin mug for sale",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "license": "CC-BY-4.0",
+        "sale": {
+          "sats": 1000,
+          "term": 2592000,
+          "shop": 1000,
+          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "rate": 800,
+          "service": "https://unlock.test",
+          "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+          "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        }
+      },
+      "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+      "expect": [
+        [
+          "d",
+          "tin-mug-for-sale"
+        ],
+        [
+          "title",
+          "Tin mug for sale"
+        ],
+        [
+          "model",
+          "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "glb",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        [
+          "size",
+          "0.1 0.1 0.1"
+        ],
+        [
+          "license",
+          "CC-BY-4.0"
+        ],
+        [
+          "price",
+          "1000",
+          "SAT"
+        ],
+        [
+          "nswp:term",
+          "2592000"
+        ],
+        [
+          "br:status",
+          "active"
+        ],
+        [
+          "br:delivery",
+          "seller-unlock-service-v1"
+        ],
+        [
+          "br:delivery-mode",
+          "access"
+        ],
+        [
+          "br:unlock-service",
+          "https://unlock.test"
+        ],
+        [
+          "br:unlock-service-pubkey",
+          "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+        ],
+        [
+          "br:unlock-policy",
+          "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        ],
+        [
+          "br:claim-epoch",
+          "1"
+        ],
+        [
+          "nswp:platform",
+          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+        ],
+        [
+          "nswp:share",
+          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "800",
+          "platform"
+        ],
+        [
+          "nswp:share",
+          "place",
+          "1000",
+          "shop"
+        ],
+        [
+          "nswp:share",
+          "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+          "8200",
+          "maker"
+        ],
+        [
+          "alt",
+          "Item: Tin mug for sale"
+        ]
+      ]
+    },
+    {
+      "name": "for_sale_for_good",
+      "why": "For sale for good, with no shop offered a share: no `nswp:term` and no shop's share.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "sale": {
+          "sats": 2500,
+          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "rate": 800,
+          "service": "https://unlock.test",
+          "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+          "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        }
+      },
+      "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+      "expect": [
+        [
+          "d",
+          "tin-mug"
+        ],
+        [
+          "title",
+          "Tin mug"
+        ],
+        [
+          "model",
+          "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "glb",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        [
+          "size",
+          "0.1 0.1 0.1"
+        ],
+        [
+          "price",
+          "2500",
+          "SAT"
+        ],
+        [
+          "br:status",
+          "active"
+        ],
+        [
+          "br:delivery",
+          "seller-unlock-service-v1"
+        ],
+        [
+          "br:delivery-mode",
+          "access"
+        ],
+        [
+          "br:unlock-service",
+          "https://unlock.test"
+        ],
+        [
+          "br:unlock-service-pubkey",
+          "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+        ],
+        [
+          "br:unlock-policy",
+          "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        ],
+        [
+          "br:claim-epoch",
+          "1"
+        ],
+        [
+          "nswp:platform",
+          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+        ],
+        [
+          "nswp:share",
+          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "800",
+          "platform"
+        ],
+        [
+          "nswp:share",
+          "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+          "9200",
+          "maker"
+        ],
+        [
+          "alt",
+          "Item: Tin mug"
+        ]
+      ]
+    },
+    {
+      "name": "a_sale_with_no_platform",
+      "why": "A sale is always through a platform: one that names none (only a price) is no sale, and the description is refused, never signed without its sale.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "sale": {
+          "sats": 1000
+        }
+      },
+      "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+      "expect": null
+    },
+    {
+      "name": "a_sale_that_leaves_the_maker_nothing",
+      "why": "The platform's and a shop's shares the whole price: refused, as the terms would never make it.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "sale": {
+          "sats": 1000,
+          "term": 2592000,
+          "shop": 9200,
+          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "rate": 800,
+          "service": "https://unlock.test",
+          "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+          "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        }
+      },
+      "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
       "expect": null
     }
   ]
