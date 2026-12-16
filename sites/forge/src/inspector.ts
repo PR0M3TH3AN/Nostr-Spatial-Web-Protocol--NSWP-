@@ -1,3 +1,4 @@
+import { palettes, type Focus } from "./workspace.js";
 import { influence } from "./voxel/field.js";
 import type { Voice } from "nswp-sdk/three";
 import { commentVoice } from "./comment-voice.js";
@@ -10,16 +11,6 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge inspector");
   host.hidden = true;
-  type Focus="Water"|"Nature"|"Paint"|"Materials"|"Surfaces"|"Sky"|"Settings";
-  const palettes:Record<Focus,RegExp>={
-    Settings:/^fg-access-/,
-    Sky:/^fg-(day-|tune-|sky$|scene$)/,
-    Water:/^fg-(wave-|water-|sea$|land-(pond|river|drain)$|range-land|width-)/,
-    Paint:/^fg-(land-(grass|soil|rock|sand|mineral|restore)$|range-land|width-|accent|softness)/,
-    Nature:/^fg-(land-(forest|grow|shrink|clear)$|wind|range-land|width-|size-nature)/,
-    Materials:/^fg-(mat-|slope-|natural|rock-type|soil-type|cover-type|snow|damp)/,
-    Surfaces:/^fg-(size$|coat-|pin-tint|finish$|surface$)/
-  };
   let focus:Focus|undefined;
   let contextual = false;
   const root = host.attachShadow({ mode: "open" });

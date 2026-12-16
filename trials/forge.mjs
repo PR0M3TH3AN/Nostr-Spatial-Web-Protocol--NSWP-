@@ -1499,6 +1499,58 @@ async function worldTrials() {
     });
     const consoleState = () => ev(() => window.__nswpTest.console.describe());
     await h.until(async () => (await consoleState()).mount === "wrist", 2500);
+    await ev(() => {
+      const l = window.__xr.controllers.left;
+      l.position.set(.17,1.24,-.43);
+      l.quaternion.set(-.270598,-.653281,.270598,.653281);
+    });
+    await frames(12);
+    await ev(() => window.__nswpTest.console.pressLabelled("Forge"));
+    await frames(8);
+    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Editor","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done"]);
+    check("wrist workspace: all fixed targets visible", !missing.length, missing);
+    async function ray(label) {
+      const ok = await ev(label => {
+        const arch = window.__nswpTest.console.sheet.whereIs(label);
+        if (!arch) return false;
+        let top = window.__nswpTest.console.group; while (top.parent) top = top.parent; let c = null; top.traverse((o) => { if (!c && o.isPerspectiveCamera && o.parent && o.parent !== top) c = o; });
+        const rig = c.parent;
+        rig.updateMatrixWorld(true);
+        const eyes = c.getWorldPosition(c.position.clone());
+        const p = rig.worldToLocal(eyes.clone().set(eyes.x + 0.2, eyes.y - 0.2, eyes.z - 0.1));
+        const d = rig.worldToLocal(eyes.clone().set(...arch)).sub(p).normalize();
+        const w = 1 - d.z;
+        const n = Math.hypot(d.y, -d.x, 0, w) || 1;
+        const r = window.__xr.controllers.right;
+        r.position.set(p.x, p.y, p.z);
+        r.quaternion.set(d.y / n, -d.x / n, 0, w / n);
+        return true;
+      },label);
+      check("wrist ray target " + label, ok, await consoleState());
+      if (!ok) return;
+      await frames(6);
+      await ev(() => window.__xr.controllers.right.updateButtonValue("trigger",1));
+      await frames(3);
+      await ev(() => window.__xr.controllers.right.updateButtonValue("trigger",0));
+      await frames(5);
+    }
+    await ray("Room");
+    check("direct Room", (await forge()).tool==="room", await consoleState());
+    await ray("Wall height@0.5");
+    const metres = await ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-tune-wall-height")?.slider?.text?.());
+    check("controller hits wall slider midpoint", Math.abs(parseFloat(metres)-7.25)<.2,metres);
+    await ev(() => window.__nswpTest.controls.run("fg-tune-wall-height","500"));
+    await ray("Raise");
+    check("direct Raise", (await forge()).mode==="add", await consoleState());
+    await ray("Done");
+    check("Done keeps brush without editing", !(await consoleState()).open && (await forge()).root===m.root, await consoleState());
+    // Check the large-text list as well.
+    await ev(() => {
+      window.__xr.controllers.right.position.set(.35,.75,-.1);
+      window.__nswpTest.controls.run("fg-wrist-back");
+      window.__nswpTest.controls.setTheme({scale:1.25});
+    });
+    await frames(4);
     for (const [name, tool] of [["Forge"], ["Build"], ["Room","room"], ["Wall","wall"], ["Floor","floor"], ["Select","select"], ["Path","path"],
       ["‹ Tools"], ["Lighting"], ["Place light","light"], ["‹ Tools"], ["Entities"], ["Player spawn","spawn"],
       ["‹ Tools"], ["Kits"], ["‹ Tools"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["‹ Tools"], ["My Worlds"]]) {
@@ -1538,6 +1590,7 @@ async function worldTrials() {
     await frames(4);
     await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
     await frames(3);
+    await ev(() => window.__nswpTest.controls.setTheme({scale:1}));
     check("wrist: trigger on menu cannot edit", (await forge()).root === m.root && !(await forge()).stroking, await forge());
     await ev(() => {
       window.__nswpTest.console.pressLabelled("Close");

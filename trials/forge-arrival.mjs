@@ -69,18 +69,15 @@ export async function checkForge(v, check, worlds = false) {
   };
   await page.waitForTimeout(400);
   await capture("home");
-  const clipped = await ev(() => {
-    const t = window.__nswpTest;
-    return t.controls.view().sections.find(s => s.id === "forge").items
-      .filter(i => !t.console.sheet.whereIs(i.label)).map(i => i.label);
-  });
+  const clipped = await ev(() => ["Worlds","Comments","Team","HUD","Editor","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done","Ground","Fit","Tilt","Walk","XYZ","Pan"]
+    .filter(label => !window.__nswpTest.console.sheet.whereIs(label)));
   check("home tools and view actions visible without scrolling" + (worlds ? " after offer" : ""), !clipped.length, clipped);
   for(const shown of [false,true]) {
     await ev(() => window.__nswpTest.controls.run("forge-reference"));
     const view = await state();
     check("toggle scale figure and axes " + shown, view.figure === shown && original === view.root, view);
   }
-  await ev(() => window.__nswpTest.console.pressLabelled("Return to ground"));
+  await ev(() => window.__nswpTest.console.pressLabelled("Ground"));
   check("headset returns to walkable ground", await v.until(async () => (await state()).stand, 4000), await state());
   check("scale guide hidden at ground level", !(await state()).figure, await state());
   await ev(() => window.__nswpTest.console.pressLabelled("Close"));
@@ -119,24 +116,17 @@ export async function checkForge(v, check, worlds = false) {
     }, 3500),
     (await state()).menu,
   );
-  for (const label of ["Forge", "Build", "‹ Tools", "Terrain", "Add ground"]) {
+  for (const label of ["Forge", "Room", "Raise"]) {
     const pressed = await ev((label) => window.__nswpTest.console.pressLabelled(label), label);
     await page.waitForTimeout(330);
-    const { menu } = await state();
-    if (label === "Add ground") {
-      check("wrist selects and dismisses in one press", pressed && !menu.open && (await state()).mode === "add" && (await state()).root === original, menu);
-    } else {
-      check("wrist " + label, pressed && menu.open && menu.mount === "wrist", menu);
-      if (label === "‹ Tools") continue;
-      await capture(label);
-      const choices = await ev(() => {
-        const t = window.__nswpTest;
-        return t.controls.view().sections.find(s => s.id === "forge").items.filter(i => i.kind === "tile")
-          .map(i => [i.label, !!i.picture?.(), !!t.console.sheet.whereIs(i.label)]);
-      });
-      check("visible picture targets " + label, choices.length >= 5 && choices.every(([, art, hit]) => art && hit), choices);
-    }
+    const { menu, tool, mode, root } = await state();
+    check("wrist " + label, pressed && menu.open && menu.mount === "wrist" && root === original, menu);
+    if (label === "Room") check("Room selected", tool === "room" && await ev(()=>!!window.__nswpTest.console.sheet.whereIs("Wall height@0.5")), tool);
+    if (label === "Raise") check("Raise selected", mode === "add", mode);
+    await capture(label);
   }
+  await ev(() => window.__nswpTest.console.pressLabelled("Close"));
+  check("dismiss keeps the brush active", !(await state()).menu.open && (await state()).mode === "add", await state());
   await ev(() => {
     window.__xr.quaternion.set(0, 0, 0, 1);
     const l = window.__xr.controllers.left;

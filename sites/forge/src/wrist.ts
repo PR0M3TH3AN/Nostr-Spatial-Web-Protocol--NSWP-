@@ -1,3 +1,5 @@
+import { armWorkspace, type ArmTool } from "./arm-workspace.js";
+import { railGroups, topGroups } from "./workspace.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { illustrated, priority, readyToDraw } from "./wrist-art.js";
 import type { Forge } from "./forge.js";
@@ -62,18 +64,115 @@ const pages: Page[] = [
 
 export class Wrist {
   private root = true;
+  private direct?: ArmTool;
+  workspace() {
+    const f = this.f;
+    if (!f.inXR || f.playing || this.focused) return;
+    return armWorkspace(f, this.root, this.page?.key, this.direct);
+  }
+
+  // Real XR actions so the same ray path, keyboard and state change notifications
+  // serve both the desktop-style workspace and the accessible list fallback.
+  shortcuts(rows: UiAction[], large: () => boolean): UiAction[] {
+    const f = this.f, b = f.blockout;
+    const byId = new Map(rows.map(a => [a.id, a]));
+    const invoke = (id:string) => {
+      const row = byId.get(id);
+      if (row && !row.hidden?.()) return row.act();
+    };
+    const category = (panel:Forge["panel"], part?:string) => {
+      f.setMode("off");
+      f.panel = panel;
+      this.open();
+      if(part) this.chosen = pages.find(p => p.key === part);
+    };
+    const select = (name:ArmTool) => {
+      if (this.focused || f.playing || f.transitioning) return;
+      if (name === "Undo" || name === "Redo") return invoke("forge-" + name.toLowerCase());
+      if (name === "Tilt") { f.view.tiltTable(); f.note(); return; }
+      if (name === "XYZ") return invoke("forge-reference");
+      if (name === "Fit" || name === "View" || name === "Walk") {
+        const result = invoke("forge-" + name.toLowerCase());
+        if(name === "Walk" && f.view.landing) this.dismiss?.();
+        return result;
+      }
+      this.resetScroll?.();
+      if (name === "Explore") {
+        this.home();
+        const result = invoke("fg-explore");
+        if (f.exploring) this.dismiss?.();
+        return result;
+      }
+      if (name === "Clear") {
+        f.setMode("off");
+        this.home();
+        return;
+      }
+      if (name === "Editor") {
+        if (this.root && f.editing) this.open();
+        else this.home();
+        return;
+      }
+      f.closeStudio();
+      this.open();
+      if (name === "Team" || name === "HUD" || name === "Comments" || name === "Studio" || name === "Kits")
+        return invoke("fg-tab-" + name.toLowerCase());
+      if (name === "Sky") return category("lighting","clouds");
+      if (name === "Water" || name === "Paint") return category("nature",name.toLowerCase());
+      if (name === "Materials") return category("terrain","materials");
+      if (name === "Surfaces") {
+        f.setMode("off","select");
+        f.panel="build";
+        this.chosen = pages.find(p=>p.key==="surface");
+        return;
+      }
+      if (name === "Nature") {
+        category("nature");
+        this.direct = name;
+        return;
+      }
+      if (name === "Plant") {
+        f.panel = "terrain";
+        this.chosen = pages.find(p=>p.key==="plants");
+        const next = b.tool !== "plant" ? "oak" : ({oak:"pine",pine:"grass",grass:"erase",erase:"fern",fern:"oak"} as const)[b.seed];
+        return invoke("fg-plant-"+next);
+      }
+      if (name === "Raise" || name === "Dig" || name === "Smooth" || name === "Erode") {
+        f.panel = "terrain";
+        return invoke(({Raise:"forge-add",Dig:"forge-dig",Smooth:"fg-smooth",Erode:"fg-erode"})[name]);
+      }
+      if (name === "Light") { f.panel = "lighting"; return invoke("fg-lighting-light"); }
+      if (name === "Entities" || name === "Signs" || name === "Volumes") {
+        f.panel = "entities";
+        return invoke(({Entities:"fg-spawn",Signs:"fg-sign",Volumes:"fg-zones"})[name]);
+      }
+      f.panel = "build";
+      return invoke("fg-build-" + name.toLowerCase());
+    };
+    const keys:ArmTool[] = [...topGroups,...railGroups].flatMap(([,keys]) => [...keys]);
+    return keys.filter(k => !["Worlds","Settings","Jump","Bag"].includes(k)).map(name=>({
+      id:"arm-"+name.toLowerCase(), section:"forge",
+      label:name,
+      hidden:()=>!f.inXR || f.playing || this.focused || large() ||
+        (["Fit","XYZ","Walk","Tilt"].includes(name) && !f.view.active) ||
+        (name==="Undo" && !f.canUndo) || (name==="Redo" && !f.canRedo),
+      act:()=>select(name),
+    }));
+  }
   private chosen?: Page;
   private members = new Map<Page, UiAction[]>();
   private recording?: UiAction;
   constructor(private f: Forge) {}
 
   home() {
+    this.direct = undefined;
     if(this.f.panel==="studio") this.f.closeStudio();
     this.root = true;
     this.chosen = undefined;
   }
 
   open() {
+    this.direct = undefined;
     this.root = false;
     this.chosen = undefined;
   }
@@ -186,7 +285,13 @@ export class Wrist {
     )
       return this.root;
     if (this.root) return false;
-    if (id==="fg-size-nature") return this.page?.key==="forest";
+    // Match the basic property panels without a trip through the advanced pages.
+    if (!this.page && f.panel==="build" && f.blockout.tool && /^(fg-(guides|free|align|preset|finish|snap))$/.test(id)) return true;
+    if (!this.page && f.panel==="terrain" && id==="fg-sculpt-curve") return true;
+    if (!this.page && this.direct==="Nature" && page?.key==="forest") return true;
+    if (this.page?.key==="surface" && /^(fg-finish|fg-surface|fg-size)$/.test(id)) return true;
+    if (this.page?.key==="materials" && page?.key==="ground") return true;
+    if (id==="fg-size-nature") return this.page?.key==="forest" || this.direct==="Nature";
     if (id.startsWith("fg-tune-")) return f.panel==="lighting" ? this.page?.key==="sky" || this.page?.key==="clouds" : !this.page || this.page.key==="brush" || this.page.key==="sculpt";
     if (this.page?.key==="water" && id.startsWith("fg-wave-")) return true;
     if (this.page?.key==="clouds" && id==="fg-sky") return true;
@@ -194,7 +299,7 @@ export class Wrist {
     if (/^fg-(sculpt-(core|height|noise|scale)|height|width)$/.test(id)) return false;
     if (id === "forge-smaller" || id === "forge-bigger") return !this.page && f.mode !== "off";
     if (id === "fg-range-land" || id === "fg-width-up" || id === "fg-width-down")
-      return !!this.page && this.page.rows.test("fg-land-" + f.blockout.layer);
+      return this.direct==="Nature" || (!!this.page && this.page.rows.test("fg-land-" + f.blockout.layer));
     if (id.startsWith("fg-light-") && !f.blockout.selectedLight && f.blockout.tool !== "light") return false;
     return page === this.page;
   }

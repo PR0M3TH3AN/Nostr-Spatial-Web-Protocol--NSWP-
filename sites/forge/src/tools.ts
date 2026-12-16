@@ -45,6 +45,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     id: "forge",
     label: "Editor",
     toolRail: true,
+    workspace: () => f.wrist.workspace(),
     icon: "raise",
     note: () => f.wrist.hint ?? (
       f.panel==="comments" && f.pen.reviews.open ? "BitLogin sync is private to you. Agent sharing is separate. Local copies stay unencrypted." :
@@ -747,5 +748,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const resetScroll = () => {
     if (kit.editingBlocked?.() && c.menuOf === "world") c.signal("show:forge");
   };
-  c.add(...f.wrist.arrange(f.wrist.navigation(resetScroll), [...actions, ...basics], () => c.signal("hide:forge")));
+  const rows = [...actions, ...basics];
+  c.add(...f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")),
+    ...f.wrist.shortcuts(rows, () => c.theme.scale > 1));
 }

@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world can lay out its own XR tool panel.** A world tab can supply a local `workspace` drawing and hit areas for the console. Forge uses this for a fixed tool rail, a top bar and scrolling properties. The kit keeps the Arch, slider handling and the larger text list. The menu bridge is unchanged.
+
 - **The two held controllers in one draw while both are shown** (`packages/sdk/src/held-pair.ts`, `heldPairOf`): each side's controller was its own mesh and its own edge lines, four draws an eye for the two in every world a Quest visitor is in with controllers; while both are shown they are now one mesh and one set of lines, every part still moving with its button. A side holding something, untracked or warming draws itself, as before. Nothing changes for a world. BitPortal 549's Cyberspace arrival: 2 draws an eye fewer facing every way (ahead 31 to 29, right 21 to 19).
 
 - **A look from a world's page: `signer.look`, `makeLook` and `publishLook`** (NSWP-05, "Changing a look"; NSWP-10's `look`). `signer.look(parts, model?)` wires the signer's existing `look` ask. Parts are each on their list and the model is already saved. The visitor's sign-in address builds, shows and signs the note at their press. What comes back is checked to be exactly that look (`isLookAsked`), or carries why not. `makeLook` (core) checks a model against `LOOK_BUDGET`, reads its format from the file, and hashes it and its picture. `publishLook` saves them in public and asks for the look, keeping the visitor's current colours and shape. That is two or three presses for now (save, picture, sign), and one once BitLogin's look with the model's bytes is live. For the Forge.

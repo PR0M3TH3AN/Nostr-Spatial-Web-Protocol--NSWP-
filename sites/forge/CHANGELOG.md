@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Wrist workspace.** The default VR editor shares the desktop toolbar, grouped icons and right-hand inspector. Select tools directly and adjust sliders without leaving the workspace.
+
 - **Editor controls.** Escape returns to Forge from Explore. Edit with the wrist tool rail and sliders, change brush size with A and X, and set visitor permissions in World Settings. Sky and weather have direct controls.
 - **Recovery.** Device saves can spill to IndexedDB. Worlds offers a local file backup and import. Account saves confirm relay readback. Linked worlds wait for the opening action.
 - **Woodland lantern.** Save and reopen a private Studio draft through BitLogin and place versioned copies in a world.

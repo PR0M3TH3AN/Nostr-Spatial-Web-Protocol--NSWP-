@@ -1,3 +1,4 @@
+import { topGroups, railGroups } from "./workspace.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
@@ -411,7 +412,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     brand.className = "brand";
     brand.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v5"/></svg>FORGE';
     top.append(brand);
-    const group = (parent: HTMLElement, name: string, keys: Shortcut[]) => {
+    const group = (parent: HTMLElement, name: string, keys: readonly Shortcut[]) => {
       const section = document.createElement("section");
       section.setAttribute("aria-label", name);
       if (parent === rail) {
@@ -422,14 +423,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
       for (const key of keys) section.append(buttons.get(key)!);
       parent.append(section);
     };
-    group(top,"Project",["Worlds","Undo","Redo"]);
-    group(top,"View",["View","Tilt","Walk","Fit","XYZ"]);
-    group(top,"Workspace",["Comments","Team","HUD","Editor","Explore","Jump","Bag"]);
-    group(rail,"Tools",["Select","Clear"]);
-    group(rail,"Build",["Wall","Room","Floor","Path"]);
-    group(rail,"Terrain",["Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature"]);
-    group(rail,"Finish",["Surfaces","Materials"]);
-    group(rail,"Scene",["Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings"]);
+    for (const [name, keys] of topGroups) group(top, name, keys);
+    for (const [name, keys] of railGroups) group(rail, name, keys);
     for (const key of [align, hints, trace, connect, turn, inside, pattern, strength]) options.append(key);
     nav.replaceChildren(top, rail, options);
   }

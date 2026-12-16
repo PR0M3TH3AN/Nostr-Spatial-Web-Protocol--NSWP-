@@ -79,7 +79,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   const order = opts.menuOrder ?? MENU_ORDER;
   const root = new THREE.Group();
   root.name = "nswp-menu-sheet";
-  const desk = createMenuDrawing(controls, { width: LOOK.sheet.wide, scale: SCALE, glass: 0.95, most: SHEET_MOST.floating, shown: opts.shown });
+  const desk = createMenuDrawing(controls, { width: LOOK.sheet.wide, scale: SCALE, glass: 0.95, most: SHEET_MOST.floating, workspace:true, shown: opts.shown });
   const narrow = createMenuDrawing(controls, { width: LOOK.sheet.narrow, scale: SCALE, glass: 0.95, most: SHEET_MOST.wrist, shown: opts.shown });
   let mount: "wrist" | "floating" = "floating";
   const drawing = (): MenuDrawing => (mount === "wrist" ? narrow : desk);
@@ -133,7 +133,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   };
 
   /** Metres to each of the flat menu's pixels, for the mount it is on. */
-  const perPx = () => SHEET_M[mount] / (drawing().sheetLayout?.width ?? LOOK.sheet.wide);
+  const perPx = () => (drawing().sheetLayout?.workspace ? 1.52 : SHEET_M[mount]) / (drawing().sheetLayout?.width ?? LOOK.sheet.wide);
 
   const place = () => {
     const d = drawing();
@@ -286,7 +286,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         place();
       }
       paintChat();
-      const wantPiece = forward && hit && hit !== "pane" && !hit.startsWith("chat:") ? hit : "";
+      const wantPiece = !d.sheetLayout?.workspace && forward && hit && hit !== "pane" && !hit.startsWith("chat:") ? hit : "";
       if (wantPiece !== pieceFor) {
         pieceFor = wantPiece;
         lift = 0;
@@ -316,7 +316,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         // What has come forward stays so until the ray is a centimetre clear of it: no flicker as the hand shakes.
         if (aimed?.startsWith("sheet:")) {
           const keep = boxAt(L, aimed.slice(6), d.rowsScroll);
-          const clear = FORWARD.clear / perPx();
+          const clear = (L.workspace ? 0.002 : FORWARD.clear) / perPx();
           if (keep && x >= keep.x - clear && x <= keep.x + keep.w + clear && y >= keep.y - clear && y <= keep.y + keep.h + clear) return aimed;
         }
         const id = d.sheetAt(x, y);
@@ -391,7 +391,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
           const was = d.rowsScroll;
           d.rowsScroll = Math.max(0, Math.min(most, d.rowsScroll + y * dt * 600));
           if (d.rowsScroll !== was) s.paint(mount);
-        } else if (L && Math.abs(x) > 0.3 && aimed?.startsWith("sheet:tab")) {
+        } else if (L && !L.workspace && Math.abs(x) > 0.3 && aimed?.startsWith("sheet:tab")) {
           d.tabsScroll = Math.max(0, d.tabsScroll + x * dt * 600);
           s.paint(mount);
         }
@@ -453,6 +453,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         on = bar;
         size = { w: B?.width ?? 1, h: B?.height ?? 1 };
         if (!bar.visible) return null;
+      } else if (L.workspace) {
+        const fixed = L.tabs.find(b => b.lines?.[0] === label);
+        const row = L.rows.find(b => b.item?.label === label);
+        box = fixed ?? (row ? boxAt(L,row.id,d.rowsScroll) : null);
       } else if (label === "Close") box = L.close;
       else if (label === "tabs-left" || label === "tabs-right") box = boxAt(L, label, d.rowsScroll);
       else if (L.pin && label === L.pin.lines?.[0]) box = L.pin;
@@ -473,6 +477,12 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     pressLabelled(label) {
       const view = controls.view();
       if (label === "Close") return s.press("sheet:close") === "close";
+      const fixed = drawing().sheetLayout;
+      const key = fixed?.workspace && fixed.tabs.find(b => b.lines?.[0] === label);
+      if (key && key.id !== "close") {
+        s.press("sheet:" + key.id);
+        return true;
+      }
       const tab = view.sections.find((x) => x.label === label);
       if (tab) {
         s.press(`sheet:tab:${tab.id}`);
