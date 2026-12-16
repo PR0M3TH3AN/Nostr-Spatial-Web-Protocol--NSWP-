@@ -875,6 +875,28 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     `renderer.setAnimationLoop`. It never throws, does nothing in a session
     already drawing, and waits `WARM.withinMs` (3 s) at most: what isn't
     finished by then is left to the first frame, as before.
+  - **What comes after the warm, held until its programs are made**
+    (`holdUntilWarm(object)`, from `nswp-sdk/three`). What a scene gains once
+    it is standing (a hall's doorways as they arrive, the doors' shared draws,
+    a door's offer tiles, the held hands and controllers on entering a
+    headset) was made inside a frame. On BitPortal's Cyberspace that was 13
+    programs and 58 to 133 ms of waiting in the first seconds, a made-up Quest
+    3 at a quarter speed. The kit now holds each of these undrawn. At its
+    scene's next frame, before three chooses what to draw, it is shown at
+    once if its materials' programs are made already. Otherwise three makes
+    them between frames (`compileAsync` with the scene's lights and fog, on
+    the browser's own threads) and it is shown when they are done, a frame or
+    a few later. Where the browser can't compile on its own threads it is
+    shown at once, as before. It is never held past `WARM.withinMs`, and
+    the held hands and controllers never past `WARM.handsWithinMs` (150 ms):
+    a visitor entering a headset who sees no hands reads it as broken, so
+    past that they are shown and the rest is made in a frame. Measured at a
+    quarter speed (made-up Quest 3): a hall's doorways held 36 to 219 ms, the
+    doors' shared draws 197 to 284 ms, a door's offer tiles about 65 ms, the
+    hands 76 to 115 ms; no program left to a frame. Held,
+    its `visible` reads false, and what its owner sets meanwhile is kept and
+    given back. A world can hold its own late additions the same way:
+    `holdUntilWarm(group)` once, after adding it to the scene.
   - **A world's own session features** (`sessionFeatures(...names)`, from
     `nswp-sdk/arrive` and `nswp-sdk/three`, or `arriveImmersive({ features })`).
     Every headset session the kit asks for (on arriving, at a press, and in the

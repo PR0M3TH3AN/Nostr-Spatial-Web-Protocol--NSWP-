@@ -34,6 +34,7 @@ import { createPortalGate, DOOR_GLOW_FADE_S, wireFrameGeometry, type PortalGate 
 import { textSprite } from "./presence.js";
 import { createGlowWalls, GLOW_WALL_COLOR, type GlowWalls, type GlowWallsOptions } from "./glow-walls.js";
 import { decodePanorama, pictureAverage, PORTAL_PICTURE_FADE_S, setPortalPicture } from "./three.js";
+import { holdUntilWarm } from "./warm.js";
 
 /** One door a feeder hands the hall. The words on its sign beyond `label` and `why` are the kit's. */
 export interface HallDoor {
@@ -678,6 +679,8 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     gate.group.position.set(side * SIDE, 0, rowZ(Math.floor(index / 2)));
     gate.group.rotation.y = (-side * Math.PI) / 2;
     group.add(gate.group);
+    // A new doorway's programs (its water, its frame) made between frames, not inside the frame that first shows it.
+    if (!was) holdUntilWarm(gate.group);
     standing.set(index, gate);
     doorAt.set(gate, index);
     // Water from its first frame, over the door's own colour.
