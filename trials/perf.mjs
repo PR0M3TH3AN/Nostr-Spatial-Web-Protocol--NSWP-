@@ -102,6 +102,9 @@ const AB = !!flag("ab") && !!TRY;
 // press comes as soon as the world is ready (no settling first), and N seconds after the press it all stops: each long
 // task is printed with when it began and what spent it. No window, no summary; --out keeps the tracks and, beside
 // it, each visit's raw .cpuprofile.
+// With --then, the script runs after the press (no desk click first: in an editor that click is an edit) and the N
+// seconds start when it ends. Each `performance.measure("phase:<name>", ...)` it leaves is a phase of the track: its
+// span, its long tasks and the functions that spent it (trials/perf-then/forge-open-save.js, a Forge open and save).
 const FROM_LOAD = Number(flag("from-load", 0));
 const REFUSE = flag("refuse") ? new RegExp(flag("refuse")) : null;
 const WAYS = AB ? DEVICES.flatMap((d) => [d, `${d}+try`]) : DEVICES;
@@ -419,6 +422,19 @@ async function visit(device, tryScript = TRY) {
     return page.mainFrame();
   };
   let profileAt = null;
+  // --from-load: --then after the press, then the track; the stand-in relays' counts kept with it (an EVENT here is one
+  // the page tried to publish, answered OK by this script and sent nowhere).
+  const fromLoad = async (pressedAt) => {
+    if (THEN) {
+      const said = await fr.evaluate(THEN).catch((e) => void errors.push(`--then: ${String(e).slice(0, 300)}`));
+      if (said !== undefined) console.log(`  --then said: ${JSON.stringify(said)}`);
+    }
+    const t = await arrival(device, fr, cdp, profileAt, pressedAt, errors);
+    t.relays = { opened: relays.opened, reqs: relays.reqs, events: relays.events };
+    t.refused = [...net.refused];
+    await ctx.close();
+    return t;
+  };
   if (FROM_LOAD) {
     await cdp.send("Profiler.enable");
     await cdp.send("Profiler.setSamplingInterval", { interval: 500 });
@@ -454,10 +470,10 @@ async function visit(device, tryScript = TRY) {
     // In session: the made-up headset's own word (its frames are not counted under iwer: XRSession's own
     // requestAnimationFrame is not the one the page calls), else the world's, else frames counted.
     await until(async () => (await page.evaluate(() => !!window.__xr?.activeSession).catch(() => false)) || fr.evaluate(() => window.__nswpTest?.state?.xr === "presenting" || window.__perf.xrFrames > 30), 30000);
-    if (FROM_LOAD) { const t = await arrival(device, fr, cdp, profileAt, pressedAt, errors); await ctx.close(); return t; }
+    if (FROM_LOAD) return fromLoad(pressedAt);
     await page.waitForTimeout(2000);
   } else if (device === "phone") await page.touchscreen.tap(195, 420).catch(() => {});
-  if (FROM_LOAD) { const t = await arrival(device, fr, cdp, profileAt, await fr.evaluate(() => performance.now()).catch(() => null), errors); await ctx.close(); return t; }
+  if (FROM_LOAD) return fromLoad(await fr.evaluate(() => performance.now()).catch(() => null));
   const pressAt = Date.now();
   // --then=<file>: after the press, awaited, right before the window. A desk is clicked in its middle first.
   if (THEN) {
@@ -619,7 +635,8 @@ async function visit(device, tryScript = TRY) {
 async function arrival(device, fr, cdp, profileAt, pressedAt, errors) {
   await new Promise((ok) => setTimeout(ok, FROM_LOAD * 1000));
   const profile = (await cdp.send("Profiler.stop")).profile;
-  const page = await fr.evaluate(() => ({ origin: performance.timeOrigin, now: performance.now(), long: window.__perf.long, loaf: window.__perf.loaf, xr: window.__perf.xrFrames, ready: window.__perf.ready, firstDraw: window.__perf.firstDraw }));
+  const page = await fr.evaluate(() => ({ origin: performance.timeOrigin, now: performance.now(), long: window.__perf.long, loaf: window.__perf.loaf, xr: window.__perf.xrFrames, ready: window.__perf.ready, firstDraw: window.__perf.firstDraw,
+    phases: performance.getEntriesByType("measure").filter((m) => m.name.startsWith("phase:")).map((m) => ({ name: m.name.slice(6), at: Math.round(m.startTime), ms: Math.round(m.duration) })) }));
   // Each sample's time on the page's clock: the profile began at profileAt (wall), the page's clock at its timeOrigin.
   const byId = new Map(profile.nodes.map((x) => [x.id, x]));
   const parent = new Map();
@@ -652,10 +669,16 @@ async function arrival(device, fr, cdp, profileAt, pressedAt, errors) {
     const top = (m) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([fn, us]) => ({ fn, ms: r1(us / 1000) }));
     return { ms: r1(total / 1000), self: top(self), inside: top(inside) };
   };
-  const long = page.long.map((l) => ({ ...l, spent: spent(l.at, l.at + l.ms, 6) }));
+  // A long task is in a phase when it overlaps it (the first such phase: phases a --then script leaves don't overlap).
+  const phaseOf = (l) => page.phases.find((p) => l.at < p.at + p.ms && l.at + l.ms > p.at)?.name ?? null;
+  const long = page.long.map((l) => ({ ...l, phase: phaseOf(l), spent: spent(l.at, l.at + l.ms, 6) }));
+  const phases = page.phases.map((p) => {
+    const inPhase = long.filter((l) => l.phase === p.name);
+    return { ...p, longTasks: inPhase.length, longMs: sum(inPhase.map((l) => l.ms)), worst: Math.max(0, ...inPhase.map((l) => l.ms)), spent: spent(p.at, p.at + p.ms, 12) };
+  });
   const track = {
     device, load: load(), pressedAt: pressedAt == null ? null : Math.round(pressedAt), readyAt: page.ready == null ? null : Math.round(page.ready), firstDrawAt: page.firstDraw == null ? null : Math.round(page.firstDraw), endAt: Math.round(page.now), xrFrames: page.xr,
-    long, longMs: sum(long.map((l) => l.ms)), loaf: page.loaf.slice().sort((a, b) => b.ms - a.ms).slice(0, 12),
+    long, longMs: sum(long.map((l) => l.ms)), phases, loaf: page.loaf.slice().sort((a, b) => b.ms - a.ms).slice(0, 12),
     whole: spent(0, page.now, 25), errors,
   };
   track.raw = profile;
@@ -680,7 +703,7 @@ function topFunctions(profile, n) {
 }
 
 const results = { live: LIVE, pressNothing: PRESS_NOTHING, dist: DIST, origin: ORIGIN, path: PATH, gpu, capped: CAPPED, seconds: SECONDS, runs: [] };
-const watchdog = setTimeout(() => { console.error("perf: over the time allowed, stopped"); process.exit(2); }, (RUNS * WAYS.length * (SECONDS + 120 + SOAK * 65) + 120) * 1000);
+const watchdog = setTimeout(() => { console.error("perf: over the time allowed, stopped"); process.exit(2); }, (RUNS * WAYS.length * (SECONDS + 120 + SOAK * 65 + (FROM_LOAD ? FROM_LOAD + (THEN ? 240 : 0) : 0)) + 120) * 1000);
 watchdog.unref();
 try {
   // A visit first that counts for nothing: Chrome's first page pays its own start (the graphics process, shader caches).
@@ -695,8 +718,13 @@ try {
         if (OUT) writeFileSync(`${OUT.replace(/\.json$/, "")}-${device}-${run}.cpuprofile`, JSON.stringify(r.raw));
         delete r.raw;
         results.runs.push(r);
-        console.log(`${device} run ${run} (load ${r.load}): ready at ${r.readyAt} ms, first draw ${r.firstDrawAt}, pressed ${r.pressedAt}, to ${r.endAt}; ${r.long.length} long tasks, ${r.longMs} ms; ${r.xrFrames} XR frames${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
-        for (const l of r.long) console.log(`  at ${String(l.at).padStart(6)} ms  ${String(l.ms).padStart(5)} ms   ${l.spent.inside.slice(0, 4).map((f) => `${f.fn} ${f.ms}`).join(" | ")}\n${" ".repeat(28)}self: ${l.spent.self.slice(0, 4).map((f) => `${f.fn} ${f.ms}`).join(" | ")}`);
+        console.log(`${device} run ${run} (load ${r.load}): ready at ${r.readyAt} ms, first draw ${r.firstDrawAt}, pressed ${r.pressedAt}, to ${r.endAt}; ${r.long.length} long tasks, ${r.longMs} ms; ${r.xrFrames} XR frames; relays ${r.relays.opened} sockets ${r.relays.reqs} REQs ${r.relays.events} EVENTs${r.errors.length ? `, ERRORS ${r.errors.length}: ${r.errors.join(" / ")}` : ""}`);
+        for (const l of r.long) console.log(`  at ${String(l.at).padStart(6)} ms  ${String(l.ms).padStart(5)} ms ${(l.phase ? `[${l.phase}]` : "").padEnd(10)} ${l.spent.inside.slice(0, 4).map((f) => `${f.fn} ${f.ms}`).join(" | ")}\n${" ".repeat(38)}self: ${l.spent.self.slice(0, 4).map((f) => `${f.fn} ${f.ms}`).join(" | ")}`);
+        for (const p of r.phases) {
+          console.log(`  phase ${p.name}: at ${p.at} ms, ${p.ms} ms long; ${p.longTasks} long tasks, ${p.longMs} ms, worst ${p.worst} ms; ${p.spent.ms} ms sampled`);
+          console.log(`    inside: ${p.spent.inside.slice(0, 8).map((f) => `${f.fn} ${f.ms}`).join(" | ")}`);
+          console.log(`    self:   ${p.spent.self.slice(0, 8).map((f) => `${f.fn} ${f.ms}`).join(" | ")}`);
+        }
         continue;
       }
       results.runs.push(r);
