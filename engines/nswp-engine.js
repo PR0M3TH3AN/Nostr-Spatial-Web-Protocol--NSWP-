@@ -63979,6 +63979,31 @@ if (fuv.x <= 1.0) {
     return Math.atan2(-ahead.x, -ahead.z);
   }
 
+  // packages/sdk/src/scene-frame.ts
+  var hooked = /* @__PURE__ */ new WeakMap();
+  function onSceneFrame(scene, run2) {
+    let runs = hooked.get(scene);
+    if (!runs) {
+      const list = [];
+      runs = list;
+      hooked.set(scene, list);
+      let own2 = scene.onBeforeRender;
+      const fire = function(...args) {
+        own2.apply(this, args);
+        for (const r of list) r(args[0], scene, args[2]);
+      };
+      Object.defineProperty(scene, "onBeforeRender", {
+        configurable: true,
+        enumerable: true,
+        get: () => fire,
+        set: (fn) => {
+          own2 = fn;
+        }
+      });
+    }
+    if (!runs.includes(run2)) runs.push(run2);
+  }
+
   // packages/sdk/src/label-atlas.ts
   var ATLAS_PAGE = 2064;
   var ATLAS_GUTTER = 4;
@@ -64399,20 +64424,7 @@ void main() {
     hook(scene) {
       if (this.hooked.has(scene)) return;
       this.hooked.add(scene);
-      let own2 = scene.onBeforeRender;
-      const atlas = this;
-      const run2 = function(...args) {
-        own2.apply(this, args);
-        atlas.frame(args[0], scene, args[2]);
-      };
-      Object.defineProperty(scene, "onBeforeRender", {
-        configurable: true,
-        enumerable: true,
-        get: () => run2,
-        set: (fn) => {
-          own2 = fn;
-        }
-      });
+      onSceneFrame(scene, (renderer, _scene, camera) => this.frame(renderer, scene, camera));
     }
     /** The meshes drawing this scene's labels (for tests and the draw-budget trial). */
     batchesOf(scene) {

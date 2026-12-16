@@ -3342,3 +3342,24 @@ colour shows the same cells. A page is made empty on the graphics card and never
 its own the first time a column showing it is drawn, as the label atlas sends its rectangles. The tiles themselves
 stay where they stand, drawn by nothing (`targets`, for rays, and `offerOf` as before), so pointing and the words
 in front of the door are unchanged. Nothing changes for a world or a client that adds a door's offers.
+
+### Every doorway's veil and light in two draws a scene
+
+Each doorway's opening (its veil, the honeycomb field that fills it) and its light (the glow round its arch and the
+pool on the floor) were two draws of its own, a draw for each eye in a headset. Now every doorway's veil in a scene is
+one draw, and every doorway's light another (`door-batch.ts`): two draws however many doorways are in view, a door
+hall's whole row included. With three doorways in view that is two draws an eye where it was six.
+
+- **What a world maker does: nothing.** A doorway's `target` is still the opening a ray meets, where it was, and its
+  light still stands where it did; both draw nothing themselves. `setGlow`, being aimed at, `showThrough`'s windows (in
+  front of the veil, as before), hiding a doorway (`visible`, its or anything over it) and `dispose` work as they did.
+- **One thing it asks:** a doorway's `update(t, dt)` each frame, as the kit's own places, door halls and worlds
+  already do. That is how its scene comes to draw it.
+- **How it is drawn:** two instanced meshes a scene, `nswp door veils` (solid) and `nswp door lights` (added light,
+  at `DOOR_GLOW_STRENGTH`), the doorway's own shaders with its colour and aim read from its instance. Each time the
+  scene is drawn, after three has worked out where everything is, each doorway three would draw is written in: where
+  it stands, its colours and its aim. They are culled and sorted round the doorways drawn. The main place's door is
+  not among them: its frame, hyperspace, light and sign are its own two draws.
+- **Shared with the label atlas:** both gather what they draw from the scene's `onBeforeRender`, through one hook a
+  scene (`scene-frame.ts`), so neither takes the other's place, and a world's own `scene.onBeforeRender`, set before
+  or after, is kept and called first.

@@ -51,7 +51,9 @@ describe("a doorway taken away for good", () => {
     expect(gate.group.parent).toBeNull();
     const shared = archFrameGeometry();
     // The shape of its light is every doorway's too (`gateGlowGeometry`): kept.
-    const kept = [...things].filter(([t, done]) => !done && t !== (shared as never) && t !== spriteShape && t !== (gateGlowGeometry() as never));
+    // So is what a doorway's own opening and light draw with (nothing: door-batch.ts draws every doorway's together).
+    const { DRAWS_NOTHING } = await import("../src/door-batch.js");
+    const kept = [...things].filter(([t, done]) => !done && t !== (shared as never) && t !== spriteShape && t !== (gateGlowGeometry() as never) && t !== (DRAWS_NOTHING as never));
     // The opening's mask is every doorway's too: kept; and so is the empty picture every window's soft layer starts with
     // (three.ts `blank`). Everything else given back, the picture it was handed included.
     expect(kept.map(([t]) => (t as unknown as { constructor: { name: string } }).constructor.name).sort()).toEqual(["CanvasTexture", "DataTexture"]);
@@ -263,15 +265,14 @@ describe("a doorway's light in its own picture's colour (docs/plans/door-glow-fr
     const THREE = await import("three");
     const { createPortalGate, DOOR_GLOW_STRENGTH } = await import("../src/home.js");
     expect(DOOR_GLOW_STRENGTH).toBe(1.8);
+    const { doorGlowMaterial } = await import("../src/door-batch.js");
     const gate = createPortalGate({ url: "https://world.example/" }, { label: "A world", color: 0x4cc9f0 });
-    const strengths: number[] = [];
-    gate.group.traverse((o) => {
-      const m = (o as THREE.Mesh).material;
-      if (m instanceof THREE.ShaderMaterial && m.uniforms.uStrength) strengths.push(m.uniforms.uStrength.value as number);
-    });
-    // The two sheets round its arch and the pool on the floor: one light, one strength, drawn as one thing.
-    expect(strengths.length).toBe(1);
-    expect(new Set(strengths)).toEqual(new Set([DOOR_GLOW_STRENGTH]));
+    // Every doorway's light is drawn by its scene's one light (door-batch.ts), at that strength; its own draws nothing.
+    let own = 0;
+    gate.group.traverse((o) => void (o.name === "gate-glow" && own++));
+    expect(own).toBe(1);
+    expect(doorGlowMaterial().uniforms.uStrength!.value).toBe(DOOR_GLOW_STRENGTH);
+    expect(doorGlowMaterial().blending).toBe(THREE.AdditiveBlending);
     gate.dispose();
   });
 });
@@ -287,7 +288,7 @@ describe("a doorway's light is one thing drawn (the performance session: three a
       const out: THREE.Mesh[] = [];
       g.group.traverse((o) => {
         const m = o as THREE.Mesh;
-        if (m.isMesh && m.material instanceof THREE.ShaderMaterial && m.material.uniforms.uStrength) out.push(m);
+        if (m.isMesh && m.name === "gate-glow") out.push(m);
       });
       return out;
     };
@@ -307,5 +308,113 @@ describe("a doorway's light is one thing drawn (the performance session: three a
     a.dispose();
     b.dispose();
     expect(gateGlowGeometry()).toBe(shape);
+  });
+});
+
+describe("every doorway's veil and light in two draws a scene (door-batch.ts)", () => {
+  /** One drawing of the scene, as three's renderer begins it: matrices first, then the scene's own hook. */
+  const draw = (scene: THREE.Scene) => {
+    const camera = new THREE.PerspectiveCamera();
+    camera.updateMatrixWorld();
+    scene.updateMatrixWorld();
+    const r = { copyTextureToTexture() {}, extensions: { has: () => false } };
+    scene.onBeforeRender(r as unknown as THREE.WebGLRenderer, scene, camera, null as unknown as THREE.WebGLRenderTarget);
+  };
+  // Kept as 32-bit floats on the graphics card's side: the same within a float's reach.
+  const near = (m: THREE.Matrix4, n: THREE.Matrix4) => m.elements.every((v, k) => Math.abs(v - n.elements[k]!) < 1e-6);
+  const color3 = (m: THREE.InstancedMesh, i: number) => Array.from((m.geometry.getAttribute("aColor").array as Float32Array).slice(i * 3, i * 3 + 3));
+
+  it("draws each shown doorway's opening and light in its scene's two meshes, where they stand, in their colours", async () => {
+    const { createPortalGate } = await import("../src/home.js");
+    const { doorBatchesOf, DRAWS_NOTHING } = await import("../src/door-batch.js");
+    const scene = new THREE.Scene();
+    const room = new THREE.Group();
+    scene.add(room);
+    const a = createPortalGate({ url: "https://a.example/" }, { color: 0xff0000 });
+    const b = createPortalGate({ url: "https://b.example/" }, { color: 0x00ff00, frame: "wire" });
+    const hidden = createPortalGate({ url: "https://c.example/" }, { color: 0x0000ff });
+    a.group.position.set(-3, 0, -4);
+    b.group.position.set(3, 0, -4);
+    b.group.rotation.y = 0.5;
+    hidden.group.visible = false;
+    room.add(a.group, b.group, hidden.group);
+    // Each doorway's own opening and light draw nothing: they are what rays meet and where the light stands.
+    expect(a.target.material).toBe(DRAWS_NOTHING);
+    for (const g of [a, b, hidden]) g.update(1, 0.016);
+    draw(scene);
+    const [veils, lights] = doorBatchesOf(scene);
+    expect(veils!.name).toBe("nswp door veils");
+    expect(lights!.name).toBe("nswp door lights");
+    // The hidden one left out, as three would leave it.
+    expect(veils!.count).toBe(2);
+    expect(lights!.count).toBe(2);
+    const at = new THREE.Matrix4();
+    veils!.getMatrixAt(0, at);
+    expect(near(at, a.target.matrixWorld)).toBe(true);
+    veils!.getMatrixAt(1, at);
+    expect(near(at, b.target.matrixWorld)).toBe(true);
+    const lightA = a.group.getObjectByName("gate-glow")!;
+    lights!.getMatrixAt(0, at);
+    expect(near(at, lightA.matrixWorld)).toBe(true);
+    const red = new THREE.Color(0xff0000);
+    expect(color3(veils!, 0)).toEqual([red.r, red.g, red.b].map(Math.fround));
+    // The light in its own colour (`setGlow`), the veil keeping the colour it was made with.
+    a.setGlow("#ffffff", { fade: 0 });
+    a.update(1.1, 0.016);
+    draw(scene);
+    expect(color3(lights!, 0)).toEqual([1, 1, 1]);
+    expect(color3(veils!, 0)).toEqual([red.r, red.g, red.b].map(Math.fround));
+    // Aimed at: that doorway's instance alone.
+    a.aimed = 1;
+    for (let i = 0; i < 60; i++) a.update(2 + i / 60, 1 / 60);
+    draw(scene);
+    const aims = lights!.geometry.getAttribute("aAim").array as Float32Array;
+    expect(aims[0]).toBeGreaterThan(0.99);
+    expect(aims[1]).toBe(0);
+    // Culled and sorted round the doorways drawn.
+    expect(veils!.boundingSphere!.containsPoint(new THREE.Vector3(-3, 1, -4))).toBe(true);
+    expect(veils!.boundingSphere!.containsPoint(new THREE.Vector3(3, 1, -4))).toBe(true);
+    // Shown again, and one given back.
+    hidden.group.visible = true;
+    a.dispose();
+    draw(scene);
+    expect(doorBatchesOf(scene)[0]!.count).toBe(2);
+    for (const g of [b, hidden]) g.dispose();
+    draw(scene);
+    expect(doorBatchesOf(scene)[0]!.count).toBe(0);
+    expect(doorBatchesOf(scene)[0]!.visible).toBe(false);
+  });
+
+  it("grows past its first room, keeps one mesh each, and shares the scene's hook with the world's own and the labels'", async () => {
+    const { createPortalGate } = await import("../src/home.js");
+    const { doorBatchesOf } = await import("../src/door-batch.js");
+    const scene = new THREE.Scene();
+    let own = 0;
+    scene.onBeforeRender = () => void own++;
+    const gates = Array.from({ length: 9 }, (_, i) => createPortalGate({ url: `https://d${i}.example/` }, { label: `D${i}`, color: 0x336699 }));
+    gates.forEach((g, i) => {
+      g.group.position.x = i * 2;
+      scene.add(g.group);
+      g.update(1, 0.016);
+    });
+    draw(scene);
+    expect(own).toBe(1);
+    // Set after the kit hooked it: still called, and the doorways still drawn.
+    let later = 0;
+    scene.onBeforeRender = () => void later++;
+    draw(scene);
+    expect(later).toBe(1);
+    const [veils, lights] = doorBatchesOf(scene);
+    expect(veils!.count).toBe(9);
+    expect(lights!.count).toBe(9);
+    const root = scene.getObjectByName("nswp-door-batch")!;
+    expect(root.children.filter((o) => (o as THREE.InstancedMesh).isInstancedMesh).length).toBe(2);
+    // Rays meet the doorways' own openings, never the shared meshes.
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 1, 5), new THREE.Vector3(0, 0, -1));
+    ray.camera = new THREE.PerspectiveCamera();
+    const hits = ray.intersectObject(scene, true).map((h) => h.object);
+    expect(hits).toContain(gates[0]!.target);
+    expect(hits.some((o) => (o as THREE.InstancedMesh).isInstancedMesh)).toBe(false);
+    for (const g of gates) g.dispose();
   });
 });

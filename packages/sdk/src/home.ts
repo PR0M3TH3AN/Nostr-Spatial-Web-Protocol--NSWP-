@@ -23,6 +23,7 @@ import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, 
 import { createPortalWindow, textSprite, type PortalWindowOptions } from "./three.js";
 import { makeLabel, setLabelText, type LabelMaker } from "./label-atlas.js";
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
+import { batchDoor, DRAWS_NOTHING, noticeDoor, unbatchDoor, type BatchedDoor } from "./door-batch.js";
 import type { Offer } from "@nswp/core";
 import { mayFetchUnasked } from "./unasked.js";
 import type { Footprint, Seat } from "./solids.js";
@@ -162,53 +163,6 @@ export function archFrameGeometry(): THREE.BufferGeometry {
   return frameGeometry;
 }
 
-/**
- * What fills a doorway when there is no picture of the other side: a field of
- * light, deeper towards the middle, with cells that kindle and fade and a slow
- * band that rises through it. It is also the surface a visitor aims at.
- */
-function veilMaterial(color: THREE.Color): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    uniforms: { uTime: { value: 0 }, uColor: { value: color }, uAim: { value: 0 }, uSize: { value: new THREE.Vector2(PORTAL_WIDTH, PORTAL_HEIGHT) }, uSpring: { value: SPRING } },
-    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: `uniform float uTime; uniform vec3 uColor; uniform float uAim; uniform vec2 uSize; uniform float uSpring; varying vec2 vUv;
-      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      // Distance to the nearest edge of a honeycomb, and which cell this is.
-      vec3 comb(vec2 p){
-        vec2 r = vec2(1.0, 1.7320508);
-        vec2 a = mod(p, r) - r * 0.5;
-        vec2 b = mod(p - r * 0.5, r) - r * 0.5;
-        vec2 g = dot(a, a) < dot(b, b) ? a : b;
-        float edge = 0.5 - max(abs(g.x), dot(abs(g), normalize(r)));
-        return vec3(edge, p - g);
-      }
-      void main(){
-        vec2 p = vec2((vUv.x - 0.5) * uSize.x, vUv.y * uSize.y);
-        float half_ = uSize.x * 0.5;
-        float d = p.y < uSpring ? half_ - abs(p.x) : half_ - length(p - vec2(0.0, uSpring));
-        if (d < 0.0) discard;
-        vec2 mid = vec2(0.0, uSize.y * 0.52);
-        float deep = 1.0 - smoothstep(0.0, 1.15, length((p - mid) * vec2(1.0, 0.72)));
-        vec3 c = mix(vec3(0.004, 0.007, 0.012), uColor * 0.2, deep);
-        // The honeycomb: faint lines, and a cell here and there lit for a while.
-        vec3 h = comb(p * 9.0 + vec2(0.0, uTime * 0.12));
-        float cell = hash(h.yz);
-        float lit = smoothstep(0.86, 1.0, sin(uTime * (0.35 + cell * 0.6) + cell * 40.0) * 0.5 + 0.5) * step(0.7, cell);
-        c += uColor * (smoothstep(0.045, 0.0, h.x) * (0.1 + 0.2 * deep) + lit * 0.32 * smoothstep(0.0, 0.2, h.x));
-        // A band of light rising, and the glow at the heart of it.
-        float band = smoothstep(0.16, 0.0, abs(fract(p.y * 0.36 - uTime * 0.07) - 0.5) - 0.02);
-        c += uColor * band * 0.12;
-        c += (uColor * 0.85 + 0.25) * pow(deep, 3.0) * (0.36 + 0.4 * uAim);
-        // Darker towards the frame, so it reads as set back into it.
-        c *= 0.45 + 0.55 * smoothstep(0.0, 0.22, d);
-        c *= 1.0 + uAim * 0.5;
-        gl_FragColor = vec4(c, 1.0);
-        #include <colorspace_fragment>
-      }`,
-  });
-}
-
 let glowGeometry: THREE.BufferGeometry | null = null;
 /**
  * The shape of a doorway's light, every doorway's (`gateGlow`): two upright sheets round the arch, a hand's width in
@@ -248,39 +202,15 @@ export function gateGlowGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * The light a doorway gives off: a soft glow round its arch and a pool on the
- * floor in front and behind. Drawn, since nothing here is lit by lights.
+ * Where a doorway's light stands (a soft glow round its arch and a pool on the floor in front and behind): drawn by its
+ * scene's one light for every doorway (door-batch.ts, `doorGlowMaterial`), so its own mesh draws nothing.
  */
-function gateGlow(color: THREE.Color, o: { spring?: number; pool?: THREE.Color } = {}): { group: THREE.Group; material: THREE.ShaderMaterial } {
-  const material = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    uniforms: { uColor: { value: color }, uPool: { value: o.pool ?? color }, uAim: { value: 0 }, uSpring: { value: o.spring ?? SPRING }, uRadius: { value: PORTAL_WIDTH / 2 + 0.09 }, uStrength: { value: DOOR_GLOW_STRENGTH } },
-    vertexShader: "attribute float floor; varying vec2 vAt; varying float vFloor; void main(){ vAt = position.xy; vFloor = floor; vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }",
-    fragmentShader: `uniform vec3 uColor; uniform vec3 uPool; uniform float uAim; uniform float uSpring; uniform float uRadius; uniform float uStrength; varying vec2 vAt; varying float vFloor;
-      void main(){
-        float a;
-        vec3 col = uColor;
-        if (vFloor > 0.5) {
-          col = uPool;
-          // On the floor: brightest under the opening, gone a couple of metres out.
-          vec2 q = vAt / vec2(1.7, 2.4);
-          a = pow(max(1.0 - dot(q, q), 0.0), 2.0) * 0.2;
-        } else {
-          float d = vAt.y < uSpring ? abs(abs(vAt.x) - uRadius) : abs(length(vAt - vec2(0.0, uSpring)) - uRadius);
-          a = (exp(-d * 5.0) * 0.16 + exp(-d * 18.0) * 0.2) * smoothstep(-0.02, 0.5, vAt.y);
-        }
-        gl_FragColor = vec4(col, a * (0.8 + 0.6 * uAim) * uStrength);
-        #include <colorspace_fragment>
-      }`,
-  });
+function gateGlow(): { group: THREE.Group; mesh: THREE.Mesh } {
   const group = new THREE.Group();
-  const glow = new THREE.Mesh(gateGlowGeometry(), material);
-  glow.name = "gate-glow";
-  group.add(glow);
-  return { group, material };
+  const mesh = new THREE.Mesh(gateGlowGeometry(), DRAWS_NOTHING);
+  mesh.name = "gate-glow";
+  group.add(mesh);
+  return { group, mesh };
 }
 
 /**
@@ -447,13 +377,12 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   const alloy = wire || main ? null : createAlloy(color, { gloss: 0.75 });
   const wireMaterial = wire ? new THREE.MeshBasicMaterial({ color, toneMapped: false }) : null;
   const frame = new THREE.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), (oneDraw ?? alloy ?? wireMaterial)!);
-  // What fills the opening: the veil; the main place's door draws its hyperspace with its frame, and keeps the opening
-  // here only to be pointed at and walked into, never drawn.
-  const veil = main ? oneDraw! : veilMaterial(color);
+  // What fills the opening: the veil, drawn by its scene's one veil for every doorway (door-batch.ts); the main place's
+  // door draws its hyperspace with its frame. Either way the opening here is only pointed at and walked into, never drawn.
   const still = main ? mainDoorStill() : null;
   let hyperTime = 0;
   const plane = new THREE.PlaneGeometry(PORTAL_WIDTH, height);
-  const target = new THREE.Mesh(plane, main ? new THREE.MeshBasicMaterial({ visible: false }) : veil);
+  const target = new THREE.Mesh(plane, main ? new THREE.MeshBasicMaterial({ visible: false }) : DRAWS_NOTHING);
   target.name = "portal";
   target.position.y = height / 2;
   // Its light, in a colour of its own (`setGlow`): the colour it was made with until told otherwise. The main place's
@@ -461,7 +390,10 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   const glowColor = color.clone();
   // The main place's door: its light and its sign in one draw (`mainDoorLight`).
   const mainLight = main ? mainDoorLight(glowColor, new THREE.Color(MAIN_DOOR_HYPERSPACE)) : null;
-  const glow = mainLight ?? gateGlow(glowColor, {});
+  const glow = mainLight ?? gateGlow();
+  // Drawn with every other doorway's veil and light, its colours and aim read each frame (door-batch.ts).
+  const batched: BatchedDoor | null = mainLight ? null : { veil: target, glow: (glow as { mesh: THREE.Mesh }).mesh, veilColor: color, glowColor, aim: 0 };
+  if (batched) batchDoor(batched, gateGlowGeometry);
   const glowEase = { from: color.clone(), to: color.clone(), left: 0, s: 0 };
   const offers = createDoorOffers(opts.offers ?? [], { color, textColor });
   // Clear of the main door's wings.
@@ -580,12 +512,17 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       }
       aim += (gate.aimed - aim) * Math.min(1, dt * 12);
       // Hyperspace's own clock, held while the visitor wants things still: its turning with the angle stays.
-      if (still) veil.uniforms.uHyperTime!.value = hyperTime = still() ? hyperTime : hyperTime + Math.max(0, Math.min(dt, 0.1));
-      else veil.uniforms.uTime!.value = t;
-      veil.uniforms.uAim!.value = aim;
-      glow.material.uniforms.uAim!.value = aim;
-      // The main door's neon pulses on the alloy's clock, as any frame's lights do.
-      if (oneDraw) oneDraw.uniforms.uTime!.value = t;
+      if (batched) {
+        batched.aim = aim;
+        noticeDoor(batched, t);
+      }
+      if (oneDraw && mainLight) {
+        if (still) oneDraw.uniforms.uHyperTime!.value = hyperTime = still() ? hyperTime : hyperTime + Math.max(0, Math.min(dt, 0.1));
+        oneDraw.uniforms.uAim!.value = aim;
+        mainLight.material.uniforms.uAim!.value = aim;
+        // The main door's neon pulses on the alloy's clock, as any frame's lights do.
+        oneDraw.uniforms.uTime!.value = t;
+      }
       if (alloy) {
         alloy.tick(t);
         alloy.aim(aim);
@@ -599,9 +536,10 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
         sign.material.map?.dispose();
         sign.material.dispose();
       }
-      veil.dispose();
+      if (batched) unbatchDoor(batched);
+      oneDraw?.dispose();
       plane.dispose();
-      glow.material.dispose();
+      mainLight?.material.dispose();
       signMap?.dispose();
       if (mainLight) (mainLight.group.children[0] as THREE.Mesh).geometry.dispose();
       offers.dispose();
