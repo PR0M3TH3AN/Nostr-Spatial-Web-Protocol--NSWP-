@@ -22327,7 +22327,15 @@ ${e.o.says}`;
     keep: { far: 0.8, inView: 0.35, up: 0.35, back: 0.35, inside: 0.35 },
     /** Seconds a palm is up before the arch comes, and down before it goes. */
     showAfter: 0.3,
-    hideAfter: 0.5
+    hideAfter: 0.5,
+    /**
+     * Seconds a hand counts as busy after it pressed, or after its ray was last on the menu, the arch or the world's
+     * tile: so a hand pressing the menu doesn't take it to its own arm (BitPortal, 2026-12-16: the right hand pressed a
+     * row, its wrist turned to the eyes; the left palm turned down, and the menu went to the right wrist and stayed open).
+     */
+    heldAfter: 0.5,
+    /** How far from a hand's grip a ray may start and still be that hand's, in metres. */
+    rayFrom: 0.2
   };
   var ARM_TILE = { width: 0.045, gap: 0.01 };
   var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
@@ -22410,6 +22418,25 @@ ${e.o.says}`;
     }
     return now;
   }
+  function createHandsInUse() {
+    let clock = 0;
+    const until = { left: -1, right: -1 };
+    return {
+      frame(dt) {
+        clock += dt;
+      },
+      use(side) {
+        until[side] = clock + ARM_UP.heldAfter;
+      },
+      busy(side) {
+        return until[side] > clock;
+      },
+      reset() {
+        clock = 0;
+        until.left = until.right = -1;
+      }
+    };
+  }
   function createArmKeeper() {
     let arm = "";
     let upHand = "";
@@ -22453,6 +22480,7 @@ ${e.o.says}`;
   var pace = createStepPace();
   var inSession = false;
   var armKeeper = createArmKeeper();
+  var handsInUse = createHandsInUse();
   var armSeen;
   var saidArm = false;
   var handsControls;
@@ -22479,6 +22507,7 @@ ${e.o.says}`;
     inSession = on4;
     loco = new Locomotion();
     armKeeper = createArmKeeper();
+    handsInUse.reset();
     armSeen = void 0;
   }
   var num3 = (v2, least, most) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(most, Math.max(least, v2)) : 0;
@@ -22511,7 +22540,7 @@ ${e.o.says}`;
       const busy = num3(p.trigger, 0, 1) > 0.5 || num3(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
       const along = vec(g.along);
       const zn = along ? hypot3(along[0], along[1], along[2]) : 0;
-      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null });
+      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null, pointing: p.pointing === true });
     }
     return out;
   }
@@ -22529,6 +22558,11 @@ ${e.o.says}`;
     if (comfort.move === "steps" && (intent.walk[0] !== 0 || intent.walk[1] !== 0) && !pace.take(hypot(intent.walk[0], intent.walk[1]))) intent.walk = [0, 0];
     const answer = { ...intent, fade: comfort.fade, mayStep: pace.ready, intense: isIntense(comfort), stepping: comfort.move === "steps" };
     const grips = readGrips(o.pads);
+    handsInUse.frame(num3(o.dt, 0, 0.25));
+    for (const g of grips) {
+      if (g.busy || g.pointing) handsInUse.use(g.side);
+      g.busy = handsInUse.busy(g.side);
+    }
     const h = o.head;
     const head = h && typeof h === "object" ? vec(h.at) : null;
     const facing = h && typeof h === "object" ? vec(h.facing) : null;
