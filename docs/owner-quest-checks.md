@@ -73,6 +73,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   not hidden. See 105 below.
 - **106. Into a COMBATRIG contract without the half-second freeze** (two minutes; live since COMBATRIG #71): from
   the hangar, start a contract; the loader hands over to the cockpit without a long stop. See 106 below.
+- **107. A blocked world warns, and moves within a site go straight through** (three minutes; once BitBrowser 19q
+  is in the update feed): a door to the block-list test world shows a warning with Go back; COMBATRIG's hangar and
+  field move without the Airlock. See 107 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2148,3 +2151,20 @@ of the fight; that is the next fix). Measured only in a made-up Quest 3 on the l
    - Expect: the same, or smoother.
 
 **Say:** whether the view froze going into the cockpit, and for about how long it felt.
+
+## 107. A blocked world warns, and moves within a site go straight through (three minutes; once BitBrowser 19q is in the update feed)
+
+BitBrowser now reads BitPortal's block lists (signed by the official key, checked by the browser itself). A door to a
+listed world stops in the Airlock with a warning instead of going through. And a move that stays on the same site
+(COMBATRIG's hangar to the field and back) never shows the Airlock at all, even with "Ask at each door" on. Tried only
+in the emulator and unit tests, never on a real headset.
+
+1. Update BitBrowser to 19q, open https://block-list-test-world.vercel.app/ from a door or the address bar.
+   - Expect: the Airlock says BitPortal's operators have blocked this world, with Go back as the main button and a
+     plain "Go anyway".
+2. Press Go back.
+   - Expect: you stay where you were.
+3. Turn on "Ask at each door", open https://www.combatrig.net/, and go from the hangar into a contract and back.
+   - Expect: no Airlock, no card, no share box at any of those moves.
+
+**Say:** whether the warning showed for the test world, and whether COMBATRIG's moves went straight through.
