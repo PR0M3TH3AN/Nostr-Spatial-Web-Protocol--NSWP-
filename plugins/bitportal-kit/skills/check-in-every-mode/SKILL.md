@@ -52,6 +52,8 @@ These are listed under "How to work" in `RULES.md`.
 npm run check:live -- https://your-world.example/
 ```
 
+**6. The draw budget.** At the arrival a world may draw 50 draw calls and 100,000 triangles for each eye, the kit's own menu and hands included. From an NSWP checkout, `npm run budget -- --dist=<your world>/dist` (after `npm run build`) or `--live=<its address>` measures it in a made-up Quest 3, facing four ways, and prints draws and triangles a frame and an eye. Over budget it fails with the ten biggest costs by draws: material, mesh and parents, objects, triangles, and `kit` against the kit's own. `--at=x,z --yaw=<degrees>` measures another spot. It says what is drawn, not how fast a real headset draws it. NSWP `docs/controls-kit.md`, "The draw budget", explains the table.
+
 ## At a desk
 
 Check each of these in a browser on this machine:
