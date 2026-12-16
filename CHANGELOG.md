@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Glowing walls drawn in one draw** (`createGlowWalls`, `glow-walls.ts`): every wall of one `createGlowWalls` is a quad in one shape with one material, not a mesh each, so Cyberspace's 17 walls are one draw an eye where they were 17 (made-up Quest 3, `npm run budget`). Its traces are laid out along each wall as before, from a per-corner `aAt` in place of each wall's `uLength`; a run whose length follows a function writes its quads again in place when the length changes. Each wall's placing stays in the group as an empty `glow-wall` object, drawing nothing.
+
 - **A click to sit never walks the visitor through a door** (`routeTo(…, clear)`, `throughDoorway` in `nswp-sdk/home`). In the Grove the way round a bench's nearer end went through the Cyberspace door beside it, so a click to sit took the visitor to Cyberspace. The walk now goes round the other end, and our worlds' page takes no door by walking while the kit walks someone to a seat. `solid-benches-everywhere` checks it, and now reaches every world: it holds that every seat is solid instead of a count of solid things, and walks into the Library's bench from behind its table.
 
 - **The console's `sheet.whereIs` finds the arch and the world's tile by the words that press them** ("Menu", "Back to <world>", the world's name), from the same function as `pressLabelled` (`console-tiles.ts`). BitPortal's computers trial looked for the arch by its plane's width, which stopped matching at 0.159.0.

@@ -18,9 +18,10 @@
  * owner, seeing it: "Keep the tint"). With motion turned down, the traces and motes stop where they are and the glow
  * stays.
  *
- * Costs: one draw for each wall (a quad, one material each for its own length), and one for the motes if any (a single
- * draw of points, moved in the vertex shader). Nothing per frame on the processor but a clock and, for a run whose
- * length is a function, reading it five times a second.
+ * Costs: one draw for all its walls (each a quad in one shape, its traces laid along it by a per-corner `aAt`), and one
+ * for the motes if any (a single draw of points, moved in the vertex shader). Nothing per frame on the processor but a
+ * clock and, for a run whose length is a function, reading it five times a second and writing the quads again when it
+ * changes.
  */
 import * as THREE from "three";
 import { hypot } from "@nswp/core";
@@ -94,12 +95,14 @@ export interface GlowWalls {
   dispose(): void;
 }
 
+// Every wall in one shape (`createGlowWalls`): each corner where its wall stands in the group, and `aAt` how far along
+// its wall it is, in metres, and how far up, 0 to 1, which the traces are laid out by.
 const wallVertex = /* glsl */ `
-  uniform float uLength;
+  attribute vec2 aAt;
   varying vec2 vAt;
   varying float vDepth;
   void main() {
-    vAt = vec2(uv.x * uLength, uv.y);
+    vAt = aAt;
     vec4 view = modelViewMatrix * vec4(position, 1.0);
     vDepth = -view.z;
     gl_Position = projectionMatrix * view;
@@ -185,37 +188,78 @@ export function createGlowWalls(o: GlowWallsOptions): GlowWalls {
   const lit = { value: 1 - density };
   const made: THREE.Material[] = [];
   const geos: THREE.BufferGeometry[] = [];
-  // A unit wall: 1 m along +x, `height` tall, its foot on the floor. Each wall is this, scaled along x.
-  const unit = new THREE.PlaneGeometry(1, height);
-  unit.translate(0.5, height / 2, 0);
-  geos.push(unit);
-  const material = (length: number) => {
-    const m = new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: color }, uTime: time, uHeight: { value: height }, uLit: lit, uFade: { value: fade }, uLength: { value: length } },
-      vertexShader: wallVertex,
-      fragmentShader: wallFragment,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    });
-    made.push(m);
-    return m;
-  };
+  // Every wall is one draw together (the performance session, 2026-12-16: Cyberspace's 17 were 17 draws an eye): one
+  // shape of every wall's quad, in one material, drawn behind what is in front of it as each wall was.
+  const drawnMaterial = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: color }, uTime: time, uHeight: { value: height }, uLit: lit, uFade: { value: fade } },
+    vertexShader: wallVertex,
+    fragmentShader: wallFragment,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  made.push(drawnMaterial);
+  const drawn = new THREE.Mesh(new THREE.BufferGeometry(), drawnMaterial);
+  geos.push(drawn.geometry);
+  drawn.name = "glow-walls-drawn";
+  drawn.raycast = NOWHERE;
+  drawn.renderOrder = -1;
+  /**
+   * Where each wall stands: a unit wall (1 m along +x, `height` tall, its foot on the floor) placed, turned and scaled
+   * along x to its length, in its run's frame or the group. Drawn by nothing: `drawn` draws every one.
+   */
+  const placed: THREE.Object3D[] = [];
   let walls = 0;
   /** A wall from (x0, z0) to (x1, z1) in `parent`'s space. */
   const wall = (parent: THREE.Object3D, x0: number, z0: number, x1: number, z1: number) => {
     const length = hypot(x1 - x0, z1 - z0);
-    const mesh = new THREE.Mesh(unit, material(length));
-    mesh.position.set(x0, 0, z0);
-    mesh.rotation.y = Math.atan2(-(z1 - z0), x1 - x0);
-    mesh.scale.x = Math.max(1e-3, length);
-    mesh.raycast = NOWHERE;
-    mesh.renderOrder = -1;
-    mesh.name = "glow-wall";
-    parent.add(mesh);
+    const at = new THREE.Object3D();
+    at.position.set(x0, 0, z0);
+    at.rotation.y = Math.atan2(-(z1 - z0), x1 - x0);
+    at.scale.x = Math.max(1e-3, length);
+    at.name = "glow-wall";
+    parent.add(at);
+    placed.push(at);
     walls++;
-    return mesh;
+    return at;
+  };
+  const corner = new THREE.Vector3();
+  const into = new THREE.Matrix4();
+  let pos: THREE.BufferAttribute | null = null;
+  let along: THREE.BufferAttribute | null = null;
+  /** Every wall's quad written where it stands now: at the start, and again in place when a run's length changes. */
+  const shape = () => {
+    const g = drawn.geometry;
+    if (!pos || !along) {
+      pos = new THREE.BufferAttribute(new Float32Array(placed.length * 12), 3);
+      along = new THREE.BufferAttribute(new Float32Array(placed.length * 8), 2);
+      g.setAttribute("position", pos);
+      g.setAttribute("aAt", along);
+      const index: number[] = [];
+      for (let i = 0; i < placed.length; i++) index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+      g.setIndex(index);
+    } else {
+      pos.needsUpdate = true;
+      along.needsUpdate = true;
+    }
+    placed.forEach((w, i) => {
+      w.updateMatrix();
+      // Into the group's space: the wall's own placing, then its run's frame, if it is in one.
+      into.copy(w.matrix);
+      if (w.parent && w.parent !== group) {
+        w.parent.updateMatrix();
+        into.premultiply(w.parent.matrix);
+      }
+      const length = w.scale.x;
+      ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).forEach(([u, v], k) => {
+        corner.set(u, v * height, 0).applyMatrix4(into);
+        pos!.setXYZ(i * 4 + k, corner.x, corner.y, corner.z);
+        along!.setXY(i * 4 + k, u * length, v);
+      });
+    });
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
   };
 
   // Where motes rise: lines along the walls' feet, each with which way is in from it.
@@ -226,7 +270,7 @@ export function createGlowWalls(o: GlowWallsOptions): GlowWalls {
     const len = hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]) || 1;
     moteLines.push({ x0: s.from[0], z0: s.from[1], x1: s.to[0], z1: s.to[1], ix: -(s.to[1] - s.from[1]) / len, iz: (s.to[0] - s.from[0]) / len, both: true });
   }
-  const runs: { run: GlowRun; sides: [THREE.Mesh, THREE.Mesh]; end?: THREE.Mesh; length: number }[] = [];
+  const runs: { run: GlowRun; sides: [THREE.Object3D, THREE.Object3D]; end?: THREE.Object3D; length: number }[] = [];
   for (const run of o.runs ?? []) {
     if (![...run.at, run.half].every(finite) || run.half <= 0) continue;
     const frame = new THREE.Group();
@@ -235,7 +279,7 @@ export function createGlowWalls(o: GlowWallsOptions): GlowWalls {
     group.add(frame);
     const L = lengthOf(run);
     // The left runs from the mouth away; the right from the far end back, so both read the same way round.
-    const sides: [THREE.Mesh, THREE.Mesh] = [wall(frame, -run.half, 0, -run.half, -L), wall(frame, run.half, -L, run.half, 0)];
+    const sides: [THREE.Object3D, THREE.Object3D] = [wall(frame, -run.half, 0, -run.half, -L), wall(frame, run.half, -L, run.half, 0)];
     const end = run.closed ? wall(frame, -run.half, -L, run.half, -L) : undefined;
     runs.push({ run, sides, ...(end ? { end } : {}), length: L });
     const along = finite(run.motesAlong) && run.motesAlong > 0 ? run.motesAlong : L;
@@ -254,13 +298,12 @@ export function createGlowWalls(o: GlowWallsOptions): GlowWalls {
   /** A run's length into its walls: the sides scaled along their own length, the end moved to it. */
   const lay = (r: (typeof runs)[number], L: number) => {
     r.length = L;
-    for (const m of r.sides) {
-      m.scale.x = L;
-      (m.material as THREE.ShaderMaterial).uniforms.uLength!.value = L;
-    }
+    for (const m of r.sides) m.scale.x = L;
     r.sides[1].position.z = -L;
     if (r.end) r.end.position.z = -L;
   };
+  shape();
+  if (walls) group.add(drawn);
 
   // Motes: rising slowly along the walls' feet, a little in from them.
   const moteCount = moteLines.length && finite(o.motes) ? Math.min(GLOW_MOTES_MOST, Math.max(0, Math.floor(o.motes))) : 0;
@@ -311,10 +354,15 @@ export function createGlowWalls(o: GlowWallsOptions): GlowWalls {
       since += step;
       if (since < 0.2) return;
       since = 0;
+      let moved = false;
       for (const r of following) {
         const L = lengthOf(r.run);
-        if (L !== r.length) lay(r, L);
+        if (L !== r.length) {
+          lay(r, L);
+          moved = true;
+        }
       }
+      if (moved) shape();
     },
     info: () => ({ walls, lengths: runs.map((r) => Math.round(r.length * 100) / 100), time: time.value, moving: motion(), motes: moteCount, pointable: pointable() }),
     dispose() {
