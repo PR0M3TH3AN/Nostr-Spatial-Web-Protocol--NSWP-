@@ -21,7 +21,7 @@ import { PORTAL_WIDTH } from "./gate-size.js";
 import { ICONS, type IconName } from "./ui/icons.js";
 import { OFFER_ICONS } from "./offer-icons.js";
 import { textSprite } from "./three.js";
-import { holdUntilWarm } from "./warm.js";
+import { holdUntilWarm, WARM } from "./warm.js";
 
 export { OFFER_ICONS };
 
@@ -291,7 +291,8 @@ export function createDoorOffers(offers: readonly Offer[] = [], opts: DoorOffers
     column.material = used.map((p) => p.material);
     column.visible = quads.length > 0;
     // The tiles' program, the first time a column shows them, made between frames: at once where it is made already.
-    if (quads.length) holdUntilWarm(column);
+    // Never held past WARM.doorsWithinMs.
+    if (quads.length) holdUntilWarm(column, { withinMs: WARM.doorsWithinMs });
   };
   // A tile's picture is shared with every door showing the same (`takeTile`): given back, never disposed here.
   const paint = (mesh: THREE.Mesh, offer: Offer) => {

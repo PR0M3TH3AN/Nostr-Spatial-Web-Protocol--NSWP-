@@ -890,10 +890,20 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     shown at once, as before. It is never held past `WARM.withinMs`, and
     the held hands and controllers never past `WARM.handsWithinMs` (150 ms):
     a visitor entering a headset who sees no hands reads it as broken, so
-    past that they are shown and the rest is made in a frame. Measured at a
-    quarter speed (made-up Quest 3): a hall's doorways held 36 to 219 ms, the
-    doors' shared draws 197 to 284 ms, a door's offer tiles about 65 ms, the
-    hands 76 to 115 ms; no program left to a frame. Held,
+    past that they are shown and the rest is made in a frame. A hall's
+    doorways, a door's offer tiles and each kind of the doors' shared draws
+    (veils, lights, polished frames, neon ones, each shown when its own
+    program is made, never waiting on another's) are never held past
+    `WARM.doorsWithinMs` (200 ms): a visitor looks at the hall first, and
+    uncapped, a hall's doors stood bare for up to half a second at a Quest's
+    speed. The cap is read at each frame as well as by a timer, which can
+    wait behind a long task. Measured at a quarter speed (made-up Quest 3,
+    BitPortal's Cyberspace, five visits): doorways held 33 to 197 ms, the
+    doors' shared draws 131 to 279 ms, offer tiles 32 to 135 ms, the hands
+    65 to 135 ms; once 335 ms, where a long task drew no frame at all until
+    then. What a cap leaves to a frame: nothing in three visits; three
+    programs at 0.2 to 0.6 ms in one; in the one with the long task, five,
+    31 ms in all (the doors' lights 16.8 ms). Held,
     its `visible` reads false, and what its owner sets meanwhile is kept and
     given back. A world can hold its own late additions the same way:
     `holdUntilWarm(group)` once, after adding it to the scene.
