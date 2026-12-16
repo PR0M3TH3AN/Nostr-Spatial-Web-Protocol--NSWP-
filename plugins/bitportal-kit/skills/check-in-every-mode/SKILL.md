@@ -89,6 +89,7 @@ For a world from the template:
 | Step close to a doorway and read its sign | Show the world's name and, under it, its address |
 | Walk or step through a doorway | Leave for the Airlock |
 | Open the console (raise the left wrist, or select the small Menu button low in front) | Show you already in the room under Room (Leave where Join was, the microphone off and one press away, and the Arrive unseen switch), and Turn around and Leave VR under View |
+| With the console open, point both hands at two different rows, hands apart, then press with the left and then the right (a template world: from its catch-up after the kit release that adds `createLeadHand`) | Light one row only, always the one the pressing hand points at, never the other hand's |
 | Open **Display** and choose another colour | Change the console's colour at once, and keep it on the next visit |
 | As a guest, open You and press **Sign In using Phone** (next to it is **Create an account using Phone**) | First a line in VR says why ("Taking you out of VR to finish on your phone…") and stays a moment to be read; then VR is left and BitLogin's page for the phone opens by itself; once paired and closed, **Back into VR** takes you back signed in as your own account |
 | In BitBrowser, signed out or as a guest, open You and press **Sign In** (not "using Phone") | BitLogin's own sign-in window opens over the world and VR goes on, the line "BitLogin is open, here in VR…"; signed in there, the window closes and you are where you stood, signed in |
