@@ -11,12 +11,10 @@ Last updated: 2026-12-16, evening.
 ### 1. Blossom on BitRelay: three Cloudflare steps (10 minutes)
 
 BitRelay's file server ([bitrelay PR #42](https://github.com/PR0M3TH3AN/bitrelay/pull/42)) is built and green. It
-waits on steps a and b. R2 is already on, and the address blossom.bitblocks.network is already approved.
+waits on step b. BitRelay checked: the deploy token can't reach R2 yet (Authentication error 10000). R2 is already on, and the address blossom.bitblocks.network is already approved.
 
-- [ ] **a. Create two buckets.** At dash.cloudflare.com: Storage & databases > R2 object storage > Create bucket.
-  - Name `bitblocks-blossom`, Location Eastern North America (ENAM), storage class Standard, then Create bucket.
-  - Do it again with the name `bitblocks-blossom-staging`.
-  - Leave both private: no public access, no r2.dev address.
+- [x] **a. Create two buckets.** Done by the orchestrator on 2026-12-16 through the Cloudflare connector:
+  `bitblocks-blossom` and `bitblocks-blossom-staging`, ENAM, Standard, private.
 - [ ] **b. Let BitRelay's token use R2.** At dash.cloudflare.com/profile/api-tokens, choose Edit on the token BitRelay's
   deploys use. Add Account > Workers R2 Storage > Edit, then save. The token's value doesn't change.
 - [ ] **c. Turn on CSAM scanning.** In the bitblocks.network zone: Caching > Configuration > Configure, beside CSAM
