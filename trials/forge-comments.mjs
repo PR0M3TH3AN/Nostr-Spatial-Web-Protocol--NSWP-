@@ -2,8 +2,8 @@ import { writeFileSync } from "node:fs";
 // Uses the sealed Forge HUD harness and its disposable browser profiles.
 import assert from "node:assert/strict";
 
-export async function reviewTrial(page, mode, load, run, tools, inspector, hud) {
-  const url = "/?edit=woodland-dive";
+export async function reviewTrial(page, mode, load, run, tools, inspector, hud, privateTrial) {
+  const url = privateTrial?.invitePath ?? "/?edit=woodland-dive";
   await load(url);
   const root = await page.evaluate(() => window.__nswpTest.state.forge.root);
   const book = () =>
@@ -136,6 +136,7 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud) 
     await inspector.getByText(/Face the porch/).waitFor();
     await close();
   }
+  if (privateTrial) await privateTrial.exerciseInbox(page, run, book, load, mode);
   assert.equal(await page.evaluate(() => window.__nswpTest.state.forge.root), root);
   await run("fg-explore");
   await page.waitForFunction(() => window.__nswpTest.state.forge.exploring);

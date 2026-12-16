@@ -9,7 +9,8 @@ import { chromium } from "playwright-core";
 const dist = join(ROOT, "sites/forge/dist");
 const catalog = JSON.parse(readFileSync(join(ROOT, "sites/forge/door/catalog.json")));
 const headset = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
-const origin = "https://forge.test";
+const privateTrial = process.argv.includes("--inbox") ? await import("./forge-private.mjs") : null;
+const origin = privateTrial ? "https://forge.bitblocks.network" : "https://forge.test";
 const browser = await chromium.launch({
   channel: "chrome",
   headless: true,
@@ -27,7 +28,7 @@ async function profile(mode) {
       headset +
         "; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });",
     );
-  await ctx.routeWebSocket(/^wss?:/, (ws) =>
+  if (!privateTrial) await ctx.routeWebSocket(/^wss?:/, (ws) =>
     ws.onMessage((m) => {
       const msg = JSON.parse(String(m));
       if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]]));
@@ -59,6 +60,7 @@ async function profile(mode) {
       body: readFileSync(file),
     });
   });
+  if (privateTrial) await privateTrial.simulateAccount(ctx);
   // Stub recognition only. Real Chimera playback still runs in the worker.
   await ctx.addInitScript((local) => {
     window.__dictation = { starts: 0, cancelled: 0 };
@@ -101,7 +103,7 @@ async function profile(mode) {
     const run = async (id, text) =>
       assert.ok(await page.evaluate(([id, text]) => window.__nswpTest.controls.run(id, text), [id, text]), id);
     const inspector = page.getByLabel("Forge inspector");
-    if (process.argv.includes("--comments")) return await reviewTrial(page, mode, load, run, tools, inspector, hud);
+    if (privateTrial || process.argv.includes("--comments")) return await reviewTrial(page, mode, load, run, tools, inspector, hud, privateTrial);
     assert.equal(await runtime.count(), 0);
     const role = (id) => inspector.locator('[data-id="' + id + '"]').first();
     const shot = (name) => page.screenshot({ path: "/tmp/forge-hud-" + mode + "-" + name + ".png" });
@@ -448,7 +450,7 @@ async function profile(mode) {
   }
 }
 try {
-  for (const mode of process.argv.includes("--comments") ? ["desk","mobile","xr"] : ["xr", "desk", "mobile"]) await profile(mode);
+  for (const mode of privateTrial ? ["desk","xr"] : process.argv.includes("--comments") ? ["desk","mobile","xr"] : ["xr", "desk", "mobile"]) await profile(mode);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

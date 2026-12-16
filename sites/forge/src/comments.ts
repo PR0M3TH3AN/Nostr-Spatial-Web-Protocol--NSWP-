@@ -1,4 +1,4 @@
-// Device-only review data. This is deliberately independent of the playable recipe.
+// Local review notebook. This is deliberately independent of the playable recipe.
 import { id, validId } from "./library.js";
 import { isHex64 } from "@nswp/core";
 import * as T from "three";
@@ -190,13 +190,26 @@ export class Notebook {
     this.write({ draft: null, saved: [{ ...this.draft, text: text.trim() }, ...this.saved] });
     this.undone = [];
   }
+  import(comment: Comment) {
+    const incoming = fromFeedback(feedback(comment));
+    if (incoming.root !== this.root || incoming.world !== this.world)
+      throw Error("Open the same world and revision before importing this review.");
+    const prior = this.saved.find((c) => c.id === incoming.id);
+    if (prior) {
+      if (feedback(prior) !== feedback(incoming)) throw Error("A different local comment has this ID.");
+      return;
+    }
+    if (incoming.id === this.draft?.id) throw Error("Finish your local draft first.");
+    if (this.saved.length >= limits.saved) throw Error("Export and remove an older comment first.");
+    this.write({ ...this.page, saved: [incoming, ...this.saved] });
+  }
   remove(comment: Comment) {
     this.write({ ...this.page, saved: this.saved.filter((c) => c.id !== comment.id) });
   }
 }
 
 // An attachment is untrusted input. Bound it before computing geometry or reporting the author's text.
-export function readFeedback(raw: string) {
+export function fromFeedback(raw: string): Comment {
   if (raw.length > limits.chars) throw Error("Feedback too large.");
   const record = JSON.parse(raw);
   const ink = (Object.keys(inks) as Ink[]).find((k) => "#" + inks[k].toString(16).padStart(6, "0") === record?.color);
@@ -214,6 +227,13 @@ export function readFeedback(raw: string) {
     Math.abs(Math.hypot(...c.view.xyzw) - 1) > 1e-4
   )
     throw Error("Invalid spatial feedback.");
+  // Strip unexpected fields from the envelope, view and marks before local storage.
+  const { id, root, world, created, text, weight, view, marks } = JSON.parse(feedback(c));
+  return { id, root, world, created, text, weight, view, marks, ink: c.ink };
+}
+
+export function readFeedback(raw: string) {
+  const c = fromFeedback(raw);
   const low: Point = [Infinity, Infinity, Infinity],
     high: Point = [-Infinity, -Infinity, -Infinity];
   let count = 0;

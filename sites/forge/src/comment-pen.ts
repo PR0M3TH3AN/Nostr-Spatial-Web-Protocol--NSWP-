@@ -1,5 +1,6 @@
 import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
+import { ReviewPanel } from "./review-panel.js";
 import type { Forge } from "./forge.js";
 import { feedback, inks, limits, mm, Notebook, viewpoint, type Comment, type Ink, type Mark } from "./comments.js";
 
@@ -52,6 +53,16 @@ class InkLayer {
 
 export class CommentPen {
   book?: Notebook;
+  readonly reviews = new ReviewPanel(
+    () =>
+      this.current() && !this.active ? { book: this.book!, selected: this.selected, prefix: this.prefix } : undefined,
+    (comment) => {
+      this.index = this.book!.saved.findIndex((c) => c.id === comment.id);
+      this.removal = false;
+      this.redraw();
+    },
+    () => this.refresh(),
+  );
   private layer?: InkLayer;
   private prefix = "";
   private active?: { hand: number | "mouse"; mark: Mark; view: Comment["view"] };
@@ -122,6 +133,7 @@ export class CommentPen {
     });
   }
   close() {
+    this.reviews.close();
     this.picture = undefined;
     this.book = undefined;
     this.active = undefined;
@@ -174,6 +186,7 @@ export class CommentPen {
       this.say("Save the drawing first.");
       return false;
     }
+    this.reviews.close();
     this.removal = false;
     this.index = -1;
     const mode = this.mode === "tip" && hand === "mouse" ? "surface" : this.mode;
@@ -221,6 +234,7 @@ export class CommentPen {
   undo(redo = false) {
     if (!this.current()) return;
     if (this.active) return this.cancel();
+    this.reviews.close();
     this.attempt(() => {
       this.index = -1;
       this.removal = false;
@@ -269,7 +283,7 @@ export class CommentPen {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
-  actions(add: (r: UiAction) => void) {
+  actions(add: (r: UiAction) => void, login: () => void, requestMessages: () => boolean) {
     const row = (
       id: string,
       label: UiAction["label"],
@@ -280,9 +294,9 @@ export class CommentPen {
       add({
         id: "fg-comment-" + id,
         label,
-        hidden: () => !this.current() || !show(),
+        hidden: () => !this.current() || this.reviews.open || !show(),
         act: (v) => {
-          if (this.current() && !this.active && show()) this.attempt(() => act(v));
+          if (this.current() && !this.reviews.open && !this.active && show()) this.attempt(() => act(v));
         },
         ...extra,
       });
@@ -329,6 +343,7 @@ export class CommentPen {
       () => this.book!.redo(),
       () => !!this.book?.canRedo && !selected(),
     );
+    this.reviews.actions(add, login, requestMessages);
     row(
       "pen",
       () =>
@@ -404,7 +419,7 @@ export class CommentPen {
     );
     row(
       "delete",
-      () => (this.removal ? "Confirm delete" : "Delete comment"),
+      () => (this.removal ? "Confirm local delete" : "Delete from this device"),
       () => {
         if (!this.removal) {
           this.removal = true;

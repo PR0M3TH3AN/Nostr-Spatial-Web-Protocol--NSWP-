@@ -89,11 +89,12 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
       else if(voice.state==="working")timer=setTimeout(()=>{stopVoice();c.add();},5000);
     }catch{stopVoice();c.say("Microphone unavailable. Type instead.");}
   }
-  document.addEventListener("visibilitychange",()=>{if(document.hidden)stopVoice();});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){stopVoice();f.pen.reviews.cancelSend();}});
   window.addEventListener("pagehide",stopVoice);
   function dismiss() {
     stopVoice();
     host.hidden = true;
+    f.pen.reviews.cancelSend();
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
   }
   close.onclick = dismiss;
@@ -104,7 +105,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
   };
   let dirty = true,
     previous = "";
-  const panelKey=()=>f.panel+":"+f.blockout.tool+(f.panel==="comments"?":"+f.pen.book?.draft?.id:"");
+  const panelKey=()=>f.panel+":"+f.blockout.tool+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id:"");
   function render() {
     const section = c.view().sections.find((s) => s.id === "forge");
     if (!section) return;
@@ -117,6 +118,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
     const old = new Map([...main.querySelectorAll("input")].map((i) => [i.dataset.id!, i.value]));
     host.toggleAttribute("data-layout", f.panel==="hud" && !!f.blockout.state.game?.pieces.length);
     heading.textContent =
+      f.panel === "comments" && f.pen.reviews.open ? "Private reviews" :
       f.panel === "hud" ? "Game HUD" : f.panel === "visit" ? "Visit" : f.panel === "entities" && f.blockout.tool === "zone" ? "Volumes & doors" : f.panel;
     const tabs = document.createElement("nav");
     tabs.hidden=f.panel==="comments";
@@ -216,7 +218,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
             );
           return;
         }
-        if (c.run(row.id) && ["fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
+        if (c.run(row.id) && ["fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
           dismiss();
       };
       (row.id.startsWith("fg-tab-") ? tabs : main).append(b);
@@ -259,7 +261,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
       render();
     },
     update(covered: boolean) {
-      if (covered && !host.hidden) { stopVoice(); host.hidden = true; }
+      if (covered && !host.hidden) { stopVoice(); host.hidden = true; f.pen.reviews.cancelSend(); }
       update();
       f.inspectingComments = !host.hidden && f.panel==="comments" && f.pen.enabled;
       f.hudInspect = !host.hidden && f.panel === "hud";

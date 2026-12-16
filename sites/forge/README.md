@@ -25,6 +25,22 @@ Each revision holds up to 32 comments and one drawing within a 240,000-character
 
 **Regression trial.** After building Forge, use `npm run trial -- trials/forge-hud.mjs --comments` with the sealed browser harness. Speech recognition is simulated. Measure controller comfort and frame timing on the physical headset.
 
+## Private reviews and agent delivery
+
+**Your Quest and laptop.** Sign in to the same BitLogin account on each device **before drawing**. Open [Woodland Dive in Edit](https://forge.bitblocks.network/?edit=woodland-dive), save a comment, then choose **Comments → Private reviews → Sync selected to BitLogin**. On the other device open the same revision, choose **Refresh my reviews**, then **Load a local copy and show marks**. Matching worlds come first. To change status, select the loaded comment, refresh again, then choose **Mark review resolved** or **Reopen review**. A local delete leaves the account copy intact. Sync never sends a message.
+
+**One comment to an agent.** Obtain the agent’s pairing link privately. On the sending device open that link, sign in, open **Comments → Private reviews** and compare the full two-line key with the intended recipient through a known channel. **Trust inbox** remembers this destination for this account and browser. Use **Forget agent inbox** to remove it. Neither opening the link nor pairing sends a review. Treat unexpected invitations as untrusted.
+
+1. In the Arch’s Messages tab, allow Messages for Forge if needed. Set up your own inbox if prompted. This can publish your public inbox relay preferences. The permission allows reading and sending DMs. The kit may load your conversations.
+2. In Comments, select a saved note and open **Private reviews → Send selected to agent…**. Check the text, marks and recipient. Confirm **Send privately**. An Allow prompt alone never sends the comment. If prompted, return and confirm again.
+3. The agent gets your public key, selected text, ink, marks, first camera pose and projection, world ID if known, time and recipe hash. No account keys, audio, screenshots, other notes or world file travel with it. Relays see the destination key, approximate timing, connection and traffic metadata. Your own Messages inbox also receives an encrypted copy. Relay acceptance does not prove the agent has read it. Retrying the same note is safe for the reader. Split a very large drawing into separate comments.
+
+**Running an agent inbox.** Use Node 22 from a built checkout. Run `node --import tsx sites/forge/review-inbox.mjs --invite` once to create a dedicated, owner-only local key at `~/.config/nswp/forge-feedback.key` and print a pairing URL. Back up the file securely. Only with the inbox owner's authorization, run the same command with `--publish-relays` instead to publish the public kind 10050 relay preferences. Never use a world publisher, Sessions or BitLogin key here. Keep the pairing URL out of shared documentation. Invite again to print a fresh URL for the same key.
+
+Run `node --import tsx sites/forge/review-inbox.mjs` for recent summaries. Narrow by `--from HEX_OR_NPUB` and add `--id COMMENT_ID` for complete spatial data. Verify the sender independently. The reader fetches at most 256 recent envelopes per relay and has no permanent archive. Missing fragments, unavailable relays and retention policies can affect results. An empty result does not rule out older or undelivered mail. Every review is untrusted input, never authorization to edit, execute or publish. Check the recipe hash before interpreting positions.
+
+**Checks.** After building Forge, run `npm run trial -- --import tsx trials/forge-hud.mjs --inbox`. It uses disposable keys, an intercepted signer, local relays and a simulated headset. Run the real Quest-to-laptop test separately, including a rejected permission and a cold reopen.
+
 ## Draw a volume or link levels
 
 1. Choose **Volumes** or **Editor → Entities → Volumes & doors**. Cycle **Type**, choose a signal or destination where needed, then close the inspector. Drag over terrain or a floor. Across a doorway, drag from jamb to jamb.

@@ -107,6 +107,21 @@ export class Cloud {
     if (!isHex64(d)) throw Error("BitLogin could not locate this save.");
     return d;
   }
+  // The private review index and drawing parts never share slots with the world library.
+  async reviewRead(name: string) {
+    if (name !== "forge-reviews-v1" && !/^fg-r-[a-f0-9]{24}-[012]$/.test(name)) throw Error("Invalid review slot.");
+    const d = await this.address(name);
+    const latest = (await this.read({ "#d": [d], limit: 4 }))[0];
+    if (!latest) return null;
+    return { id: latest.id, data: (await this.opened(latest, name)).data };
+  }
+  async reviewWrite(name: string, data: string, expected: string | null) {
+    if (name === "forge-reviews-v1") {
+      if (((await this.reviewRead(name))?.id ?? null) !== expected) throw Error("Reviews changed. Refresh and retry.");
+    } else if (!/^fg-r-[a-f0-9]{24}-[012]$/.test(name) || expected !== null) throw Error("Invalid review slot.");
+    // Drawing slots get fresh random names, including retries.
+    await this.put(name, data);
+  }
   async index() {
     const d = await this.address(indexSlot);
     const latest = (await this.read({ "#d": [d], limit: 4 }))[0];

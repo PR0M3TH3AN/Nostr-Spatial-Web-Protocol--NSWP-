@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge private reviews.** Sync a selected spatial comment through BitLogin and restore it on the same revision. Send one reviewed drawing to a paired Nostr inbox with a separate confirmation.
+
 - **Forge spatial comments.** Pin a spot or draw on an editable revision. Keep notes on this device and download the selected note with its view and coordinates. Play, world saves and door images omit the review layer.
 
 - **Woodland Dive station ranger.** Mira answers questions in spatial audio, marks the trail on request after a refill and leaves play with the expedition. Authors can configure the ranger, review a dictated greeting and keep older radio-only worlds. Touch replies work during Explore.
