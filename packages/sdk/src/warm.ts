@@ -23,6 +23,7 @@
  * `WARM.withinMs` at most, and what it hadn't finished is left to the first frame, as before.
  */
 import type * as THREE from "three";
+import { labelAtlas, type AtlasRenderer } from "./label-atlas.js";
 
 export const WARM = {
   /** The longest the warm waits for the browser to finish compiling, in ms: past it, the rest is left to the first frame. */
@@ -54,6 +55,12 @@ export async function warmPrograms(renderer: THREE.WebGLRenderer, scene: THREE.O
   if (renderer.xr?.isPresenting) return counted(false);
   let whole = true;
   try {
+    // The shared label atlas makes its meshes in the scene's own drawing (label-atlas.ts): put them in now, and their
+    // words on their pages, so their program is made here too and nothing of theirs is left to the first frame.
+    if ((scene as THREE.Scene).isScene) {
+      scene.updateMatrixWorld();
+      labelAtlas.frame(renderer as unknown as AtlasRenderer, scene, camera);
+    }
     // compileAsync where three has it (r158 on): it waits on the browser's own threads where it can. compile, else.
     const made = typeof renderer.compileAsync === "function" ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera));
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -105,9 +105,11 @@ describe("a wire frame, for a neon place", () => {
 
 describe("a hall's doorways drawn without waste (BitPortal's soak trial, 2026-12-03)", () => {
   const counted = () => {
-    const made = { canvases: 0 };
+    const made = { canvases: 0, signs: 0 };
     (globalThis as { Path2D?: unknown }).Path2D ??= class {};
-    (globalThis as { document?: unknown }).document = { createElement: () => (made.canvases++, { width: 0, height: 0, getContext: () => pen }) };
+    // A sign is drawn on a rounded panel: each panel drawn is a sign drawn.
+    const counting = new Proxy({}, { get: (_t, key) => (key === "roundRect" ? () => void made.signs++ : (pen as Record<string | symbol, unknown>)[key]), set: () => true });
+    (globalThis as { document?: unknown }).document = { createElement: () => (made.canvases++, { width: 0, height: 0, getContext: () => counting }) };
     return made;
   };
 
@@ -131,18 +133,21 @@ describe("a hall's doorways drawn without waste (BitPortal's soak trial, 2026-12
     const { createPortalGate } = await import("../src/home.js");
     const made = counted();
     const gate = createPortalGate({ url: "https://world.example/" }, { label: "A world" });
-    const atFirst = made.canvases;
+    const atFirst = made.signs;
+    const canvases = made.canvases;
     gate.setCategory("game");
     gate.setItems({ items: "none" });
     gate.setRating("★ 4.5 (12)");
-    expect(made.canvases).toBe(atFirst);
+    expect(made.signs).toBe(atFirst);
     await Promise.resolve();
-    expect(made.canvases).toBe(atFirst + 1);
+    expect(made.signs).toBe(atFirst + 1);
+    // Drawn again on its own canvas (in the label atlas, only its own rectangle is sent again): no canvas made.
+    expect(made.canvases).toBe(canvases);
     // The same again: nothing drawn.
     gate.setCategory("game");
     gate.setRating("★ 4.5 (12)");
     await Promise.resolve();
-    expect(made.canvases).toBe(atFirst + 1);
+    expect(made.signs).toBe(atFirst + 1);
     gate.dispose();
   });
 

@@ -21,6 +21,7 @@ import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPER
 import { hyperspaceMaterial, leadsToMainPlace, mainDoorDetail, mainDoorFrameGeometry, mainDoorStill } from "./main-door.js";
 import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, addTable, addWall, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH } from "./models.js";
 import { createPortalWindow, textSprite, type PortalWindowOptions } from "./three.js";
+import { makeLabel, setLabelText, type LabelMaker } from "./label-atlas.js";
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
 import type { Offer } from "@nswp/core";
 import { mayFetchUnasked } from "./unasked.js";
@@ -372,12 +373,10 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   let items: string | null = null;
   const setLabel = (label: string) => {
     said = label;
-    if (sign) {
-      group.remove(sign);
-      sign.material.map?.dispose();
-      sign.material.dispose();
-    }
-    sign = textSprite(`${label}\n${addressLine(destination, category)}${rating ? `\n${rating}` : ""}${items ? `\n${items}` : ""}`, textColor, 2.2);
+    const words = `${label}\n${addressLine(destination, category)}${rating ? `\n${rating}` : ""}${items ? `\n${items}` : ""}`;
+    // Drawn again on the same sign: in the label atlas, only its own rectangle is sent again.
+    if (sign && setLabelText(sign, words)) return;
+    sign = textSprite(words, textColor, 2.2);
     sign.position.set(0, main ? MAIN_DOOR_SIGN_HEIGHT : PORTAL_SIGN_HEIGHT, 0);
     group.add(sign);
   };
@@ -564,12 +563,11 @@ async function hangPicture(url: string, sha256: string, picture: THREE.Mesh, max
   }
 }
 
-let haloTexture: THREE.Texture | null = null;
-/** A soft round glow, to put round something that gives off light. */
-export function createHalo(color: THREE.ColorRepresentation, size: number): THREE.Sprite {
-  if (!haloTexture) {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 128;
+/** A halo's glow, painted once for each: white, fading out from the middle. Its colour is the sprite's tint. */
+const haloLook: LabelMaker = {
+  paint(canvas) {
+    canvas.width = 128;
+    canvas.height = 128;
     const g = canvas.getContext("2d")!;
     const fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     fade.addColorStop(0, "rgba(255,255,255,0.9)");
@@ -578,9 +576,25 @@ export function createHalo(color: THREE.ColorRepresentation, size: number): THRE
     fade.addColorStop(1, "rgba(255,255,255,0)");
     g.fillStyle = fade;
     g.fillRect(0, 0, 128, 128);
-    haloTexture = new THREE.CanvasTexture(canvas);
+  },
+  shape() {},
+};
+let haloShared: THREE.Texture | null = null;
+/** The halo's glow as one picture for every lamp's pool of light on the floor (a mesh, not a sprite). */
+function haloPicture(): THREE.Texture {
+  if (!haloShared) {
+    const canvas = document.createElement("canvas");
+    haloLook.paint(canvas, "halo");
+    haloShared = new THREE.CanvasTexture(canvas);
   }
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  return haloShared;
+}
+/**
+ * A soft round glow, to put round something that gives off light. Drawn from the shared label atlas: added light
+ * comes out the same in any order, so a world's halos are one draw together, where each was a draw of its own.
+ */
+export function createHalo(color: THREE.ColorRepresentation, size: number): THREE.Sprite {
+  const halo = makeLabel("halo", haloLook, { color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   halo.scale.setScalar(size);
   return halo;
 }
@@ -647,8 +661,7 @@ function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Col
       // Nothing here is lit by lights, so a lamp's light is drawn: a glow round the lantern and a pool on the floor.
       const halo = createHalo(accent, 1.5);
       halo.position.y = 1.64;
-      const pool = createHalo(accent, 1);
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), new THREE.MeshBasicMaterial({ map: pool.material.map, color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), new THREE.MeshBasicMaterial({ map: haloPicture(), color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = 0.012;
       g.add(halo, disc);
