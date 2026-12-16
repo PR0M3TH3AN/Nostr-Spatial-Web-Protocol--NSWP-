@@ -34,6 +34,37 @@ describe("wordEndsFromText", () => {
     expect(ends(wordEndsFromText(sung(["greet", false], ["~", false], ["with", true]), ""))).toEqual([false, false, true]);
   });
 
+  it("mends a word sung on one more syllable than it is written with, its last letters written twice", () => {
+    // Messiah No. 4: "re-veal-ed" in the archive is "re" "vealed" "led", which read "revealed led" or "revealedled".
+    const text = "And the glory of the Lord shall be revealed, and all flesh shall see it together";
+    const held = wordEndsFromText(sung(["re", false], ["~", false], ["vealed", false], ["~", false], ["~", false], ["led", true]), text);
+    expect(held.map((x) => x.text).join("")).toBe("re~vea~~led");
+    expect(ends(held)).toEqual([false, false, false, false, false, true]);
+    const close = wordEndsFromText(sung(["re", false], ["vealed", false], ["led", true]), text);
+    expect(close.map((x) => x.text)).toEqual(["re", "vea", "led"]);
+    expect(close.map((x) => x.vowel)).toEqual(["a", "a", "a"]);
+  });
+
+  it("holds a syllable written again on its next note, inside the archive's word, as a ~", () => {
+    // The Doxology: "Ho" "ly" "ly", "Ho" "Ho" "ly" and "and" "and", read "Holyly", "Hoholy" and "andand".
+    const text = "Praise Father, Son, and Holy Ghost.";
+    const said = (s: PerformanceSyllable[]) => s.map((x) => [x.text, x.wordEnd]);
+    const out = wordEndsFromText(sung(["Ho", false], ["ly", false], ["ly", true], ["Ghost", true]), text);
+    expect(said(out)).toEqual([["Ho", false], ["ly", false], ["~", true], ["Ghost", true]]);
+    expect(out.map((x) => x.vowel)).toEqual(["a", "a", "a", "a"]);
+    expect(said(wordEndsFromText(sung(["Ho", false], ["Ho", false], ["ly", true]), text))).toEqual([["Ho", false], ["~", false], ["ly", true]]);
+    expect(said(wordEndsFromText(sung(["and", false], ["and", true], ["Ho", false], ["ly", true]), text))).toEqual([["and", false], ["~", true], ["Ho", false], ["ly", true]]);
+    // A word the archive ends between ("the glory, the glory"), or two syllables that begin a word of the text's, stay.
+    expect(said(wordEndsFromText(sung(["glo", false], ["ry", true], ["glo", false], ["ry", true]), "the glory, the glory"))).toEqual([["glo", false], ["ry", true], ["glo", false], ["ry", true]]);
+    expect(said(wordEndsFromText(sung(["mur", false], ["mur", true]), "a murmur"))).toEqual([["mur", false], ["mur", true]]);
+  });
+
+  it("leaves a word alone where the next syllable is a word of the text's, or its letters aren't written twice", () => {
+    // "that" ~ "at": both the text's words, so two words.
+    expect(wordEndsFromText(sung(["that", false], ["~", false], ["at", true]), "that at the door").map((x) => [x.text, x.wordEnd])).toEqual([["that", true], ["~", false], ["at", true]]);
+    expect(wordEndsFromText(sung(["greet", false], ["~", false], ["with", true]), "Whom angels greet with anthems").map((x) => x.text)).toEqual(["greet", "~", "with"]);
+  });
+
   it("matches letters only, as the text writes them, accents and apostrophes included", () => {
     expect(ends(wordEndsFromText(sung(["Si", false], ["~", false], ["nai's", true]), "On Sinai's height"))).toEqual([false, false, true]);
     expect(ends(wordEndsFromText(sung(["bless", false], ["~", false], ["èd", true]), "blessèd"))).toEqual([false, false, true]);

@@ -20,6 +20,9 @@
 - **Done looks like:** COMBATRIG's seated route in BitBrowser on the owner's Quest 3S at 72 Hz with few missed frames,
   measured by the meter, and no worse than the Quest's own browser.
 - **State:** asked (2026-12-14); first in Up next.
+- **The plan, after the 2026-12-15 play test (owner: "less than 20 fps"):** [combatrig-on-quest](combatrig-on-quest.md):
+  where the main thread goes, the Quest tier (COMBATRIG #45), the infantry cuts, the Quest render path (approved) and
+  the build freezes, with the PR order.
 - **COMBATRIG moves to Worlds (2026-12-14):** Astra handed the game over over the Sessions bridge (now live, Astra and
   the orchestrator talking both ways), suggesting Claude's Worlds session take it as its project; asked, the owner:
   "Yes, Worlds owns it". Worlds starts from Astra's handoff (COMBATRIG backlog bitp-4, `docs/bitportal/quest-handoff.md`

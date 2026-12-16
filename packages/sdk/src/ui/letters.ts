@@ -47,8 +47,13 @@ export interface LettersView {
 export interface LettersOptions {
   /** Who it is with, as a name. A function is asked each time: a name may arrive late. */
   with: string | (() => string);
-  /** The conversation so far, oldest first. Asked each time it is drawn. */
-  lines(): Omit<LetterLine, "state">[];
+  /**
+   * The conversation so far, oldest first. Asked each time it is drawn. A line may say it is still on its way or
+   * wasn't sent (`state`), where whoever fills it holds those too (a tab the client lends: lent-tab.ts).
+   */
+  lines(): (Omit<LetterLine, "state"> & { state?: LetterLine["state"] })[];
+  /** How the last thing sent went, where whoever fills it knows better than this does. "" for nothing to say. */
+  said?(): string;
   /** Seal and send what they wrote. Resolves to whether it went, and a few words if it didn't. */
   send(text: string): Promise<{ ok: boolean; said: string }>;
   /** The visitor is looking at it. */
@@ -162,7 +167,7 @@ export function createUiLetters(changed: () => void, now: () => number = () => D
     view() {
       const name = typeof opts?.with === "function" ? opts.with() : (opts?.with ?? "");
       // What is on its way, or didn't go, stands where it was written: not after everything that came later.
-      const given: LetterLine[] = opts ? opts.lines().map((l) => ({ ...l, state: "out" as const })) : [];
+      const given: LetterLine[] = opts ? opts.lines().map((l) => ({ ...l, state: l.state ?? ("out" as const) })) : [];
       let lines: LetterLine[];
       if (opts?.ordered) {
         // In the order given, and what is on its way after the last line that isn't later than it.
@@ -178,7 +183,7 @@ export function createUiLetters(changed: () => void, now: () => number = () => D
         title: name && opts?.title ? opts.title(name) : name ? `${name}, privately` : "Private messages",
         with: name,
         lines,
-        said,
+        said: said || (opts?.said?.() ?? ""),
         lead: name && opts?.lead ? opts.lead(name) : name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
         limit: opts?.limit ?? MESSAGE_LIMITS.chars,
         suggestion: suggested(),

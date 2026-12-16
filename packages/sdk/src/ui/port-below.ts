@@ -22,6 +22,7 @@ import { ICONS, type IconName } from "./icons.js";
 import { BAR_FIRST, STANDARD_TABS, standardTab, type Controls, type UiAction, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./model.js";
 import type { WorldPort } from "./port.js";
 import { sheetOf } from "./sheet-box.js";
+import { createLending, type LendOptions } from "./lend-tab.js";
 import { addViewCover } from "../view-covers.js";
 import { soundNoteAbove } from "../sound-note.js";
 import { coloursFromLook, mixHex, type WorldColours } from "./theme.js";
@@ -374,6 +375,14 @@ export interface MenuBelow {
    * the Bag's own, here. A world lets a thing's logic run unasked only for the very script named.
    */
   hold(item: string, how?: { tints?: Record<string, string>; script?: string }): Promise<boolean>;
+  /**
+   * Lend a tab of the client's own to the page in the frame, to draw in its own menu where the client's can't be seen
+   * (a headset session), or take it back (null): protocol/02-doors.md, "A tab the client lends". Only to the page
+   * that said `here`, and only until another comes up: lend again for each page that may have it. Whatever is lent,
+   * that page can read and press, so lend only to one trusted as the visitor's own (BitPortal: a world announced by
+   * a key they listed as theirs). Its conversation goes with it only where `letters` says it is the tab's.
+   */
+  lendTab(section: string | null, o?: LendOptions): void;
   dispose(): void;
 }
 
@@ -680,7 +689,10 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       /* the frame has gone */
     }
   };
+  // A tab of the client's own, lent to the page in the frame (lend-tab.ts): nothing lent to a page until it is lent to it.
+  const lending = createLending(say, controls);
   const drop = () => {
+    lending.drop();
     coloursMayGo();
     const had = !!world || speaks || !!origin;
     origin = "";
@@ -743,6 +755,8 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       forget();
       saidPlaying = false;
       pictures.clear();
+      // What was lent was lent to the page before: this one has none until the client lends it again.
+      lending.drop();
       origin = typeof e.origin === "string" ? e.origin : "";
       speaks = menuVersionOf(data) > 0 && !!origin && origin !== "null";
       if (speaks) {
@@ -802,6 +816,8 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       return changed();
     }
     if (word.what === "key") return void menu?.pressKey(word.key);
+    // A press on the tab this client lent the page: acted on only for an id it last lent, as that row's kind allows.
+    if (word.what === "tabPress") return void lending.press(word.id, word.typed);
     if (word.what === "show") return void shown(word.show);
     if (word.what === "mic") {
       // Read now, as the word comes: the visitor's press in the frame is this page's activation too, for a moment.
@@ -1045,6 +1061,10 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     signOut() {
       say({ sign: "out" });
     },
+    lendTab(section, o) {
+      if (!speaks && section !== null) return;
+      lending.lend(section, o);
+    },
     hold(item, how = {}) {
       if (!speaks) return Promise.resolve(false);
       say({ settings: { holding: item ? { item, ...(how.tints && Object.keys(how.tints).length ? { tints: how.tints } : {}), ...(how.script ? { script: how.script } : {}) } : "" } });
@@ -1068,6 +1088,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       if (coloursAre) controls.setTheme({});
       if (skinAre) controls.setSkin(undefined);
       forget();
+      lending.drop();
       frame.removeEventListener("load", onLoad);
       hear.removeEventListener("message", onMessage);
       stopControls();

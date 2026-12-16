@@ -161,6 +161,15 @@ screen reader ("Pay, from the Gallery"): in a tab both fill, a tab of the world'
 card. The client's own keys come first on the bar and the world's after them behind a line; in the Bag, what is in hand
 comes after the client's own rows. Nothing to add in a world: its rows are marked by whoever draws them.
 
+**A tab the client lends** (protocol/02-doors.md, "A tab the client lends"): in a headset only the world draws, so a
+client may lend one of its own tabs to the world in its frame, which draws it in its own menu. The client says which,
+and to which page: `below.lendTab("agents", { from, letters })` lends that tab of `from` (the port's own controls unless
+said), with the conversation it has up where `letters()` says it is the tab's; `below.lendTab(null)` takes it back. It
+is lent to the page in the frame now and to no other: lend again for each page that may have it. Its rows are said with
+their ids, and a press comes back only for an id last lent, as its kind allows; anything else is refused. The world
+can read and press whatever is lent, so lend only to a world trusted as the visitor's own. Nothing to add in a world:
+`portAbove` draws a lent tab after its own (ids begin `lent:`), sends presses up, and never describes it back.
+
 **Camera** takes a picture of what the visitor sees, a selfie, or a clip of up
 to thirty seconds, and saves it to their device. Nothing is sent anywhere.
 `addCameraControls` adds it.
