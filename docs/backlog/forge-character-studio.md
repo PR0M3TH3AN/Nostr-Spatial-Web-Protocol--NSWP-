@@ -1,4 +1,4 @@
-# A character studio in the Forge: design in VR with an agent, then give it a mind
+# A studio in the Forge for characters and items: design in VR with an agent, capture motion, give it a mind
 
 - **Asked:** 2026-12-16, by the owner: "for Forge, we have a level editor, and I'd like to have some sort of character
   creator that could be used with our comments tools and being able to have the model, an agent model, like make
@@ -44,6 +44,34 @@
 - The agent's side: reading a review (marks, view, words), editing a GLB, and publishing through the person's
   approval. The agent never holds the person's key: it proposes, and the person signs at one press.
 - Looks step 3, so characters move with their own clips.
+
+## Widened the same day: one studio for everything made, and motion captured in VR
+
+- **Asked:** 2026-12-16, by the owner, right after: "maybe it's the same kind of editor, and we don't call it the
+  character editor, maybe it's some general editor that can be used for characters, for items, their effects, how
+  they shoot, what they look like, their models, all that kind of stuff. And then, because the player is in VR, we
+  could also capture animation, at least some points of animation, with some rigging, tweening in between what we
+  know about what the user is doing. That's just a thought. I'm not exactly sure how to work that out."
+- **One studio, several kinds of thing:**
+  - a character: a look and an NPC;
+  - an item: held, placed or worn;
+  - an item's behaviour: its effects, what it sends and how (NSWP-17's `sends`, `rounds`, `effects`, `aim`, `does`),
+    and its script, which the owner decided is in the first version.
+
+  The model, the comments-to-an-agent loop, the live reload and the one-press publish are shared. Only the panel of
+  properties differs by kind. It publishes through the kit's `publishItem` and `publishLook`.
+- **Motion captured in VR (a proposal, to be tried):**
+  - A Quest gives the head and both hands, as controllers or as 25 tracked joints a hand. The studio records those
+    poses over time as keyframes.
+  - Inverse kinematics fits them to the character's rig: arms and spine from the head and hands, legs worked out from
+    the head's height and steps.
+  - The kit eases between keyframes and cleans them (smoothing, loop points), then writes the result as a named clip
+    in the model's GLB: wave, point, reload, aim, talk, idle.
+  - Best for the upper body: gestures, tool and weapon motions, a reload. Walking stays procedural (the kit's own
+    walk) unless a maker records one.
+  - It fits looks step 3 (a model's own clips) and items' `clips` (an item's reload, a lever pulled). The clip goes to
+    Blossom with the model, at the same press.
+  - To try first: record hands-and-head into a clip on one rig, play it back in a world, and judge it in the headset.
 
 ## Must not
 
