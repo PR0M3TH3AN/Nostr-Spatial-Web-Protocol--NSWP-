@@ -12,9 +12,12 @@
 //
 //   npm run trial -- trials/voice.mjs
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:https";
+import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { SEALED, NO_ICE, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { NO_ICE, ROOT as NSWP, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://tour.test";
@@ -39,9 +42,13 @@ setTimeout(() => {
 // ---- The build, read from the folders.
 {
   const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
-  const files = readdirSync(ASSETS).sort();
+  // The kit's own voice files, and the four it takes from the kit's one copy of CHIMERA (scripts/site-webassembly.mjs).
+  const { VOICE_FROM_CHIMERA } = await import(join(NSWP, "scripts", "site-webassembly.mjs"));
+  const CHIMERA = join(NSWP, "packages", "sdk", "assets", "chimera", "60ae9f9");
+  const from = (f) => (VOICE_FROM_CHIMERA.includes(f) ? join(CHIMERA, f) : join(ASSETS, f));
+  const files = [...readdirSync(ASSETS), ...VOICE_FROM_CHIMERA].sort();
   const served = existsSync(join(DIST, "voice", "kit")) ? readdirSync(join(DIST, "voice", "kit")).sort() : [];
-  check("build: the Tour serves every voice file, licences beside them, byte for byte", files.join() === served.join() && files.every((f) => sha(join(ASSETS, f)) === sha(join(DIST, "voice", "kit", f))), { files, served });
+  check("build: the Tour serves every voice file, licences beside them, byte for byte", files.join() === served.join() && files.every((f) => sha(from(f)) === sha(join(DIST, "voice", "kit", f))), { files, served });
   check("build: the Grove, which doesn't switch it on, has none of them", !existsSync(join(GROVE, "voice")), readdirSync(GROVE));
   const csp = (dist) => {
     const h = siteRules(dist)("/");
@@ -53,21 +60,30 @@ setTimeout(() => {
   check("build: the Grove's rules don't", /script-src 'self'(;|$)/.test(grove) && !/wasm/.test(grove), grove);
 }
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=user-gesture-required"] });
+// ---- The world, served for real on this machine. Not through the browser's interception: an audio worklet's own
+// fetch goes past that, straight to the network (trials/front-room-lib.mjs, 2026-11-21), and the voice is a worklet.
+// tour.test is mapped to this server and every other name to nothing, so the page still reaches nothing else.
+const PORT = Number(process.env.VOICE_PORT ?? 8447);
+const asked = [];
+const certs = mkdtempSync(join(tmpdir(), "voice-trial-"));
+writeFileSync(join(certs, "names.cnf"), `[req]\ndistinguished_name=n\n[n]\n[x]\nsubjectAltName=DNS:${new URL(WORLD).hostname}\n`);
+execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", join(certs, "key.pem"), "-out", join(certs, "cert.pem"), "-days", "1", "-subj", "/CN=voice-trial", "-config", join(certs, "names.cnf"), "-extensions", "x"], { stdio: "ignore" });
+const spki = execFileSync("sh", ["-c", `openssl x509 -in "${join(certs, "cert.pem")}" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`]).toString().trim();
+const server = createServer({ cert: readFileSync(join(certs, "cert.pem")), key: readFileSync(join(certs, "key.pem")) }, (req, res) => {
+  const url = new URL(req.url ?? "/", WORLD);
+  asked.push(url.pathname);
+  const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
+  if (!on.startsWith(DIST) || !existsSync(on)) return void res.writeHead(404, { "content-type": "text/plain" }).end("not here");
+  res.writeHead(200, { ...siteRules(DIST)(url.pathname), "content-type": TYPES[extname(on)] ?? "application/octet-stream", "cache-control": "no-cache" }).end(readFileSync(on));
+});
+await new Promise((ok) => server.listen(PORT, "127.0.0.1", ok));
+const SERVED = [`--host-resolver-rules=MAP ${new URL(WORLD).hostname} 127.0.0.1:${PORT}, MAP * ~NOTFOUND`, "--disable-background-networking", "--disable-features=WebRtcHideLocalIpsWithMdns", `--ignore-certificate-errors-spki-list=${spki}`];
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SERVED, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=user-gesture-required"] });
 
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.addInitScript(`window.__nswpTrial = { gate: true }; ${NO_ICE}`);
-  const asked = [];
-  await ctx.route("**/*", (route) => {
-    const url = new URL(route.request().url());
-    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin !== WORLD) return route.abort();
-    asked.push(url.pathname);
-    const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
-    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
-    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
-  });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -79,7 +95,10 @@ try {
   const drawn0 = await ev(() => window.__nswpTest.framesDrawn());
   await until(() => ev((d) => window.__nswpTest.framesDrawn() > d + 30, drawn0), 90000);
 
-  check("before anyone talks: the voice isn't loaded, and none of its files asked for", (await ev(() => window.__nswpTest.voice())) === null && !asked.some((p) => p.startsWith("/voice/")), asked.filter((p) => p.startsWith("/voice/")));
+  // A world with a speaking character makes its voice with the character (its code, a few kB); the voice's files (the
+  // wasm, the dictionary, the worklet) are fetched only when the first line is said.
+  const unsaid = await ev(() => window.__nswpTest.voice());
+  check("before anyone talks: nothing made or played, and none of the voice's files asked for", (unsaid === null || (unsaid.made === 0 && unsaid.played === 0)) && !asked.some((p) => p.startsWith("/voice/")), { status: unsaid, asked: asked.filter((p) => p.startsWith("/voice/")) });
 
   // Near the guide, facing it: 1.6 m east of it, turned a quarter to the left of -Z (to face west, where it stands).
   await ev(() => {
@@ -151,6 +170,7 @@ try {
   await ctx.close();
 } finally {
   await browser.close();
+  server.close();
 }
 
 console.log(JSON.stringify(results, null, 2));
