@@ -19,6 +19,7 @@ import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
 import { markSigningIn } from "./signing-in.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { tellRefused } from "./refused.js";
+import { ITEM_REFUSALS, isItemAsked, itemAskOf, type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { BAG_ADD_REFUSALS, isLookAsked, isLookAskModel, LOOK_ASK_PARTS, LOOK_REFUSALS, lookAskValue, type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
 import { cleanChallenge, cleanSessionsText, isSessionsAuthAsked, isSessionsSealAsked, readSessionsMessage, type SessionsRumor } from "@nswp/core";
@@ -373,6 +374,14 @@ export interface WorldSigner {
    * refusal, with why where the signer may say (`guest`, `parts`, `model`, `slow`); null for a plain no.
    */
   look(parts: LookAskParts, model?: LookAskModel): Promise<LookAsked>;
+  /**
+   * Ask the visitor to publish an item they made here (BitLogin's `item` ask): `makeItem`'s description and files.
+   * Their signer saves the files where they keep theirs, builds the note naming them, shows it in words, and signs and
+   * publishes it at one press. Call it from a press. What comes back is checked: their key, really signed, exactly that
+   * item, each file at an address naming its hash. Or a refusal, with why where the signer may say; `unanswered`
+   * where it never answered at all (a sign-in address that doesn't take items yet).
+   */
+  item(made: { item: MadeDescription; files: MadeFiles }): Promise<ItemAsked>;
   /** Be told when its state changes. Returns how to stop. */
   onChange(fn: () => void): () => void;
   /**
@@ -414,6 +423,9 @@ export type BagAdded = { event: NostrEvent; had: boolean } | { refused: BagAddRe
 
 /** What came of asking the visitor to wear a look: the look note their signer signed (and published), or why not. */
 export type LookAsked = { event: NostrEvent } | { refused: LookRefusal | null };
+
+/** What came of asking the visitor to publish an item: the note their signer signed and published, with where its files were saved; or why not. */
+export type ItemAsked = { event: NostrEvent; files: { model: ItemFile; thumb?: ItemFile; script?: ItemFile } } | { refused: ItemRefusal | null; unanswered?: true };
 
 const NONE: WorldSigner = {
   state: "none",
@@ -481,6 +493,7 @@ const NONE: WorldSigner = {
   achieve: async () => null,
   bagAdd: async () => ({ refused: null }),
   look: async () => ({ refused: null }),
+  item: async () => ({ refused: null }),
   onChange: () => () => {},
   whenAnswered: async () => {},
   dispose() {},
@@ -676,7 +689,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     }
   };
   /** Put a question to the visitor themselves, and read its answer. A signer that doesn't do this says nothing: then there is none. */
-  const putToThem = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, o: { within?: number; drawn?: () => void } = {}): Promise<T | null> =>
+  const putToThem = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, o: { within?: number; drawn?: () => void; unanswered?: () => void } = {}): Promise<T | null> =>
     new Promise((done) => {
       // One at a time, as the sign-in address keeps them: a new question ends the one before.
       for (const [id, earlier] of put) {
@@ -688,8 +701,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
           changed();
         }
       }
+      // Nothing at all within this: not even "asking" (once it comes, this is replaced by the person's own time).
       const timer = setTimeout(() => {
         put.delete(request.id);
+        o.unanswered?.();
         done(null);
       }, o.within ?? 8000);
       put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer, ...(o.drawn ? { drawn: o.drawn } : {}) });
@@ -1300,6 +1315,24 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
             ? { refused: (LOOK_REFUSALS as readonly unknown[]).includes(reply.why) ? (reply.why as LookRefusal) : null }
             : null,
       ).then((got) => got ?? { refused: null });
+    },
+    item(made) {
+      if (state !== "unlocked" || !frame || !pubkey) return Promise.resolve({ refused: null });
+      if (guest === true) return Promise.resolve({ refused: "guest" });
+      if (!made?.item || !made.files?.model) return Promise.resolve({ refused: "item" });
+      const who = pubkey;
+      let unanswered = false;
+      return putToThem<ItemAsked>(
+        { t: "item", id: `i${++n}`, ...itemAskOf(made) },
+        (reply) => {
+          if (reply.t === "signed") {
+            const files = verifyEvent(reply.event) ? isItemAsked(reply.event, { pubkey: who, item: made.item, files: made.files }) : null;
+            return files ? { event: reply.event, files } : { refused: null };
+          }
+          return reply.t === "refused" ? { refused: (ITEM_REFUSALS as readonly unknown[]).includes(reply.why) ? (reply.why as ItemRefusal) : null } : null;
+        },
+        { unanswered: () => (unanswered = true) },
+      ).then((got) => got ?? (unanswered ? { refused: null, unanswered: true as const } : { refused: null }));
     },
     achieve(world, achievement, title) {
       if (state !== "unlocked" || !frame) return Promise.resolve(null);

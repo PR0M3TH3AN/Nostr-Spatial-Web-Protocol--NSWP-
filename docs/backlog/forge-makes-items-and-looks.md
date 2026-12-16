@@ -11,8 +11,9 @@
   - BitLogin: suggesting the host in a new account's file-server list (kind 10063), with the person's yes.
 - **State:** building. On NSWP main: item tag vectors (1834, and for a thing for sale 1844), `makeItem` (1843, with
   a held thing's script), and `signer.look`, `makeLook` and `publishLook` (1857), with two presses (save, then sign)
-  until BitLogin's one-press look is live. BitRelay's Blossom is live (2026-12-16) and in `FILE_HOSTS`. BitLogin's `item` ask and its look with the model's bytes are on its beta
-  (its PR 234); they are not yet live at bitlogin.network.
+  until BitLogin's one-press look is live. BitRelay's Blossom is live (2026-12-16) and in `FILE_HOSTS` (1859). Kit
+  next: `signer.item` and `publishItem`, at one press. BitLogin's `item` ask and its look with the model's bytes are on
+  its beta (its PR 234); they are not yet live at bitlogin.network, where an item ask gets no answer (`unanswered`).
 - **Decided (2026-12-16):**
   - Scripted items are in the first version. The owner: "let's go ahead and use scripted items in the first version
     and just finish up whatever you need for that to work." A script runs only as NSWP-17's box allows, and each person
@@ -77,15 +78,22 @@ once and shared by every world that uses it.
 
 - **A page can tell what the signer takes** (asked by Astra, 2026-12-16). Today BitLogin's `state` names no abilities,
   and live BitLogin drops an ask it doesn't know, or a `look` over 4 KB with bytes, without a reply: a page sees only a
-  timeout. BitLogin first: `takes: ["item", "look-bytes"]` in `state`. Then the kit: `signer.takes(...)`;
-  `publishItem` refuses at once with `why: "unsupported"`, and `publishLook` uses one press where `look-bytes` is
-  taken and today's three where it isn't.
+  timeout (`publishItem` says `unanswered` after 8 seconds). BitLogin agreed (2026-12-16, for its release after its
+  current one; not built yet, and its PR documents the shapes before the kit relies on them):
+  - `state` gains `takes`, the ask kinds answered at that address now (e.g. `sign`, `item`, `look`, `look-bytes`,
+    `files`, `tip`; a kind closed there is left out), and `most`, the largest message in bytes it reads. The same for
+    everyone at that address; no `takes` means an older BitLogin.
+  - Then the kit: `signer.takes(...)`; `publishItem` refuses at once with `why: "unsupported"`, and an ask over `most`
+    is never sent; `publishLook` uses one press where `look-bytes` is taken and today's three where it isn't.
 - **What was saved, on a failure** (Astra, 2026-12-16). `publishLook`, and `publishItem` when built, return the
   addresses of files already saved when a later step fails, so the Studio can show them or offer to delete them.
 - **Why a save failed, told to the page** (Astra, 2026-12-16: quota, per-file limit and retry errors). Today a failed
   `saveFile` is `null`: BitLogin tells the person on its own page and gives a world no reason, and no server says its
-  limits ahead (BitLogin docs/files.md). BitLogin first: a `why` on `file-save` refusals (`too-large`, `full`,
-  `host`, `slow`). Then the kit passes it on with words, as it does the `item` and `look` asks' `files` and `host`.
+  limits ahead (BitLogin docs/files.md). BitLogin agreed (2026-12-16, with `takes`) one vocabulary for every ask that
+  saves, `file-save`, `item` and `look` alike: `too-large` (a retry won't help), `full` (room or payment), `host`
+  (none chosen or answered; a retry may help), `slow` (over the ask limit; retry after a minute), `no` (declined; don't
+  ask again unasked). `files` then means the wrong kind only; until then the kit reads it as possibly too large. Then
+  the kit passes each on with words, and says which may be retried.
 - **Watching a placed piece for revisions:** its own entry, [watch-a-signed-asset.md](watch-a-signed-asset.md).
 
 ## Must not

@@ -231,7 +231,9 @@ never writes a look itself:
   will (`makeLook` in `@nswp/core`, against `LOOK_BUDGET`), and saves it in public with `saveFile`. It keeps their
   current colours and shape, and asks for the look naming the model.
 - For now that is one press to save the model, one for its picture, and one to sign. It becomes one press once
-  BitLogin's `look` with the model's bytes is live.
+  BitLogin's `look` with the model's bytes is live. Where a later step fails, `saved` says which files were already
+  saved, and where: they stay in the visitor's files.
+- An item made on your page is published the same way, at one press: `publishItem` ([making-an-item.md](making-an-item.md)).
 
 Whatever you do, try to keep the **mark** visible: a five-by-five pattern from
 the visitor's key (`markGrid(look.mark)` in `@nswp/core`). It is the one thing
