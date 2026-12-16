@@ -133,7 +133,7 @@ const brotli = (file, length) => {
 // In every page and frame, before anything of the page's own: WebGL's own counts, frames, long tasks.
 const INSTRUMENT = `(() => {
   if (window.__perf) return;
-  const P = window.__perf = { frames: [], work: [], gl: [], firstDraw: null, ready: null, long: [], loaf: [], live: { tex: 0, buf: 0, prog: 0, texBytes: 0 }, made: { tex: 0, buf: 0, prog: 0, ctx: 0 }, uploadsBy: {}, paramStacks: new Map() };
+  const P = window.__perf = { frames: [], frameAt: [], work: [], gl: [], firstDraw: null, ready: null, long: [], loaf: [], live: { tex: 0, buf: 0, prog: 0, texBytes: 0 }, made: { tex: 0, buf: 0, prog: 0, ctx: 0 }, uploadsBy: {}, paramStacks: new Map() };
   const now = () => performance.now();
   let f = { getParams: 0, calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 };
   const zero = () => ({ getParams: 0, calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 });
@@ -211,7 +211,7 @@ const INSTRUMENT = `(() => {
   // first in each frame and closes the one before.
   let last = null;
   const tick = (t) => {
-    if (last !== null) { P.frames.push(t - last); P.gl.push(f); }
+    if (last !== null) { P.frames.push(t - last); P.frameAt.push(t); P.gl.push(f); }
     f = zero();
     last = t;
     requestAnimationFrame(tick);
@@ -492,14 +492,16 @@ async function visit(device, tryScript = TRY) {
   };
   const heardBefore = (await heardNow()).length;
   // The window: SECONDS, a quarter facing each way. Counters cleared at its start.
-  await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.work = []; P.gl = []; P.long = []; P.loaf = []; P.xr0 = P.xrFrames; P.uploadsBy = {}; P.paramStacks = new Map(); });
+  await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.frameAt = []; P.work = []; P.gl = []; P.long = []; P.loaf = []; P.xr0 = P.xrFrames; P.uploadsBy = {}; P.paramStacks = new Map(); });
   const busy0 = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
   const wall0 = Date.now();
   let profile = null;
+  let profiledAt = null;
   if (PROFILE) {
     await cdp.send("Profiler.enable");
     await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
     await cdp.send("Profiler.start");
+    profiledAt = Date.now();
   }
   const facing = await fr.evaluate(() => typeof window.__nswpTest?.face === "function");
   for (let q = 0; q < 4; q++) {
@@ -507,7 +509,12 @@ async function visit(device, tryScript = TRY) {
     if (device === "headset") await page.evaluate((d) => { const xr = window.__xr; if (xr?.quaternion?.set) { const a = (d * Math.PI) / 180; xr.quaternion.set(0, Math.sin(a / 2), 0, Math.cos(a / 2)); } }, q * 90).catch(() => {});
     await page.waitForTimeout((SECONDS * 1000) / 4);
   }
-  if (PROFILE) profile = (await cdp.send("Profiler.stop")).profile;
+  let raw = null;
+  if (PROFILE) {
+    profile = (await cdp.send("Profiler.stop")).profile;
+    // With --out, the whole profile and each frame's time on the page's clock, to tell what ran in the slow frames.
+    if (OUT) raw = { profile, profiledAt, ...(await fr.evaluate(() => ({ origin: performance.timeOrigin, frameAt: window.__perf.frameAt, frames: window.__perf.frames, work: window.__perf.work })).catch(() => ({}))) };
+  }
   const wall = (Date.now() - wall0) / 1000;
   const busy1 = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
   const win = await fr.evaluate(() => {
@@ -557,7 +564,7 @@ async function visit(device, tryScript = TRY) {
   const soak = [];
   if (SOAK) {
     for (let minute = 1; minute <= SOAK; minute++) {
-      await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.work = []; P.gl = []; P.long = []; });
+      await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.frameAt = []; P.work = []; P.gl = []; P.long = []; });
       const sock0 = relays.opened, req0 = relays.reqs, rq0 = net.requests;
       await page.waitForTimeout(60000);
       const w = await fr.evaluate(() => { const P = window.__perf; return { frames: P.frames, work: P.work, long: P.long.length, live: P.live, made: P.made }; });
@@ -628,6 +635,7 @@ async function visit(device, tryScript = TRY) {
     soak,
     heard: { beforePress: heardBefore, all: heardEnd.length, first: heardEnd[0] ?? null, last: heardEnd.at(-1) ?? null },
     profile: top,
+    ...(raw ? { raw } : {}),
   };
 }
 
@@ -710,6 +718,10 @@ try {
       const r = await visit(device.replace(/\+try$/, ""), AB ? (device.endsWith("+try") ? TRY : null) : TRY);
       r.device = device;
       r.run = run;
+      if (!FROM_LOAD && r.raw) {
+        writeFileSync(`${OUT.replace(/\.json$/, "")}-${device}-${run}.frames-profile.json`, JSON.stringify(r.raw));
+        delete r.raw;
+      }
       if (FROM_LOAD) {
         if (OUT) writeFileSync(`${OUT.replace(/\.json$/, "")}-${device}-${run}.cpuprofile`, JSON.stringify(r.raw));
         delete r.raw;
