@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The headset menu's arch no longer builds the whole menu every frame** (`packages/sdk/src/console.ts`, `update`): whether the world's tile shows beside the arch is read from `controls.worldTile`, and `controls.view()` is built only when BitPortal's menu is open on the arm. On Cyberspace's arrival in a made-up headset (BitPortal 9676dbf, CPU at a quarter), the per-frame view was 2.1 s of 23.8 s busy. Nothing drawn changes.
 - **Forge private reviews.** Sync a selected spatial comment through BitLogin and restore it on the same revision. Send one reviewed drawing to a paired Nostr inbox with a separate confirmation.
 
 - **Forge spatial comments.** Pin a spot or draw on an editable revision. Keep notes on this device and download the selected note with its view and coordinates. Play, world saves and door images omit the review layer.
