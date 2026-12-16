@@ -1,5 +1,11 @@
 # Signing in from the phone, reliably
 
+> **Top priority (the owner, 2026-12-15):** "This interaction is probably the most important thing in the entire
+> ecosystem stack", said of the whole loop: sign in on the phone, the headset scans its QR in BitBrowser or any world,
+> and then everything in BitPortal knows you automatically. Work on this loop goes before other new work in BitLogin
+> and BitBrowser, and it is proved end to end, not in parts.
+
+
 - **Asked:** 2026-12-07, by the owner, word for word: "when can we get phone login working reliably? Login within the
   headset sucks"
 - **Who:** BitLogin (its `/headset/` page, the phone's `/pair/`, the hand-off), the kit (the "Sign In using Phone"
@@ -69,3 +75,16 @@
     yet known; until it is, the Quest Browser keeps the code.
 - **Order:** after BitLogin's retry fixes (2026-12-11, into beta) and the sign-in diagnosis.
 
+
+## "Sign in with your phone" on BitLogin's own site (the owner, 2026-12-15)
+
+- **The owner:** "I don't see an option for "sign in with phone" anywhere on the bitlogin website admin area".
+- **Today:** the phone way only starts from a world's menu ("Sign In using Phone"), which opens bitlogin.network/headset/
+  (the code and QR); the phone answers at bitlogin.network/pair/. Nothing on bitlogin.network itself leads to either.
+- **Agreed (the orchestrator):** BitLogin's sign-in screen shows "Sign in with your phone" beside the password, on
+  every device, opening the same code-and-QR page; and its signed-in screen shows "Sign in another device" leading to
+  /pair/. In a headset it is the first choice. BitLogin builds it on beta; its release to main is the owner's word.
+- **Decided (the owner, 2026-12-15):** asked whether a phone sign-in on bitlogin.network should give only who you are
+  (signer-only, like an Allow) or the whole account (as if the password were typed): "The whole account". Every new
+  device still needs the phone and a matching number; the phone asks "Sign this device in to your whole BitLogin
+  account?". BitLogin specifies its own sealed kind first, usable later by the QR-from-phone way.

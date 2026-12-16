@@ -1337,7 +1337,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       chatWhose.textContent = controls.view().title;
     }
     // "5 min ago" is worked out again each minute.
-    const now = JSON.stringify([chatState, showing, c.version, c.ready, f.version, f.ready, l.version, l.ready, showing === "feed" ? [Math.floor(Date.now() / 60000), f.lead] : showing === "letters" ? [Math.floor(Date.now() / 60000), l.title] : 0]);
+    const now = JSON.stringify([chatState, showing, c.version, c.ready, f.version, f.ready, l.version, l.ready, l.suggestion, showing === "feed" ? [Math.floor(Date.now() / 60000), f.lead] : showing === "letters" ? [Math.floor(Date.now() / 60000), l.title] : 0]);
     if (now === chatDrawn) return;
     chatDrawn = now;
     chat.dataset.state = chatState;
@@ -1360,8 +1360,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     feedSaid.hidden = showing === "room";
     chatField.maxLength = showing === "feed" ? f.limit : showing === "letters" ? l.limit : c.limit;
     const words = showing === "feed" ? "Write a post" : showing === "letters" ? `Write to ${l.with}, privately` : "Write to the room";
-    chatField.placeholder = words;
-    chatField.setAttribute("aria-label", words);
+    // A conversation's suggestion stands faded in the empty box; Tab or Send sends it (`letters.take`).
+    const suggestion = showing === "letters" ? l.suggestion : "";
+    chatField.placeholder = suggestion || words;
+    chatField.setAttribute("aria-label", suggestion ? `${words}. Suggested: ${suggestion}. Tab or Send sends it.` : words);
     chatSend.textContent = showing === "feed" ? "Send out a post" : "Send";
     if (showing === "feed") {
       feedLead.textContent = f.lead;
@@ -1479,6 +1481,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = chatField.value;
+    // Send on an empty box with a suggestion in it sends the suggestion.
+    if (!text.trim() && dockTab === "letters" && controls.letters.view().suggestion) {
+      chatHint.textContent = controls.letters.take() ?? "";
+      return chatField.focus({ preventScroll: true });
+    }
     // Enter on an empty line puts the panel away, as it does in a game.
     if (!text.trim()) return setChatOpen(false);
     const trouble = dockTab === "feed" ? controls.feed.send(text) : dockTab === "letters" ? controls.letters.send(text) : controls.chat.send(text);
@@ -1494,6 +1501,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (e.key === "Escape") {
       e.preventDefault();
       setChatOpen(false);
+    }
+    // Tab on an empty box sends the suggestion, as Claude Code's own input takes it. Elsewhere Tab moves on as ever.
+    if (e.key === "Tab" && !e.shiftKey && !chatField.value.trim() && dockTab === "letters" && controls.letters.view().suggestion) {
+      e.preventDefault();
+      chatHint.textContent = controls.letters.take() ?? "";
     }
   });
   chatField.addEventListener("keypress", (e) => e.stopPropagation());

@@ -34,8 +34,9 @@ const check = (name, ok, got) => {
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
-const open = async (query) => {
+const open = async (query, prepare) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  await prepare?.(ctx);
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); window.__nswpTrial = { gate: true };`);
   const asked = [];
   await ctx.route("**/*", (route) => {
@@ -114,6 +115,41 @@ try {
     const carried = opened.includes("#") ? decodeURIComponent(opened.split("#")[1]) : "";
     check("meter: the press opens the laptop's drop page with the report", opened.startsWith("http://192.168.68.82:8898/meter#") && carried === line, { opened: opened.slice(0, 80), same: carried === line });
     check("meter: once sent, nothing is kept, and the button can send it again", (await page.evaluate(() => sessionStorage.getItem("nswp-meter-unsent"))) === null && (await send.textContent()) === "Sent? Send again", await send.textContent());
+    await ctx.close();
+  }
+  {
+    // BitBrowser's bridge, made up: it offers the meter and passes back what the page hands it. No ?meter in the address.
+    const handed = [];
+    const { ctx, page, errors, lines, asked, until, presenting } = await open("", async (c) => {
+      await c.exposeFunction("__handBack", (line) => void handed.push(line));
+      await c.addInitScript(`window.nswp = { can: (name) => name === "meter", meter: (line) => window.__handBack(line) };`);
+    });
+    check("visit: VR starts", !!presenting);
+    check("visit: the meter is on for the browser's log, unasked", lines.some((l) => l.startsWith("NSWP meter on for this browser's test log")), lines);
+    await page.waitForTimeout(9000);
+    // Left with VR still on, as a crossing leaves a world: the page's pagehide, sent here, since nothing a trial
+    // passes back reaches it from a page that is really unloading (getting the line out then is the browser's part).
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false })));
+    const line = await until(() => handed[0], 5000);
+    const visit = line ? JSON.parse(line) : null;
+    check("visit: one summary handed to the browser on leaving, under 60,000 bytes", handed.length === 1 && Buffer.byteLength(line) <= 60000, { handed: handed.length, bytes: line && Buffer.byteLength(line) });
+    if (visit) {
+      const run = visit.runs?.[0];
+      const kit = (visit.startup ?? []).filter((m) => m.by === "kit").map((m) => m.name);
+      check("visit: its format, the world, the kit, the page without its query", visit.format === "nswp-meter-visit/1" && !!visit.label && !!visit.kit && visit.page === `${WORLD}/`, { format: visit.format, label: visit.label, kit: visit.kit, page: visit.page });
+      check("visit: the start-up track from the page's start to the first frame", kit[0] === "page start" && kit.includes("vr start") && kit.includes("first frame"), visit.startup);
+      check("visit: the VR run, ended by leaving, with frames, calls and triangles", visit.runs.length === 1 && run.endReason === "left" && run.whole.frames > 5 && run.whole.calls > 0 && run.whole.triangles > 0, run && { endReason: run.endReason, whole: run.whole });
+    }
+    // Hidden after that (the headset off) with no new run: nothing new is handed.
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForTimeout(500);
+    check("visit: hidden afterwards with no new run, nothing more is handed", handed.length === 1, handed.length);
+    check("visit: no report line in the console", !lines.some((l) => l.startsWith("NSWP-METER ")), lines);
+    check("visit: the page sent nothing anywhere itself", !asked.some((o) => o.includes("192.168.")) && [...new Set(asked)].every((o) => meterAsked.has(o) || o === "null"), [...new Set(asked)]);
+    check("visit: nothing thrown", errors.length === 0, errors);
     await ctx.close();
   }
   {

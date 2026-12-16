@@ -119,7 +119,8 @@ export function fromThesaurus(workIn: unknown, timelineIn: unknown, renderIn: un
         t += len;
       }
       const seed = field<number>(s.id, "seed");
-      return { id: s.id, notes, syllables: wordEndsFromText(syllablesOver(notes, field<SiteSyllable[]>(s.id, "syllables") ?? []), work.text ?? ""), ...(seed !== undefined ? { seed } : {}) };
+      const syllables = phraseEndsFromText(wordEndsFromText(syllablesOver(notes, field<SiteSyllable[]>(s.id, "syllables") ?? []), work.text ?? ""), work.text ?? "");
+      return { id: s.id, notes, syllables, ...(seed !== undefined ? { seed } : {}) };
     });
     const dynamics = curveFor(p.label);
     parts.push({ id: p.id, label: p.label, kind: "singer", sound: p.label.toLowerCase(), performers, ...(dynamics ? { dynamics } : {}) });
@@ -181,6 +182,16 @@ const lettersOf = (t: string) => t.normalize("NFC").toLowerCase().replace(/[^\p{
  * ("Em" "man" ~ ~ "u" "el"). There, the work's own words (`work.json`'s `text`) say: it joins the next syllable only
  * where the two begin one of its words; else, where what it has read so far is one of its words, the word ends there.
  * Every other syllable keeps what the archive says. The syllables are new objects; their times and vowels unchanged.
+ *
+ * Two spellings mended, the archive's own, where it writes letters twice:
+ * - **a syllable written again on its next note,** inside the archive's word (no word end between them), where the two
+ *   together begin none of the text's words: the Doxology's "Ho" "Ho" "ly", "and" "and", "Ho" "ly" "ly", read
+ *   "Hoholy", "andand", "Holyly". It is the syllable held on its further note, a `~`: "Holy", "and";
+ * - **a word's last letters written twice** on one more syllable than the word is written with: Messiah No. 4 sings
+ *   "re-veal-ed" as "re" "vealed" "led", read "revealed led" or "revealedled". Where what is read so far is one of the
+ *   text's words, the next syllable ends the archive's word, its letters are no word of the text's, and what is read
+ *   already ends with them, they are taken off this syllable's text: "re" "vea" "led", read "revealed".
+ * Only the text: each syllable's vowel, which is what is sung, is the same.
  */
 export function wordEndsFromText(syllables: readonly PerformanceSyllable[], text: string): PerformanceSyllable[] {
   const words = new Set(text.split(/\s+/).map(lettersOf).filter(Boolean));
@@ -190,10 +201,24 @@ export function wordEndsFromText(syllables: readonly PerformanceSyllable[], text
   let read = "";
   for (let i = 0; i < out.length; i++) {
     const s = out[i]!;
-    if (s.text.trim() === "~") continue;
+    if (s.text.trim() === "~") {
+      if (s.wordEnd) read = "";
+      continue;
+    }
     read += lettersOf(s.text);
     if (s.wordEnd || !words.size) {
       if (s.wordEnd) read = "";
+      continue;
+    }
+    const after = out.slice(i + 1).find((x) => x.text.trim() !== "~");
+    const twice = after ? lettersOf(after.text) : "";
+    if (twice && after === out[i + 1] && twice === lettersOf(s.text) && begins.has(read) && !begins.has(read + twice)) {
+      after.text = "~";
+      continue;
+    }
+    if (after?.wordEnd && twice && words.has(read) && !words.has(twice) && !begins.has(read + twice) && read.length > twice.length && lettersOf(s.text).endsWith(twice)) {
+      s.text = withoutLastLetters(s.text, twice.length);
+      read = read.slice(0, -twice.length);
       continue;
     }
     if (out[i + 1]?.text.trim() !== "~") continue;
@@ -204,6 +229,63 @@ export function wordEndsFromText(syllables: readonly PerformanceSyllable[], text
         read = "";
       }
     }
+  }
+  return out;
+}
+
+/** A syllable's text with its last `n` letters taken off (and anything after them, a mark or an apostrophe). */
+function withoutLastLetters(text: string, n: number): string {
+  const chars = [...text.normalize("NFC")];
+  let cut = chars.length;
+  for (let seen = 0; cut > 0 && seen < n; cut--) if (/\p{L}/u.test(chars[cut - 1]!)) seen++;
+  return chars.slice(0, cut).join("");
+}
+
+/**
+ * Where each phrase ends, for a singer the archive gave none (Messiah No. 4 and No. 7: every word of a part one line on
+ * screen, the whole work long). The captions make a line of each phrase (`music-captions.ts`). Taken from what the
+ * work already has, at the end of a word (its last syllable, after any `~` it is held on):
+ * - **a rest:** the singer's next syllable starts after this word's last ends (the archive's rests are a half beat or
+ *   more in both works);
+ * - **the text's stops:** the word is one the text follows with a comma, a colon, a semicolon or a stop, found where
+ *   the singer is in the text (each word read on from the last, or back where the text has it);
+ * - **the text sung again:** the next word goes back to where one of the text's clauses begins (its first word, or
+ *   one after a stop), where the singer wasn't going on with the text: "and he shall purify | and he shall purify".
+ * A singer with any phrase end from the archive keeps the archive's, and one with no text to read keeps only the rests.
+ * The syllables are new objects; only `phraseEnd` changes.
+ */
+export function phraseEndsFromText(syllables: readonly PerformanceSyllable[], text: string): PerformanceSyllable[] {
+  const out = syllables.map((x) => ({ ...x }));
+  if (!out.length || out.some((x) => x.phraseEnd)) return out;
+  const held = (x: PerformanceSyllable) => x.text.trim() === "~";
+  // The singer's words: each from its first syllable to the last before the next word's (its `~` holds included).
+  const words: { letters: string; first: number; last: number }[] = [];
+  let open: { letters: string; first: number; last: number } | null = null;
+  for (let i = 0; i < out.length; i++) {
+    const s = out[i]!;
+    if (held(s)) continue;
+    if (!open) words.push((open = { letters: "", first: i, last: i }));
+    open.letters += lettersOf(s.text);
+    if (s.wordEnd) open = null;
+  }
+  for (let k = 0; k < words.length; k++) words[k]!.last = (words[k + 1]?.first ?? out.length) - 1;
+  const tokens = text.split(/\s+/).filter((t) => lettersOf(t));
+  const said = tokens.map(lettersOf);
+  const stops = new Set(tokens.flatMap((t, j) => (/[,;:.!?]["'’”)\]]*$/.test(t) ? [j] : [])));
+  const clauses = [0, ...[...stops].map((j) => j + 1)].filter((j) => j < said.length);
+  let at = 0;
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k]!;
+    const next = words[k + 1];
+    // Where in the text this word is: going on, else back where a clause begins with it, else wherever it is.
+    const on = said[at] === w.letters ? at : (clauses.find((j) => said[j] === w.letters) ?? said.indexOf(w.letters));
+    if (on >= 0) at = on + 1;
+    const rest = !next || out[next.first]!.start > out[w.last]!.end + 1e-4;
+    const stop = on >= 0 && stops.has(on);
+    // The next word starts a clause over, where it doesn't go on with the text (its word after it agrees).
+    const after = words[k + 2]?.letters;
+    const again = !!next && said[at] !== next.letters && clauses.some((j) => said[j] === next.letters && (after === undefined || j + 1 >= said.length || said[j + 1] === after));
+    if (rest || stop || again) out[w.last]!.phraseEnd = true;
   }
   return out;
 }

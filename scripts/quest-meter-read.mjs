@@ -12,6 +12,9 @@
 //   its parts already split by the meter's own clock. Also what a "-meter.txt" inbox drop holds.
 // - "NSWP-METER-CHECK {...}": a line from the Workshop's meter check (the owner's Quest check 86), naming
 //   the way it reached the laptop; printed as a table, one row each.
+// - "perfmeter {...}": BitBrowser's own log line for a visit the kit metered unasked ("nswp-meter-visit/1",
+//   handed to the browser as the page was hidden or left): its VR runs are printed as reports, each
+//   under its visit, and a visit with no VR run as its start-up track.
 // - "[combatrig:xr] {...}": COMBATRIG's own ?perf=1 window, one per ~10 s of XR frames, as a JSON
 //   string. The windows are grouped into runs (a gap over 30 s, or another page, starts a new run)
 //   and into 30-s parts counted from the run's first window, which only approximates the route's
@@ -40,6 +43,19 @@ export function parseLogLine(line) {
     return { clock, source: m[5], message: m[6] };
   }
   return { clock: null, source: null, message: line };
+}
+
+/** "E 10:34:02.278 perfmeter {...}" → { clock, visit } (BitBrowser's own event), or null */
+export function visitLine(line) {
+  const m = /^E (\d\d):(\d\d):(\d\d)\.(\d{3}) perfmeter (\{.*)$/.exec(line);
+  if (!m) return null;
+  const clock = ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 1000 + +m[4];
+  try {
+    const visit = JSON.parse(m[5]);
+    return visit && visit.format === 'nswp-meter-visit/1' && Array.isArray(visit.runs) ? { clock, visit } : { clock, visit: { unreadable: m[5].slice(0, 40), runs: [] } };
+  } catch {
+    return { clock, visit: { unreadable: m[5].slice(0, 40), runs: [] } };
+  }
 }
 
 /** the JSON after a marker, or null */
@@ -135,15 +151,26 @@ function printMeter(report, n) {
   for (const p of [...(report.parts ?? []), ...(report.whole ? [{ part: 'all', ...report.whole }] : [])]) {
     console.log(cols.map((c) => p[c] ?? '-').join('\t'));
   }
-  if (report.startup?.length) {
-    console.log('  start-up track (from the page\'s start):');
-    for (const m of report.startup) console.log(`    ${String(m.atMs).padStart(7)} ms  ${m.by === 'kit' ? '[kit] ' : ''}${m.name}${m.longTasks ? `  (${m.longTasks} long task(s), ${m.longTaskMs} ms, before the next)` : ''}`);
-  }
+  printStartup(report.startup);
   if (report.phases?.length) {
     console.log('  by phase (VR frames from the first, warm-up included):');
     console.log(['phase', ...cols.slice(1)].join('\t'));
     for (const p of report.phases) console.log([p.name, ...cols.slice(1).map((c) => p[c] ?? '-')].join('\t'));
   }
+}
+
+function printStartup(startup) {
+  if (!startup?.length) return;
+  console.log('  start-up track (from the page\'s start):');
+  for (const m of startup) console.log(`    ${String(m.atMs).padStart(7)} ms  ${m.by === 'kit' ? '[kit] ' : ''}${m.name}${m.longTasks ? `  (${m.longTasks} long task(s), ${m.longTaskMs} ms, before the next)` : ''}`);
+}
+
+function printVisit({ clock, visit }, n) {
+  if (visit.unreadable) { console.log(`\nVisit ${n} at ${hhmm(clock)}: unreadable: ${visit.unreadable}`); return; }
+  const left = [visit.runsLeftOut ? `${visit.runsLeftOut} older run(s) left out` : null, visit.partsLeftOut ? `${visit.partsLeftOut} run(s) without their parts` : null].filter(Boolean).join(', ');
+  console.log(`\nVisit ${n} at ${hhmm(clock)}: ${[visit.label, visit.browser, visit.page].filter(Boolean).join(', ')}; ${visit.runs.length} VR run(s), page ${visit.atS ?? '?'} s old${left ? ` (to fit: ${left})` : ''}`);
+  visit.runs.forEach((r, i) => printMeter(r, `${n}.${i + 1}`));
+  if (!visit.runs.length) printStartup(visit.startup);
 }
 
 function printChecks(checks) {
@@ -159,8 +186,14 @@ async function main() {
   const windows = [];
   const reports = [];
   const checks = [];
+  const visits = [];
   let unreadableWindows = 0;
   for (const one of files) for await (const line of createInterface({ input: createReadStream(one, 'utf8'), crlfDelay: Infinity })) {
+    const visited = line.includes(' perfmeter {') ? visitLine(line) : null;
+    if (visited) {
+      if (sinceMs == null || visited.clock >= sinceMs) visits.push(visited);
+      continue;
+    }
     if (!line.includes('[combatrig:xr]') && !line.includes('NSWP-METER')) continue;
     const { clock, source, message } = parseLogLine(line);
     if (sinceMs != null && clock != null && clock < sinceMs) continue;
@@ -173,9 +206,10 @@ async function main() {
     windows.push({ at: clock, source, w });
   }
   const runs = groupRuns(windows);
-  if (asJson) { console.log(JSON.stringify({ file, reports, checks, combatrig: runs, unreadableWindows }, null, 1)); return; }
-  console.log(`${file}${files.length > 1 || files[0] !== file ? ` (${files.length} file(s))` : ''}: ${reports.length} kit meter report(s), ${runs.length} COMBATRIG run(s)${checks.length ? `, ${checks.length} meter check line(s)` : ''}`);
+  if (asJson) { console.log(JSON.stringify({ file, reports, visits, checks, combatrig: runs, unreadableWindows }, null, 1)); return; }
+  console.log(`${file}${files.length > 1 || files[0] !== file ? ` (${files.length} file(s))` : ''}: ${reports.length} kit meter report(s), ${visits.length} metered visit(s), ${runs.length} COMBATRIG run(s)${checks.length ? `, ${checks.length} meter check line(s)` : ''}`);
   reports.forEach((r, i) => printMeter(r, i + 1));
+  visits.forEach((v, i) => printVisit(v, i + 1));
   if (checks.length) printChecks(checks);
   runs.forEach((r, i) => printCombatrig(r, i + 1));
   if (unreadableWindows) {

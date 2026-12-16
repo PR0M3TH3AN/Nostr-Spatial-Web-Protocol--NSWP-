@@ -28,6 +28,13 @@ export interface MessageHand {
   open(wrap: NostrEvent): Promise<Message | null>;
   /** Sign the list of where their messages reach them. Null if it couldn't be. */
   reach(relays: readonly string[]): Promise<NostrEvent | null>;
+  /**
+   * Sign in to a relay that won't give or take their messages until they do (NIP-42), as the Sessions tab's hand
+   * does: the signed kind 22242 for exactly `relay` and its `challenge`, or null. Asked only when a relay refuses
+   * with "auth-required:", and only for that relay, with the challenge it sent. Left out, such a relay is passed
+   * over, as before. Many inbox relays keep private messages for the person they are for, and ask this first.
+   */
+  auth?(relay: string, challenge: string): Promise<NostrEvent | null>;
 }
 
 export interface MessagesOptions {
@@ -91,8 +98,10 @@ const FRESH_MS = 45_000;
 export function createMessages(opts: MessagesOptions): Messages {
   const { hand } = opts;
   const now = opts.now ?? (() => Date.now());
-  const query = opts.query ?? queryRelays;
-  const publish = opts.publish ?? publishEvent;
+  // A relay that asks the visitor to sign in first is answered by the hand, where it can (core relay.ts, `RelayAuth`).
+  const auth = hand.auth ? (relay: string, challenge: string) => hand.auth!(relay, challenge) : undefined;
+  const query: typeof queryRelays = opts.query ?? (auth ? (relays, filter, timeoutMs, o = {}) => queryRelays(relays, filter, timeoutMs, { ...o, auth }) : queryRelays);
+  const publish: typeof publishEvent = opts.publish ?? (auth ? (relays, event, timeoutMs, o = {}) => publishEvent(relays, event, timeoutMs, { ...o, auth }) : publishEvent);
   const usual = () => opts.relays ?? DEFAULT_RELAYS;
   const store = (() => {
     if (opts.storage !== undefined) return opts.storage;

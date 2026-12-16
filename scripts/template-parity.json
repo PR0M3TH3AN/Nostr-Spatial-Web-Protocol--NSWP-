@@ -7,11 +7,6 @@
       "accepted": "2026-12-02"
     },
     {
-      "name": "controls.moving",
-      "reason": "A trial's hook in our page (hooks.moving). Both pages tell the controls with setMoving (template #165).",
-      "accepted": "2026-12-02"
-    },
-    {
       "name": "controls.setPresence",
       "reason": "Our worlds' `quiet` config. The template does the same from world.json's `controls`, handed to createControls.",
       "accepted": "2026-12-02"

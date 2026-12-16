@@ -934,6 +934,21 @@ leave by it, as through any door:
 leaving: async (to) => { await crossing.leave(to); return { ...travelling(), moving }; }
 ```
 
+**Their agents** are their own client's to show, in its room, never a world's. Under Travel, `addViewControls` adds
+**"Agents · opens in your room"** (`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row
+(an Airlock on a site the page names). Pressed, it leaves by the same `leaving`, with `who=agents` on the door back
+(`portal.ask("agents")`), and their client opens their Agents panel and offers the way back. They come back where
+they stood: the row marks the tab first (`markComingBack`), and a page that keeps where they stand with `createStay`
+puts them back on arrival when `stay.cameBack` says so:
+
+```js
+const stay = createStay();
+const stood = arrival.read().context && !stay.cameBack ? null : stay.before;
+```
+
+Under a client that draws the menu, the world doesn't describe the row upward: the client's own Agents stands in its
+place. In an engine's menu it is `agentsRow`, and the engine is told `{ type: "agents" }` and calls `NSWP.agents(state)`.
+
 ### What a visitor prefers, in every world
 
 Four things are the visitor's standing preferences. They arrive with them,
@@ -1399,6 +1414,30 @@ last started, what is new (a session saying it has started is never
 counted), whether its owner's last message is still not answered, and
 "open" for the thread that is up.
 You add nothing here either. A deployed world never has it.
+
+**For a client that fills these itself** (BitPortal's own Messages and
+Agents panels, at `nswp-sdk/ui`):
+
+- **Relays that ask the visitor to sign in.** Many inbox relays keep
+  private messages for the person they're for, and give or take them only
+  after a sign-in (NIP-42). Give `createMessages`' hand an
+  `auth(relay, challenge)`, as the Sessions tab's hand has. It's asked only
+  when a relay refuses with "auth-required:", and only for that relay, with
+  the challenge that relay sent. It returns the signed kind 22242, or null.
+  Without it, such a relay is passed over, as before. Core's `queryRelays`
+  and `publishEvent` take the same `auth`, for a page that calls relays
+  itself.
+- **A suggested next message.** A conversation put up with
+  `controls.letters.attach({ ..., suggestion: () => words })` shows those
+  words faded in the box where the visitor writes: an agent's own suggested
+  next prompt, as Claude Code and Codex show one. One press sends it: Tab or
+  Send on the empty box at a desk, or the trigger on "Send it" in the
+  headset. It's never sent on its own, and once it's sent the same words
+  aren't suggested again. When there's no suggestion, nothing is drawn.
+
+A world's own Messages tab can't sign in to relays yet: its signer, the
+visitor's sign-in address, signs a relay sign-in only for the owner's
+Sessions relay.
 
 Where they haven't let your world yet, call `worldSigner().want(["follows"])`
 and then `worldSigner().unlock()`, both from the same press. Don't ask on

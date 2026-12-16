@@ -50,3 +50,35 @@ describe("where a visitor stood", () => {
     expect(s.m.get("nswp:stood:/w/")).toBe("{not json");
   });
 });
+
+describe("coming back from their own room, where the Agents row took them", () => {
+  it("puts them back where they stood, though they arrived, once, and only from this tab's own mark", async () => {
+    const { markComingBack, STAY_BACK_SEC } = await import("../src/stay.js");
+    const s = store();
+    createStay({ name: "/w/", storage: s, refreshed: false, now: () => T }).keep({ x: 4, y: 1.5, z: -3, yaw: 90, headset: true });
+    markComingBack({ name: "/w/", storage: s, now: () => T });
+    const back = createStay({ name: "/w/", storage: s, refreshed: false, now: () => T + 600 });
+    expect(back.cameBack).toBe(true);
+    expect(back.before).toMatchObject({ x: 4, y: 1.5, z: -3, yaw: 90 });
+    // Read once: the next arrival is an arrival.
+    expect(createStay({ name: "/w/", storage: s, refreshed: false, now: () => T + 601 }).cameBack).toBe(false);
+    // A mark for another page of the site is that page's.
+    markComingBack({ name: "/other/", storage: s, now: () => T });
+    expect(createStay({ name: "/w/", storage: s, refreshed: false, now: () => T + 5 }).cameBack).toBe(false);
+    // Too long away, or a mark from the future: an arrival at the entrance.
+    markComingBack({ name: "/w/", storage: s, now: () => T });
+    expect(createStay({ name: "/w/", storage: s, refreshed: false, now: () => T + STAY_BACK_SEC + 1 }).cameBack).toBe(false);
+    s.setItem("nswp:stood-back:/w/", String(T + 3600));
+    expect(createStay({ name: "/w/", storage: s, refreshed: false, now: () => T }).cameBack).toBe(false);
+    s.setItem("nswp:stood-back:/w/", "soon");
+    expect(createStay({ name: "/w/", storage: s, refreshed: false, now: () => T }).cameBack).toBe(false);
+  });
+
+  it("with nowhere kept, is no coming back", async () => {
+    const { markComingBack } = await import("../src/stay.js");
+    const s = store();
+    markComingBack({ name: "/w/", storage: s, now: () => T });
+    const back = createStay({ name: "/w/", storage: s, refreshed: false, now: () => T + 5 });
+    expect([back.cameBack, back.before]).toEqual([false, null]);
+  });
+});

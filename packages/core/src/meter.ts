@@ -16,6 +16,11 @@
  *
  * One line turns it on in any world: `startMeter({ label: "my-world" })` before VR starts. The kit's worlds do already.
  *
+ * In a browser that takes it (BitBrowser: `window.nswp.can("meter")`), every visit is metered without being asked, for
+ * the browser's own test log: nothing on screen, no buzz, no console report. When the page is hidden or left, the
+ * visit's summary (its start-up track and each VR run, the one going on ended there) is handed to `nswp.meter` as one
+ * line of JSON, `nswp-meter-visit/1`, at most 60,000 bytes. The page sends nothing anywhere itself.
+ *
  * Where the time goes, by the world's own phases (Astra's lessons from the COMBATRIG port, 2026-12-14): a world names
  * each phase as it begins, `meterPhase("briefing")`, any name it likes. The report then has a start-up track (every
  * phase's and the kit's own marks, VR's start, its first frame and its first input, each with its time from the page's
@@ -47,6 +52,10 @@ export const METER = {
   nameChars: 40,
   /** Long tasks kept for the start-up track. */
   mostLongTasks: 4000,
+  /** A run's length in a visit the browser meters (`nswp.can("meter")`): the most of a play test, in 60 parts. */
+  visitSeconds: 1800,
+  /** A visit's summary handed to the browser, in UTF-8 bytes (the laptop's drop page takes 64 KB at a time). */
+  visitBytes: 60_000,
   /**
    * Reports kept in the tab until sent, with `meterTo`: the newest this many, and this many characters in all (the
    * laptop's drop page takes 64 KB a visit).
@@ -113,7 +122,8 @@ export interface MeterReport {
   asked: number;
   seconds: number;
   endedEarly: boolean;
-  endReason: "time" | "vr-ended" | "stopped";
+  /** "left": the page was hidden or left with VR still on (a visit the browser meters). */
+  endReason: "time" | "vr-ended" | "stopped" | "left";
   /** Times the session was hidden (the headset's own menu): those gaps are not counted as frames. */
   hidden: number;
   gpu: "given" | "not given";
@@ -392,7 +402,7 @@ export class MeterCount {
   }
 
   /** VR ended, or the world stopped the meter. Before the run's end, the report says it ended early. */
-  end(reason: "vr-ended" | "stopped"): void {
+  end(reason: "vr-ended" | "stopped" | "left"): void {
     if (this.state === "done") return;
     this.finish(reason, this.lastAt);
   }
@@ -617,6 +627,62 @@ function offerSend(to: string, waiting: string[]): void {
   document.body.append(box);
 }
 
+export const METER_VISIT_FORMAT = "nswp-meter-visit/1";
+
+/** A visit's summary, handed to a browser that takes it: the page's start-up track and each VR run's report. */
+export interface MeterVisit {
+  format: typeof METER_VISIT_FORMAT;
+  label: string;
+  version?: string;
+  kit?: string;
+  browser: string;
+  /** The page's address without its query. */
+  page: string;
+  /** Seconds from the page's start to the summary. */
+  atS: number;
+  startup: MeterMark[];
+  runs: MeterReport[];
+  /** Runs left out, oldest first, to keep the line to `METER.visitBytes`. */
+  runsLeftOut?: number;
+  /** Runs whose 30-s parts were left out (their whole and phases kept), for the same reason. */
+  partsLeftOut?: number;
+}
+
+/** The little of BitBrowser's `window.nswp` the meter uses. */
+type MeterBridge = { can?: (name: string) => unknown; meter?: (line: string) => unknown };
+/** The browser's bridge, where it takes the meter's summary of a visit (`nswp.can("meter")`); null elsewhere. */
+function meterBridge(): MeterBridge | null {
+  try {
+    const bridge = (globalThis as { nswp?: MeterBridge }).nswp;
+    return bridge && typeof bridge.meter === "function" && bridge.can?.("meter") === true ? bridge : null;
+  } catch {
+    return null;
+  }
+}
+
+const utf8Bytes = (text: string): number => (typeof TextEncoder !== "undefined" ? new TextEncoder().encode(text).length : text.length * 3);
+
+/**
+ * A visit's summary as one line, at most `METER.visitBytes`: past that, the oldest runs lose their 30-s parts first (each
+ * keeps its whole and its phases), then the oldest runs go, then the start-up track's oldest marks. Null if even that
+ * can't be made small enough.
+ */
+export function meterVisitLine(visit: MeterVisit): string | null {
+  const v: MeterVisit = { ...visit, runs: [...visit.runs], startup: [...visit.startup] };
+  const fits = () => utf8Bytes(JSON.stringify(v)) <= METER.visitBytes;
+  for (let i = 0; i < v.runs.length && !fits(); i++) {
+    if (!v.runs[i]!.parts.length) continue;
+    v.runs[i] = { ...v.runs[i]!, parts: [] };
+    v.partsLeftOut = (v.partsLeftOut ?? 0) + 1;
+  }
+  while (v.runs.length && !fits()) {
+    v.runs.shift();
+    v.runsLeftOut = (v.runsLeftOut ?? 0) + 1;
+  }
+  while (v.startup.length && !fits()) v.startup.shift();
+  return fits() ? JSON.stringify(v) : null;
+}
+
 /**
  * The meter, once it is on: the one handle every caller is given, and the options it reports with, a later caller's
  * filling in what the first left out. A game that starts the meter itself and the kit that starts it for every world
@@ -648,7 +714,7 @@ let trackRefused = false;
 function trackFor(search?: string): Track | null {
   if (meterTrack) return meterTrack;
   if (trackRefused && search === undefined) return null;
-  const asked = meterAsked(search ?? (typeof location !== "undefined" ? location.search : ""));
+  const asked = meterWanted(search ?? (typeof location !== "undefined" ? location.search : ""));
   if (!asked) {
     if (search === undefined) trackRefused = true;
     return null;
@@ -670,6 +736,14 @@ function trackFor(search?: string): Track | null {
     }
   }
   return (meterTrack = t);
+}
+
+/** What the address asks for, or, where it asks nothing, a visit the browser meters (`nswp.can("meter")`). */
+type MeterWanted = NonNullable<ReturnType<typeof meterAsked>> & { visit: boolean };
+function meterWanted(search: string): MeterWanted | null {
+  const asked = meterAsked(search);
+  if (asked) return { ...asked, visit: false };
+  return meterBridge() ? { seconds: METER.visitSeconds, to: null, note: null, visit: true } : null;
 }
 
 const pageNow = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -726,7 +800,7 @@ function runId(): string {
  */
 export function startMeter(o: MeterOptions = {}): MeterHandle | null {
   const search = o.search ?? (typeof location !== "undefined" ? location.search : "");
-  const asked = meterAsked(search);
+  const asked = meterWanted(search);
   if (meterOn) {
     fillIn(meterOn, o);
     return meterOn.handle;
@@ -735,7 +809,7 @@ export function startMeter(o: MeterOptions = {}): MeterHandle | null {
   const told = o.onReport ? [o.onReport] : [];
   const shared: MeterOptions = { ...o, onReport: (report) => told.forEach((tell) => tell(report)) };
   const t = trackFor(search)!;
-  let current: { session: MeterSession; stop: () => void } | null = null;
+  let current: { session: MeterSession; stop: () => void; leave: () => void } | null = null;
   const watch = (session: MeterSession) => {
     if (!session || typeof session.requestAnimationFrame !== "function" || current) return;
     markOn(t, "vr start", "kit");
@@ -757,7 +831,14 @@ export function startMeter(o: MeterOptions = {}): MeterHandle | null {
       });
     };
   }
-  console.info(`NSWP meter on: ${asked.seconds} s from 5 s after VR starts${asked.to ? `, report offered to ${asked.to}` : ""}${asked.note ? `, called "${asked.note}"` : ""}.`);
+  console.info(
+    asked.visit
+      ? "NSWP meter on for this browser's test log: each visit's summary goes to it when the page is hidden or left."
+      : `NSWP meter on: ${asked.seconds} s from 5 s after VR starts${asked.to ? `, report offered to ${asked.to}` : ""}${asked.note ? `, called "${asked.note}"` : ""}.`,
+  );
+  // A browser that takes the meter's summary is handed each visit's when the page is hidden or left.
+  const bridge = meterBridge();
+  if (bridge) handVisits(bridge, t, shared, () => current?.leave());
   // Reports a reload or the next link left unsent, offered again at once.
   if (asked.to) offerSend(asked.to, keptReports());
   const handle: MeterHandle = { seconds: asked.seconds, watch: (session) => watch(session as MeterSession), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
@@ -765,8 +846,12 @@ export function startMeter(o: MeterOptions = {}): MeterHandle | null {
   return handle;
 }
 
-function meterRun(session: MeterSession, asked: NonNullable<ReturnType<typeof meterAsked>>, o: MeterOptions, track: Track, done: () => void) {
+function meterRun(session: MeterSession, asked: MeterWanted, o: MeterOptions, track: Track, done: () => void) {
   const count = new MeterCount({ seconds: asked.seconds });
+  // A visit nobody asked to measure is never felt: no buzz.
+  const feel = (times?: number) => {
+    if (!asked.visit) buzz(session, times);
+  };
   const run = runId();
   const timer = gpuTimer(o.gl, (t, ms) => count.gpu(t, ms));
   let reported = false;
@@ -809,9 +894,9 @@ function meterRun(session: MeterSession, asked: NonNullable<ReturnType<typeof me
           ...(stats ? { calls: stats.calls, triangles: stats.triangles } : {}),
         });
         if (step.finished) {
-          buzz(session, 2);
+          feel(2);
           report();
-        } else if (step.partStarted) buzz(session);
+        } else if (step.partStarted) feel();
       }
     });
   const onVisibility = () => {
@@ -822,59 +907,106 @@ function meterRun(session: MeterSession, asked: NonNullable<ReturnType<typeof me
     count.end("vr-ended");
     report();
   });
-  function report() {
+  // Made a little after the run ends (long tasks are told late), or at once when the page is going.
+  function report(now = false) {
     if (reported) return;
     reported = true;
-    setTimeout(() => {
-      if (track.run === count) track.run = null;
-      const { parts, whole } = count.summary();
-      const layer = session.renderState?.baseLayer;
-      const nav = navigator as Navigator & { deviceMemory?: number };
-      const ua = nav.userAgent ?? "";
-      const r: MeterReport = {
-        format: METER_FORMAT,
-        run,
-        label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
-        ...(o.version ? { version: String(o.version).slice(0, METER.nameChars) } : {}),
-        ...(asked.note ? { note: asked.note } : {}),
-        browser: browserName(ua),
-        userAgent: ua.slice(0, 200),
-        page: typeof location !== "undefined" ? location.origin + location.pathname : "",
-        ...(o.kit ? { kit: o.kit } : {}),
-        hz: count.hz,
-        hzSource: count.hzSource,
-        asked: asked.seconds,
-        seconds: count.counted(),
-        endedEarly: count.endReason !== "time",
-        endReason: count.endReason ?? "stopped",
-        hidden: count.hidden,
-        gpu: whole.gpuMedianMs === null ? "not given" : "given",
-        device: {
-          ...(nav.hardwareConcurrency ? { cores: nav.hardwareConcurrency } : {}),
-          ...(nav.deviceMemory ? { memoryGb: nav.deviceMemory } : {}),
-          ...(layer?.framebufferWidth ? { eyeWidth: Math.round(layer.framebufferWidth / 2), eyeHeight: layer.framebufferHeight } : {}),
-          ...(typeof layer?.fixedFoveation === "number" ? { foveation: layer.fixedFoveation } : {}),
-          ...(session.supportedFrameRates ? { frameRates: Array.from(session.supportedFrameRates) } : {}),
-        },
-        parts,
-        whole,
-        cadence: "page",
-        startup: startupTrack(track),
-        phases: count.phases(),
-      };
-      console.info("NSWP-METER " + JSON.stringify(r));
-      (globalThis as { __nswpMeter?: MeterReport }).__nswpMeter = r;
-      o.onReport?.(r);
-      if (asked.to) offerSend(asked.to, keepReport("NSWP-METER " + JSON.stringify(r)));
-      done();
-    }, METER.settleMs);
+    if (now) made();
+    else setTimeout(made, METER.settleMs);
   }
-  return { session, stop: () => (count.end("stopped"), report()) };
+  function made() {
+    if (track.run === count) track.run = null;
+    const { parts, whole } = count.summary();
+    const layer = session.renderState?.baseLayer;
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const ua = nav.userAgent ?? "";
+    const r: MeterReport = {
+      format: METER_FORMAT,
+      run,
+      label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
+      ...(o.version ? { version: String(o.version).slice(0, METER.nameChars) } : {}),
+      ...(asked.note ? { note: asked.note } : {}),
+      browser: browserName(ua),
+      userAgent: ua.slice(0, 200),
+      page: typeof location !== "undefined" ? location.origin + location.pathname : "",
+      ...(o.kit ? { kit: o.kit } : {}),
+      hz: count.hz,
+      hzSource: count.hzSource,
+      asked: asked.seconds,
+      seconds: count.counted(),
+      endedEarly: count.endReason !== "time",
+      endReason: count.endReason ?? "stopped",
+      hidden: count.hidden,
+      gpu: whole.gpuMedianMs === null ? "not given" : "given",
+      device: {
+        ...(nav.hardwareConcurrency ? { cores: nav.hardwareConcurrency } : {}),
+        ...(nav.deviceMemory ? { memoryGb: nav.deviceMemory } : {}),
+        ...(layer?.framebufferWidth ? { eyeWidth: Math.round(layer.framebufferWidth / 2), eyeHeight: layer.framebufferHeight } : {}),
+        ...(typeof layer?.fixedFoveation === "number" ? { foveation: layer.fixedFoveation } : {}),
+        ...(session.supportedFrameRates ? { frameRates: Array.from(session.supportedFrameRates) } : {}),
+      },
+      parts,
+      whole,
+      cadence: "page",
+      startup: startupTrack(track),
+      phases: count.phases(),
+    };
+    if (!asked.visit) console.info("NSWP-METER " + JSON.stringify(r));
+    (globalThis as { __nswpMeter?: MeterReport }).__nswpMeter = r;
+    visitRuns.push(r);
+    o.onReport?.(r);
+    if (asked.to) offerSend(asked.to, keepReport("NSWP-METER " + JSON.stringify(r)));
+    done();
+  }
+  return { session, stop: () => (count.end("stopped"), report()), leave: () => (count.end("left"), report(true)) };
+}
+
+/** This page's runs, each reported once, and how many of them a browser has been handed. */
+const visitRuns: MeterReport[] = [];
+let visitHanded = -1;
+
+/**
+ * Hands the browser this visit's summary when the page is hidden or left: the run going on is ended there and reported
+ * at once (a page going away runs no timers). Each time, the runs it hasn't had yet, with the start-up track so far; a
+ * page hidden and shown again with no new run hands nothing new.
+ */
+function handVisits(bridge: MeterBridge, track: Track, o: MeterOptions, leave: () => void): void {
+  if (typeof addEventListener !== "function") return;
+  const hand = () => {
+    leave();
+    if (visitHanded === visitRuns.length) return;
+    const nav = (globalThis as { navigator?: { userAgent?: string } }).navigator;
+    const line = meterVisitLine({
+      format: METER_VISIT_FORMAT,
+      label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
+      ...(o.version ? { version: String(o.version).slice(0, METER.nameChars) } : {}),
+      ...(o.kit ? { kit: o.kit } : {}),
+      browser: browserName(nav?.userAgent ?? ""),
+      page: typeof location !== "undefined" ? location.origin + location.pathname : "",
+      atS: Math.round(pageNow() / 1000),
+      startup: startupTrack(track),
+      runs: visitRuns.slice(Math.max(0, visitHanded)),
+    });
+    visitHanded = visitRuns.length;
+    if (!line) return;
+    try {
+      bridge.meter?.(line);
+    } catch {
+      /* the browser didn't take it */
+    }
+  };
+  addEventListener("pagehide", hand);
+  if (typeof document !== "undefined")
+    document.addEventListener?.("visibilitychange", () => {
+      if (document.visibilityState === "hidden") hand();
+    });
 }
 
 /** For tests: lets `startMeter` be called again. */
 export function resetMeterForTests(): void {
   meterOn = null;
+  visitRuns.length = 0;
+  visitHanded = -1;
   meterTrack?.observer?.disconnect();
   meterTrack = null;
   trackRefused = false;

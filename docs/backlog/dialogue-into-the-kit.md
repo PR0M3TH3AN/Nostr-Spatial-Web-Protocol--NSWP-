@@ -9,6 +9,8 @@
 - **State:** PR 1 (`nswp-sdk/dialogue`) merged 2026-12-15 (NSWP 1687). PR 2 (`addTalk`) merged 2026-12-15 (NSWP 1691). PR 3 (the Tour's guide talks, its face speaking) built 2026-12-15, for review. **The licence is given (2026-12-15)** for PRs 1 to 3: the owner, asked "Release the
   playground's dialogue, its memory and the talk panel into the kit under MIT: yes, or not yet?", answered "Yes". The voice's
   own code (PR 4) was not part of that question: ask him with PR 4, together with its header change.
+  **Given (2026-12-15):** the orchestrator recommended releasing the voice's own code into the kit under MIT, and the
+  header change (WebAssembly allowed only in worlds that switch the voice on, the Tour first); the owner: "Yes to all".
 - **Corrected on building PR 1:** `journal.ts` is not the quest log. It is the playground's interaction journal (a
   record of model calls, for the owner to copy out), and nothing in talking needs it: it stays in nswp-agents. The quest
   log is the runner's own (`DialogueRunner.quest`), in `dialogue.ts`.

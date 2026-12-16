@@ -257,6 +257,8 @@ func _process(_delta: float) -> void:
 				sign_in()
 			"figure":
 				change_look()
+			"agents":
+				agents()
 			"crossing":
 				crossing_changed.emit(str(event.get("state", "")))
 			"gate":
@@ -1136,6 +1138,19 @@ func change_look() -> bool:
 	var state := _state()
 	_leave_headset()
 	return bool(_js.changeLook(JSON.stringify(state)))
+
+
+## The visitor asked to see their agents. They are their own client's to show, in its room,
+## and a world never sees them, so this leaves for it with the door back here. The menu offers
+## it for you, under Travel ("Agents · opens in your room"); call this from a button of your
+## own if you draw one. They come back through the door, at the place they arrive by. Returns
+## false if they came through no client.
+func agents() -> bool:
+	if _js == null or not bool(arrival.get("canGoHome", false)):
+		return false
+	var state := _state()
+	_leave_headset()
+	return bool(_js.agents(JSON.stringify(state)))
 
 
 ## Whether the visitor is in a headset session now.

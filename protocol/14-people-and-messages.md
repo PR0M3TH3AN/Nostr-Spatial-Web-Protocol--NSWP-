@@ -86,6 +86,16 @@ message this way, and a client says so, never falling back to somewhere the
 reader isn't looking. A client offers to write its visitor's list the first
 time they open their messages, from their own relays, with their say.
 
+**Relays that ask the reader to sign in (NIP-42).** An inbox relay may keep
+a person's messages for them alone, and refuse to give them, or to take
+new ones, until whoever asks signs in. It refuses with a reason beginning
+"auth-required:". A client signs in to exactly that relay, with the
+challenge that relay sent on that connection, and asks again. It never
+signs in to a relay that didn't ask, and never sends one relay's challenge
+to another. In code: core's `queryRelays` and `publishEvent` take an
+`auth`, `isRelayAuthFor` checks what it signed, and `createMessages`' hand
+takes an `auth` the same way.
+
 **What a reader keeps beside the words,** where a message says it, each
 the first of its kind and only in its one form: the message it answers
 (`replyTo`, an `e` tag with an id, marked `reply`), its subject (`subject`,
@@ -174,6 +184,30 @@ The page checks each answer (`isSessionsAuthAsked`, `isSessionsSealAsked`,
 `readSessionsMessage`) and reads a thread at its own length (8,000
 characters). 22242, 13, 14 and 1059 stay among the kinds a world may never
 have signed: none of this goes through `sign`.
+
+## A person's agents on their own computers
+
+BitPortal Agents (docs/plans/bitportal-agents.md, "The messages") lets a
+person's panel ask a host on each of their computers for its agent sessions,
+and send them words. Each message is sealed and wrapped as a private message
+is, with a rumor of kind 24140 inside instead of 14. The rumor's tags are `p`
+(whom it is for), `v` (`1`), `verb`, `nonce` (16 random bytes, as hex) and,
+in an answer, `e` (the command's rumor id). Its content is a JSON object.
+The panel sends `list`, `send`, `wake`, `start`, `stop`, `attach`, `detach`
+and `answer`; a host sends `state`, `result` and `turn`.
+
+`@nswp/core` has the one copy the panel and the hosts share
+(`buildAgentsRumor`, `wrapAgentsRumor`, `readAgentsRumor`, `openAgentsWrap`,
+`isAgentsFresh`; vectors `agents.json`). A reader drops a wrap it can't open,
+a rumor that isn't the seal signer's, whose id isn't its own hash, that isn't
+for it, of another version, or whose content isn't a JSON object. The
+rumor's own time is the one that counts: a host takes a command only within
+two minutes of its own clock, only from a key on its allowlist, and only once
+by rumor id and one-time number.
+
+A world never has one written or read for it. A host takes only what is
+inside a seal, and 13 and 1059 stay among the kinds a world may never have
+signed.
 
 ## Following from inside a world
 

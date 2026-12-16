@@ -27,6 +27,7 @@ var NSWP = (() => {
     KIT: () => KIT,
     VERSION: () => VERSION,
     acoustics: () => acoustics,
+    agents: () => agents,
     armTiles: () => armTiles,
     armTilesPixels: () => armTilesPixels,
     arrival: () => arrival2,
@@ -106,7 +107,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.160.1";
+  var KIT_VERSION = "0.160.2";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -6054,7 +6055,7 @@ var NSWP = (() => {
       parts4.push(`url=${encodeURIComponent(dest.url)}`);
     if (dest.entryPoint)
       parts4.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
-    parts4.push(...opts.ask ? ["ask=1"] : [], ...opts.who === "look" ? ["who=look"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
+    parts4.push(...opts.ask ? ["ask=1"] : [], ...opts.who === "look" ? ["who=look"] : opts.who === "agents" ? ["who=agents"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
     u.hash = parts4.join("&");
     return u.href;
   }
@@ -6199,6 +6200,68 @@ var NSWP = (() => {
   var RELAY_ANSWER_MS = 1500;
   var RELAY_KEEP_MS = 3e4;
   var RELAY_SUBS_PER_SOCKET = 8;
+  var AUTH_KIND = 22242;
+  var RELAY_AUTH_MS = 4e3;
+  function isRelayAuthFor(event, relay, challenge2) {
+    if (!verifyEvent(event) || event.kind !== AUTH_KIND || event.content !== "")
+      return false;
+    const one = (name) => event.tags.filter((t) => t[0] === name);
+    const r = one("relay"), c = one("challenge");
+    return r.length === 1 && c.length === 1 && r[0][1] === relay && c[0][1] === challenge2;
+  }
+  function signInOn(c, auth) {
+    if (c.signIn)
+      return c.signIn;
+    if (c.ended)
+      return Promise.resolve(false);
+    const attempt = (async () => {
+      if (!c.challenge)
+        await new Promise((resolve) => {
+          const waiters = c.challengeWait ?? (c.challengeWait = /* @__PURE__ */ new Set());
+          const go2 = () => {
+            clearTimeout(timer);
+            waiters.delete(go2);
+            resolve();
+          };
+          const timer = setTimeout(go2, RELAY_ANSWER_MS);
+          waiters.add(go2);
+        });
+      const challenge2 = c.challenge;
+      if (!challenge2 || c.ended)
+        return false;
+      let event = null;
+      try {
+        event = await auth(c.url, challenge2);
+      } catch {
+        event = null;
+      }
+      if (!event || !isRelayAuthFor(event, c.url, challenge2) || c.ended || c.challenge !== challenge2)
+        return false;
+      const sent = event;
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => finish(false), RELAY_AUTH_MS);
+        const finish = (ok) => {
+          clearTimeout(timer);
+          if (c.authWait?.id === sent.id)
+            c.authWait = void 0;
+          resolve(ok);
+        };
+        c.authWait = { id: sent.id, done: finish };
+        try {
+          c.ws.send(JSON.stringify(["AUTH", sent]));
+        } catch {
+          finish(false);
+        }
+      });
+    })();
+    c.signIn = attempt;
+    void attempt.then((ok) => {
+      if (!ok && c.signIn === attempt)
+        c.signIn = void 0;
+    });
+    return attempt;
+  }
+  var wantsAuth = (words2) => typeof words2 === "string" && words2.startsWith("auth-required:");
   var conns = /* @__PURE__ */ new Map();
   var keepMs = () => typeof document !== "undefined" ? RELAY_KEEP_MS : 0;
   var relayCounts = { opened: 0, shared: 0 };
@@ -6206,6 +6269,9 @@ var NSWP = (() => {
     if (c.ended)
       return;
     c.ended = true;
+    c.authWait?.done(false);
+    for (const go2 of [...c.challengeWait ?? []])
+      go2();
     clearTimeout(c.idle);
     const list = conns.get(c.url)?.filter((x) => x !== c) ?? [];
     if (list.length)
@@ -6254,6 +6320,16 @@ var NSWP = (() => {
         }
         if (!Array.isArray(data))
           return;
+        if (data[0] === "AUTH" && typeof data[1] === "string") {
+          if (made.challenge !== data[1] && made.challenge)
+            made.signIn = void 0;
+          made.challenge = data[1];
+          for (const go2 of [...made.challengeWait ?? []])
+            go2();
+          return;
+        }
+        if (data[0] === "OK" && made.authWait && data[1] === made.authWait.id)
+          return made.authWait.done(data[2] === true);
         for (const u of [...made.users])
           u.heard(data);
       };
@@ -6287,6 +6363,7 @@ var NSWP = (() => {
       let deadline = joinedAt + timeoutMs;
       let hardest = deadline;
       let heardBefore = 0;
+      let signing = false;
       const done = (s) => {
         if (status[url])
           return;
@@ -6344,8 +6421,29 @@ var NSWP = (() => {
             deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
           } else if (data[0] === "EOSE")
             done("eose");
-          else if (data[0] === "CLOSED")
-            done(`closed: ${String(data[2] ?? "")}`);
+          else if (data[0] === "CLOSED") {
+            const c = conn;
+            if (!o.auth || signing || !c || !wantsAuth(data[2]))
+              return done(`closed: ${String(data[2] ?? "")}`);
+            signing = true;
+            const refused = `closed: ${String(data[2] ?? "")}`;
+            clearTimeout(timer);
+            void signInOn(c, o.auth).then((ok) => {
+              if (status[url])
+                return;
+              if (!ok || c.ended)
+                return done(refused);
+              try {
+                c.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+              } catch {
+                return done(refused);
+              }
+              const now = Date.now();
+              deadline = now + timeoutMs;
+              hardest = now + timeoutMs + fair;
+              timer = setTimeout(due, timeoutMs);
+            });
+          }
         },
         ended: (s) => done(s)
       };
@@ -6359,11 +6457,12 @@ var NSWP = (() => {
     })));
     return { events: [...byId.values()], relays: status };
   }
-  async function publishEvent(relays, event, timeoutMs = 6e3) {
+  async function publishEvent(relays, event, timeoutMs = 6e3, o = {}) {
     const status = {};
     await Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
       let conn = null;
       let sent = false;
+      let signing = false;
       const done = (s) => {
         if (status[url])
           return;
@@ -6373,7 +6472,7 @@ var NSWP = (() => {
           leaveRelay(conn, user);
         resolve();
       };
-      const timer = setTimeout(() => done("timeout"), timeoutMs);
+      let timer = setTimeout(() => done("timeout"), timeoutMs);
       const user = {
         opened() {
           if (status[url] || sent || !conn)
@@ -6382,8 +6481,28 @@ var NSWP = (() => {
           conn.ws.send(JSON.stringify(["EVENT", event]));
         },
         heard(data) {
-          if (data[0] === "OK" && data[1] === event.id)
-            done(data[2] ? "ok" : `rejected: ${String(data[3] ?? "")}`);
+          if (data[0] !== "OK" || data[1] !== event.id)
+            return;
+          if (data[2])
+            return done("ok");
+          const refused = `rejected: ${String(data[3] ?? "")}`;
+          const c = conn;
+          if (!o.auth || signing || !c || !wantsAuth(data[3]))
+            return done(refused);
+          signing = true;
+          clearTimeout(timer);
+          void signInOn(c, o.auth).then((ok) => {
+            if (status[url])
+              return;
+            if (!ok || c.ended)
+              return done(refused);
+            try {
+              c.ws.send(JSON.stringify(["EVENT", event]));
+            } catch {
+              return done(refused);
+            }
+            timer = setTimeout(() => done("timeout"), timeoutMs);
+          });
         },
         // As before: a connection that fails says so; one closed with no OK is waited out to the bound.
         ended: (s) => void (s.startsWith("error") && done(s))
@@ -10861,6 +10980,10 @@ postMessage({ t: "started" });
     nameChars: 40,
     /** Long tasks kept for the start-up track. */
     mostLongTasks: 4e3,
+    /** A run's length in a visit the browser meters (`nswp.can("meter")`): the most of a play test, in 60 parts. */
+    visitSeconds: 1800,
+    /** A visit's summary handed to the browser, in UTF-8 bytes (the laptop's drop page takes 64 KB at a time). */
+    visitBytes: 6e4,
     /**
      * Reports kept in the tab until sent, with `meterTo`: the newest this many, and this many characters in all (the
      * laptop's drop page takes 64 KB a visit).
@@ -11280,6 +11403,33 @@ postMessage({ t: "started" });
     box.append(send, close);
     document.body.append(box);
   }
+  var METER_VISIT_FORMAT = "nswp-meter-visit/1";
+  function meterBridge() {
+    try {
+      const bridge = globalThis.nswp;
+      return bridge && typeof bridge.meter === "function" && bridge.can?.("meter") === true ? bridge : null;
+    } catch {
+      return null;
+    }
+  }
+  var utf8Bytes = (text2) => typeof TextEncoder !== "undefined" ? new TextEncoder().encode(text2).length : text2.length * 3;
+  function meterVisitLine(visit) {
+    const v2 = { ...visit, runs: [...visit.runs], startup: [...visit.startup] };
+    const fits = () => utf8Bytes(JSON.stringify(v2)) <= METER.visitBytes;
+    for (let i = 0; i < v2.runs.length && !fits(); i++) {
+      if (!v2.runs[i].parts.length)
+        continue;
+      v2.runs[i] = { ...v2.runs[i], parts: [] };
+      v2.partsLeftOut = (v2.partsLeftOut ?? 0) + 1;
+    }
+    while (v2.runs.length && !fits()) {
+      v2.runs.shift();
+      v2.runsLeftOut = (v2.runsLeftOut ?? 0) + 1;
+    }
+    while (v2.startup.length && !fits())
+      v2.startup.shift();
+    return fits() ? JSON.stringify(v2) : null;
+  }
   var meterOn = null;
   function fillIn(on4, o) {
     const into = on4.o;
@@ -11296,7 +11446,7 @@ postMessage({ t: "started" });
       return meterTrack;
     if (trackRefused && search === void 0)
       return null;
-    const asked2 = meterAsked(search ?? (typeof location !== "undefined" ? location.search : ""));
+    const asked2 = meterWanted(search ?? (typeof location !== "undefined" ? location.search : ""));
     if (!asked2) {
       if (search === void 0)
         trackRefused = true;
@@ -11318,6 +11468,12 @@ postMessage({ t: "started" });
       }
     }
     return meterTrack = t;
+  }
+  function meterWanted(search) {
+    const asked2 = meterAsked(search);
+    if (asked2)
+      return { ...asked2, visit: false };
+    return meterBridge() ? { seconds: METER.visitSeconds, to: null, note: null, visit: true } : null;
   }
   var pageNow = () => typeof performance !== "undefined" ? performance.now() : Date.now();
   function markOn(t, name, by, at = pageNow()) {
@@ -11352,7 +11508,7 @@ postMessage({ t: "started" });
   }
   function startMeter(o = {}) {
     const search = o.search ?? (typeof location !== "undefined" ? location.search : "");
-    const asked2 = meterAsked(search);
+    const asked2 = meterWanted(search);
     if (meterOn) {
       fillIn(meterOn, o);
       return meterOn.handle;
@@ -11388,7 +11544,10 @@ postMessage({ t: "started" });
         });
       };
     }
-    console.info(`NSWP meter on: ${asked2.seconds} s from 5 s after VR starts${asked2.to ? `, report offered to ${asked2.to}` : ""}${asked2.note ? `, called "${asked2.note}"` : ""}.`);
+    console.info(asked2.visit ? "NSWP meter on for this browser's test log: each visit's summary goes to it when the page is hidden or left." : `NSWP meter on: ${asked2.seconds} s from 5 s after VR starts${asked2.to ? `, report offered to ${asked2.to}` : ""}${asked2.note ? `, called "${asked2.note}"` : ""}.`);
+    const bridge = meterBridge();
+    if (bridge)
+      handVisits(bridge, t, shared2, () => current?.leave());
     if (asked2.to)
       offerSend(asked2.to, keptReports());
     const handle = { seconds: asked2.seconds, watch: (session2) => watch2(session2), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
@@ -11397,6 +11556,10 @@ postMessage({ t: "started" });
   }
   function meterRun(session2, asked2, o, track, done) {
     const count3 = new MeterCount({ seconds: asked2.seconds });
+    const feel = (times) => {
+      if (!asked2.visit)
+        buzz(session2, times);
+    };
     const run2 = runId();
     const timer = gpuTimer(o.gl, (t, ms) => count3.gpu(t, ms));
     let reported = false;
@@ -11439,10 +11602,10 @@ postMessage({ t: "started" });
           ...stats ? { calls: stats.calls, triangles: stats.triangles } : {}
         });
         if (step.finished) {
-          buzz(session2, 2);
+          feel(2);
           report();
         } else if (step.partStarted)
-          buzz(session2);
+          feel();
       }
     });
     const onVisibility = () => {
@@ -11454,57 +11617,99 @@ postMessage({ t: "started" });
       count3.end("vr-ended");
       report();
     });
-    function report() {
+    function report(now = false) {
       if (reported)
         return;
       reported = true;
-      setTimeout(() => {
-        if (track.run === count3)
-          track.run = null;
-        const { parts: parts4, whole: whole2 } = count3.summary();
-        const layer = session2.renderState?.baseLayer;
-        const nav = navigator;
-        const ua = nav.userAgent ?? "";
-        const r = {
-          format: METER_FORMAT,
-          run: run2,
-          label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
-          ...o.version ? { version: String(o.version).slice(0, METER.nameChars) } : {},
-          ...asked2.note ? { note: asked2.note } : {},
-          browser: browserName(ua),
-          userAgent: ua.slice(0, 200),
-          page: typeof location !== "undefined" ? location.origin + location.pathname : "",
-          ...o.kit ? { kit: o.kit } : {},
-          hz: count3.hz,
-          hzSource: count3.hzSource,
-          asked: asked2.seconds,
-          seconds: count3.counted(),
-          endedEarly: count3.endReason !== "time",
-          endReason: count3.endReason ?? "stopped",
-          hidden: count3.hidden,
-          gpu: whole2.gpuMedianMs === null ? "not given" : "given",
-          device: {
-            ...nav.hardwareConcurrency ? { cores: nav.hardwareConcurrency } : {},
-            ...nav.deviceMemory ? { memoryGb: nav.deviceMemory } : {},
-            ...layer?.framebufferWidth ? { eyeWidth: Math.round(layer.framebufferWidth / 2), eyeHeight: layer.framebufferHeight } : {},
-            ...typeof layer?.fixedFoveation === "number" ? { foveation: layer.fixedFoveation } : {},
-            ...session2.supportedFrameRates ? { frameRates: Array.from(session2.supportedFrameRates) } : {}
-          },
-          parts: parts4,
-          whole: whole2,
-          cadence: "page",
-          startup: startupTrack(track),
-          phases: count3.phases()
-        };
-        console.info("NSWP-METER " + JSON.stringify(r));
-        globalThis.__nswpMeter = r;
-        o.onReport?.(r);
-        if (asked2.to)
-          offerSend(asked2.to, keepReport("NSWP-METER " + JSON.stringify(r)));
-        done();
-      }, METER.settleMs);
+      if (now)
+        made();
+      else
+        setTimeout(made, METER.settleMs);
     }
-    return { session: session2, stop: () => (count3.end("stopped"), report()) };
+    function made() {
+      if (track.run === count3)
+        track.run = null;
+      const { parts: parts4, whole: whole2 } = count3.summary();
+      const layer = session2.renderState?.baseLayer;
+      const nav = navigator;
+      const ua = nav.userAgent ?? "";
+      const r = {
+        format: METER_FORMAT,
+        run: run2,
+        label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
+        ...o.version ? { version: String(o.version).slice(0, METER.nameChars) } : {},
+        ...asked2.note ? { note: asked2.note } : {},
+        browser: browserName(ua),
+        userAgent: ua.slice(0, 200),
+        page: typeof location !== "undefined" ? location.origin + location.pathname : "",
+        ...o.kit ? { kit: o.kit } : {},
+        hz: count3.hz,
+        hzSource: count3.hzSource,
+        asked: asked2.seconds,
+        seconds: count3.counted(),
+        endedEarly: count3.endReason !== "time",
+        endReason: count3.endReason ?? "stopped",
+        hidden: count3.hidden,
+        gpu: whole2.gpuMedianMs === null ? "not given" : "given",
+        device: {
+          ...nav.hardwareConcurrency ? { cores: nav.hardwareConcurrency } : {},
+          ...nav.deviceMemory ? { memoryGb: nav.deviceMemory } : {},
+          ...layer?.framebufferWidth ? { eyeWidth: Math.round(layer.framebufferWidth / 2), eyeHeight: layer.framebufferHeight } : {},
+          ...typeof layer?.fixedFoveation === "number" ? { foveation: layer.fixedFoveation } : {},
+          ...session2.supportedFrameRates ? { frameRates: Array.from(session2.supportedFrameRates) } : {}
+        },
+        parts: parts4,
+        whole: whole2,
+        cadence: "page",
+        startup: startupTrack(track),
+        phases: count3.phases()
+      };
+      if (!asked2.visit)
+        console.info("NSWP-METER " + JSON.stringify(r));
+      globalThis.__nswpMeter = r;
+      visitRuns.push(r);
+      o.onReport?.(r);
+      if (asked2.to)
+        offerSend(asked2.to, keepReport("NSWP-METER " + JSON.stringify(r)));
+      done();
+    }
+    return { session: session2, stop: () => (count3.end("stopped"), report()), leave: () => (count3.end("left"), report(true)) };
+  }
+  var visitRuns = [];
+  var visitHanded = -1;
+  function handVisits(bridge, track, o, leave) {
+    if (typeof addEventListener !== "function")
+      return;
+    const hand = () => {
+      leave();
+      if (visitHanded === visitRuns.length)
+        return;
+      const nav = globalThis.navigator;
+      const line3 = meterVisitLine({
+        format: METER_VISIT_FORMAT,
+        label: (typeof o.label === "function" ? o.label() : o.label) ?? "",
+        ...o.version ? { version: String(o.version).slice(0, METER.nameChars) } : {},
+        ...o.kit ? { kit: o.kit } : {},
+        browser: browserName(nav?.userAgent ?? ""),
+        page: typeof location !== "undefined" ? location.origin + location.pathname : "",
+        atS: Math.round(pageNow() / 1e3),
+        startup: startupTrack(track),
+        runs: visitRuns.slice(Math.max(0, visitHanded))
+      });
+      visitHanded = visitRuns.length;
+      if (!line3)
+        return;
+      try {
+        bridge.meter?.(line3);
+      } catch {
+      }
+    };
+    addEventListener("pagehide", hand);
+    if (typeof document !== "undefined")
+      document.addEventListener?.("visibilitychange", () => {
+        if (document.visibilityState === "hidden")
+          hand();
+      });
   }
 
   // packages/core/dist/door-glow.js
@@ -13278,15 +13483,28 @@ ${e.o.says}`;
     let said3 = "";
     let version = 0;
     let count3 = 0;
+    let taken = "";
+    const suggested = () => {
+      const mine = opts;
+      if (!mine?.suggestion) return "";
+      let words2 = "";
+      try {
+        words2 = cleanMessage(mine.suggestion(), mine.limit ?? MESSAGE_LIMITS.chars);
+      } catch {
+        return "";
+      }
+      return words2 && words2 !== taken ? words2 : "";
+    };
     const bump2 = () => {
       version++;
       changed();
     };
-    return {
+    const ui = {
       attach(next) {
         opts = next;
         waiting3 = [];
         said3 = "";
+        taken = "";
         bump2();
       },
       detach() {
@@ -13299,6 +13517,12 @@ ${e.o.says}`;
       touch: bump2,
       seen() {
         opts?.seen?.();
+      },
+      take() {
+        const words2 = suggested();
+        if (!words2) return null;
+        taken = words2;
+        return ui.send(words2);
       },
       send(text2) {
         const mine = opts;
@@ -13338,10 +13562,12 @@ ${e.o.says}`;
           said: said3,
           lead: name && opts?.lead ? opts.lead(name) : name ? `Private: only you and ${name} can read what is written here. A relay is told who it is for, and nothing more.` : "",
           limit: opts?.limit ?? MESSAGE_LIMITS.chars,
+          suggestion: suggested(),
           version
         };
       }
     };
+    return ui;
   }
 
   // packages/sdk/src/ui/icons.ts
@@ -16780,7 +17006,7 @@ ${e.o.says}`;
         } catch {
         }
       }
-      const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "look" ? "look" : true }));
+      const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
       leavingOnPurpose();
       location.assign(to);
       return true;
@@ -66017,6 +66243,20 @@ if (fuv.x <= 1.0) {
     controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
   }
 
+  // packages/sdk/src/stay.ts
+  var STAY_BACK_SEC = 30 * 60;
+  function wasRefreshed() {
+    try {
+      const nav = performance.getEntriesByType("navigation")[0];
+      return nav?.type === "reload";
+    } catch {
+      return false;
+    }
+  }
+
+  // packages/sdk/src/ui/agents-row.ts
+  var AGENTS_ROW = { label: "Agents \xB7 opens in your room", short: "Agents" };
+
   // packages/sdk/src/ui/bar-wheel.ts
   function barWheel() {
     let amount = 0, last = -Infinity;
@@ -66308,7 +66548,7 @@ if (fuv.x <= 1.0) {
     "bl-files"
   ];
   var ASKS_FIRST = "bl-asks";
-  var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list"];
+  var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list", "agents"];
   var COLOR2 = /^#[0-9a-f]{6}$/;
   var EVERY_MS2 = 125;
   var rowOf = (item, onBar) => ({
@@ -68091,7 +68331,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         chatWhose.hidden = false;
         chatWhose.textContent = controls2.view().title;
       }
-      const now = JSON.stringify([chatState, showing2, c.version, c.ready, f.version, f.ready, l.version, l.ready, showing2 === "feed" ? [Math.floor(Date.now() / 6e4), f.lead] : showing2 === "letters" ? [Math.floor(Date.now() / 6e4), l.title] : 0]);
+      const now = JSON.stringify([chatState, showing2, c.version, c.ready, f.version, f.ready, l.version, l.ready, l.suggestion, showing2 === "feed" ? [Math.floor(Date.now() / 6e4), f.lead] : showing2 === "letters" ? [Math.floor(Date.now() / 6e4), l.title] : 0]);
       if (now === chatDrawn) return;
       chatDrawn = now;
       chat.dataset.state = chatState;
@@ -68113,8 +68353,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       feedSaid.hidden = showing2 === "room";
       chatField.maxLength = showing2 === "feed" ? f.limit : showing2 === "letters" ? l.limit : c.limit;
       const words2 = showing2 === "feed" ? "Write a post" : showing2 === "letters" ? `Write to ${l.with}, privately` : "Write to the room";
-      chatField.placeholder = words2;
-      chatField.setAttribute("aria-label", words2);
+      const suggestion = showing2 === "letters" ? l.suggestion : "";
+      chatField.placeholder = suggestion || words2;
+      chatField.setAttribute("aria-label", suggestion ? `${words2}. Suggested: ${suggestion}. Tab or Send sends it.` : words2);
       chatSend.textContent = showing2 === "feed" ? "Send out a post" : "Send";
       if (showing2 === "feed") {
         feedLead.textContent = f.lead;
@@ -68221,6 +68462,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     chatForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const text2 = chatField.value;
+      if (!text2.trim() && dockTab === "letters" && controls2.letters.view().suggestion) {
+        chatHint.textContent = controls2.letters.take() ?? "";
+        return chatField.focus({ preventScroll: true });
+      }
       if (!text2.trim()) return setChatOpen(false);
       const trouble = dockTab === "feed" ? controls2.feed.send(text2) : dockTab === "letters" ? controls2.letters.send(text2) : controls2.chat.send(text2);
       chatHint.textContent = trouble ?? "";
@@ -68233,6 +68478,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (e.key === "Escape") {
         e.preventDefault();
         setChatOpen(false);
+      }
+      if (e.key === "Tab" && !e.shiftKey && !chatField.value.trim() && dockTab === "letters" && controls2.letters.view().suggestion) {
+        e.preventDefault();
+        chatHint.textContent = controls2.letters.take() ?? "";
       }
     });
     chatField.addEventListener("keypress", (e) => e.stopPropagation());
@@ -69406,6 +69655,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     controls = null;
     early = null;
   }
+  function agentsRow(tell2) {
+    return { id: "agents", section: "travel", icon: "chat", label: AGENTS_ROW.label, short: AGENTS_ROW.short, hidden: () => identityHost() === null, act: tell2 };
+  }
   function whoRows(tell2) {
     return [
       { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", hidden: () => identityHost() === null, act: () => tell2("figure") },
@@ -69488,6 +69740,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       c.addSection(identitySection());
       c.add(
         ...whoRows((type) => tell({ type })),
+        // Their agents, in their own room, and back here (ui/agents-row.ts): the engine leaves with `agents()`.
+        agentsRow(() => tell({ type: "agents" })),
         // The same sign-in as in a Three.js world: a window of their own sign-in address, where they say yes. The card
         // at the head of You, and the words at the top of the view when they are signed in, come with it (ui/hud.ts).
         signerAction(c, { presenting: () => vr.presenting }),
@@ -73038,8 +73292,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function createMessages(opts) {
     const { hand } = opts;
     const now = opts.now ?? (() => Date.now());
-    const query = opts.query ?? queryRelays;
-    const publish = opts.publish ?? publishEvent;
+    const auth = hand.auth ? (relay, challenge2) => hand.auth(relay, challenge2) : void 0;
+    const query = opts.query ?? (auth ? (relays, filter, timeoutMs, o = {}) => queryRelays(relays, filter, timeoutMs, { ...o, auth }) : queryRelays);
+    const publish = opts.publish ?? (auth ? (relays, event, timeoutMs, o = {}) => publishEvent(relays, event, timeoutMs, { ...o, auth }) : publishEvent);
     const usual = () => opts.relays ?? DEFAULT_RELAYS;
     const store2 = (() => {
       if (opts.storage !== void 0) return opts.storage;
@@ -73747,16 +74002,6 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     });
     refresh();
     return { refresh };
-  }
-
-  // packages/sdk/src/stay.ts
-  function wasRefreshed() {
-    try {
-      const nav = performance.getEntriesByType("navigation")[0];
-      return nav?.type === "reload";
-    } catch {
-      return false;
-    }
   }
 
   // packages/sdk/src/room-controls.ts
@@ -75299,6 +75544,18 @@ ${who2}`;
     return !!a && !!b && a.origin === b.origin && a.path === b.path && (!b.hash || a.hash === b.hash);
   }
 
+  // packages/sdk/src/reduced-motion.ts
+  var reducedMotionQuery = null;
+  function prefersReducedMotion() {
+    try {
+      if (typeof matchMedia !== "function") return false;
+      if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
+      return reducedMotionQuery.query.matches;
+    } catch {
+      return false;
+    }
+  }
+
   // packages/sdk/src/engine.ts
   var VERSION = 31;
   var KIT = KIT_VERSION;
@@ -75318,13 +75575,7 @@ ${who2}`;
       return "";
     }
   };
-  var prefersStill2 = () => {
-    try {
-      return matchMedia("(prefers-reduced-motion: reduce)").matches;
-    } catch {
-      return false;
-    }
-  };
+  var prefersStill2 = prefersReducedMotion;
   var room2 = null;
   var holdDoors = false;
   if (typeof document !== "undefined" && tag?.dataset.crossing !== "off") {
@@ -75479,6 +75730,13 @@ ${who2}`;
   function changeLook(state) {
     if (identityHost() === null) return false;
     void portal.changeLook(stateOf(state));
+    return true;
+  }
+  function agents(state) {
+    const host = identityHost();
+    if (host === null) return false;
+    const st = stateOf(state);
+    leaveThen({ title: "Your agents", address: host }, () => void portal.ask("agents", st));
     return true;
   }
   function doors2(state) {

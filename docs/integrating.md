@@ -89,6 +89,11 @@ leaves for their own client and comes back wearing it. Draw
 their look your own way if your world has a style, but never edit it or send
 one back ([NSWP-05](../protocol/05-looks.md), "Changing a look").
 
+**So are their agents.** "Agents · opens in your room", under Travel, leaves
+for their own client's room with its Agents panel open, and brings them back
+where they stood. A page that keeps where they stand with `createStay` reads
+`stay.cameBack` on arrival (docs/controls-kit.md, "Their agents").
+
 The protocol itself names no sign-in. Another client may use another signer.
 What every client and every world share is the pass.
 

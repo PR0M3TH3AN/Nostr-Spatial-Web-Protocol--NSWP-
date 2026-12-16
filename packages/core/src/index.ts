@@ -46,6 +46,7 @@ export * from "./look-model.js";
 export * from "./people.js";
 export * from "./message.js";
 export * from "./sessions.js";
+export * from "./agents.js";
 export * from "./layout.js";
 export * from "./avatar.js";
 export * from "./list.js";

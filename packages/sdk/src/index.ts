@@ -692,7 +692,7 @@ export const portal = {
    * (protocol/03-arrival.md, "What a page believes of an arrival"). False, and nothing done, for any other. Any Airlock
    * may still be their way home.
    */
-  async ask(what: "identity" | "look", opts: GoOptions = {}): Promise<boolean> {
+  async ask(what: "identity" | "look" | "agents", opts: GoOptions = {}): Promise<boolean> {
     const airlock = portal.airlockFor(opts);
     if (!airlock || (!opts.airlock && !namedHere(airlock))) return false;
     const immersive = opts.immersive ?? !!opts.xrSession;
@@ -704,7 +704,7 @@ export const portal = {
         /* already ended */
       }
     }
-    const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "look" ? "look" : true }));
+    const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
     leavingOnPurpose();
     location.assign(to);
     return true;
