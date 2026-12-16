@@ -126,3 +126,10 @@ recommendation, the owner's answer: "Yes, add the Agents button to BitBrowser".
 - **Without BitBrowser,** Agents stays in every BitPortal world's menu.
 - **Who:** BitPortal gives the panel its own address and makes it work alone in a 480×760 window; BitBrowser adds the
   button once that address is live.
+
+## Terminal sessions reachable from VR (the owner, 2026-12-16)
+
+Asked whether terminal sessions' encrypted chat may also go over a public relay (so the headset, which can't reach the
+laptop's 127.0.0.1:4374, can chat with them and answer their permission prompts), the owner: "Yes, allow it". The
+Sessions channel adds wss://auth.nostr1.com (the relay both computers share) beside its local one. Messages stay
+gift-wrapped and encrypted; only his key answers prompts. NSWP-Agents builds it.
