@@ -9,8 +9,8 @@
   - The kit: making, signing and saving items and looks from a page (NSWP builder).
   - Astra and the owner: the Forge's mesh editor and its make-an-item and make-a-look screens.
   - BitLogin: suggesting the host in a new account's file-server list (kind 10063), with the person's yes.
-- **State:** building. On NSWP main: item tag vectors (1834) and `makeItem` (1843, with a held thing's script). BitLogin's
-  `item` and `look` asks are being built.
+- **State:** building. On NSWP main: item tag vectors (1834, and for a thing for sale 1844) and `makeItem` (1843, with
+  a held thing's script). BitLogin's `item` and `look` asks are being built.
 - **Decided (2026-12-16):**
   - Scripted items are in the first version. The owner: "let's go ahead and use scripted items in the first version
     and just finish up whatever you need for that to work." A script runs only as NSWP-17's box allows, and each person
