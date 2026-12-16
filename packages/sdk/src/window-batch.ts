@@ -47,6 +47,8 @@ function arrayOf(depth: number): THREE.DataArrayTexture {
   t.minFilter = THREE.LinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.flipY = false;
+  // Made on the graphics card empty, never sent whole: each layer is copied in on its own (as the tile sheet's pages).
+  t.source.dataReady = false;
   t.needsUpdate = true;
   return t;
 }
