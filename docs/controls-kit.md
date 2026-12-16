@@ -887,7 +887,13 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     them between frames (`compileAsync` with the scene's lights and fog, on
     the browser's own threads) and it is shown when they are done, a frame or
     a few later. Where the browser can't compile on its own threads it is
-    shown at once, as before. It is never held past `WARM.withinMs`. Held,
+    shown at once, as before. It is never held past `WARM.withinMs`, and
+    the held hands and controllers never past `WARM.handsWithinMs` (150 ms):
+    a visitor entering a headset who sees no hands reads it as broken, so
+    past that they are shown and the rest is made in a frame. Measured at a
+    quarter speed (made-up Quest 3): a hall's doorways held 36 to 219 ms, the
+    doors' shared draws 197 to 284 ms, a door's offer tiles about 65 ms, the
+    hands 76 to 115 ms; no program left to a frame. Held,
     its `visible` reads false, and what its owner sets meanwhile is kept and
     given back. A world can hold its own late additions the same way:
     `holdUntilWarm(group)` once, after adding it to the scene.
