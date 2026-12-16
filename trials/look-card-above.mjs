@@ -12,7 +12,7 @@
 //   npm run build && npm run trial -- trials/look-card-above.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, HOST, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, HOST, NO_ICE, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -56,6 +56,8 @@ try {
   for (const phone of [false, true]) {
     const where = phone ? "on a phone" : "at a desk";
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1100, height: 760 } }) });
+    // Its room asks nowhere for TURN servers: the ICE host would be "fetched from anywhere else" (NO_ICE, lib.mjs).
+    await ctx.addInitScript(NO_ICE);
     const elsewhere = new Set();
     await ctx.route("**/*", (route) => {
       const url = new URL(route.request().url());
