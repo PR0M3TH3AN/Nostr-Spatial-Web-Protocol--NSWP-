@@ -220,6 +220,12 @@ the same way. The orchestrator says what is live.
       - **A look is judged by a picture,** not a trial.
       - **What keeps its full checks:** sign-in, keys and money (BitLogin before main, BitUnlock before a deploy),
         and anything that changes what a page believes from a link, a frame or the port, which keeps its one trial.
+    - **A file no test imports can still be read by one** (2026-12-16). `vitest related` runs the tests that import
+      what changed, and a new export in `packages/sdk/package.json` is imported by nothing: #1783 added `./voice`,
+      its checks ran without the kit's entries test, which reads that list, and main's tests stayed red until #1785,
+      found before a release's gate stopped on it. `npm run check:changed` now also runs the tests that read such a
+      file (`READ_BY` in `scripts/check-changed.mjs`). Whoever adds a test that reads a file rather than importing
+      it adds the file there.
 
 17. **A trial meets what the live site sends** (the orchestrator,
     2026-12-01, after a fault that was live for days). A browser trial
