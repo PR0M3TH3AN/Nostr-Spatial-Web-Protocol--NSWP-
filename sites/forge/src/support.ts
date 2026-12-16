@@ -5,7 +5,7 @@ import type { Mesh, BufferGeometry } from "three";
 // Index a chunk only when something needs support. The index dies with the mesh.
 const columns = new WeakMap<BufferGeometry, { first: Int32Array; next: Int32Array }>();
 
-function surface(g: BufferGeometry, x: number, z: number, cell: number, count: number) {
+function surface(g: BufferGeometry, x: number, z: number, cell: number, count: number, ceiling:number) {
   const p = g.getAttribute("position").array,
     indices = g.index!.array;
   let bins = columns.get(g);
@@ -44,14 +44,17 @@ function surface(g: BufferGeometry, x: number, z: number, cell: number, count: n
     const s = (dx * t - dz * w) / det,
       r = (dz * u - dx * v) / det;
     if (s >= -1e-6 && r >= -1e-6 && r + s <= 1.000001)
-      top = Math.max(top, p[a + 1] + s * (p[b + 1] - p[a + 1]) + r * (p[c + 1] - p[a + 1]));
+    {
+      const h = p[a + 1] + s * (p[b + 1] - p[a + 1]) + r * (p[c + 1] - p[a + 1]);
+      if(h<=ceiling)top=Math.max(top,h);
+    }
   }
   return top;
 }
 
 // Forge's checked grid is fixed at 32 cells per chunk and four vertical
 // layers. Preview tombstones deliberately shadow the original geometry.
-export function soil(meshes: ReadonlyMap<string, Mesh>, preview: ReadonlyMap<string, Mesh | null>, xMm: number, zMm: number) {
+export function soil(meshes: ReadonlyMap<string, Mesh>, preview: ReadonlyMap<string, Mesh | null>, xMm: number, zMm: number, ceilingMm=Infinity) {
   if (Math.max(Math.abs(xMm), Math.abs(zMm)) > 32000) return NaN;
   const x = Math.min(xMm / 1000, 31.9999999),
     z = Math.min(zMm / 1000, 31.9999999);
@@ -61,7 +64,7 @@ export function soil(meshes: ReadonlyMap<string, Mesh>, preview: ReadonlyMap<str
     const key = cx + "," + cy + "," + cz;
     const m = preview.has(key) ? preview.get(key) : meshes.get(key);
     if (!m) continue;
-    const y = surface(m.geometry, x, z, 0.25, 32);
+    const y = surface(m.geometry, x, z, 0.25, 32,ceilingMm/1000);
     if (Number.isFinite(y)) return Math.round(y * 1000);
   }
   return NaN;

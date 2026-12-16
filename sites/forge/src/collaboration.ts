@@ -1,3 +1,5 @@
+import { assetId, type Asset } from "./studio-assets.js";
+import { lantern, type Model } from "./studio-model.js";
 import { checked, MAX_BYTES } from "./library.js";
 import { canonical } from "./voxel/canonical.js";
 import { chunksTouched, strokeBox } from "./voxel/field.js";
@@ -6,8 +8,10 @@ import { type Recipe, type Stroke } from "./voxel/recipe.js";
 import { studio, type Studio } from "./voxel/studio.js";
 
 const fields = [
+  "models",
   "entities",
   "signs",
+  "decals",
   "zones",
   "blocks",
   "lights",
@@ -22,6 +26,8 @@ const fields = [
   "joints",
   "paint",
   "sky",
+  "atmosphere",
+  "climate",
   "fill",
   "sun",
   "azimuth",
@@ -33,6 +39,40 @@ type Field = (typeof fields)[number];
 type Patch = [Field, unknown] | [Field, number, number, unknown[]];
 export type Edit = { stroke: Stroke } | { patch: Patch[] } | { remove: number };
 export type RecordOfEdit = { seq: number; by: string; request: number; edit: Edit; root: string };
+// Keep the co-op envelope unchanged. Refer to a known version by hash and
+// send edited parts as tuples only on the first use of that content hash.
+const originalLamp = assetId(lantern());
+function packModel(a: Asset, before: Studio) {
+  const known = a.hash === originalLamp || before.models?.some((m) => m.hash === a.hash);
+  return {
+    hash: a.hash,
+    poses: a.poses,
+    ...(known
+      ? {}
+      : {
+          next: a.model.next,
+          parts: a.model.parts.map((p) => [p.id, p.name, p.shape, p.finish, p.x, p.y, p.z, p.width, p.height, p.depth, p.yaw]),
+        }),
+  };
+}
+function unpackModel(raw: unknown, before: Studio): Asset {
+  const a = raw as ReturnType<typeof packModel>;
+  const model = a.parts
+    ? {
+        version: 1 as const,
+        next: a.next!,
+        parts: a.parts.map((row) => {
+          if (!Array.isArray(row) || row.length !== 11) throw Error("Bad model part");
+          const [id, name, shape, finish, x, y, z, width, height, depth, yaw] = row;
+          return { id, name, shape, finish, x, y, z, width, height, depth, yaw } as Model["parts"][number];
+        }),
+      }
+    : a.hash === originalLamp
+      ? lantern()
+      : before.models?.find((m) => m.hash === a.hash)?.model;
+  if (!model) throw Error("Missing model version");
+  return { hash: a.hash, poses: a.poses, model };
+}
 const equal = (a: unknown, b: unknown) => canonical(a ?? null) === canonical(b ?? null);
 export function difference(before: Studio, after: Studio): Edit {
   if (!equal(before.visitors, after.visitors)) throw Error("End co-op before changing visitor settings.");
@@ -51,7 +91,13 @@ export function difference(before: Studio, after: Studio): Edit {
       const n = Math.min(x.length, y.length);
       while (head < n && equal(x[head], y[head])) head++;
       while (tail < n - head && equal(x[x.length - tail - 1], y[y.length - tail - 1])) tail++;
-      patch.push([field, head, x.length - head - tail, y.slice(head, y.length - tail)]);
+      const added = y.slice(head, y.length - tail);
+      patch.push([
+        field,
+        head,
+        x.length - head - tail,
+        field === "models" ? (added as Asset[]).map((a) => packModel(a, before)) : added,
+      ]);
     } else patch.push([field, b ?? null]);
   }
   return { patch };
@@ -68,8 +114,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
   const r = { ...base };
   if ("stroke" in edit) {
     const s = edit.stroke;
-    if (!s?.pointsMm?.length || s.pointsMm.length > 96 || s.radiusMm > 4000)
-      throw Error("Use a shorter stroke or smaller brush.");
+    if (!s?.pointsMm?.length || s.pointsMm.length > 96) throw Error("Use a shorter stroke.");
     r.edits = [...base.edits, { ...s, id: (base.edits.at(-1)?.id ?? 0) + 1 }];
   } else if ("remove" in edit) {
     if (!base.edits.some((s) => s.id === edit.remove)) throw Error("That stroke has already gone.");
@@ -82,7 +127,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
       if (!Array.isArray(p) || !fields.includes(p[0]) || seen.has(p[0])) throw Error("Unknown or repeated field.");
       const field = p[0];
       seen.add(field);
-      if (["zones", "signs", "entities", "blocks", "lights", "plants", "marks", "joints"].includes(field)) {
+      if (["models", "zones", "signs", "decals", "entities", "blocks", "lights", "plants", "marks", "joints"].includes(field)) {
         const a = next[field] ?? [];
         if (
           !Array.isArray(a) ||
@@ -96,12 +141,35 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
         )
           throw Error("Invalid list edit.");
         const list = [...a];
-        list.splice(p[1], p[2], ...(p[3] as typeof list));
-        if (!list.length && (field === "zones" || field === "signs" || field === "entities" || field === "plants" || field === "marks" || field === "joints")) delete next[field];
+        list.splice(p[1], p[2], ...((field === "models" ? p[3].map((row) => unpackModel(row, next)) : p[3]) as typeof list));
+        if (
+          !list.length &&
+          (field === "models" ||
+            field === "decals" ||
+            field === "zones" ||
+            field === "signs" ||
+            field === "entities" ||
+            field === "plants" ||
+            field === "marks" ||
+            field === "joints")
+        )
+          delete next[field];
         else Object.assign(next, { [field]: list });
       } else {
         if (p.length !== 2) throw Error("Invalid setting.");
-        if ((field === "paint" || field === "sea" || field === "wind" || field === "sounds" || field === "game" || field === "dive" || field === "ranger") && p[1] === null) delete next[field];
+        if (
+          (field === "climate" ||
+            field === "atmosphere" ||
+            field === "paint" ||
+            field === "sea" ||
+            field === "wind" ||
+            field === "sounds" ||
+            field === "game" ||
+            field === "dive" ||
+            field === "ranger") &&
+          p[1] === null
+        )
+          delete next[field];
         else Object.assign(next, { [field]: p[1] });
       }
     }
@@ -109,11 +177,14 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
   }
   const result = checked(r);
   if ("stroke" in edit) {
-    if (result.edits.length !== base.edits.length + 1 || chunksTouched(result, result.edits.at(-1)!).length > 24)
+    if (
+      result.edits.length !== base.edits.length + 1 ||
+      chunksTouched(result, result.edits.at(-1)!).length * result.edits.at(-1)!.pointsMm.length > 2304
+    )
       throw Error("Use a shorter stroke.");
   }
   if (result.studio) validateClearance(result.studio);
-  if (JSON.stringify(result).length > MAX_BYTES - 4096) throw Error("World is full.");
+  if (new TextEncoder().encode(JSON.stringify(result)).length > MAX_BYTES - 4096) throw Error("World is full.");
   return result;
 }
 

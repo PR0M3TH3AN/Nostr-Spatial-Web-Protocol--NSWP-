@@ -25,6 +25,25 @@ export class Overview {
   private pitch=0;
   private screenRight=new THREE.Vector3();
   get inclination(){return this.pitch;}
+  // Tip the tabletop towards the viewer about its own centre. A second tap
+  // levels it even after a two-hand turn. Never move the viewer's camera.
+  tiltTable() {
+    if (!this.active) return;
+    const m = this.model;
+    const pivot = m.localToWorld(new THREE.Vector3(0, 4, 0));
+    if (!this.pitch) {
+      this.screenRight.set(1,0,0).applyQuaternion(m.quaternion);
+    } else {
+      const normal = new THREE.Vector3(0,1,0).applyQuaternion(m.quaternion);
+      this.screenRight.crossVectors(up, normal).normalize();
+    }
+    const next = this.pitch ? 0 : Math.PI / 5;
+    m.rotateOnWorldAxis(this.screenRight, next - this.pitch);
+    this.pitch = next;
+    this.place(this.local.set(0,4,0), pivot, m.scale.x);
+    this.reset();
+    m.updateMatrixWorld();
+  }
   // Orbit the model, never the visitor. Keep the point below the cursor fixed.
   orbit(anchor:THREE.Vector3,turn:number,tiltBy:number){
     if(!this.active)return;
@@ -69,6 +88,23 @@ export class Overview {
       m.scale.setScalar(clampScale(3.24 / (64 * Math.max(1.24*p[0], p[5]))));
     }
     m.position.add(this.tmp.set(0, -4 * m.scale.x, 0).applyQuaternion(m.quaternion));
+    m.updateMatrixWorld();
+  }
+  /** The chamber doors are 1.86 m from the centre. Keep the entire square beyond
+   * the sill, even when the visitor leans or looks sideways before it opens. */
+  atDoor(origin: THREE.Vector3, forward: THREE.Vector3, eyeHeight: number) {
+    this.reset();
+    this.active = true;
+    this.landing = false;
+    this.pitch = 0;
+    const m = this.model;
+    const direction = this.tmp.copy(forward).setY(0);
+    if (direction.lengthSq() < .01) direction.set(0, 0, -1);
+    m.scale.setScalar(.017);
+    m.position.copy(origin).addScaledVector(direction.normalize(), 2.58);
+    m.position.y = Math.max(.45, eyeHeight - .75) - 4 * m.scale.x;
+    m.quaternion.setFromAxisAngle(up, Math.atan2(-direction.x, -direction.z));
+    this.screenRight.set(1, 0, 0).applyQuaternion(m.quaternion);
     m.updateMatrixWorld();
   }
   exit(height: number) {

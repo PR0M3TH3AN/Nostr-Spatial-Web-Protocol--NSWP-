@@ -1,0 +1,154 @@
+import * as T from "three";
+import { DRY, N, type Landscape } from "./landscape.js";
+import type { WaterFX } from "./environment.js";
+
+// Half metre samples. R = signed water column, G = distance to dry land.
+// Neither changes when the camera, sky or wave clock moves.
+const side = N / 2,
+  capacity = 192;
+type Bed = (x: number, z: number, ceiling: number) => number;
+export class Coast {
+  readonly data = new Uint8Array(side * side * 2);
+  readonly texture = new T.DataTexture(this.data, side, side, T.RGFormat);
+  private pieces?: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
+  constructor(private group: T.Group) {
+    this.texture.magFilter = this.texture.minFilter = T.LinearFilter;
+  }
+  update(plan: Landscape | undefined, sample: Bed, fx?: WaterFX, keys?: string[]) {
+    if (!plan?.wet) {
+      if (this.pieces) this.pieces.visible = false;
+      return;
+    }
+    if (!keys || keys.length) {
+      const dirty = new Uint8Array(64);
+      for (const k of keys ?? []) {
+        const [x, , z] = k.split(",").map(Number);
+        dirty[x + 4 + 8 * (z + 4)] = 1;
+      }
+      const a = this.data;
+      for (let j = 0; j < side; j++)
+        for (let i = 0; i < side; i++) {
+          const q = 2 * (i + j * side);
+          if (!keys || dirty[(i >> 4) + 8 * (j >> 4)]) {
+            const x = i * 500 - 31750,
+              z = j * 500 - 31750,
+              y = plan.level(x, z);
+            let d = -250;
+            if (y !== DRY) {
+              const h = sample(x, z, y + 500);
+              d = y - (Number.isFinite(h) ? h : sample(x, z, Infinity));
+              if (!Number.isFinite(d)) d = 7750;
+            }
+            a[q] = Math.min(255, Math.max(0, Math.round(((d + 250) * 255) / 8000)));
+          }
+          a[q + 1] = a[q] <= 8 ? 0 : 255;
+        }
+      // Chamfer distance, 32 units / metre. Never wrap across map edges.
+      for (const step of [1, -1]) {
+        const jump = step * 2,
+          row = jump * side;
+        for (let k = 0; k < side * side; k++) {
+          const i = step === 1 ? k : side * side - 1 - k,
+            q = i * 2 + 1;
+          if (!a[q]) continue;
+          const left = i % side !== (step === 1 ? 0 : side - 1);
+          if (left) a[q] = Math.min(a[q], a[q - jump] + 16);
+          if (i - step * side >= 0 && i - step * side < side * side) {
+            a[q] = Math.min(a[q], a[q - row] + 16);
+            if (left) a[q] = Math.min(a[q], a[q - row - jump] + 23);
+            if (i % side !== (step === 1 ? side - 1 : 0)) a[q] = Math.min(a[q], a[q - row + jump] + 23);
+          }
+        }
+      }
+      this.texture.needsUpdate = true;
+    }
+    if (this.pieces) this.pieces.visible = false;
+    if (!fx?.scatter) return;
+    // Walk candidates in a deterministic permutation to spread the budget
+    // across the whole coast. One batch, no physics objects or saved props.
+    const xyz: number[] = [],
+      rgb: number[] = [],
+      indices: number[] = [];
+    let count = 0,
+      seed = 731;
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < side * side && count < capacity; i++) {
+      const k = (i * 3253) % (side * side),
+        d = this.data[2 * k];
+      if (d > 13 || d < 1) continue;
+      seed = k + 191;
+      random();
+      if (random() > (fx.scatter / 100) * 0.52) continue;
+      const x = 500 * (k % side) - 31750,
+        z = 500 * Math.floor(k / side) - 31750,
+        y = plan.level(x, z);
+      const h = sample(x, z, y + 300);
+      if (!Number.isFinite(h) || Math.abs(h - y) > 195) continue;
+      const kind =
+        fx.debris === "Shells"
+          ? 1
+          : fx.debris === "Pebbles"
+            ? 0
+            : fx.debris === "Driftwood"
+              ? 2
+              : random() < 0.12
+                ? 2
+                : random() < 0.4
+                  ? 1
+                  : 0;
+      const shell = kind === 1,
+        log = kind === 2,
+        l = log ? 0.38 + random() * 0.62 : shell ? 0.052 + random() * 0.046 : 0.08 + random() * 0.24;
+      const w = log ? 0.065 + random() * 0.07 : l * (0.55 + random() * 0.34);
+      const angle = random() * 6.283,
+        c = Math.cos(angle),
+        s = Math.sin(angle);
+      const end = (sign: number) => sample(x + sign * l * c * 900, z + sign * l * s * 900, y + 350);
+      const dh = (end(1) - end(-1)) / 2000;
+      if (!Number.isFinite(dh) || Math.abs(dh) > l * 0.65) continue;
+      const tint = new T.Color(log ? 0x86583c : shell ? 0xffe3bd : random() < 0.5 ? 0x867c6a : 0x667177).multiplyScalar(
+        0.6 + random() * 0.65,
+      );
+      const n = shell ? 10 : 7;
+      for (let ring = 0; ring < 3; ring++)
+        for (let j = 0; j < n; j++) {
+          const theta = (j * 2 * Math.PI) / n;
+          const a = ring - 1,
+            u = a * l,
+            radius = log
+              ? 0.87 + 0.13 * random()
+              : shell
+                ? [0.16, 1, 0.74][ring]
+                : [0.42, 0.97, 0.5][ring] * (0.8 + random() * 0.35);
+          const v = w * Math.cos(theta) * radius;
+          const shade = shell && j % 2 ? 0.7 : 1;
+          const id = xyz.length / 3;
+          xyz.push(
+            x / 1000 + c * u - s * v,
+            h / 1000 + a * dh + w * ((shell ? 0.19 : 0.22) + Math.sin(theta) * radius * (shell ? 0.38 : 0.78)),
+            z / 1000 + s * u + c * v,
+          );
+          rgb.push(tint.r * shade, tint.g * shade, tint.b * shade);
+          const next = j === n - 1 ? id + 1 - n : id + 1;
+          if (ring) indices.push(id - n, id, next, next, next - n, id - n);
+          if (ring !== 1 && j > 0 && j < n - 1) indices.push(...(ring ? [id - j, next, id] : [id - j, id, next]));
+        }
+      count++;
+    }
+    if (!count) return;
+    const mesh = (this.pieces ??= new T.Mesh(
+      new T.BufferGeometry(),
+      new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+    ));
+    if (!mesh.parent) this.group.add(mesh);
+    mesh.name = "forge-strand";
+    mesh.visible = true;
+    mesh.geometry.dispose();
+    const g = (mesh.geometry = new T.BufferGeometry());
+    g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
+    g.setAttribute("color", new T.Float32BufferAttribute(rgb, 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+  }
+}

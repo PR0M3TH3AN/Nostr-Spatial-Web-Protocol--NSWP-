@@ -1,6 +1,6 @@
 import {channels} from "./voxel/basins.js";
-import type { Recipe } from "./voxel/recipe.js";
-import type { MeshAnswer, MeshJob } from "./voxel/worker.js";
+import type { Recipe,Stroke } from "./voxel/recipe.js";
+import type { MeshAnswer, MeshJob,PaintInput } from "./voxel/worker.js";
 
 type Batch = {
   pending: Set<string>;
@@ -37,7 +37,7 @@ export class MeshJobs {
     this.running.clear();
   }
 
-  run(recipe: Recipe, keys: string[], digest = false): Promise<MeshAnswer[]> {
+  run(recipe: Recipe, keys: string[], digest = false,transport?:Stroke,repaint?: (key:string)=>PaintInput): Promise<MeshAnswer[]> {
     if (this.stopped) return Promise.reject(new Error("Ground maker stopped. Reload to restart."));
     if (!keys.length) return Promise.resolve([]);
     const job = ++this.jobs;
@@ -49,9 +49,15 @@ export class MeshJobs {
       let i = 0;
       for (const k of pending) parts[i++ % parts.length]!.push(k);
       try {
-        const marks=channels(recipe);
-        const studio=marks.length?{...recipe.studio!,blocks:[],lights:[],plants:undefined,backdrop:undefined,marks}:undefined;
-        parts.forEach((p, n) => p.length && this.workers[n]!.postMessage({ job, recipe: { ...recipe, studio }, keys: p, digest } satisfies MeshJob));
+        const marks=[...channels(recipe),...recipe.studio?.marks?.filter(m=>m.facing)??[]];
+        const studio=marks.length||transport&&recipe.studio?.wind?{...recipe.studio!,blocks:[],lights:[],plants:undefined,backdrop:undefined,marks}:undefined;
+        parts.forEach((p,n)=>{
+          if(!p.length)return;
+          // Only clone the touched chunks into the paint worker. Keep the
+          // displayed buffers live until every replacement is ready.
+          const inputs=repaint?Object.fromEntries(p.map(key=>[key,repaint(key)])):undefined;
+          this.workers[n]!.postMessage({job,recipe:{...recipe,edits:repaint?[]:recipe.edits,studio},keys:p,digest,transport,repaint:inputs} satisfies MeshJob);
+        });
       } catch (e) {
         this.stop(String(e));
       }

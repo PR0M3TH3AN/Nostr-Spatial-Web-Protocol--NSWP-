@@ -14348,7 +14348,7 @@ ${e.o.says}`;
         };
         const known = new Set(sections.map((s) => s.id));
         const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
-        const shown5 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card);
+        const shown5 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), ...s.toolRail ? { toolRail: true } : {}, ...s.workspace && worldTabs().includes(s.id) ? { workspace: s.workspace } : {}, card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card);
         return {
           title: opts.title,
           address: opts.address ?? "",
@@ -71251,6 +71251,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const m = o.measure;
     const two = (o.width ?? SHEET_LOOK.sheet.wide) >= SHEET_LOOK.sheet.wide;
     const gap = SHEET_LOOK.rows.gap;
+    if (s.world && s.toolRail && inner >= 444 && scale <= 1.25) {
+      const tools = s.items.filter((i) => i.kind === "tile");
+      const fields = s.items.filter((i) => i.kind !== "tile");
+      if (tools.length && fields.some((i) => i.kind === "slider")) {
+        const rail = tools.length > 4 || inner >= 600 ? 216 : 110;
+        const column = (items2, width) => layRows({ ...o, width }, { ...s, items: items2, toolRail: false }, scale, width);
+        const left = column(tools, rail);
+        const right = column(fields, inner - rail - gap);
+        for (const b of right.boxes) b.x += rail + gap;
+        return { boxes: [...left.boxes, ...right.boxes], height: Math.max(left.height, right.height) };
+      }
+    }
     const colW = two ? (inner - gap) / 2 : inner;
     const boxes = [];
     let y = 0;
@@ -72124,16 +72136,58 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
         const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
         const now = saidNow();
-        const sig = JSON.stringify([view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, view2.sections.map(slid), look, now]);
+        const section = view2.sections.find((s) => s.id === d.section);
+        const desk = opts.workspace && section?.world && view2.theme.scale <= 1 ? section.workspace?.() : void 0;
+        const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now]);
         let drew = false;
         if (sig !== sheetDrawn) {
           sheetDrawn = sig;
-          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
-          shownTab = d.section;
-          d.tabsScroll = sheetLayout.tabsScroll;
-          sheet.width = Math.round(sheetLayout.width * k);
-          sheet.height = Math.round(sheetLayout.height * k);
-          drawSheet(gs, view2, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.aimed, hollow: d.hollow, rowsScroll: d.rowsScroll });
+          if (desk && section) {
+            const { width, height } = desk;
+            const ratio = Math.min(k, 1536 / width, 1536 / height);
+            const w = Math.round(width * ratio), h = Math.round(height * ratio);
+            if (sheet.width !== w) sheet.width = w;
+            if (sheet.height !== h) sheet.height = h;
+            gs.save();
+            gs.setTransform(w / width, 0, 0, h / height, 0, 0);
+            gs.clearRect(0, 0, width, height);
+            useSkin(view2, "console");
+            const out = desk.draw(gs, section, d.aimed, d.rowsScroll, (box2, text2) => sliderTrack(box2, text2, measure, view2.theme.scale || 1));
+            gs.restore();
+            const items2 = new Map(section.items.map((i) => ["act:" + i.id, i]));
+            const box = (b) => {
+              const item = items2.get(b.id);
+              return { ...b, item, kind: item?.kind ?? "tab", lines: b.label ? [b.label] : [] };
+            };
+            const fixed = out.fixed.map(box);
+            const blank = { id: "", kind: "line", x: 0, y: 0, w: 0, h: 0 };
+            sheetLayout = {
+              workspace: true,
+              width,
+              height,
+              section,
+              tabs: fixed,
+              tabsScroll: 0,
+              more: { left: false, right: false },
+              rowsAt: out.viewport,
+              rowsContent: out.content,
+              rows: out.rows.map(box),
+              note: null,
+              said: null,
+              says: blank,
+              pin: null,
+              close: fixed.find((b) => b.id === "close") ?? blank
+            };
+            d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
+            shownTab = d.section;
+          } else {
+            sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
+            shownTab = d.section;
+            d.tabsScroll = sheetLayout.tabsScroll;
+            sheet.width = Math.round(sheetLayout.width * k);
+            sheet.height = Math.round(sheetLayout.height * k);
+            drawSheet(gs, view2, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.aimed, hollow: d.hollow, rowsScroll: d.rowsScroll });
+          }
           opts.painted?.("sheet");
           drew = true;
         }

@@ -2,6 +2,30 @@
 
 ## Next
 
+- **Wrist workspace.** The default VR editor shares the desktop toolbar, grouped icons and right-hand inspector. Select tools directly and adjust sliders without leaving the workspace.
+
+- **Editor controls.** Escape returns to Forge from Explore. Edit with the wrist tool rail and sliders, change brush size with A and X, and set visitor permissions in World Settings. Sky and weather have direct controls.
+- **Recovery.** Device saves can spill to IndexedDB. Worlds offers a local file backup and import. Account saves confirm relay readback. Linked worlds wait for the opening action.
+- **Woodland lantern.** Save and reopen a private Studio draft through BitLogin and place versioned copies in a world.
+
+- **[Studio workbench](kits.md#studio-workbench).** Build and edit the Woodland lantern in a separate preview on the desktop or wrist, save an editable draft in this browser, and download a checked GLB on desktop. The world recipe stays unchanged.
+
+- **[Layered materials](kits.md#layered-materials).** Compose up to four layers per solid surface. Shape color with gradient stops and mask the result. Give bump, roughness, specular and sky reflection separate noise patterns. Save one material or share the entire kit.
+
+- **Material library.** Preview a procedural finish on a sphere, select a pattern and gradient, save it locally and share its compact code. See [Make and share a material](kits.md#make-and-share-a-material).
+- **Sculpt and play.** New erosion starts with painting off. Set larger brush radii and tune natural slope blending. Editor mode stows portable items. Explore respects visitor policy.
+- **Land and water.** New ponds and rivers shape supporting beds. Adjust clarity, shore foam and optional debris. Choose signal-controlled weather or add surface decals. See the [creation checklist](creation-checklist.md).
+
+- **Water, materials and daylight.** Tune lake and river waves separately, paint shores and beds by water depth, customize material colors and relief, and share the settings in a kit. Walk to preview moving clouds, dawn, dusk, haze and optional cached sun shadows. [Environment controls](kits.md#environment-controls).
+
+- **Terrain materials and paint.** Highlands, Badlands and Moraine add swappable stone, soil, ground and accent slots, dampness and snow lines. New paint follows the touched surface with a soft edge. Terrain workers bake local shading and update paint without rebuilding the mesh.
+- **Landforms and weather.** Raise and Dig offer ten landforms. Erode gains Hydraulic, Thermal, Wind, Rain shadow, Frost and Watershed. These run once on release and save the result for replay. Mix and share can carry one sculpt or erosion brush and one paint brush alongside the palette. See [Geological terrain](kits.md#geological-terrain).
+
+- **Desktop workspace.** A left tool rail, top controls and right properties panel share the canvas. XYZ follows the view in the lower right or above the VR arch. The 1.8 m figure stays at the edge. The editor door now shows the blank gray workspace.
+
+- **VR editor.** The wrist groups large tools by task and shares its outline icons with the desktop toolbar. Drawing tools dismiss the tray when selected. Reopen it for settings or go straight back to all tools.
+- **Airlock.** Forge frames the miniature before the editor doors open and keeps it in place as the chamber drops away. Published game spawns are unchanged.
+
 - **Desktop feedback inbox.** The configured full BitLogin account can start in a fresh headset with no pairing link. When Messages is allowed, the editor opens the sealed address and saves it privately. Forget persists across devices. Sending still needs confirmation.
 
 - **Overview.** Blank arrivals show an editable tabletop with a 1.8 m scale figure and XYZ axes. Preset doors and floating shortcut signs have been removed. The wrist groups settings under the relevant tool.

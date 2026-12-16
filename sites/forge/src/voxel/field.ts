@@ -10,7 +10,9 @@
  *
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
-import { basin,bedAt,cutBed,channels } from "./basins.js";
+import {displacement} from "./flow.js";
+import {shape} from "./forms.js";
+import { basin,apron,bedAt,cutBed,channels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 
 /** The field's limits: a value saturates here (Int16). */
@@ -51,7 +53,7 @@ function lattice(seed: number, i: number, j: number, octave: number): number {
 }
 
 /** One octave of value noise at (x, z) mm, lattice spacing `l` mm: 0 to 65535, smooth between lattice points. */
-function valueNoise(seed: number, x: number, z: number, l: number, octave: number): number {
+export function valueNoise(seed: number, x: number, z: number, l: number, octave: number): number {
   const i = idiv(x, l);
   const j = idiv(z, l);
   const tx = x - i * l;
@@ -77,7 +79,7 @@ export function hillsHeight(r: Recipe, x: number, z: number): number {
 export function strokeBox(s: Stroke): [number, number, number, number, number, number] {
   // Erosion has zero weight outside its radius. The halo for normals is
   // included by the chunk intersection, independently of this brush bound.
-  const reach = s.radiusMm + (s.op === "erode" || s.op === "smooth" ? 0 : STROKE_MARGIN_MM);
+  const reach = s.radiusMm + (s.profile || s.op === "erode" || s.op === "smooth" ? 0 : STROKE_MARGIN_MM);
   const box: [number, number, number, number, number, number] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const p of s.pointsMm) {
     for (let k = 0; k < 3; k++) {
@@ -111,10 +113,97 @@ export function strokeDistance(s: Stroke, x: number, y: number, z: number): numb
   return Math.round(Math.sqrt(best)) - s.radiusMm;
 }
 
+const saturate = (n: number) => Math.min(1, Math.max(0, n));
+const ease = (t: number) => t * t * (3 - 2 * t);
+
+/** Shared with the inspector. Distance is a fraction of the outer radius. */
+export function influence(distance: number, core: number, curve: string) {
+  const t = saturate((1 - distance) / (1 - core / 100));
+  return curve === "ridge" ? t*t : curve === "linear" ? t : ease(t);
+}
+
+type Column = { target: number; weight: number; delta: number };
+
+// One stamp for the nearest part of the swept path, independent of input
+// rate. Evaluate path projection and all noise once per horizontal sample.
+export function contact(s: Stroke, x: number, z: number) {
+  const p = s.profile!, radius = s.radiusMm;
+  let best = radius * radius, target = 0,side=(x-s.pointsMm[0][0])/radius;
+  for (let n = 0; n < s.pointsMm.length; n++) {
+    const a = s.pointsMm[n ? n-1 : 0]!, b = s.pointsMm[n]!;
+    const dx = b[0]-a[0], dz = b[2]-a[2], px = x-a[0], pz = z-a[2];
+    const u = saturate((px*dx+pz*dz)/(dx*dx+dz*dz || 1));
+    const dist = (px-u*dx)**2 + (pz-u*dz)**2;
+    if (dist < best || p.form && n===1 && dist===best) {
+      if(p.form && n>0 && dx*dx+dz*dz)side=(px*dz-pz*dx)/(radius*Math.sqrt(dx*dx+dz*dz));
+      best = dist;
+      target = a[1] + (b[1]-a[1])*u;
+    }
+  }
+  if (best >= radius * radius) return;
+  const weight = influence(Math.sqrt(best)/radius, p.core, p.curve);
+  return {target,weight,side,best};
+}
+function profileColumn(seed: number, s: Stroke, x: number, z: number): Column | undefined {
+  const hit=contact(s,x,z);
+  if(!hit)return;
+  const {target,weight,side,best}=hit,p=s.profile!,radius=s.radiusMm;
+  if(s.flow){
+    const delta=-displacement(s,x,z);
+    return Math.abs(delta)<.5 ? undefined : {target,weight,delta};
+  }
+  if (p.curve === "level") return {target:s.pointsMm[0]![1], weight, delta:0};
+  if (s.op === "smooth") return {target, weight:weight*s.strength!/3, delta:0};
+  const size = p.scale;
+  let relief = 1;
+  if (s.op === "erode" || p.noise || p.form) {
+    const wave = (a:number, b:number, length:number, octave:number) =>
+      valueNoise(seed, Math.round(a), Math.round(b), Math.round(length), octave)/32768 - 1;
+    const warp = wave(x,z,size*1.5,5)*size*.38;
+    const wide = wave(x+warp,z-warp,size,6);
+    const grain = wave(x,z,Math.max(500,size*.36),7);
+    const noise = p.noise/100;
+    if (s.op === "erode") {
+      // Seeded channels and beds stay registered across neighbouring passes.
+      const ridge = (w:number) => (1-Math.abs(w))**2;
+      const channel = s.pattern === "strata" ? ridge(wave(x*.35, 2*target+(x-z)*.22+warp*.35,size,8))
+        : s.pattern === "gullies" ? ridge(wave(x*1.8+warp,z*.38,size,9))**2
+        : s.pattern === "scree" ? Math.abs(grain)*.7 + Math.abs(wide)*.3
+        : ridge(wide);
+      relief = (.14 + .86*channel) * (1 + noise*.65*grain) * s.strength!/2;
+    } else if(p.form){
+      const fracture=wave(x+warp,z*.51-warp,size*.61,11);
+      relief=shape(p.form,Math.sqrt(best)/radius,side,wide,grain,fracture,noise);
+    } else relief += noise*(.7*wide + .3*grain);
+  }
+  const delta = Math.min(radius*.45,p.height*relief) * (s.op === "add" ? -1 : 1);
+  return {target, weight, delta};
+}
+
+function applyProfile(s: Stroke, col: Column, f: number, y: number, wear?: Uint8Array, at = 0) {
+  // Fade vertically outside the working layer to protect other floors and caves.
+  const dy = y-col.target;
+  const w = col.weight * ease(saturate(2 - 2*Math.abs(dy)/s.radiusMm));
+  if (!w) return f;
+  const blend = s.op === "smooth" || s.profile!.curve === "level";
+  // Blend only connected slopes within reach of the picked plane. A
+  // level stroke crossing a deep ravine must not draw a floating shelf.
+  const amount = blend || s.flow ? w*ease(saturate(2-2*Math.abs(dy-f)/s.radiusMm)) : w;
+  const next = clamp16(Math.round(f + amount*(blend ? dy-f : col.delta)));
+  if (s.shapeOnly) return next;
+  if (wear && s.op === "erode") wear[at] = Math.max(0,Math.min(255, wear[at]! + Math.round(s.flow ? (next-f)*1.25 : w*140 + (next-f)*.4)));
+  else if (wear && next !== f) wear[at] = 0;
+  return next;
+}
+
 // A pass is evaluated once over the swept brush, independent of how long a
 // hand lingered. Anchor channels and bedding in recipe space across passes.
-// Only add positive distance to the field, so weathering can never fill a cave.
+// Legacy erosion only cuts. Baked transport can also deposit on the working layer.
 function sculpt(seed: number, s: Stroke, f: number, x: number, y: number, z: number, wear?: Uint8Array, at = 0): number {
+  if (s.profile) {
+    const col = profileColumn(seed,s,x,z);
+    return col ? applyProfile(s,col,f,y,wear,at) : f;
+  }
   // Each target is a local average of the original surface sampled by the author.
   // Pin those targets into the gesture. Replaying overlapping passes never
   // recursively resamples the previous fields or reads outside a chunk halo.
@@ -147,7 +236,7 @@ function sculpt(seed: number, s: Stroke, f: number, x: number, y: number, z: num
     : valueNoise(seed, x + warp, z - warp, 1450, 4);
   const ridge = 1 - Math.abs(band - 32768) / 32768;
   const relief = ridge * ridge;
-  if (wear) wear[at] = Math.min(255, wear[at]! + Math.round(weight * (270 + relief * 180)));
+  if (wear && !s.shapeOnly) wear[at] = Math.min(255, wear[at]! + Math.round(weight * (270 + relief * 180)));
   // Cap the high frequency term on large brushes to avoid deep spikes.
   return clamp16(f + Math.round(weight * (s.radiusMm * 0.11 + Math.min(550, s.radiusMm * 0.18) * relief)));
 }
@@ -248,10 +337,21 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
   for (let e = prefix ? r.edits.length - 1 : 0; e < r.edits.length; e++) {
     const s = r.edits[e]!;
     if (!strokeTouches(r, s, c)) continue;
-    if (s.op === "erode") wear ??= new Uint8Array(values.length);
+    if (s.op === "erode" && !s.shapeOnly) wear ??= new Uint8Array(values.length);
     const b = strokeBox(s);
     const range = (axis: number) => [Math.max(0, Math.ceil(b[axis]! / cell) - origin[axis]!), Math.min(size - 1, Math.floor(b[axis + 3]! / cell) - origin[axis]!)] as const;
     const [i0, i1] = range(0), [j0, j1] = range(1), [k0, k1] = range(2);
+    if (s.profile) {
+      for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
+        const col = profileColumn(r.seed,s,(origin[0]+i)*cell,(origin[2]+k)*cell);
+        if (!col) continue;
+        for (let j = j0; j <= j1; j++) {
+          const at = i + size * (j + size*k);
+          values[at] = applyProfile(s,col,values[at]!, (origin[1]+j)*cell,wear,at);
+        }
+      }
+      continue;
+    }
     for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const at = i + size * (j + size * k);
       values[at] = sculpt(r.seed, s, values[at]!, (origin[0] + i) * cell, (origin[1] + j) * cell, (origin[2] + k) * cell, wear, at);
@@ -260,11 +360,12 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
   const bed=basin(r);
   if(bed){
     for(let k=0;k<size;k++)for(let i=0;i<size;i++){
-      const y=bedAt(bed,(origin[0]+i)*cell,(origin[2]+k)*cell);
+      const x=(origin[0]+i)*cell,z=(origin[2]+k)*cell,y=bedAt(bed.cut,x,z);
+      const floor=bed.fill?bedAt(bed.fill,x,z,true):undefined;
       if(y===32767)continue;
       for(let j=0;j<size;j++){
         const at=i+size*(j+size*k);
-        values[at]=cutBed(values[at],(origin[1]+j)*cell,y);
+        values[at]=cutBed(values[at],(origin[1]+j)*cell,y,floor);
       }
     }
   }
@@ -309,7 +410,7 @@ export function bedChunks(r:Recipe, marks=channels(r)){
   const span=r.grid.cellMm*r.grid.chunkCells,halo=HALO*r.grid.cellMm;
   const out=new Map<string,ChunkKey>();
   for(const m of marks){
-    const margin=m.radius+halo;
+    const margin=m.radius+apron(m)+halo;
     for(let n=0;n<m.points.length;n++){
       const [x,z]=m.points[n],[u,v]=m.points[Math.max(0,n-1)];
       const lo=(a:number,b:number)=>Math.max(-32000/span,Math.floor((Math.min(a,b)-margin-1)/span));
@@ -332,7 +433,7 @@ export function fieldAt(r: Recipe, x: number, y: number, z: number): number {
     f = sculpt(r.seed, s, f, x, y, z);
   }
   const bed=basin(r);
-  return bed?cutBed(f,y,bedAt(bed,x,z)):f;
+  return bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f;
 }
 
 /**
@@ -374,7 +475,7 @@ export function fieldReader(r: Recipe, base?: Sample) {
       if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
       f = sculpt(r.seed, s, f, x, y, z);
     }
-    return bed?cutBed(f,y,bedAt(bed,x,z)):f;
+    return bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f;
   };
   return Object.assign(sample, {
     top(x: number, z: number) {
@@ -382,11 +483,15 @@ export function fieldReader(r: Recipe, base?: Sample) {
       let top = height;
       const nearby = column(x, z);
       if (nearby) for (const { s, b } of nearby) {
-        if ((s.op === "add" || s.op === "smooth") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4] - (s.op==="smooth"?s.radiusMm:STROKE_MARGIN_MM));
+        if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4] - (s.op==="smooth" ? s.radiusMm : s.profile ? 0 : STROKE_MARGIN_MM));
       }
       // An overlay only indexes the last stroke. Its base may contain raised ground.
       if (base) top = r.boundsMm[4];
-      else if (!nearby) return bed?Math.min(height,bedAt(bed,x,z)):height;
+      else {
+        const baseFloor=bed?.fill?bedAt(bed.fill,x,z,true):32767;
+        if(baseFloor!==32767)top=Math.max(top,baseFloor);
+        if(!nearby)return bed?Math.min(top,bedAt(bed.cut,x,z)):height;
+      }
       return terrainTop(r, sample, x, z, top);
     },
   });

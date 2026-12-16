@@ -101,11 +101,13 @@ export interface ChunkMesh {
   positions: Float32Array;
   normals: Float32Array;
   wear: Uint8Array;
+  /** Two bytes per vertex while baking, packed into the worker's paint buffer. */
+  relief?: Uint8Array;
   indices: Uint16Array | Uint32Array;
 }
 
 /** The chunk's surface: its cells' triangles, a vertex shared by every cell that meets its edge. */
-export function meshChunk(f: ChunkField, cellMm: number): ChunkMesh {
+export function meshChunk(f: ChunkField, cellMm: number, bake=false): ChunkMesh {
   const S = f.size;
   const n = S - 1 - 2 * HALO;
   const v = f.values;
@@ -115,6 +117,10 @@ export function meshChunk(f: ChunkField, cellMm: number): ChunkMesh {
   const vertexOf = new Int32Array(slice * 2).fill(-1);
   const pos: number[] = [], nor: number[] = [], idx: number[] = [];
   const exposure: number[] | undefined = f.wear ? [] : undefined;
+  const relief:number[]|undefined=bake?[]:undefined;
+  // Six-direction local occlusion estimate. A plane has zero curvature.
+  // Sample identical neighbours in the existing halo on both sides of a seam.
+  const bend=(a:number)=>6*v[a]!-v[a+1]!-v[a-1]!-v[a+S]!-v[a-S]!-v[a+S*S]!-v[a-S*S]!;
   const m = cellMm / 1000;
   const slope = (i: number, j: number, k: number): V3 => [at(i + 1, j, k) - at(i - 1, j, k), at(i, j + 1, k) - at(i, j - 1, k), at(i, j, k + 1) - at(i, j, k - 1)];
   const vertex = (i: number, j: number, k: number, axis: number): number => {
@@ -137,6 +143,14 @@ export function meshChunk(f: ChunkField, cellMm: number): ChunkMesh {
     const len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
     nor.push(nx / len, ny / len, nz / len);
     const index = pos.length / 3 - 1;
+    if(relief){
+      const a=i+S*(j+S*k),b=a+(axis===0?1:axis===1?S:S*S);
+      const curve=(bend(a)*(1-t)+bend(b)*t)/Math.max(cellMm,len);
+      const cavity=Math.min(1,Math.max(0,curve*1.35));
+      // Concave, upward facing spots hold more moisture than exposed ridges.
+      const retention=Math.max(0,Math.min(1,(.24+curve)*ny/len));
+      relief.push(Math.round(255*cavity),Math.round(255*retention));
+    }
     vertexOf[slot] = index;
     return index;
   };
@@ -164,5 +178,5 @@ export function meshChunk(f: ChunkField, cellMm: number): ChunkMesh {
   }
   // Keep the all-ones index reserved. Dense chunks can still use the full 32-bit range.
   const indices = pos.length / 3 <= 65535 ? Uint16Array.from(idx) : Uint32Array.from(idx);
-  return { key: f.key, positions: Float32Array.from(pos), normals: Float32Array.from(nor), wear: exposure ? Uint8Array.from(exposure) : new Uint8Array(pos.length / 3), indices };
+  return { ...(relief?{relief:Uint8Array.from(relief)}:{}), key: f.key, positions: Float32Array.from(pos), normals: Float32Array.from(nor), wear: exposure ? Uint8Array.from(exposure) : new Uint8Array(pos.length / 3), indices };
 }

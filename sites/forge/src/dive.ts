@@ -1,3 +1,5 @@
+import {putModel} from "./studio-assets.js";
+import {lantern} from "./studio-model.js";
 import { newRanger, stationActor } from "./ranger.js";
 import { gamePiece, type GameLayout, type GameView } from "nswp-sdk/ui";
 import { defaults } from "./signs.js";
@@ -33,6 +35,9 @@ export function woodlandDive(studio: Studio) {
   pond.depth = 2600;
   studio.ranger = { ...newRanger(), actor: { ...stationActor("addecaf00103", "addecaf00101"), trail: 2 } };
   studio.dive = 1;
+  const lamp=lantern();
+  studio.models=putModel(undefined,lamp,{x:790,y:1600,z:2060,yaw:25,scale:125});
+  studio.models=putModel(studio.models,lamp,{x:-1600,y:1500,z:1870,yaw:325,scale:100});
   studio.game = woodlandLayout();
   studio.signs = [
     {

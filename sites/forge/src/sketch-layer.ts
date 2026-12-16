@@ -202,7 +202,7 @@ export class SketchLayer {
       if (block.profile && decor && !glow) this.color.multiplyScalar(block.profile === "timber" ? 0.42 : 0.73);
       if (block.profile && solid.role === "foundation") this.color.multiplyScalar(0.72);
       if (cap && block.profile === "timber") this.color.multiplyScalar(0.82);
-      this.finishKind = surfaceKind(block, decor, glow, cap);
+      this.finishKind = surfaceKind(block, decor, glow, cap)+(block.finish==="orange"?8:0);
       if (block.profile && (solid.role === "foundation" || solid.role === "step")) {
         this.finishKind = block.profile === "timber" || block.profile === "civic" ? 4 : 5;
         this.color.lerp(stone, 0.48);

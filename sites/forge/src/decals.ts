@@ -1,0 +1,156 @@
+import * as T from "three";
+import { designs, type Decal } from "./decal-data.js";
+import type { Blockout } from "./blockout.js";
+function atlas() {
+  const c = document.createElement("canvas");
+  c.width = 1024;
+  c.height = 256;
+  const g = c.getContext("2d")!;
+  let seed = 1000;
+  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  g.translate(128, 128);
+  g.strokeStyle = "#1b1715";
+  g.lineCap = "round";
+  function line(x: number, y: number, a: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      const dir = a + (rand() - 0.5) * 1.5,
+        u = x + Math.cos(dir) * 7,
+        v = y + Math.sin(dir) * 7;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(u, v);
+      g.lineWidth = 0.5 + (n - i) * 0.27;
+      g.stroke();
+      if (n > 6 && rand() < 0.18) line(u, v, a + (rand() < 0.5 ? -1 : 1), 4);
+      x = u;
+      y = v;
+    }
+  }
+  for (let i = 0; i < 5; i++) line(0, 0, i * 1.26, 11 + Math.floor(4 * rand()));
+  g.translate(256, 0);
+  g.fillStyle = "#771313";
+  for (let i = 0; i < 185; i++) {
+    const a = rand() * 6.28,
+      d = rand() ** 2 * 109,
+      r = 1 + rand() * 19 * (1 - d / 110) ** 2;
+    g.beginPath();
+    g.ellipse(Math.cos(a) * d, Math.sin(a) * d, r * 1.6, r, a, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.translate(256, 0);
+  const wash = g.createRadialGradient(0, 0, 12, 0, 0, 116);
+  wash.addColorStop(0, "#292319bb");
+  wash.addColorStop(1, "#352c2200");
+  g.fillStyle = wash;
+  g.fillRect(-120, -120, 240, 240);
+  g.translate(256, 0);
+  g.strokeStyle = "#37291fa6";
+  for (let i = 0; i < 48; i++) {
+    const y = rand() * 110 - 55;
+    g.beginPath();
+    g.moveTo(-rand() * 107, y);
+    g.lineTo(rand() * 107, y + 25);
+    g.lineWidth = rand() * 4;
+    g.stroke();
+  }
+  const map = new T.CanvasTexture(c);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
+export class Stickers {
+  kind: Decal["kind"] = "Crack";
+  size = 1000;
+  angle = 0;
+  erase = false;
+  private mesh?: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
+  private signature = "";
+  constructor(private group: T.Group) {}
+  place(b: Blockout, at: T.Vector3) {
+    const list = [...(b.state.decals ?? [])];
+    const x = Math.round(at.x * 1000),
+      y = Math.round(at.y * 1000),
+      z = Math.round(at.z * 1000);
+    if (this.erase) {
+      const i = list
+        .slice()
+        .reverse()
+        .findIndex((d) => Math.hypot(d.x - x, d.z - z, d.soil ? (b.soil?.(d.x, d.z) ?? d.y) - y : d.y - y) < d.size * 0.68 + 90);
+      if (i < 0) throw Error("Tap near the centre of a decal.");
+      list.splice(list.length - 1 - i, 1);
+      return list;
+    }
+    const soil = b.onSoil && b.faceNormal.y > 0.4 && Math.abs((b.soil?.(x, z) ?? NaN) - y) < 150;
+    const normal = soil
+      ? ([0, 1000, 0] as Decal["normal"])
+      : (b.faceNormal.toArray().map((n) => Math.round(n * 1000) || 0) as Decal["normal"]);
+    list.push({ kind: this.kind, size: this.size, angle: this.angle, x, y, z, normal, ...(soil ? { soil: true as const } : {}) });
+    return list;
+  }
+  apply(b: Blockout, dirty: boolean) {
+    const list = b.state.decals ?? [],
+      sig = JSON.stringify(list);
+    if (sig === this.signature && (!dirty || !list.some((d) => d.soil))) return;
+    this.signature = sig;
+    if (!list.length) {
+      if (this.mesh) this.mesh.visible = false;
+      return;
+    }
+    const mesh = (this.mesh ??= new T.Mesh(
+      new T.BufferGeometry(),
+      new T.MeshLambertMaterial({
+        map: atlas(),
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -3,
+      }),
+    ));
+    if (!mesh.parent) this.group.add(mesh);
+    mesh.name = "forge-decals";
+    mesh.visible = true;
+    mesh.geometry.dispose();
+    const g = (mesh.geometry = new T.BufferGeometry());
+    const xyz: number[] = [],
+      uv: number[] = [],
+      tri: number[] = [];
+    for (const d of list) {
+      const a = (d.angle * Math.PI) / 180,
+        n = new T.Vector3(...d.normal).normalize();
+      const q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), n);
+      const steps = d.soil ? Math.min(20, Math.ceil(d.size / 135)) : 1;
+      const p = new T.Vector3(),
+        base = xyz.length / 3,
+        valid: boolean[] = [];
+      const h = d.soil ? b.soil?.(d.x, d.z) : d.y;
+      if (!Number.isFinite(h)) continue;
+      for (let j = 0; j <= steps; j++)
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps,
+            v = j / steps,
+            x = (u - 0.5) * d.size,
+            y = (v - 0.5) * d.size;
+          p.set(x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), 0).applyQuaternion(q);
+          const px = d.x + p.x,
+            pz = d.z + p.z;
+          const height = d.soil ? b.soil?.(px, pz) : d.y + p.y;
+          valid.push(Number.isFinite(height) && (!d.soil || Math.abs(height! - h!) <= d.size * 0.88));
+          xyz.push(
+            px / 1000 + n.x * 0.003,
+            (Number.isFinite(height) ? height! : h!) / 1000 + n.y * 0.003,
+            pz / 1000 + n.z * 0.003,
+          );
+          uv.push((designs.indexOf(d.kind) + 0.01 + u * 0.98) / 4, v);
+          const k = valid.length - 1,
+            l = k - steps - 1;
+          if (i && j && valid[k] && valid[k - 1] && valid[l] && valid[l - 1])
+            tri.push(base + l - 1, base + l, base + k, base + k, base + k - 1, base + l - 1);
+        }
+    }
+    g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
+    g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    g.setIndex(tri);
+    g.computeVertexNormals();
+    mesh.visible = !!tri.length;
+  }
+}
