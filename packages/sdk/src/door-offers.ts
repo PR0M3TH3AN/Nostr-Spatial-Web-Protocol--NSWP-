@@ -21,6 +21,8 @@ import { PORTAL_WIDTH } from "./gate-size.js";
 import { ICONS, type IconName } from "./ui/icons.js";
 import { OFFER_ICONS } from "./offer-icons.js";
 import { textSprite } from "./three.js";
+import { DRAWS_NOTHING } from "./door-batch.js";
+import { onSceneFrame } from "./scene-frame.js";
 import { holdUntilWarm } from "./warm.js";
 
 export { OFFER_ICONS };
@@ -118,8 +120,15 @@ function newPage(): SheetPage {
   texture.source.dataReady = false;
   texture.name = `nswp offer tiles page ${pages.length}`;
   texture.needsUpdate = true;
+  // Drawn for every door at once (`frameTiles`): a quad an instance, its cell on the page read from `aRect`.
   const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false });
   material.name = "nswp offer tiles";
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec4 aRect;")
+      .replace("#include <uv_vertex>", "#include <uv_vertex>\n\tvMapUv = ( mapTransform * vec3( mix( aRect.xy, aRect.zw, uv ), 1.0 ) ).xy;");
+  };
+  material.customProgramCacheKey = () => "nswp offer tiles, a quad an instance";
   const page: SheetPage = { index: pages.length, texture, material, free: Array.from({ length: PER_ROW * PER_ROW }, (_, i) => i) };
   pages.push(page);
   return page;
@@ -182,7 +191,7 @@ function sendTiles(renderer: SheetRenderer, shown: Iterable<Tile>): void {
       for (const t of tiles.values()) t.sent = false;
     });
   }
-  const unsent = [...shown].filter((t) => !t.sent);
+  const unsent = [...new Set(shown)].filter((t) => !t.sent);
   if (!unsent.length) return;
   if (!scratch) {
     const c = document.createElement("canvas");
@@ -207,6 +216,177 @@ function sendTiles(renderer: SheetRenderer, shown: Iterable<Tile>): void {
     t.page.texture.mipmapsAutoUpdate = true;
     t.sent = true;
   });
+}
+
+// ---- Every door's tiles drawn together.
+
+/**
+ * Each door's column was a draw of its own: thirteen draws an eye in a hall of thirteen doors (BitPortal's Cyberspace,
+ * the performance session, 2026-12-16). Every column with tiles is listed here; each time a scene it stands in is drawn
+ * (`onSceneFrame`, before three chooses what to draw), its tiles go into that scene's mesh for their page: a quad an
+ * instance, where the column puts it, its cell on the page (`aRect`). One draw a page, nearly always one, for every door.
+ * The columns stay where they were, drawing nothing; the tiles themselves stay for rays (`targets`).
+ */
+interface LiveColumn {
+  column: THREE.Mesh;
+  quads: { at: THREE.Vector3; tile: Tile }[];
+}
+const liveColumns = new Set<LiveColumn>();
+const quadShape = new THREE.PlaneGeometry(OFFER_TILE, OFFER_TILE);
+const quadReach = Math.SQRT1_2 * OFFER_TILE;
+
+/** A page's tiles in a scene: one instanced mesh, made bigger when full. */
+class PageTiles {
+  mesh: THREE.InstancedMesh;
+  private rects: THREE.InstancedBufferAttribute;
+  private readonly box = new THREE.Box3();
+  private readonly point = new THREE.Vector3();
+  constructor(
+    private readonly page: SheetPage,
+    private readonly root: THREE.Object3D,
+  ) {
+    this.mesh = this.make(16);
+    this.rects = this.mesh.geometry.getAttribute("aRect") as THREE.InstancedBufferAttribute;
+    // Its program made between frames, not inside the frame that first shows a door's tiles: in its scene first, so
+    // the hold finds the scene at once. Only this first mesh is held; a bigger one in its place shares its program.
+    root.add(this.mesh);
+    holdUntilWarm(this.mesh);
+  }
+  private make(size: number): THREE.InstancedMesh {
+    const g = new THREE.BufferGeometry();
+    g.setIndex(quadShape.getIndex());
+    for (const [name, attr] of Object.entries(quadShape.attributes)) g.setAttribute(name, attr);
+    g.setAttribute("aRect", new THREE.InstancedBufferAttribute(new Float32Array(size * 4), 4));
+    const mesh = new THREE.InstancedMesh(g, this.page.material, size);
+    mesh.name = "nswp offer tiles";
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.matrixWorldAutoUpdate = false;
+    mesh.userData.nswpNoHit = true;
+    mesh.raycast = () => {};
+    mesh.boundingSphere = new THREE.Sphere();
+    return mesh;
+  }
+  /** These tiles, where these matrices put them, drawn this frame. */
+  write(at: THREE.Matrix4[], cells: number[]): void {
+    const n = at.length;
+    if (n > this.rects.count) {
+      let next = this.rects.count;
+      while (next < n) next *= 2;
+      const old = this.mesh;
+      this.mesh = this.make(next);
+      this.rects = this.mesh.geometry.getAttribute("aRect") as THREE.InstancedBufferAttribute;
+      old.removeFromParent();
+      old.dispose();
+    }
+    const mesh = this.mesh;
+    if (mesh.parent !== this.root) this.root.add(mesh);
+    const r = this.rects.array as Float32Array;
+    const box = this.box.makeEmpty();
+    for (let i = 0; i < n; i++) {
+      mesh.setMatrixAt(i, at[i]!);
+      const [u0, v0, u1, v1] = cellUV(cells[i]!);
+      r[i * 4] = u0;
+      r[i * 4 + 1] = v0;
+      r[i * 4 + 2] = u1;
+      r[i * 4 + 3] = v1;
+      this.point.setFromMatrixPosition(at[i]!);
+      box.expandByPoint(this.point);
+    }
+    mesh.count = n;
+    mesh.visible = n > 0;
+    if (n > 0) {
+      mesh.instanceMatrix.needsUpdate = true;
+      this.rects.needsUpdate = true;
+      box.getBoundingSphere(mesh.boundingSphere!);
+      mesh.boundingSphere!.radius += quadReach;
+    }
+  }
+}
+interface SceneTiles {
+  root: THREE.Group;
+  pages: Map<SheetPage, PageTiles>;
+}
+const tileScenes = new WeakMap<THREE.Scene, SceneTiles>();
+/** Drawn only where three would draw it: it and everything over it visible, up to `scene`. */
+function shownIn(o: THREE.Object3D | null, scene: THREE.Scene): boolean {
+  let top: THREE.Object3D | null = null;
+  for (; o; o = o.parent) {
+    if (!o.visible) return false;
+    top = o;
+  }
+  return top === scene;
+}
+const matrices = new Map<SheetPage, { at: THREE.Matrix4[]; cells: number[] }>();
+const spare: THREE.Matrix4[] = [];
+const frameTiles = (renderer: THREE.WebGLRenderer, scene: THREE.Scene): void => {
+  let own = tileScenes.get(scene);
+  if (!own && !liveColumns.size) return;
+  if (!own) {
+    const root = new THREE.Group();
+    root.name = "nswp-offer-tiles";
+    root.matrixAutoUpdate = false;
+    root.matrixWorldAutoUpdate = false;
+    root.userData.nswpNoHit = true;
+    own = { root, pages: new Map() };
+    tileScenes.set(scene, own);
+  }
+  if (own.root.parent !== scene) scene.add(own.root);
+  for (const m of matrices.values()) {
+    spare.push(...m.at.splice(0));
+    m.cells.length = 0;
+  }
+  const shown: Tile[] = [];
+  for (const { column, quads } of liveColumns) {
+    if (!shownIn(column, scene)) continue;
+    for (const { at, tile } of quads) {
+      let m = matrices.get(tile.page);
+      if (!m) matrices.set(tile.page, (m = { at: [], cells: [] }));
+      m.at.push((spare.pop() ?? new THREE.Matrix4()).copy(column.matrixWorld).multiply(TRANSLATE.makeTranslation(at.x, at.y, at.z)));
+      m.cells.push(tile.cell);
+      shown.push(tile);
+    }
+  }
+  sendTiles(renderer as unknown as SheetRenderer, shown);
+  for (const page of pages) {
+    const m = matrices.get(page);
+    let p = own.pages.get(page);
+    if (!p && !m?.at.length) continue;
+    if (!p) own.pages.set(page, (p = new PageTiles(page, own.root)));
+    p.write(m?.at ?? [], m?.cells ?? []);
+  }
+};
+const TRANSLATE = new THREE.Matrix4();
+let looking: ReturnType<typeof setInterval> | null = null;
+const hookedScenes = new WeakSet<THREE.Scene>();
+/** Each scene a column with tiles stands in is watched for its frames; looked for until each is found. */
+function lookForScenes(): void {
+  const look = (): void => {
+    let waiting = false;
+    for (const { column } of liveColumns) {
+      let top: THREE.Object3D = column;
+      while (top.parent) top = top.parent;
+      if (!(top as THREE.Scene).isScene) {
+        waiting = true;
+        continue;
+      }
+      if (hookedScenes.has(top as THREE.Scene)) continue;
+      hookedScenes.add(top as THREE.Scene);
+      onSceneFrame(top as THREE.Scene, frameTiles);
+    }
+    if (!waiting && looking) {
+      clearInterval(looking);
+      looking = null;
+    } else if (waiting && !looking) looking = setInterval(look, 250);
+  };
+  look();
+  // Added to its scene in the same task, as a door usually is: found as that task ends.
+  queueMicrotask(look);
+}
+/** This scene's meshes of tiles, a page each: for tests and the draw-budget trial. */
+export function offerTilesOf(scene: THREE.Scene): THREE.InstancedMesh[] {
+  return [...(tileScenes.get(scene)?.pages.values() ?? [])].map((p) => p.mesh);
 }
 
 /** How many tile pictures are drawn, and how many no door shows: for tests. */
@@ -257,13 +437,17 @@ export function createDoorOffers(offers: readonly Offer[] = [], opts: DoorOffers
 
   // The column as it is drawn: one mesh, every tile a quad in it with its cell on the sheet (a geometry group a page,
   // nearly always one). The tiles themselves stay where they stand, drawn by nothing, for rays to find (`targets`).
-  const column = new THREE.Mesh(new THREE.BufferGeometry(), [] as THREE.Material[]);
+  // Drawn by nothing itself: every door's columns in a scene are drawn together, a draw a page (`frameTiles`).
+  const column = new THREE.Mesh(new THREE.BufferGeometry(), DRAWS_NOTHING);
   column.name = "offer-tiles";
-  column.onBeforeRender = (renderer) => sendTiles(renderer as unknown as SheetRenderer, shownTiles());
   group.add(column);
-  const shownTiles = () => targets.map((t) => tiles.get(t.userData.tile as string)).filter((t): t is Tile => !!t);
+  const live: LiveColumn = { column, quads: [] };
   const drawColumn = () => {
     const quads = targets.map((t) => ({ at: t.position, tile: tiles.get(t.userData.tile as string)! })).filter((q) => q.tile);
+    live.quads = quads;
+    if (quads.length) liveColumns.add(live);
+    else liveColumns.delete(live);
+    lookForScenes();
     const used = [...new Set(quads.map((q) => q.tile.page))].sort((a, b) => a.index - b.index);
     const position: number[] = [];
     const uv: number[] = [];
@@ -288,10 +472,7 @@ export function createDoorOffers(offers: readonly Offer[] = [], opts: DoorOffers
     geometry.computeBoundingSphere();
     column.geometry.dispose();
     column.geometry = geometry;
-    column.material = used.map((p) => p.material);
     column.visible = quads.length > 0;
-    // The tiles' program, the first time a column shows them, made between frames: at once where it is made already.
-    if (quads.length) holdUntilWarm(column);
   };
   // A tile's picture is shared with every door showing the same (`takeTile`): given back, never disposed here.
   const paint = (mesh: THREE.Mesh, offer: Offer) => {
@@ -365,6 +546,7 @@ export function createDoorOffers(offers: readonly Offer[] = [], opts: DoorOffers
     },
     dispose() {
       api.set([]);
+      liveColumns.delete(live);
       column.geometry.dispose();
     },
   };

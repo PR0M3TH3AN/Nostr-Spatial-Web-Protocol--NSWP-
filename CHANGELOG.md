@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Every door's offer tiles in one draw** (`packages/sdk/src/door-offers.ts`, `offerTilesOf`): the tiles beside every door in a scene are drawn together, an instanced quad a tile, where each door's column was a draw of its own: thirteen draws an eye for a hall of thirteen doors (BitPortal's Cyberspace), one now. Nothing changes for a world: the tiles and their column stand where they did, for rays, drawing nothing; pointing, the words, hiding and `dispose` work as before. The scene is found on its own, so a client adding a door's offers needs no `update`.
+
 - **NSWP-17 vectors: an item's tags as its description is built** (`vectors/items.json`, `building`). Six descriptions, from the least to a dart blaster with everything, a hat, and one given out of order, each with the exact tags `buildItem` writes, plus one refused (null). For a signer that writes an item's tags itself: BitLogin's coming `item` ask, for items made in the Forge, tests against these without depending on `@nswp/core`.
 
 - **On a development server, a late local map is waited for, never given up on for the live address** (`toLocal`, `fromLocal` in `@nswp/core`). A map later than two seconds used to be dropped and the real address used for good: a world busy starting up under a trial framed the live bitlogin.network (its signer and panel) from a local server, and a door could lead out to a live site. Now the console says `[nswp] local map late: still waiting for it before <address>` and the map is waited for. Only a server that has no map, or doesn't answer, leaves an address as it is. Deployed sites ask for no map and are unchanged. Found by BitPortal's shell-menu trial.

@@ -3357,16 +3357,26 @@ their labels as their biggest cost (9 to 19 draws an eye).
   before or after). Only labels drawn are written, nothing is made new, and a
   page's figures are sent only when something on it changed.
 
-### A door's offer tiles in one draw
+### Every door's offer tiles in one draw
 
-The column of tiles beside each door (`createDoorOffers`, door-offers.ts) is drawn as one mesh, one draw a door (a
-draw for each eye in a headset), where each tile was a mesh and a draw of its own: eight draws an eye a door (one a tile). With three
-doors in view the workshop drew 57 draws an eye and draws 36; the gallery 50 and 36, the grove 44 and 30 (`npm run budget`). Every tile picture (its icon, lit or
-dark, pointed at or not, in the door's colour) has a 128-pixel cell on a shared 1024 × 1024 page; every door of a
-colour shows the same cells. A page is made empty on the graphics card and never sent whole: each cell is sent on
-its own the first time a column showing it is drawn, as the label atlas sends its rectangles. The tiles themselves
-stay where they stand, drawn by nothing (`targets`, for rays, and `offerOf` as before), so pointing and the words
-in front of the door are unchanged. Nothing changes for a world or a client that adds a door's offers.
+The columns of tiles beside the doors (`createDoorOffers`, door-offers.ts) are drawn together: every tile of every
+door in a scene is one draw (a draw for each eye in a headset), however many doors are in view. Each tile was a draw
+of its own once (eight draws an eye a door), then each door's column one: a hall of thirteen doors drew thirteen
+draws an eye for its tiles (BitPortal's Cyberspace, 2026-12-16), and draws one.
+
+- **What a world maker does: nothing.** A door's tiles stand where they did, for rays (`targets`, `offerOf`), drawn
+  by nothing, and so does its column (`offer-tiles`, a mesh that draws nothing). Pointing, the words in front of the
+  door, hiding a door (`visible`, its or anything over it) and `dispose` work as they did. A client that adds a
+  door's offers itself needs no `update`: the scene a column stands in is found on its own.
+- **How it is drawn:** an instanced mesh a scene and a page, `nswp offer tiles`, a quad an instance. Each time the
+  scene is drawn (its `onBeforeRender`, through `scene-frame.ts`, as the doorways and the label atlas are), each
+  tile three would draw is written in: where its column puts it, and its cell on the page. It is culled and sorted
+  round every tile drawn. Its program is made between frames before it is first shown (`holdUntilWarm`).
+- **The tile sheet:** every tile picture (its icon, lit or dark, pointed at or not, in the door's colour) has a
+  128-pixel cell on a shared 1024 × 1024 page; every door of a colour shows the same cells, so a page is nearly
+  always the only one. A page is made empty on the graphics card and never sent whole: each cell is sent on its own
+  the first time a scene showing it is drawn, as the label atlas sends its rectangles.
+- `offerTilesOf(scene)` gives a scene's meshes of tiles, for tests and the draw-budget trial.
 
 ### Every doorway's veil, light and frame drawn together
 
