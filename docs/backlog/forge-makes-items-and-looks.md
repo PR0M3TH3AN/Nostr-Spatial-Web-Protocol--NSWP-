@@ -9,7 +9,8 @@
   - The kit: making, signing and saving items and looks from a page (NSWP builder).
   - Astra and the owner: the Forge's mesh editor and its make-an-item and make-a-look screens.
   - BitLogin: suggesting the host in a new account's file-server list (kind 10063), with the person's yes.
-- **State:** building. Item tag vectors are on NSWP main (1834). BitLogin's `item` and `look` asks are being built.
+- **State:** building. On NSWP main: item tag vectors (1834, and for a thing for sale 1844) and `makeItem` (1843, with
+  a held thing's script). BitLogin's `item` and `look` asks are being built.
 - **Decided (2026-12-16):**
   - Scripted items are in the first version. The owner: "let's go ahead and use scripted items in the first version
     and just finish up whatever you need for that to work." A script runs only as NSWP-17's box allows, and each person
@@ -59,6 +60,18 @@ once and shared by every world that uses it.
    placing items by hash in a world (forge-release/2 lists them, with a HEAD before each upload to skip files already
    there; forge-release/1 keeps loading).
 4. **BitLogin:** offers blossom.bitblocks.network in the person's file-server list on first save, with their yes.
+
+## Later steps (decided 2026-12-16, not in the first version)
+
+- **Scripts on placed and worn things.** A kit runs an item's script only while it is in a hand: play.ts starts it on
+  holding, and a hat runs nothing of its own (`mayWear`). So `makeItem` takes a script only for a held thing, and
+  refuses one on a placed or worn thing rather than let it be published to sit idle (the orchestrator: held only is
+  right for the first version). Later: what a placed or worn thing hears about (touched, looked at, worn, taken off),
+  and the world's side of running it, each within NSWP-17's box.
+- **A script's yes carried with the account.** Today the first-use yes to an item's script (`mayHold`: the first press
+  says whose code it is, a second press lets it) is kept by the script's hash on that device only, so a yes on the
+  phone isn't one in the headset. Later: kept with the person's account, encrypted as the Forge's inbox save is, so a
+  yes on one device is a yes everywhere (the owner's "BitPortal is one place").
 
 ## Must not
 
