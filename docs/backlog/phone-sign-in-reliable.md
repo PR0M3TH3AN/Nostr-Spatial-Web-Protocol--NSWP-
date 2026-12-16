@@ -165,3 +165,13 @@ my hand."
   headset camera feed in a panel) by cost at 72 Hz.
 - **The scan on 19h still fails for him:** BitBrowser lists every failure path of scanCode after 0069 and gives each
   its own words on screen (19i), so a failure can be read out with no laptop log.
+
+## "Device", not "Headset": the phone signs in any device (the owner, 2026-12-16)
+
+The owner: "in bitlogin for our signing with phone, can we change the wording from "Headset" to "Device"? So we can use that same method for login with a website from phone or whatever?"
+
+- The phone sign-in is a general "sign in on another device with your phone" flow: a headset, a laptop's browser, a TV, any website.
+- Every visitor-facing "headset" in that flow says "device" (or "this device" / "the other device"), on both the device's page and the phone's pair page. "Headset" stays only where something really is headset-only.
+- /headset/ keeps working as an address, since BitBrowser and BitPortal link to it. /device/ serves the same page.
+- A desktop browser on a website gets the same code-or-QR choice as a headset.
+- Owner: BitLogin, after NA9. Sent 2026-12-16.
