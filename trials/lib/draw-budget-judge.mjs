@@ -10,6 +10,27 @@
 /** The kit's budget at the arrival, for each eye (each view drawn). */
 export const BUDGET = Object.freeze({ draws: 50, tris: 100_000 });
 
+/**
+ * A shader or WebGL line in a page's console: a program three couldn't make, a GL error, the browser's WebGL word, or
+ * three's own warning about either. Only errors and warnings count: a world logging the word "shader" isn't a fault.
+ */
+export const SHADER_LINE = /THREE\.WebGLProgram|Shader Error|GL_INVALID|WebGL: |shader/i;
+
+/** Whether a console line, of a type ("error", "warning", "log", …), is a shader or WebGL line that fails the run. */
+export function isShaderLine(text, type) {
+  return (type === "error" || type === "warning") && SHADER_LINE.test(String(text));
+}
+
+/**
+ * The run's exit code: 3 on any shader or WebGL line, whatever the draws (the count is of a page not drawing what it
+ * means to); 2 when no facing counted a frame; otherwise 0 within the budget and 1 over it or failing.
+ */
+export function budgetExit({ shaderLines = [], facings = [], ok = false }) {
+  if (shaderLines.length) return 3;
+  if (!facings.some((f) => f.frames)) return 2;
+  return ok ? 0 : 1;
+}
+
 /** The longest a merge step of `settleScenery` may hold the page, in ms, by default. */
 export const STEP_MS = 16;
 

@@ -22,6 +22,7 @@ import { extname, join, normalize } from "node:path";
 import { SEALED, ROOT as NSWP, fulfill } from "./lib.mjs";
 import { TYPES, contentRules, flag } from "./lib/measure.mjs";
 import { measureDrawBudget, prepareDrawBudget } from "./lib/draw-budget.mjs";
+import { budgetExit, isShaderLine } from "./lib/draw-budget-judge.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const SITE = flag("site");
@@ -110,7 +111,7 @@ try {
   const shaderLines = [];
   page.on("console", (m) => {
     const t = m.text();
-    if (/THREE\.WebGLProgram|Shader Error|GL_INVALID|WebGL: |shader/i.test(t) && (m.type() === "error" || m.type() === "warning")) shaderLines.push(t.slice(0, 300));
+    if (isShaderLine(t, m.type())) shaderLines.push(t.slice(0, 300));
   });
   console.log(`draw budget: ${LIVE ? "live" : DIST} at ${ORIGIN}${PATH}`);
   await page.goto(`${ORIGIN}${PATH}`, { timeout: 180000, waitUntil: "commit" });
@@ -153,7 +154,7 @@ try {
     if (shaderLines.length) console.log(`\nshader or WebGL lines in the console (judged: exit 3):\n  ${shaderLines.join("\n  ")}`);
     if (refused.size) console.log(`refused, off this site: ${[...refused].join(", ")}`);
     if (OUT) writeFileSync(OUT, JSON.stringify({ origin: ORIGIN, path: PATH, dist: DIST, live: LIVE, ...r, errors, shaderLines, refused: [...refused] }, null, 1));
-    code = shaderLines.length ? 3 : r.facings.some((f) => f.frames) ? (r.ok ? 0 : 1) : 2;
+    code = budgetExit({ shaderLines, facings: r.facings, ok: r.ok });
   }
 } finally {
   await browser.close();
