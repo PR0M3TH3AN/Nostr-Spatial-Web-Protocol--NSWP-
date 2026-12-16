@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A sealed trial's `NO_ICE` holds on a `.test` address too** (`packages/sdk/src/room.ts` `trialAsksNoIce`): a room asked nowhere for TURN servers when a trial said so (`window.__nswpTrial = { iceFrom: null }`, trials/lib.mjs `NO_ICE`) only on a local address, and most trials serve their world at a `.test` name, so their rooms still asked the live ICE host and their seal refused it. A `.test` name never resolves on the public internet (RFC 6761), so no visitor's page is affected; all it can do is still only turn the lookup off.
+
 - **Every doorway's veil and light in two draws a scene** (`packages/sdk/src/door-batch.ts`, `scene-frame.ts`; docs/controls-kit.md, "Every doorway's veil and light in two draws a scene"): each doorway's opening and its light were two draws of its own; now every doorway's veil in a scene is one instanced draw and every doorway's light another, the doorway's own shaders with its colour and aim from its instance. A doorway's `target` and light stay where they were for rays, drawing nothing; `setGlow`, aim, `showThrough` and `dispose` are unchanged. A doorway is drawn once its `update(t, dt)` runs, as every kit place, door hall and world already does it. The main place's door keeps its own two draws. The label atlas and the doors now share one `scene.onBeforeRender` hook a scene, and a world's own is still kept and called first.
 
 ## 0.164.0
