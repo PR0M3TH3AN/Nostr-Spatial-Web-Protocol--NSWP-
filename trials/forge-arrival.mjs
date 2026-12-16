@@ -17,6 +17,7 @@ export async function checkForge(v, check, worlds = false) {
         scale: t.state.forge.scale,
         figure: t.state.forge.scaleGuide,
         doors: t.doors().length,
+        mainDoor: t.state.mainDoor,
       };
     });
   await page.waitForFunction(() => window.__nswpTest.state.forge.overview, null, { timeout: 5000 });
@@ -28,6 +29,7 @@ export async function checkForge(v, check, worlds = false) {
       .every((x, i) => x === window.__tableAtDoor?.[i]);
   }));
   if (process.env.FORGE_PREVIEW) await page.screenshot({path:"/tmp/forge-tabletop.png"});
+  check("no kit door on the table" + (worlds ? " after offer" : ""), start.mainDoor === null, start.mainDoor);
   check("headset tabletop, no doors or walking", start.scale === 0.017 && start.figure && !start.doors && !start.stand, start);
   if (!worlds) {
     await ev(() => {

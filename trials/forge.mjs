@@ -376,6 +376,8 @@ try {
     const bar = await hud.getByRole("button", { name: /^(Go to )?Cyberspace\b/ }).first().isVisible({ timeout: 5000 }).catch(() => false);
     check("arrive: the Portal bar stays tucked away", !bar && !(await hud.locator(".bar").isVisible()), bar);
     const doors = await ev(() => window.__nswpTest.doors());
+    const mainDoor = await ev(() => window.__nswpTest.state.mainDoor);
+    check("arrive: no kit door in the workspace", mainDoor === null, mainDoor);
     check("arrive: blank overview with no preset doors", doors.length === 0 && (await a.forge()).overview, doors);
     // Enter VR is offered only where a headset is (a desk without one is shown none): the headset part below goes in
     // by a real press of it.
@@ -583,7 +585,7 @@ try {
     await page.keyboard.press("Control+KeyY");
     const r = await settled(2);
     check("desk: Ctrl+Y redoes it: the cave's root again", !!r && r.root === f2.root && r.redoable === 0, r);
-    check("desk: edits leave the studio door-free", await ev(() => !window.__nswpTest.doors().length), null);
+    check("desk: edits leave the studio door-free", await ev(() => !window.__nswpTest.doors().length && window.__nswpTest.state.mainDoor === null), null);
     // Kept on this device under its hash.
     const kept = await ev((root) => ({ text: localStorage.getItem(`forge:${root}`), last: localStorage.getItem("forge:last") }), f2.root);
     check("desk: the recipe kept on this device under its hash", !!kept.text && kept.last === f2.root, { last: kept.last, has: !!kept.text });

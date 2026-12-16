@@ -46,6 +46,8 @@ void startWorld({
   entryPoints: {
     "main-entrance": entryPoint(level?.spawn ?? defaultEntrance),
   },
+  // The workspace is a scale model. Keep the return trip in Travel, outside the editable scene.
+  mainDoor: !!level,
   doors: [],
   middle: [0, 0],
   reach: 31,
