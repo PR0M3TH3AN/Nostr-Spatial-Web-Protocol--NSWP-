@@ -34,5 +34,8 @@ more widely than reported (the card, the door's offer tiles and the reticle as w
 
 ## Still to do
 
+- BitPortal: its room (`src/walk/main.ts`, `pointed = thing ?? pointed`), `/go/`'s chamber and `/computers/` have the
+  same fault. It takes `nswp-sdk/three` and not `nswp-sdk`, so the kit hands `createLeadHand` and `LEAD_HAND` from
+  there too (2026-12-16); BitPortal takes them with the release after.
 - The template: take `createLeadHand` in `src/plumbing/boot.ts` with the release after this, re-record its plumbing in
   that PR, and its README/RULES where they speak of pointing.
