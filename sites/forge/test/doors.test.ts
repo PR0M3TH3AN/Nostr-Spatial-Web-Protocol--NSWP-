@@ -80,3 +80,16 @@ it("round-trips visitor choices and refuses a listing that expands them", async 
   await expect(verifyLevel({ ...door, ...visitors, items: "allowed", skins: true, companion: true, post: bad.id }, bad)).rejects.toThrow();
   expect(() => normalize({ seed: 19, studio: { ...studio(), visitors: { ...visitors, npc: 1 } } })).toThrow();
 });
+
+it("publishes Woodland Dive separately with the playable station, HUD and Chimera ranger", async () => {
+  const dive = doorAt("/woodland-dive")!, walk = doorAt("/woodland")!;
+  expect(dive.world).not.toBe(walk.world);
+  expect(dive.npc).toBe(true);
+  const load = async (row: typeof dive) => (await verifyLevel(row, read("posts/" + row.post + ".json"))).recipe.studio!;
+  const s = await load(dive);
+  expect(s.game?.pieces.some(p => p.label === "Field journal")).toBe(true);
+  expect(s.ranger?.actor?.name).toBe("Mira");
+  expect(s.ranger?.voice.engine).toMatch(/^chimera-/);
+  expect(s.signs?.some(p => p.id === s.ranger?.actor?.station && p.action === "start" && p.channel === s.dive)).toBe(true);
+  expect((await load(walk)).game).toBeUndefined();
+});

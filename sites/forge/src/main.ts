@@ -72,7 +72,15 @@ void startWorld({
     const hands: (XRInputSource | null)[] = [null, null];
     if (xr) for (const i of [0, 1]) {
       const ray = xr.getController(i);
-      ray.addEventListener("selectstart", () => forge?.blockout.wind.touch());
+      // A direct Airlock crossing may have had no click on this origin.
+      // Resume the shared audio context inside a controller gesture.
+      const activate = () => {
+        forge?.blockout.wind.touch();
+        const ctx = kit.audio.context;
+        if (ctx instanceof AudioContext && ctx.state === "suspended") void ctx.resume().catch(() => {});
+      };
+      ray.addEventListener("selectstart", activate);
+      ray.addEventListener("select", activate);
       if (level) continue;
       ray.addEventListener("connected", (e) => {
         hands[i] = (e as unknown as { data: XRInputSource }).data;
@@ -271,7 +279,9 @@ void startWorld({
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);
         const b=forge.blockout;
         b.wind.update(kit,dt,b.planting,forge.view.active,b.water.submerged,b.state.sounds);
-        updateHud?.(dt);
+        // The room can be ready while the arrival doors still cover the view.
+        // Start the expedition, its wrist HUD and Mira together once inside.
+        if (!level || !kit.crossingActive?.()) updateHud?.(dt);
         guests?.(dt);
       },
       canStand: (x, z) => forge?.canStand(x, z) ?? !level,

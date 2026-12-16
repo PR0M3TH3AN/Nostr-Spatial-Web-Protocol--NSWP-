@@ -69,6 +69,7 @@ export interface WorldKit {
   gameArm?(): THREE.Group | undefined;
   gameHealth?(): { value: number; full: number } | undefined;
   gameItems?(): boolean;
+  crossingActive?(): boolean;
   gamePosition?(): Readonly<THREE.Vector3>;
   editMenu?(tab: string): void;
   closeEditor?(): void;
@@ -998,6 +999,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     gameArm: () => xrConsole.gameAnchor,
     gameHealth: () => playNow?.health,
     gameItems: () => itemsRule !== "none",
+    crossingActive: () => crossing.state !== "none",
     gamePosition: () => rig.position,
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
     editMenu: (tab) => hud.setOpen(true, tab),

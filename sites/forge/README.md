@@ -160,7 +160,7 @@ Before release, try a physical Quest 3S and a separate laptop signed in at the s
 
 ## Ranger radio
 
-Open **My Worlds → Woodland Dive** in the editor, then **HUD → Ranger radio → Listen to greeting**. To add the same radio to another world, enable diving, add a Start sign on the station channel and choose **Add ranger radio**. The existing Woodland landscape and public doors have no radio by default.
+Open **My Worlds → Woodland Dive** in the editor, then **HUD → Ranger radio → Listen to greeting**. To add the same radio to another world, enable diving, add a Start sign on the station channel and choose **Add ranger radio**. The original Woodland landscape remains a separate, unvoiced walk.
 
 - Choose a preset. Press the row with the current parameter to cycle through pitch, pace, breath, roughness and vocal shape. Adjust it with the minus and plus buttons. Lock the settings you want to keep before shuffling. Undo restores the previous voice.
 - Enter a short English greeting and apply it. The limit is 120 characters and the speech planner allows ten seconds. A long utterance can be captioned even if the speech planner declines it. The greeting and resolved voice settings become public if you share the world.
@@ -169,7 +169,7 @@ Open **My Worlds → Woodland Dive** in the editor, then **HUD → Ranger radio 
 
 ### Meet Mira
 
-In Woodland Dive, choose **Explore → Field journal → Talk to Mira** near the air station or interact with the ranger directly. Ask about the station or ridge. Dive, return to the surface and refill. Ask Mira to show the ridge trail, then check the sign on your left. Only then does the journal offer the marker toggle. Each playtest starts fresh.
+[Woodland Dive](https://forge.bitblocks.network/woodland-dive) starts in Play. On Quest 3S, turn your palm up near the air station and choose **Game → Field journal → Talk to Mira**. On desktop and mobile choose **Field journal → Talk to Mira**. The first trigger press or tap enables sound when the browser permits it. Check Voices in the BitPortal sound menu if the subtitles appear without speech. In an editor copy choose **Explore** first. Ask about the station or ridge. Dive, return to the surface and refill. Ask Mira to show the ridge trail, then check the sign on your left. Only then does the journal offer the marker toggle. Each playtest starts fresh.
 
 In **HUD → Ranger radio**, rename Mira, choose another station or change her directions. **Trail after refill** cycles through alternate-text signs on other channels and Off. Keep the channel dedicated to the marker if you want Mira to control its first activation. **Switch to radio only** removes the actor settings. Undo restores them. A missing station, a blocked shore or a world with NPCs disabled skips actor placement.
 

@@ -425,7 +425,7 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
         if (moved > 2.5) radio.stop();
         approachClock -= dt;
         if (ranger.low(actor.air, actor.diving)) radio.say(s.ranger, warning, "warning");
-        else if (!ranger.greeted && approachClock <= 0 && !actor.diving && !covered() && b.wind.interacted) {
+        else if (!ranger.greeted && approachClock <= 0 && !actor.diving && !covered() && b.wind.interacted && kit.audio.context.state === "running") {
           approachClock = 0.25;
           if (npc?.closeBy()) npc.greet();
           else if (!npc && ranger.approach(!!station())) radio.say(s.ranger, s.ranger.greeting);

@@ -13,7 +13,9 @@ WORLD_DIST="$PWD/sites/forge/dist" WORLD_ORIGIN=https://forge.bitblocks.network 
 npm run trial -- trials/forge-visitor.mjs
 ```
 
-Deploy only the checked Forge dist to nswp-forge. All six example routes use that same runtime. For editor metadata changes update door/world.json, use preview.mjs if the image changed and sign the reviewed editor event with the Forge key. Use the example procedure below for changed example recipes or listings. Check live bytes and the origin manifest before publishing changed events. Read back all seven doors. Do not reissue unchanged posts or announcements on code-only deployments. Check the movement and trigger behavior on physical hardware separately.
+Deploy only the checked Forge dist to nswp-forge. All seven example routes use that same runtime. For editor metadata changes update door/world.json, use preview.mjs if the image changed and sign the reviewed editor event with the Forge key. Use the example procedure below for changed example recipes or listings. Check live bytes and the origin manifest before publishing changed events. Read back the editor and all example doors. Do not reissue unchanged posts or announcements on code-only deployments. Check the movement and trigger behavior on physical hardware separately.
+
+**Woodland Dive** uses its own signed post and the coordinate `forge-woodland-dive` at `/woodland-dive`. The editor playtest and public game use the same Woodland base and expedition settings. Keep `/woodland` available for visitors who want the original walk. The visitor trial covers the game wrist, Field journal and local Chimera playback in a simulated headset, plus desktop and phone entry.
 
 ## Share from the editor
 
@@ -31,7 +33,7 @@ Run from the repository root with the packages built. Review the author, content
 node --import tsx sites/forge/review-post.mjs SLUG NEVENT_OR_HEX_ID KIT "Short description"
 ```
 
-This stages a signed candidate in door/catalog.json and door/posts. The original author retains their signature. For the six first-party examples, edit showcase.mjs and door/policies.json instead. Run `node --import tsx sites/forge/prepare-showcase.mjs posts --update-live` for a revision of a live example. Check the diff before proceeding. Both signing commands use the Forge publisher at ~/.config/nswp/forge.key locally. Never copy it into the checkout or deployment.
+This stages a signed candidate in door/catalog.json and door/posts. The original author retains their signature. For the first-party examples, edit showcase.mjs and door/policies.json instead. Run `node --import tsx sites/forge/prepare-showcase.mjs posts --update-live` for a revision of a live example. Check the diff before proceeding. Both signing commands use the Forge publisher at ~/.config/nswp/forge.key locally. Never copy it into the checkout or deployment.
 
 Each kind 1 post has an immutable ID. The author's project identifier stays stable across revisions. The door uses the Forge publisher and a stable d tag of forge-SLUG. Its e tag pins the reviewed post, x pins the recipe hash and forge-door repeats the creator's choices. An author's newer post needs a fresh review to change the public door. The app verifies the signed post from /posts/ID.json and falls back to relays for that exact event.
 
