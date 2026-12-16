@@ -66,6 +66,8 @@
   if (!tile) throw Error(`forge-open-save: no "${name}" tile in My Worlds`);
   t = performance.now();
   run(tile.id);
+  // Choosing the tile shows its "Open world" row once the menu has been built again: wait for it to be offered.
+  await wait("Open world offered", () => T.controls.view().sections.find((s) => s.id === "my-worlds")?.items.some((i) => i.id === "fg-open" && !i.hidden), 10000);
   run("fg-open");
   await wait("the saved world open", () => forge()?.ready && forge().root === saved && /^Opened/.test(note() ?? "") && note().includes(name), 60000);
   await frames(2);
