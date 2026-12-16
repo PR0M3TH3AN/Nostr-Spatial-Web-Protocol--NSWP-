@@ -59,7 +59,8 @@ export interface MakeItemOptions {
   /**
    * What it does of its own (protocol/17-items.md, "An item's own logic"): a script, its text, run only on the device
    * of whoever carries it, shut away from all but its own item, and only once they have said yes to it. At most
-   * `SCRIPT_LIMITS.bytes`, as every world fetches one.
+   * `SCRIPT_LIMITS.bytes`, as every world fetches one. Only a held thing's: a kit runs a script only while its item
+   * is in a hand, so on a placed or worn thing it would never run, and is refused rather than published to sit idle.
    */
   script?: Uint8Array | string;
 }
@@ -196,6 +197,7 @@ export function makeItem(glb: Uint8Array, o: MakeItemOptions): MadeItem {
   }
   let script: MadeFile | undefined;
   if (o.script !== undefined) {
+    if (kind !== "held") return no("script", `A script runs only while its item is held, and a ${kind} thing is never in a hand: make it held, or leave the script out.`);
     const bytes = typeof o.script === "string" ? new TextEncoder().encode(o.script) : o.script;
     let text = "";
     try {
