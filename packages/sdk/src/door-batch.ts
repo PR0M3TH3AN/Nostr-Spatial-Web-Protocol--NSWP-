@@ -20,7 +20,7 @@ import * as THREE from "three";
 import { DOOR_GLOW_STRENGTH, PORTAL_HEIGHT, PORTAL_SPRING as SPRING, PORTAL_WIDTH } from "./gate-size.js";
 import { createAlloy } from "./alloy.js";
 import { onSceneFrame } from "./scene-frame.js";
-import { holdUntilWarm } from "./warm.js";
+import { holdUntilWarm, WARM } from "./warm.js";
 
 /** A doorway drawn here: its opening and light meshes, their colours (read each frame) and how aimed at it is. */
 export interface BatchedDoor {
@@ -171,6 +171,10 @@ class Batch {
     private readonly root: THREE.Object3D,
   ) {
     this.mesh = this.make(4);
+    // Its program made between frames, not inside the frame that first draws a doorway this way: each kind shown when
+    // its own is ready (the frames' never holds the veils), and never past WARM.doorsWithinMs. Only the first mesh: a
+    // bigger one in its place shares the program, and is never held a frame.
+    holdUntilWarm(this.mesh, { withinMs: WARM.doorsWithinMs });
     this.colors = this.mesh.geometry.getAttribute("aColor") as THREE.InstancedBufferAttribute;
     this.aims = this.mesh.geometry.getAttribute("aAim") as THREE.InstancedBufferAttribute;
   }
@@ -280,9 +284,6 @@ function frame(scene: THREE.Scene): void {
     root.matrixAutoUpdate = false;
     root.matrixWorldAutoUpdate = false;
     root.userData.nswpNoHit = true;
-    // Its programs (every kind's: veils, lights, frames) made between frames, not inside the frame that first draws a
-    // doorway this way.
-    holdUntilWarm(root);
     own = { root, batches: KINDS.map((k) => new Batch(k.shape, k.material(), k.name, root)) };
     scenes.set(scene, own);
   }
