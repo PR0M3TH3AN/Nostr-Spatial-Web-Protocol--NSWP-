@@ -1,0 +1,48 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import { decodeDraft, type Model } from "./studio-model.js";
+import { canonical } from "./voxel/canonical.js";
+
+export type Pose = { x: number; z: number; y: number; yaw: number; scale: number };
+export type Asset = { hash: string; model: Model; poses: Pose[] };
+export function assetId(model: Model) {
+  return bytesToHex(sha256(new TextEncoder().encode(canonical(model))));
+}
+function integer(n: number, low: number, high: number) {
+  if (!Number.isSafeInteger(n) || n < low || n > high) throw Error("Place the model inside the landscape.");
+  return n || 0;
+}
+// Conservative triangles per part, including cylinder caps and capsule poles.
+const cost = { Box: 12, Cylinder: 96, Shade: 96, Cone: 48, Plane: 2, Sphere: 288, Capsule: 480, Ring: 432 };
+export function readAssets(input: Asset[]): Asset[] {
+  if (!Array.isArray(input) || !input.length || input.length > 8) throw Error("Use up to eight Studio versions per world.");
+  let instances = 0,
+    triangles = 0;
+  const seen = new Set<string>();
+  return input.map((a) => {
+    if (!a || !Array.isArray(a.poses) || !a.poses.length || (instances += a.poses.length) > 64)
+      throw Error("Use up to 64 Studio objects.");
+    const model = decodeDraft(JSON.stringify(a.model));
+    const hash = assetId(model);
+    if (hash !== a.hash || seen.has(hash)) throw Error("Studio version mismatch.");
+    seen.add(hash);
+    triangles += model.parts.reduce((n, p) => n + cost[p.shape], 0) * a.poses.length;
+    if (triangles > 160000) throw Error("Studio geometry budget reached. Simplify the model or use fewer copies.");
+    const poses = a.poses.map((p) => ({
+      x: integer(p.x, -32000, 32000),
+      y: integer(p.y, -8000, 24000),
+      z: integer(p.z, -32000, 32000),
+      yaw: integer(p.yaw, 0, 359),
+      scale: integer(p.scale, 25, 400),
+    }));
+    return { hash, model, poses };
+  });
+}
+export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose) {
+  const hash = assetId(model);
+  const versions = existing ? [...existing] : [];
+  const index = versions.findIndex((v) => v.hash === hash);
+  if (index < 0) versions.push({ hash, model, poses: [pose] });
+  else versions[index] = { hash, model, poses: [...versions[index].poses, pose] };
+  return readAssets(versions);
+}

@@ -14348,7 +14348,7 @@ ${e.o.says}`;
         };
         const known = new Set(sections.map((s) => s.id));
         const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
-        const shown5 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card);
+        const shown5 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), ...s.toolRail ? { toolRail: true } : {}, ...s.workspace && worldTabs().includes(s.id) ? { workspace: s.workspace } : {}, card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card);
         return {
           title: opts.title,
           address: opts.address ?? "",
@@ -22327,7 +22327,17 @@ ${e.o.says}`;
     keep: { far: 0.8, inView: 0.35, up: 0.35, back: 0.35, inside: 0.35 },
     /** Seconds a palm is up before the arch comes, and down before it goes. */
     showAfter: 0.3,
-    hideAfter: 0.5
+    hideAfter: 0.5,
+    /**
+     * Seconds a hand counts as busy after it pressed, or after its ray was last on the menu, the arch or the world's
+     * tile: so a hand pressing the menu doesn't take it to its own arm (BitPortal, 2026-12-16: the right hand pressed a
+     * row, its wrist turned to the eyes; the left palm turned down, and the menu went to the right wrist and stayed open).
+     * Longer than `hideAfter`: the menu on the wrist goes with the forearm as it falls, so the ray leaves it at once, and
+     * the arm must have gone before the hand counts as free (at 0.5 s the two raced, and the hand took it in the trial).
+     */
+    heldAfter: 1,
+    /** How far from a hand's grip a ray may start and still be that hand's, in metres. */
+    rayFrom: 0.2
   };
   var ARM_TILE = { width: 0.045, gap: 0.01 };
   var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
@@ -22410,6 +22420,25 @@ ${e.o.says}`;
     }
     return now;
   }
+  function createHandsInUse() {
+    let clock = 0;
+    const until = { left: -1, right: -1 };
+    return {
+      frame(dt) {
+        clock += dt;
+      },
+      use(side) {
+        until[side] = clock + ARM_UP.heldAfter;
+      },
+      busy(side) {
+        return until[side] > clock;
+      },
+      reset() {
+        clock = 0;
+        until.left = until.right = -1;
+      }
+    };
+  }
   function createArmKeeper() {
     let arm = "";
     let upHand = "";
@@ -22453,6 +22482,7 @@ ${e.o.says}`;
   var pace = createStepPace();
   var inSession = false;
   var armKeeper = createArmKeeper();
+  var handsInUse = createHandsInUse();
   var armSeen;
   var saidArm = false;
   var handsControls;
@@ -22479,6 +22509,7 @@ ${e.o.says}`;
     inSession = on4;
     loco = new Locomotion();
     armKeeper = createArmKeeper();
+    handsInUse.reset();
     armSeen = void 0;
   }
   var num3 = (v2, least, most) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(most, Math.max(least, v2)) : 0;
@@ -22511,7 +22542,7 @@ ${e.o.says}`;
       const busy = num3(p.trigger, 0, 1) > 0.5 || num3(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
       const along = vec(g.along);
       const zn = along ? hypot3(along[0], along[1], along[2]) : 0;
-      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null });
+      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null, pointing: p.pointing === true });
     }
     return out;
   }
@@ -22529,6 +22560,11 @@ ${e.o.says}`;
     if (comfort.move === "steps" && (intent.walk[0] !== 0 || intent.walk[1] !== 0) && !pace.take(hypot(intent.walk[0], intent.walk[1]))) intent.walk = [0, 0];
     const answer = { ...intent, fade: comfort.fade, mayStep: pace.ready, intense: isIntense(comfort), stepping: comfort.move === "steps" };
     const grips = readGrips(o.pads);
+    handsInUse.frame(num3(o.dt, 0, 0.25));
+    for (const g of grips) {
+      if (g.busy || g.pointing) handsInUse.use(g.side);
+      g.busy = handsInUse.busy(g.side);
+    }
     const h = o.head;
     const head = h && typeof h === "object" ? vec(h.at) : null;
     const facing = h && typeof h === "object" ? vec(h.facing) : null;
@@ -71215,6 +71251,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const m = o.measure;
     const two = (o.width ?? SHEET_LOOK.sheet.wide) >= SHEET_LOOK.sheet.wide;
     const gap = SHEET_LOOK.rows.gap;
+    if (s.world && s.toolRail && inner >= 444 && scale <= 1.25) {
+      const tools = s.items.filter((i) => i.kind === "tile");
+      const fields = s.items.filter((i) => i.kind !== "tile");
+      if (tools.length && fields.some((i) => i.kind === "slider")) {
+        const rail = tools.length > 4 || inner >= 600 ? 216 : 110;
+        const column = (items2, width) => layRows({ ...o, width }, { ...s, items: items2, toolRail: false }, scale, width);
+        const left = column(tools, rail);
+        const right = column(fields, inner - rail - gap);
+        for (const b of right.boxes) b.x += rail + gap;
+        return { boxes: [...left.boxes, ...right.boxes], height: Math.max(left.height, right.height) };
+      }
+    }
     const colW = two ? (inner - gap) / 2 : inner;
     const boxes = [];
     let y = 0;
@@ -72088,16 +72136,58 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
         const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
         const now = saidNow();
-        const sig = JSON.stringify([view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, view2.sections.map(slid), look, now]);
+        const section = view2.sections.find((s) => s.id === d.section);
+        const desk = opts.workspace && section?.world && view2.theme.scale <= 1 ? section.workspace?.() : void 0;
+        const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now]);
         let drew = false;
         if (sig !== sheetDrawn) {
           sheetDrawn = sig;
-          sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
-          shownTab = d.section;
-          d.tabsScroll = sheetLayout.tabsScroll;
-          sheet.width = Math.round(sheetLayout.width * k);
-          sheet.height = Math.round(sheetLayout.height * k);
-          drawSheet(gs, view2, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.aimed, hollow: d.hollow, rowsScroll: d.rowsScroll });
+          if (desk && section) {
+            const { width, height } = desk;
+            const ratio = Math.min(k, 1536 / width, 1536 / height);
+            const w = Math.round(width * ratio), h = Math.round(height * ratio);
+            if (sheet.width !== w) sheet.width = w;
+            if (sheet.height !== h) sheet.height = h;
+            gs.save();
+            gs.setTransform(w / width, 0, 0, h / height, 0, 0);
+            gs.clearRect(0, 0, width, height);
+            useSkin(view2, "console");
+            const out = desk.draw(gs, section, d.aimed, d.rowsScroll, (box2, text2) => sliderTrack(box2, text2, measure, view2.theme.scale || 1));
+            gs.restore();
+            const items2 = new Map(section.items.map((i) => ["act:" + i.id, i]));
+            const box = (b) => {
+              const item = items2.get(b.id);
+              return { ...b, item, kind: item?.kind ?? "tab", lines: b.label ? [b.label] : [] };
+            };
+            const fixed = out.fixed.map(box);
+            const blank = { id: "", kind: "line", x: 0, y: 0, w: 0, h: 0 };
+            sheetLayout = {
+              workspace: true,
+              width,
+              height,
+              section,
+              tabs: fixed,
+              tabsScroll: 0,
+              more: { left: false, right: false },
+              rowsAt: out.viewport,
+              rowsContent: out.content,
+              rows: out.rows.map(box),
+              note: null,
+              said: null,
+              says: blank,
+              pin: null,
+              close: fixed.find((b) => b.id === "close") ?? blank
+            };
+            d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
+            shownTab = d.section;
+          } else {
+            sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
+            shownTab = d.section;
+            d.tabsScroll = sheetLayout.tabsScroll;
+            sheet.width = Math.round(sheetLayout.width * k);
+            sheet.height = Math.round(sheetLayout.height * k);
+            drawSheet(gs, view2, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.aimed, hollow: d.hollow, rowsScroll: d.rowsScroll });
+          }
           opts.painted?.("sheet");
           drew = true;
         }

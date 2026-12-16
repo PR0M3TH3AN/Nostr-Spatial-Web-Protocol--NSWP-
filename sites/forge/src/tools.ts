@@ -1,3 +1,8 @@
+import {Workbench} from "./studio-bench.js";
+import {designs} from "./decal-data.js";
+import {appearance} from "./appearance-tools.js";
+import {landforms} from "./voxel/forms.js";
+import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {actions as actionsForSigns,fonts,styles,signs,type Sign} from "./signs.js";
 import { hudTools } from "./hud-tools.js";
 import { zoneTools } from "./zone-tools.js";
@@ -8,7 +13,7 @@ import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { library } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
-import { waters, type WaterStyle, choices, cliffAngle, cliffAngles, construction, original } from "./catalog.js";
+import { patterns, waters, type WaterStyle, choices, construction, original } from "./catalog.js";
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
 import { rotate, translate } from "./voxel/frame.js";
@@ -19,12 +24,12 @@ import { faces, MAX_BLOCKS, MAX_LIGHTS, type Layer, type Studio } from "./voxel/
 function cycle<T>(options: readonly T[], v: T) {
   return options[(options.indexOf(v) + 1) % options.length];
 }
-const skies = [0x637184, 0xbad7f4, 0x303238, 0x101628, 0xdb976b];
+
 const tones = [0xffdda0, 0xffffff, 0x9bcfff, 0xff8855, 0x86ffbc, 0xbb88ff];
 const hex = (c: number) => "#" + c.toString(16).padStart(6, "0").toUpperCase();
 const metres = (n: number) => n / 1000 + " m";
 
-export function authoring(kit: WorldKit, f: Forge) {
+export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const b = f.blockout,
     c = kit.controls;
   const change = async (apply: (s: Studio) => void) => {
@@ -39,13 +44,16 @@ export function authoring(kit: WorldKit, f: Forge) {
   c.addSection({
     id: "forge",
     label: "Editor",
+    toolRail: true,
+    workspace: () => f.wrist.workspace(),
     icon: "raise",
     note: () => f.wrist.hint ?? (
       f.panel==="comments" && f.pen.reviews.open ? "BitLogin sync is private to you. Agent sharing is separate. Local copies stay unencrypted." :
       f.panel==="comments" ? "Local, unencrypted · Close to draw. Tap to pin, drag to sketch. Reopen Comments to add text." :
+      f.panel==="studio" ? "Select a part to edit. Save on this device or to your private BitLogin draft." :
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Share a revision with other builders in this room." :
-      f.panel==="entities" ? b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
+      f.panel==="entities" ? b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
       f.panel==="nature" ? "Paint a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
       f.panel === "hud" ? "Preview values are local. Explore on foot to play." :
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
@@ -55,7 +63,8 @@ export function authoring(kit: WorldKit, f: Forge) {
           : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + MAX_BLOCKS + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
           ? b.state.lights.length + " / " + MAX_LIGHTS + " lights · Select a bulb to adjust it. Tap a surface to place a light."
-          : f.mode==="erode" ? "Drag to weather the ground. Repeat for deeper cuts. Natural ground shows the kit across the landscape."
+          : f.mode==="erode" && f.transport ? "Drag across a slope. Release to move sediment. Use short strokes for detail."
+          : f.mode==="erode" ? "Drag to shape the ground. Enable paint to expose earth and rock."
           : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom."),
   });
@@ -65,7 +74,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];
-  for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits", "hud", "comments"] as const)
+  for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits", "studio", "hud", "comments"] as const)
     actions.push({
       id: "fg-tab-" + panel,
       section: "forge",
@@ -73,6 +82,14 @@ export function authoring(kit: WorldKit, f: Forge) {
       icon: panel === "terrain" ? "raise" : panel === "build" ? "room" : "look",
       on: () => f.panel === panel,
       act() {
+        if (panel === "studio") {
+          if (!f.ready) return f.refuse("Finish editing the ground first.");
+          if (!f.view.active) f.toggleView(true);
+          if (!f.view.active) return;
+          f.setMode("off");
+          f.panel = panel;
+          return;
+        }
         if (panel === "comments") {
           if (f.pen.enabled) return;
           f.panel = panel;
@@ -84,6 +101,8 @@ export function authoring(kit: WorldKit, f: Forge) {
       },
     });
   actions.push(
+    { id: "fg-tab-team", section: "forge", label: "Co-op", icon: "room", on: () => f.panel === "team",
+      act() { f.setMode("off"); f.panel = "team"; } },
     { id: "fg-release", section: "forge", icon: "close", label: "Put tool away", hidden: () => !f.editing && !f.view.landing, act: () => f.setMode("off") },
     { id: "fg-explore", section: "forge", icon: "step", label: () => f.exploring ? "Edit world" : "Explore on foot", act: () => f.explore(!f.exploring) },
   );
@@ -92,6 +111,11 @@ export function authoring(kit: WorldKit, f: Forge) {
     const panel = section;
     actions.push({ ...row, section: "forge", hidden: () => f.panel !== panel || !!row.hidden?.() });
   };
+  const environment=appearance(f,add,change,()=>c.add());
+  const shapeHidden = () => !f.inXR || (b.tool!=="room" && b.tool!=="wall");
+  environment.slider("fg-tune-wall-height","Wall height",shapeHidden,()=>b.height,async n=>{b.height=n; c.add();},12000,2500,metres);
+  environment.slider("fg-tune-width","Thickness",()=>shapeHidden()&&(!f.inXR||b.tool!=="floor"),()=>b.thickness,async n=>{b.thickness=n; c.add();},500,100,metres);
+  environment.slider("fg-tune-path","Path width",()=>!f.inXR||b.tool!=="path",()=>b.pathWidth,async n=>{b.pathWidth=n;c.add();},6000,400,metres);
   function sectionFor(id: Tool) {
     return id === "light" ? "lighting" : id === "select" ? f.panel : "build";
   }
@@ -188,7 +212,7 @@ export function authoring(kit: WorldKit, f: Forge) {
   });
   add({
     id:"fg-path-width",kind:"field",
-    hidden:()=>b.tool!=="path" && !(b.tool==="select" && b.selectedBlock?.sketch?.width),
+    hidden:()=>b.tool==="path"?f.inXR:!(b.tool==="select" && b.selectedBlock?.sketch?.width),
     label:()=>"Path width · "+metres(b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth),
     act(value) {
       const width=Math.round(Number(value)*1000);
@@ -348,7 +372,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     hidden: noBlock,
     label: () => {
       const p = b.selectedBlock;
-      return p ? p.type + " · " + [p.w, p.d, p.h].map(metres).join(" × ") + " · " + p.finish : "";
+      return p ? p.type + " · " + [p.w, p.d, p.h].map(metres).join(" × ") + " · " + (p.cladding??p.finish) : "";
     },
     act() {},
   });
@@ -383,6 +407,20 @@ export function authoring(kit: WorldKit, f: Forge) {
         }),
     });
   }
+  for(const finish of ["gray","orange","boards","stone","panels"] as const)add({
+    id:"fg-coat-"+finish,label:finish[0].toUpperCase()+finish.slice(1),hidden:noBlock,
+    on:()=>!!b.selectedBlock&&(b.selectedBlock.cladding??b.selectedBlock.finish)===finish,
+    act:()=>change(s=>{
+      const block=s.blocks[b.pick!.index];
+      delete block.tint;
+      if(finish==="gray"||finish==="orange"){block.finish=finish;delete block.cladding}
+      else {
+        block.cladding=finish;
+        block.finish="gray";
+        block.tint={boards:0xb78a61,stone:0xa59e93,panels:0x788795}[finish];
+      }
+    })
+  });
   add({
     id:"fg-cladding",hidden:noBlock,
     label:()=>"Surface · "+(b.selectedBlock?.cladding ?? "Inherit"),
@@ -394,41 +432,81 @@ export function authoring(kit: WorldKit, f: Forge) {
     }),
   });
   add({
+    id:"fg-coat-tint",kind:"field",hidden:noBlock,
+    label:()=>{
+      const block=b.selectedBlock;
+      const color=block?.tint??(b.state.paint??original)[block?.finish??"gray"];
+      return "Selected color · #"+color.toString(16).padStart(6,"0");
+    },
+    act:value=>{
+      if(!value||!/^#[0-9a-f]{6}$/i.test(value))return f.refuse("Enter #RRGGBB.");
+      return change(s=>{s.blocks[b.pick!.index].tint=parseInt(value.slice(1),16)});
+    }
+  });
+  add({
     id: "fg-pin-tint",
     hidden: noBlock,
     label: () => b.selectedBlock?.tint === undefined ? "Pin this color" : "Use kit color",
     act: () => change(s => {
       const p = s.blocks[b.pick!.index];
-      if (p.tint === undefined) p.tint = (s.paint ?? original)[p.finish];
+      if (p.tint === undefined) p.tint = s.paint?.finishes?.[p.finish]?.color ?? (s.paint ?? original)[p.finish];
       else delete p.tint;
     }),
   });
   transform(false);
+
   section = "terrain";
+  environment.radius(false);
+  for (const [key, name, min, max] of [
+    ["height", "Height", 10, () => Math.min(2000, Math.floor(f.radiusM * 45) * 10)],
+    ["core", "Inner radius", 0, 85], ["noise", "Noise", 0, 100], ["scale", "Feature size", 500, 8000]
+  ] as const) environment.slider("fg-tune-"+key,name,
+    () => !f.inXR || f.spherical || f.mode==="off" || (key!=="core" && !texture()),
+    () => key==="height" ? f.brushHeight : f.profile[key],
+    async n=>{f.profile[key]=n; f.note(); c.add();},max,min,key==="height"||key==="scale"?metres:undefined);
+  environment.materials();
   add({id:"fg-smooth",label:"Smooth terrain",icon:"size",on:()=>f.mode==="smooth",
     act:()=>f.setMode(f.mode==="smooth"?"off":"smooth")});
   add({ id: "fg-erode", label: "Erode", icon: "dig",
     on: () => f.mode === "erode",
     act: () => f.setMode(f.mode === "erode" ? "off" : "erode") });
+  let formsOpen=false;
+  add({id:"fg-forms",hidden:()=>!f.shaping&&!f.inXR,label:()=>f.form?"Landform · "+f.form:"Landform · Standard",
+    act:()=>{formsOpen=!formsOpen;}});
+  add({id:"fg-form-reset",hidden:()=>!formsOpen||!f.form,label:"Standard brush",act:()=>{f.form=undefined;formsOpen=false;f.note()}});
+  for(const form of landforms)add({id:"fg-form-"+form,hidden:()=>!formsOpen||!f.shaping&&!f.inXR,
+    label:form[0].toUpperCase()+form.slice(1),on:()=>f.form===form&&f.shaping,
+    act:()=>{f.useForm(form);formsOpen=false;}});
+  add({ id:"fg-sculpt-curve", icon:"raise", hidden:()=>f.mode==="off",
+    label:()=>"Curve · "+f.curveLabel, act() {
+      const curves = f.shaping ? ["round","ridge","linear","level","volume"] as const : ["round","ridge","linear"] as const;
+      const next = curves[(curves.findIndex(c => c === (f.spherical ? "volume" : f.curve))+1)%curves.length]!;
+      if(next==="volume"||next==="level")f.form=undefined;
+      if (f.shaping) f.volume = next === "volume";
+      if (next !== "volume") f.profile.curve = next;
+      f.note();
+    } });
+  const texture = () => f.mode !== "off" && !f.spherical && f.curve !== "level" && f.mode !== "smooth";
+  add({id:"fg-sculpt-core", icon:"size", hidden:()=>f.mode==="off" || f.spherical,
+    label:()=>"Inner radius · "+f.profile.core+"%", act:()=>f.adjustCore(f.profile.core>=80?-85:10)});
+  add({id:"fg-sculpt-height", icon:"raise", hidden:()=>!texture(),
+    label:()=>"Height · "+f.brushHeight/1000+" m", act(){
+      f.profile.height=cycle([50,100,200,400,600,800,1200,1600].filter(h=>h<=f.radiusM*450),f.brushHeight);
+      f.note();
+    }});
+  add({id:"fg-sculpt-noise", icon:"size", hidden:()=>!texture(),
+    label:()=>"Noise · "+f.profile.noise+"%", act(){f.profile.noise=cycle([0,25,50,75,100],f.profile.noise); f.note();}});
+  add({id:"fg-sculpt-scale", icon:"size", hidden:()=>!texture() || !f.profile.noise && f.mode!=="erode",
+    label:()=>"Feature size · "+f.profile.scale/1000+" m", act(){f.profile.scale=cycle([500,1000,1500,2000,3000,4000,6000,8000],f.profile.scale); f.note();}});
   add({ id: "fg-pattern", icon: "raise", hidden: () => f.mode !== "erode",
-    label: () => f.pattern === "runoff" ? "Pattern · Runoff" : "Pattern · Strata",
-    act() { f.pattern = f.pattern === "runoff" ? "strata" : "runoff"; f.note(); } });
+    label: () => "Pattern · "+f.patternLabel,
+    act() { f.pattern = cycle(patterns, f.pattern); f.note(); } });
   add({ id: "fg-strength", icon: "size", hidden: () => f.mode !== "erode" && f.mode!=="smooth",
     label: () => "Strength · " + f.intensity,
     act() { f.strength = 1 + f.strength % 3; f.note(); } });
-  add({ id: "fg-cliff", icon: "raise", hidden: () => b.state.surface !== "natural" && f.mode !== "erode",
-    label: () => "Rock slope · " + cliffAngle(b.state.paint ?? original) + "°",
-    act: () => change(s => {
-      const p = s.paint ?? original;
-      s.paint = { ...p, cliff: cycle(cliffAngles, cliffAngle(p)) };
-    }) });
-  add({ id: "fg-bedding", icon: "look", hidden: () => b.state.surface !== "natural" && f.mode !== "erode",
-    label: () => "Rock layers · " + (b.state.paint?.bedding ?? 65) + "%",
-    act: () => change(s => {
-      const p = s.paint ?? original;
-      const bedding = [0, 25, 50, 75, 100].find(n => n > (p.bedding ?? 65)) ?? 0;
-      s.paint = { ...p, bedding };
-    }) });
+  add({id:"fg-wear",hidden:()=>f.mode!=="erode",label:"Paint exposed earth & rock",on:()=>f.paintErosion,
+    act:()=>{f.paintErosion=!f.paintErosion;f.note();}});
+  environment.slopes();
   for(const kind of ["oak","pine","grass","fern","erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
     label:kind==="erase"?"Erase plants":kind==="fern"?"Plant fern":kind==="grass"?"Paint grass":kind==="oak"?"Plant oak":"Plant pine",
@@ -439,10 +517,26 @@ export function authoring(kit: WorldKit, f: Forge) {
       b.seed=kind;
     }
   });
+  const geo=()=>b.state.paint?.geology??highland;
+  const terrainSetting=(patch:Partial<Geology>)=>change(s=>{
+    s.surface="natural";
+    s.paint={...s.paint??original,geology:{...geo(),...patch}};
+  });
+  const hideGeo=()=>b.state.surface!=="natural";
+  add({id:"fg-rock-type",hidden:hideGeo,label:()=>b.state.paint?.geology?"Stone · "+geo().stone:"Use geological materials",
+    act:()=>terrainSetting({stone:b.state.paint?.geology?cycle(stones,geo().stone):geo().stone})});
+  const classic=()=>!b.state.paint?.geology||hideGeo();
+  add({id:"fg-soil-type",hidden:classic,label:()=>"Earth · "+geo().soil,act:()=>terrainSetting({soil:cycle(soils,geo().soil)})});
+  add({id:"fg-cover-type",hidden:classic,label:()=>"Ground · "+geo().cover,act:()=>terrainSetting({cover:cycle(covers,geo().cover)})});
+  add({id:"fg-snow",hidden:classic,label:()=>"Snow line · "+(geo().snow===25000?"Off":metres(geo().snow)),
+    act:()=>terrainSetting({snow:cycle([25000,5000,8000,10000,13000,16000,20000],geo().snow)})});
+  add({id:"fg-damp",hidden:classic,label:()=>"Moisture · "+geo().damp+"%",act:()=>terrainSetting({damp:cycle([0,15,35,60,85,100],geo().damp)})});
   add({id:"fg-natural",label:"Natural ground",icon:"look",
     on:()=>b.state.surface==="natural",
     act:()=>change(s=>{s.surface=s.surface==="natural"?"gray":"natural";})});
   section = "nature";
+  environment.radius(true);
+  environment.water();
   let weather=false;
   const wind=()=>b.state.wind??calm;
   const weatherEdit=(patch:Partial<WindSettings>)=>change(s=>{s.wind={...wind(),...patch};});
@@ -468,8 +562,9 @@ export function authoring(kit: WorldKit, f: Forge) {
   const land=(kind:Layer,label:string)=>add({id:"fg-land-"+kind,label,icon:"raise",
     on:()=>b.tool==="land"&&b.layer===kind,act(){
       const off=b.tool==="land"&&b.layer===kind;
-      b.layer=kind;
       f.setMode("off",off?null:"land");
+      b.layer=kind;
+      f.note();
     }});
   add({id:"fg-sea",label:()=>b.state.sea===undefined?"Add water level · 4.10 m":"Remove level · "+metres(b.state.sea),
     on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else delete s.sea;})});
@@ -479,21 +574,27 @@ export function authoring(kit: WorldKit, f: Forge) {
     s.paint={...s.paint??original,water:cycle(Object.keys(waters) as WaterStyle[],water())};
   })});
   land("pond","Paint pond");land("river","River & falls");land("drain","Drain");
-  add({id:"fg-water-depth",hidden:()=>b.tool!=="land"||!["pond","river"].includes(b.layer),
-    label:()=>"Bed depth · "+metres(b.waterDepth),act:()=>{b.waterDepth=cycle([100,200,350,500,750,1000,1500,2000,3000],b.waterDepth);}});
+  environment.slider("fg-water-depth","Bed depth",()=>b.tool!=="land"||!["pond","river"].includes(b.layer),
+    ()=>b.waterDepth,async n=>{b.waterDepth=n;c.add();},3000,100,n=>n+" mm");
   for(const sign of [-1,1])add({id:"fg-width-"+(sign>0?"up":"down"),icon:"size",hidden:()=>b.tool!=="land",
     label:()=>(sign>0?"Widen":"Narrow")+" · "+metres(b.radius)+" radius",act:()=>f.resize(sign*.25)});
   land("forest","Plant forest");
   land("grow","Grow plants");land("shrink","Shrink plants");land("clear","Clear planting");
   for(const sectionName of ["nature","terrain"]){
     section=sectionName;
-    add({id:"fg-size-"+sectionName,icon:"size",
-      hidden:()=>b.tool!=="plant" && !(b.tool==="land"&&b.layer==="forest"),
-      label:()=>"Plant size · "+b.plantScale+"%",act(){b.plantScale=cycle([25,50,75,100,125,150,200,250],b.plantScale);}});
+    environment.slider("fg-size-"+sectionName,"Plant size",()=>b.tool!=="plant" && !(b.tool==="land"&&b.layer==="forest"),
+      ()=>b.plantScale,async n=>{b.plantScale=n;c.add();},250,20);
   }
   section="nature";
-  land("grass","Paint turf");land("soil","Paint soil");land("rock","Paint stone");land("sand","Paint sand");land("restore","Erase texture");
+  land("grass","Paint turf");land("soil","Paint soil");land("rock","Paint stone");land("sand","Paint sand");land("mineral","Paint accent");land("restore","Erase texture");
+  add({id:"fg-accent",label:()=>"Accent · "+geo().accent,act:()=>terrainSetting({accent:cycle(deposits,geo().accent)})});
+  add({id:"fg-softness",label:()=>"Paint softness · "+(b.softness??geo().softness)+"%",act:()=>{
+    const softness=cycle([0,25,45,65,85,100],b.softness??geo().softness);
+    b.softness=undefined;
+    return terrainSetting({softness});
+  }});
   section = "lighting";
+  environment.sky();
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");
   const absent = () => !b.state.backdrop;
@@ -517,6 +618,7 @@ export function authoring(kit: WorldKit, f: Forge) {
   function lamp(k: "power" | "range" | "color", name: string, values: number[], fmt: (n: number) => string) {
     add({
       id: "fg-light-" + k,
+      hidden:()=>f.inXR && k!=="color",
       label: () => (b.selectedLight ? "Selected · " : "New · ") + name + " " + fmt((b.selectedLight ?? b.light)[k]),
       act: () => {
         if (!b.selectedLight) {
@@ -531,6 +633,10 @@ export function authoring(kit: WorldKit, f: Forge) {
     });
   }
   lamp("color", "Tint", tones, hex);
+  for (const [key,label,min,max] of [["power","Power",0,300],["range","Range",500,24000]] as const)
+    environment.slider("fg-light-"+key+"-range",label,()=>!f.inXR,()=>(b.selectedLight??b.light)[key],
+      async n=>{if (b.selectedLight) await change(s=>{s.lights[b.pick!.index][key]=n;}); else {b.light[key]=n;c.add();}},
+      max,min,key==="range"?metres:n=>n+" cd");
   lamp("power", "Power", [0, 15, 30, 55, 85, 120, 200, 300], (n) => n + " cd");
   lamp("range", "Range", [2000, 4000, 6000, 8000, 12000, 18000, 24000], metres);
   add({
@@ -541,26 +647,31 @@ export function authoring(kit: WorldKit, f: Forge) {
     },
   });
   add({ id: "fg-scene", kind: "line", icon: "look", label: "Sky and global light", act() {} });
-  for (const [key, name, values, fmt] of [
-    ["sky", "Sky", skies, hex],
-    ["fill", "Ambient", [0, 25, 55, 85, 115, 150, 200, 300], (v: number) => String(v / 100)],
-    ["sun", "Sun", [0, 35, 100, 150, 195, 250, 350, 500], (v: number) => String(v / 100)],
-    ["azimuth", "Sun direction", [0, 45, 90, 135, 180, 225, 270, 315], (v: number) => v + "°"],
-    ["elevation", "Sun altitude", [5, 15, 30, 50, 65, 80, 90], (v: number) => v + "°"],
-  ] as const) {
-    add({
-      id: "fg-" + key,
-      label: () => name + " · " + fmt(b.state[key]),
-      act: () =>
-        change((s) => {
-          s[key] = cycle([...values], s[key]);
-        }),
-    });
-  }
+  add({id:"fg-sky", kind:"field", hidden:()=>!!b.state.atmosphere,
+    label:()=>"Sky · "+hex(b.state.sky), act(value){
+      if(!value || !/^#[0-9a-f]{6}$/i.test(value)) return f.refuse("Use a colour such as #637184.");
+      return change(s=>{s.sky=parseInt(value.slice(1),16);});
+    }});
+  for(const [key,name,max] of [
+    ["fill","Ambient",400],["sun","Sun",600],["azimuth","Sun direction",359],["elevation","Sun altitude",90]
+  ] as const) environment.slider("fg-tune-"+key,name,()=>key==="elevation"&&!!b.state.atmosphere,
+    ()=>b.state[key], n=>change(s=>{s[key]=n;}), max,0,
+    n=>key==="fill"||key==="sun"?n+"%":n+"°");
 
   transform(true);
   section = "entities";
   zoneTools(f,c,add,change);
+  const stamp=f.stickers, noDecal=()=>b.tool!=="decal";
+  add({id:"fg-decal",label:"Surface decals",on:()=>!noDecal(),act:()=>f.setMode("off",noDecal()?"decal":null)});
+  add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:noDecal,
+    act(){stamp.kind=cycle(designs,stamp.kind);stamp.erase=false;c.add();}});
+  for (const [key,label,max,step] of [["size","Decal width",49,100],["angle","Turn decal",359,1]] as const){
+    const min=key==="size"?100:0;
+    add({id:"fg-decal-"+key,hidden:noDecal,label,kind:"slider",
+      slider:{value:()=>(stamp[key]-min)/step,max:()=>max,text:()=>stamp[key]+(min?" mm":"°")},
+      act(v){const n=Number(v);if(Number.isInteger(n)&&n>=0&&n<=max){stamp[key]=min+n*step;c.add();}}});
+  }
+  add({id:"fg-decal-erase",hidden:noDecal,label:"Erase decals",on:()=>stamp.erase,act(){stamp.erase=!stamp.erase;c.add();}});
   const panels=f.displays;
   const sign=()=>panels.current;
   const hiddenSign=()=>b.tool!=="sign";
@@ -629,10 +740,15 @@ export function authoring(kit: WorldKit, f: Forge) {
     () => c.run("messages-setup"));
   section = "hud";
   hudTools(f, kit, add, change);
+  section = "studio";
+  f.bench = new Workbench(f,kit);
+  f.bench.actions(add);
   section = "kits";
   library(f, c, add, change);
   const resetScroll = () => {
     if (kit.editingBlocked?.() && c.menuOf === "world") c.signal("show:forge");
   };
-  c.add(...f.wrist.navigation(resetScroll), ...f.wrist.rows(...actions));
+  const rows = [...actions, ...basics];
+  c.add(...f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")),
+    ...f.wrist.shortcuts(rows, () => c.theme.scale > 1));
 }

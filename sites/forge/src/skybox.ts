@@ -52,11 +52,12 @@ export class Skybox {
   get triangles() {
     return (this.mesh.geometry.index?.count ?? 0) / 3;
   }
-  apply(r: Recipe) {
+  apply(r: Recipe, horizon?:THREE.Color) {
     const v = r.studio?.backdrop;
     if (v) {
       this.lift.value = v.y / 1000;
-      this.sky.setHex(r.studio!.sky);
+      if(horizon)this.sky.copy(horizon);
+      else this.sky.setHex(r.studio!.sky);
       this.anchor.set(v.x / 1000, v.z / 1000, v.scale);
       this.mesh.scale.setScalar(v.scale);
       this.mesh.rotation.y = (v.yaw * Math.PI) / 180;

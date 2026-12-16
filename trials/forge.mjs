@@ -249,8 +249,318 @@ async function drag(page, [x0, y0], [x1, y1], steps = 12) {
   await page.mouse.up();
 }
 
+// Run just the workbench with STEREO=1 node trials/forge.mjs --studio.
+async function studioTrial() {
+  for (const xr of [false, true]) {
+    const ctx = await context(xr, false, xr);
+    const h = await open(ctx);
+    const { page, ev, frames, forge } = h;
+    const initial = await forge();
+    const scene = () => ev(() => {
+      let s = window.__nswpTest.console.group;
+      while (s.parent) s = s.parent;
+      const bench = s.getObjectByName("forge-studio");
+      return { visible: !!bench, terrain: s.getObjectByName("forge-terrain").visible, pose: bench?.matrixWorld.toArray() };
+    });
+    const draft = () => ev(() => JSON.parse(localStorage.getItem("forge/studio/lantern/1")));
+    const run = async (id, value) => {
+      if (!await ev(([i,v]) => window.__nswpTest.controls.run(i,v), [id,value])) throw Error(id);
+      await frames(4);
+    };
+    const click = async name => {
+      await page.getByRole("button", {name, exact:true}).click({timeout:5000});
+      await frames(4);
+    };
+    if (xr) {
+      await page.locator("nswp-hud").getByRole("button", { name: "Menu", exact: true }).click();
+      await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
+      await page.locator("nswp-hud").getByRole("button", {name:/Enter VR/}).first().click({timeout:10000});
+      if (!await h.until(() => ev(() => window.__nswpTest.state.xr === "presenting"))) throw Error("XR unavailable");
+      await ev(() => window.__xr.position.set(0,1.6,0));
+      await frames(10);
+      await run("fg-tab-studio");
+      const start = await scene();
+      check("wrist opens turntable", start.visible && !start.terrain, start);
+      await run("fg-studio-next");
+      await run("fg-studio-copy");
+      await run("fg-wrist-part");
+      await run("fg-studio-adjust-x","462");
+      await run("fg-wrist-back");
+      await run("fg-studio-save");
+      const saved = await draft();
+      check("wrist edits a copy", saved.parts.length === 25 && saved.parts.at(-1).x === 62, saved.parts.at(-1));
+      await run("fg-wrist-drafts");
+      await run("fg-studio-sync");
+      const status = tab => tab.ev(()=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items)
+        .find(i=>i.id==="fg-studio-private")?.label);
+      check("wrist confirms private Studio draft",await h.until(async()=>(await status(h))?.startsWith("Saved ·"),12000)
+        && events.size===1 && !JSON.stringify([...events.values()]).includes("Chimney"),await status(h));
+      await run("fg-wrist-back");
+      const profile=await context(false,false,true);
+      const laptop=await open(profile);
+      await laptop.page.getByRole("button",{name:"Studio",exact:true}).click({timeout:5000});
+      await laptop.frames(4);
+      await laptop.page.getByRole("button",{name:"Open private draft",exact:true}).click({timeout:5000});
+      const opened=await laptop.until(async()=>(await status(laptop))?.startsWith("Opened ·"),12000);
+      await laptop.page.getByRole("button",{name:"Save on device",exact:true}).click({timeout:5000});
+      const restored=await laptop.ev(()=>JSON.parse(localStorage.getItem("forge/studio/lantern/1")));
+      check("clean desktop opens exact editable headset draft",opened && JSON.stringify(restored)===JSON.stringify(saved)
+        && !laptop.errors.length,[await status(laptop),laptop.errors]);
+      await profile.close();
+      await ev(() => window.__xr.position.set(.15,1.6,0));
+      await frames(5);
+      check("lean leaves turntable fixed", JSON.stringify((await scene()).pose) === JSON.stringify(start.pose), await scene());
+      await run("fg-wrist-back");
+    } else {
+      await click("Studio");
+      const start = await scene();
+      check("desktop opens turntable", start.visible && !start.terrain, start);
+      await h.shot("studio");
+      await click("Duplicate");
+      await click("Undo");
+      await click("Redo");
+      await click("Save on device");
+      check("part redo", (await draft()).parts.length === 25, null);
+      await click("Remove");
+      await click("Reopen draft");
+      await click("Save on device");
+      check("local draft reopens", (await draft()).parts.length === 25, null);
+      await click("Remove");
+      const download = page.waitForEvent("download",{timeout:10000});
+      await click("Download GLB");
+      const glb = await download;
+      const { makeItem } = await import("@nswp/core");
+      const made = makeItem(readFileSync(await glb.path()), {title:"Lantern",kind:"placed"});
+      check("batched portable lantern", made.ok && made.count.meshes === 4 && made.count.texture === 64, made.ok ? made.count : made.words);
+      await page.getByLabel("Forge inspector",{exact:true}).getByRole("button",{name:"Close",exact:true}).click();
+      await frames(4);
+    }
+    const end = await scene();
+    check((xr ? "wrist" : "desktop")+" returns to unchanged world", !end.visible && end.terrain && (await forge()).root === initial.root && !h.errors.length, [end,h.errors]);
+    if(xr) {
+      await run("fg-tab-studio");
+      await run("fg-wrist-placements");
+      await run("fg-studio-place");
+      check("wrist starts placement", (await forge()).placing, await forge());
+    } else {
+      await click("Studio");
+      await click("Place in world");
+      const {width,height}=page.viewportSize();
+      for(const n of [1,2]){
+        await page.mouse.click(width/2+40*(n-1),height/2);
+        check("desktop places lantern "+n,await h.until(async()=>{const s=await forge();return s.ready && s.models===n;}),await forge());
+      }
+      await click("Undo");
+      check("undo leaves first copy",await h.until(async()=>(await forge()).models===1),await forge());
+    }
+    await ctx.close();
+  }
+}
+
 let timing = null;
 try {
+  if (process.argv.includes("--studio")) await studioTrial();
+  else await worldTrials();
+} catch (e) {
+  fail.push(`threw: ${String(e?.stack ?? e).slice(0, 600)}`);
+} finally {
+  await browser.close();
+}
+
+async function worldTrials() {
+  async function dockTrial() {
+    const ctx = await context();
+    const m = await open(ctx);
+    const run = (a) => m.ev((a) => window.__nswpTest.controls.run(a), a);
+    const until = (ask) => m.until(async () => ask(await m.forge()), 4000);
+    const dock = m.page.getByLabel("Forge workspace");
+    const click = async name => {
+      await dock.getByRole("button", { name, exact: true }).click({ timeout: 4000 });
+      await m.frames(3);
+    };
+    await m.ev(() => window.__nswpTest.fps.setEnabled(true));
+    await click("Explore");
+    check("dock: Explore returns to ground", await until(f => f.exploring && !f.overview && f.ready), await m.forge());
+    await m.page.keyboard.press("F2");
+    check("dock: F2 restores overview without capturing the pointer", await until(f=>f.overview&&!f.exploring&&f.ready),await m.forge());
+    await click("Explore");
+    await until(f=>f.exploring&&f.ready&&!f.overview);
+    await m.page.keyboard.press("Escape");
+    check("dock: Escape exits play without opening BitPortal",await until(f=>f.overview&&!f.exploring&&f.ready)&&await dock.isVisible(),await m.forge());
+    await click("Settings");
+    const panel=m.page.getByLabel("Forge inspector",{exact:true});
+    for (const allow of [false,true]) {
+      await panel.getByRole("button",{name:/Portable items/}).click({timeout:3000});
+      check("dock: change visitor items to "+allow,await m.until(async()=>await panel.getByText("Portable items · "+(allow?"On":"Off")).isVisible()),await m.forge());
+      await click("Explore");
+      check("dock: bag available "+allow,await until(f=>f.exploring && f.ready) && await dock.getByRole("button",{name:"Bag",exact:true}).isVisible()===allow,await m.forge());
+      await m.page.keyboard.press("Escape");
+      await until(f=>f.overview && f.ready);
+      await click("Settings");
+    }
+    await click("Room");
+    check("dock: edit even with intense movement, keep room through view change", await until(f => f.overview && f.tool === "room" && !f.exploring) && await m.ev(() => !document.pointerLockElement), await m.forge());
+    await drag(m.page, [453, 243], [597, 360], 4);
+    check("build: drag a room", await until((f) => f.ready && f.blocks === 1), await m.forge());
+    const room = (await m.forge()).root;
+    await click("Turn");
+    check("dock: rotate opening", await until(f => f.ready && f.root !== room) &&
+      await m.ev(() => window.__forge.recipe().studio.blocks[0].door === "-X"), await m.forge());
+    await click("Undo");
+    check("dock: original entrance restored", await until(f => f.ready && f.root === room), await m.forge());
+    await click("Select");
+    await m.page.mouse.click(520, 280);
+    await click("Editor");
+    const sheet = m.page.getByLabel("Forge inspector");
+    const row = async name => sheet.getByRole("button", { name }).first().click({ timeout: 4000 });
+    check("dock: select opens properties beside the accessible tool rail", await sheet.getByText(/Repaint gray/).first().isVisible() && await dock.isVisible() && await dock.getByRole("button", {name:"Room",exact:true}).isVisible(), await m.forge());
+    await row(/New brushes · Standard/);
+    check("build: Fine changes defaults without editing the selection", await sheet.getByText(/Snap · 0.25 m/).first().isVisible() &&
+      (await m.forge()).root === room, await m.forge());
+    await row(/New brushes · Fine/);
+    await row(/Repaint gray/);
+    check("build: repaint selected room", await until(f => f.ready && f.root !== room), await m.forge());
+    await row(/^Close$/);
+    await click("Undo");
+    await click("Redo");
+    await click("Undo");
+    check("dock: undo redo preserves selection history", await until(f => f.ready && f.root === room), await m.forge());
+    for (const name of ["Wall", "Floor"]) {
+      await click(name);
+      await drag(m.page, [630, 375], [740, 420], 4);
+      check("dock: draw " + name, await until(f => f.ready && f.blocks === 2), await m.forge());
+      await click("Undo");
+      check("dock: undo " + name, await until(f => f.ready && f.root === room), await m.forge());
+    }
+    await click("Select");
+    await m.page.mouse.click(520, 280);
+    await click("Editor");
+    const width = sheet.getByRole("textbox", {name: /^Width ·/});
+    await width.fill("12.5", {timeout: 4000});
+    await width.press("Enter");
+    const scene = () => m.ev(() => window.__forge.recipe().studio);
+    check("build: numeric width commits in metres", await m.until(async () => (await scene()).blocks[0].w === 12500, 2500), await scene());
+    const roomX = (await scene()).blocks[0].x;
+    await row(/^Move X \+/);
+    check("build: selected brush moves by one snap", await m.until(async () => (await scene()).blocks[0].x === roomX+500, 2500), await scene());
+    await row(/^Remove selected brush/);
+    check("build: remove and undo from history", await until(f => f.ready && f.blocks === 0), await m.forge());
+    await row(/^Close$/);
+    for (let i = 0; i < 3; i++) await click("Undo");
+    check("build: recover exact original room", await until(f => f.ready && f.root === room), await m.forge());
+    await click("Pan");
+    await click("Fit");
+    check("dock: fit finishes before drawing", await until(f => f.overview && f.ready), await m.forge());
+    await click("Light");
+    await m.page.mouse.click(520, 280);
+    check("build: add light", await until((f) => f.ready && f.lights === 1), await m.forge());
+    await m.page.waitForTimeout(3000);
+    await m.shot("blockout");
+    const a = await m.forge();
+    await click("Editor");
+    for (const label of ["Selected · Tint", "Selected · Power", "Selected · Range", "Ambient", "Sun", "Sun direction", "Sun altitude"]) {
+      if (label.startsWith("Selected")) await row(new RegExp("^" + label));
+      else await sheet.getByRole("slider",{name:label,exact:true}).press("ArrowRight");
+      check("lighting: " + label, await until(f => f.ready && f.root !== a.root && f.meshing.bytes === a.meshing.bytes), await m.forge());
+      await click("Undo");
+      check("lighting: undo " + label, await until(f => f.ready && f.root === a.root), await m.forge());
+    }
+    await sheet.locator('input[data-id="fg-sky"]').evaluate(e=>{e.value="#234567";e.dispatchEvent(new Event("change"));});
+    await row(/^Close$/);
+    check(
+      "build: change sky without remeshing",
+      await until((f) => f.ready && f.root !== a.root && f.meshing.bytes === a.meshing.bytes),
+      await m.forge(),
+    );
+    await run("forge-undo");
+    check("build: undo sky", await until((f) => f.root === a.root), await m.forge());
+    const next = await open(ctx,"?resume=1");
+    check(
+      "build: reload brushes and lights",
+      (await next.forge()).root === a.root && (await next.forge()).blocks === 1 && (await next.forge()).lights === 1,
+      await next.forge(),
+    );
+    await next.ev(() => {
+      window.__nswpTest.teleport(-3, 0);
+      window.__nswpTest.face(30, -15);
+    });
+    await next.frames(8);
+    await next.shot("interior");
+    await next.page.close();
+    await m.page.bringToFront();
+    await click("Editor");
+    await row(/^Kits/);
+    await row(/Orchard/);
+    await m.shot("kits");
+    check("kits: inspect before applying", (await m.forge()).root === a.root, await m.forge());
+    await row(/^Mix and share/);
+    const capture = sheet.getByRole("textbox", { name: /Capture current kit/ });
+    await capture.fill("My cottage", {timeout: 4000});
+    await capture.press("Enter");
+    const custom = sheet.getByText("My cottage", {exact:true}).first();
+    await custom.waitFor({state:"visible", timeout:4000});
+    check("kits: capture shows a new tile without editing", (await m.forge()).root === a.root, await m.forge());
+    const code = await m.ev(() => window.__nswpTest.controls.view().sections.find(s => s.id === "forge")
+      .items.find(a => a.id === "fg-kit-share")?.copy);
+    const paste = sheet.getByRole("textbox", { name: /Preview kit code/ });
+    await row(/^Orchard$/);
+    await paste.fill(code, {timeout:4000});
+    await paste.press("Enter");
+    check("kits: paste a complete code to preview without applying", await m.until(async () =>
+      await sheet.getByText(/Paint world · My cottage/).first().isVisible() && (await m.forge()).root === a.root, 3000), await m.forge());
+    await row(/^Orchard$/);
+    await row(/^Paint world · Orchard/);
+    check("kits: palette without worker jobs", await until(f => f.ready && f.root !== a.root &&
+      f.meshing.bytes === a.meshing.bytes) && (await scene()).paint?.gray === 0xebe0bb, await scene());
+    await row(/^Close$/);
+    await click("Undo");
+    check("kits: undo restores original world", await until(f => f.ready && f.root === a.root), await m.forge());
+    await click("Editor");
+    await row(/^Build/);
+    await row(/^Terrain material/);
+    await until(f => f.ready && f.root !== a.root);
+    await row(/^Terrain material/);
+    await row(/^Close$/);
+    check("kits: natural material renders", await m.until(async () => (await scene()).surface === "natural", 2500), await scene());
+    await m.frames(6);
+    await m.shot("natural");
+    await click("Editor");
+    await row(/^Kits/);
+    await row(/^Raise · 3 m/);
+    check("kits: explicit radius from selected sample", await until(f => f.radiusM === 3 && f.mode === "add"), await m.forge());
+    await row(/^Close$/);
+    await click("Floor");
+    await drag(m.page, [342,279], [427,319], 4);
+    await until(f => f.ready && f.blocks === 2);
+    await click("Room");
+    await m.page.mouse.move(342,319);
+    await m.frames(3);
+    await m.page.mouse.down();
+    await m.page.mouse.move(427,410,{steps:6});
+    await m.frames(3);
+    await m.shot("approach");
+    await m.page.mouse.up();
+    check("build: floor suggests an entrance on the north wall", await until(f => f.ready && f.blocks === 3) &&
+      (await scene()).blocks[2].door === "-Z", await scene());
+    check("build: no errors", !m.errors.length && !next.errors.length, [m.errors, next.errors]);
+    await m.ev(()=>{
+      for(let n=0;n<64;n++)try{localStorage.setItem("quota"+n,"x".repeat(100000));}catch{break;}
+      try{localStorage.setItem("fill","x".repeat(5*1024*1024));}catch{}
+      for(let n=0;n<100;n++)try{localStorage.setItem("remainder"+n,"y".repeat(1000));}catch{break;}
+    });
+    await click("Raise");
+    await drag(m.page,[445,314],[510,320],5);
+    const sculpted=await m.settled(1);
+    check("full Web Storage still saves to IndexedDB",sculpted?.saved && await m.ev(()=>!localStorage.getItem("forge:"+window.__nswpTest.state.forge.root)),sculpted);
+    const resume=await open(ctx,"?resume=1");
+    check("restore exact sculpt after storage spill",(await resume.forge()).root===sculpted?.root && !resume.errors.length,await resume.forge());
+    await ctx.close();
+  }
+  if (process.argv.includes("--wrist")) return wristTrial();
+  if (process.argv.includes("--dock")) return dockTrial();
+  const only = process.argv.find(arg => arg.startsWith("--group="))?.slice(8);
+  if (only && !["arrival","desk","touch","scenes"].includes(only)) throw Error("Unknown trial group");
+  if (!only || only==="arrival") {
   const manifest = JSON.parse(readFileSync(join(DIST, ".well-known/nswp.json"), "utf8"));
   {
     const folder = "forge/door";
@@ -376,6 +686,8 @@ try {
     const bar = await hud.getByRole("button", { name: /^(Go to )?Cyberspace\b/ }).first().isVisible({ timeout: 5000 }).catch(() => false);
     check("arrive: the Portal bar stays tucked away", !bar && !(await hud.locator(".bar").isVisible()), bar);
     const doors = await ev(() => window.__nswpTest.doors());
+    const mainDoor = await ev(() => window.__nswpTest.state.mainDoor);
+    check("arrive: no kit door in the workspace", mainDoor === null, mainDoor);
     check("arrive: blank overview with no preset doors", doors.length === 0 && (await a.forge()).overview, doors);
     // Enter VR is offered only where a headset is (a desk without one is shown none): the headset part below goes in
     // by a real press of it.
@@ -442,6 +754,8 @@ try {
       await coursePage.until(async () => Math.abs(await height() - 4) < 0.005, 2000) && !coursePage.errors.length, { top, onSlab, beyond, height: await height(), errors: coursePage.errors });
     await walkCtx.close();
   }
+  }
+  if (!only || only==="desk") {
   // ---- A desk.
   const deskCtx = await context();
   const d = await open(deskCtx, "?seed=7");
@@ -535,6 +849,7 @@ try {
     // A hill: a sweep across the hills ahead.
     await drag(page, [430, 410], [670, 400]);
     const f1 = await settled(1);
+    check("desk: default surface pass records its falloff", await ev(()=>window.__forge.recipe().edits.at(-1)?.profile?.curve==="round"), f1);
     const where1 = await ev(() => window.__nswpTest.where());
     check("desk: a drag adds one stroke, a new root", !!f1 && f1.root !== f0.root, f1);
     check("desk: sculpting is not a walk: they stand where they stood", Math.hypot(where1[0] - where0[0], where1[1] - where0[1]) < 0.05, {
@@ -547,7 +862,14 @@ try {
     // A cave: dig into the same ground.
     check("desk: Dig pressed on its toolbar", await press(/^Dig/), null);
     await d.until(async () => (await forge())?.mode === "dig", 5000);
-    // The wheel over the view (the mouse is still on the bar's Dig).
+    // Dig defaults to a surface pass. To cut a cave and later exercise
+    // burial recovery, explicitly use the full sphere for these gestures.
+    const panel = page.getByLabel("Forge inspector");
+    for (const shape of ["Round","Ridge","Linear","Level"])
+      await panel.getByRole("button", {name:"Curve · "+shape,exact:true}).click({timeout:4000});
+    await panel.getByRole("button",{name:"Curve · Volume",exact:true}).waitFor();
+    check("desk: the volume brush is selectable", (await forge()).brushCurve === "Volume", await forge());
+    // The wheel over the view.
     await page.mouse.move(550, 380);
     for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100);
     await drag(page, [520, 405], [580, 402], 8);
@@ -575,7 +897,7 @@ try {
     await page.keyboard.press("Control+KeyY");
     const r = await settled(2);
     check("desk: Ctrl+Y redoes it: the cave's root again", !!r && r.root === f2.root && r.redoable === 0, r);
-    check("desk: edits leave the studio door-free", await ev(() => !window.__nswpTest.doors().length), null);
+    check("desk: edits leave the studio door-free", await ev(() => !window.__nswpTest.doors().length && window.__nswpTest.state.mainDoor === null), null);
     // Kept on this device under its hash.
     const kept = await ev((root) => ({ text: localStorage.getItem(`forge:${root}`), last: localStorage.getItem("forge:last") }), f2.root);
     check("desk: the recipe kept on this device under its hash", !!kept.text && kept.last === f2.root, { last: kept.last, has: !!kept.text });
@@ -591,7 +913,7 @@ try {
     await frames(30);
     const walked = await ev(() => ({ off: window.__forge.offset(), where: window.__nswpTest.where() }));
     check("desk: walking elsewhere, the ground under them is followed", walked.off !== off0, { off0, walked });
-    // Buried: the biggest add over their own head brings them up out of it.
+    // Buried: the biggest volume add over their own head brings them up out of it.
     await press(/Add ground/);
     await d.until(async () => (await forge())?.mode === "add", 5000);
     await page.mouse.move(550, 380);
@@ -600,6 +922,7 @@ try {
     await frames(8);
     const before = (await forge()).respawns;
     const offBefore = await ev(() => window.__forge.offset());
+    check("desk: Raise retained Volume for the burial test", (await forge()).brushCurve === "Volume", await forge());
     await drag(page, [550, 420], [552, 418], 2);
     const b = await settled(3);
     await d.until(async () => !(await forge())?.settling, 5000);
@@ -715,167 +1038,7 @@ try {
     );
     check("desktop: no library errors", !d.errors.length, d.errors);
   }
-  {
-    const ctx = await context();
-    const m = await open(ctx);
-    const run = (a) => m.ev((a) => window.__nswpTest.controls.run(a), a);
-    const until = (ask) => m.until(async () => ask(await m.forge()), 4000);
-    const dock = m.page.getByLabel("Forge workspace");
-    const click = async name => {
-      await dock.getByRole("button", { name, exact: true }).click({ timeout: 4000 });
-      await m.frames(3);
-    };
-    await m.ev(() => window.__nswpTest.fps.setEnabled(true));
-    await click("Explore");
-    check("dock: Explore returns to ground", await until(f => f.exploring && !f.overview && f.ready), await m.forge());
-    await m.page.keyboard.press("F2");
-    await click("Room");
-    await click("Overview");
-    check("dock: edit even with intense movement, keep room through view change", await until(f => f.overview && f.tool === "room" && !f.exploring) && await m.ev(() => !document.pointerLockElement), await m.forge());
-    await drag(m.page, [453, 243], [597, 360], 4);
-    check("build: drag a room", await until((f) => f.ready && f.blocks === 1), await m.forge());
-    const room = (await m.forge()).root;
-    await click("Turn");
-    check("dock: rotate opening", await until(f => f.ready && f.root !== room) &&
-      await m.ev(() => window.__forge.recipe().studio.blocks[0].door === "-X"), await m.forge());
-    await click("Undo");
-    check("dock: original entrance restored", await until(f => f.ready && f.root === room), await m.forge());
-    await click("Select");
-    await m.page.mouse.click(520, 280);
-    await click("Editor");
-    const sheet = m.page.getByLabel("Forge inspector");
-    const row = async name => sheet.getByRole("button", { name }).first().click({ timeout: 4000 });
-    check("dock: select opens brush inspector, sheet covers shortcuts", await sheet.getByText(/Repaint gray/).first().isVisible() && !await dock.isVisible(), await m.forge());
-    await row(/New brushes · Standard/);
-    check("build: Fine changes defaults without editing the selection", await sheet.getByText(/Snap · 0.25 m/).first().isVisible() &&
-      (await m.forge()).root === room, await m.forge());
-    await row(/New brushes · Fine/);
-    await row(/Repaint gray/);
-    check("build: repaint selected room", await until(f => f.ready && f.root !== room), await m.forge());
-    await row(/^Close$/);
-    await click("Undo");
-    await click("Redo");
-    await click("Undo");
-    check("dock: undo redo preserves selection history", await until(f => f.ready && f.root === room), await m.forge());
-    for (const name of ["Wall", "Floor"]) {
-      await click(name);
-      await drag(m.page, [630, 375], [740, 420], 4);
-      check("dock: draw " + name, await until(f => f.ready && f.blocks === 2), await m.forge());
-      await click("Undo");
-      check("dock: undo " + name, await until(f => f.ready && f.root === room), await m.forge());
-    }
-    await click("Select");
-    await m.page.mouse.click(520, 280);
-    await click("Editor");
-    const width = sheet.getByRole("textbox", {name: /^Width ·/});
-    await width.fill("12.5", {timeout: 4000});
-    await width.press("Enter");
-    const scene = () => m.ev(() => window.__forge.recipe().studio);
-    check("build: numeric width commits in metres", await m.until(async () => (await scene()).blocks[0].w === 12500, 2500), await scene());
-    const roomX = (await scene()).blocks[0].x;
-    await row(/^Move X \+/);
-    check("build: selected brush moves by one snap", await m.until(async () => (await scene()).blocks[0].x === roomX+500, 2500), await scene());
-    await row(/^Remove selected brush/);
-    check("build: remove and undo from history", await until(f => f.ready && f.blocks === 0), await m.forge());
-    await row(/^Close$/);
-    for (let i = 0; i < 3; i++) await click("Undo");
-    check("build: recover exact original room", await until(f => f.ready && f.root === room), await m.forge());
-    await click("Pan");
-    await click("Fit");
-    check("dock: fit finishes before drawing", await until(f => f.overview && f.ready), await m.forge());
-    await click("Light");
-    await m.page.mouse.click(520, 280);
-    check("build: add light", await until((f) => f.ready && f.lights === 1), await m.forge());
-    await m.page.waitForTimeout(3000);
-    await m.shot("blockout");
-    const a = await m.forge();
-    await click("Editor");
-    for (const label of ["Selected · Tint", "Selected · Power", "Selected · Range", "Ambient ·", "Sun ·", "Sun direction ·", "Sun altitude ·"]) {
-      await row(new RegExp("^" + label));
-      check("lighting: " + label, await until(f => f.ready && f.root !== a.root && f.meshing.bytes === a.meshing.bytes), await m.forge());
-      await row(/^Undo/);
-      check("lighting: undo " + label, await until(f => f.ready && f.root === a.root), await m.forge());
-    }
-    await row(/^Sky ·/);
-    await row(/^Close$/);
-    check(
-      "build: change sky without remeshing",
-      await until((f) => f.ready && f.root !== a.root && f.meshing.bytes === a.meshing.bytes),
-      await m.forge(),
-    );
-    await run("forge-undo");
-    check("build: undo sky", await until((f) => f.root === a.root), await m.forge());
-    const next = await open(ctx,"?resume=1");
-    check(
-      "build: reload brushes and lights",
-      (await next.forge()).root === a.root && (await next.forge()).blocks === 1 && (await next.forge()).lights === 1,
-      await next.forge(),
-    );
-    await next.ev(() => {
-      window.__nswpTest.teleport(-3, 0);
-      window.__nswpTest.face(30, -15);
-    });
-    await next.frames(8);
-    await next.shot("interior");
-    await next.page.close();
-    await m.page.bringToFront();
-    await click("Editor");
-    await row(/^Kits/);
-    await row(/Orchard/);
-    await m.shot("kits");
-    check("kits: inspect before applying", (await m.forge()).root === a.root, await m.forge());
-    await row(/^Mix and share/);
-    const capture = sheet.getByRole("textbox", { name: /Capture current kit/ });
-    await capture.fill("My cottage", {timeout: 4000});
-    await capture.press("Enter");
-    const custom = sheet.getByText("My cottage", {exact:true}).first();
-    await custom.waitFor({state:"visible", timeout:4000});
-    check("kits: capture shows a new tile without editing", (await m.forge()).root === a.root, await m.forge());
-    const code = await m.ev(() => window.__nswpTest.controls.view().sections.find(s => s.id === "forge")
-      .items.find(a => a.id === "fg-kit-share")?.copy);
-    const paste = sheet.getByRole("textbox", { name: /Preview kit code/ });
-    await row(/^Orchard$/);
-    await paste.fill(code, {timeout:4000});
-    await paste.press("Enter");
-    check("kits: paste a complete code to preview without applying", await m.until(async () =>
-      await sheet.getByText(/Paint world · My cottage/).first().isVisible() && (await m.forge()).root === a.root, 3000), await m.forge());
-    await row(/^Orchard$/);
-    await row(/^Paint world · Orchard/);
-    check("kits: palette without worker jobs", await until(f => f.ready && f.root !== a.root &&
-      f.meshing.bytes === a.meshing.bytes) && (await scene()).paint?.gray === 0xebe0bb, await scene());
-    await row(/^Close$/);
-    await click("Undo");
-    check("kits: undo restores original world", await until(f => f.ready && f.root === a.root), await m.forge());
-    await click("Editor");
-    await row(/^Build/);
-    await row(/^Terrain material/);
-    await until(f => f.ready && f.root !== a.root);
-    await row(/^Terrain material/);
-    await row(/^Close$/);
-    check("kits: natural material renders", await m.until(async () => (await scene()).surface === "natural", 2500), await scene());
-    await m.frames(6);
-    await m.shot("natural");
-    await click("Editor");
-    await row(/^Kits/);
-    await row(/^Raise · 3 m/);
-    check("kits: explicit radius from selected sample", await until(f => f.radiusM === 3 && f.mode === "add"), await m.forge());
-    await row(/^Close$/);
-    await click("Floor");
-    await drag(m.page, [342,279], [427,319], 4);
-    await until(f => f.ready && f.blocks === 2);
-    await click("Room");
-    await m.page.mouse.move(342,319);
-    await m.frames(3);
-    await m.page.mouse.down();
-    await m.page.mouse.move(427,410,{steps:6});
-    await m.frames(3);
-    await m.shot("approach");
-    await m.page.mouse.up();
-    check("build: floor suggests an entrance on the north wall", await until(f => f.ready && f.blocks === 3) &&
-      (await scene()).blocks[2].door === "-Z", await scene());
-    check("build: no errors", !m.errors.length && !next.errors.length, [m.errors, next.errors]);
-    await ctx.close();
-  }
+  if (!only) await dockTrial();
   // Corruption must not silently replace an existing save with the default hills.
   await d.ev((root) => localStorage.setItem(`forge:${root}`, JSON.stringify({ seed: 42 })), root2);
   const recovery = await open(deskCtx,"?resume=1");
@@ -911,7 +1074,8 @@ try {
     await ctx.close();
   }
 
-  {
+  }
+  if (!only || only==="touch") {
     const ctx = await context(false, true);
     const m = await open(ctx, "?seed=11");
     const dock = m.page.getByLabel("Forge workspace");
@@ -1002,6 +1166,7 @@ try {
     check("mobile: touch draws a graded path",trail?.sketch?.width===1600 && trail.sketch.grades?.length>2 && !m.errors.length,[trail,m.errors]);
     await ctx.close();
   }
+  if (!only || only==="scenes") {
   // Fresh flat scene to exercise the actual controls, not a generated model.
   {
     const ctx = await context();
@@ -1270,12 +1435,19 @@ try {
     await click("Redo");
     check("erosion: redo reproduces the saved stroke",(await h.settled(1))?.root===after?.root,await forge());
     const bytes=(await forge()).meshing.bytes;
-    for(const id of ["fg-natural","fg-cliff","fg-bedding"]) {
-      await ev(id=>window.__nswpTest.controls.run(id),id);
+    await click("Materials");
+    const palette=page.getByLabel("Forge inspector",{exact:true});
+    await palette.getByRole("button",{name:"Natural ground"}).click({timeout:4000});
+    for(const [name,value] of [["Rock starts","55"],["Rock layers","75"]]) {
+      await palette.getByRole("slider",{name,exact:true}).evaluate((node,n)=>{
+        node.value=n;
+        node.dispatchEvent(new Event("input"));
+        node.dispatchEvent(new Event("change"));
+      },value,{timeout:4000});
       await frames(6);
     }
     const studio=await ev(()=>window.__forge.recipe().studio);
-    check("erosion: change cutoff without meshing",studio?.paint?.cliff===55 && studio.paint.bedding===75 && studio.surface==="natural" &&
+    check("erosion: change cutoff without meshing",studio?.paint?.angle===55 && studio.paint.bedding===75 && studio.surface==="natural" &&
       (await forge()).meshing.bytes===bytes && !h.errors.length,[studio,h.errors]);
     const root=(await forge()).root;
     await page.close();
@@ -1292,8 +1464,11 @@ try {
       .filter(s=>s.op==="erode").map(s=>s.pattern)).size===2) && !demo.errors.length,demo.errors);
     await ctx.close();
   }
+  }
+  if (only) return;
   // ---- A made-up headset.
-  {
+  await wristTrial();
+  async function wristTrial() {
     const ctx = await context(true, false, true);
     const h = await open(ctx, "?seed=7");
     const { page, ev, forge, frames, settled, press } = h;
@@ -1324,11 +1499,78 @@ try {
     });
     const consoleState = () => ev(() => window.__nswpTest.console.describe());
     await h.until(async () => (await consoleState()).mount === "wrist", 2500);
+    await ev(() => {
+      const l = window.__xr.controllers.left;
+      l.position.set(.17,1.24,-.43);
+      l.quaternion.set(-.270598,-.653281,.270598,.653281);
+    });
+    await frames(12);
+    await ev(() => window.__nswpTest.console.pressLabelled("Forge"));
+    await frames(8);
+    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Editor","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done"]);
+    check("wrist workspace: all fixed targets visible", !missing.length, missing);
+    async function ray(label) {
+      const ok = await ev(label => {
+        const arch = window.__nswpTest.console.sheet.whereIs(label);
+        if (!arch) return false;
+        let top = window.__nswpTest.console.group; while (top.parent) top = top.parent; let c = null; top.traverse((o) => { if (!c && o.isPerspectiveCamera && o.parent && o.parent !== top) c = o; });
+        const rig = c.parent;
+        rig.updateMatrixWorld(true);
+        const eyes = c.getWorldPosition(c.position.clone());
+        const p = rig.worldToLocal(eyes.clone().set(eyes.x + 0.2, eyes.y - 0.2, eyes.z - 0.1));
+        const d = rig.worldToLocal(eyes.clone().set(...arch)).sub(p).normalize();
+        const w = 1 - d.z;
+        const n = Math.hypot(d.y, -d.x, 0, w) || 1;
+        const r = window.__xr.controllers.right;
+        r.position.set(p.x, p.y, p.z);
+        r.quaternion.set(d.y / n, -d.x / n, 0, w / n);
+        return true;
+      },label);
+      check("wrist ray target " + label, ok, await consoleState());
+      if (!ok) return;
+      await frames(6);
+      await ev(() => window.__xr.controllers.right.updateButtonValue("trigger",1));
+      await frames(3);
+      await ev(() => window.__xr.controllers.right.updateButtonValue("trigger",0));
+      await frames(5);
+    }
+    await ray("Room");
+    check("direct Room", (await forge()).tool==="room", await consoleState());
+    await ray("Wall height@0.5");
+    const metres = await ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-tune-wall-height")?.slider?.text?.());
+    check("controller hits wall slider midpoint", Math.abs(parseFloat(metres)-7.25)<.2,metres);
+    await ev(() => window.__nswpTest.controls.run("fg-tune-wall-height","500"));
+    await ray("Raise");
+    check("direct Raise", (await forge()).mode==="add", await consoleState());
+    await ray("Done");
+    check("Done keeps brush without editing", !(await consoleState()).open && (await forge()).root===m.root, await consoleState());
+    // Check the large-text list as well.
+    await ev(() => {
+      window.__xr.controllers.right.position.set(.35,.75,-.1);
+      window.__nswpTest.controls.run("fg-wrist-back");
+      window.__nswpTest.controls.setTheme({scale:1.25});
+    });
+    await frames(4);
     for (const [name, tool] of [["Forge"], ["Build"], ["Room","room"], ["Wall","wall"], ["Floor","floor"], ["Select","select"], ["Path","path"],
       ["‹ Tools"], ["Lighting"], ["Place light","light"], ["‹ Tools"], ["Entities"], ["Player spawn","spawn"],
       ["‹ Tools"], ["Kits"], ["‹ Tools"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["‹ Tools"], ["My Worlds"]]) {
       const pressed = await ev(n => window.__nswpTest.console.pressLabelled(n), name);
       await frames(3);
+      if (tool) {
+        const closed = await consoleState();
+        const adjusts = ["room","wall","floor","path","light","dig","add"].includes(tool);
+        check("wrist: " + name + " keeps its inspector while adjusting", closed.open === adjusts, closed);
+        if (adjusts) {
+          const expected={room:"fg-tune-wall-height",wall:"fg-tune-width",floor:"fg-tune-width",path:"fg-tune-path",light:"fg-light-power-range",dig:"fg-range-sculpt",add:"fg-range-sculpt"}[tool];
+          const sliders=await ev(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="forge" && s.toolRail && s.world).items.filter(i=>i.kind==="slider").map(i=>i.id));
+          check("wrist exposes "+name+" adjustments",sliders.includes(expected),sliders);
+          if (tool==="room" || tool==="wall") check("wrist independent "+name+" fields",
+            sliders.includes("fg-tune-wall-height") && sliders.includes("fg-tune-width") && !sliders.includes("fg-tune-height"),sliders);
+        }
+        const reopened = closed.open || await ev(() => window.__nswpTest.console.pressLabelled("Forge"));
+        await frames(3);
+        check("wrist: " + name + " settings reopen", reopened && (await consoleState()).open, await consoleState());
+      }
       const f = await forge(), menu = await consoleState();
       if (["Forge","Build","Room","Lighting","Place light"].includes(name)) {
         const ids = await ev(() => window.__nswpTest.controls.view().sections.find(s => s.id === "forge").items.map(r => r.id));
@@ -1337,7 +1579,7 @@ try {
           Build: ["fg-build-room", "fg-entrance"],
           Room: ["fg-entrance", "fg-light-range"],
           Lighting: ["fg-wrist-sky", "fg-light-range"],
-          "Place light": ["fg-light-range", "fg-sky"],
+          "Place light": ["fg-light-range-range", "fg-sky"],
         }[name];
         check("wrist shows only relevant controls for " + name, ids.includes(present) && !ids.includes(absent), ids);
       }
@@ -1348,6 +1590,7 @@ try {
     await frames(4);
     await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
     await frames(3);
+    await ev(() => window.__nswpTest.controls.setTheme({scale:1}));
     check("wrist: trigger on menu cannot edit", (await forge()).root === m.root && !(await forge()).stroking, await forge());
     await ev(() => {
       window.__nswpTest.console.pressLabelled("Close");
@@ -1357,6 +1600,16 @@ try {
       left.quaternion.set(0,0,0,1);
     });
     await frames(8);
+    const resize = async (side,button) => {
+      await ev(([side,button])=>window.__xr.controllers[side].updateButtonValue(button,1),[side,button]);
+      await frames(2);
+      await ev(([side,button])=>window.__xr.controllers[side].updateButtonValue(button,0),[side,button]);
+      await frames(2);
+      return (await forge()).radiusM;
+    };
+    const radiusBefore=(await forge()).radiusM;
+    const bigger=await resize("right","a-button"), smaller=await resize("left","x-button");
+    check("headset: A and X adjust the brush without editing",bigger>radiusBefore && smaller<bigger && (await forge()).root===m.root,{bigger,smaller,radiusBefore});
     const where0 = await ev(() => window.__nswpTest.where());
     const off0 = await ev(() => window.__forge.offset());
     /** The right hand ahead and low, pointing down and ahead at the hills, swept from left to right by `s`. */
@@ -1548,7 +1801,7 @@ try {
     check("headset: back to ground", await h.until(async () => !(await forge()).overview, 3000), await forge());
     await run("fg-tab-lighting");
     await run("fg-wrist-sky");
-    await run("fg-sky");
+    await ev(()=>window.__nswpTest.controls.run("fg-sky","#102030"));
     const edited = await h.until(async () => {
       const scene = await forge();
       return scene.ready && scene.root !== f0h.root ? scene : null;
@@ -1596,10 +1849,6 @@ try {
     timing = { desk: timing, headset: { ...(await forge())?.ms, meshing: (await forge())?.meshing } };
     await ctx.close();
   }
-} catch (e) {
-  fail.push(`threw: ${String(e?.stack ?? e).slice(0, 600)}`);
-} finally {
-  await browser.close();
 }
 
 // The kit asks for its own two (a visitor's signer in a frame, the room's ICE service): refused here like any other.

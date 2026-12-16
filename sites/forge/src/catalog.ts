@@ -1,5 +1,10 @@
 // Built-in data only. Catalog IDs identify presets. Recipes store the concrete values
 // produced by tools so an author changing presets cannot change earlier saves.
+import {coatings,day,type Day,type Finishes} from "./environment.js";
+import {processes} from "./voxel/flow.js";
+import {landforms,type Landform} from "./voxel/forms.js";
+import {highland,geology,surfaces3D,type Geology} from "./geology.js";
+import {climate,type Climate} from "./environment.js";
 import {windSounds,type WindSounds} from "./wind-settings.js";
 import { canonical, sha256Hex } from "./voxel/canonical.js";
 import type { Finish } from "./voxel/studio.js";
@@ -47,7 +52,7 @@ export async function readPreset(text: string, expected: string): Promise<ToolPr
     result = { version, id, op, settings: { snap, height, thickness, finish } };
   } else if (op === "add" || op === "dig") {
     const { radiusMm } = p;
-    if (!Number.isInteger(radiusMm) || radiusMm < 500 || radiusMm > 4000 || radiusMm % 250) return invalid();
+    if (!Number.isInteger(radiusMm) || radiusMm < 500 || radiusMm > 1_000_000 || radiusMm % 250) return invalid();
     result = { version, id, op, radiusMm };
   } else return invalid();
   const encoded = canonical(result);
@@ -58,7 +63,7 @@ export async function readPreset(text: string, expected: string): Promise<ToolPr
 // Resolved paint is portable without the catalog. Grid pigments are sRGB hex,
 // natural surfaces are linear RGB in thousandths to preserve the original shader.
 export const cliffAngles = [25, 35, 45, 55, 65] as const;
-export const cliffAngle = (p: Paint) => p.cliff ?? surfaces.cliff;
+export const cliffAngle = (p: Paint) => p.angle ?? p.cliff ?? surfaces.cliff;
 export const waters = {
   Lagoon: [0x238f96, 0x0b4855, 0xe1cf94],
   Glacier: [0x539dc8, 0x193867, 0xc4d4dd],
@@ -66,12 +71,14 @@ export const waters = {
   Plasma: [0x9956e8, 0x381b62, 0x62d4cb],
 } as const;
 export type WaterStyle = keyof typeof waters;
-export type Paint = Record<Finish, number> & {
+export type Paint = Record<Finish, number> & Finishes & {
   grass: number[]; rock: number[];
+  geology?: Geology;
   soil?: number[];
   water?: WaterStyle;
   /** How much layered sediment shows through fractured stone, in percent. */
   bedding?: number;
+  angle?:number; blend?:number; variation?:number; earthAngle?:number;
   cliff?: typeof cliffAngles[number];
 };
 export const original: Paint = {
@@ -93,6 +100,12 @@ export function paint(p: Paint): Paint {
   if (p.cliff !== undefined && !cliffAngles.includes(p.cliff)) throw Error("Invalid cliff angle.");
   return {
     gray: bounded(p.gray, 0xffffff), orange: bounded(p.orange, 0xffffff), grass: rgb(p.grass), rock: rgb(p.rock),
+    ...coatings(p),
+    ...(p.angle!==undefined?{angle:bounded(p.angle,90)}:{}),
+    ...(p.earthAngle!==undefined?{earthAngle:bounded(p.earthAngle,90)}:{}),
+    ...(p.blend!==undefined?{blend:bounded(p.blend,45)}:{}),
+    ...(p.variation!==undefined?{variation:bounded(p.variation,100)}:{}),
+    ...(p.geology!==undefined?{geology:geology(p.geology)}:{}),
     ...(p.water ? {water:p.water} : {}),
     ...(p.bedding !== undefined ? { bedding: bounded(p.bedding, 100) } : {}),
     ...(p.soil !== undefined ? { soil: rgb(p.soil) } : {}),
@@ -110,7 +123,34 @@ export const forms = {
   hull: { window: 1050, sill: 1150, head: 1950, pitch: 0.09, trim: 220 },
   civic: { window: 2200, sill: 1050, head: 2100, pitch: 0, trim: 160 },
 } as const;
+export type ToolBrush={
+  op:"add"|"dig"|"erode"|"smooth"; radius:number; height:number; noise:number; scale:number; core:number; curve:"round"|"ridge"|"linear"|"level"|"volume";
+  form?:Landform; pattern?:typeof patterns[number]; strength?:number;
+};
+export const patterns=["runoff","strata","gullies","scree",...processes] as const;
+export function kitBrush(b:ToolBrush):ToolBrush{
+ const int=(n:number,lo:number,hi:number)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
+ const sculpt=b.op==="add"||b.op==="dig";
+ if(!sculpt&&b.op!=="erode"&&b.op!=="smooth"||!int(b.radius,500,1_000_000)||b.radius%250||
+    !int(b.height,10,2000)||!int(b.scale,500,8000)||!int(b.noise,0,100)||!int(b.core,0,85)||
+    !["round","ridge","linear",...(sculpt?["level","volume"]:[])].includes(b.curve)||
+    b.form!==undefined&&(!sculpt||!landforms.includes(b.form)||["level","volume"].includes(b.curve))||
+    (b.op==="erode"?!patterns.some(p=>p===b.pattern):b.pattern!==undefined)||
+    (sculpt?b.strength!==undefined:!int(b.strength!,1,3)))throw Error("Invalid terrain brush.");
+ return {op:b.op,radius:b.radius,height:b.height,noise:b.noise,scale:b.scale,core:b.core,curve:b.curve,
+   ...(b.form?{form:b.form}:{}),...(b.pattern?{pattern:b.pattern}:{}),...(b.strength?{strength:b.strength}:{})};
+}
+export type Coating={layer:typeof surfaces3D[number];radius:number;softness:number};
+function coating(b:Coating):Coating{
+  if(!b||!surfaces3D.includes(b.layer)||!Number.isSafeInteger(b.radius)||b.radius<250||b.radius>1_000_000||
+     !Number.isSafeInteger(b.softness)||b.softness<0||b.softness>100)throw Error("Invalid paint brush.");
+  return {layer:b.layer,radius:b.radius,softness:b.softness};
+}
 export type Collection = {
+  atmosphere?:Day;
+  climate?:Climate;
+  coating?:Coating;
+  brush?:ToolBrush;
   sounds?: WindSounds;
   profile?: Profile;
   v: 1;
@@ -140,6 +180,9 @@ export const collections: Collection[] = [
     raise: 2500, dig: 1000,
     paint: { water: "Lagoon", gray: 0xddd9c9, orange: 0x465968, grass: [201,310,170], rock: [360,365,370], soil: [210,186,148], cliff: 45, bedding: 10 },
   },
+  {v:1,name:"Highlands",paint:{...original,geology:highland},build:construction[0].settings,raise:4000,dig:2000},
+  {v:1,name:"Badlands",paint:{...original,cliff:35,bedding:75,geology:{...highland,stone:"sandstone",soil:"clay",cover:"desert",snow:25000,damp:0,accent:"ripples"}},build:construction[0].settings,raise:4000,dig:1750},
+  {v:1,name:"Moraine",paint:{...original,cliff:35,geology:{...highland,stone:"slate",cover:"ice",soil:"talus",accent:"snow",snow:9000}},build:construction[0].settings,raise:3500,dig:3000},
 ];
 
 function checked(c: Collection): Collection {
@@ -149,19 +192,23 @@ function checked(c: Collection): Collection {
   if (!choices.snap.includes(snap) || !choices.height.includes(height) || !choices.thickness.includes(thickness) ||
       (finish !== "orange" && finish !== "gray")) throw Error("Unknown construction settings.");
   for (const r of [c.raise, c.dig])
-    if (!Number.isInteger(r) || r < 500 || r > 4000 || r % 250) throw Error("Invalid sculpt radius.");
+    if (!Number.isInteger(r) || r < 500 || r > 1_000_000 || r % 250) throw Error("Invalid sculpt radius.");
   if (c.profile !== undefined && !profiles.includes(c.profile)) throw Error("Unsupported architecture.");
-  return { v: 1, name: c.name, ...(c.sounds!==undefined?{sounds:windSounds(c.sounds)}:{}), ...(c.profile ? { profile: c.profile } : {}), paint: paint(c.paint), build: { snap, height, thickness, finish }, raise: c.raise, dig: c.dig };
+  return { v: 1, name: c.name,...(c.climate!==undefined?{climate:climate(c.climate)}:{}),...(c.atmosphere!==undefined?{atmosphere:day(c.atmosphere)}:{}),...(c.coating!==undefined?{coating:coating(c.coating)}:{}),...(c.brush!==undefined?{brush:kitBrush(c.brush)}:{}), ...(c.sounds!==undefined?{sounds:windSounds(c.sounds)}:{}), ...(c.profile ? { profile: c.profile } : {}), paint: paint(c.paint), build: { snap, height, thickness, finish }, raise: c.raise, dig: c.dig };
 }
 
 // A checksum catches corruption, it makes no claim about who made a kit.
 // Only this bounded data shape is accepted. There is no URL or script loader.
 export async function encodeKit(c: Collection) {
   const body = canonical(checked(c));
+  // Keep the old envelope for simple kits. The field can carry a full
+  // nine-slot library. Co-op messages have their own, smaller wire budget.
+  const limit=Object.values(c.paint.finishes??{}).some(f=>f.layers)?24576:3072;
+  if(body.length+69>limit)throw Error("Kit exceeds the sharing budget.");
   return "fg1." + await sha256Hex(body) + "." + body;
 }
 export async function decodeKit(code: string): Promise<Collection> {
-  if (code.length > 500 || !/^fg1\.[a-f0-9]{64}\./.test(code)) throw Error("Expected a Forge kit.");
+  if (code.length > 24576 || !/^fg1\.[a-f0-9]{64}\./.test(code)) throw Error("Expected a Forge kit.");
   try {
     const c = checked(JSON.parse(code.slice(69)));
     if (await encodeKit(c) === code) return c;

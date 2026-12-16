@@ -147,22 +147,25 @@ describe("the starter items", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       // Nothing came the first time. The plain marker is drawn, and the file isn't fetched over and over meanwhile.
-      let asked = 0;
-      const items = createItems({ relays: [], fetchBytes: async () => (++asked === 1 ? null : real) });
+      // The first attempt exhausts both the Grove and Blossom. Neither
+      // gets polled again during the cooldown.
+      const urls = [blaster.model.url, `https://blossom.bitblocks.network/${blaster.model.sha256}.glb`];
+      const asked: string[] = [];
+      const items = createItems({ relays: [], fetchBytes: async (url) => (asked.push(url) <= urls.length ? null : real) });
       expect(onlyAFrame(await items.model(blaster))).toBe(true);
       expect(onlyAFrame(await items.model(blaster))).toBe(true);
-      expect(asked).toBe(1);
+      expect(asked).toEqual(urls);
       // A little later it is asked for again, and the thing itself is drawn.
       await vi.advanceTimersByTimeAsync(5000);
       expect(onlyAFrame(await items.model(blaster))).toBe(false);
-      expect(asked).toBe(2);
+      expect(asked).toEqual([...urls, urls[0]]);
       // A file that came and isn't what its description promised is refused for good: asking again gets the same file.
-      let wrong = 0;
-      const lied = createItems({ relays: [], fetchBytes: async () => (wrong++, new Uint8Array([1, 2, 3])) });
+      const wrong: string[] = [];
+      const lied = createItems({ relays: [], fetchBytes: async (url) => (wrong.push(url), new Uint8Array([1, 2, 3])) });
       expect(onlyAFrame(await lied.model(blaster))).toBe(true);
       await vi.advanceTimersByTimeAsync(60_000);
       expect(onlyAFrame(await lied.model(blaster))).toBe(true);
-      expect(wrong).toBe(1);
+      expect(wrong).toEqual(urls);
     } finally {
       vi.useRealTimers();
     }

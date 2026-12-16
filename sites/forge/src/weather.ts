@@ -1,0 +1,135 @@
+import * as T from "three";
+import type { WorldKit } from "../../shared/world.js";
+import type { Blockout } from "./blockout.js";
+import type { Climate } from "./environment.js";
+
+const styles = {
+  Rain: [0xb4cde0, 9, 0.016, 0.33, 0.033, 2800],
+  Snow: [0xf3f8ff, 0.85, 0.045, 0.046, 0.042, 480],
+  Fog: [0xb5c3cc, 0, 0, 0, 0.117, 180],
+  Ash: [0x766f68, 0.34, 0.038, 0.026, 0.059, 1100],
+  Dust: [0xcd9e68, 0.12, 0.075, 0.042, 0.087, 730],
+} as const;
+const cap = 420;
+// One camera-local batch. Reuse the centre of the head for stereo so
+// snowflakes have depth and don't follow the user when turning.
+function precipitation(scene: T.Scene) {
+  const g = new T.InstancedBufferGeometry();
+  const quad = new T.PlaneGeometry(1, 1);
+  g.setIndex(quad.index);
+  g.setAttribute("position", quad.attributes.position);
+  let seed = 792;
+  g.setAttribute(
+    "origin",
+    new T.InstancedBufferAttribute(
+      Float32Array.from({ length: 3 * cap }, () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return (seed / 4294967296 - 0.5) * 14;
+      }),
+      3,
+    ),
+  );
+  const u = {
+    center: { value: new T.Vector3() },
+    shift: { value: new T.Vector3() },
+    size: { value: new T.Vector2() },
+    color: { value: new T.Color() },
+    opacity: { value: 0 },
+  };
+  const mesh = new T.Mesh(
+    g,
+    new T.ShaderMaterial({
+      uniforms: u,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+   attribute vec3 origin;
+   uniform vec3 center,shift;uniform vec2 size;
+   varying vec2 uvLocal;varying float fade;
+   void main(){
+     vec3 relative=mod(origin+shift-center+7.,14.)-7.;
+     float d=length(relative);fade=smoothstep(.7,1.6,d)*(1.-smoothstep(4.,7.,d));
+     vec4 view=modelViewMatrix*vec4(relative+center,1.);
+     view.xy+=position.xy*size*(1.+.055*origin.z);
+     uvLocal=position.xy;gl_Position=projectionMatrix*view;
+   }`,
+      fragmentShader: `uniform vec3 color;uniform float opacity;varying vec2 uvLocal;varying float fade;
+    void main(){
+      gl_FragColor=vec4(color,opacity*fade*(1.-smoothstep(.04,.25,dot(uvLocal,uvLocal))));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+    }),
+  );
+  mesh.frustumCulled = false;
+  mesh.name = "forge-weather";
+  scene.add(mesh);
+  return { mesh, u };
+}
+export class Weather {
+  private batch?: ReturnType<typeof precipitation>;
+  private audio?: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode };
+  private wait = 0;
+  private target = 0;
+  private sheltered = false;
+  fog = 0;
+  tint = 0;
+  constructor(private scene: T.Scene) {}
+  update(kit: WorldKit, dt: number, w: Climate | undefined, b: Blockout, hidden: boolean, offset: number) {
+    const { x, y, z } = kit.head;
+    if (w && !hidden && (this.wait -= dt) <= 0) {
+      this.wait = 0.19;
+      const roof = b.soil?.(x * 1000, z * 1000) ?? NaN;
+      this.sheltered = roof > (y + offset + 0.35) * 1000 || !b.clear(x, y + offset, z, 20);
+    }
+    const amount = hidden || !w ? 0 : w.amount / 100;
+    const [color, speed, width, length, haze, hz] = styles[w?.kind ?? "Fog"];
+    this.fog = haze * amount * (this.sheltered ? 0.23 : 1);
+    this.tint = color;
+    if (amount && speed && !this.sheltered && kit.controls.theme.motion) {
+      const { mesh, u } = (this.batch ??= precipitation(this.scene));
+      mesh.visible = true;
+      mesh.geometry.instanceCount = Math.ceil(amount * cap);
+      u.center.value.set(x, y, z);
+      u.size.value.set(width, length);
+      u.color.value.setHex(color);
+      const v = b.wind.vector.value;
+      u.shift.value.x += v.x * v.z * dt * 3;
+      u.shift.value.y -= speed * dt;
+      u.shift.value.z += v.y * v.z * dt * 3;
+      u.opacity.value = w?.kind === "Rain" ? 0.4 : 0.86;
+    } else if (this.batch) this.batch.mesh.visible = false;
+    const volume = amount * (w?.sound ?? 0) * 0.001 * (this.sheltered ? 0.18 : 1);
+    if (!volume && !this.audio) return;
+    const ctx = kit.audio.context;
+    if (!ctx || ctx.state !== "running" || !b.wind.interacted) return;
+    if (!volume && this.audio) {
+      this.audio.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.045);
+      this.audio.src.stop(ctx.currentTime + 0.32);
+      this.audio = undefined;
+      this.target = 0;
+      return;
+    }
+    if (!this.audio) {
+      const src = ctx.createBufferSource(),
+        filter = ctx.createBiquadFilter(),
+        gain = ctx.createGain();
+      const data = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+      const a = data.getChannelData(0);
+      for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1;
+      src.buffer = data;
+      src.loop = true;
+      filter.type = "bandpass";
+      filter.Q.value = 0.65;
+      gain.gain.value = 0;
+      src.connect(filter).connect(gain).connect(kit.audio.effects);
+      src.start();
+      this.audio = { src, filter, gain };
+    }
+    if (this.audio.filter.frequency.value !== hz) this.audio.filter.frequency.value = hz;
+    if (this.target !== volume) {
+      this.target = volume;
+      this.audio.gain.gain.setTargetAtTime(volume, ctx.currentTime, 0.15);
+    }
+  }
+}

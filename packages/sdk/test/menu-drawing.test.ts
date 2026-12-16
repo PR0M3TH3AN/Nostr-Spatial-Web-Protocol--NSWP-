@@ -18,6 +18,23 @@ const view = (add: (c: ReturnType<typeof createControls>) => void) => {
 };
 const act = () => {};
 
+it("an opted-in world can keep its tools beside the active slider on the wrist", () => {
+  const v = view(c => {
+    c.addSection({id:"tools",label:"Tools",toolRail:true});
+    c.add({id:"raise",label:"Raise",kind:"tile",section:"tools",act},
+      {id:"radius",label:"Radius",kind:"slider",section:"tools",act,slider:{value:()=>1,max:()=>20}});
+  });
+  const s = v.sections.find(s => s.id === "tools")!;
+  s.world = true;
+  for (const width of [480,780]) {
+    const rows=laySheet(v,"tools",{measure,width}).rows;
+    const tile=rows.find(b=>b.id==="act:raise")!, slider=rows.find(b=>b.id==="act:radius")!;
+    expect(slider.y).toBeLessThan(tile.y+tile.h);
+    expect(slider.x).toBeGreaterThan(tile.x+tile.w);
+    expect(slider.x+slider.w).toBeLessThanOrEqual(width);
+  }
+});
+
 describe("the headset's menu, laid out as the flat one", () => {
   it("draws every kind of row ui/model.ts has, each its way: in a column, across, or in a run", () => {
     const all: Record<UiItemView["kind"], "half" | "full" | "run"> = { button: "half", copy: "half", save: "half", swatch: "run", tile: "run", line: "full", field: "full", file: "full", slider: "full" };

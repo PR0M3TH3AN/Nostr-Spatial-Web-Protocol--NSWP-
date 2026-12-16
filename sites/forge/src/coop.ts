@@ -170,7 +170,6 @@ export class Coop {
         void this.drain();
       });
     const section = "forge";
-    c.add(...f.wrist.rows({id:"fg-tab-team",section,label:"Co-op",icon:"room",on:()=>f.panel==="team",act:()=>{f.setMode("off");f.panel="team";}}));
     const addTeam=(...rows:Parameters<typeof c.add>)=>c.add(...f.wrist.rows(...rows.map(row=>({...row,hidden:()=>f.panel!=="team"||!!row.hidden?.()}))));
     addTeam(
       {id:"team-status",section,kind:"line",label:()=>this.status,act(){}},

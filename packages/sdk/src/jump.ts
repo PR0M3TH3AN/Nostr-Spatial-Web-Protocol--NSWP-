@@ -95,6 +95,8 @@ export interface AddJumpOptions {
   hud?: { readonly open: boolean } | null;
   /** Return true while the keys belong to something else: a keyboard on screen, a game of the world's own. */
   busy?(): boolean;
+  /** Worlds can reserve jump for play mode. */
+  enabled?(): boolean;
 }
 
 /**
@@ -114,7 +116,7 @@ export function addJump(controls: Controls, o: AddJumpOptions): Jump {
     const keys = controls.view().keys;
     return keys.menu === null && !keys.hotbar;
   };
-  const ours = (e: KeyboardEvent) => e.code === "Space" && plainPress(e) && !typing(e) && !o.hud?.open && !o.presenting() && !o.busy?.() && !claimed();
+  const ours = (e: KeyboardEvent) => e.code === "Space" && plainPress(e) && !typing(e) && !o.hud?.open && !o.presenting() && o.enabled?.() !== false && !o.busy?.() && !claimed();
   const onKey = (e: KeyboardEvent) => {
     if (!ours(e)) return;
     // Space also presses whatever button was last used, and scrolls a page. Here it is a jump and nothing else.
@@ -136,8 +138,8 @@ export function addJump(controls: Controls, o: AddJumpOptions): Jump {
     short: "Jump",
     // With a keyboard it is Space. Without one, it is kept at hand.
     hotbar: !hasMouse(),
-    hidden: () => o.presenting(),
-    act: () => void jump.jump(),
+    hidden: () => o.presenting() || o.enabled?.() === false,
+    act: () => { if (o.enabled?.() !== false) jump.jump(); },
   });
   const dispose = jump.dispose;
   jump.dispose = () => {

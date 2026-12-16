@@ -17,12 +17,42 @@ export async function checkForge(v, check, worlds = false) {
         scale: t.state.forge.scale,
         figure: t.state.forge.scaleGuide,
         doors: t.doors().length,
+        mainDoor: t.state.mainDoor,
       };
     });
   await page.waitForFunction(() => window.__nswpTest.state.forge.overview, null, { timeout: 5000 });
   const start = await state();
+  check("table stays put when the chamber disappears" + (worlds ? " after offer" : ""), await ev(() => {
+    let scene = window.__nswpTest.console.group;
+    while (scene.parent) scene = scene.parent;
+    return scene.getObjectByName("forge-terrain").matrixWorld.toArray()
+      .every((x, i) => x === window.__tableAtDoor?.[i]);
+  }));
   if (process.env.FORGE_PREVIEW) await page.screenshot({path:"/tmp/forge-tabletop.png"});
+  check("no kit door on the table" + (worlds ? " after offer" : ""), start.mainDoor === null, start.mainDoor);
   check("headset tabletop, no doors or walking", start.scale === 0.017 && start.figure && !start.doors && !start.stand, start);
+  if (!worlds) {
+    await ev(() => {
+      window.__xr.quaternion.set(-Math.sin(Math.PI/12),0,0,Math.cos(Math.PI/12));
+      const l = window.__xr.controllers.left;
+      l.position.set(-.06,1.3,-.32);
+      l.quaternion.set(0,0,Math.SQRT1_2,Math.SQRT1_2);
+    });
+    check("XYZ follows the raised forearm above the arch", await v.until(() => ev(() => {
+      const t = window.__nswpTest.console;
+      const dial = t.group.getObjectByName("forge-wrist-axes");
+      return t.describe().arm==="left" && dial?.isSprite && dial.visible && dial.parent.visible &&
+        dial.parent.parent.name === "nswp-on-arm" && dial.parent.position.y > .05;
+    }),4500));
+    if (process.env.FORGE_PREVIEW) await page.screenshot({path:"/tmp/forge-wrist-compass.png"});
+    await ev(() => {
+      window.__xr.quaternion.set(0,0,0,1);
+      const l = window.__xr.controllers.left;
+      l.position.set(-.3,.95,-.2);
+      l.quaternion.set(0,0,0,1);
+    });
+    await page.waitForTimeout(600);
+  }
   if (worlds) {
     await ev(() => window.__nswpTest.controls.signal("show:my-worlds"));
     check("My Worlds available", await v.until(async () => (await state()).menu.section === "my-worlds", 4000), (await state()).menu);
@@ -32,12 +62,22 @@ export async function checkForge(v, check, worlds = false) {
   await ev(() => window.__nswpTest.controls.signal("show:forge"));
   check("Forge available", await v.until(async () => (await state()).menu.section === "forge", 4000), (await state()).menu);
   const original = (await state()).root;
+  const capture = async (name) => {
+    if (!process.env.FORGE_PREVIEW) return;
+    const data = await ev(() => window.__nswpTest.console.group.getObjectByName("sheet").material.map.image.toDataURL());
+    (await import("node:fs")).writeFileSync("/tmp/forge-vr-" + name + ".png", Buffer.from(data.split(",")[1], "base64"));
+  };
+  await page.waitForTimeout(400);
+  await capture("home");
+  const clipped = await ev(() => ["Worlds","Comments","Team","HUD","Editor","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done","Ground","Fit","Tilt","Walk","XYZ","Pan"]
+    .filter(label => !window.__nswpTest.console.sheet.whereIs(label)));
+  check("home tools and view actions visible without scrolling" + (worlds ? " after offer" : ""), !clipped.length, clipped);
   for(const shown of [false,true]) {
     await ev(() => window.__nswpTest.controls.run("forge-reference"));
     const view = await state();
     check("toggle scale figure and axes " + shown, view.figure === shown && original === view.root, view);
   }
-  await ev(() => window.__nswpTest.console.pressLabelled("Return to ground"));
+  await ev(() => window.__nswpTest.console.pressLabelled("Ground"));
   check("headset returns to walkable ground", await v.until(async () => (await state()).stand, 4000), await state());
   check("scale guide hidden at ground level", !(await state()).figure, await state());
   await ev(() => window.__nswpTest.console.pressLabelled("Close"));
@@ -76,12 +116,17 @@ export async function checkForge(v, check, worlds = false) {
     }, 3500),
     (await state()).menu,
   );
-  for (const label of ["Forge", "Terrain", "Add ground", "Close"]) {
+  for (const label of ["Forge", "Room", "Raise"]) {
     const pressed = await ev((label) => window.__nswpTest.console.pressLabelled(label), label);
     await page.waitForTimeout(330);
-    const { menu } = await state();
-    check("wrist " + label, pressed && menu.mount === "wrist", menu);
+    const { menu, tool, mode, root } = await state();
+    check("wrist " + label, pressed && menu.open && menu.mount === "wrist" && root === original, menu);
+    if (label === "Room") check("Room selected", tool === "room" && await ev(()=>!!window.__nswpTest.console.sheet.whereIs("Wall height@0.5")), tool);
+    if (label === "Raise") check("Raise selected", mode === "add", mode);
+    await capture(label);
   }
+  await ev(() => window.__nswpTest.console.pressLabelled("Close"));
+  check("dismiss keeps the brush active", !(await state()).menu.open && (await state()).mode === "add", await state());
   await ev(() => {
     window.__xr.quaternion.set(0, 0, 0, 1);
     const l = window.__xr.controllers.left;

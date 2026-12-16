@@ -1,5 +1,10 @@
+import {readAssets,type Asset} from "../studio-assets.js";
+import {surfaces3D} from "../geology.js";
 import {readRanger,type Ranger} from "../ranger.js";
 import {decodeGameLayout,type GameLayout} from "../../../../packages/sdk/src/ui/game-layout.js";
+import {apron} from "./basins.js";
+import {climate,type Climate} from "../environment.js";
+import {decals,type Decal} from "../decal-data.js";
 import {zones,type Zone} from "../zones.js";
 import {signs,type Sign} from "../signs.js";
 import { entities, type Entity } from "../entities.js";
@@ -9,6 +14,7 @@ import { endpoints, stairCount, validateSketch, type Sketch } from "./sketch.js"
 import { boundsOK, samePlane, toPlan, validateFrame, type Frame } from "./frame.js";
 import { links, type Joint } from "./joints.js";
 import {windSettings,windSounds,type WindSettings,type WindSounds} from "../wind-settings.js";
+import {day,type Day} from "../environment.js";
 import { forms, profiles, type Profile, paint, type Paint } from "../catalog.js";
 
 /** Optional, canonical extension. Older recipes without a layout keep their original hash. All lengths in mm. */
@@ -77,35 +83,44 @@ function scenery(v: Backdrop): Backdrop {
     x: n(v.x, -16000, 16000), y: n(v.y, -8000, 24000), z: n(v.z, -16000, 16000) };
 }
 
-// Compact strokes. The third coordinate is the water surface in recipe mm.
-export const layers = ["pond","river","drain","grass","soil","rock","sand","restore","forest","clear","grow","shrink"] as const;
+// Points are X,Z,Y. The last coordinate is a water level or paint contact in mm.
+export const layers = ["pond","river","drain","grass","soil","rock","sand","mineral","restore","forest","clear","grow","shrink"] as const;
 export type Layer = typeof layers[number];
-export type Mark = {kind:Layer; radius:number; points:[number,number,number][]; scale?:number;depth?:number};
+export type Mark = {kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
 function marks(input?:Mark[]){
   if(input===undefined)return;
-  if(!Array.isArray(input)||input.length>256) throw Error("Up to 256 landscape strokes.");
+  if(!Array.isArray(input)||input.length>512) throw Error("Up to 512 landscape strokes.");
   let budget=0;
   const list=input.map((m):Mark=>{
     if(!layers.includes(m.kind)||!Array.isArray(m.points)||!m.points.length||m.points.length>96)throw Error("Invalid landscape stroke.");
-    const radius=n(m.radius,250,10000);
+    const radius=n(m.radius,250,1_000_000);
     const points=m.points.map((p):[number,number,number]=>{
       if(!Array.isArray(p)||p.length!==3)throw Error("Bad landscape point.");
       return [n(p[0],-32000,32000),n(p[1],-32000,32000),n(p[2],-8000,24000)];
     });
+    if(m.natural!==undefined && (m.natural!==true || (m.kind!=="pond"&&m.kind!=="river")))throw Error("Invalid bank profile.");
     if(m.kind==="pond"&&points.some(p=>p[2]!==points[0][2]))throw Error("A pond needs one level.");
     if(m.kind==="river"&&points.some((p,i)=>i>0&&p[2]>points[i-1][2]))throw Error("A river must flow downhill.");
+    const width=2*(radius+apron(m))+500;
     for(let i=0;i<points.length;i++){
       const [x,z]=points[i], [u,v]=points[Math.max(0,i-1)];
-      budget+=(2*radius+Math.abs(x-u)+500)*(2*radius+Math.abs(z-v)+500);
+      budget+=Math.min(64500,width+Math.abs(x-u))*Math.min(64500,width+Math.abs(z-v));
     }
-    if(budget>48_000_000_000)throw Error("Landscape brush budget reached. Undo a stroke.");
-    return {kind:m.kind,radius,points,...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000)}:{}),...(m.kind==="forest"?{scale:n(m.scale??100,20,250)}:{})};
+    if(budget>96_000_000_000)throw Error("Landscape brush budget reached. Undo a stroke.");
+    if(m.facing!==undefined){
+      if(!surfaces3D.some(k=>m.kind===k)||!Array.isArray(m.facing)||m.facing.length!==points.length)throw Error("Invalid surface stroke.");
+      return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
+    }
+    if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
+    return {kind:m.kind,radius,points,...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{scale:n(m.scale??100,20,250)}:{})};
   });
   return list.length?list:undefined;
 }
 export interface Studio {
   entities?: Entity[];
   signs?:Sign[];
+  models?:Asset[];
+  decals?:Decal[];
   zones?:Zone[];
   visitors?: Policy;
   game?: GameLayout;
@@ -121,6 +136,8 @@ export interface Studio {
   joints?: Joint[];
   blocks: Block[];
   lights: Lamp[];
+  atmosphere?: Day;
+  climate?:Climate;
   sky: number;
   fill: number;
   sun: number;
@@ -128,7 +145,7 @@ export interface Studio {
   elevation: number;
   surface: Finish | "natural";
 }
-export const MAX_BLOCKS = 128,
+export const MAX_BLOCKS = 256,
   MAX_LIGHTS = 4;
 export const studio = (): Studio => ({
   blocks: [],
@@ -205,11 +222,14 @@ export function layout(input: unknown): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
   const joints = links(blocks, s.joints);
+  const stickers=decals(s.decals);
   const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
   const planting=plants(s.plants), strokes=marks(s.marks);
   return {
+    ...(s.models===undefined?{}:{models:readAssets(s.models)}),
     ...(placed ? {entities:placed} : {}),
     ...(volumes?{zones:volumes}:{}),
+    ...(stickers?{decals:stickers}:{}),
     ...(panels?{signs:panels}:{}),
     ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),
     ...(s.game !== undefined ? {game:decodeGameLayout(s.game)} : {}),
@@ -225,6 +245,8 @@ export function layout(input: unknown): Studio {
     blocks,
     lights,
     ...(s.paint !== undefined ? { paint: paint(s.paint) } : {}),
+    ...(s.climate!==undefined?{climate:climate(s.climate)}:{}),
+    ...(s.atmosphere!==undefined?{atmosphere:day(s.atmosphere)}:{}),
     sky: n(s.sky, 0, 0xffffff),
     fill: n(s.fill, 0, 400),
     sun: n(s.sun, 0, 600),

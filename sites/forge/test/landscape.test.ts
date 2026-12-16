@@ -185,7 +185,7 @@ it("bounds untrusted landscape edits", () => {
     { marks: [mark("pond", 500, 24001)] },
     { marks: [{ ...mark("forest"), scale: 500 }] },
     { marks: [{ ...mark("pond"), points: [] }] },
-    { marks: Array(257).fill(mark("sand")) },
+    { marks: Array(513).fill(mark("sand")) },
     { plants: [{ kind: "fern", x: 0, z: 0, scale: -5 }] },
   ])
     expect(() => layout({ ...studio(), ...change })).toThrow();

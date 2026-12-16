@@ -10,11 +10,17 @@ import type { WorldKit } from "../../shared/world.js";
 const out: ((error?: string, empty?: boolean) => void)[] = [];
 class ControlledWorker {
   onmessage!: (event: { data: MeshAnswer }) => void;
-  postMessage({ job, keys }: MeshJob) {
+  postMessage({ job, keys,repaint }: MeshJob) {
     for (const key of keys) out.push((error, empty) => {
+      if(repaint){
+        const weights=new Uint8Array(repaint[key].positions.length/3*8);
+        weights[1]=255;
+        this.onmessage({data:{job,key,weights,mesh:null,fieldMs:0,meshMs:0,digest:null,error}});
+        return;
+      }
       const points = new Float32Array([0,0,0, 0,0,1, 1,0,0]);
       this.onmessage({ data: { job, key, fieldMs: 1, meshMs: 1, digest: null, error,
-        mesh: error || empty ? null : { positions: points, normals: points, wear: new Uint8Array(3), worn: false, indices: new Uint32Array([0,1,2]) } } });
+        mesh: error || empty ? null : { positions: points, normals: points, wear: new Uint8Array(3), paint: new Uint8Array(24), worn: false, indices: new Uint32Array([0,1,2]) } } });
     });
   }
 }
@@ -28,7 +34,7 @@ function flush() {
   while (out.length) out.pop()!();
 }
 
-async function fixture() {
+async function fixture(flat = false) {
   const notes: {root: string; strokes: number; ready: boolean; saved: boolean; revision: number}[] = [];
   const storage = new Map<string,string>();
   vi.stubGlobal("Worker", ControlledWorker);
@@ -38,7 +44,8 @@ async function fixture() {
   const move = vi.fn((change: () => void) => change());
   const f = new Forge({ scene, editView: move, sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {},
     note: (_: string, payload: typeof notes[number]) => notes.push(payload) } as unknown as WorldKit,
-    normalize({ seed: 7, edits: [{ id: 1, op: "add", radiusMm: 1500, pointsMm: [[0,4000,0]] }] }));
+    flat ? normalize({seed:7, terrain:{heightMm:0}}) :
+      normalize({ seed: 7, edits: [{ id: 1, op: "add", radiusMm: 1500, pointsMm: [[0,4000,0]] }] }));
   const load = f.build();
   flush();
   await load;
@@ -175,13 +182,20 @@ it("verifies the last-used save and leaves it untouched on a failed open", async
   expect(localStorage.setItem).not.toHaveBeenCalled();
 });
 
-it("keeps a preview over the head from moving or burying the visitor", async () => {
-  const { f, chunks } = await fixture();
+it.each(["volume","surface"])("keeps a %s preview from moving or burying the visitor", async (kind) => {
+  const { f, chunks } = await fixture(kind === "surface");
   const before = chunks();
   f.follow(new THREE.Vector3(0, 1.6, 0), 0.01);
   const y = 1.6 + f.groundOffset;
   f.mode = "add";
-  f.begin(new THREE.Vector3(0, y, 0), "mouse");
+  // A volume can be stamped directly at eye height. A surface brush
+  // needs to start on the floor and lift that floor up to the eye.
+  f.volume = kind === "volume";
+  if (!f.volume) {
+    f.radiusM = 4;
+    f.profile.height = 1700;
+  }
+  expect(f.begin(new THREE.Vector3(0, f.volume ? y : y-1.6, 0), "mouse")).toBe(true);
   flush();
   await Promise.resolve();
   f.follow(new THREE.Vector3(0, 1.6, 0), 0.01);
@@ -210,4 +224,26 @@ it("keeps entrance tests strict and recovers visitors without editing the saved 
   f.arrivePublished(true);
   expect(move).not.toHaveBeenCalled();
   expect(notes).toContainEqual({ reason: bad.message, unavailable: true });
+});
+
+it("keeps the same geometry and baked relief for surface-only paint, including a failed reply",async()=>{
+  const {f,chunks}=await fixture(true);
+  const before=chunks(), bytes=f.stats.bytes;
+  const m=f.group.children.find(o=>o.name==="chunk 0,0,0") as THREE.Mesh;
+  const data=(m.geometry.getAttribute("landLayers") as THREE.InterleavedBufferAttribute).data.array;
+  data[6]=83;
+  const next={...f.blockout.state,marks:[{kind:"soil" as const,radius:1000,softness:65,facing:[2],points:[[0,0,4000] as [number,number,number]]}]};
+  const failed=f.change(next);
+  out.pop()!("test error");
+  flush();
+  await failed;
+  expect(data[1]).toBe(0);
+  const good=f.change(next);
+  flush();
+  await good;
+  expect(data[1]).toBe(255);
+  expect(data[6]).toBe(83);
+  expect(f.stats.bytes).toBe(bytes);
+  expect(chunks()).toEqual(before);
+  expect(f.blockout.plan).toBeUndefined();
 });

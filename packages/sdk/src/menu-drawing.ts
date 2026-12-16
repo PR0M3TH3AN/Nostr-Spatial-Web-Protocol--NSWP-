@@ -41,6 +41,7 @@ export interface MenuBox {
 
 /** The sheet, laid out for one tab. */
 export interface SheetLayout {
+  workspace?: true;
   width: number;
   /** One size on every tab: what the tallest of them needs, as the flat menu's is (`sizeSheet`, ui/hud.ts). */
   height: number;
@@ -182,6 +183,20 @@ function layRows(o: LayOptions, s: UiSectionView, scale: number, inner: number):
   const m = o.measure;
   const two = (o.width ?? LOOK.sheet.wide) >= LOOK.sheet.wide;
   const gap = LOOK.rows.gap;
+  // One texture and one scroll position. Row coordinates also drive ray hits.
+  if (s.world && s.toolRail && inner >= 444 && scale <= 1.25) {
+    const tools = s.items.filter(i => i.kind === "tile");
+    const fields = s.items.filter(i => i.kind !== "tile");
+    if (tools.length && fields.some(i => i.kind === "slider")) {
+      const rail = tools.length > 4 || inner >= 600 ? 216 : 110;
+      const column = (items: UiItemView[], width: number) =>
+        layRows({ ...o, width }, { ...s, items, toolRail: false }, scale, width);
+      const left = column(tools, rail);
+      const right = column(fields, inner - rail - gap);
+      for (const b of right.boxes) b.x += rail + gap;
+      return { boxes: [...left.boxes, ...right.boxes], height: Math.max(left.height, right.height) };
+    }
+  }
   const colW = two ? (inner - gap) / 2 : inner;
   const boxes: MenuBox[] = [];
   // The grid's rows: each is as tall as the tallest thing in it. A full-width thing starts a row of its own.
@@ -1112,6 +1127,8 @@ export interface MenuDrawingOptions {
   most?: number;
   /** Whether it can be seen just now: nothing is drawn that nobody sees. */
   shown?: () => boolean;
+  /** Local XR console only. Never draw a world's workspace on a client tab. */
+  workspace?: boolean;
   /** Told each time a picture has been drawn anew. */
   painted?: (what: "sheet" | "bar") => void;
 }
@@ -1209,16 +1226,45 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
       const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i)) });
       const now = saidNow();
-      const sig = JSON.stringify([view.title, view.theme, view.looks, view.pins, view.pinsFull, view.sections.map(slid), look, now]);
+      const section = view.sections.find(s => s.id === d.section);
+      const desk = opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : undefined;
+      const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now]);
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;
-        sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
-        shownTab = d.section;
-        d.tabsScroll = sheetLayout.tabsScroll;
-        sheet.width = Math.round(sheetLayout.width * k);
-        sheet.height = Math.round(sheetLayout.height * k);
-        drawSheet(gs, view, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.aimed, hollow: d.hollow, rowsScroll: d.rowsScroll });
+        if (desk && section) {
+          // Keep one transparent plane. Fixed tools never move as the property list scrolls.
+          const {width, height} = desk;
+          const ratio = Math.min(k, 1536 / width, 1536 / height);
+          const w = Math.round(width * ratio), h = Math.round(height * ratio);
+          if (sheet.width !== w) sheet.width = w;
+          if (sheet.height !== h) sheet.height = h;
+          gs.save();
+          gs.setTransform(w / width, 0, 0, h / height, 0, 0);
+          gs.clearRect(0,0,width,height);
+          useSkin(view,"console");
+          const out = desk.draw(gs, section, d.aimed, d.rowsScroll, (box,text) => sliderTrack(box,text,measure,view.theme.scale || 1));
+          gs.restore();
+          const items = new Map(section.items.map(i => ["act:" + i.id, i]));
+          const box = (b: import("./ui/model.js").WorldButton): MenuBox => {
+            const item = items.get(b.id);
+            return {...b, item, kind: item?.kind ?? "tab", lines: b.label ? [b.label] : []};
+          };
+          const fixed = out.fixed.map(box);
+          const blank = {id:"",kind:"line",x:0,y:0,w:0,h:0};
+          sheetLayout = {workspace:true,width,height,section,tabs:fixed,tabsScroll:0,more:{left:false,right:false},
+            rowsAt:out.viewport,rowsContent:out.content,rows:out.rows.map(box),note:null,said:null,says:blank,pin:null,
+            close:fixed.find(b=>b.id==="close") ?? blank};
+          d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
+          shownTab = d.section;
+        } else {
+          sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
+          shownTab = d.section;
+          d.tabsScroll = sheetLayout.tabsScroll;
+          sheet.width = Math.round(sheetLayout.width * k);
+          sheet.height = Math.round(sheetLayout.height * k);
+          drawSheet(gs, view, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.aimed, hollow: d.hollow, rowsScroll: d.rowsScroll });
+        }
         opts.painted?.("sheet");
         drew = true;
       }
@@ -1616,7 +1662,7 @@ export function drawChat(g: G, view: UiView, L: ChatLayout, o: { scale: number; 
 }
 
 /** Where a song's bar runs along its row, in the same pixels: where a press along it lands. */
-export function sliderTrack(b: MenuBox, words: string, measure: Measure, scale: number): { left: number; wide: number } {
+export function sliderTrack(b: Pick<MenuBox, "x" | "w">, words: string, measure: Measure, scale: number): { left: number; wide: number } {
   const D = LOOK.slide;
   const tw = measure(words, font(scale, D.time, 400, true));
   return { left: b.x + 1 + D.pad[1], wide: b.w - 2 - 2 * D.pad[1] - tw - D.gap[1] };

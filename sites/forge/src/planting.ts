@@ -252,6 +252,8 @@ export class Planting {
       let mesh = this.batches.get(p.kind);
       if (!mesh) {
         mesh = new T.InstancedMesh(template(p.kind), this.material, grass ? MAX_GRASS : MAX_TREES);
+        mesh.castShadow=!grass;
+        mesh.receiveShadow=true;
         mesh.name = "forge-" + p.kind;
         mesh.count = 0;
         this.group.add(mesh);

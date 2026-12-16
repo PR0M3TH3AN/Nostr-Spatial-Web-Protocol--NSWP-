@@ -5,17 +5,33 @@
  *
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
+import {physical,limit,N,flowPoints,type Process} from "./flow.js";
+import {landforms,type Landform} from "./forms.js";
 import { layout, type Studio } from "./studio.js";
 import { canonical, sha256Hex } from "./canonical.js";
 
 export const SCHEMA = "bp.forge/0";
+
+// Absence means the original swept sphere / weather pass. Keep old roots intact.
+export interface BrushProfile {
+  curve: "round" | "ridge" | "linear" | "level";
+  form?:Landform;
+  core: number; // percent of the radius at full influence
+  height: number; // millimetres per pass, bounded by the brush depth
+  noise: number; // percent
+  scale: number; // noise wavelength, mm
+}
 
 /** One stroke: a swept brush that adds, digs or weathers the field. */
 export interface Stroke {
   /** Stable, increasing: the n-th stroke made in this world's history. */
   id: number;
   op: "add" | "dig" | "erode" | "smooth";
-  pattern?: "runoff" | "strata";
+  profile?: BrushProfile;
+  pattern?: "runoff" | "strata" | "gullies" | "scree" | Process;
+  flow?:number[];
+  // Absent on legacy strokes, which also exposed material.
+  shapeOnly?:true;
   strength?: number;
   radiusMm: number;
   /** Integer millimetres, in order; consecutive equal points are one. */
@@ -47,7 +63,7 @@ export const DEFAULTS: Omit<Recipe, "seed" | "edits"> = {
 };
 
 /** The most strokes, points in one stroke, and the widest brush a recipe may hold (a bound before hashing). */
-export const LIMITS = { strokes: 4096, points: 512, radiusMm: 8000 };
+export const LIMITS = { strokes: 8192, points: 512, radiusMm: 1_000_000 };
 
 const int = (v: unknown, what: string, lo = Number.MIN_SAFE_INTEGER, hi = Number.MAX_SAFE_INTEGER): number => {
   if (typeof v !== "number" || !Number.isSafeInteger(v) || v < lo || v > hi) throw new Error(`${what}: ${JSON.stringify(v)} is not a whole number from ${lo} to ${hi}`);
@@ -93,21 +109,43 @@ export function normalize(input: unknown): Recipe {
   e.forEach((s, i) => {
     const o = s as Record<string, unknown>;
     if (typeof o !== "object" || o === null) throw new Error(`edits[${i}] is an object`);
-    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm"].includes(k) && !(o.op === "smooth" && k==="strength") && !(o.op === "erode" && (k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
+    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile"].includes(k) && !(o.op === "smooth" && k==="strength") && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
     const id = int(o.id, `edits[${i}].id`, 1);
     if (id <= lastId) throw new Error(`edits[${i}].id: ids rise in order`);
     lastId = id;
     if (o.op !== "add" && o.op !== "dig" && o.op !== "erode" && o.op !== "smooth") throw new Error(`edits[${i}].op: add, dig, smooth or erode`);
-    const weather: Pick<Stroke, "pattern" | "strength"> = {};
+    const weather: Pick<Stroke, "pattern" | "strength" | "profile" | "flow" | "shapeOnly"> = {};
+    if (o.profile !== undefined) {
+      const p = o.profile as Partial<BrushProfile>;
+      if (!p || typeof p !== "object" || Array.isArray(p) ||
+          Object.keys(p).some(k => !["curve","core","height","noise","scale","form"].includes(k)) ||
+          !(p.curve === "round" || p.curve === "ridge" || p.curve === "linear" ||
+            p.curve === "level" && (o.op === "add" || o.op === "dig"))) throw Error("Unknown brush profile.");
+      if(p.form!==undefined && (!landforms.includes(p.form)||p.curve==="level"||!(o.op==="add"||o.op==="dig")))throw Error("Unsupported landform.");
+      weather.profile = {
+        ...(p.form?{form:p.form}:{}),
+        curve: p.curve, core: int(p.core, "brush core", 0, 85),
+        height: int(p.height, "brush height", 10, 2000), noise: int(p.noise, "brush texture", 0, 100),
+        scale: int(p.scale, "brush wavelength", 500, 8000),
+      };
+    }
     if(o.op==="smooth")weather.strength=int(o.strength,"smooth strength",1,3);
     if (o.op === "erode") {
-      if (o.pattern !== "runoff" && o.pattern !== "strata") throw Error("Unknown erosion pattern.");
+      if (o.pattern !== "runoff" && o.pattern !== "strata" && !(weather.profile && (physical(o.pattern) || o.pattern === "scree" || o.pattern === "gullies"))) throw Error("Unknown erosion pattern.");
+      if (o.shapeOnly !== undefined) {
+        if (o.shapeOnly !== true) throw Error("Invalid erosion setting.");
+        weather.shapeOnly = true;
+      }
       weather.pattern = o.pattern;
       weather.strength = int(o.strength, "erosion strength", 1, 3);
     }
     const radiusMm = int(o.radiusMm, `edits[${i}].radiusMm`, 0, LIMITS.radiusMm);
     const pts = o.pointsMm as unknown[];
     if (!Array.isArray(pts) || pts.length > LIMITS.points) throw new Error(`edits[${i}].pointsMm: at most ${LIMITS.points} points`);
+    if(physical(weather.pattern)){
+      if(!Array.isArray(o.flow)||o.flow.length!==N*N||pts.length>flowPoints)throw Error("Invalid transport patch.");
+      weather.flow=o.flow.map(v=>int(v,"transport displacement",-limit(radiusMm),limit(radiusMm)));
+    }else if(o.flow!==undefined)throw Error("Unexpected transport patch.");
     const pointsMm: Stroke["pointsMm"] = [];
     pts.forEach((p, j) => {
       if (!Array.isArray(p) || p.length !== 3) throw new Error(`edits[${i}].pointsMm[${j}]: three whole numbers`);

@@ -1,4 +1,5 @@
 import {woodlandDive} from "./dive.js";
+import { device } from "./device.js";
 import { checked, MAX_BYTES } from "./library.js";
 import { stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
 
@@ -29,7 +30,8 @@ export async function opening(location: URL): Promise<Opening> {
         return { recipe: dive ? checked(recipe) : recipe, from: "recipe" };
       }
       if (seed !== null) return { recipe: newRecipe(Number(seed) >>> 0), from: "seed" };
-      root = q.get("resume")==="1" ? localStorage.getItem("forge:last") : null;
+      if(q.get("resume")==="1")await device.prepare("forge:");
+      root = q.get("resume")==="1" ? device.getItem("forge:last") : null;
       if (root === null) {
         const recipe = newRecipe(1);
         recipe.terrain.heightMm = 0;
@@ -37,7 +39,7 @@ export async function opening(location: URL): Promise<Opening> {
       }
     }
     if (!/^[0-9a-f]{64}$/.test(root)) throw Error("Invalid hash");
-    const text = localStorage.getItem(`forge:${root}`);
+    const text = await device.body(`forge:${root}`);
     if (!text) throw Error("Missing save");
     const recipe = checked(JSON.parse(text));
     if ((await stateRoot(recipe)) !== root) throw Error("Hash mismatch");

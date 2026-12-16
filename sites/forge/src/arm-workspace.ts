@@ -1,0 +1,443 @@
+import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
+import { toolPaths, toolStroke } from "./tool-icons.js";
+import { railGroups, topGroups, palettes, type Focus } from "./workspace.js";
+import type { Forge } from "./forge.js";
+
+export type ArmTool = keyof typeof toolPaths;
+const paths = new Map<string, Path2D>();
+const cube = "M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v5";
+const ink = "#f5f5f5",
+  muted = "#c6c6c6",
+  dark = "#171717";
+const width = 1190,
+  height = 760;
+const pageNames: Record<string, string> = {
+  water: "Water",
+  surface: "Surfaces",
+  clouds: "Sky",
+  materials: "Materials",
+  paint: "Paint",
+  plants: "Plant",
+};
+const tools: Record<string, string> = { spawn: "Entities", zone: "Volumes", sign: "Signs", add: "Raise" };
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// Only the property list scrolls. All coordinates are in logical pixels, including
+// the slider track and the button rectangles returned to the kit's ray picker.
+export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: ArmTool): WorldSheet {
+  const b = f.blockout;
+  const tool = b.tool ?? f.mode;
+  const focus = page ? pageNames[page] : direct;
+  const title = root
+    ? "Editor"
+    : (focus ??
+      (page
+        ? upper(page)
+        : f.panel === "hud"
+          ? "HUD"
+          : ["comments", "team", "studio", "kits"].includes(f.panel)
+            ? upper(f.panel)
+            : tool === "off"
+              ? upper(f.panel)
+              : (tools[tool] ?? upper(tool))));
+  const pan = f.view.active ? "Pan" : "Clear";
+  const active = title === "Editor" && !f.editing ? pan : title;
+  return {
+    width,
+    height,
+    key: JSON.stringify([
+      title,
+      root,
+      page,
+      f.panel,
+      tool,
+      f.view.active,
+      f.view.landing,
+      f.view.inclination,
+      f.showScale,
+      b.free,
+      b.tracing,
+      b.alignment.mode,
+    ]),
+    draw(g, section, hot, offset, track) {
+      const fixed: WorldButton[] = [],
+        rows: WorldButton[] = [];
+      const items = new Map(section.items.map((i) => [i.id, i]));
+      const font = (size: number, weight = 500) => {
+        g.font = weight + " " + size + "px system-ui,sans-serif";
+      };
+      function rect(x: number, y: number, w: number, h: number, r: number, color: string, edge?: string) {
+        g.beginPath();
+        g.roundRect(x, y, w, h, r);
+        g.fillStyle = color;
+        g.fill();
+        if (edge) {
+          g.strokeStyle = edge;
+          g.lineWidth = 1;
+          g.stroke();
+        }
+      }
+      function panel(x: number, y: number, w: number, h: number) {
+        rect(x, y, w, h, 12, "rgba(30,30,30,.975)", "#5a5a5a");
+      }
+      function text(s: string, x: number, y: number, size = 15, color = ink, weight = 500, max = width, center = false) {
+        font(size, weight);
+        g.fillStyle = color;
+        g.textBaseline = "middle";
+        g.textAlign = center ? "center" : "left";
+        g.fillText(s, x, y, max);
+      }
+      function header(label: string, x: number, y: number) {
+        g.letterSpacing = "1.8px";
+        text(label.toUpperCase(), x, y, 12, muted, 700);
+        g.letterSpacing = "0px";
+      }
+      function icon(path: string, x: number, y: number, size: number, color: string) {
+        let p = paths.get(path);
+        if (!p) {
+          p = new Path2D(path);
+          paths.set(path, p);
+        }
+        g.save();
+        g.translate(x - size / 2, y - size / 2);
+        g.scale(size / 24, size / 24);
+        g.lineJoin = "round";
+        g.lineCap = "round";
+        g.lineWidth = toolStroke;
+        g.strokeStyle = color;
+        g.stroke(p);
+        g.restore();
+      }
+      function button(
+        id: string,
+        label: string,
+        x: number,
+        y: number,
+        w: number,
+        h: number,
+        on = false,
+        symbol?: ArmTool,
+        vertical = false,
+        fill = false,
+      ) {
+        const enabled = !id.startsWith("act:") || items.has(id.slice(4));
+        if (enabled) fixed.push({ id, label, x, y, w, h });
+        const hover = hot === id && enabled;
+        if (on || hover || fill)
+          rect(x, y, w, h, 7, on ? "#f0f0f0" : hover ? "#474747" : "#343434", hover ? (on ? "#999" : "#fff") : undefined);
+        const color = !enabled ? "#808080" : on ? dark : ink;
+        if (vertical && symbol) {
+          icon(toolPaths[symbol], x + w / 2, y + 13, 20, color);
+          text(label, x + w / 2, y + h - 10, 13.5, color, on ? 700 : 510, w - 4, true);
+        } else if (symbol) {
+          const only = symbol === "Undo" || symbol === "Redo";
+          font(15, on ? 670 : 510);
+          const tw = only ? 0 : Math.min(w - 40, g.measureText(label).width);
+          // Reserve the full icon box, gap and both side insets before centering.
+          const start = only ? x + w / 2 : x + (w - tw - 24) / 2 + 9;
+          icon(toolPaths[symbol], start, y + h / 2, only ? 19 : 18, color);
+          if (!only) text(label, start + 15, y + h / 2, 15, color, on ? 670 : 510, tw);
+        } else text(label, x + w / 2, y + h / 2, 14.5, color, 600, w - 8, true);
+      }
+      const id = (key: ArmTool) =>
+        key === "Settings" ? "tab:world-settings" : key === "Worlds" ? "tab:my-worlds" : "act:arm-" + key.toLowerCase();
+      panel(2, 2, width - 4, 54);
+      icon(cube, 26, 29, 24, ink);
+      let left = 46;
+      const lengths: Partial<Record<ArmTool, number>> = {
+        Worlds: 98,
+        Undo: 39,
+        Redo: 39,
+        View: 110,
+        Tilt: 72,
+        Walk: 80,
+        Fit: 66,
+        XYZ: 80,
+        Comments: 128,
+        Team: 86,
+        HUD: 80,
+        Editor: 95,
+        Explore: 107,
+      };
+      for (const [name, keys] of topGroups) {
+        if (name === "Workspace") left = width - 19 - keys.reduce((n, key) => n + (lengths[key] ? lengths[key]! + 2 : 0), 0);
+        if (name !== "Project") {
+          rect(left + 3, 10, 1, 38, 0, "#555");
+          left += 9;
+        }
+        for (const key of keys) {
+          const w = lengths[key];
+          if (!w || (name === "View" && key !== "View" && !f.view.active)) continue;
+          const label = key === "View" ? (f.view.active ? "Ground" : "Overview") : key;
+          const on =
+            key === "XYZ"
+              ? f.showScale
+              : key === "Tilt"
+                ? f.view.inclination > 0.5
+                : key === "Walk"
+                  ? f.view.landing
+                  : key === "Explore" || (key === "Editor" ? !["Comments", "Team", "HUD"].includes(title) : key === title);
+          button(id(key), label, left, 9, w, 40, on, key);
+          left += w + 2;
+        }
+      }
+      const leftX = 57;
+      panel(leftX, 69, 214, 680);
+      let y = 73;
+      for (const [group, keys] of railGroups) {
+        if (y > 73) rect(leftX + 10, y, 194, 1, 0, "#484848");
+        header(group, leftX + 17, y + 14);
+        y += 25;
+        keys.forEach((key, i) => {
+          const label = key === "Clear" ? pan : key;
+          button(
+            id(key),
+            label,
+            leftX + 7 + (i % 2) * 101,
+            y + Math.floor(i / 2) * 44,
+            99,
+            42,
+            active === label,
+            label,
+            true,
+          );
+        });
+        y += Math.ceil(keys.length / 2) * 44 + 2;
+      }
+      // The open middle stays transparent. Controls live on small islands.
+      let optionX = 297;
+      const options: [string, string, ArmTool, boolean, number][] = [];
+      if (items.has("fg-free")) options.push(["fg-free", b.free ? "Free" : "Snap", "Snap", !b.free, 100]);
+      if (items.has("fg-align"))
+        options.push([
+          "fg-align",
+          b.alignment.mode === "Off" ? "No hints" : b.alignment.mode,
+          "Hints",
+          b.alignment.mode === "Magnet",
+          114,
+        ]);
+      if (items.has("fg-trace")) options.push(["fg-trace", "Trace", "Trace", b.tracing, 97]);
+      if (options.length) {
+        panel(
+          optionX,
+          69,
+          options.reduce((n, o) => n + o[4] + 2, 10),
+          51,
+        );
+        optionX += 6;
+        for (const [key, label, symbol, on, w] of options) {
+          button("act:" + key, label, optionX, 75, w, 39, on, symbol);
+          optionX += w + 2;
+        }
+      }
+      const x = 671,
+        w = 391,
+        top = 69,
+        start = top + 58,
+        limit = height - start - 18;
+      const groups = new Map<string, UiItemView[]>();
+      const add = (group: string, i: UiItemView) => {
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group)!.push(i);
+      };
+      const ordinary = section.items.filter((i) => !i.id.startsWith("arm-"));
+      const skip =
+        /^(forge-(undo|redo|view|walk|fit|reference|bigger|smaller)|fg-(explore|release|free|align|trace|quick-.+|wrist-home))$/;
+      const basic =
+        /^(fg-(build-(wall|room|floor|path|select)|lighting-(light|select)|smooth|erode|sign|zones|spawn)|forge-(add|dig))$/;
+      for (const i of ordinary) {
+        const k = i.id;
+        if (skip.test(k)) continue;
+        if (k === "fg-continue" || k === "fg-blank") {
+          add("Draft", i);
+          continue;
+        }
+        if (root) {
+          if (/^fg-tab-(build|terrain|nature|lighting|entities|kits|studio)$/.test(k)) add("All editor settings", i);
+          continue;
+        }
+        if (k.startsWith("fg-tab-")) continue;
+        if (k === "fg-wrist-back") {
+          if (page) add("", i);
+          continue;
+        }
+        if (focus && focus in palettes && !palettes[focus as Focus].test(k)) continue;
+        if (basic.test(k) && !page) continue;
+        if (!page && f.panel === "build" && /^(fg-wrist-(brush|guides))$/.test(k)) continue;
+        if (!page && f.panel === "build" && /^(fg-(preset|snap|finish))$/.test(k) && b.tool === "select") continue;
+        if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
+        if (!page && f.panel === "lighting" && k === "fg-scene") continue;
+        if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
+        const group = /^fg-(entrance|room-|join-|turn)/.test(k)
+          ? "Architecture"
+          : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
+                k,
+              )
+            ? "Brush"
+            : /^fg-(guides|wrist-|cutaway|surface)/.test(k)
+              ? "Settings"
+              : /^fg-day-(weather-|amount|sound|signal)/.test(k)
+                ? "Weather"
+                : /^fg-wave-/.test(k)
+                  ? "Waves & banks"
+                  : /^fg-wind/.test(k)
+                    ? "Wind"
+                    : /^fg-plant-/.test(k)
+                      ? "Plants"
+                      : /^fg-mat-/.test(k)
+                        ? "Material editor"
+                        : /^fg-light-/.test(k)
+                          ? "Light"
+                          : /^fg-(day-|tune-|sky$)/.test(k)
+                            ? "Environment"
+                            : "";
+        add(group, i);
+      }
+      const order = [
+        "Draft",
+        "Architecture",
+        "Brush",
+        "Light",
+        "Environment",
+        "Plants",
+        "Material editor",
+        "",
+        "Settings",
+        "Waves & banks",
+        "Weather",
+        "Wind",
+        "All editor settings",
+      ];
+      const rank = [
+        "fg-preset",
+        "fg-snap",
+        "fg-range-sculpt",
+        "fg-tune-wall-height",
+        "fg-tune-width",
+        "fg-tune-height",
+        "fg-finish",
+        "fg-guides",
+        "fg-day-toggle",
+        "fg-day-time",
+        "fg-day-clouds",
+        "fg-day-scale",
+      ];
+      const score = (i: UiItemView) => {
+        const n = rank.indexOf(i.id);
+        return n < 0 ? rank.length : n;
+      };
+      const heads: { label: string; y: number }[] = [];
+      const labels = new Map<WorldButton, string[]>();
+      function wrap(label: string, available: number) {
+        const lines: string[] = [];
+        font(15);
+        let line = "";
+        for (const word of label.split(/\s+/)) {
+          if (line && g.measureText(line + " " + word).width > available) {
+            lines.push(line);
+            line = "";
+          }
+          line += (line ? " " : "") + word;
+        }
+        lines.push(line);
+        return lines;
+      }
+      y = start;
+      for (const [name, list] of [...groups].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
+        if (name) {
+          heads.push({ label: name, y: y + 16 });
+          y += 32;
+        }
+        for (const item of list.sort((a, b) => score(a) - score(b))) {
+          const lines = wrap(item.label, w - (item.picture ? 76 : 48));
+          const h = (item.slider ? 56 : 41) + (lines.length - 1) * 19;
+          const box = { id: "act:" + item.id, x: x + 12, y, w: w - 28, h };
+          labels.set(box, lines);
+          rows.push(box);
+          y += h + 4;
+        }
+      }
+      const more = !root && !page && f.panel === "build";
+      const content = y - start + (more ? 46 : 0);
+      const viewport = { y: start, h: Math.min(limit, content) };
+      const scroll = Math.min(offset, Math.max(0, content - limit));
+      panel(x, top, w, viewport.h + 68);
+      header("Tool", x + 16, top + 28);
+      text(title, x + 76, top + 28, 17, ink, 680, w - 164);
+      button("close", "Done", x + w - 76, top + 9, 66, 38, false, undefined, false, true);
+      rect(x, top + 55, w, 1, 0, "#494949");
+      g.save();
+      g.beginPath();
+      g.rect(x, start, w, viewport.h);
+      g.clip();
+      g.translate(0, -scroll);
+      for (const head of heads) {
+        if (head.y > start + 18) rect(x + 14, head.y - 14, w - 28, 1, 0, "#484848");
+        header(head.label, x + 17, head.y);
+      }
+      for (const box of rows) {
+        const { x: bx, y: by, w: bw, h, id } = box;
+        if (by + h < start + scroll || by > start + scroll + limit) continue;
+        const i = items.get(id.slice(4))!;
+        const on = i.on || i.tone === "primary",
+          hover = id === hot;
+        const color = on ? dark : i.faint ? muted : ink;
+        if (i.kind !== "line")
+          rect(
+            bx,
+            by,
+            bw,
+            h,
+            6,
+            on ? "#eee" : hover ? "#505050" : "#333",
+            hover ? "white" : i.tone === "warn" ? "#aaa" : undefined,
+          );
+        const picture = i.picture?.();
+        if (picture && by + (h - 26) / 2 >= start + scroll && by + (h + 26) / 2 <= start + scroll + viewport.h) {
+          if (on) rect(bx + 5, by + (h - 32) / 2, 32, 32, 5, "#333");
+          g.drawImage(picture, bx + 8, by + (h - 26) / 2, 26, 26);
+        }
+        const dx = picture ? 43 : 12;
+        const lines = labels.get(box)!;
+        const value = i.slider?.text?.() ?? "";
+        const inset = i.slider ? Math.max(65, g.measureText(value).width + 26) : 0;
+        lines.forEach((line, j) =>
+          text(
+            line,
+            bx + dx,
+            by + (h - (i.slider ? 19 : 0) - (lines.length - 1) * 19) / 2 + 19 * j,
+            15,
+            i.kind === "line" ? muted : color,
+            on ? 650 : 500,
+            bw - dx - 10 - inset,
+          ),
+        );
+        if (i.slider) {
+          const t = track(box, value);
+          const p = Math.max(0, Math.min(1, i.slider.value() / Math.max(1, i.slider.max())));
+          const yy = by + h - 16;
+          rect(t.left, yy - 2, t.wide, 4, 2, "#797979");
+          rect(t.left, yy - 2, t.wide * p, 4, 2, ink);
+          g.beginPath();
+          g.arc(t.left + t.wide * p, yy, 6, 0, 2 * Math.PI);
+          g.fillStyle = ink;
+          g.fill();
+          text(value, t.left + t.wide + 10, yy, 13, ink, 600, bx + bw - t.left - t.wide - 13);
+        }
+      }
+      if (more) {
+        const r = { id: "act:arm-editor", label: "All editor settings ›", x: x + 12, y, w: w - 28, h: 41 };
+        rows.push(r);
+        rect(r.x, y, r.w, r.h, 6, hot === r.id ? "#505050" : "#333");
+        text(r.label, r.x + 12, y + 20, 15);
+      }
+      g.restore();
+      if (content > limit) {
+        const thumb = Math.max(20, (limit * limit) / content);
+        rect(x + w - 9, start, 4, limit, 2, "#424242");
+        rect(x + w - 9, start + ((limit - thumb) * scroll) / (content - limit), 4, thumb, 2, "#aaa");
+      }
+      return { fixed, rows, viewport, content };
+    },
+  };
+}
