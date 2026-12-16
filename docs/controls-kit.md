@@ -2606,7 +2606,10 @@ pass of the renderer's own, another engine's page) are one row of their own.
 It also fails on a console line `settleScenery: … moved after merging`, and
 on a `settleScenery` merge step longer than `--step-ms` (16), said on the
 console or as a performance measure: the kit's merging of still scenery says
-both. It exits 0 within, 1 over or failing, 2 when nothing could be measured.
+both. It fails, too, on any shader or WebGL line in the page's console (a
+program that didn't compile, a GL error, three's own warnings): those are
+printed, and it exits 3. Otherwise it exits 0 within, 1 over or failing, 2
+when nothing could be measured.
 Draws and triangles carry across machines; this machine's frame times don't,
 and it judges none.
 
