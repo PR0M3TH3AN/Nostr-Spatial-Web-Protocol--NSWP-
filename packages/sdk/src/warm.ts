@@ -61,8 +61,11 @@ export async function warmPrograms(renderer: THREE.WebGLRenderer, scene: THREE.O
       scene.updateMatrixWorld();
       labelAtlas.frame(renderer as unknown as AtlasRenderer, scene, camera);
     }
-    // compileAsync where three has it (r158 on): it waits on the browser's own threads where it can. compile, else.
-    const made = typeof renderer.compileAsync === "function" ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera));
+    // compileAsync where the browser compiles on its own threads (KHR_parallel_shader_compile): it waits on them. Where
+    // it doesn't, compileAsync only adds a wait to the same compile, and three's own question for the extension
+    // ("…extension not supported.") lands in the console of every world at load: asked with `has`, which says nothing.
+    const parallel = renderer.extensions?.has?.("KHR_parallel_shader_compile") ?? true;
+    const made = parallel && typeof renderer.compileAsync === "function" ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<"late">((done) => (timer = setTimeout(() => done("late"), Math.max(0, within))));
     whole = (await Promise.race([made, late])) !== "late";

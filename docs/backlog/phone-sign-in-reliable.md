@@ -129,3 +129,39 @@
   Actions that matter keep one plain "are you sure?" naming the action and the world (for money: what, how much, to
   whom). BitBrowser already gives BitLogin's frame its storage in every world (wolvic 0066), so a BitBrowser visitor
   sees neither prompt. Sent to BitLogin the same day.
+
+## BitBrowser shows who you are once signed in (the owner, 2026-12-16)
+
+> "and when a user logs in with bitlogin inside the bitbrowser settings then there should be some animation or
+> confirmation and a new profile area they can see their account in. Bassic user interface stuff so the user knows if
+> they are in the account they are trying to be in. Load in their profile image from nostr on the search bar and have
+> that a clickable link to their bitbrowser page for bitlogin"
+
+- **A confirmation on sign-in:** a short "Signed in as <name>" moment with their picture, in Settings and wherever the
+  sign-in finished.
+- **A profile area in Settings › BitLogin:** picture, name, npub, and which account it is; Sign out and Switch account.
+- **Their Nostr picture in the address bar:** pressing it opens their BitLogin page in BitBrowser.
+- **How the browser learns it:** BitLogin's own top-level pages call `nswp.signedIn({npub, name, picture})` (chromium
+  0034); the browser keeps only those public fields, never a key. The picture comes from their kind 0 profile.
+- **Who:** BitBrowser (engine call, Settings area, address-bar button, the confirmation); BitLogin (calls it on sign-in,
+  on /connect/, and `signedIn(null)` on sign-out).
+
+**And every open site follows (the owner, the same minute):** "and once logged in, any site that is open, refreshed or
+whatever shuld be logged in now." BitLogin's frames tell each other when the account changes (same origin, same store),
+each tells its world "state changed", and the world (the kit's identity row, BitPortal's shell) takes it up live, with
+no reload and no Allow. A reload or a newly opened site is signed in from the start. Sign-out follows the same way.
+
+## See the phone through the headset while pairing (the owner, 2026-12-16)
+
+The owner, on 19h: "why cant the camera scan the QR code? And why does it not show like a floating window to the
+outside? For either entering a code into the phone or scaninning from the phones QR. This shuld be a foalting panel
+fixed to the users face that can cut through all the bitbrowser screens and hands and controllers to see the phone in
+my hand."
+
+- **Passthrough window (BitBrowser, 19j):** while BitLogin's pairing page is up, either way (typing the headset's
+  code on the phone, or scanning the phone's QR), a head-locked floating window of live passthrough, below centre
+  where a hand holds a phone, drawn over every BitBrowser panel, hand and controller. It closes when pairing ends;
+  the visitor can move or close it. BitBrowser picks the way (XR_FB_passthrough layer, a compositor hole, or the
+  headset camera feed in a panel) by cost at 72 Hz.
+- **The scan on 19h still fails for him:** BitBrowser lists every failure path of scanCode after 0069 and gives each
+  its own words on screen (19i), so a failure can be read out with no laptop log.
