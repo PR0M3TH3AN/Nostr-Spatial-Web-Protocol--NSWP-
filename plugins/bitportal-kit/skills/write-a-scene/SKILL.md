@@ -123,7 +123,7 @@ A standalone headset draws every frame twice, 72 to 90 times a second, on a phon
 - Keep the first download small. Do not add large libraries for small effects.
 - Never move the visitor without their input. If a scene does move them, set `comfort.intensity` in `world.json` honestly.
 
-To measure rather than guess, open the world with `?meter` in the headset: it reports frame times and missed frames for a fixed run, as docs/headset-checklist.md, "Measuring the frame rate", says.
+To measure rather than guess, open the world with `?meter` in the headset: it reports frame times and missed frames for a fixed run, as docs/headset-checklist.md, "Measuring the frame rate", says. With `?meter=live` instead, a small card in view in the headset shows each frame's draw calls and triangles for each eye against the kit's budget (`DRAW_BUDGET` from `@nswp/core`: 50 draws and 100,000 triangles an eye at the arrival), red where over; the report has `drawsP50`, `drawsMax`, `trisP50` and `trisMax` for each phase.
 
 `new MeshBuilder()` from `nswp-sdk/home` collects everything that stays still into one mesh. `src/scenes/game.ts` shows it.
 

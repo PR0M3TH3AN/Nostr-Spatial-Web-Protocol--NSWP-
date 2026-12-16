@@ -31,6 +31,7 @@ import { freshAction } from "./ui/fresh.js";
 import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, signerAction, type Leaving } from "./ui/identity.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
+import { createMeterCard, type MeterCard } from "./meter-card.js";
 import { portal, type GoOptions } from "./index.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
 
@@ -493,12 +494,31 @@ export async function addViewControls(
   if (!controls.has("fresh")) controls.add(freshAction(controls, { busy: () => d.renderer.xr.isPresenting }));
   const xr = navigator.xr;
   // The headset meter, only where the address asks for it (`?meter`; core's meter.ts): one measured run per session.
+  // Its counts are read once a frame only while it runs: draws and triangles (both eyes), programs, textures, and the
+  // views the frame drew. With `?meter=live`, a card in view shows them against the kit's budget (meter-card.ts); its
+  // own draws and texture are taken off, so the counts are the same with the card as without it.
+  let card: MeterCard | null = null;
   const meter = startMeter({
     label: () => controls.view().title || location.hostname,
     kit: KIT_VERSION,
-    stats: () => d.renderer.info.render,
+    stats: () => {
+      const info = d.renderer.info;
+      const own = card?.drawnIn(info.render.frame) ?? 0;
+      return {
+        calls: info.render.calls - own,
+        triangles: info.render.triangles - own * 2,
+        ...(info.programs ? { programs: info.programs.length } : {}),
+        textures: info.memory.textures - (card ? 1 : 0),
+        views: d.renderer.xr.isPresenting ? Math.max(1, d.renderer.xr.getCamera().cameras.length) : 1,
+      };
+    },
+    onLive: (seen) => card?.show(seen),
     gl: d.renderer.getContext(),
   });
+  if (meter?.live) {
+    card = createMeterCard(d.camera);
+    d.renderer.xr.addEventListener("sessionend", () => card?.hide());
+  }
   let supported = false;
   try {
     supported = xr ? await xr.isSessionSupported("immersive-vr") : false;

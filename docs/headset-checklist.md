@@ -112,9 +112,12 @@ it was opened.
 
 The report has the time between frames (median, p95, p99, the worst), frames
 missed at the headset's rate, the page's own script time in each frame, long
-tasks, calls and triangles, and the GPU's time where the browser gives one
-(Quest browsers mostly don't: "gpu": "not given"). It names no one: the
-browser, the page without its query, the device's cores, memory and eye size.
+tasks, draw calls and triangles (`calls` and `triangles` the median a frame,
+both eyes; `drawsP50`, `drawsMax`, `trisP50`, `trisMax` their median and most,
+in every part and phase; `views`, how many views a frame drew, 2 in a headset),
+and the GPU's time where the browser gives one (Quest browsers mostly don't:
+"gpu": "not given"). It names no one: the browser, the page without its
+query, the device's cores, memory and eye size.
 
 Where it goes:
 
@@ -159,6 +162,30 @@ also has:
   same numbers as a part: an early hitch shows in its phase, and a briefing
   isn't mixed with play. The 30-s parts are as they were.
 
+**Draw calls against the budget, live.** The kit's budget is one constant,
+`DRAW_BUDGET` from `@nswp/core`: at a world's arrival, at most **50 draw calls
+and 100,000 triangles a frame for each eye**. Each eye is each view: three
+draws a headset's eyes apart, so a frame there may have twice that (the
+report's `calls` ÷ `views` is an eye's). Draw calls are what cost: each one
+costs the main thread whatever its size (Cyberspace's arrival drew 196 a
+frame and 24.5k triangles with the GPU at 1.2 ms; COMBATRIG's contract 2010
+drew 1,668 to 1,988, their submission about 23 ms of a 30 to 35 ms frame).
+The kit's own menus and hands count in it, as the world's things do.
+
+To watch it as you look round, open the world with `?meter=live`: a run of
+the usual length, and a small card up and to the left in view, in the
+headset, from VR's first frame to its last. It says each eye's draws and
+triangles against the budget (`Draws 98 an eye (2 views: 196) / 50`), red
+where over, then the shader programs, the textures and the longest frame
+time. It shows the most since it was last painted (four times a second), so
+a moment over isn't missed. Its own draws and texture are left out of what
+it and the report count. Plain `?meter` draws no card, so a measured run is
+the same with this as before; without `?meter`, nothing is counted at all.
+The card is drawn by the kit's three worlds (`addViewControls`); another
+engine gets the same report fields when it gives `startMeter` its counts
+(`stats: () => ({ calls, triangles, views })`), and its own card from
+`onLive`.
+
 The frame times are the page's own frame callbacks (`"cadence": "page"`): how
 often the page was asked for a frame, not what the headset delivered, which
 only the browser's own trace says. A rate the session didn't give is
@@ -177,7 +204,7 @@ line before VR starts, from `@nswp/core`: `startMeter({ label: "my-world" })`
 (the Godot add-on's script does already). A game in a kit world may call it
 too: every call gets the same handle and the one run, the first caller's
 options standing and a later caller's filling in any left out (label, kit,
-version, stats, gl), and each caller's `onReport` is told.
+version, stats, gl, onLive), and each caller's `onReport` is told.
 
 ## What each "no" means
 

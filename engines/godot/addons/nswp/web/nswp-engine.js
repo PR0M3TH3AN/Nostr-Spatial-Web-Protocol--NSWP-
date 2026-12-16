@@ -11076,16 +11076,24 @@ postMessage({ t: "started" });
     keptChars: 6e4
   };
   var METER_FORMAT = "nswp-meter/1";
+  var DRAW_BUDGET = { draws: 50, tris: 1e5, per: "eye", at: "arrival" };
+  function drawsPerEye(calls, triangles, views = 1) {
+    const n = Number.isFinite(views) && views >= 1 ? Math.round(views) : 1;
+    const draws = Math.round(calls / n);
+    const tris = Math.round(triangles / n);
+    return { draws, tris, over: { draws: draws > DRAW_BUDGET.draws, tris: tris > DRAW_BUDGET.tris } };
+  }
   function meterAsked(search) {
     const q2 = new URLSearchParams(search);
     if (!q2.has("meter"))
       return null;
     const given = q2.get("meter") ?? "";
-    const n = given === "" || given === "1" ? METER.defaultSeconds : Number(given);
+    const live = given === "live";
+    const n = given === "" || given === "1" || live ? METER.defaultSeconds : Number(given);
     if (!Number.isFinite(n) || n <= 0)
       return null;
     const seconds = Math.round(Math.min(METER.mostSeconds, Math.max(METER.leastSeconds, n)));
-    return { seconds, to: meterAddress(q2.get("meterTo")), note: meterNote(q2.get("meterNote")) };
+    return { seconds, to: meterAddress(q2.get("meterTo")), note: meterNote(q2.get("meterNote")), live };
   }
   function meterNote(given) {
     const kept2 = String(given ?? "").replace(/[^A-Za-z0-9 .,:_+-]/g, "").replace(/\s+/g, " ").trim().slice(0, METER.nameChars).trim();
@@ -11119,10 +11127,8 @@ postMessage({ t: "started" });
     const iv = [...s.intervals].sort((a, b) => a - b);
     const sc = [...s.script].sort((a, b) => a - b);
     const gp = [...s.gpu].sort((a, b) => a - b);
-    const median = (xs) => {
-      const t = [...xs].sort((a, b) => a - b);
-      return quantile(t, 0.5);
-    };
+    const dr = [...s.calls].sort((a, b) => a - b);
+    const tr = [...s.triangles].sort((a, b) => a - b);
     return {
       frames: iv.length,
       medianMs: round1(quantile(iv, 0.5)),
@@ -11137,8 +11143,12 @@ postMessage({ t: "started" });
       longTaskMs: Math.round(s.longTaskMs),
       gpuMedianMs: round1(quantile(gp, 0.5)),
       gpuP95Ms: round1(quantile(gp, 0.95)),
-      calls: median(s.calls),
-      triangles: median(s.triangles)
+      calls: quantile(dr, 0.5),
+      triangles: quantile(tr, 0.5),
+      drawsP50: quantile(dr, 0.5),
+      drawsMax: dr.length ? dr[dr.length - 1] : null,
+      trisP50: quantile(tr, 0.5),
+      trisMax: tr.length ? tr[tr.length - 1] : null
     };
   }
   var MeterCount = class {
@@ -11517,7 +11527,7 @@ postMessage({ t: "started" });
   var meterOn = null;
   function fillIn(on4, o) {
     const into = on4.o;
-    for (const name of ["label", "kit", "version", "stats", "gl"])
+    for (const name of ["label", "kit", "version", "stats", "gl", "onLive"])
       if (into[name] === void 0 && o[name] !== void 0)
         into[name] = o[name];
     if (o.onReport && !on4.told.includes(o.onReport))
@@ -11557,7 +11567,7 @@ postMessage({ t: "started" });
     const asked2 = meterAsked(search);
     if (asked2)
       return { ...asked2, visit: false };
-    return meterBridge() ? { seconds: METER.visitSeconds, to: null, note: null, visit: true } : null;
+    return meterBridge() ? { seconds: METER.visitSeconds, to: null, note: null, live: false, visit: true } : null;
   }
   var pageNow = () => typeof performance !== "undefined" ? performance.now() : Date.now();
   function markOn(t, name, by, at = pageNow()) {
@@ -11628,13 +11638,13 @@ postMessage({ t: "started" });
         });
       };
     }
-    console.info(asked2.visit ? "NSWP meter on for this browser's test log: each visit's summary goes to it when the page is hidden or left." : `NSWP meter on: ${asked2.seconds} s from 5 s after VR starts${asked2.to ? `, report offered to ${asked2.to}` : ""}${asked2.note ? `, called "${asked2.note}"` : ""}.`);
+    console.info(asked2.visit ? "NSWP meter on for this browser's test log: each visit's summary goes to it when the page is hidden or left." : `NSWP meter on: ${asked2.seconds} s from 5 s after VR starts${asked2.live ? ", with the live draw counter in the headset" : ""}${asked2.to ? `, report offered to ${asked2.to}` : ""}${asked2.note ? `, called "${asked2.note}"` : ""}.`);
     const bridge = meterBridge();
     if (bridge)
       handVisits(bridge, t, shared2, () => current?.leave());
     if (asked2.to)
       offerSend(asked2.to, keptReports());
-    const handle = { seconds: asked2.seconds, watch: (session2) => watch2(session2), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
+    const handle = { seconds: asked2.seconds, live: asked2.live, watch: (session2) => watch2(session2), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
     meterOn = { handle, o: shared2, told };
     return handle;
   }
@@ -11653,6 +11663,8 @@ postMessage({ t: "started" });
     track.run = count3;
     let firstFrame = true;
     let firstInput = true;
+    let views = 0;
+    let lastT = null;
     const input = () => {
       if (!firstInput)
         return;
@@ -11680,6 +11692,17 @@ postMessage({ t: "started" });
           markOn(track, "first frame", "kit", t);
         }
         const stats = o.stats?.();
+        if (stats?.views && stats.views > views)
+          views = stats.views;
+        if (asked2.live && o.onLive && stats) {
+          const n = stats.views && stats.views >= 1 ? stats.views : 1;
+          try {
+            o.onLive({ ...stats, views: n, frameMs: lastT === null || t <= lastT ? null : t - lastT, eye: drawsPerEye(stats.calls, stats.triangles, n), budget: DRAW_BUDGET });
+          } catch {
+          }
+        }
+        if (lastT === null || t > lastT)
+          lastT = t;
         const step = count3.frame(t, {
           scriptMs,
           ...session2.frameRate ? { hz: session2.frameRate } : {},
@@ -11742,6 +11765,7 @@ postMessage({ t: "started" });
           ...typeof layer?.fixedFoveation === "number" ? { foveation: layer.fixedFoveation } : {},
           ...session2.supportedFrameRates ? { frameRates: Array.from(session2.supportedFrameRates) } : {}
         },
+        ...views ? { views } : {},
         parts: parts4,
         whole: whole2,
         cadence: "page",

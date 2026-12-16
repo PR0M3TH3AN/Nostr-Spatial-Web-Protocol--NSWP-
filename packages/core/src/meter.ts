@@ -31,6 +31,13 @@
  * What the headset delivered (frames shown, stale or dropped by the compositor) isn't seen from a page; BitBrowser's
  * own trace says that. A rate the session doesn't give is assumed (`hzSource: "assumed"`), and a GPU time not given is
  * `"not given"`, never a guess. Each run has an id of its own, made up on the spot, to match it with the device's trace.
+ *
+ * Draws against the kit's budget (`DRAW_BUDGET`: 50 draw calls and 100,000 triangles an eye at a world's arrival,
+ * docs/backlog/quest-performance-kit.md item 3): where the engine gives its counts (`stats`, the kit's three worlds do),
+ * every part and phase has its draws' and triangles' median and most (`drawsP50`, `drawsMax`, `trisP50`, `trisMax`, a
+ * frame's, both eyes), and the report the views a frame drew (`views`: 2 in a headset that draws each eye apart). With
+ * `?meter=live` the counts are handed on each VR frame (`onLive`) as well: the kit's three worlds show them in the
+ * headset, on a small card in view, red where over. Plain `?meter` stays a clean run, with no card drawn in it.
  */
 
 /** The meter's fixed numbers. */
@@ -66,6 +73,24 @@ export const METER = {
 
 export const METER_FORMAT = "nswp-meter/1";
 
+/**
+ * The kit's draw budget, the one place it is written (the meter's live card and the trials' `expectDrawBudget` both read
+ * it): at a world's arrival, at most 50 draw calls and 100,000 triangles a frame for each eye. Per eye is per view: a
+ * headset that draws each eye apart (three's WebGLRenderer has no multiview) makes twice that a frame. Draw calls are
+ * what cost: each one costs the main thread in three.js and the browser whatever its size (Cyberspace's arrival drew
+ * 196 a frame, 24.5k triangles, with the GPU at 1.2 ms; COMBATRIG's contract 2010 drew 1,668–1,988, their submission
+ * about 23 ms of a 30–35 ms frame). The kit's own HUD and menus count in it, as the world's own things do.
+ */
+export const DRAW_BUDGET = { draws: 50, tris: 100_000, per: "eye", at: "arrival" } as const;
+
+/** A frame's draws and triangles for each eye (each view), and whether either is over `DRAW_BUDGET`. */
+export function drawsPerEye(calls: number, triangles: number, views = 1): { draws: number; tris: number; over: { draws: boolean; tris: boolean } } {
+  const n = Number.isFinite(views) && views >= 1 ? Math.round(views) : 1;
+  const draws = Math.round(calls / n);
+  const tris = Math.round(triangles / n);
+  return { draws, tris, over: { draws: draws > DRAW_BUDGET.draws, tris: tris > DRAW_BUDGET.tris } };
+}
+
 /** One part of a run, or the whole of it. Times in ms; null where nothing was given. */
 export interface MeterPart {
   part?: number;
@@ -82,8 +107,13 @@ export interface MeterPart {
   longTaskMs: number;
   gpuMedianMs: number | null;
   gpuP95Ms: number | null;
+  /** A frame's draw calls and triangles, both eyes: the median (`calls` and `drawsP50` are the same), and the most. */
   calls: number | null;
   triangles: number | null;
+  drawsP50: number | null;
+  drawsMax: number | null;
+  trisP50: number | null;
+  trisMax: number | null;
 }
 
 /** A mark on the start-up track: a world's phase or one of the kit's own, its time from the page's start, and the long tasks from it until the next mark. */
@@ -128,6 +158,8 @@ export interface MeterReport {
   hidden: number;
   gpu: "given" | "not given";
   device: { cores?: number; memoryGb?: number; eyeWidth?: number; eyeHeight?: number; foveation?: number; frameRates?: number[] };
+  /** The most views a frame drew, where the engine says (2 in a headset that draws each eye apart): draws ÷ views is an eye's, as `DRAW_BUDGET` counts. */
+  views?: number;
   parts: MeterPart[];
   whole: MeterPart;
   /** What the frame times are: the page's own frame callbacks, not the frames the headset delivered. */
@@ -138,15 +170,19 @@ export interface MeterReport {
   phases: MeterPhase[];
 }
 
-/** What `?meter`, `?meterTo` and `?meterNote` ask for, or null when the meter isn't asked for. */
-export function meterAsked(search: string): { seconds: number; to: string | null; note: string | null } | null {
+/**
+ * What `?meter`, `?meterTo` and `?meterNote` ask for, or null when the meter isn't asked for. `?meter=live` is a run of
+ * the usual length with the live counter as well (`live`).
+ */
+export function meterAsked(search: string): { seconds: number; to: string | null; note: string | null; live: boolean } | null {
   const q = new URLSearchParams(search);
   if (!q.has("meter")) return null;
   const given = q.get("meter") ?? "";
-  const n = given === "" || given === "1" ? METER.defaultSeconds : Number(given);
+  const live = given === "live";
+  const n = given === "" || given === "1" || live ? METER.defaultSeconds : Number(given);
   if (!Number.isFinite(n) || n <= 0) return null;
   const seconds = Math.round(Math.min(METER.mostSeconds, Math.max(METER.leastSeconds, n)));
-  return { seconds, to: meterAddress(q.get("meterTo")), note: meterNote(q.get("meterNote")) };
+  return { seconds, to: meterAddress(q.get("meterTo")), note: meterNote(q.get("meterNote")), live };
 }
 
 /**
@@ -205,10 +241,8 @@ function summarise(s: PartSamples): MeterPart {
   const iv = [...s.intervals].sort((a, b) => a - b);
   const sc = [...s.script].sort((a, b) => a - b);
   const gp = [...s.gpu].sort((a, b) => a - b);
-  const median = (xs: number[]) => {
-    const t = [...xs].sort((a, b) => a - b);
-    return quantile(t, 0.5);
-  };
+  const dr = [...s.calls].sort((a, b) => a - b);
+  const tr = [...s.triangles].sort((a, b) => a - b);
   return {
     frames: iv.length,
     medianMs: round1(quantile(iv, 0.5)),
@@ -223,8 +257,12 @@ function summarise(s: PartSamples): MeterPart {
     longTaskMs: Math.round(s.longTaskMs),
     gpuMedianMs: round1(quantile(gp, 0.5)),
     gpuP95Ms: round1(quantile(gp, 0.95)),
-    calls: median(s.calls),
-    triangles: median(s.triangles),
+    calls: quantile(dr, 0.5),
+    triangles: quantile(tr, 0.5),
+    drawsP50: quantile(dr, 0.5),
+    drawsMax: dr.length ? dr[dr.length - 1]! : null,
+    trisP50: quantile(tr, 0.5),
+    trisMax: tr.length ? tr[tr.length - 1]! : null,
   };
 }
 
@@ -454,8 +492,17 @@ export interface MeterOptions {
   kit?: string;
   /** The world's or the game's own version, to match reports across builds. */
   version?: string;
-  /** Calls and triangles drawn in the frame just ended (three: `() => renderer.info.render`). */
-  stats?: () => { calls: number; triangles: number } | undefined;
+  /**
+   * Calls and triangles drawn in the frame just ended (three: `() => renderer.info.render`), both eyes; and where the
+   * engine has them cheaply, its shader programs and textures, and the views the frame drew (2 in a headset that draws
+   * each eye apart). Read once a frame, only while the meter runs.
+   */
+  stats?: () => MeterStats | undefined;
+  /**
+   * With `?meter=live` only: each VR frame's counts, for a card in the headset (the kit's three worlds draw one). Not
+   * called for plain `?meter`, so a measured run has nothing extra in it.
+   */
+  onLive?: (seen: MeterSeen) => void;
   /** The context VR draws with, for the GPU's time where the browser gives a timer query. */
   gl?: WebGLRenderingContext | WebGL2RenderingContext | null;
   /** The page's query; `location.search` when left out. */
@@ -464,8 +511,29 @@ export interface MeterOptions {
   onReport?: (report: MeterReport) => void;
 }
 
+/** An engine's counts for the frame just ended (`MeterOptions.stats`). Only `calls` and `triangles` are needed. */
+export interface MeterStats {
+  calls: number;
+  triangles: number;
+  programs?: number;
+  textures?: number;
+  views?: number;
+}
+
+/** A VR frame's counts as `?meter=live` hands them on (`MeterOptions.onLive`), with each eye's against `DRAW_BUDGET`. */
+export interface MeterSeen extends MeterStats {
+  views: number;
+  /** The time since the frame before, ms; null on the first. */
+  frameMs: number | null;
+  /** Draws and triangles for each eye (each view), and whether either is over the budget. */
+  eye: ReturnType<typeof drawsPerEye>;
+  budget: typeof DRAW_BUDGET;
+}
+
 export interface MeterHandle {
   readonly seconds: number;
+  /** Whether the address asks for the live counter (`?meter=live`). */
+  readonly live: boolean;
   /** Measures this session, if no run is on (the same session twice is one run). */
   watch(session: object): void;
   /** Ends the run now (the report says it was stopped). */
@@ -693,7 +761,7 @@ let meterOn: { handle: MeterHandle; o: MeterOptions; told: ((report: MeterReport
 /** What a later caller of `startMeter` adds: each option the meter is still without, and its own `onReport`. */
 function fillIn(on: NonNullable<typeof meterOn>, o: MeterOptions): void {
   const into = on.o as Record<string, unknown>;
-  for (const name of ["label", "kit", "version", "stats", "gl"] as const) if (into[name] === undefined && o[name] !== undefined) into[name] = o[name];
+  for (const name of ["label", "kit", "version", "stats", "gl", "onLive"] as const) if (into[name] === undefined && o[name] !== undefined) into[name] = o[name];
   if (o.onReport && !on.told.includes(o.onReport)) on.told.push(o.onReport);
 }
 
@@ -743,7 +811,7 @@ type MeterWanted = NonNullable<ReturnType<typeof meterAsked>> & { visit: boolean
 function meterWanted(search: string): MeterWanted | null {
   const asked = meterAsked(search);
   if (asked) return { ...asked, visit: false };
-  return meterBridge() ? { seconds: METER.visitSeconds, to: null, note: null, visit: true } : null;
+  return meterBridge() ? { seconds: METER.visitSeconds, to: null, note: null, live: false, visit: true } : null;
 }
 
 const pageNow = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -796,7 +864,7 @@ function runId(): string {
  *
  * Every call gets the same handle, in whatever order: a game that calls it as well as the kit (every kit world does)
  * shares the one run. The first caller's options stand; a later caller's fill in any it left out (label, kit,
- * version, stats, gl), and every caller's `onReport` is told.
+ * version, stats, gl, onLive), and every caller's `onReport` is told.
  */
 export function startMeter(o: MeterOptions = {}): MeterHandle | null {
   const search = o.search ?? (typeof location !== "undefined" ? location.search : "");
@@ -834,14 +902,14 @@ export function startMeter(o: MeterOptions = {}): MeterHandle | null {
   console.info(
     asked.visit
       ? "NSWP meter on for this browser's test log: each visit's summary goes to it when the page is hidden or left."
-      : `NSWP meter on: ${asked.seconds} s from 5 s after VR starts${asked.to ? `, report offered to ${asked.to}` : ""}${asked.note ? `, called "${asked.note}"` : ""}.`,
+      : `NSWP meter on: ${asked.seconds} s from 5 s after VR starts${asked.live ? ", with the live draw counter in the headset" : ""}${asked.to ? `, report offered to ${asked.to}` : ""}${asked.note ? `, called "${asked.note}"` : ""}.`,
   );
   // A browser that takes the meter's summary is handed each visit's when the page is hidden or left.
   const bridge = meterBridge();
   if (bridge) handVisits(bridge, t, shared, () => current?.leave());
   // Reports a reload or the next link left unsent, offered again at once.
   if (asked.to) offerSend(asked.to, keptReports());
-  const handle: MeterHandle = { seconds: asked.seconds, watch: (session) => watch(session as MeterSession), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
+  const handle: MeterHandle = { seconds: asked.seconds, live: asked.live, watch: (session) => watch(session as MeterSession), stop: () => current?.stop(), phase: (name) => markOn(t, name, "world") };
   meterOn = { handle, o: shared, told };
   return handle;
 }
@@ -860,6 +928,9 @@ function meterRun(session: MeterSession, asked: MeterWanted, o: MeterOptions, tr
   track.run = count;
   let firstFrame = true;
   let firstInput = true;
+  /** The most views a frame drew, and the frame before's time (for the live counter). */
+  let views = 0;
+  let lastT: number | null = null;
   const input = () => {
     if (!firstInput) return;
     firstInput = false;
@@ -888,6 +959,16 @@ function meterRun(session: MeterSession, asked: MeterWanted, o: MeterOptions, tr
           markOn(track, "first frame", "kit", t);
         }
         const stats = o.stats?.();
+        if (stats?.views && stats.views > views) views = stats.views;
+        if (asked.live && o.onLive && stats) {
+          const n = stats.views && stats.views >= 1 ? stats.views : 1;
+          try {
+            o.onLive({ ...stats, views: n, frameMs: lastT === null || t <= lastT ? null : t - lastT, eye: drawsPerEye(stats.calls, stats.triangles, n), budget: DRAW_BUDGET });
+          } catch {
+            /* a card that failed to draw never stops the count */
+          }
+        }
+        if (lastT === null || t > lastT) lastT = t;
         const step = count.frame(t, {
           scriptMs,
           ...(session.frameRate ? { hz: session.frameRate } : {}),
@@ -945,6 +1026,7 @@ function meterRun(session: MeterSession, asked: MeterWanted, o: MeterOptions, tr
         ...(typeof layer?.fixedFoveation === "number" ? { foveation: layer.fixedFoveation } : {}),
         ...(session.supportedFrameRates ? { frameRates: Array.from(session.supportedFrameRates) } : {}),
       },
+      ...(views ? { views } : {}),
       parts,
       whole,
       cadence: "page",

@@ -2493,6 +2493,43 @@ which nearly all do. And it is the second half of a rule whose first half is
 your host's: serve your page and scripts with `Cache-Control: no-cache`
 ([NSWP-09](../protocol/09-what-a-world-owes.md)).
 
+## Measuring it: the meter's draw counter
+
+Every world that calls `addViewControls` has the headset meter
+([headset-checklist.md](headset-checklist.md), "Measuring the frame rate").
+The kit gives it the renderer's counts each frame, only while it runs:
+draw calls and triangles (both eyes), shader programs, textures, and how many
+views the frame drew. Open the world with **`?meter=live`** and a small card
+up and to the left in view, in the headset, says each eye's draws and
+triangles against the kit's budget, red where over:
+
+```
+Draws 98 an eye (2 views: 196) / 50
+Triangles 12k an eye (2 views: 25k) / 100k
+programs 23 · textures 41 · 13.9 ms
+```
+
+The budget is `DRAW_BUDGET` from `@nswp/core`, the one place it is written:
+at a world's arrival, **50 draw calls and 100,000 triangles a frame for each
+eye** (each view: a headset where each eye is drawn apart draws twice that a
+frame). The kit's own menus, hands and labels count in it; the card's own
+draws and texture don't. The card shows the most since it was last painted,
+four times a second. Plain `?meter` measures with no card; without `?meter`
+nothing is counted and nothing is drawn. The run's report
+(`NSWP-METER {...}`, `globalThis.__nswpMeter`) has the same counts as
+`drawsP50`, `drawsMax`, `trisP50` and `trisMax` in every part and phase, and
+`views`.
+
+```js
+import { DRAW_BUDGET, drawsPerEye } from "@nswp/core";
+
+const { draws, tris, over } = drawsPerEye(report.whole.drawsMax, report.whole.trisMax, report.views);
+```
+
+The counts are three's `renderer.info.render`: the last `renderer.render()`
+of the frame. A world that draws its view in more than one call (a picture
+in a picture, a pass of its own) sees only the last of them there.
+
 ## Not built
 
 - **A look that follows the visitor from world to world.** Today each site

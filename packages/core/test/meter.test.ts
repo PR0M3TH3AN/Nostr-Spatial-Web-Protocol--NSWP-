@@ -1,6 +1,6 @@
 /** The headset meter (meter.ts): the counting apart from any browser, what the address asks, and one run through a made-up session. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { browserName, keptReports, METER, METER_VISIT_FORMAT, MeterCount, meterAddress, meterAsked, meterLink, meterLinkFor, meterNote, meterPhase, meterVisitLine, resetMeterForTests, startMeter, type MeterReport, type MeterVisit } from "../src/index.js";
+import { browserName, DRAW_BUDGET, drawsPerEye, keptReports, METER, METER_VISIT_FORMAT, MeterCount, meterAddress, meterAsked, meterLink, meterLinkFor, meterNote, meterPhase, meterVisitLine, resetMeterForTests, startMeter, type MeterReport, type MeterSeen, type MeterVisit } from "../src/index.js";
 
 const P = 1000 / 72;
 
@@ -184,23 +184,59 @@ describe("MeterCount", () => {
     [10, 30, 20].forEach((calls, i) => c.frame((i + 1) * P, { calls, triangles: calls * 1000 }));
     expect(c.summary().whole).toMatchObject({ calls: 20, triangles: 20000 });
   });
+
+  it("gives draws' and triangles' median and most, in each part, the whole and each phase", () => {
+    const c = new MeterCount({ seconds: 60, warmupMs: 0 });
+    c.phase("arrival", 0);
+    c.frame(0);
+    [40, 196, 60, 50, 45].forEach((calls, i) => c.frame((i + 1) * P, { calls, triangles: calls * 125 }));
+    const want = { calls: 50, triangles: 6250, drawsP50: 50, drawsMax: 196, trisP50: 6250, trisMax: 24500 };
+    expect(c.summary().whole).toMatchObject(want);
+    expect(c.summary().parts[0]).toMatchObject(want);
+    expect(c.phases()[0]).toMatchObject({ name: "arrival", ...want });
+    // None given: null, never a guess.
+    const none = new MeterCount({ seconds: 60, warmupMs: 0 });
+    none.frame(0);
+    none.frame(P);
+    expect(none.summary().whole).toMatchObject({ drawsP50: null, drawsMax: null, trisP50: null, trisMax: null });
+  });
+});
+
+describe("the draw budget", () => {
+  it("is 50 draws and 100,000 triangles an eye at the arrival", () => {
+    expect(DRAW_BUDGET).toEqual({ draws: 50, tris: 100_000, per: "eye", at: "arrival" });
+  });
+
+  it("counts for each eye: a headset drawing each eye apart halves the frame's", () => {
+    expect(drawsPerEye(196, 24_500, 2)).toEqual({ draws: 98, tris: 12_250, over: { draws: true, tris: false } });
+    expect(drawsPerEye(100, 200_000, 2)).toEqual({ draws: 50, tris: 100_000, over: { draws: false, tris: false } });
+    expect(drawsPerEye(102, 200_002, 2).over).toEqual({ draws: true, tris: true });
+    expect(drawsPerEye(40, 1000)).toMatchObject({ draws: 40, tris: 1000 });
+    for (const odd of [0, -1, NaN]) expect(drawsPerEye(40, 1000, odd)).toMatchObject({ draws: 40 });
+  });
 });
 
 describe("what the address asks", () => {
   it("is off without ?meter, 120 s with it bare, and held between 10 and 600 s", () => {
     expect(meterAsked("")).toBeNull();
     expect(meterAsked("?perf=1")).toBeNull();
-    expect(meterAsked("?meter")).toEqual({ seconds: 120, to: null, note: null });
-    expect(meterAsked("?meter=1")).toEqual({ seconds: 120, to: null, note: null });
-    expect(meterAsked("?meter=150")).toEqual({ seconds: 150, to: null, note: null });
-    expect(meterAsked("?meter=3")).toEqual({ seconds: 10, to: null, note: null });
-    expect(meterAsked("?meter=9999")).toEqual({ seconds: 600, to: null, note: null });
+    expect(meterAsked("?meter")).toEqual({ seconds: 120, to: null, note: null, live: false });
+    expect(meterAsked("?meter=1")).toEqual({ seconds: 120, to: null, note: null, live: false });
+    expect(meterAsked("?meter=150")).toEqual({ seconds: 150, to: null, note: null, live: false });
+    expect(meterAsked("?meter=3")).toEqual({ seconds: 10, to: null, note: null, live: false });
+    expect(meterAsked("?meter=9999")).toEqual({ seconds: 600, to: null, note: null, live: false });
     expect(meterAsked("?meter=abc")).toBeNull();
-    expect(meterAsked("?meter=150&meterTo=192.168.68.82:8898")).toEqual({ seconds: 150, to: "192.168.68.82:8898", note: null });
+    expect(meterAsked("?meter=150&meterTo=192.168.68.82:8898")).toEqual({ seconds: 150, to: "192.168.68.82:8898", note: null, live: false });
+  });
+
+  it("asks for the live counter with ?meter=live, a run of the usual length", () => {
+    expect(meterAsked("?meter=live")).toEqual({ seconds: 120, to: null, note: null, live: true });
+    expect(meterAsked("?meter=live&meterNote=arrival")).toMatchObject({ live: true, note: "arrival" });
+    expect(meterAsked("?meter=lively")).toBeNull();
   });
 
   it("carries a run's name from its link, plain and short", () => {
-    expect(meterAsked("?meter=60&meterTo=192.168.68.82:8898&meterNote=B%20optimised")).toEqual({ seconds: 60, to: "192.168.68.82:8898", note: "B optimised" });
+    expect(meterAsked("?meter=60&meterTo=192.168.68.82:8898&meterNote=B%20optimised")).toEqual({ seconds: 60, to: "192.168.68.82:8898", note: "B optimised", live: false });
     expect(meterNote("D, cadence+log 2")).toBe("D, cadence+log 2");
     expect(meterNote("  A   today's  build  ")).toBe("A todays build");
     expect(meterNote('<img src=x onerror="1">')).toBe("img srcx onerror1");
@@ -487,12 +523,76 @@ describe("startMeter", () => {
     expect(fewer.runs.length + fewer.runsLeftOut!).toBe(400);
   });
 
-  it("does nothing unless the address asks", () => {
-    const { xr } = madeUpXr();
+  it("does nothing unless the address asks: no counts read, nothing handed on, no session wrapped", async () => {
+    const { xr, sessions } = madeUpXr();
     vi.stubGlobal("navigator", { xr, userAgent: "test" });
     const before = xr.requestSession;
-    expect(startMeter({ search: "?perf=1" })).toBeNull();
+    const stats = vi.fn(() => ({ calls: 1, triangles: 2 }));
+    const onLive = vi.fn();
+    expect(startMeter({ search: "?perf=1", stats, onLive })).toBeNull();
     expect(xr.requestSession).toBe(before);
+    const session = (await xr.requestSession("immersive-vr")) as unknown as { requestAnimationFrame: (cb: (t: number) => void) => number };
+    const loop = () => session.requestAnimationFrame(loop);
+    loop();
+    for (let t = 0; t < 7000; ) sessions[0]!.frame((t += P));
+    expect(stats).not.toHaveBeenCalled();
+    expect(onLive).not.toHaveBeenCalled();
+  });
+
+  it("hands each frame's counts on with ?meter=live, each eye's against the budget, and reports their median and most", async () => {
+    vi.useFakeTimers();
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "x" });
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const reports: MeterReport[] = [];
+    const seen: MeterSeen[] = [];
+    let n = 0;
+    const handle = startMeter({
+      search: "?meter=live",
+      stats: () => (n++ % 10 === 0 ? { calls: 196, triangles: 24_500, programs: 23, textures: 41, views: 2 } : { calls: 80, triangles: 9000, programs: 23, textures: 41, views: 2 }),
+      onLive: (s) => seen.push(s),
+      onReport: (r) => reports.push(r),
+    })!;
+    expect(handle.live).toBe(true);
+    expect(handle.seconds).toBe(120);
+    const session = (await xr.requestSession("immersive-vr")) as unknown as EventTarget & { requestAnimationFrame: (cb: (t: number) => void) => number };
+    const loop = () => session.requestAnimationFrame(loop);
+    loop();
+    let t = 0;
+    while (t < 7000) sessions[0]!.frame((t += P));
+    // Every frame from VR's first, warm-up included.
+    expect(seen.length).toBe(n);
+    expect(seen[0]).toMatchObject({ calls: 196, views: 2, programs: 23, textures: 41, frameMs: null, eye: { draws: 98, tris: 12_250, over: { draws: true, tris: false } }, budget: DRAW_BUDGET });
+    expect(seen[1]).toMatchObject({ calls: 80, eye: { draws: 40, over: { draws: false } } });
+    expect(seen[1]!.frameMs).toBeCloseTo(P, 5);
+    session.dispatchEvent(new Event("end"));
+    vi.advanceTimersByTime(METER.settleMs);
+    const r = reports[0]!;
+    expect(r.views).toBe(2);
+    expect(r.whole).toMatchObject({ drawsP50: 80, drawsMax: 196, trisP50: 9000, trisMax: 24_500 });
+    expect(r.parts[0]).toMatchObject({ drawsP50: 80, drawsMax: 196 });
+  });
+
+  it("hands nothing on for plain ?meter: a measured run has no card in it", async () => {
+    vi.useFakeTimers();
+    const { xr, sessions } = madeUpXr();
+    vi.stubGlobal("navigator", { xr, userAgent: "x" });
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const onLive = vi.fn();
+    const reports: MeterReport[] = [];
+    const handle = startMeter({ search: "?meter=10", stats: () => ({ calls: 30, triangles: 900 }), onLive, onReport: (r) => reports.push(r) })!;
+    expect(handle.live).toBe(false);
+    const session = (await xr.requestSession("immersive-vr")) as unknown as EventTarget & { requestAnimationFrame: (cb: (t: number) => void) => number };
+    const loop = () => session.requestAnimationFrame(loop);
+    loop();
+    let t = 0;
+    while (t < 7000) sessions[0]!.frame((t += P));
+    session.dispatchEvent(new Event("end"));
+    vi.advanceTimersByTime(METER.settleMs);
+    expect(onLive).not.toHaveBeenCalled();
+    // No views said: none in the report.
+    expect(reports[0]!.views).toBeUndefined();
+    expect(reports[0]!.whole).toMatchObject({ drawsP50: 30, drawsMax: 30, trisMax: 900 });
   });
 
   it("measures a run through a session, buzzes at each part, and reports when VR ends", async () => {
