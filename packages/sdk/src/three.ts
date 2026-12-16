@@ -36,6 +36,8 @@ import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
 
+// Every label (textSprite, speechSprite) drawn from one shared atlas, one draw a page (label-atlas.ts).
+export { AtlasLabel, ATLAS_PAGE, labelAtlas, setLabelText, type LabelOptions } from "./label-atlas.js";
 export { createPresence, createRoomIds, speechSprite, textSprite, type AvatarInfo, type OwnHeldDoes, type OwnHold, type Presence, type PresenceOptions, type RoomHead } from "./presence.js";
 // The tag over the holding hand that says its presses ("Trigger Fire", "B Reload"), for a world that draws its own
 // held thing without the kit's hand (`presence.holdOwn` draws it for you).

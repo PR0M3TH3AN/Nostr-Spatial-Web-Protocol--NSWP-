@@ -3084,3 +3084,43 @@ door.
   `sign.scale.copy(natural).multiplyScalar(viewScale(distance, { at: 6 }))`,
   where `at` is the distance it was made to be read from. It stops shrinking
   and growing at `least` and `most`.
+
+### Labels share one atlas
+
+Every label the kit writes is drawn from one shared atlas (`label-atlas.ts`):
+`textSprite` and `speechSprite`, so door names, the starter worlds' boards, the welcome
+sign, people's name cards and speech bubbles. Each was a draw of its own (a
+sprite with its own texture); now every label on a page of the atlas is one
+draw, a page for each eye in a headset. Six of the eight starter worlds had
+their labels as their biggest cost (9 to 19 draws an eye).
+
+- **What a world maker does: nothing.** A label is still a `THREE.Sprite`, put
+  where you put it and following whatever it hangs from (a name card follows
+  its head). Move it, hide it (`visible`, or its material's), fade it
+  (`material.opacity`), turn off its depth test, give it a `renderOrder`, aim a
+  ray at it, and give it back with `material.map.dispose(); material.dispose()`
+  as before. It is drawn at the same canvas size, so it is as sharp as it was.
+- **New words on a label you keep:** `setLabelText(label, words)` from
+  `nswp-sdk/three` draws it again in place. Only its own rectangle is sent to
+  the graphics card; a label that grows past its rectangle moves to a new one.
+  It works on a label of its own too. Making a new label each time also works,
+  as long as you give the old one back.
+- **How it is drawn:** pages of 1024 × 1024, labels packed in shelves with
+  their edges drawn again round them (so the page's smaller pictures never
+  bleed one label into the next), a new page when one is full. Each page is
+  one InstancedMesh of quads, turned to face the eye in the shader exactly as
+  three's sprite is (same middle, same size, rotation and size attenuation),
+  with each eye's own view in a headset. Labels in a different state (depth
+  test off, another `renderOrder`, other layers) are a mesh of their own on
+  that page. A page's labels are drawn farthest first, as three sorts sprites;
+  the page itself is sorted against other things seen through by the middle
+  of its labels.
+- **The way out:** `textSprite(text, color, width, { atlas: false })` and
+  `speechSprite(text, width, { atlas: false })` give a sprite of its own,
+  exactly as before. Use it for a label that must be sorted on its own against
+  something see-through right beside it. A label bigger than a page draws
+  itself the same way, by itself.
+- **What it costs a frame:** the atlas reads each label once a frame, when
+  three draws its scene (`scene.onBeforeRender`; a world's own is kept, set
+  before or after). Only labels drawn are written, nothing is made new, and a
+  page's figures are sent only when something on it changed.
