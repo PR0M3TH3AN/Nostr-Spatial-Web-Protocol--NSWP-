@@ -2107,3 +2107,24 @@ see the card only when the Airlock shows, which is why step 1 turns asking on. T
 4. **Turn asking off again** if you prefer doors straight through.
 
 **Say:** whether the card showed, whether the picture loaded, and what its label said.
+
+## 105. A far door by the trigger, and the kit's words under the arm menu (three minutes; once the kit release after 0.165.0 is live)
+
+Two faults the trials found that you would have met on the Quest. Both were in the kit and our worlds' page, and both
+are fixed. Tried only in a made-up Quest 3, never on a real one.
+
+- **A far door:** pointing level at a door too far to go through, then pulling the trigger, often did nothing. It
+  should take you one step towards the door. Whether the step happened depended on where your hand had last pointed at
+  the floor.
+- **The words under the arm menu:** what the kit says when you press a row (Profile pictures, say) was placed under the
+  middle of the menu. On the arm the menu lies nearly flat, so the words were beneath it, hidden by the menu itself.
+  They now hang below the menu's near edge, where you can read them.
+
+1. **A far door:** in the Grove, stand well back from a door (ten steps or more). Point straight at it, level, without
+   pointing at the floor first, and pull the trigger.
+   - Expect: one jump towards it, stopping short of it. Never through it.
+2. **The words:** turn your left palm up, press the arch on your forearm to open the menu, and look at it. Open People
+   and press "Profile pictures".
+   - Expect: a line about pictures appears just below the menu, readable, not covered by it.
+
+**Say:** whether the trigger on a far door stepped you towards it the first time, and where the words showed.

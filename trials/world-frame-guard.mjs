@@ -1,7 +1,7 @@
 // A world whose own `update` throws every frame (sites/shared/world.ts, its frame's steps each under a guard,
 // packages/sdk/src/frame-guard.ts): in this checkout's Grove under its built rules.
 //
-//   - In a made-up Quest 3 (iwer), entered with a real press of Enter VR: the scene still draws, B opens the menu,
+//   - In a made-up Quest 3 (iwer), entered with a real press of Enter VR: the scene still draws, the menu opens from the arch on the left forearm,
 //     and the menu's own "Leave VR" row, pointed at and pressed with the trigger, ends the session.
 //   - At a desk: the scene still draws, M opens the menu, W walks.
 //   - Each way: the failure is said in the console once (one guard line, nothing raw), and the visitor is told once,
@@ -13,7 +13,7 @@
 //   npm run trial -- trials/world-frame-guard.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, siteRules, fulfill, releaseRead } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, siteRules, fulfill, releaseRead, openArmMenu } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.test";
@@ -100,14 +100,10 @@ try {
     await ev(() => { for (const side of ["left", "right"]) window.__xr.controllers[side].position.y = 0.6; });
     await breakIt(w, "headset");
 
-    const press = async (side, id) => {
-      await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 1), [side, id]);
-      await page.waitForTimeout(350);
-      await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 0), [side, id]);
-      await page.waitForTimeout(350);
-    };
-    await press("right", "b-button");
-    check("headset: B opens the menu", !!(await until(() => ev(() => window.__nswpTest.console.describe().open), 5000)), await ev(() => window.__nswpTest.console.describe()));
+    // Opened as a visitor opens it, from the arch on the left forearm: no controller button opens it since the owner's
+    // word of 2026-12-09 (docs/backlog/headset-menu-on-the-arm.md). This pressed B until then, and failed since.
+    const openNow = await openArmMenu(page);
+    check("headset: the menu opens from the arch on the left forearm", !!openNow?.open, openNow);
     await page.waitForTimeout(700);
 
     /** Point a controller at a place in the room, from just below and beside the eyes (as menu-in-headset.mjs). */
@@ -185,7 +181,10 @@ try {
     // Its own again: the world's update runs, and nothing more is said.
     await ev(() => window.__nswpTest.breakWorldUpdate(false));
     await page.waitForTimeout(800);
-    check("desk: put right, nothing more is said", w.guardLines.length === 1 && (await ev(() => window.__said.length)) === 1, { guard: w.guardLines.length, said: await ev(() => window.__said) });
+    // Nothing more of the fault: its words said once in all. Other words the kit says meanwhile are not the guard's: the
+    // room this world joins on arrival, among the stand-in relays, says "You are in the room" (since 2026-12-15).
+    const saidNow = await ev(() => window.__said);
+    check("desk: put right, nothing more is said of it", w.guardLines.length === 1 && saidNow.filter((s) => s === WORDS).length === 1, { guard: w.guardLines.length, said: saidNow });
     await w.ctx.close();
   }
 } finally {

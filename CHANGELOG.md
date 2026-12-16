@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset, the trigger on a far door steps towards it again.** Our worlds' page tested a step towards a far door against the floor the ray last met, which is none for a level ray at a door, so the step was often refused. A step towards a door the ray met skips that test.
+- **The kit's words under the arm menu can be read** (`console.ts`). The said line hung 2 cm under the middle of the menu's box in the room. On the arm the menu lies nearly flat, so the words were beneath it, hidden by it. They now hang below the menu's own lower edge, in its own frame: the near edge on the arm, and where it was for an upright menu.
+- **Trials: `openArmMenu` in `trials/lib.mjs`** opens the headset menu as a visitor does, from the arch on the left forearm. `forward-repaint`, `headset-said` and `world-frame-guard` used it in place of Y or B, which have opened nothing since 2026-12-09. `headset-said` now looks at the row it presses. `world-frame-guard`'s desk check counts the guard's words, not the room's "You are in the room". `arm-place` waits for headset frames after each pose.
+
 - **Trials: `releaseRead` and `headsetFrames` in `trials/lib.mjs`.** A made-up controller's trigger is now let go and held let go until the headset has read it. 23 trials that released it after only a wait now use it, so a release and the next pull can no longer fall between two headset frames (the race behind `arm-menu-still`'s B and C).
 
 - **`arm-menu-still` holds each trigger release until the headset has read it.** Its B and C checks failed in about half its runs, from before #1776. The trial let go and pulled again, aimed at the next tab, within one headset frame, so the arch's press was never read. C then aimed at where You sits on a menu put away. It now waits two headset frames around each release and reads where You rests with the menu open. 8 runs out of 8 pass. It was the trial, not the kit.
