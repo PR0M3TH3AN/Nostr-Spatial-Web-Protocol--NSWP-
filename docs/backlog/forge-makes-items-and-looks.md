@@ -9,9 +9,9 @@
   - The kit: making, signing and saving items and looks from a page (NSWP builder).
   - Astra and the owner: the Forge's mesh editor and its make-an-item and make-a-look screens.
   - BitLogin: suggesting the host in a new account's file-server list (kind 10063), with the person's yes.
-- **State:** building. On NSWP main: item tag vectors (1834, and for a thing for sale 1844) and `makeItem` (1843, with
-  a held thing's script). Kit next: `signer.look`, `makeLook` and `publishLook`, with two presses (save, then sign)
-  until BitLogin's one-press look is live. BitLogin's `item` ask and its look with the model's bytes are on its beta
+- **State:** building. On NSWP main: item tag vectors (1834, and for a thing for sale 1844), `makeItem` (1843, with
+  a held thing's script), and `signer.look`, `makeLook` and `publishLook` (1857), with two presses (save, then sign)
+  until BitLogin's one-press look is live. BitRelay's Blossom is live (2026-12-16) and in `FILE_HOSTS`. BitLogin's `item` ask and its look with the model's bytes are on its beta
   (its PR 234); they are not yet live at bitlogin.network.
 - **Decided (2026-12-16):**
   - Scripted items are in the first version. The owner: "let's go ahead and use scripted items in the first version

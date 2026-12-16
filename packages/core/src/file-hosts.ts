@@ -19,9 +19,11 @@ export const FILE_HOST_LIST_KIND = 10063;
 
 /**
  * The kit's own default file hosts: hosts BitBlocks runs, each serving files named by their hashes. The Grove keeps
- * them, under both its names while the move to bitportal.network goes on (the owner, 2026-12-05): the same files.
+ * the starter items, under both its names while the move to bitportal.network goes on (the owner, 2026-12-05): the
+ * same files. BitBlocks' Blossom server keeps what people make and save there (the Forge's items and looks; BitRelay,
+ * approved by the owner 2026-12-16), so others see them even where it isn't on their own list.
  */
-export const FILE_HOSTS: readonly string[] = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"];
+export const FILE_HOSTS: readonly string[] = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/", "https://blossom.bitblocks.network/"];
 
 /**
  * File hosts that are one host under two names, each group the same files: the Grove while it moves to
