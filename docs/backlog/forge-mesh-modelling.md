@@ -1,0 +1,58 @@
+# Mesh modelling in the Forge, like Blender, in VR
+
+- **Asked:** 2026-12-16, by the owner: "let's talk about some possible mesh geometry building, like something that a
+  user would do in Blender, but done inside of our Forge world. What could that look like, and what features should
+  we start with?" It's part of the Forge studio ([forge-character-studio.md](forge-character-studio.md)), and he'll
+  design the mesh editor with Astra.
+- **Who:** Astra and the owner (the Forge). The kit, for picking, budgets and GLB export, where every world needs them.
+- **State:** asked. The first set below is the orchestrator's proposal, for Astra and the owner to settle.
+
+## What the Forge has to build on
+
+- Voxel and brush sculpting, with marching cubes turning the voxel field into a mesh (`sites/forge/src/voxel/mc.ts`),
+  undo on Y or B, a wrist tool palette, God's-eye scale, and a 1.8 m figure for scale.
+- The studio's shared loop: spatial comments to an agent, a live reload, and a one-press publish to Blossom.
+
+## A proposed first set (v1)
+
+- **Primitives:** box, cylinder, sphere, capsule, plane and cone, placed and sized with the hands.
+- **Direct manipulation:**
+  - Grab to move, and two hands to rotate and scale.
+  - Precision mode: hold a button to move at one tenth the speed.
+  - Snapping to a grid and to 15° steps.
+- **Edit modes:** object, face, edge and vertex. Select by pointing a ray or touching with a fingertip, and add to the
+  selection with a second press.
+- **The core operations:** extrude, inset, bevel, loop cut, merge, delete and flip normals. These build most props
+  and characters.
+- **Mirror symmetry** on a chosen axis, for characters, vehicles and weapons.
+- **Subdivision preview:** edit a low cage and see it smoothed (Catmull-Clark, one or two levels), baked on export.
+- **Materials:** a palette of colours, a few presets (metal, wood, cloth, glass, emissive), and vertex colour painting.
+- **Voxel to mesh:** turn a sculpted blob into an editable mesh (marching cubes, then decimation).
+- **A budget meter:** triangles and draws against the Quest's budget and the kit's model budget, shown as you build.
+- **Undo and redo** for every operation, plus saved versions.
+- **Reference images:** an image placed as a plane to model against, for example a sketch from a phone.
+- **Export:** GLB through the kit's makeItem and publishLook, at one press.
+
+## Later (v2 and on)
+
+- Booleans (union, difference, intersect) on manifold meshes, for example manifold-3d in WebAssembly, run in a
+  worker.
+- Sculpt brushes on a mesh (grab, smooth, inflate, crease), with remeshing.
+- Automatic UV unwrap, and painting textures in VR.
+- Rigging: fit a template skeleton and weight it automatically, so the studio's motion capture can drive the mesh.
+- Voice commands ("extrude ten centimetres", "mirror on x").
+- Retopology over a sculpt.
+
+## Notes for building it
+
+- **Data:** keep the mesh as a half-edge structure in a worker, and the display as three.js buffers updated only
+  where they changed.
+- **Picking:** a bounding-volume tree (three-mesh-bvh) for rays and fingertips.
+- **Saving:** save the edit history as a small recipe, the way terrain is saved today, as well as the baked GLB. A
+  model can then be reopened and edited, and an agent can read and propose steps.
+- **Comfort:** world-locked gizmos sized to the hand, haptics on snap, and no tiny targets.
+
+## Must not
+
+- Publish without the person's press.
+- Export a model past the kit's budget without saying so.

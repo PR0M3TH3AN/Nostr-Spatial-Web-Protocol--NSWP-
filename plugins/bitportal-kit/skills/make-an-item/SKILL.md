@@ -54,7 +54,8 @@ node vendor/nswp/nswp-cli.js make-item lantern.glb --title "Brass lantern" --hos
 - `--title` and `--host` are required. `--host` is the https address the item's files will be served from: in a world made from the template, the world's own address (`url` in `world.json`) with `/items/` after it. Do not make one up.
 - `--files items` copies the model, named `<sha256>.glb`, into the world's `items/` folder. The template's build serves `items/` at `/items/` with `Access-Control-Allow-Origin: *`, and `npm run check` fails if an item made there names a file at the world's address that isn't built. Serve an item's files from no other folder.
 - `--out` writes the description to a file. Without it the description goes to standard output.
-- `--d` sets the item's name (lower-case letters, digits and hyphens). Left out, it is made from the title. `--summary` adds a sentence about it.
+- `--d` sets the item's name (lower-case letters, digits and hyphens). Left out, it is made from the title, or from the model's hash where the title has no letters for one. `--summary` adds a sentence about it.
+- `--kind` says what it is for (from the kit after 0.166.0): `held` (the default, below), `placed` (in a room only, nothing to hold) or `worn` (on the head, as a hat: within a hat's far smaller limits, 100,000 bytes, 800 triangles, 8 meshes, no picture, no skeleton, and nothing to bump into).
 
 What it writes is the least an item is: its name (`d`), its title, its model, its size, one box to bump into, and that it can be held. A material named `tint:<slot>` becomes a colour the holder can choose. Where it has to guess how the item is held, it says so.
 
