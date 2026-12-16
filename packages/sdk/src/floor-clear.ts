@@ -115,6 +115,8 @@ const hits: THREE.Intersection[] = [];
  * (2026-12-09).
  * A box is a little larger than what it holds: just round something, the ring may not show where a triangle would
  * have let it.
+ * Anything marked `userData.nswpFar` is passed over whole: scenery far off that is never between the eye and the
+ * floor, such as the environment's skyline (one shape round the whole place, whose box always holds the eye).
  */
 export function floorIsClear(raycaster: THREE.Raycaster, floorPoint: THREE.Vector3, roots: readonly THREE.Object3D[], o: FloorClearOptions = {}): boolean {
   const ray = raycaster.ray;
@@ -180,7 +182,7 @@ export function floorIsClear(raycaster: THREE.Raycaster, floorPoint: THREE.Vecto
     return crossedNearer(mesh, ray, reach, raycaster);
   };
   const walk = (obj: THREE.Object3D): void => {
-    if (!clear || !obj.visible || o.skip?.(obj)) return;
+    if (!clear || !obj.visible || obj.userData.nswpFar || o.skip?.(obj)) return;
     const mesh = obj as THREE.Mesh;
     if (mesh.isMesh && !(mesh.material && (mesh.material as THREE.Material).transparent) && !tryOne(mesh)) {
       clear = false;
