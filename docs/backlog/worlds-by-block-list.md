@@ -136,9 +136,11 @@ wolvic 0086; the orchestrator's answers of 2026-12-16).
   the operator's signed kind-30078 lists (`bitportal:governance:address-deny:v1`, `user-deny:v1`) as BitPortal reads them.
   Each is checked against the operator key pinned in the browser; the newest per `d`, entries from its own tags. The
   file's unsigned conveniences are not used, so a server can serve a stale list but can't add a block.
-- **Matched through the world's own manifest:** every publisher key and world on the door's origin gives `37300:key:d`,
-  blocked if on the worlds list, or its maker if the key is on the makers list. **A site with no manifest can't be
-  matched and gets no warning.**
+- **Matched as BitPortal's Airlock matches:** by the blocked world's own announcement, which the file carries
+  (`worldEvents`, each as its maker signed it, checked, its coordinate on the worlds list): the origin its `url` names.
+  A site can't dodge that by dropping its manifest. And through the world's own manifest: every publisher key and
+  world on the door's origin gives `37300:key:d`, or its maker if the key is on the makers list. An operator's own
+  world is never blocked.
 - **A warning, not a stop:** "BitPortal's operators have blocked this world" (or its maker), Go back and Go anyway. A
   blocked world never goes straight through; no door waits for the read. Lists not read yet are said so; a file over a
   week old is said to be out of date and still applies.
