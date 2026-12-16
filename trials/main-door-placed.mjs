@@ -12,7 +12,9 @@
 //     the Travel tab's first row does; pointed at, it names where it leads;
 //   - the same world arrived at with no main place has no such door; nor does one whose arrival names a main place on
 //     another site than its Airlock (dropped whole by the kit);
-//   - what it costs: the draw calls at arrival with and without it, in each world, against the kit's 50 at a desk.
+//   - what it costs: the door itself at most 2 draws and 2,500 triangles, as drawn (the orchestrator, 2026-12-15); and
+//     each world's draw calls at arrival with and without it, reported against the kit's 50, not failed, until the kit's
+//     draw-budget tools bring worlds under (docs/backlog/quest-performance-kit.md, item 3).
 // What is real: the worlds as built, their rules, the kit in them, the click. Made up: the headset. Stand-ins: the client (its Airlock and main
 // place, on portal.example), and every host (refused; no socket is answered, so nothing presses the page but the mouse).
 //
@@ -30,8 +32,11 @@ const MAIN = { title: "Cyberspace", url: `${CLIENT}/walk/cyberspace/` };
 const WORLDS = JSON.parse(readFileSync(join(NSWP, "sites", "sites.json"), "utf8")).worlds;
 const NAMES = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(WORLDS);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".wasm": "application/wasm" };
-/** The kit's most draw calls at a desk (docs/backlog/headset-calls-per-eye.md). */
+/** The kit's most draw calls at a desk (docs/backlog/headset-calls-per-eye.md): reported against, not failed. */
 const CALLS_MOST = 50;
+/** The most the main door itself may cost to draw. */
+const DOOR_DRAWS = 2;
+const DOOR_TRIANGLES = 2500;
 const OUT = join(SHOTS, "main-door-placed");
 mkdirSync(OUT, { recursive: true });
 
@@ -98,7 +103,7 @@ const open = async (name, main, headset = false) => {
     ev(() => {
       const v = window.__nswpTest.mainDoorView?.() ?? null;
       if (!v) return null;
-      return { at: v.at.map((n) => Math.round(n * 100) / 100), screen: v.mid, front: v.front };
+      return { at: v.at.map((n) => Math.round(n * 100) / 100), screen: v.mid, front: v.front, draws: v.draws, triangles: v.triangles };
     });
   const calls = async () => {
     const seen = [];
@@ -151,6 +156,8 @@ try {
         const inView = d.screen.ahead && d.screen.x > 0 && d.screen.x < 1100 && d.screen.y > 0 && d.screen.y < 700;
         check(n("in view from where the visitor arrives"), inView, d);
         results[n("where")] = d.at;
+        results[n("the door's own cost")] = { draws: d.draws, triangles: d.triangles };
+        check(n(`the door itself is at most ${DOOR_DRAWS} draws and ${DOOR_TRIANGLES} triangles`), d.draws <= DOOR_DRAWS && d.triangles <= DOOR_TRIANGLES, { draws: d.draws, triangles: d.triangles });
       }
       withDoor = await w.calls();
       await w.page.screenshot({ path: join(OUT, `${name}-desk.png`) });
@@ -208,7 +215,7 @@ try {
       check(n("with no main place, no such door"), placed === null && (await bare.door()) === null, placed);
       const without = await bare.calls();
       results[n("draw calls at arrival, without and with")] = [without, withDoor];
-      check(n(`the door keeps the view within the kit's ${CALLS_MOST} calls where it was`), without > CALLS_MOST || withDoor <= CALLS_MOST, [without, withDoor]);
+      results[n(`the world's calls at arrival against the kit's ${CALLS_MOST}`)] = withDoor > CALLS_MOST ? `over: ${withDoor} (${without} without the door)` : `within: ${withDoor}`;
     } finally {
       await bare.ctx.close();
     }

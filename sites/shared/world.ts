@@ -520,7 +520,7 @@ type TestHooks = {
   /** The doors' windows, where a preview is shown (null where none yet), and a ripple on one of them from a point. */
   windows?: () => (THREE.Mesh | null)[];
   /** The main place's door, where the kit placed one: where it is, and its middle and the floor before it on the screen. */
-  mainDoorView?: () => { at: number[]; mid: { x: number; y: number; ahead: boolean }; front: { x: number; y: number; ahead: boolean } } | null;
+  mainDoorView?: () => { at: number[]; mid: { x: number; y: number; ahead: boolean }; front: { x: number; y: number; ahead: boolean }; draws: number; triangles: number } | null;
   rippleDoor?: (i: number, at: number[], strength?: number) => void;
   /** Where a crossing stands: arriving in the chamber, its doors opening, leaving, or none. */
   crossing?: () => string;
@@ -1251,7 +1251,19 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const p = v.clone().project(camera);
       return { x: Math.round(((p.x + 1) / 2) * innerWidth), y: Math.round(((1 - p.y) / 2) * innerHeight), ahead: p.z < 1 };
     };
-    return { at: [at.x, at.z], mid: screen(at.clone().setY(at.y + 1.3)), front: screen(front) };
+    // What it costs to draw, as it is: the meshes it draws and their triangles.
+    let draws = 0;
+    let triangles = 0;
+    g.traverseVisible((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh && !(o as THREE.Sprite).isSprite) return;
+      const material = m.material as THREE.Material | THREE.Material[];
+      if (Array.isArray(material) ? !material.some((x) => x.visible) : !material.visible) return;
+      draws++;
+      const geo = m.geometry;
+      triangles += (geo.index ? geo.index.count : (geo.getAttribute("position")?.count ?? 0)) / 3;
+    });
+    return { at: [at.x, at.z], mid: screen(at.clone().setY(at.y + 1.3)), front: screen(front), draws, triangles };
   };
   hooks.rippleDoor = (i, at, strength) => {
     const w = gates[i]?.window;
