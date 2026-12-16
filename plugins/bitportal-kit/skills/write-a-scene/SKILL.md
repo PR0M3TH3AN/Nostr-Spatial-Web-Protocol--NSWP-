@@ -81,7 +81,7 @@ Each of these is under "Writing a scene" in `RULES.md`. Read that section whole.
 - **Add nothing to the moment of arriving or leaving.** No splash screen, no "click to start", no confirmation before a portal.
 - **Everything works by pointing and selecting.** Never make a stick, a grip or a button the only way to do something a visitor needs. In VR listen for `select` only.
 - **Buttons come from `ctx.controls`.** `ctx.controls.add({ id, section, label, icon, act })` appears on a flat screen and in a headset. HTML buttons cannot be reached in a headset.
-- **Text a visitor must read belongs in the scene**: `textSprite()` from `nswp-sdk/three`.
+- **Text a visitor must read belongs in the scene**: `textSprite()` from `nswp-sdk/three`. Every label the kit draws (`textSprite`, `speechSprite`, door signs, name cards) comes from one shared atlas: one draw for each page of labels, not one each. Nothing to do for it: place, hide, fade and dispose a label as any sprite. To change its words, `setLabelText(label, words)` draws it again in place. `{ atlas: false }` as the last argument gives a sprite of its own, as before, for a label that must be sorted on its own against something see-through beside it.
 - **Sound goes through `ctx.sounds.play(cue)`.** No `<audio>` tags, no audio contexts of your own, nothing from another site. Sound of the world's own (a choir, an organ, a machine) is made in `ctx.audio.context` and connected to `ctx.audio.music` or `ctx.audio.effects`, never to the context's destination, so it is at the visitor's own volume and in the room's echo. Anything drawn to go with a sound of your own (a mouth, a hammer, a light on the beat) goes by the time it is heard, not scheduled: `ctx.audio.context.currentTime - heardLatency(ctx.audio.context)` (`heardLatency` from `nswp-sdk/music`: what the browser says, Bluetooth adding 150 to 250 ms, and the visitor's own "Sound comes late? Nudge" from the Sound tab on top). The kit's choir already does.
 - **The words of what is sung**: for a performance of the world's own, `ctx.captions(singer)` shows its words on the visitor's screen and in a headset as they are sung (NSWP-18), following the visitor's own "Words of what is sung". Don't show the words another way where they turned it off.
 - **A room that sounds like one**: `"acoustics": { "reverb": { "decay": 4.5 } }` in `world.json` (a hall 2, stone 4 to 6 seconds); `ctx.acoustics(…)` changes it as the visitor walks; `ctx.holdMusicBack(reason)` steps the place's music back for a performance and returns how to bring it up. "Room echo" is the visitor's to turn off.
@@ -125,7 +125,7 @@ A standalone headset draws every frame twice, 72 to 90 times a second, on a phon
 
 To measure rather than guess, open the world with `?meter` in the headset: it reports frame times and missed frames for a fixed run, as docs/headset-checklist.md, "Measuring the frame rate", says.
 
-`new MeshBuilder()` from `nswp-sdk/home` collects everything that stays still into one mesh. `src/scenes/game.ts` shows it.
+`new MeshBuilder()` from `nswp-sdk/home` collects everything that stays still into one mesh. `src/scenes/game.ts` shows it. Labels need nothing: the kit already draws them all from one atlas (docs/controls-kit.md, "Labels share one atlas").
 
 ## After every change
 

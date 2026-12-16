@@ -20,6 +20,9 @@
  * - **Headset:** point at a line and pull the trigger, as the kit's menus are pressed. The stick isn't taken: it
  *   walks, and the wrist menu is as it always is.
  *
+ * Given a `voice` (`nswp-sdk/voice`, where the world switches it on), each line is also heard, in the character's own
+ * voice, from where they stand; the lines they may say next are made while the visitor chooses, and closing stops it.
+ *
  * Walking away (`WALK_AWAY`) ends it. A line is text: drawn, never run. A conversation can't press the visitor's menu
  * or ask anything of their signer: its effects are the runner's few, and an order is the world's to check.
  *
@@ -86,6 +89,8 @@ export interface AddTalkOptions {
    * may be on its way (`savedStories(...)` is): the panel opens once it is here.
    */
   host: Omit<DialogueHost, "say" | "store"> & { say?(text: string): void; store: StoryStore | Promise<StoryStore> };
+  /** Keep the choices in view on flat screens even when summoned from a menu facing away. */
+  frameReplies?: boolean;
   camera: THREE.Camera;
   /** Where the panel hangs: the scene, or the world's root. */
   parent: THREE.Object3D;
@@ -100,6 +105,37 @@ export interface AddTalkOptions {
    * closes: a Docent (`speaking`) or anything with the same call.
    */
   face?: { speaking(seconds: number): void };
+  /**
+   * Their voice: each line heard as it is shown (`nswp-sdk/voice`'s `createVoice`, or anything with the same calls).
+   * It may be on its way (the world loads it when first wanted): lines said before it is here are only shown.
+   */
+  voice?: TalkVoice | Promise<TalkVoice>;
+}
+
+/** What a talk asks of a voice: `nswp-sdk/voice`'s `Voice` is one. */
+export interface TalkVoice {
+  /** Say a line as `who`, from `where` (`pan` -1 left to 1 right, `gain` 0 to 1). True if it was heard. */
+  say(who: string, text: string, where?: { pan: number; gain: number }): Promise<boolean>;
+  /** Lines `who` may say soon: made ahead. */
+  expect?(who: string, lines: readonly string[]): void;
+  /** Stop whatever is being said. */
+  hush?(): void;
+}
+
+/**
+ * Where a character is heard from, by a listener's ears: `pan` -1 full left to 1 full right, by the side they are on
+ * from the way `camera` faces. Near enough to talk to, they are heard at full loudness.
+ */
+export function talkHeardFrom(camera: THREE.Object3D, who: THREE.Object3D): { pan: number; gain: number } {
+  const ear = camera.getWorldPosition(new THREE.Vector3());
+  const to = who.getWorldPosition(new THREE.Vector3()).sub(ear);
+  to.y = 0;
+  if (to.lengthSq() < 0.09) return { pan: 0, gain: 1 };
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+  right.y = 0;
+  if (right.lengthSq() < 1e-6) return { pan: 0, gain: 1 };
+  const pan = right.normalize().dot(to.normalize());
+  return { pan: Math.round(Math.max(-1, Math.min(1, pan)) * 1000) / 1000, gain: 1 };
 }
 
 /** What the panel shows now, for a test or a world that draws its own. */
@@ -183,6 +219,13 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
 
   let runner: DialogueRunner | null = null;
   let store: StoryStore | null = null;
+  // The voice, once it is here: a world loads it when first wanted.
+  let voice: TalkVoice | null = null;
+  if (o.voice)
+    void Promise.resolve(o.voice).then(
+      (v) => void (voice = v),
+      () => void 0,
+    );
   void Promise.resolve(o.host.store).then(
     (s) => void (store = s),
     () => void 0,
@@ -213,6 +256,17 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
         draw();
         o.face?.speaking(lineSeconds(shown(text)));
         o.host.say?.(text);
+        // Heard as well as shown, from where they stand; the line before it stops. The voice takes out what is only
+        // shown (a maker's face or sound marks), and the marks shade how it is said.
+        if (voice) {
+          voice.hush?.();
+          void voice.say(o.name, text, talkHeardFrom(o.camera, o.who)).catch(() => false);
+        }
+      },
+      // What they may say next, made while the visitor chooses.
+      expect: (lines) => {
+        o.host.expect?.(lines);
+        voice?.expect?.(o.name, lines);
       },
     });
     return runner;
@@ -403,11 +457,32 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     if (thing === o.who || (thing === undefined && controls.moving() === "intense" && !o.presenting() && ahead())) openIt();
   });
 
-  let placedAspect = 0;
+  const forward = new THREE.Vector3(), rightward = new THREE.Vector3(), orientation = new THREE.Quaternion();
+  let placedAspect = 0, side = 1;
   const place = (force = false) => {
     o.camera.getWorldPosition(eyes);
     const cam = o.camera as THREE.PerspectiveCamera;
     const aspect = cam.isPerspectiveCamera ? cam.aspect : 0;
+    if (o.frameReplies && cam.isPerspectiveCamera && !o.presenting()) {
+      // Keep the sheet in the camera plane. The panel and its ray targets use the same transform.
+      cam.getWorldQuaternion(orientation);
+      const halfHeight = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+      const halfWidth = halfHeight * aspect;
+      const far = Math.max(way()==="touch"?TALK_PANEL.phoneFar:TALK_PANEL.far,
+        TALK_PANEL.wide/(1.8*halfWidth), sheet.scale.y/(1.5*halfHeight));
+      if (force || placedAspect!==aspect) {
+        o.who.getWorldPosition(there);
+        rightward.set(1,0,0).applyQuaternion(orientation);
+        side = there.sub(eyes).dot(rightward)>0 ? -1 : 1;
+        placedAspect=aspect;
+      }
+      const offset = Math.min(TALK_PANEL.beside, Math.max(0,far*halfWidth*.9-TALK_PANEL.wide/2));
+      forward.set(side*offset,-Math.min(.1,far*halfHeight*.1),-far).applyQuaternion(orientation).add(eyes);
+      panel.position.copy(panel.parent ? panel.parent.worldToLocal(forward) : forward);
+      if(panel.parent)panel.parent.getWorldQuaternion(panel.quaternion).invert().multiply(orientation);
+      else panel.quaternion.copy(orientation);
+      return;
+    }
     if (!force && eyes.distanceTo(placedFrom) < 0.4 && aspect === placedAspect) return;
     placedFrom.copy(eyes);
     placedAspect = aspect;
@@ -459,6 +534,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     open = false;
     runner?.leave();
     o.face?.speaking(0);
+    voice?.hush?.();
     turn = null;
     panel.visible = false;
     listen(false);

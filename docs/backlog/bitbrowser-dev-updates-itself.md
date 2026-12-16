@@ -26,3 +26,19 @@
   on the first launch.
 - **State:** the laptop half built and merged (BitBrowser 83, wolvic 0039, 2026-12-15); the public half briefed to
   BitBrowser (2026-12-15). The landing page's half is `bitbrowser-landing`.
+
+## Always the newest, from either feed (the owner, 2026-12-16)
+
+On 19f the headset's update check never asked the laptop (no `/newest.json` request from 12-15 15:34, though its
+debug log reached the same address at 00:35), so "Check for updates" said he was current while 19h sat on both
+feeds; a website download then saved as `.bin` and would not install. The owner: "can we prevent this from happening
+again? Why cant it just install the latest version?"
+
+In 19i (BitBrowser PR 120):
+- The check always reads the public `dev.json`, and the laptop's `/newest.json` too when an address is set, and
+  offers whichever is newer by `built_ms`. An unreachable laptop is skipped, never a dead end.
+- It says what happened: which feed offered the build, "Laptop not reachable; checked the public feed", or "You
+  have the newest (19h)", never a bare "latest" after a failed check.
+- Web downloads keep their real name (`.apk` from the redirect's content-disposition or type) and an app opens the
+  system installer (wolvic 0072).
+- Every build is published to both feeds, as before.

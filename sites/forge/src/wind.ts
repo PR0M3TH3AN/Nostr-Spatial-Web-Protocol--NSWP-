@@ -69,6 +69,7 @@ export class Wind {
     const phase = this.elapsed * 1.46 - 0.46 * (v.x * x + v.y * z);
     return this.power * (1 - this.variation * (0.5 - 0.5 * Math.sin(phase)));
   }
+  get interacted(){return this.touched || !!navigator.userActivation?.hasBeenActive;}
   touch() {
     this.touched = true;
   }
@@ -78,7 +79,7 @@ export class Wind {
     if (this.wait > 0) return;
     this.wait = 0.12;
     if (this.power < 0.005 && !this.audible) return;
-    if (!(this.touched || navigator.userActivation?.hasBeenActive) || kit.audio.context.state !== "running") return;
+    if (!this.interacted || kit.audio.context.state !== "running") return;
     const { x, z } = kit.head;
     const force = underwater ? 0 : overview ? this.sample(0, 0) * 0.32 : this.sample(x, z);
     this.audible = force > 0.005;

@@ -24,6 +24,7 @@ import { MENU_LIMITS, MENU_SHOW_KEEP_MS, menuFileKind, type MenuFileKind } from 
 import { onClientSignIn, setMenuPlace } from "../client-frame.js";
 import { plainPress } from "../means.js";
 import { placeAll, rowsKept } from "./rows-kept.js";
+import { keysKept } from "./bar-keys.js";
 import { ICONS, type IconName } from "./icons.js";
 import { portHere, type WorldPort } from "./port.js";
 import { keepSheet } from "./sheet-box.js";
@@ -39,7 +40,7 @@ const A = MARK.arch;
 const L = MARK.sill;
 import { ago } from "./feed.js";
 import { chatParts } from "./chat.js";
-import { archSwaps, sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiView } from "./model.js";
+import { archSwaps, sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiPinView, type UiView } from "./model.js";
 import { createHoldWatch, isSummons } from "./summon.js";
 import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
@@ -809,6 +810,66 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   let barLed = "";
   /** What the bar's keys were last drawn from. */
   let barDrawn = "";
+  // The bar's keys, each the same button for as long as its id is on the bar (`bar-keys.ts`): made anew at every
+  // change, a key reached with Tab lost the keys and a key a controller had chosen was let go, so the visitor's next
+  // press of it did nothing (Performance, 2026-12-16, a press lost when the bar was rebuilt on a busy page). What a
+  // key shows is changed in place, and a press acts on what the key is at the press, not on what it was when made.
+  // The lines between the client's keys, the world's, the things kept and the tabs pinned are kept the same way.
+  type BarSlot = { key: string; at: number; item?: UiItemView; pin?: UiPinView; on?: boolean };
+  /** What each key's face was drawn from: an icon by name, or a picture by its number (`markOf`). */
+  const barFaces = new WeakMap<Element, string>();
+  const setAttr = (e: Element, name: string, v: string | null) => {
+    if (v === null) e.removeAttribute(name);
+    else if (e.getAttribute(name) !== v) e.setAttribute(name, v);
+  };
+  const setText = (e: Element | null, v: string) => {
+    if (e && e.textContent !== v) e.textContent = v;
+  };
+  const patchKey = (b: HTMLElement, s: BarSlot) => {
+    const item = s.item;
+    const pin = s.pin;
+    if (!item && !pin) return;
+    setAttr(b, "class", item ? `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}` : "key pin normal");
+    setAttr(b, "aria-label", item ? (item.world ? `${item.label}, from ${item.world}` : item.label) : `${pin!.label}: a tab you keep on your bar`);
+    setAttr(b, "aria-pressed", item ? (item.on === null ? null : String(item.on)) : String(!!s.on));
+    if (b.style.getPropertyValue("--i") !== String(s.at)) b.style.setProperty("--i", String(s.at));
+    setText(b.querySelector(".name"), item ? item.short : pin!.label);
+    setText(b.querySelector("kbd"), item ? item.key : pin!.key);
+    // A thing they keep there: its picture, drawn small, where the place's own keys have an icon.
+    const arch = b.querySelector(".arch");
+    if (!arch) return;
+    const picture = item?.kept ? (item.picture?.() ?? null) : null;
+    const name = item ? (item.icon ?? "door") : (pin!.icon ?? "menu");
+    const drawnFrom = picture ? `picture ${markOf(picture)}` : `icon ${name}`;
+    if (barFaces.get(arch) === drawnFrom) return;
+    barFaces.set(arch, drawnFrom);
+    let face: Node | null = icon(name);
+    if (picture) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 96;
+      try {
+        c.getContext("2d")?.drawImage(picture, 0, 0, 96, 96);
+        face = c;
+      } catch {
+        /* its icon, then */
+      }
+    }
+    arch.replaceChildren(...(face ? [face] : []));
+  };
+  const barKeys = keysKept<BarSlot, ChildNode>(
+    (s) => s.key,
+    (key) => {
+      if (key.startsWith("|")) return el("i", { class: "theirs", "aria-hidden": "true" });
+      const b = el("button", { class: "key", type: "button" }, el("span", { class: "arch" }), el("span", { class: "sill" }), el("span", { class: "name" }), el("kbd", { class: "num mono" }));
+      b.addEventListener("click", () => {
+        const s = barKeys.now(key);
+        if (s?.item) press(s.item);
+        else if (s?.pin) openPin(s.pin.id);
+      });
+      return b;
+    },
+    (node, s) => patchKey(node as HTMLElement, s),
+  );
   const rows = el("div", { class: "rows" });
   // Where more of the list is above or below what shows, that edge fades (`scrollMore`): told as it is scrolled, as
   // its room changes size, and after each drawing (`draw`).
@@ -2005,55 +2066,22 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // A kept thing's picture comes when its model has been fetched: the bar is drawn again when it does.
     const barNow = JSON.stringify([view.hotbar, view.pins, open ? section : "", view.hotbar.map((i) => (i.kept && i.picture ? markOf(i.picture()) : 0))]);
     if (barNow !== barDrawn) {
-      clearChoice();
       barDrawn = barNow;
       const firstKept = view.hotbar.findIndex((i) => i.kept);
       const firstWorld = view.hotbar.findIndex((i) => !!i.world && !i.kept);
-      hotbar.replaceChildren(
-        ...view.hotbar.flatMap((item, i) => {
-          // A thing they keep there: its picture, drawn small, where the place's own keys have an icon.
-          const picture = item.kept ? (item.picture?.() ?? null) : null;
-          let face: Node | null = icon(item.icon ?? "door");
-          if (picture) {
-            const c = document.createElement("canvas");
-            c.width = c.height = 96;
-            try {
-              c.getContext("2d")?.drawImage(picture, 0, 0, 96, 96);
-              face = c;
-            } catch {
-              /* its icon, then */
-            }
-          }
-          const b = el(
-            "button",
-            { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
-            el("span", { class: "arch" }, face),
-            el("span", { class: "sill" }),
-            el("span", { class: "name" }, item.short),
-            el("kbd", { class: "num mono" }, item.key),
-          );
-          b.style.setProperty("--i", String(i));
-          b.addEventListener("click", () => press(item));
-          // The world's keys, apart from the client's own; and the things they keep, apart from the place's own keys.
-          if (i === firstWorld && i > 0) return [el("i", { class: "theirs", "aria-hidden": "true" }), b];
-          return i === firstKept && i > 0 ? [el("i", { class: "theirs", "aria-hidden": "true" }), b] : [b];
-        }),
-        // The tabs they pinned, after the place's own keys: each brings the menu up on its tab, or puts it away.
-        ...(view.pins.length && view.hotbar.length ? [el("i", { class: "theirs", "aria-hidden": "true" })] : []),
-        ...view.pins.map((pin, i) => {
-          const b = el(
-            "button",
-            { class: "key pin normal", type: "button", "aria-label": `${pin.label}: a tab you keep on your bar`, "aria-pressed": String(open && section === pin.id) },
-            el("span", { class: "arch" }, icon(pin.icon ?? "menu")),
-            el("span", { class: "sill" }),
-            el("span", { class: "name" }, pin.label),
-            el("kbd", { class: "num mono" }, pin.key),
-          );
-          b.style.setProperty("--i", String(view.hotbar.length + i));
-          b.addEventListener("click", () => openPin(pin.id));
-          return b;
-        }),
-      );
+      const slots: BarSlot[] = [];
+      view.hotbar.forEach((item, i) => {
+        // The world's keys, apart from the client's own; and the things they keep, apart from the place's own keys.
+        if (i === firstWorld && i > 0) slots.push({ key: "|world", at: i });
+        else if (i === firstKept && i > 0) slots.push({ key: "|kept", at: i });
+        slots.push({ key: `key ${item.id}`, at: i, item });
+      });
+      // The tabs they pinned, after the place's own keys: each brings the menu up on its tab, or puts it away.
+      if (view.pins.length && view.hotbar.length) slots.push({ key: "|pins", at: view.hotbar.length });
+      view.pins.forEach((pin, i) => slots.push({ key: `pin ${pin.id}`, at: view.hotbar.length + i, pin, on: open && section === pin.id }));
+      barKeys.lay(hotbar, slots);
+      // The key a controller or the wheel had chosen stays chosen while it is still on the bar.
+      if (choice && !barKeys.holds(choice)) clearChoice();
       bar.hidden = view.hotbar.length === 0 && view.pins.length === 0;
       // What leads the bar is what is in hand (Fire and Reload lead it): new at its head, the bar goes back to its start
       // so a visitor who had slid it along sees them. Otherwise a bar they slid stays where they left it.
@@ -2649,7 +2677,25 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
     stay(whole);
   });
-  const stop = controls.subscribe(draw);
+  // At most one redraw a frame for what the controls say changed (Performance, 2026-12-15): on Cyberspace's arrival the
+  // HUD redrew 15 to 50 times a second, 113 of 270 redraws within a frame of the last, each building the whole view. The
+  // first change in a frame draws at once, as before; any more in that frame are drawn once, a frame's time later. Draws the
+  // HUD asks for itself (a press, opening a tab) and the slow tick are unchanged. A timer, not requestAnimationFrame: a
+  // headset browser may stop the page's own frames while it shows an immersive session, and a queued draw must not wait
+  // for the visitor to leave VR.
+  let framed: ReturnType<typeof setTimeout> | undefined;
+  let queued = false;
+  const drawSoon = () => {
+    if (framed) return void (queued = true);
+    framed = setTimeout(() => {
+      framed = undefined;
+      if (!queued) return;
+      queued = false;
+      drawSoon();
+    }, 16);
+    draw();
+  };
+  const stop = controls.subscribe(drawSoon);
   // Something in the world asks for the menu on one of its sections: pressing someone's picture asks for People.
   // The page is given the keys while the chat is open with nothing holding them: they go to the box to write in.
   // A page in a frame can't take the keys for itself (a browser lets it only at a press in it), so when the chat is
@@ -2726,6 +2772,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       vv?.removeEventListener("resize", onViewport);
       vv?.removeEventListener("scroll", onViewport);
       stop();
+      // A redraw queued in the last 16 ms (`drawSoon`) is not drawn on a HUD that has gone.
+      clearTimeout(framed);
+      framed = undefined;
+      queued = false;
       stopAsking();
       removeEventListener("focus", onPageFocus);
       removeEventListener("resize", onWindowSize);

@@ -93,3 +93,85 @@
   K1.2 (the lock-keeper as its own classic script, BitLogin 203) with 199, 200, 202 and 204. The release goes when its
   gate is green and ceb4898's live check is written. Then the production deploy, the after-release checks, and BitPortal
   vendors it.
+
+## The phone's QR is the only way shown by default (the owner, 2026-12-16)
+
+- **The owner:** "also on bitlogin. This QR login method should be the only method users see by defaiult. Not the pair
+  code. That should be hidden under other or something".
+- **What it means (sent to BitLogin the same day):**
+  - On the phone, /pair/ shows only the QR, "Show a code for the headset to scan"; the typed code and "Find the
+    headset" go under a small "Other ways to sign in".
+  - On the headset, where `nswp.scanCode` exists (BitBrowser), only "Scan your phone's code" shows; the typed code goes
+    under the same "Other ways".
+  - Where nothing can scan (Quest Browser, a desktop), the typed code stays the visible way: it is the only one that
+    works there.
+  - World menus' "Sign In using Phone" and the account page's "Sign in with your phone" follow the same order.
+- **Found the same day:** a BitLogin release could leave a phone running new pages over the old release's scripts
+  until every tab closed (sw.js looked a page folder up as `pair/`, not `pair/index.html`). The fix ships first, then
+  QR-first, and words as soon as no relay connects rather than after the code's 3 minutes.
+
+## BitBrowser offers sign-in at first launch, and has a BitLogin section in Settings (the owner, 2026-12-16)
+
+- **The owner:** "Can we have bitbrowser offer the user to login when its first launched? And there should be a login
+  with bitlogin section in the settings."
+- **The shape (the orchestrator, for UX):** the "Welcome to BitBrowser" screen's main button is "Sign in with your
+  phone" (with a quieter "Not now"), opening bitlogin.network/headset/, where BitBrowser's scan reads the phone's QR.
+  Settings gets a "BitLogin" section near the top: "Sign in with your phone", "Your BitLogin account". BitBrowser still
+  holds no keys or account data; it only opens BitLogin's pages, in its own panel in VR. Sent to BitBrowser and
+  BitLogin the same day.
+
+## Signed in means no per-world Allow; an "are you sure?" for the action is fine (the owner, 2026-12-16)
+
+- **The owner:** "if logged in it should do what you asked without any login prompt. It can still ask, "are you
+  sure?" but if the user is logged in with bitbrowser and its clear that they are acting as themselved in the world
+  then no extra login should be needed. We can always add this back in later if we need to".
+- **So:** BitLogin drops its once-per-world Allow before a world signs, posts or pays as a signed-in visitor.
+  Actions that matter keep one plain "are you sure?" naming the action and the world (for money: what, how much, to
+  whom). BitBrowser already gives BitLogin's frame its storage in every world (wolvic 0066), so a BitBrowser visitor
+  sees neither prompt. Sent to BitLogin the same day.
+
+## BitBrowser shows who you are once signed in (the owner, 2026-12-16)
+
+> "and when a user logs in with bitlogin inside the bitbrowser settings then there should be some animation or
+> confirmation and a new profile area they can see their account in. Bassic user interface stuff so the user knows if
+> they are in the account they are trying to be in. Load in their profile image from nostr on the search bar and have
+> that a clickable link to their bitbrowser page for bitlogin"
+
+- **A confirmation on sign-in:** a short "Signed in as <name>" moment with their picture, in Settings and wherever the
+  sign-in finished.
+- **A profile area in Settings › BitLogin:** picture, name, npub, and which account it is; Sign out and Switch account.
+- **Their Nostr picture in the address bar:** pressing it opens their BitLogin page in BitBrowser.
+- **How the browser learns it:** BitLogin's own top-level pages call `nswp.signedIn({npub, name, picture})` (chromium
+  0034); the browser keeps only those public fields, never a key. The picture comes from their kind 0 profile.
+- **Who:** BitBrowser (engine call, Settings area, address-bar button, the confirmation); BitLogin (calls it on sign-in,
+  on /connect/, and `signedIn(null)` on sign-out).
+
+**And every open site follows (the owner, the same minute):** "and once logged in, any site that is open, refreshed or
+whatever shuld be logged in now." BitLogin's frames tell each other when the account changes (same origin, same store),
+each tells its world "state changed", and the world (the kit's identity row, BitPortal's shell) takes it up live, with
+no reload and no Allow. A reload or a newly opened site is signed in from the start. Sign-out follows the same way.
+
+## See the phone through the headset while pairing (the owner, 2026-12-16)
+
+The owner, on 19h: "why cant the camera scan the QR code? And why does it not show like a floating window to the
+outside? For either entering a code into the phone or scaninning from the phones QR. This shuld be a foalting panel
+fixed to the users face that can cut through all the bitbrowser screens and hands and controllers to see the phone in
+my hand."
+
+- **Passthrough window (BitBrowser, 19j):** while BitLogin's pairing page is up, either way (typing the headset's
+  code on the phone, or scanning the phone's QR), a head-locked floating window of live passthrough, below centre
+  where a hand holds a phone, drawn over every BitBrowser panel, hand and controller. It closes when pairing ends;
+  the visitor can move or close it. BitBrowser picks the way (XR_FB_passthrough layer, a compositor hole, or the
+  headset camera feed in a panel) by cost at 72 Hz.
+- **The scan on 19h still fails for him:** BitBrowser lists every failure path of scanCode after 0069 and gives each
+  its own words on screen (19i), so a failure can be read out with no laptop log.
+
+## "Device", not "Headset": the phone signs in any device (the owner, 2026-12-16)
+
+The owner: "in bitlogin for our signing with phone, can we change the wording from "Headset" to "Device"? So we can use that same method for login with a website from phone or whatever?"
+
+- The phone sign-in is a general "sign in on another device with your phone" flow: a headset, a laptop's browser, a TV, any website.
+- Every visitor-facing "headset" in that flow says "device" (or "this device" / "the other device"), on both the device's page and the phone's pair page. "Headset" stays only where something really is headset-only.
+- /headset/ keeps working as an address, since BitBrowser and BitPortal link to it. /device/ serves the same page.
+- A desktop browser on a website gets the same code-or-QR choice as a headset.
+- Owner: BitLogin, after NA9. Sent 2026-12-16.

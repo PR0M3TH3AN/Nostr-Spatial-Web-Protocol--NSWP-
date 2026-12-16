@@ -40,6 +40,25 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 **B. In your Quest 3S**
 
+- **93. Let the laptop measure the Quest** (ten minutes, with your brother; his headset): developer mode shows a
+  Developer tab, but on 2026-12-16 the headset offered no debugging connection over USB, on the laptop or the desktop.
+  To try: in his Meta Horizon phone app, turn Developer mode off, wait 10 seconds, turn it on; restart the headset;
+  check his developer organisation is verified at developers.meta.com; plug into the laptop and press Allow on
+  "Allow USB debugging?". Then Performance measures Cyberspace, COMBATRIG and the Cathedral in BitBrowser with no one
+  wearing it, leaving nothing on the headset.
+- **94. Sign in with your phone, the whole loop** (five minutes; once BitBrowser 19f or 19g is in the update feed):
+  the first launch's "Sign in with your phone", your phone's QR, then every world knowing you with no Allow. See 94 below.
+- **97. The window to your room while you sign in** (five minutes; once BitBrowser 19j is in the update feed): open
+  BitLogin's sign-in, see your real room in a small window low in front of you, your hands gone and the pointer kept.
+- **98. The menu the right size from the first seconds** (two minutes; live since kit 0.162.0): cross from one world to
+  another, press Menu within two seconds, and it is about the size it is on your wrist, close in front; turn a palm up
+  and it goes on to that forearm without growing. See 98 below.
+- **99. COMBATRIG's horizon, buildings and rails in your headset** (five minutes; once COMBATRIG #58 is live): the far
+  hills your trial pictures were missing, with nothing floating in the sky, and the buildings, roads and railway the
+  headset now draws in far fewer pieces. See 99 below.
+- **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
+  label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
+  95 below.
 - **74. BitBrowser with no questions** (five minutes; build bitbrowser-noask3, not yet tried in a headset): see 74 below.
 - **75. Singers in step with your Bluetooth headphones** (five minutes; live since kit 0.150.0): see 75 below.
 - **77. The menu on your arm, and the same HUD everywhere** (five minutes; live since kit 0.149.0): what you asked for on
@@ -1889,3 +1908,99 @@ loader, then far fewer draw calls. So expect better, not smooth yet.
 
 **Say:** whether it feels better than tonight, and anything that looks broken (missing, black, flickering). The log
 gives the frame rates.
+
+## 94. Sign in with your phone, the whole loop (five minutes; once BitBrowser 19f or 19g is in the update feed)
+The orchestrator tells you when the update is in the feed. It brings BitLogin's QR sign-in to the headset, and a
+world no longer asks you to Allow once you are signed in.
+
+1. In BitBrowser: Settings › Privacy › "Check for updates now", Install, then confirm on the headset.
+2. Settings › BitLogin › "Sign in with your phone". On your phone, open bitlogin.network/pair/; it shows a QR.
+3. On the headset, press "Scan your phone's code" and look at the phone's QR.
+   - Expect: "Signed in" within a few seconds, with Done.
+4. Open a world from BitPortal and enter VR.
+   - Expect: the world knows your name and picture, with no Allow or sign-in step.
+
+**Say:** anything that asked you to type, press Allow, or waited long; and whether the scan found the QR easily.
+
+## 95. Names over each other in a room (three minutes, with a second visitor; once the next kit release is live)
+The kit now draws a world's labels and glows together in one page (the label atlas), which cuts draws in every world.
+Labels in one page sort together against other see-through things, so one case is worth a look with two people.
+
+1. With a second visitor, join a room in the Tour and stand so the Docent's name card and the other visitor's name
+   overlap in your view.
+   - Expect: both names readable; neither vanishes behind the other or flickers as you move.
+
+**Say:** any name that disappears, flickers or looks cut at its edges.
+
+## 97. The window to your room while you sign in (five minutes; once BitBrowser 19j is in the update feed)
+
+Your ask, 2026-12-16: a floating window to the outside, fixed to your face, cutting through every BitBrowser screen
+and your hands, so you can see the phone in your hand. BitBrowser wolvic 0077 (PR 125).
+
+1. **Where it opens:** open BitLogin's sign-in (bitlogin.network/headset/) or your account page (/connect/). A
+   rectangle of your real room appears a little below straight ahead, where you'd hold a phone, about 45 cm away.
+   It's about the size of a phone held sideways, with some margin.
+2. **It stays on your face:** turn and tilt your head; it moves with you.
+3. **It covers everything:** BitBrowser's window, the toolbar, the pointer, your hands. Point at the page behind
+   it: the pointer still works.
+4. **Hands gone, pointer kept:** while it's up, the hand or controller models are gone, but the pointer line and
+   its dot stay.
+5. **What closes it:** Back (a second Back goes back as usual), signing in, or leaving for another site. Coming
+   back to the page, or starting a QR scan, opens it again. Your hands come back each time it closes.
+6. **Scanning:** with the window up, the scan no longer turns your whole view to the room. Hold the phone's QR
+   inside the window.
+7. **Never over a world:** it doesn't show over a running VR world.
+8. **Not in this first build:** dragging it, or a close bar. It always opens in the same place.
+
+Say back: did it appear where you hold your phone, could you read your phone's screen through it (the code, and
+the QR), and did your hands stay out of the way? If anything is off, say which number.
+
+## 98. The menu the right size from the first seconds (two minutes; live since kit 0.162.0)
+
+Your words, 2026-12-16: "they got big when i was in VR. The menus got very large". Right after you cross into a
+world, the headset tells the page where your hands are a moment after the session starts. A menu opened in that
+moment came up full size, a metre ahead (three times its size on your wrist), and stayed that big. Since kit 0.162.0
+(NSWP #1776) it opens at your wrist's size, close in front, and goes on to your forearm when you turn a palm up.
+
+1. **Straight after a crossing:** in any world, go through a door to another world. As soon as the new world is
+   there, within about two seconds, press the small Menu arch low in front of you.
+   - Expect: the menu about as big as it is on your wrist, about 45 cm in front, a little below your eyes. Not a
+     big sheet a metre away.
+2. **Your hands come:** keep the menu open and hold both controllers (or hands) down at your sides for a moment.
+   - Expect: the menu stays the same size, where it opened.
+3. **Onto your arm:** turn your left palm up in front of you, as to read a watch.
+   - Expect: the menu goes on to that forearm, lying beside it, the same size as before. It doesn't grow or jump
+     in size.
+4. **As before, once settled:** close it, wait a few seconds, then turn a palm up and open the menu from the arch
+   on your forearm as usual.
+   - Expect: exactly as it was before this fix.
+
+**Say:** whether the first menu after a crossing was wrist-sized or big; and if anything grew, jumped or opened far
+away, at which step.
+
+## 99. COMBATRIG's horizon, buildings and rails in your headset (five minutes; once COMBATRIG #58 is live)
+
+Your words, 2026-12-16: "there are alot of missing terrain and floating rocks or plants in your screenshots". In a
+headset the far hills and mesas had been painted over by the sky since 2026-12-13, so the trees, rocks and lamps on
+them hung in the air; the desk was never affected. COMBATRIG #58 brings the hills back. Since 2026-12-15 the headset
+also draws COMBATRIG's facades, lot pads, roads, buildings, the hangar and the railway as merged pages: in the
+cockpit about 400 fewer draws a frame than before them. Measured only in a made-up headset on the laptop.
+
+1. **The horizon:** in BitBrowser with the test log on, arrive at COMBATRIG from BitPortal, Deploy a contract, and
+   sit in the cockpit for a minute, looking all round.
+   - Expect: hills and mesas along the horizon, the trees and rocks standing on them. Nothing floating in the sky.
+2. **Buildings and roads:** look at the buildings near and far, the roads and the lot pads under them.
+   - Expect: as on the desk: walls whole, windows in place, roads lying flat on the ground. Nothing black, missing
+     or flickering.
+3. **The railway:** walk or drive until the railway line is in sight. Look at it from the cockpit, then on foot,
+   close up and down the line. If there's a tunnel, look into its mouth.
+   - Expect: rails, sleepers and ballast as on the desk, with no gaps, doubled rails or flicker; the tunnel mouth
+     whole.
+4. **The hangar:** get out on foot and go into the hangar beside you at the start.
+   - Expect: its walls and roof whole and its lights on. The big plain wall you see from the cockpit is its outside,
+     in shade, as designed.
+5. **Out and back in:** leave VR from the menu, then enter VR again.
+   - Expect: everything as before, with no long pause on the way back in.
+
+**Say:** whether the horizon looks right now; anything black, missing, floating or flickering, and at which step;
+and whether it feels smoother than your first COMBATRIG try. The log gives the frame rates.

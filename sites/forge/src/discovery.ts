@@ -1,6 +1,6 @@
 import { DEFAULT_RELAYS, getTagValue, queryRelays, type NostrEvent } from "@nswp/core";
 import { askOwn } from "../../../packages/sdk/src/relay-book.js";
-import { newest, openPost } from "./cloud.js";
+import { newest, inspectPost, openPost } from "./cloud.js";
 import { catalog, publisher, readLevel, type Door } from "./doors.js";
 import type { Document } from "./library.js";
 
@@ -73,12 +73,12 @@ export async function scan(events: NostrEvent[], doors: Door[], current: () => b
     )
       continue;
     try {
-      const { info, recipe } = await openPost(e);
+      const { info, recipe } = await inspectPost(e);
       const door = reviewed.get(e.id);
-      const s = recipe.studio;
+      const s = recipe?.studio;
       const category =
         door?.kit ??
-        (s?.zones?.some(p=>p.kind!=="boundary") || s?.signs?.some((p) => p.action !== "none")
+        (!recipe ? "Blossom" : s?.zones?.some(p=>p.kind!=="boundary") || s?.signs?.some((p) => p.action !== "none")
           ? "Interactive"
           : s?.blocks.length
             ? "Architecture"

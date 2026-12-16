@@ -68,6 +68,7 @@ var NSWP = (() => {
     loading: () => loading3,
     main: () => main,
     mainDoor: () => mainDoor,
+    mainDoorPlaces: () => mainDoorPlaces,
     menu: () => menu,
     model: () => model,
     moved: () => moved,
@@ -107,7 +108,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.160.2";
+  var KIT_VERSION = "0.162.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -12665,8 +12666,8 @@ postMessage({ t: "started" });
     }
     if (took === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
       const more = (await foundRelays({ not: tried, now, ...o.query ? { query: o.query } : {} })).open;
-      for (let round2 = 0; round2 < BACKUP_ROUNDS && took === 0; round2++) {
-        const batch = more.slice(round2 * BACKUP_AT_ONCE, (round2 + 1) * BACKUP_AT_ONCE);
+      for (let round3 = 0; round3 < BACKUP_ROUNDS && took === 0; round3++) {
+        const batch = more.slice(round3 * BACKUP_AT_ONCE, (round3 + 1) * BACKUP_AT_ONCE);
         if (!batch.length) break;
         const last = await publish(batch, event).catch(() => ({ relays: Object.fromEntries(batch.map((r) => [r, "error: not sent"])) }));
         learnFrom(last.relays, now());
@@ -18170,8 +18171,9 @@ ${e.o.says}`;
     hosts.set(controlsOf(controls2), host);
   }
   var VR_ASIDE_SAYS = {
-    // BitLogin's sign-in window, as a desk gets it: the visitor signs in in that window, on this device.
-    "sign-in": "Taking you out of VR to sign in, in BitLogin's own window. Press Back into VR when you're done.",
+    // BitLogin's sign-in, as a desk gets it, on this device: its panel over the world where the client draws one
+    // (BitPortal), else its window. The line says neither: what they see is BitLogin, to sign in (2026-12-16).
+    "sign-in": "Taking you out of VR to sign in with BitLogin. Press Back into VR when you're done.",
     // BitLogin's /headset/ page, pairing a phone (`signInFromPhone`, `createFromPhone`): the visitor finishes on the phone.
     phone: "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
     secure: "Taking you out of VR to secure your account on BitLogin's page. Press Back into VR when you're done.",
@@ -18182,7 +18184,7 @@ ${e.o.says}`;
     file: "Taking you out of VR to choose a file on this device. Press Back into VR when you're done."
   };
   var VR_WINDOW_SAYS = {
-    "sign-in": "BitLogin's window is open, here in VR. Sign in there, and you stay where you are.",
+    "sign-in": "BitLogin is open, here in VR. Sign in there, and you stay where you are.",
     phone: "BitLogin's page is open, here in VR. Finish on your phone, then press Back into VR on it.",
     secure: "BitLogin's page is open, here in VR, to secure your account. Close it when you're done.",
     wallet: "BitLogin's page for your account is open, here in VR. Close it when you're done.",
@@ -19053,7 +19055,7 @@ ${e.o.says}`;
     let changing = false;
     let starting = null;
     let disposed = false;
-    let round2 = 0;
+    let round3 = 0;
     let endTimer;
     let graceTimer;
     let retryTimer;
@@ -19143,13 +19145,13 @@ ${e.o.says}`;
         return;
       }
       const said3 = due ? await askAbout(r) : "unknown";
-      if (disposed || mine !== round2) return;
+      if (disposed || mine !== round3) return;
       if (said3 === "stands") return openUp(r);
       if (state !== "ending") shut(said3 === "taken-back" ? "taken-back" : "unchecked");
     };
     const look = async (ended = false) => {
       if (disposed || state === "free") return;
-      const mine = ++round2;
+      const mine = ++round3;
       const signer = opts.signer();
       if (signer && !unwatch) unwatch = signer.onChange(() => void look());
       const buyer = signer?.state === "unlocked" ? signer.pubkey : null;
@@ -19172,7 +19174,7 @@ ${e.o.says}`;
       if (!signer || !buyer) return shut(signer ? "signed-out" : "no-signer");
       if (held2 && held2.buyer !== buyer) held2 = null;
       const got = await Promise.all(listings.map((l) => signer.have(l).then((r) => r ? believe(r.event, l, buyer) : null).catch(() => null)));
-      if (disposed || mine !== round2) return;
+      if (disposed || mine !== round3) return;
       const found2 = best([...got, held2 && !takenBack.has(held2.fulfillment) ? held2 : null]);
       if (found2) return take(found2, mine);
       if (state === "ending") return;
@@ -19458,7 +19460,7 @@ ${e.o.says}`;
         }
         keepGood(receipt.fulfillment, now());
         asked2.set(receipt.fulfillment, now());
-        round2++;
+        round3++;
         openUp(receipt);
         return true;
       },
@@ -20396,13 +20398,13 @@ ${e.o.says}`;
     }
     return first !== null && ids.includes(first) ? [first, ...rest] : rest;
   }
-  function songBeside(order, current, step, round2) {
+  function songBeside(order, current, step, round3) {
     if (order.length === 0) return null;
     const at = current === null ? -1 : order.indexOf(current);
     if (at === -1) return order[0];
     const to = at + step;
     if (to >= 0 && to < order.length) return order[to];
-    return round2 ? order[(to + order.length) % order.length] : null;
+    return round3 ? order[(to + order.length) % order.length] : null;
   }
   function songRefusal(file, have) {
     const ext = (file.name ?? "").split(".").pop()?.toLowerCase() ?? "";
@@ -20470,6 +20472,7 @@ ${e.o.says}`;
     limiter.connect(meter);
     limiter.connect(ctx.destination);
     const effects = ctx.createGain();
+    let voices;
     const placeMusic = ctx.createGain();
     const ownMusic = ctx.createGain();
     const placeOut = ctx.createGain();
@@ -20500,6 +20503,7 @@ ${e.o.says}`;
       master.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
       placeOut.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
       effects.gain.setTargetAtTime(levels.effects, t, 0.05);
+      voices?.gain.setTargetAtTime(levels.voices, t, 0.05);
       ui.gain.setTargetAtTime(levels.effects, t, 0.05);
       room3.setHeard(levels.echo);
       setSoundNudge(levels.nudge);
@@ -21088,7 +21092,15 @@ ${e.o.says}`;
       },
       room: room3,
       context: ctx,
-      input: (layer) => layer === "music" ? placeMusic : effects,
+      input(layer) {
+        if (layer !== "voices") return layer === "music" ? placeMusic : effects;
+        if (!voices) {
+          voices = ctx.createGain();
+          voices.gain.value = levels.voices;
+          voices.connect(placeOut);
+        }
+        return voices;
+      },
       setAcoustics(acoustics2) {
         room3.set(cleanAcoustics(acoustics2).reverb);
         changed();
@@ -21135,6 +21147,7 @@ ${e.o.says}`;
         juke.audio?.pause();
         if (juke.url.startsWith("blob:")) URL.revokeObjectURL(juke.url);
         master.disconnect();
+        voices?.disconnect();
         placeOut.disconnect();
         ui.disconnect();
         room3.dispose();
@@ -22074,7 +22087,7 @@ ${e.o.says}`;
     hideAfter: 0.5
   };
   var ARM_TILE = { width: 0.045, gap: 0.01 };
-  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2 };
+  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
   var FOREARM = {
     /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
     wrist: { back: 0.038, y: 0.056, z: 8e-3 },
@@ -22682,6 +22695,7 @@ ${word}`;
   var GreaterEqualCompare = 518;
   var AlwaysCompare = 519;
   var StaticDrawUsage = 35044;
+  var DynamicDrawUsage = 35048;
   var GLSL3 = "300 es";
   var WebGLCoordinateSystem = 2e3;
   var WebGPUCoordinateSystem = 2001;
@@ -62872,8 +62886,8 @@ if (fuv.x <= 1.0) {
         across.normalize();
         const over = new Vector3().crossVectors(across, dir).normalize();
         const off = spread * Math.sqrt(Math.random());
-        const round2 = Math.random() * Math.PI * 2;
-        dir.applyAxisAngle(over, off * Math.cos(round2)).applyAxisAngle(across, off * Math.sin(round2)).normalize();
+        const round3 = Math.random() * Math.PI * 2;
+        dir.applyAxisAngle(over, off * Math.cos(round3)).applyAxisAngle(across, off * Math.sin(round3)).normalize();
       }
       return dir;
     };
@@ -63955,6 +63969,594 @@ if (fuv.x <= 1.0) {
     return Math.atan2(-ahead.x, -ahead.z);
   }
 
+  // packages/sdk/src/label-atlas.ts
+  var ATLAS_PAGE = 2064;
+  var ATLAS_GUTTER = 4;
+  var ALIGN = 4;
+  var aligned = (n) => Math.ceil(n / ALIGN) * ALIGN;
+  var ShelfPacker = class {
+    constructor(size = ATLAS_PAGE) {
+      __publicField(this, "size", size);
+      __publicField(this, "shelves", []);
+    }
+    /** The top of the space under the last shelf. */
+    get top() {
+      const last = this.shelves[this.shelves.length - 1];
+      return last ? last.y + last.h : 0;
+    }
+    /** Whether nothing is on the page. */
+    get empty() {
+      return this.shelves.length === 0;
+    }
+    place(w, h) {
+      if (w <= 0 || h <= 0 || w > this.size || h > this.size) return null;
+      let fit = null;
+      for (const shelf of this.shelves) {
+        if (shelf.h < h || fit && fit.shelf.h <= shelf.h) continue;
+        const span = shelf.spans.findIndex((s) => !s.used && s.w >= w);
+        if (span >= 0) fit = { shelf, span };
+        else if (this.size - shelf.end >= w) fit = { shelf, span: -1 };
+      }
+      const fresh = this.top + h <= this.size;
+      if (!fit || fit.shelf.h > h * 1.5 && fresh) {
+        if (!fresh) return fit ? this.take(fit.shelf, fit.span, w, h) : null;
+        const shelf = { y: this.top, h, spans: [], end: 0 };
+        this.shelves.push(shelf);
+        return this.take(shelf, -1, w, h);
+      }
+      return this.take(fit.shelf, fit.span, w, h);
+    }
+    take(shelf, at, w, h) {
+      if (at < 0) {
+        shelf.spans.push({ x: shelf.end, w, used: true });
+        shelf.end += w;
+        return { x: shelf.end - w, y: shelf.y, w, h };
+      }
+      const span = shelf.spans[at];
+      if (span.w > w) shelf.spans.splice(at + 1, 0, { x: span.x + w, w: span.w - w, used: false });
+      span.w = w;
+      span.used = true;
+      return { x: span.x, y: shelf.y, w, h };
+    }
+    free(rect) {
+      const s = this.shelves.findIndex((sh) => sh.y === rect.y);
+      const shelf = this.shelves[s];
+      if (!shelf) return;
+      const i = shelf.spans.findIndex((sp) => sp.x === rect.x && sp.used);
+      if (i < 0) return;
+      shelf.spans[i].used = false;
+      const next = shelf.spans[i + 1];
+      if (next && !next.used) {
+        shelf.spans[i].w += next.w;
+        shelf.spans.splice(i + 1, 1);
+      }
+      const before = shelf.spans[i - 1];
+      if (before && !before.used) {
+        before.w += shelf.spans[i].w;
+        shelf.spans.splice(i, 1);
+      }
+      while (shelf.spans.length && !shelf.spans[shelf.spans.length - 1].used) shelf.end = shelf.spans.pop().x;
+      while (this.shelves.length && this.shelves[this.shelves.length - 1].spans.length === 0) this.shelves.pop();
+    }
+  };
+  var VERTEX = (
+    /* glsl */
+    `
+attribute vec4 labelUv;
+attribute vec4 labelLook;
+attribute vec4 labelTint;
+varying vec2 vLabelUv;
+varying vec4 vLabelTint;
+#include <common>
+#include <fog_pars_vertex>
+#include <logdepthbuf_pars_vertex>
+#include <clipping_planes_pars_vertex>
+void main() {
+	vLabelUv = mix( labelUv.xy, labelUv.zw, uv );
+	vLabelTint = labelTint;
+	// three's sprite.glsl, with the instance's world matrix for the sprite's: its middle, its size, facing the eye.
+	vec4 mvPosition = viewMatrix * vec4( instanceMatrix[ 3 ].xyz, 1.0 );
+	vec2 scale = vec2( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ) );
+	if ( labelLook.w < 0.5 ) {
+		bool isPerspective = isPerspectiveMatrix( projectionMatrix );
+		if ( isPerspective ) scale *= - mvPosition.z;
+	}
+	vec2 alignedPosition = ( position.xy - ( labelLook.xy - vec2( 0.5 ) ) ) * scale;
+	vec2 rotatedPosition;
+	rotatedPosition.x = cos( labelLook.z ) * alignedPosition.x - sin( labelLook.z ) * alignedPosition.y;
+	rotatedPosition.y = sin( labelLook.z ) * alignedPosition.x + cos( labelLook.z ) * alignedPosition.y;
+	mvPosition.xy += rotatedPosition;
+	gl_Position = projectionMatrix * mvPosition;
+	#include <logdepthbuf_vertex>
+	#include <clipping_planes_vertex>
+	#include <fog_vertex>
+}
+`
+  );
+  var FRAGMENT = (
+    /* glsl */
+    `
+uniform sampler2D atlas;
+varying vec2 vLabelUv;
+varying vec4 vLabelTint;
+#include <common>
+#include <fog_pars_fragment>
+#include <logdepthbuf_pars_fragment>
+#include <clipping_planes_pars_fragment>
+void main() {
+	vec4 diffuseColor = vLabelTint;
+	#include <clipping_planes_fragment>
+	vec3 outgoingLight = vec3( 0.0 );
+	#include <logdepthbuf_fragment>
+	diffuseColor *= texture2D( atlas, vLabelUv );
+	outgoingLight = diffuseColor.rgb;
+	#include <opaque_fragment>
+	#include <tonemapping_fragment>
+	#include <colorspace_fragment>
+	#include <fog_fragment>
+}
+`
+  );
+  var flagsOf = (m) => (m.depthTest ? 1 : 0) | (m.depthWrite ? 2 : 0) | (m.transparent ? 4 : 0) | (m.fog ? 8 : 0) | (m.toneMapped ? 16 : 0);
+  var AtlasBatch = class {
+    constructor(scene, page, state) {
+      __publicField(this, "scene", scene);
+      __publicField(this, "page", page);
+      __publicField(this, "state", state);
+      __publicField(this, "holder", new Group());
+      __publicField(this, "mesh");
+      __publicField(this, "material");
+      /** This frame's labels in it, farthest first once written. */
+      __publicField(this, "members", []);
+      __publicField(this, "capacity", 0);
+      __publicField(this, "uv");
+      __publicField(this, "look");
+      __publicField(this, "tint");
+      __publicField(this, "sphere", new Sphere());
+      const uniforms = UniformsUtils.merge([UniformsLib.fog]);
+      uniforms.atlas = { value: page.texture };
+      this.material = new ShaderMaterial({
+        name: "nswp label atlas",
+        uniforms,
+        vertexShader: VERTEX,
+        fragmentShader: FRAGMENT,
+        depthTest: (state.flags & 1) !== 0,
+        depthWrite: (state.flags & 2) !== 0,
+        transparent: (state.flags & 4) !== 0,
+        fog: (state.flags & 8) !== 0,
+        toneMapped: (state.flags & 16) !== 0,
+        blending: state.blending,
+        clipping: true
+      });
+      this.holder.name = "nswp-label-batch";
+      this.holder.renderOrder = state.groupOrder;
+      this.holder.matrixAutoUpdate = false;
+      this.holder.matrixWorldAutoUpdate = false;
+      this.mesh = this.makeMesh(16);
+    }
+    makeMesh(capacity) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
+      geometry.setAttribute("uv", new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+      geometry.setIndex([0, 1, 2, 0, 2, 3]);
+      const attribute = () => new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
+      this.uv = attribute();
+      this.look = attribute();
+      this.tint = attribute();
+      geometry.setAttribute("labelUv", this.uv);
+      geometry.setAttribute("labelLook", this.look);
+      geometry.setAttribute("labelTint", this.tint);
+      const mesh = new InstancedMesh(geometry, this.material, capacity);
+      mesh.name = `nswp label atlas page ${this.page.index}`;
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      mesh.count = 0;
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      mesh.raycast = () => {
+      };
+      mesh.matrixAutoUpdate = false;
+      mesh.matrixWorldAutoUpdate = false;
+      mesh.renderOrder = this.state.renderOrder;
+      mesh.layers.mask = this.state.layers;
+      mesh.userData.nswpNoHit = true;
+      mesh.boundingSphere = this.sphere;
+      this.capacity = capacity;
+      return mesh;
+    }
+    /** Write this frame's labels in, the farthest first (three's order for things seen through), and say how many. */
+    write() {
+      const m = this.members;
+      const n = m.length;
+      for (let i = 1; i < n; i++) {
+        const l = m[i];
+        let j = i - 1;
+        while (j >= 0 && (m[j].depth < l.depth || m[j].depth === l.depth && m[j].id > l.id)) {
+          m[j + 1] = m[j];
+          j--;
+        }
+        m[j + 1] = l;
+      }
+      if (n > this.capacity) {
+        let capacity = this.capacity;
+        while (capacity < n) capacity *= 2;
+        this.holder.remove(this.mesh);
+        this.mesh.geometry.dispose();
+        this.mesh.dispose();
+        this.mesh = this.makeMesh(capacity);
+      }
+      if (!this.mesh.parent) this.holder.add(this.mesh);
+      const mesh = this.mesh;
+      const matrices = mesh.instanceMatrix.array;
+      const uv = this.uv.array;
+      const look = this.look.array;
+      const tint = this.tint.array;
+      let changed = mesh.count !== n;
+      let cx = 0;
+      let cy = 0;
+      let cz = 0;
+      for (let i = 0; i < n; i++) {
+        const label = m[i];
+        const e = label.matrixWorld.elements;
+        for (let k = 0; k < 16; k++) {
+          if (matrices[i * 16 + k] !== e[k]) {
+            matrices[i * 16 + k] = e[k];
+            changed = true;
+          }
+        }
+        cx += e[12];
+        cy += e[13];
+        cz += e[14];
+        const s = label.slot;
+        const p = s.page.texture.image.width;
+        const left = (s.rect.x + s.padX) / p;
+        const top = 1 - (s.rect.y + s.padY) / p;
+        changed = put4(uv, i, left, top - s.h / p, left + s.w / p, top) || changed;
+        const mat = label.material;
+        changed = put4(look, i, label.center.x, label.center.y, mat.rotation, mat.sizeAttenuation ? 1 : 0) || changed;
+        changed = put4(tint, i, mat.color.r, mat.color.g, mat.color.b, mat.opacity) || changed;
+      }
+      mesh.count = n;
+      mesh.visible = n > 0;
+      if (!n || !changed) return;
+      this.sphere.center.set(cx / n, cy / n, cz / n);
+      let r = 0;
+      for (let i = 0; i < n; i++) {
+        const e = m[i].matrixWorld.elements;
+        const half = Math.hypot(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6])) / 2;
+        r = Math.max(r, Math.hypot(e[12] - this.sphere.center.x, e[13] - this.sphere.center.y, e[14] - this.sphere.center.z) + half);
+      }
+      this.sphere.radius = r;
+      for (const a of [mesh.instanceMatrix, this.uv, this.look, this.tint]) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, n * a.itemSize);
+        a.needsUpdate = true;
+      }
+    }
+    dispose() {
+      this.holder.removeFromParent();
+      this.mesh.geometry.dispose();
+      this.mesh.dispose();
+      this.material.dispose();
+    }
+  };
+  function put4(a, i, x, y, z, w) {
+    const o = i * 4;
+    if (a[o] === Math.fround(x) && a[o + 1] === Math.fround(y) && a[o + 2] === Math.fround(z) && a[o + 3] === Math.fround(w)) return false;
+    a[o] = x;
+    a[o + 1] = y;
+    a[o + 2] = z;
+    a[o + 3] = w;
+    return true;
+  }
+  var AtlasLabel = class extends Sprite {
+    constructor(atlas, text2, maker, params) {
+      const canvas = document.createElement("canvas");
+      maker.paint(canvas, text2);
+      const map = new CanvasTexture(canvas);
+      map.colorSpace = SRGBColorSpace;
+      super(new SpriteMaterial({ map, ...params }));
+      __publicField(this, "atlas", atlas);
+      __publicField(this, "maker", maker);
+      __publicField(this, "canvas");
+      __publicField(this, "text");
+      __publicField(this, "slot", null);
+      /** Its rectangle is to be sent again. */
+      __publicField(this, "dirty", false);
+      /** How far it is along the camera's view this frame: the farthest are drawn first. */
+      __publicField(this, "depth", 0);
+      /** What its material's `visible` was last set to: three reads `false` while the atlas draws it. */
+      __publicField(this, "shown", true);
+      /** The mesh it went in last frame, and the state that chose it. */
+      __publicField(this, "batch", null);
+      __publicField(this, "state", { flags: -1, blending: NormalBlending, renderOrder: 0, groupOrder: 0, layers: 0 });
+      this.canvas = canvas;
+      this.text = text2;
+      this.shown = this.material.visible;
+      Object.defineProperty(this.material, "visible", {
+        configurable: true,
+        enumerable: true,
+        get: () => this.slot ? false : this.shown,
+        set: (v2) => {
+          this.shown = v2;
+        }
+      });
+      maker.shape(this, canvas);
+      this.material.addEventListener("dispose", () => atlas.remove(this));
+      this.addEventListener("added", () => atlas.notice(this));
+      atlas.add(this);
+    }
+    /** Its words drawn again: its own rectangle repainted, or a new one where it no longer fits its own. */
+    setText(text2) {
+      this.text = text2;
+      repaint2(this, this.maker, this.canvas, text2);
+      this.atlas.redrawn(this);
+    }
+    updateMatrixWorld(force) {
+      super.updateMatrixWorld(force);
+      if (this.slot) this.atlas.notice(this);
+    }
+  };
+  var LabelAtlas = class {
+    constructor(pageSize = ATLAS_PAGE) {
+      __publicField(this, "pageSize", pageSize);
+      __publicField(this, "pages", []);
+      __publicField(this, "labels", []);
+      __publicField(this, "scenes", /* @__PURE__ */ new WeakMap());
+      __publicField(this, "hooked", /* @__PURE__ */ new WeakSet());
+      __publicField(this, "renderer", null);
+      __publicField(this, "watched", /* @__PURE__ */ new WeakSet());
+      __publicField(this, "scratch", null);
+      __publicField(this, "scratchTexture", null);
+      __publicField(this, "at", new Vector2());
+    }
+    /** A label placed on a page, or left to draw itself where it is too big for one. */
+    add(label) {
+      this.labels.push(label);
+      this.place(label);
+    }
+    remove(label) {
+      const i = this.labels.indexOf(label);
+      if (i < 0) return;
+      this.labels.splice(i, 1);
+      this.unplace(label);
+    }
+    /** Its canvas changed: kept in its rectangle where it still fits, else moved to one that does. */
+    redrawn(label) {
+      if (!this.labels.includes(label)) return;
+      const s = label.slot;
+      const w = label.canvas.width;
+      const h = label.canvas.height;
+      if (s && w <= s.rect.w - 2 * s.padX && h <= s.rect.h - 2 * s.padY) {
+        s.w = w;
+        s.h = h;
+        label.dirty = true;
+        return;
+      }
+      this.unplace(label);
+      this.place(label);
+    }
+    place(label) {
+      const w = label.canvas.width;
+      const h = label.canvas.height;
+      const size = this.pageSize;
+      if (!(w > 0 && h > 0 && w <= size && h <= size)) return;
+      const padX = w + 2 * ATLAS_GUTTER <= size ? ATLAS_GUTTER : 0;
+      const padY = h + 2 * ATLAS_GUTTER <= size ? ATLAS_GUTTER : 0;
+      const rw = padX ? Math.min(size, aligned(w + 2 * padX)) : w;
+      const rh = padY ? Math.min(size, aligned(h + 2 * padY)) : h;
+      for (const page of [...this.pages, null]) {
+        const p = page ?? this.newPage();
+        const rect = p.packer.place(rw, rh);
+        if (!rect) continue;
+        label.slot = { page: p, rect, padX, padY, w, h };
+        label.dirty = true;
+        return;
+      }
+    }
+    unplace(label) {
+      if (!label.slot) return;
+      label.slot.page.packer.free(label.slot.rect);
+      label.slot = null;
+      label.dirty = false;
+      label.batch = null;
+    }
+    newPage() {
+      const size = this.pageSize;
+      const texture = new DataTexture(null, size, size, RGBAFormat, UnsignedByteType);
+      texture.colorSpace = SRGBColorSpace;
+      texture.flipY = true;
+      texture.unpackAlignment = 4;
+      texture.magFilter = LinearFilter;
+      texture.minFilter = LinearMipmapLinearFilter;
+      texture.generateMipmaps = true;
+      texture.source.dataReady = false;
+      texture.name = `nswp label atlas page ${this.pages.length}`;
+      texture.needsUpdate = true;
+      const page = { index: this.pages.length, texture, packer: new ShelfPacker(size) };
+      this.pages.push(page);
+      return page;
+    }
+    /** A label is in the world: its scene is drawn through the atlas from now on. */
+    notice(label) {
+      let root = label;
+      while (root.parent) root = root.parent;
+      if (root.isScene) this.hook(root);
+    }
+    /**
+     * Each time the scene is drawn, after three has worked out where everything is and before it chooses what to draw:
+     * three's `scene.onBeforeRender`. A world's own is kept and called first, set before or after.
+     */
+    hook(scene) {
+      if (this.hooked.has(scene)) return;
+      this.hooked.add(scene);
+      let own2 = scene.onBeforeRender;
+      const atlas = this;
+      const run2 = function(...args) {
+        own2.apply(this, args);
+        atlas.frame(args[0], scene, args[2]);
+      };
+      Object.defineProperty(scene, "onBeforeRender", {
+        configurable: true,
+        enumerable: true,
+        get: () => run2,
+        set: (fn) => {
+          own2 = fn;
+        }
+      });
+    }
+    /** The meshes drawing this scene's labels (for tests and the draw-budget trial). */
+    batchesOf(scene) {
+      return [...this.scenes.get(scene)?.batches.values() ?? []];
+    }
+    /** One drawing of `scene` by `camera`: rectangles sent where words changed, and every visible label put in its mesh. */
+    frame(renderer, scene, camera) {
+      this.send(renderer);
+      let own2 = this.scenes.get(scene);
+      if (!own2) {
+        const root = new Group();
+        root.name = "nswp-label-atlas";
+        root.matrixAutoUpdate = false;
+        root.matrixWorldAutoUpdate = false;
+        root.userData.nswpNoHit = true;
+        own2 = { root, batches: /* @__PURE__ */ new Map() };
+        this.scenes.set(scene, own2);
+      }
+      if (own2.root.parent !== scene) scene.add(own2.root);
+      for (const b of own2.batches.values()) b.members.length = 0;
+      const c = camera.matrixWorld.elements;
+      for (const label of this.labels) {
+        const slot = label.slot;
+        if (!slot || !label.visible || !label.shown || !(label.material.opacity > 0)) continue;
+        let o = label.parent;
+        let group = null;
+        let top = label;
+        for (; o; o = o.parent) {
+          if (!o.visible) break;
+          if (group === null && o.isGroup) group = o.renderOrder;
+          top = o;
+        }
+        if (o || top !== scene) continue;
+        const batch = this.batchFor(own2, scene, label, slot.page, group ?? 0);
+        const e = label.matrixWorld.elements;
+        label.depth = -((e[12] - c[12]) * c[8] + (e[13] - c[13]) * c[9] + (e[14] - c[14]) * c[10]);
+        batch.members.push(label);
+      }
+      for (const b of own2.batches.values()) {
+        if (!b.holder.parent) own2.root.add(b.holder);
+        b.write();
+      }
+    }
+    batchFor(own2, scene, label, page, groupOrder) {
+      const m = label.material;
+      const s = label.state;
+      const flags = flagsOf(m);
+      const b = label.batch;
+      if (b && b.scene === scene && b.page === page && s.flags === flags && s.blending === m.blending && s.renderOrder === label.renderOrder && s.groupOrder === groupOrder && s.layers === label.layers.mask) return b;
+      s.flags = flags;
+      s.blending = m.blending;
+      s.renderOrder = label.renderOrder;
+      s.groupOrder = groupOrder;
+      s.layers = label.layers.mask;
+      const key = `${page.index}:${flags}:${s.blending}:${s.renderOrder}:${groupOrder}:${s.layers}`;
+      let batch = own2.batches.get(key);
+      if (!batch) {
+        batch = new AtlasBatch(scene, page, { ...s });
+        own2.batches.set(key, batch);
+      }
+      label.batch = batch;
+      return batch;
+    }
+    /** Every label's rectangle whose words changed, sent on its own; a page's smaller pictures made once, after its last. */
+    send(renderer) {
+      if (renderer !== this.renderer) {
+        this.renderer = renderer;
+        for (const l of this.labels) if (l.slot) l.dirty = true;
+      }
+      const canvas = renderer.domElement;
+      if (canvas && !this.watched.has(canvas)) {
+        this.watched.add(canvas);
+        canvas.addEventListener?.("webglcontextrestored", () => {
+          for (const l of this.labels) if (l.slot) l.dirty = true;
+        });
+      }
+      let last = null;
+      for (const l of this.labels) if (l.dirty && l.slot) (last ?? (last = /* @__PURE__ */ new Map())).set(l.slot.page, l);
+      if (!last) return;
+      for (const l of this.labels) {
+        if (!l.dirty || !l.slot) continue;
+        const { page, rect } = l.slot;
+        const scratch = this.paint(l);
+        page.texture.mipmapsAutoUpdate = last.get(page) === l;
+        renderer.copyTextureToTexture(scratch, page.texture, null, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
+        page.texture.mipmapsAutoUpdate = true;
+        l.dirty = false;
+      }
+    }
+    /** A label's rectangle, drawn on a canvas of its size: its canvas, and its edges drawn again into the gutter. */
+    paint(label) {
+      const s = label.slot;
+      const c = this.scratch ?? (this.scratch = document.createElement("canvas"));
+      const texture = this.scratchTexture ?? (this.scratchTexture = new CanvasTexture(c));
+      c.width = s.rect.w;
+      c.height = s.rect.h;
+      const g = c.getContext("2d");
+      g.clearRect(0, 0, c.width, c.height);
+      g.imageSmoothingEnabled = false;
+      const src = label.canvas;
+      const { padX, padY, w, h } = s;
+      g.drawImage(src, padX, padY);
+      const below = s.rect.h - padY - h;
+      if (padY) g.drawImage(src, 0, 0, w, 1, padX, 0, w, padY);
+      if (below > 0) g.drawImage(src, 0, h - 1, w, 1, padX, padY + h, w, below);
+      const right = s.rect.w - padX - w;
+      if (padX) g.drawImage(c, padX, 0, 1, s.rect.h, 0, 0, padX, s.rect.h);
+      if (right > 0) g.drawImage(c, padX + w - 1, 0, 1, s.rect.h, padX + w, 0, right, s.rect.h);
+      return texture;
+    }
+  };
+  var labelAtlas = new LabelAtlas();
+  var makers = /* @__PURE__ */ new WeakMap();
+  function makeLabel(text2, maker, params, opts = {}, atlas = labelAtlas) {
+    if (opts.atlas !== false) return new AtlasLabel(atlas, text2, maker, params);
+    const canvas = document.createElement("canvas");
+    maker.paint(canvas, text2);
+    const map = new CanvasTexture(canvas);
+    map.colorSpace = SRGBColorSpace;
+    const sprite = new Sprite(new SpriteMaterial({ map, ...params }));
+    maker.shape(sprite, canvas);
+    makers.set(sprite, { maker, text: text2 });
+    return sprite;
+  }
+  function setLabelText(sprite, text2) {
+    if (sprite instanceof AtlasLabel) {
+      if (sprite.text !== text2) sprite.setText(text2);
+      return true;
+    }
+    const own2 = makers.get(sprite);
+    const map = sprite.material.map;
+    if (!own2 || !map) return false;
+    if (own2.text === text2) return true;
+    own2.text = text2;
+    repaint2(sprite, own2.maker, map.image, text2);
+    return true;
+  }
+  function repaint2(sprite, maker, canvas, text2) {
+    const w = canvas.width;
+    const h = canvas.height;
+    maker.paint(canvas, text2);
+    maker.shape(sprite, canvas);
+    const was = sprite.material.map;
+    if (canvas.width === w && canvas.height === h) {
+      was.needsUpdate = true;
+      return;
+    }
+    const map = new CanvasTexture(canvas);
+    map.colorSpace = was.colorSpace;
+    sprite.material.map = map;
+    sprite.material.needsUpdate = true;
+    was.dispose();
+  }
+
   // packages/sdk/src/presence.ts
   var ARRIVING_SECONDS = 6;
   var SWAP_REACH = 0.06;
@@ -63992,61 +64594,66 @@ if (fuv.x <= 1.0) {
   var FADE_END = 0.45;
   var TOO_CLOSE = 1;
   var ARRIVAL_GAP = 1.4;
-  function textSprite(text2, color, width) {
-    const lines = text2.split("\n");
-    const canvas = document.createElement("canvas");
-    canvas.width = 1024;
-    canvas.height = 64 + lines.length * 72;
-    const g = canvas.getContext("2d");
-    g.fillStyle = "rgba(10,12,18,0.72)";
-    g.beginPath();
-    g.roundRect(0, 0, canvas.width, canvas.height, 32);
-    g.fill();
-    g.fillStyle = color;
-    g.textBaseline = "top";
-    lines.forEach((line3, i) => {
-      g.font = i === 0 ? "bold 56px system-ui, sans-serif" : "44px system-ui, sans-serif";
-      g.fillText(line3, 40, 32 + i * 72, canvas.width - 80);
-    });
-    const tex = new CanvasTexture(canvas);
-    tex.colorSpace = SRGBColorSpace;
-    const sprite = new Sprite(new SpriteMaterial({ map: tex, depthWrite: false }));
-    sprite.scale.set(width, width * canvas.height / canvas.width, 1);
-    return sprite;
+  function textSprite(text2, color, width, opts = {}) {
+    return makeLabel(text2, textLabel(color, width), { depthWrite: false }, opts);
   }
-  function speechSprite(text2, width = 0.8) {
-    const FULL = 768;
-    const PAD2 = 30;
-    const LINE2 = 54;
-    const TAIL = 22;
-    const canvas = document.createElement("canvas");
-    const g = canvas.getContext("2d");
-    const font2 = "500 42px system-ui, sans-serif";
-    g.font = font2;
-    const rows = wrapWords(text2, (t) => g.measureText(t).width, FULL - PAD2 * 2, 5);
-    const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD2 * 2;
-    canvas.width = Math.min(FULL, wide);
-    canvas.height = rows.length * LINE2 + PAD2 * 1.4 + TAIL;
-    const h = canvas.height - TAIL;
-    g.fillStyle = "rgba(246,248,251,0.95)";
-    g.beginPath();
-    g.roundRect(0, 0, canvas.width, h, 26);
-    g.moveTo(canvas.width / 2 - 18, h - 1);
-    g.lineTo(canvas.width / 2, canvas.height);
-    g.lineTo(canvas.width / 2 + 18, h - 1);
-    g.fill();
-    g.fillStyle = "#141a22";
-    g.font = font2;
-    g.textBaseline = "middle";
-    rows.forEach((row, i) => g.fillText(row, PAD2, PAD2 * 0.7 + LINE2 * (i + 0.5), canvas.width - PAD2 * 2));
-    const tex = new CanvasTexture(canvas);
-    tex.colorSpace = SRGBColorSpace;
-    const sprite = new Sprite(new SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
-    const metres = width / FULL;
-    sprite.scale.set(canvas.width * metres, canvas.height * metres, 1);
-    sprite.center.set(0.5, 0);
-    return sprite;
+  var textLabel = (color, width) => ({
+    paint(canvas, text2) {
+      const lines = text2.split("\n");
+      canvas.width = 1024;
+      canvas.height = 64 + lines.length * 72;
+      const g = canvas.getContext("2d");
+      g.fillStyle = "rgba(10,12,18,0.72)";
+      g.beginPath();
+      g.roundRect(0, 0, canvas.width, canvas.height, 32);
+      g.fill();
+      g.fillStyle = color;
+      g.textBaseline = "top";
+      lines.forEach((line3, i) => {
+        g.font = i === 0 ? "bold 56px system-ui, sans-serif" : "44px system-ui, sans-serif";
+        g.fillText(line3, 40, 32 + i * 72, canvas.width - 80);
+      });
+    },
+    shape(sprite, canvas) {
+      sprite.scale.set(width, width * canvas.height / canvas.width, 1);
+    }
+  });
+  function speechSprite(text2, width = 0.8, opts = {}) {
+    return makeLabel(text2, speechLabel(width), { depthWrite: false, transparent: true }, opts);
   }
+  var SPEECH_FULL = 768;
+  var speechLabel = (width) => ({
+    paint(canvas, text2) {
+      const FULL = SPEECH_FULL;
+      const PAD2 = 30;
+      const LINE2 = 54;
+      const TAIL = 22;
+      const g = canvas.getContext("2d");
+      const font2 = "500 42px system-ui, sans-serif";
+      g.font = font2;
+      const rows = wrapWords(text2, (t) => g.measureText(t).width, FULL - PAD2 * 2, 5);
+      const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD2 * 2;
+      canvas.width = Math.min(FULL, wide);
+      canvas.height = rows.length * LINE2 + PAD2 * 1.4 + TAIL;
+      const h = canvas.height - TAIL;
+      g.fillStyle = "rgba(246,248,251,0.95)";
+      g.beginPath();
+      g.roundRect(0, 0, canvas.width, h, 26);
+      g.moveTo(canvas.width / 2 - 18, h - 1);
+      g.lineTo(canvas.width / 2, canvas.height);
+      g.lineTo(canvas.width / 2 + 18, h - 1);
+      g.fill();
+      g.fillStyle = "#141a22";
+      g.font = font2;
+      g.textBaseline = "middle";
+      rows.forEach((row, i) => g.fillText(row, PAD2, PAD2 * 0.7 + LINE2 * (i + 0.5), canvas.width - PAD2 * 2));
+    },
+    shape(sprite, canvas) {
+      const metres = width / SPEECH_FULL;
+      sprite.scale.set(canvas.width * metres, canvas.height * metres, 1);
+      sprite.center.set(0.5, 0);
+    }
+  });
   function heldParts(described, size) {
     const parts4 = [];
     const point = (p) => p && p.length === 3 && p.every(Number.isFinite) ? p : null;
@@ -65149,12 +65756,7 @@ if (fuv.x <= 1.0) {
       s.on("identity", (m) => {
         const a = avatars.get(m.pubkey);
         if (a) {
-          const label = textSprite(m.name, labelColor, 0.5);
-          label.position.copy(a.label.position);
-          a.label.removeFromParent();
-          a.label.material.map?.dispose();
-          a.label.material.dispose();
-          a.label = label;
+          setLabelText(a.label, m.name);
           dress(a, m.look);
           showPicture(a);
           regatePaid(a);
@@ -67191,6 +67793,36 @@ if (fuv.x <= 1.0) {
     return moved2;
   }
 
+  // packages/sdk/src/ui/bar-keys.ts
+  function keysKept(keyOf, make, patch) {
+    let nodes = /* @__PURE__ */ new Map();
+    let slotsNow = /* @__PURE__ */ new Map();
+    let held2 = /* @__PURE__ */ new Set();
+    return {
+      lay(parent, slots) {
+        const next = /* @__PURE__ */ new Map();
+        const nextSlots = /* @__PURE__ */ new Map();
+        const order = [];
+        for (const slot of slots) {
+          const base = keyOf(slot);
+          let key = base;
+          for (let n = 2; next.has(key); n++) key = `${base}\0${n}`;
+          const node = nodes.get(key) ?? make(key);
+          patch(node, slot);
+          next.set(key, node);
+          nextSlots.set(key, slot);
+          order.push(node);
+        }
+        nodes = next;
+        slotsNow = nextSlots;
+        held2 = new Set(order);
+        return placeAll(parent, order);
+      },
+      now: (key) => slotsNow.get(key),
+      holds: (node) => held2.has(node)
+    };
+  }
+
   // packages/sdk/src/ui/port.ts
   function portHere(controls2) {
     return {
@@ -68084,6 +68716,57 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     );
     let barLed = "";
     let barDrawn = "";
+    const barFaces = /* @__PURE__ */ new WeakMap();
+    const setAttr = (e, name, v2) => {
+      if (v2 === null) e.removeAttribute(name);
+      else if (e.getAttribute(name) !== v2) e.setAttribute(name, v2);
+    };
+    const setText = (e, v2) => {
+      if (e && e.textContent !== v2) e.textContent = v2;
+    };
+    const patchKey = (b, s) => {
+      const item = s.item;
+      const pin = s.pin;
+      if (!item && !pin) return;
+      setAttr(b, "class", item ? `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}` : "key pin normal");
+      setAttr(b, "aria-label", item ? item.world ? `${item.label}, from ${item.world}` : item.label : `${pin.label}: a tab you keep on your bar`);
+      setAttr(b, "aria-pressed", item ? item.on === null ? null : String(item.on) : String(!!s.on));
+      if (b.style.getPropertyValue("--i") !== String(s.at)) b.style.setProperty("--i", String(s.at));
+      setText(b.querySelector(".name"), item ? item.short : pin.label);
+      setText(b.querySelector("kbd"), item ? item.key : pin.key);
+      const arch = b.querySelector(".arch");
+      if (!arch) return;
+      const picture2 = item?.kept ? item.picture?.() ?? null : null;
+      const name = item ? item.icon ?? "door" : pin.icon ?? "menu";
+      const drawnFrom = picture2 ? `picture ${markOf2(picture2)}` : `icon ${name}`;
+      if (barFaces.get(arch) === drawnFrom) return;
+      barFaces.set(arch, drawnFrom);
+      let face = icon(name);
+      if (picture2) {
+        const c = document.createElement("canvas");
+        c.width = c.height = 96;
+        try {
+          c.getContext("2d")?.drawImage(picture2, 0, 0, 96, 96);
+          face = c;
+        } catch {
+        }
+      }
+      arch.replaceChildren(...face ? [face] : []);
+    };
+    const barKeys = keysKept(
+      (s) => s.key,
+      (key) => {
+        if (key.startsWith("|")) return el("i", { class: "theirs", "aria-hidden": "true" });
+        const b = el("button", { class: "key", type: "button" }, el("span", { class: "arch" }), el("span", { class: "sill" }), el("span", { class: "name" }), el("kbd", { class: "num mono" }));
+        b.addEventListener("click", () => {
+          const s = barKeys.now(key);
+          if (s?.item) press2(s.item);
+          else if (s?.pin) openPin(s.pin.id);
+        });
+        return b;
+      },
+      (node, s) => patchKey(node, s)
+    );
     const rows = el("div", { class: "rows" });
     const cue = () => {
       const more = scrollMore(rows.scrollTop, rows.clientHeight, rows.scrollHeight);
@@ -68991,51 +69674,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       pinIt.title = here?.pinned ? "" : view2.pinsFull ? "Take a tab off your bar to keep another on it." : "It stays on your bar in every world that has this tab.";
       const barNow = JSON.stringify([view2.hotbar, view2.pins, open3 ? section : "", view2.hotbar.map((i) => i.kept && i.picture ? markOf2(i.picture()) : 0)]);
       if (barNow !== barDrawn) {
-        clearChoice();
         barDrawn = barNow;
         const firstKept = view2.hotbar.findIndex((i) => i.kept);
         const firstWorld = view2.hotbar.findIndex((i) => !!i.world && !i.kept);
-        hotbar.replaceChildren(
-          ...view2.hotbar.flatMap((item, i) => {
-            const picture2 = item.kept ? item.picture?.() ?? null : null;
-            let face = icon(item.icon ?? "door");
-            if (picture2) {
-              const c = document.createElement("canvas");
-              c.width = c.height = 96;
-              try {
-                c.getContext("2d")?.drawImage(picture2, 0, 0, 96, 96);
-                face = c;
-              } catch {
-              }
-            }
-            const b = el(
-              "button",
-              { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
-              el("span", { class: "arch" }, face),
-              el("span", { class: "sill" }),
-              el("span", { class: "name" }, item.short),
-              el("kbd", { class: "num mono" }, item.key)
-            );
-            b.style.setProperty("--i", String(i));
-            b.addEventListener("click", () => press2(item));
-            if (i === firstWorld && i > 0) return [el("i", { class: "theirs", "aria-hidden": "true" }), b];
-            return i === firstKept && i > 0 ? [el("i", { class: "theirs", "aria-hidden": "true" }), b] : [b];
-          }),
-          ...view2.pins.length && view2.hotbar.length ? [el("i", { class: "theirs", "aria-hidden": "true" })] : [],
-          ...view2.pins.map((pin, i) => {
-            const b = el(
-              "button",
-              { class: "key pin normal", type: "button", "aria-label": `${pin.label}: a tab you keep on your bar`, "aria-pressed": String(open3 && section === pin.id) },
-              el("span", { class: "arch" }, icon(pin.icon ?? "menu")),
-              el("span", { class: "sill" }),
-              el("span", { class: "name" }, pin.label),
-              el("kbd", { class: "num mono" }, pin.key)
-            );
-            b.style.setProperty("--i", String(view2.hotbar.length + i));
-            b.addEventListener("click", () => openPin(pin.id));
-            return b;
-          })
-        );
+        const slots = [];
+        view2.hotbar.forEach((item, i) => {
+          if (i === firstWorld && i > 0) slots.push({ key: "|world", at: i });
+          else if (i === firstKept && i > 0) slots.push({ key: "|kept", at: i });
+          slots.push({ key: `key ${item.id}`, at: i, item });
+        });
+        if (view2.pins.length && view2.hotbar.length) slots.push({ key: "|pins", at: view2.hotbar.length });
+        view2.pins.forEach((pin, i) => slots.push({ key: `pin ${pin.id}`, at: view2.hotbar.length + i, pin, on: open3 && section === pin.id }));
+        barKeys.lay(hotbar, slots);
+        if (choice && !barKeys.holds(choice)) clearChoice();
         bar.hidden = view2.hotbar.length === 0 && view2.pins.length === 0;
         const led = view2.hotbar[0]?.id ?? "";
         if (led !== barLed && led) {
@@ -69526,7 +70177,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       keepSaysClear();
       stay(whole2);
     });
-    const stop = controls2.subscribe(draw);
+    let framed2;
+    let queued = false;
+    const drawSoon = () => {
+      if (framed2) return void (queued = true);
+      framed2 = setTimeout(() => {
+        framed2 = void 0;
+        if (!queued) return;
+        queued = false;
+        drawSoon();
+      }, 16);
+      draw();
+    };
+    const stop = controls2.subscribe(drawSoon);
     const onPageFocus = () => {
       if (chatState === "open" && !host.hidden && (document.activeElement === document.body || document.activeElement === null)) chatField.focus({ preventScroll: true });
     };
@@ -69591,6 +70254,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         vv?.removeEventListener("resize", onViewport);
         vv?.removeEventListener("scroll", onViewport);
         stop();
+        clearTimeout(framed2);
+        framed2 = void 0;
+        queued = false;
         stopAsking();
         removeEventListener("focus", onPageFocus);
         removeEventListener("resize", onWindowSize);
@@ -75712,6 +76378,91 @@ ${who2}`;
     return !!a && !!b && a.origin === b.origin && a.path === b.path && (!b.hash || a.hash === b.hash);
   }
 
+  // packages/sdk/src/main-door-spot.ts
+  var MAIN_DOOR_SPOTS = [
+    [-30, 5],
+    [30, 5],
+    [-38, 5],
+    [38, 5],
+    [-45, 5],
+    [45, 5],
+    [-30, 6.5],
+    [30, 6.5],
+    [-40, 6.5],
+    [40, 6.5],
+    [-30, 3.8],
+    [30, 3.8],
+    [-42, 3.8],
+    [42, 3.8],
+    [-22, 7.5],
+    [22, 7.5],
+    [-14, 8.5],
+    [14, 8.5],
+    [0, 7]
+  ];
+  var MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, mainHalf: 1.28, doorHalf: 1.01, openingHalf: PORTAL_WIDTH / 2, hiddenMost: 0.25 };
+  var RAD = Math.PI / 180;
+  function spotsFor(o) {
+    const [ax, az] = o.at;
+    return MAIN_DOOR_SPOTS.map((spot) => {
+      const [deg, far] = spot;
+      const a = (o.yaw + deg) * RAD;
+      const x = ax - Math.sin(a) * far;
+      const z = az - Math.cos(a) * far;
+      const doors3 = o.doors ?? [];
+      const why = doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : null;
+      const facing = Math.atan2(ax - x, az - z) / RAD;
+      const { floor, between } = floorFor(ax, az, x, z);
+      return { x: round2(x), z: round2(z), facing: round2(facing), points: [...floor, ...between], floor, between, spot, why };
+    });
+  }
+  function mainDoorCandidates(o, which = "clear of the doors") {
+    return spotsFor(o).filter((c) => c.why === null === (which === "clear of the doors")).map(({ x, z, facing, points, floor, between }) => ({ x, z, facing, points, floor, between }));
+  }
+  function floorFor(ax, az, x, z) {
+    const { halfWide, before } = MAIN_DOOR_ROOM;
+    const tx = ax - x;
+    const tz = az - z;
+    const len = Math.hypot(tx, tz) || 1;
+    const fx = tx / len;
+    const fz = tz / len;
+    const sx = -fz;
+    const sz = fx;
+    const points = [];
+    for (const back of [-0.35, 0, 0.35])
+      for (const k of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) points.push([x + sx * halfWide * k + fx * back, z + sz * halfWide * k + fz * back]);
+    points.push(
+      [x + fx * before, z + fz * before],
+      [x + fx * before + sx * halfWide * 0.5, z + fz * before + sz * halfWide * 0.5],
+      [x + fx * before - sx * halfWide * 0.5, z + fz * before - sz * halfWide * 0.5]
+    );
+    const between = [];
+    const { openingHalf } = MAIN_DOOR_ROOM;
+    for (const k of [0, -0.5, 0.5, -1, 1]) {
+      const ex = x + sx * openingHalf * k;
+      const ez = z + sz * openingHalf * k;
+      const lx = ax - ex;
+      const lz = az - ez;
+      const steps = Math.max(2, Math.ceil(Math.hypot(lx, lz) / 0.25));
+      for (let i = 1; i < steps; i++) between.push([ex + lx * i / steps, ez + lz * i / steps]);
+    }
+    const r = (ps) => ps.map(([px, pz]) => [round2(px), round2(pz)]);
+    return { floor: r(points), between: r(between) };
+  }
+  function hides(at, door2, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf) {
+    const lx = door2[0] - at[0];
+    const lz = door2[1] - at[1];
+    const len = Math.hypot(lx, lz);
+    if (len < 1e-6) return false;
+    const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
+    if (along <= 0 || along >= len) return false;
+    const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
+    const { mainHalf, hiddenMost } = MAIN_DOOR_ROOM;
+    const seen = doorHalf * along / len;
+    return off < mainHalf + seen * (1 - 2 * hiddenMost);
+  }
+  var round2 = (v2) => Math.round(v2 * 1e3) / 1e3;
+
   // packages/sdk/src/reduced-motion.ts
   var reducedMotionQuery = null;
   function prefersReducedMotion() {
@@ -75725,7 +76476,7 @@ ${who2}`;
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 31;
+  var VERSION = 32;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
@@ -75879,6 +76630,17 @@ ${who2}`;
   }
   function mainDoor(url) {
     return leadsToMainPlace(typeof url === "string" ? url : "");
+  }
+  function mainDoorPlaces(json) {
+    const place = arrival.mainPlace();
+    if (!place) return JSON.stringify({ place: null, spots: [] });
+    const o = read5(json);
+    const num5 = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : 0;
+    const pair = (v2) => Array.isArray(v2) ? [num5(v2[0]), num5(v2[1])] : [0, 0];
+    const doors3 = Array.isArray(o.doors) ? o.doors.slice(0, 200).map(pair) : [];
+    const spots = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 });
+    const rest = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 }, "the rest");
+    return JSON.stringify({ place: { title: place.title, url: place.url }, spots, rest });
   }
   function wantsStill() {
     return prefersStill2() || engineParts()?.controls.theme.motion === false;

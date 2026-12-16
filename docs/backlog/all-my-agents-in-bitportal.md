@@ -112,3 +112,24 @@ The owner asked for this power, and it's his to use. This list is what it means,
 - How a host reaches a Claude Code session the Claude app holds open, rather than one it started: through Remote Control, `claude --resume`, or the Agent SDK. NSWP-Agents to find out and write down.
 - The same for a Codex thread ChatGPT Desktop holds open (D323 found its queue and wake link).
 - Installing the host on the dev desktop is the owner's own machine: a user service beside the test runner. It doesn't touch his sshd or Hermes config.
+
+## An Agents button in BitBrowser (the owner, 2026-12-16)
+
+Asked: "are bitportal agents going to be a part of bitbrowser or only inside a bitportal world?" On the orchestrator's
+recommendation, the owner's answer: "Yes, add the Agents button to BitBrowser".
+
+- **One panel, owned by BitPortal:** the Agents panel stays one web page. It's the same page the shell menu shows over
+  every world, and it also opens on its own at a fixed address on portal.bitblocks.network.
+- **BitBrowser's own menu gets an "Agents" button.** It opens that page as a window, which BitBrowser draws as the
+  trusted panel over whatever is in front of the visitor: a world (without leaving VR), YouTube, any site.
+- **Sign-in** is BitLogin's, as in every world; nothing about agents is kept in the browser.
+- **Without BitBrowser,** Agents stays in every BitPortal world's menu.
+- **Who:** BitPortal gives the panel its own address and makes it work alone in a 480×760 window; BitBrowser adds the
+  button once that address is live.
+
+## Terminal sessions reachable from VR (the owner, 2026-12-16)
+
+Asked whether terminal sessions' encrypted chat may also go over a public relay (so the headset, which can't reach the
+laptop's 127.0.0.1:4374, can chat with them and answer their permission prompts), the owner: "Yes, allow it". The
+Sessions channel adds wss://auth.nostr1.com (the relay both computers share) beside its local one. Messages stay
+gift-wrapped and encrypted; only his key answers prompts. NSWP-Agents builds it.

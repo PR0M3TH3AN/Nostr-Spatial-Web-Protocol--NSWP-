@@ -215,7 +215,7 @@ export async function fromFile(bytes: Uint8Array) {
   return verify(metadata(o.info), o.recipe);
 }
 
-async function transform(bytes: Uint8Array, compress: boolean) {
+export async function transform(bytes: Uint8Array, compress: boolean, limit = MAX_BYTES) {
   const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(compress ? new CompressionStream("gzip") : new DecompressionStream("gzip"));
   const reader = stream.getReader();
   const parts: Uint8Array[] = [];
@@ -223,7 +223,7 @@ async function transform(bytes: Uint8Array, compress: boolean) {
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    if ((total += value.length) > MAX_BYTES) {
+    if ((total += value.length) > limit) {
       await reader.cancel();
       throw Error("World exceeds the import budget.");
     }

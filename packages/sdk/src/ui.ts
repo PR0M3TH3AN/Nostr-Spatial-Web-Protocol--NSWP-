@@ -27,3 +27,5 @@ export { loadPicture, onPicturesChange, PICTURE_LIMITS, PICTURES_KEY, setShowsPi
 // Which relays are working, and a backup when none a person chose is (relay-book.ts): for a page that asks or
 // sends for itself. `queryBacked` and `publishBacked` are called as the core's `queryRelays` and `publishEvent` are.
 export { askWell, foundRelays, learnFrom, publishBacked, queryBacked, relayBackup, relaysWell, sendWell, type SentWell } from "./relay-book.js";
+
+export * from "./ui/game-layout.js";
