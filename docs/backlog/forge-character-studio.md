@@ -1,0 +1,51 @@
+# A character studio in the Forge: design in VR with an agent, then give it a mind
+
+- **Asked:** 2026-12-16, by the owner: "for Forge, we have a level editor, and I'd like to have some sort of character
+  creator that could be used with our comments tools and being able to have the model, an agent model, like make
+  revisions and see the updates in the new note loaded in the scene, so that users can be in VR and create and like
+  edit and make changes to character design, and then hook up to the NPC skills, logic, the director system. This
+  should be a separate interface within Forge, but still, in the same world. And that would just be a really cool and
+  fun creative process, I think."
+- **Who:**
+  - Astra and the owner: the Forge's character studio.
+  - The kit (NSWP builder): publishLook and looks step 3 (a model's own clips),
+    [forge-makes-items-and-looks.md](forge-makes-items-and-looks.md).
+  - The NSWP-Agents session: NPC skills, logic and the Director
+    ([directors-on-tessera.md](directors-on-tessera.md), the agents-* entries).
+  - BitLogin: signing a look or character at one press.
+- **State:** asked, not started. Briefed to Astra on 2026-12-16.
+
+## What exists today
+
+- **The Forge's comment tools:** spatial comments drawn in the world, and private review delivery to a paired agent
+  inbox, with the marks, view and recipe hash (sites/forge/README.md, "Leave a spatial comment" and "Private reviews
+  and agent delivery").
+- **Looks (NSWP-05):** a person's own model, drawn standing still in every world that allows it. Making and saving a
+  look from a page, at one press through BitLogin to Blossom, is being built now.
+- **NPCs and Directors:** the agents work (nswp-agents: the World Director, skills, NPCs placed by a world). The
+  Forge's Woodland Dive already has a spatial Chimera ranger with dictation.
+
+## What is asked: the loop
+
+1. **A character studio,** an interface of its own inside the Forge but in the same world: a turntable or stage, the
+   character at full size beside you, and the level still there around it.
+2. **Comment on the character** with the Forge's spatial comments, in VR: draw on it, dictate ("longer coat, shorter
+   ears"), and send it to an agent.
+3. **The agent revises the model** and publishes a new version. The scene picks up the new signed note and loads the
+   new model in place, so you see the change without leaving VR. Each version is kept, so you can step back.
+4. **Give it a mind:** hook the character to NPC skills and logic and to a Director, so it walks, talks and acts in a
+   level. The same character can also be worn as your own look.
+
+## Pieces it needs (beyond what is being built)
+
+- A character note: the model (a look's model by hash on Blossom), its clips, and its links to an NPC's skills and
+  Director. Is it NSWP-05's look, NSWP-17's item, or a new kind? To decide with the kit.
+- A live reload in the Forge: watch the character's note and load a new version when the agent publishes one.
+- The agent's side: reading a review (marks, view, words), editing a GLB, and publishing through the person's
+  approval. The agent never holds the person's key: it proposes, and the person signs at one press.
+- Looks step 3, so characters move with their own clips.
+
+## Must not
+
+- Let an agent publish under the person's key without their press.
+- Load a version whose hash the signed note doesn't name.
