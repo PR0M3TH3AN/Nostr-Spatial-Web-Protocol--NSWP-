@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Leaving VR to sign in says what the visitor sees.** `VR_ASIDE_SAYS["sign-in"]` is "Taking you out of VR to sign in with BitLogin. Press Back into VR when you're done." (it named BitLogin's own window, where a headset's sign-in now opens BitLogin's panel over the world under BitPortal), and `VR_WINDOW_SAYS["sign-in"]` "BitLogin is open, here in VR. Sign in there, and you stay where you are."
+
 ## 0.162.0
 
 - **The kit's plugin, cut for kit 0.162.0** (`plugins/bitportal-kit/`, version 0.162.0): changed since kit 0.161.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

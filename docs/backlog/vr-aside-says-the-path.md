@@ -19,6 +19,10 @@
 ## Done looks like
 
 - `"sign-in"`: "Taking you out of VR to sign in, in BitLogin's own window. Press Back into VR when you're done."
+  Since 2026-12-16 (the orchestrator: a headset's sign-in opens BitLogin's panel over the world under BitPortal, and
+  the Forge's): "Taking you out of VR to sign in with BitLogin. Press Back into VR when you're done.", and where the
+  window is shown in VR, "BitLogin is open, here in VR. Sign in there, and you stay where you are." Neither names a
+  window or a panel: what the visitor sees is BitLogin.
 - `"phone"` (new): the "finish on your phone" line; the kit's three phone rows pass it.
 - Where windows are shown in VR, the opened window's own line (`VR_WINDOW_SAYS`), nothing about leaving, and only
   the phone's mentions the phone.
