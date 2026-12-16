@@ -91,6 +91,11 @@ The commands below are written as `nswp`.
    didn't answer or doesn't send the open header, or a file that isn't the one
    signed.
 
+   **Or keep them on BitBlocks' Blossom server.** `https://blossom.bitblocks.network/` is one of the kit's
+   default file hosts (`FILE_HOSTS`), beside the Grove. A file saved there, as the Forge's items and looks are
+   through the visitor's sign-in address, is fetched by its hash in every world, by every visitor, whatever
+   their own list says. Your site is never asked.
+
 4. **The words** (below): what it sends out, how many it holds, its sounds and
    poses, how it is held, its script.
 

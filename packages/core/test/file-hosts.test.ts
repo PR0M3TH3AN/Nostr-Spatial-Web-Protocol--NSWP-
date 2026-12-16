@@ -100,11 +100,21 @@ describe("file hosts", () => {
   it("one host under two names is asked once: the first of its names, or the one a file's own address names", () => {
     const [old, moved] = SAME_FILES[0]!;
     const h = "a".repeat(64);
-    expect(FILE_HOSTS).toEqual([old, moved]);
+    expect(FILE_HOSTS).toEqual([old, moved, "https://blossom.bitblocks.network/"]);
     expect(onceEachHost([`${old}${h}.glb`, `${moved}${h}.glb`])).toEqual([`${old}${h}.glb`]);
     expect(onceEachHost([`${moved}${h}.glb`, `${old}${h}.glb`])).toEqual([`${moved}${h}.glb`]);
     // Other hosts are each asked, in their order, and nothing twice.
     expect(onceEachHost([`https://maker.example/${h}.glb`, `${old}${h}.glb`, `https://files.example/${h}.glb`, `${moved}${h}.glb`, `https://maker.example/${h}.glb`])).toEqual([`https://maker.example/${h}.glb`, `${old}${h}.glb`, `https://files.example/${h}.glb`]);
+  });
+
+  it("take a file someone saved to BitBlocks' Blossom server: its address is on a default host, and asked there by its hash", () => {
+    const h = "b".repeat(64);
+    const saved = `https://blossom.bitblocks.network/${h}.glb`;
+    expect(onFileHost(saved, FILE_HOSTS)).toBe(true);
+    expect(hintProblem(saved, h)).toBeNull();
+    expect(fileAt("https://blossom.bitblocks.network/", h, saved)).toBe(saved);
+    // It is its own host, not another name for the Grove: asked beside it, not instead.
+    expect(onceEachHost([`${FILE_HOSTS[0]}${h}.glb`, saved])).toEqual([`${FILE_HOSTS[0]}${h}.glb`, saved]);
   });
 
   it("serve a file at <host><sha256><ext>, the extension from the hint", () => {
