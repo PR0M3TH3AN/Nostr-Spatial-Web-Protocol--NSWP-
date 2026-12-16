@@ -1,6 +1,6 @@
 # Optional game interfaces for kit worlds
 
-Design for review, 15 December 2026. No runtime or signing API is added by this plan. See the [maker request](../backlog/forge-game-ui-editor.md) and [visitor and editor split](../backlog/forge-worlds-are-bitportal-worlds.md).
+The first local implementation is documented in [Building a game HUD in Forge](../forge-game-hud.md). The design below includes future capabilities and illustrative data. Use the kit decoder for the implemented format. See the [maker request](../backlog/forge-game-ui-editor.md) and [visitor and editor split](../backlog/forge-worlds-are-bitportal-worlds.md).
 
 ## First playable example
 

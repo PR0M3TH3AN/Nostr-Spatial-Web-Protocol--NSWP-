@@ -1,0 +1,12 @@
+{
+  "source": "https://github.com/jamesondh/chimera-vocal-synth",
+  "commit": "60ae9f923081de6e465f4b25f93d50a475d6c09f",
+  "hashes": {
+    "CHIMERA-LICENSE.txt": "0b8d6e0649e7b2068a8300cafb9ebded80d9a0fe99e699b96538ba0a8c5236b1",
+    "CMUDICT-LICENSE.txt": "bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a",
+    "chimera.wasm": "a6153a7c7bab6a6fa7fdf53f3c6438d1bd525237c1178cda9ff1c89264539de7",
+    "cmudict.txt.gz": "336293a10a93c3ba183483308a22eab8e2b6a5e1ac91262dd0d3d4b85da285b5",
+    "types.ts": "697b8a9ff14fa13be4a0e95598f831f6307f14534cc67cd34b1bb3e179a5546a",
+    "wire.ts": "1f2d179eafffb3e07f026cf42d4aa38508753f9828c735a28295c7de24646967"
+  }
+}

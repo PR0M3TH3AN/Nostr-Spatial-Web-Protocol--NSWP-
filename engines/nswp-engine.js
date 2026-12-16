@@ -107,7 +107,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.160.2";
+  var KIT_VERSION = "0.161.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -20470,6 +20470,7 @@ ${e.o.says}`;
     limiter.connect(meter);
     limiter.connect(ctx.destination);
     const effects = ctx.createGain();
+    let voices;
     const placeMusic = ctx.createGain();
     const ownMusic = ctx.createGain();
     const placeOut = ctx.createGain();
@@ -20500,6 +20501,7 @@ ${e.o.says}`;
       master.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
       placeOut.gain.setTargetAtTime(levels.off ? 0 : 1, t, 0.05);
       effects.gain.setTargetAtTime(levels.effects, t, 0.05);
+      voices?.gain.setTargetAtTime(levels.voices, t, 0.05);
       ui.gain.setTargetAtTime(levels.effects, t, 0.05);
       room3.setHeard(levels.echo);
       setSoundNudge(levels.nudge);
@@ -21088,7 +21090,15 @@ ${e.o.says}`;
       },
       room: room3,
       context: ctx,
-      input: (layer) => layer === "music" ? placeMusic : effects,
+      input(layer) {
+        if (layer !== "voices") return layer === "music" ? placeMusic : effects;
+        if (!voices) {
+          voices = ctx.createGain();
+          voices.gain.value = levels.voices;
+          voices.connect(placeOut);
+        }
+        return voices;
+      },
       setAcoustics(acoustics2) {
         room3.set(cleanAcoustics(acoustics2).reverb);
         changed();
@@ -21135,6 +21145,7 @@ ${e.o.says}`;
         juke.audio?.pause();
         if (juke.url.startsWith("blob:")) URL.revokeObjectURL(juke.url);
         master.disconnect();
+        voices?.disconnect();
         placeOut.disconnect();
         ui.disconnect();
         room3.dispose();
@@ -69526,7 +69537,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       keepSaysClear();
       stay(whole2);
     });
-    const stop = controls2.subscribe(draw);
+    let framed2 = false;
+    let queued = false;
+    const drawSoon = () => {
+      if (framed2) return void (queued = true);
+      framed2 = true;
+      setTimeout(() => {
+        framed2 = false;
+        if (!queued) return;
+        queued = false;
+        drawSoon();
+      }, 16);
+      draw();
+    };
+    const stop = controls2.subscribe(drawSoon);
     const onPageFocus = () => {
       if (chatState === "open" && !host.hidden && (document.activeElement === document.body || document.activeElement === null)) chatField.focus({ preventScroll: true });
     };

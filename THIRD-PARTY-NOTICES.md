@@ -56,3 +56,7 @@ not third-party works. Some were generated with MOSS-SoundEffect v2.0
 output. Some of the music was generated with YuE2; the owner settled that its output
 is clear for this project to use, and the README records that. That folder's
 README lists every file and how it was made.
+
+## Optional character speech
+
+[CHIMERA](https://github.com/jamesondh/chimera-vocal-synth/tree/60ae9f923081de6e465f4b25f93d50a475d6c09f) by Jameson Hodge supplies the compiled engine, gesture wire format, TypeScript types and the CreatureVisual type declaration. See the [MIT license](packages/sdk/assets/chimera/60ae9f9/CHIMERA-LICENSE.txt) and [source and digests](packages/sdk/assets/chimera/60ae9f9/provenance.json). The English pronunciation dictionary is from Carnegie Mellon University under the [CMUdict terms](packages/sdk/assets/chimera/60ae9f9/CMUDICT-LICENSE.txt). Forge includes both notices alongside its optional speech assets.

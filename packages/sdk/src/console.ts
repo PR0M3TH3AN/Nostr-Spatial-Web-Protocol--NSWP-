@@ -44,6 +44,7 @@ import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
 
 export interface XrConsole {
+  readonly gameAnchor?: THREE.Group;
   /** Add this to the scene (not to the camera or the rig). */
   group: THREE.Group;
   readonly open: boolean;
@@ -132,6 +133,10 @@ export function createConsole(
   const onArm = new THREE.Group();
   onArm.name = "nswp-on-arm";
   onArm.add(arch.mesh, worldTile.mesh);
+  const gameAnchor = new THREE.Group();
+  gameAnchor.visible = false;
+  gameAnchor.position.set(0, 0.088, 0);
+  onArm.add(gameAnchor);
   group.add(onArm);
   // What the kit says, low in view for a few seconds, whether or not the menu is open: in a headset the flat
   // controls' strip isn't drawn (said-line.ts).
@@ -339,7 +344,7 @@ export function createConsole(
   };
 
   const con: XrConsole = {
-    group,
+    group, gameAnchor,
     get open() {
       return open;
     },
@@ -405,7 +410,6 @@ export function createConsole(
       camera.getWorldDirection(facing);
       const t = controls.theme;
       const presence = controls.presence;
-      const view = controls.view();
 
       // Either hand turned palm up, near and in view, held a moment: the arch on that forearm. Turned back a moment,
       // it goes, and the menu with it if it was opened there. A hidden console answers to nothing but the world, and
@@ -437,10 +441,15 @@ export function createConsole(
       const showTiles = !!armGrip || (floats && !open);
       arch.mesh.visible = showTiles;
       // A toggle has no tile beside the arch: the arch wears it while BitPortal's menu is open.
-      worldTile.mesh.visible = showTiles && !!armGrip && !!view.world && !view.world.toggle && !(open && controls.menuOf === "kit" && archSwaps(view));
+      // Read from the world's tile itself, not from `controls.view()`: this runs every frame in a headset, and the whole
+      // view (every section, item and card) cost a tenth of the main thread on Cyberspace's arrival (Performance,
+      // 2026-12-15, 2.1 s of 23.8 s busy). The view is built only when the answer needs it: BitPortal's menu open on the arm.
+      const tile = controls.worldTile;
+      worldTile.mesh.visible = showTiles && !!armGrip && !!tile && !(!!tile.press && tile.toggle === true) && !(open && controls.menuOf === "kit" && archSwaps(controls.view()));
 
       const flat = hypot(facing.x, facing.z) || 1;
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
+      gameAnchor.visible = !!onForearm && !open;
       if (open && mount === "wrist" && onForearm) {
         // The menu lying flat beside the forearm in its plane, its lower edge at `foot`, turning with the arm's roll and
         // never to the eyes (`armPlace`): moving with the arm, eased, so a shaky hand doesn't shake it.

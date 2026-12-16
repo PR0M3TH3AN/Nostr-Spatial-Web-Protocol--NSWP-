@@ -82,5 +82,19 @@
     "skins": true,
     "npc": true,
     "companion": true
+  },
+  {
+    "slug": "woodland-dive",
+    "name": "Woodland Dive",
+    "kit": "Orchard",
+    "summary": "Meet Mira at the air station, dive into the forest spring and refill your tank. Open the Field journal to ask Mira about the ridge trail.",
+    "world": "ead16dfd29c14e480b88285d",
+    "root": "6736ffae98dc55cfd238d3c4089da5855954a9e0f1803e4ad8d60d7ebdfcd0da",
+    "author": "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396",
+    "post": "4c1fc5567d666d027ea5e4e3f208a11eedc6011e2373123fafd5bc869bc8c6bb",
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
   }
 ]

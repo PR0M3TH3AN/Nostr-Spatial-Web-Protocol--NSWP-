@@ -33,7 +33,7 @@ async function profile(mode) {
     const file = normalize(join(dist, path));
     if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
     const types = { ".html":"text/html", ".js":"text/javascript", ".json":"application/json", ".png":"image/png",
-      ".webp":"image/webp", ".glb":"model/gltf-binary", ".ogg":"audio/ogg", ".svg":"image/svg+xml" };
+      ".wasm":"application/wasm",".webp":"image/webp", ".glb":"model/gltf-binary", ".ogg":"audio/ogg", ".svg":"image/svg+xml" };
     return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
   });
   const page = await ctx.newPage();
@@ -47,7 +47,55 @@ async function profile(mode) {
   const tools = page.getByLabel("Forge workspace");
   const panel = page.getByLabel("Forge worlds", { exact: true });
   try {
-    for (const row of mode === "desk" ? catalog : catalog.slice(0, 1)) {
+    // A signed game launches straight into play, with no detour through the editor.
+    const dive = catalog.find(r => r.slug === "woodland-dive");
+    await load(buildArrivalUrl(origin + "/" + dive.slug, mode === "xr" ? {immersive:true} : {}).slice(origin.length));
+    await page.waitForFunction(() => window.__nswpTest.controls.worldTile?.tabs.includes("game"));
+    assert.equal(await page.evaluate(() => window.__nswpTest.crossing()), "none");
+    assert.equal(await tools.count() + await panel.count(), 0);
+    assert.equal(await page.evaluate(() => window.__nswpTest.state.forge.root), dive.root);
+    assert.equal(await page.evaluate(() => window.__nswpTest.talks()[0]?.name), "Mira");
+    if (mode === "xr") {
+      await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting" && window.__nswpTest.crossing() === "none");
+      await page.evaluate(() => {
+        window.__xr.position.set(0, 1.6, 0);
+        window.__xr.quaternion.set(-Math.sin(Math.PI/12),0,0,Math.cos(Math.PI/12));
+        const l = window.__xr.controllers.left;
+        l.position.set(-.06,1.3,-.32);
+        l.quaternion.set(0,0,Math.SQRT1_2,Math.SQRT1_2);
+        const r = window.__xr.controllers.right;
+        r.position.set(.3,.95,-.2);
+        r.quaternion.set(.65,0,0,.76);
+      });
+      await page.waitForFunction(() => window.__nswpTest.console.group.getObjectByName("game-wrist")?.visible);
+      // Start audio with a controller gesture, without touching a desktop or editor control.
+      await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger",1));
+      await page.waitForTimeout(400);
+      await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger",0));
+      for (const label of ["Game", "Field journal", "Talk to Mira"]) {
+        await page.waitForFunction(name => window.__nswpTest.console.describe().buttons.includes(name), label);
+        assert.ok(await page.evaluate(name => window.__nswpTest.console.pressLabelled(name), label),label);
+      }
+    } else {
+      const game = page.getByLabel("Game HUD", {exact:true});
+      await game.getByText("Health").waitFor();
+      await page.waitForTimeout(900);
+      await page.screenshot({path: "/tmp/woodland-dive-" + mode + ".png"});
+      await game.getByText("Field journal").click();
+      await hud.getByText("Talk to Mira", { exact: true }).first().click();
+    }
+    await page.waitForFunction(() => window.__nswpTest.talks()[0]?.open);
+    await page.waitForFunction(() => {
+      const info = window.__nswpTest.state["forge-speech"];
+      return info?.mode === "actor" && info.status === "played";
+    });
+    assert.equal(await page.evaluate(() => !!window.__nswpTest.state["forge-guide"]),false);
+    assert.equal(await page.evaluate(() => window.__nswpTest.talks()[0]?.way === "headset"), mode === "xr");
+    assert.ok(await page.evaluate(() => window.__nswpTest.talks()[0]?.lines.includes("How do I refill?")));
+    assert.equal(await page.evaluate(() => localStorage.getItem("forge:last")),null);
+    console.log(mode, "Woodland Dive HUD and Chimera conversation", await page.evaluate(() => window.__nswpTest.state["forge-speech"]));
+    const landscapes = catalog.filter(row => row !== dive);
+    for (const row of mode === "desk" ? landscapes : landscapes.slice(0, 1)) {
       await load("/" + row.slug);
       await page.keyboard.press("F2");
       const view = await page.evaluate(() => {
@@ -113,12 +161,12 @@ async function profile(mode) {
     await page.waitForFunction(() => window.__forge.recipe().studio.visitors.items === "none");
     assert.equal(await page.evaluate(() => window.__nswpTest.hud.open), false);
     await panel.getByText("Official worlds", { exact: true }).click();
-    await panel.getByRole("button", { name: /^Woodland/ }).first().click();
+    await panel.getByRole("button", { name: /^Woodland ·/ }).first().click();
     await panel.getByText("Travel here", { exact: true }).click();
     assert.equal((await travel("/woodland")).naddr.identifier, "forge-woodland");
     console.log(mode, "editor handoff, settings and confirmed return to Woodland");
   } catch (e) {
-    console.error(mode, page.url(), errors, await page.evaluate(() => [window.__nswpTest?.state.xr, window.__nswpTest?.where?.(), window.__nswpTest?.controls.view().presence]));
+    console.error(mode, page.url(), errors, await page.evaluate(() => [window.__nswpTest?.state.xr, window.__nswpTest?.where?.(), window.__nswpTest?.controls.view().presence,window.__nswpTest?.console.describe(),window.__nswpTest?.state["forge-speech"],window.__nswpTest?.talks?.()]));
     throw e;
   } finally {
     await ctx.close();

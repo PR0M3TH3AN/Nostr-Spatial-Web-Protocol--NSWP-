@@ -1,5 +1,6 @@
 // Editable plans, expressed in metres. Only Forge brushes and kit pigments.
 // No scene geometry or runtime hooks. Run with node --import tsx.
+import { woodlandDive } from "./src/dive.ts";
 import { woodland } from "./woodland.mjs";
 import { collections } from "./src/catalog.ts";
 import { checked, thumbnail } from "./src/library.ts";
@@ -447,6 +448,12 @@ function studio() {
   }
   return r;
 }
+// Derive the published expedition from the same recipe as the editor playtest.
+function expedition() {
+  const recipe = checked(woodland());
+  woodlandDive(recipe.studio);
+  return recipe;
+}
 export const tours = [
   ["woodland", "Woodland", "Orchard", "Follow the shore of a forest pond to a waterfall. Watch gusts move through the pines and ferns.", woodland],
   ["emberwick", "Emberwick", "Orchard", "Climb the old mill lane through a hillside village of timber cottages.", orchard],
@@ -454,6 +461,7 @@ export const tours = [
   ["afterlight", "Afterlight", "Neon", "Explore a midnight arcade of stacked towers, skybridges and colored light.", neon],
   ["court-of-the-sun", "Court of the Sun", "Atrium", "Walk a double colonnade to the sun court and its terraced archive.", atrium],
   ["switchyard", "Switchyard", "Studio", "Take the high lanes or follow the arrows through a measured orange test course.", studio],
+  ["woodland-dive", "Woodland Dive", "Orchard", "Meet Mira at the air station, dive into the forest spring and refill your tank. Open the Field journal to ask Mira about the ridge trail.", expedition],
 ];
 export async function compile() {
   const out = [];

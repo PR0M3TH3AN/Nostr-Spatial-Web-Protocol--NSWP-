@@ -2,8 +2,8 @@
   "d": "forge",
   "title": "The Forge · Alpha",
   "url": "https://forge.bitblocks.network/",
-  "summary": "Block out rooms, sculpt voxel terrain and light your world at any scale.",
-  "description": "An early world editor for VR, mobile and desktop. Choose Add ground or Dig and hold the trigger or drag. Use B or Y to undo. Grab and scale in God’s eye. My Worlds saves locally or privately with BitLogin. Other visitors do not share your edits yet. Editing the ground under you can move your viewpoint.",
+  "summary": "Build landscapes, rooms and playable worlds on your own or with friends.",
+  "description": "Start on a blank canvas in VR, desktop or mobile. In VR point at Forge tools or turn your wrist up and select Forge. Choose Terrain and Add ground, close the menu and hold the trigger to sculpt. Find Emberwick, shown in the preview, and other examples in My Worlds. Save locally or privately with BitLogin. Editing terrain underfoot may shift your viewpoint. #forge",
   "modes": [
     "immersive-vr",
     "inline-3d"
@@ -46,16 +46,16 @@
   ],
   "previews": [
     {
-      "url": "https://forge.bitblocks.network/previews/b7e2e68c152d8cd9a26be8166c597fc2983bc12aef1f51c1645591554ac0bf27.webp",
+      "url": "https://forge.bitblocks.network/previews/25c30bc92c0e2b435cf6890042dbefa1807fadc85fc8d9f820bf42ee80ed7cd2.webp",
       "type": "pano",
-      "sha256": "b7e2e68c152d8cd9a26be8166c597fc2983bc12aef1f51c1645591554ac0bf27",
+      "sha256": "25c30bc92c0e2b435cf6890042dbefa1807fadc85fc8d9f820bf42ee80ed7cd2",
       "width": 2048,
       "height": 1024
     },
     {
-      "url": "https://forge.bitblocks.network/previews/817f848d5e8008ee96ed829c94222f48c31aed23c1410177f45fd7ef8140f8b1.webp",
+      "url": "https://forge.bitblocks.network/previews/506013eeab854d7b15c2648eb2334e7dfae798984f42553d8e757cf47f152c75.webp",
       "type": "pano-soft",
-      "sha256": "817f848d5e8008ee96ed829c94222f48c31aed23c1410177f45fd7ef8140f8b1",
+      "sha256": "506013eeab854d7b15c2648eb2334e7dfae798984f42553d8e757cf47f152c75",
       "width": 256,
       "height": 128
     }

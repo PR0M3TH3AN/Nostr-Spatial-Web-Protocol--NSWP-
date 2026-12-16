@@ -88,3 +88,34 @@
   (signer-only, like an Allow) or the whole account (as if the password were typed): "The whole account". Every new
   device still needs the phone and a matching number; the phone asks "Sign this device in to your whole BitLogin
   account?". BitLogin specifies its own sealed kind first, usable later by the QR-from-phone way.
+
+- **The owner, 2026-12-16:** "yes, release BitLogin when it's ready". That is his word for the BitLogin release carrying
+  K1.2 (the lock-keeper as its own classic script, BitLogin 203) with 199, 200, 202 and 204. The release goes when its
+  gate is green and ceb4898's live check is written. Then the production deploy, the after-release checks, and BitPortal
+  vendors it.
+
+## The phone's QR is the only way shown by default (the owner, 2026-12-16)
+
+- **The owner:** "also on bitlogin. This QR login method should be the only method users see by defaiult. Not the pair
+  code. That should be hidden under other or something".
+- **What it means (sent to BitLogin the same day):**
+  - On the phone, /pair/ shows only the QR, "Show a code for the headset to scan"; the typed code and "Find the
+    headset" go under a small "Other ways to sign in".
+  - On the headset, where `nswp.scanCode` exists (BitBrowser), only "Scan your phone's code" shows; the typed code goes
+    under the same "Other ways".
+  - Where nothing can scan (Quest Browser, a desktop), the typed code stays the visible way: it is the only one that
+    works there.
+  - World menus' "Sign In using Phone" and the account page's "Sign in with your phone" follow the same order.
+- **Found the same day:** a BitLogin release could leave a phone running new pages over the old release's scripts
+  until every tab closed (sw.js looked a page folder up as `pair/`, not `pair/index.html`). The fix ships first, then
+  QR-first, and words as soon as no relay connects rather than after the code's 3 minutes.
+
+## BitBrowser offers sign-in at first launch, and has a BitLogin section in Settings (the owner, 2026-12-16)
+
+- **The owner:** "Can we have bitbrowser offer the user to login when its first launched? And there should be a login
+  with bitlogin section in the settings."
+- **The shape (the orchestrator, for UX):** the "Welcome to BitBrowser" screen's main button is "Sign in with your
+  phone" (with a quieter "Not now"), opening bitlogin.network/headset/, where BitBrowser's scan reads the phone's QR.
+  Settings gets a "BitLogin" section near the top: "Sign in with your phone", "Your BitLogin account". BitBrowser still
+  holds no keys or account data; it only opens BitLogin's pages, in its own panel in VR. Sent to BitBrowser and
+  BitLogin the same day.

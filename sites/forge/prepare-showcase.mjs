@@ -71,7 +71,9 @@ for (const row of [...rows, ...others]) {
       url,
       summary,
       description: summary + " Built in The Forge with the " + kit + " kit. Explore or edit a copy. #forge",
-      topics: ["forge", kit.toLowerCase(), "explore", "building", "voxel"],
+      topics: slug === "woodland-dive"
+        ? ["forge", kit.toLowerCase(), "game", "diving", "explore", "chimera"]
+        : ["forge", kit.toLowerCase(), "explore", "building", "voxel"],
       category: "experience",
       items: p.items,
       previews,
