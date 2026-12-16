@@ -40,7 +40,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 **B. In your Quest 3S**
 
-- **78. Let the laptop measure the Quest** (ten minutes, with your brother; his headset): developer mode shows a
+- **93. Let the laptop measure the Quest** (ten minutes, with your brother; his headset): developer mode shows a
   Developer tab, but on 2026-12-16 the headset offered no debugging connection over USB, on the laptop or the desktop.
   To try: in his Meta Horizon phone app, turn Developer mode off, wait 10 seconds, turn it on; restart the headset;
   check his developer organisation is verified at developers.meta.com; plug into the laptop and press Allow on
