@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Desktop feedback inbox.** The configured full BitLogin account can start in a fresh headset with no pairing link. When Messages is allowed, the editor opens the sealed address and saves it privately. Forget persists across devices. Sending still needs confirmation.
+
 - **Overview.** Blank arrivals show an editable tabletop with a 1.8 m scale figure and XYZ axes. Preset doors and floating shortcut signs have been removed. The wrist groups settings under the relevant tool.
 - **Feedback.** B finishes a drawing and Y undoes a stroke. Review the colour, dictate, type or keep a drawing alone. A trusted review inbox now follows the signed-in account. Sending remains a separate confirmation.
 

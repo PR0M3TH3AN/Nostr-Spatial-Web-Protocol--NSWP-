@@ -16,6 +16,7 @@ import {
   WRAP_KIND,
 } from "@nswp/core";
 import { createInvite, REVIEW_RELAYS, readMail } from "../sites/forge/src/review-mail.ts";
+import { prepareRunner } from "../sites/forge/runner-envelope.mjs";
 import { fulfill } from "./lib.mjs";
 const origin = "https://forge.bitblocks.network",
   login = "https://bitlogin.network";
@@ -34,12 +35,25 @@ for (const key of [user, agent]) {
   db.set(list.id, list);
 }
 export const invitePath = "/?edit=woodland-dive#forge-inbox=" + createInvite(agent);
+export const firstHeadset = process.argv.includes("--runner");
+let unwrapped = 0;
+const late = process.argv.includes("--late-messages");
+let allowed = !late;
 export async function simulateAccount(ctx) {
+  if (firstHeadset) {
+    const file = JSON.stringify(prepareRunner({owners:[pubkey]}, agent));
+    assert.ok(!file.includes(pubkey) && !file.includes(recipient));
+    await ctx.route(origin + "/forge-runner.json", route =>
+      fulfill(route, {contentType:"application/json", body:file}));
+  }
   await ctx.exposeBinding("reviewSigner", ({ frame }, d) => {
     if (new URL(frame.url()).origin !== login) return { t: "refused" };
     switch (d.t) {
       case "state":
-        return { t: "state", unlocked: true, pubkey, name: "Trial", guest: false, more: ["messages"] };
+        return { t: "state", unlocked: true, pubkey, name: "Trial", guest: false, more: allowed ? ["messages"] : [] };
+      case "trial-allow":
+        allowed = true;
+        return { t: "state", unlocked: true, pubkey, name: "Trial", guest:false, more: ["messages"] };
       case "find":
         return { t: "found", d: saveAddress(conversationKey, origin, d.slot) };
       case "save":
@@ -49,6 +63,12 @@ export async function simulateAccount(ctx) {
         };
       case "open":
         return { t: "opened", ...openSave(d.event, options) };
+      case "unwrap": {
+        const message = openWrap(d.event, user);
+        if (!message) return { t: "refused" };
+        unwrapped++;
+        return { t: "message", message };
+      }
       case "seal":
         return { t: "sealed", ...sealMessage({ secretKey: user, to: d.to, text: d.text, now: nowSeconds() }) };
       default:
@@ -92,6 +112,28 @@ export async function simulateAccount(ctx) {
       send("EOSE", id);
     }),
   );
+}
+export async function checkFirstLogin(page) {
+  assert.equal(new URL(page.url()).hash, "");
+  if (late) {
+    await page.waitForResponse(response => response.url().endsWith("/forge-runner.json"), {timeout:2000}).catch(() => {});
+    assert.equal(unwrapped, 0);
+    assert.equal([...db.values()].filter(e => e.kind === SAVE_KIND).length, 0);
+    const signer = page.frames().find(frame => frame.url().startsWith(login + "/"));
+    assert.ok(signer);
+    await signer.evaluate(async () => {
+      const state = await window.reviewSigner({t:"trial-allow"});
+      parent.postMessage({nswp:"nswp-signer",v:1,...state},"https://forge.bitblocks.network");
+    });
+  }
+  await page.waitForFunction(() => Object.keys(localStorage).some(k => k.endsWith(":reviewer:v1")));
+  assert.equal(unwrapped, 1);
+  assert.equal(wraps.size, 0);
+  const saved = [...db.values()].filter(e => e.kind === SAVE_KIND).map(e => openSave(e, options))
+    .find(record => record?.slot === "forge-reviewer-v1");
+  assert.equal(JSON.parse(saved.data).owner, pubkey);
+  assert.ok(JSON.parse(saved.data).invite.startsWith(recipient + "."));
+  console.log("fresh XR login paired via the sealed desktop configuration before opening Comments");
 }
 export async function exerciseInbox(page, run, book, load, mode) {
   const click = async (id) => {
@@ -160,6 +202,19 @@ export async function exerciseInbox(page, run, book, load, mode) {
     await click("resolve");
     await page.getByText("Review reopened.", { exact: true }).waitFor();
     await page.getByLabel("Forge inspector").getByRole("button", { name: "Close", exact: true }).click();
+  }
+  if (firstHeadset) {
+    assert.equal(unwrapped, 1);
+    await click("forget");
+    await wait("invite");
+    await page.evaluate(() => localStorage.clear());
+    await load("/?edit=woodland-dive");
+    await run("fg-tab-comments");
+    await click("reviews");
+    await wait("invite");
+    assert.equal(unwrapped, 1);
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).some(k => k.endsWith(":reviewer:v1"))), false);
+    console.log("Forget survived a clean profile with the same runner installed");
   }
   console.log(mode, "sealed account sync + confirmed private inbox delivery passed");
 }

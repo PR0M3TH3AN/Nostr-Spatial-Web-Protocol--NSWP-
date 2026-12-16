@@ -16,6 +16,7 @@ import { account, Cloud } from "./cloud.js";
 import type { Comment } from "./comments.js";
 import { sha256Hex } from "./voxel/canonical.js";
 import { localPrefix } from "./library.js";
+import { configuredRunner } from "./review-runner.js";
 import { mailParts, readInvite } from "./review-mail.js";
 
 const slot = (owner: string) => localPrefix(owner) + "reviewer:v1";
@@ -66,7 +67,7 @@ export function forgetReviewer(s: WorldSigner, expected?: string) {
   clearProposal();
 }
 
-// Only a selection made inside Forge is trusted. A URL, a host advertising
+// Only a selection inside Forge or the configured desktop can pair. A URL, a host advertising
 // itself or an incoming DM cannot install an address. The signed destination
 // travels inside this account's encrypted Forge save, never in a world post.
 const binding = "forge-reviewer-v1";
@@ -80,7 +81,9 @@ function readBinding(data: string, owner: string) {
     throw Error("Invalid account inbox. Check the pairing.");
   return record.invite as string | null;
 }
-export async function restoreReviewer(s: WorldSigner, store: Store = new Cloud(s)) {
+export async function restoreReviewer(
+  s: WorldSigner, store: Store = new Cloud(s), desktop = configuredRunner,
+) {
   const owner = ownerOf(s);
   const key = slot(owner);
   const before = localStorage.getItem(key);
@@ -88,8 +91,19 @@ export async function restoreReviewer(s: WorldSigner, store: Store = new Cloud(s
   if (owner !== account(s) || before !== localStorage.getItem(key)) return;
   if (!remote) {
     // Upgrade an earlier, explicitly trusted device pairing once. Ignore URL offers.
-    if (before && readInvite(before).pubkey !== owner && reviewer(s)?.paired)
-      await store.reviewWrite(binding, JSON.stringify({ owner, invite: before }), null);
+    if (before) {
+      if (readInvite(before).pubkey !== owner && reviewer(s)?.paired)
+        await store.reviewWrite(binding, JSON.stringify({ owner, invite: before }), null);
+      return;
+    }
+    // Never replace a preference, a pending manual invitation, or a Forget
+    // marker. The account save checks again for conflicts before publishing.
+    const empty = () => account(s) === owner && localStorage.getItem(key) === null && proposed() === null;
+    if (!empty()) return;
+    const invite = await desktop(s, owner);
+    if (!invite || !empty() || !s.more.includes("messages") || readInvite(invite).pubkey === owner) return;
+    await store.reviewWrite(binding, JSON.stringify({ owner, invite }), null);
+    if (empty()) localStorage.setItem(key, invite);
     return;
   }
   const invite = readBinding(remote.data, owner);

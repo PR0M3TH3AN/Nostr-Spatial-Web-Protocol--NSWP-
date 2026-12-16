@@ -825,9 +825,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act() {},
   });
   c.add(...actions);
+  let messages = signer.more.includes("messages");
   f.pen.reviews.restore(signer);
   signer.onChange(() => {
     const next = account(signer);
+    const allowed = signer.more.includes("messages");
+    if (next && next === who && allowed && !messages) f.pen.reviews.restore(signer);
+    messages = allowed;
     if (next === who) {
       if (!who && !busy)
         status = signer.device

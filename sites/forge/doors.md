@@ -6,11 +6,12 @@ The editor lives at https://forge.bitblocks.network/. Each listed project gets a
 
 While Forge is in alpha the owner wants tested editor and first-party example changes shipped to the existing live doors. The editor always opens blank. The panorama illustrates Emberwick in Edit. No user draft, private save or community submission is included in this release scope. Keep the existing publisher, coordinates and routes. Keep the BitPortal starter list unchanged.
 
-Build the kit, run typechecking and Forge tests, and build the standalone site. Run the headset crossing regression from the repository root.
+Build the kit, run typechecking and Forge tests, and build the standalone site. For the operator's existing live alpha release use `node --import tsx sites/forge/build.mjs --with-runner` from the configured desktop. Check the encrypted forge-runner.json alongside app.js. Do not commit the generated file. Other deployments omit this flag. See [desktop setup](README.md#private-reviews-and-agent-delivery). Run the headset crossing regression from the repository root.
 
 ```sh
 WORLD_DIST="$PWD/sites/forge/dist" WORLD_ORIGIN=https://forge.bitblocks.network FORGE_EDITOR=1 npm run trial -- trials/airlock-doors-vr.mjs
 npm run trial -- trials/forge-visitor.mjs
+node --import tsx trials/forge-hud.mjs --runner
 ```
 
 Deploy only the checked Forge dist to nswp-forge. All seven example routes use that same runtime. For editor metadata changes update door/world.json, use preview.mjs if the image changed and sign the reviewed editor event with the Forge key. Use the example procedure below for changed example recipes or listings. Check live bytes and the origin manifest before publishing changed events. Read back the editor and all example doors. Do not reissue unchanged posts or announcements on code-only deployments. Check the movement and trigger behavior on physical hardware separately.
