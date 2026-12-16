@@ -93,3 +93,19 @@
   K1.2 (the lock-keeper as its own classic script, BitLogin 203) with 199, 200, 202 and 204. The release goes when its
   gate is green and ceb4898's live check is written. Then the production deploy, the after-release checks, and BitPortal
   vendors it.
+
+## The phone's QR is the only way shown by default (the owner, 2026-12-16)
+
+- **The owner:** "also on bitlogin. This QR login method should be the only method users see by defaiult. Not the pair
+  code. That should be hidden under other or something".
+- **What it means (sent to BitLogin the same day):**
+  - On the phone, /pair/ shows only the QR, "Show a code for the headset to scan"; the typed code and "Find the
+    headset" go under a small "Other ways to sign in".
+  - On the headset, where `nswp.scanCode` exists (BitBrowser), only "Scan your phone's code" shows; the typed code goes
+    under the same "Other ways".
+  - Where nothing can scan (Quest Browser, a desktop), the typed code stays the visible way: it is the only one that
+    works there.
+  - World menus' "Sign In using Phone" and the account page's "Sign in with your phone" follow the same order.
+- **Found the same day:** a BitLogin release could leave a phone running new pages over the old release's scripts
+  until every tab closed (sw.js looked a page folder up as `pair/`, not `pair/index.html`). The fix ships first, then
+  QR-first, and words as soon as no relay connects rather than after the code's 3 minutes.
