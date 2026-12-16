@@ -6,6 +6,7 @@ import { howHeld, type HeldGrip } from "@nswp/core";
 import { heldInPalm, heldTurn, holdInHand, mirroredGrip, palmOnGrip } from "../src/held.js";
 import * as three from "../src/three.js";
 import { buildHeldHand, heldModelOn } from "../src/held-hands.js";
+import { heldUntilWarm } from "../src/warm.js";
 
 const blaster = howHeld({ size: [0.075, 0.24, 0.306], colliders: [], aim: { at: [0, 0.217, -0.076], zoom: 0.6 } });
 const deg = (r: number) => (r * 180) / Math.PI;
@@ -187,7 +188,9 @@ describe("the held controller in a few draws", () => {
   it("draws its parts as one mesh and their edges as one set of lines, each part where the file moves it", () => {
     const { model, one, draw, drawnAt, pad } = controller();
     const drawn: string[] = [];
-    model.group.traverseVisible((o) => ((o as THREE.Mesh).isMesh || (o as THREE.LineSegments).isLineSegments) && drawn.push((o as THREE.LineSegments).isLineSegments ? "lines" : o.name));
+    // What it draws once shown: the group itself is held undrawn until its programs are made (holdUntilWarm, warm.ts).
+    expect(heldUntilWarm()).toBeGreaterThan(0);
+    for (const c of model.group.children) c.traverseVisible((o) => ((o as THREE.Mesh).isMesh || (o as THREE.LineSegments).isLineSegments) && drawn.push((o as THREE.LineSegments).isLineSegments ? "lines" : o.name));
     expect(drawn).toEqual(["nswp-held-controller", "lines"]);
     expect(one.geometry.getAttribute("position").count).toBe(48);
     // The button's lowest points (its part's, after the shell's 24) sit on the shell's top, and go down 4 mm pressed.
@@ -236,7 +239,7 @@ describe("the kit's held controllers, as shipped", () => {
       expect(shell.index!.count / 3, side).toBeLessThanOrEqual(800);
       const model = buildHeldHand({ scene: gltf.scene, animations: gltf.animations }, { scene: new THREE.Group(), animations: [] }, side, () => {});
       const drawn: THREE.Object3D[] = [];
-      model.group.traverseVisible((o) => ((o as THREE.Mesh).isMesh || (o as THREE.LineSegments).isLineSegments) && drawn.push(o));
+      for (const c of model.group.children) c.traverseVisible((o) => ((o as THREE.Mesh).isMesh || (o as THREE.LineSegments).isLineSegments) && drawn.push(o));
       expect(drawn.map((o) => o.name || o.type), side).toEqual(["nswp-held-controller", "LineSegments"]);
       // Its lines hold the file's own edges for those two, every point of them.
       const lines = (drawn[1] as THREE.LineSegments).geometry.getAttribute("position");
