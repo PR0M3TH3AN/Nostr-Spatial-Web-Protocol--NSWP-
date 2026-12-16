@@ -5,7 +5,7 @@
   `runSearch` → `buildCatalog` → core's `verifyEvent` → `getEventHash` / `serializeEvent` took about 2.6 ms of each
   slow frame on average, hashing again events it had already verified.
 - **Who:** the NSWP builder (`packages/core/src/event.ts`). Performance measures before and after.
-- **State (2026-12-16):** asked; to build after the trials' `releaseRead` PR. BitPortal worked round it in its PR 550
+- **State (2026-12-16):** built in the NSWP PR after 1819: a `WeakMap` to what was found good, compared field by field (tags string by string). Tests in `packages/core/test/verify-once.test.ts`. Performance to measure before and after. BitPortal worked round it in its PR 550
   (`src/shared/verified.ts`, verified events remembered by object). It drops that once a kit release has this.
 
 ## Today
