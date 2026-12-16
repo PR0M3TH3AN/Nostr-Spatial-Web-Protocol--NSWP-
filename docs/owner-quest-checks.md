@@ -50,6 +50,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   the first launch's "Sign in with your phone", your phone's QR, then every world knowing you with no Allow. See 94 below.
 - **97. The window to your room while you sign in** (five minutes; once BitBrowser 19j is in the update feed): open
   BitLogin's sign-in, see your real room in a small window low in front of you, your hands gone and the pointer kept.
+- **98. The menu the right size from the first seconds** (two minutes; live since kit 0.162.0): cross from one world to
+  another, press Menu within two seconds, and it is about the size it is on your wrist, close in front; turn a palm up
+  and it goes on to that forearm without growing. See 98 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -1948,3 +1951,26 @@ and your hands, so you can see the phone in your hand. BitBrowser wolvic 0077 (P
 
 Say back: did it appear where you hold your phone, could you read your phone's screen through it (the code, and
 the QR), and did your hands stay out of the way? If anything is off, say which number.
+
+## 98. The menu the right size from the first seconds (two minutes; live since kit 0.162.0)
+
+Your words, 2026-12-16: "they got big when i was in VR. The menus got very large". Right after you cross into a
+world, the headset tells the page where your hands are a moment after the session starts. A menu opened in that
+moment came up full size, a metre ahead (three times its size on your wrist), and stayed that big. Since kit 0.162.0
+(NSWP #1776) it opens at your wrist's size, close in front, and goes on to your forearm when you turn a palm up.
+
+1. **Straight after a crossing:** in any world, go through a door to another world. As soon as the new world is
+   there, within about two seconds, press the small Menu arch low in front of you.
+   - Expect: the menu about as big as it is on your wrist, about 45 cm in front, a little below your eyes. Not a
+     big sheet a metre away.
+2. **Your hands come:** keep the menu open and hold both controllers (or hands) down at your sides for a moment.
+   - Expect: the menu stays the same size, where it opened.
+3. **Onto your arm:** turn your left palm up in front of you, as to read a watch.
+   - Expect: the menu goes on to that forearm, lying beside it, the same size as before. It doesn't grow or jump
+     in size.
+4. **As before, once settled:** close it, wait a few seconds, then turn a palm up and open the menu from the arch
+   on your forearm as usual.
+   - Expect: exactly as it was before this fix.
+
+**Say:** whether the first menu after a crossing was wrist-sized or big; and if anything grew, jumped or opened far
+away, at which step.
