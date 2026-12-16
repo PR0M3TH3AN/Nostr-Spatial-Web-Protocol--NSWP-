@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The bar's keys stay the same buttons when the bar changes** (SDK `ui/hud.ts`, new `ui/bar-keys.ts` `keysKept`; `docs/backlog/hud-lost-press.md`). Found by Performance, 2026-12-16. Each change to the bar's keys (a toggle's words, a key gone faint, one added) used to rebuild the whole bar. A key reached with Tab lost focus, so the next Enter or space pressed nothing. A key chosen with the wheel or a controller (`bar-next`) was let go, so `bar-choose` pressed nothing. A script's handle to a key went stale. Now each key is kept by its id, changed in place, and moved only when the order changes. A press acts on what the key is at the press. The chosen key stays chosen while it is on the bar. A pointer press was already safe: drawing waits while one is being made. **Tried:** `packages/sdk/test/bar-keys.test.ts`, 9 checks; with origin/main's `hud.ts` its 2 source checks fail, and with main's drawing in place of `keysKept` 5 of its 7 key checks fail. **Not tried:** a browser, a phone or the Quest; the menu's tabs, which are still rebuilt.
+
 - **Forge private reviews.** Sync a selected spatial comment through BitLogin and restore it on the same revision. Send one reviewed drawing to a paired Nostr inbox with a separate confirmation.
 
 - **Forge spatial comments.** Pin a spot or draw on an editable revision. Keep notes on this device and download the selected note with its view and coordinates. Play, world saves and door images omit the review layer.
