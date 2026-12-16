@@ -447,10 +447,26 @@ async function visit(device, tryScript = TRY) {
   if (PRESS_NOTHING) {
     // Nothing pressed: the page as it stands for someone who has only arrived.
   } else if (device === "headset") {
-    const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
-    const b = await enter.boundingBox({ timeout: 15000 }).catch(() => null);
+    const hudButton = (name) => page.locator("nswp-hud").getByRole("button", { name }).first();
+    // The HUD keeps what doesn't fit its row behind "More" (it does at a slowed processor, --cpu, where it lays out
+    // before the row's width is known): Enter VR is pressed where it shows, after opening More if it is there.
+    const enterShown = async () => (await hudButton(/^Enter VR/).boundingBox({ timeout: 500 }).catch(() => null));
+    let b = null;
+    for (const end = Date.now() + (slow > 1 ? 45000 : 15000); !b && Date.now() < end; ) {
+      b = await enterShown();
+      if (b) break;
+      const more = await hudButton(/^More$/).boundingBox({ timeout: 500 }).catch(() => null);
+      if (more) {
+        await page.mouse.click(more.x + more.width / 2, more.y + more.height / 2);
+        b = await hudButton(/^Enter VR/).boundingBox({ timeout: 2000 }).catch(() => null);
+      }
+      if (!b) await page.waitForTimeout(500);
+    }
     if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-    else errors.push("headset: no Enter VR button in nswp-hud to press");
+    else {
+      const shown = await page.locator("nswp-hud").getByRole("button").evaluateAll((bs) => bs.map((x) => `${(x.getAttribute("aria-label") || x.textContent || "").trim().slice(0, 30)}${x.getClientRects().length ? "" : " (hidden)"}`)).catch((e) => [String(e).slice(0, 80)]);
+      errors.push(`headset: no Enter VR button in nswp-hud to press; its buttons: ${JSON.stringify(shown.slice(0, 30))}`);
+    }
     const pressedAt = await fr.evaluate(() => performance.now()).catch(() => null);
     // In session: the made-up headset's own word (its frames are not counted under iwer: XRSession's own
     // requestAnimationFrame is not the one the page calls), else the world's, else frames counted.
