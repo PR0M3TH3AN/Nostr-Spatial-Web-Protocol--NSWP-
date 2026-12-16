@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Grove's glows in one draw** (`sites/grove/src/main.ts` `glows`; `docs/backlog/headset-calls-per-eye.md`, item 6): the hearth's two glows and the four lamps' are the kit's halo material on one mesh of squares that face the eye, not six sprites. Where one arrives, 45 → 40 calls at a desk and 54 → 49 an eye in a headset (iwer's Quest 3, stereo), within the kit's 50; the triangles and the look the same (compared in the same frame).
 - **Relay sign-in for private messages** (NIP-42): core's `queryRelays` and `publishEvent` take an `auth(relay, challenge)`, used only when a relay refuses with "auth-required:", only for that relay and its own challenge, once a connection (a challenge sent after the refusal is waited for a moment). `createMessages`' hand takes the same `auth`, as the Sessions tab's does. `isRelayAuthFor` checks a sign-in. Without `auth`, nothing changes.
 - **A suggested next message in a conversation** (`controls.letters`): `suggestion` on what is attached is drawn faded where the visitor writes, and one press sends it (`take`: Tab or Send on the empty box at a desk, "Send it" in the headset). Never sent on its own; nothing drawn when there is none.
 
