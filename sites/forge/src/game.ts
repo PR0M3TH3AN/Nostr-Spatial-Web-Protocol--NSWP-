@@ -1,0 +1,493 @@
+import { spawnRanger } from "./ranger-actor.js";
+import { RangerRadio } from "./ranger.js";
+import { radioFor, warning } from "./ranger-radio.js";
+import { createGameHud, type GameButton } from "nswp-sdk/three";
+import {
+  displayed,
+  gauge,
+  type UiAction,
+  type GameRole,
+  type GameLayout,
+  type GameView,
+  type GameRow,
+} from "nswp-sdk/ui";
+import type { WorldKit } from "../../shared/world.js";
+import type { Forge } from "./forge.js";
+import { Expedition } from "./dive.js";
+import { previewFor } from "./hud-tools.js";
+
+// The projection belongs to this visit. Never put it in the scene or its co-op patch.
+export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
+  const c = kit.controls,
+    b = f.blockout,
+    signals = f.displays.signals;
+  const editor = previewFor(f);
+  const radio = radioFor(kit, f);
+  let npc: ReturnType<typeof spawnRanger>;
+  let filledHere = false;
+  let ranger = new RangerRadio(),
+    approachClock = 0;
+  let hud: ReturnType<typeof createGameHud> | undefined, layout: GameLayout | undefined;
+  let actor: Expedition | undefined,
+    playing = false,
+    preview = false,
+    registered = false,
+    attached = false;
+  let current = "",
+    clock = 0,
+    x = 0,
+    z = 0,
+    travel = 0,
+    last = "",
+    zoom = 1;
+  let bagDirty = true,
+    bagClock = 0,
+    bag: { id: string; label: string; selected: boolean }[] = [];
+  const allowed = () => b.state.visitors?.items !== "none" && kit.gameItems?.() !== false;
+  const view: GameView = {
+    get diving() {
+      return b.water.submerged;
+    },
+    signal: (n) => signals.active(n),
+    read(value, n) {
+      if (value === "signal") return { current: signals.active(n) ? 100 : 0, maximum: 100 };
+      if (value === "health") {
+        const h = kit.gameHealth?.();
+        if (h) return { current: h.value, maximum: h.full };
+      }
+      return actor?.read(value, !!b.state.dive);
+    },
+  };
+  let stations: NonNullable<typeof b.state.signs> = [],
+    session = -1,
+    near = false;
+  const stationList = () => stations;
+  const readings = new Map<GameRole, ReturnType<typeof gauge>>();
+  function station(id?: string) {
+    return stationList().find((p) => {
+      if (id && id !== p.id) return false;
+      const floor = p.soil ? b.soil?.(p.x, p.z) : 0;
+      return (
+        floor != null &&
+        Math.hypot(
+          kit.head.x - p.x / 1000,
+          kit.head.z - p.z / 1000,
+          kit.head.y + f.groundOffset - (p.y + floor) / 1000,
+        ) <= 3
+      );
+    })?.id;
+  }
+  function gameOwnsInput() {
+    return f.playing && !!actor && (!covered() || c.menuOf === "world");
+  }
+  function refill(id?: string) {
+    if (!gameOwnsInput() || !actor || !b.state.dive) return;
+    const nearby = station(id);
+    const result = actor.request(
+      { id: crypto.randomUUID(), recipe: "air-refill", station: nearby ?? "", revision: actor.revision },
+      nearby,
+    );
+    const profile = b.state.ranger;
+    if (result.ok && nearby === profile?.actor?.station) filledHere = true;
+    const reply = ranger.refill(result.ok);
+    if (profile) radio.say(profile, reply ?? result.message.replace("3 m", "three meters"));
+    else c.say(result.message);
+    c.add();
+  }
+  const covered = () => !!kit.editingBlocked?.() || (!f.inXR && !!kit.editorCovered?.());
+  const live = (id: GameRole) =>
+    !!(attached && f.playing && layout?.pieces.some((p) => p.id === id && displayed(p, view)));
+  const title = (id: GameRole) => layout?.pieces.find((p) => p.id === id)?.label ?? id;
+  const rows = () => layout?.pieces.find((p) => p.id === "menu")?.rows;
+  function locked(row: GameRow) {
+    return (
+      row.action === "signal" && !!npc && !npc.accepted && !!row.channel && row.channel === b.state.ranger?.actor?.trail
+    );
+  }
+  function choose(row: GameRow) {
+    if (!gameOwnsInput() || locked(row)) return;
+    switch (row.action) {
+      case "refill":
+        refill();
+        break;
+      case "signal":
+        if (row.channel) signals.toggleFromMenu(row.channel);
+        break;
+      default:
+        if (live(row.action)) current = row.action;
+        else c.say("This page is unavailable.");
+    }
+  }
+  function bagItems() {
+    if (!allowed()) return [];
+    return (c.view().sections.find((s) => s.id === "bag")?.items ?? [])
+      .filter((r) => r.kind === "tile" && r.mark === "bag" && !r.faint && r.on !== null)
+      .map((r) => ({ id: r.id, label: r.short || r.label, selected: !!r.on }));
+  }
+  function select(item: (typeof bag)[number]) {
+    if (!gameOwnsInput() || !allowed() || !(live("inventory") || live("toolbar"))) return;
+    if (!bagItems().some((p) => p.id === item.id && p.label === item.label)) return;
+    c.run(item.id);
+    c.signal("show:bag");
+  }
+  let page = 0;
+  function open(id: GameRole) {
+    if (covered() || !live(id)) return;
+    current = id === "toolbar" ? "" : id;
+    page = 0;
+    c.signal("show:game");
+  }
+  const supplies = () =>
+    actor && b.state.dive ? "Tank " + Math.round(actor.air) + "% · " + actor.filters + " filters" : "";
+  const onPage = (id: GameRole) => current === id && live(id);
+  function register() {
+    if (registered) return;
+    registered = true;
+    c.onSignal((name) => {
+      if (name === "menuClose") {
+        current = "";
+        page = 0;
+      }
+    });
+    c.subscribe(() => {
+      bagDirty = true;
+    });
+    c.addSection({
+      id: "game",
+      label: "Game",
+      icon: "play",
+      note: () => (attached && current ? title(current as GameRole) : ""),
+    });
+    const actions: UiAction[] = [];
+    function row(id: string, label: () => string, show: () => boolean, act: () => void, other: Partial<UiAction> = {}) {
+      actions.push({
+        id: "game-" + id,
+        section: "game",
+        label,
+        hidden: () => !attached || !show(),
+        act: () => {
+          if (gameOwnsInput() && show()) act();
+        },
+        ...other,
+      });
+    }
+    row(
+      "back",
+      () => "‹ Game",
+      () => !!current,
+      () => {
+        current = "";
+        page = 0;
+      },
+    );
+    for (const id of ["health", "stamina", "other"] as const) {
+      const sample = () => {
+        return readings.get(id);
+      };
+      row(
+        id,
+        () => title(id) + " · " + (sample()?.low ? "Low " : "") + (sample()?.text ?? ""),
+        () => !current && !!sample(),
+        () => {},
+        { kind: "line" },
+      );
+    }
+    for (const id of ["menu", "inventory", "map", "craft"] as const)
+      row(
+        id,
+        () => title(id),
+        () => !current && live(id),
+        () => {
+          current = id;
+          page = 0;
+        },
+      );
+    row(
+      "talk",
+      () => "Talk to " + b.state.ranger?.actor?.name,
+      () => onPage("menu") && !!npc?.closeBy(),
+      () => {
+        kit.closeEditor?.();
+        npc?.start();
+      },
+    );
+    for (let i = 0; i < 8; i++)
+      row(
+        "choice-" + i,
+        () => rows()?.[i]?.label ?? "",
+        () => onPage("menu") && !!rows()?.[i] && !locked(rows()![i]),
+        () => choose(rows()![i]),
+      );
+    row(
+      "stock",
+      supplies,
+      () => !!b.state.dive && (onPage("inventory") || onPage("craft") || onPage("menu")),
+      () => {},
+      { kind: "line" },
+    );
+    row(
+      "recipe",
+      () => (!b.state.dive ? "Diving disabled" : actor?.reason(near) || "Refill tank · 1 filter"),
+      () => onPage("craft"),
+      () => refill(),
+      { tone: "primary" },
+    );
+    const showItems = () => onPage("inventory") || (!current && live("toolbar"));
+    row(
+      "empty",
+      () => (allowed() ? "No eligible Bag items" : "Items disabled here"),
+      () => showItems() && !bag.length,
+      () => {},
+      { kind: "line" },
+    );
+    for (let i = 0; i < 5; i++) {
+      const item = () => bag[page * 5 + i];
+      row(
+        "item-" + i,
+        () => item()?.label ?? "",
+        () => showItems() && allowed() && !!item(),
+        () => select(item()),
+        { on: () => !!item()?.selected },
+      );
+    }
+    row(
+      "more",
+      () => "Next items · " + (page + 1) + " / " + Math.ceil(bag.length / 5),
+      () => showItems() && bag.length > 5,
+      () => {
+        page = (page + 1) % Math.ceil(bag.length / 5);
+      },
+    );
+    row(
+      "bag",
+      () => "Review in BitPortal Bag",
+      () => showItems() && allowed(),
+      () => c.signal("show:bag"),
+    );
+    row(
+      "north",
+      () => "North ↑ · You " + Math.round(kit.head.x) + " m east, " + Math.round(-kit.head.z) + " m north",
+      () => onPage("map"),
+      () => {},
+      { kind: "line" },
+    );
+    row(
+      "chart",
+      () => "Centered on you · " + zoom + "×",
+      () => onPage("map"),
+      () => {
+        zoom = zoom === 4 ? 1 : zoom * 2;
+      },
+      { kind: "tile", picture: map },
+    );
+    for (let i = 0; i < 16; i++)
+      row(
+        "station-" + i,
+        () => {
+          const p = stationList()[i];
+          if (!p) return "";
+          const dx = p.x / 1000 - kit.head.x,
+            dz = p.z / 1000 - kit.head.z;
+          return (
+            "Air station · " +
+            Math.round(Math.hypot(dx, dz)) +
+            " m " +
+            ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][(8 + Math.round((Math.atan2(dx, -dz) * 4) / Math.PI)) % 8]
+          );
+        },
+        () => onPage("map") && !!stationList()[i],
+        () => {},
+        { kind: "line" },
+      );
+    c.add(...actions);
+  }
+  let canvas: HTMLCanvasElement | undefined;
+  let chartKey = "";
+  function map() {
+    const key = [f.gameSession, zoom, Math.round(kit.head.x * 3 * zoom), Math.round(kit.head.z * 3 * zoom)].join("/");
+    if (canvas && chartKey === key) return canvas;
+    chartKey = key;
+    canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 192;
+    const g = canvas.getContext("2d")!;
+    g.fillStyle = "#142f2a";
+    g.fillRect(0, 0, 192, 192);
+    function dot(dx: number, dz: number, r: number, color: string) {
+      g.fillStyle = color;
+      g.beginPath();
+      g.arc(96 + (dx - kit.head.x) * 3 * zoom, 96 + (dz - kit.head.z) * 3 * zoom, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    for (const m of b.state.marks ?? [])
+      if (m.kind === "pond" || m.kind === "forest" || m.kind === "river") {
+        for (const [a, d] of m.points)
+          dot(a / 1000, d / 1000, (m.radius / 1000) * 3 * zoom, m.kind === "forest" ? "#295842" : "#367699");
+      }
+    dot(kit.head.x, kit.head.z, 6, "white");
+    for (const p of stationList()) dot(p.x / 1000, p.z / 1000, 5, "#ffbf60");
+    return canvas;
+  }
+  function setWorld(on: boolean) {
+    if (attached === on) return;
+    if (on) register();
+    attached = on;
+    c.worldMenu(
+      f.published
+        ? on
+          ? { name: "Game", icon: "play", tabs: ["game"] }
+          : null
+        : { name: "Forge", icon: "raise", tabs: on ? ["game", "forge", "my-worlds"] : ["forge", "my-worlds"] },
+    );
+    if (f.published) c.setPlaying(on);
+    current = "";
+    last = "";
+    page = 0;
+    bag = [];
+    bagDirty = true;
+    c.add();
+  }
+  let listening = false;
+  function watch() {
+    if (listening) return;
+    listening = true;
+    signals.onSignal((s) => {
+      if (s.action === "start" && s.channel === b.state.dive && f.playing) refill(s.source);
+      clock = 1;
+    });
+  }
+  return (dt: number) => {
+    radio.update();
+    editor?.update();
+    const s = b.state,
+      active = f.playing,
+      drawPreview = !active && f.panel === "hud" && (f.hudInspect || (f.inXR && !!editor?.wrist));
+    const next = (active || drawPreview) && s.game?.pieces.length ? s.game : undefined;
+    const running = active && !!(s.dive || next);
+    if (!running && !next && !hud && !actor) return;
+    const position = kit.gamePosition?.() ?? kit.head;
+    if (playing !== running || session !== f.gameSession) {
+      if (session !== f.gameSession || !running) radio.reset();
+      else radio.stop();
+      npc?.dispose();
+      npc = undefined;
+      filledHere = false;
+      ranger = new RangerRadio();
+      session = f.gameSession;
+      actor = running ? new Expedition() : undefined;
+      x = position.x;
+      z = position.z;
+      travel = 0;
+      stations = s.signs?.filter((p) => p.action === "start" && p.channel === s.dive) ?? [];
+      const link = s.ranger?.actor;
+      const home = link && stations.find((p) => p.id === link.station);
+      if (running && allowNpc && s.ranger && link && home && s.visitors?.npc !== false) {
+        npc = spawnRanger(
+          kit,
+          f,
+          s.ranger,
+          home,
+          radio,
+          ranger,
+          () =>
+            session === f.gameSession &&
+            f.playing &&
+            !f.transitioning &&
+            !b.water.submerged &&
+            b.state.visitors?.npc !== false,
+          () => filledHere && !!station(home.id) && !covered(),
+        );
+      }
+      near = false;
+      current = "";
+    }
+    if (playing !== running || layout !== next || preview !== drawPreview) {
+      if (playing && running) stations = s.signs?.filter((p) => p.action === "start" && p.channel === s.dive) ?? [];
+      chartKey = "";
+      hud?.destroy();
+      hud = undefined;
+      layout = next;
+      playing = running;
+      preview = drawPreview;
+      clock = 1;
+      readings.clear();
+      if (playing) watch();
+      setWorld(playing && !!next);
+      if (next) hud = createGameHud(next, preview ? editor?.move : undefined);
+    }
+    if (actor) {
+      const moved = Math.hypot(position.x - x, position.z - z);
+      x = position.x;
+      z = position.z;
+      travel = moved > 0.001 ? 0.16 : Math.max(0, travel - dt);
+      actor.advance(dt, !!s.dive && b.water.submerged, travel > 0);
+      if (s.dive && s.ranger) {
+        npc?.update(dt, covered());
+        if (moved > 2.5) radio.stop();
+        approachClock -= dt;
+        if (ranger.low(actor.air, actor.diving)) radio.say(s.ranger, warning, "warning");
+        else if (!ranger.greeted && approachClock <= 0 && !actor.diving && !covered() && b.wind.interacted && kit.audio.context.state === "running") {
+          approachClock = 0.25;
+          if (npc?.closeBy()) npc.greet();
+          else if (!npc && ranger.approach(!!station())) radio.say(s.ranger, s.ranger.greeting);
+        }
+      }
+    }
+    if (!hud || !layout) return;
+    const busy = covered() || !!npc?.open;
+    if (busy) {
+      hud.hide();
+      if (c.menuOf === "kit") current = "";
+    }
+    clock += dt;
+    bagClock += dt;
+    if (clock < 0.125) return;
+    clock = 0;
+    if (!preview && (live("inventory") || live("toolbar")) && bagDirty && bagClock > 0.4) {
+      bagDirty = false;
+      bagClock = 0;
+      const items = bagItems();
+      if (
+        items.length !== bag.length ||
+        items.some((p, i) => p.id !== bag[i].id || p.label !== bag[i].label || p.selected !== bag[i].selected)
+      ) {
+        bag = items;
+        page = 0;
+        c.add();
+      }
+    }
+    if (attached && (!f.inXR || busy || kit.gameArm?.()?.visible))
+      for (const p of layout.pieces) if (p.value) readings.set(p.id, gauge(p, view));
+    if (busy) {
+      if (attached && c.menuOf === "world") {
+        near = current === "craft" && !!station();
+        const key = [
+          Math.round(actor!.air),
+          actor!.filters,
+          readings.get("health")?.text,
+          Math.round(actor!.stamina),
+          view.diving,
+          current,
+          near,
+          npc?.closeBy(),
+          npc?.accepted,
+          ...layout.pieces.map((p) => view.signal(p.channel)),
+        ].join(",");
+        if (key !== last) {
+          last = key;
+          c.add();
+        }
+      }
+      return;
+    }
+    const projection = preview && editor ? editor.view : view;
+    const buttons: GameButton[] = [];
+    if (!f.inXR)
+      for (const p of layout.pieces) {
+        if (p.value || !displayed(p, projection)) continue;
+        if (!preview && p.id === "toolbar" && bag.length && allowed()) {
+          for (const item of bag.slice(0, 12)) buttons.push({ ...item, press: () => select(item) });
+        } else buttons.push({ id: p.id, label: p.label, press: () => (preview ? editor?.select(p.id) : open(p.id)) });
+      }
+    hud.update(projection, buttons, f.inXR, kit.gameArm?.(), c.theme.scale);
+  };
+}

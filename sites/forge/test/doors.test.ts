@@ -1,11 +1,22 @@
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { getTagValue, verifyEvent, parseWorldEvent, finalizeEvent, prepareForWorld } from "@nswp/core";
+import { buildWorldEvent, getTagValue, verifyEvent, parseWorldEvent, finalizeEvent, prepareForWorld } from "@nswp/core";
 import { catalog, doorAt, origin, publisher, verifyLevel } from "../src/doors.js";
 import { publicNote } from "../src/cloud.js";
 import { defaultEntrance } from "../src/entities.js";
 import { policyTag } from "../src/policy.js";
 const read = (file: string) => JSON.parse(readFileSync(new URL("../door/" + file, import.meta.url), "utf8"));
+it("keeps the signed editor in sync with the live door configuration", () => {
+  const event = read("forge.event.json");
+  const draft = buildWorldEvent(read("world.json"));
+  expect(verifyEvent(event) && event.pubkey === publisher).toBe(true);
+  expect(parseWorldEvent(event).ok).toBe(true);
+  expect(event.tags).toEqual(draft.tags);
+  expect(event.content).toEqual(draft.content);
+  expect(getTagValue(event, "d")).toBe("forge");
+  expect(getTagValue(event, "r")).toBe(origin + "/");
+  expect(event.tags).toContainEqual(["t", "forge"]);
+});
 it("keeps projects and room paths distinct", () => {
   expect(new Set(catalog.map((d) => d.slug)).size).toBe(catalog.length);
   expect(doorAt("/")).toBeUndefined();
@@ -68,4 +79,17 @@ it("round-trips visitor choices and refuses a listing that expands them", async 
   const bad = finalizeEvent({ ...event, tags: event.tags.map(t => t[0] === "forge-door" ? policyTag(row) : t) }, key);
   await expect(verifyLevel({ ...door, ...visitors, items: "allowed", skins: true, companion: true, post: bad.id }, bad)).rejects.toThrow();
   expect(() => normalize({ seed: 19, studio: { ...studio(), visitors: { ...visitors, npc: 1 } } })).toThrow();
+});
+
+it("publishes Woodland Dive separately with the playable station, HUD and Chimera ranger", async () => {
+  const dive = doorAt("/woodland-dive")!, walk = doorAt("/woodland")!;
+  expect(dive.world).not.toBe(walk.world);
+  expect(dive.npc).toBe(true);
+  const load = async (row: typeof dive) => (await verifyLevel(row, read("posts/" + row.post + ".json"))).recipe.studio!;
+  const s = await load(dive);
+  expect(s.game?.pieces.some(p => p.label === "Field journal")).toBe(true);
+  expect(s.ranger?.actor?.name).toBe("Mira");
+  expect(s.ranger?.voice.engine).toMatch(/^chimera-/);
+  expect(s.signs?.some(p => p.id === s.ranger?.actor?.station && p.action === "start" && p.channel === s.dive)).toBe(true);
+  expect((await load(walk)).game).toBeUndefined();
 });

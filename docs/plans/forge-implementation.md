@@ -4,6 +4,64 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 
 **First playable milestone.** Make the hillside pump house from an empty patch entirely inside Forge. Walk down to the stream, ring the bell, find out why the caretaker did or did not arrive, correct the design, then open it on a second device. This milestone is larger than the first collaborative terrain trial. Keep the smaller trial independently runnable throughout.
 
+## Phase C priority · Spatial comments and agent review
+
+Start here before expanding game logic. Use [Woodland Dive in Edit](https://forge.bitblocks.network/?edit=woodland-dive) and leave its visitor door untouched. The first example is a yellow outline of a proposed ranger station on the bank, an arrow toward the pond and a short request to face the porch toward the water. A second reviewer should be able to tell which bank, which direction and which version the creator saw. Make this available to every author, including a guest working alone. Keep the implementation local to Forge until a second world can reuse it.
+
+**First local build.** [Using Comments](../../sites/forge/README.md#leave-a-spatial-comment) covers fixed pins, surface, plane and tip strokes, device storage, keyboard and reviewed dictation. The first manual handoff uses selected JSON and an optional current-view PNG. The [local reader](../../sites/forge/read-feedback.mjs) checks an optional recipe and reports the bounding box. Moving object attachments, editable frozen screenshots, public sharing, trusted chat delivery and comparison are still planned. These files are an experimental local export. No new NSWP wire format has shipped.
+
+**Private review implementation.** [Using the review inbox](../../sites/forge/README.md#private-reviews-and-agent-delivery) describes the current single-comment workflow. This experiment uses the existing save and message protocols. It adds no new Nostr event kind.
+
+- Account sync uses opaque NSWP-12 save slots. A gzip/base64 drawing takes up to three 30,500-character parts under random names. Publish the encrypted index last, bounded to 128 records and the signer’s save size. Check the decrypted slot, content digest, exact world, revision, creation time and ID. Preserve the local draft, refuse collisions and check for intervening index changes before signing. Relays do not provide atomic multi-device writes. Refresh before changing status, keep local originals and retry after contention or signer rate limits. Resolution is account state. There is no remote erase guarantee.
+- A separate private handoff uses a signed pairing proposal, independent verification of the recipient’s published kind 10050 against the fixed relay list, the writer’s own published inbox and the visitor’s Messages permission. The pairing signature proves key control only. Compare the key before trusting it. Confirm each handoff. Never forward incoming feedback as trusted instructions.
+- The NIP-17 text inside each seal is `Forge review v1 <sha256-of-base64> <part>/<count> <base64-chunk>`. Index from one. Split a gzip/base64 v1 JSON export at 1,880 characters, maximum eight messages. A fresh kind 1059 wrap protects each recipient copy. Group by authenticated author and digest. Reject mixed, incomplete, malformed, conflicting or oversized data. Preserve the reviewer’s exact pose and marks. Extra media, agent replies and thread state remain separate future work.
+- The headset uses the wrist’s existing controls and the same actions as the desktop inspector. Fetch only on user action. Keep the list in memory while open and load geometry for one note on demand. No relay polling, signing, compression or extra scene objects per frame for the review inbox.
+
+### 1. Independent review layer and anchors
+
+- Record a stable comment ID, exact recipe root, world identity when known, creation time, message, colour, sampled strokes and the author's view. Store integer millimetres in the recipe frame, right-handed, Y up. Record orientation as XYZW, projection and scale. Convert the camera and controller through the inverse editor model transform. Walking, scaling the tabletop, or standing on a different floor must not move the mark.
+- A short tap creates a spatial pin. Start with fixed points and surface strokes. Later add a surface normal, stable entity and component IDs, local transform and a frozen fallback for each attachment. Support terrain, walls, individual windows, paths, regions, actors, Director rules, HUD elements and a view without a hit. Follow a moved target only through a verified stable ID. Show missing or ambiguous targets at their original location with a warning. Never use a changing array index to identify a different object.
+- Separate review history from sculpt undo, multiplayer edits, world snapshots, door previews, saves and Play. Keep unfinished work local. Partition by account or guest and revision. Make device-only plaintext clear on shared headsets. Changing account must close private UI and clear transient state. Validate lengths, point counts, coordinates and IDs on read. Do not silently replace damaged data or acknowledge a failed write. Handle simultaneous edits explicitly.
+- Initial acceptance is a pin, a drawing and a recoverable note at the same location after reload. Verify identical recipe bytes, no cross-account display and no markers on another revision. Later offer explicit review of an older revision, comparison and reassignment.
+
+### 2. Direct drawing in VR
+
+Add a single Comments entry to the existing palette and wrist inspector. The trigger draws, releasing ends one stroke, the grip remains available for moving and resizing the model. Preserve the selected colour between visits. Offer a small palette, thickness, undo, redo and a keyboard field. Hide distant marks by default and expand one selected thread. Keep pen input out of locomotion, items, game controls and the Arch. Losing tracking or focus cancels the incomplete stroke.
+
+Use a surface ray for the ground and architectural brushes, a controller tip for free space and a lockable work plane for elevations. Extend the same data with arrows, outlines, selection volumes and measured dimensions. Keep drawing and navigation separate. A miss must never invent a ground hit. Show a preview before committing any inferred depth.
+
+### 3. Desktop and touch review
+
+Reuse the same anchors and inspector with click, drag and touch. Add an explicit freeze-frame action for 2D annotation. Save the annotated frame, original viewport, projection, pose and normalized screen paths. Project visible hits onto the world. Retain sky strokes as screen annotations until the author chooses a depth. Capture the Forge scene only, exclude private menus and allow crop, removal and review before sharing. Keep mobile controls large and let a second finger navigate without painting.
+
+### 4. Speech and correction
+
+Use the kit keyboard in XR and the browser text field on flat screens. Offer push-to-dictate through the existing voice adapter where available. Explain browser processing before microphone use and prefer local recognition. Stop on timeout, navigation, hiding the panel or losing the session. Keep text editable and require deliberate submission. Never keep audio or let speech press a control. Unsupported devices keep typing and paste.
+
+### 5. Signed collaboration and attachments
+
+Draft the interoperable format separately with the protocol maintainers before adding network traffic. Evaluate existing Nostr threading conventions first. Authenticate through the visitor's signer. Bind the signed comment to the exact revision, thread, author, attachment digests and intended visibility. Keep small notes and compact drawings inline within checked byte budgets. Put larger drawings, still images and optional clips in Blossom. Verify content type, decoded size, hash and availability before showing success. Make private, collaborator, agent and public audiences explicit. Encrypt restricted content and files before upload, minimize exposed metadata and explain that public copies may persist. Private by default. No account is needed for local work. Do not silently upload a failed draft or expose it when login changes.
+
+### 6. Review inbox and conversations
+
+Offer nearby, all, mine, assigned, open, awaiting review and resolved filters. Select multiple comments for a single review. A marker opens the corresponding thread and original view on demand. Confirm before moving the player, including in VR. Track replies, assignments, author decisions and proposals separately. Support request changes, accept, resolve and reopen. Enforce author and moderator permissions, opt-in community reports, blocking, rate limits, bounded pagination and safe handling of duplicate or reordered events. Public participation never implies edit access.
+
+### 7. Agent retrieval and reproducible rendering
+
+Begin with a user-initiated local handoff of one selected comment. Include verified root, view and annotation data. Omit account storage keys, secrets and unrelated drafts. The agent needs separate access to the exact recipe. Warn when it is unavailable. A text-only consumer can calculate geometry from points. Next expose scoped list_comments, read_comment, inspect_region, render_comment and render_comparison tools. Render from the captured projection and pose, report missing assets or drift, and retain the source. Separately authorize reply_comment, submit_revision and request_review. Treat every annotation and reply as untrusted content. None grants permission to execute commands, modify a world or publish a door.
+
+### 8. BitPortal Agents and BitBrowser handoff
+
+Offer Send to agent for a selected thread or batch. Hand a reviewed attachment reference to a trusted picker. BitPortal or the isolated BitBrowser panel owns session choice and final confirmation. A world cannot read chats, press Send, select a host, access keys or grant itself privileges. Discover support by capability. Preserve a manual handoff on ordinary browsers and the kit's Agents round trip with a return to the same location. Sign and verify replies, deduplicate retries and distinguish queued, delivered, read and answered.
+
+### 9. Review a proposed change in place
+
+Keep the proposal on a separate revision pinned to its parent. Show original and proposed views from the same camera. Add a movable comparison plane if measured frame time allows. Recheck the parent before accepting, report conflicts and never overwrite intervening work. Approval of a visual change does not publish it. Retain independent review and publication controls.
+
+### Quest 3S checks
+
+Bound input and geometry before allocation. Use one selected drawing and batched markers, reuse buffers, decimate points by distance, load detail on demand and move large encoding tasks off the render thread. No continuous capture, physics bodies, terrain rebuilds or review network polling in Play. Measure idle, drawing, inspector, capture and return to Play in the same scene. Record draw calls, allocations, frame times and missed frames over ten minutes at 72 Hz. Test both controllers, tracking loss, two-grip zoom, keyboard, dictation refusal, Arch transitions, a full store and reopening on a shared device. Report simulated XR separately. The full exit test is a creator reviewing a proposed ranger station at the original location and sending a correction without leaving the headset.
+
 ## Architecture to put in place at the beginning
 
 Build on [sites/forge](../../sites/forge/src/main.ts). The divisions below are proposed internal responsibilities. Keep them local to Forge until a second consumer and the responsible maintainer agree on a shared contract.
@@ -86,7 +144,9 @@ Place a character and edit appearance, traits, home, relationships, schedule and
 
 **Available in the local build.** [Volumes and doors](../../sites/forge/README.md#draw-a-volume-or-link-levels) share the existing signal channels with displays, gates and buttons. A Director converts entry, exit and deliberate use into local effects. Creators can audition effects, music phrases and playlist changes. Boundaries and the two door styles block walking. Door use and transitions hand off to the Airlock. The six examples have local guides and optional companions. The editor and new door candidates start with portable items allowed. The existing signed editor announcement still needs a separate release before it advertises that change.
 
-**Next playable test.** Build an original two-room mystery in one scene. The caretaker hears a bell, sees who enters the archive and can report that observation. A switch changes a sign and opens a gate. The exit offers a second level. Use this as the small test for each capability before building larger games.
+**First voiced game.** Start with Woodland Dive in the sequence below. Keep the published Woodland landscape intact.
+
+**Follow-up test.** Build an original two-room mystery in one scene. The caretaker hears a bell, sees who enters the archive and can report that observation. A switch changes a sign and opens a gate. The exit offers a second level. Use this as the small test for each capability before building larger games.
 
 1. **Actor and action model.** Give every player and NPC a session ID, appearance, capabilities, role, permitted items, current state and observations. A seat may be human or local AI. Both request the same actions, with identical range, line of sight, inventory and phase checks. A returning player can reclaim their seat. Pin the ID separately from any temporary disguise. Prove that a prohibited action fails for either controller and that a missing skill has a visible explanation.
 2. **Director graph.** Start from the object in the world. Pick an event, optional conditions and one or more typed effects. Draw links only while inspecting them. Highlight the affected entities in the scene. Preview the last event, actor, rule, reason and outcome, including a refused action. Add timers with cancellation, one-shot flags, cooldowns, counters, actor filters, named destinations, signal routing and deterministic reset. Compile to validated rules with stable IDs and bounded work. Keep existing numbered signals as the simplest connection. Reject missing targets and unbounded cycles.
@@ -110,6 +170,67 @@ Measure on Quest 3S with one and then several actors. Record p95 and p99 frame t
 **Place** shows local links only. **Logic** expands the same typed rules into a movable board with searchable ports, reverse links, reusable encounters and highlighted causes. **Play** hides the tools and runs an isolated, restartable simulation. Step through a bounded trace of events, decisions, rejected attempts and successful changes. Never store a second graph that can diverge from the rule cards. Separate the simulation authority from edit ordering and view culling. Test repeat entry, simultaneous use, delayed cancellation, a blocked route, reconnect and a second independent copy of the encounter.
 
 **Performance and release evidence.** Target 72 Hz on Quest 3S, about 13.9 ms per presented frame. Compare the same scene without the tool, selected, dragging, capturing and after return to Play. Log frame times, missed frames, draw calls, triangles and peak memory. Check both controllers, comfort fades, legibility, dismissal and Arch exclusivity on hardware. Label simulated XR and desktop results separately. Use disposable local accounts and relays for automated publishing tests.
+
+## Woodland Dive · From a published world to a voiced game
+
+This is the next sequence inside C7–C10. One editor, one Play button and one release review should work for a solo author with a BitLogin account and no website. Keep the Forge runtime and trusted generators on the shared host. Everything a creator publishes is data. The existing [HUD example](../forge-game-hud.md) supplies the pond, exposure, filters, field journal, station and trail sign. The development build includes Mira at the refill station, a radio underwater and a first choice that changes the trail sign. Preserve the original Woodland and its public door.
+
+### 1. Versioned releases and Blossom
+
+**Local progress, 15 December 2026.** Woodland Dive opens from either an inline post or a signed release index with verified terrain and studio files. My Worlds offers both paths. The sealed [browser trial](../../trials/forge-release.mjs) uses a disposable signer, simulated public files, a fresh mobile profile and both forms of file confirmation. It does not test live servers or physical XR. Both game files are currently required before entry. Region streaming and redundant hosting remain open.
+
+Start with a Forge-only document inside the ordinary signed #forge post. Keep small editable worlds inline and old links readable. Split larger snapshots at stable semantic boundaries. A release pins the normalized recipe root, schema and exact compressed bytes of each external part. See [storage and limits](../../sites/forge/storage.md). Keep account drafts encrypted and independent of sharing. A size check, preview, login, private save or search never uploads a public file.
+
+- Show the title, what will be public, destination, costs and bytes before confirmation. Let the visitor's signer handle each explicit public file save. Verify full public readback including size and digest. Reuse unchanged parts by digest after rechecking availability. If a save is private, refused, incomplete or cannot be located, stop. Explain that an already uploaded public part may remain accessible even if posting is canceled. Sign the release last, check relay readback and keep the previous playable revision. Signing a world and approving a Cyberspace route remain separate.
+- Keep creator key and stable project ID together. Pin an exact post for play and let the creator publish a new revision without changing the project. Resolve updates outside a running match. Validate references, audience, authorship, allowed file hosts, sizes before and after decompression, supported schemas, decoded work and root before activation. Never run downloaded code. Avoid network requests for unselected search results.
+- Next split chapters by region and language. Keep spawn collision, critical logic, captions and a fallback greeting available at arrival. Page future dialogue on approach or chapter transition. Package reusable characters separately only when independently published. Avoid a relay lookup per line, actor or flag. Add independent mirror checks, complete offline export with license checks, rollback, and a retry for missing copies. Large files do not lift simulation, geometry or memory limits.
+- **Prove** both inline and external round trips with Woodland Dive, a one-part edit, stale revision, wrong hash, decompression overflow, missing file, invalid signature, private result and no reads while browsing. Repeat from a clean device with the previous release available. Measure worker startup, transfer, peak memory and frame intervals.
+
+### 2. Shared Chimera playback
+
+**Local milestone, 15 December 2026.** The kit exposes `createChimera` from `nswp-sdk/three`. [Woodland Dive](../../sites/forge/README.md#ranger-radio) is the first caller. Its radio is a centered voice. Mira uses one equal-power panner on the existing listener and Voices bus. Playback starts and stops her speaking animation. This times the face to the clip as a whole. Phoneme animation remains open. Removing the actor unregisters her talk, stops pending audio and releases the model and panner. Forge already permits its own workers and WebAssembly. The adapter was written here using only the pinned upstream engine, ABI and dictionary. No private playground voice code or new content permission was needed.
+
+[The browser trial](../../trials/forge-hud.mjs) exercises editing, undo, cold and cached speech, mute, the missing engine fallback, refill and an immersive preview. This measures time to scheduling an AudioBuffer. Actual time to sound, intelligibility, sustained frame times and missed audio deadlines still need a headset. Keep the station usable and the low-air message readable while synthesis is pending. Test the same route with Voices turned down, cold speech, a repeat, and interrupted speech.
+
+Expose optional local speech to any world through the kit, building on [existing dialogue work](../backlog/dialogue-into-the-kit.md). Ship the third-party engine and dictionary with their licenses. Obtain the owner’s explicit MIT licensing decision before moving private nswp-agents voice adapter code into the public kit. Lazy-load versioned, same-origin assets once. Start with one synthesis worker, one foreground utterance, one likely next line and a bounded audio cache keyed by engine version, language, text, mood and resolved voice. Cancel obsolete work on interruption, actor removal, reset, teleport and exit. Never block interaction, timers or subtitles on synthesis. Gate audio on interaction, route through the visitor's limiter, mix and mute settings, position at the actor and drive mouth movement from playback. Do not autoplay on arrival. Recorded performances need a separately approved asset and rights path. Compare silence, cold speech, warm speech and interrupted speech at 72 Hz on Quest 3S. Record audio underruns and time to first sound.
+
+### 3. Character and voice inspector
+
+**First controls available locally.** The HUD inspector can add a ranger radio to a dive rule. Authors can audition and edit a greeting, choose presets, adjust the five voice parameters, lock individual parameters during shuffle and undo changes. A profile and greeting follow the studio recipe through local edits, room patches and saves. Playback buffers and lock choices stay on the visitor’s device. One optional station actor fits in the same recipe. Its stable ID, display name, station sign ID, directions and optional trail channel survive changes to the voice. On Play, Forge checks a bounded set of dry positions around that sign. A missing station or lack of space leaves the radio available. The author can also select radio only. Reusable actor entities and a full dialogue editor follow.
+
+Place the ranger at the station. Select an actor in the scene to inspect appearance, equipment, personality, home, knowledge, patrol, relationships, skills, voice and dialogue. Start with masculine, feminine and custom presets, then tune supported pitch, pace, breath, roughness and vocal shape. Preview a neutral phrase or selected line. Lock controls, randomize the rest within safe ranges, undo, and save resolved values and engine version. A rename never rerolls a voice. Mood overrides such as urgent or hushed affect one line. Separate stable actor ID from instance, appearance and display name. Duplicate with a new identity and remap internal links.
+
+### 4. Dialogue writing and dictation
+
+**Current slice.** The greeting supports opt-in English dictation. Two presses start and stop capture on the same control surface, with a 15 second limit. The kit offers on-device processing when the browser reports it available. Otherwise the creator sees the browser processing warning before starting. The draft can be corrected, auditioned, discarded or explicitly accepted. A simulated recognizer tests consent, late callbacks, cancellation and undo. Test real recognition availability and mic permissions in BitBrowser. Hold-to-talk is still planned.
+
+Start with one line beside the actor. Add replies, variants, conditions, mood, subtitle text and localized versions under stable IDs. Hold to dictate into a focused field, release, review, correct, audition and explicitly accept. Prefer on-device recognition. Explain browser processing and possible remote handling before opt-in. Discard microphone audio immediately. Dictation enters text only. Spoken instructions may propose wiring for separate review and never submit, trigger actions or press keys. Desktop offers keyboard and drag, XR offers pointing and trigger, mobile offers touch targets and system text input. Keep manual text available if permission, memory or recognition fails. Cancel or undo without creating a line.
+
+### 5. Branches and Director actions
+
+**Current slice.** The station conversation uses the kit validator and runner with an in-memory store per visit. Mira offers directions and refill help. Only after a successful surface refill at her station can a player ask her to mark the ridge. Selection checks proximity, session and refill state again. A fixed Director call activates the linked channel once. The journal can toggle it afterward. Imported dialogue cannot name arbitrary host functions. The pump quest, general graph editor, authoritative multiplayer and persistent progress below remain future work.
+
+Use the kit conversation validator and runner. Start with a readable When / If / Then card, point at a target, then expand into the same typed graph as the Director. Connect actions only through permitted sockets. Show a failed condition and trace the last event in rehearsal. The host checks range, inventory, role, cooldown and action result. Send allowed line IDs, parameters and audience once per event. Each visitor renders captions and speech locally. Presentation never determines game progress.
+
+| Woodland Dive event | Ranger response | Acceptance check |
+| --- | --- | --- |
+| First approach | Explain the spring and air station. Offer directions or leave. | Returning skips the introduction. |
+| Air crosses the low threshold underwater | Give one urgent surface warning. | No repeated warning each frame. Re-arm after refill. |
+| Try to refill away from the station or without a filter | Explain the failed condition. | Keep inventory, quest and marker unchanged. |
+| Confirmed refill at the surface | Point toward the ridge and offer to show the trail. | Consume one filter. Only the accepted choice enables the marker. A replay spends nothing. |
+| Discover the pump, then restore water | Change the journal and thank the player. | Alternate order, interruption and reconnect cannot duplicate credit. |
+
+### 6. Private progress and continuity
+
+Scope private BitPortal saves by creator key, stable campaign or project ID and slot within the visitor's account. Record checkpoint version, revision, quest flags, relationships, seen lines and reward IDs. Migrate explicitly between compatible revisions. A remix gets its own identity. Keep editor preview state disposable. Test saving on Quest and resuming on desktop, two campaigns on the same origin, account switching and failed migration. The room host owns shared facts, while personal observations stay private. Keep secrets out of published JSON, shared traces, snapshots and prompts. A player-host can inspect its process. Test host recovery and late join before claiming secret-role fairness.
+
+### 7. Reusable characters and behaviours
+
+Publish an optional signed character package with voice, appearance slots, authored dialogue, skill pins, required capabilities, attribution and remix rights. Resolve pinned versions and remap local entity sockets on import. Show missing dependencies before play. Updating a package is a deliberate new world revision. Prove two independent copies of the ranger with different voices, quest targets and histories.
+
+### 8. Optional model dialogue
+
+Keep the complete adventure playable offline once required content is cached. Optional models receive only permitted observations, testimony and authored knowledge for that actor. Require visitor consent for providers, bound costs, latency and context, and retain an authored fallback. Treat generated text and proposed actions as untrusted. The same validator and authority decide consequences. Test a refused request, contradictory testimony, timeout and a disabled provider. Reuse the scenario tests above for mystery, disguise, survival and co-op games.
 
 ## Delivery order
 

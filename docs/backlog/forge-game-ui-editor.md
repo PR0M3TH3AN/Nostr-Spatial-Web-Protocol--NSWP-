@@ -10,7 +10,7 @@
   so any kit world can use them; the Forge is where a maker puts them together.
 - **When:** after [forge-worlds-are-bitportal-worlds](forge-worlds-are-bitportal-worlds.md) is done. That item's "a
   world's own game UI waits for a Forge UI system" is this.
-- **State (2026-12-15):** asked; queued for Astra behind the Forge worlds fix. Nothing designed.
+- **State (2026-12-15):** [Woodland Dive and the first editor](../forge-game-hud.md) are implemented locally. The standalone catalog, shared actor authority and device measurements remain open.
 
 ## Wanted
 

@@ -62,8 +62,15 @@ export interface Door {
 export interface WorldKit {
   /** Modal surfaces own editor inputs. Local model/view changes use the kit's comfort fade. */
   editingBlocked?(): boolean;
+  /** Register controller listeners before immersive arrival attaches the session. */
+  editorXR?(): THREE.WebXRManager;
   editorRayBlocked?(slot: number): boolean;
   editorCovered?(): boolean;
+  gameArm?(): THREE.Group | undefined;
+  gameHealth?(): { value: number; full: number } | undefined;
+  gameItems?(): boolean;
+  crossingActive?(): boolean;
+  gamePosition?(): Readonly<THREE.Vector3>;
   editMenu?(tab: string): void;
   closeEditor?(): void;
   visitWorld?(url: string | undefined, title: string, naddr: string, entryPoint?: string): void;
@@ -101,12 +108,12 @@ export interface WorldKit {
   /**
    * A character that talks (docs/controls-kit.md, "Talking with a character"; `addTalk`): `use` on `who` opens its
    * conversation in a panel beside it, chosen by a click, a tap, the trigger, or ↑ ↓ and F; walking away ends it. The
-   * story is kept in the visitor's saves, for this world. Check the conversation with `checkConversation` as you
+   * story uses the visitor's saves unless a caller provides a store for a playtest. Check the conversation with `checkConversation` as you
    * write it. `host` is the rest of what the conversation may ask of the world (`DialogueHost`). `face`, a Docent's
    * (`createDocent`), speaks each line as it is said. `who` stands where its origin is and is what a press meets: for a
    * Docent (posed from its head, its group left at the origin), an unseen body standing where its head is.
    */
-  talk(o: { who: THREE.Object3D; name: string; conversation: Conversation; says?: string; show?: (line: string) => string; face?: { speaking(seconds: number): void }; host?: Partial<Omit<DialogueHost, "world" | "visitor" | "store">> }): Talk;
+  talk(o: { who: THREE.Object3D; name: string; conversation: Conversation; frameReplies?: boolean; store?: StoryStore; says?: string; show?: (line: string) => string; face?: { speaking(seconds: number): void; readonly isSpeaking?: boolean }; host?: Partial<Omit<DialogueHost, "world" | "visitor" | "store">> }): Talk;
   /** One builder for everything that stays still. Its tone is this world's metal. */
   builder: MeshBuilder;
   /** This world's metal with a little of its accent in it: for seats, leaves, things to notice. */
@@ -149,7 +156,7 @@ export interface WorldKit {
    * connect them here: they ring with the room's echo, pass the one limiter, and go quiet at "All sound off". Never
    * connect to the context's own destination: nothing of the visitor's would rule it.
    */
-  audio: { context: BaseAudioContext; music: AudioNode; effects: AudioNode };
+  audio: { context: BaseAudioContext; music: AudioNode; effects: AudioNode; readonly voices: AudioNode; canSpeak(): boolean };
   /** Advance this world’s playlist if available, keeping the visitor’s mix. */
   nextMusic?(): boolean;
   /**
@@ -989,10 +996,16 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const talkFaces = new Map<Talk, { speaking(seconds: number): void; isSpeaking?: boolean }>();
   let stories: Promise<StoryStore> | null = null;
   const kit: WorldKit = {
+    gameArm: () => xrConsole.gameAnchor,
+    gameHealth: () => playNow?.health,
+    gameItems: () => itemsRule !== "none",
+    crossingActive: () => crossing.state !== "none",
+    gamePosition: () => rig.position,
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
     editMenu: (tab) => hud.setOpen(true, tab),
-    closeEditor: () => hud.setOpen(false),
+    closeEditor: () => renderer.xr.isPresenting ? xrConsole.setOpen(false) : hud.setOpen(false),
     visitWorld: (url, title, naddr, entryPoint) => void goLink(url, title, naddr, entryPoint),
+    editorXR: () => renderer.xr,
     editorRayBlocked: (slot) => {
       aimFrom(controllers[slot]!);
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
@@ -1016,15 +1029,22 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         who: t.who,
         name: t.name,
         conversation: t.conversation,
+        ...(t.frameReplies ? { frameReplies: true } : {}),
         ...(t.says ? { says: t.says } : {}),
         ...(t.show ? { show: t.show } : {}),
         ...(t.face ? { face: t.face } : {}),
         // One story for each world, in the visitor's own saves: the save is theirs, so `visitor` isn't part of it.
-        host: { ...t.host, world: cfg.site, visitor: "visitor", store: (stories ??= savedStories(worldSaves())) },
+        host: { ...t.host, world: cfg.site, visitor: "visitor", store: t.store ?? (stories ??= savedStories(worldSaves())) },
         camera,
         parent: scene,
         presenting: () => renderer.xr.isPresenting,
       });
+      const dispose = talk.dispose;
+      talk.dispose = () => {
+        if (!talks.delete(talk)) return;
+        talkFaces.delete(talk);
+        dispose();
+      };
       talks.add(talk);
       if (t.face) talkFaces.set(talk, t.face);
       return talk;
@@ -1050,7 +1070,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     acoustics(acoustics) {
       sounds.setAcoustics(acoustics);
     },
-    audio: { context: sounds.context, music: sounds.input("music"), effects: sounds.input("effects") },
+    audio: { context: sounds.context, music: sounds.input("music"), effects: sounds.input("effects"),
+      get voices() { return sounds.input("voices"); },
+      canSpeak: () => !sounds.levels.off && sounds.levels.voices > 0,
+    },
     nextMusic: () => sounds.nextPiece(),
     holdMusicBack: (reason) => sounds.holdBack(reason),
     jukeboxChannel,
