@@ -463,7 +463,7 @@ async function profile(mode) {
   }
 }
 try {
-  for (const mode of process.argv.includes("--overview") ? ["desk","mobile"] : privateTrial ? ["desk","xr"] : process.argv.includes("--comments") ? ["desk","mobile","xr"] : ["xr", "desk", "mobile"]) await profile(mode);
+  for (const mode of process.argv.includes("--xr-only") ? ["xr"] : process.argv.includes("--overview") ? ["desk","mobile"] : privateTrial ? ["desk","xr"] : process.argv.includes("--comments") ? ["desk","mobile","xr"] : ["xr", "desk", "mobile"]) await profile(mode);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

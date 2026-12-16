@@ -90,10 +90,12 @@ export function scaleGuide() {
   figure.name = "scale-person";
   const axes = [
     ["X", 0xff5456, new T.Vector3(1, 0, 0)],
-    ["Y", 0x43d486, up],
     ["Z", 0x479aff, new T.Vector3(0, 0, 1)],
+    ["Y", 0x43d486, up],
   ] as const;
-  for (const [, color, axis] of axes)
+  let planarCount = 0;
+  for (const [name, color, axis] of axes) {
+    if (name === "Y") planarCount = indices.length;
     rings(
       color,
       1.6,
@@ -106,8 +108,10 @@ export function scaleGuide() {
       ],
       axis,
     );
+  }
+  const arrows = mesh();
   const guide = new T.Group();
-  guide.add(figure, mesh());
+  guide.add(figure, arrows);
   function faceCamera(plan: boolean, camera: T.Quaternion) {
     if (plan) figure.quaternion.copy(guide.parent!.quaternion).invert().multiply(camera);
     else figure.quaternion.identity();
@@ -149,12 +153,14 @@ export function scaleGuide() {
         .multiplyScalar(3.13)
         .add(new T.Vector3(1.6, 0, 0)),
       1.08,
-    ));
+    ),
+  );
   return Object.assign(guide, {
     orient(plan: boolean, camera: T.Quaternion) {
       faceCamera(plan, camera);
       // Viewed down Y, perspective projects the tip over the person. Mark the hub instead.
-      labels[1]!.position.y = plan ? 0 : 3.13;
+      arrows.geometry.setDrawRange(0, plan ? planarCount : Infinity);
+      labels[2]!.position.y = plan ? 0.09 : 3.13;
       if (plan) height.position.set(-1.2, 2.9, 0).applyQuaternion(figure.quaternion);
       else height.position.set(-1.6, 2.9, -1.8);
     },
