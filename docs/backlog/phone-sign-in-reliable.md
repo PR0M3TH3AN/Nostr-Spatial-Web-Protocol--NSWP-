@@ -109,3 +109,13 @@
 - **Found the same day:** a BitLogin release could leave a phone running new pages over the old release's scripts
   until every tab closed (sw.js looked a page folder up as `pair/`, not `pair/index.html`). The fix ships first, then
   QR-first, and words as soon as no relay connects rather than after the code's 3 minutes.
+
+## BitBrowser offers sign-in at first launch, and has a BitLogin section in Settings (the owner, 2026-12-16)
+
+- **The owner:** "Can we have bitbrowser offer the user to login when its first launched? And there should be a login
+  with bitlogin section in the settings."
+- **The shape (the orchestrator, for UX):** the "Welcome to BitBrowser" screen's main button is "Sign in with your
+  phone" (with a quieter "Not now"), opening bitlogin.network/headset/, where BitBrowser's scan reads the phone's QR.
+  Settings gets a "BitLogin" section near the top: "Sign in with your phone", "Your BitLogin account". BitBrowser still
+  holds no keys or account data; it only opens BitLogin's pages, in its own panel in VR. Sent to BitBrowser and
+  BitLogin the same day.
