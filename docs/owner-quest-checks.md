@@ -68,6 +68,11 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **104. A door's card in the Airlock** (three minutes; BitBrowser 19o with kit 0.164.0, both live): with "Ask at
   each door" on, a door shows the world's name, a line and its picture, in the world's own words when its site
   vouches for them. See 104 below.
+- **105. A far door by the trigger, and the kit's words under the arm menu** (three minutes; once kit 0.165.0 is
+  live): a level trigger at a far door steps you towards it every time; the words under the arm menu show below it,
+  not hidden. See 105 below.
+- **106. Into a COMBATRIG contract without the half-second freeze** (two minutes; live since COMBATRIG #71): from
+  the hangar, start a contract; the loader hands over to the cockpit without a long stop. See 106 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2108,7 +2113,7 @@ see the card only when the Airlock shows, which is why step 1 turns asking on. T
 
 **Say:** whether the card showed, whether the picture loaded, and what its label said.
 
-## 105. A far door by the trigger, and the kit's words under the arm menu (three minutes; once the kit release after 0.165.0 is live)
+## 105. A far door by the trigger, and the kit's words under the arm menu (three minutes; once kit 0.165.0 is live)
 
 Two faults the trials found that you would have met on the Quest. Both were in the kit and our worlds' page, and both
 are fixed. Tried only in a made-up Quest 3, never on a real one.
@@ -2128,3 +2133,18 @@ are fixed. Tried only in a made-up Quest 3, never on a real one.
    - Expect: a line about pictures appears just below the menu, readable, not covered by it.
 
 **Say:** whether the trigger on a far door stepped you towards it the first time, and where the words showed.
+
+## 106. Into a COMBATRIG contract without the half-second freeze (two minutes; live since COMBATRIG #71)
+
+Going from the loader into the cockpit stopped everything for about 0.6 s in a made-up Quest 3: the cabin's shader
+programs (cab, sight, held hands, menu) were made in that moment. They are now made ahead while you are in the
+headset, so the stop is about half as long. Some of it remains (the squad's soldiers are built in the first moment
+of the fight; that is the next fix). Measured only in a made-up Quest 3 on the laptop, never on a real one.
+
+1. Open https://www.combatrig.net/ in BitBrowser, enter VR, and start any contract from the hangar.
+   - Expect: the loader's last moments and the first sight of the cockpit pass with at most a short hitch, not a
+     freeze of half a second or more where your view stops following your head.
+2. If you can, do it a second time with another contract.
+   - Expect: the same, or smoother.
+
+**Say:** whether the view froze going into the cockpit, and for about how long it felt.
