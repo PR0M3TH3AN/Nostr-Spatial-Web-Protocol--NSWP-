@@ -135,6 +135,35 @@ describe("held until its programs are made", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("is found in a scene it is added to in the same task, and a shorter cap of its own is kept", async () => {
+    const { holdUntilWarm, WARM } = await load();
+    const { s, draw } = scene();
+    const g = thing();
+    const { renderer } = fakeRenderer({ made: [(g.children[0] as THREE.Mesh).material as THREE.Material] });
+    holdUntilWarm(g);
+    s.add(g);
+    await Promise.resolve();
+    draw(renderer);
+    expect(g.visible).toBe(true);
+    // The held hands' way: shown when their cap is up, however long three takes.
+    const hands = thing("hands");
+    s.add(hands);
+    const slow = fakeRenderer();
+    holdUntilWarm(hands, { withinMs: WARM.handsWithinMs });
+    draw(slow.renderer);
+    vi.advanceTimersByTime(0);
+    expect(slow.renderer.compileAsync).toHaveBeenCalled();
+    vi.advanceTimersByTime(WARM.handsWithinMs - 1);
+    expect(hands.visible).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(hands.visible).toBe(true);
+    expect(WARM.handsWithinMs).toBeLessThanOrEqual(150);
+    // three finishing later changes nothing.
+    slow.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hands.visible).toBe(true);
+  });
+
   it("holds once, and leaves alone a visible a world made its own", async () => {
     const { holdUntilWarm, heldUntilWarm } = await load();
     const g = thing();
