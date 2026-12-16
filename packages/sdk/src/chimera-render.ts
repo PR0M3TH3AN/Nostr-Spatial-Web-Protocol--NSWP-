@@ -1,6 +1,6 @@
 // Offline rendering only. Run in the world's dedicated worker, never on an XR or audio callback.
-import { writeGestures, GESTURE_RECORD, LAYOUT_VERSION } from "../assets/chimera/60ae9f9/wire.js";
-import type { Plan, Phrase } from "../assets/chimera/60ae9f9/types.js";
+import { writeGestures, GESTURE_RECORD, LAYOUT_VERSION } from "./chimera/60ae9f9/wire.js";
+import type { Plan, Phrase } from "./chimera/60ae9f9/types.js";
 import { checkLine, type SpeechLine } from "./chimera-profile.js";
 
 type Engine = { memory: WebAssembly.Memory } & Record<string, (...args: number[]) => number>;

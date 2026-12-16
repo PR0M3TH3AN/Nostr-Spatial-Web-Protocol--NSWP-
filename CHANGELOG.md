@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The sdk builds its types as a kit taker does.** CHIMERA's `wire.ts` and `types.ts` (and the `creatureVisuals.ts` its types name) move from `packages/sdk/assets/chimera/` to `packages/sdk/src/chimera/`, byte for byte as its provenance records them. BitPortal's vendor step builds the sdk's types with `--rootDir packages/sdk/src` and stopped with TS6059 on files outside it. `npm run typecheck` now builds the sdk's types that way (`scripts/check-sdk-types.mjs`), so `check:changed`, the gate and a release all catch it.
+
 - **The HUD redraws at most once a frame for what the controls say changed** (`packages/sdk/src/ui/hud.ts`, `drawSoon`): the first change in a frame draws at once, as before; any more in that frame are drawn once, 16 ms later, by a timer (a headset browser may stop the page's own frames during an immersive session, so not `requestAnimationFrame`). On Cyberspace's arrival the HUD redrew 15 to 50 times a second, 113 of 270 redraws within a frame of the last. Draws the HUD asks for itself, and its slow tick, are unchanged.
 - **The headset menu's arch no longer builds the whole menu every frame** (`packages/sdk/src/console.ts`, `update`): whether the world's tile shows beside the arch is read from `controls.worldTile`, and `controls.view()` is built only when BitPortal's menu is open on the arm. On Cyberspace's arrival in a made-up headset (BitPortal 9676dbf, CPU at a quarter), the per-frame view was 2.1 s of 23.8 s busy. Nothing drawn changes.
 - **Forge private reviews.** Sync a selected spatial comment through BitLogin and restore it on the same revision. Send one reviewed drawing to a paired Nostr inbox with a separate confirmation.
