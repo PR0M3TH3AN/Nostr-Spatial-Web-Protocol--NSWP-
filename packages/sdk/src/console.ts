@@ -44,6 +44,7 @@ import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
 
 export interface XrConsole {
+  readonly gameAnchor?: THREE.Group;
   /** Add this to the scene (not to the camera or the rig). */
   group: THREE.Group;
   readonly open: boolean;
@@ -132,6 +133,10 @@ export function createConsole(
   const onArm = new THREE.Group();
   onArm.name = "nswp-on-arm";
   onArm.add(arch.mesh, worldTile.mesh);
+  const gameAnchor = new THREE.Group();
+  gameAnchor.visible = false;
+  gameAnchor.position.set(0, 0.088, 0);
+  onArm.add(gameAnchor);
   group.add(onArm);
   // What the kit says, low in view for a few seconds, whether or not the menu is open: in a headset the flat
   // controls' strip isn't drawn (said-line.ts).
@@ -339,7 +344,7 @@ export function createConsole(
   };
 
   const con: XrConsole = {
-    group,
+    group, gameAnchor,
     get open() {
       return open;
     },
@@ -444,6 +449,7 @@ export function createConsole(
 
       const flat = hypot(facing.x, facing.z) || 1;
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
+      gameAnchor.visible = !!onForearm && !open;
       if (open && mount === "wrist" && onForearm) {
         // The menu lying flat beside the forearm in its plane, its lower edge at `foot`, turning with the arm's roll and
         // never to the eyes (`armPlace`): moving with the arm, eased, so a shaky hand doesn't shake it.

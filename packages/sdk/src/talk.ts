@@ -86,6 +86,8 @@ export interface AddTalkOptions {
    * may be on its way (`savedStories(...)` is): the panel opens once it is here.
    */
   host: Omit<DialogueHost, "say" | "store"> & { say?(text: string): void; store: StoryStore | Promise<StoryStore> };
+  /** Keep the choices in view on flat screens even when summoned from a menu facing away. */
+  frameReplies?: boolean;
   camera: THREE.Camera;
   /** Where the panel hangs: the scene, or the world's root. */
   parent: THREE.Object3D;
@@ -403,11 +405,32 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     if (thing === o.who || (thing === undefined && controls.moving() === "intense" && !o.presenting() && ahead())) openIt();
   });
 
-  let placedAspect = 0;
+  const forward = new THREE.Vector3(), rightward = new THREE.Vector3(), orientation = new THREE.Quaternion();
+  let placedAspect = 0, side = 1;
   const place = (force = false) => {
     o.camera.getWorldPosition(eyes);
     const cam = o.camera as THREE.PerspectiveCamera;
     const aspect = cam.isPerspectiveCamera ? cam.aspect : 0;
+    if (o.frameReplies && cam.isPerspectiveCamera && !o.presenting()) {
+      // Keep the sheet in the camera plane. The panel and its ray targets use the same transform.
+      cam.getWorldQuaternion(orientation);
+      const halfHeight = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+      const halfWidth = halfHeight * aspect;
+      const far = Math.max(way()==="touch"?TALK_PANEL.phoneFar:TALK_PANEL.far,
+        TALK_PANEL.wide/(1.8*halfWidth), sheet.scale.y/(1.5*halfHeight));
+      if (force || placedAspect!==aspect) {
+        o.who.getWorldPosition(there);
+        rightward.set(1,0,0).applyQuaternion(orientation);
+        side = there.sub(eyes).dot(rightward)>0 ? -1 : 1;
+        placedAspect=aspect;
+      }
+      const offset = Math.min(TALK_PANEL.beside, Math.max(0,far*halfWidth*.9-TALK_PANEL.wide/2));
+      forward.set(side*offset,-Math.min(.1,far*halfHeight*.1),-far).applyQuaternion(orientation).add(eyes);
+      panel.position.copy(panel.parent ? panel.parent.worldToLocal(forward) : forward);
+      if(panel.parent)panel.parent.getWorldQuaternion(panel.quaternion).invert().multiply(orientation);
+      else panel.quaternion.copy(orientation);
+      return;
+    }
     if (!force && eyes.distanceTo(placedFrom) < 0.4 && aspect === placedAspect) return;
     placedFrom.copy(eyes);
     placedAspect = aspect;

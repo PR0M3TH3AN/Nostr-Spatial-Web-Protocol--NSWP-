@@ -1,3 +1,7 @@
+import {previewFor} from "./hud-tools.js";
+import { prepareParts, savePart } from "./release.js";
+import type { Pending, Pin } from "./release-codec.js";
+import { opening } from "./opening.js";
 import { worldSigner } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -40,7 +44,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     selected: Entry | undefined,
     active: Entry | undefined,
     history = "";
+  f.reviewWorld = () => active?.world ?? level?.world ?? null;
   let publishSize = "";
+  let parts: Pending[] = [], pins: Pin[] = [];
+  // Only remember previously confirmed public files during this account's visit.
+  const verified = new Map<string, Pin>();
+  function clearParts() { parts = []; pins = []; }
   // This is an intent to reopen the review only. Signing always requires a
   // fresh press after sign-in, with the current account and exact revision.
   let reviewAfterLogin: string | undefined;
@@ -71,6 +80,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     selected = undefined;
     history = "";
     page = 0;
+    clearParts();
     confirm = undefined;
   };
   const images = new Map<string, HTMLCanvasElement>();
@@ -227,6 +237,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         new Library(localStorage, f.prefix === "forge:" ? null : owner).put(draft.info, draft.recipe);
       }
       await f.load(recipe, localPrefix(owner), () => owner === account(signer));
+      previewFor(f)?.reset();
       level = undefined;
       reviewAfterLogin = undefined;
       check(owner);
@@ -305,6 +316,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         play,
       );
     },
+    (row)=>void run("Checking game HUD…",async()=>{
+      const owner=who,root=f.root;
+      const doc=await row.read();
+      check(owner);
+      if(!f.ready||f.root!==root||doc.info.root!==row.root)throw Error("World changed. Choose the post again.");
+      const game=doc.recipe.studio?.game;
+      if(!game?.pieces.length)throw Error("This world uses the standard interface.");
+      if(f.playing)f.explore(false);
+      if(f.playing)throw Error("Return to Edit first.");
+      browse.close();f.closeWorlds?.();
+      c.run("fg-tab-hud");
+      previewFor(f)?.review(game,row.author,row.post);
+      if(f.inXR||kit.editorCovered?.())c.signal("show:forge");
+      else f.openInspector?.()
+    }),
   );
   const actions: UiAction[] = [...browse.actions];
   const add = (a: UiAction) => {
@@ -540,6 +566,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   }
   add({
+    id: "fg-woodland-dive", icon:"play", label:"Woodland Dive · Game HUD example", hidden:main,
+    act:()=>load(async()=>{
+      const result=await opening(new URL("/?example=woodland-dive",location.href));
+      if(result.refused)throw Error("Woodland unavailable. Try again.");
+      return result;
+    },false,true),
+  });
+  add({
     id: "fg-new",
     icon: "shuffle",
     label: "New world · random seed",
@@ -613,11 +647,26 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         const doc = snapshot();
         const size = await storageSize(doc);
         if (doc.info.root !== f.root) throw Error("World changed. Check again.");
-        const post = size.message ? "Public post ≈ " + size.message + " bytes" : "Too large for one public post";
+        const post = size.message ? "Public post ≈ " + size.message + " bytes" : "Public sharing needs Blossom";
         const account = size.parts ? "Account data · " + size.parts + (size.parts === 1 ? " part" : " parts") : "Use Files";
         say(post + " · " + account + " · File " + size.file + " bytes");
       }),
   });
+  async function review(doc: Document, policy?: Policy, forceFiles = false) {
+    const owner = who;
+    const size = await storageSize(doc, policy);
+    const prepared = forceFiles || !size.message ? await prepareParts(doc) : [];
+    check(owner);
+    if (!signed() || !f.ready || doc.info.root !== f.root) throw Error("Landscape or account changed.");
+    parts = prepared;
+    pins = [];
+    publishSize = parts.length
+      ? "Public Blossom files · " + parts.reduce((n, p) => n + p.bytes, 0) + " bytes. Uploaded files stay public even if you cancel the post."
+      : "About " + size.message + " bytes · " + size.encoded + "/" + POST_CHARS + " encoded characters. Relay limits vary.";
+    status = "Review before sharing.";
+    listing = policy;
+    confirm = doc;
+  }
   add({
     id: "fg-share",
     icon: "link",
@@ -631,32 +680,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           signer.guest ? "Secure this account or sign in to review your post." : "Sign in to review your post.");
         return;
       }
-      return run("Checking public post size…", async () => {
-        const owner = who;
-        const doc = snapshot();
-        const size = await storageSize(doc);
-        check(owner);
-        if (!signed() || doc.info.root !== f.root) throw Error("Landscape or account changed.");
-        if (!size.message)
-          throw Error("Too large for a public post. " + (size.parts ? "Save to account or Files." : "Use Files."));
-        publishSize =
-          "About " +
-          size.message +
-          " bytes · " +
-          size.encoded +
-          "/" +
-          POST_CHARS +
-          " encoded characters. Relay limits vary.";
-        status = "Review before sharing.";
-        listing = undefined;
-        confirm = doc;
-      });
+      return run("Checking public post size…", () => review(snapshot()));
     },
+  });
+  add({
+    id: "fg-use-files",
+    icon: "bag",
+    label: "Use public Blossom files…",
+    hidden: () => !confirm || !!parts.length,
+    act: () => run("Packaging game…", () => review(confirm!, listing, true)),
   });
   add({
     id: "fg-warning",
     kind: "line",
-    label: () => "Anyone can read and copy “" + confirm?.info.name + "” and its edits from your public Nostr feed.",
+    label: () => "Anyone can read and copy “" + confirm?.info.name + "” and its edits." +
+      (pins.length ? " Verified on " + [...new Set(pins.map(p => new URL(p.url).host))].join(", ") + "." : ""),
     hidden: () => !confirm,
     act() {},
   });
@@ -694,8 +732,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         const next = policy();
         if (key === "items") next.items = next.items === "none" ? "allowed" : "none";
         else next[key] = !next[key];
-        const reviewing = !!confirm;
+        const reviewing = !!confirm, external = !!parts.length;
         confirm = undefined;
+        clearParts();
         listing = undefined;
         await f.change({ ...f.blockout.state, visitors: next });
         check(owner);
@@ -703,13 +742,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           status = "Visitor settings updated. Save to keep this revision.";
           return;
         }
-        const doc = snapshot();
-        const size = await storageSize(doc, next);
-        check(owner);
-        if (!size.message || f.root !== doc.info.root) throw Error("Recheck the world and its size before sharing.");
-        publishSize = "About " + size.message + " bytes · " + size.encoded + "/" + POST_CHARS + " encoded characters. Relay limits vary.";
-        confirm = doc;
-        listing = next;
+        await review(snapshot(), next, external);
       }),
     });
   }
@@ -721,26 +754,49 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act() {},
   });
   add({
+    id: "fg-upload",
+    icon: "bag",
+    tone: "warn",
+    label: () => {
+      const part = parts[pins.length];
+      return part ? (verified.has(part.hash) ? "Check public " : "Save public ") + part.slot +
+        " · " + part.bytes + " bytes · " + (pins.length + 1) + "/" + parts.length : "Files verified";
+    },
+    hidden: () => !confirm || pins.length >= parts.length,
+    act: () => run("Checking public file…", async () => {
+      const doc = confirm, owner = who, part = parts[pins.length];
+      if (!doc || !part) throw Error("Review files first.");
+      const current = () => confirm === doc && signed() && owner === who && f.ready && doc.info.root === f.root;
+      const pin = await savePart(part, signer, current, verified.get(part.hash));
+      if (!current()) throw Error("Review the current revision again.");
+      if (verified.size >= 32) verified.delete(verified.keys().next().value!);
+      verified.set(pin.hash, pin);
+      pins.push(pin);
+      say(pins.length === parts.length ? "Files verified. Review before posting." : "Verified. Continue with the next file.");
+    }),
+  });
+  add({
     id: "fg-publish",
     icon: "note",
     tone: "warn",
     label: "Publish public Nostr post",
-    hidden: () => !confirm,
+    hidden: () => !confirm || pins.length !== parts.length,
     act: () =>
       run("Publishing…", async () => {
         const doc = confirm!;
-        confirm = undefined;
-        if (doc.info.root !== f.root || !signed()) throw Error("Landscape or account changed.");
+        if (!doc || pins.length !== parts.length || doc.info.root !== f.root || !signed()) throw Error("Landscape or account changed.");
         const options = listing && { ...listing };
         if (options) {
           if (!f.ready) throw Error("Finish editing before sharing a door.");
           const check = f.checkEntrance();
           if (!check.ok) throw Error("Check the entrance. " + check.message);
         }
-        if (!(await storageSize(doc, options)).message) throw Error("Too large with door settings.");
         const owner = who;
-        const ref = await share(doc, signer, options);
+        const ref = await share(doc, signer, options, pins.length ? pins : undefined,
+          () => confirm === doc && owner === who && f.ready && doc.info.root === f.root);
         check(owner);
+        confirm = undefined;
+        clearParts();
         shared = ref;
         if (doc.info.root === f.root) keep(doc);
         say(
@@ -776,12 +832,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           : "Local only · Sign in with BitLogin to sync.";
       return;
     }
+    previewFor(f)?.reset();
     const previous = who;
     if (previous) reviewAfterLogin = undefined;
+    if (f.pen.enabled) f.setMode("off");
     who = next;
     suggested = null;
     active = undefined;
     shared = "";
+    verified.clear();
     browse.close();
     rows = [];
     images.clear();

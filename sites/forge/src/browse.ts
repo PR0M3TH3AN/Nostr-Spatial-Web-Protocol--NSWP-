@@ -5,7 +5,7 @@ import { account } from "./cloud.js";
 import { listed, results, publicFeed, type Feed, type Listing } from "./discovery.js";
 import { catalog, origin, publisher, visit, currentDoors } from "./doors.js";
 
-export function browser(kit: WorldKit, busy: () => boolean, edit: (row: Listing, play: boolean) => void) {
+export function browser(kit: WorldKit, busy: () => boolean, edit: (row: Listing, play: boolean) => void, reviewHud?: (row:Listing)=>void) {
   const c = kit.controls,
     signer = worldSigner(),
     who = () => account(signer);
@@ -232,6 +232,13 @@ export function browser(kit: WorldKit, busy: () => boolean, edit: (row: Listing,
     tone: "primary",
     hidden: () => !selection,
     act: () => edit(selection!, false),
+  });
+  add({
+    id:"fg-import-interface",
+    label:"Review game HUD",
+    icon:"look",
+    hidden:()=>!selection||!reviewHud,
+    act:()=>reviewHud?.(selection!),
   });
   add({
     id: "fg-travel",

@@ -16,6 +16,9 @@ const fields = [
   "sea",
   "wind",
   "sounds",
+  "game",
+  "dive",
+  "ranger",
   "joints",
   "paint",
   "sky",
@@ -98,7 +101,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
         else Object.assign(next, { [field]: list });
       } else {
         if (p.length !== 2) throw Error("Invalid setting.");
-        if ((field === "paint" || field === "sea" || field === "wind" || field === "sounds") && p[1] === null) delete next[field];
+        if ((field === "paint" || field === "sea" || field === "wind" || field === "sounds" || field === "game" || field === "dive" || field === "ranger") && p[1] === null) delete next[field];
         else Object.assign(next, { [field]: p[1] });
       }
     }

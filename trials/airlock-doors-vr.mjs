@@ -137,6 +137,7 @@ try {
     const o = await v.opens();
     check(`A: and the Airlock's doors open, the room sunk, within ${OPEN_MS / 1000} s (the owner's fault: held for an offer never shown)`, o.opened, o);
     check("A: no page errors", v.errors.length === 0, v.errors);
+    if (process.env.FORGE_EDITOR === "1") await (await import("./forge-arrival.mjs")).checkForge(v, check);
     await v.ctx.close();
   }
   // B. In a headset, the at-once ask refused: offered, held while offered, then a real press.
@@ -153,6 +154,7 @@ try {
     check("B: a real press on Launch: in VR", pressed && !!inVr, { pressed, xr: await v.xr(), asks: await v.asks() });
     const o = await v.opens();
     check(`B: and the doors open within ${OPEN_MS / 1000} s`, o.opened, o);
+    if (process.env.FORGE_EDITOR === "1") await (await import("./forge-arrival.mjs")).checkForge(v, check, true);
     check("B: no page errors", v.errors.length === 0, v.errors);
     await v.ctx.close();
   }
