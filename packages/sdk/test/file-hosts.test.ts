@@ -16,6 +16,8 @@ const hash = bytesToHex(sha256(bytes));
 const GROVE = "https://grove.bitblocks.network/items/";
 /** The Grove's new name, from the move to bitportal.network: the same files (core `SAME_FILES`). */
 const GROVE_NEW = "https://grove.bitportal.network/items/";
+/** BitBlocks' Blossom server, where people's own saved files are kept (BitRelay, 2026-12-16). */
+const BLOSSOM = "https://blossom.bitblocks.network/";
 let T = 1_800_000_000;
 const relays = (kept: NostrEvent[] = []) => ({
   kept,
@@ -48,9 +50,9 @@ beforeEach(() => {
 
 describe("where someone else's files are fetched from", () => {
   it("asks a file first at the address its note names, by its hash on a public site, then the hosts", async () => {
-    expect(fileHosts()).toEqual([GROVE, GROVE_NEW]);
+    expect(fileHosts()).toEqual([GROVE, GROVE_NEW, BLOSSOM]);
     const maker = `https://maker.example/items/${hash}.glb`;
-    expect(addressesFor(hash, maker)).toEqual([maker, `${GROVE}${hash}.glb`]);
+    expect(addressesFor(hash, maker)).toEqual([maker, `${GROVE}${hash}.glb`, `${BLOSSOM}${hash}.glb`]);
     const net = network({ [maker]: bytes });
     expect(await fetchByHash(hash, maker, { fetchBytes: net.fetchBytes, viewer: null })).toEqual(bytes);
     expect(net.asked).toEqual([maker]);
@@ -59,13 +61,13 @@ describe("where someone else's files are fetched from", () => {
     const gone = network({ [`${GROVE}${hash}.glb`]: bytes });
     expect(await fetchByHash(hash, maker, { fetchBytes: gone.fetchBytes, viewer: null })).toEqual(bytes);
     expect(gone.asked).toEqual([maker, `${GROVE}${hash}.glb`]);
-    // Missing everywhere: the Grove is asked once, under one of its two names, never at both.
+    // Missing everywhere: the Grove is asked once, under one of its two names, never at both; then Blossom.
     const none = network({});
     expect(await fetchByHash(hash, maker, { fetchBytes: none.fetchBytes, viewer: null })).toBeNull();
-    expect(none.asked).toEqual([maker, `${GROVE}${hash}.glb`]);
+    expect(none.asked).toEqual([maker, `${GROVE}${hash}.glb`, `${BLOSSOM}${hash}.glb`]);
     // A file whose own address is the Grove's new name is asked there, and not again under the old.
     const atNew = `${GROVE_NEW}${hash}.glb`;
-    expect(addressesFor(hash, atNew)).toEqual([atNew]);
+    expect(addressesFor(hash, atNew)).toEqual([atNew, `${BLOSSOM}${hash}.glb`]);
     expect(keptElsewhere(atNew)).toBe(false);
   });
 
@@ -109,7 +111,8 @@ describe("where someone else's files are fetched from", () => {
 
   it("uses the hint where it is inside a listed host, and takes nothing without the hash", async () => {
     const hint = `${GROVE}${hash}.glb`;
-    expect(addressesFor(hash, hint)).toEqual([hint]);
+    // The Grove under its other name is the same files: not asked again. Blossom is a host of its own.
+    expect(addressesFor(hash, hint)).toEqual([hint, `${BLOSSOM}${hash}.glb`]);
     const liar = network({ [hint]: utf8ToBytes("something else") });
     expect(await fetchByHash(hash, hint, { fetchBytes: liar.fetchBytes, viewer: null })).toBeNull();
     const big = network({ [hint]: bytes });
@@ -123,7 +126,7 @@ describe("where someone else's files are fetched from", () => {
     let told = 0;
     onFileHostsChange(() => told++);
     expect(await learnFileHosts(viewer, { relays: ["wss://one.example"], query: net.query.bind(net) })).toEqual(["https://files.example/"]);
-    expect(fileHosts()).toEqual(["https://files.example/", GROVE, GROVE_NEW]);
+    expect(fileHosts()).toEqual(["https://files.example/", GROVE, GROVE_NEW, BLOSSOM]);
     expect(told).toBe(1);
     // Once for each key, kept for the visit.
     await learnFileHosts(viewer, { relays: ["wss://one.example"], query: net.query.bind(net) });
@@ -133,7 +136,7 @@ describe("where someone else's files are fetched from", () => {
     expect(files.asked).toEqual([`https://files.example/${hash}.ogg`, `${GROVE}${hash}.ogg`]);
     // Signed out: only the kit's own again.
     await learnFileHosts(null);
-    expect(fileHosts()).toEqual([GROVE, GROVE_NEW]);
+    expect(fileHosts()).toEqual([GROVE, GROVE_NEW, BLOSSOM]);
   });
 
   it("keeps files to the visitor's own hosts only when they choose it, and that choice goes with them", async () => {
@@ -208,7 +211,7 @@ describe("an item whose file is on its maker's site", () => {
     const kept = createItemStore({ relays: ["wss://one.example"], query: net.query.bind(net), fetchBytes: strict.fetchBytes, viewer: () => null });
     const again = (await kept.describe(`37303:${maker}:lantern`))!;
     expect(await kept.modelBytes({ model: again.model, size: again.size })).toBeNull();
-    expect(strict.asked).toEqual([`${GROVE}${hash}.glb`]);
+    expect(strict.asked).toEqual([`${GROVE}${hash}.glb`, `${BLOSSOM}${hash}.glb`]);
     expect(kept.elsewhere(again)).toBe(true);
     setOwnHostsOnly(false);
     expect(kept.elsewhere(again)).toBe(false);
@@ -256,7 +259,7 @@ describe("why a file didn't come", () => {
     expect(store.fault(described)).toBeNull();
     await store.modelBytes(described);
     expect(store.fault(described)).toEqual({ cause: "elsewhere", host: "maker.example" });
-    expect(files.asked).toEqual([`${GROVE}${hash}.glb`]);
+    expect(files.asked).toEqual([`${GROVE}${hash}.glb`, `${BLOSSOM}${hash}.glb`]);
     // Turned on again: nothing is told, as nothing more may come.
     setOwnHostsOnly(true);
     expect(told).toEqual([]);

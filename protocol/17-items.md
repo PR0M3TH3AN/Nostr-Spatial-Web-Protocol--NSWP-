@@ -295,7 +295,8 @@ bounds that cost a visitor nothing:
   their own sign-in address keeps their files on (their file host list, kind
   **10063**, Blossom's user server list: a `server` tag for each, six at
   most, from the newest list really signed by their key), then the kit's
-  short default list (`FILE_HOSTS`: hosts BitBlocks runs). A guest has only
+  short default list (`FILE_HOSTS`: hosts BitBlocks runs, the Grove and its
+  Blossom server, `https://blossom.bitblocks.network/`). A guest has only
   the default list. So a starter item, or anything on a listed host, comes
   without touching a maker's site.
 - **Whatever comes is taken only if its bytes have the hash,** and within the

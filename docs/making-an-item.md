@@ -64,6 +64,11 @@ The commands below are written as `nswp`.
      parts and the files with their hashes (its model, a picture, a script),
      for a signer that keeps the files and writes the tags itself (the Forge,
      with BitLogin's `item` ask). Nothing there fetches, signs or publishes.
+     `publishItem(signer, made)` (`nswp-sdk/three`) then puts it to the
+     visitor's sign-in address. At one press it saves the files where they
+     keep theirs, signs the note naming them, and publishes it. What comes
+     back is checked to be exactly that item, or says why not in words.
+     `unanswered` means a sign-in address that doesn't take items yet.
 
 3. **Its files, online.** The model, and any sounds and script, must be at
    https addresses under the `--host` you gave, sent with
@@ -90,6 +95,11 @@ The commands below are written as `nswp`.
    reason says that instead: an address that isn't the file's own, a site that
    didn't answer or doesn't send the open header, or a file that isn't the one
    signed.
+
+   **Or keep them on BitBlocks' Blossom server.** `https://blossom.bitblocks.network/` is one of the kit's
+   default file hosts (`FILE_HOSTS`), beside the Grove. A file saved there, as the Forge's items and looks are
+   through the visitor's sign-in address, is fetched by its hash in every world, by every visitor, whatever
+   their own list says. Your site is never asked.
 
 4. **The words** (below): what it sends out, how many it holds, its sounds and
    poses, how it is held, its script.
