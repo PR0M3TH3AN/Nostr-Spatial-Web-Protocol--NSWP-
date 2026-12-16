@@ -60,7 +60,7 @@ export interface XrConsole {
   /** What the kit is saying in the headset just now, low in view (said-line.ts), or "". For tests. */
   readonly saying: string;
   /** What it shows right now, in words. For tests. */
-  describe(): { showing: boolean; open: boolean; mount: "wrist" | "floating"; section: string; sections: string[]; buttons: string[]; lines: string[]; linesPage: { page: number; pages: number }; note: string; card: string; arm: "left" | "right" | ""; menu: "world" | "kit" };
+  describe(): { showing: boolean; open: boolean; mount: "wrist" | "floating"; scale: number; section: string; sections: string[]; buttons: string[]; lines: string[]; linesPage: { page: number; pages: number }; note: string; card: string; arm: "left" | "right" | ""; menu: "world" | "kit" };
   /** Press the thing with these words: a button, a section, "Menu" (the arch), the world's tile by its name, or "Close". For tests. */
   pressLabelled(label: string): boolean;
   /**
@@ -162,6 +162,9 @@ export function createConsole(
   let sinceRead = 0;
   let placed = false;
   let settling = false;
+  // Seconds in the headset this time, and whether a hand or controller has come in it (`ARM_MENU.waitS`).
+  let presentFor = 0;
+  let handsCame = false;
   /** The hand whose arm the arch is on, or "" for none: kept from frame to frame as in every world (arm-up.ts). */
   let arm: "left" | "right" | "" = "";
   const armKeeper = createArmKeeper();
@@ -403,8 +406,11 @@ export function createConsole(
           arm = "";
           setOpen(false);
         }
+        presentFor = 0;
+        handsCame = false;
         return;
       }
+      presentFor += dt;
       tellOfArm();
       camera.getWorldPosition(head);
       camera.getWorldDirection(facing);
@@ -417,6 +423,11 @@ export function createConsole(
       const own = controls.hud === "own";
       const armsOn = t.wrist !== "off" && presence !== "hidden" && !own;
       const tracked = grips.filter((g) => g.hand && g.grip.visible);
+      if (grips.some((g) => g.hand)) handsCame = true;
+      // A visitor with hands or controllers, whose poses may not be tracked yet: their menu is the arm's, and its size.
+      // Nothing tracked for the first seconds after a crossing is a Quest's hands still on their way, not a visitor
+      // without hands (the owner's Quest, 2026-12-16: the menu opened then came up full size, 1 m ahead, and stayed).
+      const armVisitor = armsOn && (handsCame || presentFor < ARM_MENU.waitS);
       let nowUp: "left" | "right" | "" = "";
       if (armsOn) {
         const seen: ArmHand[] = tracked.map((g) => {
@@ -450,6 +461,8 @@ export function createConsole(
       const flat = hypot(facing.x, facing.z) || 1;
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
       gameAnchor.visible = !!onForearm && !open;
+      // Opened before a forearm was there to hold it, at the arm's size: once one turns up, it goes on to it.
+      if (open && mount === "floating" && armVisitor && onForearm) setOpen(true, "wrist");
       if (open && mount === "wrist" && onForearm) {
         // The menu lying flat beside the forearm in its plane, its lower edge at `foot`, turning with the arm's roll and
         // never to the eyes (`armPlace`): moving with the arm, eased, so a shaky hand doesn't shake it.
@@ -475,9 +488,12 @@ export function createConsole(
         group.scale.setScalar(1);
         placed = false;
       } else {
-        group.scale.setScalar(1);
-        const reach = open ? 1.05 : 0.75;
-        want.set(head.x + (facing.x / flat) * reach, Math.max(0.4, head.y - (open ? 0.18 : 0.52)), head.z + (facing.z / flat) * reach);
+        // Open with no forearm to hold it, for a visitor whose hands are the way to it: the arm's size, near, where a
+        // forearm would hold it (`ARM_MENU.ahead`), so it is the same size to the eyes as it will be on the arm.
+        const near = open && armVisitor;
+        group.scale.setScalar(near ? ARM_MENU.scale : 1);
+        const reach = near ? ARM_MENU.ahead : open ? 1.05 : 0.75;
+        want.set(head.x + (facing.x / flat) * reach, Math.max(0.4, head.y - (near ? ARM_MENU.below : open ? 0.18 : 0.52)), head.z + (facing.z / flat) * reach);
         if (!placed) {
           group.position.copy(want);
           placed = true;
@@ -543,7 +559,7 @@ export function createConsole(
       const said = sm.describe();
       const w = controls.view().world;
       const tiles = [...(arch.mesh.visible ? [backToGame() && w ? `Back to ${w.name}` : "Menu"] : []), ...(worldTile.mesh.visible && w ? [w.name] : [])];
-      return { showing: group.visible, open, mount, section: open ? said.section : "", sections: open ? said.sections : [], buttons: open ? [...said.buttons, ...tiles] : tiles, lines: open ? said.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said.note : "", card: open ? said.card : "", arm, menu: controls.menuOf };
+      return { showing: group.visible, open, mount, scale: group.scale.x, section: open ? said.section : "", sections: open ? said.sections : [], buttons: open ? [...said.buttons, ...tiles] : tiles, lines: open ? said.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said.note : "", card: open ? said.card : "", arm, menu: controls.menuOf };
     },
     pressLabelled(label) {
       const w = controls.view().world;
