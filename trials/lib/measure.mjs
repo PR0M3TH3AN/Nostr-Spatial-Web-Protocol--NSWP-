@@ -33,7 +33,7 @@ export const contentRules = (dist, live) => {
 // In every page and frame, before anything of the page's own: WebGL's own counts, frames, long tasks.
 export const GL_COUNT = `(() => {
   if (window.__perf) return;
-  const P = window.__perf = { frames: [], work: [], gl: [], firstDraw: null, ready: null, long: [], loaf: [], live: { tex: 0, buf: 0, prog: 0, texBytes: 0 }, made: { tex: 0, buf: 0, prog: 0, ctx: 0 }, uploadsBy: {}, paramStacks: new Map() };
+  const P = window.__perf = { frames: [], frameAt: [], work: [], xrWork: [], iwer: [], gl: [], firstDraw: null, ready: null, long: [], loaf: [], live: { tex: 0, buf: 0, prog: 0, texBytes: 0 }, made: { tex: 0, buf: 0, prog: 0, ctx: 0 }, uploadsBy: {}, paramStacks: new Map() };
   const now = () => performance.now();
   let f = { getParams: 0, calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 };
   const zero = () => ({ getParams: 0, calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 });
@@ -87,8 +87,10 @@ export const GL_COUNT = `(() => {
     wrap("texStorage2D", upload((a) => a[3] * a[4] * 4 * (a[1] > 1 ? 1.33 : 1)));
     wrap("compressedTexImage2D", upload((a) => a[a.length - 1]?.byteLength || 0));
     // getParameter waits on the graphics process: who asks, and how often.
+    const CLEAR_VALUES = new Set([0x0c22, 0x0b73, 0x0b91]);
     wrap("getParameter", function (o, a) {
       f.getParams++;
+      if (CLEAR_VALUES.has(a[0])) { const s = now(); try { return o.apply(this, a); } finally { iwer += now() - s; } }
       if (P.paramStacks.size < 12 || Math.random() < 0.002) {
         const st = (new Error().stack || "").split(String.fromCharCode(10)).slice(2, 7).map((l) => l.trim().replace(/^at /, "").split(location.origin + "/").join("")).join(" < ");
         P.paramStacks.set(a[0] + " " + st, (P.paramStacks.get(a[0] + " " + st) || 0) + 1);
@@ -111,20 +113,31 @@ export const GL_COUNT = `(() => {
   // first in each frame and closes the one before.
   let last = null;
   const tick = (t) => {
-    if (last !== null) { P.frames.push(t - last); P.gl.push(f); }
+    if (last !== null) { P.frames.push(t - last); P.frameAt.push(t); P.gl.push(f); }
     f = zero();
     last = t;
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
-  // The script time inside each frame's callbacks, the page's and a headset session's.
-  let work = 0, workAt = -1;
-  const timed = (cb) => function (t, ...rest) {
+  // The script time inside each frame's callbacks, the page's and a headset session's. A made-up headset (IWER) calls
+  // the session's callbacks from inside its own window callback: only the outermost is counted in work, so the page's
+  // isn't counted twice; xrWork is the time inside the session's callbacks alone (the page's own headset frame), and
+  // iwer the made-up headset's reads of the clear values each frame, which a real headset never makes.
+  let work = 0, xrWork = 0, iwer = 0, workAt = -1, depth = 0;
+  const closeWork = () => { if (workAt >= 0) { P.work.push(work); P.xrWork.push(xrWork); P.iwer.push(iwer); } work = 0; xrWork = 0; iwer = 0; };
+  const timed = (cb, xr = false) => function (t, ...rest) {
     const s = now();
-    try { return cb.call(this, t, ...rest); } finally {
+    const outer = depth === 0;
+    if (outer) {
       const frame = Math.round(t);
-      if (frame !== workAt) { if (workAt >= 0) P.work.push(work); work = 0; workAt = frame; }
-      work += now() - s;
+      if (frame !== workAt) { closeWork(); workAt = frame; }
+    }
+    depth++;
+    try { return cb.call(this, t, ...rest); } finally {
+      depth--;
+      const d = now() - s;
+      if (outer) work += d;
+      if (xr) xrWork += d;
     }
   };
   const raf = window.requestAnimationFrame.bind(window);
@@ -136,7 +149,7 @@ export const GL_COUNT = `(() => {
     if (!S || S.prototype.__perf) return;
     S.prototype.__perf = true;
     const o = S.prototype.requestAnimationFrame;
-    S.prototype.requestAnimationFrame = function (cb) { return o.call(this, timed(function (t, fr) { P.xrFrames++; return cb.call(this, t, fr); })); };
+    S.prototype.requestAnimationFrame = function (cb) { return o.call(this, timed(function (t, fr) { P.xrFrames++; return cb.call(this, t, fr); }, true)); };
   };
   patchXr();
   P.patchXr = patchXr;
