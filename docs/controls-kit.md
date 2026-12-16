@@ -3410,4 +3410,9 @@ each in its doorway's colour, its lights answering its aim as its own material's
   not among them: its frame, hyperspace, light and sign are its own two draws.
 - **Shared with the label atlas:** both gather what they draw from the scene's `onBeforeRender`, through one hook a
   scene (`scene-frame.ts`), so neither takes the other's place, and a world's own `scene.onBeforeRender`, set before
-  or after, is kept and called first.
+  or after, is kept and called first. A world may chain onto it the usual way (keep `scene.onBeforeRender` as its
+  previous, set a wrapper that calls it): each function set there is kept, newest last, and each call back into the
+  hook from within one goes on to the next older, so every wrapper and the kit's work run once a drawing. A plain
+  overwrite keeps the kit's work and drops what it overwrote; setting the previous back undoes the newest. (0.166.0
+  recursed when a world chained after the kit had hooked its scene: the stack ran out in an XR frame and the XR loop
+  stopped, COMBATRIG's staticScene.)
