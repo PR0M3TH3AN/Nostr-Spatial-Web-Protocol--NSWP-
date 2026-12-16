@@ -17538,6 +17538,7 @@ ${e.o.says}`;
     const watchers10 = /* @__PURE__ */ new Set();
     const pending = /* @__PURE__ */ new Map();
     const kept2 = /* @__PURE__ */ new Map();
+    const shownFor = /* @__PURE__ */ new Set();
     const askAbout = (request, read6, ms = 8e3) => new Promise((done) => {
       const timer = setTimeout(() => {
         kept2.delete(request.id);
@@ -17754,6 +17755,32 @@ ${e.o.says}`;
         if (!showPage()) end(null);
         return;
       }
+      if (reply.t === "asking") {
+        const asked2 = kept2.get(reply.id) ?? pending.get(reply.id);
+        if (!asked2 || shownFor.has(reply.id)) return;
+        shownFor.add(reply.id);
+        const giveUp = () => {
+          shownFor.delete(reply.id);
+          const q2 = kept2.get(reply.id);
+          if (q2) {
+            kept2.delete(reply.id);
+            return q2.answer(null);
+          }
+          const p = pending.get(reply.id);
+          if (p) {
+            pending.delete(reply.id);
+            p.done(null);
+          }
+        };
+        clearTimeout(asked2.timer);
+        asked2.timer = setTimeout(giveUp, ASK_PERSON_MS);
+        if (!showPage()) {
+          clearTimeout(asked2.timer);
+          giveUp();
+        }
+        return;
+      }
+      shownFor.delete(reply.id);
       const question = kept2.get(reply.id);
       if (question) {
         kept2.delete(reply.id);
