@@ -41,6 +41,7 @@ import { archSwaps, type Controls, type UiView } from "./ui/model.js";
 import { createSaidLine } from "./said-line.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
+import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
 import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
 
 export interface XrConsole {
@@ -68,7 +69,10 @@ export interface XrConsole {
    * the input layer (`createXrInput({ sticksTaken: () => xrConsole.scrolling })`).
    */
   readonly scrolling: boolean;
-  /** For tests: where a thing is in the room (console-sheet.ts, `whereIs`), and its state. */
+  /**
+   * For tests: where a thing is in the room, by the words `pressLabelled` takes: "Menu" (the arch), the world's tile by
+   * its name, or anything on the open menu (console-sheet.ts, `whereIs`); and the menu's state.
+   */
   sheet: { whereIs(label: string): [number, number, number] | null; readonly state: { rowsScroll: number; forward: string; lifted: number; chat: string } };
 }
 
@@ -176,6 +180,8 @@ export function createConsole(
    * (`worldMenu`'s `toggle`), with BitPortal's menu open. The arch then wears the world's tile, and its press goes back.
    */
   const backToGame = () => open && controls.menuOf === "kit" && archSwaps(controls.view());
+  /** The arch and the world's tile as they stand, for finding or pressing them by their words (console-tiles.ts). */
+  const tilesNow = (): ConsoleTiles => ({ arch: arch.mesh, worldTile: worldTile.mesh, world: controls.view().world?.name ?? null, backToGame: backToGame() });
   const paintArch = (hot: boolean) => {
     if (backToGame()) paintWorldTile(archCanvas.getContext("2d")!, archCanvas.width, archCanvas.height, controls.view(), hot);
     else paintArchTile(archCanvas.getContext("2d")!, archCanvas.width, archCanvas.height, controls.theme, hot);
@@ -361,7 +367,8 @@ export function createConsole(
       return open && sm.holding;
     },
     sheet: {
-      whereIs: (label: string) => sm.whereIs(label),
+      // The arch and the world's tile first, by the words that press them; then the menu's own.
+      whereIs: (label: string) => (tileNamed(label, tilesNow()) ? whereTile(label, tilesNow()) : null) ?? sm.whereIs(label),
       get state() {
         return sm.state;
       },
@@ -562,13 +569,9 @@ export function createConsole(
       return { showing: group.visible, open, mount, scale: group.scale.x, section: open ? said.section : "", sections: open ? said.sections : [], buttons: open ? [...said.buttons, ...tiles] : tiles, lines: open ? said.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said.note : "", card: open ? said.card : "", arm, menu: controls.menuOf };
     },
     pressLabelled(label) {
-      const w = controls.view().world;
-      if ((label === "Menu" || (w && backToGame() && label === `Back to ${w.name}`)) && arch.mesh.visible) {
-        con.press("open");
-        return true;
-      }
-      if (w && label === w.name && worldTile.mesh.visible) {
-        con.press("world");
+      const named = tileNamed(label, tilesNow());
+      if (named?.tile.visible) {
+        con.press(named.does);
         return true;
       }
       if (!open) return false;

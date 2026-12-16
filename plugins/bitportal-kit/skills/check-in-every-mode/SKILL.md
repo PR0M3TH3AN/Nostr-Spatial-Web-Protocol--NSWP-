@@ -43,6 +43,7 @@ Open the address it prints, such as `http://127.0.0.1:5173/`. Add `?xr=emulate` 
 - `step(x, z)` steps towards a spot as pointing at the floor would.
 - `controls.view()` lists everything a visitor can press. `controls.run("turn")` presses one by its id.
 - `console.describe()` says what the headset console shows. `console.pressLabelled("View")` presses something on it by its words.
+- `console.sheet.whereIs("Menu")` says where something on it is in the room, by the same words, for a pointed press: the arch ("Menu"), the world's tile by its name, or anything on the open menu. Find things by their words, never by a mesh's size: sizes change between releases.
 
 These are listed under "How to work" in `RULES.md`.
 
