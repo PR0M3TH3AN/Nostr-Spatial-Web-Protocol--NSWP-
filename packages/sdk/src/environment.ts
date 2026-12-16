@@ -526,6 +526,91 @@ export function bakePlaced(parts: { geometry: THREE.BufferGeometry; at: THREE.Ma
   return out;
 }
 
+/**
+ * Where a visitor's eye can be, for the skyline: within `radius` of the middle, `low` to `high` above the ground. Its
+ * nearest tower stands 85 m past the clear middle; the eye is given 60 m of that, and 60 m of height.
+ */
+export const SKYLINE_SEEN_FROM = { past: 60, low: 0.05, high: 60 };
+
+/**
+ * `geometry` (not indexed, as `bakePlaced` makes it) without the triangles no eye in the cylinder round the middle
+ * (`radius` out, `low` to `high` up) ever sees: those facing away from all of it. Drawn one face only, a triangle is
+ * drawn only where the eye is on its front, the side its winding faces; one whose front faces away from the whole
+ * cylinder is never drawn from anywhere in it, so leaving it out changes no picture. A tower's back, its far sides
+ * and underneath, and each roof higher than any eye, are such. Says how many it left out.
+ */
+export function withoutUnseen(geometry: THREE.BufferGeometry, radius: number, low: number, high: number): number {
+  const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+  const n = position.count;
+  const keep: number[] = [];
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  for (let t = 0; t < n; t += 3) {
+    a.fromBufferAttribute(position, t);
+    b.fromBufferAttribute(position, t + 1).sub(a);
+    c.fromBufferAttribute(position, t + 2).sub(a);
+    // The front's way (b - a) x (c - a): an eye e sees the front where front . (e - a) > 0. The most that can be over
+    // the cylinder: as far out as it goes towards the front across the ground, and at the top or bottom up the height.
+    const fx = b.y * c.z - b.z * c.y;
+    const fy = b.z * c.x - b.x * c.z;
+    const fz = b.x * c.y - b.y * c.x;
+    const most = -(fx * a.x + fz * a.z) + radius * Math.hypot(fx, fz) + Math.max(fy * (low - a.y), fy * (high - a.y));
+    // Kept where some eye could be on its front, or near enough edge-on to be unsure (a sliver's front is small).
+    if (most > -1e-9 * Math.hypot(fx, fy, fz)) keep.push(t);
+  }
+  if (keep.length * 3 === n) return 0;
+  for (const name of Object.keys(geometry.attributes)) {
+    const from = geometry.getAttribute(name) as THREE.BufferAttribute;
+    const size = from.itemSize;
+    const src = from.array as Float32Array;
+    const out = new Float32Array(keep.length * 3 * size);
+    keep.forEach((t, k) => out.set(src.subarray(t * size, (t + 3) * size), k * 3 * size));
+    geometry.setAttribute(name, new THREE.BufferAttribute(out, size));
+  }
+  geometry.computeBoundingSphere();
+  return n / 3 - keep.length;
+}
+
+/**
+ * The skyline round a middle `clear` metres across, every tower and arch in one shape (not indexed), all of it:
+ * `createEnvironment` leaves out what nobody sees (`withoutUnseen`). Exported for tests.
+ */
+export function bakeSkyline(clear: number, seed: number): THREE.BufferGeometry {
+  const rand = seeded(20261117 + seed);
+  const shapes = skylineShapes();
+  const each = shapes.towers.map(() => [] as THREE.Matrix4[]);
+  const snap = (n: number) => Math.round(n / 2) * 2;
+  const up = new THREE.Vector3(0, 1, 0);
+  const place = (out: number, w: number, h: number) => {
+    const angle = rand() * Math.PI * 2;
+    const kind = Math.floor(rand() * shapes.towers.length);
+    each[kind]!.push(
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(snap(Math.sin(angle) * out), 0, snap(Math.cos(angle) * out)),
+        new THREE.Quaternion().setFromAxisAngle(up, Math.floor(rand() * 4) * (Math.PI / 2)),
+        new THREE.Vector3(w, h, w),
+      ),
+    );
+  };
+  for (let i = 0; i < 18; i++) place(clear + 85 + rand() * 50, 7 + rand() * 6, 9 + rand() * rand() * 22);
+  for (let i = 0; i < 60; i++) place(clear + 125 + rand() * 170, 11 + rand() * 9, 26 + rand() * rand() * 96);
+  // The arches face the middle, so a visitor looks through them.
+  const ARCHES = 3;
+  const archAt: THREE.Matrix4[] = [];
+  const turn = rand() * Math.PI * 2;
+  for (let i = 0; i < ARCHES; i++) {
+    const angle = turn + (i / ARCHES) * Math.PI * 2 + (rand() - 0.5) * 0.7;
+    const out = clear + 200 + rand() * 90;
+    const size = 110 + rand() * 70;
+    archAt.push(new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(angle) * out, 0, Math.cos(angle) * out), new THREE.Quaternion().setFromAxisAngle(up, angle), new THREE.Vector3(size, size, size)));
+  }
+  // Every tower and arch in one shape, one draw: they share the alloy and never move, so five draws an eye were
+  // four more than the skyline needs (docs/backlog/quest-performance-kit.md, item 3).
+  const baked = bakePlaced([...shapes.towers.map((shape, k) => ({ geometry: shape.geometry(), at: each[k]! })), { geometry: shapes.arch.geometry(), at: archAt }]);
+  return baked;
+}
+
 export function createEnvironment(accent: THREE.ColorRepresentation, opts: EnvironmentOptions = {}): Environment {
   const group = new THREE.Group();
   group.name = "environment";
@@ -550,42 +635,13 @@ export function createEnvironment(accent: THREE.ColorRepresentation, opts: Envir
   // and a few great arches beyond them. A skyline to stand in front of, not
   // walls to stand between.
   if (opts.skyline !== false) {
-    const rand = seeded(20261117 + seed);
     const alloy = createAlloy(glow, { ground, gloss: 0.6, speed: 0.25, reach: 5 });
     ticking.push(alloy);
-    const shapes = skylineShapes();
-    const each = shapes.towers.map(() => [] as THREE.Matrix4[]);
-    const snap = (n: number) => Math.round(n / 2) * 2;
-    const up = new THREE.Vector3(0, 1, 0);
-    const place = (out: number, w: number, h: number) => {
-      const angle = rand() * Math.PI * 2;
-      const kind = Math.floor(rand() * shapes.towers.length);
-      each[kind]!.push(
-        new THREE.Matrix4().compose(
-          new THREE.Vector3(snap(Math.sin(angle) * out), 0, snap(Math.cos(angle) * out)),
-          new THREE.Quaternion().setFromAxisAngle(up, Math.floor(rand() * 4) * (Math.PI / 2)),
-          new THREE.Vector3(w, h, w),
-        ),
-      );
-    };
-    for (let i = 0; i < 18; i++) place(clear + 85 + rand() * 50, 7 + rand() * 6, 9 + rand() * rand() * 22);
-    for (let i = 0; i < 60; i++) place(clear + 125 + rand() * 170, 11 + rand() * 9, 26 + rand() * rand() * 96);
-    // The arches face the middle, so a visitor looks through them.
-    const ARCHES = 3;
-    const archAt: THREE.Matrix4[] = [];
-    const turn = rand() * Math.PI * 2;
-    for (let i = 0; i < ARCHES; i++) {
-      const angle = turn + (i / ARCHES) * Math.PI * 2 + (rand() - 0.5) * 0.7;
-      const out = clear + 200 + rand() * 90;
-      const size = 110 + rand() * 70;
-      archAt.push(new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(angle) * out, 0, Math.cos(angle) * out), new THREE.Quaternion().setFromAxisAngle(up, angle), new THREE.Vector3(size, size, size)));
-    }
-    // Every tower and arch in one shape, one draw: they share the alloy and never move, so five draws an eye were
-    // four more than the skyline needs (docs/backlog/quest-performance-kit.md, item 3).
-    const skyline = new THREE.Mesh(
-      bakePlaced([...shapes.towers.map((shape, k) => ({ geometry: shape.geometry(), at: each[k]! })), { geometry: shapes.arch.geometry(), at: archAt }]),
-      alloy,
-    );
+    const baked = bakeSkyline(clear, seed);
+    // Only what a visitor could ever see: each tower's back, far sides and underneath were half its triangles, drawn
+    // into nothing by the graphics card on every frame (the Grove, 2026-12-16).
+    withoutUnseen(baked, clear + SKYLINE_SEEN_FROM.past, SKYLINE_SEEN_FROM.low, SKYLINE_SEEN_FROM.high);
+    const skyline = new THREE.Mesh(baked, alloy);
     skyline.name = "skyline";
     skyline.frustumCulled = false; // it rings the whole horizon
     // 85 to 300 m out, never in reach: not a thing to point at or stand on. As one shape round the whole place, a ray
