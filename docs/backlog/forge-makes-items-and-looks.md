@@ -75,6 +75,19 @@ once and shared by every world that uses it.
   phone isn't one in the headset. Later: kept with the person's account, encrypted as the Forge's inbox save is, so a
   yes on one device is a yes everywhere (the owner's "BitPortal is one place").
 
+- **A page can tell what the signer takes** (asked by Astra, 2026-12-16). Today BitLogin's `state` names no abilities,
+  and live BitLogin drops an ask it doesn't know, or a `look` over 4 KB with bytes, without a reply: a page sees only a
+  timeout. BitLogin first: `takes: ["item", "look-bytes"]` in `state`. Then the kit: `signer.takes(...)`;
+  `publishItem` refuses at once with `why: "unsupported"`, and `publishLook` uses one press where `look-bytes` is
+  taken and today's three where it isn't.
+- **What was saved, on a failure** (Astra, 2026-12-16). `publishLook`, and `publishItem` when built, return the
+  addresses of files already saved when a later step fails, so the Studio can show them or offer to delete them.
+- **Why a save failed, told to the page** (Astra, 2026-12-16: quota, per-file limit and retry errors). Today a failed
+  `saveFile` is `null`: BitLogin tells the person on its own page and gives a world no reason, and no server says its
+  limits ahead (BitLogin docs/files.md). BitLogin first: a `why` on `file-save` refusals (`too-large`, `full`,
+  `host`, `slow`). Then the kit passes it on with words, as it does the `item` and `look` asks' `files` and `host`.
+- **Watching a placed piece for revisions:** its own entry, [watch-a-signed-asset.md](watch-a-signed-asset.md).
+
 ## Must not
 
 - Let a maker or holder choose which host a viewer's kit asks beyond the listed file hosts
