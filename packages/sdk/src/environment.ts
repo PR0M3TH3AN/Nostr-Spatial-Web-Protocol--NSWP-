@@ -30,6 +30,14 @@ export interface EnvironmentOptions {
   clear?: number;
   /** Draw the skyline. Default true. */
   skyline?: boolean;
+  /**
+   * Where a visitor's eye can ever be, for a world that can promise it: within `radius` metres of the environment's
+   * middle (its origin), `low` (default 0) to `high` metres up. Given, the skyline leaves out every face that turns
+   * away from all of that (`withoutUnseen`): about a third of it in a small place, and no picture changes there. Left
+   * out, every face is drawn: say it only where nothing (a hall of doors, terrain, a seat, a vehicle, flying, the
+   * world growing) can take an eye past it, or a tower's back would show as a hole.
+   */
+  seenFrom?: { radius: number; low?: number; high: number };
   /** Draw dust drifting in the air near the middle. Default true. */
   dust?: boolean;
   /** Draw the constellations that come and go among the stars. Default true. */
@@ -527,12 +535,6 @@ export function bakePlaced(parts: { geometry: THREE.BufferGeometry; at: THREE.Ma
 }
 
 /**
- * Where a visitor's eye can be, for the skyline: within `radius` of the middle, `low` to `high` above the ground. Its
- * nearest tower stands 85 m past the clear middle; the eye is given 60 m of that, and 60 m of height.
- */
-export const SKYLINE_SEEN_FROM = { past: 60, low: 0.05, high: 60 };
-
-/**
  * `geometry` (not indexed, as `bakePlaced` makes it) without the triangles no eye in the cylinder round the middle
  * (`radius` out, `low` to `high` up) ever sees: those facing away from all of it. Drawn one face only, a triangle is
  * drawn only where the eye is on its front, the side its winding faces; one whose front faces away from the whole
@@ -638,9 +640,9 @@ export function createEnvironment(accent: THREE.ColorRepresentation, opts: Envir
     const alloy = createAlloy(glow, { ground, gloss: 0.6, speed: 0.25, reach: 5 });
     ticking.push(alloy);
     const baked = bakeSkyline(clear, seed);
-    // Only what a visitor could ever see: each tower's back, far sides and underneath were half its triangles, drawn
-    // into nothing by the graphics card on every frame (the Grove, 2026-12-16).
-    withoutUnseen(baked, clear + SKYLINE_SEEN_FROM.past, SKYLINE_SEEN_FROM.low, SKYLINE_SEEN_FROM.high);
+    // Only what a visitor could ever see, where the world says where that is: each tower's back, far sides and
+    // underneath were drawn into nothing by the graphics card on every frame (the Grove, 2026-12-16).
+    if (opts.seenFrom) withoutUnseen(baked, opts.seenFrom.radius, opts.seenFrom.low ?? 0, opts.seenFrom.high);
     const skyline = new THREE.Mesh(baked, alloy);
     skyline.name = "skyline";
     skyline.frustumCulled = false; // it rings the whole horizon

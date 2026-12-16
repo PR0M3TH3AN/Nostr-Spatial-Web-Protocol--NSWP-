@@ -1,8 +1,9 @@
 // The skyline without the triangles no visitor sees (src/environment.ts, `withoutUnseen`): every triangle left out
-// faces away from every eye in the cylinder round the middle, so no picture changes; and about half are left out.
+// faces away from every eye in the cylinder round the middle a world says, so no picture changes; a world that says
+// nothing has nothing left out.
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { bakeSkyline, createEnvironment, SKYLINE_SEEN_FROM, withoutUnseen } from "../src/environment.js";
+import { bakeSkyline, createEnvironment, withoutUnseen } from "../src/environment.js";
 
 /** Each triangle of a geometry that isn't indexed, as its three points. */
 const triangles = (g: THREE.BufferGeometry): THREE.Vector3[][] => {
@@ -50,22 +51,53 @@ describe("a skyline without what nobody sees", () => {
     expect(withoutUnseen(front, 20, 0.05, 30)).toBe(0);
   });
 
-  it("is the environment's skyline: nothing left out faces any eye a visitor can have, and over a third is left out", () => {
+  it("is the environment's skyline where a world says where eyes are (the Grove's): nothing seen left out, over a third cut", () => {
     const clear = 14;
     const seed = 4242;
     const whole = bakeSkyline(clear, seed);
     const before = triangles(whole);
-    const cut = whole.clone();
-    const radius = clear + SKYLINE_SEEN_FROM.past;
-    const out = withoutUnseen(cut, radius, SKYLINE_SEEN_FROM.low, SKYLINE_SEEN_FROM.high);
+    const seenFrom = { radius: 40, high: 30 };
+    const env = createEnvironment(0xffb703, { seed, seenFrom });
+    const cut = (env.group.getObjectByName("skyline") as THREE.Mesh).geometry;
     const left = cut.getAttribute("position").count / 3;
-    expect(out + left).toBe(before.length);
-    expect(out / before.length).toBeGreaterThan(0.35);
-    expect(leftOutSeen(before, cut, eyes(radius, SKYLINE_SEEN_FROM.low, SKYLINE_SEEN_FROM.high))).toBe(0);
-    // What the environment draws is that cut, every attribute kept with its triangle.
-    const env = createEnvironment(0xffb703, { seed });
-    const drawn = (env.group.getObjectByName("skyline") as THREE.Mesh).geometry;
-    expect(Object.keys(drawn.attributes).sort()).toEqual(Object.keys(whole.attributes).sort());
-    for (const name of Object.keys(drawn.attributes)) expect(Array.from(drawn.getAttribute(name).array)).toEqual(Array.from(cut.getAttribute(name).array));
+    expect(1 - left / before.length).toBeGreaterThan(0.35);
+    expect(leftOutSeen(before, cut, eyes(seenFrom.radius, 0, seenFrom.high))).toBe(0);
+    // Every attribute kept with its triangle: the cut is the whole, less whole triangles.
+    expect(Object.keys(cut.attributes).sort()).toEqual(Object.keys(whole.attributes).sort());
+    const again = whole.clone();
+    withoutUnseen(again, seenFrom.radius, 0, seenFrom.high);
+    for (const name of Object.keys(cut.attributes)) expect(Array.from(cut.getAttribute(name).array)).toEqual(Array.from(again.getAttribute(name).array));
+  });
+
+  it("leaves out nothing where a world doesn't say where eyes can be: every world built on world.ts but those that say", () => {
+    const whole = bakeSkyline(14, 77);
+    const env = createEnvironment(0xffb703, { seed: 77 });
+    expect((env.group.getObjectByName("skyline") as THREE.Mesh).geometry.getAttribute("position").count).toBe(whole.getAttribute("position").count);
+  });
+
+  it("keeps every face an eye sees in a 256 m Forge layout up to 100 m high, said as its seenFrom, or not said", () => {
+    const whole = bakeSkyline(14, 4242);
+    const before = triangles(whole);
+    // A 4 x 4 array of 64 m plots round the middle, eyes from the ground to 100 m: on a grid all over it.
+    const forge: THREE.Vector3[] = [];
+    for (let x = -128; x <= 128; x += 16) for (let z = -128; z <= 128; z += 16) for (const y of [0, 2, 25, 60, 100]) forge.push(new THREE.Vector3(x, y, z));
+    // Said: the cylinder round that square (its corners 181 m out), as high.
+    const said = createEnvironment(0xffb703, { seed: 4242, seenFrom: { radius: Math.hypot(128, 128), high: 100 } });
+    const cut = (said.group.getObjectByName("skyline") as THREE.Mesh).geometry;
+    expect(leftOutSeen(before, cut, forge)).toBe(0);
+    // Not said: the whole skyline, so every face any of them sees.
+    const unsaid = createEnvironment(0xffb703, { seed: 4242 });
+    expect(leftOutSeen(before, (unsaid.group.getObjectByName("skyline") as THREE.Mesh).geometry, forge)).toBe(0);
+    expect((unsaid.group.getObjectByName("skyline") as THREE.Mesh).geometry.getAttribute("position").count).toBe(whole.getAttribute("position").count);
+  });
+
+  it("is right for any cylinder, eyes among the towers too", () => {
+    const whole = bakeSkyline(14, 9);
+    const before = triangles(whole);
+    for (const [radius, high] of [[150, 100], [320, 200]] as const) {
+      const cut = whole.clone();
+      withoutUnseen(cut, radius, 0, high);
+      expect(leftOutSeen(before, cut, eyes(radius, 0, high))).toBe(0);
+    }
   });
 });
