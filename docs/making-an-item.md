@@ -53,8 +53,17 @@ The commands below are written as `nswp`.
      model, its size, one box to bump into, and where it goes: held in
      either hand, or set down (`fits`: `place`, `hand-left`, `hand-right`). Materials named `tint:<slot>` become colours the holder can
      choose.
+   - `--kind placed` makes a thing that stands in a room and isn't held
+     (`fits`: `place`); `--kind worn` a hat, worn on the head, read against a
+     hat's far smaller limits (`HAT_BUDGET`) and with nothing to bump into.
+     Left out, it is held, as above.
    - Anything more you add by hand (below). Where it has to guess how the item
      is held, it says so.
+   - A page makes the same description with the same checks: `makeItem` in
+     `@nswp/core` takes the model's bytes and returns the description by its
+     parts and the files with their hashes (its model, a picture, a script),
+     for a signer that keeps the files and writes the tags itself (the Forge,
+     with BitLogin's `item` ask). Nothing there fetches, signs or publishes.
 
 3. **Its files, online.** The model, and any sounds and script, must be at
    https addresses under the `--host` you gave, sent with
