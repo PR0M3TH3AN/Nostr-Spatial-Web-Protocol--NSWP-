@@ -579,6 +579,16 @@ const haloLook: LabelMaker = {
   },
   shape() {},
 };
+let haloShared: THREE.Texture | null = null;
+/** The halo's glow as one picture for every lamp's pool of light on the floor (a mesh, not a sprite). */
+function haloPicture(): THREE.Texture {
+  if (!haloShared) {
+    const canvas = document.createElement("canvas");
+    haloLook.paint(canvas, "halo");
+    haloShared = new THREE.CanvasTexture(canvas);
+  }
+  return haloShared;
+}
 /**
  * A soft round glow, to put round something that gives off light. Drawn from the shared label atlas: added light
  * comes out the same in any order, so a world's halos are one draw together, where each was a draw of its own.
@@ -651,8 +661,7 @@ function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Col
       // Nothing here is lit by lights, so a lamp's light is drawn: a glow round the lantern and a pool on the floor.
       const halo = createHalo(accent, 1.5);
       halo.position.y = 1.64;
-      const pool = createHalo(accent, 1);
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), new THREE.MeshBasicMaterial({ map: pool.material.map, color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), new THREE.MeshBasicMaterial({ map: haloPicture(), color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = 0.012;
       g.add(halo, disc);
