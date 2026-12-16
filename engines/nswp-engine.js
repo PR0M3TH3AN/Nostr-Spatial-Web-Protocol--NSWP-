@@ -69586,13 +69586,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       keepSaysClear();
       stay(whole2);
     });
-    let framed2 = false;
+    let framed2;
     let queued = false;
     const drawSoon = () => {
       if (framed2) return void (queued = true);
-      framed2 = true;
-      setTimeout(() => {
-        framed2 = false;
+      framed2 = setTimeout(() => {
+        framed2 = void 0;
         if (!queued) return;
         queued = false;
         drawSoon();
@@ -69664,6 +69663,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         vv?.removeEventListener("resize", onViewport);
         vv?.removeEventListener("scroll", onViewport);
         stop();
+        clearTimeout(framed2);
+        framed2 = void 0;
+        queued = false;
         stopAsking();
         removeEventListener("focus", onPageFocus);
         removeEventListener("resize", onWindowSize);
