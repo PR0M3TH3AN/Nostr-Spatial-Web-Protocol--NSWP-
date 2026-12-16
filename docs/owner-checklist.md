@@ -14,11 +14,10 @@ Your part finished on 2026-12-16: the buckets and the token permission (by the o
 scanning (you verified the email). [bitrelay PR #42](https://github.com/PR0M3TH3AN/bitrelay/pull/42) is merged, and
 BitRelay is deploying it: staging first, then blossom.bitblocks.network.
 
-### 2. Claim your BitRelay allowance (1 minute)
+### 2. ~~Claim your BitRelay allowance~~ Done
 
-- [ ] Sign in at https://bitlogin.network, open your account page, and press the BitRelay claim. It moves you from 2 MB
-  and 20 notes a day to 10 MB and 100 notes a day.
-- [ ] Tell the orchestrator. BitRelay confirms it from the relay's side.
+Claimed on 2026-12-16 for your personal key (npub15jnt…), as an imported key. BitRelay's account page shows 10 MB and
+100 new records a day.
 
 ### 3. ~~Publish kit plugin 0.166.1~~ Done
 
