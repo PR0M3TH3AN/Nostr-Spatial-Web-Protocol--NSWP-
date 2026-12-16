@@ -55,6 +55,16 @@ browser's own copies:
 - **Cyberspace arrival (Performance, 2026-12-16):** the long tasks are kit and portal start-up, the console rebuilding
   the whole menu view every frame (2 s of 15), 4–5 menu redraws, and shader compiling in the first frame.
   `createCyberspace` itself is 70 ms.
+- **Cyberspace frames (Performance, 2026-12-16, a laptop's GPU at a 4× slower CPU, made-up Quest 3):** live, the
+  page's own headset frame is 3.7 ms (p95 5.3), median frame 7.4 ms. With BitPortal 549 and the glow walls in one draw
+  (NSWP 1814) it is 2.9 ms (p95 4.4), median 6.6 ms. Of that, three's render is about 2.1, kit code 0.7–0.9 and
+  BitPortal's own 0.16. The one page spike is BitPortal's search checking events on the main thread (about 25 ms).
+- **Made-up headset figures carry IWER's own cost:** each frame IWER reads the clear colour, depth and stencil
+  values back from GL (`iwer/lib/session/XRSession.js`), about 2.7 ms a frame at `--cpu=4` on the laptop. A real
+  headset never does this. Its session callbacks also ran inside IWER's own frame callback, so they were timed twice.
+  Since the PR that brought this note, `perf.mjs` counts a frame once and reports the page's own headset frame
+  (`xrWorkP50`) and IWER's reads (`iwerP50`) apart. Compare `xrWork` between builds, never `work` against a real
+  headset. Earlier made-up-headset "work" figures in these notes include both.
 - **BitBrowser:** fixed foveation does nothing in Chromium 150; every frame is copied once more on its way to the
   headset; no multiview.
 - **Where it was done by hand, it worked:**
