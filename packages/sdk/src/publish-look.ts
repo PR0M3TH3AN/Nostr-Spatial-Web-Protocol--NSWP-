@@ -25,7 +25,11 @@ export interface PublishLookOptions extends MakeLookOptions {
   current?: () => Promise<NostrEvent | null>;
 }
 
-export type PublishedLook = { ok: true; event: NostrEvent } | { ok: false; why: PublishLookRefusal; words: string };
+/**
+ * A look worn, or why not. Where a later step failed, `saved` says which files were already saved, and where: they
+ * stay in the visitor's files, for a page to show or offer to delete.
+ */
+export type PublishedLook = { ok: true; event: NostrEvent } | { ok: false; why: PublishLookRefusal; words: string; saved?: { model?: string; thumb?: string } };
 
 const SAID: Record<LookRefusal | "no", string> = {
   guest: "A guest's look stays on this device. Secure your account to wear a model of your own.",
@@ -52,7 +56,7 @@ export async function publishLook(signer: Pick<WorldSigner, "state" | "pubkey" |
     const note = await (o.current ?? (() => ownLookNote()))().catch(() => null);
     parts = note && note.pubkey === signer.pubkey ? lookAskPartsOf(note) : {};
   }
-  const save = async (file: { bytes: Uint8Array; sha256: string; type: string }, ext: string): Promise<string | PublishedLook> => {
+  const save = async (file: { bytes: Uint8Array; sha256: string; type: string }, ext: string): Promise<string | Extract<PublishedLook, { ok: false }>> => {
     const saved = await signer.saveFile({ name: `look-${file.sha256.slice(0, 8)}.${ext}`, type: file.type, bytes: file.bytes, private: false });
     if (!saved) return { ok: false, why: "no", words: SAID.no };
     // `saveFile` passes an address on only where it names exactly these bytes.
@@ -63,12 +67,12 @@ export async function publishLook(signer: Pick<WorldSigner, "state" | "pubkey" |
   let thumb: LookAskModel["thumb"];
   if (made.thumb) {
     const at = await save(made.thumb, made.thumb.type.slice("image/".length).replace("jpeg", "jpg"));
-    if (typeof at !== "string") return at;
+    if (typeof at !== "string") return { ...at, saved: { model: modelUrl } };
     thumb = { url: at, sha256: made.thumb.sha256 };
   }
   const model: LookAskModel = { url: modelUrl, format: made.model.format, sha256: made.model.sha256, ...(made.height !== undefined ? { height: made.height } : {}), ...(thumb ? { thumb } : {}) };
   const got = await signer.look(parts, model);
   if ("event" in got) return { ok: true, event: got.event };
   const why = got.refused ?? "no";
-  return { ok: false, why, words: SAID[why] };
+  return { ok: false, why, words: SAID[why], saved: { model: modelUrl, ...(thumb ? { thumb: thumb.url } : {}) } };
 }

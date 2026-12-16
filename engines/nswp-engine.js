@@ -9120,6 +9120,10 @@ ${roomName}`)));
       over.push("shapes that morph, which a hat may not have");
     return over.join(", ") || "more than a hat may have";
   }
+  function itemWithFiles(made, files2) {
+    const { d, title, summary, ...rest } = made;
+    return { d, title, ...summary !== void 0 ? { summary } : {}, model: files2.model, ...files2.thumb ? { thumb: files2.thumb } : {}, ...rest, ...files2.script ? { script: files2.script } : {} };
+  }
 
   // packages/core/dist/make-look.js
   var LOOK_ASK_PARTS = [...LOOK_COLORS, ...Object.keys(LOOK_PARTS), "eye", "chest"];
@@ -9171,6 +9175,49 @@ ${roomName}`)));
     if (m.height !== void 0 && !(m.height >= LOOK_HEIGHT.least && m.height <= LOOK_HEIGHT.most && Math.round(m.height * 100) === m.height * 100))
       return false;
     return !m.thumb || https(m.thumb.url) && HEX643.test(m.thumb.sha256);
+  }
+
+  // packages/core/dist/item-ask.js
+  var ITEM_REFUSALS = ["guest", "item", "files", "host", "slow"];
+  function itemAskOf(made) {
+    return {
+      item: { ...made.item, ...made.files.script ? { script: { bytes: made.files.script.bytes } } : {} },
+      model: { bytes: made.files.model.bytes },
+      ...made.files.thumb ? { thumb: { bytes: made.files.thumb.bytes } } : {}
+    };
+  }
+  function namesHash(url, sha2562) {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash)
+        return false;
+      const last = u.pathname.split("/").pop() ?? "";
+      return last === sha2562 || last.startsWith(`${sha2562}.`);
+    } catch {
+      return false;
+    }
+  }
+  function isItemAsked(signed, asked2) {
+    if (!signed || signed.pubkey !== asked2.pubkey || !Array.isArray(signed.tags))
+      return null;
+    const read6 = parseItem(signed);
+    if (!read6)
+      return null;
+    const at = (want2, got) => {
+      if (!want2)
+        return got ? null : void 0;
+      return got && got.sha256 === want2.sha256 && namesHash(got.url, want2.sha256) ? got : null;
+    };
+    const model2 = at(asked2.files.model, read6.model);
+    const thumb = at(asked2.files.thumb, read6.thumb);
+    const script = at(asked2.files.script, read6.script);
+    if (!model2 || thumb === null || script === null)
+      return null;
+    const files2 = { model: model2, ...thumb ? { thumb } : {}, ...script ? { script } : {} };
+    const built = buildItem({ ...itemWithFiles(asked2.item, files2), now: signed.created_at });
+    if (!built || built.kind !== signed.kind || built.content !== signed.content)
+      return null;
+    return JSON.stringify(built.tags) === JSON.stringify(signed.tags) ? files2 : null;
   }
 
   // packages/core/dist/score.js
@@ -9558,7 +9605,7 @@ ${roomName}`)));
       return asked2 ? { t: "confirm", id: d.id, ...asked2 } : null;
     }
     if (d.t === "refused")
-      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" ? { why: "not-sessions" } : {} };
+      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" ? { why: "not-sessions" } : {} };
     if (d.t === "bagAdded" && hasEventShape(d.event))
       return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
     if (d.t === "asking")
@@ -10127,7 +10174,7 @@ ${roomName}`)));
 
   // packages/core/dist/file-hosts.js
   var FILE_HOST_LIST_KIND = 10063;
-  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"];
+  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/", "https://blossom.bitblocks.network/"];
   var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
   function onceEachHost(urls, same = SAME_FILES) {
     const seen = /* @__PURE__ */ new Set();
@@ -17595,6 +17642,7 @@ ${e.o.says}`;
     achieve: async () => null,
     bagAdd: async () => ({ refused: null }),
     look: async () => ({ refused: null }),
+    item: async () => ({ refused: null }),
     onChange: () => () => {
     },
     whenAnswered: async () => {
@@ -17754,6 +17802,7 @@ ${e.o.says}`;
       }
       const timer = setTimeout(() => {
         put.delete(request.id);
+        o.unanswered?.();
         done(null);
       }, o.within ?? 8e3);
       put.set(request.id, { shown: false, finish: (reply) => done(reply ? read6(reply) : null), timer, ...o.drawn ? { drawn: o.drawn } : {} });
@@ -18296,6 +18345,24 @@ ${e.o.says}`;
           { t: "look", id: `l${++n}`, look: asked2, ...m ? { model: m } : {} },
           (reply) => reply.t === "signed" ? verifyEvent(reply.event) && isLookAsked(reply.event, { pubkey: who2, parts: asked2, ...m ? { model: m } : {} }) ? { event: reply.event } : { refused: null } : reply.t === "refused" ? { refused: LOOK_REFUSALS.includes(reply.why) ? reply.why : null } : null
         ).then((got) => got ?? { refused: null });
+      },
+      item(made) {
+        if (state !== "unlocked" || !frame2 || !pubkey) return Promise.resolve({ refused: null });
+        if (guest === true) return Promise.resolve({ refused: "guest" });
+        if (!made?.item || !made.files?.model) return Promise.resolve({ refused: "item" });
+        const who2 = pubkey;
+        let unanswered = false;
+        return putToThem(
+          { t: "item", id: `i${++n}`, ...itemAskOf(made) },
+          (reply) => {
+            if (reply.t === "signed") {
+              const files2 = verifyEvent(reply.event) ? isItemAsked(reply.event, { pubkey: who2, item: made.item, files: made.files }) : null;
+              return files2 ? { event: reply.event, files: files2 } : { refused: null };
+            }
+            return reply.t === "refused" ? { refused: ITEM_REFUSALS.includes(reply.why) ? reply.why : null } : null;
+          },
+          { unanswered: () => unanswered = true }
+        ).then((got) => got ?? (unanswered ? { refused: null, unanswered: true } : { refused: null }));
       },
       achieve(world2, achievement, title) {
         if (state !== "unlocked" || !frame2) return Promise.resolve(null);
@@ -22260,7 +22327,17 @@ ${e.o.says}`;
     keep: { far: 0.8, inView: 0.35, up: 0.35, back: 0.35, inside: 0.35 },
     /** Seconds a palm is up before the arch comes, and down before it goes. */
     showAfter: 0.3,
-    hideAfter: 0.5
+    hideAfter: 0.5,
+    /**
+     * Seconds a hand counts as busy after it pressed, or after its ray was last on the menu, the arch or the world's
+     * tile: so a hand pressing the menu doesn't take it to its own arm (BitPortal, 2026-12-16: the right hand pressed a
+     * row, its wrist turned to the eyes; the left palm turned down, and the menu went to the right wrist and stayed open).
+     * Longer than `hideAfter`: the menu on the wrist goes with the forearm as it falls, so the ray leaves it at once, and
+     * the arm must have gone before the hand counts as free (at 0.5 s the two raced, and the hand took it in the trial).
+     */
+    heldAfter: 1,
+    /** How far from a hand's grip a ray may start and still be that hand's, in metres. */
+    rayFrom: 0.2
   };
   var ARM_TILE = { width: 0.045, gap: 0.01 };
   var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
@@ -22343,6 +22420,25 @@ ${e.o.says}`;
     }
     return now;
   }
+  function createHandsInUse() {
+    let clock = 0;
+    const until = { left: -1, right: -1 };
+    return {
+      frame(dt) {
+        clock += dt;
+      },
+      use(side) {
+        until[side] = clock + ARM_UP.heldAfter;
+      },
+      busy(side) {
+        return until[side] > clock;
+      },
+      reset() {
+        clock = 0;
+        until.left = until.right = -1;
+      }
+    };
+  }
   function createArmKeeper() {
     let arm = "";
     let upHand = "";
@@ -22386,6 +22482,7 @@ ${e.o.says}`;
   var pace = createStepPace();
   var inSession = false;
   var armKeeper = createArmKeeper();
+  var handsInUse = createHandsInUse();
   var armSeen;
   var saidArm = false;
   var handsControls;
@@ -22412,6 +22509,7 @@ ${e.o.says}`;
     inSession = on4;
     loco = new Locomotion();
     armKeeper = createArmKeeper();
+    handsInUse.reset();
     armSeen = void 0;
   }
   var num3 = (v2, least, most) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(most, Math.max(least, v2)) : 0;
@@ -22444,7 +22542,7 @@ ${e.o.says}`;
       const busy = num3(p.trigger, 0, 1) > 0.5 || num3(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
       const along = vec(g.along);
       const zn = along ? hypot3(along[0], along[1], along[2]) : 0;
-      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null });
+      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null, pointing: p.pointing === true });
     }
     return out;
   }
@@ -22462,6 +22560,11 @@ ${e.o.says}`;
     if (comfort.move === "steps" && (intent.walk[0] !== 0 || intent.walk[1] !== 0) && !pace.take(hypot(intent.walk[0], intent.walk[1]))) intent.walk = [0, 0];
     const answer = { ...intent, fade: comfort.fade, mayStep: pace.ready, intense: isIntense(comfort), stepping: comfort.move === "steps" };
     const grips = readGrips(o.pads);
+    handsInUse.frame(num3(o.dt, 0, 0.25));
+    for (const g of grips) {
+      if (g.busy || g.pointing) handsInUse.use(g.side);
+      g.busy = handsInUse.busy(g.side);
+    }
     const h = o.head;
     const head = h && typeof h === "object" ? vec(h.at) : null;
     const facing = h && typeof h === "object" ? vec(h.facing) : null;

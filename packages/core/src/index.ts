@@ -34,6 +34,7 @@ export * from "./item.js";
 export * from "./held.js";
 export * from "./make-item.js";
 export * from "./make-look.js";
+export * from "./item-ask.js";
 export * from "./file-hosts.js";
 export * from "./acoustics.js";
 export * from "./bag.js";

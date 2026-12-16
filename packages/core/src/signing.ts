@@ -24,6 +24,7 @@ import { cleanChallenge, cleanSessionsText, type SessionsRumor } from "./session
 import { worldCoordinate } from "./rating.js";
 import { BAG_ADD_REFUSALS, itemCoordinate, type BagAddRefusal } from "./bag.js";
 import { LOOK_REFUSALS, type LookAskModel, type LookAskParts, type LookRefusal } from "./make-look.js";
+import { ITEM_REFUSALS, type ItemAskBody, type ItemRefusal } from "./item-ask.js";
 import { cleanBoard, cleanScore, SCORE_LIMITS } from "./score.js";
 import { ACHIEVEMENT_LIMITS, cleanAchievementId } from "./achievement.js";
 import { cleanInvoice } from "./invoice.js";
@@ -250,6 +251,12 @@ export type SignerRequest =
    * words, and signs it at their press. Answered `asking`, then `signed` or `refused` with `why` (`LookRefusal`).
    */
   | { t: "look"; id: string; look: LookAskParts; model?: LookAskModel }
+  /**
+   * An item the visitor made here, with its files' bytes (`itemAskOf`): the signer saves them where the person keeps
+   * theirs, builds the note naming them, shows it in words and signs it at one press. Answered `asking`, then
+   * `signed` or `refused` with `why` (`ItemRefusal`).
+   */
+  | ({ t: "item"; id: string } & ItemAskBody)
   /** Ask the person for a wallet connection for this world, the same way: on the sign-in address's own page. */
   | { t: "wallet"; id: string }
   /**
@@ -408,7 +415,7 @@ export type SignerReply =
    * It said no. Never why, except where it may say in `words` what to do instead: a signer holding only a device key
    * (NSWP-10, "A device's own key": "Do this from your phone"), and the VR way ("Do this on BitLogin's own page.").
    */
-  | { t: "refused"; id: string; words?: string; why?: BagAddRefusal | LookRefusal | "not-sessions" }
+  | { t: "refused"; id: string; words?: string; why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" }
   /**
    * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
    * it already, and this is their bag as it is.
@@ -534,7 +541,7 @@ export function readSignerReply(data: unknown): SignerReply | null {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : (LOOK_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as LookRefusal } : d.why === "not-sessions" ? { why: "not-sessions" as const } : {}) };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : (LOOK_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as LookRefusal } : (ITEM_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as ItemRefusal } : d.why === "not-sessions" ? { why: "not-sessions" as const } : {}) };
   // A bag is taken as a signed note and nothing more here: whoever asked checks it (`isBagAdded`).
   if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...(d.had === true ? { had: true as const } : {}) };
   if (d.t === "asking") return { t: "asking", id: d.id };

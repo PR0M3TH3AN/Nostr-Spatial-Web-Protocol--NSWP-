@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { ARM_TILE, ARM_UP, armPlace, FOREARM, createArmKeeper, palmUpNow, type ArmHand } from "../src/arm-up.js";
+import { ARM_TILE, ARM_UP, armPlace, FOREARM, createArmKeeper, createHandsInUse, palmUpNow, rayHand, type ArmHand } from "../src/arm-up.js";
 
 /**
  * Which forearm the arch is on in a headset (docs/backlog/headset-menu-on-the-arm.md): the same test and timing in
@@ -56,6 +56,64 @@ describe("the arm from frame to frame", () => {
     expect(k.frame(0.3, "")).toEqual({ arm: "right", dropped: false });
     expect(k.frame(0.3, "")).toEqual({ arm: "", dropped: true });
     expect(k.frame(0.3, "")).toEqual({ arm: "", dropped: false });
+  });
+});
+
+/**
+ * A hand using the menu doesn't take it to its own arm (BitPortal, 2026-12-16): the menu open on the left forearm,
+ * the right hand pressing a row with its wrist turned to the eyes, then the left palm turned down. The menu went to
+ * the right wrist and stayed open; it should go.
+ */
+describe("a hand using the menu", () => {
+  it("counts as busy while it presses or points at the menu, and for a moment after", () => {
+    const u = createHandsInUse();
+    u.use("right");
+    expect([u.busy("right"), u.busy("left")]).toEqual([true, false]);
+    u.frame(ARM_UP.heldAfter - 0.05);
+    expect(u.busy("right")).toBe(true);
+    u.frame(0.1);
+    expect(u.busy("right")).toBe(false);
+  });
+
+  it("is the hand whose grip the ray starts nearest; a ray from the eyes is neither hand's", () => {
+    const hands = [
+      { side: "left" as const, at: [-0.1, 1.3, -0.35] as const },
+      { side: "right" as const, at: [0.2, 1.4, -0.1] as const },
+    ];
+    expect(rayHand([0.21, 1.41, -0.15], hands)).toBe("right");
+    expect(rayHand([-0.08, 1.32, -0.4], hands)).toBe("left");
+    expect(rayHand([0, 1.6, 0], hands)).toBe("");
+  });
+
+  it("doesn't take the menu from the other arm: the other palm turned down, it goes", () => {
+    // The right hand pressing a row from close in, its wrist's inside turned to the eyes.
+    const right = (busy: boolean) => hand("right", { at: [0.15, 1.35, -0.25], palm: [-0.4, 0.25, 0.88], busy });
+    const leftUp = hand("left");
+    // Turned down and in, as a hand let fall: neither face of the wrist to the eyes.
+    const leftDown = hand("left", { palm: [1, 0, 0] });
+    expect(palmUpNow([right(false)], head, facing, ""), "the right hand alone is turned up enough to take it").toBe("right");
+    const run = (inUse: boolean) => {
+      const k = createArmKeeper();
+      const u = createHandsInUse();
+      const step = (dt: number, left: ArmHand, pointing: boolean) => {
+        u.frame(dt);
+        if (pointing) u.use("right");
+        return k.frame(dt, palmUpNow([right(inUse && u.busy("right")), left], head, facing, k.arm));
+      };
+      for (let i = 0; i < 30; i++) step(1 / 72, leftUp, true);
+      expect(k.arm).toBe("left");
+      const seen: string[] = [];
+      let dropped = false;
+      // The left palm turned down; the right ray still on the menu, as it is while a row is read.
+      for (let i = 0; i < 72; i++) {
+        const s = step(1 / 72, leftDown, true);
+        seen.push(s.arm);
+        dropped ||= s.dropped;
+      }
+      return { arm: k.arm, dropped, toRight: seen.includes("right") };
+    };
+    expect(run(false), "as it was: the menu goes to the pressing hand").toMatchObject({ toRight: true, dropped: false });
+    expect(run(true)).toEqual({ arm: "", dropped: true, toRight: false });
   });
 });
 

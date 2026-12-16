@@ -896,8 +896,9 @@ export { addFollowingControls, keyIn, type Following, type FollowingHand, type F
 export { createProfiles, readProfile, type Profile, type Profiles } from "./profiles.js";
 export { createPeople, type FollowHand, type FollowResult, type FollowWhy, type People, type PeopleOptions } from "./people.js";
 export { askOwn, askWell, learnFrom, relaysWell, sendWell, type AskedOwn, type SentWell } from "./relay-book.js";
-export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type LookAsked, type SignerState, type WorldSigner } from "./signer.js";
+export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type ItemAsked, type LookAsked, type SignerState, type WorldSigner } from "./signer.js";
 export { publishLook, type PublishedLook, type PublishLookOptions, type PublishLookRefusal } from "./publish-look.js";
+export { publishItem, type PublishedItem, type PublishItemRefusal } from "./publish-item.js";
 // For a page shown inside a client that draws the sign-in address's panel over it (protocol/02-doors.md).
 export { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn, type ClientPanelMode } from "./client-frame.js";
 export { currentForm, deviceForms, formFor, startingForm, usedForm, type DeviceForms, type Form } from "./form.js";
