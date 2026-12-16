@@ -115,3 +115,17 @@ it("ties an actor's face to playback and detaches on interruption and completion
   expect(speaker.speaking.mock.calls).toEqual([[10], [0], [10], [0]]);
   player.dispose();
 });
+it("keeps CHIMERA's files as its provenance records them: its code under src (a kit taker's types build there), the rest under assets", async () => {
+  const { createHash } = await import("node:crypto");
+  const { existsSync } = await import("node:fs");
+  const here = (name: string) =>
+    [new URL("../src/chimera/60ae9f9/" + name, import.meta.url), new URL("../assets/chimera/60ae9f9/" + name, import.meta.url)].filter((u) => existsSync(u));
+  const provenance = JSON.parse(readFileSync(new URL("../assets/chimera/60ae9f9/provenance.json", import.meta.url), "utf8"));
+  for (const [name, sha] of Object.entries(provenance.hashes as Record<string, string>)) {
+    const found = here(name);
+    expect(found.length, `${name}: in exactly one place`).toBe(1);
+    expect(createHash("sha256").update(readFileSync(found[0]!)).digest("hex"), name).toBe(sha);
+    // Code the sdk imports is under src; nothing of it is left under assets.
+    if (name.endsWith(".ts")) expect(found[0]!.pathname, name).toContain("/src/chimera/60ae9f9/");
+  }
+});

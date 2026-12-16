@@ -13,11 +13,21 @@
   - main thread under about 10 ms a frame;
   - at most about 250 draws a frame (125 an eye) and about 150k triangles;
   - no build that holds the headset at a few frames a second.
-- **State:** in progress.
-  - Tier PR open: [COMBATRIG #45](https://github.com/PR0M3TH3AN/COMBATRIG/pull/45).
-  - Infantry cuts ready on branch `worlds/quest-infantry-cpu`.
-  - First render-path slice being built on `worlds/quest-facade-arrays`.
-  - Build-freeze slices on `worlds/quest-build-slices`.
+- **State:** in progress (2026-12-16).
+  - **Live on www.combatrig.net** (99a4b48a):
+    - the tier ([COMBATRIG #45](https://github.com/PR0M3TH3AN/COMBATRIG/pull/45));
+    - the headset's shaders compiled behind the loader ([#46](https://github.com/PR0M3TH3AN/COMBATRIG/pull/46)): links after READY went from 9/11 (still/turning) to 1/1;
+    - the infantry cuts ([#47](https://github.com/PR0M3TH3AN/COMBATRIG/pull/47)).
+  - **Render-path slices,** each written and reviewed in its own branch, measured on the laptop, then a PR from main, one at a time:
+    - slice 4, terrain cells (`worlds/quest-terrain-cells`): goes first;
+    - slices 1, 2, 3 after it (`worlds/quest-facade-arrays`, `worlds/quest-lot-arrays`, `worlds/quest-building-arrays`).
+  - **The two programs still linked after READY** (live 99a4b48a, the renderer's own program list):
+    - both cover-exempt Lambert materials;
+    - one is drawn under a second scene's lights (2 point, 0 spot).
+    - About 10 ms each on the laptop, once a session. Left for later: warm that scene's materials under its own lights.
+  - **Build-freeze slices** on `worlds/quest-build-slices`.
+  - **The real Quest** is not available until later this week. Each PR lists its Quest-side unknowns as open: bake time,
+    index rewrite cost on head turns, seams.
   - Like with like: this morning's 56–66 fps was story m01, a lighter scene (Performance: 764 calls, 650k triangles).
     The play test's 6–11 fps was a contract field (contract 2010 at this build: 1,668 calls, 918k triangles).
 

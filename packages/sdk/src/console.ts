@@ -410,7 +410,6 @@ export function createConsole(
       camera.getWorldDirection(facing);
       const t = controls.theme;
       const presence = controls.presence;
-      const view = controls.view();
 
       // Either hand turned palm up, near and in view, held a moment: the arch on that forearm. Turned back a moment,
       // it goes, and the menu with it if it was opened there. A hidden console answers to nothing but the world, and
@@ -442,7 +441,11 @@ export function createConsole(
       const showTiles = !!armGrip || (floats && !open);
       arch.mesh.visible = showTiles;
       // A toggle has no tile beside the arch: the arch wears it while BitPortal's menu is open.
-      worldTile.mesh.visible = showTiles && !!armGrip && !!view.world && !view.world.toggle && !(open && controls.menuOf === "kit" && archSwaps(view));
+      // Read from the world's tile itself, not from `controls.view()`: this runs every frame in a headset, and the whole
+      // view (every section, item and card) cost a tenth of the main thread on Cyberspace's arrival (Performance,
+      // 2026-12-15, 2.1 s of 23.8 s busy). The view is built only when the answer needs it: BitPortal's menu open on the arm.
+      const tile = controls.worldTile;
+      worldTile.mesh.visible = showTiles && !!armGrip && !!tile && !(!!tile.press && tile.toggle === true) && !(open && controls.menuOf === "kit" && archSwaps(controls.view()));
 
       const flat = hypot(facing.x, facing.z) || 1;
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
