@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A signed-in visitor's post or follow in a world goes through BitLogin's "are you sure?" again** (`signer.sign`, `signer.follow`). BitLogin answers a world's first post or follow for a visitor signed in with no Allow with `asking`, then the answer at their yes. The kit took `asking` for no answer, so BitLogin's page never came up and the post ("your sign-in said no") or follow failed. Both now show the page and wait for the answer, as `propose` and `pay` do. NSWP-10's `sign` and `follow` rows say so. Tests: `signer-asking.test.ts`, with a `state` nobody asked for taken up at once (BitLogin's NA8).
+
 - **What a scene gains after the warm is held until its programs are made** (`holdUntilWarm`, `warm.ts`, from `nswp-sdk/three`): a hall's new doorways, the doors' shared draws, a door's offer tiles and the held hands and controllers stay undrawn until three has made their programs between frames (`compileAsync`, the browser's own threads), at once where they are made already, never past `WARM.withinMs` (the hands never past `WARM.handsWithinMs`, 150 ms, so a visitor entering a headset never waits for them). On BitPortal's Cyberspace these were 13 programs made inside frames, 58 to 133 ms of waiting in the first seconds and on entering a headset (made-up Quest 3, a quarter speed). Held, a thing's `visible` reads false and what its owner sets is kept. A world can hold its own late additions the same way.
 
 

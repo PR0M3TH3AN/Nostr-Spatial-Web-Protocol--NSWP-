@@ -499,6 +499,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const pending = new Map<string, { asked?: { kind: number; content: string; tags: string[][] }; session?: string; done: (e: NostrEvent | null, device?: NostrEvent) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Questions about saves, each with what its answer must be. A signer that keeps nothing says nothing: then there is none. */
   const kept = new Map<string, { answer: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout> }>();
+  /** Questions of `kept` and `pending` whose page has been shown at their "asking": shown once, however often it is said. */
+  const shownFor = new Set<string>();
   const askAbout = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, ms = 8000): Promise<T | null> =>
     new Promise((done) => {
       const timer = setTimeout(() => {
@@ -771,6 +773,38 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (!showPage()) end(null);
       return;
     }
+    // A note to post, or a change of who they follow, that the sign-in address puts to the person first ("asking",
+    // BitLogin's "are you sure?" for a visitor signed in with no Allow, docs/no-allow.md NA2): its page is shown, as
+    // for any question put to them, and the answer comes later under the same id. Before, "asking" was taken for no
+    // answer, the page never came up, and a signed-in visitor's post or follow failed (2026-12-16).
+    if (reply.t === "asking") {
+      const asked = kept.get(reply.id) ?? pending.get(reply.id);
+      if (!asked || shownFor.has(reply.id)) return;
+      shownFor.add(reply.id);
+      const giveUp = () => {
+        shownFor.delete(reply.id);
+        const q = kept.get(reply.id);
+        if (q) {
+          kept.delete(reply.id);
+          return q.answer(null);
+        }
+        const p = pending.get(reply.id);
+        if (p) {
+          pending.delete(reply.id);
+          p.done(null);
+        }
+      };
+      // They have as long as the sign-in address keeps the question, and no longer.
+      clearTimeout(asked.timer);
+      asked.timer = setTimeout(giveUp, ASK_PERSON_MS);
+      // The page where they are asked: nothing to wait for if it can't be shown.
+      if (!showPage()) {
+        clearTimeout(asked.timer);
+        giveUp();
+      }
+      return;
+    }
+    shownFor.delete(reply.id);
     const question = kept.get(reply.id);
     if (question) {
       kept.delete(reply.id);
