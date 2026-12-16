@@ -6,6 +6,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **NSWP-17 vectors: a thing for sale, as its description is built** (`vectors/items.json`, `building`). Four more: for sale through a platform from its terms (a price for 30 days, a shop offered 10%), for sale for good with no shop, a sale that names no platform, and one that leaves the maker nothing (both refused, null). Each gives `maker`, the key its share is written under. For BitLogin's `item` ask once it signs sales, its next step.
 
+- **Every window of water in a scene in one draw** (`packages/sdk/src/window-batch.ts`, `windowBatchesOf`, `WINDOW_SOFT_LAYER`; `windowFragment` and `portalWindowNow` in three.ts; `onSceneFrameEnd`): each doorway's window was a draw of its own, thirteen draws an eye facing a hall of thirteen doors (BitPortal's Cyberspace); every window showing water, alone or over its soft picture, is now one instanced draw, its soft pictures layers of one texture array copied on the graphics card. A window showing its full picture, rippling, hidden by its owner or of another shape draws itself, as before. Nothing changes for a world. Facing right on BitPortal 550: 46 draws an eye to 34.
+
 ## 0.166.1
 
 - **The kit's plugin, cut for kit 0.166.1** (`plugins/bitportal-kit/`, version 0.166.1): changed since kit 0.166.0: make-an-item. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
