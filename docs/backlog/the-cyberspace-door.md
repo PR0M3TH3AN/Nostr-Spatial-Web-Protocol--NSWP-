@@ -17,6 +17,19 @@
   version 31), and Godot's `NswpGate` draws the same door, its hyperspace a live shader rather than a still picture.
   `DOOR_LOOK` is not in the kit yet, so nothing has to keep this door out of it. Trials: `trials/main-door.mjs` (desk,
   phone, made-up headset, frame budget) and `trials/godot-main-door.mjs`.
+- **State (2026-12-15): in the kit, but placed nowhere.** The owner asked "What is the status of the new CyberSpace door?
+  and when will we see it in game? Like in the home area or other places that want to link to Cyberspace?" The kit has
+  drawn it since 1581 for any door whose address is the main place, but no one sees it:
+  - BitPortal's Room has no door to Cyberspace in the scene, only the menu's "Go to Cyberspace" row; it never took the
+    door in (this item's "BitPortal takes it in the Room" was dropped after the release).
+  - None of our worlds places a door to Cyberspace, and the kit's door hall adds none by itself.
+  - **The orchestrator's decision, on the owner's standing word to decide UX choices:**
+    1. **The kit (builder, next):** a world that knows a main place (`arrival.mainPlace()`) gets the Cyberspace door in
+       its door hall (`door-hall.ts`) by itself, first and tallest, unless the world says `mainDoor: false`. Godot's hall
+       the same. Our worlds and the template show it with no change of their own.
+    2. **BitPortal (after way 3):** the Room gets the door in the scene, where the visitor faces on arriving, using the
+       kit's `createPortalGate` to the main place, so it is the same door as in every world.
+    3. Then a kit release, and the worlds take it up.
 - **The owner on the look (2026-12-11):** shown the trial's pictures (desk straight on, at an angle and close; the
   made-up headset and a phone straight on), and asked through the orchestrator whether the inside should be darker,
   as in his picture: "It looks right". The look stays as it is.
