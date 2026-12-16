@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **On a development server, a late local map is waited for, never given up on for the live address** (`toLocal`, `fromLocal` in `@nswp/core`). A map later than two seconds used to be dropped and the real address used for good: a world busy starting up under a trial framed the live bitlogin.network (its signer and panel) from a local server, and a door could lead out to a live site. Now the console says `[nswp] local map late: still waiting for it before <address>` and the map is waited for. Only a server that has no map, or doesn't answer, leaves an address as it is. Deployed sites ask for no map and are unchanged. Found by BitPortal's shell-menu trial.
+
 ## 0.166.0
 
 - **The kit's plugin, cut for kit 0.166.0** (`plugins/bitportal-kit/`, version 0.166.0): nothing in it changed since kit 0.165.0, so there is nothing new to publish.
