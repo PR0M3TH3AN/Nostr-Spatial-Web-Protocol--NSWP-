@@ -4,9 +4,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error: a script of the repository's, plain JavaScript
-import { scriptSrc, webassemblyOf } from "../../../scripts/site-webassembly.mjs";
+import { scriptSrc, voiceOf, webassemblyOf } from "../../../scripts/site-webassembly.mjs";
 
 const root = join(__dirname, "..", "..", "..");
+
+const sites = () =>
+  JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8")) as { worlds: Record<string, { webassembly?: unknown; voice?: unknown }>; elsewhere: Record<string, { webassembly?: unknown; voice?: unknown }> };
 
 describe("WebAssembly for one of our worlds", () => {
   it("is off where a site says nothing or false: its script-src is exactly what it was", () => {
@@ -22,9 +25,27 @@ describe("WebAssembly for one of our worlds", () => {
   it("refuses anything but true or false", () => {
     for (const bad of ["yes", 1, null, {}]) expect(() => webassemblyOf("cathedral", { webassembly: bad })).toThrow(/true or false/);
   });
-  it("is on, in our sites.json, for the Cathedral alone", () => {
-    const sites = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8")) as { worlds: Record<string, { webassembly?: unknown }>; elsewhere: Record<string, { webassembly?: unknown }> };
-    const on = Object.entries({ ...sites.worlds, ...sites.elsewhere }).filter(([name, place]) => webassemblyOf(name, place)).map(([name]) => name);
-    expect(on).toEqual(["cathedral"]);
+  it("is on, in our sites.json, for the Tour (its guide's voice, the owner's yes of 2026-12-15) and the Cathedral alone", () => {
+    const s = sites();
+    const on = Object.entries({ ...s.worlds, ...s.elsewhere }).filter(([name, place]) => webassemblyOf(name, place)).map(([name]) => name);
+    expect(on).toEqual(["tour", "cathedral"]);
+  });
+});
+
+describe("The kit's voice for one of our worlds", () => {
+  it("is off where a site says nothing or false", () => {
+    expect(voiceOf("gallery", {})).toBe(false);
+    expect(voiceOf("gallery", { voice: false, webassembly: true })).toBe(false);
+    expect(voiceOf("airlock", undefined)).toBe(false);
+  });
+  it("is refused without WebAssembly said too, and for anything but true or false", () => {
+    expect(() => voiceOf("tour", { voice: true })).toThrow(/needs "webassembly": true/);
+    for (const bad of ["yes", 1, null, {}]) expect(() => voiceOf("tour", { voice: bad, webassembly: true })).toThrow(/true or false/);
+    expect(voiceOf("tour", { voice: true, webassembly: true })).toBe(true);
+  });
+  it("is on, in our sites.json, for the Tour alone", () => {
+    const s = sites();
+    const on = Object.entries({ ...s.worlds, ...s.elsewhere }).filter(([name, place]) => voiceOf(name, place)).map(([name]) => name);
+    expect(on).toEqual(["tour"]);
   });
 });

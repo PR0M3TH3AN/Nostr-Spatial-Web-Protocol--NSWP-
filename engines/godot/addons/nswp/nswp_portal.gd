@@ -22,6 +22,9 @@ extends Area3D
 @export var on_enter: bool = true
 ## Only bodies in this group go through by walking in. Empty: any body.
 @export var visitor_group: String = ""
+## Go as the Travel tab's first row does, to the visitor's client's main place (`Nswp.go_main`),
+## rather than to `url` as any door: the door the kit stands there itself (`Nswp.place_main_door`).
+var to_main: bool = false
 
 ## The visitor is on their way. The page is about to be left: stop anything that should stop.
 signal leaving(portal: NswpPortal)
@@ -44,7 +47,7 @@ func enter() -> void:
 	leaving.emit(self)
 	# The crossing's room comes up round the visitor, naming this door, and its sound is played: the kit's script
 	# does both, the same for every engine.
-	if not Nswp.go(url, naddr, entry_point, label):
+	if not (Nswp.go_main() if to_main else Nswp.go(url, naddr, entry_point, label)):
 		_gone = false
 
 
