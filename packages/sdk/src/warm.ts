@@ -132,9 +132,10 @@ export function holdUntilWarm(object: THREE.Object3D, o: { withinMs?: number } =
   const own = Object.getOwnPropertyDescriptor(object, "visible");
   // Only a plain `visible` (three's own) is taken over: one a world made its own accessor is left alone.
   if (own && !("value" in own)) return;
-  const hold: Held = { object, wanted: object.visible !== false, warming: false, cap: null };
+  const within = Math.max(0, o.withinMs ?? WARM.withinMs);
+  const hold: Held = { object, wanted: object.visible !== false, warming: false, cap: null, until: performance.now() + within };
   held.set(object, hold);
-  hold.cap = setTimeout(() => release(hold), Math.max(0, o.withinMs ?? WARM.withinMs));
+  hold.cap = setTimeout(() => release(hold), within);
   Object.defineProperty(object, "visible", {
     configurable: true,
     enumerable: true,
@@ -157,6 +158,8 @@ interface Held {
   wanted: boolean;
   warming: boolean;
   cap: ReturnType<typeof setTimeout> | null;
+  /** When it is shown whatever three is doing: read at each frame too, since a timer can wait behind a long task. */
+  until: number;
 }
 const held = new Map<THREE.Object3D, Held>();
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -204,7 +207,12 @@ const pump: SceneFrame = (renderer, scene, camera) => {
   if (!held.size) return;
   const r = renderer;
   for (const hold of [...held.values()]) {
-    if (hold.warming || sceneHolding(hold.object) !== scene) continue;
+    if (sceneHolding(hold.object) !== scene) continue;
+    if (performance.now() >= hold.until) {
+      release(hold);
+      continue;
+    }
+    if (hold.warming) continue;
     const materials = materialsIn(hold.object);
     const unmade = materials.filter((m) => !programOf(r, m));
     const parallel = r.extensions?.has?.("KHR_parallel_shader_compile") ?? false;

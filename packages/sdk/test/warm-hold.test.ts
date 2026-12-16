@@ -164,6 +164,25 @@ describe("held until its programs are made", () => {
     expect(hands.visible).toBe(true);
   });
 
+  it("is shown by the first frame past its cap, though the timer waits behind a long task", async () => {
+    const { holdUntilWarm } = await load();
+    const { s, draw } = scene();
+    const g = thing();
+    s.add(g);
+    const slow = fakeRenderer();
+    const at = performance.now();
+    const now = vi.spyOn(performance, "now").mockReturnValue(at);
+    holdUntilWarm(g, { withinMs: 200 });
+    await Promise.resolve();
+    draw(slow.renderer);
+    expect(g.visible).toBe(false);
+    // 250 ms on, and no timer has run: the frame shows it before three chooses what to draw.
+    now.mockReturnValue(at + 250);
+    draw(slow.renderer);
+    expect(g.visible).toBe(true);
+    now.mockRestore();
+  });
+
   it("holds once, and leaves alone a visible a world made its own", async () => {
     const { holdUntilWarm, heldUntilWarm } = await load();
     const g = thing();

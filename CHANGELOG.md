@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A hall's doors never stand bare for long** (`WARM.doorsWithinMs`, `warm.ts`; `door-batch.ts`, `door-hall.ts`, `door-offers.ts`): a hall's doorways, a door's offer tiles and the doors' shared draws are held until their programs are made (`holdUntilWarm`, 0.166.0) for 200 ms at most, and each kind of the shared draws (veils, lights, polished frames, neon ones) is shown when its own program is made, never waiting on another's. Uncapped, at a Quest's speed, the doors stood without their veils, lights and frames for 81 to 473 ms on arrival. What a cap leaves to a frame is short: three programs at 0.2 to 0.6 ms each, in one visit of three. A hold's cap is read at each frame too, as its timer can wait behind a long task.
+
 ## 0.166.0
 
 - **The kit's plugin, cut for kit 0.166.0** (`plugins/bitportal-kit/`, version 0.166.0): nothing in it changed since kit 0.165.0, so there is nothing new to publish.
