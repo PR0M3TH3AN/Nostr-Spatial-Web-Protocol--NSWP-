@@ -4,7 +4,8 @@
 // its main place ("Cyberspace"):
 //   - the door stands by itself (`state.mainDoor`), the kit's main door (taller, the neon, hyperspace), in view from
 //     where the visitor arrives, and pictures of each, at a desk and in a made-up headset (iwer, a Quest 3, entered
-//     with a real press), in SHOTS/main-door-placed/ (for the report, never committed);
+//     with a real press), and from where they arrive turned straight to it, in SHOTS/main-door-placed/ (for the report,
+//     never committed);
 //   - it hides none of the world's own doors from where the visitor arrives: it stands at least 2 m off the line from
 //     there to each door behind it (the orchestrator, 2026-12-15: in a headset it mustn't block the arrival's view);
 //   - in the Grove, a real mouse click on it goes to Cyberspace's address (the navigation is refused and counted), as
@@ -165,11 +166,19 @@ try {
         const from = placed.from;
         const hidden = doors.filter((d) => hides(from, d, [placed.x, placed.z]));
         check(n("it hides none of the world's own doors from where they arrive"), hidden.length === 0, { from, hidden, placed });
+        // From where they arrive, turned straight to it (a camera at yaw θ faces (-sin θ, -cos θ)): the picture for the
+        // owner, then back as they were.
+        const toward = (Math.atan2(-(placed.x - from[0]), -(placed.z - from[1])) * 180) / Math.PI;
+        await w.ev((y) => window.__nswpTest.face(y, 0), toward);
+        await w.page.waitForTimeout(1200);
+        await w.page.screenshot({ path: join(OUT, `${name}-facing.png`) });
+        results[n("facing it, turned to")] = Math.round(toward);
       }
       // In the Grove: walked up to by a press on the floor before it (a door further off than ten feet isn't gone
       // through by a press), then pointed at, it names where it leads; a click on it goes to Cyberspace.
       if (name === "grove" && d) {
-        await w.page.mouse.click(d.front.x, d.front.y);
+        const now = await w.door();
+        await w.page.mouse.click(now.front.x, now.front.y);
         await w.page.waitForTimeout(3500);
         const near = await w.door();
         results[n("walked up to it")] = near;
@@ -222,7 +231,7 @@ try {
 } finally {
   await browser.close();
 }
-results.pictures = NAMES.flatMap((name) => [join(OUT, `${name}-desk.png`), join(OUT, `${name}-headset.png`)]);
+results.pictures = NAMES.flatMap((name) => [join(OUT, `${name}-facing.png`), join(OUT, `${name}-desk.png`), join(OUT, `${name}-headset.png`)]);
 console.log(JSON.stringify(results, null, 2));
 if (fail.length) {
   console.error(`main-door-placed: ${fail.length} failed`);
