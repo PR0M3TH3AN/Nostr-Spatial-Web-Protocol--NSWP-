@@ -1,3 +1,4 @@
+import { influence } from "./voxel/field.js";
 import type { Voice } from "nswp-sdk/three";
 import { commentVoice } from "./comment-voice.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -37,7 +38,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
  @media(max-width:780px) and (min-height:501px){:host([data-layout]){top:179px}}
  @media(max-height:500px){:host([data-layout]){right:8px;top:6px;left:auto;bottom:8px;width:min(42vw,344px)}}
  @media(max-width:620px){:host{left:8px;right:auto;top:8px;bottom:clamp(12px,22vh,172px);width:calc(100vw - 86px)}button{min-height:44px}input{font-size:16px}}
- @media(min-width:941px) and (min-height:621px){
+ @media ${wide.media}{
    :host{top:70px;right:12px;bottom:120px;width:clamp(232px,21vw,310px);height:fit-content;
      max-height:calc(100dvh - 190px);border-radius:10px;font-size:13px;background:#202020;box-shadow:0 3px 10px #0002}
    header{padding:9px 12px;gap:8px}header b{font-size:10px;color:#aaa}header button{min-height:28px}
@@ -50,6 +51,17 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
      padding:12px 3px 4px;margin:10px 0 3px;border-top:1px solid #444}
    main h3:first-of-type{margin-top:0;border:0;padding-top:4px}
    form button{padding-inline:6px}
+   .profile{margin:5px 0 8px}
+   .profile svg{display:block;background:#181818;border-radius:5px;width:100%;height:48px}
+   .profile label{margin:5px 1px 0;display:flex;justify-content:space-between}
+   .profile output{font-variant-numeric:tabular-nums;color:#fff}
+   .profile input{display:block;width:100%;padding:0;min-height:18px;accent-color:#eee;cursor:ew-resize;margin:0}
+   @media(max-height:680px){
+     header{padding:6px 10px}
+     main{padding:5px 9px 7px}
+     main h3{margin:6px 0 2px;padding:7px 3px 3px}
+     button,input{min-height:30px;padding:5px 8px}
+   }
  }
  `;
   const header = document.createElement("header"),
@@ -114,7 +126,60 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   };
   let dirty = true,
     previous = "";
-  const panelKey=()=>f.panel+":"+f.blockout.tool+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id:"");
+  function profileEditor() {
+    const box = document.createElement("div");
+    box.className = "profile";
+    const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("viewBox","0 0 210 48");
+    svg.setAttribute("aria-label","Brush falloff");
+    const line = document.createElementNS("http://www.w3.org/2000/svg","path");
+    line.setAttribute("stroke","#eee");
+    line.setAttribute("fill","#ffffff18");
+    svg.append(line);
+    box.append(svg);
+    const draw = (core:number) => {
+      const points = [];
+      for (let i=-100; i<=100; i+=2) {
+        const w = influence(Math.abs(i)/100,core,f.curve);
+        points.push((105+i)+","+(f.mode==="dig" && f.curve!=="level" ? 6+36*w : 42-36*w));
+      }
+      line.setAttribute("d","M"+points.join(" L"));
+    };
+    draw(f.profile.core);
+    function slider(key:"core"|"height"|"noise"|"scale", name:string, min:number,max:number,step:number) {
+      const input = document.createElement("input"), label=document.createElement("label"), out=document.createElement("output");
+      label.textContent=name;
+      label.htmlFor=input.id="brush-"+key;
+      input.type="range";
+      input.min=String(min); input.max=String(max); input.step=String(step);
+      input.value=String(f.profile[key]);
+      input.setAttribute("aria-label",name);
+      const preview = () => {
+        const v = input.valueAsNumber;
+        out.value = key==="height" || key==="scale" ? v/1000+" m" : v+"%";
+        input.setAttribute("aria-valuetext",out.value);
+        if (key==="core") draw(v);
+      };
+      input.oninput=preview;
+      input.onchange=()=>{
+        f.profile[key]=input.valueAsNumber;
+        f.note();
+        c.add();
+      };
+      input.onblur=()=>queueMicrotask(update);
+      preview();
+      label.append(out);
+      box.append(label,input);
+    }
+    slider("core","Inner radius",0,85,5);
+    if (f.mode!=="smooth" && f.curve!=="level") {
+      slider("height",f.mode==="dig"?"Depth":"Height",10,Math.min(2000,Math.floor(f.radiusM*45)*10),10);
+      slider("noise","Noise",0,100,5);
+      slider("scale","Feature size",500,8000,250);
+    }
+    main.append(box);
+  }
+  const panelKey=()=>f.panel+":"+f.mode+":"+f.blockout.tool+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id:"");
   function render() {
     const section = c.view().sections.find((s) => s.id === "forge");
     if (!section) return;
@@ -141,6 +206,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const buckets = new Map<string, typeof section.items>();
     for (const item of section.items) {
       const id = item.id;
+      if (compact && id.startsWith("fg-sculpt-") && id !== "fg-sculpt-curve") continue;
       if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-continue|fg-blank)$/.test(id)) continue;
       if (compact && /^(fg-(tab-.+|build-(wall|room|floor|path|select)|lighting-(light|select)|release|smooth|erode|trace|align|free|turn|cutaway|strength|pattern)|forge-(add|dig))$/.test(id)) continue;
       if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant") continue;
@@ -149,7 +215,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       const title = !compact ? "" :
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
-        /^(forge-(smaller|bigger)|fg-(preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
+        /^(forge-(smaller|bigger)|fg-(sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
         /^fg-(cladding|repaint|pin-tint|surface)/.test(id) ? "Materials" :
         /^fg-(sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
         /^fg-plant-/.test(id) ? "Plants" : "Settings";
@@ -257,10 +323,12 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
               );
             return;
           }
+          b.blur();
           if (c.run(row.id) && ["fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
             dismiss();
         };
         (row.id.startsWith("fg-tab-") ? tabs : main).append(b);
+        if (compact && row.id === "fg-sculpt-curve" && !f.spherical) profileEditor();
       }
     }
     if (compact) {
@@ -285,7 +353,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     )
       render();
   }
-  wide.addEventListener("change", () => { contextual = false; dirty = true; });
+  wide.addEventListener("change", () => { previous = ""; dirty = true; });
   c.subscribe(() => {
     if (!dirty && !host.hidden) queueMicrotask(update);
     dirty = true;

@@ -412,9 +412,29 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({ id: "fg-erode", label: "Erode", icon: "dig",
     on: () => f.mode === "erode",
     act: () => f.setMode(f.mode === "erode" ? "off" : "erode") });
+  add({ id:"fg-sculpt-curve", icon:"raise", hidden:()=>f.mode==="off",
+    label:()=>"Curve · "+f.curveLabel, act() {
+      const curves = f.shaping ? ["round","ridge","linear","level","volume"] as const : ["round","ridge","linear"] as const;
+      const next = curves[(curves.findIndex(c => c === (f.spherical ? "volume" : f.curve))+1)%curves.length]!;
+      if (f.shaping) f.volume = next === "volume";
+      if (next !== "volume") f.profile.curve = next;
+      f.note();
+    } });
+  const texture = () => f.mode !== "off" && !f.spherical && f.curve !== "level" && f.mode !== "smooth";
+  add({id:"fg-sculpt-core", icon:"size", hidden:()=>f.mode==="off" || f.spherical,
+    label:()=>"Inner radius · "+f.profile.core+"%", act:()=>f.adjustCore(f.profile.core>=80?-85:10)});
+  add({id:"fg-sculpt-height", icon:"raise", hidden:()=>!texture(),
+    label:()=>"Height · "+f.brushHeight/1000+" m", act(){
+      f.profile.height=cycle([50,100,200,400,600,800,1200,1600].filter(h=>h<=f.radiusM*450),f.brushHeight);
+      f.note();
+    }});
+  add({id:"fg-sculpt-noise", icon:"size", hidden:()=>!texture(),
+    label:()=>"Noise · "+f.profile.noise+"%", act(){f.profile.noise=cycle([0,25,50,75,100],f.profile.noise); f.note();}});
+  add({id:"fg-sculpt-scale", icon:"size", hidden:()=>!texture() || !f.profile.noise && f.mode!=="erode",
+    label:()=>"Feature size · "+f.profile.scale/1000+" m", act(){f.profile.scale=cycle([500,1000,1500,2000,3000,4000,6000,8000],f.profile.scale); f.note();}});
   add({ id: "fg-pattern", icon: "raise", hidden: () => f.mode !== "erode",
-    label: () => f.pattern === "runoff" ? "Pattern · Runoff" : "Pattern · Strata",
-    act() { f.pattern = f.pattern === "runoff" ? "strata" : "runoff"; f.note(); } });
+    label: () => "Pattern · "+f.pattern[0]!.toUpperCase()+f.pattern.slice(1),
+    act() { f.pattern = cycle(["runoff","strata","gullies","scree"] as const, f.pattern); f.note(); } });
   add({ id: "fg-strength", icon: "size", hidden: () => f.mode !== "erode" && f.mode!=="smooth",
     label: () => "Strength · " + f.intensity,
     act() { f.strength = 1 + f.strength % 3; f.note(); } });

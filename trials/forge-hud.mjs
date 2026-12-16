@@ -121,7 +121,7 @@ async function profile(mode) {
         assert.ok((await tools.getByRole("button",{name:"Wall",exact:true}).boundingBox()).x < 160);
         await page.waitForTimeout(4300);
         await page.screenshot({path:"/tmp/forge-properties.png"});
-        for (const [width, height] of [[1440,900], [950,640], [900,600], [1180,740]]) {
+        for (const [width, height] of [[1440,900], [950,640], [1128,617], [1128,600], [1024,576], [900,600], [1180,740]]) {
           await page.setViewportSize({width,height});
           await page.waitForTimeout(200);
           if (width < 941) {
@@ -129,6 +129,8 @@ async function profile(mode) {
             continue;
           }
           await tools.waitFor();
+          await panel.getByText("TOOL",{exact:true}).waitFor();
+          if (width === 1128) assert.ok(await panel.locator("main").evaluate(el => el.scrollHeight <= el.clientHeight + 1));
           const dims = await tools.evaluate(el=>{
             const root = el.shadowRoot;
             const bar = root.querySelector(".top");
@@ -136,10 +138,26 @@ async function profile(mode) {
             const dial = root.querySelector(".compass").getBoundingClientRect();
             const inspector = document.querySelector('[aria-label="Forge inspector"]').getBoundingClientRect();
             return {overflow:bar.scrollWidth-bar.clientWidth, clipped:rail.scrollHeight-rail.clientHeight,
-              clear:inspector.bottom<=dial.top && bar.getBoundingClientRect().right < innerWidth-60};
+              clear:inspector.bottom<=dial.top && bar.getBoundingClientRect().right < innerWidth-60 &&
+                rail.getBoundingClientRect().bottom <= innerHeight-108};
           });
           assert.ok(dims.clear && dims.overflow <= 1 && dims.clipped <= 1, JSON.stringify({width,...dims}));
         }
+        await page.keyboard.press("b");
+        await panel.getByRole("slider",{name:"Inner radius"}).waitFor();
+        const state = () => page.evaluate(()=>window.__nswpTest.state.forge);
+        const brush = await state();
+        assert.equal(brush.mode,"add");
+        await page.keyboard.press("]");
+        await page.keyboard.press("Shift+BracketRight");
+        await page.waitForFunction(b=>window.__nswpTest.state.forge.brushCore===b.brushCore+5,brush);
+        assert.equal((await state()).radiusM,brush.radiusM+.25);
+        await page.keyboard.press("e");
+        await panel.getByRole("slider",{name:"Depth"}).waitFor();
+        await page.keyboard.press("v");
+        await page.waitForFunction(()=>window.__nswpTest.state.forge.tool==="select");
+        await page.keyboard.press("h");
+        await panel.waitFor({state:"hidden"});
         await click("Tilt");
         await page.waitForFunction(before => document.querySelector('[aria-label="Forge workspace"]').shadowRoot.querySelector(".compass").toDataURL() !== before,before);
         assert.deepEqual(await axes.boundingBox(), pin);

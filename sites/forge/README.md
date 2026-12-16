@@ -6,6 +6,20 @@
 
 **On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** the blank editor starts in God’s eye with a tabletop landscape and no preset doors. Grip to move it, then spread both grips to zoom. Choose **Return to ground** to walk. Turn the wrist toward you and choose the Forge tile for Editor or My Worlds. The large wrist tiles use the desktop toolbar icons. Co-op is under Editor. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
 
+## Desktop shortcuts and sculpting
+
+The docked workspace stays open at 941 CSS pixels wide and above, even on short laptop screens. Choose **Room** for the architecture inspector. **Explore** tests the level on foot. Choose **Edit** and then **Overview** to resume tabletop editing.
+
+In desktop Overview use **V** for Select, **H** for Pan, **B** for Raise and **E** for Dig. Hold **Space** while dragging to pan temporarily. **[** and **]** change brush size. Add **Shift** to change the inner radius. **G** toggles snap, **T** tilts an idle map and **F2** switches between Edit and Explore. Use **Ctrl** or **Cmd** with **Z** to undo and **Shift + Z** to redo. Typing takes precedence. On foot Space remains Jump.
+
+Choose a terrain tool and adjust its properties on the right. In VR reopen **Terrain → Brush profile** after selecting the tool. Each pass applies once along its path. Drag again to build up or cut deeper.
+
+- **Round** feathers smoothly. **Ridge** makes a narrow crest. **Linear** makes a constant grade. Inner radius controls how much of the center gets full strength.
+- **Level** blends toward the height where the stroke started. **Volume** restores the original spherical brush for overhangs and tunnels. Both are available with Raise and Dig.
+- Height or depth sets the central change on a clean pass, limited to 45% of radius to keep it within the active layer. Noise varies relief. Feature size controls its wavelength.
+- **Erode** cycles Runoff, Strata, Gullies and Scree in the options row. These are seeded patterns, not a water simulation. **Smooth** blends toward sampled neighboring heights. Both have three strengths.
+- The world stores the settings and path with each new gesture. Earlier strokes keep their original shape. Everyone editing a new profile together needs an updated Forge client.
+
 ## Move between map and street
 
 In God’s eye the black figure at the edge is 1.8 m tall. On a flat overhead map it faces the screen for readability. Tilt the map or use the headset to see it standing on its base. The monochrome XYZ compass follows the map orientation in the lower right of the desktop viewport. In VR, raise either forearm to see it above the arch while the menu is closed. Y is up. Choose **XYZ** on the toolbar or **Scale figure & XYZ** on the wrist to hide both guides. The guides never become part of the world or its door preview.
