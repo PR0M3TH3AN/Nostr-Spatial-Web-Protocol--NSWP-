@@ -18,7 +18,7 @@
 //   npm run build && npm run trial -- trials/one-hud.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, HOST, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, HOST, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://gallery.test";
@@ -253,7 +253,7 @@ try {
     const trigger = async () => {
       await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
       await page.waitForTimeout(150);
-      await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+      await releaseRead(page);
       await page.waitForTimeout(400);
     };
     await palmUp();

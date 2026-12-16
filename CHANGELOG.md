@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Trials: `releaseRead` and `headsetFrames` in `trials/lib.mjs`.** A made-up controller's trigger is now let go and held let go until the headset has read it. 23 trials that released it after only a wait now use it, so a release and the next pull can no longer fall between two headset frames (the race behind `arm-menu-still`'s B and C).
+
 - **`arm-menu-still` holds each trigger release until the headset has read it.** Its B and C checks failed in about half its runs, from before #1776. The trial let go and pulled again, aimed at the next tab, within one headset frame, so the arch's press was never read. C then aimed at where You sits on a menu put away. It now waits two headset frames around each release and reads where You rests with the menu open. 8 runs out of 8 pass. It was the trial, not the kit.
 
 - **Glowing walls drawn in one draw** (`createGlowWalls`, `glow-walls.ts`): every wall of one `createGlowWalls` is a quad in one shape with one material, not a mesh each, so Cyberspace's 17 walls are one draw an eye where they were 17 (made-up Quest 3, `npm run budget`). Its traces are laid out along each wall as before, from a per-corner `aAt` in place of each wall's `uLength`; a run whose length follows a function writes its quads again in place when the length changes. Each wall's placing stays in the group as an empty `glow-wall` object, drawing nothing.
