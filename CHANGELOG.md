@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.164.0
+
+- **The kit's plugin, cut for kit 0.164.0** (`plugins/bitportal-kit/`, version 0.164.0): changed since kit 0.163.0: a-game-with-items. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **check:changed finds the tests that read a changed file's text** (`readersOf`: a test that calls `readFileSync` and names the file), instead of only a list kept by hand; #1799's change to the kit's `index.ts` didn't run `bridge.test.ts`, which stopped kit 0.164.0's gate. `bridge.test.ts` now holds the order round `navigate` (the destination checked first, the headset session ended after) and that the card is passed, not the line's exact words.
 
 - **template:parity reads the calls each page makes on what it imports from the kit** (`arrival.mainPlace`, `portal.main`, …), so a template page that holds `arrival` and `portal` and never makes the door to the main place fails it. Our page's `arrival.avatar` (a trial's hook) is written down.
