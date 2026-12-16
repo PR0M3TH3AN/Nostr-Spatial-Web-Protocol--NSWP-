@@ -1855,12 +1855,18 @@ Quest 3S.
 else is designed (BitBrowser's docs/qr-scan.md, BitLogin's part next). One unknown blocks it: whether the Quest lets
 BitBrowser use its cameras while a world is in VR. Only your headset can answer.
 
-1. Install `20261214-222819-bitbrowser-test-E-camera-2026-12-14.apk` from the drop inbox (a test build: it only
-   opens the camera, measures one frame's size and closes it; no picture is kept or sent).
-2. Open it with the test log on. Say Allow when it asks for the headset's cameras.
+1. Install **`20261215-200555-bitbrowser-dev-2026-12-19c.apk`** from the drop inbox (178,922,027 bytes, SHA-256
+   `a87d5d66…65bf16`; updated 2026-12-15). It is BitBrowser 19c: 19b (the QR scanner, this camera probe, the
+   sign-in-sites fix) plus the play-test fixes (a visit is kept when the app stops). It replaces 19b and test build E.
+   The probe only opens the camera, measures one frame's size and closes it; no picture is kept or sent.
+2. Open it with the test log on. **It asks for the headset's cameras only when you press scan on BitLogin's sign-in
+   page, which goes live with BitLogin's next release** (the orchestrator says when). Say Allow then. Until then,
+   just use 19c as normal; no camera question is expected. (Optional: granting BitBrowser the headset cameras in the
+   Quest's own app permissions lets the probe run sooner.)
 3. Open any world, enter VR, and stay half a minute. Then leave VR.
 
 **Say:** only whether it asked for the cameras and what you answered. The log tells the rest
 (`camera … RESULT yes` or `RESULT no`, flat and in VR); the orchestrator reads it from the drop page.
-Then go back to 18z.
+Stay on 19c afterwards. **Scanning your phone's code waits for BitLogin's next release** (phone sign-in on
+bitlogin.network); the orchestrator says when it is live.
 
