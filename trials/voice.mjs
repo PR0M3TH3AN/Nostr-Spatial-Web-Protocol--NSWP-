@@ -17,10 +17,11 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } fro
 import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { NO_ICE, ROOT as NSWP, siteRules } from "./lib.mjs";
+import { NO_ICE, ROOT as NSWP, SEALED, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
-const WORLD = "https://tour.test";
+const PORT = Number(process.env.VOICE_PORT ?? 8447);
+const WORLD = `https://127.0.0.1:${PORT}`;
 const DIST = join(NSWP, "sites", "tour", "dist");
 const GROVE = join(NSWP, "sites", "grove", "dist");
 const ASSETS = join(NSWP, "packages", "sdk", "assets", "voice");
@@ -62,11 +63,10 @@ setTimeout(() => {
 
 // ---- The world, served for real on this machine. Not through the browser's interception: an audio worklet's own
 // fetch goes past that, straight to the network (trials/front-room-lib.mjs, 2026-11-21), and the voice is a worklet.
-// tour.test is mapped to this server and every other name to nothing, so the page still reaches nothing else.
-const PORT = Number(process.env.VOICE_PORT ?? 8447);
+// The browser is sealed (SEALED): no name resolves but 127.0.0.1, so the page still reaches nothing else.
 const asked = [];
 const certs = mkdtempSync(join(tmpdir(), "voice-trial-"));
-writeFileSync(join(certs, "names.cnf"), `[req]\ndistinguished_name=n\n[n]\n[x]\nsubjectAltName=DNS:${new URL(WORLD).hostname}\n`);
+writeFileSync(join(certs, "names.cnf"), `[req]\ndistinguished_name=n\n[n]\n[x]\nsubjectAltName=IP:127.0.0.1\n`);
 execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", join(certs, "key.pem"), "-out", join(certs, "cert.pem"), "-days", "1", "-subj", "/CN=voice-trial", "-config", join(certs, "names.cnf"), "-extensions", "x"], { stdio: "ignore" });
 const spki = execFileSync("sh", ["-c", `openssl x509 -in "${join(certs, "cert.pem")}" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`]).toString().trim();
 const server = createServer({ cert: readFileSync(join(certs, "cert.pem")), key: readFileSync(join(certs, "key.pem")) }, (req, res) => {
@@ -77,9 +77,9 @@ const server = createServer({ cert: readFileSync(join(certs, "cert.pem")), key: 
   res.writeHead(200, { ...siteRules(DIST)(url.pathname), "content-type": TYPES[extname(on)] ?? "application/octet-stream", "cache-control": "no-cache" }).end(readFileSync(on));
 });
 await new Promise((ok) => server.listen(PORT, "127.0.0.1", ok));
-const SERVED = [`--host-resolver-rules=MAP ${new URL(WORLD).hostname} 127.0.0.1:${PORT}, MAP * ~NOTFOUND`, "--disable-background-networking", "--disable-features=WebRtcHideLocalIpsWithMdns", `--ignore-certificate-errors-spki-list=${spki}`];
+const SERVED = [`--ignore-certificate-errors-spki-list=${spki}`];
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SERVED, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=user-gesture-required"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED("127.0.0.1"), ...SERVED, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=user-gesture-required"] });
 
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
