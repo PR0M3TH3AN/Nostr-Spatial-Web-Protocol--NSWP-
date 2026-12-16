@@ -1,3 +1,4 @@
+import { welcome as welcomeVR } from "./welcome.js";
 import {gameInterface} from "./game.js";
 /**
  * The Forge: a proof of concept of the owner's hash-to-world design (v0.2; docs/backlog/forge-hash-to-world.md). A
@@ -65,6 +66,24 @@ void startWorld({
   // No music of its own: the kit's recorded pieces, which its build serves with the kit's sounds.
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
+    // Register synchronously. An immediate headset arrival can connect both
+    // controllers before the recipe loads or a window animation frame runs.
+    const xr = kit.editorXR?.();
+    const hands: (XRInputSource | null)[] = [null, null];
+    if (xr) for (const i of [0, 1]) {
+      const ray = xr.getController(i);
+      ray.addEventListener("selectstart", () => forge?.blockout.wind.touch());
+      if (level) continue;
+      ray.addEventListener("connected", (e) => {
+        hands[i] = (e as unknown as { data: XRInputSource }).data;
+      });
+      ray.addEventListener("disconnected", () => {
+        hands[i] = null;
+        forge?.disconnectHand(i);
+      });
+    }
+    let offerWelcome = false;
+    let shortcuts: ReturnType<typeof welcomeVR> | undefined;
     let guests: ((dt: number) => void) | undefined;
     let updateHud: ((dt:number)=>void) | undefined;
     let refreshTools: (() => void) | undefined;
@@ -162,17 +181,15 @@ void startWorld({
       : opening(new URL(location.href));
     void load
       .then(async (o) => {
-        forge = new Forge(kit, o.recipe);
+        forge = new Forge(kit, o.recipe, hands);
         forge.published = !!level;
         forge.watch();
         if (!level) {
           forge.listenDesk();
-          forge.listenHeadset();
         } else {
           // Visitors never register sculpting, undo, F2 or grip handlers.
           // Keep procedural sound unlocked by the same user gestures.
           addEventListener("pointerdown", () => forge?.blockout.wind.touch(), { passive: true });
-          forge.listenHeadset(true);
         }
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
@@ -192,6 +209,7 @@ void startWorld({
           myWorlds(kit, forge, editing, o.from === "new");
           kit.controls.setPlaying(true);
           refreshTools = toolbar(kit, forge);
+          offerWelcome = o.from === "new";
         }
         if (o.refused) forge.refuse(o.refused);
         // The kit's welcome sign (drawn at `welcome`), held above the ground like the hash's: nothing sculpted buries it.
@@ -236,11 +254,16 @@ void startWorld({
     return {
       freeCursor: level ? undefined : () => forge?.cursorFree ?? true,
       get hideFromPreview() {
-        return forge?.previewExclusions() ?? [];
+        return [...(forge?.previewExclusions() ?? []), ...(shortcuts?.cards ?? [])];
       },
       update(_t, dt) {
         if (!forge) return;
         refreshTools?.();
+        if (offerWelcome && forge.inXR && !kit.editingBlocked?.()) {
+          offerWelcome = false;
+          if (!forge.editing && !forge.playing && !forge.view.active) shortcuts = welcomeVR(kit, forge);
+        }
+        if (shortcuts && !shortcuts.update()) shortcuts = undefined;
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         if (!level) forge.headsetFrame();
         forge.follow(kit.head, dt);

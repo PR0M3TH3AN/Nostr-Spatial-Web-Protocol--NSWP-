@@ -2,7 +2,7 @@
 
 **Start at a desk.** Open **Overview**, choose **Room** and drag a rectangle at least 3 m across in each direction. The mint threshold shows the entrance. Without a nearby floor it faces the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
 
-**On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** turn the wrist toward you and choose the Forge tile for Editor or My Worlds. Co-op is under Editor. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+**On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** point at **Forge tools** or **My Worlds** and press the trigger. The shortcuts clear when you choose one or walk away. Turn the wrist toward you and choose the Forge tile for Editor or My Worlds. Co-op is under Editor. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
 
 ## Move between map and street
 
@@ -155,12 +155,12 @@ Run `npm run trial -- trials/forge-room.mjs` for the three-browser WebRTC trial 
 
 Run `node --import tsx sites/forge/bench-architecture.mjs` for repeatable CPU tests of 128 detailed rooms and 128 mixed sketches. This measures applying an accepted layout, then querying floor, clearance and picking. A separate loop exercises a path preview on a synthetic slope. The final case adds 32 fitted rooms and the full planting budget, reports visible plant counts, and times geometry changes separately from light or planting edits. It excludes hashing, save I/O, voxel work, UI, rendering and headset compositing.
 
-Before release, try a physical Quest 3S and a separate laptop signed in at the same origin. Check VR keyboard entry, grip tracking, hand tracking, comfort fade, doorway clearance, reconnect and a private Files round trip. Measure frame times with a dense sculpt and all four lights. Use the Alpha door in `sites/forge/door/`. Its signed description and pictures are unchanged. The separate NSWP listing was retired. The shared release does not deploy this site.
+Before release, try a physical Quest 3S and a separate laptop signed in at the same origin. Check VR keyboard entry, grip tracking, hand tracking, comfort fade, doorway clearance, reconnect and a private Files round trip. Measure frame times with a dense sculpt and all four lights. Use the Alpha door in `sites/forge/door/`. The [live release procedure](doors.md) covers the editor and example doors. The separate NSWP listing was retired. The shared release does not deploy this site.
 
 
 ## Ranger radio
 
-Open **My Worlds → Woodland Dive** in the development build, then **HUD → Ranger radio → Listen to greeting**. To add the same radio to another world, enable diving, add a Start sign on the station channel and choose **Add ranger radio**. The existing Woodland landscape and public doors have no radio by default.
+Open **My Worlds → Woodland Dive** in the editor, then **HUD → Ranger radio → Listen to greeting**. To add the same radio to another world, enable diving, add a Start sign on the station channel and choose **Add ranger radio**. The existing Woodland landscape and public doors have no radio by default.
 
 - Choose a preset. Press the row with the current parameter to cycle through pitch, pace, breath, roughness and vocal shape. Adjust it with the minus and plus buttons. Lock the settings you want to keep before shuffling. Undo restores the previous voice.
 - Enter a short English greeting and apply it. The limit is 120 characters and the speech planner allows ten seconds. A long utterance can be captioned even if the speech planner declines it. The greeting and resolved voice settings become public if you share the world.

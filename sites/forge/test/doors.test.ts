@@ -1,11 +1,22 @@
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { getTagValue, verifyEvent, parseWorldEvent, finalizeEvent, prepareForWorld } from "@nswp/core";
+import { buildWorldEvent, getTagValue, verifyEvent, parseWorldEvent, finalizeEvent, prepareForWorld } from "@nswp/core";
 import { catalog, doorAt, origin, publisher, verifyLevel } from "../src/doors.js";
 import { publicNote } from "../src/cloud.js";
 import { defaultEntrance } from "../src/entities.js";
 import { policyTag } from "../src/policy.js";
 const read = (file: string) => JSON.parse(readFileSync(new URL("../door/" + file, import.meta.url), "utf8"));
+it("keeps the signed editor in sync with the live door configuration", () => {
+  const event = read("forge.event.json");
+  const draft = buildWorldEvent(read("world.json"));
+  expect(verifyEvent(event) && event.pubkey === publisher).toBe(true);
+  expect(parseWorldEvent(event).ok).toBe(true);
+  expect(event.tags).toEqual(draft.tags);
+  expect(event.content).toEqual(draft.content);
+  expect(getTagValue(event, "d")).toBe("forge");
+  expect(getTagValue(event, "r")).toBe(origin + "/");
+  expect(event.tags).toContainEqual(["t", "forge"]);
+});
 it("keeps projects and room paths distinct", () => {
   expect(new Set(catalog.map((d) => d.slug)).size).toBe(catalog.length);
   expect(doorAt("/")).toBeUndefined();

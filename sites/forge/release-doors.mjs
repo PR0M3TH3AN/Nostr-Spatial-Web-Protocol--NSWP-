@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  buildWorldEvent,
   DEFAULT_RELAYS,
   queryRelays,
   publishEvent,
@@ -22,6 +23,17 @@ const mode = process.argv[2],
   args = process.argv.slice(3);
 if (!["list", "--publish", "--readback"].includes(mode)) throw Error("list | --publish DOOR_ID... | --readback DOOR_ID...");
 const entries = [];
+const editor = read("forge.event.json");
+if (mode === "list" || args.includes(editor.id)) {
+  const draft = buildWorldEvent(read("world.json"));
+  const world = parseWorldEvent(editor);
+  if (!verifyEvent(editor) || editor.pubkey !== publisher || !world.ok || world.value.d !== "forge" ||
+      world.value.url !== origin + "/" || !world.value.topics.includes("forge") ||
+      editor.content !== draft.content || JSON.stringify(editor.tags) !== JSON.stringify(draft.tags))
+    throw Error("Invalid or outdated editor announcement");
+  entries.push({ row: { slug: "" }, event: editor, world: world.value });
+  console.log("forge", editor.id);
+}
 for (const row of catalog) {
   const event = read(row.slug + ".event.json"),
     post = read("posts/" + row.post + ".json");
@@ -61,7 +73,7 @@ for (const { row, event, post, world } of entries) {
     !(await fetchLive("/" + row.slug)).equals(page)
   )
     throw Error("Door unavailable " + row.slug);
-  await verifyLevel(row, JSON.parse(await fetchLive("/posts/" + post.id + ".json")));
+  if (post) await verifyLevel(row, JSON.parse(await fetchLive("/posts/" + post.id + ".json")));
   for (const p of world.previews)
     if (
       createHash("sha256")
@@ -79,7 +91,8 @@ for (const e of before.events) {
     throw Error("Newer listing online. Check " + entry.row.slug);
 }
 for (const part of ["post", "event"]) {
-  const events = entries.map((a) => a[part]);
+  const events = entries.map((a) => a[part]).filter(Boolean);
+  if (!events.length) continue;
   if (mode === "--publish")
     for (const event of events) {
       if (event.pubkey !== publisher) continue; // creator posts must already be public

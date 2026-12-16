@@ -62,6 +62,8 @@ export interface Door {
 export interface WorldKit {
   /** Modal surfaces own editor inputs. Local model/view changes use the kit's comfort fade. */
   editingBlocked?(): boolean;
+  /** Register controller listeners before immersive arrival attaches the session. */
+  editorXR?(): THREE.WebXRManager;
   editorRayBlocked?(slot: number): boolean;
   editorCovered?(): boolean;
   gameArm?(): THREE.Group | undefined;
@@ -1001,6 +1003,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     editMenu: (tab) => hud.setOpen(true, tab),
     closeEditor: () => renderer.xr.isPresenting ? xrConsole.setOpen(false) : hud.setOpen(false),
     visitWorld: (url, title, naddr, entryPoint) => void goLink(url, title, naddr, entryPoint),
+    editorXR: () => renderer.xr,
     editorRayBlocked: (slot) => {
       aimFrom(controllers[slot]!);
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));

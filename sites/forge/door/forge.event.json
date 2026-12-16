@@ -1,6 +1,6 @@
 {
   "kind": 37300,
-  "created_at": 1797299717,
+  "created_at": 1797381862,
   "tags": [
     [
       "d",
@@ -12,7 +12,7 @@
     ],
     [
       "summary",
-      "Sculpt rolling hills, dig caves and walk through your own voxel landscape."
+      "Build landscapes, rooms and playable worlds on your own or with friends."
     ],
     [
       "r",
@@ -20,16 +20,16 @@
     ],
     [
       "preview",
-      "https://forge.bitblocks.network/previews/b7e2e68c152d8cd9a26be8166c597fc2983bc12aef1f51c1645591554ac0bf27.webp",
+      "https://forge.bitblocks.network/previews/25c30bc92c0e2b435cf6890042dbefa1807fadc85fc8d9f820bf42ee80ed7cd2.webp",
       "pano",
-      "b7e2e68c152d8cd9a26be8166c597fc2983bc12aef1f51c1645591554ac0bf27",
+      "25c30bc92c0e2b435cf6890042dbefa1807fadc85fc8d9f820bf42ee80ed7cd2",
       "2048x1024"
     ],
     [
       "preview",
-      "https://forge.bitblocks.network/previews/817f848d5e8008ee96ed829c94222f48c31aed23c1410177f45fd7ef8140f8b1.webp",
+      "https://forge.bitblocks.network/previews/506013eeab854d7b15c2648eb2334e7dfae798984f42553d8e757cf47f152c75.webp",
       "pano-soft",
-      "817f848d5e8008ee96ed829c94222f48c31aed23c1410177f45fd7ef8140f8b1",
+      "506013eeab854d7b15c2648eb2334e7dfae798984f42553d8e757cf47f152c75",
       "256x128"
     ],
     [
@@ -59,6 +59,10 @@
     [
       "capability",
       "avatars"
+    ],
+    [
+      "capability",
+      "saves"
     ],
     [
       "comfort",
@@ -130,7 +134,7 @@
     ],
     [
       "items",
-      "none"
+      "allowed"
     ],
     [
       "status",
@@ -141,8 +145,8 @@
       "Spatial world listing: The Forge · Alpha"
     ]
   ],
-  "content": "An early world editor for VR and desktop. Choose Add ground or Dig and hold the trigger or drag. Use B or Y to undo. Your terrain is stored in this browser only. Other visitors do not share your edits yet. Editing the ground under you can move your viewpoint.",
+  "content": "Start on a blank canvas in VR, desktop or mobile. In VR point at Forge tools or turn your wrist up and select Forge. Choose Terrain and Add ground, close the menu and hold the trigger to sculpt. Find Emberwick, shown in the preview, and other examples in My Worlds. Save locally or privately with BitLogin. Editing terrain underfoot may shift your viewpoint. #forge",
   "pubkey": "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396",
-  "id": "9834775bbe5e6d13f15c127c2eaa961c816b72650252af3e73444f0971bb0208",
-  "sig": "43b9d8ea1bb1f5b39d90934606003c1c7c3b3b9a2a07858f4645a3f77973c5b1cf4442060dbd8a00a52b7a33370096185eab838c5605878dbd168eccb64ad779"
+  "id": "f4425c4d39920c81f9482291476735f3ed39a856a72efa379e530d75f7a80316",
+  "sig": "519de55d76563b058b6d5883129a9bdc7e60c21150040dec4cdae386d2cd94f7800d989bef2377446ee93f368d207bc2973a69a7e886b50d55697d2303d49090"
 }

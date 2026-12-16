@@ -78,7 +78,7 @@ writeFileSync(
 </head>
 <body>
 <div id="stage"></div>
-<script type="module" src="./app.js"></script>
+<script type="module" src="./app.js?v=${createHash("sha256").update(readFileSync(join(out, "app.js"))).digest("hex").slice(0, 16)}"></script>
 </body>
 </html>
 `,
@@ -254,6 +254,16 @@ if (!announced.ok || !verifyOrigin(announced.value, parsed.value, new URL("/.wel
   throw Error("Invalid Forge door " + JSON.stringify(announced.errors));
 if (!process.argv.includes("--before-pictures")) {
   mkdirSync(join(out, "previews"));
+  // Offline starter bundles still reference the first signed panorama.
+  for (const hash of [
+    "b7e2e68c152d8cd9a26be8166c597fc2983bc12aef1f51c1645591554ac0bf27",
+    "817f848d5e8008ee96ed829c94222f48c31aed23c1410177f45fd7ef8140f8b1",
+  ]) {
+    const file = hash + ".webp";
+    const bytes = readFileSync(join(dir, "door", "previews", file));
+    if (createHash("sha256").update(bytes).digest("hex") !== hash) throw Error("Invalid starter preview");
+    writeFileSync(join(out, "previews", file), bytes);
+  }
   for (const type of ["pano", "pano-soft"]) {
     const image = world.previews.find((p) => p.type === type);
     const file = image.sha256 + ".webp";

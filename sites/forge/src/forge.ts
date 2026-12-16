@@ -215,7 +215,6 @@ export class Forge {
   private readonly signs: { sprite: THREE.Object3D; x: number; z: number; top: number }[] = [];
   /** The world's doorways, each stood on the ground under it, with the top of that ground (m). */
   private readonly doors: { sprite: THREE.Object3D; x: number; z: number; top: number }[] = [];
-  private readonly hands: (XRInputSource | null)[] = [null, null];
   /** Whether each hand's B or Y was down last frame: a press is its going down. */
   private readonly upper = [false, false];
   /** Whether each hand's trigger was down last frame: a stroke begins, or is refused, as it goes down. */
@@ -240,6 +239,7 @@ export class Forge {
   constructor(
     private readonly kit: WorldKit,
     recipe: Recipe,
+    private readonly hands: readonly (XRInputSource | null)[] = [null, null],
   ) {
     this.displayed = { recipe, root: null, history: recipe.edits, revision: 0, saved: false };
     this.requested = recipe.edits.length;
@@ -1571,27 +1571,11 @@ export class Forge {
     }
   }
 
-  /** A headset: which input source each of the kit's two controllers is. */
-  listenHeadset(windOnly = false): void {
-    const xr = () => this.renderer?.xr;
-    let tries = 0;
-    const hook = () => {
-      const x = xr();
-      if (!x) return void (tries++ < 600 && requestAnimationFrame(hook));
-      for (const i of [0, 1]) {
-        const c = x.getController(i);
-        c.addEventListener("selectstart", () => this.blockout.wind.touch());
-        if (windOnly) continue;
-        c.addEventListener("connected", (e) => void (this.hands[i] = (e as unknown as { data: XRInputSource }).data));
-        c.addEventListener("disconnected", () => {
-          if (this.hand === i) this.cancel();
-          this.hands[i] = null;
-          this.view.reset();
-          this.triggerWas[i] = false;
-        });
-      }
-    };
-    hook();
+  disconnectHand(i: number): void {
+    if (this.hand === i) this.cancel();
+    this.view.reset();
+    this.triggerWas[i] = false;
+    this.upper[i] = false;
   }
 
   private readonly aimOrigin = new THREE.Vector3();

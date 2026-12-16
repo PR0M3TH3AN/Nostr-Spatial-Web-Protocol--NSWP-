@@ -2,6 +2,19 @@
 
 The editor lives at https://forge.bitblocks.network/. Each listed project gets a stable path there, for example /emberwick. Its level comes from an exact signed Forge post. Visitors arrive in Explore and can edit a copy. Visiting alone leaves their last editing session intact.
 
+## Live alpha releases
+
+While Forge is in alpha the owner wants tested editor and first-party example changes shipped to the existing live doors. The editor always opens blank. The panorama illustrates Emberwick in Edit. No user draft, private save or community submission is included in this release scope. Keep the existing publisher, coordinates and routes. Keep the BitPortal starter list unchanged.
+
+Build the kit, run typechecking and Forge tests, and build the standalone site. Run the headset crossing regression from the repository root.
+
+```sh
+WORLD_DIST="$PWD/sites/forge/dist" WORLD_ORIGIN=https://forge.bitblocks.network FORGE_EDITOR=1 npm run trial -- trials/airlock-doors-vr.mjs
+npm run trial -- trials/forge-visitor.mjs
+```
+
+Deploy only the checked Forge dist to nswp-forge. All six example routes use that same runtime. For editor metadata changes update door/world.json, use preview.mjs if the image changed and sign the reviewed editor event with the Forge key. Use the example procedure below for changed example recipes or listings. Check live bytes and the origin manifest before publishing changed events. Read back all seven doors. Do not reissue unchanged posts or announcements on code-only deployments. Check the movement and trigger behavior on physical hardware separately.
+
 ## Share from the editor
 
 1. In My Worlds choose **Share current landscape publicly…**. A public post includes the editable landscape. Keep confidential work in local or private account saves.
