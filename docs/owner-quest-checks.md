@@ -68,6 +68,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 - **91. Can BitBrowser see through the headset's cameras during VR?** (three minutes; camera test build E of
   2026-12-14): the one thing phone-QR sign-in waits on. See 91 below.
+- **92. COMBATRIG's Quest tier** (five minutes; live since 2026-12-15, build 6ff405d3): the first of the fixes for your
+  "less than 20 fps" of tonight's play test. Not yet 72 Hz; whether it's better, and whether it looks wrong anywhere.
+  See 92 below.
 - **54. Signing in from your phone**: first, the fault you raised; live since 2026-12-07.
 - **72. Paste, and links in a room's chat** (three minutes; live since kit 0.148.0): what you asked for on
   2026-12-09. Do it before 68.
@@ -1870,3 +1873,19 @@ BitBrowser use its cameras while a world is in VR. Only your headset can answer.
 (`camera … RESULT yes` or `RESULT no`, flat and in VR); the orchestrator reads it from the drop page.
 Stay on 19d afterwards. Spend a minute or two in VR in COMBATRIG with the test log on; that run's log answers the graphics questions. **Scanning your phone's code is live** since 2026-12-15 (BitLogin ceb4898): open bitlogin.network/headset/ and press scan.
 
+## 92. COMBATRIG's Quest tier (five minutes; live since 2026-12-15, build 6ff405d3)
+Your play test at 19:00 ran COMBATRIG's field at 4–11 fps. This is the first fix: on a headset the game now starts at
+LOW graphics, with a smaller light set and a cheaper ground shader. Measured in a made-up Quest on the laptop: the seated
+field went from 21 to 31 fps there, with the desk unchanged. More fixes come after this one: shader warm-up behind the
+loader, then far fewer draw calls. So expect better, not smooth yet.
+
+1. In BitBrowser with the test log on, arrive at COMBATRIG from BitPortal as tonight, Deploy a contract, and play a
+   minute seated and a minute on foot.
+   - Expect: the log's `[quality]` line says `headset true` and `start low` (tonight's said `start high`). The
+     orchestrator reads it from the drop page.
+   - If you ever saved a graphics setting in COMBATRIG, that setting still wins. Settings → Video → RESET puts it on LOW.
+2. Look at the buildings, roads and ground in the field.
+   - Expect: the same world, a little plainer up close than at HIGH: no near-ground detail layer, lower clouds.
+
+**Say:** whether it feels better than tonight, and anything that looks broken (missing, black, flickering). The log
+gives the frame rates.
