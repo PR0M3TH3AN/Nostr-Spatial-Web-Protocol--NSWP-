@@ -147,20 +147,7 @@ class Batch {
     readonly mask: THREE.Texture | null,
     private readonly root: THREE.Object3D,
   ) {
-    this.material = new THREE.ShaderMaterial({
-      name: "nswp portal windows",
-      uniforms: {
-        softs: { value: softs },
-        mask: { value: mask },
-        useMask: { value: mask ? 1 : 0 },
-        // Never read (a window a ripple spreads on draws itself), but declared by the shared body.
-        rippleS: { value: PORTAL_WATER.rippleS },
-        ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE.Vector4(0, 0, -1e4, 0)) },
-      },
-      vertexShader: VERTEX,
-      fragmentShader: windowFragment(true),
-      side: THREE.DoubleSide,
-    });
+    this.material = materialFor(mask);
     this.mesh = this.make(8);
     root.add(this.mesh);
     // Its program made between frames before it is first shown; until then every window draws itself.
@@ -237,6 +224,34 @@ class Batch {
     // Held until its program is made: read back through the hold.
     return n > 0 && mesh.visible;
   }
+}
+/**
+ * The shared draw's material for windows cut out with `mask`: one for every scene, made as the first such window is
+ * (`batchPortalWindows`), not at its first frame. three draws what is solid in the order its materials were made
+ * before it looks at distance: made with the windows, it is drawn before the doorways' veils behind them (made at
+ * their first frame), as each window's own was, so what a window covers is never worked out. Made at its first frame
+ * instead, it came after the veils: on a software renderer, 16 windows of water took 55 ms a frame where they took 49.
+ */
+const materials = new Map<THREE.Texture | null, THREE.ShaderMaterial>();
+function materialFor(mask: THREE.Texture | null): THREE.ShaderMaterial {
+  let m = materials.get(mask);
+  if (m) return m;
+  m = new THREE.ShaderMaterial({
+    name: "nswp portal windows",
+    uniforms: {
+      softs: { value: softs },
+      mask: { value: mask },
+      useMask: { value: mask ? 1 : 0 },
+      // Never read (a window a ripple spreads on draws itself), but declared by the shared body.
+      rippleS: { value: PORTAL_WATER.rippleS },
+      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE.Vector4(0, 0, -1e4, 0)) },
+    },
+    vertexShader: VERTEX,
+    fragmentShader: windowFragment(true),
+    side: THREE.DoubleSide,
+  });
+  materials.set(mask, m);
+  return m;
 }
 const SCALE = new THREE.Matrix4();
 const CENTER = new THREE.Vector3();
@@ -354,8 +369,12 @@ function drawn(_renderer: THREE.WebGLRenderer, scene: THREE.Scene, window: THREE
 }
 
 let on = false;
-/** Turn the windows' shared draw on: done by the kit's doorways (home.ts) as they are loaded. */
-export function batchPortalWindows(): void {
+/**
+ * Turn the windows' shared draw on: done by the kit's doorways (home.ts) as each makes its window, with the arch it is
+ * cut out with, whose shared material is made now (`materialFor`).
+ */
+export function batchPortalWindows(mask: THREE.Texture | null = null): void {
+  materialFor(mask);
   if (on) return;
   on = true;
   whenWindowDrawn(drawn);

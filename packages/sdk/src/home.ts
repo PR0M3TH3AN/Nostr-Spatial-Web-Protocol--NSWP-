@@ -481,7 +481,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       // Windows taken out meanwhile are the caller's: forgotten here, so a doorway shown again and again holds no list.
       for (let i = windows.length - 1; i >= 0; i--) if (windows[i]!.parent !== target) windows.splice(i, 1);
       // Drawn with every other window of water in its scene (window-batch.ts) while it shows no full picture.
-      batchPortalWindows();
+      batchPortalWindows(archMaskTexture());
       const through = createPortalWindow(plane, pano, { ...windowOpts, mask: archMaskTexture() });
       if (keepPicture) through.userData.keepPicture = true;
       // The main place's door shows hyperspace, never a picture: the window is kept, for whoever asked, and not drawn.
