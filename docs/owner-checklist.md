@@ -4,7 +4,7 @@ Everything that waits on the owner, in one place. The orchestrator keeps it curr
 them, and adds new ones the day they come up. Nothing secret is written here. Quest checks have their full steps in
 [owner-quest-checks.md](owner-quest-checks.md); this list names them and says which come first.
 
-Last updated: 2026-12-16, evening.
+Last updated: 2026-12-16, late evening.
 
 ## On the computer (about 20 minutes in all)
 
@@ -24,15 +24,20 @@ Claimed on 2026-12-16 for your personal key (npub15jnt…), as an imported key. 
 Published by the orchestrator at your word on 2026-12-16: bitportal-kit@0.166.1, signed by the official key,
 read back from nos.lol and relay.primal.net. From now on the orchestrator publishes each release's plugin itself.
 
-### 4. BitUnlock, for BitRelay's paid plans (when you choose; nothing is blocked today)
+### 4. BitUnlock, for BitRelay's paid plans (under way)
 
-Paid plans are built and live but switched off. They go on sale only after these steps.
+Paid plans are built and live but switched off. On 2026-12-16 you chose your personal key (npub15jnt…) as the seller
+and said to deploy BitUnlock's site. BitUnlock's seller portal now has a Products form (bitunlock PRs 90–94, merged).
+The steps are in BitUnlock's docs/PAID_PATH_TEST.md; the orchestrator walks you through them in your Brave.
 
-- [ ] Set up the plan products (Plus and Creator, by term) in BitUnlock's seller portal, https://bitunlock.network/portal.
-- [ ] Complete one real order end to end.
-- [ ] Make sure your key can create the relay's account there.
-- [ ] Then say whether buying may open at bitlogin.network. It's closed until a full trial purchase in BitUnlock's test
-  setup has worked.
+- [x] Seller key chosen: your personal key. It is BitUnlock's admin key, so no allowlisting is needed.
+- [x] Deploy BitUnlock's site with the Products form: your word given; BitUnlock is deploying it.
+- [ ] Sign in at https://bitunlock.network/portal with your personal key and open your seller account (you sign in).
+- [ ] Connect your receive-only wallet there (you paste the NWC connection yourself).
+- [ ] Create the two plans in the Products form: Plus, 1,000 sats for 30 days; Creator, 5,000 sats for 30 days.
+- [ ] Say whether buying may open at bitlogin.network. First BitLogin runs a whole purchase with pretend money; the
+  listing-name fix it needed has been live since 2026-11-21.
+- [ ] Make one small real purchase of Plus (about 1,010 sats; as seller, 1,000 come back to you).
 
 ## In the headset (about 15 minutes, in this order)
 
