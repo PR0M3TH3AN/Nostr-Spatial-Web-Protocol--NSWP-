@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 export async function reviewTrial(page, mode, load, run, tools, inspector, hud, privateTrial) {
   const url = (mode === "desk" ? privateTrial?.invitePath : null) ?? "/?edit=woodland-dive";
   await load(url);
+  if (privateTrial?.firstHeadset) await privateTrial.checkFirstLogin(page);
   const root = await page.evaluate(() => window.__nswpTest.state.forge.root);
   const book = () =>
     page.evaluate(() => {

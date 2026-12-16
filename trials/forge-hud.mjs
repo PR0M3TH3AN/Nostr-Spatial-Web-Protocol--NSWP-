@@ -9,7 +9,7 @@ import { chromium } from "playwright-core";
 const dist = join(ROOT, "sites/forge/dist");
 const catalog = JSON.parse(readFileSync(join(ROOT, "sites/forge/door/catalog.json")));
 const headset = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
-const privateTrial = process.argv.includes("--inbox") ? await import("./forge-private.mjs") : null;
+const privateTrial = process.argv.includes("--inbox") || process.argv.includes("--runner") ? await import("./forge-private.mjs") : null;
 const origin = privateTrial ? "https://forge.bitblocks.network" : "https://forge.test";
 const browser = await chromium.launch({
   channel: "chrome",
@@ -464,7 +464,7 @@ async function profile(mode) {
 }
 try {
   // The inbox trial always starts at a desk. Its XR profile restores the pairing from that account.
-  const modes = privateTrial ? ["desk", "xr"]
+  const modes = privateTrial?.firstHeadset ? ["xr"] : privateTrial ? ["desk", "xr"]
     : process.argv.includes("--xr-only") ? ["xr"]
     : process.argv.includes("--overview") ? ["desk", "mobile"]
     : process.argv.includes("--comments") ? ["desk", "mobile", "xr"]

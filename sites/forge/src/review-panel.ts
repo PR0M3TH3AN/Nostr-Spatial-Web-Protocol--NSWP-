@@ -3,6 +3,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import { account } from "./cloud.js";
 import { catalog } from "./doors.js";
 import { localPrefix } from "./library.js";
+import { RunnerPermission } from "./review-runner.js";
 import { ReviewSync, type ReviewEntry } from "./review-sync.js";
 import { reviewer, clearProposal, chooseReviewer, restoreReviewer, sendReview } from "./review-send.js";
 import type { Comment, Notebook } from "./comments.js";
@@ -22,7 +23,8 @@ export class ReviewPanel {
   private inbox: ReturnType<typeof reviewer> = null;
   private confirmation = 0;
   private busy = false;
-  private restoring?: { owner: string; read: Promise<void> };
+  private restoring?: { owner: string; read: Promise<void>; allowed: boolean };
+  private needsMessages?: string;
 
   constructor(
     private current: () => Scope | undefined,
@@ -66,11 +68,19 @@ export class ReviewPanel {
 
   restore(signer: ReturnType<typeof worldSigner>) {
     const owner = account(signer);
-    if (!owner || this.restoring?.owner === owner) return;
-    const task = (this.restoring = { owner, read: restoreReviewer(signer) });
+    if (!owner) {
+      this.needsMessages = undefined;
+      this.restoring = undefined;
+      return;
+    }
+    const allowed = signer.more.includes("messages");
+    if (this.restoring?.owner === owner) return;
+    const task = (this.restoring = { owner, read: restoreReviewer(signer), allowed });
     void task.read
       .then(() => {
-        if (!this.same() || this.busy) return;
+        if (this.restoring !== task || account(signer) !== owner) return;
+        this.needsMessages = undefined;
+        if (!this.same() || (this.busy && this.inbox)) return;
         const next = reviewer(signer);
         if (this.inbox?.pubkey !== next?.pubkey || this.inbox?.paired !== next?.paired) {
           this.confirmation = 0;
@@ -78,13 +88,18 @@ export class ReviewPanel {
           this.refresh();
         }
       })
-      .catch(() => {
+      .catch((error) => {
+        if (this.restoring !== task || account(signer) !== owner) return;
+        this.needsMessages = error instanceof RunnerPermission ? owner : undefined;
         if (!this.same() || this.busy) return;
-        this.status = "Could not check account inbox. Reopen to retry.";
+        this.status = this.needsMessages ? "" : "Could not check account inbox. Reopen to retry.";
         this.refresh();
       })
       .finally(() => {
-        if (this.restoring === task) this.restoring = undefined;
+        if (this.restoring !== task) return;
+        this.restoring = undefined;
+        if (!task.allowed && account(signer) === owner && signer.more.includes("messages")) this.restore(signer);
+        else if (this.same()) this.refresh();
       });
   }
 
@@ -281,7 +296,15 @@ export class ReviewPanel {
         }),
     );
 
-    row("invite", "To pair an agent, open their inbox link while signed in.", () => browse() && !this.inbox);
+    const missing = () => browse() && !this.inbox;
+    const permission = () => missing() && this.needsMessages === this.owner && !signer.more.includes("messages");
+    row("runner-access", "Allow Messages to connect desktop inbox", permission, () => {
+      if (!requestMessages()) this.status = "Open the Arch and allow Messages.";
+      this.refresh();
+    }, "primary");
+    row("runner-notice", "Forge can read and send DMs. No feedback is sent on sign-in.", permission);
+    row("checking", "Checking account inbox…", () => missing() && !!this.restoring && !permission());
+    row("invite", "To pair an agent, open their inbox link while signed in.", () => missing() && !permission() && !this.restoring);
     const addressed = () => ready() && !!this.inbox;
     row(
       "recipient",
