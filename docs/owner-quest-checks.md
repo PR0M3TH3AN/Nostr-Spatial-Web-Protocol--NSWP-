@@ -56,6 +56,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **99. COMBATRIG's horizon, buildings and rails in your headset** (five minutes; once COMBATRIG #58 is live): the far
   hills your trial pictures were missing, with nothing floating in the sky, and the buildings, roads and railway the
   headset now draws in far fewer pieces. See 99 below.
+- **100. Send screenshots from the headset** (two minutes; once BitBrowser 19m is in the update feed): on the
+  laptop drop page, press Send screenshots and a picker comes up, and the picture arrives. See 100 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2004,3 +2006,21 @@ cockpit about 400 fewer draws a frame than before them. Measured only in a made-
 
 **Say:** whether the horizon looks right now; anything black, missing, floating or flickering, and at which step;
 and whether it feels smoother than your first COMBATRIG try. The log gives the frame rates.
+
+## 100. Send screenshots from the headset (two minutes; once BitBrowser 19m is in the update feed)
+
+Your words, 2026-12-16: "the send screenshots in does not work in this sent a laptop drop page". The picker never
+opened: every tab BitBrowser made took over its one file chooser, so a page's picker went to another tab, sometimes a
+hidden or closed one. BitBrowser 19m sends the picker to the tab you are using, and writes how each pick ended in the
+log. Tried only in BitBrowser's own tests (93 of 93), not on a Quest.
+
+1. **Update:** in BitBrowser, take the update it offers (19m), and open the laptop drop page.
+2. **Send a picture:** press Send screenshots.
+   - Expect: the headset's picker comes up over the page, showing your screenshots.
+3. **Pick one** and send it.
+   - Expect: the page says it was sent, and it reaches the laptop.
+4. **Cancel once:** press Send screenshots again and close the picker without choosing.
+   - Expect: the page is usable at once, and pressing Send screenshots again opens the picker again.
+
+**Say:** whether the picker came up and the picture arrived. If the picker doesn't show, the log's BitBrowserPrompt
+lines say why, and I can read them from here.
