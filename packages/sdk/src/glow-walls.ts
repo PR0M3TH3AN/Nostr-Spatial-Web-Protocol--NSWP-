@@ -18,9 +18,10 @@
  * owner, seeing it: "Keep the tint"). With motion turned down, the traces and motes stop where they are and the glow
  * stays.
  *
- * Costs: one draw for each wall (a quad, one material each for its own length), and one for the motes if any (a single
- * draw of points, moved in the vertex shader). Nothing per frame on the processor but a clock and, for a run whose
- * length is a function, reading it five times a second.
+ * Costs: one draw for all its walls (each a quad in one shape, its traces laid along it by a per-corner `aAt`), and one
+ * for the motes if any (a single draw of points, moved in the vertex shader). Nothing per frame on the processor but a
+ * clock and, for a run whose length is a function, reading it five times a second and writing the quads again when it
+ * changes.
  */
 import * as THREE from "three";
 import { hypot } from "@nswp/core";
