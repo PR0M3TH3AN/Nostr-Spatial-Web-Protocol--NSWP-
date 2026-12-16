@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A look from a world's page: `signer.look`, `makeLook` and `publishLook`** (NSWP-05, "Changing a look"; NSWP-10's `look`). `signer.look(parts, model?)` wires the signer's existing `look` ask. Parts are each on their list and the model is already saved. The visitor's sign-in address builds, shows and signs the note at their press. What comes back is checked to be exactly that look (`isLookAsked`), or carries why not. `makeLook` (core) checks a model against `LOOK_BUDGET`, reads its format from the file, and hashes it and its picture. `publishLook` saves them in public and asks for the look, keeping the visitor's current colours and shape. That is two or three presses for now (save, picture, sign), and one once BitLogin's look with the model's bytes is live. For the Forge.
+
 - **`makeItem` takes a script only for a held thing.** A kit runs an item's script only while it is in a hand (a hat runs nothing of its own), so a placed or worn thing's script would never run: it is refused, saying so, rather than published to sit idle. Scripts on placed and worn things, and a script's yes carried with the account, are written into the backlog as later steps.
 
 - **NSWP-17 vectors: a thing for sale, as its description is built** (`vectors/items.json`, `building`). Four more: for sale through a platform from its terms (a price for 30 days, a shop offered 10%), for sale for good with no shop, a sale that names no platform, and one that leaves the maker nothing (both refused, null). Each gives `maker`, the key its share is written under. For BitLogin's `item` ask once it signs sales, its next step.
