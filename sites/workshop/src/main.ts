@@ -92,7 +92,7 @@ void startWorld({
     addWall(shop.at([0, 0, -18.4]), 10, 3.4);
     kit.sign("addWall", "A run of wall, any length and height, in bays between posts.", [0, 0.62, -15.4], 1.3);
     // By the way in: three things to pick up, for anyone with a controller's grip or tracked fingers.
-    addTable(shop.at([2.3, 0, 3.4], 90), kit.soft);
+    kit.solid(addTable(shop.at([2.3, 0, 3.4], 90), kit.soft).footprint);
     kit.sign("Pick these up", "In a headset, squeeze a controller's grip on one, or pinch it with your fingers. Point and squeeze to take one from where you stand. Let go, and it goes home.", [2.3, 1.75, 3.4], 1.5);
     const pieces: [name: string, at: number, make: (b: MeshBuilder) => void][] = [
       ["a block", -0.36, (b) => b.box([0.12, 0.12, 0.12], [0, 0, 0], { bevel: 0.014, panel: { margin: 0.022, depth: 0.008, glow: 0.7 } })],

@@ -527,7 +527,7 @@ type TestHooks = {
   /** The doors' windows, where a preview is shown (null where none yet), and a ripple on one of them from a point. */
   windows?: () => (THREE.Mesh | null)[];
   /** The main place's door, where the kit placed one: where it is, and its middle and the floor before it on the screen. */
-  mainDoorView?: () => { at: number[]; mid: { x: number; y: number; ahead: boolean }; front: { x: number; y: number; ahead: boolean }; draws: number; triangles: number } | null;
+  mainDoorView?: () => { at: number[]; mid: { x: number; y: number; ahead: boolean }; front: { x: number; y: number; ahead: boolean }; draws: number; triangles: number; between: string[] } | null;
   rippleDoor?: (i: number, at: number[], strength?: number) => void;
   /** Where a crossing stands: arriving in the chamber, its doors opening, leaving, or none. */
   crossing?: () => string;
@@ -1286,7 +1286,35 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const geo = m.geometry;
       triangles += (geo.index ? geo.index.count : (geo.getAttribute("position")?.count ?? 0)) / 3;
     });
-    return { at: [at.x, at.z], mid: screen(at.clone().setY(at.y + 1.3)), front: screen(front), draws, triangles };
+    // What stands between the eyes and its face, as drawn: rays from where the camera is to nine points across its
+    // opening, each naming the first thing it meets before the door (a plinth, a lamp, a sign), if any. Glows (added
+    // light), what isn't drawn, and the visitor's own rig (camera, hands) don't count. For the trial's "nothing between".
+    const eye = camera.getWorldPosition(new THREE.Vector3());
+    const ray = new THREE.Raycaster();
+    ray.camera = camera;
+    const mine = (o: THREE.Object3D) => {
+      for (let x: THREE.Object3D | null = o; x; x = x.parent) if (x === g || x === camera.parent) return true;
+      return false;
+    };
+    const drawn = (o: THREE.Object3D) => {
+      for (let x: THREE.Object3D | null = o; x; x = x.parent) if (!x.visible) return false;
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      const ms = m === undefined ? [] : Array.isArray(m) ? m : [m];
+      return ms.some((x) => x.visible && x.blending !== THREE.AdditiveBlending && !(x.transparent && x.opacity < 0.3));
+    };
+    const between = new Set<string>();
+    for (const across of [-0.6, 0, 0.6])
+      for (const up of [0.5, 1.3, 2.2]) {
+        const to = g.localToWorld(new THREE.Vector3(across, up, 0.05));
+        const way = to.clone().sub(eye);
+        ray.set(eye, way.clone().normalize());
+        ray.far = way.length();
+        const hit = ray
+          .intersectObjects(scene.children, true)
+          .find((h) => ((h.object as THREE.Mesh).isMesh || (h.object as THREE.Sprite).isSprite) && !mine(h.object) && drawn(h.object));
+        if (hit) between.add(`${hit.object.name || hit.object.type} at ${hit.point.x.toFixed(1)}, ${hit.point.y.toFixed(1)}, ${hit.point.z.toFixed(1)}`);
+      }
+    return { at: [at.x, at.z], mid: screen(at.clone().setY(at.y + 1.3)), front: screen(front), draws, triangles, between: [...between] };
   };
   hooks.rippleDoor = (i, at, strength) => {
     const w = gates[i]?.window;

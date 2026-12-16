@@ -3106,8 +3106,13 @@ little to the left; then further out; straight ahead last), where the whole
 door with its wings, room in front to walk up to it and the floor back to
 them are all somewhere a visitor can stand (`canStand`), at least 3.5 m from
 the world's own doors, and hiding no more than a quarter of any of them as
-seen from where they arrive (`MAIN_DOOR_ROOM`). It faces them.
-`mainDoorTries` says why each spot before it was passed over. Where no spot is clear,
+seen from where they arrive (`MAIN_DOOR_ROOM`). Nothing a visitor can't
+stand in stands between them and its face: lines from where they arrive to
+its middle, its edges and halfway out are clear floor every quarter metre, so
+it is never behind a plinth, a lamp or a table that is a solid (`kit.solid`,
+the footprint `addPlinth`, `addLamp`, `addTable` and the like return). It
+faces them. `mainDoorTries` says why each spot before it was passed over ("no
+floor", "in the way", "near a door", "hides a door"). Where no spot is clear,
 none is placed; the Travel tab's first row still goes there. It is walked
 into, pointed at ("Cyberspace, at portal.example") and pressed as any door,
 and it goes as that first row does (`portal.main`).

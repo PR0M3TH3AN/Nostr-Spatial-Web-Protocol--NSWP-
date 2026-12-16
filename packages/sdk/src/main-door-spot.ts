@@ -73,7 +73,16 @@ export interface MainDoorSpot {
 
 /** A spot tried, with the points of floor (x, z) it needs a visitor able to stand on. */
 export interface MainDoorCandidate extends MainDoorSpot {
+  /** Every point: the door's own floor and room in front (`floor`), then the way to it from the arrival (`between`). */
   points: [number, number][];
+  /** The door's own floor, its width and the room in front to walk up to it. */
+  floor: [number, number][];
+  /**
+   * The view of its face from where they arrive: lines from there to its middle, to either side of its face and halfway
+   * there, a point every quarter metre, so nothing a visitor can't stand in (a plinth, a lamp, a table) stands between
+   * them and it (2026-12-16: in the Gallery the first spot was behind an exhibit's plinth).
+   */
+  between: [number, number][];
 }
 
 /** Each spot as tried, and why it was passed over: too near a door, it would hide one, or no floor. null: taken. */
@@ -82,7 +91,7 @@ export interface MainDoorTry {
   z: number;
   /** Degrees to the left of the way they face, and metres away (`MAIN_DOOR_SPOTS`). */
   spot: readonly [number, number];
-  why: "near a door" | "hides a door" | "no floor" | "not tried" | null;
+  why: "near a door" | "hides a door" | "no floor" | "in the way" | "not tried" | null;
 }
 
 const RAD = Math.PI / 180;
@@ -100,7 +109,8 @@ function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">): (MainDoorCandidate 
     const why = doors.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : null;
     // Its front (+Z) turned toward where they arrive.
     const facing = Math.atan2(ax - x, az - z) / RAD;
-    return { x: round(x), z: round(z), facing: round(facing), points: floorFor(ax, az, x, z), spot, why };
+    const { floor, between } = floorFor(ax, az, x, z);
+    return { x: round(x), z: round(z), facing: round(facing), points: [...floor, ...between], floor, between, spot, why };
   });
 }
 
@@ -112,15 +122,16 @@ function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">): (MainDoorCandidate 
 export function mainDoorCandidates(o: Omit<MainDoorSpotOptions, "canStand">): MainDoorCandidate[] {
   return spotsFor(o)
     .filter((c) => c.why === null)
-    .map(({ x, z, facing, points }) => ({ x, z, facing, points }));
+    .map(({ x, z, facing, points, floor, between }) => ({ x, z, facing, points, floor, between }));
 }
 
 /** Every spot as tried, in order, and why each before the one taken was passed over: for a trial, or a world's maker. */
 export function mainDoorTries(o: MainDoorSpotOptions): MainDoorTry[] {
   let taken = false;
-  return spotsFor(o).map(({ x, z, spot, why, points }) => {
+  const clear = (points: [number, number][]) => points.every(([px, pz]) => o.canStand(px, pz));
+  return spotsFor(o).map(({ x, z, spot, why, floor, between }) => {
     if (taken) return { x, z, spot, why: "not tried" };
-    const reason = why ?? (points.every(([px, pz]) => o.canStand(px, pz)) ? null : "no floor");
+    const reason = why ?? (!clear(floor) ? "no floor" : !clear(between) ? "in the way" : null);
     if (reason === null) taken = true;
     return { x, z, spot, why: reason };
   });
@@ -128,11 +139,13 @@ export function mainDoorTries(o: MainDoorSpotOptions): MainDoorTry[] {
 
 /** The first clear spot for the main door, or null. */
 export function mainDoorSpot(o: MainDoorSpotOptions): MainDoorSpot | null {
-  for (const c of mainDoorCandidates(o)) if (c.points.every(([x, z]) => o.canStand(x, z))) return { x: c.x, z: c.z, facing: c.facing };
-  return null;
+  const taken = mainDoorTries(o).find((t) => t.why === null);
+  if (!taken) return null;
+  const c = mainDoorCandidates(o).find((k) => k.x === taken.x && k.z === taken.z)!;
+  return { x: c.x, z: c.z, facing: c.facing };
 }
 
-function floorFor(ax: number, az: number, x: number, z: number): [number, number][] {
+function floorFor(ax: number, az: number, x: number, z: number): { floor: [number, number][]; between: [number, number][] } {
   const { halfWide, before } = MAIN_DOOR_ROOM;
   // The way to the arrival, flat: across the door and toward the one walking up to it.
   const tx = ax - x;
@@ -151,10 +164,21 @@ function floorFor(ax: number, az: number, x: number, z: number): [number, number
     [x + fx * before + sx * halfWide * 0.5, z + fz * before + sz * halfWide * 0.5],
     [x + fx * before - sx * halfWide * 0.5, z + fz * before - sz * halfWide * 0.5],
   ];
-  // And floor all the way back to where they arrive, so it isn't behind a wall or across a gap.
-  const steps = Math.max(2, Math.ceil(len / 0.5));
-  for (let i = 1; i < steps; i++) points.push([x + (tx * i) / steps, z + (tz * i) / steps]);
-  return points.map(([px, pz]) => [round(px), round(pz)]);
+  // And clear floor all the way from where they arrive to its face, as they see it: not behind a wall, across a gap,
+  // or behind anything standing there. Lines to its middle, to its edges and halfway out, every quarter metre.
+  const between: [number, number][] = [];
+  const { mainHalf } = MAIN_DOOR_ROOM;
+  for (const k of [0, -0.5, 0.5, -1, 1]) {
+    const ex = x + sx * mainHalf * k;
+    const ez = z + sz * mainHalf * k;
+    const lx = ax - ex;
+    const lz = az - ez;
+    const steps = Math.max(2, Math.ceil(Math.hypot(lx, lz) / 0.25));
+    // From a step out from its face (its own floor is `floor`'s) back to a step short of where they stand.
+    for (let i = 1; i < steps; i++) between.push([ex + (lx * i) / steps, ez + (lz * i) / steps]);
+  }
+  const r = (ps: [number, number][]) => ps.map(([px, pz]) => [round(px), round(pz)] as [number, number]);
+  return { floor: r(points), between: r(between) };
 }
 
 /**

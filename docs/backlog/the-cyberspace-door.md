@@ -37,7 +37,10 @@
     which keeps clear of the world's own doors and hides none of them from the arrival (`mainDoorSpot`, `packages/sdk/src/main-door-spot.ts`). Our worlds' page
     and Godot's `NswpVisitor` (`Nswp.place_main_door`, through `NSWP.mainDoorPlaces`, engine script version 32) do it
     by themselves; `mainDoor: false` (Godot: `main_door`) for none. The template takes it in its page after the kit
-    release. Trials: `trials/main-door-placed.mjs` (every world of ours, a press in the Grove, none without a main place,
+    release. Since 2026-12-16 (the orchestrator, after the Gallery's picture showed it behind an exhibit's plinth):
+    nothing a visitor can't stand in stands between the arrival and its face (lines to its middle, edges and halfway,
+    every quarter metre: "in the way"), our worlds' plinths, lamps, tables and plant are solids, and the trial's rays
+    from the eyes to nine points across its opening meet nothing first. Trials: `trials/main-door-placed.mjs` (every world of ours, a press in the Grove, none without a main place,
     draw calls) and `trials/godot-main-door.mjs`.
 - **The owner on the look (2026-12-11):** shown the trial's pictures (desk straight on, at an angle and close; the
   made-up headset and a phone straight on), and asked through the orchestrator whether the inside should be darker,

@@ -75822,11 +75822,12 @@ ${who2}`;
       const doors3 = o.doors ?? [];
       const why = doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : null;
       const facing = Math.atan2(ax - x, az - z) / RAD;
-      return { x: round2(x), z: round2(z), facing: round2(facing), points: floorFor(ax, az, x, z), spot, why };
+      const { floor, between } = floorFor(ax, az, x, z);
+      return { x: round2(x), z: round2(z), facing: round2(facing), points: [...floor, ...between], floor, between, spot, why };
     });
   }
   function mainDoorCandidates(o) {
-    return spotsFor(o).filter((c) => c.why === null).map(({ x, z, facing, points }) => ({ x, z, facing, points }));
+    return spotsFor(o).filter((c) => c.why === null).map(({ x, z, facing, points, floor, between }) => ({ x, z, facing, points, floor, between }));
   }
   function floorFor(ax, az, x, z) {
     const { halfWide, before } = MAIN_DOOR_ROOM;
@@ -75845,9 +75846,18 @@ ${who2}`;
       [x + fx * before + sx * halfWide * 0.5, z + fz * before + sz * halfWide * 0.5],
       [x + fx * before - sx * halfWide * 0.5, z + fz * before - sz * halfWide * 0.5]
     ];
-    const steps = Math.max(2, Math.ceil(len / 0.5));
-    for (let i = 1; i < steps; i++) points.push([x + tx * i / steps, z + tz * i / steps]);
-    return points.map(([px, pz]) => [round2(px), round2(pz)]);
+    const between = [];
+    const { mainHalf } = MAIN_DOOR_ROOM;
+    for (const k of [0, -0.5, 0.5, -1, 1]) {
+      const ex = x + sx * mainHalf * k;
+      const ez = z + sz * mainHalf * k;
+      const lx = ax - ex;
+      const lz = az - ez;
+      const steps = Math.max(2, Math.ceil(Math.hypot(lx, lz) / 0.25));
+      for (let i = 1; i < steps; i++) between.push([ex + lx * i / steps, ez + lz * i / steps]);
+    }
+    const r = (ps) => ps.map(([px, pz]) => [round2(px), round2(pz)]);
+    return { floor: r(points), between: r(between) };
   }
   function hides(at, door2, spot) {
     const lx = door2[0] - at[0];

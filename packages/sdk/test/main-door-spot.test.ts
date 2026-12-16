@@ -108,6 +108,40 @@ describe("the main door's spot", () => {
   });
 });
 
+describe("the main door's view from the arrival", () => {
+  // The Gallery as built: arriving at (0, 5) facing -z, its walls at x = ±5.2, its doors at (±1.7, -8.4), and six
+  // plinths at x = ±3.2, now solids (a visitor's body, 0.3 m, kept off their 0.7 m footprint as the page's solids do).
+  const plinths = [-3.2, 3.2].flatMap((x) => [2, -1.5, -5].map((z) => [x, z] as const));
+  const gallery = (x: number, z: number) =>
+    Math.abs(x) < 4.75 && z > -9.6 && z < 9 && !plinths.some(([px, pz]) => Math.abs(x - px) < 0.65 && Math.abs(z - pz) < 0.65);
+  const doors: [number, number][] = [[-1.7, -8.4], [1.7, -8.4]];
+
+  it("passes over a spot behind a plinth, saying something is in the way, and takes one with nothing between", () => {
+    const tries = mainDoorTries({ at: [0, 5], yaw: 0, canStand: gallery, doors });
+    // 2026-12-16: the first spot taken in the Gallery, (3.08, 1.06), stood behind the plinth at (3.2, 2).
+    const behind = tries.find((t) => t.x === 3.078 && t.z === 1.06);
+    expect(behind?.why).toBe("in the way");
+    const taken = tries.find((t) => t.why === null)!;
+    expect(taken).toBeDefined();
+    const c = mainDoorCandidates({ at: [0, 5], yaw: 0, doors }).find((k) => k.x === taken.x && k.z === taken.z)!;
+    expect(c.between.length).toBeGreaterThan(50);
+    expect(c.between.every(([x, z]) => gallery(x, z))).toBe(true);
+    expect(mainDoorSpot({ at: [0, 5], yaw: 0, canStand: gallery, doors })).toMatchObject({ x: taken.x, z: taken.z });
+  });
+
+  it("looks at the whole face: a thing beside the middle line still stands between", () => {
+    // A lamp's width, 0.8 m to the right of the line from the arrival to the first spot, a metre in front of it.
+    const first = mainDoorCandidates({ at: [0, 0], yaw: 0 })[0]!;
+    const len = Math.hypot(first.x, first.z);
+    const [fx, fz] = [-first.x / len, -first.z / len];
+    const [lx, lz] = [first.x + fx * 1 - fz * 0.8, first.z + fz * 1 + fx * 0.8];
+    const lamp = (x: number, z: number) => Math.hypot(x - lx, z - lz) > 0.3;
+    expect(lamp(first.x + fx, first.z + fz)).toBe(true); // the middle line passes it
+    const tries = mainDoorTries({ at: [0, 0], yaw: 0, canStand: lamp });
+    expect(tries[0]!.why).toBe("in the way");
+  });
+});
+
 describe("an engine's main door (NSWP.mainDoorPlaces)", () => {
   it("names no place and no spots where the visitor's client names no main place", () => {
     expect(JSON.parse(mainDoorPlaces(JSON.stringify({ at: [0, 0], yaw: 0 })))).toEqual({ place: null, spots: [] });

@@ -130,7 +130,7 @@ const open = async (name, main, headset = false) => {
     ev(() => {
       const v = window.__nswpTest.mainDoorView?.() ?? null;
       if (!v) return null;
-      return { at: v.at.map((n) => Math.round(n * 100) / 100), screen: v.mid, front: v.front, draws: v.draws, triangles: v.triangles };
+      return { at: v.at.map((n) => Math.round(n * 100) / 100), screen: v.mid, front: v.front, draws: v.draws, triangles: v.triangles, between: v.between };
     });
   const calls = async () => {
     const seen = [];
@@ -295,6 +295,9 @@ try {
         check(n("in view from where the visitor arrives"), inView, d);
         results[n("where")] = d.at;
         results[n("the door's own cost")] = { draws: d.draws, triangles: d.triangles };
+        // Seen from where they arrive, nothing stands in front of its face: the page's rays from the eyes to nine points
+        // across its opening meet nothing first (2026-12-16: the Gallery's first spot was behind an exhibit's plinth).
+        check(n("nothing stands between the arrival and the door's face"), d.between.length === 0, d.between);
         check(n(`the door itself is at most ${DOOR_DRAWS} draws and ${DOOR_TRIANGLES} triangles`), d.draws <= DOOR_DRAWS && d.triangles <= DOOR_TRIANGLES, { draws: d.draws, triangles: d.triangles });
       }
       withDoor = await w.calls();
