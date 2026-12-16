@@ -7,7 +7,13 @@ import { ATLAS_GUTTER, ATLAS_PAGE, AtlasLabel, LabelAtlas, makeLabel, setLabelTe
 
 /** These atlases' page: 1024², small enough to fill in a test (the kit's shared atlas is `ATLAS_PAGE`, 2064²). */
 const PAGE = 1024;
-const pen = new Proxy({}, { get: (_t, key) => (key === "measureText" ? () => ({ width: 10 }) : () => {}), set: () => true });
+const pen = new Proxy(
+  {},
+  {
+    get: (_t, key) => (key === "measureText" ? () => ({ width: 10 }) : key === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}),
+    set: () => true,
+  },
+);
 const g = globalThis as Record<string, unknown>;
 const standIns = () => {
   g.document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
@@ -337,4 +343,34 @@ describe("textSprite and speechSprite", () => {
     expect(bubble.material.transparent).toBe(true);
     bubble.material.dispose();
   });
+});
+
+describe("createHalo", () => {
+  it("draws a world's halos as one batch of added light, each in its own colour, apart from the words", async () => {
+    const { createHalo } = await import("../src/home.js");
+    const { textSprite } = await import("../src/presence.js");
+    const { labelAtlas } = await import("../src/label-atlas.js");
+    const { scene, camera } = world();
+    const { r } = renderer();
+    const colours = ["#ff3366", "#33ccff", "#ffcc00", "#66ff99", "#cc66ff", "#ffffff", "#ff9933", "#3366ff"];
+    const halos = colours.map((c, i) => {
+      const h = createHalo(c, 1.2);
+      h.position.set(i * 2 - 7, 1.64, -3);
+      scene.add(h);
+      return h;
+    });
+    const signs = [textSprite("One", "#fff", 2), textSprite("Two", "#fff", 2)];
+    scene.add(...signs);
+    draw(scene, camera, r);
+    expect(halos.every((h) => h instanceof AtlasLabel && labelAtlas.labels.includes(h as AtlasLabel))).toBe(true);
+    expect(halos.map((h) => h.material.color.getHexString())).toEqual(colours.map((c) => c.slice(1)));
+    expect(halos[0]!.scale.toArray()).toEqual([1.2, 1.2, 1.2]);
+    const batches = labelAtlas.batchesOf(scene);
+    expect(batches.length).toBe(2);
+    const added = batches.find((b) => b.material.blending === THREE.AdditiveBlending)!;
+    expect(added.mesh.count).toBe(8);
+    expect(added.material.depthWrite).toBe(false);
+    expect(batches.find((b) => b !== added)!.mesh.count).toBe(2);
+    for (const o of [...halos, ...signs]) o.material.dispose();
+  }, 60_000);
 });

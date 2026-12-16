@@ -21,7 +21,7 @@ import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPER
 import { hyperspaceMaterial, leadsToMainPlace, mainDoorDetail, mainDoorFrameGeometry, mainDoorStill } from "./main-door.js";
 import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, addTable, addWall, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH } from "./models.js";
 import { createPortalWindow, textSprite, type PortalWindowOptions } from "./three.js";
-import { setLabelText } from "./label-atlas.js";
+import { makeLabel, setLabelText, type LabelMaker } from "./label-atlas.js";
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
 import type { Offer } from "@nswp/core";
 import { mayFetchUnasked } from "./unasked.js";
@@ -563,12 +563,11 @@ async function hangPicture(url: string, sha256: string, picture: THREE.Mesh, max
   }
 }
 
-let haloTexture: THREE.Texture | null = null;
-/** A soft round glow, to put round something that gives off light. */
-export function createHalo(color: THREE.ColorRepresentation, size: number): THREE.Sprite {
-  if (!haloTexture) {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 128;
+/** A halo's glow, painted once for each: white, fading out from the middle. Its colour is the sprite's tint. */
+const haloLook: LabelMaker = {
+  paint(canvas) {
+    canvas.width = 128;
+    canvas.height = 128;
     const g = canvas.getContext("2d")!;
     const fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     fade.addColorStop(0, "rgba(255,255,255,0.9)");
@@ -577,9 +576,15 @@ export function createHalo(color: THREE.ColorRepresentation, size: number): THRE
     fade.addColorStop(1, "rgba(255,255,255,0)");
     g.fillStyle = fade;
     g.fillRect(0, 0, 128, 128);
-    haloTexture = new THREE.CanvasTexture(canvas);
-  }
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  },
+  shape() {},
+};
+/**
+ * A soft round glow, to put round something that gives off light. Drawn from the shared label atlas: added light
+ * comes out the same in any order, so a world's halos are one draw together, where each was a draw of its own.
+ */
+export function createHalo(color: THREE.ColorRepresentation, size: number): THREE.Sprite {
+  const halo = makeLabel("halo", haloLook, { color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   halo.scale.setScalar(size);
   return halo;
 }

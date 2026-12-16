@@ -3089,7 +3089,9 @@ door.
 
 Every label the kit writes is drawn from one shared atlas (`label-atlas.ts`):
 `textSprite` and `speechSprite`, so door names, the starter worlds' boards, the welcome
-sign, people's name cards and speech bubbles. Each was a draw of its own (a
+sign, people's name cards and speech bubbles, and the soft glows of `createHalo` and
+`kit.halo` (added light comes out the same in any order, so all of a world's halos are
+one draw together). Each was a draw of its own (a
 sprite with its own texture); now every label on a page of the atlas is one
 draw, a page for each eye in a headset. Six of the eight starter worlds had
 their labels as their biggest cost (9 to 19 draws an eye).
