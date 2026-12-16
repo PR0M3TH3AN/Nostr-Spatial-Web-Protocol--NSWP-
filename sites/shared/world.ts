@@ -9,7 +9,7 @@
  * `window.__nswpTest` is for automation.
  */
 import * as THREE from "three";
-import { arrival, configure, portal, type PortalDestination } from "nswp-sdk";
+import { arrival, configure, createLeadHand, portal, type PortalDestination } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
@@ -1991,6 +1991,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return i >= 0 && doorLit(doorFar(i)) ? i : -1;
   };
   const controllers: THREE.Group[] = [];
+  // Which hand pointing follows when both point (`createLeadHand`): the one that last pressed, or moved of itself.
+  const leadHand = createLeadHand();
   for (let i = 0; i < 2; i++) {
     const c = renderer.xr.getController(i);
     c.add(
@@ -2001,6 +2003,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     );
     // A trigger pressed on a client's Airlock card may drag what scrolls on it, until it is let go.
     c.addEventListener("selectstart", () => {
+      // The hand that presses leads: what is lit is what it points at (`createLeadHand`).
+      leadHand.pressed(i);
       aimDoorFrom(c);
       crossing.dragStart(i, raycaster);
     });
@@ -3001,13 +3005,24 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       guard("looking", () => dragLook.update(dt, { walking: false, active: false }));
       let button = null as string | null;
       let cardAimed = null as string | null;
-      for (const [hand, c] of controllers.entries()) {
-        if (!c.visible) continue;
+      // Both hands may point: the lead hand's target is lit, and the other's only where the lead points at nothing. One
+      // thing lit, never two, and always what a press of the lead would press (Worlds, 2026-12-16: the right hand's row
+      // stayed lit while the left pressed another). The lead is the hand that last pressed, or moved of itself.
+      let lit = null as number | null;
+      const at = new THREE.Vector3();
+      const toward = new THREE.Vector3();
+      const poses = controllers.map((c) =>
+        c.visible ? { at: c.getWorldPosition(at).toArray() as [number, number, number], toward: c.getWorldDirection(toward).toArray() as [number, number, number] } : null,
+      );
+      for (const hand of leadHand.order(poses, t)) {
+        const c = controllers[hand]!;
         aimFrom(c);
         crossing.dragMove(hand, raycaster);
+        if (lit !== null) continue;
         const onCard = crossing.pick(raycaster);
         if (onCard) {
           cardAimed = onCard;
+          lit = hand;
           continue;
         }
         // The menu and the keyboard first, in a step of their own: pointing at them works whatever the rest does.
@@ -3021,7 +3036,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         });
         guard("pointing at doors and the floor", () => {
           const door = aimFrom(c);
-          tile = offerAt() ?? tile;
+          const offer = offerAt();
+          if (offer) tile = offer;
           if (onMenu || onPanel) return;
           if (door >= 0) aimed = door;
           const spot = door >= 0 ? null : floorUnder();
@@ -3031,10 +3047,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
             // Dim while the last step is still being paid for: a press now would do nothing.
             (reticle.material as THREE.MeshBasicMaterial).opacity = pace.ready ? 0.8 : 0.22;
           }
+          if (offer || door >= 0 || spot) lit = hand;
         });
         if (onMenu) button = onMenu;
         else if (onPanel) panelAimed = onPanel;
+        if (onMenu || onPanel) lit = hand;
       }
+      // For the trials: the hand whose target is lit, and what it is.
+      state.aimLit = { hand: lit, lead: leadHand.lead, menu: button, panel: panelAimed, door: aimed >= 0 ? aimed : null, card: cardAimed };
       guard("the menu", () => xrConsole.aim(button));
       guard("the crossing's card", () => crossing.aim(cardAimed));
     } else {
