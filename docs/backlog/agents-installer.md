@@ -1,4 +1,4 @@
-# The Agents program as an easy installer
+# BitAgents: the Agents program as an easy installer
 
 - **Asked:** 2026-12-15, by the owner: "can we make the runner an additional nice download file on the bitbrowser
   site once we work out all the kinks. It should be pretty simple. Just a login for bitlogin i think and maybe some
@@ -14,7 +14,7 @@
 
 ## Its name and look
 
-- **Name (the orchestrator's recommendation, for the owner's word): BitAgents.**
+- **Name: BitAgents** (the owner, 2026-12-15: "Yes, BitAgents").
   - It sits with BitBrowser, BitLogin and BitPortal, and says what it is.
   - It matches the "Agents" panel in VR, which shows the same sessions.
   - Other names considered: "BitBrowser Agents", which ties it to the browser but is long, and "BitBridge", which is
