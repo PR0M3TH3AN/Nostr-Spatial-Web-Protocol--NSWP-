@@ -2,7 +2,7 @@
 
 **Asked:** 2026-12-15, by the orchestrator, for [BitPortal Agents](bitportal-agents.md). The owner wants the Agents panel in VR in every world ("VR is the point"). The shell can't draw into a world's VR session, because the world's page owns it. What's the least the kit could do to show a shell panel there, with the world's own code unable to read the panel or send its commands? And what could a world still see?
 
-**Status:** a design, written first. No code. NSWP builder, 2026-12-15.
+**Status:** a design, written first, NSWP builder, 2026-12-15. Way 3 is built: see "Way 3, as built".
 
 ## In one paragraph
 
@@ -80,10 +80,10 @@ Until 1 and 2 are answered on a headset, this is a route to try, not a plan.
 ### 3. Step out to BitPortal's room (works in every browser today)
 
 - The **Agents** row in a world's headset console takes the visitor through the Airlock to BitPortal's own room. There, BitPortal's page owns the session and draws the panel itself.
-- **Back** takes them through the Airlock to the world, at the spot they left from (an entry point, as doors already carry).
+- **Back** takes them through the Airlock to the world, at the spot they left from.
 - It stays in VR: crossings already ask for the next headset session at once.
 
-**The kit's part:** nothing new. It's a door with a return address.
+**The kit's part:** a door with a return address, and a mark in the world's own tab so it puts them back where they stood. Built: see "Way 3, as built" below.
 
 **What a world sees:** a visitor who left and came back, as through any door. Not why, and nothing of the panel.
 
@@ -109,7 +109,7 @@ In each place the visitor is, the Agents row uses the first of these that works 
 3. **A browser that offers DOM Overlay with a frame you can press:** the shell's frame (2), once tried.
 4. **Anywhere else:** step out to BitPortal's room and back (3).
 
-The visitor sees one Agents row in every world. What changes is how it opens, and the row says so when it means a crossing ("Agents · opens in BitPortal's room").
+The visitor sees one Agents row in every world. What changes is how it opens, and the row says so when it means a crossing ("Agents · opens in your room", the orchestrator's answer below).
 
 **What I recommend building first:** 1 and 3. Neither needs new kit code. 1 is BitPortal's page plus BitBrowser's row, and 3 is a door. Then 4 for own worlds, which is the owner's case while building. Then 2, after a check on the Quest.
 
@@ -118,10 +118,29 @@ The visitor sees one Agents row in every world. What changes is how it opens, an
 - Nothing the panel does is held back in VR. Each route shows the whole panel: the list, typing, answering, voice and clips.
 - The only line drawn is that **a world whose code isn't the visitor's never draws the panel.** That isn't a privacy rule taken away from the visitor. It's that such a world could command their computers. The owner said the power of his key is stated plainly, not held back (bitportal-agents.md), and this keeps that power in his own hands, not a world's.
 
-## Questions for the owner
+## The answers (the orchestrator, 2026-12-15)
 
-1. **Own worlds by a listed key** (4): is "worlds announced by a key you've listed as yours" the right line? For him that's the official key and his personal one.
-2. **The step-out route's words** (3): "Agents · opens in BitPortal's room", or another way of saying it costs a crossing.
+1. **Own worlds by a listed key** (4): yes. Own worlds are worlds announced by a key the visitor has listed as theirs. For the owner, that's the official key and his personal one.
+2. **The step-out route's words** (3): **"Agents · opens in your room"**.
+
+The order to build: 1 and 3, then 4, then 2.
+
+## Way 3, as built
+
+**In every world** (the kit's menu, under Travel, a Three.js world's and an engine's alike): a row **"Agents · opens in your room"** (`agentsAction`, packages/sdk/src/ui/agents-row.ts; `agentsRow` in an engine's menu). It's shown only towards a client on a site the page names (`namedHere`), like the sign-in row. Under a client that draws the menu (BitPortal's frame at a desk) the world doesn't describe it upward: the client's own Agents stands in its place.
+
+**Pressing it:**
+1. The world's `leaving` brings its crossing's room up, as through any door.
+2. The kit marks the world's own tab to come back where they stood (`markComingBack`, packages/sdk/src/stay.ts). The page already keeps where they stand every second and as it goes.
+3. It goes to the visitor's Airlock with the world's own door and **`who=agents`** (`portal.ask("agents")`; core's `buildAirlockUrl(..., { who: "agents" })`). The visitor's state rides on the link as through any door: `xr=1`, `joined=1`, `form`, `set`, `moving`.
+
+**What BitPortal reads**, exactly:
+1. **The Airlock** (`/go/`): `parseAirlockFragment(location.hash).who === "agents"`, from @nswp/core at the release after this change. An older core reads no `who` there, and the Airlock takes the visitor straight back through the door. So BitPortal takes up the new core before worlds take up the kit with the row.
+2. In src/go/airlock.ts's `req.who` branch, the door is kept as it is for `who=1` and `who=look` (`whoDoorFrom` and `keepWhoDoor` need no change: they take any `who`), and the visitor moves on carried to **`/walk/#back&agents`**, plus `&xr=1` when `req.immersive`.
+3. **The room** (src/walk/main.ts): a fragment part `agents` opens the room's menu on its Agents panel, arriving as one coming back (`back`). The way back is the kept door (`readWhoDoor`), offered as it is after `look`: "Back to *world*" goes to the Airlock with the kept hash, which checks the door like any other.
+4. Nothing else is on the link. Which agent, which conversation, where they stood: none of it. The panel opens as BitPortal last showed it, which is the same session as on the desktop apps (the owner's first rule).
+
+**Coming back:** the world's page sees an arrival through its own door. Where it finds its tab's mark (within 30 minutes, BitPortal's `WHO_DOOR_LASTS` too, read once), it puts them where they stood, facing as they faced, on the floor they stood on: `createStay().cameBack` (sites/shared/world.ts; the template's page once it takes up this kit). The mark is in the world's own tab storage, so no link can write it. An engine's world (Godot) comes back at the entry point it arrives by, until its addon keeps where they stand.
 
 ## Checks to add to the owner's Quest list, when 2 is tried
 

@@ -357,6 +357,20 @@ export function changeLook(state?: string): boolean {
   return true;
 }
 
+/**
+ * The visitor asked to see their agents: their own client's to show, in its room (BitPortal Agents), never a world's.
+ * This leaves for it with the door back here, by the crossing's room, as every way out does. The menu offers it under
+ * Travel (an `agents` event, "Agents · opens in your room"); call this then, or from a button of your own. Returns
+ * false, and does nothing, towards a client on a site this page doesn't name, or with none.
+ */
+export function agents(state?: string): boolean {
+  const host = identityHost();
+  if (host === null) return false;
+  const st = stateOf(state);
+  leaveThen({ title: "Your agents", address: host }, () => void portal.ask("agents", st));
+  return true;
+}
+
 /** Take the visitor to their doors: for a world that is someone's home, which offers this where it offers the way home. */
 export function doors(state?: string): boolean {
   const airlock = portal.airlockFor();

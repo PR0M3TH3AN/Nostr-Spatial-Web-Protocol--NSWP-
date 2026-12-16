@@ -45,6 +45,7 @@ import { ARM_MENU, ARM_TILE } from "./arm-up.js";
 import { reportSettings } from "./settings.js";
 import { enginePresence } from "./engine-presence.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
+import { AGENTS_ROW } from "./ui/agents-row.js";
 import { accountAction, filesAction, libraryAction, hereAs, identityHost, identitySection, identityWords, onHereAs, signerAction, signerNamed, worldGate, worldPeople, worldSaves } from "./ui/identity.js";
 // Loaded with the script, so that the page's `here` says this world speaks the menu's words (menu-above.ts): where
 // its client above has the menu, this script draws none, and describes what the engine added upward.
@@ -314,6 +315,11 @@ export function roomChanged(state: string): void {
  * (`identityHost`), and never as a second sign-in where a signer was named. Each tells the engine (`figure`,
  * `identity`). The page's own sign-in rows are offered whatever brought them.
  */
+/** The Agents row (ui/agents-row.ts), told to the engine, which leaves with `agents()` as it leaves with `sign_in()`. */
+export function agentsRow(tell: () => void): UiAction {
+  return { id: "agents", section: "travel", icon: "chat", label: AGENTS_ROW.label, short: AGENTS_ROW.short, hidden: () => identityHost() === null, act: tell };
+}
+
 export function whoRows(tell: (type: "figure" | "identity") => void): UiAction[] {
   return [
     { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", hidden: () => identityHost() === null, act: () => tell("figure") },
@@ -412,6 +418,8 @@ export function menu(options?: string): string {
     c.addSection(identitySection());
     c.add(
       ...whoRows((type) => tell({ type })),
+      // Their agents, in their own room, and back here (ui/agents-row.ts): the engine leaves with `agents()`.
+      agentsRow(() => tell({ type: "agents" })),
       // The same sign-in as in a Three.js world: a window of their own sign-in address, where they say yes. The card
       // at the head of You, and the words at the top of the view when they are signed in, come with it (ui/hud.ts).
       signerAction(c, { presenting: () => vr.presenting }),

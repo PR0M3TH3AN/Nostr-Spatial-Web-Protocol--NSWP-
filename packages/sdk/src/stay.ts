@@ -20,6 +20,11 @@
  * A refresh always ends a headset session: that is the browser's rule, not
  * ours. `headset` says they were in one, so the way back in can be offered
  * first and alone.
+ *
+ * Coming back from their own room is the other time they are put back where they stood: the menu's Agents row
+ * (ui/agents-row.ts) marks this tab before it leaves (`markComingBack`), and the arrival that brings them back finds
+ * the mark (`cameBack`). The page puts them back even though they arrived: `context && !stay.cameBack ? null :
+ * stay.before`. The mark is the world's own, in this tab, and lasts `STAY_BACK_SEC`: a link can't write it.
  */
 
 export interface Stood {
@@ -49,6 +54,32 @@ export function cleanStood(input: unknown, now: number, maxAgeSec = 12 * 3600): 
   return { x: s.x, ...y, z: s.z, yaw: ((s.yaw % 360) + 360) % 360, headset: s.headset === true, at: s.at };
 }
 
+/** How long a mark to come back where they stood lasts: their agents may keep them a while. */
+export const STAY_BACK_SEC = 30 * 60;
+
+type Kept = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const pathNow = () => (typeof location === "undefined" ? "" : location.pathname);
+const sessionOrNull = (): Kept | null => {
+  try {
+    return sessionStorage;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Mark this tab: the visitor is leaving for their own room and coming back, so the next arrival here puts them where
+ * they stood (`Stay.cameBack`). Called just before they go; what `keep` last kept is where they stood.
+ */
+export function markComingBack(o: { name?: string; storage?: Kept | null; now?: () => number } = {}): void {
+  const storage = o.storage === undefined ? sessionOrNull() : o.storage;
+  try {
+    storage?.setItem(`nswp:stood-back:${o.name ?? pathNow()}`, String((o.now ?? (() => Math.floor(Date.now() / 1000)))()));
+  } catch {
+    /* they arrive at the entrance */
+  }
+}
+
 /** Whether this page came up because it was refreshed. */
 export function wasRefreshed(): boolean {
   try {
@@ -60,8 +91,10 @@ export function wasRefreshed(): boolean {
 }
 
 export interface Stay {
-  /** Where they stood before a refresh brought this page up, or null on any other kind of arrival. */
+  /** Where they stood before a refresh brought this page up, or before they left for their own room and came back; null on any other kind of arrival. */
   readonly before: Stood | null;
+  /** They are coming back from their own room (`markComingBack`, within `STAY_BACK_SEC`): put them where they stood, though they arrived. Read once. */
+  readonly cameBack: boolean;
   keep(now: { x: number; y?: number; z: number; yaw: number; headset: boolean }): void;
   /** Forget it: they left on purpose. */
   clear(): void;
@@ -75,17 +108,29 @@ export function createStay(o: { name?: string; refreshed?: boolean; storage?: Pi
   } catch {
     /* a browser that won't keep anything: every load is an arrival */
   }
-  const key = `nswp:stood:${o.name ?? (typeof location === "undefined" ? "" : location.pathname)}`;
+  const key = `nswp:stood:${o.name ?? pathNow()}`;
+  const backKey = `nswp:stood-back:${o.name ?? pathNow()}`;
+  let cameBack = false;
+  try {
+    const marked = Number(storage?.getItem(backKey));
+    if (storage?.getItem(backKey) != null) storage.removeItem(backKey);
+    cameBack = Number.isFinite(marked) && marked > 0 && marked <= now() + 60 && now() - marked <= STAY_BACK_SEC;
+  } catch {
+    /* not coming back */
+  }
   let before: Stood | null = null;
-  if (o.refreshed ?? wasRefreshed()) {
+  if (cameBack || (o.refreshed ?? wasRefreshed())) {
     try {
       before = cleanStood(JSON.parse(storage?.getItem(key) ?? "null"), now());
     } catch {
       /* nothing kept */
     }
   }
+  // Coming back with nowhere kept is no coming back: they arrive as anyone does.
+  if (!before) cameBack = false;
   return {
     before,
+    cameBack,
     keep(s) {
       const stood = cleanStood({ ...s, at: now() }, now());
       if (!stood) return;

@@ -29,6 +29,7 @@ import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, watchFov } from "./desk.js";
 import { freshAction } from "./ui/fresh.js";
 import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, signerAction, type Leaving } from "./ui/identity.js";
+import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
@@ -694,8 +695,10 @@ export async function addViewControls(
   // to (a client's own room, a world opened by itself with no Airlock named) has none.
   // Who they are and how they look are offered only towards a client on a site this page names (`identityHost`): the
   // figure and identity rows hide themselves for any other. The page's own sign-in is offered whatever brought them.
+  const leaving: Leaving = async (to) => ({ ...(await d.leaving?.(to)), xrSession: d.renderer.xr.getSession() });
+  // Their agents: their own client's to show, in its room, and back here where they stood (ui/agents-row.ts).
+  if (!controls.has("agents") && portal.airlockFor() !== null) controls.add(agentsAction(controls, leaving));
   if (!controls.has("identity") && portal.airlockFor() !== null) {
-    const leaving: Leaving = async (to) => ({ ...(await d.leaving?.(to)), xrSession: d.renderer.xr.getSession() });
     controls.addSection(identitySection());
     controls.add(figureAction(controls, leaving), identityAction(controls, leaving), signerAction(controls, { presenting: () => d.renderer.xr.isPresenting }), accountAction(controls, { presenting: () => d.renderer.xr.isPresenting }), filesAction(controls, { presenting: () => d.renderer.xr.isPresenting }), libraryAction(controls, { presenting: () => d.renderer.xr.isPresenting }));
     // BitLogin inside VR, where the visitor chose it (ui/vr-way.ts): its questions, drawn here, flat and in a headset.
@@ -735,7 +738,7 @@ export { worldPlay, WORLD_BODIES_MOST, type WorldBody, type WorldLanded, type Wo
 export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, type Comfort, type PadState } from "./actions.js";
 export { addPanelControls, createPanels, type Panel, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
 export { LIBRARY_LIMITS, PANEL_LIMITS, PANEL_LOOKS, type LibraryItem, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource } from "./panel-store.js";
-export { createStay, wasRefreshed, type Stay, type Stood } from "./stay.js";
+export { createStay, markComingBack, STAY_BACK_SEC, wasRefreshed, type Stay, type Stood } from "./stay.js";
 export { watchFresh, type Fresh, type FreshOptions } from "./fresh.js";
 export { freshAction } from "./ui/fresh.js";
 export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, DRAG_LOOK, dragTurn, FACE_RATE, LEVEL_RATE, levelled, TILT_LIMIT, KEY_TURN, PATH_MOST, reachOf, RUN, TAP_REACH, TOP_SPEED, WALK_SPEED, type StepPace, type Stroll } from "./stroll.js";
@@ -760,6 +763,7 @@ export { whenSessionGranted } from "./ui/headset.js";
 export { arriveImmersive, arrivalTimes, sayInputSources, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
+export { agentsAction, AGENTS_ROW };
 export { byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
 export { addVrWayControls, VR_WAY_TABS, type VrWayControlsOptions } from "./ui/vr-way-controls.js";
 export { OWN_PAGE_WORDS } from "./ui/vr-way.js";

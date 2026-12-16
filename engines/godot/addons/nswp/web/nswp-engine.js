@@ -27,6 +27,7 @@ var NSWP = (() => {
     KIT: () => KIT,
     VERSION: () => VERSION,
     acoustics: () => acoustics,
+    agents: () => agents,
     armTiles: () => armTiles,
     armTilesPixels: () => armTilesPixels,
     arrival: () => arrival2,
@@ -6054,7 +6055,7 @@ var NSWP = (() => {
       parts4.push(`url=${encodeURIComponent(dest.url)}`);
     if (dest.entryPoint)
       parts4.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
-    parts4.push(...opts.ask ? ["ask=1"] : [], ...opts.who === "look" ? ["who=look"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
+    parts4.push(...opts.ask ? ["ask=1"] : [], ...opts.who === "look" ? ["who=look"] : opts.who === "agents" ? ["who=agents"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
     u.hash = parts4.join("&");
     return u.href;
   }
@@ -17005,7 +17006,7 @@ ${e.o.says}`;
         } catch {
         }
       }
-      const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "look" ? "look" : true }));
+      const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
       leavingOnPurpose();
       location.assign(to);
       return true;
@@ -66242,6 +66243,20 @@ if (fuv.x <= 1.0) {
     controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
   }
 
+  // packages/sdk/src/stay.ts
+  var STAY_BACK_SEC = 30 * 60;
+  function wasRefreshed() {
+    try {
+      const nav = performance.getEntriesByType("navigation")[0];
+      return nav?.type === "reload";
+    } catch {
+      return false;
+    }
+  }
+
+  // packages/sdk/src/ui/agents-row.ts
+  var AGENTS_ROW = { label: "Agents \xB7 opens in your room", short: "Agents" };
+
   // packages/sdk/src/ui/bar-wheel.ts
   function barWheel() {
     let amount = 0, last = -Infinity;
@@ -66533,7 +66548,7 @@ if (fuv.x <= 1.0) {
     "bl-files"
   ];
   var ASKS_FIRST = "bl-asks";
-  var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list"];
+  var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list", "agents"];
   var COLOR2 = /^#[0-9a-f]{6}$/;
   var EVERY_MS2 = 125;
   var rowOf = (item, onBar) => ({
@@ -69640,6 +69655,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     controls = null;
     early = null;
   }
+  function agentsRow(tell2) {
+    return { id: "agents", section: "travel", icon: "chat", label: AGENTS_ROW.label, short: AGENTS_ROW.short, hidden: () => identityHost() === null, act: tell2 };
+  }
   function whoRows(tell2) {
     return [
       { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", hidden: () => identityHost() === null, act: () => tell2("figure") },
@@ -69722,6 +69740,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       c.addSection(identitySection());
       c.add(
         ...whoRows((type) => tell({ type })),
+        // Their agents, in their own room, and back here (ui/agents-row.ts): the engine leaves with `agents()`.
+        agentsRow(() => tell({ type: "agents" })),
         // The same sign-in as in a Three.js world: a window of their own sign-in address, where they say yes. The card
         // at the head of You, and the words at the top of the view when they are signed in, come with it (ui/hud.ts).
         signerAction(c, { presenting: () => vr.presenting }),
@@ -73984,16 +74004,6 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return { refresh };
   }
 
-  // packages/sdk/src/stay.ts
-  function wasRefreshed() {
-    try {
-      const nav = performance.getEntriesByType("navigation")[0];
-      return nav?.type === "reload";
-    } catch {
-      return false;
-    }
-  }
-
   // packages/sdk/src/room-controls.ts
   function openLobbyOf(sessionName, base) {
     const m = sessionName.match(/^(.*)-(\d+)$/);
@@ -75720,6 +75730,13 @@ ${who2}`;
   function changeLook(state) {
     if (identityHost() === null) return false;
     void portal.changeLook(stateOf(state));
+    return true;
+  }
+  function agents(state) {
+    const host = identityHost();
+    if (host === null) return false;
+    const st = stateOf(state);
+    leaveThen({ title: "Your agents", address: host }, () => void portal.ask("agents", st));
     return true;
   }
   function doors2(state) {

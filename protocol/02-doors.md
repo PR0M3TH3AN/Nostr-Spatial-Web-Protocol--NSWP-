@@ -46,10 +46,12 @@ place offer the way back into one at once.
 `who=1` is there only on a door a world makes back to itself, when its
 visitor has asked to say who they are: to sign in, to switch to another
 profile, or to go on as a guest. `who=look` is the same, when they have asked
-to change how they look. Their client shows them its own place for that, and
+to change how they look, and `who=agents` when they have asked to see their
+agents (BitPortal Agents: the people's and computers' agents that are theirs,
+never a world's to see). Their client shows them its own place for that, and
 then takes them back through the door as it would through any other. It is a
-request and nothing more: it signs nobody in, sends nobody by name and
-changes no look ([NSWP-10](10-identity.md), "Signing in from inside a
+request and nothing more: it signs nobody in, sends nobody by name,
+changes no look and opens nothing of their agents but the panel they see ([NSWP-10](10-identity.md), "Signing in from inside a
 world"; [NSWP-05](05-looks.md), "Changing a look"). A client with no such
 place takes no notice of it. It is never sent on the way home.
 

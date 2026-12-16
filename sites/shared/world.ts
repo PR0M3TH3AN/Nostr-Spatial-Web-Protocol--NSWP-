@@ -699,9 +699,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   rig.position.set(...spawn.position);
   rig.rotation.y = THREE.MathUtils.degToRad(spawn.yaw);
   state.entryPoint = entryName;
-  // A refresh is not an arrival: whoever was here is put back where they stood, facing the way they faced.
+  // A refresh is not an arrival: whoever was here is put back where they stood, facing the way they faced. Nor is
+  // coming back from their own room, where the menu's Agents row took them (ui/agents-row.ts): the Airlock brings them
+  // back, and they step out of its room where they stood.
   const stay = createStay();
-  const stood = context ? null : stay.before;
+  const stood = context && !stay.cameBack ? null : stay.before;
   if (stood) {
     // On the floor they stood on, which may not be the main entrance's: their head is that and their own height.
     rig.position.set(stood.x, stood.y ?? spawn.position[1], stood.z);
