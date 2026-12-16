@@ -40,6 +40,12 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 **B. In your Quest 3S**
 
+- **93. Let the laptop measure the Quest** (ten minutes, with your brother; his headset): developer mode shows a
+  Developer tab, but on 2026-12-16 the headset offered no debugging connection over USB, on the laptop or the desktop.
+  To try: in his Meta Horizon phone app, turn Developer mode off, wait 10 seconds, turn it on; restart the headset;
+  check his developer organisation is verified at developers.meta.com; plug into the laptop and press Allow on
+  "Allow USB debugging?". Then Performance measures Cyberspace, COMBATRIG and the Cathedral in BitBrowser with no one
+  wearing it, leaving nothing on the headset.
 - **74. BitBrowser with no questions** (five minutes; build bitbrowser-noask3, not yet tried in a headset): see 74 below.
 - **75. Singers in step with your Bluetooth headphones** (five minutes; live since kit 0.150.0): see 75 below.
 - **77. The menu on your arm, and the same HUD everywhere** (five minutes; live since kit 0.149.0): what you asked for on
