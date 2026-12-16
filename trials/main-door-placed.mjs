@@ -19,7 +19,17 @@
 // place, on portal.example), and every host (refused; no socket is answered, so nothing presses the page but the mouse).
 //
 //   npm run build && npm run trial -- trials/main-door-placed.mjs
+//
+// --gpu: no checks; instead, what the main door's hyperspace costs the graphics card against a standard door's opening,
+// each filling a made-up Quest 3's two eyes (1832 x 1920 each) from 0.7 m, in the first world named: drawn by this
+// machine's own card (ANGLE on GL), the GPU's time read with a TIME_ELAPSED query over each 50 ms and divided by the
+// headset frames drawn in it, the three ways (the door with 3 walls of streaks, with 2, a standard door) swapped in
+// turn within one page, so all meet the machine as it is then (memory: build against build swung 3.2 to 4.4 ms here).
+// A measurement: run it alone, under the heavy lock (npm run trial takes it).
+//
+//   npm run trial -- trials/main-door-placed.mjs --gpu gallery
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { loadavg } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { SEALED, HOST, NO_ICE, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
@@ -30,7 +40,9 @@ const WORLD = `https://${HOST}:4399`;
 const CLIENT = "https://portal.example";
 const MAIN = { title: "Cyberspace", url: `${CLIENT}/walk/cyberspace/` };
 const WORLDS = JSON.parse(readFileSync(join(NSWP, "sites", "sites.json"), "utf8")).worlds;
-const NAMES = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(WORLDS);
+const GPU = process.argv.includes("--gpu");
+const ARGS = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const NAMES = ARGS.length ? ARGS : Object.keys(WORLDS);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".wasm": "application/wasm" };
 /** The kit's most draw calls at a desk (docs/backlog/headset-calls-per-eye.md): reported against, not failed. */
 const CALLS_MOST = 50;
@@ -51,20 +63,35 @@ setTimeout(() => {
   process.exit(2);
 }, 20 * 60_000).unref();
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), ...(GPU ? ["--use-angle=gl", "--enable-gpu"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--ignore-gpu-blocklist"] });
 
 /** A world arrived at: with a main place (`main`), or none (null). */
 const open = async (name, main, headset = false) => {
   const DIST = join(NSWP, "sites", name, "dist");
   if (!existsSync(join(DIST, "app.js"))) throw new Error(`Build the sites first: npm run build (${name})`);
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  // --gpu: two Quest 3 eyes side by side, 1832 x 1920 each.
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: GPU ? { width: 3664, height: 1920 } : { width: 1100, height: 700 } });
   // The stand-in client is named by the page (its trial word, on this machine only): a page believes an arrival's main
   // place only from a client it names.
   await ctx.addInitScript((client) => {
     window.__nswpTrial = { gate: true, trustedClients: [client] };
   }, CLIENT);
   await ctx.addInitScript(NO_ICE);
-  if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: ${GPU} }); window.__xr.installRuntime({ forceInstall: true });`);
+  // The headset frames drawn, counted where the session asks for each (perf.mjs's way).
+  if (headset)
+    await ctx.addInitScript(() => {
+      window.__xrFrames = 0;
+      const S = globalThis.XRSession;
+      if (!S) return;
+      const o = S.prototype.requestAnimationFrame;
+      S.prototype.requestAnimationFrame = function (cb) {
+        return o.call(this, function (t, f) {
+          window.__xrFrames++;
+          return cb.call(this, t, f);
+        });
+      };
+    });
   await ctx.addInitScript(() => {
     const media = window.matchMedia.bind(window);
     window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q));
@@ -128,6 +155,117 @@ const open = async (name, main, headset = false) => {
   };
   return { ctx, page, ev, went, errors, door, calls, enterHeadset };
 };
+
+/**
+ * --gpu: the hyperspace against a standard door's opening, on this machine's own card, in one page (see the top).
+ * Each way is moved to 0.7 m in front of the visitor's eyes, facing them, the others put back where they were.
+ */
+const GPU_AB = async () => {
+  let root = window.__nswpTest.console.group;
+  while (root.parent) root = root.parent;
+  const main = root.getObjectByName("nswp-main-door");
+  if (!main) return { error: "no main door here" };
+  let standard = null;
+  root.traverse((o) => {
+    if (!standard && o.name === "portal" && o.parent && o.parent !== main) standard = o.parent;
+  });
+  if (!standard) return { error: "no standard door here" };
+  let camera = null;
+  root.traverse((o) => {
+    if (!camera && o.isPerspectiveCamera) camera = o;
+  });
+  let mat = null;
+  main.traverse((o) => {
+    if (!mat && o.material?.uniforms?.uLayers) mat = o.material;
+  });
+  window.__xr.quaternion.set(0, 0, 0, 1);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await wait(500);
+  const V = camera.position.constructor;
+  const eye = camera.getWorldPosition(new V());
+  const look = camera.getWorldDirection(new V()).setY(0).normalize();
+  const floorY = camera.parent.getWorldPosition(new V()).y;
+  const home = new Map([main, standard].map((g) => [g, { parent: g.parent, p: g.position.clone(), q: g.quaternion.clone(), s: g.scale.clone() }]));
+  const put = (g) => {
+    root.attach(g);
+    g.position.set(eye.x + look.x * 0.7, floorY, eye.z + look.z * 0.7);
+    g.rotation.set(0, Math.atan2(-look.x, -look.z), 0); // its front (+z) toward the eyes
+    g.scale.set(1, 1, 1);
+  };
+  const back = (g) => {
+    const h = home.get(g);
+    h.parent.add(g);
+    g.position.copy(h.p);
+    g.quaternion.copy(h.q);
+    g.scale.copy(h.s);
+  };
+  const canvas = [...document.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  const gl = canvas.getContext("webgl2");
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const renderer = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  const ext = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+  if (!ext) return { error: "no timer query", renderer };
+  let q = null;
+  const pending = [];
+  let gpuMs = 0;
+  let disjoint = 0;
+  const tick = () => {
+    if (q) {
+      gl.endQuery(ext.TIME_ELAPSED_EXT);
+      pending.push(q);
+    }
+    q = gl.createQuery();
+    gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+    while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) {
+      const p = pending.shift();
+      if (gl.getParameter(ext.GPU_DISJOINT_EXT)) disjoint++;
+      else gpuMs += gl.getQueryParameter(p, gl.QUERY_RESULT) / 1e6;
+      gl.deleteQuery(p);
+    }
+  };
+  const timer = setInterval(tick, 50);
+  const measure = async () => {
+    await wait(600);
+    const g0 = gpuMs;
+    const f0 = window.__xrFrames;
+    await wait(3000);
+    const f = window.__xrFrames - f0;
+    return f ? Math.round(((gpuMs - g0) / f) * 1000) / 1000 : null;
+  };
+  const set = (way) => {
+    back(main);
+    back(standard);
+    if (way === "standard") put(standard);
+    else {
+      put(main);
+      if (mat) mat.uniforms.uLayers.value = way === "main, 2 walls" ? 2 : 3;
+    }
+  };
+  const ways = ["main, 3 walls", "main, 2 walls", "standard"];
+  const runs = Object.fromEntries(ways.map((w) => [w, []]));
+  for (const w of ways) (set(w), await measure()); // once round, unmeasured: each shader made and warm
+  for (let i = 0; i < 5; i++) for (const w of i % 2 ? [...ways].reverse() : ways) (set(w), runs[w].push(await measure()));
+  set("main, 3 walls");
+  back(main);
+  clearInterval(timer);
+  if (q) gl.endQuery(ext.TIME_ELAPSED_EXT);
+  const median = (a) => {
+    const s = a.filter((x) => x != null).sort((x, y) => x - y);
+    return s.length ? s[Math.floor(s.length / 2)] : null;
+  };
+  return { renderer, canvas: [canvas.width, canvas.height], disjoint, layers: !!mat, runs, median: Object.fromEntries(ways.map((w) => [w, median(runs[w])])) };
+};
+if (GPU) {
+  const name = NAMES[0];
+  const h = await open(name, MAIN, true);
+  const entered = await h.enterHeadset();
+  const said = entered ? await h.ev(GPU_AB) : { error: "the headset session didn't start" };
+  console.log(JSON.stringify({ world: name, load: loadavg().map((n) => Math.round(n * 10) / 10), ...said, errors: h.errors }, null, 2));
+  await h.ctx.close();
+  await browser.close();
+  // A shader that would not compile draws nothing: a time measured so is no time at all.
+  process.exit(said.error || h.errors.length ? 1 : 0);
+}
 
 /** As the kit's rule (main-door-spot.ts `hides`): nearer than the door, and covering more than a quarter of its width. */
 const hides = (at, door, spot) => {

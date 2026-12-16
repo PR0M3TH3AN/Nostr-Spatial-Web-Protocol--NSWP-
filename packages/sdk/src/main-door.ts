@@ -178,12 +178,13 @@ export function mainDoorMaterial(detail: MainDoorDetail = "full"): THREE.ShaderM
     .replace("void main(){", "vec4 alloyColor(){")
     .replace(/gl_FragColor = vec4\(c, uOpacity\);\s*#include <colorspace_fragment>/, "return vec4(c, uOpacity);");
   const hyperBody = hyper.fragmentShader
-    .replace("uniform float uTime; uniform float uAim; ", "")
+    // Its time is its own (still when the visitor wants things still, while the frame's neon runs on); its aim is the alloy's.
+    .replace("uniform float uTime; uniform float uAim; ", "uniform float uHyperTime; ")
     .replace(/\buTime\b/g, "uHyperTime")
     .replace("void main(){", "vec4 hyperColor(){")
     .replace(/gl_FragColor = vec4\(c, 1\.0\);\s*#include <colorspace_fragment>/, "return vec4(c, 1.0);");
   if (alloyBody === alloy.fragmentShader || !alloyBody.includes("vec4 alloyColor(){") || !alloyBody.includes("return vec4(c, uOpacity);")) throw new Error("mainDoorMaterial: the alloy's shader isn't as expected");
-  if (!hyperBody.includes("vec4 hyperColor(){") || !hyperBody.includes("return vec4(c, 1.0);") || hyperBody.includes("uniform float uTime")) throw new Error("mainDoorMaterial: hyperspace's shader isn't as expected");
+  if (!hyperBody.includes("vec4 hyperColor(){") || !hyperBody.includes("return vec4(c, 1.0);") || hyperBody.includes("uniform float uTime") || !hyperBody.includes("uniform float uHyperTime;")) throw new Error("mainDoorMaterial: hyperspace's shader isn't as expected");
   alloy.dispose();
   hyper.dispose();
   return new THREE.ShaderMaterial({
