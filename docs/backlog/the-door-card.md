@@ -47,10 +47,19 @@ for the key. No yes of the owner's was needed: it is the protocol's own rule, ap
 - **A hall's door:** its sign, the summary of its announcement where the kit checked it names this place
   (`checkHallDoor`), its picture, and the announcement itself.
 
+## The browser's side
+
+BitBrowser (chromium 0037, wolvic 0084, BitBrowser PR 135); `browser/spec.md` section 4 names the third argument.
+
+- It checks the card again by the same rules, and fetches the manifest only for an announcement whose `r` is on the
+  door's own origin: no redirects, no cookies, `application/json`, at most 64 KB.
+- The keys origins vouched for are kept outside private windows only; Forget answers clears them.
+- A door that checks out still opens straight through: the card shows only when the Airlock does. The card at every
+  door is a possible setting, off by default (the orchestrator for the owner, 2026-12-16).
+
 ## Still to do
 
 - The template's page hands a card at its doors (its `go`), with the template release after the kit release that
   carries `doorCard`.
-- BitBrowser's spec (`browser/spec.md`, section 4) names the third argument: BitBrowser's to write.
 - The event's own pictures: its `image` tag carries no hash, so it isn't shown. A `preview` tag (with sha256) could be,
   if wanted.
