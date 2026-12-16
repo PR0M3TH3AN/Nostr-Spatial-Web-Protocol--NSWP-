@@ -73,6 +73,20 @@
     Blossom with the model, at the same press.
   - To try first: record hands-and-head into a clip on one rig, play it back in a world, and judge it in the headset.
 
+## Blending captured and procedural motion: a target for the studio
+
+- **Decided:** 2026-12-16, by the owner. "Awesome. Yeah, let's make that a part of our target feature set for the
+  studio." That followed his question, "Could that sort of motion capture be blended with our procedural animation
+  pretty well and to kind of fill in gaps and make transitions more smooth?"
+- **The design:**
+  - Procedural motion keeps the lower body: the walk, steps, and feet planted by IK.
+  - Captured clips drive the upper body through a bone mask.
+  - A captured gesture can be saved as an additive layer, the difference from a neutral pose, and played over a
+    procedural idle or walk.
+  - Transitions are inertialized: each joint carries its own velocity, then settles. This is cheap on a Quest.
+  - Procedural look-at, breathing, sway, and fingers where controllers were used fill what capture lacks.
+  - Each clip is saved with its mask and whether it is additive, so the kit blends it the same way in every world.
+
 ## Must not
 
 - Let an agent publish under the person's key without their press.
