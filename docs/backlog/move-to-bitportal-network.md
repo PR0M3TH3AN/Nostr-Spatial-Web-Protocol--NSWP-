@@ -149,3 +149,14 @@ refreshed. In Vercel the template's project serves both names, the old never red
 BitPortal sends a visitor to `https://starter.bitportal.network/carry/#start=1&back=<its path>` on its own. The Foundry
 gets no `moved` until its build and Godot's engine script take the carry; until then a Foundry visitor's things stay at
 the old name.
+
+### Each world answers its manifest at the new name itself (BitPortal, 2026-12-16)
+
+Found in BitPortal 525's trials and proved read-only on the live Airlock: the Airlock treats a world as adopted only
+if its `/.well-known/nswp.json` can be read, and the kit's fetchManifest refuses redirects. Today
+`gallery.bitportal.network` answers 307 to bitblocks, so the Airlock shows "hasn't adopted the protocol" and would
+send the visitor there by the whole tab, with nothing carried. No door carries a bitportal.network address yet, so no
+visitor is hit. Before any door, announcement or bundled list switches to a `*.bitportal.network` address, every
+world must answer `/.well-known/nswp.json` at that name itself: 200, `access-control-allow-origin: *`, no redirect.
+Otherwise every crossing leaves the shell unsigned. Make it a check in the switch's live trials (step 4): for each
+world, a manifest read at the new name with redirects refused.
