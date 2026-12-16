@@ -75,11 +75,13 @@ describe("a wire frame, for a neon place", () => {
     const fa = frameOf(a)!;
     const fb = frameOf(b)!;
     expect(fa && fb).toBeTruthy();
-    // Unlit, of its own colour, and not dimmed by tone mapping: lit edges on dark.
-    expect(fa.material).toBeInstanceOf(THREE.MeshBasicMaterial);
-    expect((fa.material as THREE.MeshBasicMaterial).toneMapped).toBe(false);
-    expect((fa.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0x00ffd5);
-    expect((fb.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xff3df2);
+    // Drawn with every neon doorway's (door-batch.ts): unlit, each in its own colour (its instance's), and not dimmed
+    // by tone mapping: lit edges on dark. Its own mesh draws nothing.
+    const { DRAWS_NOTHING, doorWireMaterial } = await import("../src/door-batch.js");
+    expect(fa.material).toBe(DRAWS_NOTHING);
+    expect(fb.material).toBe(DRAWS_NOTHING);
+    expect(doorWireMaterial().fragmentShader).toContain("gl_FragColor = vec4(vColor, 1.0)");
+    expect(doorWireMaterial().fragmentShader).not.toContain("tonemapping");
     // The shape stands as the arch does: as wide as the opening and a little more, from the floor to over its top.
     const box = wireFrameGeometry().boundingBox!;
     // Its feet's round tubes reach a few millimetres below the floor, no more.
@@ -311,7 +313,7 @@ describe("a doorway's light is one thing drawn (the performance session: three a
   });
 });
 
-describe("every doorway's veil and light in two draws a scene (door-batch.ts)", () => {
+describe("every doorway's veil, light and frame drawn together, a draw for each a scene (door-batch.ts)", () => {
   /** One drawing of the scene, as three's renderer begins it: matrices first, then the scene's own hook. */
   const draw = (scene: THREE.Scene) => {
     const camera = new THREE.PerspectiveCamera();
@@ -342,12 +344,16 @@ describe("every doorway's veil and light in two draws a scene (door-batch.ts)", 
     expect(a.target.material).toBe(DRAWS_NOTHING);
     for (const g of [a, b, hidden]) g.update(1, 0.016);
     draw(scene);
-    const [veils, lights] = doorBatchesOf(scene);
+    const [veils, lights, frames, neon] = doorBatchesOf(scene);
     expect(veils!.name).toBe("nswp door veils");
     expect(lights!.name).toBe("nswp door lights");
-    // The hidden one left out, as three would leave it.
+    expect(frames!.name).toBe("nswp door frames");
+    expect(neon!.name).toBe("nswp door neon");
+    // The hidden one left out, as three would leave it; each frame in the draw of its look.
     expect(veils!.count).toBe(2);
     expect(lights!.count).toBe(2);
+    expect(frames!.count).toBe(1);
+    expect(neon!.count).toBe(1);
     const at = new THREE.Matrix4();
     veils!.getMatrixAt(0, at);
     expect(near(at, a.target.matrixWorld)).toBe(true);
@@ -357,7 +363,15 @@ describe("every doorway's veil and light in two draws a scene (door-batch.ts)", 
     lights!.getMatrixAt(0, at);
     expect(near(at, lightA.matrixWorld)).toBe(true);
     const red = new THREE.Color(0xff0000);
+    const green = new THREE.Color(0x00ff00);
     expect(color3(veils!, 0)).toEqual([red.r, red.g, red.b].map(Math.fround));
+    // Its frame where it stands, in the colour it was made with; the neon one in its own.
+    const frameA = a.group.children.find((c) => (c as THREE.Mesh).isMesh && c !== a.target && c.name !== "gate-glow") as THREE.Mesh;
+    expect(frameA.material).toBe(DRAWS_NOTHING);
+    frames!.getMatrixAt(0, at);
+    expect(near(at, frameA.matrixWorld)).toBe(true);
+    expect(color3(frames!, 0)).toEqual([red.r, red.g, red.b].map(Math.fround));
+    expect(color3(neon!, 0)).toEqual([green.r, green.g, green.b].map(Math.fround));
     // The light in its own colour (`setGlow`), the veil keeping the colour it was made with.
     a.setGlow("#ffffff", { fade: 0 });
     a.update(1.1, 0.016);
@@ -371,6 +385,8 @@ describe("every doorway's veil and light in two draws a scene (door-batch.ts)", 
     const aims = lights!.geometry.getAttribute("aAim").array as Float32Array;
     expect(aims[0]).toBeGreaterThan(0.99);
     expect(aims[1]).toBe(0);
+    // Its frame's lights answer too, as its own alloy's did.
+    expect((frames!.geometry.getAttribute("aAim").array as Float32Array)[0]).toBeGreaterThan(0.99);
     // Culled and sorted round the doorways drawn.
     expect(veils!.boundingSphere!.containsPoint(new THREE.Vector3(-3, 1, -4))).toBe(true);
     expect(veils!.boundingSphere!.containsPoint(new THREE.Vector3(3, 1, -4))).toBe(true);
@@ -408,7 +424,9 @@ describe("every doorway's veil and light in two draws a scene (door-batch.ts)", 
     expect(veils!.count).toBe(9);
     expect(lights!.count).toBe(9);
     const root = scene.getObjectByName("nswp-door-batch")!;
-    expect(root.children.filter((o) => (o as THREE.InstancedMesh).isInstancedMesh).length).toBe(2);
+    expect(root.children.filter((o) => (o as THREE.InstancedMesh).isInstancedMesh).length).toBe(4);
+    // Nine polished frames, one draw.
+    expect(doorBatchesOf(scene)[2]!.count).toBe(9);
     // Rays meet the doorways' own openings, never the shared meshes.
     const ray = new THREE.Raycaster(new THREE.Vector3(0, 1, 5), new THREE.Vector3(0, 0, -1));
     ray.camera = new THREE.PerspectiveCamera();

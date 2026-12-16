@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Every doorway's frame drawn together** (`packages/sdk/src/door-batch.ts`; docs/controls-kit.md, "Every doorway's veil, light and frame drawn together"): each doorway's frame was a draw of its own (its own alloy, or its own colour for a neon one); now every polished arch in a scene is one instanced draw and every neon frame another, each in its doorway's colour and answering its aim. The frame stays where it was, drawing nothing; the main place's door keeps its own.
+
 ## 0.165.0
 
 - **The kit's plugin, cut for kit 0.165.0** (`plugins/bitportal-kit/`, version 0.165.0): changed since kit 0.164.0: check-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

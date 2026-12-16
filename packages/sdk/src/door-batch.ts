@@ -12,19 +12,31 @@
  * - The shaders are the doorway's own, with its colour and aim read from the instance instead of a uniform; the
  *   clock is every doorway's (they were all handed the same one). The lights add, so their order never mattered;
  *   the veils are solid.
+ * - Their frames too: every polished arch (alloy) one draw, every neon one (`frame: "wire"`) another, each in its
+ *   doorway's colour and answering its aim, as its own material did.
  * - The main place's door is not here: its frame, hyperspace, light and sign are its own two draws (main-door.ts).
  */
 import * as THREE from "three";
 import { DOOR_GLOW_STRENGTH, PORTAL_HEIGHT, PORTAL_SPRING as SPRING, PORTAL_WIDTH } from "./gate-size.js";
+import { createAlloy } from "./alloy.js";
 import { onSceneFrame } from "./scene-frame.js";
 
 /** A doorway drawn here: its opening and light meshes, their colours (read each frame) and how aimed at it is. */
 export interface BatchedDoor {
   veil: THREE.Mesh;
   glow: THREE.Mesh;
+  /** Its frame, polished (`"alloy"`) or neon (`"wire"`), in `veilColor`, the colour the doorway was made with. */
+  frame: THREE.Mesh;
+  frameKind: "alloy" | "wire";
   veilColor: THREE.Color;
   glowColor: THREE.Color;
   aim: number;
+}
+/** The shapes every doorway shares (home.ts): its light's, and its frame's in either look. */
+export interface DoorShapes {
+  glow: () => THREE.BufferGeometry;
+  arch: () => THREE.BufferGeometry;
+  wire: () => THREE.BufferGeometry;
 }
 
 const doors = new Set<BatchedDoor>();
@@ -117,6 +129,32 @@ export function doorGlowMaterial(): THREE.ShaderMaterial {
   }));
 }
 
+let frameMaterial: THREE.ShaderMaterial | null = null;
+/**
+ * The polished frames' material, every scene's: alloy at a doorway's gloss, its colour (`uAccent`) and aim (`uAim`)
+ * read from the instance, on every doorway's clock.
+ */
+export function doorFrameMaterial(): THREE.ShaderMaterial {
+  if (frameMaterial) return frameMaterial;
+  const m = createAlloy(0xffffff, { gloss: 0.75 });
+  m.name = "nswp door frames";
+  m.uniforms.uTime = shared.time;
+  m.vertexShader = m.vertexShader.replace("attribute vec3 tone;", "attribute vec3 aColor; attribute float aAim; varying vec3 vAccent; varying float vAimed; attribute vec3 tone;").replace("vTone = tone;", "vTone = tone; vAccent = aColor; vAimed = aAim;");
+  const f = m.fragmentShader;
+  if (!f.includes("uniform vec3 uAccent; ") || !f.includes("uniform float uAim; ")) throw new Error("nswp-sdk: alloy's shader changed; door-batch.ts reads its accent and aim");
+  m.fragmentShader = `varying vec3 vAccent; varying float vAimed;\n#define uAccent vAccent\n#define uAim vAimed\n${f.replace("uniform vec3 uAccent; ", "").replace("uniform float uAim; ", "")}`;
+  return (frameMaterial = m);
+}
+let wireMaterial: THREE.ShaderMaterial | null = null;
+/** The neon frames' material, every scene's: each doorway's colour, unlit and untouched by tone mapping. */
+export function doorWireMaterial(): THREE.ShaderMaterial {
+  return (wireMaterial ??= new THREE.ShaderMaterial({
+    name: "nswp door neon",
+    vertexShader: `attribute vec3 aColor; varying vec3 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 vColor; void main(){ gl_FragColor = vec4(vColor, 1.0);\n#include <colorspace_fragment>\n}`,
+  }));
+}
+
 /** One instanced mesh of a scene: grown as more doorways come, never shrunk. */
 class Batch {
   mesh: THREE.InstancedMesh;
@@ -205,15 +243,21 @@ class Batch {
   }
 }
 
+/** What each of a scene's meshes draws: which of a doorway's meshes, in which colour. */
+const KINDS = [
+  { name: "nswp door veils", material: doorVeilMaterial, shape: () => (veilShape ??= new THREE.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT)), mesh: (d: BatchedDoor) => d.veil, color: (d: BatchedDoor) => d.veilColor },
+  { name: "nswp door lights", material: doorGlowMaterial, shape: () => shapes!.glow(), mesh: (d: BatchedDoor) => d.glow, color: (d: BatchedDoor) => d.glowColor },
+  { name: "nswp door frames", material: doorFrameMaterial, shape: () => shapes!.arch(), mesh: (d: BatchedDoor) => (d.frameKind === "alloy" ? d.frame : null), color: (d: BatchedDoor) => d.veilColor },
+  { name: "nswp door neon", material: doorWireMaterial, shape: () => shapes!.wire(), mesh: (d: BatchedDoor) => (d.frameKind === "wire" ? d.frame : null), color: (d: BatchedDoor) => d.veilColor },
+] as const;
 interface SceneBatches {
   root: THREE.Group;
-  veils: Batch;
-  glows: Batch;
+  batches: Batch[];
 }
 const scenes = new WeakMap<THREE.Scene, SceneBatches>();
 /** The plane every veil is drawn on: the opening's (`PORTAL_WIDTH` × `PORTAL_HEIGHT`). */
 let veilShape: THREE.PlaneGeometry | null = null;
-let glowShape: (() => THREE.BufferGeometry) | null = null;
+let shapes: DoorShapes | null = null;
 
 /** Drawn only where three would draw it: it and everything over it visible, up to `scene`. */
 function shownIn(mesh: THREE.Object3D, scene: THREE.Scene): boolean {
@@ -226,7 +270,7 @@ function shownIn(mesh: THREE.Object3D, scene: THREE.Scene): boolean {
   return top === scene;
 }
 
-const drawn = { veils: [] as THREE.Mesh[], veilColors: [] as THREE.Color[], veilAims: [] as number[], glows: [] as THREE.Mesh[], glowColors: [] as THREE.Color[], glowAims: [] as number[] };
+const drawn = KINDS.map(() => ({ meshes: [] as THREE.Mesh[], colors: [] as THREE.Color[], aims: [] as number[] }));
 function frame(scene: THREE.Scene): void {
   let own = scenes.get(scene);
   if (!own) {
@@ -235,35 +279,31 @@ function frame(scene: THREE.Scene): void {
     root.matrixAutoUpdate = false;
     root.matrixWorldAutoUpdate = false;
     root.userData.nswpNoHit = true;
-    own = { root, veils: new Batch(() => (veilShape ??= new THREE.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT)), doorVeilMaterial(), "nswp door veils", root), glows: new Batch(glowShape!, doorGlowMaterial(), "nswp door lights", root) };
+    own = { root, batches: KINDS.map((k) => new Batch(k.shape, k.material(), k.name, root)) };
     scenes.set(scene, own);
   }
   if (own.root.parent !== scene) scene.add(own.root);
-  const d = drawn;
-  d.veils.length = d.veilColors.length = d.veilAims.length = d.glows.length = d.glowColors.length = d.glowAims.length = 0;
+  for (const d of drawn) d.meshes.length = d.colors.length = d.aims.length = 0;
   for (const door of doors) {
-    if (shownIn(door.veil, scene)) {
-      d.veils.push(door.veil);
-      d.veilColors.push(door.veilColor);
-      d.veilAims.push(door.aim);
-    }
-    if (shownIn(door.glow, scene)) {
-      d.glows.push(door.glow);
-      d.glowColors.push(door.glowColor);
-      d.glowAims.push(door.aim);
+    for (let k = 0; k < KINDS.length; k++) {
+      const mesh = KINDS[k]!.mesh(door);
+      if (!mesh || !shownIn(mesh, scene)) continue;
+      const d = drawn[k]!;
+      d.meshes.push(mesh);
+      d.colors.push(KINDS[k]!.color(door));
+      d.aims.push(door.aim);
     }
   }
-  own.veils.write(d.veils, d.veilColors, d.veilAims);
-  own.glows.write(d.glows, d.glowColors, d.glowAims);
+  for (let k = 0; k < KINDS.length; k++) own.batches[k]!.write(drawn[k]!.meshes, drawn[k]!.colors, drawn[k]!.aims);
 }
 const run = (_renderer: THREE.WebGLRenderer, scene: THREE.Scene) => frame(scene);
 
 /**
- * A doorway drawn by its scene's shared veil and light from now on. `glowGeometry` is the light's shape every doorway
- * shares (home.ts `gateGlowGeometry`).
+ * A doorway drawn by its scene's shared veil, light and frame from now on. `doorShapes` are the shapes every doorway
+ * shares (home.ts `gateGlowGeometry`, `archFrameGeometry`, `wireFrameGeometry`).
  */
-export function batchDoor(door: BatchedDoor, glowGeometry: () => THREE.BufferGeometry): void {
-  glowShape ??= glowGeometry;
+export function batchDoor(door: BatchedDoor, doorShapes: DoorShapes): void {
+  shapes ??= doorShapes;
   doors.add(door);
 }
 /** A doorway given back: drawn no more. */
@@ -277,8 +317,7 @@ export function noticeDoor(door: BatchedDoor, t: number): void {
   while (root.parent) root = root.parent;
   if ((root as THREE.Scene).isScene) onSceneFrame(root as THREE.Scene, run);
 }
-/** This scene's two meshes, for tests and the draw-budget trial. */
+/** This scene's meshes (veils, lights, polished frames, neon frames), for tests and the draw-budget trial. */
 export function doorBatchesOf(scene: THREE.Scene): THREE.InstancedMesh[] {
-  const own = scenes.get(scene);
-  return own ? [own.veils.mesh, own.glows.mesh] : [];
+  return scenes.get(scene)?.batches.map((b) => b.mesh) ?? [];
 }
