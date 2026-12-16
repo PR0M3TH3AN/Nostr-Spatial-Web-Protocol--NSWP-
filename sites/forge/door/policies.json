@@ -34,5 +34,11 @@
     "skins": true,
     "npc": true,
     "companion": true
+  },
+  "woodland-dive": {
+    "items": "allowed",
+    "skins": true,
+    "npc": true,
+    "companion": true
   }
 }

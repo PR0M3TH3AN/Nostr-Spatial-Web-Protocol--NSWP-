@@ -2,6 +2,21 @@
 
 The editor lives at https://forge.bitblocks.network/. Each listed project gets a stable path there, for example /emberwick. Its level comes from an exact signed Forge post. Visitors arrive in Explore and can edit a copy. Visiting alone leaves their last editing session intact.
 
+## Live alpha releases
+
+While Forge is in alpha the owner wants tested editor and first-party example changes shipped to the existing live doors. The editor always opens blank. The panorama illustrates Emberwick in Edit. No user draft, private save or community submission is included in this release scope. Keep the existing publisher, coordinates and routes. Keep the BitPortal starter list unchanged.
+
+Build the kit, run typechecking and Forge tests, and build the standalone site. Run the headset crossing regression from the repository root.
+
+```sh
+WORLD_DIST="$PWD/sites/forge/dist" WORLD_ORIGIN=https://forge.bitblocks.network FORGE_EDITOR=1 npm run trial -- trials/airlock-doors-vr.mjs
+npm run trial -- trials/forge-visitor.mjs
+```
+
+Deploy only the checked Forge dist to nswp-forge. All seven example routes use that same runtime. For editor metadata changes update door/world.json, use preview.mjs if the image changed and sign the reviewed editor event with the Forge key. Use the example procedure below for changed example recipes or listings. Check live bytes and the origin manifest before publishing changed events. Read back the editor and all example doors. Do not reissue unchanged posts or announcements on code-only deployments. Check the movement and trigger behavior on physical hardware separately.
+
+**Woodland Dive** uses its own signed post and the coordinate `forge-woodland-dive` at `/woodland-dive`. The editor playtest and public game use the same Woodland base and expedition settings. Keep `/woodland` available for visitors who want the original walk. The visitor trial covers the game wrist, Field journal and local Chimera playback in a simulated headset, plus desktop and phone entry.
+
 ## Share from the editor
 
 1. In My Worlds choose **Share current landscape publicly…**. A public post includes the editable landscape. Keep confidential work in local or private account saves.
@@ -18,7 +33,7 @@ Run from the repository root with the packages built. Review the author, content
 node --import tsx sites/forge/review-post.mjs SLUG NEVENT_OR_HEX_ID KIT "Short description"
 ```
 
-This stages a signed candidate in door/catalog.json and door/posts. The original author retains their signature. For the six first-party examples, edit showcase.mjs and door/policies.json instead. Run `node --import tsx sites/forge/prepare-showcase.mjs posts --update-live` for a revision of a live example. Check the diff before proceeding. Both signing commands use the Forge publisher at ~/.config/nswp/forge.key locally. Never copy it into the checkout or deployment.
+This stages a signed candidate in door/catalog.json and door/posts. The original author retains their signature. For the first-party examples, edit showcase.mjs and door/policies.json instead. Run `node --import tsx sites/forge/prepare-showcase.mjs posts --update-live` for a revision of a live example. Check the diff before proceeding. Both signing commands use the Forge publisher at ~/.config/nswp/forge.key locally. Never copy it into the checkout or deployment.
 
 Each kind 1 post has an immutable ID. The author's project identifier stays stable across revisions. The door uses the Forge publisher and a stable d tag of forge-SLUG. Its e tag pins the reviewed post, x pins the recipe hash and forge-door repeats the creator's choices. An author's newer post needs a fresh review to change the public door. The app verifies the signed post from /posts/ID.json and falls back to relays for that exact event.
 
