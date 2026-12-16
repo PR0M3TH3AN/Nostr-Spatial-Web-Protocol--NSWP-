@@ -791,7 +791,9 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   and holds it, showing the kit's quiet room: dark, a card ahead at eye height,
   "Arriving at <title>" in `accent` (`#rrggbb`), and a line that moves. Then
   `addViewControls` takes that session over (`renderer.xr.setSession`), turned
-  to face the room, and never asks twice. With no grant, nothing changes. A
+  to face the room, and never asks twice. The quiet room stays up while the
+  world's shader programs are made (`warmPrograms`, below), so the world's first
+  frame in the headset doesn't stop to compile them. With no grant, nothing changes. A
   later grant on the page (a sign-in window closed) is the world's own way in,
   as before. A page with its own way into VR takes the held session with
   `takeArrival()`: a promise of the session, or null if none was asked for; it
@@ -824,6 +826,20 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     presses each hand's trigger and squeeze after arriving, counts each hand's
     `"connected"` (once for its ray, once for its grip), and opens the menu on
     the left wrist and presses Leave VR on it.
+  - **The world's programs, made behind it** (`warmPrograms(renderer, scene,
+    camera)`, from `nswp-sdk/three`). three makes a material's shader program
+    the first time a frame draws it, and a world's first frame draws nearly
+    everything: on BitPortal's Cyberspace arrival (a made-up headset, the
+    processor slowed four times) that one frame spent 260 to 420 ms compiling.
+    So `addViewControls` makes them while the quiet room is still up (it draws
+    on, taken or not, until the world's own layer takes its place), with
+    three's `compileAsync` (the browser compiles on its own threads where it
+    can) and three's first-use check, and only then hands the session over. A
+    world that hides its own view while it loads does the same itself:
+    `await warmPrograms(renderer, scene, camera)` before
+    `renderer.setAnimationLoop`. It never throws, does nothing in a session
+    already drawing, and waits `WARM.withinMs` (3 s) at most: what isn't
+    finished by then is left to the first frame, as before.
   - **However early the grant.** A grant the browser gives before the world's
     modules have loaded is lost: nothing of the kit's is there yet to hear it
     (Worlds' perf-2040 probe of COMBATRIG, 2026-12-15). A world that wants it
@@ -3126,3 +3142,46 @@ door.
   `sign.scale.copy(natural).multiplyScalar(viewScale(distance, { at: 6 }))`,
   where `at` is the distance it was made to be read from. It stops shrinking
   and growing at `least` and `most`.
+
+### Labels share one atlas
+
+Every label the kit writes is drawn from one shared atlas (`label-atlas.ts`):
+`textSprite` and `speechSprite`, so door names, the starter worlds' boards, the welcome
+sign, people's name cards and speech bubbles, and the soft glows of `createHalo` and
+`kit.halo` (added light comes out the same in any order, so all of a world's halos are
+one draw together). Each was a draw of its own (a
+sprite with its own texture); now every label on a page of the atlas is one
+draw, a page for each eye in a headset. Six of the eight starter worlds had
+their labels as their biggest cost (9 to 19 draws an eye).
+
+- **What a world maker does: nothing.** A label is still a `THREE.Sprite`, put
+  where you put it and following whatever it hangs from (a name card follows
+  its head). Move it, hide it (`visible`, or its material's), fade it
+  (`material.opacity`), turn off its depth test, give it a `renderOrder`, aim a
+  ray at it, and give it back with `material.map.dispose(); material.dispose()`
+  as before. It is drawn at the same canvas size, so it is as sharp as it was.
+- **New words on a label you keep:** `setLabelText(label, words)` from
+  `nswp-sdk/three` draws it again in place. Only its own rectangle is sent to
+  the graphics card; a label that grows past its rectangle moves to a new one.
+  It works on a label of its own too. Making a new label each time also works,
+  as long as you give the old one back.
+- **How it is drawn:** pages of 2064 × 2064 (two columns of labels, since
+  `textSprite` paints each 1024 wide, with a 4-pixel edge round each), labels packed in shelves with
+  their edges drawn again round them (so the page's smaller pictures never
+  bleed one label into the next), a new page when one is full. Each page is
+  one InstancedMesh of quads, turned to face the eye in the shader exactly as
+  three's sprite is (same middle, same size, rotation and size attenuation),
+  with each eye's own view in a headset. Labels in a different state (depth
+  test off, another `renderOrder`, other layers) are a mesh of their own on
+  that page. A page's labels are drawn farthest first, as three sorts sprites;
+  the page itself is sorted against other things seen through by the middle
+  of its labels.
+- **The way out:** `textSprite(text, color, width, { atlas: false })` and
+  `speechSprite(text, width, { atlas: false })` give a sprite of its own,
+  exactly as before. Use it for a label that must be sorted on its own against
+  something see-through right beside it. A label bigger than a page draws
+  itself the same way, by itself.
+- **What it costs a frame:** the atlas reads each label once a frame, when
+  three draws its scene (`scene.onBeforeRender`; a world's own is kept, set
+  before or after). Only labels drawn are written, nothing is made new, and a
+  page's figures are sent only when something on it changed.

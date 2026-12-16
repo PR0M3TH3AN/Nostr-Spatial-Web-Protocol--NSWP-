@@ -26,6 +26,7 @@ import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";
 import { offerHeadset, whenSessionGranted, type HeadsetOffer } from "./ui/headset.js";
 import { ARRIVE_SESSION_INIT, sayInputSources, takeArrival } from "./arrive.js";
+import { warmPrograms } from "./warm.js";
 import { hostVrAside } from "./ui/vr-aside.js";
 import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, watchFov } from "./desk.js";
@@ -36,6 +37,8 @@ import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
 
+// Every label (textSprite, speechSprite) drawn from one shared atlas, one draw a page (label-atlas.ts).
+export { AtlasLabel, ATLAS_PAGE, labelAtlas, setLabelText, type LabelOptions } from "./label-atlas.js";
 export { createPresence, createRoomIds, speechSprite, textSprite, type AvatarInfo, type OwnHeldDoes, type OwnHold, type Presence, type PresenceOptions, type RoomHead } from "./presence.js";
 // The tag over the holding hand that says its presses ("Trigger Fire", "B Reload"), for a world that draws its own
 // held thing without the kit's hand (`presence.holdOwn` draws it for you).
@@ -460,6 +463,13 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
   return mesh;
 }
 
+/** The scene a world's rig stands in: what its first frame draws. */
+function sceneOf(rig: THREE.Object3D): THREE.Object3D {
+  let root = rig;
+  while (root.parent) root = root.parent;
+  return root;
+}
+
 export async function addViewControls(
   controls: Controls,
   d: {
@@ -537,7 +547,19 @@ export async function addViewControls(
     };
     session.requestAnimationFrame(look);
   };
-  const begin = async (session: XRSession, carried = false) => {
+  const begin = async (session: XRSession, carried = false, held = false) => {
+    // A session held since arriving (`arriveImmersive`) still shows the kit's quiet room, "Arriving at …": the world's
+    // programs are made behind it, before three takes the session, not inside the world's first frame there (warm.ts:
+    // 260 to 420 ms of compiling in that frame on BitPortal's Cyberspace arrival). Before the sources are listened for
+    // below, so any the session says it added meanwhile are said to three after. Ended meanwhile, it is let go.
+    if (held) {
+      let over = false;
+      const gone = () => void (over = true);
+      session.addEventListener("end", gone);
+      await warmPrograms(d.renderer, sceneOf(d.rig), d.camera);
+      session.removeEventListener("end", gone);
+      if (over) return;
+    }
     meter?.watch(session);
     // The sources the session says it added while three takes it over, three hears too: only the others are said again.
     const heard = new Set<XRInputSource>();
@@ -580,7 +602,7 @@ export async function addViewControls(
       // for again: the browser gives one at a time. Refused, or ended before now, it is asked for as before.
       const held = takeArrival();
       const arrived = held ? await held : null;
-      if (arrived) return void (await begin(arrived, true));
+      if (arrived) return void (await begin(arrived, true, true));
       await begin(await xr!.requestSession("immersive-vr", init), carried);
     } catch (err) {
       d.onState?.(`error: ${err instanceof Error ? err.message : String(err)}`);
@@ -614,7 +636,7 @@ export async function addViewControls(
   if (arriving) {
     entering = true;
     void arriving
-      .then((session) => (session && !presenting() ? begin(session, true) : undefined))
+      .then((session) => (session && !presenting() ? begin(session, true, true) : undefined))
       .catch((err: unknown) => d.onState?.(`error: ${err instanceof Error ? err.message : String(err)}`))
       .finally(() => {
         entering = false;
@@ -763,6 +785,7 @@ export { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "./door-stayed.js";
  */
 export { whenSessionGranted } from "./ui/headset.js";
 export { arriveImmersive, arrivalTimes, sayInputSources, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
+export { warmPrograms, WARM, type Warmed } from "./warm.js";
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { agentsAction, AGENTS_ROW };

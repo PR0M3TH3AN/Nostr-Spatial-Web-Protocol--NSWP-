@@ -46,6 +46,13 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   check his developer organisation is verified at developers.meta.com; plug into the laptop and press Allow on
   "Allow USB debugging?". Then Performance measures Cyberspace, COMBATRIG and the Cathedral in BitBrowser with no one
   wearing it, leaving nothing on the headset.
+- **94. Sign in with your phone, the whole loop** (five minutes; once BitBrowser 19f or 19g is in the update feed):
+  the first launch's "Sign in with your phone", your phone's QR, then every world knowing you with no Allow. See 94 below.
+- **97. The window to your room while you sign in** (five minutes; once BitBrowser 19j is in the update feed): open
+  BitLogin's sign-in, see your real room in a small window low in front of you, your hands gone and the pointer kept.
+- **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
+  label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
+  95 below.
 - **74. BitBrowser with no questions** (five minutes; build bitbrowser-noask3, not yet tried in a headset): see 74 below.
 - **75. Singers in step with your Bluetooth headphones** (five minutes; live since kit 0.150.0): see 75 below.
 - **77. The menu on your arm, and the same HUD everywhere** (five minutes; live since kit 0.149.0): what you asked for on
@@ -1895,3 +1902,49 @@ loader, then far fewer draw calls. So expect better, not smooth yet.
 
 **Say:** whether it feels better than tonight, and anything that looks broken (missing, black, flickering). The log
 gives the frame rates.
+
+## 94. Sign in with your phone, the whole loop (five minutes; once BitBrowser 19f or 19g is in the update feed)
+The orchestrator tells you when the update is in the feed. It brings BitLogin's QR sign-in to the headset, and a
+world no longer asks you to Allow once you are signed in.
+
+1. In BitBrowser: Settings › Privacy › "Check for updates now", Install, then confirm on the headset.
+2. Settings › BitLogin › "Sign in with your phone". On your phone, open bitlogin.network/pair/; it shows a QR.
+3. On the headset, press "Scan your phone's code" and look at the phone's QR.
+   - Expect: "Signed in" within a few seconds, with Done.
+4. Open a world from BitPortal and enter VR.
+   - Expect: the world knows your name and picture, with no Allow or sign-in step.
+
+**Say:** anything that asked you to type, press Allow, or waited long; and whether the scan found the QR easily.
+
+## 95. Names over each other in a room (three minutes, with a second visitor; once the next kit release is live)
+The kit now draws a world's labels and glows together in one page (the label atlas), which cuts draws in every world.
+Labels in one page sort together against other see-through things, so one case is worth a look with two people.
+
+1. With a second visitor, join a room in the Tour and stand so the Docent's name card and the other visitor's name
+   overlap in your view.
+   - Expect: both names readable; neither vanishes behind the other or flickers as you move.
+
+**Say:** any name that disappears, flickers or looks cut at its edges.
+
+## 97. The window to your room while you sign in (five minutes; once BitBrowser 19j is in the update feed)
+
+Your ask, 2026-12-16: a floating window to the outside, fixed to your face, cutting through every BitBrowser screen
+and your hands, so you can see the phone in your hand. BitBrowser wolvic 0077 (PR 125).
+
+1. **Where it opens:** open BitLogin's sign-in (bitlogin.network/headset/) or your account page (/connect/). A
+   rectangle of your real room appears a little below straight ahead, where you'd hold a phone, about 45 cm away.
+   It's about the size of a phone held sideways, with some margin.
+2. **It stays on your face:** turn and tilt your head; it moves with you.
+3. **It covers everything:** BitBrowser's window, the toolbar, the pointer, your hands. Point at the page behind
+   it: the pointer still works.
+4. **Hands gone, pointer kept:** while it's up, the hand or controller models are gone, but the pointer line and
+   its dot stay.
+5. **What closes it:** Back (a second Back goes back as usual), signing in, or leaving for another site. Coming
+   back to the page, or starting a QR scan, opens it again. Your hands come back each time it closes.
+6. **Scanning:** with the window up, the scan no longer turns your whole view to the room. Hold the phone's QR
+   inside the window.
+7. **Never over a world:** it doesn't show over a running VR world.
+8. **Not in this first build:** dragging it, or a close bar. It always opens in the same place.
+
+Say back: did it appear where you hold your phone, could you read your phone's screen through it (the code, and
+the QR), and did your hands stay out of the way? If anything is off, say which number.
