@@ -2493,6 +2493,59 @@ which nearly all do. And it is the second half of a rule whose first half is
 your host's: serve your page and scripts with `Cache-Control: no-cache`
 ([NSWP-09](../protocol/09-what-a-world-owes.md)).
 
+## The draw budget
+
+A headset pays for every draw call on its main thread, whatever its size:
+draws cost, triangles at these counts hardly do. So the kit holds every world
+to one budget **at its arrival, for each eye: 50 draws and 100,000
+triangles**. That is per view: a headset without multiview draws each eye on
+its own, so a whole frame is about twice that. Every GL draw counts, the
+kit's own menu, hands and rays included: a world can't hide a cost in the
+kit, nor the kit one in a world.
+
+Measure a build of this checkout, or any built world, from this repository:
+
+```sh
+npm run budget -- --site=grove                          # this checkout's build (npm run build first)
+npm run budget -- --dist=../my-world/dist               # any world's build folder, under its own vercel.json
+npm run budget -- --live=https://my-world.example/      # the live site, read only and sealed
+npm run budget -- --site=cathedral --at=0,-14 --yaw=0   # standing somewhere else, facing 0° (toward -z)
+```
+
+It serves the build under its own content rules, refuses every other host,
+answers every relay with nothing, and enters a made-up Quest 3 (iwer, both
+eyes, no multiview) by a press of **Enter VR**. Standing where the world puts
+a visitor (or at `--at=x,z`, the kit's `teleport`, turned by `--yaw`), it
+faces ahead, left, behind and right, still for 0.7 s and then counted for
+3 s each (`--seconds`). `--then=<file>` runs a script in the world's page
+once there, for a spot only the world's own code can reach.
+
+It prints a row for each facing: frames counted, draws and triangles a frame
+(the middle frame, and the most), the same for an eye (a frame's figure over
+the views the headset drew), and the WebGL programs and textures alive. Then
+the worst facing, and **within the budget** or **FAILED** with why. Over it,
+it names the ten biggest costs by draws in the worst facing: how many draws a
+frame and an eye, how many objects, their triangles, whose they are (`kit`
+for the kit's own, told by name: anything under `nswp-…`, the panels, the
+keyboard, the library, captions, floor marks, door offers; `world` for the
+rest), the material's type and name, and the mesh's name with its parents'.
+Objects alike are one row (`pew-#` for `pew-3` and `pew-12`). `--costs`
+names them when within too. Draws no three.js object made (a shadow map, a
+pass of the renderer's own, another engine's page) are one row of their own.
+
+It also fails on a console line `settleScenery: … moved after merging`, and
+on a `settleScenery` merge step longer than `--step-ms` (16), said on the
+console or as a performance measure: the kit's merging of still scenery says
+both. It exits 0 within, 1 over or failing, 2 when nothing could be measured.
+Draws and triangles carry across machines; this machine's frame times don't,
+and it judges none.
+
+A trial of the kit's measures the same way, in its own page, from
+`trials/lib/draw-budget.mjs`: `prepareDrawBudget(context)` before the page is
+opened, then `measureDrawBudget(page, { at, draws, tris, seconds })` once the
+world is ready (it enters the headset if the page isn't in one), which gives
+`{ ok, text }`; `expectDrawBudget` throws with the table instead.
+
 ## Not built
 
 - **A look that follows the visitor from world to world.** Today each site
