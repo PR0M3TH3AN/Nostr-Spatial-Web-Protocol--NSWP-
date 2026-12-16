@@ -19,6 +19,7 @@
  *   before.
  */
 import * as THREE from "three";
+import { onSceneFrame } from "./scene-frame.js";
 
 /**
  * Pixels across and down one page of the atlas: two columns of `textSprite`'s 1024-wide labels with their gutters
@@ -544,20 +545,8 @@ export class LabelAtlas {
   private hook(scene: THREE.Scene): void {
     if (this.hooked.has(scene)) return;
     this.hooked.add(scene);
-    let own = scene.onBeforeRender;
-    const atlas = this;
-    const run = function (this: THREE.Scene, ...args: Parameters<THREE.Scene["onBeforeRender"]>) {
-      own.apply(this, args);
-      atlas.frame(args[0] as unknown as AtlasRenderer, scene, args[2]);
-    };
-    Object.defineProperty(scene, "onBeforeRender", {
-      configurable: true,
-      enumerable: true,
-      get: () => run,
-      set: (fn: THREE.Scene["onBeforeRender"]) => {
-        own = fn;
-      },
-    });
+    // One hook a scene, shared with the doors' draws (scene-frame.ts): neither takes the other's place.
+    onSceneFrame(scene, (renderer, _scene, camera) => this.frame(renderer as unknown as AtlasRenderer, scene, camera));
   }
 
   /** The meshes drawing this scene's labels (for tests and the draw-budget trial). */
