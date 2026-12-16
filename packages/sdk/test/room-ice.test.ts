@@ -73,6 +73,24 @@ describe("a room's TURN servers", () => {
     out.leave();
   });
 
+  it("are asked nowhere on a trial's .test or .localhost address either, and still asked on a public one", async () => {
+    answer = good();
+    vi.stubGlobal("window", { __nswpTrial: { iceFrom: null } });
+    for (const hostname of ["grove.test", "Gallery.TEST", "grove.localhost", "localhost"]) {
+      vi.stubGlobal("location", { origin: `https://${hostname}`, hostname, pathname: "/" });
+      const s = await room.join({ world: "https://world.example/", relays: [] });
+      s.leave();
+    }
+    expect(asked).toEqual([]);
+    // Names that only look like it are out on the web: asked as ever.
+    for (const hostname of ["test", "grove.test.example.com", "bitblocks.network"]) {
+      vi.stubGlobal("location", { origin: `https://${hostname}`, hostname, pathname: "/" });
+      const s = await room.join({ world: "https://world.example/", relays: [] });
+      s.leave();
+    }
+    expect(asked).toEqual([ICE_FROM, ICE_FROM, ICE_FROM]);
+  });
+
   it("go on with STUN alone, at once, for a page the service refuses (any page not of bitblocks.network)", async () => {
     answer = async () => new Response("", { status: 403 });
     const s = await room.join({ world: "https://world.example/", relays: [] });

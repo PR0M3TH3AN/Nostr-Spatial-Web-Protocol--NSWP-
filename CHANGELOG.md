@@ -6,6 +6,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **A hall's doors never stand bare for long** (`WARM.doorsWithinMs`, `warm.ts`; `door-batch.ts`, `door-hall.ts`, `door-offers.ts`): a hall's doorways, a door's offer tiles and the doors' shared draws are held until their programs are made (`holdUntilWarm`, 0.166.0) for 200 ms at most, and each kind of the shared draws (veils, lights, polished frames, neon ones) is shown when its own program is made, never waiting on another's. Uncapped, at a Quest's speed, the doors stood without their veils, lights and frames for 81 to 473 ms on arrival. What a cap left to a frame, five visits at a quarter speed: nothing in three; three programs at 0.2 to 0.6 ms in one; five, 31 ms in all, in one where a long task drew no frame for 335 ms. A hold's cap is read at each frame too, as its timer can wait behind a long task.
 
+
+- **A sealed trial's `NO_ICE` holds on a `.test` address too** (`packages/sdk/src/room.ts` `trialAsksNoIce`): a room asked nowhere for TURN servers when a trial said so (`window.__nswpTrial = { iceFrom: null }`, trials/lib.mjs `NO_ICE`) only on a local address, and most trials serve their world at a `.test` name, so their rooms still asked the live ICE host and their seal refused it. A `.test` name never resolves on the public internet (RFC 6761), so no visitor's page is affected; all it can do is still only turn the lookup off.
+
 ## 0.166.0
 
 - **The kit's plugin, cut for kit 0.166.0** (`plugins/bitportal-kit/`, version 0.166.0): nothing in it changed since kit 0.165.0, so there is nothing new to publish.
