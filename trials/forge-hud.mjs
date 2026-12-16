@@ -463,7 +463,13 @@ async function profile(mode) {
   }
 }
 try {
-  for (const mode of process.argv.includes("--xr-only") ? ["xr"] : process.argv.includes("--overview") ? ["desk","mobile"] : privateTrial ? ["desk","xr"] : process.argv.includes("--comments") ? ["desk","mobile","xr"] : ["xr", "desk", "mobile"]) await profile(mode);
+  // The inbox trial always starts at a desk. Its XR profile restores the pairing from that account.
+  const modes = privateTrial ? ["desk", "xr"]
+    : process.argv.includes("--xr-only") ? ["xr"]
+    : process.argv.includes("--overview") ? ["desk", "mobile"]
+    : process.argv.includes("--comments") ? ["desk", "mobile", "xr"]
+    : ["xr", "desk", "mobile"];
+  for (const mode of modes) await profile(mode);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
