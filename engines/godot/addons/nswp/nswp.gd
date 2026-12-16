@@ -926,6 +926,9 @@ func place_main_door(visitor: Node3D) -> Node3D:
 		gate.label = str(got.place.title)
 		gate.main_place = 1
 		gate.to_main = true
+		# Walked into by the visitor alone (every `NswpVisitor` is in the group "visitor"): left as any body, the floor
+		# it stands on walks through it the moment it is made, and the visitor goes to their main place on arriving.
+		gate.visitor_group = "visitor"
 		visitor.get_parent().add_child(gate)
 		gate.global_position = Vector3(float(spot.x), at.y, float(spot.z))
 		gate.global_rotation_degrees = Vector3(0.0, float(spot.facing), 0.0)

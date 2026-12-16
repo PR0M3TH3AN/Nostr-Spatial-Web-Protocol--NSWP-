@@ -170,6 +170,8 @@ try {
     const p = await c.newPage();
     const errs = [];
     p.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
+    // Godot's own script errors reach only the console ("SCRIPT ERROR", "USER ERROR"): a page error to us.
+    p.on("console", (m) => /SCRIPT ERROR|USER ERROR|Parse Error|Invalid (access|call|get|set)/.test(m.text()) && errs.push(m.text().slice(0, 300)));
     const fragment = core.encodeArrival({ airlock: `${CLIENT}/go/`, ...(main ? { main } : {}) });
     await p.goto(`${ORIGIN}/#nswp=${fragment}`, { timeout: 180000, waitUntil: "domcontentloaded" });
     const read = () => p.evaluate(() => JSON.parse(window.nswpExample ?? "{}"));
@@ -182,6 +184,9 @@ try {
   {
     const { c, p, went, errs, read } = await arrive(MAIN);
     try {
+      // The door stood beside them is not gone through by itself (2026-12-16: the floor under it walked it, so the
+      // visitor left for their main place on arriving, and the page under test was an error page).
+      check("D. arriving goes nowhere by itself", went.length === 0, went);
       const d = (await read()).main_door;
       check("D. with a main place, the visitor stands its door by itself, drawn as the main door", !!d && d.url === MAIN.url && d.main === true, d);
       check("D. in view as they arrive", !!d && d.ahead && d.screen[0] > 0 && d.screen[0] < 1100 && d.screen[1] > 0 && d.screen[1] < 760, d);
