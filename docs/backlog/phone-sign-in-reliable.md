@@ -129,3 +129,19 @@
   Actions that matter keep one plain "are you sure?" naming the action and the world (for money: what, how much, to
   whom). BitBrowser already gives BitLogin's frame its storage in every world (wolvic 0066), so a BitBrowser visitor
   sees neither prompt. Sent to BitLogin the same day.
+
+## BitBrowser shows who you are once signed in (the owner, 2026-12-16)
+
+> "and when a user logs in with bitlogin inside the bitbrowser settings then there should be some animation or
+> confirmation and a new profile area they can see their account in. Bassic user interface stuff so the user knows if
+> they are in the account they are trying to be in. Load in their profile image from nostr on the search bar and have
+> that a clickable link to their bitbrowser page for bitlogin"
+
+- **A confirmation on sign-in:** a short "Signed in as <name>" moment with their picture, in Settings and wherever the
+  sign-in finished.
+- **A profile area in Settings › BitLogin:** picture, name, npub, and which account it is; Sign out and Switch account.
+- **Their Nostr picture in the address bar:** pressing it opens their BitLogin page in BitBrowser.
+- **How the browser learns it:** BitLogin's own top-level pages call `nswp.signedIn({npub, name, picture})` (chromium
+  0034); the browser keeps only those public fields, never a key. The picture comes from their kind 0 profile.
+- **Who:** BitBrowser (engine call, Settings area, address-bar button, the confirmation); BitLogin (calls it on sign-in,
+  on /connect/, and `signedIn(null)` on sign-out).
