@@ -1,3 +1,4 @@
+import {surfaces3D} from "../geology.js";
 import {readRanger,type Ranger} from "../ranger.js";
 import {decodeGameLayout,type GameLayout} from "../../../../packages/sdk/src/ui/game-layout.js";
 import {zones,type Zone} from "../zones.js";
@@ -77,10 +78,10 @@ function scenery(v: Backdrop): Backdrop {
     x: n(v.x, -16000, 16000), y: n(v.y, -8000, 24000), z: n(v.z, -16000, 16000) };
 }
 
-// Compact strokes. The third coordinate is the water surface in recipe mm.
-export const layers = ["pond","river","drain","grass","soil","rock","sand","restore","forest","clear","grow","shrink"] as const;
+// Points are X,Z,Y. The last coordinate is a water level or paint contact in mm.
+export const layers = ["pond","river","drain","grass","soil","rock","sand","mineral","restore","forest","clear","grow","shrink"] as const;
 export type Layer = typeof layers[number];
-export type Mark = {kind:Layer; radius:number; points:[number,number,number][]; scale?:number;depth?:number};
+export type Mark = {kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;depth?:number};
 function marks(input?:Mark[]){
   if(input===undefined)return;
   if(!Array.isArray(input)||input.length>256) throw Error("Up to 256 landscape strokes.");
@@ -99,6 +100,11 @@ function marks(input?:Mark[]){
       budget+=(2*radius+Math.abs(x-u)+500)*(2*radius+Math.abs(z-v)+500);
     }
     if(budget>48_000_000_000)throw Error("Landscape brush budget reached. Undo a stroke.");
+    if(m.facing!==undefined){
+      if(!surfaces3D.some(k=>m.kind===k)||!Array.isArray(m.facing)||m.facing.length!==points.length||radius>8000)throw Error("Invalid surface stroke.");
+      return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
+    }
+    if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
     return {kind:m.kind,radius,points,...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000)}:{}),...(m.kind==="forest"?{scale:n(m.scale??100,20,250)}:{})};
   });
   return list.length?list:undefined;

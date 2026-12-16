@@ -10,6 +10,8 @@
  *
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
+import {displacement} from "./flow.js";
+import {shape} from "./forms.js";
 import { basin,bedAt,cutBed,channels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 
@@ -51,7 +53,7 @@ function lattice(seed: number, i: number, j: number, octave: number): number {
 }
 
 /** One octave of value noise at (x, z) mm, lattice spacing `l` mm: 0 to 65535, smooth between lattice points. */
-function valueNoise(seed: number, x: number, z: number, l: number, octave: number): number {
+export function valueNoise(seed: number, x: number, z: number, l: number, octave: number): number {
   const i = idiv(x, l);
   const j = idiv(z, l);
   const tx = x - i * l;
@@ -124,26 +126,37 @@ type Column = { target: number; weight: number; delta: number };
 
 // One stamp for the nearest part of the swept path, independent of input
 // rate. Evaluate path projection and all noise once per horizontal sample.
-function profileColumn(seed: number, s: Stroke, x: number, z: number): Column | undefined {
+export function contact(s: Stroke, x: number, z: number) {
   const p = s.profile!, radius = s.radiusMm;
-  let best = radius * radius, target = 0;
+  let best = radius * radius, target = 0,side=(x-s.pointsMm[0][0])/radius;
   for (let n = 0; n < s.pointsMm.length; n++) {
     const a = s.pointsMm[n ? n-1 : 0]!, b = s.pointsMm[n]!;
     const dx = b[0]-a[0], dz = b[2]-a[2], px = x-a[0], pz = z-a[2];
     const u = saturate((px*dx+pz*dz)/(dx*dx+dz*dz || 1));
     const dist = (px-u*dx)**2 + (pz-u*dz)**2;
-    if (dist < best) {
+    if (dist < best || p.form && n===1 && dist===best) {
+      if(p.form && n>0 && dx*dx+dz*dz)side=(px*dz-pz*dx)/(radius*Math.sqrt(dx*dx+dz*dz));
       best = dist;
       target = a[1] + (b[1]-a[1])*u;
     }
   }
   if (best >= radius * radius) return;
   const weight = influence(Math.sqrt(best)/radius, p.core, p.curve);
+  return {target,weight,side,best};
+}
+function profileColumn(seed: number, s: Stroke, x: number, z: number): Column | undefined {
+  const hit=contact(s,x,z);
+  if(!hit)return;
+  const {target,weight,side,best}=hit,p=s.profile!,radius=s.radiusMm;
+  if(s.flow){
+    const delta=-displacement(s,x,z);
+    return Math.abs(delta)<.5 ? undefined : {target,weight,delta};
+  }
   if (p.curve === "level") return {target:s.pointsMm[0]![1], weight, delta:0};
   if (s.op === "smooth") return {target, weight:weight*s.strength!/3, delta:0};
   const size = p.scale;
   let relief = 1;
-  if (s.op === "erode" || p.noise) {
+  if (s.op === "erode" || p.noise || p.form) {
     const wave = (a:number, b:number, length:number, octave:number) =>
       valueNoise(seed, Math.round(a), Math.round(b), Math.round(length), octave)/32768 - 1;
     const warp = wave(x,z,size*1.5,5)*size*.38;
@@ -158,6 +171,9 @@ function profileColumn(seed: number, s: Stroke, x: number, z: number): Column | 
         : s.pattern === "scree" ? Math.abs(grain)*.7 + Math.abs(wide)*.3
         : ridge(wide);
       relief = (.14 + .86*channel) * (1 + noise*.65*grain) * s.strength!/2;
+    } else if(p.form){
+      const fracture=wave(x+warp,z*.51-warp,size*.61,11);
+      relief=shape(p.form,Math.sqrt(best)/radius,side,wide,grain,fracture,noise);
     } else relief += noise*(.7*wide + .3*grain);
   }
   const delta = Math.min(radius*.45,p.height*relief) * (s.op === "add" ? -1 : 1);
@@ -172,16 +188,16 @@ function applyProfile(s: Stroke, col: Column, f: number, y: number, wear?: Uint8
   const blend = s.op === "smooth" || s.profile!.curve === "level";
   // Blend only connected slopes within reach of the picked plane. A
   // level stroke crossing a deep ravine must not draw a floating shelf.
-  const amount = blend ? w*ease(saturate(2-2*Math.abs(dy-f)/s.radiusMm)) : w;
+  const amount = blend || s.flow ? w*ease(saturate(2-2*Math.abs(dy-f)/s.radiusMm)) : w;
   const next = clamp16(Math.round(f + amount*(blend ? dy-f : col.delta)));
-  if (wear && s.op === "erode") wear[at] = Math.min(255, wear[at]! + Math.round(w*140 + (next-f)*.4));
+  if (wear && s.op === "erode") wear[at] = Math.max(0,Math.min(255, wear[at]! + Math.round(s.flow ? (next-f)*1.25 : w*140 + (next-f)*.4)));
   else if (wear && next !== f) wear[at] = 0;
   return next;
 }
 
 // A pass is evaluated once over the swept brush, independent of how long a
 // hand lingered. Anchor channels and bedding in recipe space across passes.
-// Only add positive distance to the field, so weathering can never fill a cave.
+// Legacy erosion only cuts. Baked transport can also deposit on the working layer.
 function sculpt(seed: number, s: Stroke, f: number, x: number, y: number, z: number, wear?: Uint8Array, at = 0): number {
   if (s.profile) {
     const col = profileColumn(seed,s,x,z);
@@ -465,7 +481,7 @@ export function fieldReader(r: Recipe, base?: Sample) {
       let top = height;
       const nearby = column(x, z);
       if (nearby) for (const { s, b } of nearby) {
-        if ((s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4] - (s.op==="smooth" ? s.radiusMm : s.profile ? 0 : STROKE_MARGIN_MM));
+        if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4] - (s.op==="smooth" ? s.radiusMm : s.profile ? 0 : STROKE_MARGIN_MM));
       }
       // An overlay only indexes the last stroke. Its base may contain raised ground.
       if (base) top = r.boundsMm[4];

@@ -2,7 +2,8 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import {woodlandSounds,voices} from "./wind-settings.js";
-import { cliffAngle, collections, decodeKit, encodeKit, original, type Collection } from "./catalog.js";
+import {mineralColors,highland} from "./geology.js";
+import {cliffAngle, collections, decodeKit, encodeKit, original, type Collection } from "./catalog.js";
 import type { Studio } from "./voxel/studio.js";
 
 const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
@@ -10,6 +11,10 @@ const linear = (rgb: number[]) => "color(srgb-linear " + rgb.map(v => v / 1000).
 
 // A reusable swatch, drawn once, even in stereo. No scene, remote images or GPU readback.
 function sample({ paint: p, profile }: Collection) {
+  if(p.geology){
+    const rgb=(color:number)=>[16,8,0].map(n=>Math.round(1000*((color>>n&255)/255)**2.2));
+    p={...p,rock:rgb(mineralColors[p.geology.stone]),grass:rgb(mineralColors[p.geology.cover])};
+  }
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 128;
   const c = canvas.getContext("2d")!;
@@ -65,6 +70,8 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     act: () => change(s => {
       if (chosen === collections[0]) delete s.paint;
       else s.paint = structuredClone(chosen.paint);
+      if(chosen.paint.geology)s.surface="natural";
+      b.softness=undefined;
     }),
   });
   add({
@@ -106,6 +113,28 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     label: () => chosen.name + " · " + chosen.build.height / 1000 + " m walls · " + chosen.build.snap / 1000 + " m snap · Rock " + cliffAngle(chosen.paint) + "°",
     act() {},
   });
+  add({id:"fg-kit-coating",hidden:()=>!chosen.coating,
+    label:()=>"Use paint brush · "+chosen.coating?.layer,
+    act:()=>{
+      const brush=chosen.coating!;
+      f.panel="nature";
+      f.setMode("off","land");
+      b.landRadius=brush.radius;b.layer=brush.layer;b.softness=brush.softness;
+      f.note();
+    }});
+  add({id:"fg-kit-brush",hidden:()=>!chosen.brush,
+    label:()=>"Use brush · "+(chosen.brush?.form??chosen.brush?.pattern??chosen.brush?.op),
+    act:()=>{
+      const brush=chosen.brush!;
+      f.panel="terrain";
+      f.setMode(brush.op);
+      f.radiusM=brush.radius/1000;
+      f.volume=brush.curve==="volume";f.form=brush.form;
+      Object.assign(f.profile,{scale:brush.scale,height:brush.height,noise:brush.noise,core:brush.core,curve:f.volume?"round":brush.curve});
+      if(brush.pattern)f.pattern=brush.pattern;
+      if(brush.strength)f.strength=brush.strength;
+      f.note();
+    }});
   for (const op of ["raise", "dig"] as const) add({
     id: "fg-kit-" + op, icon: "raise",
     label: () => (op === "raise" ? "Raise" : "Dig") + " · " + chosen[op] / 1000 + " m radius",
@@ -148,6 +177,16 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       },
     });
   }
+  for(const slot of ["stone","soil","cover","accent","snow","damp","softness"] as const){
+    add({id:"fg-geo-"+slot,hidden:()=>!expanded||!chosen.paint.geology,
+      label:()=>"Mix "+slot+" · "+chosen.paint.geology?.[slot],
+      act:()=>change(s=>{
+        const p=s.paint??original;
+        if(slot==="softness")b.softness=undefined;
+        s.surface="natural";
+        s.paint={...p,geology:{...p.geology??highland,[slot]:chosen.paint.geology![slot]}};
+      })});
+  }
   function preview(kit: Collection) {
     custom = kit;
     image = sample(kit);
@@ -161,7 +200,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       const r = Math.round(f.radiusM * 1000);
       try {
         const code = await encodeKit({
-          v: 1, name: value?.trim() ?? "", ...(b.profile ? { profile: b.profile } : {}), paint: b.state.paint ?? original,
+          coating:f.captureCoating(),brush:f.captureBrush()??chosen.brush, v: 1, name: value?.trim() ?? "", ...(b.profile ? { profile: b.profile } : {}), paint: b.state.paint ?? original,
           ...(b.state.sounds?{sounds:b.state.sounds}:{}),
           build: { snap, height, thickness, finish },
           raise: f.mode === "add" ? r : Math.round((f.radii.add ?? chosen.raise / 1000) * 1000),

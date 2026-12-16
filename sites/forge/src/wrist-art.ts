@@ -27,6 +27,11 @@ const icons: Record<string, string> = {
   "fg-plant-pine": "M12 2l6 8h-3l6 8H3l6-8H6zM12 18v4",
   "fg-plant-grass": grass, "fg-plant-erase": erase,
   "fg-plant-fern": "M12 21V9M12 13Q2 13 3 5Q10 5 12 13M12 17Q12 8 21 9Q20 17 12 17M12 20Q4 21 3 15Q10 14 12 20",
+  "fg-form-mountain":tools.Raise,"fg-form-crag":rock,"fg-form-cliff":"M3 20L6 5h9v11l6 4z",
+  "fg-form-terrace":"M2 20h20M3 17h5v-5h6V7h7","fg-form-talus":"M2 20L7 5l5 9 10 6zM15 17l2-3 3 2",
+  "fg-form-glacier":"M2 5l4 11q6 9 12 0l4-11M8 6v7m8-7v7","fg-form-karst":"M2 20L6 5l11 1 5 14h-6q-4-16-8 0z",
+  "fg-form-dune":"M2 17Q8 18 14 6L22 17M3 21h18",
+  "fg-land-mineral":"M3 9l4-5h10l4 5-9 11zM3 9h18M8 9l4 11 4-11-4-5z",
   "fg-land-pond": tools.Nature, "fg-land-river": tools.Runoff, "fg-land-drain": erase,
   "fg-land-forest": forest, "fg-land-grow": tools.Jump, "fg-land-shrink": "M12 3v17m-7-7 7 7 7-7",
   "fg-land-clear": erase, "fg-land-grass": grass, "fg-land-rock": rock, "fg-land-restore": erase,
@@ -61,7 +66,7 @@ function stamp(path: string) {
 }
 
 export const readyToDraw = (id: string) =>
-  /^(forge-(add|dig|walk)|fg-(build-(wall|floor|room|path|select)|lighting-(light|select)|plant-.+|land-.+|erode|smooth|spawn))$/.test(id);
+  /^(forge-(add|dig|walk)|fg-(build-(wall|floor|room|path|select)|lighting-(light|select)|plant-.+|land-.+|form-.+|erode|smooth|spawn))$/.test(id);
 export function priority(id: string) {
   if (id === "fg-wrist-back" || id === "fg-wrist-home") return 0;
   if (id === "forge-reference" || id === "forge-fit") return 0;

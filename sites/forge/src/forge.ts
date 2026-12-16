@@ -14,8 +14,11 @@ import { hypot3 } from "@nswp/core";
 import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
+import {presets,type Landform} from "./voxel/forms.js";
+import {changedSurfaces} from "./voxel/surface.js";
 import {changedChannels,basin} from "./voxel/basins.js";
 import { bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
+import {physical,flowPoints} from "./voxel/flow.js";
 import { LIMITS, recipeText, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { toPlan } from "./voxel/frame.js";
@@ -28,7 +31,8 @@ import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
 import { Overview } from "./overview.js";
-import { sculpt } from "./catalog.js";
+import {surfaces3D,highland} from "./geology.js";
+import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
 import type { Coop } from "./coop.js";
 import { difference } from "./collaboration.js";
 import { Skybox } from "./skybox.js";
@@ -199,9 +203,35 @@ export class Forge {
   pattern: NonNullable<Stroke["pattern"]> = "runoff";
   strength = 2;
   readonly profile: BrushProfile = { curve:"round", core:10, height:400, noise:0, scale:2000 };
+  lastBrush?:ToolBrush;
+  lastCoating?:Coating;
+  captureCoating(){
+    const b=this.blockout;
+    const layer=surfaces3D.find(k=>k===b.layer);
+    return b.tool==="land"&&layer?{layer,radius:b.landRadius,softness:b.softness??(b.state.paint?.geology??highland).softness}:this.lastCoating;
+  }
+  form?:Landform;
+  useForm(form:Landform){
+    this.panel="terrain";
+    this.setMode(form==="glacier"||form==="karst"?"dig":"add");
+    const [radius,height,noise,scale]=presets[form];
+    this.radiusM=radius/1000;
+    this.form=form;
+    this.volume=false;
+    Object.assign(this.profile,{curve:"round",core:form==="cliff"||form==="terrace"?70:25,height,noise,scale});
+    this.note();
+  }
   volume = false;
   get shaping() { return this.mode === "add" || this.mode === "dig"; }
+  captureBrush():ToolBrush|undefined{
+    if(this.mode==="off")return this.lastBrush;
+    return {op:this.mode,radius:Math.round(this.radiusM*1000),height:this.brushHeight,core:this.profile.core,scale:this.profile.scale,noise:this.profile.noise,
+      curve:this.spherical?"volume":this.curve,...(this.shaping&&this.form&&!this.spherical&&this.curve!=="level"?{form:this.form}:{}),
+      ...(!this.shaping?{strength:this.strength}:{}),...(this.mode==="erode"?{pattern:this.pattern}:{})};
+  }
   get brushHeight() { return Math.min(this.profile.height, Math.floor(this.radiusM*45)*10); }
+  get patternLabel(){return this.pattern==="rainshadow"?"Rain shadow":this.pattern[0]!.toUpperCase()+this.pattern.slice(1)}
+  get transport(){return physical(this.pattern)}
   get spherical() { return this.shaping && this.volume; }
   get curve() { return !this.shaping && this.profile.curve === "level" ? "round" : this.profile.curve; }
   get curveLabel() { return this.spherical ? "Volume" : this.curve[0]!.toUpperCase() + this.curve.slice(1); }
@@ -286,6 +316,11 @@ export class Forge {
     this.blockout.onZonePreview=p=>this.volumes.previewZone(p);
     this.blockout.soil=(x,z)=>soil(this.meshes,this.previews,x,z);
     this.blockout.onSpawnPreview=(draft)=>this.showEntrance(draft);
+    this.blockout.facingAt=(x,y,z)=>{
+      const {x:a,y:b,z:c}=this.paintNormal(x,y,z);
+      const peak=Math.max(Math.abs(a),Math.abs(b),Math.abs(c));
+      return peak===Math.abs(b)?(b>=0?2:3):peak===Math.abs(a)?(a>=0?0:1):(c>=0?4:5);
+    };
     this.blockout.terrain=(x,z)=>{
       const r=this.recipe();
       return this.reader(r).top(x, z);
@@ -348,6 +383,9 @@ export class Forge {
     g.setAttribute("position", new THREE.BufferAttribute(a.mesh.positions, 3));
     g.setAttribute("normal", new THREE.BufferAttribute(a.mesh.normals, 3));
     g.setAttribute("exposureMask", new THREE.BufferAttribute(a.mesh.wear, 1, true));
+    const paint=new THREE.InterleavedBuffer(a.mesh.paint,8);
+    g.setAttribute("landWeights",new THREE.InterleavedBufferAttribute(paint,4,0,true));
+    g.setAttribute("landLayers",new THREE.InterleavedBufferAttribute(paint,4,4,true));
     g.setIndex(new THREE.BufferAttribute(a.mesh.indices, 1));
     // Marching Cubes emits positions inside the chunk. Avoid a vertex scan on the XR thread.
     const { cx, cy, cz } = parseKey(a.key);
@@ -386,7 +424,7 @@ export class Forge {
       if (a.hillHit) this.stats.hillHits++;
       if (a.mesh) {
         const { positions, normals, wear, indices } = a.mesh;
-        this.stats.bytes += positions.byteLength + normals.byteLength + wear.byteLength + indices.byteLength;
+        this.stats.bytes += positions.byteLength + normals.byteLength + wear.byteLength + a.mesh.paint.byteLength + indices.byteLength;
         this.stats.triangles += indices.length / 3;
       }
       this.stats.fieldMs.push(a.fieldMs);
@@ -460,9 +498,9 @@ export class Forge {
     if (!Number.isSafeInteger(id)) return (this.refuse("No more stroke IDs are available."), false);
     const erosion = this.mode === "smooth" ? {strength:this.strength} : this.mode === "erode" ? { pattern: this.pattern, strength: this.strength } : {};
     // Freeze the settings on press. Peers and undo replay the gesture alone.
-    const shape = this.spherical ? {} : { profile:{...this.profile, height:this.brushHeight, curve:this.curve} };
+    const shape = this.spherical ? {} : { profile:{...this.profile, height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})} };
     this.stroke = { s: { id, op: this.mode, ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand };
-    this.preview(chunksTouched(this.recipe(), this.stroke.s).map(keyOf));
+    if(!physical(this.stroke.s.pattern))this.preview(chunksTouched(this.recipe(), this.stroke.s).map(keyOf));
     this.note();
     return true;
   }
@@ -491,8 +529,8 @@ export class Forge {
     if (hypot3(p[0] - last[0], p[1] - last[1], p[2] - last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING)) return;
     st.s.pointsMm.push(p);
     // Only the chunks the newest piece reaches change.
-    this.preview(chunksTouched(this.recipe(), { ...st.s, pointsMm: [last, p] }).map(keyOf));
-    if (st.s.pointsMm.length >= (this.team?.active ? 96 : LIMITS.points)) void this.end();
+    if(!physical(st.s.pattern))this.preview(chunksTouched(this.recipe(), { ...st.s, pointsMm: [last, p] }).map(keyOf));
+    if (st.s.pointsMm.length >= (physical(st.s.pattern)?flowPoints:this.team?.active ? 96 : LIMITS.points)) void this.end();
   }
 
   /** A preview of the stroke so far: one job at a time; what is asked meanwhile goes with the next. */
@@ -572,6 +610,18 @@ export class Forge {
     this.stroke = null;
     this.previewWanted = [];
     const r = this.recipe();
+    if(physical(st.s.pattern)){
+      this.switching=true;
+      try{
+        const [answer]=await this.jobs.run(r,["transport"],false,st.s);
+        if(!answer?.flow?.some(Boolean))throw Error("No sediment moved here. Try a steeper slope or a larger radius.");
+        st.s.flow=answer.flow;
+        checked({...r,edits:[...r.edits,st.s]});
+      }catch(e){
+        this.refuse((e as Error).message);
+        return;
+      }finally{this.switching=false;this.note()}
+    }
     if (this.team?.active) {
       this.clearPreviews();
       this.team.propose({ stroke: st.s });
@@ -748,14 +798,31 @@ export class Forge {
     const cuts = kind === "layout" && !interfaceOnly ? changedChannels(previous, r) : [];
     const recut = cuts.length > 0;
     if (recut) keys = bedChunks(r, cuts).map(keyOf);
+    if(kind==="layout"&&!interfaceOnly){
+      const painted=changedSurfaces(previous,r);
+      if(painted.size)keys=[...new Set([...keys,...[...painted].filter(k=>this.meshes.has(k))])];
+    }
+    const repaint=kind==="layout"&&!recut&&keys.length?(key:string)=>{
+      const g=this.meshes.get(key)!.geometry;
+      return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
+    }:undefined;
     let root: string, text: string;
     try {
       text = recipeText(r);
       if (text.length > MAX_BYTES) throw Error("Combined landscape exceeds 512 KiB. Reduce the edits or skybox size.");
-      const [answers, hash] = await Promise.all([interfaceOnly ? [] : this.jobs.run(r, keys), sha256Hex(text)]);
+      const [answers, hash] = await Promise.all([interfaceOnly ? [] : this.jobs.run(r, keys,false,undefined,repaint), sha256Hex(text)]);
       if (!valid()) return false;
       root = hash;
-      if(!interfaceOnly)this.draw(answers, false);
+      if(repaint){
+        for(const {key,weights} of answers){
+          const g=this.meshes.get(key)!.geometry;
+          const attr=g.getAttribute("landWeights") as THREE.InterleavedBufferAttribute;
+          const buffer=attr.data;
+          // Preserve the two curvature bytes baked when geometry was built.
+          for(let i=0;i<weights!.length;i+=8)for(let j=i;j<i+6;j++)buffer.array[j]=weights![j]!;
+          buffer.needsUpdate=true;
+        }
+      }else if(!interfaceOnly)this.draw(answers, false);
     } catch (err) {
       this.clearPreviews();
       this.refuse("Ground unchanged. " + String(err));
@@ -1377,6 +1444,7 @@ export class Forge {
     }
     else if (!this.pen.enabled) this.pen.open();
     this.blockout.alignment.reset();
+    this.lastCoating=this.captureCoating();
     this.blockout.tool = tool;
     this.volumes.select(tool==="zone"?this.blockout.zoneSelection:"");
     this.displays.play(this.playing);
@@ -1386,7 +1454,10 @@ export class Forge {
     this.blockout.highlight();
     this.view.landing = false;
 
-    if (this.mode !== "off") this.radii[this.mode] = this.radiusM;
+    if (this.mode !== "off") {
+      this.radii[this.mode] = this.radiusM;
+      this.lastBrush=this.captureBrush();
+    }
     if (mode !== "off") this.radiusM = this.radii[mode] ?? (mode === "erode" || mode==="smooth" ? 2.5 : sculpt[mode].radiusMm / 1000);
     this.mode = mode;
     // While sculpting, the terrain means "fire": a headset's trigger on it is the Forge's, not a step to where it points.
@@ -1665,10 +1736,18 @@ export class Forge {
     });
   }
 
+  private readonly brushUp=new THREE.Vector3(0,1,0);
+  private readonly contactNormal=new THREE.Vector3();
+  private paintNormal(x:number,y:number,z:number){
+    const s=this.reader(this.recipe());
+    const n=this.contactNormal.set(s(x+100,y,z)-s(x-100,y,z),s(x,y+100,z)-s(x,y-100,z),s(x,y,z+100)-s(x,y,z-100));
+    return n.lengthSq()?n.normalize():n.copy(this.brushUp);
+  }
   private showBrush(at: THREE.Vector3 | null): void {
     this.brush.visible = !!at && (this.editing || this.view.landing) && (!this.blockout.drawing||this.blockout.tool==="land");
     if (at) {
       this.brush.position.copy(at);
+      this.brush.quaternion.identity();
       this.coreRing.visible = false;
       if (this.mode !== "off" && !this.spherical) {
         this.brush.scale.set(this.radiusM,.06,this.radiusM);
@@ -1683,6 +1762,10 @@ export class Forge {
       }
       const b=this.blockout;
       if(b.tool==="land"&&!this.view.landing){
+        if(surfaces3D.some(k=>k===b.layer)){
+          const n=this.paintNormal(Math.round(at.x*1000),Math.round(at.y*1000),Math.round(at.z*1000));
+          this.brush.quaternion.setFromUnitVectors(this.brushUp,n);
+        }
         this.brush.scale.set(b.radius/1000,.14,b.radius/1000);
         (this.brush.material as THREE.MeshBasicMaterial).color.set(["pond","river","drain"].includes(b.layer)?0x53cfff:0x92ef7b);
         return;

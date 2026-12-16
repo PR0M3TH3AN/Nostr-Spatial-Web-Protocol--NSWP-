@@ -114,7 +114,7 @@ export class Landscape {
     this.sizes.fill(0);
     this.adjust.fill(100);
     this.candidates.clear();
-    for (const m of s.marks ?? []) this.stamp(m);
+    for (const m of s.marks ?? []) if(!m.facing)this.stamp(m);
     if (s.sea !== undefined) {
       for (let i = 0; i < this.levels.length; i++) {
         if (this.rgba[i * 4 + 3] === 1) continue; // Explicitly drained.

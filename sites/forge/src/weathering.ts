@@ -1,3 +1,4 @@
+import {highland,stones,soils,covers,mineralColors} from "./geology.js";
 import * as T from "three";
 import { waters, cliffAngle, type Paint } from "./catalog.js";
 
@@ -48,19 +49,22 @@ export function weatherTile() {
 
 // Use the same layer math in Natural and on exposed patches of a blockout.
 // All coordinates are in recipe metres, even while the tabletop moves.
-// Three lookups, no extra geometry or per-frame CPU work.
+// Three base lookups. Geological palettes sample the same tile once more
+// for near detail. No second pass, extra geometry or per-frame CPU work.
 export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = false) {
   const map = { value: null as T.DataTexture|null }, enabled={value:false};
+  const kind=new T.Vector4(-1,0,0,0),climate=new T.Vector4(), geological=new T.Color(), sediment=new T.Color(), carpet=new T.Color(), accent=new T.Color();
   const beach=new T.Color(), lake=new T.Color();
   const grass = new T.Color(),
     rock = new T.Color(),
     soil = new T.Color();
   const limits = new T.Vector2(), bedding = { value: 0.65 };
   const prepare = mat.onBeforeCompile.bind(mat);
-  mat.customProgramCacheKey = () => (grid ? "weather-grid-v1" : "weather-natural-v1");
+  mat.customProgramCacheKey = () => (grid ? "weather-grid-v2" : "weather-natural-v2");
   mat.onBeforeCompile = (shader, renderer) => {
     prepare(shader, renderer);
     Object.assign(shader.uniforms, {
+      forgeKinds:{value:kind},forgeClimate:{value:climate},forgeBedrock:{value:geological},forgeSediment:{value:sediment},forgeCarpet:{value:carpet},forgeAccent:{value:accent},
       forgeLayers:map, forgePainted:enabled, forgeSand:{value:beach}, forgeDeep:{value:lake},
       forgeGrass: { value: grass },
       forgeRock: { value: rock },
@@ -71,15 +75,17 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     });
     const varyings = `varying vec4 vLand;
       varying float vUp;
+      varying vec4 vPaint, vLayers;
     `;
     shader.vertexShader =
-      "attribute float exposureMask;\n" +
+      "attribute vec4 landWeights, landLayers; attribute float exposureMask;\n" +
       varyings +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
         vLand = vec4(position, exposureMask);
-        vUp = normal.y;`,
+        vUp = normal.y;
+        vPaint=landWeights; vLayers=landLayers;`,
       );
     // Append after the existing grid lines. The measured ground remains
     // untouched wherever the artist has not painted.
@@ -87,6 +93,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       varyings +
       `
       uniform bool forgePainted;
+      uniform vec4 forgeKinds,forgeClimate;
+      uniform vec3 forgeBedrock,forgeSediment,forgeCarpet,forgeAccent;
       uniform sampler2D forgeLayers;
       uniform vec3 forgeSand,forgeDeep;
       uniform vec3 forgeGrass, forgeRock, forgeSoil;
@@ -115,7 +123,63 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       float layered=.06+.51*bed.b+.45*seam.r+.52*cracks+.32*seam.g+.1*turf.g;
       float fractured=.36+.70*bed.g+.56*seam.g-.37*abs(bed.r-seam.r)+.13*turf.r;
       vec3 strata=forgeRock*mix(fractured,layered,forgeBedding);
+      vec3 sand=forgeSand*(.70+.4*turf.g+.17*turf.r);
+      float ripples=1.;
+      float forgeHeight=0.;
+      float forgeShade=1.;
+      float terrainCoverage=${grid?"max(smoothstep(0.,.26,vLand.w),min(1.,dot(vPaint,vec4(1.))+vLayers.x))":"1."};
+      if(forgeKinds.x>=0.){
+        float cavity=vLayers.z;
+        // Keep detail at ground level and fade it before it sparkles in stereo.
+        // Distance is in view space, accounting for the tabletop's scale via derivatives.
+        vec2 fineUV=vec2(.83*p.x+.67*p.z,.79*p.z-.48*p.x+.94*p.y);
+        float closeUp=(1.-smoothstep(6.,22.,length(vViewPosition)))*(1.-smoothstep(.015,.12,length(fwidth(fineUV))));
+        vec4 gritTile=texture2D(forgeWeather,fineUV);
+        float grainHeight=gritTile.g-.5;
+        forgeShade=(1.-.40*cavity)*(1.+.34*grainHeight*closeUp);
+        forgeHeight=closeUp*(grainHeight*.005+(bed.b-.5)*.018*slope+(seam.r-.5)*.009);
+        forgeHeight*=terrainCoverage;
+        // Directional sand follows the authored wind. Materials switch by
+        // uniform only, so a kit swap cannot invalidate the terrain program.
+        float ripplePhase=dot(p.xz,forgeClimate.zw)*3.1+turf.r*1.35+bed.r*.2;
+        float crest=abs(fract(ripplePhase)-.5);
+        ripples=1.+(.22*smoothstep(.04,.43,crest)-.11)*smoothstep(.17,.72,turf.r+.18*seam.r);
+        ripples=mix(ripples,1.,smoothstep(.12,.48,fwidth(ripplePhase)));
+        sand*=ripples;
+        if(forgeKinds.z==3.)forgeHeight+=closeUp*(ripples-1.)*.022*terrainCoverage;
+        float ridges=smoothstep(.25,.85,seam.a);
+        float chip=smoothstep(.05,.22,abs(bed.r-seam.r));
+        float grain=bed.g+seam.g-1.;
+        float band=fract(level*4.+.6*seam.r+.21*bed.b);
+        float beds=smoothstep(.05,.16,band)*(1.-smoothstep(.78,.99,band));
+        float style=forgeKinds.x;
+        float relief=style<.5 ? .72+.3*chip+.33*grain+.19*ridges :
+          style<1.5 ? .84+.24*beds+.14*grain+.19*bed.r :
+          style<2.5 ? .64+.34*beds+.38*bed.b+.16*grain :
+          style<3.5 ? .49+.65*cracks+.32*ridges+.2*grain :
+          style<4.5 ? .58+.46*chip+.25*seam.a+.23*grain :
+          .64+.55*smoothstep(.2,.76,turf.g)+.34*grain;
+        strata=mix(forgeBedrock,forgeRock,.19)*mix(relief,layered,.45*forgeBedding);
+        float wet=clamp(forgeClimate.y+fleck*1.6+.18*(1.-slope)-.2*exposure+.40*(vLayers.w-.24),0.,1.);
+        float grit=forgeKinds.y<.5||forgeKinds.y>3.5 ? .72+.55*chip+.42*grain :
+          forgeKinds.y<1.5 ? .76+.34*turf.r+.16*cracks :
+          forgeKinds.y<2.5 ? .73+.36*turf.r : .7+.56*turf.g+.16*bed.b;
+        earth=mix(forgeSediment,forgeSoil,.15)*grit*(1.-.34*wet);
+        vec3 turfColor=forgeKinds.z<.5?mix(forgeGrass,forgeCarpet,.36):forgeCarpet;
+        cover=turfColor*(.44+.67*turf.r+.38*turf.g+.15*fleck);
+        if(forgeKinds.z==3.)cover=mix(sand,forgeCarpet*(.55+.85*turf.r)*ripples,.52);
+        if(forgeKinds.z==4.)cover=mix(cover,vec3(.57,.75,.88),.44)*(.77+.32*cracks+.24*chip);
+        if(forgeKinds.z==5.)cover*=.96+.16*grain;
+        float growth=forgeKinds.z==1.||forgeKinds.z==2.?smoothstep(.48,.87,wet+.37*seam.r)*.65:0.;
+        strata=mix(strata,cover,growth*(1.-exposure));
+        worn=max(worn,smoothstep(.74,.96,wet)*.63);
+      }
       vec3 groundColor=mix(mix(cover,earth,worn),strata,stone)*(1.-.19*exposure);
+      if(forgeKinds.x>=0. && forgeClimate.x<25.){
+        float snow=smoothstep(forgeClimate.x-1.,forgeClimate.x+.55,p.y+fleck*4.);
+        snow*=smoothstep(.22,.74,vUp+fleck-.21*exposure);
+        groundColor=mix(groundColor,vec3(.86,.92,1.)*(.82+.32*turf.r),snow);
+      }
       diffuseColor.rgb=${grid ? "mix(diffuseColor.rgb,groundColor,smoothstep(0.,.26,vLand.w))" : "groundColor"};
       if(forgePainted){
         vec2 landUV=(p.xz+vec2(turf.r-.5,bed.g-.5)*.29)/64.+.5;
@@ -123,7 +187,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         float needles=clamp(mask.b*(1.55+fleck*.72),0.,1.);
         vec3 litter=mix(earth,vec3(.49,.245,.062),.34+.24*turf.g)*(.45+.7*turf.g);
         diffuseColor.rgb=mix(diffuseColor.rgb,litter,needles*.85);
-        vec3 sand=forgeSand*(.70+.4*turf.g+.17*turf.r);
+
         if(mask.a>0.){
           float depth=mask.a<.006?-.31:mask.a*31.875-8.-p.y;
           vec3 silt=mix(earth,forgeDeep,.43+.28*turf.r);
@@ -133,16 +197,39 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
           diffuseColor.rgb=mix(diffuseColor.rgb,shore,smoothstep(-.64,-.17,depth+fleck));
         }
         if(mask.g>0.){
+          vec3 underlying=diffuseColor.rgb;
           vec3 manual=mask.r<.35?cover:mask.r<.59?earth:mask.r<.82?strata:sand;
-          diffuseColor.rgb=mix(diffuseColor.rgb,manual,clamp(mask.g*(1.+fleck*.24),0.,1.));
+          diffuseColor.rgb=mix(underlying,manual,clamp(mask.g*(1.+fleck*.24),0.,1.)*(1.-vLayers.y));
         }
       }
+      float paintTotal=dot(vPaint,vec4(1.))+vLayers.x;
+      vec3 spot=forgeAccent*(forgeKinds.w>.5?ripples:1.)*(.67+.37*bed.r+.29*seam.g);
+      vec3 hand=vPaint.r*cover+vPaint.g*earth+vPaint.b*strata+vPaint.a*sand+vLayers.x*spot;
+      diffuseColor.rgb=diffuseColor.rgb*max(0.,1.-paintTotal)+hand/max(1.,paintTotal);
+      diffuseColor.rgb*=mix(1.,forgeShade,terrainCoverage);
       #include <alphamap_fragment>`,
-      );
+      ).replace("#include <normal_fragment_maps>",`
+      #include <normal_fragment_maps>
+      if(forgeKinds.x>=0.){
+        // Derivative bump mapping in view space, with no tangent or normal map.
+        vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
+        vec3 rx=cross(sy,normal),ry=cross(normal,sx);
+        float det=dot(sx,rx);
+        vec3 grad=sign(det)*(dFdx(forgeHeight)*rx+dFdy(forgeHeight)*ry);
+        normal=normalize(normal-grad/max(abs(det),1.e-10));
+      }`);
+
   };
   return Object.assign(mat, {
     layers(texture:T.DataTexture|null){map.value=texture;enabled.value=!!texture;},
-    paint(p: Paint) {
+    paint(p: Paint,heading=90) {
+      const g=p.geology??highland,angle=heading*Math.PI/180;
+      kind.set(p.geology?stones.indexOf(g.stone):-1,soils.indexOf(g.soil),covers.indexOf(g.cover),g.accent==="ripples"?1:0);
+      climate.set(g.snow/1000,g.damp/100,Math.sin(angle),-Math.cos(angle));
+      geological.setHex(mineralColors[g.stone]);
+      carpet.setHex(mineralColors[g.cover]);
+      sediment.setHex(mineralColors[g.soil]);
+      accent.setHex(mineralColors[g.accent]);
       const [,deep,sand]=waters[p.water??"Lagoon"];
       beach.setHex(sand); lake.setHex(deep);
       const tint = (c: T.Color, rgb: number[]) => c.setRGB(rgb[0]! / 1000, rgb[1]! / 1000, rgb[2]! / 1000);

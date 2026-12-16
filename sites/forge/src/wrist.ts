@@ -19,7 +19,7 @@ const pages: Page[] = [
   { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(cladding|repaint|pin-tint)$/ },
   { panel: "terrain", key: "sculpt", label: "Brush profile", rows: /^fg-sculpt-/ },
   { panel: "terrain", key: "plants", label: "Individual plants", rows: /^fg-(plant-|size-terrain)/ },
-  { panel: "terrain", key: "ground", label: "Ground & rock", rows: /^(fg-(natural|cliff|bedding)|forge-signs)$/ },
+  { panel: "terrain", key: "ground", label: "Ground & rock", rows: /^(fg-(natural|cliff|bedding|rock-type|soil-type|cover-type|snow|damp)|forge-signs)$/ },
   { panel: "nature", key: "water", label: "Water & rivers", rows: /^fg-(water-|sea|land-(pond|river|drain))/ },
   {
     panel: "nature",
@@ -27,13 +27,14 @@ const pages: Page[] = [
     label: "Forest & growth",
     rows: /^fg-(size-nature|land-(forest|grow|shrink|clear))/,
   },
-  { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-land-(grass|soil|rock|sand|restore)$/ },
+  { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-(land-(grass|soil|rock|sand|mineral|restore)|softness|accent)$/ },
   { panel: "lighting", key: "sky", label: "Sky & daylight", rows: /^fg-(sky|scene|sun|fill|azimuth|elevation)$/ },
   { panel: "lighting", key: "skybox", label: "3D skybox", rows: /^fg-sky-/ },
   { panel: "lighting", key: "lamp", label: "Move light", rows: /^fg-lighting[xyz]-/ },
   { panel: "entities", key: "volume", label: "Move & resize volume", rows: /^fg-zone-([xzwhdy]|yaw)$/ },
   { panel: "entities", key: "type", label: "Sign appearance", rows: /^fg-sign-(font|style|custom|color|width)$/ },
   { panel: "entities", key: "pose", label: "Position sign", rows: /^fg-sign-(yaw|tilt|y)-/ },
+  { panel:"kits",key:"geology",label:"Mix terrain",rows:/^fg-geo-/ },
   { panel: "kits", key: "samples", label: "Choose a kit", rows: /^fg-kit-(\d+|custom)$/ },
   { panel: "hud", key: "preview", label: "Preview", rows: /^fg-hud-(preview|wet|wrist)$/ },
   { panel: "hud", key: "dive", label: "Diving rules", rows: /^fg-hud-(demo|dive|channel|missing)$/ },
@@ -78,7 +79,8 @@ export class Wrist {
     if (!this.f.inXR) return;
     if (this.root) return this.f.exploring ? "Exploring on foot" : "";
     if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, then drag to build. Reopen for settings.";
-    if (this.f.panel === "terrain" && !this.page) return "Hold trigger to sculpt. B or Y undoes a stroke.";
+    if (this.f.panel === "terrain" && !this.page)
+      return this.f.mode==="erode"&&this.f.transport ? "Sweep a slope. Release to move sediment." : "Hold trigger to sculpt. B or Y undoes a stroke.";
     if (this.page) return this.page.label;
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)
       return this.f.pen.finishing

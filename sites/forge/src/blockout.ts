@@ -1,5 +1,6 @@
 import { drawZone, type Zone, type Cue } from "./zones.js";
 import { entrance, type Spawn } from "./entities.js";
+import { surfaces3D,highland } from "./geology.js";
 import { Landscape, N, small } from "./landscape.js";
 import {Wind} from "./wind.js";
 import {Water} from "./water.js";
@@ -109,6 +110,8 @@ export class Blockout {
   layer:Layer="pond";
   plantScale=100;
   landRadius=2000;
+  // A kit can supply brush settings without changing the world's palette.
+  softness?:number;
   forestRadius=6000;
   waterDepth=350;
   get radius(){return this.layer==="forest"?this.forestRadius:this.landRadius;}
@@ -116,15 +119,18 @@ export class Blockout {
   readonly water:Water;
   plan?:Landscape;
   private mask?:THREE.DataTexture;
+  facingAt?:(x:number,y:number,z:number)=>number;
   private draftMark?:Mark;
   private traceLand(at:THREE.Vector3){
     const m=this.draftMark!,pts=m.points;
-    const x=Math.round(at.x*1000),z=Math.round(at.z*1000);
+    const x=Math.round(at.x*1000)||0,z=Math.round(at.z*1000)||0;
     const prev=pts.at(-1);
     if(Math.abs(x)>32000||Math.abs(z)>32000)return;
-    if(prev && Math.hypot(prev[0]-x,prev[1]-z)<Math.min(400,m.radius*.38))return;
+    const y=Math.max(-8000,Math.min(24000,Math.round(at.y*1000)))||0;
+    if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing?prev[2]-y:0)<Math.min(400,m.radius*.38))return;
     if(pts.length>=96){this.traceError="Use a shorter stroke.";return;}
     let h=0;
+    if(m.facing){h=y;m.facing.push(this.facingAt!(x,y,z));}
     if(m.kind==="pond"||m.kind==="river"){
       h=Math.min(24000,Math.max(-8000,Math.round(at.y*1000)-65));
       if(prev)h=m.kind==="pond"?prev[2]:Math.min(h,prev[2]);
@@ -137,13 +143,16 @@ export class Blockout {
   private heights:number[]=[];
   private waterKey="";
   private marksKey="";
+  private surfacePaint=false;
   private plantingDirty=true;
   private applyLand(s:Studio){
-    const key=JSON.stringify([s.sea,s.marks,s.plants,s.paint?.water]);
+    this.surfacePaint=!!s.marks?.some(m=>m.facing);
+    const marks=s.marks?.filter(m=>!m.facing);
+    const key=JSON.stringify([s.sea,marks?.length?marks:null,s.plants,s.paint?.water]);
     if(this.marksKey===key)return;
     this.marksKey=key;
     this.plantingDirty=true;
-    const enabled=s.sea!==undefined||s.marks?.length||s.plants?.some(p=>!small(p));
+    const enabled=s.sea!==undefined||marks?.length||s.plants?.some(p=>!small(p));
     if(enabled&&!this.plan){
       this.plan=new Landscape();
       this.mask=new THREE.DataTexture(this.plan.rgba,N,N);
@@ -299,7 +308,7 @@ export class Blockout {
   constructor(
     private scene: THREE.Scene,
     private model: THREE.Group,
-    private natural: THREE.Material & { layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint) => void },
+    private natural: THREE.Material & { layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number) => void },
   ) {
     this.water=new Water(model,this.wind);
     this.planting=new Planting(model,this.wind);
@@ -324,7 +333,7 @@ export class Blockout {
   }
 
   terrainMaterial(worn: boolean) {
-    return this.state.surface === "natural" ? this.natural : worn || this.mask ? this.wornGrid : this.ground;
+    return this.state.surface === "natural" ? this.natural : worn || this.mask || this.surfacePaint ? this.wornGrid : this.ground;
   }
   get drawing() {
     return !!this.start;
@@ -358,13 +367,14 @@ export class Blockout {
   // building buffers. Compare the resolved data once per accepted edit.
   private structureKey="";
   apply(s: Studio) {
+    if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
     this.state = s;
     this.wind.setBase(s.wind);
     this.applyLand(s);
     if (!this.selectedBlock && !this.selectedLight) this.pick = null;
     const palette = s.paint ?? original;
-    this.natural.paint?.(palette);
-    this.wornGrid.paint(palette);
+    this.natural.paint?.(palette,s.wind?.heading);
+    this.wornGrid.paint(palette,s.wind?.heading);
     if (s.surface !== "natural") {
       this.ground.color.setHex(palette[s.surface]);
       this.wornGrid.color.copy(this.ground.color);
@@ -373,7 +383,7 @@ export class Blockout {
     this.fill.intensity = s.fill / 100;
     this.sun.intensity = s.sun / 100;
     this.sun.position.setFromSphericalCoords(10, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
-    const key=JSON.stringify([s.blocks,s.joints,palette]);
+    const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
     const changed=this.structureKey!==key;
     if(changed) {
       this.plantingDirty=true;
@@ -614,6 +624,10 @@ export class Blockout {
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
       this.draftMark={kind:this.layer,radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{depth:this.waterDepth}:{}),...(this.layer==="forest"?{scale:this.plantScale}:{})};
+      if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
+        this.draftMark.facing=[];
+        this.draftMark.softness=this.softness??(this.state.paint?.geology??highland).softness;
+      }
       this.traceLand(at);return true;
     }
     if(this.tool==="plant"){

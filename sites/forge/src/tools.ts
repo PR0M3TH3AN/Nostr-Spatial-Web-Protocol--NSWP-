@@ -1,3 +1,5 @@
+import {landforms} from "./voxel/forms.js";
+import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {actions as actionsForSigns,fonts,styles,signs,type Sign} from "./signs.js";
 import { hudTools } from "./hud-tools.js";
 import { zoneTools } from "./zone-tools.js";
@@ -8,7 +10,7 @@ import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { library } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
-import { waters, type WaterStyle, choices, cliffAngle, cliffAngles, construction, original } from "./catalog.js";
+import { patterns, waters, type WaterStyle, choices, cliffAngle, cliffAngles, construction, original } from "./catalog.js";
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
 import { rotate, translate } from "./voxel/frame.js";
@@ -55,6 +57,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + MAX_BLOCKS + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
           ? b.state.lights.length + " / " + MAX_LIGHTS + " lights · Select a bulb to adjust it. Tap a surface to place a light."
+          : f.mode==="erode" && f.transport ? "Drag across a slope. Release to move sediment. Use short strokes for detail."
           : f.mode==="erode" ? "Drag to weather the ground. Repeat for deeper cuts. Natural ground shows the kit across the landscape."
           : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom."),
@@ -412,10 +415,18 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({ id: "fg-erode", label: "Erode", icon: "dig",
     on: () => f.mode === "erode",
     act: () => f.setMode(f.mode === "erode" ? "off" : "erode") });
+  let formsOpen=false;
+  add({id:"fg-forms",hidden:()=>!f.shaping&&!f.inXR,label:()=>f.form?"Landform · "+f.form:"Landform · Standard",
+    act:()=>{formsOpen=!formsOpen;}});
+  add({id:"fg-form-reset",hidden:()=>!formsOpen||!f.form,label:"Standard brush",act:()=>{f.form=undefined;formsOpen=false;f.note()}});
+  for(const form of landforms)add({id:"fg-form-"+form,hidden:()=>!formsOpen||!f.shaping&&!f.inXR,
+    label:form[0].toUpperCase()+form.slice(1),on:()=>f.form===form&&f.shaping,
+    act:()=>{f.useForm(form);formsOpen=false;}});
   add({ id:"fg-sculpt-curve", icon:"raise", hidden:()=>f.mode==="off",
     label:()=>"Curve · "+f.curveLabel, act() {
       const curves = f.shaping ? ["round","ridge","linear","level","volume"] as const : ["round","ridge","linear"] as const;
       const next = curves[(curves.findIndex(c => c === (f.spherical ? "volume" : f.curve))+1)%curves.length]!;
+      if(next==="volume"||next==="level")f.form=undefined;
       if (f.shaping) f.volume = next === "volume";
       if (next !== "volume") f.profile.curve = next;
       f.note();
@@ -433,8 +444,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-sculpt-scale", icon:"size", hidden:()=>!texture() || !f.profile.noise && f.mode!=="erode",
     label:()=>"Feature size · "+f.profile.scale/1000+" m", act(){f.profile.scale=cycle([500,1000,1500,2000,3000,4000,6000,8000],f.profile.scale); f.note();}});
   add({ id: "fg-pattern", icon: "raise", hidden: () => f.mode !== "erode",
-    label: () => "Pattern · "+f.pattern[0]!.toUpperCase()+f.pattern.slice(1),
-    act() { f.pattern = cycle(["runoff","strata","gullies","scree"] as const, f.pattern); f.note(); } });
+    label: () => "Pattern · "+f.patternLabel,
+    act() { f.pattern = cycle(patterns, f.pattern); f.note(); } });
   add({ id: "fg-strength", icon: "size", hidden: () => f.mode !== "erode" && f.mode!=="smooth",
     label: () => "Strength · " + f.intensity,
     act() { f.strength = 1 + f.strength % 3; f.note(); } });
@@ -461,6 +472,20 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       b.seed=kind;
     }
   });
+  const geo=()=>b.state.paint?.geology??highland;
+  const terrainSetting=(patch:Partial<Geology>)=>change(s=>{
+    s.surface="natural";
+    s.paint={...s.paint??original,geology:{...geo(),...patch}};
+  });
+  const hideGeo=()=>b.state.surface!=="natural";
+  add({id:"fg-rock-type",hidden:hideGeo,label:()=>b.state.paint?.geology?"Stone · "+geo().stone:"Use geological materials",
+    act:()=>terrainSetting({stone:b.state.paint?.geology?cycle(stones,geo().stone):geo().stone})});
+  const classic=()=>!b.state.paint?.geology||hideGeo();
+  add({id:"fg-soil-type",hidden:classic,label:()=>"Earth · "+geo().soil,act:()=>terrainSetting({soil:cycle(soils,geo().soil)})});
+  add({id:"fg-cover-type",hidden:classic,label:()=>"Ground · "+geo().cover,act:()=>terrainSetting({cover:cycle(covers,geo().cover)})});
+  add({id:"fg-snow",hidden:classic,label:()=>"Snow line · "+(geo().snow===25000?"Off":metres(geo().snow)),
+    act:()=>terrainSetting({snow:cycle([25000,5000,8000,10000,13000,16000,20000],geo().snow)})});
+  add({id:"fg-damp",hidden:classic,label:()=>"Moisture · "+geo().damp+"%",act:()=>terrainSetting({damp:cycle([0,15,35,60,85,100],geo().damp)})});
   add({id:"fg-natural",label:"Natural ground",icon:"look",
     on:()=>b.state.surface==="natural",
     act:()=>change(s=>{s.surface=s.surface==="natural"?"gray":"natural";})});
@@ -490,8 +515,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const land=(kind:Layer,label:string)=>add({id:"fg-land-"+kind,label,icon:"raise",
     on:()=>b.tool==="land"&&b.layer===kind,act(){
       const off=b.tool==="land"&&b.layer===kind;
-      b.layer=kind;
       f.setMode("off",off?null:"land");
+      b.layer=kind;
+      f.note();
     }});
   add({id:"fg-sea",label:()=>b.state.sea===undefined?"Add water level · 4.10 m":"Remove level · "+metres(b.state.sea),
     on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else delete s.sea;})});
@@ -514,7 +540,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       label:()=>"Plant size · "+b.plantScale+"%",act(){b.plantScale=cycle([25,50,75,100,125,150,200,250],b.plantScale);}});
   }
   section="nature";
-  land("grass","Paint turf");land("soil","Paint soil");land("rock","Paint stone");land("sand","Paint sand");land("restore","Erase texture");
+  land("grass","Paint turf");land("soil","Paint soil");land("rock","Paint stone");land("sand","Paint sand");land("mineral","Paint accent");land("restore","Erase texture");
+  add({id:"fg-accent",label:()=>"Accent · "+geo().accent,act:()=>terrainSetting({accent:cycle(deposits,geo().accent)})});
+  add({id:"fg-softness",label:()=>"Paint softness · "+(b.softness??geo().softness)+"%",act:()=>{
+    const softness=cycle([0,25,45,65,85,100],b.softness??geo().softness);
+    b.softness=undefined;
+    return terrainSetting({softness});
+  }});
   section = "lighting";
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");

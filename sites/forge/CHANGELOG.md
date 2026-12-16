@@ -2,6 +2,9 @@
 
 ## Next
 
+- **Terrain materials and paint.** Highlands, Badlands and Moraine add swappable stone, soil, ground and accent slots, dampness and snow lines. New paint follows the touched surface with a soft edge. Terrain workers bake local shading and update paint without rebuilding the mesh.
+- **Landforms and weather.** Raise and Dig offer eight landforms. Erode gains Hydraulic, Thermal, Wind, Rain shadow and Frost. These run once on release and save the result for replay. Mix and share can carry one sculpt or erosion brush and one paint brush alongside the palette. See [Geological terrain](kits.md#geological-terrain).
+
 - **Desktop workspace.** A left tool rail, top controls and right properties panel share the canvas. XYZ follows the view in the lower right or above the VR arch. The 1.8 m figure stays at the edge. The editor door now shows the blank gray workspace.
 
 - **VR editor.** The wrist groups large tools by task and shares its outline icons with the desktop toolbar. Drawing tools dismiss the tray when selected. Reopen it for settings or go straight back to all tools.

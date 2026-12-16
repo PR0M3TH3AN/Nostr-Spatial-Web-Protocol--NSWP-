@@ -215,7 +215,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       const title = !compact ? "" :
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
-        /^(forge-(smaller|bigger)|fg-(sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
+        /^(forge-(smaller|bigger)|fg-(forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
         /^fg-(cladding|repaint|pin-tint|surface)/.test(id) ? "Materials" :
         /^fg-(sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
         /^fg-plant-/.test(id) ? "Plants" : "Settings";
