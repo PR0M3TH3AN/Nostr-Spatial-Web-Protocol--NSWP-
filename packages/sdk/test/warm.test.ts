@@ -107,6 +107,24 @@ describe("making a world's programs before its first frame", () => {
     expect([warmed.programs, warmed.whole]).toEqual([2, true]);
   });
 
+  it("makes them with compile where the browser has no parallel compiling, asking three in a way that writes nothing", async () => {
+    const { renderer, order } = fakeRenderer();
+    const asked: string[] = [];
+    const extensions = {
+      has: vi.fn((name: string) => (asked.push(`has ${name}`), false)),
+      // three's own get warns once ("…extension not supported."): never called for this.
+      get: vi.fn((name: string) => (asked.push(`get ${name}`), null)),
+    };
+    const { warmPrograms } = await import("../src/warm.js");
+    const { scene, camera } = world();
+    const r = Object.assign(renderer, { extensions }) as unknown as THREE.WebGLRenderer;
+    const warmed = await warmPrograms(r, scene, camera);
+    expect(asked).toEqual(["has KHR_parallel_shader_compile"]);
+    expect(renderer.compileAsync).not.toHaveBeenCalled();
+    expect(order).toEqual(["compile", "checked floor", "checked sign"]);
+    expect(warmed.whole).toBe(true);
+  });
+
   it("waits for a browser still compiling on its own threads, and holds nothing up past WARM.withinMs", async () => {
     vi.useFakeTimers();
     let finished = false;
