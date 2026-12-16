@@ -189,59 +189,118 @@ describe("a hall's doorways drawn without waste (BitPortal's soak trial, 2026-12
   });
 });
 
-describe("a door's offer tiles in one draw (the tile sheet, door-offers.ts)", () => {
+describe("every door's offer tiles in one draw (the tile sheet, door-offers.ts)", () => {
   // A tile's icon is a line drawing (Path2D), which this test's page has none of.
   beforeEach(() => void ((globalThis as { Path2D?: unknown }).Path2D ??= class {}));
-  it("draws a door's whole column as one mesh from one page, with the tiles left for rays and drawn by nothing", async () => {
+  const drawer = () => {
+    const sent: { to: string; x: number; y: number }[] = [];
+    // What is copied to the tile pages: a scene's frame copies other things too (a doorway's words, to the label atlas).
+    const copy = (_s: THREE.Texture, dst: THREE.Texture, _r: unknown, at: THREE.Vector2) => void (/^nswp offer tiles page /.test(dst.name) && sent.push({ to: dst.name, x: at.x, y: at.y }));
+    const renderer = { extensions: { has: () => false }, properties: { get: () => ({}) }, copyTextureToTexture: copy };
+    const draw = (scene: THREE.Scene) => {
+      scene.updateMatrixWorld(true);
+      scene.onBeforeRender(renderer as unknown as THREE.WebGLRenderer, scene, new THREE.PerspectiveCamera(), null as unknown as THREE.WebGLRenderTarget);
+    };
+    return { sent, draw };
+  };
+  const rects = (mesh: THREE.InstancedMesh) => Array.from((mesh.geometry.getAttribute("aRect").array as Float32Array).slice(0, mesh.count * 4));
+
+  it("draws every door's tiles in a scene as one mesh from one page, the columns and tiles drawing nothing", async () => {
     const { worldOffers } = await import("@nswp/core");
     const { createPortalGate } = await import("../src/home.js");
+    const { offerTilesOf } = await import("../src/door-offers.js");
+    const { DRAWS_NOTHING } = await import("../src/door-batch.js");
     const offers = worldOffers({ modes: ["immersive-vr"], capabilities: ["rooms"], items: "play" });
+    const scene = new THREE.Scene();
     const a = createPortalGate({ url: "https://a.example/" }, { color: 0x123456 });
+    const b = createPortalGate({ url: "https://b.example/" }, { color: 0x123456 });
+    b.group.position.set(4, 0, 0);
+    scene.add(a.group, b.group);
     a.setOffers(offers);
+    b.setOffers(offers);
+    await Promise.resolve();
     const n = a.offers.targets.length;
     expect(n).toBeGreaterThan(1);
-    const column = a.offers.group.getObjectByName("offer-tiles") as THREE.Mesh;
-    expect(column).toBeTruthy();
-    // One page, one group: one draw for the whole column, where each tile was a draw of its own.
-    const mats = column.material as THREE.Material[];
-    expect(mats).toHaveLength(1);
-    expect(column.geometry.groups).toEqual([{ start: 0, count: 6 * n, materialIndex: 0 }]);
-    expect(column.geometry.getAttribute("position").count).toBe(4 * n);
-    // The tiles stay where they stand, for rays, with a material that draws nothing.
-    for (const t of a.offers.targets) expect((t.material as THREE.Material).visible).toBe(false);
-    // A second door of the same colour draws from the same page: its tiles' cells are the first's.
-    const b = createPortalGate({ url: "https://b.example/" }, { color: 0x123456 });
-    b.setOffers(offers);
-    const columnB = b.offers.group.getObjectByName("offer-tiles") as THREE.Mesh;
-    expect((columnB.material as THREE.Material[])[0]).toBe(mats[0]);
-    expect(Array.from(columnB.geometry.getAttribute("uv").array)).toEqual(Array.from(column.geometry.getAttribute("uv").array));
-    // Pointed at: that tile's quad looks at another cell; the others don't move.
-    const before = Array.from(column.geometry.getAttribute("uv").array);
+    // The columns stay where they stand, drawing nothing; so do the tiles, for rays.
+    for (const g of [a, b]) {
+      expect((g.offers.group.getObjectByName("offer-tiles") as THREE.Mesh).material).toBe(DRAWS_NOTHING);
+      for (const t of g.offers.targets) expect((t.material as THREE.Material).visible).toBe(false);
+    }
+    const { draw } = drawer();
+    draw(scene);
+    // One page: one draw for both doors' tiles, where each door's column was a draw of its own.
+    const meshes = offerTilesOf(scene);
+    expect(meshes).toHaveLength(1);
+    const tiles = meshes[0]!;
+    expect(tiles.count).toBe(2 * n);
+    expect(tiles.visible).toBe(true);
+    expect((tiles.material as THREE.Material).name).toBe("nswp offer tiles");
+    // Where each column puts its tiles: the second door's 4 m along.
+    const at = new THREE.Matrix4();
+    const first = new THREE.Vector3();
+    const second = new THREE.Vector3();
+    tiles.getMatrixAt(0, at);
+    first.setFromMatrixPosition(at);
+    tiles.getMatrixAt(n, at);
+    second.setFromMatrixPosition(at);
+    expect(second.x - first.x).toBeCloseTo(4);
+    expect(first.distanceTo(a.offers.targets[0]!.getWorldPosition(new THREE.Vector3()))).toBeLessThan(1e-6);
+    // The same colour: the same cells.
+    const both = rects(tiles);
+    expect(both.slice(4 * n)).toEqual(both.slice(0, 4 * n));
+    // Pointed at: that tile looks at another cell; the others don't move.
     a.offers.point(a.offers.offerOf(a.offers.targets[0]!));
-    const after = Array.from(column.geometry.getAttribute("uv").array);
-    expect(after.slice(0, 8)).not.toEqual(before.slice(0, 8));
-    expect(after.slice(8)).toEqual(before.slice(8));
+    draw(scene);
+    const after = rects(offerTilesOf(scene)[0]!);
+    expect(after.slice(0, 4)).not.toEqual(both.slice(0, 4));
+    expect(after.slice(4)).toEqual(both.slice(4));
+    // A door hidden, or taken away: its tiles aren't drawn.
+    b.group.visible = false;
+    draw(scene);
+    expect(offerTilesOf(scene)[0]!.count).toBe(n);
     a.dispose();
+    draw(scene);
+    expect(offerTilesOf(scene)[0]!.count).toBe(0);
+    expect(offerTilesOf(scene)[0]!.visible).toBe(false);
     b.dispose();
   });
 
-  it("sends each cell once, on its own, the first time a column showing it is drawn", async () => {
+  it("sends each cell once, on its own, the first time a scene showing it is drawn", async () => {
     const { worldOffers } = await import("@nswp/core");
     const { createPortalGate } = await import("../src/home.js");
+    const scene = new THREE.Scene();
     const a = createPortalGate({ url: "https://a.example/" }, { color: 0x654321 });
+    scene.add(a.group);
     a.setOffers(worldOffers({ modes: ["immersive-vr"], capabilities: ["rooms"], items: "play" }));
-    const column = a.offers.group.getObjectByName("offer-tiles") as THREE.Mesh;
-    const sent: { to: string; x: number; y: number }[] = [];
-    const renderer = { copyTextureToTexture: (_s: THREE.Texture, dst: THREE.Texture, _r: unknown, at: THREE.Vector2) => sent.push({ to: dst.name, x: at.x, y: at.y }) };
-    const draw = () => column.onBeforeRender(renderer as unknown as THREE.WebGLRenderer, new THREE.Scene(), new THREE.PerspectiveCamera(), column.geometry, (column.material as THREE.Material[])[0]!, null as unknown as THREE.Group);
-    draw();
+    await Promise.resolve();
+    const { sent, draw } = drawer();
+    draw(scene);
     expect(sent).toHaveLength(a.offers.targets.length);
     expect(new Set(sent.map((c) => `${c.x},${c.y}`)).size).toBe(sent.length);
-    for (const c of sent) expect(c.to).toMatch(/^nswp offer tiles page /);
     // Drawn again (the other eye, the next frame): nothing more is sent.
-    draw();
+    draw(scene);
     expect(sent).toHaveLength(a.offers.targets.length);
     a.dispose();
+  });
+
+  it("finds a door's scene though its tiles were set before it stood in one", async () => {
+    vi.useFakeTimers();
+    try {
+      const { worldOffers } = await import("@nswp/core");
+      const { createPortalGate } = await import("../src/home.js");
+      const { offerTilesOf } = await import("../src/door-offers.js");
+      const a = createPortalGate({ url: "https://a.example/" }, { color: 0x224466 });
+      a.setOffers(worldOffers({ modes: ["immersive-vr"], capabilities: ["rooms"], items: "play" }));
+      await vi.advanceTimersByTimeAsync(1000);
+      const scene = new THREE.Scene();
+      scene.add(a.group);
+      await vi.advanceTimersByTimeAsync(300);
+      drawer().draw(scene);
+      expect(offerTilesOf(scene)[0]!.count).toBe(a.offers.targets.length);
+      a.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
