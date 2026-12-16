@@ -31,10 +31,12 @@ and said to deploy BitUnlock's site. BitUnlock's seller portal now has a Product
 The steps are in BitUnlock's docs/PAID_PATH_TEST.md; the orchestrator walks you through them in your Brave.
 
 - [x] Seller key chosen: your personal key. It is BitUnlock's admin key, so no allowlisting is needed.
-- [x] Deploy BitUnlock's site with the Products form: your word given; BitUnlock is deploying it.
-- [ ] Sign in at https://bitunlock.network/portal with your personal key and open your seller account (you sign in).
-- [ ] Connect your receive-only wallet there (you paste the NWC connection yourself).
-- [ ] Create the two plans in the Products form: Plus, 1,000 sats for 30 days; Creator, 5,000 sats for 30 days.
+- [x] Deploy BitUnlock's site with the Products form: live since 2026-12-16; the seller-page fixes (PRs 97, 98) too.
+- [x] Sign in as your personal key and make the store account: done 2026-12-16 (fee cap 1%, 10 to 5,000 sats).
+- [ ] Connect your receiving wallet at https://bitunlock.network/connect: press "Choose a wallet", or paste a
+  receive-only NWC connection yourself. Until then the Products form stays switched off, on purpose.
+- [ ] Then the orchestrator fills in the two plans (Plus, 1,000 sats for 30 days; Creator, 5,000 sats for 30 days)
+  and you press "Sign & list product" for each.
 - [ ] Say whether buying may open at bitlogin.network. First BitLogin runs a whole purchase with pretend money; the
   listing-name fix it needed has been live since 2026-11-21.
 - [ ] Make one small real purchase of Plus (about 1,010 sats; as seller, 1,000 come back to you).
