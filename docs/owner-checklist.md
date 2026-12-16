@@ -8,18 +8,18 @@ Last updated: 2026-12-16, evening.
 
 ## On the computer (about 20 minutes in all)
 
-### 1. Blossom on BitRelay: three Cloudflare steps (10 minutes)
+### 1. Blossom on BitRelay: one click left (1 minute)
 
 BitRelay's file server ([bitrelay PR #42](https://github.com/PR0M3TH3AN/bitrelay/pull/42)) is built and green. It
-waits on step b. BitRelay checked: the deploy token can't reach R2 yet (Authentication error 10000). R2 is already on, and the address blossom.bitblocks.network is already approved.
+waits only on BitRelay rechecking the token. R2 is already on, and the address blossom.bitblocks.network is already approved.
 
 - [x] **a. Create two buckets.** Done by the orchestrator on 2026-12-16 through the Cloudflare connector:
   `bitblocks-blossom` and `bitblocks-blossom-staging`, ENAM, Standard, private.
-- [ ] **b. Let BitRelay's token use R2.** At dash.cloudflare.com/profile/api-tokens, choose Edit on the token BitRelay's
-  deploys use. Add Account > Workers R2 Storage > Edit, then save. The token's value doesn't change.
-- [ ] **c. Turn on CSAM scanning.** In the bitblocks.network zone: Caching > Configuration > Configure, beside CSAM
-  Scanning Tool. Enter the email for its notices, then confirm from Cloudflare's email.
-- [ ] **Tell the orchestrator** "Blossom steps done". It merges #42, and BitRelay deploys it with test accounts only.
+- [x] **b. Let BitRelay's token use R2.** Done by the orchestrator in your Brave, at your word, on 2026-12-16:
+  `bitrelay-dev` now also has Workers R2 Storage Edit. Its value didn't change.
+- [ ] **c. CSAM scanning: click Cloudflare's verification email.** The orchestrator submitted the form at your word
+  (bitblocks.network, your Proton address). Open the email from Cloudflare and click its link; that's all.
+  Merging #42 doesn't wait on this.
 
 ### 2. Claim your BitRelay allowance (1 minute)
 
