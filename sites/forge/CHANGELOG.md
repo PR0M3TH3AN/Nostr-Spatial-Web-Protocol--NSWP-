@@ -2,6 +2,9 @@
 
 ## Next
 
+- **VR editor.** The wrist groups large illustrated tools by task. Drawing tools dismiss the tray when selected. Reopen it for settings or go straight back to all tools.
+- **Airlock.** Forge frames the miniature before the editor doors open and keeps it in place as the chamber drops away. Published game spawns are unchanged.
+
 - **Desktop feedback inbox.** The configured full BitLogin account can start in a fresh headset with no pairing link. When Messages is allowed, the editor opens the sealed address and saves it privately. Forget persists across devices. Sending still needs confirmation.
 
 - **Overview.** Blank arrivals show an editable tabletop with a 1.8 m scale figure and XYZ axes. Preset doors and floating shortcut signs have been removed. The wrist groups settings under the relevant tool.

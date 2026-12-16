@@ -53,7 +53,7 @@ it("the wrist starts with categories, shows only relevant settings and backs up 
   editor.mode = "add";
   expect(ids()).toContain("forge-bigger");
   press("fg-wrist-plants");
-  expect(ids()).toEqual(["fg-wrist-back", "fg-plant-pine"]);
+  expect(ids()).toEqual(["fg-wrist-back", "fg-wrist-home", "fg-plant-pine"]);
   press("fg-wrist-back");
   expect(ids()).toContain("forge-add");
   press("fg-wrist-back");
@@ -73,7 +73,7 @@ it("an empty transform page stays hidden and an unrelated brush width stays out 
   expect(ids()).toContain("fg-buildx-plus");
   editor.panel = "nature";
   press("fg-wrist-water");
-  expect(ids()).toEqual(["fg-wrist-back", "fg-land-river", "fg-width-up"]);
+  expect(ids()).toEqual(["fg-wrist-back", "fg-wrist-home", "fg-land-river", "fg-width-up"]);
   editor.blockout.layer = "forest";
   expect(ids()).not.toContain("fg-width-up");
 });
@@ -93,4 +93,32 @@ it("exploring hides authoring actions until returning to edit", () => {
   const { editor, ids } = menu();
   editor.exploring = true;
   expect(ids()).toEqual(["fg-explore"]);
+});
+
+it("a brush selection closes once and reopens on its controls, with a direct path home", () => {
+  const { editor, wrist } = menu();
+  let draw = false, closed = 0;
+  const rows = wrist.arrange(wrist.navigation(), [
+    { id: "fg-tab-terrain", label: "Terrain", act() {} },
+    { id: "fg-plant-pine", label: "Pine", on: () => draw, act() { draw = !draw; } },
+    { id: "fg-size-terrain", label: "Size", act() {} },
+  ], () => closed++);
+  const get = (id: string) => rows.find(r => r.id === id && !r.hidden?.())!;
+  expect(get("fg-tab-terrain").kind).toBe("tile");
+  get("fg-tab-terrain").act();
+  get("fg-wrist-plants").act();
+  expect(closed).toBe(0);
+  expect(get("fg-plant-pine").kind).toBe("tile");
+  get("fg-plant-pine").act();
+  expect(closed).toBe(1);
+  get("fg-size-terrain").act();
+  expect(closed).toBe(1);
+  get("fg-wrist-home").act();
+  expect(get("fg-tab-terrain")).toBeDefined();
+  editor.inXR = false;
+  expect(get("fg-tab-terrain").kind).toBeUndefined();
+  expect(get("fg-tab-terrain").picture).toBeUndefined();
+  get("fg-plant-pine").act();
+  get("fg-plant-pine").act();
+  expect(closed).toBe(1);
 });

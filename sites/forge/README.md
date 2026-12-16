@@ -8,7 +8,9 @@
 
 In God’s eye the black figure at the edge is 1.8 m tall. On a flat overhead map it faces the screen for readability. Tilt the map or use the headset to see it standing on its base. X is red, Y is green and points up, Z is blue. Choose **XYZ** on the toolbar or **Scale figure & XYZ** on the wrist to hide both guides. The guides never become part of the world or its door preview.
 
-The wrist opens to categories. For example choose **Nature → Water & rivers** for rivers or **Build → Grid & alignment** for snapping. Back returns one level. The controller trigger operates the selected tool with the menu closed.
+Coming through the editor door in VR, the model waits just beyond the sill. Grip to bring it closer or use **Fit landscape to view**. A direct headset visit starts with the model close at hand. Published games keep their own player entrances.
+
+Turn your wrist and press **Forge**. Pick **Build → Room**, **Terrain → Add ground** or **Nature → Water → River**. The tray closes when you choose a drawing tool. Drag with the trigger. Press Forge again for the same tool’s settings. **‹ Tools** brings back the categories. Inside a group, go back one level or press **All tools** to jump to the start. Settings and confirmations stay open. Use **My Worlds** for saves and the Arch for BitPortal.
 
 Open **Overview**. With **Pan** selected, drag to move the landscape and double-click open ground to stand there. Scroll at the point you want to inspect. Right-drag or hold Shift and drag to orbit and tilt. Middle drag pans even with a brush selected. **Fit** restores the overhead view. On touch, use two fingers to pan, pinch and turn, **Tilt** to switch angle, then **Walk** and tap open ground. In VR use the grips to move and scale the miniature and **Walk** to land.
 
@@ -16,7 +18,7 @@ The **Forge** inspector on desktop and touch keeps tool settings beside the canv
 
 ## Leave a spatial comment
 
-1. Open Woodland Dive in the editor at `/?edit=woodland-dive`. In **Comments**, choose a pen colour and width. Choose **Done** to close the inspector. In VR use **Editor → Comments** on your wrist.
+1. Open Woodland Dive in the editor at `/?edit=woodland-dive`. In **Comments**, choose a pen colour and width. Choose **Done** to close the inspector. In VR press **Editor → Comments** for pen settings and private reviews, then lower your wrist to draw.
 2. Tap to pin or hold and drag to draw. **Surface** follows terrain, building collision and signs. Water and foliage are not pick targets. Use **Plane** to continue at the depth of the first hit of a stroke, even across a gap. **Controller tip** draws in midair in VR. Undo and redo affect strokes while drawing. Changing scale keeps the marks in recipe space.
 3. In VR press **B** or choose **Finish drawing**. **Y** undoes a stroke. Cycle the drawing’s colour or keep it, then choose **Dictate message**, **Type message** or **Save drawing only**. Check your words and choose **Save comment on device**. Drawing-only notes carry the label “Drawing only”. Closing the menu cancels voice and keeps the drawing. On desktop and touch reopen **Comments**, dictate or type in the field, then press Enter.
 

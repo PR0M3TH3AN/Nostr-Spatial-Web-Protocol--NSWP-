@@ -24,7 +24,7 @@ const tones = [0xffdda0, 0xffffff, 0x9bcfff, 0xff8855, 0x86ffbc, 0xbb88ff];
 const hex = (c: number) => "#" + c.toString(16).padStart(6, "0").toUpperCase();
 const metres = (n: number) => n / 1000 + " m";
 
-export function authoring(kit: WorldKit, f: Forge) {
+export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const b = f.blockout,
     c = kit.controls;
   const change = async (apply: (s: Studio) => void) => {
@@ -84,6 +84,8 @@ export function authoring(kit: WorldKit, f: Forge) {
       },
     });
   actions.push(
+    { id: "fg-tab-team", section: "forge", label: "Co-op", icon: "room", on: () => f.panel === "team",
+      act() { f.setMode("off"); f.panel = "team"; } },
     { id: "fg-release", section: "forge", icon: "close", label: "Put tool away", hidden: () => !f.editing && !f.view.landing, act: () => f.setMode("off") },
     { id: "fg-explore", section: "forge", icon: "step", label: () => f.exploring ? "Edit world" : "Explore on foot", act: () => f.explore(!f.exploring) },
   );
@@ -634,5 +636,5 @@ export function authoring(kit: WorldKit, f: Forge) {
   const resetScroll = () => {
     if (kit.editingBlocked?.() && c.menuOf === "world") c.signal("show:forge");
   };
-  c.add(...f.wrist.navigation(resetScroll), ...f.wrist.rows(...actions));
+  c.add(...f.wrist.arrange(f.wrist.navigation(resetScroll), [...actions, ...basics], () => c.signal("hide:forge")));
 }

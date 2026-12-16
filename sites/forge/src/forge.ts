@@ -1402,8 +1402,15 @@ export class Forge {
     this.kit.controls.add();
   }
 
+  private framedXR?: boolean;
+  tableReady(xr: boolean) {
+    return this.group.visible && this.view.active && this.framedXR === xr;
+  }
+
   /** The renderer and camera, as the frame is drawn (the kit hands them to the scene). */
   watch(blank: boolean): void {
+    // Even on a very slow build, never reveal a partially loaded 1:1 landscape.
+    if (blank) this.group.visible = false;
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
@@ -1416,13 +1423,15 @@ export class Forge {
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.
       const xr = this.inXR;
-      if ((!blank && lastXR === xr) || this.published || !this.ready || this.kit.crossingActive?.()) return;
+      if ((!blank && lastXR === xr) || this.published || !this.ready) return;
       const refit = this.view.active && lastXR !== xr;
       lastXR = xr;
       if (!blank && !refit) return;
       blank = false;
       if (this.playing) return;
       this.view.fit(camera, xr, this.kit.head);
+      this.framedXR = xr;
+      this.group.visible = true;
       this.setMode(this.mode, this.blockout.tool, this.pen.enabled);
       this.placeSigns();
       this.note();
@@ -1692,7 +1701,7 @@ export class Forge {
       }
       return;
     }
-    const blocked = this.switching || this.kit.editingBlocked?.();
+    const blocked = this.switching || this.kit.crossingActive?.() || this.kit.editingBlocked?.();
     if (blocked) this.view.reset();
     const grabbing = !blocked && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
     if (this.grabbing && !grabbing) this.note();

@@ -15,6 +15,7 @@ import {gameInterface} from "./game.js";
  */
 import * as THREE from "three";
 import { arrival } from "nswp-sdk";
+import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
 import { startWorld } from "../../shared/world.js";
 import { Forge, WELCOME_AT } from "./forge.js";
@@ -81,9 +82,9 @@ void startWorld({
     const environment = kit.scene.getObjectByName("environment");
     if (environment) environment.visible = false;
     for (const child of kit.scene.children) if (child instanceof THREE.HemisphereLight) child.visible = false;
-    const rows = (f: Forge) => {
+    const rows = (f: Forge): UiAction[] => {
       const section = "forge";
-      kit.controls.add(...f.wrist.rows(
+      return [
         {
           id: "forge-add",
           section,
@@ -165,7 +166,7 @@ void startWorld({
           label: "Smaller brush",
           act: () => f.resize(-0.25),
         },
-      ));
+      ];
     };
     // Its door picture waits for its ground (scripts/capture-previews.mjs): the terrain is made after the kit is ready.
     kit.note("picture-ready", false);
@@ -178,11 +179,14 @@ void startWorld({
     const load = source
       ? readLevel(source).then(({ recipe }) => ({ recipe, from: "recipe" as const, refused: undefined }))
       : opening(new URL(location.href));
+    let loading = true;
+    let tabletop = false;
     void load
       .then(async (o) => {
         forge = new Forge(kit, o.recipe, hands);
         forge.published = !!level;
-        forge.watch(o.from === "new");
+        tabletop = !level && (o.from === "new" || !!editing);
+        forge.watch(tabletop);
         if (!level) {
           forge.listenDesk();
         } else {
@@ -192,7 +196,10 @@ void startWorld({
         }
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
-        if (!(await forge.build(!source && o.from !== "recovery" && o.from !== "new"))) return;
+        if (!(await forge.build(!source && o.from !== "recovery" && o.from !== "new"))) {
+          tabletop = false;
+          return;
+        }
         if (level) {
           if (level.spawn) forge.arrivePublished(true);
           guests = company(kit, forge, level);
@@ -202,8 +209,7 @@ void startWorld({
           });
         } else {
           forge.inspectEntrance();
-          authoring(kit, forge);
-          rows(forge);
+          authoring(kit, forge, rows(forge));
           forge.team = new Coop(kit, forge);
           myWorlds(kit, forge, editing, o.from === "new");
           kit.controls.setPlaying(true);
@@ -231,9 +237,11 @@ void startWorld({
         kit.note("picture-ready", true);
       })
       .catch(() => {
+        tabletop = false;
         kit.controls.say("Cannot open this Forge world. Reload to retry.");
         kit.note("forge-error", true);
-      });
+      })
+      .finally(() => { loading = false; });
     // A trial's: the terrain's digest, and where a point of the terrain (the recipe's frame, m) is on the screen.
     Object.assign(window, {
       __forge: {
@@ -250,6 +258,14 @@ void startWorld({
       },
     });
     return {
+      prepareArrival: level ? undefined : (frame, xr) => {
+        if (loading) return false;
+        if (!tabletop || !forge) return true;
+        // Wait for a rendered frame in the correct mode, including a deferred VR grant.
+        if (!forge.tableReady(xr)) return false;
+        if (xr) forge.view.atDoor(frame.origin, frame.forward, kit.head.y);
+        return true;
+      },
       freeCursor: level ? undefined : () => forge?.cursorFree ?? true,
       get hideFromPreview() {
         return forge?.previewExclusions() ?? [];

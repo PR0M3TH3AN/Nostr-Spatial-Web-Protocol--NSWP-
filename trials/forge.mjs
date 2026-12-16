@@ -1329,6 +1329,13 @@ try {
       ["‹ Tools"], ["Kits"], ["‹ Tools"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["‹ Tools"], ["My Worlds"]]) {
       const pressed = await ev(n => window.__nswpTest.console.pressLabelled(n), name);
       await frames(3);
+      if (tool) {
+        const closed = await consoleState();
+        check("wrist: " + name + " ready to use without Close", !closed.open, closed);
+        const reopened = await ev(() => window.__nswpTest.console.pressLabelled("Forge"));
+        await frames(3);
+        check("wrist: " + name + " settings reopen", reopened && (await consoleState()).open, await consoleState());
+      }
       const f = await forge(), menu = await consoleState();
       if (["Forge","Build","Room","Lighting","Place light"].includes(name)) {
         const ids = await ev(() => window.__nswpTest.controls.view().sections.find(s => s.id === "forge").items.map(r => r.id));
