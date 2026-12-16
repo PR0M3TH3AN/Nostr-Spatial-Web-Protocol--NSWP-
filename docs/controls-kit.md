@@ -55,6 +55,17 @@ const hit = xrConsole.pick(raycaster); xrConsole.aim(hit);
 if (hit) xrConsole.press(hit);
 ```
 
+**Both hands pointing: one lit, the lead hand's.** A page that walks its
+controllers each frame and keeps the last one's target lights the right hand's
+row while the left presses another. Ask `createLeadHand()` (from `nswp-sdk`)
+which hand to aim with first: the one that last pressed (`lead.pressed(i)` on
+`selectstart`), or the other once it moves of itself, more than 2° or 2 cm
+within half a second (`LEAD_HAND`; a hand held still never takes it). Each
+frame, `lead.order(poses, seconds)` gives the hands lead first; light the
+first target found (a menu row, a panel, a door, the floor) and nothing from
+the other hand. Our worlds' page does (`state.aimLit` says what, for trials:
+`trials/two-hands-aim.mjs`); the template's takes it with the release after.
+
 ## Adding to it
 
 | To add | Do this |

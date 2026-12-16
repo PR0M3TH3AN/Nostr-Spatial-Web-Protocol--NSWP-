@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Both hands pointing: one thing lit, the lead hand's** (`createLeadHand`, `LEAD_HAND`; `docs/backlog/two-hands-one-aim.md`). With both hands pointing, the lit menu row, panel or door followed the last controller in the page's loop while the other hand pressed. The lead is the hand that last pressed, or the other once it moves of itself (2°, 2 cm within half a second); our worlds' page aims with it first, falls back to the other, and lights one target. `trials/two-hands-aim.mjs`.
+
 - **Leaving VR to sign in says what the visitor sees.** `VR_ASIDE_SAYS["sign-in"]` is "Taking you out of VR to sign in with BitLogin. Press Back into VR when you're done." (it named BitLogin's own window, where a headset's sign-in now opens BitLogin's panel over the world under BitPortal), and `VR_WINDOW_SAYS["sign-in"]` "BitLogin is open, here in VR. Sign in there, and you stay where you are."
 
 ## 0.162.0
