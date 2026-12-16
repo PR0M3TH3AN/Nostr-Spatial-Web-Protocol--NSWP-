@@ -1,12 +1,14 @@
 # Forge Alpha
 
+**Desktop workspace.** The top bar holds Worlds, history, view controls, Comments, Team, HUD, Editor and Explore. The arch stays in the upper right. Select a tool on the left to draw straight away. The right panel shows that tool’s properties. Use the small row above the canvas for snapping, tracing and other frequent adjustments. Close the panel with Done to keep drawing, or open Editor for the full settings. On compact screens the controls fold back into the scrollable strip.
+
 **Start at a desk.** A blank editor opens in **Overview**. Choose **Room** and drag a rectangle at least 3 m across in each direction. The mint threshold shows the entrance. Without a nearby floor it faces the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
 
 **On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** the blank editor starts in God’s eye with a tabletop landscape and no preset doors. Grip to move it, then spread both grips to zoom. Choose **Return to ground** to walk. Turn the wrist toward you and choose the Forge tile for Editor or My Worlds. The large wrist tiles use the desktop toolbar icons. Co-op is under Editor. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
 
 ## Move between map and street
 
-In God’s eye the black figure at the edge is 1.8 m tall. On a flat overhead map it faces the screen for readability. Tilt the map or use the headset to see it standing on its base. X is red, Y is green and points up, Z is blue. Choose **XYZ** on the toolbar or **Scale figure & XYZ** on the wrist to hide both guides. The guides never become part of the world or its door preview.
+In God’s eye the black figure at the edge is 1.8 m tall. On a flat overhead map it faces the screen for readability. Tilt the map or use the headset to see it standing on its base. The monochrome XYZ compass follows the map orientation in the lower right of the desktop viewport. In VR, raise either forearm to see it above the arch while the menu is closed. Y is up. Choose **XYZ** on the toolbar or **Scale figure & XYZ** on the wrist to hide both guides. The guides never become part of the world or its door preview.
 
 Coming through the editor door in VR, the model waits just beyond the sill. Grip to bring it closer or use **Fit landscape to view**. A direct headset visit starts with the model close at hand. Published games keep their own player entrances.
 

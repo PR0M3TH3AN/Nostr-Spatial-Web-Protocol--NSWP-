@@ -216,6 +216,7 @@ export class Forge {
   private built = false;
   private renderer: THREE.WebGLRenderer | null = null;
   private camera: THREE.Camera | null = null;
+  get editorCamera() { return this.camera; }
   private readonly ray = new THREE.Raycaster();
   // The kit only needs to know whether the terrain claims this trigger. Avoid a second raycast
   // against every triangle in every chunk each time it checks for a pointed-at action.
@@ -1092,7 +1093,7 @@ export class Forge {
       const r = this.recipe();
       const x = r.boundsMm[0]/1000;
       const y = this.groundBelow(r,x+.25,0,r.boundsMm[4]/1000) ?? r.terrain.baseMm/1000;
-      this.guide.position.set(x-5.65, y, 0);
+      this.guide.position.set(x-2.25, y, 0);
     }
     if(this.guide) this.guide.visible = show;
     for (const s of this.signs) {
@@ -1260,14 +1261,6 @@ export class Forge {
     const spawn=draft??entrance(this.blockout.state.entities);
     this.arrival=this.checkEntrance(spawn);
     (this.markers??=new ArrivalMarkers(this.group)).show(spawn,this.arrival);
-  }
-  private readonly anchorScreen=new THREE.Vector3();
-  inspectorAnchor(){
-    if(!this.arrival||!this.camera||this.renderer?.xr.isPresenting)return;
-    const p=this.arrival.spots[0];
-    const at=this.anchorScreen.set(p.x/1000, (Number.isFinite(p.y)?p.y:4000)/1000+.85,p.z/1000);
-    this.group.localToWorld(at).project(this.camera);
-    if(at.z>=-1 && at.z<=1 && Math.abs(at.x)<1 && Math.abs(at.y)<1)return at;
   }
   testEntrance(){
     if(!this.ready||this.team?.active)return this.refuse("Finish editing and end co-op to test arrival.");

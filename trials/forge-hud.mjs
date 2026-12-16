@@ -108,6 +108,46 @@ async function profile(mode) {
       await page.waitForFunction(() => window.__nswpTest.state.forge.scaleGuide);
       await page.mouse.move(10, 20);
       await page.screenshot({path:"/tmp/forge-overview-"+mode+".png"});
+      if (mode === "desk") {
+        const click = name => tools.getByRole("button", {name,exact:true}).click();
+        const axes = tools.getByRole("img",{name:"World axes"});
+        const pin = await axes.boundingBox();
+        assert.ok(pin && pin.x > 1050 && pin.y > 600);
+        const before = await axes.evaluate(el => el.toDataURL());
+        await click("Room");
+        const panel = page.getByLabel("Forge inspector");
+        await panel.getByText(/New doors/).waitFor();
+        assert.ok((await panel.boundingBox()).x > 850);
+        assert.ok((await tools.getByRole("button",{name:"Wall",exact:true}).boundingBox()).x < 160);
+        await page.waitForTimeout(4300);
+        await page.screenshot({path:"/tmp/forge-properties.png"});
+        for (const [width, height] of [[1440,900], [950,640], [900,600], [1180,740]]) {
+          await page.setViewportSize({width,height});
+          await page.waitForTimeout(200);
+          if (width < 941) {
+            await tools.waitFor({state:"hidden"});
+            continue;
+          }
+          await tools.waitFor();
+          const dims = await tools.evaluate(el=>{
+            const root = el.shadowRoot;
+            const bar = root.querySelector(".top");
+            const rail = root.querySelector(".rail");
+            const dial = root.querySelector(".compass").getBoundingClientRect();
+            const inspector = document.querySelector('[aria-label="Forge inspector"]').getBoundingClientRect();
+            return {overflow:bar.scrollWidth-bar.clientWidth, clipped:rail.scrollHeight-rail.clientHeight,
+              clear:inspector.bottom<=dial.top && bar.getBoundingClientRect().right < innerWidth-60};
+          });
+          assert.ok(dims.clear && dims.overflow <= 1 && dims.clipped <= 1, JSON.stringify({width,...dims}));
+        }
+        await click("Tilt");
+        await page.waitForFunction(before => document.querySelector('[aria-label="Forge workspace"]').shadowRoot.querySelector(".compass").toDataURL() !== before,before);
+        assert.deepEqual(await axes.boundingBox(), pin);
+        await click("Dig");
+        await panel.getByText(/Bigger brush/).waitFor();
+        await click("Ground");
+        await axes.waitFor({state:"hidden"});
+      }
       console.log(mode, "blank overview guide and toggle passed");
       return;
     }

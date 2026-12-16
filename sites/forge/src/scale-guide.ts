@@ -1,6 +1,6 @@
 import * as T from "three";
 
-// One unit per metre. The arrows and the person share the model transform.
+// One unit per metre. The person stays on the model. The compass has its own screen or wrist anchor.
 // In plan view only, turn the person to face the viewer so its height remains legible.
 export function scaleGuide() {
   const positions: number[] = [],
@@ -25,7 +25,7 @@ export function scaleGuide() {
       }
     }
   }
-  rings(0xe9dfc7, 0, 0, [
+  rings(0xdadada, 0, 0, [
     [-0.06, 0, 0],
     [-0.06, 0.49, 0.49],
     [0, 0.47, 0.47],
@@ -88,30 +88,8 @@ export function scaleGuide() {
   }
   const figure = mesh();
   figure.name = "scale-person";
-  const axes = [
-    ["X", 0xff5456, new T.Vector3(1, 0, 0)],
-    ["Z", 0x479aff, new T.Vector3(0, 0, 1)],
-    ["Y", 0x43d486, up],
-  ] as const;
-  let planarCount = 0;
-  for (const [name, color, axis] of axes) {
-    if (name === "Y") planarCount = indices.length;
-    rings(
-      color,
-      1.6,
-      0,
-      [
-        [0, 0.055, 0.055],
-        [2.12, 0.055, 0.055],
-        [2.12, 0.17, 0.17],
-        [2.52, 0, 0],
-      ],
-      axis,
-    );
-  }
-  const arrows = mesh();
   const guide = new T.Group();
-  guide.add(figure, arrows);
+  guide.add(figure);
   function faceCamera(plan: boolean, camera: T.Quaternion) {
     if (plan) figure.quaternion.copy(guide.parent!.quaternion).invert().multiply(camera);
     else figure.quaternion.identity();
@@ -125,7 +103,7 @@ export function scaleGuide() {
     canvas.width = wide ? 256 : 96;
     canvas.height = 96;
     const g = canvas.getContext("2d")!;
-    g.fillStyle = "#16201f";
+    g.fillStyle = "#191919";
     g.beginPath();
     g.roundRect(2, 2, canvas.width - 4, 92, 46);
     g.fill();
@@ -143,26 +121,12 @@ export function scaleGuide() {
     guide.add(label);
     return label;
   }
-  const height = badge("1.8 m", 0xfff3d8, new T.Vector3(-1.6, 2.9, -1.8), 1.25);
-  const labels = axes.map(([name, color, axis]) =>
-    badge(
-      name,
-      color,
-      axis
-        .clone()
-        .multiplyScalar(3.13)
-        .add(new T.Vector3(1.6, 0, 0)),
-      1.08,
-    ),
-  );
+  const height = badge("1.8 m", 0xffffff, new T.Vector3(0, 2.9, 0), 1.25);
   return Object.assign(guide, {
     orient(plan: boolean, camera: T.Quaternion) {
       faceCamera(plan, camera);
-      // Viewed down Y, perspective projects the tip over the person. Mark the hub instead.
-      arrows.geometry.setDrawRange(0, plan ? planarCount : Infinity);
-      labels[2]!.position.y = plan ? 0.09 : 3.13;
-      if (plan) height.position.set(-1.2, 2.9, 0).applyQuaternion(figure.quaternion);
-      else height.position.set(-1.6, 2.9, -1.8);
+      if (plan) height.position.set(0, 2.9, 0).applyQuaternion(figure.quaternion);
+      else height.position.set(0, 2.9, 0);
     },
   });
 }

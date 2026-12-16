@@ -1,8 +1,9 @@
 // Desktop SVG and wrist canvas use the same 24 × 24 outlines.
 // Buttons keep their original icon when their display text changes.
 export const toolStroke = 1.65;
-export const toolbarInk = "#fcf7e9";
+export const toolbarInk = "#f4f4f4";
 export const toolPaths = {
+  Team: "M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2.5 20a6 6 0 0 1 12 0M16.5 11.5a2.5 2.5 0 1 0 0-5M17.5 14.6A5 5 0 0 1 21.5 20",
   Worlds: "M3 6h7l2 2h9v12H3zM3 11h18",
   Explore: "M12 2l8 19-8-4-8 4z",
   Jump: "M12 21V4m-7 7 7-7 7 7",
@@ -41,6 +42,7 @@ export const toolPaths = {
   Kits: "M3 7l9-4 9 4-9 5zM3 12l9 5 9-5M3 17l9 5 9-5",
   Inside: "M3 11l9-7 9 7M5 12v8h14v-8M10 20v-6h4v6",
   Turn: "M4 18V5h11v13M9 18h12l-4-4m4 4-4 4",
+  Pan: "M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4",
   Clear: "M5 5l14 14M19 5L5 19",
   XYZ: "M8 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4M8 8v7l-3 6M8 15l3 6M3 13l5-4 5 4M18 4v13h5M18 17l-4 4",
   Fit: "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6",

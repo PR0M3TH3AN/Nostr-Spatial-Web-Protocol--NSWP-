@@ -29,6 +29,28 @@ export async function checkForge(v, check, worlds = false) {
   }));
   if (process.env.FORGE_PREVIEW) await page.screenshot({path:"/tmp/forge-tabletop.png"});
   check("headset tabletop, no doors or walking", start.scale === 0.017 && start.figure && !start.doors && !start.stand, start);
+  if (!worlds) {
+    await ev(() => {
+      window.__xr.quaternion.set(-Math.sin(Math.PI/12),0,0,Math.cos(Math.PI/12));
+      const l = window.__xr.controllers.left;
+      l.position.set(-.06,1.3,-.32);
+      l.quaternion.set(0,0,Math.SQRT1_2,Math.SQRT1_2);
+    });
+    check("XYZ follows the raised forearm above the arch", await v.until(() => ev(() => {
+      const t = window.__nswpTest.console;
+      const dial = t.group.getObjectByName("forge-wrist-axes");
+      return t.describe().arm==="left" && dial?.isSprite && dial.visible && dial.parent.visible &&
+        dial.parent.parent.name === "nswp-on-arm" && dial.parent.position.y > .05;
+    }),4500));
+    if (process.env.FORGE_PREVIEW) await page.screenshot({path:"/tmp/forge-wrist-compass.png"});
+    await ev(() => {
+      window.__xr.quaternion.set(0,0,0,1);
+      const l = window.__xr.controllers.left;
+      l.position.set(-.3,.95,-.2);
+      l.quaternion.set(0,0,0,1);
+    });
+    await page.waitForTimeout(600);
+  }
   if (worlds) {
     await ev(() => window.__nswpTest.controls.signal("show:my-worlds"));
     check("My Worlds available", await v.until(async () => (await state()).menu.section === "my-worlds", 4000), (await state()).menu);

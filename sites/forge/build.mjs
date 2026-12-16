@@ -265,8 +265,10 @@ if (!announced.ok || !verifyOrigin(announced.value, parsed.value, new URL("/.wel
   throw Error("Invalid Forge door " + JSON.stringify(announced.errors));
 if (!process.argv.includes("--before-pictures")) {
   mkdirSync(join(out, "previews"));
-  // Offline starter bundles still reference the first signed panorama.
+  // Retain immutable previews for earlier signed announcements and offline starter bundles.
   for (const hash of [
+    "25c30bc92c0e2b435cf6890042dbefa1807fadc85fc8d9f820bf42ee80ed7cd2",
+    "506013eeab854d7b15c2648eb2334e7dfae798984f42553d8e757cf47f152c75",
     "b7e2e68c152d8cd9a26be8166c597fc2983bc12aef1f51c1645591554ac0bf27",
     "817f848d5e8008ee96ed829c94222f48c31aed23c1410177f45fd7ef8140f8b1",
   ]) {

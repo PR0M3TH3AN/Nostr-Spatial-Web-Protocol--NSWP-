@@ -1,3 +1,4 @@
+import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
 import { worldPanel } from "./world-panel.js";
@@ -13,7 +14,9 @@ export function toolbar(kit: WorldKit, f: Forge) {
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge workspace");
   host.hidden = true;
-  const sheet=makeInspector(kit,f,host);
+  const wide = matchMedia("(min-width:941px) and (min-height:621px)");
+  const sheet=makeInspector(kit,f,host,wide);
+  const axes = compass();
   f.openInspector=()=>{
     if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
     else sheet.open();
@@ -23,7 +26,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
-    :host { --ink:#edf2f7; --muted:#b7c6d6; --panel:#1b2530; --line:#405061; --active:#ffb45e;
+    :host { --ink:#eeeeee; --muted:#cccccc; --panel:#202020; --line:#424242; --active:#eeeeee;
       position:fixed;right:14px;top:76px;z-index:9;color:var(--ink);font:500 13px/1.35 system-ui,sans-serif;
       width:196px;max-height:calc(100dvh - 94px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
       border:1px solid var(--line);background:var(--panel);box-shadow:0 5px 16px #0003;border-radius:12px;
@@ -32,61 +35,103 @@ export function toolbar(kit: WorldKit, f: Forge) {
     .resume{display:flex;justify-content:center;gap:4px;margin:4px auto;width:fit-content;max-width:100%;
       padding:3px;background:var(--panel);border-radius:24px;flex-wrap:wrap}
     .resume button{min-height:44px;padding:0 9px;justify-content:center;border-radius:22px}
-    .resume button:first-child{background:var(--active);color:#14191f;font-weight:650}
+    .resume button:first-child{background:var(--active);color:#141414;font-weight:650}
     nav[aria-busy=true]{opacity:.6;cursor:progress}
     nav[aria-busy=true] button{cursor:progress}
     nav{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:6px}
     button{font:inherit;border:1px solid transparent;display:flex;align-items:center;gap:6px;white-space:nowrap;
       padding:0 6px;color:inherit;background:transparent;cursor:pointer;min-height:36px;touch-action:manipulation;border-radius:6px}
-    button:hover,button:focus-visible{background:#354657;border-color:var(--muted)}
+    button:hover,button:focus-visible{background:#414141;border-color:var(--muted)}
     button:focus-visible{outline:2px solid var(--active);outline-offset:-2px}
     button:disabled{opacity:.44;cursor:default}
-    button[aria-pressed=true]{background:var(--active);color:#14191f;font-weight:650}
+    button[aria-pressed=true]{background:var(--active);color:#141414;font-weight:650}
     button svg{height:17px;width:17px;flex-shrink:0;pointer-events:none}
     nav button{flex-shrink:0}
-    :host([data-entity]) nav .other-tool,:host([data-entity]) nav hr:nth-of-type(2),:host([data-entity]) nav hr:nth-of-type(3){display:none}
-    .inspector{display:flex;flex-direction:column;position:fixed;z-index:1;background:#1d302ffa;
-      width:212px;max-width:calc(100vw - 24px);padding:9px 10px;color:#fcf7e9;border:1px solid #65857b;
+    @media(max-width:940px),(max-height:620px){:host([data-entity]) nav .other-tool,:host([data-entity]) nav hr:nth-of-type(2),:host([data-entity]) nav hr:nth-of-type(3){display:none}}
+    .inspector{display:flex;flex-direction:column;position:fixed;z-index:1;background:#202020fa;
+      width:212px;max-width:calc(100vw - 24px);padding:9px 10px;color:#f4f4f4;border:1px solid #555555;
       box-shadow:0 5px 20px #0003;border-radius:18px;box-sizing:border-box}
     .inspector header,.actions{display:flex;align-items:center;justify-content:space-between;gap:4px}
     .inspector header{font-weight:630;padding-left:5px}
-    .inspector small{color:#adf1d4;margin:0 5px 8px;font-size:12px}
+    .inspector small{color:#cccccc;margin:0 5px 8px;font-size:12px}
     .inspector small[data-invalid]{color:#ffb699}
     .inspector button{border-radius:12px;min-width:36px;justify-content:center;flex-direction:row;font-size:12px}
-    .actions button{background:#314b47;min-height:36px;flex:1}
-    .actions button.primary{flex:0 0 auto;min-width:104px;background:#f3c381;color:#192824;font-weight:650}
+    .actions button{background:#333333;min-height:36px;flex:1}
+    .actions button.primary{flex:0 0 auto;min-width:104px;background:#eeeeee;color:#181818;font-weight:650}
     .actions svg{width:15px}
     .actions .primary svg{display:none}
-    .actions button:hover{box-shadow:inset 0 0 0 2px #c0e6da}
+    .actions button:hover{box-shadow:inset 0 0 0 2px #eeeeee}
     .inspector button[disabled]{cursor:default}
     hr{grid-column:1/-1;width:100%;border:0;border-top:1px solid var(--line);margin:3px 0}
-    output{display:block;background:#111923;padding:10px 12px;min-height:51px;font-size:12px;color:var(--muted)}
+    output{display:block;background:#191919;padding:10px 12px;min-height:51px;font-size:12px;color:var(--muted)}
     strong{display:block;font:600 12px/1.5 ui-monospace,monospace;color:var(--active);margin-bottom:3px}
     :host(:not([data-explore])) .play-only{display:none}
     :host([data-explore]) nav{display:flex;justify-content:space-between}
     :host([data-explore]) .editing,:host([data-explore]) hr{display:none}
-    /* Keep the middle of the scene and the Portal bar clear. Names stay
-       visible; precise settings live on the inspector and wrist. */
-    @media(min-width:941px) and (min-height:621px) {
-      :host{--panel:#1d302f;--line:#506562;--ink:${toolbarInk};--muted:#dbdfd3;--active:#f3c381;
-        right:50%;transform:translateX(50%);top:max(14px,env(safe-area-inset-top));width:max-content;max-width:calc(100vw - 164px);
-        overflow:visible;border:none;box-shadow:none;background:transparent}
-      nav{display:flex;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:thin;border:1px solid #536963;background:var(--panel);
-        box-shadow:0 4px 12px #0002;border-radius:24px;gap:2px;padding:4px 8px}
-      hr{height:26px;width:1px;border:0;background:var(--line);margin:0 3px}
-      button{min-width:44px;padding:4px 5px;flex-direction:column;gap:2px;font-size:11px;border-radius:16px}
-      button svg{height:18px;width:18px}
-      button:hover,button:focus-visible{background:#435957}
-      button[aria-pressed=true]{background:var(--active)}
-      output{margin:5px auto 0;width:max-content;min-height:0;background:#1d302fea;border-radius:20px;
-        padding:5px 14px;pointer-events:none}
-      strong{display:inline;margin-right:8px;color:#a6efd0}
-      :host([data-drawing]){pointer-events:none}
-      :host([data-drawing]) nav{display:none}
-    }
-    @media(min-width:941px) and (max-width:1060px) and (min-height:621px){
-      button{min-width:38px;font-size:10px;padding-inline:3px}
-      hr{margin-inline:1px}
+    .compass {position:fixed;right:18px;bottom:18px;width:90px;height:90px;pointer-events:none}
+    @media(max-width:940px),(max-height:620px){.compass{height:64px;width:64px;bottom:14px;right:14px}}
+    @media(min-width:941px) and (min-height:621px){
+      :host{inset:0;width:auto;max-height:none;overflow:visible;background:transparent;pointer-events:none;
+        box-shadow:none;border:none;border-radius:0;--panel:#202020;--muted:#cacaca;--line:#484848;--active:#f4f4f4;--ink:#f4f4f4;
+        --side:clamp(232px,21vw,310px);--rail:132px;--edge:12px}
+      nav{display:contents}
+      nav hr{display:none}
+      .top,.rail,.options,.inspector,.resume{position:fixed;pointer-events:auto;
+        border:1px solid var(--line);background:var(--panel);border-radius:10px;box-shadow:0 3px 10px #0002;box-sizing:border-box}
+      .top{top:12px;left:var(--edge);right:74px;min-height:46px;padding:5px 8px;display:flex;align-items:center;gap:4px;overflow:auto;scrollbar-width:thin}
+      .brand{display:flex;align-items:center;gap:8px;margin:0 12px 0 5px;letter-spacing:.16em;font-size:13px;font-weight:740}
+      .brand svg{width:22px;height:22px}
+      .top section{display:flex;align-items:center;gap:2px}
+      .top section+section{border-left:1px solid #474747;padding-left:6px}
+      .top section:last-child{margin-left:auto}
+      :host([data-explore]) .top{right:auto}
+      :host([data-explore]) .top section:last-child{margin-left:4px}
+      button{min-height:34px;padding:0 8px;font-size:12px;gap:6px;font-weight:520}
+      button:hover,button:focus-visible{background:#3e3e3e;border-color:#666}
+      button:focus-visible{outline-color:white}
+      button[aria-pressed=true],.top button[data-tool=Explore]{background:#eee;color:#181818}
+      .top button[data-tool=Explore]{padding:0 13px;font-weight:650;margin-left:5px}
+      .top [data-tool=Undo],.top [data-tool=Redo]{width:33px;justify-content:center;font-size:0;gap:0}
+      .rail{left:var(--edge);top:70px;width:var(--rail);max-height:calc(100dvh - 86px);padding:0 7px 7px;
+        overflow-y:auto;scrollbar-width:thin;scrollbar-color:#666 transparent}
+      .rail section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+      .rail section+section{margin-top:6px;border-top:1px solid #414141}
+      .rail h2{grid-column:1/-1;margin:10px 5px 3px;font-size:10px;font-weight:620;letter-spacing:.115em;text-transform:uppercase;color:#bbb}
+      .rail button{padding:5px 0;flex-direction:column;justify-content:center;gap:4px;font-size:11px;line-height:14px;min-height:50px}
+      .rail button[aria-pressed=true]:disabled{opacity:1}
+      .rail button svg{height:21px;width:21px}
+      .options{display:flex;gap:2px;max-width:calc(100vw - var(--side) - 196px);overflow-x:auto;
+        padding:4px;top:70px;left:156px;scrollbar-width:thin}
+      .options:not(:has(button:not([hidden]))){display:none}
+      .inspector{right:var(--edge);top:70px;width:var(--side)}
+      .actions button,.inspector button{background:#343434;color:#eee}
+      .actions .primary{background:#eee;color:#202020}
+      .inspector small{color:#ccc}
+      output{position:fixed;bottom:13px;left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;
+        color:#ddd;padding:8px 13px;min-height:0;max-width:calc(100vw - 330px);border-radius:7px;background:#202020f7;line-height:1.4}
+      strong{margin:0;color:white;white-space:nowrap;font-size:12px;padding-right:12px;border-right:1px solid #555}
+      .resume{left:50%;transform:translateX(-50%);top:69px;margin:0;z-index:2;padding:5px}
+      .resume:not([hidden])~nav .options{top:130px}
+      .resume button:first-child{border-radius:6px}
+      :host([data-explore]) nav{display:contents}
+      :host([data-explore]) .rail,:host([data-explore]) .options,:host([data-explore]) .top section:nth-of-type(2){display:none}
+      :host([data-drawing]) .top,:host([data-drawing]) .rail,:host([data-drawing]) .options{pointer-events:none;opacity:.6}
+      @media(max-height:800px){
+        .rail button{min-height:42px;padding:3px 0;gap:2px}
+        .rail button svg{height:18px;width:18px}
+        .rail h2{margin:7px 5px 2px}
+      }
+      @media(max-width:1190px){
+        .brand{font-size:0;margin-right:2px;gap:0}
+        .top button{padding:0 6px;gap:4px}
+        .top section{gap:0}
+        .top section+section{padding-left:3px}
+        .top button[data-tool=Explore]{padding:0 7px}
+      }
+      @media(max-width:1060px){
+        .top button[data-tool=Comments],.top button[data-tool=HUD],.top button[data-tool=Editor],
+        .top button[data-tool=Team],.top button[data-tool=XYZ],.top button[data-tool=Tilt]{font-size:0;gap:0;width:34px;justify-content:center}
+      }
     }
     @media(max-width:940px),(max-height:620px){
       :host{top:12px;right:84px;width:auto;max-width:calc(100vw - 96px);max-height:calc(100dvh - 115px)}
@@ -94,9 +139,6 @@ export function toolbar(kit: WorldKit, f: Forge) {
       hr{width:1px;border:0;border-left:1px solid var(--line);flex:none}
       button{min-width:52px;min-height:45px;justify-content:center;flex-direction:column;gap:2px;font-size:11px}
       output{min-height:0;padding:5px 9px;font-size:11px} strong{display:inline;margin-right:7px}
-    }
-    @media(min-width:941px) and (min-height:621px){
-      .inspector{position:absolute;left:calc(50% + var(--x));top:var(--y)}
     }
     @media(max-width:940px),(max-height:620px){
       .inspector{top:max(80px,calc(env(safe-area-inset-top) + 68px));left:50%;transform:translateX(-50%);width:280px}
@@ -118,10 +160,15 @@ export function toolbar(kit: WorldKit, f: Forge) {
   nav.setAttribute("aria-label", "Editing tools");
   const divide = () => nav.append(document.createElement("hr"));
   const states: (() => void)[] = [];
+  type Shortcut = keyof typeof toolPaths;
+  const buttons = new Map<Shortcut, HTMLButtonElement>();
+  const adjustable: Shortcut[] = ["Wall","Room","Floor","Path","Select","Light","Raise","Dig","Smooth","Erode","Plant"];
   function button(text: keyof typeof toolPaths, act: () => void, on?: () => boolean) {
     const el = document.createElement("button");
     el.type = "button";
     el.title = text;
+    el.dataset.tool = text;
+    buttons.set(text, el);
     if (text !== "Worlds" && text !== "Explore") el.className = "editing";
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
@@ -137,7 +184,12 @@ export function toolbar(kit: WorldKit, f: Forge) {
     el.onclick = () => {
       if (f.transitioning) return;
       el.blur();
+      if (wide.matches && (text === "Entities" || text === "Worlds" || text === "Explore" || text === "Clear")) sheet.dismiss();
       act();
+      if (wide.matches && adjustable.includes(text)) {
+        // Control actions run in a microtask. Read the new tool after its action.
+        queueMicrotask(() => f.editing ? sheet.open(true) : sheet.dismiss());
+      }
       refresh();
     };
     if (on) states.push(() => {
@@ -164,6 +216,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     c.run("fg-tab-comments");
     sheet.open();
   }, () => f.pen.enabled);
+  button("Team", () => { c.run("fg-tab-team"); sheet.open(); });
   button("HUD", () => { c.run("fg-tab-hud"); sheet.open(); });
   button("Editor", () => sheet.open());
   button("Select",
@@ -309,20 +362,46 @@ export function toolbar(kit: WorldKit, f: Forge) {
     choice.onclick = () => c.run(id);
     resume.append(choice);
   }
-  shadow.append(style, resume, nav, meter, inspector);
-  const wide=matchMedia("(min-width:941px) and (min-height:621px)");
-  let lastX=NaN,lastY=NaN;
-  const positionInspector=()=>{
-    const anchor=f.inspectorAnchor();
-    const half=innerWidth/2;
-    const x=anchor?Math.round(anchor.x*half):half;
-    const gap=Math.min(half-232,Math.max(60,Math.round(f.group.scale.x*innerHeight*1.3)));
-    const dx=x+gap+224<half?x+gap:x-gap-212;
-    const dy=anchor?Math.round((1-anchor.y)*innerHeight/2)-75:120;
-    const nextX=Math.max(12-half,Math.min(half-224,dx)),nextY=Math.max(106,Math.min(innerHeight-202,dy));
-    if(nextX!==lastX)inspector.style.setProperty("--x",(lastX=nextX)+"px");
-    if(nextY!==lastY)inspector.style.setProperty("--y",(lastY=nextY)+"px");
-  };
+  shadow.append(style, resume, nav, meter, inspector, axes.canvas);
+  const strip = [...nav.childNodes];
+  function layout() {
+    if (!wide.matches) {
+      nav.replaceChildren(...strip);
+      return;
+    }
+    const dock = (name: string) => {
+      const part = document.createElement("div");
+      part.className = name;
+      return part;
+    };
+    const top = dock("top"), rail = dock("rail"), options = dock("options");
+    const brand = document.createElement("span");
+    brand.className = "brand";
+    brand.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v5"/></svg>FORGE';
+    top.append(brand);
+    const group = (parent: HTMLElement, name: string, keys: Shortcut[]) => {
+      const section = document.createElement("section");
+      section.setAttribute("aria-label", name);
+      if (parent === rail) {
+        const heading = document.createElement("h2");
+        heading.textContent = name;
+        section.append(heading);
+      }
+      for (const key of keys) section.append(buttons.get(key)!);
+      parent.append(section);
+    };
+    group(top,"Project",["Worlds","Undo","Redo"]);
+    group(top,"View",["View","Tilt","Walk","Fit","XYZ"]);
+    group(top,"Workspace",["Comments","Team","HUD","Editor","Explore","Jump"]);
+    group(rail,"Tools",["Select","Clear"]);
+    group(rail,"Build",["Wall","Room","Floor","Path"]);
+    group(rail,"Terrain",["Raise","Dig","Smooth","Erode","Plant","Nature"]);
+    group(rail,"Scene",["Light","Entities","Signs","Volumes","Kits"]);
+    for (const key of [align, hints, trace, connect, turn, inside, pattern, strength]) options.append(key);
+    nav.replaceChildren(top, rail, options);
+  }
+  layout();
+  wide.addEventListener("change", () => { layout(); dirty = true; });
   document.body.append(host);
   let busy = false;
   let dirty = true, scale = 0, drawing = false, lastUndo = false, lastRedo = false;
@@ -330,7 +409,12 @@ export function toolbar(kit: WorldKit, f: Forge) {
   c.subscribe(() => { dirty = true; });
   return () => {
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
-    const hidden = worlds.update(covered) || sheet.update(covered) || covered;
+    const browsing = worlds.update(covered);
+    const inspecting = sheet.update(covered || browsing || f.exploring);
+    const hidden = covered || browsing || (inspecting && !wide.matches);
+    const showAxes = f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
+      (f.inXR ? !kit.editingBlocked?.() : !hidden);
+    axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
     if (hidden) return;
     const showOffer = !!f.startOffer?.visible();
@@ -342,25 +426,29 @@ export function toolbar(kit: WorldKit, f: Forge) {
       dirty = true;
     }
     const b = f.blockout;
+    if (host.hasAttribute("data-properties") !== inspecting) {
+      host.toggleAttribute("data-properties", inspecting);
+      dirty = true;
+    }
     if (previousArrival !== f.arrival) {
       previousArrival = f.arrival;
       dirty = true;
     }
-    if (b.tool==="spawn" && !b.drawing && wide.matches) positionInspector();
+
     if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || scale !== f.group.scale.x)) return;
     dirty = false;
     drawing = b.drawing;
     host.toggleAttribute("data-drawing", drawing);
     const room = b.tool === "select" && b.selectedBlock?.type === "room";
     const drawingTool=b.tool==="wall" || b.tool==="room" || b.tool==="floor";
-    plants.hidden=!!b.tool && b.tool!=="plant";
+    plants.hidden=!wide.matches && !!b.tool && b.tool!=="plant";
     label(plants,b.tool==="plant"?({oak:"Oak",pine:"Pine",grass:"Grass",fern:"Fern",erase:"Erase"})[b.seed]:"Plant");
     trace.hidden=!drawingTool;
     hints.hidden=!drawingTool && b.tool!=="path" && !b.selectedBlock?.sketch;
     label(hints,b.alignment.mode==="Off"?"No hints":b.alignment.mode);
     const spawn=b.tool==="spawn";
     host.toggleAttribute("data-entity",spawn);
-    inspector.hidden=!spawn||drawing;
+    inspector.hidden=!spawn||drawing||(wide.matches && inspecting);
     if(spawn){
       const text=(b.state.entities?.[0]?.yaw??0)+"° · "+(f.arrival?.message??"Checking…");
       if(status.textContent!==text)status.textContent=text;
@@ -368,19 +456,19 @@ export function toolbar(kit: WorldKit, f: Forge) {
       test.disabled=!f.arrival?.ok||!!f.team?.active;
     }
     reset.hidden=!spawn||!b.state.entities;
-    light.hidden=spawn || !!room || drawingTool || b.tool==="path";
+    light.hidden=!wide.matches && (spawn || !!room || drawingTool || b.tool==="path");
     const joins = room && !b.selectedBlock?.sketch && !drawing ? faces.map((_,i) => i).filter(i =>
       connection(b.state,b.pick!.index,faces[i])?.target !== undefined) : [];
     align.hidden = !b.tool || b.tool === "light" || b.tool==="plant" || b.tool==="land";
     label(align, b.free ? "Free" : "Snap");
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
-    kits.hidden = !room;
+    kits.hidden = !wide.matches && !room;
     pattern.hidden = f.mode !== "erode";
     strength.hidden = f.mode !== "erode" && f.mode !== "smooth";
     label(pattern, f.pattern === "runoff" ? "Runoff" : "Strata");
     label(strength, f.intensity);
-    smooth.hidden = raise.hidden = erode.hidden = dig.hidden = !!b.tool && b.tool !== "light";
+    smooth.hidden = raise.hidden = erode.hidden = dig.hidden = !wide.matches && !!b.tool && b.tool !== "light";
     inside.hidden = !f.view.active || !b.hasRoof;
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
     turn.hidden = b.selectedBlock?.type !== "room";
@@ -398,6 +486,13 @@ export function toolbar(kit: WorldKit, f: Forge) {
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
     refresh();
+    const symbol = f.view.active ? toolPaths.Pan : toolPaths.Clear;
+    const path = release.querySelector("path")!;
+    if (path.getAttribute("d") !== symbol) path.setAttribute("d", symbol);
+    const edit = buttons.get("Editor")!;
+    edit.setAttribute("aria-pressed", String(inspecting));
+    release.setAttribute("aria-pressed",String(idle));
+    release.title = f.view.active ? "Pan the map (Escape)" : "Put the tool away (Escape)";
     const tool = b.tool ?? f.mode;
     const help = busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
       f.pen.enabled ? "Tap to pin · Drag to draw · Comments to add text" :

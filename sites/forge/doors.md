@@ -4,7 +4,7 @@ The editor lives at https://forge.bitblocks.network/. Each listed project gets a
 
 ## Live alpha releases
 
-While Forge is in alpha the owner wants tested editor and first-party example changes shipped to the existing live doors. The editor always opens blank. The panorama illustrates Emberwick in Edit. No user draft, private save or community submission is included in this release scope. Keep the existing publisher, coordinates and routes. Keep the BitPortal starter list unchanged.
+While Forge is in alpha the owner wants tested editor and first-party example changes shipped to the existing live doors. The editor always opens blank. The panorama shows the blank gray grid in a tilted overview. No user draft, private save or community submission is included in this release scope. Keep the existing publisher, coordinates and routes. Keep the BitPortal starter list unchanged.
 
 Build the kit, run typechecking and Forge tests, and build the standalone site. For the operator's existing live alpha release use `node --import tsx sites/forge/build.mjs --with-runner` from the configured desktop. Check the encrypted forge-runner.json alongside app.js. Do not commit the generated file. Other deployments omit this flag. See [desktop setup](README.md#private-reviews-and-agent-delivery). Run the headset crossing regression from the repository root.
 
@@ -14,7 +14,7 @@ npm run trial -- trials/forge-visitor.mjs
 node --import tsx trials/forge-hud.mjs --runner
 ```
 
-Deploy only the checked Forge dist to nswp-forge. All seven example routes use that same runtime. For editor metadata changes update door/world.json, use preview.mjs if the image changed and sign the reviewed editor event with the Forge key. Use the example procedure below for changed example recipes or listings. Check live bytes and the origin manifest before publishing changed events. Read back the editor and all example doors. Do not reissue unchanged posts or announcements on code-only deployments. Check the movement and trigger behavior on physical hardware separately.
+Deploy only the checked Forge dist to nswp-forge. All seven example routes use that same runtime. For editor metadata changes update door/world.json, capture the blank editor with `sh scripts/heavy.sh node --import tsx sites/forge/preview.mjs` if the image changed. Review both images, then prepare just the editor announcement offline with `node --import tsx sites/forge/sign-editor.mjs`. Only pass its new event ID to the publication step. Use the example procedure below for changed example recipes or listings. Check live bytes and the origin manifest before publishing changed events. Read back the editor and all example doors. Do not reissue unchanged posts or announcements on code-only deployments. Check the movement and trigger behavior on physical hardware separately.
 
 **Woodland Dive** uses its own signed post and the coordinate `forge-woodland-dive` at `/woodland-dive`. The editor playtest and public game use the same Woodland base and expedition settings. Keep `/woodland` available for visitors who want the original walk. The visitor trial covers the game wrist, Field journal and local Chimera playback in a simulated headset, plus desktop and phone entry.
 

@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Desktop workspace.** A left tool rail, top controls and right properties panel share the canvas. XYZ follows the view in the lower right or above the VR arch. The 1.8 m figure stays at the edge. The editor door now shows the blank gray workspace.
+
 - **VR editor.** The wrist groups large tools by task and shares its outline icons with the desktop toolbar. Drawing tools dismiss the tray when selected. Reopen it for settings or go straight back to all tools.
 - **Airlock.** Forge frames the miniature before the editor doors open and keeps it in place as the chamber drops away. Published game spawns are unchanged.
 

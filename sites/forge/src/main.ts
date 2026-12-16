@@ -40,7 +40,7 @@ void startWorld({
   purpose:
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
-  palette: { ground: 0x202630, accent: 0xffad54, text: "#f5f7ff" },
+  palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
   environment: { skyline: false, constellations: false, dust: false },
   entryPoints: {
     "main-entrance": entryPoint(level?.spawn ?? defaultEntrance),
@@ -52,6 +52,10 @@ void startWorld({
   // No music of its own: the kit's recorded pieces, which its build serves with the kit's sounds.
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
+    // A neutral surround for the stock gray grid. Preserve custom skies and
+    // restore the actual sky on the ground without editing the recipe.
+    const backdrop = new THREE.Color(0x505050);
+    let originalSky: THREE.Color | undefined;
     // Register synchronously. An immediate headset arrival can connect both
     // controllers before the recipe loads or a window animation frame runs.
     const xr = kit.editorXR?.();
@@ -280,6 +284,16 @@ void startWorld({
         forge.blockout.planting.viewer(kit.head.x,kit.head.z,forge.view.active);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);
         const b=forge.blockout;
+        if (!level && forge.view.active && b.state.surface === "gray" && b.state.sky === 0x637184) {
+          const sky = kit.scene.background;
+          if (sky instanceof THREE.Color && sky !== backdrop) {
+            originalSky = sky;
+            kit.scene.background = backdrop;
+          }
+        } else if (originalSky) {
+          if (kit.scene.background === backdrop) kit.scene.background = originalSky;
+          originalSky = undefined;
+        }
         b.wind.update(kit,dt,b.planting,forge.view.active,b.water.submerged,b.state.sounds);
         // The room can be ready while the arrival doors still cover the view.
         // Start the expedition, its wrist HUD and Mira together once inside.

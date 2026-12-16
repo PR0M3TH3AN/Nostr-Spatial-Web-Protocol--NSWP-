@@ -745,7 +745,7 @@ try {
     await click("Editor");
     const sheet = m.page.getByLabel("Forge inspector");
     const row = async name => sheet.getByRole("button", { name }).first().click({ timeout: 4000 });
-    check("dock: select opens brush inspector, sheet covers shortcuts", await sheet.getByText(/Repaint gray/).first().isVisible() && !await dock.isVisible(), await m.forge());
+    check("dock: select opens properties beside the accessible tool rail", await sheet.getByText(/Repaint gray/).first().isVisible() && await dock.isVisible() && await dock.getByRole("button", {name:"Room",exact:true}).isVisible(), await m.forge());
     await row(/New brushes · Standard/);
     check("build: Fine changes defaults without editing the selection", await sheet.getByText(/Snap · 0.25 m/).first().isVisible() &&
       (await m.forge()).root === room, await m.forge());
@@ -793,7 +793,7 @@ try {
     for (const label of ["Selected · Tint", "Selected · Power", "Selected · Range", "Ambient ·", "Sun ·", "Sun direction ·", "Sun altitude ·"]) {
       await row(new RegExp("^" + label));
       check("lighting: " + label, await until(f => f.ready && f.root !== a.root && f.meshing.bytes === a.meshing.bytes), await m.forge());
-      await row(/^Undo/);
+      await click("Undo");
       check("lighting: undo " + label, await until(f => f.ready && f.root === a.root), await m.forge());
     }
     await row(/^Sky ·/);

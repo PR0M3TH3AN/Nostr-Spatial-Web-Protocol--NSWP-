@@ -9,26 +9,26 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
- :host{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(78px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));z-index:11;display:flex;flex-direction:column;width:min(344px,calc(100vw - 100px));max-height:fit-content;background:#172c2bf7;border-radius:22px;border:1px solid #587970;box-shadow:0 10px 34px #08151155;color:#fcf7e9;font:500 14px/1.4 system-ui;overflow:hidden}
+ :host{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(78px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));z-index:11;display:flex;flex-direction:column;width:min(344px,calc(100vw - 100px));max-height:fit-content;background:#202020fa;border-radius:22px;border:1px solid #494949;box-shadow:0 10px 34px #00000044;color:#f4f4f4;font:500 14px/1.4 system-ui;overflow:hidden}
  :host([hidden]){display:none}
- header{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #40605a}
- b{color:#ffcc88;font:700 12px ui-monospace,monospace;letter-spacing:.18em}
+ header{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #444444}
+ b{color:#dddddd;font:700 12px ui-monospace,monospace;letter-spacing:.18em}
  strong{font-weight:560;flex:1;text-transform:capitalize}
- main{padding:10px;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#5e8076 transparent;scrollbar-width:thin}
- button,input{font:inherit;color:inherit;background:#2b4542;border:1px solid transparent;padding:9px 12px;border-radius:11px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
- button{min-height:40px}button:hover{background:#3c5f59}
- button:focus-visible,input:focus-visible{outline:2px solid #8affdc}
+ main{padding:10px;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#666666 transparent;scrollbar-width:thin}
+ button,input{font:inherit;color:inherit;background:#323232;border:1px solid transparent;padding:9px 12px;border-radius:11px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+ button{min-height:40px}button:hover{background:#444444;color:#fff}
+ button:focus-visible,input:focus-visible{outline:2px solid #ffffff}
  nav{display:flex;flex-wrap:wrap;gap:5px;padding-bottom:10px}
  nav button{font-size:12px;min-height:32px;padding:6px 10px}
  main>button,form{display:block;width:100%;margin:4px 0}
- p,label{display:block;margin:5px 6px 10px;color:#c1ddd2;font-size:13px;overflow-wrap:anywhere}
+ p,label{display:block;margin:5px 6px 10px;color:#cccccc;font-size:13px;overflow-wrap:anywhere}
  label{margin-bottom:4px}
  form{padding-top:7px}
- input{width:calc(100% - 46px);background:#102320;box-sizing:border-box;cursor:text}
+ input{width:calc(100% - 46px);background:#171717;box-sizing:border-box;cursor:text}
  form button{margin-left:4px}
- [aria-pressed=true]{background:#aee3cf;color:#14302e}
- [data-tone=primary]{background:#f3c381;color:#1e2922}
- [data-tone=warn]{color:#ffb19f}
+ [aria-pressed=true],[aria-pressed=true]:hover{background:#eee;color:#161616}
+ [data-tone=primary],[data-tone=primary]:hover{background:#eee;color:#181818}
+ [data-tone=warn]{color:#fff;border:1px dashed #aaa}
  canvas{height:36px;width:36px;vertical-align:middle;margin-right:12px;border-radius:8px}
  @media(max-width:620px){:host{left:8px;right:auto;top:8px;bottom:clamp(12px,22vh,172px);width:calc(100vw - 86px)}button{min-height:44px}input{font-size:16px}}
  `;
