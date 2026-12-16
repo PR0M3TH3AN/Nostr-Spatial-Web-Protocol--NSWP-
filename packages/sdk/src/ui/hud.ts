@@ -2677,7 +2677,25 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
     stay(whole);
   });
-  const stop = controls.subscribe(draw);
+  // At most one redraw a frame for what the controls say changed (Performance, 2026-12-15): on Cyberspace's arrival the
+  // HUD redrew 15 to 50 times a second, 113 of 270 redraws within a frame of the last, each building the whole view. The
+  // first change in a frame draws at once, as before; any more in that frame are drawn once, a frame's time later. Draws the
+  // HUD asks for itself (a press, opening a tab) and the slow tick are unchanged. A timer, not requestAnimationFrame: a
+  // headset browser may stop the page's own frames while it shows an immersive session, and a queued draw must not wait
+  // for the visitor to leave VR.
+  let framed: ReturnType<typeof setTimeout> | undefined;
+  let queued = false;
+  const drawSoon = () => {
+    if (framed) return void (queued = true);
+    framed = setTimeout(() => {
+      framed = undefined;
+      if (!queued) return;
+      queued = false;
+      drawSoon();
+    }, 16);
+    draw();
+  };
+  const stop = controls.subscribe(drawSoon);
   // Something in the world asks for the menu on one of its sections: pressing someone's picture asks for People.
   // The page is given the keys while the chat is open with nothing holding them: they go to the box to write in.
   // A page in a frame can't take the keys for itself (a browser lets it only at a press in it), so when the chat is
@@ -2754,6 +2772,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       vv?.removeEventListener("resize", onViewport);
       vv?.removeEventListener("scroll", onViewport);
       stop();
+      // A redraw queued in the last 16 ms (`drawSoon`) is not drawn on a HUD that has gone.
+      clearTimeout(framed);
+      framed = undefined;
+      queued = false;
       stopAsking();
       removeEventListener("focus", onPageFocus);
       removeEventListener("resize", onWindowSize);

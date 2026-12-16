@@ -201,4 +201,8 @@ describe("hud.ts draws its bar this way", () => {
     const bar = hud.slice(hud.indexOf("if (barNow !== barDrawn) {"), hud.indexOf("barKeys.lay(hotbar, slots);"));
     expect(bar).not.toContain("clearChoice()");
   });
+  it("draws nothing after it is taken down: a redraw queued in the last 16 ms is let go (`drawSoon`)", () => {
+    const remove = hud.slice(hud.indexOf("    remove() {"), hud.indexOf("removeEventListener(\"keydown\", onKey);"));
+    expect(remove).toContain("clearTimeout(framed);");
+  });
 });
