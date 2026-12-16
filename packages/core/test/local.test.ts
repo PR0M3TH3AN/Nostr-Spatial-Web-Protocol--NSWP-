@@ -103,7 +103,7 @@ describe("local copies", () => {
     expect(fetched.mock.calls[0]![0]).toBe("/.well-known/nswp-local.json");
   });
 
-  it("still follows a map that is slow to come, and doesn't wait for one that never does", async () => {
+  it("still follows a map that is slow to come", async () => {
     vi.useFakeTimers();
     try {
       vi.stubGlobal("location", { protocol: "http:", hostname: "localhost" });
@@ -114,15 +114,56 @@ describe("local copies", () => {
       await vi.advanceTimersByTimeAsync(5000);
       answer({ ok: true, json: async () => ({ "https://gallery.bitblocks.network": "http://localhost:4301" }) });
       expect(await toLocal("https://gallery.bitblocks.network/")).toBe("http://localhost:4301/");
-      // A server that never answers: a door gives up after a moment and leads to the real place.
-      setLocalMap(undefined);
-      vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
-      const going = toLocal("https://gallery.bitblocks.network/");
-      await vi.advanceTimersByTimeAsync(2100);
-      expect(await going).toBe("https://gallery.bitblocks.network/");
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("on a local host, waits for a late map and never gives the real address in its place (2026-12-16)", async () => {
+    vi.useFakeTimers();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      vi.stubGlobal("location", { protocol: "https:", hostname: "127.0.0.1" });
+      let answer: (v: unknown) => void = () => {};
+      vi.stubGlobal("fetch", vi.fn(() => new Promise((done) => (answer = done))));
+      // Asked for before the map has come, as a signer frame made early in a busy page is: both its addresses.
+      let signer = "";
+      let window = "";
+      void toLocal("https://bitlogin.network/signer/").then((to) => (signer = to));
+      void toLocal("https://bitlogin.network/connect/panel/").then((to) => (window = to));
+      await vi.advanceTimersByTimeAsync(2100);
+      // Past the old two seconds: nothing yet, and never the live address; the console says the map is late.
+      expect(signer).toBe("");
+      expect(window).toBe("");
+      expect(warned.mock.calls.map((c) => String(c[0]))).toEqual([
+        "[nswp] local map late: still waiting for it before https://bitlogin.network/signer/",
+        "[nswp] local map late: still waiting for it before https://bitlogin.network/connect/panel/",
+      ]);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(signer).toBe("");
+      // The map comes at last: both go to the copy on this machine.
+      answer({ ok: true, json: async () => ({ "https://bitlogin.network": "https://127.0.0.1:4811" }) });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(signer).toBe("https://127.0.0.1:4811/signer/");
+      expect(window).toBe("https://127.0.0.1:4811/connect/panel/");
+      // And an address asked for once the map is here isn't said to be late.
+      warned.mockClear();
+      expect(await toLocal("https://bitlogin.network/connect/")).toBe("https://127.0.0.1:4811/connect/");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(warned).not.toHaveBeenCalled();
+    } finally {
+      warned.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("on a local host, a server that answers with no map, or whose request fails, leaves the address as it is", async () => {
+    vi.stubGlobal("location", { protocol: "http:", hostname: "localhost" });
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, json: async () => ({}) })));
+    expect(await toLocal("https://gallery.bitblocks.network/")).toBe("https://gallery.bitblocks.network/");
+    setLocalMap(undefined);
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("refused"); }));
+    expect(await toLocal("https://gallery.bitblocks.network/")).toBe("https://gallery.bitblocks.network/");
   });
 
   it("has no map where the server has none, or answers with something else", async () => {

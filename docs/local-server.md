@@ -112,6 +112,10 @@ local copy:
 A page reads its own server's map, and follows it at one moment only: when it
 sends the browser somewhere (`toLocal` in `packages/core/src/local.ts`). The
 kit's doors, the way home and BitPortal's Airlock all do.
+It always waits for the map: a map later than two seconds is said in the
+console (`[nswp] local map late: …`) and still waited for, never given up on
+for the real address. Only a server with no map, or one that doesn't answer,
+leaves an address as it is.
 
 Three limits keep this from mattering anywhere else:
 
