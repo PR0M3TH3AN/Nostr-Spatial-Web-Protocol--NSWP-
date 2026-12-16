@@ -147,6 +147,12 @@ describe("makeItem: an item from a model's bytes", () => {
     expect(makeItem(mug, { title: "Mug", script: new TextEncoder().encode(code) }).ok).toBe(true);
     expect(makeItem(mug, { title: "Mug", script: "   " })).toMatchObject({ ok: false, why: "script" });
     expect(makeItem(mug, { title: "Mug", script: new Uint8Array([0xff, 0xfe, 0x00]) })).toMatchObject({ ok: false, why: "script" });
+    // Run only while held: on a placed or a worn thing it would never run, so it is refused, saying so.
+    for (const kind of ["placed", "worn"] as const) {
+      const idle = makeItem(kind === "worn" ? horns : mug, { title: "Idle", kind, script: code });
+      expect(idle).toMatchObject({ ok: false, why: "script" });
+      expect(!idle.ok && idle.words).toMatch(new RegExp(`runs only while its item is held, and a ${kind} thing is never in a hand`));
+    }
     const long = makeItem(mug, { title: "Mug", script: "x".repeat(64_001) });
     expect(!long.ok && long.words).toMatch(/65 KB, and a world fetches 64 KB at most/);
   });
