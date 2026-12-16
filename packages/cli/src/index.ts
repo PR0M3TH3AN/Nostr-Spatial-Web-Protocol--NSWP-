@@ -8,7 +8,7 @@
  *   nswp sign-world <world-input.json> --key-file <path> [--out <file>]
  *   nswp sign-list <list-input.json> --key-file <path> [--out <file>]
  *   nswp sign-world-list <block|allow> <world> [people...] --key-file <path> [--out <file>]
- *   nswp make-item <model.glb> --title <name> --host <https://…/> [--d <name>] [--summary <words>] [--out <file>] [--files <dir>]
+ *   nswp make-item <model.glb> --title <name> --host <https://…/> [--kind held|placed|worn] [--d <name>] [--summary <words>] [--out <file>] [--files <dir>]
  *     [--price <sats> --terms <platform-terms.json> [--days <n>] [--shop <percent>]]   (closed while SELLING_OPEN is false)
  *   nswp sign-item <item-input.json> --key-file <path> [--out <file> | --out-dir <dir>] [--relays ...]
  *   nswp address <event.json> [--relays ...]
@@ -34,14 +34,19 @@ import {
   buildItem,
   itemProblems,
   ITEM_KIND,
-  howHeld,
+  makeItem as makeItemFrom,
+  filesAt,
+  heldGuessed,
+  itemWithFiles,
+  MADE_KINDS,
+  modelWhy,
+  type MadeKind,
   decodeNpub,
   isListSubject,
   ownerListTemplate,
   OWNER_LIST_LIMITS,
   readOwnerList,
   measureGlb,
-  MODEL_BUDGET,
   readGlb,
   buildListEvent,
   buildWorldEvent,
@@ -70,7 +75,6 @@ import {
   verifyOrigin,
   WORLD_KIND,
   type Issue,
-  type Item,
   type ItemInput,
   type ListInput,
   type NostrEvent,
@@ -277,15 +281,6 @@ function addressLines(kind: number, pubkey: string, d: string): string[] {
   return [`  coordinate ${kind}:${pubkey}:${d}`, `  address    ${encodeNaddr({ kind, pubkey, identifier: d, relays: relaysArg().slice(0, 2) })}`];
 }
 
-/** Why a file can't be an item's model, as `readGlb` says it, in words for its maker. */
-const MODEL_WHY: Record<string, string> = {
-  "not-glb": "it isn't a binary glTF (.glb). Export it as one: in Godot, Scene → Export As → glTF 2.0, with the .glb ending; in Blender, File → Export → glTF 2.0, Format: glTF Binary",
-  "too-big": `it is over ${MODEL_BUDGET.bytes / 1_000_000} MB`,
-  outside: "it names a file outside itself (a buffer or a picture at an address). Export it with everything packed inside",
-  "needs-more": "it needs something a plain reader doesn't have (a compression such as Draco or Meshopt, or a picture that isn't PNG, JPEG or WebP). Export it without",
-  "over-budget": `it is over the budget every world counts a carried model against: ${MODEL_BUDGET.triangles} triangles, ${MODEL_BUDGET.meshes} meshes, ${MODEL_BUDGET.materials} materials, pictures ${MODEL_BUDGET.texture} on a side`,
-  unreadable: "its contents couldn't be read",
-};
 
 /**
  * An item's description, checked before it is signed (protocol/17-items.md): every word that stops it, and every
@@ -307,7 +302,7 @@ function validateItemInput(input: ItemInput): number {
       if (input.model?.sha256 !== hash) errors.push({ code: "model-hash", path: "model.sha256", message: `model.sha256 isn't ${modelPath}'s: its hash is ${hash}. A world draws nothing for a file whose hash isn't the one named` });
       const read = readGlb(bytes);
       const measured = measureGlb(bytes);
-      if (!read.ok) errors.push({ code: "model-glb", path: "model", message: `model: ${modelPath} can't be an item's model: ${MODEL_WHY[read.why]}` });
+      if (!read.ok) errors.push({ code: "model-glb", path: "model", message: `model: ${modelPath} can't be an item's model: ${modelWhy(read.why)}` });
       else if (measured && Array.isArray(input.size) && input.size.length === 3 && measured.size.some((side, i) => Math.abs(side - Number(input.size[i])) > 0.002))
         warnings.push({ code: "model-size", path: "size", message: `size says ${input.size.join(" × ")} m, and ${modelPath} measures ${measured.size.join(" × ")} m: it is drawn scaled to the size it says` });
     }
@@ -414,39 +409,21 @@ function makeItem(path: string): number {
     console.log(`${BAD} ${path} couldn't be read`);
     return 1;
   }
-  const read = readGlb(bytes);
-  const measured = measureGlb(bytes);
-  if (!read.ok || !measured) {
-    console.log(`${BAD} ${path} can't be an item's model: ${read.ok ? "it has no shape to measure" : MODEL_WHY[read.why]}.`);
+  const kind = flag("kind") ?? "held";
+  if (!(MADE_KINDS as readonly string[]).includes(kind)) {
+    console.log(`${BAD} --kind is held (the default), placed or worn`);
     return 1;
   }
-  if (measured.size.some((side) => side > 4)) {
-    console.log(`${BAD} it is ${measured.size.join(" × ")} metres, and no side of an item may be longer than 4. Scale it down where you made it: one unit is one metre.`);
+  // The checks every maker's item meets, at a terminal or on a page: the core's (`makeItem`, make-item.ts).
+  const made = makeItemFrom(bytes, { title, ...(flag("d") ? { d: flag("d") } : {}), ...(flag("summary") ? { summary: flag("summary") } : {}), kind: kind as MadeKind });
+  if (!made.ok) {
+    if (made.why === "item") console.log(`${BAD} that doesn't make an item: its name must be lower-case letters, digits and hyphens, and --host an https address.`);
+    else if (made.why === "too-large" || made.why === "over-hat") console.log(`${BAD} ${made.words[0]!.toLowerCase()}${made.words.slice(1)}`);
+    else console.log(`${BAD} ${path} can't be an item's model: ${made.why === "no-shape" ? "it has no shape to measure" : modelWhy(made.why as Parameters<typeof modelWhy>[0])}.`);
     return 1;
   }
-  const hash = bytesToHex(sha256(bytes));
-  const base = host.endsWith("/") ? host : `${host}/`;
-  const d =
-    flag("d") ??
-    title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 64);
-  const summary = flag("summary");
-  const [w, h, depth] = measured.size;
-  const input: ItemInput = {
-    d,
-    title,
-    ...(summary ? { summary } : {}),
-    model: { url: `${base}${hash}.glb`, sha256: hash },
-    size: measured.size,
-    colliders: [{ shape: "box", centre: [0, Math.round((h! / 2) * 1000) / 1000, 0], size: [w!, h!, depth!] }],
-    behaviors: ["holdable"],
-    fits: ["place", "hand-left", "hand-right"],
-    // A material named tint:<slot> is a colour left to whoever holds it: it starts as the colour the material has.
-    ...(measured.tints.length ? { tints: measured.tints.map((t) => ({ slot: t.slot, label: t.slot[0]!.toUpperCase() + t.slot.slice(1), color: t.color })) } : {}),
-  };
+  const hash = made.files.model.sha256;
+  const input: ItemInput = itemWithFiles(made.item, filesAt(host, made.files));
   // Sold through a platform: its price, and the platform's own signed terms (selling-terms.ts).
   const selling = sellingFrom();
   if (selling === "refused") return 1;
@@ -465,7 +442,7 @@ function makeItem(path: string): number {
   if (outPath) writeFileSync(outPath, text);
   else process.stdout.write(text);
   const say = outPath ? console.log : console.error;
-  say(`${OK} ${title}: ${measured.size.join(" × ")} m, ${measured.count.triangles} triangles, ${measured.count.meshes} meshes, ${measured.count.materials} materials${measured.count.animations.length ? `, animations: ${measured.count.animations.join(", ")}` : ""}${measured.tints.length ? `, colours a holder may choose: ${measured.tints.map((t) => t.slot).join(", ")}` : ""}`);
+  say(`${OK} ${title}: ${made.size.join(" × ")} m, ${made.count.triangles} triangles, ${made.count.meshes} meshes, ${made.count.materials} materials${made.count.animations.length ? `, animations: ${made.count.animations.join(", ")}` : ""}${made.item.tints?.length ? `, colours a holder may choose: ${made.item.tints.map((t) => t.slot).join(", ")}` : ""}`);
   say(`  Its file must be served at ${input.model.url}${files ? ` (copied to ${files}/${hash}.glb)` : ""}, with Access-Control-Allow-Origin: *. Every world that allows the item fetches it from there.`);
   say(`  Then: nswp validate ${outPath ?? "<this description>"} --model ${path}, nswp sign-item ${outPath ?? "<this description>"} --key-file <your key>, and nswp publish. Edit the description first if it sits, is worn or does something.`);
   say(`  In a world made from the template, nswp is node vendor/nswp/nswp-cli.js, and its own way is: npm run try-item -- ${outPath ?? "<this description>"}, then npm run sign-item -- ${outPath ?? "<this description>"}.`);
@@ -534,23 +511,6 @@ function sellingFrom(): ItemInput["sale"] | null | "refused" {
   return made.sale;
 }
 
-/** How a carry worked out is said, for a maker. */
-const CARRIED_AS = { side: "hanging from one hand as by a handle on its top", aimed: "round a handle under its back, the other hand cupped under it, aimed", front: "in two flat hands under it, before the chest", level: "upright before the body", shoulder: "at the shoulder" } as const;
-
-/**
- * What of how a thing that can be held is held is a guess (protocol/17-items.md, "Where it is held from"), for its
- * maker, or null where it says all of it. A warning, never a refusal: most things are held well enough by the guess.
- */
-function heldGuessed(item: Item): string | null {
-  if (!(item.behaviors.includes("holdable") || item.fits.includes("hand-left") || item.fits.includes("hand-right"))) return null;
-  const how = howHeld(item);
-  if (!how.guessed) return null;
-  const parts: string[] = [];
-  if (!item.grips.length) parts.push(`says no grip: held by a guess, ${CARRIED_AS[how.carry]}`);
-  else if (!item.carry) parts.push(`says no carry: carried by a guess, ${CARRIED_AS[how.carry]}`);
-  if (item.sends.length && !item.muzzle) parts.push("says no muzzle: what it sends leaves from the middle of its front");
-  return `${item.title} ${parts.join("; ")}. Add \`grip\` and \`carry\` (protocol/17-items.md, "Where it is held from") where it is held otherwise.`;
-}
 
 /**
  * Sign an item's description (protocol/17-items.md), or each of a list of them. The file is what `buildItem`
@@ -894,7 +854,7 @@ async function main(): Promise<number> {
   nswp sign-list <input.json> --key-file <f> [--out f]    sign a list of worlds: { "d", "title", "description", "worlds": [addresses] }
   nswp sign-world-list <block|allow> <world> [people...] --key-file <f> [--out f]
                                                           sign a world owner's whole list of who is kept out or let in (anyone can read it)
-  nswp make-item <model.glb> --title <name> --host <https://…/> [--d name] [--summary words] [--out f] [--files dir]
+  nswp make-item <model.glb> --title <name> --host <https://…/> [--kind held|placed|worn] [--d name] [--summary words] [--out f] [--files dir]
                  [--price sats --terms f [--days n] [--shop percent]]  sell it through a platform (closed until selling is open)
                                                           describe an item from a model made in any tool (NSWP-17)
   nswp sign-item <input.json> --key-file <f> [--out f | --out-dir d] [--relays ...]
