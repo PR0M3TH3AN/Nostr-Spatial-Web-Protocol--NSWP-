@@ -11,7 +11,9 @@
 //   - every `controls.<call>(` each page makes;
 //   - what each hands a world's own code: our `WorldKit` against the template's `SceneContext`, by name;
 //   - what each imports from the kit (`nswp-sdk`, `nswp-sdk/three`, …), by name, types left out: a kit function our page
-//     uses and the template's doesn't (the touch pad's `createTouchPad` showed only through its calls).
+//     uses and the template's doesn't (the touch pad's `createTouchPad` showed only through its calls);
+//   - the calls each makes on what it imports from the kit (`arrival.mainPlace`, `portal.main`): the template held
+//     `arrival` and `portal` and had no door to the main place until its 294, which only these showed.
 // Only what ours has and the template's doesn't counts. An exception that is no longer needed is said, not failed.
 //
 // A name is held to the template only from the release after the one that added it. The template can take a part of
@@ -219,6 +221,22 @@ export function kitImports(text) {
   return names;
 }
 
+/**
+ * The calls a page makes on what it imports from the kit, by name: `arrival.mainPlace(` gives `arrival.mainPlace`.
+ * A kit object our page asks something of and the template's doesn't (the template had `arrival` and `portal`, and
+ * made no door to the main place: no `arrival.mainPlace()` and no `portal.main(`) shows only here.
+ */
+export function kitCalls(text) {
+  const code = blank(text);
+  const names = new Set();
+  for (const imported of kitImports(text)) {
+    const name = imported.slice("import.".length);
+    if (!/^[A-Za-z_$][\w$]*$/.test(name)) continue;
+    for (const m of code.matchAll(new RegExp(`(?<![\\w$.])${name.replace(/\$/g, "\\$")}\\s*\\.\\s*([A-Za-z_$][\\w$]*)\\s*\\(`, "g"))) names.add(`${name}.${m[1]}`);
+  }
+  return names;
+}
+
 /** The members an interface names, by name: its own lines, two spaces in. */
 export function interfaceNames(text, name) {
   const at = text.indexOf(`export interface ${name} {`);
@@ -247,9 +265,9 @@ export function compare(ours, theirs, exceptions, released = null) {
   };
 }
 
-/** The names a page's text gives: the options it hands the kit, its controls calls, `WorldKit`, and its kit imports. */
+/** The names a page's text gives: the options it hands the kit, its controls calls, `WorldKit`, its kit imports and the calls it makes on them. */
 export function namesOfOurs(text) {
-  return new Set([...pageNames(text), ...(interfaceNames(text, "WorldKit") ?? []), ...kitImports(text)]);
+  return new Set([...pageNames(text), ...(interfaceNames(text, "WorldKit") ?? []), ...kitImports(text), ...kitCalls(text)]);
 }
 
 /** The KIT_VERSION a constants.ts says, or null. */
@@ -329,7 +347,7 @@ function main() {
     console.error("template:parity: the template's src/plumbing/types.ts has no SceneContext to read.");
     return 1;
   }
-  const theirs = new Set([...pageNames(theirsBoot), ...theirsKit, ...kitImports(theirsBoot)]);
+  const theirs = new Set([...pageNames(theirsBoot), ...theirsKit, ...kitImports(theirsBoot), ...kitCalls(theirsBoot)]);
   const exceptions = JSON.parse(readFileSync(join(root, "scripts", "template-parity.json"), "utf8")).exceptions ?? [];
   const bad = checkExceptions(exceptions);
   if (bad.length) {

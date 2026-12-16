@@ -5,7 +5,8 @@
   press itself picked right, by its own ray, so what was lit and what was pressed differed.
 - **Who:** the NSWP builder (the kit and our worlds' page); the template's page with the release after (its
   `src/plumbing/boot.ts`, about lines 1969–1997 at 0206a79, re-recorded in that template PR).
-- **State (2026-12-16):** kit and our page built, branch two-hand-aim, its PR from main after #1779.
+- **State (2026-12-16):** merged: the kit and our page (NSWP 1786, f401943f) in kit 0.163.0; the template's page in
+  template 294 (ac31a3f). From `nswp-sdk/three` too in NSWP 1801, for BitPortal.
 
 ## The fault
 

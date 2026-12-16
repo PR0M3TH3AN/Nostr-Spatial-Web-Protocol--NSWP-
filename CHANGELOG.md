@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **template:parity reads the calls each page makes on what it imports from the kit** (`arrival.mainPlace`, `portal.main`, …), so a template page that holds `arrival` and `portal` and never makes the door to the main place fails it. Our page's `arrival.avatar` (a trial's hook) is written down.
+
 - **`createLeadHand` and `LEAD_HAND` from `nswp-sdk/three` too** (they were only in `nswp-sdk`), for a page that takes only that entry: BitPortal's room, `/go/` and `/computers/` light the last hand's target while the other presses (`docs/backlog/two-hands-one-aim.md`).
 
 - **The door's card** (`doorCard`, `DOOR_CARD`, `GoOptions.card`; `docs/backlog/the-door-card.md`). What a door shows of where it leads (its title, a summary, a hash-checked picture and logo, the place's signed announcement) is handed to a browser that takes doors itself as `navigate`'s third argument, for its Airlock's page about the place. Shown as the page's description; the place's own words only where its announcement is Verified for its origin. Our worlds' doors hand theirs.
