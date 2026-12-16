@@ -301,6 +301,12 @@ files, and the soundfonts its parts name, are copied into the world that perform
 `nswp music add <work>`, with pinned hashes. Nothing is fetched from the archive's site while a visitor is in a world. It
 reads the archive's packed files exactly as the archive's own engine does (`decode` in its `data.js`): tables,
 columns, running totals and runs, each inside any other to any depth; every work in its catalog reads this way.
+Where the archive's syllables lose what the words on screen need, it takes that from the work's own text and notes,
+never by hand: a word's end before a held `~` syllable; a syllable written again on its next note, read as that
+syllable held (`~`), and a word's last letters written twice, taken off the syllable before (No. 4's "re" "vealed"
+"led", read "revealed"); and, for a singer the archive gives no phrase ends at all, a phrase's end at each rest, at a
+word the text follows with a comma, colon, semicolon or stop, and where the singer goes back to where one of the text's
+clauses begins. Each syllable's times and vowel are the archive's.
 
 The engines are WebAssembly. A world that makes its parts on the device turns WebAssembly on for its own pages, one
 line in its world.json beside `world`: `"webassembly": true` (`'wasm-unsafe-eval'` in its `script-src`, and nothing
