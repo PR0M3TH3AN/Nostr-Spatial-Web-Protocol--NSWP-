@@ -41,7 +41,7 @@ desktop client, not only a tray icon.
 
 ## What a visitor does
 
-1. Download "BitPortal Agents" from the BitBrowser site for their system, and install it like any app.
+1. Download BitAgents from the BitBrowser site for their system, and install it like any app.
 2. It opens a small window and sits in the tray or menu bar, starting with the computer.
 3. **Sign in with BitLogin:** the window shows a QR code. They scan it with their phone, where BitLogin asks "Add this
    computer to your Agents?". One yes, and the computer appears in their Agents panel in every world, with no npub to
