@@ -898,11 +898,12 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     uncapped, a hall's doors stood bare for up to half a second at a Quest's
     speed. The cap is read at each frame as well as by a timer, which can
     wait behind a long task. Measured at a quarter speed (made-up Quest 3,
-    BitPortal's Cyberspace): doorways held 33 to 197 ms, the doors' shared
-    draws 148 to 279 ms (before the cap was read at each frame), offer tiles
-    32 to 58 ms, the hands 65 to 135 ms. What a cap leaves to a frame is
-    short, the browser having compiled for that long already: in one visit
-    of three, three programs at 0.2 to 0.6 ms each. Held,
+    BitPortal's Cyberspace, five visits): doorways held 33 to 197 ms, the
+    doors' shared draws 131 to 279 ms, offer tiles 32 to 135 ms, the hands
+    65 to 135 ms; once 335 ms, where a long task drew no frame at all until
+    then. What a cap leaves to a frame: nothing in three visits; three
+    programs at 0.2 to 0.6 ms in one; in the one with the long task, five,
+    31 ms in all (the doors' lights 16.8 ms). Held,
     its `visible` reads false, and what its owner sets meanwhile is kept and
     given back. A world can hold its own late additions the same way:
     `holdUntilWarm(group)` once, after adding it to the scene.
