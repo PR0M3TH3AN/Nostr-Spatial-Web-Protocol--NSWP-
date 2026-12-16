@@ -54,5 +54,5 @@ export function createVoice(o: VoiceOptions = {}): Voice {
     ...(o.keep === false ? {} : { keep: o.keep ?? linesInBrowser(VOICE_LINES_STORE) }),
   });
   const voice = agentVoice(speaker, { ...(o.voices ? { voices: o.voices } : {}), ...(o.fallback ? { fallback: o.fallback } : {}) });
-  return { ...voice, status: () => speaker.status(), dispose: () => speaker.dispose() };
+  return { ...voice, status: () => speaker.status(), dispose: async () => void (await speaker.dispose()) };
 }
