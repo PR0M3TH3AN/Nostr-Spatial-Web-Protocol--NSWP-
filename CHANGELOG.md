@@ -6,6 +6,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **What a scene gains after the warm is held until its programs are made** (`holdUntilWarm`, `warm.ts`, from `nswp-sdk/three`): a hall's new doorways, the doors' shared draws, a door's offer tiles and the held hands and controllers stay undrawn until three has made their programs between frames (`compileAsync`, the browser's own threads), at once where they are made already, never past `WARM.withinMs` (the hands never past `WARM.handsWithinMs`, 150 ms, so a visitor entering a headset never waits for them). On BitPortal's Cyberspace these were 13 programs made inside frames, 58 to 133 ms of waiting in the first seconds and on entering a headset (made-up Quest 3, a quarter speed). Held, a thing's `visible` reads false and what its owner sets is kept. A world can hold its own late additions the same way.
 
+
+- **Every doorway's frame drawn together** (`packages/sdk/src/door-batch.ts`; docs/controls-kit.md, "Every doorway's veil, light and frame drawn together"): each doorway's frame was a draw of its own (its own alloy, or its own colour for a neon one); now every polished arch in a scene is one instanced draw and every neon frame another, each in its doorway's colour and answering its aim. The frame stays where it was, drawing nothing; the main place's door keeps its own.
+
 ## 0.165.0
 
 - **The kit's plugin, cut for kit 0.165.0** (`plugins/bitportal-kit/`, version 0.165.0): changed since kit 0.164.0: check-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
