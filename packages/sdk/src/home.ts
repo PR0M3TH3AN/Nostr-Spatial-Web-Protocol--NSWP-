@@ -21,6 +21,7 @@ import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPER
 import { leadsToMainPlace, mainDoorDetail, mainDoorGeometry, mainDoorMaterial, mainDoorStill } from "./main-door.js";
 import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, addTable, addWall, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH } from "./models.js";
 import { createPortalWindow, textSprite, type PortalWindowOptions } from "./three.js";
+import { batchPortalWindows } from "./window-batch.js";
 import { makeLabel, setLabelText, type LabelMaker } from "./label-atlas.js";
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
 import { batchDoor, DRAWS_NOTHING, noticeDoor, unbatchDoor, type BatchedDoor } from "./door-batch.js";
@@ -479,6 +480,8 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       const { keepPicture, ...windowOpts } = opts;
       // Windows taken out meanwhile are the caller's: forgotten here, so a doorway shown again and again holds no list.
       for (let i = windows.length - 1; i >= 0; i--) if (windows[i]!.parent !== target) windows.splice(i, 1);
+      // Drawn with every other window of water in its scene (window-batch.ts) while it shows no full picture.
+      batchPortalWindows(archMaskTexture());
       const through = createPortalWindow(plane, pano, { ...windowOpts, mask: archMaskTexture() });
       if (keepPicture) through.userData.keepPicture = true;
       // The main place's door shows hyperspace, never a picture: the window is kept, for whoever asked, and not drawn.

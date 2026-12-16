@@ -1,0 +1,147 @@
+/**
+ * Every portal window of water in a scene drawn together (window-batch.ts): which windows join the shared draw,
+ * what each instance is handed, their soft pictures as layers of one array, and each window's own material put out of
+ * the drawing for that drawing only. The draw-budget trial counts it drawn, and BitPortal's Cyberspace was looked at.
+ */
+import * as THREE from "three";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPortalWindow, ripplePortal, setPortalPicture } from "../src/three.js";
+import { batchPortalWindows, windowBatchesOf, WINDOW_SOFT_LAYER } from "../src/window-batch.js";
+
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  batchPortalWindows();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const mask = new THREE.Texture();
+/** A renderer as the batch and the hold use one: every program made already, copies written down. */
+const rig = () => {
+  const copies: { from: THREE.Texture; layer: number }[] = [];
+  const renderer = {
+    extensions: { has: () => false },
+    properties: { get: () => ({}) },
+    initTexture: () => {},
+    copyTextureToTexture: (from: THREE.Texture, _to: THREE.Texture, _r: unknown, at: THREE.Vector3) => copies.push({ from, layer: at.z }),
+  } as unknown as THREE.WebGLRenderer;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const make = (x: number, o: { soft?: THREE.Texture } = {}) => {
+    const w = createPortalWindow(new THREE.PlaneGeometry(1.4, 2.4), null, { mask });
+    w.position.set(x, 1.2, 0);
+    scene.add(w);
+    if (o.soft) setPortalPicture(w, o.soft, { fade: 0, layer: "soft" });
+    return w;
+  };
+  /** As three draws the scene: its frame work, each window three draws drawing itself, then the frame's end. */
+  const draw = () => {
+    scene.updateMatrixWorld(true);
+    scene.onBeforeRender(renderer, scene, camera, null as unknown as THREE.WebGLRenderTarget);
+    const own: THREE.Mesh[] = [];
+    scene.traverseVisible((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && (m.material as THREE.Material).visible && (m.material as THREE.ShaderMaterial).uniforms?.water) own.push(m);
+    });
+    for (const m of own) m.onBeforeRender(renderer, scene, camera, m.geometry, m.material as THREE.Material, null);
+    scene.onAfterRender(renderer, scene, camera, null as unknown as THREE.WebGLRenderTarget);
+    return own;
+  };
+  return { renderer, scene, copies, make, draw };
+};
+const soft = (width: number = WINDOW_SOFT_LAYER.width, height: number = WINDOW_SOFT_LAYER.height) => {
+  const t = new THREE.Texture({ width, height } as unknown as HTMLImageElement);
+  return t;
+};
+const state = (mesh: THREE.InstancedMesh, i: number) => Array.from((mesh.geometry.getAttribute("aState").array as Float32Array).slice(i * 4, i * 4 + 4));
+
+describe("every portal window of water in a scene, one draw", () => {
+  it("draws each window that has drawn itself once with every other, and puts its own back after each drawing", () => {
+    const { scene, make, draw } = rig();
+    const a = make(0);
+    const b = make(3);
+    // Drawn on their own the first time (their scene found), and while the shared draw's program is made.
+    expect(draw()).toHaveLength(2);
+    expect(draw()).toHaveLength(2);
+    expect(draw()).toHaveLength(0);
+    const [batch] = windowBatchesOf(scene);
+    expect(batch!.count).toBe(2);
+    expect(batch!.visible).toBe(true);
+    expect((batch!.material as THREE.ShaderMaterial).uniforms.mask!.value).toBe(mask);
+    // Where each window stands, at its size: the second 3 m along.
+    const m = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3();
+    batch!.getMatrixAt(1, m);
+    m.decompose(p, new THREE.Quaternion(), s);
+    expect(p.x).toBeCloseTo(3);
+    expect([s.x, s.y]).toEqual([expect.closeTo(1.4), expect.closeTo(2.4)]);
+    // Its own material is out of the drawing only while it is drawn.
+    for (const w of [a, b]) expect((w.material as THREE.Material).visible).toBe(true);
+    // Hidden: drawn by nothing.
+    b.visible = false;
+    draw();
+    expect(windowBatchesOf(scene)[0]!.count).toBe(1);
+  });
+
+  it("leaves a window to draw itself while it shows its full picture, a ripple spreads on it, or its owner hides it", () => {
+    const { scene, make, draw } = rig();
+    const full = make(0);
+    const rippled = make(2);
+    const hidden = make(4);
+    make(6);
+    draw();
+    draw();
+    draw();
+    expect(windowBatchesOf(scene)[0]!.count).toBe(4);
+    setPortalPicture(full, new THREE.Texture(), { fade: 0 });
+    ripplePortal(rippled, new THREE.Vector3(2, 1.2, 0));
+    (hidden.material as THREE.Material).visible = false;
+    const own = draw();
+    expect(own).toEqual(expect.arrayContaining([full, rippled]));
+    expect(own).toHaveLength(2);
+    expect(windowBatchesOf(scene)[0]!.count).toBe(1);
+    // The owner's word kept.
+    expect((hidden.material as THREE.Material).visible).toBe(false);
+    // Its full picture taken away at once: back in the shared draw.
+    setPortalPicture(full, null, { fade: 0 });
+    draw();
+    expect(windowBatchesOf(scene)[0]!.count).toBe(2);
+  });
+
+  it("reads each soft picture from a layer of one array, copied once, shared by every window showing it", () => {
+    const { scene, copies, make, draw } = rig();
+    const one = soft();
+    const two = soft();
+    make(0, { soft: one });
+    make(2, { soft: one });
+    make(4, { soft: two });
+    // A soft picture of another size: that window draws itself.
+    const odd = make(6, { soft: soft(512, 256) });
+    draw();
+    draw();
+    const own = draw();
+    expect(own).toEqual([odd]);
+    const batch = windowBatchesOf(scene)[0]!;
+    expect(batch.count).toBe(3);
+    const layers = [0, 1, 2].map((i) => state(batch, i)[2]);
+    expect(layers[0]).toBe(layers[1]);
+    expect(layers[2]).not.toBe(layers[0]);
+    for (let i = 0; i < 3; i++) expect(state(batch, i)[3]).toBe(1);
+    expect(copies.map((c) => c.from)).toEqual([one, two]);
+    draw();
+    expect(copies).toHaveLength(2);
+  });
+
+  it("forgets a window given back", () => {
+    const { scene, make, draw } = rig();
+    const a = make(0);
+    make(2);
+    draw();
+    draw();
+    draw();
+    a.removeFromParent();
+    (a.material as THREE.Material).dispose();
+    draw();
+    expect(windowBatchesOf(scene)[0]!.count).toBe(1);
+  });
+});
