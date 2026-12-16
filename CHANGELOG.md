@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.161.0
+
+- **The kit's plugin, cut for kit 0.161.0** (`plugins/bitportal-kit/`, version 0.161.0): changed since kit 0.160.2: add-the-kit-to-an-existing-site. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **The sdk builds its types as a kit taker does.** CHIMERA's `wire.ts` and `types.ts` (and the `creatureVisuals.ts` its types name) move from `packages/sdk/assets/chimera/` to `packages/sdk/src/chimera/`, byte for byte as its provenance records them. BitPortal's vendor step builds the sdk's types with `--rootDir packages/sdk/src` and stopped with TS6059 on files outside it. `npm run typecheck` now builds the sdk's types that way (`scripts/check-sdk-types.mjs`), so `check:changed`, the gate and a release all catch it.
 
 - **The HUD redraws at most once a frame for what the controls say changed** (`packages/sdk/src/ui/hud.ts`, `drawSoon`): the first change in a frame draws at once, as before; any more in that frame are drawn once, 16 ms later, by a timer (a headset browser may stop the page's own frames during an immersive session, so not `requestAnimationFrame`). On Cyberspace's arrival the HUD redrew 15 to 50 times a second, 113 of 270 redraws within a frame of the last. Draws the HUD asks for itself, and its slow tick, are unchanged.
