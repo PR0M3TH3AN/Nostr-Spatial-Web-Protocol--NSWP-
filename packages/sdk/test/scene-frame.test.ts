@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { onSceneFrame } from "../src/scene-frame.js";
+import { onSceneFrame, onSceneFrameEnd } from "../src/scene-frame.js";
 
 const renderer = {} as THREE.WebGLRenderer;
 const camera = new THREE.PerspectiveCamera();
@@ -81,5 +81,28 @@ describe("a scene's frame work beside a world's own onBeforeRender", () => {
     fail = false;
     draw(scene);
     expect(said).toEqual(["world", "kit"]);
+  });
+
+  it("does the same for the end of a drawing (onAfterRender): chained after the hook, before it, or overwritten", () => {
+    const scene = new THREE.Scene();
+    const said: string[] = [];
+    const end = () => scene.onAfterRender(renderer, scene, camera, null as unknown as THREE.WebGLRenderTarget);
+    const previousBefore = scene.onAfterRender;
+    scene.onAfterRender = function (this: THREE.Scene, ...a: Parameters<THREE.Scene["onAfterRender"]>) {
+      said.push("world, set before");
+      previousBefore.apply(this, a);
+    };
+    onSceneFrameEnd(scene, () => said.push("kit"));
+    const previous = scene.onAfterRender;
+    scene.onAfterRender = function (this: THREE.Scene, ...a: Parameters<THREE.Scene["onAfterRender"]>) {
+      said.push("world, chained after");
+      previous.apply(this, a);
+    };
+    expect(() => end()).not.toThrow();
+    expect(said).toEqual(["world, chained after", "world, set before", "kit"]);
+    said.length = 0;
+    scene.onAfterRender = () => void said.push("overwritten");
+    end();
+    expect(said).toEqual(["overwritten", "kit"]);
   });
 });

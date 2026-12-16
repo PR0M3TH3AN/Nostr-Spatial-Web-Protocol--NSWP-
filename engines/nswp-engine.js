@@ -61804,12 +61804,15 @@ if (fuv.x <= 1.0) {
   var hooked = /* @__PURE__ */ new WeakMap();
   var KEPT_MOST2 = 64;
   function onSceneFrame(scene, run2) {
-    let runs = hooked.get(scene);
+    hookScene(scene, "onBeforeRender", hooked, run2);
+  }
+  function hookScene(scene, key, lists2, run2) {
+    let runs = lists2.get(scene);
     if (!runs) {
       const list = [];
       runs = list;
-      hooked.set(scene, list);
-      const owns = [scene.onBeforeRender];
+      lists2.set(scene, list);
+      const owns = [scene[key]];
       let depth = 0;
       const fire = function(...args) {
         if (depth > 0) {
@@ -61832,7 +61835,7 @@ if (fuv.x <= 1.0) {
         }
         for (const r of list) r(args[0], scene, args[2]);
       };
-      Object.defineProperty(scene, "onBeforeRender", {
+      Object.defineProperty(scene, key, {
         configurable: true,
         enumerable: true,
         get: () => fire,
