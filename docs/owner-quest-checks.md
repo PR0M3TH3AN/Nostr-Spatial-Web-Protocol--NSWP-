@@ -63,6 +63,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   only the hand you last moved or pressed with lights anything. See 101 below.
 - **102. COMBATRIG drawn once for both eyes** (five minutes; live since COMBATRIG #61): the cockpit with and without
   `?xrmultiview=1`, the meter on; the only way to learn if it helps, since no made-up headset can switch it on. See 102 below.
+- **103. Move the window to your room** (two minutes; once BitBrowser 19n is in the update feed): hold grip and
+  point to move the small window to your room while you sign in; it stays where you leave it. See 103 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2066,3 +2068,21 @@ plain kind of layer), so your Quest is the only place to learn whether it works 
 
 **Say:** whether anything looked wrong in either eye in step 2, and whether it felt smoother. I'll read the rest from
 the log.
+
+## 103. Move the window to your room (two minutes; once BitBrowser 19n is in the update feed)
+
+The small window to your real room while you sign in (check 97) can now be moved: hold grip and point where you want
+it. It stays there next time. Back still closes it. With hand tracking there's no grip, so it stays put. Tried only in
+BitBrowser's own tests (95 of 95), not on a Quest.
+
+1. **Update** to 19n, and open BitLogin's sign-in in BitBrowser so the room window shows.
+   - Expect: for the first two times, a line "Hold grip and point to move this window" for a few seconds.
+2. **Move it:** hold grip and point somewhere else.
+   - Expect: the window follows your pointer, up to about a third of the way round to each side and from well
+     below to a little above eye level. Let go and it stays.
+3. **Close and reopen:** press Back, then open the sign-in again.
+   - Expect: the window where you left it.
+4. **Third time:** open it a third time.
+   - Expect: no hint line.
+
+**Say:** whether moving it was easy, whether the limits felt too tight, and whether it got in the way of your phone.
