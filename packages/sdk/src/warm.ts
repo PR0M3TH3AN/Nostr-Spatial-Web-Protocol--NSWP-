@@ -34,6 +34,13 @@ export const WARM = {
    * sees no hands reads it as broken, so past this they are shown and the rest of their programs is made in a frame.
    */
   handsWithinMs: 150,
+  /**
+   * The longest `holdUntilWarm` keeps a hall's doorways, each kind of the doors' shared draws (veils, lights, frames)
+   * and a door's offer tiles undrawn, in ms: a visitor looks at the hall first, and bare doors for half a second (81 to
+   * 473 ms at a Quest's speed, uncapped) read as broken. Past it they are shown, and what three hadn't finished is made
+   * in a frame: a shorter hitch than before, the browser having compiled for this long already.
+   */
+  doorsWithinMs: 200,
 } as const;
 
 export interface Warmed {
@@ -125,9 +132,10 @@ export function holdUntilWarm(object: THREE.Object3D, o: { withinMs?: number } =
   const own = Object.getOwnPropertyDescriptor(object, "visible");
   // Only a plain `visible` (three's own) is taken over: one a world made its own accessor is left alone.
   if (own && !("value" in own)) return;
-  const hold: Held = { object, wanted: object.visible !== false, warming: false, cap: null };
+  const within = Math.max(0, o.withinMs ?? WARM.withinMs);
+  const hold: Held = { object, wanted: object.visible !== false, warming: false, cap: null, until: performance.now() + within };
   held.set(object, hold);
-  hold.cap = setTimeout(() => release(hold), Math.max(0, o.withinMs ?? WARM.withinMs));
+  hold.cap = setTimeout(() => release(hold), within);
   Object.defineProperty(object, "visible", {
     configurable: true,
     enumerable: true,
@@ -150,6 +158,8 @@ interface Held {
   wanted: boolean;
   warming: boolean;
   cap: ReturnType<typeof setTimeout> | null;
+  /** When it is shown whatever three is doing: read at each frame too, since a timer can wait behind a long task. */
+  until: number;
 }
 const held = new Map<THREE.Object3D, Held>();
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -197,7 +207,12 @@ const pump: SceneFrame = (renderer, scene, camera) => {
   if (!held.size) return;
   const r = renderer;
   for (const hold of [...held.values()]) {
-    if (hold.warming || sceneHolding(hold.object) !== scene) continue;
+    if (sceneHolding(hold.object) !== scene) continue;
+    if (performance.now() >= hold.until) {
+      release(hold);
+      continue;
+    }
+    if (hold.warming) continue;
     const materials = materialsIn(hold.object);
     const unmade = materials.filter((m) => !programOf(r, m));
     const parallel = r.extensions?.has?.("KHR_parallel_shader_compile") ?? false;

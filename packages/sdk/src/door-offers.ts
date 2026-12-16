@@ -23,7 +23,7 @@ import { OFFER_ICONS } from "./offer-icons.js";
 import { textSprite } from "./three.js";
 import { DRAWS_NOTHING } from "./door-batch.js";
 import { onSceneFrame } from "./scene-frame.js";
-import { holdUntilWarm } from "./warm.js";
+import { holdUntilWarm, WARM } from "./warm.js";
 
 export { OFFER_ICONS };
 
@@ -247,10 +247,11 @@ class PageTiles {
   ) {
     this.mesh = this.make(16);
     this.rects = this.mesh.geometry.getAttribute("aRect") as THREE.InstancedBufferAttribute;
-    // Its program made between frames, not inside the frame that first shows a door's tiles: in its scene first, so
-    // the hold finds the scene at once. Only this first mesh is held; a bigger one in its place shares its program.
+    // Its program made between frames, not inside the frame that first shows a door's tiles, never held past
+    // WARM.doorsWithinMs: in its scene first, so the hold finds the scene at once. Only this first mesh is held; a
+    // bigger one in its place shares its program.
     root.add(this.mesh);
-    holdUntilWarm(this.mesh);
+    holdUntilWarm(this.mesh, { withinMs: WARM.doorsWithinMs });
   }
   private make(size: number): THREE.InstancedMesh {
     const g = new THREE.BufferGeometry();

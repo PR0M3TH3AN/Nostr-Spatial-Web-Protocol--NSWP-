@@ -495,3 +495,47 @@ describe("every doorway's veil, light and frame drawn together, a draw for each 
     for (const g of gates) g.dispose();
   });
 });
+
+describe("the doors' shared draws, each shown when its own program is made (holdUntilWarm, warm.ts)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  it("shows a kind whose program is made at once, never holds it for another's, and holds none past WARM.doorsWithinMs", async () => {
+    vi.useFakeTimers();
+    const { createPortalGate } = await import("../src/home.js");
+    const { doorBatchesOf } = await import("../src/door-batch.js");
+    const { WARM } = await import("../src/warm.js");
+    const scene = new THREE.Scene();
+    const a = createPortalGate({ url: "https://made.example/" }, { color: 0xff0000 });
+    scene.add(a.group);
+    a.update(1, 0.016);
+    // A browser that compiles on its own threads; the veils' and lights' programs made, the frames' never finishing.
+    const made = new Set<THREE.Material>();
+    const r = {
+      copyTextureToTexture() {},
+      extensions: { has: (n: string) => n === "KHR_parallel_shader_compile" },
+      properties: { get: (m: THREE.Material) => ({ currentProgram: made.has(m) ? { isReady: () => true, getUniforms: () => ({}) } : undefined }) },
+      compileAsync: vi.fn(() => new Promise(() => {})),
+    };
+    const draw = () => {
+      const camera = new THREE.PerspectiveCamera();
+      scene.updateMatrixWorld();
+      scene.onBeforeRender(r as unknown as THREE.WebGLRenderer, scene, camera, null as unknown as THREE.WebGLRenderTarget);
+    };
+    draw();
+    const [veils, lights, frames] = doorBatchesOf(scene);
+    made.add(veils!.material as THREE.Material).add(lights!.material as THREE.Material);
+    expect([veils!.visible, lights!.visible, frames!.visible]).toEqual([false, false, false]);
+    await Promise.resolve();
+    draw();
+    // The veil and the light at once; the frame waits on its own program, not theirs.
+    expect([veils!.visible, lights!.visible, frames!.visible]).toEqual([true, true, false]);
+    vi.advanceTimersByTime(0);
+    // Each kind still waiting made on its own: the polished frames and the neon ones.
+    expect(r.compileAsync.mock.calls.map((c) => (c as unknown as [THREE.Object3D])[0].name)).toEqual(["nswp door frames", "nswp door neon"]);
+    expect(WARM.doorsWithinMs).toBeLessThanOrEqual(200);
+    vi.advanceTimersByTime(WARM.doorsWithinMs);
+    // Shown when the cap is up, whatever three is still doing: a short hitch in a frame, never bare doors for long.
+    expect(frames!.visible).toBe(true);
+  });
+});
