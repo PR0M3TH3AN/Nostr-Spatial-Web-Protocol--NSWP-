@@ -633,7 +633,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | From the world | The signer answers |
 |---|---|
 | `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, `device: true` where it holds only a device key, and `vr` where the visitor chose BitLogin inside VR ("The VR way"). Said again, unasked, whenever it changes |
-| `sign`, with `event`: `kind`, `content`, `tags` | `signed`, with the whole signed note; or `refused` |
+| `sign`, with `event`: `kind`, `content`, `tags` | `signed`, with the whole signed note; or `refused`. Or, where the sign-in address puts it to the person first (a note to post, for a visitor signed in with no Allow), `asking` at once, then under the same `id` `signed` or `refused` ("Asking the person", below) |
 | `pass`, with `session`: a session public key | `signed`, with a room pass the signer wrote, and `device`, the grant behind it, where its own device key wrote it ("A device's own key", above); or `refused` ("A pass from the signer", below) |
 | `lock` | `state`, locked. The visitor's own way to end it, from the world's menu |
 | `save`, `find`, `open` | A save kept, found or opened for this world and no other: [NSWP-12](12-saves.md) |
@@ -641,7 +641,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `want`, with `family`: `"https://*.<registrable domain>"`, the world's own | `state`, with `familyTaken` true or false: whether the visitor's sign-in will be for every world under that domain, so it carries from one to the next. Asked once, before the first sign-in. A signer takes it only for a family it knows, judged by the browser's own origin; one that doesn't know the word says nothing of it, which is "not offered" |
 | `want`, with `family` and `guest: true` | `state`, with `guest` true or false once unlocked: that a visitor nobody is signed in as be given the family's guest account, made and kept by the signer, and unlocked as it. One per browser per family: it asks for the one there is, never for a second. A signer that doesn't know the word makes none and says nothing of it |
 | `propose`, with `event`: `kind`, `content`, `tags`, of kind 0, 5 or 10002 | `asking` at once; then, under the same `id`, `signed` with the whole signed note, or `refused` ("Asking the person", below) |
-| `look`, with `look`: the parts of a look by [NSWP-05](05-looks.md)'s lists, and `model` where they wear one of their own | `asking` at once; then, under the same `id`, `signed` with the look the signer built and signed, or `refused`, with `why` where the world can be told something true: `guest`, `parts`, `model` or `slow` ("Asking the person", below) |
+| `look`, with `look`: the parts of a look by [NSWP-05](05-looks.md)'s lists, and `model` where they wear one of their own | `asking` at once; then, under the same `id`, `signed` with the look the signer built and signed, or `refused`, with `why` where the world can be told something true: `guest`, `parts`, `model` or `slow`, and for a model given as its bytes, saved at the same press, `files` or `host` ("Asking the person", below) |
 | `wallet` | `asking` at once; then, under the same `id`, `wallet` with `uri`, or `refused` ("Asking the person", below) |
 | `pay`, with `invoice`: a Lightning invoice the world made | `asking` at once; then, under the same `id`, `paid`, with `preimage` where there is one, or `refused` ("Asking the person", below) |
 | `file-save`, with `name`, `type`, `bytes`, and `private` (true unless said) | `asking` at once; then, under the same `id`, `file-saved` with `name`, `size`, `private`, and `url` for a public file; or `refused` ("Asking the person", below) |
@@ -649,7 +649,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `tip`, with `sats`, and `to` (a person's key) or nobody (this world itself) | `asking` at once; then, under the same `id`, `paid`, or `refused` ("Tips, buying, and receipts", below) |
 | `buy`, with `listing`: a listing's coordinate | `asking` at once; then, under the same `id`, `bought` with `receipt`, `delivery` where something is released, and `proof` where the service signed one ("A proof's form", below); or `refused` ("Tips, buying, and receipts", below) |
 | `have`, with `listing` | At once, and with no question put to anyone: `receipt` with the visitor's receipt and its `proof` where there is one, or `none` ("Tips, buying, and receipts", below) |
-| `follow`, with `list` and `add` or `remove` | `signed`, with the visitor's new follow list; or `refused` ([NSWP-14](14-people-and-messages.md)) |
+| `follow`, with `list` and `add` or `remove` | `signed`, with the visitor's new follow list; or `refused` ([NSWP-14](14-people-and-messages.md)). Or, where the sign-in address puts it to the person first, `asking` at once, then under the same `id` `signed` or `refused` ("Asking the person", below) |
 | `seal`, with `to` and `text` | `sealed`, with the message as written and its two seals; or `refused` ([NSWP-14](14-people-and-messages.md)) |
 | `unwrap`, with `event`: a wrapped message a relay gave it | `message`, with what was inside; or `refused` |
 | `reach`, with `relays` | `signed`, with the list of where the visitor's messages reach them (kind 10050); or `refused` |
@@ -787,6 +787,11 @@ always will. A world can put them to the visitor instead:
    `signed` with the whole note, `paid`, or `wallet` with a connection;
    or `refused`.
 
+- **`sign` and `follow` may be asked too** (2026-12-16). A sign-in address that lets a signed-in visitor's world act
+  as them with no Allow (BitLogin's "signed in means signed in") may put a note to post, or a change of who they
+  follow, to the person first: it answers `asking`, and the world shows its page and waits for the answer under the
+  same `id`, as above. Once the person has said yes in that world, later ones are answered straight away. A world
+  that takes `asking` for no answer leaves the person's post or follow undone.
 - **A closed list of kinds:** 0, 5, 10002 (`PROPOSE_KINDS`). Not who they
   follow: a whole list signed for a world could unfollow everyone, so that
   stays one person at a time (`follow`). Never a never-kind, and nothing

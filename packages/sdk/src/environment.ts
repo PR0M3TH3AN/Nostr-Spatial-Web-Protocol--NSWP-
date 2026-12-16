@@ -483,6 +483,49 @@ function skylineShapes(): SkylineShapes {
   return { towers: [spire, blade, twin, stack], arch };
 }
 
+/**
+ * Shapes placed many times, as one geometry: each copy's positions turned by its placement, its normals by the
+ * placement's own 3 × 3 (as the alloy's `mat3(modelMatrix * instanceMatrix) * normal` did, so it shades exactly as an
+ * InstancedMesh of it did), and everything else copied. Every shape has the same attributes, and none is indexed.
+ */
+export function bakePlaced(parts: { geometry: THREE.BufferGeometry; at: THREE.Matrix4[] }[]): THREE.BufferGeometry {
+  const names = Object.keys(parts[0]!.geometry.attributes);
+  let count = 0;
+  for (const { geometry, at } of parts) count += geometry.attributes.position!.count * at.length;
+  const out = new THREE.BufferGeometry();
+  const arrays: Record<string, Float32Array> = {};
+  for (const name of names) {
+    const size = parts[0]!.geometry.attributes[name]!.itemSize;
+    arrays[name] = new Float32Array(count * size);
+    out.setAttribute(name, new THREE.BufferAttribute(arrays[name]!, size));
+  }
+  const v = new THREE.Vector3();
+  const turn = new THREE.Matrix3();
+  let base = 0;
+  for (const { geometry, at } of parts) {
+    const n = geometry.attributes.position!.count;
+    for (const m of at) {
+      turn.setFromMatrix4(m);
+      for (const name of names) {
+        const from = geometry.attributes[name]!;
+        const to = arrays[name]!;
+        const size = from.itemSize;
+        if (name === "position" || name === "normal") {
+          for (let i = 0; i < n; i++) {
+            v.fromBufferAttribute(from, i);
+            if (name === "position") v.applyMatrix4(m);
+            else v.applyMatrix3(turn);
+            v.toArray(to, (base + i) * 3);
+          }
+        } else to.set(from.array as Float32Array, base * size);
+      }
+      base += n;
+    }
+  }
+  out.computeBoundingSphere();
+  return out;
+}
+
 export function createEnvironment(accent: THREE.ColorRepresentation, opts: EnvironmentOptions = {}): Environment {
   const group = new THREE.Group();
   group.name = "environment";
@@ -527,26 +570,30 @@ export function createEnvironment(accent: THREE.ColorRepresentation, opts: Envir
     };
     for (let i = 0; i < 18; i++) place(clear + 85 + rand() * 50, 7 + rand() * 6, 9 + rand() * rand() * 22);
     for (let i = 0; i < 60; i++) place(clear + 125 + rand() * 170, 11 + rand() * 9, 26 + rand() * rand() * 96);
-    shapes.towers.forEach((shape, k) => {
-      const towers = new THREE.InstancedMesh(shape.geometry(), alloy, each[k]!.length);
-      each[k]!.forEach((m, i) => towers.setMatrixAt(i, m));
-      towers.instanceMatrix.needsUpdate = true;
-      towers.frustumCulled = false; // they ring the whole horizon
-      group.add(towers);
-    });
     // The arches face the middle, so a visitor looks through them.
     const ARCHES = 3;
-    const arches = new THREE.InstancedMesh(shapes.arch.geometry(), alloy, ARCHES);
+    const archAt: THREE.Matrix4[] = [];
     const turn = rand() * Math.PI * 2;
     for (let i = 0; i < ARCHES; i++) {
       const angle = turn + (i / ARCHES) * Math.PI * 2 + (rand() - 0.5) * 0.7;
       const out = clear + 200 + rand() * 90;
       const size = 110 + rand() * 70;
-      arches.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(angle) * out, 0, Math.cos(angle) * out), new THREE.Quaternion().setFromAxisAngle(up, angle), new THREE.Vector3(size, size, size)));
+      archAt.push(new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(angle) * out, 0, Math.cos(angle) * out), new THREE.Quaternion().setFromAxisAngle(up, angle), new THREE.Vector3(size, size, size)));
     }
-    arches.instanceMatrix.needsUpdate = true;
-    arches.frustumCulled = false;
-    group.add(arches);
+    // Every tower and arch in one shape, one draw: they share the alloy and never move, so five draws an eye were
+    // four more than the skyline needs (docs/backlog/quest-performance-kit.md, item 3).
+    const skyline = new THREE.Mesh(
+      bakePlaced([...shapes.towers.map((shape, k) => ({ geometry: shape.geometry(), at: each[k]! })), { geometry: shapes.arch.geometry(), at: archAt }]),
+      alloy,
+    );
+    skyline.name = "skyline";
+    skyline.frustumCulled = false; // it rings the whole horizon
+    // 85 to 300 m out, never in reach: not a thing to point at or stand on. As one shape round the whole place, a ray
+    // tried against it would be tried against every triangle, where each copy's own small box turned it away before.
+    skyline.userData.nswpNoHit = true;
+    // And far, never between the eye and the floor (floor-clear.ts), which a Docent marked nswpNoHit still can be.
+    skyline.userData.nswpFar = true;
+    group.add(skyline);
   }
 
   // Dust in the air: a few hundred points of light, slow, near the middle.

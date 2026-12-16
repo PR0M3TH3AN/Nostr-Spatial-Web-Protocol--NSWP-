@@ -57,8 +57,9 @@ export function hostVrAside(controls: Controls, host: VrAsideHost): void {
  * word for a crash, 2026-12-09): why, what to do out there, and that "Back into VR" brings them back.
  */
 export const VR_ASIDE_SAYS: Record<VrAsideWhy, string> = {
-  // BitLogin's sign-in window, as a desk gets it: the visitor signs in in that window, on this device.
-  "sign-in": "Taking you out of VR to sign in, in BitLogin's own window. Press Back into VR when you're done.",
+  // BitLogin's sign-in, as a desk gets it, on this device: its panel over the world where the client draws one
+  // (BitPortal), else its window. The line says neither: what they see is BitLogin, to sign in (2026-12-16).
+  "sign-in": "Taking you out of VR to sign in with BitLogin. Press Back into VR when you're done.",
   // BitLogin's /headset/ page, pairing a phone (`signInFromPhone`, `createFromPhone`): the visitor finishes on the phone.
   phone: "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
   secure: "Taking you out of VR to secure your account on BitLogin's page. Press Back into VR when you're done.",
@@ -75,7 +76,7 @@ export const VR_ASIDE_SAYS: Record<VrAsideWhy, string> = {
  * is never such a window.
  */
 export const VR_WINDOW_SAYS: Record<Exclude<VrAsideWhy, "file">, string> = {
-  "sign-in": "BitLogin's window is open, here in VR. Sign in there, and you stay where you are.",
+  "sign-in": "BitLogin is open, here in VR. Sign in there, and you stay where you are.",
   phone: "BitLogin's page is open, here in VR. Finish on your phone, then press Back into VR on it.",
   secure: "BitLogin's page is open, here in VR, to secure your account. Close it when you're done.",
   wallet: "BitLogin's page for your account is open, here in VR. Close it when you're done.",

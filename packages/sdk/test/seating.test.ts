@@ -1,7 +1,7 @@
 // Sitting on a world's seats (seating.ts; docs/plans/seats.md, part 3): which place a press takes, a taken one passed
 // over, and the way there from the sitting side only.
 import { describe, expect, it } from "vitest";
-import { freePlace, frontOf, placesOf, routeTo, SEAT_FRONT_M, seatWords, taken } from "../src/seating.js";
+import { freePlace, frontOf, placesOf, routeTo, SEAT_FRONT_M, seatWords, taken, throughDoorway } from "../src/seating.js";
 import type { Seat } from "../src/solids.js";
 
 // A bench at (4, 0.485, 4) facing +x (90): two places, 0.7 m apart along z.
@@ -47,6 +47,37 @@ describe("a seat's places", () => {
     expect(behind[2]).toEqual(front);
     // Nearer its -z end: round that one.
     expect(routeTo([bench], place, [2, 3.2])[0]![1]).toBeLessThan(4 - 0.7);
+  });
+
+  it("goes round the farther end where the nearer end's way goes through a doorway (the Grove's bench by the main door)", () => {
+    const place = placesOf([bench])[0]!;
+    // A doorway 2 m wide across the bench's +z end, facing along z, as the Grove's main door stood by its bench.
+    const door = { x: 4, z: 5.4, half: 1 };
+    const clear = (a: readonly [number, number], b: readonly [number, number]) =>
+      !throughDoorway([a[0] - door.x, a[1] - door.z], [b[0] - door.x, b[1] - door.z], door.half);
+    const plain = routeTo([bench], place, [2, 4.6]);
+    expect(plain[0]![1]).toBeGreaterThan(4);
+    expect(plain.every((p, i) => clear(i === 0 ? [2, 4.6] : plain[i - 1]!, p))).toBe(false);
+    const round = routeTo([bench], place, [2, 4.6], clear);
+    expect(round[0]![1]).toBeLessThan(4 - 0.7);
+    expect(round.every((p, i) => clear(i === 0 ? [2, 4.6] : round[i - 1]!, p))).toBe(true);
+    expect(round[2]).toEqual(frontOf(place));
+    // Clear both ways: the nearer end, as before; through doorways both ways: still the nearer (the page then takes no door).
+    expect(routeTo([bench], place, [2, 4.6], () => true)).toEqual(plain);
+    expect(routeTo([bench], place, [2, 4.6], () => false)).toEqual(plain);
+    // From in front: straight there, whatever is clear.
+    expect(routeTo([bench], place, [7, 4], () => false)).toEqual([frontOf(place)]);
+  });
+
+  it("reads a doorway as the page's walk-in does: crossing its plane within its opening, or ending in it", () => {
+    // In the doorway's own frame: x across it (half 1 m wide), z through it.
+    expect(throughDoorway([0, -2], [0, 2], 1)).toBe(true);
+    expect(throughDoorway([0.9, -1], [0.9, 1], 1)).toBe(true);
+    expect(throughDoorway([1.1, -1], [1.1, 1], 1)).toBe(false); // past its side
+    expect(throughDoorway([-3, -1], [3, 1], 1)).toBe(true); // across it, slanted, through its middle
+    expect(throughDoorway([-3, 2], [3, 1], 1)).toBe(false); // in front of it all the way
+    expect(throughDoorway([0, -2], [0, -0.1], 1)).toBe(true); // ends in it
+    expect(throughDoorway([0, -2], [0, -0.3], 1)).toBe(false); // stops short of it
   });
 
   it("says the world's words for itself, or the kit's", () => {

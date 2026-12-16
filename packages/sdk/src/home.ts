@@ -18,10 +18,13 @@ import { createAlloy, type Alloy } from "./alloy.js";
 import { createEnvironment } from "./environment.js";
 import { MeshBuilder } from "./mesh.js";
 import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING, PORTAL_SIGN_HEIGHT, PORTAL_SPRING as SPRING } from "./gate-size.js";
-import { hyperspaceMaterial, leadsToMainPlace, mainDoorDetail, mainDoorFrameGeometry, mainDoorStill } from "./main-door.js";
+import { leadsToMainPlace, mainDoorDetail, mainDoorGeometry, mainDoorMaterial, mainDoorStill } from "./main-door.js";
 import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, addTable, addWall, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH } from "./models.js";
 import { createPortalWindow, textSprite, type PortalWindowOptions } from "./three.js";
+import { batchPortalWindows } from "./window-batch.js";
+import { makeLabel, setLabelText, type LabelMaker } from "./label-atlas.js";
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
+import { batchDoor, DRAWS_NOTHING, noticeDoor, unbatchDoor, type BatchedDoor } from "./door-batch.js";
 import type { Offer } from "@nswp/core";
 import { mayFetchUnasked } from "./unasked.js";
 import type { Footprint, Seat } from "./solids.js";
@@ -161,53 +164,6 @@ export function archFrameGeometry(): THREE.BufferGeometry {
   return frameGeometry;
 }
 
-/**
- * What fills a doorway when there is no picture of the other side: a field of
- * light, deeper towards the middle, with cells that kindle and fade and a slow
- * band that rises through it. It is also the surface a visitor aims at.
- */
-function veilMaterial(color: THREE.Color): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    uniforms: { uTime: { value: 0 }, uColor: { value: color }, uAim: { value: 0 }, uSize: { value: new THREE.Vector2(PORTAL_WIDTH, PORTAL_HEIGHT) }, uSpring: { value: SPRING } },
-    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: `uniform float uTime; uniform vec3 uColor; uniform float uAim; uniform vec2 uSize; uniform float uSpring; varying vec2 vUv;
-      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      // Distance to the nearest edge of a honeycomb, and which cell this is.
-      vec3 comb(vec2 p){
-        vec2 r = vec2(1.0, 1.7320508);
-        vec2 a = mod(p, r) - r * 0.5;
-        vec2 b = mod(p - r * 0.5, r) - r * 0.5;
-        vec2 g = dot(a, a) < dot(b, b) ? a : b;
-        float edge = 0.5 - max(abs(g.x), dot(abs(g), normalize(r)));
-        return vec3(edge, p - g);
-      }
-      void main(){
-        vec2 p = vec2((vUv.x - 0.5) * uSize.x, vUv.y * uSize.y);
-        float half_ = uSize.x * 0.5;
-        float d = p.y < uSpring ? half_ - abs(p.x) : half_ - length(p - vec2(0.0, uSpring));
-        if (d < 0.0) discard;
-        vec2 mid = vec2(0.0, uSize.y * 0.52);
-        float deep = 1.0 - smoothstep(0.0, 1.15, length((p - mid) * vec2(1.0, 0.72)));
-        vec3 c = mix(vec3(0.004, 0.007, 0.012), uColor * 0.2, deep);
-        // The honeycomb: faint lines, and a cell here and there lit for a while.
-        vec3 h = comb(p * 9.0 + vec2(0.0, uTime * 0.12));
-        float cell = hash(h.yz);
-        float lit = smoothstep(0.86, 1.0, sin(uTime * (0.35 + cell * 0.6) + cell * 40.0) * 0.5 + 0.5) * step(0.7, cell);
-        c += uColor * (smoothstep(0.045, 0.0, h.x) * (0.1 + 0.2 * deep) + lit * 0.32 * smoothstep(0.0, 0.2, h.x));
-        // A band of light rising, and the glow at the heart of it.
-        float band = smoothstep(0.16, 0.0, abs(fract(p.y * 0.36 - uTime * 0.07) - 0.5) - 0.02);
-        c += uColor * band * 0.12;
-        c += (uColor * 0.85 + 0.25) * pow(deep, 3.0) * (0.36 + 0.4 * uAim);
-        // Darker towards the frame, so it reads as set back into it.
-        c *= 0.45 + 0.55 * smoothstep(0.0, 0.22, d);
-        c *= 1.0 + uAim * 0.5;
-        gl_FragColor = vec4(c, 1.0);
-        #include <colorspace_fragment>
-      }`,
-  });
-}
-
 let glowGeometry: THREE.BufferGeometry | null = null;
 /**
  * The shape of a doorway's light, every doorway's (`gateGlow`): two upright sheets round the arch, a hand's width in
@@ -247,39 +203,113 @@ export function gateGlowGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * The light a doorway gives off: a soft glow round its arch and a pool on the
- * floor in front and behind. Drawn, since nothing here is lit by lights.
+ * Where a doorway's light stands (a soft glow round its arch and a pool on the floor in front and behind): drawn by its
+ * scene's one light for every doorway (door-batch.ts, `doorGlowMaterial`), so its own mesh draws nothing.
  */
-function gateGlow(color: THREE.Color, o: { spring?: number; pool?: THREE.Color } = {}): { group: THREE.Group; material: THREE.ShaderMaterial } {
+function gateGlow(): { group: THREE.Group; mesh: THREE.Mesh } {
+  const group = new THREE.Group();
+  const mesh = new THREE.Mesh(gateGlowGeometry(), DRAWS_NOTHING);
+  mesh.name = "gate-glow";
+  group.add(mesh);
+  return { group, mesh };
+}
+
+/**
+ * The main place's door's light and its sign as one thing drawn (the orchestrator, 2026-12-15: a door the kit stands in
+ * every world should cost as little as it can; with its frame and hyperspace as one, the door is two draws). The light
+ * is `gateGlow`'s, the sign a quad over the door turned to face whoever looks, as a sprite is, showing the sign's
+ * picture (`setSign`). Drawn with premultiplied alpha, so the light still adds and the sign still covers.
+ */
+function mainDoorLight(color: THREE.Color, pool: THREE.Color): { group: THREE.Group; material: THREE.ShaderMaterial; setSign(map: THREE.Texture, w: number, h: number): void } {
+  const glow = gateGlowGeometry();
+  const n = glow.getAttribute("position").count;
+  const g = new THREE.BufferGeometry();
+  const join = (name: string, size: number, extra: number[]) => new THREE.Float32BufferAttribute([...Array.from(glow.getAttribute(name).array as Float32Array), ...extra], size);
+  // The sign's quad: corners of a unit square, sized and turned to the eye in the shader.
+  g.setAttribute("position", join("position", 3, [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]));
+  g.setAttribute("uv", join("uv", 2, [0, 0, 1, 0, 1, 1, 0, 1]));
+  g.setAttribute("floor", join("floor", 1, [0, 0, 0, 0]));
+  g.setAttribute("part", new THREE.Float32BufferAttribute([...new Array(n).fill(0), 1, 1, 1, 1], 1));
+  // The sign last, so it covers the light behind it.
+  g.setIndex([...Array.from(glow.getIndex()!.array), n, n + 1, n + 2, n, n + 2, n + 3]);
+  // Where it is drawn: the light's bounds, and the sign's however it is turned.
+  const box = glow.boundingBox!.clone();
+  box.expandByPoint(new THREE.Vector3(-1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, -1.4)).expandByPoint(new THREE.Vector3(1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, 1.4));
+  g.boundingBox = box;
+  g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
   const material = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     side: THREE.DoubleSide,
-    uniforms: { uColor: { value: color }, uPool: { value: o.pool ?? color }, uAim: { value: 0 }, uSpring: { value: o.spring ?? SPRING }, uRadius: { value: PORTAL_WIDTH / 2 + 0.09 }, uStrength: { value: DOOR_GLOW_STRENGTH } },
-    vertexShader: "attribute float floor; varying vec2 vAt; varying float vFloor; void main(){ vAt = position.xy; vFloor = floor; vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }",
-    fragmentShader: `uniform vec3 uColor; uniform vec3 uPool; uniform float uAim; uniform float uSpring; uniform float uRadius; uniform float uStrength; varying vec2 vAt; varying float vFloor;
+    uniforms: {
+      uColor: { value: color },
+      uPool: { value: pool },
+      uAim: { value: 0 },
+      uSpring: { value: MAIN_DOOR_SPRING },
+      uRadius: { value: PORTAL_WIDTH / 2 + 0.09 },
+      uStrength: { value: DOOR_GLOW_STRENGTH },
+      uSign: { value: null as THREE.Texture | null },
+      uSignSize: { value: new THREE.Vector2(0, 0) },
+      uSignY: { value: MAIN_DOOR_SIGN_HEIGHT },
+    },
+    vertexShader: `attribute float floor; attribute float part; uniform vec2 uSignSize; uniform float uSignY;
+      varying vec2 vAt; varying float vFloor; varying float vPart; varying vec2 vUv;
       void main(){
-        float a;
-        vec3 col = uColor;
-        if (vFloor > 0.5) {
-          col = uPool;
-          // On the floor: brightest under the opening, gone a couple of metres out.
-          vec2 q = vAt / vec2(1.7, 2.4);
-          a = pow(max(1.0 - dot(q, q), 0.0), 2.0) * 0.2;
+        vAt = position.xy; vFloor = floor; vPart = part; vUv = uv;
+        if (part > 0.5) {
+          // The sign: its middle over the door, its corners laid out across the view, as a sprite's are.
+          vec4 mid = modelViewMatrix * vec4(0.0, uSignY, 0.0, 1.0);
+          mid.xy += position.xy * uSignSize;
+          gl_Position = projectionMatrix * mid;
         } else {
-          float d = vAt.y < uSpring ? abs(abs(vAt.x) - uRadius) : abs(length(vAt - vec2(0.0, uSpring)) - uRadius);
-          a = (exp(-d * 5.0) * 0.16 + exp(-d * 18.0) * 0.2) * smoothstep(-0.02, 0.5, vAt.y);
+          vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }
-        gl_FragColor = vec4(col, a * (0.8 + 0.6 * uAim) * uStrength);
-        #include <colorspace_fragment>
+      }`,
+    fragmentShader: `uniform vec3 uColor; uniform vec3 uPool; uniform float uAim; uniform float uSpring; uniform float uRadius; uniform float uStrength; uniform sampler2D uSign;
+      varying vec2 vAt; varying float vFloor; varying float vPart; varying vec2 vUv;
+      void main(){
+        if (vPart > 0.5) {
+          vec4 s = texture2D(uSign, vUv);
+          vec3 c = s.rgb;
+          #ifdef TONE_MAPPING
+            c = toneMapping(c);
+          #endif
+          // Covers what is behind it, as the sign's sprite did: in the output's colours first, then by how solid it is.
+          gl_FragColor = vec4(linearToOutputTexel(vec4(c, 1.0)).rgb * s.a, s.a);
+        } else {
+          float a;
+          vec3 col = uColor;
+          if (vFloor > 0.5) {
+            col = uPool;
+            vec2 q = vAt / vec2(1.7, 2.4);
+            a = pow(max(1.0 - dot(q, q), 0.0), 2.0) * 0.2;
+          } else {
+            float d = vAt.y < uSpring ? abs(abs(vAt.x) - uRadius) : abs(length(vAt - vec2(0.0, uSpring)) - uRadius);
+            a = (exp(-d * 5.0) * 0.16 + exp(-d * 18.0) * 0.2) * smoothstep(-0.02, 0.5, vAt.y);
+          }
+          // Added to what is behind it, as the light always was (in the output's colours, then by how strong): no cover.
+          gl_FragColor = vec4(linearToOutputTexel(vec4(col, 1.0)).rgb * a * (0.8 + 0.6 * uAim) * uStrength, 0.0);
+        }
       }`,
   });
   const group = new THREE.Group();
-  const glow = new THREE.Mesh(gateGlowGeometry(), material);
-  glow.name = "gate-glow";
-  group.add(glow);
-  return { group, material };
+  const mesh = new THREE.Mesh(g, material);
+  mesh.name = "gate-glow";
+  group.add(mesh);
+  return {
+    group,
+    material,
+    setSign(map, w, h) {
+      material.uniforms.uSign!.value = map;
+      (material.uniforms.uSignSize!.value as THREE.Vector2).set(w, h);
+    },
+  };
 }
 
 /**
@@ -343,21 +373,27 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   const group = new THREE.Group();
   // The frame: polished metal, or (a neon place) its edges as lit lines, unlit and untouched by tone mapping.
   const wire = !main && opts.frame === "wire";
-  const alloy = wire ? null : createAlloy(color, main ? { gloss: 0.9 } : { gloss: 0.75 });
-  const wireMaterial = wire ? new THREE.MeshBasicMaterial({ color, toneMapped: false }) : null;
-  const frame = new THREE.Mesh(main ? mainDoorFrameGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), (alloy ?? wireMaterial)!);
-  // What fills the opening: the veil, or the main place's hyperspace.
-  const veil = main ? hyperspaceMaterial(mainDoorDetail()) : veilMaterial(color);
+  // The main place's door: its frame, its neon and its hyperspace in one draw (main-door.ts `mainDoorMaterial`).
+  const oneDraw = main ? mainDoorMaterial(mainDoorDetail()) : null;
+  // Any other doorway's frame is drawn with every other doorway's of its look (door-batch.ts): its own draws nothing.
+  const frame = new THREE.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? DRAWS_NOTHING);
+  // What fills the opening: the veil, drawn by its scene's one veil for every doorway (door-batch.ts); the main place's
+  // door draws its hyperspace with its frame. Either way the opening here is only pointed at and walked into, never drawn.
   const still = main ? mainDoorStill() : null;
   let hyperTime = 0;
   const plane = new THREE.PlaneGeometry(PORTAL_WIDTH, height);
-  const target = new THREE.Mesh(plane, veil);
+  const target = new THREE.Mesh(plane, main ? new THREE.MeshBasicMaterial({ visible: false }) : DRAWS_NOTHING);
   target.name = "portal";
   target.position.y = height / 2;
   // Its light, in a colour of its own (`setGlow`): the colour it was made with until told otherwise. The main place's
   // door keeps its warm neon round the arch and hyperspace's blue on the floor.
   const glowColor = color.clone();
-  const glow = gateGlow(glowColor, main ? { spring: MAIN_DOOR_SPRING, pool: new THREE.Color(MAIN_DOOR_HYPERSPACE) } : {});
+  // The main place's door: its light and its sign in one draw (`mainDoorLight`).
+  const mainLight = main ? mainDoorLight(glowColor, new THREE.Color(MAIN_DOOR_HYPERSPACE)) : null;
+  const glow = mainLight ?? gateGlow();
+  // Drawn with every other doorway's veil, light and frame, its colours and aim read each frame (door-batch.ts).
+  const batched: BatchedDoor | null = mainLight ? null : { veil: target, glow: (glow as { mesh: THREE.Mesh }).mesh, frame, frameKind: wire ? "wire" : "alloy", veilColor: color, glowColor, aim: 0 };
+  if (batched) batchDoor(batched, { glow: gateGlowGeometry, arch: archFrameGeometry, wire: wireFrameGeometry });
   const glowEase = { from: color.clone(), to: color.clone(), left: 0, s: 0 };
   const offers = createDoorOffers(opts.offers ?? [], { color, textColor });
   // Clear of the main door's wings.
@@ -365,6 +401,8 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   group.add(frame, target, glow.group, offers.group);
 
   let sign: THREE.Sprite | null = null;
+  /** The main door's sign's picture, drawn by its light (`mainDoorLight`): no sprite of its own. */
+  let signMap: THREE.Texture | null = null;
   let said = opts.label ?? "Portal";
   let category = opts.category ?? null;
   let rating = "";
@@ -372,13 +410,21 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   let items: string | null = null;
   const setLabel = (label: string) => {
     said = label;
-    if (sign) {
-      group.remove(sign);
-      sign.material.map?.dispose();
-      sign.material.dispose();
+    const words = `${label}\n${addressLine(destination, category)}${rating ? `\n${rating}` : ""}${items ? `\n${items}` : ""}`;
+    if (mainLight) {
+      // The main door's sign is drawn by its light (`mainDoorLight`), from a picture of its own: out of the shared label
+      // atlas, whose page would be the whole atlas.
+      const made = textSprite(words, textColor, 2.2, { atlas: false });
+      signMap?.dispose();
+      signMap = made.material.map;
+      made.material.dispose();
+      mainLight.setSign(signMap!, made.scale.x, made.scale.y);
+      return;
     }
-    sign = textSprite(`${label}\n${addressLine(destination, category)}${rating ? `\n${rating}` : ""}${items ? `\n${items}` : ""}`, textColor, 2.2);
-    sign.position.set(0, main ? MAIN_DOOR_SIGN_HEIGHT : PORTAL_SIGN_HEIGHT, 0);
+    // Drawn again on the same sign: in the label atlas, only its own rectangle is sent again.
+    if (sign && setLabelText(sign, words)) return;
+    sign = textSprite(words, textColor, 2.2);
+    sign.position.set(0, PORTAL_SIGN_HEIGHT, 0);
     group.add(sign);
   };
   setLabel(said);
@@ -434,6 +480,8 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       const { keepPicture, ...windowOpts } = opts;
       // Windows taken out meanwhile are the caller's: forgotten here, so a doorway shown again and again holds no list.
       for (let i = windows.length - 1; i >= 0; i--) if (windows[i]!.parent !== target) windows.splice(i, 1);
+      // Drawn with every other window of water in its scene (window-batch.ts) while it shows no full picture.
+      batchPortalWindows(archMaskTexture());
       const through = createPortalWindow(plane, pano, { ...windowOpts, mask: archMaskTexture() });
       if (keepPicture) through.userData.keepPicture = true;
       // The main place's door shows hyperspace, never a picture: the window is kept, for whoever asked, and not drawn.
@@ -466,13 +514,16 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       }
       aim += (gate.aimed - aim) * Math.min(1, dt * 12);
       // Hyperspace's own clock, held while the visitor wants things still: its turning with the angle stays.
-      if (still) veil.uniforms.uTime!.value = hyperTime = still() ? hyperTime : hyperTime + Math.max(0, Math.min(dt, 0.1));
-      else veil.uniforms.uTime!.value = t;
-      veil.uniforms.uAim!.value = aim;
-      glow.material.uniforms.uAim!.value = aim;
-      if (alloy) {
-        alloy.tick(t);
-        alloy.aim(aim);
+      if (batched) {
+        batched.aim = aim;
+        noticeDoor(batched, t);
+      }
+      if (oneDraw && mainLight) {
+        if (still) oneDraw.uniforms.uHyperTime!.value = hyperTime = still() ? hyperTime : hyperTime + Math.max(0, Math.min(dt, 0.1));
+        oneDraw.uniforms.uAim!.value = aim;
+        mainLight.material.uniforms.uAim!.value = aim;
+        // The main door's neon pulses on the alloy's clock, as any frame's lights do.
+        oneDraw.uniforms.uTime!.value = t;
       }
     },
     dispose() {
@@ -483,11 +534,14 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
         sign.material.map?.dispose();
         sign.material.dispose();
       }
-      veil.dispose();
+      if (batched) unbatchDoor(batched);
+      oneDraw?.dispose();
       plane.dispose();
-      glow.material.dispose();
+      mainLight?.material.dispose();
+      signMap?.dispose();
+      if (mainLight) (mainLight.group.children[0] as THREE.Mesh).geometry.dispose();
       offers.dispose();
-      (alloy ?? wireMaterial)!.dispose();
+      if (main) (target.material as THREE.Material).dispose();
       for (const w of windows) {
         const material = w.material as THREE.ShaderMaterial;
         for (const u of Object.values(material.uniforms ?? {}))
@@ -564,12 +618,11 @@ async function hangPicture(url: string, sha256: string, picture: THREE.Mesh, max
   }
 }
 
-let haloTexture: THREE.Texture | null = null;
-/** A soft round glow, to put round something that gives off light. */
-export function createHalo(color: THREE.ColorRepresentation, size: number): THREE.Sprite {
-  if (!haloTexture) {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 128;
+/** A halo's glow, painted once for each: white, fading out from the middle. Its colour is the sprite's tint. */
+const haloLook: LabelMaker = {
+  paint(canvas) {
+    canvas.width = 128;
+    canvas.height = 128;
     const g = canvas.getContext("2d")!;
     const fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     fade.addColorStop(0, "rgba(255,255,255,0.9)");
@@ -578,9 +631,25 @@ export function createHalo(color: THREE.ColorRepresentation, size: number): THRE
     fade.addColorStop(1, "rgba(255,255,255,0)");
     g.fillStyle = fade;
     g.fillRect(0, 0, 128, 128);
-    haloTexture = new THREE.CanvasTexture(canvas);
+  },
+  shape() {},
+};
+let haloShared: THREE.Texture | null = null;
+/** The halo's glow as one picture for every lamp's pool of light on the floor (a mesh, not a sprite). */
+function haloPicture(): THREE.Texture {
+  if (!haloShared) {
+    const canvas = document.createElement("canvas");
+    haloLook.paint(canvas, "halo");
+    haloShared = new THREE.CanvasTexture(canvas);
   }
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  return haloShared;
+}
+/**
+ * A soft round glow, to put round something that gives off light. Drawn from the shared label atlas: added light
+ * comes out the same in any order, so a world's halos are one draw together, where each was a draw of its own.
+ */
+export function createHalo(color: THREE.ColorRepresentation, size: number): THREE.Sprite {
+  const halo = makeLabel("halo", haloLook, { color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   halo.scale.setScalar(size);
   return halo;
 }
@@ -647,8 +716,7 @@ function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Col
       // Nothing here is lit by lights, so a lamp's light is drawn: a glow round the lantern and a pool on the floor.
       const halo = createHalo(accent, 1.5);
       halo.position.y = 1.64;
-      const pool = createHalo(accent, 1);
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), new THREE.MeshBasicMaterial({ map: pool.material.map, color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), new THREE.MeshBasicMaterial({ map: haloPicture(), color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = 0.012;
       g.add(halo, disc);
@@ -733,7 +801,10 @@ export function createHome(layout: Layout, opts: HomeOptions = {}): Home {
 }
 
 export { PORTAL_WIDTH, PORTAL_HEIGHT } from "./models.js";
-export { createDoorOffers, doorOfferPlaces, OFFER_COLUMN_X, OFFER_ICONS, OFFER_TILE, OFFER_TILES_KEPT, offerTilesInfo, type DoorOffers, type DoorOffersOptions } from "./door-offers.js";
+// The door to the visitor's main place, where a world placed none (docs/backlog/the-cyberspace-door.md).
+export { leadsToMainPlace } from "./main-door.js";
+export { mainDoorCandidates, mainDoorSpot, mainDoorTries, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions, type MainDoorTry } from "./main-door-spot.js";
+export { createDoorOffers, doorOfferPlaces, OFFER_COLUMN_X, OFFER_ICONS, OFFER_TILE, OFFER_TILES_KEPT, offerTilesInfo, offerTilesOf, type DoorOffers, type DoorOffersOptions } from "./door-offers.js";
 export { createEnvironment, GROUND, type Environment, type EnvironmentOptions } from "./environment.js";
 // Glowing walls where a place ends (docs/backlog/cyberspace-glowing-walls-and-detail.md): light only, for any world.
 export { createGlowWalls, GLOW_MOTES_MOST, GLOW_RUN_SHORTEST, GLOW_WALL_COLOR, GLOW_WALL_DENSITY, GLOW_WALL_FADE, GLOW_WALL_HEIGHT, GLOW_WALL_LANE, type GlowRun, type GlowSegment, type GlowWalls, type GlowWallsOptions } from "./glow-walls.js";
@@ -742,4 +813,4 @@ export { createAlloy, type Alloy, type AlloyOptions } from "./alloy.js";
 export { addArchFrame, addBench, addStool, STOOL_HEIGHT, addCrystal, BENCH_LENGTH, BENCH_LONGEST, BENCH_SHORTEST, addGyro, addHelix, addKnot, addLamp, addPictureFrame, addPlant, addPlinth, addSpiral, addTable, addTree, addWall, bandProfile, loopFrames, metalTone, mouldingPaint, mouldingProfile } from "./models.js";
 // Solid things and seats, as data (docs/plans/seats.md): what the kit's pieces hand back, and the one list walking refuses.
 export { BODY_RADIUS, cleanFootprint, cleanSeat, createSeats, createSolids, FOOTPRINT_MOST, inFrame, onFootprint, SEAT_PLACE, seatPlaces, type Footprint, type Seat, type Seats, type Solids } from "./solids.js";
-export { facingStep, freePlace, frontOf, placesOf, routeTo, SEAT_FRONT_M, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, taken, type SeatPlace } from "./seating.js";
+export { facingStep, freePlace, frontOf, placesOf, routeTo, throughDoorway, SEAT_FRONT_M, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, taken, type SeatPlace } from "./seating.js";

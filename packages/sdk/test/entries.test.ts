@@ -28,10 +28,10 @@ async function namesRenderer(file: string): Promise<string[]> {
 
 describe("the kit's entries", () => {
   it("are these, each a file of the kit's own", () => {
-    expect(Object.keys(exportsOf)).toEqual([".", "./three", "./arrive", "./dialogue", "./home", "./ui", "./menu", "./menu-above", "./bag", "./terminal", "./keep-open", "./music"]);
+    expect(Object.keys(exportsOf)).toEqual([".", "./three", "./arrive", "./dialogue", "./voice", "./home", "./ui", "./menu", "./menu-above", "./bag", "./terminal", "./keep-open", "./music"]);
   });
 
-  for (const entry of [".", "./arrive", "./dialogue", "./ui", "./menu", "./menu-above", "./bag", "./keep-open"]) {
+  for (const entry of [".", "./arrive", "./dialogue", "./voice", "./ui", "./menu", "./menu-above", "./bag", "./keep-open"]) {
     it(`${entry === "." ? "nswp-sdk" : `nswp-sdk/${entry.slice(2)}`} names no renderer: nothing it reaches imports Three.js`, async () => {
       expect(await namesRenderer(join(sdk, exportsOf[entry]!))).toEqual([]);
     }, 60000);
@@ -57,6 +57,17 @@ describe("the kit's entries", () => {
     expect(three).toMatch(/export \{ allowScript, createPlay, mayHold, paintHealth, scriptAllowed,/);
     expect(three).toMatch(/export \{ addBagControls \} from "\.\/bag-pictures\.js";/);
     expect(readFileSync(join(sdk, "src", "library.ts"), "utf8")).toMatch(/export \{ fileStore \};/);
+  });
+
+  it("hands on the lead hand from nswp-sdk/three as from nswp-sdk, the very same, for a page that takes only three", async () => {
+    // BitPortal takes nswp-sdk/three and not "." (the orchestrator, 2026-12-16): its room, /go/ and /computers/ had the
+    // two-hand fault the kit's worlds had (docs/backlog/two-hands-one-aim.md).
+    const three = readFileSync(join(sdk, "src", "three.ts"), "utf8");
+    expect(three).toMatch(/export \{ createLeadHand, LEAD_HAND, type HandPose, type LeadHand \} from "\.\/lead-hand\.js";/);
+    const index = readFileSync(join(sdk, "src", "index.ts"), "utf8");
+    expect(index).toMatch(/export \{ createLeadHand, LEAD_HAND, type HandPose, type LeadHand \} from "\.\/lead-hand\.js";/);
+    const { createLeadHand, LEAD_HAND } = await import("../src/lead-hand.js");
+    expect([typeof createLeadHand, LEAD_HAND.degrees, LEAD_HAND.metres]).toEqual(["function", 2, 0.02]);
   });
 
   it("hands on from nswp-sdk/three the kit's way out of VR for a moment, for a world's own presses", () => {

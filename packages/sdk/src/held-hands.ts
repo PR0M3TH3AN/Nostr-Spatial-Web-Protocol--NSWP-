@@ -17,6 +17,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { PadLike } from "./actions.js";
+import { heldSideDrawn, type HeldSideDrawn } from "./held-pair.js";
+import { holdUntilWarm, WARM } from "./warm.js";
 
 export type HeldSide = "left" | "right";
 
@@ -117,9 +119,18 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
   const group = new THREE.Group();
   group.name = "nswp-held-hand";
   group.add(ctl.scene, hand.scene);
-  const edges = new THREE.LineBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55 });
-  const shell = rimMaterial({ color: 0xc8dcf2, rim: 0xe8fbff, opacity: 0.16, rimPower: 3.0 });
-  mergedController(ctl.scene, shell, edges);
+  // Their programs made between frames once they are on a hand, not inside a frame of the headset's first seconds.
+  // Never for long: hands missing on entering a headset read as broken, so past WARM.handsWithinMs they are shown.
+  holdUntilWarm(group, { withinMs: WARM.handsWithinMs });
+  // The controller's look: made once for this side, and again for the pair of sides drawn together (held-pair.ts).
+  const look = (at: THREE.Matrix4[]) => {
+    const shell = rimMaterial({ color: 0xc8dcf2, rim: 0xe8fbff, opacity: 0.16, rimPower: 3.0 });
+    const edges = new THREE.LineBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55 });
+    movedByPart(shell, at);
+    movedByPart(edges, at);
+    return { shell, edges };
+  };
+  mergedController(ctl.scene, side, look);
   hand.scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -217,11 +228,12 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
 /**
  * The controller's parts (its shell, trigger, squeeze, stick and buttons, each a mesh of the file's) drawn as one mesh,
  * and their edges as one set of lines: two draws a side for each eye, not twelve. The parts' own meshes stay where the
- * file has them, moved as before, and hidden. The one mesh keeps each part's points as the file has them, with which
+ * file has them, moved as before, and hidden. While both sides are shown, the two are drawn together (held-pair.ts):
+ * two draws for each eye in all. The one mesh keeps each part's points as the file has them, with which
  * part each is; just before it is drawn it is given where each part is now, and the graphics card puts each point
  * there. So a part moving costs the script six matrices a draw, and nothing is written again.
  */
-function mergedController(root: THREE.Object3D, shell: THREE.Material, edgeLook: THREE.LineBasicMaterial): void {
+function mergedController(root: THREE.Object3D, side: HeldSide, look: HeldSideDrawn["look"]): void {
   const parts: THREE.Mesh[] = [];
   root.traverse((o) => (o as THREE.Mesh).isMesh && parts.push(o as THREE.Mesh));
   const pieces = parts.map((mesh) => ({ g: mesh.geometry, edges: ownEdges(mesh) ?? new THREE.EdgesGeometry(mesh.geometry, 35) }));
@@ -267,8 +279,7 @@ function mergedController(root: THREE.Object3D, shell: THREE.Material, edgeLook:
     toRoot.copy(root.matrixWorld).invert();
     parts.forEach((p, k) => at[k]!.multiplyMatrices(toRoot, p.matrixWorld));
   };
-  movedByPart(shell, at);
-  movedByPart(edgeLook, at);
+  const { shell, edges: edgeLook } = look(at);
   const one = new THREE.Mesh(geometry, shell);
   one.name = "nswp-held-controller";
   one.userData.nswpHeldParts = at;
@@ -277,7 +288,12 @@ function mergedController(root: THREE.Object3D, shell: THREE.Material, edgeLook:
   const edges = new THREE.LineSegments(lines, edgeLook);
   edges.frustumCulled = false;
   // Asked just before each is drawn, once the frame's matrices are worked out: the parts' places now.
-  one.onBeforeRender = place;
+  const drawn: HeldSideDrawn = { side, one, lines: edges, parts, look };
+  one.onBeforeRender = (_renderer, scene) => {
+    place();
+    // Listed with its scene, so that while both sides are shown they are drawn together (held-pair.ts).
+    heldSideDrawn(scene, drawn);
+  };
   edges.onBeforeRender = place;
   one.add(edges);
   for (const p of parts) p.visible = false;

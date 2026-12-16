@@ -30,7 +30,8 @@
     "build:godot": "node scripts/build-godot-example.mjs",
     "trial:game-standard": "node trials/game-standard.mjs",
     "trial": "NODE_EXTRA_CA_CERTS=\"$HOME/.config/nswp/dev-https/cert.pem\" sh scripts/heavy.sh node",
-    "relay": "node trials/stand-in-relay.mjs"
+    "relay": "node trials/stand-in-relay.mjs",
+    "budget": "sh scripts/heavy.sh node trials/draw-budget.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

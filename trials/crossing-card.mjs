@@ -13,7 +13,7 @@
 //   node scripts/build-sites.mjs grove && npm run trial -- trials/crossing-card.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 
 // Its own time limit: a trial that hangs never holds the machine's lock for long.
 setTimeout(() => {
@@ -163,7 +163,7 @@ try {
   await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
   await page.waitForTimeout(200);
   await card("update", { buttons: [{ id: "back", label: "Back" }, { id: "go", label: "Go on" }] });
-  await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+  await releaseRead(page);
   await page.waitForTimeout(400);
   const early = await heard();
   check("Go pressed within the guard does nothing: no answer sooner than 0.9 s after the buttons changed", early.every((a) => a.after >= 900), early);
@@ -221,7 +221,7 @@ try {
   await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
   await page.waitForTimeout(200);
   await card("stop");
-  await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+  await releaseRead(page);
   await page.waitForTimeout(400);
   const earlyStop = await heard();
   check("Stop within the guard does nothing: no answer sooner than 0.9 s after it came up", earlyStop.every((a) => a.after >= 900), earlyStop);
@@ -271,7 +271,7 @@ try {
       await page.waitForTimeout(120);
     }
     await page.waitForTimeout(300);
-    await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    await releaseRead(page);
     await page.waitForTimeout(500);
   }
   const dragged = await card("cardPlace");

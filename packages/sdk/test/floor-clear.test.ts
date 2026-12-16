@@ -35,6 +35,13 @@ const scene = (...things: THREE.Object3D[]) => {
 };
 
 describe("whether the floor is clear", () => {
+  it("passes over what says it is far (userData.nswpFar), such as the environment's skyline", () => {
+    const wall = box(0, 1, -3, [4, 2, 0.2]);
+    expect(floorIsClear(rayTo(), floorPoint, scene(wall).children)).toBe(false);
+    const marked = box(0, 1, -3, [4, 2, 0.2]);
+    marked.userData.nswpFar = true;
+    expect(floorIsClear(rayTo(), floorPoint, scene(marked).children)).toBe(true);
+  });
   it("is clear over an empty floor, and with something beside the way or beyond the floor point", () => {
     expect(floorIsClear(rayTo(), floorPoint, scene().children)).toBe(true);
     expect(floorIsClear(rayTo(), floorPoint, scene(box(2, 0.5, -3, [0.5, 1, 0.5])).children)).toBe(true);

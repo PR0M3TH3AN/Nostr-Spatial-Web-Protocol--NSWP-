@@ -39,7 +39,7 @@ void startWorld({
     for (let k = 0; k < 10; k++) {
       const a = ((k * 36 + 18) * Math.PI) / 180;
       const [x, z] = [mx + Math.sin(a) * 9.9, mz + Math.cos(a) * 9.9];
-      addLamp(terrace.at([x, 0, z]));
+      kit.solid(addLamp(terrace.at([x, 0, z])).footprint);
       kit.halo([x, 1.64, z], 1.1);
     }
     // Seats facing the sky.

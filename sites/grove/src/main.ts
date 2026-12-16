@@ -107,7 +107,7 @@ void startWorld({
       kit.bench([hx + Math.sin(a) * 3.6, 0, hz + Math.cos(a) * 3.6], { facing: turn + 180, says: "Sit on the bench" });
     }
     for (const [x, z] of [[-2.4, 3.2], [2.4, 3.2], [-5.4, -6.4], [5.4, -6.4]] as const) {
-      addLamp(grove.at([x, 0, z]));
+      kit.solid(addLamp(grove.at([x, 0, z])).footprint);
       glowing.push([x, 1.64, z, 1.5]);
     }
     kit.scene.add(glows(kit.accent, glowing));

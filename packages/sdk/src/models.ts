@@ -120,7 +120,8 @@ export function addMainDoorFrame(b: MeshBuilder): void {
     path.push({ p, x, y: [0, 0, 1], t });
   };
   add(arch, [-MD_R, MD_FOOT, 0], [-1, 0, 0]);
-  const STEPS = 32;
+  // 20 steps round the head: within 3 mm of round, at 1,144 triangles fewer than 32 made it a door of 3,000 (2026-12-15).
+  const STEPS = 20;
   for (let i = 0; i <= STEPS; i++) {
     const a = Math.PI - (i / STEPS) * Math.PI;
     add(arch, [Math.cos(a) * MD_R, MAIN_DOOR_SPRING + Math.sin(a) * MD_R, 0], [Math.cos(a), Math.sin(a), 0]);
@@ -148,7 +149,8 @@ export function addMainDoorFrame(b: MeshBuilder): void {
     // The left one is swept up from the floor and in; the right one, as the arch's own right side is, from the top down,
     // so that both face outward.
     const points: [V3, V3][] = [[[-MD_WING_R, 0.06, -0.02], [-1, 0, 0]]];
-    const W = 14;
+    // 8 steps up each wing's curve: within 7 mm of round.
+    const W = 8;
     for (let i = 0; i <= W; i++) {
       const a = Math.PI - (i / W) * (Math.PI - meet);
       points.push([[Math.cos(a) * MD_WING_R, MD_WING_SPRING + Math.sin(a) * MD_WING_R, -0.02], [Math.cos(a), Math.sin(a), 0]]);

@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { blank, checkExceptions, compare, heldPage, interfaceNames, kitImports, namesOfOurs, pageNames } from "../../../scripts/template-parity.mjs";
+import { blank, checkExceptions, compare, heldPage, interfaceNames, kitCalls, kitImports, namesOfOurs, pageNames } from "../../../scripts/template-parity.mjs";
 
 const root = join(import.meta.dirname, "../../..");
 
@@ -59,6 +59,21 @@ describe("template:parity", () => {
   it("reads what a page imports from the kit, by name, values only", () => {
     const page = `import { createFrameGuard, type FrameGuard, createTouchPad as pad } from "nswp-sdk/three";\nimport { keepMenu } from 'nswp-sdk/menu-above';\nimport { arrival } from "nswp-sdk";\nimport { parseItem } from "@nswp/core";\nimport * as THREE from "three";`;
     expect([...kitImports(page)].sort()).toEqual(["import.arrival", "import.createFrameGuard", "import.createTouchPad", "import.keepMenu"]);
+  });
+
+  it("reads the calls a page makes on what it imports from the kit, by name: not a comment's, another object's or a local one's", () => {
+    const page = `import { arrival, portal, createLeadHand } from "nswp-sdk";\nconst place = arrival.mainPlace();\nawait portal . main(place, {});\n// arrival.atHome()\nconst s = "portal.go(";\nmy.arrival.read();\nconst portalish = { go() {} }; portalish.go();\nconst hand = createLeadHand(); hand.order([], 0);`;
+    expect([...kitCalls(page)].sort()).toEqual(["arrival.mainPlace", "portal.main"]);
+  });
+
+  it("would have caught the template's missing door to the main place: no arrival.mainPlace(), no portal.main", () => {
+    // Template 294 (2026-12-16): the template held arrival and portal and imported mainDoorTries, and had no Travel
+    // row to the main place and no way through its door. Only the calls showed it.
+    const ours = namesOfOurs(`import { arrival, portal } from "nswp-sdk";\nimport { mainDoorTries } from "nswp-sdk/home";\nconst m = arrival.mainPlace();\nif (m) void portal.main(m, {}); mainDoorTries({});\nportal.go(dest, {});`);
+    const before = namesOfOurs(`import { arrival, portal } from "nswp-sdk";\nimport { mainDoorTries } from "nswp-sdk/home";\nmainDoorTries({});\nportal.go(dest, {});`);
+    expect(compare(ours, before, []).missing).toEqual(["arrival.mainPlace", "portal.main"]);
+    const after = namesOfOurs(`import { arrival, portal } from "nswp-sdk";\nimport { mainDoorTries } from "nswp-sdk/home";\nconst mainPlace = arrival.mainPlace();\nconst goMain = () => portal.main(mainPlace, {}); mainDoorTries({});\nportal.go(d, {});`);
+    expect(compare(ours, after, []).missing).toEqual([]);
   });
 
   it("reads what a page hands a world's code, by name", () => {
@@ -152,5 +167,6 @@ describe("template:parity", () => {
     for (const n of ["createXrInput.holding", "createXrInput.sticksTaken", "createPresence.heldHold", "createPresence.arrival.jump", "createConsole.ask", "controls.setMoving"]) expect(names.has(n), n).toBe(true);
     expect(interfaceNames(world, "WorldKit")?.has("kit.play")).toBe(true);
     expect(kitImports(world).has("import.createFrameGuard")).toBe(true);
+    for (const n of ["arrival.mainPlace", "portal.main", "portal.go"]) expect(kitCalls(world).has(n), n).toBe(true);
   });
 });

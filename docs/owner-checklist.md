@@ -1,0 +1,60 @@
+# Waiting on you: a checklist
+
+Everything that waits on the owner, in one place. The orchestrator keeps it current: it ticks items off as you report
+them, and adds new ones the day they come up. Nothing secret is written here. Quest checks have their full steps in
+[owner-quest-checks.md](owner-quest-checks.md); this list names them and says which come first.
+
+Last updated: 2026-12-16, evening.
+
+## On the computer (about 20 minutes in all)
+
+### 1. ~~Blossom on BitRelay~~ Done
+
+Your part finished on 2026-12-16: the buckets and the token permission (by the orchestrator, at your word), and CSAM
+scanning (you verified the email). [bitrelay PR #42](https://github.com/PR0M3TH3AN/bitrelay/pull/42) is merged, and
+BitRelay is deploying it: staging first, then blossom.bitblocks.network.
+
+### 2. ~~Claim your BitRelay allowance~~ Done
+
+Claimed on 2026-12-16 for your personal key (npub15jnt…), as an imported key. BitRelay's account page shows 10 MB and
+100 new records a day.
+
+### 3. ~~Publish kit plugin 0.166.1~~ Done
+
+Published by the orchestrator at your word on 2026-12-16: bitportal-kit@0.166.1, signed by the official key,
+read back from nos.lol and relay.primal.net. From now on the orchestrator publishes each release's plugin itself.
+
+### 4. BitUnlock, for BitRelay's paid plans (when you choose; nothing is blocked today)
+
+Paid plans are built and live but switched off. They go on sale only after these steps.
+
+- [ ] Set up the plan products (Plus and Creator, by term) in BitUnlock's seller portal, https://bitunlock.network/portal.
+- [ ] Complete one real order end to end.
+- [ ] Make sure your key can create the relay's account there.
+- [ ] Then say whether buying may open at bitlogin.network. It's closed until a full trial purchase in BitUnlock's test
+  setup has worked.
+
+## In the headset (about 15 minutes, in this order)
+
+Update BitBrowser first: the update feed offers 19r.
+
+- [ ] **5. Post or follow in a world, signed in by phone.** This is the top priority. It has been fixed since kit
+  0.166.0, but only checked in code and unit tests, never on a real headset.
+  - Sign in with your phone, go into a world (the Grove, then Cyberspace), and post a note or follow someone.
+  - Expect: BitLogin asks once in each world, and it's sent. Not "That wasn't sent: your sign-in said no."
+  - Also say: what name Cyberspace shows for you.
+- [ ] **6. Quest check 105:** a far door by the trigger, and the words under the arm menu (3 minutes).
+- [ ] **7. Quest check 106:** into a COMBATRIG contract without the half-second freeze (2 minutes).
+- [ ] **8. Quest check 107:** a blocked world warns, and moves within COMBATRIG go straight through (3 minutes).
+  BitBrowser 19r covers it.
+
+For each check, tell the orchestrator what you saw, in a sentence or two. The full steps are in
+[owner-quest-checks.md](owner-quest-checks.md), under the same numbers.
+
+## Decisions (none open)
+
+All the decisions put to you today are answered:
+- Blossom on the existing Worker, with the 6 GB stop and the free room;
+- the blossom.bitblocks.network address;
+- scripted Forge items in the first version;
+- relay plans bought through BitLogin.

@@ -31,7 +31,10 @@ export const LOCAL_MAP_PATH = "/.well-known/nswp-local.json";
  * events, one `built` each time. A deployed site has nothing there, and only a page on a local host asks.
  */
 export const LOCAL_BUILD_PATH = "/.well-known/nswp-build";
-/** How long a door waits for a map that hasn't come, in milliseconds. */
+/**
+ * How long a map may be in coming before the console says so, in milliseconds. On a local host the map is always
+ * waited for: never given up on for the real address (2026-12-16, below).
+ */
 export const LOCAL_MAP_WAIT = 2000;
 /** The most entries a map may have. */
 export const LOCAL_MAP_LIMIT = 64;
@@ -187,25 +190,35 @@ export async function sessionsRelayHere(): Promise<string | null> {
 }
 
 /**
- * The map, or none if it hasn't come within a moment of being needed. The
- * wait is counted from now and not from when the page asked: a page that is
- * busy starting a 3D engine may be a while hearing back, and a visitor at a
- * door must not be kept there by a server that never answers.
+ * The map, once it has come: on a local host it is always waited for. Before 2026-12-16 a map later than two seconds
+ * was given up on and the real address used, for good: a page busy starting a 3D engine under a trial, its signer
+ * frame made early, framed the live sign-in address (bitlogin.network) from a development server, and a door could
+ * lead out to the live site. Now a late map is said in the console (once per address, after LOCAL_MAP_WAIT) and
+ * still waited for. Only a server that answers with no map, or not at all (the request fails), leaves an address as
+ * it is: then nothing on this machine stands for it.
  */
-function mapSoon(): Promise<LocalMap> {
+function mapSoon(url: string): Promise<LocalMap> {
   const asked = localMap();
   if (!onLocalHost()) return asked;
-  return Promise.race([asked, new Promise<LocalMap>((done) => setTimeout(() => done(NONE), LOCAL_MAP_WAIT))]);
+  let came = false;
+  const late = setTimeout(() => {
+    if (!came) console.warn(`[nswp] local map late: still waiting for it before ${url}`);
+  }, LOCAL_MAP_WAIT);
+  return asked.then((map) => {
+    came = true;
+    clearTimeout(late);
+    return map;
+  });
 }
 
 /** Where to really send the browser for `url`: its local copy on a development server, itself everywhere else. */
 export async function toLocal(url: string): Promise<string> {
-  return mapToLocal(url, await mapSoon());
+  return mapToLocal(url, await mapSoon(url));
 }
 
 /** What a local copy's address stands for: the real one. Everywhere else, the address itself. */
 export async function fromLocal(url: string): Promise<string> {
-  return mapFromLocal(url, await mapSoon());
+  return mapFromLocal(url, await mapSoon(url));
 }
 
 /** For tests: forget what was loaded, or say what the map is. */

@@ -21,7 +21,7 @@
 //   npm run build && npm run trial -- trials/seats-sitting.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules, JOIN_ROOM, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, siteRules, JOIN_ROOM, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://gallery.localhost";
@@ -238,7 +238,7 @@ const angleOff = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
   await v.page.waitForTimeout(500);
   await v.ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
   await v.page.waitForTimeout(250);
-  await v.ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+  await releaseRead(v.page);
   const seated = await v.until(async () => ((await v.seating()).place ? true : null), 20000);
   await v.page.waitForTimeout(600);
   const sF = await v.seating();

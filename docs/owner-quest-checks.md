@@ -46,6 +46,39 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   check his developer organisation is verified at developers.meta.com; plug into the laptop and press Allow on
   "Allow USB debugging?". Then Performance measures Cyberspace, COMBATRIG and the Cathedral in BitBrowser with no one
   wearing it, leaving nothing on the headset.
+- **94. Sign in with your phone, the whole loop** (five minutes; once BitBrowser 19f or 19g is in the update feed):
+  the first launch's "Sign in with your phone", your phone's QR, then every world knowing you with no Allow. See 94 below.
+- **97. The window to your room while you sign in** (five minutes; once BitBrowser 19j is in the update feed): open
+  BitLogin's sign-in, see your real room in a small window low in front of you, your hands gone and the pointer kept.
+- **98. The menu the right size from the first seconds** (two minutes; live since kit 0.162.0): cross from one world to
+  another, press Menu within two seconds, and it is about the size it is on your wrist, close in front; turn a palm up
+  and it goes on to that forearm without growing. See 98 below.
+- **99. COMBATRIG's horizon, buildings and rails in your headset** (five minutes; once COMBATRIG #58 is live): the far
+  hills your trial pictures were missing, with nothing floating in the sky, and the buildings, roads and railway the
+  headset now draws in far fewer pieces. See 99 below.
+- **100. Send screenshots from the headset** (two minutes; once BitBrowser 19m is in the update feed): on the
+  laptop drop page, press Send screenshots and a picker comes up, and the picture arrives. See 100 below.
+- **101. The door home and two hands at once** (three minutes; live since kit 0.163.0): in each world the door to
+  BitPortal is in sight on arrival and never in front of the welcome; with both hands pointing at different things,
+  only the hand you last moved or pressed with lights anything. See 101 below.
+- **102. COMBATRIG drawn once for both eyes** (five minutes; live since COMBATRIG #61): the cockpit with and without
+  `?xrmultiview=1`, the meter on; the only way to learn if it helps, since no made-up headset can switch it on. See 102 below.
+- **103. Move the window to your room** (two minutes; once BitBrowser 19n is in the update feed): hold grip and
+  point to move the small window to your room while you sign in; it stays where you leave it. See 103 below.
+- **104. A door's card in the Airlock** (three minutes; BitBrowser 19o with kit 0.164.0, both live): with "Ask at
+  each door" on, a door shows the world's name, a line and its picture, in the world's own words when its site
+  vouches for them. See 104 below.
+- **105. A far door by the trigger, and the kit's words under the arm menu** (three minutes; live since kit
+  0.165.0): a level trigger at a far door steps you towards it every time; the words under the arm menu show below it,
+  not hidden. See 105 below.
+- **106. Into a COMBATRIG contract without the half-second freeze** (two minutes; live since COMBATRIG #71): from
+  the hangar, start a contract; the loader hands over to the cockpit without a long stop. See 106 below.
+- **107. A blocked world warns, and moves within a site go straight through** (three minutes; once BitBrowser 19q
+  is in the update feed): a door to the block-list test world shows a warning with Go back; COMBATRIG's hangar and
+  field move without the Airlock. See 107 below.
+- **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
+  label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
+  95 below.
 - **74. BitBrowser with no questions** (five minutes; build bitbrowser-noask3, not yet tried in a headset): see 74 below.
 - **75. Singers in step with your Bluetooth headphones** (five minutes; live since kit 0.150.0): see 75 below.
 - **77. The menu on your arm, and the same HUD everywhere** (five minutes; live since kit 0.149.0): what you asked for on
@@ -1895,3 +1928,243 @@ loader, then far fewer draw calls. So expect better, not smooth yet.
 
 **Say:** whether it feels better than tonight, and anything that looks broken (missing, black, flickering). The log
 gives the frame rates.
+
+## 94. Sign in with your phone, the whole loop (five minutes; once BitBrowser 19f or 19g is in the update feed)
+The orchestrator tells you when the update is in the feed. It brings BitLogin's QR sign-in to the headset, and a
+world no longer asks you to Allow once you are signed in.
+
+1. In BitBrowser: Settings › Privacy › "Check for updates now", Install, then confirm on the headset.
+2. Settings › BitLogin › "Sign in with your phone". On your phone, open bitlogin.network/pair/; it shows a QR.
+3. On the headset, press "Scan your phone's code" and look at the phone's QR.
+   - Expect: "Signed in" within a few seconds, with Done.
+4. Open a world from BitPortal and enter VR.
+   - Expect: the world knows your name and picture, with no Allow or sign-in step.
+
+**Say:** anything that asked you to type, press Allow, or waited long; and whether the scan found the QR easily.
+
+## 95. Names over each other in a room (three minutes, with a second visitor; once the next kit release is live)
+The kit now draws a world's labels and glows together in one page (the label atlas), which cuts draws in every world.
+Labels in one page sort together against other see-through things, so one case is worth a look with two people.
+
+1. With a second visitor, join a room in the Tour and stand so the Docent's name card and the other visitor's name
+   overlap in your view.
+   - Expect: both names readable; neither vanishes behind the other or flickers as you move.
+
+**Say:** any name that disappears, flickers or looks cut at its edges.
+
+## 97. The window to your room while you sign in (five minutes; once BitBrowser 19j is in the update feed)
+
+Your ask, 2026-12-16: a floating window to the outside, fixed to your face, cutting through every BitBrowser screen
+and your hands, so you can see the phone in your hand. BitBrowser wolvic 0077 (PR 125).
+
+1. **Where it opens:** open BitLogin's sign-in (bitlogin.network/headset/) or your account page (/connect/). A
+   rectangle of your real room appears a little below straight ahead, where you'd hold a phone, about 45 cm away.
+   It's about the size of a phone held sideways, with some margin.
+2. **It stays on your face:** turn and tilt your head; it moves with you.
+3. **It covers everything:** BitBrowser's window, the toolbar, the pointer, your hands. Point at the page behind
+   it: the pointer still works.
+4. **Hands gone, pointer kept:** while it's up, the hand or controller models are gone, but the pointer line and
+   its dot stay.
+5. **What closes it:** Back (a second Back goes back as usual), signing in, or leaving for another site. Coming
+   back to the page, or starting a QR scan, opens it again. Your hands come back each time it closes.
+6. **Scanning:** with the window up, the scan no longer turns your whole view to the room. Hold the phone's QR
+   inside the window.
+7. **Never over a world:** it doesn't show over a running VR world.
+8. **Not in this first build:** dragging it, or a close bar. It always opens in the same place.
+
+Say back: did it appear where you hold your phone, could you read your phone's screen through it (the code, and
+the QR), and did your hands stay out of the way? If anything is off, say which number.
+
+## 98. The menu the right size from the first seconds (two minutes; live since kit 0.162.0)
+
+Your words, 2026-12-16: "they got big when i was in VR. The menus got very large". Right after you cross into a
+world, the headset tells the page where your hands are a moment after the session starts. A menu opened in that
+moment came up full size, a metre ahead (three times its size on your wrist), and stayed that big. Since kit 0.162.0
+(NSWP #1776) it opens at your wrist's size, close in front, and goes on to your forearm when you turn a palm up.
+
+1. **Straight after a crossing:** in any world, go through a door to another world. As soon as the new world is
+   there, within about two seconds, press the small Menu arch low in front of you.
+   - Expect: the menu about as big as it is on your wrist, about 45 cm in front, a little below your eyes. Not a
+     big sheet a metre away.
+2. **Your hands come:** keep the menu open and hold both controllers (or hands) down at your sides for a moment.
+   - Expect: the menu stays the same size, where it opened.
+3. **Onto your arm:** turn your left palm up in front of you, as to read a watch.
+   - Expect: the menu goes on to that forearm, lying beside it, the same size as before. It doesn't grow or jump
+     in size.
+4. **As before, once settled:** close it, wait a few seconds, then turn a palm up and open the menu from the arch
+   on your forearm as usual.
+   - Expect: exactly as it was before this fix.
+
+**Say:** whether the first menu after a crossing was wrist-sized or big; and if anything grew, jumped or opened far
+away, at which step.
+
+## 99. COMBATRIG's horizon, buildings and rails in your headset (five minutes; once COMBATRIG #58 is live)
+
+Your words, 2026-12-16: "there are alot of missing terrain and floating rocks or plants in your screenshots". In a
+headset the far hills and mesas had been painted over by the sky since 2026-12-13, so the trees, rocks and lamps on
+them hung in the air; the desk was never affected. COMBATRIG #58 brings the hills back. Since 2026-12-15 the headset
+also draws COMBATRIG's facades, lot pads, roads, buildings, the hangar and the railway as merged pages: in the
+cockpit about 400 fewer draws a frame than before them. Measured only in a made-up headset on the laptop.
+
+1. **The horizon:** in BitBrowser with the test log on, arrive at COMBATRIG from BitPortal, Deploy a contract, and
+   sit in the cockpit for a minute, looking all round.
+   - Expect: hills and mesas along the horizon, the trees and rocks standing on them. Nothing floating in the sky.
+2. **Buildings and roads:** look at the buildings near and far, the roads and the lot pads under them.
+   - Expect: as on the desk: walls whole, windows in place, roads lying flat on the ground. Nothing black, missing
+     or flickering.
+3. **The railway:** walk or drive until the railway line is in sight. Look at it from the cockpit, then on foot,
+   close up and down the line. If there's a tunnel, look into its mouth.
+   - Expect: rails, sleepers and ballast as on the desk, with no gaps, doubled rails or flicker; the tunnel mouth
+     whole.
+4. **The hangar:** get out on foot and go into the hangar beside you at the start.
+   - Expect: its walls and roof whole and its lights on. The big plain wall you see from the cockpit is its outside,
+     in shade, as designed.
+5. **Out and back in:** leave VR from the menu, then enter VR again.
+   - Expect: everything as before, with no long pause on the way back in.
+
+**Say:** whether the horizon looks right now; anything black, missing, floating or flickering, and at which step;
+and whether it feels smoother than your first COMBATRIG try. The log gives the frame rates.
+
+## 100. Send screenshots from the headset (two minutes; once BitBrowser 19m is in the update feed)
+
+Your words, 2026-12-16: "the send screenshots in does not work in this sent a laptop drop page". The picker never
+opened: every tab BitBrowser made took over its one file chooser, so a page's picker went to another tab, sometimes a
+hidden or closed one. BitBrowser 19m sends the picker to the tab you are using, and writes how each pick ended in the
+log. Tried only in BitBrowser's own tests (93 of 93), not on a Quest.
+
+1. **Update:** in BitBrowser, take the update it offers (19m), and open the laptop drop page.
+2. **Send a picture:** press Send screenshots.
+   - Expect: the headset's picker comes up over the page, showing your screenshots.
+3. **Pick one** and send it.
+   - Expect: the page says it was sent, and it reaches the laptop.
+4. **Cancel once:** press Send screenshots again and close the picker without choosing.
+   - Expect: the page is usable at once, and pressing Send screenshots again opens the picker again.
+
+**Say:** whether the picker came up and the picture arrived. If the picker doesn't show, the log's BitBrowserPrompt
+lines say why, and I can read them from here.
+
+## 101. The door home and two hands at once (three minutes; live since kit 0.163.0)
+
+Kit 0.163.0 places every world's door back to BitPortal where you can see it as you arrive, with nothing standing in
+front of it, and never in front of the welcome sign. It also fixes two hands pointing at once: before, the thing lit
+was the last controller's in the loop, so a left-hand press could light a row your right hand was on. Now only the
+hand you last moved or pressed with lights anything. Tried in made-up headsets on the laptop and the desktop (all
+eight worlds), not on a Quest.
+
+1. **The door:** from BitPortal, visit the Gallery, the Workshop and the Arcade. In each, look around as you arrive.
+   - Expect: the door home in sight within a turn of your head, not blocked by anything, and not covering the
+     welcome sign.
+2. **Two hands, the menu:** open the menu. Point your right hand at one row and your left at another. Press with the
+   left.
+   - Expect: the row lit is the left hand's, and the left hand's row is the one that happens.
+3. **Two hands, a door:** point one hand at a door and the other at something else. Press with the hand on the door.
+   - Expect: you go through that door, and nothing else was lit at the same time.
+
+**Say:** any world where the door home was hard to find or blocked, and whether the lit row ever disagreed with the hand
+you pressed.
+
+## 102. COMBATRIG drawn once for both eyes (five minutes; live since COMBATRIG #61)
+
+Multiview draws the scene once for both eyes instead of twice, which can save a lot on a Quest. COMBATRIG now has it,
+switched off unless the address asks for it. No made-up headset can switch it on (the test headset only makes the
+plain kind of layer), so your Quest is the only place to learn whether it works and helps.
+
+1. **Without it:** in BitBrowser with the test log on, open `https://www.combatrig.net/?perf=1`, enter VR, Deploy a
+   contract and sit in the cockpit for a minute, looking all round.
+2. **With it:** leave VR, open `https://www.combatrig.net/?perf=1&xrmultiview=1`, and do the same.
+   - Expect: the same picture in both eyes as without it: nothing doubled, black, swimming or only in one eye, and
+     the HUD where it was.
+   - The log's `[combatrig:multiview]` line says whether it engaged; if not, `mvWhy` says why.
+3. **Compare:** whether the second run felt smoother. The log has the frame times and draws for both.
+
+**Say:** whether anything looked wrong in either eye in step 2, and whether it felt smoother. I'll read the rest from
+the log.
+
+## 103. Move the window to your room (two minutes; once BitBrowser 19n is in the update feed)
+
+The small window to your real room while you sign in (check 97) can now be moved: hold grip and point where you want
+it. It stays there next time. Back still closes it. With hand tracking there's no grip, so it stays put. Tried only in
+BitBrowser's own tests (95 of 95), not on a Quest.
+
+1. **Update** to 19n, and open BitLogin's sign-in in BitBrowser so the room window shows.
+   - Expect: for the first two times, a line "Hold grip and point to move this window" for a few seconds.
+2. **Move it:** hold grip and point somewhere else.
+   - Expect: the window follows your pointer, up to about a third of the way round to each side and from well
+     below to a little above eye level. Let go and it stays.
+3. **Close and reopen:** press Back, then open the sign-in again.
+   - Expect: the window where you left it.
+4. **Third time:** open it a third time.
+   - Expect: no hint line.
+
+**Say:** whether moving it was easy, whether the limits felt too tight, and whether it got in the way of your phone.
+
+## 104. A door's card in the Airlock (three minutes; BitBrowser 19o with kit 0.164.0, both live)
+
+Your ask of 2026-12-08: a door's page in BitBrowser's Airlock that shows where it leads. Our worlds' doors now hand
+BitBrowser a card: the world's name, a short line and its picture (checked by fingerprint). When the world's own site
+lists the key that signed its description, the card says "As <the world> describes itself"; otherwise "As <the site
+you're leaving> describes it". There's no "official" badge. Doors that check out still open straight through, so you
+see the card only when the Airlock shows, which is why step 1 turns asking on. Tried in BitBrowser's tests (107 of
+107) and the kit's, not on a Quest.
+
+1. **Turn asking on:** in BitBrowser, update to 19o. Open the menu's settings and turn on "Ask at each door".
+2. **A door:** go to the Grove and walk into its door to the Gallery.
+   - Expect: the Airlock shows "The Gallery", a line about it and its picture, with a label naming who describes it.
+3. **Through:** press to continue.
+   - Expect: you arrive in the Gallery as before.
+4. **Turn asking off again** if you prefer doors straight through.
+
+**Say:** whether the card showed, whether the picture loaded, and what its label said.
+
+## 105. A far door by the trigger, and the kit's words under the arm menu (three minutes; live since kit 0.165.0)
+
+Two faults the trials found that you would have met on the Quest. Both were in the kit and our worlds' page, and both
+are fixed. Tried only in a made-up Quest 3, never on a real one.
+
+- **A far door:** pointing level at a door too far to go through, then pulling the trigger, often did nothing. It
+  should take you one step towards the door. Whether the step happened depended on where your hand had last pointed at
+  the floor.
+- **The words under the arm menu:** what the kit says when you press a row (Profile pictures, say) was placed under the
+  middle of the menu. On the arm the menu lies nearly flat, so the words were beneath it, hidden by the menu itself.
+  They now hang below the menu's near edge, where you can read them.
+
+1. **A far door:** in the Grove, stand well back from a door (ten steps or more). Point straight at it, level, without
+   pointing at the floor first, and pull the trigger.
+   - Expect: one jump towards it, stopping short of it. Never through it.
+2. **The words:** turn your left palm up, press the arch on your forearm to open the menu, and look at it. Open People
+   and press "Profile pictures".
+   - Expect: a line about pictures appears just below the menu, readable, not covered by it.
+
+**Say:** whether the trigger on a far door stepped you towards it the first time, and where the words showed.
+
+## 106. Into a COMBATRIG contract without the half-second freeze (two minutes; live since COMBATRIG #71)
+
+Going from the loader into the cockpit stopped everything for about 0.6 s in a made-up Quest 3: the cabin's shader
+programs (cab, sight, held hands, menu) were made in that moment. They are now made ahead while you are in the
+headset, so the stop is about half as long. Some of it remains (the squad's soldiers are built in the first moment
+of the fight; that is the next fix). Measured only in a made-up Quest 3 on the laptop, never on a real one.
+
+1. Open https://www.combatrig.net/ in BitBrowser, enter VR, and start any contract from the hangar.
+   - Expect: the loader's last moments and the first sight of the cockpit pass with at most a short hitch, not a
+     freeze of half a second or more where your view stops following your head.
+2. If you can, do it a second time with another contract.
+   - Expect: the same, or smoother.
+
+**Say:** whether the view froze going into the cockpit, and for about how long it felt.
+
+## 107. A blocked world warns, and moves within a site go straight through (three minutes; once BitBrowser 19q is in the update feed)
+
+BitBrowser now reads BitPortal's block lists (signed by the official key, checked by the browser itself). A door to a
+listed world stops in the Airlock with a warning instead of going through. And a move that stays on the same site
+(COMBATRIG's hangar to the field and back) never shows the Airlock at all, even with "Ask at each door" on. Tried only
+in the emulator and unit tests, never on a real headset.
+
+1. Update BitBrowser to 19q, open https://block-list-test-world.vercel.app/ from a door or the address bar.
+   - Expect: the Airlock says BitPortal's operators have blocked this world, with Go back as the main button and a
+     plain "Go anyway".
+2. Press Go back.
+   - Expect: you stay where you were.
+3. Turn on "Ask at each door", open https://www.combatrig.net/, and go from the hangar into a contract and back.
+   - Expect: no Airlock, no card, no share box at any of those moves.
+
+**Say:** whether the warning showed for the test world, and whether COMBATRIG's moves went straight through.

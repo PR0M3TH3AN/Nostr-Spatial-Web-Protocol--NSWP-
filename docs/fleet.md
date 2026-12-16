@@ -220,6 +220,19 @@ the same way. The orchestrator says what is live.
       - **A look is judged by a picture,** not a trial.
       - **What keeps its full checks:** sign-in, keys and money (BitLogin before main, BitUnlock before a deploy),
         and anything that changes what a page believes from a link, a frame or the port, which keeps its one trial.
+    - **A file no test imports can still be read by one** (2026-12-16). `vitest related` runs the tests that import
+      what changed, and a new export in `packages/sdk/package.json` is imported by nothing: #1783 added `./voice`,
+      its checks ran without the kit's entries test, which reads that list, and main's tests stayed red until #1785,
+      found before a release's gate stopped on it. `npm run check:changed` now also runs the tests that read such a
+      file (`READ_BY` in `scripts/check-changed.mjs`). Whoever adds a test that reads a file rather than importing
+      it adds the file there. The same day, 0.163.0's gate stopped again on `check-trials-sealed` (the voice trial
+      sealed by rules of its own, outside its launch call; #1789): `check:changed` now runs the gate's two static
+      checks, `check-trials-sealed` and `check-test-files`, every time. They take under a second.
+      And the list kept by hand fell behind at once: #1799 changed `packages/sdk/src/index.ts`, `bridge.test.ts`
+      holds that file's words, and kit 0.164.0's gate stopped on it. So `check:changed` now finds the tests that
+      read a changed file (`readersOf`): any test that calls `readFileSync` and names the file in quotes or after a
+      slash. `READ_BY` keeps only what that can't see. A test of a file's text holds the order and what matters,
+      never a line's exact words.
 
 17. **A trial meets what the live site sends** (the orchestrator,
     2026-12-01, after a fault that was live for days). A browser trial

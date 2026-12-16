@@ -39,6 +39,97 @@ describe("a signature checked once", () => {
   });
 });
 
+describe("the very event object found good, asked of again", () => {
+  const signed = () => finalizeEvent({ kind: 1, created_at: T0, tags: [["t", "catalog"], ["d", "a-world"]], content: "built again every search" }, TEST_KEY_1);
+  const counts = () => ({ ...verifyCounts });
+
+  it("passes unchanged without its id hashed again, or its signature looked up (BitPortal's catalog rebuilds)", () => {
+    const e = signed();
+    expect(verifyEvent(e)).toBe(true);
+    const before = counts();
+    for (let rebuild = 0; rebuild < 5; rebuild++) expect(verifyEvent(e)).toBe(true);
+    expect(verifyCounts.known).toBe(before.known + 5);
+    expect(verifyCounts.checked).toBe(before.checked);
+    expect(verifyCounts.remembered).toBe(before.remembered);
+  });
+
+  // Each a write to an object already found good: never passed on its identity, always the full check, and refused.
+  const writes: [string, (e: { kind: number; created_at: number; content: string; tags: string[][]; id: string; sig: string }) => void][] = [
+    ["its content", (e) => (e.content = "changed after it was found good")],
+    ["its time", (e) => (e.created_at = T0 + 1)],
+    ["its kind", (e) => (e.kind = 7)],
+    ["a tag's value, in place", (e) => (e.tags[1]![1] = "another-world")],
+    ["a tag pushed", (e) => void e.tags.push(["p", "0".repeat(64)])],
+    ["a value pushed onto a tag", (e) => void e.tags[0]!.push("extra")],
+    ["a tag taken away", (e) => void e.tags.pop()],
+    ["its tags replaced", (e) => (e.tags = [["t", "catalog"]])],
+    ["its signature", (e) => (e.sig = flip(e.sig, 70))],
+    ["its id", (e) => (e.id = flip(e.id, 5))],
+  ];
+  for (const [what, write] of writes) {
+    it(`changed after (${what}): the full check, and refused`, () => {
+      const e = signed();
+      expect(verifyEvent(e)).toBe(true);
+      write(e);
+      const before = counts();
+      expect(verifyEvent(e)).toBe(false);
+      expect(verifyCounts.known).toBe(before.known);
+      // And again: still refused, still in full (nothing of the old good kept for it).
+      expect(verifyEvent(e)).toBe(false);
+      expect(verifyCounts.known).toBe(before.known);
+    });
+  }
+
+  it("changed and put back as it was: good again (what was signed), by the full check first", () => {
+    const e = signed();
+    expect(verifyEvent(e)).toBe(true);
+    const was = e.tags[1]![1]!;
+    e.tags[1]![1] = "another-world";
+    expect(verifyEvent(e)).toBe(false);
+    e.tags[1]![1] = was;
+    const before = counts();
+    expect(verifyEvent(e)).toBe(true);
+    expect(verifyCounts.known).toBe(before.known);
+    expect(verifyCounts.remembered).toBe(before.remembered + 1);
+    expect(verifyEvent(e)).toBe(true);
+    expect(verifyCounts.known).toBe(before.known + 1);
+  });
+
+  it("a copy is another object: checked by its content once (its signature remembered), then known itself", () => {
+    const e = signed();
+    expect(verifyEvent(e)).toBe(true);
+    const c = structuredClone(e);
+    const before = counts();
+    expect(verifyEvent(c)).toBe(true);
+    expect(verifyCounts.remembered).toBe(before.remembered + 1);
+    expect(verifyEvent(c)).toBe(true);
+    expect(verifyCounts.known).toBe(before.known + 1);
+  });
+
+  it("a frozen event (as BitPortal keeps them) is found good and known again, and nothing is written to it", () => {
+    const e = signed();
+    e.tags.forEach((t) => Object.freeze(t));
+    Object.freeze(e.tags);
+    Object.freeze(e);
+    const keys = Object.keys(e).sort();
+    expect(verifyEvent(e)).toBe(true);
+    const before = counts();
+    expect(verifyEvent(e)).toBe(true);
+    expect(verifyCounts.known).toBe(before.known + 1);
+    expect(Object.keys(e).sort()).toEqual(keys);
+    expect(Object.getOwnPropertySymbols(e)).toEqual([]);
+  });
+
+  it("an object that never passed is never known: a bad one asked of again is checked in full again", () => {
+    const e = { ...signed(), sig: flip(signed().sig, 3) };
+    expect(verifyEvent(e)).toBe(false);
+    const before = counts();
+    expect(verifyEvent(e)).toBe(false);
+    expect(verifyCounts.known).toBe(before.known);
+    expect(verifyCounts.checked).toBe(before.checked + 1);
+  });
+});
+
 describe("a room's signal for someone else", () => {
   const topic = roomTopic("https://world.example/", "lobby");
   const third = new Uint8Array(32).fill(9);

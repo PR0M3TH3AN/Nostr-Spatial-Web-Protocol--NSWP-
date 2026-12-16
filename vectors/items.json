@@ -1,5 +1,5 @@
 {
-  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder. `checking`: what a maker is told of a description before it is signed (`itemProblems`): `errors` stop it being signed at all, and `buildItem` is null exactly where there is one (`built`); `warnings` are what a reader leaves out alone, the rest kept. Each is a `code`, a `path` into the description and a `message` for its maker.",
+  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder. `checking`: what a maker is told of a description before it is signed (`itemProblems`): `errors` stop it being signed at all, and `buildItem` is null exactly where there is one (`built`); `warnings` are what a reader leaves out alone, the rest kept. Each is a `code`, a `path` into the description and a `message` for its maker. `building`: the tags a signer that writes them itself puts on a description, from what its maker said (`buildItem`; BitLogin's `item` ask): every tag in this order, whatever order the input came in, numbers to three places as written here, and null where `checking` finds an error. Kind 37303, `created_at` the signer's, content empty. A thing for sale (`sale`, from a platform's terms as selling.json's) also gives `maker`, the key that signs it: its share is written under that key, so a signer puts its own there.",
   "testKeys": {
     "note": "TEST-ONLY keys derived from public strings: sha256(utf8(label)). Anyone can sign as them. Signatures use 32 zero bytes of BIP-340 aux randomness so they are reproducible.",
     "key1": {
@@ -4807,6 +4807,929 @@
         "warnings": []
       },
       "built": false
+    }
+  ],
+  "building": [
+    {
+      "name": "a_plain_item",
+      "why": "The least: its name, title, model and size, then `alt`.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      "expect": [
+        [
+          "d",
+          "tin-mug"
+        ],
+        [
+          "title",
+          "Tin mug"
+        ],
+        [
+          "model",
+          "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "glb",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        [
+          "size",
+          "0.1 0.1 0.1"
+        ],
+        [
+          "alt",
+          "Item: Tin mug"
+        ]
+      ]
+    },
+    {
+      "name": "a_hat",
+      "why": "A worn thing (protocol/17-items.md, \"Worn things\"): wearable, fits the head, with two colours left to whoever wears it.",
+      "input": {
+        "d": "horns",
+        "title": "Horns",
+        "summary": "Two curved horns, each with a collar at its base.",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "thumb": {
+          "url": "https://items.example/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.webp",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "size": [
+          0.32,
+          0.174,
+          0.074
+        ],
+        "behaviors": [
+          "wearable"
+        ],
+        "fits": [
+          "head"
+        ],
+        "tints": [
+          {
+            "slot": "horns",
+            "label": "Horns",
+            "color": "#c0262e"
+          },
+          {
+            "slot": "collars",
+            "label": "Collars",
+            "color": "#1c2532"
+          }
+        ]
+      },
+      "expect": [
+        [
+          "d",
+          "horns"
+        ],
+        [
+          "title",
+          "Horns"
+        ],
+        [
+          "summary",
+          "Two curved horns, each with a collar at its base."
+        ],
+        [
+          "model",
+          "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "glb",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        [
+          "thumb",
+          "https://items.example/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.webp",
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        ],
+        [
+          "size",
+          "0.32 0.174 0.074"
+        ],
+        [
+          "behavior",
+          "wearable"
+        ],
+        [
+          "fits",
+          "head"
+        ],
+        [
+          "tint",
+          "horns",
+          "Horns",
+          "#c0262e"
+        ],
+        [
+          "tint",
+          "collars",
+          "Collars",
+          "#1c2532"
+        ],
+        [
+          "alt",
+          "Item: Horns"
+        ]
+      ]
+    },
+    {
+      "name": "the_lantern",
+      "why": "A hit box, animations, where it fits, a script and a licence. (BitLogin's first cut refuses an ask with a script: the tags are NSWP-17's either way.)",
+      "input": {
+        "d": "brass-lantern",
+        "title": "Brass lantern",
+        "summary": "A lantern that swings as you walk.",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "thumb": {
+          "url": "https://items.example/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.webp",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "size": [
+          0.18,
+          0.42,
+          0.18
+        ],
+        "colliders": [
+          {
+            "shape": "box",
+            "centre": [
+              0,
+              0.21,
+              0
+            ],
+            "size": [
+              0.18,
+              0.42,
+              0.18
+            ]
+          }
+        ],
+        "clips": {
+          "idle": "Swing",
+          "use": "Flare"
+        },
+        "behaviors": [
+          "holdable"
+        ],
+        "fits": [
+          "place",
+          "hand-left",
+          "hand-right"
+        ],
+        "script": {
+          "url": "https://items.example/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.js",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "license": "CC-BY-4.0"
+      },
+      "expect": [
+        [
+          "d",
+          "brass-lantern"
+        ],
+        [
+          "title",
+          "Brass lantern"
+        ],
+        [
+          "summary",
+          "A lantern that swings as you walk."
+        ],
+        [
+          "model",
+          "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "glb",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        [
+          "thumb",
+          "https://items.example/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.webp",
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        ],
+        [
+          "size",
+          "0.18 0.42 0.18"
+        ],
+        [
+          "collider",
+          "box",
+          "0 0.21 0",
+          "0.18 0.42 0.18"
+        ],
+        [
+          "clip",
+          "idle",
+          "Swing"
+        ],
+        [
+          "clip",
+          "use",
+          "Flare"
+        ],
+        [
+          "behavior",
+          "holdable"
+        ],
+        [
+          "fits",
+          "place",
+          "hand-left",
+          "hand-right"
+        ],
+        [
+          "script",
+          "https://items.example/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.js",
+          "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        ],
+        [
+          "license",
+          "CC-BY-4.0"
+        ],
+        [
+          "alt",
+          "Item: Brass lantern"
+        ]
+      ]
+    },
+    {
+      "name": "a_dart_blaster",
+      "why": "Everything a thing that sends does: sounds, a send with its flight, rounds, moments' sounds, a hit, the presses' words, an aim, two grips, a carry and a muzzle. Numbers to three places: a grip at 0.0225 is written 0.023.",
+      "input": {
+        "d": "dart-blaster",
+        "title": "Dart blaster",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.075,
+          0.24,
+          0.306
+        ],
+        "behaviors": [
+          "holdable"
+        ],
+        "fits": [
+          "hand-right"
+        ],
+        "sounds": {
+          "fire": {
+            "url": "https://items.example/1111111111111111111111111111111111111111111111111111111111111111.ogg",
+            "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "reload": {
+            "url": "https://items.example/2222222222222222222222222222222222222222222222222222222222222222.ogg",
+            "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          "equip": {
+            "url": "https://items.example/3333333333333333333333333333333333333333333333333333333333333333.ogg",
+            "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        },
+        "sends": [
+          {
+            "name": "dart",
+            "model": {
+              "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "size": [
+              0.02,
+              0.02,
+              0.09
+            ],
+            "lands": "fire",
+            "trail": 0.22,
+            "speed": 40,
+            "stick": 3,
+            "spread": 0.015
+          }
+        ],
+        "rounds": [
+          {
+            "of": "dart",
+            "count": 5,
+            "reload": 1.4,
+            "every": 0.3
+          }
+        ],
+        "clips": {
+          "use": "fire",
+          "reload": "reload",
+          "rounds": "pose#"
+        },
+        "plays": {
+          "use": "fire",
+          "reload": "reload",
+          "held": "equip"
+        },
+        "effects": [
+          {
+            "of": "dart",
+            "state": "health",
+            "take": 1
+          }
+        ],
+        "does": {
+          "use": "Fire",
+          "second": "Look along it"
+        },
+        "aim": {
+          "at": [
+            0,
+            0.217,
+            -0.076
+          ],
+          "zoom": 0.6
+        },
+        "grips": [
+          {
+            "at": [
+              0.0225,
+              0.056,
+              0.108
+            ],
+            "palm": [
+              -1,
+              0,
+              0
+            ],
+            "fingers": [
+              0,
+              -0.35,
+              -1
+            ],
+            "close": "wrap",
+            "trigger": [
+              0,
+              0.092,
+              0.053
+            ]
+          },
+          {
+            "at": [
+              0,
+              -0.01,
+              0.105
+            ],
+            "palm": [
+              0,
+              1,
+              0
+            ],
+            "fingers": [
+              1,
+              0.25,
+              0
+            ],
+            "close": "flat",
+            "closed": 0.5
+          }
+        ],
+        "carry": "aimed",
+        "muzzle": [
+          0,
+          0.141,
+          -0.153
+        ]
+      },
+      "expect": [
+        [
+          "d",
+          "dart-blaster"
+        ],
+        [
+          "title",
+          "Dart blaster"
+        ],
+        [
+          "model",
+          "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "glb",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        [
+          "size",
+          "0.075 0.24 0.306"
+        ],
+        [
+          "clip",
+          "use",
+          "fire"
+        ],
+        [
+          "clip",
+          "reload",
+          "reload"
+        ],
+        [
+          "clip",
+          "rounds",
+          "pose#"
+        ],
+        [
+          "behavior",
+          "holdable"
+        ],
+        [
+          "fits",
+          "hand-right"
+        ],
+        [
+          "sound",
+          "fire",
+          "https://items.example/1111111111111111111111111111111111111111111111111111111111111111.ogg",
+          "1111111111111111111111111111111111111111111111111111111111111111"
+        ],
+        [
+          "sound",
+          "reload",
+          "https://items.example/2222222222222222222222222222222222222222222222222222222222222222.ogg",
+          "2222222222222222222222222222222222222222222222222222222222222222"
+        ],
+        [
+          "sound",
+          "equip",
+          "https://items.example/3333333333333333333333333333333333333333333333333333333333333333.ogg",
+          "3333333333333333333333333333333333333333333333333333333333333333"
+        ],
+        [
+          "sends",
+          "dart",
+          "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "glb",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "0.02 0.02 0.09",
+          "lands=fire",
+          "trail=0.22",
+          "speed=40",
+          "stick=3",
+          "spread=0.015"
+        ],
+        [
+          "rounds",
+          "dart",
+          "5",
+          "reload=1.4",
+          "every=0.3"
+        ],
+        [
+          "plays",
+          "held",
+          "equip"
+        ],
+        [
+          "plays",
+          "use",
+          "fire"
+        ],
+        [
+          "plays",
+          "reload",
+          "reload"
+        ],
+        [
+          "effect",
+          "dart",
+          "health",
+          "-1"
+        ],
+        [
+          "does",
+          "use",
+          "Fire"
+        ],
+        [
+          "does",
+          "second",
+          "Look along it"
+        ],
+        [
+          "aim",
+          "0 0.217 -0.076",
+          "0.6"
+        ],
+        [
+          "grip",
+          "0.023 0.056 0.108",
+          "-1 0 0",
+          "0 -0.35 -1",
+          "wrap",
+          "trigger=0 0.092 0.053"
+        ],
+        [
+          "grip",
+          "0 -0.01 0.105",
+          "0 1 0",
+          "1 0.25 0",
+          "flat",
+          "closed=0.5"
+        ],
+        [
+          "carry",
+          "aimed"
+        ],
+        [
+          "muzzle",
+          "0 0.141 -0.153"
+        ],
+        [
+          "alt",
+          "Item: Dart blaster"
+        ]
+      ]
+    },
+    {
+      "name": "its_own_order",
+      "why": "Given in another order, written in the builder's: behaviours, fits and moments each in their list's order, `use` and `guests` after `fits`, the licence last but `alt`.",
+      "input": {
+        "license": "CC0-1.0",
+        "guests": false,
+        "use": "granted",
+        "fits": [
+          "hand-right",
+          "place",
+          "head"
+        ],
+        "behaviors": [
+          "wearable",
+          "holdable"
+        ],
+        "clips": {
+          "use": "Flare",
+          "idle": "Swing"
+        },
+        "size": [
+          0.2,
+          0.2,
+          0.2
+        ],
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "title": "Members' badge",
+        "d": "members-badge"
+      },
+      "expect": [
+        [
+          "d",
+          "members-badge"
+        ],
+        [
+          "title",
+          "Members' badge"
+        ],
+        [
+          "model",
+          "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "glb",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        [
+          "size",
+          "0.2 0.2 0.2"
+        ],
+        [
+          "clip",
+          "idle",
+          "Swing"
+        ],
+        [
+          "clip",
+          "use",
+          "Flare"
+        ],
+        [
+          "behavior",
+          "holdable"
+        ],
+        [
+          "behavior",
+          "wearable"
+        ],
+        [
+          "fits",
+          "place",
+          "head",
+          "hand-right"
+        ],
+        [
+          "use",
+          "granted"
+        ],
+        [
+          "guests",
+          "no"
+        ],
+        [
+          "license",
+          "CC0-1.0"
+        ],
+        [
+          "alt",
+          "Item: Members' badge"
+        ]
+      ]
+    },
+    {
+      "name": "refused",
+      "why": "Each word it needs, wrong: no tags at all, and a signer refuses it (`why` `item`).",
+      "input": {
+        "d": "Tin Mug",
+        "title": "  ",
+        "model": {
+          "url": "http://items.example/m.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          5,
+          0.1
+        ]
+      },
+      "expect": null
+    },
+    {
+      "name": "for_sale_through_a_platform",
+      "why": "For sale through a platform, from its terms: 1,000 sats for 30 days, a shop offered 10%. The sale's tags come after the licence and before `alt`: the price, the service, the platform and every share, the maker's (82%) under `maker`, the key that signs it.",
+      "input": {
+        "d": "tin-mug-for-sale",
+        "title": "Tin mug for sale",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "license": "CC-BY-4.0",
+        "sale": {
+          "sats": 1000,
+          "term": 2592000,
+          "shop": 1000,
+          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "rate": 800,
+          "service": "https://unlock.test",
+          "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+          "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        }
+      },
+      "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+      "expect": [
+        [
+          "d",
+          "tin-mug-for-sale"
+        ],
+        [
+          "title",
+          "Tin mug for sale"
+        ],
+        [
+          "model",
+          "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "glb",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        [
+          "size",
+          "0.1 0.1 0.1"
+        ],
+        [
+          "license",
+          "CC-BY-4.0"
+        ],
+        [
+          "price",
+          "1000",
+          "SAT"
+        ],
+        [
+          "nswp:term",
+          "2592000"
+        ],
+        [
+          "br:status",
+          "active"
+        ],
+        [
+          "br:delivery",
+          "seller-unlock-service-v1"
+        ],
+        [
+          "br:delivery-mode",
+          "access"
+        ],
+        [
+          "br:unlock-service",
+          "https://unlock.test"
+        ],
+        [
+          "br:unlock-service-pubkey",
+          "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+        ],
+        [
+          "br:unlock-policy",
+          "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        ],
+        [
+          "br:claim-epoch",
+          "1"
+        ],
+        [
+          "nswp:platform",
+          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+        ],
+        [
+          "nswp:share",
+          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "800",
+          "platform"
+        ],
+        [
+          "nswp:share",
+          "place",
+          "1000",
+          "shop"
+        ],
+        [
+          "nswp:share",
+          "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+          "8200",
+          "maker"
+        ],
+        [
+          "alt",
+          "Item: Tin mug for sale"
+        ]
+      ]
+    },
+    {
+      "name": "for_sale_for_good",
+      "why": "For sale for good, with no shop offered a share: no `nswp:term` and no shop's share.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "sale": {
+          "sats": 2500,
+          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "rate": 800,
+          "service": "https://unlock.test",
+          "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+          "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        }
+      },
+      "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+      "expect": [
+        [
+          "d",
+          "tin-mug"
+        ],
+        [
+          "title",
+          "Tin mug"
+        ],
+        [
+          "model",
+          "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "glb",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        [
+          "size",
+          "0.1 0.1 0.1"
+        ],
+        [
+          "price",
+          "2500",
+          "SAT"
+        ],
+        [
+          "br:status",
+          "active"
+        ],
+        [
+          "br:delivery",
+          "seller-unlock-service-v1"
+        ],
+        [
+          "br:delivery-mode",
+          "access"
+        ],
+        [
+          "br:unlock-service",
+          "https://unlock.test"
+        ],
+        [
+          "br:unlock-service-pubkey",
+          "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+        ],
+        [
+          "br:unlock-policy",
+          "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        ],
+        [
+          "br:claim-epoch",
+          "1"
+        ],
+        [
+          "nswp:platform",
+          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+        ],
+        [
+          "nswp:share",
+          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "800",
+          "platform"
+        ],
+        [
+          "nswp:share",
+          "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+          "9200",
+          "maker"
+        ],
+        [
+          "alt",
+          "Item: Tin mug"
+        ]
+      ]
+    },
+    {
+      "name": "a_sale_with_no_platform",
+      "why": "A sale is always through a platform: one that names none (only a price) is no sale, and the description is refused, never signed without its sale.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "sale": {
+          "sats": 1000
+        }
+      },
+      "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+      "expect": null
+    },
+    {
+      "name": "a_sale_that_leaves_the_maker_nothing",
+      "why": "The platform's and a shop's shares the whole price: refused, as the terms would never make it.",
+      "input": {
+        "d": "tin-mug",
+        "title": "Tin mug",
+        "model": {
+          "url": "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "size": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "sale": {
+          "sats": 1000,
+          "term": 2592000,
+          "shop": 9200,
+          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "rate": 800,
+          "service": "https://unlock.test",
+          "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+          "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        }
+      },
+      "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+      "expect": null
     }
   ]
 }

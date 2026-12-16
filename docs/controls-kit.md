@@ -55,6 +55,17 @@ const hit = xrConsole.pick(raycaster); xrConsole.aim(hit);
 if (hit) xrConsole.press(hit);
 ```
 
+**Both hands pointing: one lit, the lead hand's.** A page that walks its
+controllers each frame and keeps the last one's target lights the right hand's
+row while the left presses another. Ask `createLeadHand()` (from `nswp-sdk`)
+which hand to aim with first: the one that last pressed (`lead.pressed(i)` on
+`selectstart`), or the other once it moves of itself, more than 2° or 2 cm
+within half a second (`LEAD_HAND`; a hand held still never takes it). Each
+frame, `lead.order(poses, seconds)` gives the hands lead first; light the
+first target found (a menu row, a panel, a door, the floor) and nothing from
+the other hand. Our worlds' page does (`state.aimLit` says what, for trials:
+`trials/two-hands-aim.mjs`); the template's takes it with the release after.
+
 ## Adding to it
 
 | To add | Do this |
@@ -280,7 +291,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
 | Presses B or Y | The world's: no controller button opens the console. On a free hand it is `onUpper(slot)` (`createXrInput`), for the world to use. While a hand holds something with a second press, that hand's B or Y is the press (Reload). A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
-| Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.3 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts); on the world's tile, the world's menu. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all |
+| Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.3 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts); on the world's tile, the world's menu. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all: then the arch floats low in front. Pressed in a session's first seconds (`ARM_MENU.waitS`), or once a hand or controller has been seen, the menu opens at the arm's size, `ARM_MENU.ahead` in front, and goes on to the forearm when one turns up: the hands' poses come a moment after a crossing, and it was full size a metre ahead until 2026-12-16. With no hand or controller past that, it is the floating menu, full size |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
   nothing here knows a make or a model. A wand with a touchpad and no stick
@@ -319,6 +330,13 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   and its stick 200 (2,400 and 491 in the model it comes from, the most a
   surface moves 1.5 mm), each with the edges of its full shape, which the file
   carries: 3,782 triangles an eye fewer for the two, the same outline.
+  While both controllers are shown, the two sides' controllers are drawn
+  together (`held-pair.ts`): one mesh and one set of lines for both, each
+  point where its own side would have put it, so the pair is four draws for
+  each eye where it was six. Either side hidden (holding something, not
+  tracked, or still having its programs made) draws itself, as before; so
+  does each side until the pair's own program is made, at most
+  `WARM.handsWithinMs` after both are first shown.
 - **A world's own held things in the same hand.** A thing that isn't a Bag
   item (a world's own blaster) goes in the kit's held hand by its grip with
   one call from `nswp-sdk/three`: `holdInHand(thing, palm, how, side,
@@ -720,8 +738,11 @@ scene.add(walls.group);
   beyond it, never covers them (the owner, seeing it in Cyberspace: "Keep
   the tint").
 - **Motion off:** the traces and motes stop where they are; the glow stays.
-- **What it costs:** one draw for each wall (a quad) and one for all the
-  motes; nothing on the processor each frame but a clock.
+- **What it costs:** one draw for all its walls together (every wall a quad
+  in one shape, its traces laid out along each wall as before) and one for
+  all the motes; nothing on the processor each frame but a clock, and a
+  few hundred numbers written again when a run's length changes. Cyberspace's
+  17 walls were 17 draws an eye, and are one.
   trials/glow-walls.mjs measures a hall with and without its walls on a
   phone-sized view.
 - In our worlds' page it is `kit.glowWalls({ segments, runs, … })`: added
@@ -767,6 +788,27 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   If it gives no answer, a door walked into lets go once they walk a metre out
   of it, and a chosen door's shut chamber opens after 10 seconds in view
   (`GoOptions.stayed`, `stepOutOfDoor`; docs/backlog/door-didnt-open.md).
+- **What a door shows of where it leads** (`portal.go(dest, { card })`, with
+  `card = doorCard({ title, summary, image, logo, announcement })` from
+  `nswp-sdk`; docs/backlog/the-door-card.md). A browser that takes doors itself
+  is handed it as `navigate`'s third argument and shows it on its Airlock's
+  page about the place. An Airlock page isn't given it. `doorCard` cleans it
+  as the browser reads it:
+  - **Text:** a title of 1 to 60 characters, or no card at all. A summary cut
+    to 280 characters. Both plain text, with control characters and the marks
+    that turn text round taken out.
+  - **Pictures:** only at an https address, with the sha256 of their bytes.
+  - **The announcement:** only while the whole card stays within 12 KB.
+
+  All of it is shown as "As <this page's host> describes it". The place's own
+  words are shown only when its announcement is **Verified**
+  (protocol/01-worlds.md, "Verified"): the manifest at the place's own
+  `https://<origin>/.well-known/nswp.json` names the signing key under
+  `publishers`, with this world's `d`, and that world's `entry.url` is the
+  announcement's address (core `verifyOrigin`). Then it reads "As <the place>
+  describes itself", with no badge for any key. A signature alone proves only
+  that some key signed it. Our worlds' page hands each door's sign and its
+  picture, and for a hall's door the summary and announcement it came with.
 - **Where a browser carries the session over** (`sessiongranted`), the offer
   is answered for them, and they arrive facing the room. They face wherever
   they faced in the world before, and a world faces its arrival place along
@@ -791,7 +833,9 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   and holds it, showing the kit's quiet room: dark, a card ahead at eye height,
   "Arriving at <title>" in `accent` (`#rrggbb`), and a line that moves. Then
   `addViewControls` takes that session over (`renderer.xr.setSession`), turned
-  to face the room, and never asks twice. With no grant, nothing changes. A
+  to face the room, and never asks twice. The quiet room stays up while the
+  world's shader programs are made (`warmPrograms`, below), so the world's first
+  frame in the headset doesn't stop to compile them. With no grant, nothing changes. A
   later grant on the page (a sign-in window closed) is the world's own way in,
   as before. A page with its own way into VR takes the held session with
   `takeArrival()`: a promise of the session, or null if none was asked for; it
@@ -824,6 +868,64 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     presses each hand's trigger and squeeze after arriving, counts each hand's
     `"connected"` (once for its ray, once for its grip), and opens the menu on
     the left wrist and presses Leave VR on it.
+  - **The world's programs, made behind it** (`warmPrograms(renderer, scene,
+    camera)`, from `nswp-sdk/three`). three makes a material's shader program
+    the first time a frame draws it, and a world's first frame draws nearly
+    everything: on BitPortal's Cyberspace arrival (a made-up headset, the
+    processor slowed four times) that one frame spent 260 to 420 ms compiling.
+    So `addViewControls` makes them while the quiet room is still up (it draws
+    on, taken or not, until the world's own layer takes its place), with
+    three's `compileAsync` (the browser compiles on its own threads where it
+    can) and three's first-use check, and only then hands the session over. A
+    world that hides its own view while it loads does the same itself:
+    `await warmPrograms(renderer, scene, camera)` before
+    `renderer.setAnimationLoop`. It never throws, does nothing in a session
+    already drawing, and waits `WARM.withinMs` (3 s) at most: what isn't
+    finished by then is left to the first frame, as before.
+  - **What comes after the warm, held until its programs are made**
+    (`holdUntilWarm(object)`, from `nswp-sdk/three`). What a scene gains once
+    it is standing (a hall's doorways as they arrive, the doors' shared draws,
+    a door's offer tiles, the held hands and controllers on entering a
+    headset) was made inside a frame. On BitPortal's Cyberspace that was 13
+    programs and 58 to 133 ms of waiting in the first seconds, a made-up Quest
+    3 at a quarter speed. The kit now holds each of these undrawn. At its
+    scene's next frame, before three chooses what to draw, it is shown at
+    once if its materials' programs are made already. Otherwise three makes
+    them between frames (`compileAsync` with the scene's lights and fog, on
+    the browser's own threads) and it is shown when they are done, a frame or
+    a few later. Where the browser can't compile on its own threads it is
+    shown at once, as before. It is never held past `WARM.withinMs`, and
+    the held hands and controllers never past `WARM.handsWithinMs` (150 ms):
+    a visitor entering a headset who sees no hands reads it as broken, so
+    past that they are shown and the rest is made in a frame. A hall's
+    doorways, a door's offer tiles and each kind of the doors' shared draws
+    (veils, lights, polished frames, neon ones, each shown when its own
+    program is made, never waiting on another's) are never held past
+    `WARM.doorsWithinMs` (200 ms): a visitor looks at the hall first, and
+    uncapped, a hall's doors stood bare for up to half a second at a Quest's
+    speed. The cap is read at each frame as well as by a timer, which can
+    wait behind a long task. Measured at a quarter speed (made-up Quest 3,
+    BitPortal's Cyberspace, five visits): doorways held 33 to 197 ms, the
+    doors' shared draws 131 to 279 ms, offer tiles 32 to 135 ms, the hands
+    65 to 135 ms; once 335 ms, where a long task drew no frame at all until
+    then. What a cap leaves to a frame: nothing in three visits; three
+    programs at 0.2 to 0.6 ms in one; in the one with the long task, five,
+    31 ms in all (the doors' lights 16.8 ms). Held,
+    its `visible` reads false, and what its owner sets meanwhile is kept and
+    given back. A world can hold its own late additions the same way:
+    `holdUntilWarm(group)` once, after adding it to the scene.
+  - **A world's own session features** (`sessionFeatures(...names)`, from
+    `nswp-sdk/arrive` and `nswp-sdk/three`, or `arriveImmersive({ features })`).
+    Every headset session the kit asks for (on arriving, at a press, and in the
+    browser's own way in, `offerSession`) asks for `local-floor` and
+    `hand-tracking` (`ARRIVE_SESSION_INIT`). A world that needs more, such as
+    `"layers"` for projection layers and multiview, or `"depth-sensing"`, adds
+    them here, in place of wrapping `navigator.xr.requestSession`. They are
+    always optional: a browser without one still gives the session, and
+    `session.enabledFeatures` says what it gave. Add them first thing, before
+    `arriveImmersive` asks (or give them to it as `features`): a session
+    already asked for keeps what it was asked with. `sessionInit()` is what
+    the kit asks with now.
   - **However early the grant.** A grant the browser gives before the world's
     modules have loaded is lost: nothing of the kit's is there yet to hear it
     (Worlds' perf-2040 probe of COMBATRIG, 2026-12-15). A world that wants it
@@ -1888,7 +1990,49 @@ in the visitor's saves for the world, and moves it each frame.
   guide (`sites/tour/src/main.ts`, its words in `guide.ts`) is the first:
   beside the first ring, in sight as visitors arrive, turned to whoever it
   talks with.
-- **Not yet:** its voice (CHIMERA, dialogue PR 4).
+- **A voice:** give `voice` (below) and each line is heard as well as shown.
+
+### A character's voice
+
+`nswp-sdk/voice`: a character's lines heard, in a voice made in the page by CHIMERA, a model of a body speaking. It
+is the playground's voice, moved into the kit (the owner, 2026-12-15: "Yes to all"). Nothing is recorded and nothing
+is sent anywhere: each line is made from its words on the visitor's own machine, and costs nothing.
+
+```ts
+import { createVoice } from "nswp-sdk/voice";
+const voice = createVoice({ out: { context: sounds.context, destination: sounds.input("effects") } });
+addTalk(controls, { who, name: "Guide", conversation, host, camera, parent: scene, presenting, voice });
+```
+
+In our own worlds' page it is one word: `kit.talk({ who, name, conversation, voice: true })`, or a voice given
+(`voice: "woman"`, or the numbers below).
+
+- **A world switches it on.** Its files (the engine, its pronunciation dictionary and its audio-thread script, 2.1 MB
+  with their licences: the kit's one copy of CHIMERA in `packages/sdk/assets/chimera/60ae9f9/` and the script in
+  `packages/sdk/assets/voice/`, `PROVENANCE.md`) are served by the world at `voice/kit/`. The
+  engine is WebAssembly, so the world's rules must allow it. In our worlds both are one word each in the world's
+  `sites/sites.json` entry, `"webassembly": true` and `"voice": true` (the build refuses the second without the
+  first), and only that world gets the files. The Tour is the first. A world that doesn't switch it on has none of it,
+  and doesn't fetch the module either: our page loads it when a character first asks.
+- **Where it can't speak** (no files, rules that refuse WebAssembly, a browser with no AudioWorklet, sound not let out
+  yet), nothing is heard, and every line is shown as ever. Nothing waits on it.
+- **Heard as the world's sound:** at the visitor's own effects volume, in the room's echo, through the one limiter,
+  and from where the character stands (`talkHeardFrom`: left or right of the way the visitor faces). "All sound off"
+  silences it. The press that uses the character is the press that lets sound out.
+- **Each character has its own voice,** drawn from its name, the same every visit and on every machine
+  (`voiceByName`); or one given: `"low"`, `"mid"`, `"high"`, `"woman"`, `"small"` (`LOOKS`), or the numbers that
+  differ (`{ pitch, rate, female, child, roughness, breathiness }`).
+- **No waiting:** a line is made a sentence at a time and heard once its first part is ready (`partsOf`); the lines a
+  character may say next are made while the visitor chooses (the runner's `expect`); each part made is kept in the
+  visitor's browser (`linesInBrowser`, at most 60 MB, the longest unused let go first), so the next visit has it at
+  once. A line that waited over 6 s behind the same voice is let go, not said late. The next line, closing the
+  panel, or walking away stops what is being said.
+- **Mood words:** a line may carry a cue in brackets before the words it colours, `"[whispers] Over here."`, and an
+  emoji. Neither is said: the cue shades the voice (softer, quicker, higher: `moodDials`), and only the cues on the
+  kit's list (`CUES`) pass. A bracket no one chose ("[explosion]") is dropped.
+- **For a trial:** `voice.status()` says how many lines were made and played, and how loud the last one was where it
+  left (`out`, from 0): a line really went out.
+- **A world with its own engine** (Godot) isn't given it: the kit's voice is a three.js world's for now.
 
 ### Who someone is
 
@@ -2493,6 +2637,62 @@ which nearly all do. And it is the second half of a rule whose first half is
 your host's: serve your page and scripts with `Cache-Control: no-cache`
 ([NSWP-09](../protocol/09-what-a-world-owes.md)).
 
+## The draw budget
+
+A headset pays for every draw call on its main thread, whatever its size:
+draws cost, triangles at these counts hardly do. So the kit holds every world
+to one budget **at its arrival, for each eye: 50 draws and 100,000
+triangles**. That is per view: a headset without multiview draws each eye on
+its own, so a whole frame is about twice that. Every GL draw counts, the
+kit's own menu, hands and rays included: a world can't hide a cost in the
+kit, nor the kit one in a world.
+
+Measure a build of this checkout, or any built world, from this repository:
+
+```sh
+npm run budget -- --site=grove                          # this checkout's build (npm run build first)
+npm run budget -- --dist=../my-world/dist               # any world's build folder, under its own vercel.json
+npm run budget -- --live=https://my-world.example/      # the live site, read only and sealed
+npm run budget -- --site=cathedral --at=0,-14 --yaw=0   # standing somewhere else, facing 0° (toward -z)
+```
+
+It serves the build under its own content rules, refuses every other host,
+answers every relay with nothing, and enters a made-up Quest 3 (iwer, both
+eyes, no multiview) by a press of **Enter VR**. Standing where the world puts
+a visitor (or at `--at=x,z`, the kit's `teleport`, turned by `--yaw`), it
+faces ahead, left, behind and right, still for 0.7 s and then counted for
+3 s each (`--seconds`). `--then=<file>` runs a script in the world's page
+once there, for a spot only the world's own code can reach.
+
+It prints a row for each facing: frames counted, draws and triangles a frame
+(the middle frame, and the most), the same for an eye (a frame's figure over
+the views the headset drew), and the WebGL programs and textures alive. Then
+the worst facing, and **within the budget** or **FAILED** with why. Over it,
+it names the ten biggest costs by draws in the worst facing: how many draws a
+frame and an eye, how many objects, their triangles, whose they are (`kit`
+for the kit's own, told by name: anything under `nswp-…`, the panels, the
+keyboard, the library, captions, floor marks, door offers; `world` for the
+rest), the material's type and name, and the mesh's name with its parents'.
+Objects alike are one row (`pew-#` for `pew-3` and `pew-12`). `--costs`
+names them when within too. Draws no three.js object made (a shadow map, a
+pass of the renderer's own, another engine's page) are one row of their own.
+
+It also fails on a console line `settleScenery: … moved after merging`, and
+on a `settleScenery` merge step longer than `--step-ms` (16), said on the
+console or as a performance measure: the kit's merging of still scenery says
+both. It fails, too, on any shader or WebGL line in the page's console (a
+program that didn't compile, a GL error, three's own warnings): those are
+printed, and it exits 3. Otherwise it exits 0 within, 1 over or failing, 2
+when nothing could be measured.
+Draws and triangles carry across machines; this machine's frame times don't,
+and it judges none.
+
+A trial of the kit's measures the same way, in its own page, from
+`trials/lib/draw-budget.mjs`: `prepareDrawBudget(context)` before the page is
+opened, then `measureDrawBudget(page, { at, draws, tris, seconds })` once the
+world is ready (it enters the headset if the page isn't in one), which gives
+`{ ok, text }`; `expectDrawBudget` throws with the table instead.
+
 ## Not built
 
 - **A look that follows the visitor from world to world.** Today each site
@@ -3072,9 +3272,55 @@ for someone no client brought). `createPortalGate` does it by itself, for
 the Room's doors, a hall's and a world's own; `{ main: false }` keeps a door
 plain, `{ main: true }` makes one the main place's door. Its light keeps its
 own colours, never its picture's; on a phone its tunnel draws fewer streaks,
-and where the visitor wants things still its streaks stand still. The engine
+and where the visitor wants things still its streaks stand still. It is two
+draws, as it stands in every world: the frame, its neon and the hyperspace in
+one (`mainDoorGeometry`, `mainDoorMaterial`), and its light with its sign in
+the other; its frame is 2,136 triangles (2,952 before 2026-12-15). The engine
 script asks the same (`NSWP.mainDoor`), so a Godot `NswpGate` draws the same
 door.
+
+**Every world has that door, placed by the kit** where the world placed none
+([the backlog](backlog/the-cyberspace-door.md), State 2026-12-15): a visitor
+whose client names a main place (Cyberspace, under BitPortal) finds its door
+near where they arrive, in sight. `mainDoorSpot({ at, yaw, canStand, doors })`
+says where: the first of the spots in `MAIN_DOOR_SPOTS`, all within 45° of
+the way they face as they arrive so it is in view at a desk and in a headset
+(to one side first, the right before the left since the welcome sign is a
+little to the left; then further out; straight ahead last), where the whole
+door with its wings, room in front to walk up to it and the floor back to
+them are all somewhere a visitor can stand (`canStand`), at least 3.5 m from
+the world's own doors, and hiding no more than a quarter of any of them as
+seen from where they arrive (`MAIN_DOOR_ROOM`). Nothing a visitor can't
+stand in stands between them and its opening: lines from where they arrive
+to its middle, the opening's sides and halfway are clear floor every quarter
+metre, so it is never behind a plinth, a lamp or a table that is a solid
+(`kit.solid`, the footprint `addPlinth`, `addLamp`, `addTable` and the like
+return; a line of sight may pass close by one, `canSee`), nor behind a
+world's sign hanging low enough to cover it (`kit.sign`), and never in front
+of the world's welcome sign as they arrive (`keepSeen`; "hides the welcome"). Its own floor is
+clear across its whole width, from just behind its face to the room in front.
+It
+faces them. `mainDoorTries` says why each spot before it was passed over ("no
+floor", "in the way", "near a door", "hides a door"). Where no spot is clear,
+the door still stands: on the least blocked spot (the fewest of its points
+not clear, the earlier spot of those as few; one near or hiding a world's
+door only where every spot is), and the page's console says once, as a
+warning, where it stood and why ("[nswp] The main door: no spot near where
+visitors arrive is clear…"; `leastBlocked` on that try). Leave some clear
+floor in sight of the arrival, or say `mainDoor: false`. It is walked
+into, pointed at ("Cyberspace, at portal.example") and pressed as any door,
+and it goes as that first row does (`portal.main`).
+
+- **Our worlds and the template** do it in their page: no change of a world's
+  own. A world that wants none says `mainDoor: false` (our worlds' config;
+  the template's `world.json` after its next release). One whose own doors
+  already lead to the main place gets no second.
+- **Nothing where nobody named one:** a visitor who came straight in (no
+  client), or whose client names none, or names one on another site than its
+  Airlock (dropped whole), has no such door.
+- **Another engine** asks the engine script (`NSWP.mainDoorPlaces`): the same
+  spots, each with the floor points it needs, to test with its own rays.
+  Godot's `NswpVisitor` does it by itself (`main_door`, on unless set off).
 
 - **On a flat screen,** say what is pointed at beside the controls:
   `controls.setTarget("The Tour, at tour.example", ["Five stops that teach
@@ -3084,3 +3330,124 @@ door.
   `sign.scale.copy(natural).multiplyScalar(viewScale(distance, { at: 6 }))`,
   where `at` is the distance it was made to be read from. It stops shrinking
   and growing at `least` and `most`.
+
+### Labels share one atlas
+
+Every label the kit writes is drawn from one shared atlas (`label-atlas.ts`):
+`textSprite` and `speechSprite`, so door names, the starter worlds' boards, the welcome
+sign, people's name cards and speech bubbles, and the soft glows of `createHalo` and
+`kit.halo` (added light comes out the same in any order, so all of a world's halos are
+one draw together). Each was a draw of its own (a
+sprite with its own texture); now every label on a page of the atlas is one
+draw, a page for each eye in a headset. Six of the eight starter worlds had
+their labels as their biggest cost (9 to 19 draws an eye).
+
+- **What a world maker does: nothing.** A label is still a `THREE.Sprite`, put
+  where you put it and following whatever it hangs from (a name card follows
+  its head). Move it, hide it (`visible`, or its material's), fade it
+  (`material.opacity`), turn off its depth test, give it a `renderOrder`, aim a
+  ray at it, and give it back with `material.map.dispose(); material.dispose()`
+  as before. It is drawn at the same canvas size, so it is as sharp as it was.
+- **New words on a label you keep:** `setLabelText(label, words)` from
+  `nswp-sdk/three` draws it again in place. Only its own rectangle is sent to
+  the graphics card; a label that grows past its rectangle moves to a new one.
+  It works on a label of its own too. Making a new label each time also works,
+  as long as you give the old one back.
+- **How it is drawn:** pages of 2064 × 2064 (two columns of labels, since
+  `textSprite` paints each 1024 wide, with a 4-pixel edge round each), labels packed in shelves with
+  their edges drawn again round them (so the page's smaller pictures never
+  bleed one label into the next), a new page when one is full. Each page is
+  one InstancedMesh of quads, turned to face the eye in the shader exactly as
+  three's sprite is (same middle, same size, rotation and size attenuation),
+  with each eye's own view in a headset. Labels in a different state (depth
+  test off, another `renderOrder`, other layers) are a mesh of their own on
+  that page. A page's labels are drawn farthest first, as three sorts sprites;
+  the page itself is sorted against other things seen through by the middle
+  of its labels.
+- **The way out:** `textSprite(text, color, width, { atlas: false })` and
+  `speechSprite(text, width, { atlas: false })` give a sprite of its own,
+  exactly as before. Use it for a label that must be sorted on its own against
+  something see-through right beside it. A label bigger than a page draws
+  itself the same way, by itself.
+- **What it costs a frame:** the atlas reads each label once a frame, when
+  three draws its scene (`scene.onBeforeRender`; a world's own is kept, set
+  before or after). Only labels drawn are written, nothing is made new, and a
+  page's figures are sent only when something on it changed.
+
+### Every door's offer tiles in one draw
+
+The columns of tiles beside the doors (`createDoorOffers`, door-offers.ts) are drawn together: every tile of every
+door in a scene is one draw (a draw for each eye in a headset), however many doors are in view. Each tile was a draw
+of its own once (eight draws an eye a door), then each door's column one: a hall of thirteen doors drew thirteen
+draws an eye for its tiles (BitPortal's Cyberspace, 2026-12-16), and draws one.
+
+- **What a world maker does: nothing.** A door's tiles stand where they did, for rays (`targets`, `offerOf`), drawn
+  by nothing, and so does its column (`offer-tiles`, a mesh that draws nothing). Pointing, the words in front of the
+  door, hiding a door (`visible`, its or anything over it) and `dispose` work as they did. A client that adds a
+  door's offers itself needs no `update`: the scene a column stands in is found on its own.
+- **How it is drawn:** an instanced mesh a scene and a page, `nswp offer tiles`, a quad an instance. Each time the
+  scene is drawn (its `onBeforeRender`, through `scene-frame.ts`, as the doorways and the label atlas are), each
+  tile three would draw is written in: where its column puts it, and its cell on the page. It is culled and sorted
+  round every tile drawn. Its program is made between frames before it is first shown (`holdUntilWarm`).
+- **The tile sheet:** every tile picture (its icon, lit or dark, pointed at or not, in the door's colour) has a
+  128-pixel cell on a shared 1024 × 1024 page; every door of a colour shows the same cells, so a page is nearly
+  always the only one. A page is made empty on the graphics card and never sent whole: each cell is sent on its own
+  the first time a scene showing it is drawn, as the label atlas sends its rectangles.
+- `offerTilesOf(scene)` gives a scene's meshes of tiles, for tests and the draw-budget trial.
+
+### Every window of water drawn together
+
+A doorway's window (`showThrough`, `createPortalWindow`), the water a door shows with its soft picture under it, was a
+draw of its own, a draw for each eye in a headset: thirteen draws an eye facing a hall of thirteen doors (BitPortal's
+Cyberspace, 2026-12-16). Now every window in a scene that shows only water, or water over its soft picture, is one
+draw (`window-batch.ts`), a draw for each arch shape it is cut out with (a doorway's, nearly always the only one).
+
+- **What a world maker does: nothing.** A window is still the mesh `showThrough` gave, where it was, with its own
+  material: `setPortalPicture`, `ripplePortal`, hiding it (`visible`, its own, its material's or anything's over it)
+  and `dispose` work as they did.
+- **Which windows are drawn together:** those showing water alone or over a soft picture of `HALL_SOFT_SIZE` (256 ×
+  128, a hall's). A window showing its full picture (or fading one in or out), one a ripple is spreading on, one
+  whose soft picture is another size, one that isn't a plane, or one its owner has hidden draws itself, as before,
+  and joins again once it doesn't. The water is the same either way: both draw from one shader body
+  (`windowFragment`), the window's own uniforms in one, its instance's in the other.
+- **How it is drawn:** an instanced mesh a scene and arch, `nswp portal windows`, a quad an instance, sized to each
+  window. A window is listed the first time it draws itself, with its scene; from then on, each time the scene is
+  drawn (its `onBeforeRender`, through `scene-frame.ts`), every listed window three would draw is written in (where it
+  stands, its water's time and stillness, its field colour, its soft picture's layer and how far it has faded up), and
+  its own material is left out of that drawing, put back as the drawing ends (`onSceneFrameEnd`). Its program is made
+  between frames before it is first shown (`holdUntilWarm`, `WARM.doorsWithinMs`); until then each window draws
+  itself.
+- **Soft pictures:** one texture array of 256 × 128 layers (`WINDOW_SOFT_LAYER`), 16 to start, twice as many when
+  every layer is shown at once, at most 256. Each picture is copied into its layer on the graphics card from the
+  copy three already holds, once, the first time the shared draw shows it; a picture no window shows gives up its
+  layer when another is needed, and one disposed gives it up at once.
+- `windowBatchesOf(scene)` gives a scene's shared draws, for tests and the draw-budget trial.
+
+### Every doorway's veil, light and frame drawn together
+
+Each doorway's opening (its veil, the honeycomb field that fills it) and its light (the glow round its arch and the
+pool on the floor) were two draws of its own, a draw for each eye in a headset. Now every doorway's veil in a scene is
+one draw, and every doorway's light another (`door-batch.ts`): two draws however many doorways are in view, a door
+hall's whole row included. With three doorways in view that is two draws an eye where it was six. Their frames too:
+every polished arch in a scene is one draw, and every neon one (a hall's `look: "neon"`, `frame: "wire"`) another,
+each in its doorway's colour, its lights answering its aim as its own material's did.
+
+- **What a world maker does: nothing.** A doorway's `target` is still the opening a ray meets, where it was, and its
+  light and frame still stand where they did; all three draw nothing themselves. `setGlow`, being aimed at, `showThrough`'s windows (in
+  front of the veil, as before), hiding a doorway (`visible`, its or anything over it) and `dispose` work as they did.
+- **One thing it asks:** a doorway's `update(t, dt)` each frame, as the kit's own places, door halls and worlds
+  already do. That is how its scene comes to draw it.
+- **How it is drawn:** instanced meshes a scene, `nswp door veils` (solid), `nswp door lights` (added light, at
+  `DOOR_GLOW_STRENGTH`), `nswp door frames` (alloy at a doorway's gloss) and `nswp door neon` (unlit, untouched by
+  tone mapping), the doorway's own shaders with its colour and aim read from its instance. Each time the
+  scene is drawn, after three has worked out where everything is, each doorway three would draw is written in: where
+  it stands, its colours and its aim. They are culled and sorted round the doorways drawn. The main place's door is
+  not among them: its frame, hyperspace, light and sign are its own two draws.
+- **Shared with the label atlas:** both gather what they draw from the scene's `onBeforeRender`, through one hook a
+  scene (`scene-frame.ts`), so neither takes the other's place, and a world's own `scene.onBeforeRender`, set before
+  or after, is kept and called first. A world may chain onto it the usual way (keep `scene.onBeforeRender` as its
+  previous, set a wrapper that calls it): each function set there is kept, newest last, and each call back into the
+  hook from within one goes on to the next older, so every wrapper and the kit's work run once a drawing. A plain
+  overwrite keeps the kit's work and drops what it overwrote; setting the previous back undoes the newest. (0.166.0
+  recursed when a world chained after the kit had hooked its scene: the stack ran out in an XR frame and the XR loop
+  stopped, COMBATRIG's staticScene.)

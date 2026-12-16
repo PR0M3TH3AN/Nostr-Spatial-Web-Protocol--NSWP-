@@ -12,7 +12,7 @@ scene is its own; nothing here is part of the protocol.
 
 | Piece | What it is | Where |
 |---|---|---|
-| The place | A sky, a ground ruled with light to the horizon, a skyline, dust in the air. About a dozen draw calls, no textures | `createEnvironment(accent, { ground })` |
+| The place | A sky, a ground ruled with light to the horizon, a skyline, dust in the air. Seven draw calls (the sky, the ground, its constellations as lines and points, every tower and arch of the skyline as one, the dust), no textures | `createEnvironment(accent, { ground })` |
 | The modelling kit | A builder that makes shapes in code (bevelled boxes with panels pressed in, profiles swept along a path or turned on a lathe) and hands back one mesh | `MeshBuilder` |
 | The surface | The one shader everything modelled is drawn in | `createAlloy(accent)` |
 | The parts | A doorway frame, a wall, furniture, sculptures, a tree: each a function that adds itself to a builder | `addWall`, `addBench`, `addTree`, `addKnot` … |

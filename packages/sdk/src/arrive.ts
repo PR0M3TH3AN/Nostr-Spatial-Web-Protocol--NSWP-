@@ -29,8 +29,33 @@
 import { DEFAULT_THEME } from "./ui/theme.js";
 import { whenSessionGranted } from "./ui/headset.js";
 
-/** What the kit asks a headset session for, here and in `addViewControls`: the same, so the one may stand for the other. */
+/**
+ * What the kit asks a headset session for, here and in `addViewControls`: the same, so the one may stand for the other.
+ * These are the kit's own; a world adds its own to every ask with `sessionFeatures`, and `sessionInit()` is what is
+ * asked with.
+ */
 export const ARRIVE_SESSION_INIT: XRSessionInit = { optionalFeatures: ["local-floor", "hand-tracking"] };
+
+/** The features a world has added to every headset session the kit asks for (`sessionFeatures`). */
+const added = new Set<string>();
+
+/**
+ * Ask every headset session the kit asks for, from now on, for these WebXR features too: `"layers"` (projection layers,
+ * which multiview needs), `"depth-sensing"`, `"hit-test"`, `"anchors"`, any the browser knows. In place of wrapping
+ * `navigator.xr.requestSession`. Always optional: a browser without one still gives the session, and the session's
+ * `enabledFeatures` says what it was given. Call it first thing, before `arriveImmersive` (or give them to it as
+ * `features`), so the session asked for on arriving has them too: a session already asked for keeps what it was
+ * asked with. A name given twice is asked for once.
+ */
+export function sessionFeatures(...names: string[]): void {
+  for (const name of names) if (typeof name === "string" && name) added.add(name);
+}
+
+/** What the kit asks a headset session for now: `ARRIVE_SESSION_INIT`, with any feature a world added. */
+export function sessionInit(): XRSessionInit {
+  const own = ARRIVE_SESSION_INIT.optionalFeatures ?? [];
+  return { ...ARRIVE_SESSION_INIT, optionalFeatures: [...new Set([...own, ...added])] };
+}
 
 /** The quiet room's card: its size in metres, how far ahead it hangs, and its picture's pixels. */
 export const ARRIVE_CARD = { wide: 1.2, tall: 0.3, ahead: 2, px: [1024, 256] as const } as const;
@@ -47,6 +72,8 @@ export interface ArriveImmersiveOptions {
    * never stops that.
    */
   immersive?: boolean;
+  /** WebXR features to ask every headset session for, this one first (`sessionFeatures`): `["layers"]`, say. */
+  features?: string[];
 }
 
 export interface ArrivalTimes {
@@ -94,6 +121,7 @@ const cameImmersive = ((): boolean => {
  * Call it first thing, before the scene is built. Calling it again does nothing.
  */
 export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
+  if (o.features) sessionFeatures(...o.features);
   if (wanted) return;
   wanted = true;
   times.called = performance.now();
@@ -102,7 +130,7 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
   const ask = (why: "grant" | "arrival") => {
     times.asked = performance.now();
     times.why = why;
-    asked = xr.requestSession("immersive-vr", ARRIVE_SESSION_INIT).then(
+    asked = xr.requestSession("immersive-vr", sessionInit()).then(
       (session) => {
         times.given = performance.now();
         session.addEventListener("end", () => {
@@ -137,7 +165,8 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
 /**
  * The session asked for on arriving, for the world's renderer to take over (`renderer.xr.setSession`, then
  * `sayInputSources(session)`, so its controllers reach the world): null if none
- * was asked for, or it was taken already. Once taken, the kit's quiet room stops drawing; the promise is null if the
+ * was asked for, or it was taken already. The kit's quiet room draws on until the world's own layer takes its place,
+ * so it is still up, and still moving, while the world makes its shader programs (warm.ts); the promise is null if the
  * browser refused it, or it ended before it was taken.
  */
 export function takeArrival(): Promise<XRSession | null> | null {
@@ -145,8 +174,6 @@ export function takeArrival(): Promise<XRSession | null> | null {
   taken = true;
   return asked.then((session) => {
     times.taken = performance.now();
-    holding?.stop();
-    holding = null;
     return session && !ended.has(session) ? session : null;
   });
 }
@@ -289,8 +316,11 @@ void main() {
   const start = performance.now();
   const frame = (_now: number, f: XRFrame) => {
     if (stopped) return;
-    session.requestAnimationFrame(frame);
     const layer = session.renderState.baseLayer;
+    // The world's own layer has taken its place (`renderer.xr.setSession`): the quiet room is done. Until then it draws
+    // on, taken or not, while the world makes its programs behind it (warm.ts), rather than standing still.
+    if (layer && layer !== mine) return void quiet.stop();
+    session.requestAnimationFrame(frame);
     if (!layer) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
     gl.clearColor(glass[0] * 0.35, glass[1] * 0.35, glass[2] * 0.35, 1);
@@ -318,8 +348,9 @@ void main() {
     }
   };
   session.requestAnimationFrame(frame);
-  return {
+  const quiet = {
     stop() {
+      if (stopped) return;
       stopped = true;
       // Let go of its context once the world's own layer has taken its place (or the session ended): never before,
       // so the headset is never shown a layer whose context is gone. A quarter of a second at a time, ten seconds at most.
@@ -332,4 +363,5 @@ void main() {
       setTimeout(release, 0);
     },
   };
+  return quiet;
 }

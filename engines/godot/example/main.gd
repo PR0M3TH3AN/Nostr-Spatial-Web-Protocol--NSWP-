@@ -282,6 +282,27 @@ func _arrival_words() -> String:
 # ------------------------------------------------------------------------ for tests
 
 ## Says where things stand on the page itself, so that a test in a browser can read it.
+## The door to the main place the kit stood by itself (`NswpVisitor.main_door`), if any: where it
+## is, and where its middle is on the screen. For the trials, as `_report`.
+func _main_door_report(eyes: Camera3D) -> Variant:
+	var door := get_node_or_null("NswpMainDoor") as NswpGate
+	if door == null:
+		return null
+	var mid := door.global_position + Vector3(0.0, 1.3, 0.0)
+	var on := eyes.unproject_position(mid)
+	# The floor a metre and a half in front of it, where a press walks them up to it.
+	var front := door.global_position + door.global_transform.basis.z * 1.5
+	var floor_on := eyes.unproject_position(front)
+	return {
+		"at": [snappedf(door.global_position.x, 0.01), snappedf(door.global_position.z, 0.01)],
+		"url": door.url,
+		"main": door.main,
+		"screen": [roundi(on.x), roundi(on.y)],
+		"front": [roundi(floor_on.x), roundi(floor_on.y)],
+		"ahead": not eyes.is_position_behind(mid),
+	}
+
+
 ## Nothing a world needs: take it out of your own.
 func _report() -> void:
 	if not OS.has_feature("web"):
@@ -323,6 +344,8 @@ func _report() -> void:
 		"hands": _visitor.hands_report(),
 		"notes": _notes,
 		"room_said": _room_said,
+		"main_door": _main_door_report(eyes),
+		"main_door_tried": Nswp.main_door_tried,
 	})
 	# A value a test says to the room for this world: `window.nswpRoomSay`, as JSON [name, value,
 	# n] (n only makes a repeat a change). Taken only when it changes; what `room_say` gave is

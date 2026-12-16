@@ -15,7 +15,7 @@
 //   npm run trial -- trials/tour-guide.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://tour.test";
@@ -214,7 +214,7 @@ try {
       await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
       await page.waitForTimeout(150);
       await frames(2);
-      await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+      await releaseRead(page);
       await frames(2);
       await page.waitForTimeout(400);
     };

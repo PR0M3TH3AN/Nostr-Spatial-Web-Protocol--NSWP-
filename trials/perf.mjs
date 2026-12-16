@@ -60,6 +60,8 @@
 //   measuring NSWP 1323's worst case).
 //   --init=<file> adds that script to every page and frame before anything of their own, beside the harness's: to keep
 //   hold of what a page makes (its three.js scenes through __THREE_DEVTOOLS__, say) for a --try script to read.
+//   --after=<file> runs that script in the drawing frame once the window is measured (after a headset's press), and
+//   prints what it says: to read what an --init script kept over the whole visit.
 //   --settle=<s> waits at most s seconds for the page to settle (no request for three seconds; 30 by default): a world
 //   that streams music for a minute and more is measured while it does, and a soak stays within the lock's 10 minutes.
 // "brotli" is what brotli would send of the files served by settle (files already squeezed count as they are), worked
@@ -68,14 +70,10 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { brotliCompress } from "node:zlib";
-import { SEALED, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, fulfill } from "./lib.mjs";
+import { GL_COUNT as INSTRUMENT, IWER, TYPES, contentRules, flag } from "./lib/measure.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
-const flag = (name, dflt) => {
-  const a = process.argv.find((x) => x === `--${name}` || x.startsWith(`--${name}=`));
-  if (!a) return dflt;
-  return a.includes("=") ? a.slice(a.indexOf("=") + 1) : "1";
-};
 const SITE = flag("site");
 // --live=<https://a.site>: the live site itself, read only (GET and HEAD), sealed: Chrome resolves no other host, and
 // relays are this script's stand-ins. Nothing is built or served from here.
@@ -96,25 +94,20 @@ const OUT = flag("out");
 const TRY = flag("try") ? readFileSync(flag("try"), "utf8") : null;
 const THEN = flag("then") ? readFileSync(flag("then"), "utf8") : null;
 const INIT = flag("init") ? readFileSync(flag("init"), "utf8") : null;
+const AFTER = flag("after") ? readFileSync(flag("after"), "utf8") : null;
 const SETTLE_MOST = Number(flag("settle", 30));
 const AB = !!flag("ab") && !!TRY;
+// --from-load=N: the arrival, not the settled world. The CPU profile and the long tasks run from the first byte, the
+// press comes as soon as the world is ready (no settling first), and N seconds after the press it all stops: each long
+// task is printed with when it began and what spent it. No window, no summary; --out keeps the tracks and, beside
+// it, each visit's raw .cpuprofile.
+const FROM_LOAD = Number(flag("from-load", 0));
 const REFUSE = flag("refuse") ? new RegExp(flag("refuse")) : null;
 const WAYS = AB ? DEVICES.flatMap((d) => [d, `${d}+try`]) : DEVICES;
 const SOFTWARE = !!flag("software");
 const CAPPED = !!flag("capped");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".woff2": "font/woff2", ".wasm": "application/wasm", ".txt": "text/plain", ".ktx2": "image/ktx2", ".bin": "application/octet-stream" };
-const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
-// A build folder's own content rules: this checkout's sites through the kit's reader; another's (BitPortal's) from its vercel.json.
-const rulesFor = (() => {
-  if (LIVE) return () => ({});
-  if (!existsSync(join(DIST, "vercel.json"))) return siteRules(DIST);
-  const v = JSON.parse(readFileSync(join(DIST, "vercel.json"), "utf8"));
-  const kept = (v.headers ?? []).map((r) => ({ fits: new RegExp(`^${r.source}$`), headers: Object.fromEntries((r.headers ?? []).filter((h) => !/^cache-control$/i.test(h.key)).map((h) => [h.key, h.value])) }));
-  const rewrites = (v.rewrites ?? []).map((r) => ({ fits: new RegExp(`^${r.source}/?$`), to: r.destination }));
-  const fn = (p) => Object.assign({}, ...kept.filter((r) => r.fits.test(p)).map((r) => r.headers));
-  fn.rewrite = (p) => rewrites.find((r) => r.fits.test(p))?.to ?? p;
-  return fn;
-})();
+// A build folder's own content rules (trials/lib/measure.mjs).
+const rulesFor = contentRules(DIST, LIVE);
 // What brotli would send of a file, once per file. Asked for after a visit, and worked out on libuv's own threads: done
 // while the request waited, a big script's answer was held for its compression (a second and more at the top quality).
 const SQUEEZED = /\.(webp|png|jpe?g|gif|avif|ogg|opus|mp3|m4a|mp4|webm|weba|glb|wasm|woff2|ktx2)$/;
@@ -125,128 +118,7 @@ const brotli = (file, length) => {
   return brotliOf.get(file);
 };
 
-// In every page and frame, before anything of the page's own: WebGL's own counts, frames, long tasks.
-const INSTRUMENT = `(() => {
-  if (window.__perf) return;
-  const P = window.__perf = { frames: [], work: [], gl: [], firstDraw: null, ready: null, long: [], loaf: [], live: { tex: 0, buf: 0, prog: 0, texBytes: 0 }, made: { tex: 0, buf: 0, prog: 0, ctx: 0 }, uploadsBy: {}, paramStacks: new Map() };
-  const now = () => performance.now();
-  let f = { getParams: 0, calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 };
-  const zero = () => ({ getParams: 0, calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 });
-  const texSize = new WeakMap();
-  const bound = new WeakMap();
-  const triangles = (mode, count, n) => (mode === 4 ? count / 3 : mode === 5 || mode === 6 ? Math.max(0, count - 2) : 0) * (n || 1);
-  const wrapGl = (gl) => {
-    if (!gl || gl.__perf) return gl;
-    gl.__perf = true;
-    P.made.ctx++;
-    const wrap = (name, fn) => { const o = gl[name]; if (typeof o !== "function") return; gl[name] = function (...a) { return fn.call(this, o, a); }; };
-    const draw = (mode, count, n) => { f.calls++; f.tris += triangles(mode, count, n); if (P.firstDraw === null) P.firstDraw = now(); };
-    wrap("drawArrays", function (o, a) { draw(a[0], a[2], 1); return o.apply(this, a); });
-    wrap("drawElements", function (o, a) { draw(a[0], a[1], 1); return o.apply(this, a); });
-    wrap("drawArraysInstanced", function (o, a) { draw(a[0], a[2], a[3]); return o.apply(this, a); });
-    wrap("drawElementsInstanced", function (o, a) { draw(a[0], a[1], a[4]); return o.apply(this, a); });
-    wrap("drawRangeElements", function (o, a) { draw(a[0], a[3], 1); return o.apply(this, a); });
-    wrap("createTexture", function (o, a) { P.live.tex++; P.made.tex++; return o.apply(this, a); });
-    wrap("deleteTexture", function (o, a) { if (a[0]) { P.live.tex--; P.live.texBytes -= texSize.get(a[0]) || 0; texSize.delete(a[0]); } return o.apply(this, a); });
-    wrap("bindTexture", function (o, a) { bound.set(gl, a[1]); return o.apply(this, a); });
-    wrap("createBuffer", function (o, a) { P.live.buf++; P.made.buf++; return o.apply(this, a); });
-    wrap("deleteBuffer", function (o, a) { if (a[0]) P.live.buf--; return o.apply(this, a); });
-    wrap("createProgram", function (o, a) { P.live.prog++; P.made.prog++; f.programs++; return o.apply(this, a); });
-    wrap("deleteProgram", function (o, a) { if (a[0]) P.live.prog--; return o.apply(this, a); });
-    wrap("linkProgram", function (o, a) { const t = now(); const r = o.apply(this, a); const d = now() - t; f.links++; f.linkMs += d; return r; });
-    // Uploads: how long each held the thread, and roughly how many bytes (width x height x 4, x depth).
-    const upload = (bytes) => function (o, a) {
-      const t = now();
-      const r = o.apply(this, a);
-      const d = now() - t;
-      f.uploads++; f.uploadMs += d; if (d > f.uploadMax) f.uploadMax = d;
-      const b = bytes(a); f.uploadBytes += b;
-      const src = a[a.length - 1];
-      const key = (src && typeof src === "object" && !ArrayBuffer.isView(src) ? src.constructor.name : "data") + " " + (src?.width ?? a[3]) + "x" + (src?.height ?? a[4]);
-      const u = (P.uploadsBy[key] ??= { n: 0, ms: 0 }); u.n++; u.ms += d;
-      const tex = bound.get(gl);
-      if (tex && b && a[1] === 0) { const was = texSize.get(tex) || 0; texSize.set(tex, b); P.live.texBytes += b - was; }
-      return r;
-    };
-    const dims = (a) => {
-      // texImage2D(target, level, internalformat, width, height, border, format, type, src) or (target, level, internalformat, format, type, source)
-      if (a.length >= 8 && typeof a[3] === "number") return a[3] * a[4] * 4;
-      const s = a[a.length - 1];
-      const w = s?.naturalWidth || s?.videoWidth || s?.displayWidth || s?.width || 0;
-      const h = s?.naturalHeight || s?.videoHeight || s?.displayHeight || s?.height || 0;
-      return w * h * 4;
-    };
-    wrap("texImage2D", upload(dims));
-    wrap("texSubImage2D", upload((a) => (a.length >= 9 && typeof a[4] === "number" ? a[4] * a[5] * 4 : dims(a))));
-    wrap("texImage3D", upload((a) => (a.length >= 9 ? a[3] * a[4] * a[5] * 4 : 0)));
-    wrap("texStorage2D", upload((a) => a[3] * a[4] * 4 * (a[1] > 1 ? 1.33 : 1)));
-    wrap("compressedTexImage2D", upload((a) => a[a.length - 1]?.byteLength || 0));
-    // getParameter waits on the graphics process: who asks, and how often.
-    wrap("getParameter", function (o, a) {
-      f.getParams++;
-      if (P.paramStacks.size < 12 || Math.random() < 0.002) {
-        const st = (new Error().stack || "").split(String.fromCharCode(10)).slice(2, 7).map((l) => l.trim().replace(/^at /, "").split(location.origin + "/").join("")).join(" < ");
-        P.paramStacks.set(a[0] + " " + st, (P.paramStacks.get(a[0] + " " + st) || 0) + 1);
-      }
-      return o.apply(this, a);
-    });
-    wrap("bufferData", function (o, a) { f.bufBytes += typeof a[1] === "number" ? a[1] : a[1]?.byteLength || 0; return o.apply(this, a); });
-    wrap("bufferSubData", function (o, a) { f.bufBytes += a[2]?.byteLength || 0; return o.apply(this, a); });
-    return gl;
-  };
-  for (const C of [HTMLCanvasElement, typeof OffscreenCanvas === "function" ? OffscreenCanvas : null]) {
-    if (!C) continue;
-    const get = C.prototype.getContext;
-    C.prototype.getContext = function (kind, ...rest) {
-      const ctx = get.call(this, kind, ...rest);
-      return /webgl/.test(String(kind)) ? wrapGl(ctx) : ctx;
-    };
-  }
-  // Each frame: the gap since the last, and what WebGL did in it. This callback is the first asked for, so it runs
-  // first in each frame and closes the one before.
-  let last = null;
-  const tick = (t) => {
-    if (last !== null) { P.frames.push(t - last); P.gl.push(f); }
-    f = zero();
-    last = t;
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-  // The script time inside each frame's callbacks, the page's and a headset session's.
-  let work = 0, workAt = -1;
-  const timed = (cb) => function (t, ...rest) {
-    const s = now();
-    try { return cb.call(this, t, ...rest); } finally {
-      const frame = Math.round(t);
-      if (frame !== workAt) { if (workAt >= 0) P.work.push(work); work = 0; workAt = frame; }
-      work += now() - s;
-    }
-  };
-  const raf = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (cb) => raf(cb === tick ? cb : timed(cb));
-  const xrRaf = globalThis.XRSession?.prototype?.requestAnimationFrame;
-  P.xrFrames = 0;
-  const patchXr = () => {
-    const S = globalThis.XRSession;
-    if (!S || S.prototype.__perf) return;
-    S.prototype.__perf = true;
-    const o = S.prototype.requestAnimationFrame;
-    S.prototype.requestAnimationFrame = function (cb) { return o.call(this, timed(function (t, fr) { P.xrFrames++; return cb.call(this, t, fr); })); };
-  };
-  patchXr();
-  P.patchXr = patchXr;
-  try {
-    new PerformanceObserver((l) => { for (const e of l.getEntries()) P.long.push({ at: Math.round(e.startTime), ms: Math.round(e.duration) }); }).observe({ type: "longtask", buffered: true });
-  } catch {}
-  try {
-    new PerformanceObserver((l) => {
-      for (const e of l.getEntries()) P.loaf.push({ at: Math.round(e.startTime), ms: Math.round(e.duration), blocking: Math.round(e.blockingDuration || 0), render: Math.round((e.startTime + e.duration) - (e.renderStart || e.startTime + e.duration)), scripts: (e.scripts || []).map((s) => ({ ms: Math.round(s.duration), what: s.invoker || s.invokerType, fn: s.sourceFunctionName, at: (s.sourceURL || "").split("/").pop() + ":" + s.sourceCharPosition })) });
-    }).observe({ type: "long-animation-frame", buffered: true });
-  } catch {}
-  const readyAt = setInterval(() => {
-    if (P.ready === null && (window.__nswpTest?.state?.ready === true || window.__bitportalTest?.state?.ready === true)) { P.ready = now(); clearInterval(readyAt); }
-  }, 50);
-})();`;
+// In every page and frame, before anything of the page's own: WebGL's own counts, frames, long tasks (trials/lib/measure.mjs).
 
 const r1 = (n) => (n == null || Number.isNaN(n) ? null : Math.round(n * 10) / 10);
 const quant = (xs, q) => {
@@ -402,7 +274,10 @@ async function visit(device, tryScript = TRY) {
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Performance.enable");
-  if (device === "phone") await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  // --cpu=N slows the processor N times on every device (the phone is slowed 4x without it): a Quest's arrival read on
+  // a laptop, whose tasks are otherwise too short to count as long.
+  const slow = Number(flag("cpu", 0)) || (device === "phone" ? 4 : 0);
+  if (slow > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: slow });
   const until = async (ask, ms) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
   // The frame that draws: the one whose page made a WebGL context (a world framed in BitPortal's shell, say).
   const drawing = async () => {
@@ -410,13 +285,20 @@ async function visit(device, tryScript = TRY) {
     for (const fr of page.frames()) if (await fr.evaluate(() => (window.__perf?.made.ctx ?? 0) > 0).catch(() => false)) return fr;
     return page.mainFrame();
   };
+  let profileAt = null;
+  if (FROM_LOAD) {
+    await cdp.send("Profiler.enable");
+    await cdp.send("Profiler.setSamplingInterval", { interval: 500 });
+    await cdp.send("Profiler.start");
+    profileAt = Date.now();
+  }
   await page.goto(`${ORIGIN}${PATH}`, { timeout: 180000, waitUntil: "commit" });
   // Ready: the world's own word where it gives one; a page with no test hook (a live site may have none) is taken as
   // ready ten seconds after its first frame.
   const readyOk = await until(async () => { const fr = await drawing(); return fr.evaluate(() => window.__perf?.ready != null || (window.__perf?.firstDraw != null && !window.__nswpTest && performance.now() - window.__perf.firstDraw > 10000 && ((window.__perf.ready = window.__perf.firstDraw), true))); }, 180000);
   let fr = await drawing();
   // Settled: no request for three seconds, --settle seconds at most.
-  const settledOk = !!(await until(() => Date.now() - net.lastAt > 3000, SETTLE_MOST * 1000));
+  const settledOk = FROM_LOAD ? false : !!(await until(() => Date.now() - net.lastAt > 3000, SETTLE_MOST * 1000));
   const loadOf = await fr.evaluate(() => {
     const nav = performance.getEntriesByType("navigation")[0];
     const fcp = performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? null;
@@ -432,12 +314,36 @@ async function visit(device, tryScript = TRY) {
   if (PRESS_NOTHING) {
     // Nothing pressed: the page as it stands for someone who has only arrived.
   } else if (device === "headset") {
-    const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
-    const b = await enter.boundingBox({ timeout: 15000 }).catch(() => null);
+    // Enter VR's box read in one call in the page, from the HUD's open shadow root. At a slowed processor (--cpu) a
+    // locator's short waits time out on the busy page and read a shown key as missing (2026-12-16: the key was shown
+    // from the first look, nothing hid it, and the bar was never rebuilt).
+    const enterBox = () =>
+      page.evaluate(() => {
+        const s = document.querySelector("nswp-hud")?.shadowRoot;
+        const b = s && [...s.querySelectorAll("button")].find((x) => /^Enter VR/.test(x.getAttribute("aria-label") || x.textContent || "") && x.getClientRects().length);
+        if (!b) return null;
+        const r = b.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      }, undefined).catch(() => null);
+    let b = null;
+    for (const end = Date.now() + (slow > 1 ? 45000 : 15000); !b && Date.now() < end; ) {
+      b = await enterBox();
+      if (!b) await page.waitForTimeout(500);
+    }
     if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-    await until(() => fr.evaluate(() => window.__nswpTest?.state?.xr === "presenting" || window.__perf.xrFrames > 30), 30000);
+    else {
+      const shown = await page.locator("nswp-hud").getByRole("button").evaluateAll((bs) => bs.map((x) => `${(x.getAttribute("aria-label") || x.textContent || "").trim().slice(0, 30)}${x.getClientRects().length ? "" : " (hidden)"}`)).catch((e) => [String(e).slice(0, 80)]);
+      errors.push(`headset: no Enter VR button in nswp-hud to press; its buttons: ${JSON.stringify(shown.slice(0, 30))}`);
+    }
+    const pressedAt = await fr.evaluate(() => performance.now()).catch(() => null);
+    // In session: the made-up headset's own word (its frames are not counted under iwer: XRSession's own
+    // requestAnimationFrame is not the one the page calls), else the world's, else frames counted.
+    const inSession = await until(async () => (await page.evaluate(() => !!window.__xr?.activeSession).catch(() => false)) || fr.evaluate(() => window.__nswpTest?.state?.xr === "presenting" || window.__perf.xrFrames > 30), 30000);
+    if (!inSession) errors.push("headset: no XR session 30 s after the press: this run measured a flat page");
+    if (FROM_LOAD) { const t = await arrival(device, fr, cdp, profileAt, pressedAt, errors); await ctx.close(); return t; }
     await page.waitForTimeout(2000);
   } else if (device === "phone") await page.touchscreen.tap(195, 420).catch(() => {});
+  if (FROM_LOAD) { const t = await arrival(device, fr, cdp, profileAt, await fr.evaluate(() => performance.now()).catch(() => null), errors); await ctx.close(); return t; }
   const pressAt = Date.now();
   // --then=<file>: after the press, awaited, right before the window. A desk is clicked in its middle first.
   if (THEN) {
@@ -453,14 +359,16 @@ async function visit(device, tryScript = TRY) {
   };
   const heardBefore = (await heardNow()).length;
   // The window: SECONDS, a quarter facing each way. Counters cleared at its start.
-  await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.work = []; P.gl = []; P.long = []; P.loaf = []; P.xr0 = P.xrFrames; P.uploadsBy = {}; P.paramStacks = new Map(); });
+  await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.frameAt = []; P.work = []; P.xrWork = []; P.iwer = []; P.gl = []; P.long = []; P.loaf = []; P.xr0 = P.xrFrames; P.uploadsBy = {}; P.paramStacks = new Map(); });
   const busy0 = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
   const wall0 = Date.now();
   let profile = null;
+  let profiledAt = null;
   if (PROFILE) {
     await cdp.send("Profiler.enable");
     await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
     await cdp.send("Profiler.start");
+    profiledAt = Date.now();
   }
   const facing = await fr.evaluate(() => typeof window.__nswpTest?.face === "function");
   for (let q = 0; q < 4; q++) {
@@ -468,8 +376,18 @@ async function visit(device, tryScript = TRY) {
     if (device === "headset") await page.evaluate((d) => { const xr = window.__xr; if (xr?.quaternion?.set) { const a = (d * Math.PI) / 180; xr.quaternion.set(0, Math.sin(a / 2), 0, Math.cos(a / 2)); } }, q * 90).catch(() => {});
     await page.waitForTimeout((SECONDS * 1000) / 4);
   }
-  if (PROFILE) profile = (await cdp.send("Profiler.stop")).profile;
+  let raw = null;
+  if (PROFILE) {
+    profile = (await cdp.send("Profiler.stop")).profile;
+    // With --out, the whole profile and each frame's time on the page's clock, to tell what ran in the slow frames.
+    if (OUT) raw = { profile, profiledAt, ...(await fr.evaluate(() => ({ origin: performance.timeOrigin, frameAt: window.__perf.frameAt, frames: window.__perf.frames, work: window.__perf.work })).catch(() => ({}))) };
+  }
   const wall = (Date.now() - wall0) / 1000;
+  // --after=<file>: a script run in the drawing frame once the window is measured (after a headset's press), printed.
+  if (AFTER) {
+    const said = await fr.evaluate(AFTER).catch((e) => `--after: ${String(e).slice(0, 200)}`);
+    if (said !== undefined) console.log(`  --after said: ${JSON.stringify(said)}`);
+  }
   const busy1 = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
   const win = await fr.evaluate(() => {
     const P = window.__perf;
@@ -508,7 +426,7 @@ async function visit(device, tryScript = TRY) {
         census.hiddenBones = hiddenBones;
       }
     } catch {}
-    return { census, paramStacks: [...P.paramStacks.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6), frames: P.frames, work: P.work, gl: P.gl, long: P.long, loaf: P.loaf, live: P.live, made: P.made, uploadsBy: P.uploadsBy, xr: P.xrFrames - (P.xr0 ?? 0), drawn: window.__nswpTest?.drawn?.() ?? null };
+    return { census, paramStacks: [...P.paramStacks.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6), frames: P.frames, work: P.work, xrWork: P.xrWork, iwer: P.iwer, gl: P.gl, long: P.long, loaf: P.loaf, live: P.live, made: P.made, uploadsBy: P.uploadsBy, xr: P.xrFrames - (P.xr0 ?? 0), drawn: window.__nswpTest?.drawn?.() ?? null };
   });
   // Memory after a collection.
   await cdp.send("HeapProfiler.collectGarbage").catch(() => {});
@@ -518,7 +436,7 @@ async function visit(device, tryScript = TRY) {
   const soak = [];
   if (SOAK) {
     for (let minute = 1; minute <= SOAK; minute++) {
-      await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.work = []; P.gl = []; P.long = []; });
+      await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.frameAt = []; P.work = []; P.xrWork = []; P.iwer = []; P.gl = []; P.long = []; });
       const sock0 = relays.opened, req0 = relays.reqs, rq0 = net.requests;
       await page.waitForTimeout(60000);
       const w = await fr.evaluate(() => { const P = window.__perf; return { frames: P.frames, work: P.work, long: P.long.length, live: P.live, made: P.made }; });
@@ -558,6 +476,10 @@ async function visit(device, tryScript = TRY) {
       xrFrames: win.xr,
       workP50: r1(quant(win.work, 0.5)),
       workP95: r1(quant(win.work, 0.95)),
+      // In a headset: the page's own frame (inside the session's callbacks), and the made-up headset's clear-value reads.
+      xrWorkP50: r1(quant(win.xrWork.filter((x) => x > 0), 0.5)),
+      xrWorkP95: r1(quant(win.xrWork.filter((x) => x > 0), 0.95)),
+      iwerP50: r1(quant(win.iwer, 0.5)),
     },
     gl: {
       getParamsP50: quant(per("getParams"), 0.5),
@@ -589,7 +511,58 @@ async function visit(device, tryScript = TRY) {
     soak,
     heard: { beforePress: heardBefore, all: heardEnd.length, first: heardEnd[0] ?? null, last: heardEnd.at(-1) ?? null },
     profile: top,
+    ...(raw ? { raw } : {}),
   };
+}
+
+/**
+ * --from-load: FROM_LOAD seconds after the press, the arrival's long tasks from the first byte, each with the functions
+ * that spent it (by self time, and by time inside them), read from a profile started before the page was asked for.
+ */
+async function arrival(device, fr, cdp, profileAt, pressedAt, errors) {
+  await new Promise((ok) => setTimeout(ok, FROM_LOAD * 1000));
+  const profile = (await cdp.send("Profiler.stop")).profile;
+  const page = await fr.evaluate(() => ({ origin: performance.timeOrigin, now: performance.now(), long: window.__perf.long, loaf: window.__perf.loaf, xr: window.__perf.xrFrames, ready: window.__perf.ready, firstDraw: window.__perf.firstDraw }));
+  // Each sample's time on the page's clock: the profile began at profileAt (wall), the page's clock at its timeOrigin.
+  const byId = new Map(profile.nodes.map((x) => [x.id, x]));
+  const parent = new Map();
+  for (const x of profile.nodes) for (const c of x.children ?? []) parent.set(c, x.id);
+  const name = (cf) => `${cf.functionName || "(anon)"} ${cf.url.split("/").pop()}:${cf.lineNumber + 1}`;
+  const samples = [];
+  let ts = profile.startTime;
+  for (let i = 0; i < profile.samples.length; i++) {
+    ts += profile.timeDeltas[i] ?? 0;
+    samples.push({ at: profileAt - page.origin + (ts - profile.startTime) / 1000, id: profile.samples[i], us: profile.timeDeltas[i + 1] ?? 0 });
+  }
+  const spent = (from, to, n) => {
+    const self = new Map(), inside = new Map();
+    let total = 0;
+    for (const s of samples) {
+      if (s.at < from || s.at >= to) continue;
+      total += s.us;
+      const k = name(byId.get(s.id).callFrame);
+      self.set(k, (self.get(k) ?? 0) + s.us);
+      const seen = new Set();
+      for (let id = s.id; id != null; id = parent.get(id)) {
+        const cf = byId.get(id).callFrame;
+        if (!cf.url) continue;
+        const key = name(cf);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        inside.set(key, (inside.get(key) ?? 0) + s.us);
+      }
+    }
+    const top = (m) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([fn, us]) => ({ fn, ms: r1(us / 1000) }));
+    return { ms: r1(total / 1000), self: top(self), inside: top(inside) };
+  };
+  const long = page.long.map((l) => ({ ...l, spent: spent(l.at, l.at + l.ms, 6) }));
+  const track = {
+    device, load: load(), pressedAt: pressedAt == null ? null : Math.round(pressedAt), readyAt: page.ready == null ? null : Math.round(page.ready), firstDrawAt: page.firstDraw == null ? null : Math.round(page.firstDraw), endAt: Math.round(page.now), xrFrames: page.xr,
+    long, longMs: sum(long.map((l) => l.ms)), loaf: page.loaf.slice().sort((a, b) => b.ms - a.ms).slice(0, 12),
+    whole: spent(0, page.now, 25), errors,
+  };
+  track.raw = profile;
+  return track;
 }
 
 /** The functions a CPU profile spent most time in, by self time. */
@@ -621,14 +594,30 @@ try {
       const r = await visit(device.replace(/\+try$/, ""), AB ? (device.endsWith("+try") ? TRY : null) : TRY);
       r.device = device;
       r.run = run;
+      if (!FROM_LOAD && r.raw) {
+        writeFileSync(`${OUT.replace(/\.json$/, "")}-${device}-${run}.frames-profile.json`, JSON.stringify(r.raw));
+        delete r.raw;
+      }
+      if (FROM_LOAD) {
+        if (OUT) writeFileSync(`${OUT.replace(/\.json$/, "")}-${device}-${run}.cpuprofile`, JSON.stringify(r.raw));
+        delete r.raw;
+        results.runs.push(r);
+        console.log(`${device} run ${run} (load ${r.load}): ready at ${r.readyAt} ms, first draw ${r.firstDrawAt}, pressed ${r.pressedAt}, to ${r.endAt}; ${r.long.length} long tasks, ${r.longMs} ms; ${r.xrFrames} XR frames${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
+        for (const l of r.long) console.log(`  at ${String(l.at).padStart(6)} ms  ${String(l.ms).padStart(5)} ms   ${l.spent.inside.slice(0, 4).map((f) => `${f.fn} ${f.ms}`).join(" | ")}\n${" ".repeat(28)}self: ${l.spent.self.slice(0, 4).map((f) => `${f.fn} ${f.ms}`).join(" | ")}`);
+        continue;
+      }
       results.runs.push(r);
-      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms${r.loadMs.settleCapped ? ` (settle capped at ${SETTLE_MOST} s)` : ""}, ${r.loaded.distinct} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)})${r.loaded.repeated ? ` + ${r.loaded.repeated} repeated (${r1(r.loaded.repeatedBytes / 1e6)} MB a cache would keep)` : ""}, frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, heard ${r.heard.all}, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
+      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms${r.loadMs.settleCapped ? ` (settle capped at ${SETTLE_MOST} s)` : ""}, ${r.loaded.distinct} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)})${r.loaded.repeated ? ` + ${r.loaded.repeated} repeated (${r1(r.loaded.repeatedBytes / 1e6)} MB a cache would keep)` : ""}, frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms${r.frames.xrWorkP50 ? ` (the page's headset frame ${r.frames.xrWorkP50}, p95 ${r.frames.xrWorkP95}; the made-up headset's reads ${r.frames.iwerP50})` : ""}, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, heard ${r.heard.all}, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
       if (r.profile) for (const p of r.profile) console.log(`    ${String(p.ms).padStart(8)} ms ${String(p.share).padStart(5)}%  ${p.fn}`);
     }
 } finally {
   await browser.close();
 }
 
+if (FROM_LOAD) {
+  if (OUT) writeFileSync(OUT, JSON.stringify(results, null, 1));
+  process.exit(0);
+}
 // Each device across runs: the middle and the spread.
 const spread = (xs) => { const v = xs.filter((x) => x != null); if (!v.length) return null; const s = [...v].sort((a, b) => a - b); return { mid: s[Math.floor(s.length / 2)], min: s[0], max: s.at(-1) }; };
 results.summary = Object.fromEntries(WAYS.map((d) => {
@@ -637,7 +626,7 @@ results.summary = Object.fromEntries(WAYS.map((d) => {
   return [d, {
     readyMs: of((r) => r.loadMs.ready), firstDrawMs: of((r) => r.loadMs.firstDraw), fcpMs: of((r) => r.loadMs.fcp),
     requests: of((r) => r.loaded.requests), repeated: of((r) => r.loaded.repeated), MB: of((r) => r1(r.loaded.bytes / 1e6)), brotliMB: of((r) => r1(r.loaded.brotli / 1e6)),
-    frameP50: of((r) => r.frames.p50), frameP95: of((r) => r.frames.p95), workP50: of((r) => r.frames.workP50), workP95: of((r) => r.frames.workP95),
+    frameP50: of((r) => r.frames.p50), frameP95: of((r) => r.frames.p95), workP50: of((r) => r.frames.workP50), workP95: of((r) => r.frames.workP95), xrWorkP50: of((r) => r.frames.xrWorkP50), xrWorkP95: of((r) => r.frames.xrWorkP95), iwerP50: of((r) => r.frames.iwerP50),
     calls: of((r) => r.gl.callsP50), callsMax: of((r) => r.gl.callsMax), tris: of((r) => r.gl.trisP50),
     textures: of((r) => r.gl.live.tex), texMB: of((r) => r.gl.liveTexMB), programs: of((r) => r.gl.live.prog), buffers: of((r) => r.gl.live.buf),
     uploadsInWindow: of((r) => r.gl.uploads), linksInWindow: of((r) => r.gl.links),

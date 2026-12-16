@@ -156,7 +156,7 @@ const run = async (STAND_IN, GUEST = false) => {
     check(`${LABEL}: the world is still drawn behind the window (the headset's frames go on)`, frames > 0, frames);
     check(`${LABEL}: nothing is said about leaving VR`, !said.some((t) => t.startsWith("Taking you out of VR")), said);
     // The window's own line (ui/vr-aside.ts, VR_WINDOW_SAYS): open here in VR; for a guest, to secure their account.
-    const windowLine = GUEST ? "BitLogin's page is open, here in VR, to secure your account. Close it when you're done." : "BitLogin's window is open, here in VR. Sign in there, and you stay where you are.";
+    const windowLine = GUEST ? "BitLogin's page is open, here in VR, to secure your account. Close it when you're done." : "BitLogin is open, here in VR. Sign in there, and you stay where you are.";
     check(`${LABEL}: the window's own line is said`, said.includes(windowLine), said);
     check(`${LABEL}: no Back into VR over the page`, (await offer()) === null || (await page.locator("#nswp-enter-vr").isVisible().catch(() => false)) === false, await offer());
     // Signed in there: the signer says so, and the window closes itself, as BitLogin's does.

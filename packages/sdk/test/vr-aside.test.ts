@@ -81,7 +81,7 @@ describe("outOfVr", () => {
 
   const setUp = async (presenting: boolean) => {
     const { createControls } = await import("../src/ui/model.js");
-    const { hostVrAside, outOfVr, VR_ASIDE_SAYS, VR_ASIDE_HOLD } = await import("../src/ui/vr-aside.js");
+    const { hostVrAside, outOfVr, VR_ASIDE_SAYS, VR_WINDOW_SAYS, VR_ASIDE_HOLD } = await import("../src/ui/vr-aside.js");
     const c = createControls({ title: "A world" });
     const said: string[] = [];
     c.onSay((t) => said.push(t));
@@ -89,7 +89,7 @@ describe("outOfVr", () => {
     let inVr = presenting;
     const host = { presenting: () => inVr, end: vi.fn(async () => void (order.push("end"), (inVr = false))), back: vi.fn(() => void order.push("back")), openFromHere: vi.fn(() => void order.push("open from here")) };
     hostVrAside(c, host);
-    return { c, said, order, host, outOfVr, VR_ASIDE_SAYS, VR_ASIDE_HOLD, setInVr: (on: boolean) => void (inVr = on) };
+    return { c, said, order, host, outOfVr, VR_ASIDE_SAYS, VR_WINDOW_SAYS, VR_ASIDE_HOLD, setInVr: (on: boolean) => void (inVr = on) };
   };
 
   it("just opens, out of a headset, saying nothing", async () => {
@@ -110,11 +110,14 @@ describe("outOfVr", () => {
       expect(line, why).toContain("Back into VR");
       expect(line.length, why).toBeLessThanOrEqual(110);
     }
-    // Only pairing a phone is finished on the phone; BitLogin's sign-in window (a world's own Sign in, BitPortal's) is
-    // finished in that window, and says so (BitPortal, 2026-12-10).
+    // Only pairing a phone is finished on the phone; BitLogin's sign-in (a world's own Sign in, BitPortal's) is finished
+    // with BitLogin, and says so (BitPortal, 2026-12-10). Its panel over the world or its window: the line names
+    // neither, only what the visitor sees (2026-12-16).
     expect(k.VR_ASIDE_SAYS.phone).toContain("finish on your phone. You'll come back signed in");
     for (const why of VR_ASIDE) if (why !== "phone") expect(k.VR_ASIDE_SAYS[why], why).not.toMatch(/phone/i);
-    expect(k.VR_ASIDE_SAYS["sign-in"]).toContain("BitLogin's own window");
+    expect(k.VR_ASIDE_SAYS["sign-in"]).toContain("to sign in with BitLogin");
+    expect(k.VR_ASIDE_SAYS["sign-in"]).not.toMatch(/window|panel/i);
+    expect(k.VR_WINDOW_SAYS["sign-in"]).not.toMatch(/window|panel/i);
   });
 
   it("in one: says why first and holds it 2.5 s; then opens, still in the press, ends the session and puts up Back into VR", async () => {

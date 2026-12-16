@@ -74,8 +74,8 @@ const visit = async (name, { back, stallAt = null, answer = "nothing" }, then = 
     { const raf = XRSession.prototype.requestAnimationFrame; XRSession.prototype.requestAnimationFrame = function (cb) { return raf.call(this, (t, f) => { window.__inFrame = true; try { return cb(t, f); } finally { window.__inFrame = false; } }); }; }
     try { if (location.origin === "${WORLD}") localStorage.setItem("nswp:comfort", JSON.stringify({ move: "smooth", turn: "steps", turnStep: 45, narrow: false, fade: false, moveHand: "left" })); } catch {}
     // A browser that takes doors itself, stood in for: it says it was asked, and when, and answers as told.
-    window.nswp = { navigate(dest, carried) {
-      (window.__navigated ??= []).push({ dest: JSON.parse(JSON.stringify(dest)), immersive: !!carried?.immersive, at: performance.now(), inFrame: !!window.__inFrame });
+    window.nswp = { navigate(dest, carried, card) {
+      (window.__navigated ??= []).push({ dest: JSON.parse(JSON.stringify(dest)), immersive: !!carried?.immersive, at: performance.now(), inFrame: !!window.__inFrame, card: card === undefined ? "none" : JSON.parse(JSON.stringify(card)) });
       if ("${answer}" === "no") return new Promise((done) => setTimeout(() => done(false), 300));
       if ("${answer}" === "never") return new Promise(() => {});
     } };`);
@@ -203,6 +203,15 @@ try {
   results.A = a;
   check("A: walking into the door in the headset goes through it: the browser is asked once, with the door", a.inVr && a.went && a.asked === 1 && a.first.immersive, a);
   check("A: the browser is asked just after the frame, never inside it", a.went && a.first.inFrame === false, a.first);
+  // The door's card (docs/backlog/the-door-card.md): our worlds hand the door's sign as its title, and a picture only
+  // https with its hash. A template world's build hands none until its catch-up.
+  const card = a.first?.card;
+  if (!TEMPLATE)
+    check(
+      "A: the browser is handed the door's card: its sign as the title, a picture only https with its hash",
+      !!card && card !== "none" && card.title === a.door.label && (!card.image || (card.image.url.startsWith("https://") && /^[0-9a-f]{64}$/.test(card.image.sha256))),
+      card,
+    );
   const b = await visit("B: a 400 ms stall just before the doorway", { back: 2, stallAt: 0.45 });
   results.B = b;
   check("B: a dropped frame just before the doorway: it still goes through", b.inVr && b.went, b);

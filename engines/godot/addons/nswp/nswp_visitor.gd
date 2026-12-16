@@ -55,6 +55,9 @@ signal headset_failed(why: String)
 ## The colour of the marks on the floor: where a press would take them, and the way there.
 ## Only this visitor sees them.
 @export var accent: Color = Color("4cc9f0")
+## Stand the door to the visitor's main place (Cyberspace, under BitPortal) near where they
+## arrive, where the world has no door there of its own (`Nswp.place_main_door`). Off, none.
+@export var main_door: bool = true
 
 var flat_camera: Camera3D
 var headset_camera: XRCamera3D
@@ -278,9 +281,18 @@ func _ready() -> void:
 	_apply_fov()
 	if headset:
 		_setup_headset()
+	if main_door:
+		_stand_main_door()
 
 
 var _own_fov := 75.0
+
+
+## Once the world's floors and doors are in, the main place's door near where they arrived.
+func _stand_main_door() -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Nswp.place_main_door(self)
 
 
 func _apply_fov() -> void:

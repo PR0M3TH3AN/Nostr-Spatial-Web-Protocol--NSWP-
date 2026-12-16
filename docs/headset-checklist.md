@@ -179,6 +179,28 @@ too: every call gets the same handle and the one run, the first caller's
 options standing and a later caller's filling in any left out (label, kit,
 version, stats, gl), and each caller's `onReport` is told.
 
+## Before a headset: the draw budget
+
+The meter says what a real headset did. Before anyone puts one on, the
+laptop can say whether the world is within the kit's draw budget where a
+visitor arrives: **50 draws and 100,000 triangles for each eye**. From this
+repository:
+
+```sh
+npm run budget -- --site=<name>             # this checkout's build
+npm run budget -- --dist=<a build folder>   # any world's build
+npm run budget -- --live=<the address>      # the live site, read only
+```
+
+`--at=x,z --yaw=<degrees>` stands somewhere else (the Cathedral near its
+stage: `--site=cathedral --at=0,-14 --yaw=0`). It enters a made-up Quest 3,
+faces four ways for 3 s each, and prints draws and triangles a frame and an
+eye for each, the worst, and **within the budget** or **FAILED** with the ten
+biggest costs by draws (the kit's own marked `kit`). Every draw counts, the
+kit's menu and hands included. A made-up headset isn't a headset: it says
+what is drawn, not how fast the Quest draws it. Read the table in
+[controls-kit.md, "The draw budget"](controls-kit.md#the-draw-budget).
+
 ## What each "no" means
 
 | Lines | Where the fix belongs |

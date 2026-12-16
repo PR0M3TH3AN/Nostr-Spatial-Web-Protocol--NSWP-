@@ -68,6 +68,7 @@ var NSWP = (() => {
     loading: () => loading3,
     main: () => main,
     mainDoor: () => mainDoor,
+    mainDoorPlaces: () => mainDoorPlaces,
     menu: () => menu,
     model: () => model,
     moved: () => moved,
@@ -107,7 +108,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.161.0";
+  var KIT_VERSION = "0.166.1";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -2934,8 +2935,44 @@ var NSWP = (() => {
   }
   var VERIFIED_MOST = 4096;
   var verified = /* @__PURE__ */ new Set();
-  var verifyCounts = { checked: 0, remembered: 0 };
+  var verifyCounts = { checked: 0, remembered: 0, known: 0 };
+  var foundGood = /* @__PURE__ */ new WeakMap();
+  var unchangedSince = (e, was) => {
+    if (e.id !== was.id || e.sig !== was.sig || e.pubkey !== was.pubkey || e.kind !== was.kind || e.created_at !== was.created_at || e.content !== was.content)
+      return false;
+    const tags = e.tags;
+    if (!Array.isArray(tags) || tags.length !== was.tags.length)
+      return false;
+    for (let i = 0; i < tags.length; i++) {
+      const tag2 = tags[i];
+      const then = was.tags[i];
+      if (!Array.isArray(tag2) || tag2.length !== then.length)
+        return false;
+      for (let j = 0; j < tag2.length; j++)
+        if (tag2[j] !== then[j])
+          return false;
+    }
+    return true;
+  };
   function verifyEvent(v2) {
+    if (typeof v2 === "object" && v2 !== null) {
+      const was = foundGood.get(v2);
+      if (was) {
+        if (unchangedSince(v2, was)) {
+          verifyCounts.known++;
+          return true;
+        }
+        foundGood.delete(v2);
+      }
+    }
+    const ok = verifyInFull(v2);
+    if (ok) {
+      const e = v2;
+      foundGood.set(e, { id: e.id, sig: e.sig, pubkey: e.pubkey, kind: e.kind, created_at: e.created_at, content: e.content, tags: e.tags.map((t) => t.slice()) });
+    }
+    return ok;
+  }
+  function verifyInFull(v2) {
     if (!hasEventShape(v2))
       return false;
     if (getEventHash(v2) !== v2.id)
@@ -7886,6 +7923,1256 @@ ${roomName}`)));
   }
   var cleanSessionsText = (text2) => cleanMessage(text2, SESSION_LIMITS.chars);
 
+  // packages/core/dist/look-model.js
+  var LOOK_BUDGET = {
+    /** The most a look's file may weigh, in bytes. */
+    bytes: 1e6,
+    triangles: 12e3,
+    meshes: 24,
+    materials: 8,
+    /** The longest side of any picture its surfaces use, in pixels. */
+    texture: 1024,
+    /** The most joints its skeleton may have. */
+    joints: 128,
+    /** The most morph targets (its faces' shapes) any one of its meshes may have. */
+    morphs: 64,
+    /**
+     * VRM's own extensions, which a VRM may say it requires: read for its skeleton and expressions only, its
+     * materials drawn as the kit's standard material in their base colour. Anything else it requires refuses it.
+     * Spring bones (`VRMC_springBone`) are not among them: hair and cloth that swing are physics the kit would run
+     * for a stranger's file, and are left out in this first round (decided by the owner, 2026-11-22).
+     */
+    extensions: ["VRMC_vrm", "VRMC_materials_mtoon", "KHR_materials_unlit"]
+  };
+  var LOOK_HEIGHT = { least: 0.85, standard: 1.7, most: 2.55 };
+  var LOOK_MODELS_AT_ONCE = 8;
+  var LOOK_NOTE_LIMIT = 8e3;
+  var HEX642 = /^[0-9a-f]{64}$/;
+  var URL_MOST = 500;
+  function cleanUrl(input) {
+    if (typeof input !== "string" || input.length > URL_MOST)
+      return null;
+    try {
+      const u = new URL(input);
+      return u.protocol === "https:" && !u.username && !u.password ? u.href : null;
+    } catch {
+      return null;
+    }
+  }
+  function lookHeight(asked2, world2) {
+    let least = LOOK_HEIGHT.least;
+    let most = LOOK_HEIGHT.most;
+    if (world2 && Number.isFinite(world2[0]) && Number.isFinite(world2[1])) {
+      const a = Math.max(least, world2[0]);
+      const b = Math.min(most, world2[1]);
+      if (a <= b)
+        [least, most] = [a, b];
+    }
+    const n = typeof asked2 === "string" ? Number(asked2) : asked2;
+    const h = typeof n === "number" && Number.isFinite(n) && n > 0 ? n : LOOK_HEIGHT.standard;
+    return Math.round(Math.min(most, Math.max(least, h)) * 1e3) / 1e3;
+  }
+  function readLookModel(note) {
+    if (!note || note.kind !== AVATAR_KIND || !Array.isArray(note.tags))
+      return null;
+    const tag2 = (name) => note.tags.find((t2) => Array.isArray(t2) && t2[0] === name);
+    const m = tag2("model");
+    const url = cleanUrl(m?.[1]);
+    const format = m?.[2];
+    const sha2562 = m?.[3];
+    if (!url || format !== "vrm" && format !== "glb" || typeof sha2562 !== "string" || !HEX642.test(sha2562))
+      return null;
+    const out = { url, format, sha256: sha2562, height: lookHeight(tag2("height")?.[1]) };
+    const t = tag2("thumb");
+    const thumbUrl = cleanUrl(t?.[1]);
+    if (thumbUrl && typeof t?.[2] === "string" && HEX642.test(t[2]))
+      out.thumb = { url: thumbUrl, sha256: t[2] };
+    return out;
+  }
+  var u322 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
+  function glbJson(bytes) {
+    if (bytes.length < 20 || u322(bytes, 0) !== 1179937895 || u322(bytes, 16) !== 1313821514)
+      return null;
+    const n = u322(bytes, 12);
+    if (20 + n > bytes.length)
+      return null;
+    try {
+      const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + n)));
+      return json && typeof json === "object" && !Array.isArray(json) ? json : null;
+    } catch {
+      return null;
+    }
+  }
+  function withoutRequired(bytes) {
+    const json = glbJson(bytes);
+    if (!json)
+      return null;
+    if (!Array.isArray(json.extensionsRequired) || json.extensionsRequired.length === 0)
+      return bytes;
+    delete json.extensionsRequired;
+    const text2 = new TextEncoder().encode(JSON.stringify(json));
+    const padded = new Uint8Array(text2.length + (4 - text2.length % 4) % 4).fill(32);
+    padded.set(text2);
+    const rest = bytes.subarray(20 + u322(bytes, 12));
+    const out = new Uint8Array(20 + padded.length + rest.length);
+    out.set(bytes.subarray(0, 20));
+    out.set(padded, 20);
+    out.set(rest, 20 + padded.length);
+    const v2 = new DataView(out.buffer);
+    v2.setUint32(8, out.length, true);
+    v2.setUint32(12, padded.length, true);
+    return out;
+  }
+  function lookFacing(json) {
+    const ext = json.extensions;
+    return ext && typeof ext === "object" && "VRM" in ext && !("VRMC_vrm" in ext) ? "-z" : "+z";
+  }
+
+  // packages/core/dist/glb.js
+  function tintSlot(name) {
+    return typeof name === "string" ? /^tint[:_]([a-z][a-z0-9-]{0,23})$/.exec(name)?.[1] ?? "" : "";
+  }
+  var MODEL_BUDGET = {
+    /** The most a model file may weigh, in bytes. */
+    bytes: 2e6,
+    /** The most triangles, meshes and materials a model may have. */
+    triangles: 2e4,
+    meshes: 40,
+    materials: 16,
+    /** The longest side of any picture a model's surfaces may use, in pixels. */
+    texture: 1024
+  };
+  var u323 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
+  function pictureSize(b) {
+    if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
+      const be = (at) => (b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]) >>> 0;
+      return [be(16), be(20)];
+    }
+    if (b.length >= 4 && b[0] === 255 && b[1] === 216) {
+      for (let at = 2; at + 9 < b.length; ) {
+        if (b[at] !== 255)
+          return null;
+        const marker = b[at + 1];
+        const length = b[at + 2] << 8 | b[at + 3];
+        if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204)
+          return [b[at + 7] << 8 | b[at + 8], b[at + 5] << 8 | b[at + 6]];
+        if (length < 2)
+          return null;
+        at += 2 + length;
+      }
+      return null;
+    }
+    if (b.length >= 30 && b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 && b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80) {
+      const kind = String.fromCharCode(b[12], b[13], b[14], b[15]);
+      if (kind === "VP8X")
+        return [1 + (b[24] | b[25] << 8 | b[26] << 16), 1 + (b[27] | b[28] << 8 | b[29] << 16)];
+      if (kind === "VP8 ")
+        return [(b[26] | b[27] << 8) & 16383, (b[28] | b[29] << 8) & 16383];
+      if (kind === "VP8L")
+        return [1 + ((b[22] & 63) << 8 | b[21]), 1 + ((b[24] & 15) << 10 | b[23] << 2 | (b[22] & 192) >> 6)];
+    }
+    return null;
+  }
+  function readGlb(bytes, budget = MODEL_BUDGET) {
+    if (!(bytes instanceof Uint8Array) || bytes.length < 20 || u323(bytes, 0) !== 1179937895 || u323(bytes, 4) !== 2)
+      return { ok: false, why: "not-glb" };
+    if (bytes.length > budget.bytes)
+      return { ok: false, why: "too-big" };
+    const total = u323(bytes, 8);
+    const jsonLength = u323(bytes, 12);
+    if (total > bytes.length || u323(bytes, 16) !== 1313821514 || 20 + jsonLength > bytes.length)
+      return { ok: false, why: "not-glb" };
+    let json;
+    try {
+      json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(20, 20 + jsonLength)));
+    } catch {
+      return { ok: false, why: "unreadable" };
+    }
+    if (!json || typeof json !== "object")
+      return { ok: false, why: "unreadable" };
+    const binAt = 20 + jsonLength;
+    const bin = binAt + 8 <= bytes.length && u323(bytes, binAt + 4) === 5130562 ? bytes.subarray(binAt + 8, Math.min(bytes.length, binAt + 8 + u323(bytes, binAt))) : new Uint8Array(0);
+    const list = (name) => Array.isArray(json[name]) ? json[name].filter((x) => !!x && typeof x === "object") : [];
+    if (list("buffers").some((b) => b.uri !== void 0) || list("images").some((i) => i.uri !== void 0))
+      return { ok: false, why: "outside" };
+    if (Array.isArray(json.extensionsRequired) && json.extensionsRequired.some((x) => !budget.extensions?.includes(x)))
+      return { ok: false, why: "needs-more" };
+    const accessors = list("accessors");
+    const views = list("bufferViews");
+    const meshes = list("meshes");
+    let triangles = 0;
+    let parts4 = 0;
+    let morphs = 0;
+    for (const mesh of meshes) {
+      for (const p of Array.isArray(mesh.primitives) ? mesh.primitives : []) {
+        parts4++;
+        if (Array.isArray(p.targets))
+          morphs = Math.max(morphs, p.targets.length);
+        const mode = typeof p.mode === "number" ? p.mode : 4;
+        const from = typeof p.indices === "number" ? p.indices : p.attributes?.POSITION;
+        const count4 = typeof from === "number" && typeof accessors[from]?.count === "number" ? accessors[from].count : 0;
+        triangles += mode === 4 ? Math.floor(count4 / 3) : mode === 5 || mode === 6 ? Math.max(0, count4 - 2) : Math.ceil(count4 / 3);
+      }
+    }
+    let texture = 0;
+    for (const image of list("images")) {
+      const view2 = typeof image.bufferView === "number" ? views[image.bufferView] : void 0;
+      const at = typeof view2?.byteOffset === "number" ? view2.byteOffset : 0;
+      const length = typeof view2?.byteLength === "number" ? view2.byteLength : 0;
+      const size = view2 && at + length <= bin.length ? pictureSize(bin.subarray(at, at + length)) : null;
+      if (!size)
+        return { ok: false, why: "needs-more" };
+      texture = Math.max(texture, size[0], size[1]);
+    }
+    const materials = list("materials");
+    const joints = /* @__PURE__ */ new Set();
+    for (const skin of list("skins"))
+      for (const j of Array.isArray(skin.joints) ? skin.joints : [])
+        if (typeof j === "number")
+          joints.add(j);
+    const count3 = {
+      triangles,
+      // What a renderer makes a mesh of is each part of each mesh.
+      meshes: parts4,
+      materials: materials.length,
+      texture,
+      animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, 8),
+      materialNames: materials.map((m) => typeof m.name === "string" ? m.name : ""),
+      joints: joints.size,
+      morphs
+    };
+    const within4 = parts4 > 0 && parts4 <= budget.meshes && triangles <= budget.triangles && count3.materials <= budget.materials && texture <= budget.texture && count3.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
+    return within4 ? { ok: true, count: count3 } : { ok: false, why: "over-budget" };
+  }
+
+  // packages/core/dist/selling-terms.js
+  var DELIVERY2 = "seller-unlock-service-v1";
+  function saleProblem(sale) {
+    const s = sale;
+    if (!s || typeof s !== "object" || Array.isArray(s))
+      return "must be { sats, platform, rate, service, servicePubkey, policy }, as make-item --price writes it";
+    if (!Number.isSafeInteger(s.sats) || s.sats < 1)
+      return "sats must be a whole number of sats, 1 or more";
+    if (s.term !== void 0 && (!Number.isSafeInteger(s.term) || s.term < 1 || s.term > 9999999999))
+      return "term must be whole seconds";
+    if (!isHex64(s.platform) || !isHex64(s.servicePubkey))
+      return "platform and servicePubkey must be keys, 64 lowercase hex";
+    if (!Number.isSafeInteger(s.rate) || s.rate < 1)
+      return "rate must be the platform's parts in ten thousand";
+    if (s.shop !== void 0 && (!Number.isSafeInteger(s.shop) || s.shop < 1))
+      return "shop must be a shop's parts in ten thousand";
+    if (s.rate + (s.shop ?? 0) >= SHARE_LIMITS.whole)
+      return "leaves the maker nothing: the platform's and a shop's shares are the whole";
+    if (typeof s.service !== "string" || !/^https:\/\/[^\s]{1,300}$/.test(s.service))
+      return "service must be the selling service's https address";
+    if (typeof s.policy !== "string" || !s.policy || /[\r\n]/.test(s.policy) || s.policy.length > 400)
+      return "policy must be the service policy's coordinate";
+    return null;
+  }
+  function thingForSaleTags(sale, maker) {
+    if (saleProblem(sale) || !isHex64(maker))
+      return [];
+    return [
+      ["price", String(sale.sats), "SAT"],
+      ...sale.term !== void 0 ? [["nswp:term", String(sale.term)]] : [],
+      ["br:status", "active"],
+      ["br:delivery", DELIVERY2],
+      ["br:delivery-mode", "access"],
+      ["br:unlock-service", sale.service],
+      ["br:unlock-service-pubkey", sale.servicePubkey],
+      ["br:unlock-policy", sale.policy],
+      ["br:claim-epoch", "1"],
+      [PLATFORM_TAG, sale.platform],
+      [SHARE_TAG, sale.platform, String(sale.rate), SHARE_WORDS.platform],
+      ...sale.shop !== void 0 ? [[SHARE_TAG, SHARE_PLACE, String(sale.shop), SHARE_WORDS.shop]] : [],
+      [SHARE_TAG, maker, String(SHARE_LIMITS.whole - sale.rate - (sale.shop ?? 0)), SHARE_WORDS.maker]
+    ];
+  }
+
+  // packages/core/dist/item.js
+  var ITEM_LIMITS = {
+    title: 60,
+    summary: 280,
+    /** No side of an item is longer than this, in metres. A file that is larger is scaled down to fit. */
+    metres: 4,
+    /** How many shapes its hit box may be made of, and how many moments may have an animation. */
+    colliders: 8,
+    clips: 16,
+    /** The longest an address may be. */
+    url: 300,
+    /** How many sounds of its own it may name, and how many things it may send out. */
+    sounds: 12,
+    sends: 4,
+    /** The most letters on one of its buttons. */
+    label: 16,
+    /** How many of its colours a holder may choose. */
+    tints: 4,
+    /** The longest a trail behind a thing sent out may be, in seconds of its flight. */
+    trail: 0.6,
+    /**
+     * How it is held (`grip`, `carry`, `muzzle`; protocol/17-items.md, "Where it is held from"): at most two grips, a
+     * point at most this far outside its box, and a grip's palm and fingers at least this many degrees apart.
+     */
+    grips: 2,
+    gripReach: 0.1,
+    gripApart: 30
+  };
+  var HEX2 = /^#[0-9a-f]{6}$/;
+  var PLAIN = /^[a-z][a-z0-9-]{0,23}$/;
+  var ITEM_CLOSES = ["wrap", "pinch", "flat"];
+  var ITEM_CARRIES = ["side", "level", "front", "aimed", "shoulder"];
+  var ITEM_BEHAVIORS = ["holdable", "sittable", "touchable", "readable", "wearable"];
+  var canBeWorn = (item) => item.behaviors.includes("wearable") && item.fits.includes("head");
+  var HAT_BUDGET = {
+    bytes: 1e5,
+    triangles: 800,
+    meshes: 8,
+    materials: ITEM_LIMITS.tints,
+    texture: 0,
+    joints: 0,
+    morphs: 0
+  };
+  var ITEM_FITS = ["place", "head", "back", "hand-left", "hand-right", "side"];
+  var ITEM_MOMENTS = ["idle", "touch", "held", "move", "use", "reload", "reloaded", "empty", "away", "rounds"];
+  var ROUNDS_LIMITS = { count: 99, reload: [0.1, 10], every: [0.05, 5] };
+  var SEND_FLIGHT_LIMITS = { speed: 40, stick: 10, spread: 0.1, lift: 0.5 };
+  var flightOk = (key, n) => typeof n === "number" && Number.isFinite(n) && (key === "speed" ? n > 0 && n <= SEND_FLIGHT_LIMITS.speed : key === "lift" ? Math.abs(n) <= SEND_FLIGHT_LIMITS.lift : n >= 0 && n <= SEND_FLIGHT_LIMITS[key]);
+  var FLIGHT_KEYS = ["speed", "stick", "spread", "lift"];
+  var roundsInRange = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
+  var roundsOk = (r) => Number.isInteger(r.count) && r.count >= 1 && r.count <= ROUNDS_LIMITS.count && (r.reload === void 0 || roundsInRange(r.reload, ROUNDS_LIMITS.reload)) && (r.every === void 0 || roundsInRange(r.every, ROUNDS_LIMITS.every));
+  var NAME2 = /^[a-z0-9][a-z0-9-]{0,63}$/;
+  var CLIP = /^[\w .-]{1,64}$/;
+  var ROUNDS_CLIP = /^[\w .-]{0,63}#[\w .-]{0,63}$/;
+  var clipOk = (moment, name) => moment === "rounds" ? ROUNDS_CLIP.test(name) && name.length <= 64 : CLIP.test(name);
+  function cleanFile(url, sha2562) {
+    if (typeof url !== "string" || url.length > ITEM_LIMITS.url || !isHex64(sha2562))
+      return null;
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "https:" || u.username || u.password)
+        return null;
+      return { url: u.href, sha256: sha2562 };
+    } catch {
+      return null;
+    }
+  }
+  var numbers = (text2, n) => {
+    if (typeof text2 !== "string")
+      return null;
+    const parts4 = text2.trim().split(/\s+/).map(Number);
+    return parts4.length === n && parts4.every((x) => Number.isFinite(x) && Math.abs(x) <= 100) ? parts4 : null;
+  };
+  var within = (n) => n > 0 && n <= ITEM_LIMITS.metres;
+  var said = (xs) => xs.map((x) => String(Math.round(x * 1e3) / 1e3)).join(" ");
+  function colliderTag(c) {
+    if (!c.centre.every((x) => Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres))
+      return null;
+    if (c.shape === "box")
+      return c.size.every(within) ? ["collider", "box", said(c.centre), said(c.size)] : null;
+    if (c.shape === "sphere")
+      return within(c.radius) ? ["collider", "sphere", said(c.centre), said([c.radius])] : null;
+    return within(c.radius) && within(c.height) ? ["collider", "capsule", said(c.centre), said([c.radius]), said([c.height])] : null;
+  }
+  function readCollider(t) {
+    const centre = numbers(t[2], 3);
+    if (!centre || !centre.every((x) => Math.abs(x) <= ITEM_LIMITS.metres))
+      return null;
+    if (t[1] === "box") {
+      const size = numbers(t[3], 3);
+      return size && size.every(within) ? { shape: "box", centre, size } : null;
+    }
+    const radius = numbers(t[3], 1)?.[0];
+    if (radius === void 0 || !within(radius))
+      return null;
+    if (t[1] === "sphere")
+      return { shape: "sphere", centre, radius };
+    const height = numbers(t[4], 1)?.[0];
+    return t[1] === "capsule" && height !== void 0 && within(height) ? { shape: "capsule", centre, radius, height } : null;
+  }
+  function readAim(t) {
+    const at = numbers(t?.[1], 3);
+    const zoom = Number(t?.[2]);
+    return at && at.every((x) => Math.abs(x) <= ITEM_LIMITS.metres) && zoom > 0 && zoom <= 1 ? { at, zoom } : null;
+  }
+  function itemBox(item) {
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (const c of item.colliders) {
+      const half = c.shape === "box" ? [c.size[0] / 2, c.size[1] / 2, c.size[2] / 2] : c.shape === "sphere" ? [c.radius, c.radius, c.radius] : [c.radius, c.height / 2, c.radius];
+      for (let i = 0; i < 3; i++) {
+        min[i] = Math.min(min[i], c.centre[i] - half[i]);
+        max[i] = Math.max(max[i], c.centre[i] + half[i]);
+      }
+    }
+    if (!Number.isFinite(min[0])) {
+      const [w, h, d] = item.size;
+      return { min: [-w / 2, 0, -d / 2], max: [w / 2, h, d / 2] };
+    }
+    return { min, max };
+  }
+  var itemPoint = (point) => Array.isArray(point) && point.length === 3 && point.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres);
+  var nearItemBox = (p, box) => p.every((x, i) => x >= box.min[i] - ITEM_LIMITS.gripReach - 1e-9 && x <= box.max[i] + ITEM_LIMITS.gripReach + 1e-9);
+  var gripLength = (way) => hypot3(way[0], way[1], way[2]);
+  var gripsApart = (a, b) => {
+    const la = gripLength(a);
+    const lb = gripLength(b);
+    if (la < 1e-6 || lb < 1e-6)
+      return false;
+    const cos = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (la * lb);
+    return Math.abs(cos) <= Math.cos(ITEM_LIMITS.gripApart * Math.PI / 180) + 1e-9;
+  };
+  function gripOk(g, box) {
+    return itemPoint(g.at) && itemPoint(g.palm) && itemPoint(g.fingers) && nearItemBox(g.at, box) && gripsApart(g.palm, g.fingers) && (g.closed === void 0 || typeof g.closed === "number" && g.closed >= 0 && g.closed <= 1) && (g.trigger === void 0 || itemPoint(g.trigger) && nearItemBox(g.trigger, box));
+  }
+  function gripTag(g) {
+    return ["grip", said(g.at), said(g.palm), said(g.fingers), g.close, ...g.closed === void 0 ? [] : [`closed=${said([g.closed])}`], ...g.trigger === void 0 ? [] : [`trigger=${said(g.trigger)}`]];
+  }
+  function readGrip(t, box) {
+    const at = numbers(t[1], 3);
+    const palm = numbers(t[2], 3);
+    const fingers = numbers(t[3], 3);
+    if (!at || !palm || !fingers)
+      return null;
+    const grip = { at, palm, fingers, close: ITEM_CLOSES.includes(t[4] ?? "") ? t[4] : "wrap" };
+    for (const word of t.slice(5)) {
+      const eq = word.indexOf("=");
+      const key = eq > 0 ? word.slice(0, eq) : word;
+      const value = eq > 0 ? word.slice(eq + 1) : "";
+      if (key === "closed") {
+        const n = numbers(value, 1)?.[0];
+        if (n === void 0)
+          return null;
+        grip.closed = n;
+      } else if (key === "trigger") {
+        const p = numbers(value, 3);
+        if (!p)
+          return null;
+        grip.trigger = p;
+      }
+    }
+    return gripOk(grip, box) ? grip : null;
+  }
+  var mainGripFirst = (grips) => grips.length === 2 && grips[0].at[0] < grips[1].at[0] ? [grips[1], grips[0]] : grips;
+  var SEND_MOMENTS = ["lands", "drops", "strikes", "tells"];
+  function readSend(t) {
+    const model2 = t[3] === "glb" ? cleanFile(t[2], t[4]) : null;
+    const size = numbers(t[5], 3);
+    if (typeof t[1] !== "string" || !PLAIN.test(t[1]) || !model2 || !size || !size.every(within))
+      return null;
+    const send = { name: t[1], model: model2, size };
+    for (const word of t.slice(6)) {
+      const [moment, sound] = word.split("=");
+      if (SEND_MOMENTS.includes(moment ?? "") && sound && PLAIN.test(sound))
+        send[moment] = sound;
+      if (moment === "trail") {
+        const seconds = Number(sound);
+        if (seconds > 0 && seconds <= ITEM_LIMITS.trail)
+          send.trail = seconds;
+      }
+      const key = FLIGHT_KEYS.find((k) => k === moment);
+      if (key && sound !== void 0 && sound !== "" && flightOk(key, Number(sound)))
+        send[key] = Number(sound);
+    }
+    return send;
+  }
+  var TRYING_MAKER = "0".repeat(64);
+  var isTryingItem = (coordinate2) => coordinate2.startsWith(`${ITEM_KIND}:${TRYING_MAKER}:`);
+  function tryingItem(input) {
+    if (itemProblems(input).errors.length)
+      return null;
+    const made = buildItem({ ...input, now: 0 });
+    return made ? parseItem({ ...made, pubkey: TRYING_MAKER, id: "0".repeat(64), sig: "0".repeat(128) }) : null;
+  }
+  function fileProblem(file) {
+    if (!file || typeof file !== "object")
+      return "must be { url, sha256 }: where the file is, and its SHA-256";
+    const { url, sha256: sha2562 } = file;
+    if (typeof url !== "string" || !url)
+      return "has no url";
+    if (url.length > ITEM_LIMITS.url)
+      return `has a url longer than ${ITEM_LIMITS.url} characters`;
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return `has a url that isn't an address (${JSON.stringify(url.slice(0, 60))})`;
+    }
+    if (u.protocol !== "https:")
+      return "must be at an https address, so that any world can fetch it";
+    if (u.username || u.password)
+      return "has a name or password in its url";
+    if (!isHex64(sha2562))
+      return "needs its sha256: 64 lower-case hex characters, the hash of the file's bytes";
+    return null;
+  }
+  var isPoint = (p) => itemPoint(p);
+  var isSize = (v2) => Array.isArray(v2) && v2.length === 3 && v2.every((x) => typeof x === "number" && within(x));
+  var isObject = (v2) => !!v2 && typeof v2 === "object" && !Array.isArray(v2);
+  var SIDES = `three numbers, width, height and depth in metres, each more than 0 and at most ${ITEM_LIMITS.metres}`;
+  function itemProblems(input) {
+    const errors = [];
+    const warnings = [];
+    const bad = (path, code, message) => void errors.push({ code, path, message: `${path} ${message}` });
+    const warn2 = (path, code, message) => void warnings.push({ code, path, message: `${path} ${message}` });
+    if (!isObject(input))
+      return bad("item", "not-an-item", "must be an object: { d, title, model, size, \u2026 }"), { errors, warnings };
+    const o = input;
+    const cut = (path, text2, chars) => {
+      if (typeof text2 === "string" && cleanLine(text2, chars) !== text2.replace(/\s+/g, " ").trim())
+        warn2(path, "cut", `is cut to ${chars} characters, one line, nothing unseen`);
+    };
+    const list = (path, v2, most) => {
+      if (v2 === void 0)
+        return [];
+      if (!Array.isArray(v2))
+        return bad(path, "not-a-list", "must be a list"), [];
+      if (v2.length > most)
+        warn2(path, "too-many", `has ${v2.length}, and only the first ${most} are read`);
+      return v2.slice(0, most);
+    };
+    const object = (path, v2) => {
+      if (v2 === void 0)
+        return {};
+      if (!isObject(v2))
+        return bad(path, "not-an-object", "must be an object"), {};
+      return v2;
+    };
+    if (typeof o.d !== "string" || !NAME2.test(o.d))
+      bad("d", "name", "is its name among its maker's items: lower-case letters, digits and hyphens, at most 64, starting with a letter or digit");
+    if (!cleanLine(o.title, ITEM_LIMITS.title))
+      bad("title", "title", "is what it is called, and it has none");
+    else
+      cut("title", o.title, ITEM_LIMITS.title);
+    if (o.summary !== void 0 && typeof o.summary !== "string")
+      warn2("summary", "not-words", "isn't words, and is left out");
+    else
+      cut("summary", o.summary, ITEM_LIMITS.summary);
+    const modelWhy2 = fileProblem(o.model);
+    if (modelWhy2)
+      bad("model", "file", modelWhy2);
+    if (o.thumb !== void 0) {
+      const why = fileProblem(o.thumb);
+      if (why)
+        bad("thumb", "file", why);
+    }
+    const sized = isSize(o.size);
+    if (!sized)
+      bad("size", "size", `is its box: ${SIDES}`);
+    list("colliders", o.colliders, ITEM_LIMITS.colliders).forEach((c, i) => {
+      const at = `colliders[${i}]`;
+      const ok = isObject(c) && isPoint(c.centre) && (c.shape === "box" ? isSize(c.size) : c.shape === "sphere" ? typeof c.radius === "number" && within(c.radius) : c.shape === "capsule" && typeof c.radius === "number" && within(c.radius) && typeof c.height === "number" && within(c.height));
+      if (!ok)
+        bad(at, "collider", `must be a box (centre, size), a sphere (centre, radius) or a capsule (centre, radius, height), every number in metres within ${ITEM_LIMITS.metres}`);
+    });
+    const clips = object("clips", o.clips);
+    for (const [moment, clip] of Object.entries(clips)) {
+      if (!ITEM_MOMENTS.includes(moment))
+        warn2(`clips.${moment}`, "unknown", `isn't a moment (${ITEM_MOMENTS.join(", ")}), and is left out`);
+      else if (typeof clip !== "string" || !clipOk(moment, clip))
+        bad(`clips.${moment}`, "clip", moment === "rounds" ? "names an animation with one # for how many are left, at most 64 characters" : "names an animation in its model: letters, digits, spaces, dots, hyphens and _, at most 64");
+    }
+    for (const [path, v2, known] of [
+      ["behaviors", o.behaviors, ITEM_BEHAVIORS],
+      ["fits", o.fits, ITEM_FITS]
+    ]) {
+      list(path, v2, Infinity).forEach((b, i) => {
+        if (!known.includes(b))
+          warn2(`${path}[${i}]`, "unknown", `${JSON.stringify(b)} isn't one a reader knows (${known.join(", ")}), and is left out`);
+      });
+    }
+    if (o.use !== void 0 && o.use !== "anyone" && o.use !== "granted")
+      warn2("use", "unknown", "is anyone or granted; anything else is read as anyone");
+    if (o.guests !== void 0 && typeof o.guests !== "boolean")
+      warn2("guests", "unknown", "is false, or left out; anything else is read as left out");
+    if (o.script !== void 0) {
+      const why = fileProblem(o.script);
+      if (why)
+        bad("script", "file", why);
+    }
+    const soundsGiven = object("sounds", o.sounds);
+    const soundNames = Object.keys(soundsGiven);
+    if (soundNames.length > ITEM_LIMITS.sounds)
+      warn2("sounds", "too-many", `has ${soundNames.length}, and only the first ${ITEM_LIMITS.sounds} are read`);
+    for (const name of soundNames.slice(0, ITEM_LIMITS.sounds)) {
+      if (!PLAIN.test(name))
+        bad(`sounds.${name}`, "plain-name", "is named by a short plain word: a lower-case letter, then letters, digits and hyphens, at most 24");
+      const why = fileProblem(soundsGiven[name]);
+      if (why)
+        bad(`sounds.${name}`, "file", why);
+    }
+    const sendsGiven = list("sends", o.sends, ITEM_LIMITS.sends);
+    sendsGiven.forEach((x, i) => {
+      const at = `sends[${i}]`;
+      if (!isObject(x))
+        return bad(at, "send", "must be { name, model, size, \u2026 }");
+      if (typeof x.name !== "string" || !PLAIN.test(x.name))
+        bad(`${at}.name`, "plain-name", "is a short plain word: a lower-case letter, then letters, digits and hyphens, at most 24");
+      const why = fileProblem(x.model);
+      if (why)
+        bad(`${at}.model`, "file", why);
+      if (!isSize(x.size))
+        bad(`${at}.size`, "size", `is its box: ${SIDES}`);
+      for (const m of SEND_MOMENTS)
+        if (x[m] !== void 0 && (typeof x[m] !== "string" || !PLAIN.test(x[m])))
+          bad(`${at}.${m}`, "plain-name", "names one of its own sounds by its plain word");
+      if (x.trail !== void 0 && !(typeof x.trail === "number" && x.trail > 0 && x.trail <= ITEM_LIMITS.trail))
+        bad(`${at}.trail`, "range", `is seconds of its flight, more than 0 and at most ${ITEM_LIMITS.trail}`);
+      for (const k of FLIGHT_KEYS)
+        if (x[k] !== void 0 && !flightOk(k, x[k]))
+          bad(`${at}.${k}`, "range", k === "speed" ? `is metres a second, more than 0 and at most ${SEND_FLIGHT_LIMITS.speed}` : k === "lift" ? `is radians, from -${SEND_FLIGHT_LIMITS.lift} to ${SEND_FLIGHT_LIMITS.lift}` : `is from 0 to ${SEND_FLIGHT_LIMITS[k]}`);
+    });
+    const sentNames = new Set(Array.isArray(o.sends) ? o.sends.map((x) => isObject(x) ? x.name : void 0) : []);
+    const roundsOf = /* @__PURE__ */ new Set();
+    list("rounds", o.rounds, Infinity).forEach((r, i) => {
+      const at = `rounds[${i}]`;
+      if (!isObject(r))
+        return bad(at, "rounds", "must be { of, count, reload?, every? }");
+      if (!sentNames.has(r.of))
+        bad(`${at}.of`, "rounds-of", "names one of the things it sends (sends[].name)");
+      else if (roundsOf.has(r.of))
+        bad(`${at}.of`, "rounds-twice", "says rounds for a thing it already has rounds for: one each at most");
+      roundsOf.add(r.of);
+      if (!roundsOk(r))
+        bad(at, "range", `holds 1 to ${ROUNDS_LIMITS.count}, with a reload of ${ROUNDS_LIMITS.reload[0]} to ${ROUNDS_LIMITS.reload[1]} s and at least ${ROUNDS_LIMITS.every[0]} to ${ROUNDS_LIMITS.every[1]} s between two`);
+    });
+    const plays = object("plays", o.plays);
+    for (const [moment, sound] of Object.entries(plays)) {
+      if (moment === "rounds" || !ITEM_MOMENTS.includes(moment)) {
+        warn2(`plays.${moment}`, "unknown", "isn't a moment a sound goes with, and is left out");
+        continue;
+      }
+      if (typeof sound !== "string" || !PLAIN.test(sound) || !isObject(soundsGiven) || soundsGiven[sound] === void 0)
+        bad(`plays.${moment}`, "sound", "names one of its own sounds (sounds) by its plain word");
+    }
+    list("effects", o.effects, ITEM_LIMITS.sends).forEach((e, i) => {
+      if (!isObject(e) || typeof e.of !== "string" || !PLAIN.test(e.of) || e.state !== "health" || !Number.isInteger(e.take) || e.take < 1 || e.take > 5)
+        bad(`effects[${i}]`, "effect", 'is { of: a thing it sends, state: "health", take: 1 to 5 }');
+    });
+    const does = object("does", o.does);
+    for (const press2 of ["use", "second"])
+      cut(`does.${press2}`, does[press2], ITEM_LIMITS.label);
+    if (o.aim !== void 0) {
+      const a = o.aim;
+      if (!isObject(a) || !isPoint(a.at) || typeof a.zoom !== "number" || !(a.zoom > 0 && a.zoom <= 1))
+        bad("aim", "aim", `is { at: a point within ${ITEM_LIMITS.metres} m, zoom: more than 0 and at most 1 }`);
+    }
+    list("tints", o.tints, ITEM_LIMITS.tints).forEach((t, i) => {
+      if (!isObject(t) || typeof t.slot !== "string" || !PLAIN.test(t.slot) || !cleanLine(t.label, ITEM_LIMITS.label) || typeof t.color !== "string" || !HEX2.test(t.color))
+        bad(`tints[${i}]`, "tint", 'is { slot: a plain word, label: a few words, color: "#rrggbb" }');
+    });
+    if (o.grips !== void 0 || o.carry !== void 0 || o.muzzle !== void 0) {
+      const colliders = Array.isArray(o.colliders) ? o.colliders : [];
+      const box = sized && !errors.some((e) => e.path.startsWith("colliders")) ? itemBox({ size: o.size, colliders: colliders.slice(0, ITEM_LIMITS.colliders) }) : null;
+      if (o.grips !== void 0) {
+        if (!Array.isArray(o.grips) || o.grips.length < 1 || o.grips.length > ITEM_LIMITS.grips)
+          bad("grips", "grips", `is one grip, or two`);
+        else
+          o.grips.forEach((g, i) => {
+            if (!isObject(g) || !ITEM_CLOSES.includes(g.close) || !box || !gripOk(g, box))
+              bad(`grips[${i}]`, "grip", `is { at, palm, fingers, close: ${ITEM_CLOSES.join(" | ")} }, at most ${ITEM_LIMITS.gripReach} m outside its box, its palm and fingers at least ${ITEM_LIMITS.gripApart}\xB0 apart`);
+          });
+      }
+      if (o.carry !== void 0 && !ITEM_CARRIES.includes(o.carry))
+        bad("carry", "carry", `is one of ${ITEM_CARRIES.join(", ")}`);
+      if (o.muzzle !== void 0 && !(isPoint(o.muzzle) && box && nearItemBox(o.muzzle, box) && sendsGiven.length > 0))
+        bad("muzzle", "muzzle", `is a point at most ${ITEM_LIMITS.gripReach} m outside its box, on an item that sends something`);
+    }
+    cut("license", o.license, 40);
+    if (o.sale !== void 0) {
+      const why = saleProblem(o.sale);
+      if (why)
+        bad("sale", "not-a-sale", why);
+    }
+    return { errors, warnings };
+  }
+  function buildItem(o) {
+    if (itemProblems(o).errors.length)
+      return null;
+    const title = cleanLine(o.title, ITEM_LIMITS.title);
+    const model2 = cleanFile(o.model?.url, o.model?.sha256);
+    if (typeof o.d !== "string" || !NAME2.test(o.d) || !title || !model2 || !Array.isArray(o.size) || o.size.length !== 3 || !o.size.every(within))
+      return null;
+    const tags = [
+      ["d", o.d],
+      ["title", title]
+    ];
+    const summary = cleanLine(o.summary ?? "", ITEM_LIMITS.summary);
+    if (summary)
+      tags.push(["summary", summary]);
+    tags.push(["model", model2.url, "glb", model2.sha256]);
+    if (o.thumb) {
+      const thumb = cleanFile(o.thumb.url, o.thumb.sha256);
+      if (!thumb)
+        return null;
+      tags.push(["thumb", thumb.url, thumb.sha256]);
+    }
+    tags.push(["size", said(o.size)]);
+    for (const c of (o.colliders ?? []).slice(0, ITEM_LIMITS.colliders)) {
+      const tag2 = colliderTag(c);
+      if (!tag2)
+        return null;
+      tags.push(tag2);
+    }
+    for (const moment of ITEM_MOMENTS) {
+      const clip = o.clips?.[moment];
+      if (clip === void 0)
+        continue;
+      if (!clipOk(moment, clip))
+        return null;
+      tags.push(["clip", moment, clip]);
+    }
+    for (const b of ITEM_BEHAVIORS)
+      if (o.behaviors?.includes(b))
+        tags.push(["behavior", b]);
+    const fits = ITEM_FITS.filter((f) => o.fits?.includes(f));
+    if (fits.length)
+      tags.push(["fits", ...fits]);
+    if (o.use === "granted")
+      tags.push(["use", "granted"]);
+    if (o.guests === false)
+      tags.push(["guests", "no"]);
+    if (o.script) {
+      const script = cleanFile(o.script.url, o.script.sha256);
+      if (!script)
+        return null;
+      tags.push(["script", script.url, script.sha256]);
+    }
+    for (const [name, file] of Object.entries(o.sounds ?? {}).slice(0, ITEM_LIMITS.sounds)) {
+      const sound = cleanFile(file?.url, file?.sha256);
+      if (!PLAIN.test(name) || !sound)
+        return null;
+      tags.push(["sound", name, sound.url, sound.sha256]);
+    }
+    for (const s of (o.sends ?? []).slice(0, ITEM_LIMITS.sends)) {
+      const model3 = cleanFile(s?.model?.url, s?.model?.sha256);
+      if (!s || !PLAIN.test(s.name) || !model3 || !Array.isArray(s.size) || s.size.length !== 3 || !s.size.every(within))
+        return null;
+      const when = SEND_MOMENTS.filter((m) => s[m] !== void 0);
+      if (when.some((m) => !PLAIN.test(s[m])))
+        return null;
+      if (s.trail !== void 0 && !(typeof s.trail === "number" && s.trail > 0 && s.trail <= ITEM_LIMITS.trail))
+        return null;
+      if (FLIGHT_KEYS.some((k) => s[k] !== void 0 && !flightOk(k, s[k])))
+        return null;
+      tags.push(["sends", s.name, model3.url, "glb", model3.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...s.trail === void 0 ? [] : [`trail=${said([s.trail])}`], ...FLIGHT_KEYS.filter((k) => s[k] !== void 0).map((k) => `${k}=${said([s[k]])}`)]);
+    }
+    const sentNames = new Set((o.sends ?? []).map((x) => x.name));
+    const roundsOf = /* @__PURE__ */ new Set();
+    for (const r of o.rounds ?? []) {
+      if (!r || !sentNames.has(r.of) || roundsOf.has(r.of) || !roundsOk(r))
+        return null;
+      roundsOf.add(r.of);
+      tags.push(["rounds", r.of, String(r.count), ...r.reload === void 0 ? [] : [`reload=${said([r.reload])}`], ...r.every === void 0 ? [] : [`every=${said([r.every])}`]]);
+    }
+    for (const moment of ITEM_MOMENTS) {
+      if (moment === "rounds")
+        continue;
+      const sound = o.plays?.[moment];
+      if (sound === void 0)
+        continue;
+      if (!PLAIN.test(sound) || !o.sounds?.[sound])
+        return null;
+      tags.push(["plays", moment, sound]);
+    }
+    for (const e of (o.effects ?? []).slice(0, ITEM_LIMITS.sends)) {
+      if (!e || !PLAIN.test(e.of) || e.state !== "health" || !Number.isInteger(e.take) || e.take < 1 || e.take > 5)
+        return null;
+      tags.push(["effect", e.of, e.state, String(-e.take)]);
+    }
+    for (const press2 of ["use", "second"]) {
+      const label = cleanLine(o.does?.[press2] ?? "", ITEM_LIMITS.label);
+      if (label)
+        tags.push(["does", press2, label]);
+    }
+    if (o.aim) {
+      const ok = Array.isArray(o.aim.at) && o.aim.at.length === 3 && o.aim.at.every((x) => Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres) && typeof o.aim.zoom === "number" && o.aim.zoom > 0 && o.aim.zoom <= 1;
+      if (!ok)
+        return null;
+      tags.push(["aim", said(o.aim.at), said([o.aim.zoom])]);
+    }
+    for (const t of (o.tints ?? []).slice(0, ITEM_LIMITS.tints)) {
+      const label = cleanLine(t?.label ?? "", ITEM_LIMITS.label);
+      if (!t || !PLAIN.test(t.slot) || !label || !HEX2.test(t.color))
+        return null;
+      tags.push(["tint", t.slot, label, t.color]);
+    }
+    if (o.grips !== void 0 || o.carry !== void 0 || o.muzzle !== void 0) {
+      const box = itemBox({ size: o.size, colliders: o.colliders ?? [] });
+      if (o.grips !== void 0 && (!Array.isArray(o.grips) || o.grips.length < 1 || o.grips.length > ITEM_LIMITS.grips || !o.grips.every((g) => g && ITEM_CLOSES.includes(g.close) && gripOk(g, box))))
+        return null;
+      if (o.carry !== void 0 && !ITEM_CARRIES.includes(o.carry))
+        return null;
+      if (o.muzzle !== void 0 && !(itemPoint(o.muzzle) && nearItemBox(o.muzzle, box) && (o.sends?.length ?? 0) > 0))
+        return null;
+      for (const g of o.grips ?? [])
+        tags.push(gripTag(g));
+      if (o.carry)
+        tags.push(["carry", o.carry]);
+      if (o.muzzle)
+        tags.push(["muzzle", said(o.muzzle)]);
+    }
+    const license = cleanLine(o.license ?? "", 40);
+    if (license)
+      tags.push(["license", license]);
+    if (o.sale !== void 0) {
+      const sold = isHex64(o.maker) ? thingForSaleTags(o.sale, o.maker) : [];
+      if (!sold.length)
+        return null;
+      tags.push(...sold);
+    }
+    tags.push(["alt", `Item: ${title}`]);
+    return { kind: ITEM_KIND, created_at: Math.floor(o.now), tags, content: "" };
+  }
+  function parseItem(event) {
+    if (!event || event.kind !== ITEM_KIND || !isHex64(event.pubkey) || !Array.isArray(event.tags))
+      return null;
+    const tag2 = (name) => getTags(event, name)[0];
+    const d = tag2("d")?.[1];
+    const title = cleanLine(tag2("title")?.[1], ITEM_LIMITS.title);
+    const m = tag2("model");
+    const model2 = m && m[2] === "glb" ? cleanFile(m[1], m[3]) : null;
+    const size = numbers(tag2("size")?.[1], 3);
+    if (typeof d !== "string" || !NAME2.test(d) || !title || !model2 || !size || !size.every(within))
+      return null;
+    const th = tag2("thumb");
+    const sc = tag2("script");
+    const clips = {};
+    for (const t of getTags(event, "clip").slice(0, ITEM_LIMITS.clips)) {
+      if (ITEM_MOMENTS.includes(t[1] ?? "") && clipOk(t[1], t[2] ?? ""))
+        clips[t[1]] = t[2];
+    }
+    const behaviors = ITEM_BEHAVIORS.filter((b) => getTags(event, "behavior").some((t) => t[1] === b));
+    const fitsTag = tag2("fits")?.slice(1) ?? [];
+    const colliders = getTags(event, "collider").slice(0, ITEM_LIMITS.colliders).map(readCollider).filter((c) => c !== null);
+    const sends = getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s) => s !== null);
+    const itemSounds = Object.fromEntries(getTags(event, "sound").slice(0, ITEM_LIMITS.sounds).map((t) => [t[1], cleanFile(t[2], t[3])]).filter((s) => typeof s[0] === "string" && PLAIN.test(s[0]) && s[1] !== null));
+    const rounds = [];
+    for (const t of getTags(event, "rounds").slice(0, ITEM_LIMITS.sends)) {
+      const r = { of: t[1] ?? "", count: Number(t[2]) };
+      for (const word of t.slice(3)) {
+        const [key, value] = word.split("=");
+        if (key === "reload" || key === "every")
+          r[key] = Number(value);
+      }
+      if (sends.some((x) => x.name === r.of) && !rounds.some((x) => x.of === r.of) && roundsOk(r))
+        rounds.push(r);
+    }
+    const plays = {};
+    for (const t of getTags(event, "plays").slice(0, ITEM_MOMENTS.length)) {
+      const moment = t[1];
+      if (ITEM_MOMENTS.includes(moment) && moment !== "rounds" && typeof t[2] === "string" && itemSounds[t[2]] && !plays[moment])
+        plays[moment] = t[2];
+    }
+    const box = itemBox({ size, colliders });
+    const grips = mainGripFirst(getTags(event, "grip").slice(0, ITEM_LIMITS.grips).map((t) => readGrip(t, box)).filter((g) => g !== null));
+    const carryWord = tag2("carry")?.[1];
+    const muzzle = numbers(tag2("muzzle")?.[1], 3);
+    return {
+      maker: event.pubkey,
+      id: `${ITEM_KIND}:${event.pubkey}:${d}`,
+      d,
+      title,
+      summary: cleanLine(tag2("summary")?.[1], ITEM_LIMITS.summary),
+      model: model2,
+      thumb: th ? cleanFile(th[1], th[2]) : null,
+      size,
+      colliders,
+      clips,
+      behaviors,
+      fits: ITEM_FITS.filter((f) => fitsTag.includes(f)),
+      use: tag2("use")?.[1] === "granted" ? "granted" : "anyone",
+      // Only exactly "no" keeps guests from it: a word that can't be read shuts nobody out.
+      guests: tag2("guests")?.[1] !== "no",
+      // Named, and run by nothing yet: where it runs, and what it may ask for, is protocol/17-items.md.
+      script: sc ? cleanFile(sc[1], sc[2]) : null,
+      sounds: itemSounds,
+      sends,
+      rounds,
+      plays,
+      effects: getTags(event, "effect").slice(0, ITEM_LIMITS.sends).map((t) => {
+        const take = -Number(t[3]);
+        return typeof t[1] === "string" && PLAIN.test(t[1]) && t[2] === "health" && Number.isInteger(take) && take >= 1 && take <= 5 ? { of: t[1], state: "health", take } : null;
+      }).filter((e) => e !== null),
+      does: Object.fromEntries(getTags(event, "does").filter((t) => t[1] === "use" || t[1] === "second").map((t) => [t[1], cleanLine(t[2], ITEM_LIMITS.label)]).filter((d2) => d2[1])),
+      aim: readAim(tag2("aim")),
+      tints: getTags(event, "tint").slice(0, ITEM_LIMITS.tints).map((t) => ({ slot: t[1] ?? "", label: cleanLine(t[2], ITEM_LIMITS.label), color: t[3] ?? "" })).filter((t, i, all) => PLAIN.test(t.slot) && t.label !== "" && HEX2.test(t.color) && all.findIndex((x) => x.slot === t.slot) === i),
+      grips,
+      carry: ITEM_CARRIES.includes(carryWord ?? "") ? carryWord : null,
+      muzzle: muzzle && itemPoint(muzzle) && nearItemBox(muzzle, box) && sends.length > 0 ? muzzle : null,
+      license: cleanLine(tag2("license")?.[1], 40),
+      at: Number.isInteger(event.created_at) ? event.created_at : 0
+    };
+  }
+
+  // packages/core/dist/held.js
+  var HELD_ONE_HAND = 0.35;
+  var HELD_CLOSED = { wrap: 0.6, trigger: 0.48, cupped: 0.5, pinch: 1, flat: 1 };
+  var HANG_ABOVE = 0.05;
+  var heldMm = (n) => Math.round(n * 1e3) / 1e3;
+  var closedOf = (g) => g.closed ?? (g.trigger ? HELD_CLOSED.trigger : HELD_CLOSED[g.close]);
+  function howHeld(item) {
+    const { min, max } = itemBox(item);
+    const cx = (min[0] + max[0]) / 2;
+    const cz = (min[2] + max[2]) / 2;
+    const width = max[0] - min[0];
+    const height = max[1] - min[1];
+    const length = max[2] - min[2];
+    const sends = (item.sends?.length ?? 0) > 0;
+    const saidMuzzle = sends ? item.muzzle ?? null : null;
+    const muzzle = sends ? saidMuzzle ?? [heldMm(cx), heldMm(min[1] + height * 0.7), heldMm(min[2])] : null;
+    const saidGrips = (item.grips ?? []).slice(0, 2);
+    if (saidGrips.length) {
+      const grips = saidGrips.map((g) => ({ ...g, closed: closedOf(g) }));
+      const carry = item.carry ?? (item.aim ? "aimed" : grips.length === 2 ? "front" : "side");
+      return { grips, carry, muzzle, guessed: !item.carry || sends && !saidMuzzle };
+    }
+    if (item.aim) {
+      const long = length > 0.45;
+      const gz = long ? cz + length / 2 - length * 0.3 : cz + length / 2 - Math.min(0.06, length * 0.2);
+      const main2 = {
+        at: [heldMm(cx), heldMm(min[1] + height * 0.25), heldMm(gz)],
+        palm: [-1, 0, 0],
+        fingers: [0, -0.35, -1],
+        close: "wrap",
+        closed: HELD_CLOSED.trigger,
+        trigger: [heldMm(cx), heldMm(min[1] + height * 0.45), heldMm(gz - Math.min(0.07, length * 0.2))]
+      };
+      const support = long ? { at: [heldMm(cx), heldMm(min[1] + height * 0.3), heldMm(gz - Math.min(0.3, length * 0.35))], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped } : { at: [heldMm(cx), heldMm(min[1] - 0.01), heldMm(gz - 5e-3)], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped };
+      return { grips: [main2, support], carry: item.carry ?? "aimed", muzzle, guessed: true };
+    }
+    if (Math.max(width, length) > HELD_ONE_HAND) {
+      const under = (x) => ({ at: [heldMm(x), heldMm(min[1]), heldMm(cz + length * 0.3)], palm: [0, 1, 0], fingers: [0, 0, -1], close: "flat", closed: HELD_CLOSED.flat });
+      return { grips: [under(cx + width * 0.32), under(cx - width * 0.32)], carry: item.carry ?? "front", muzzle, guessed: true };
+    }
+    return {
+      grips: [{ at: [heldMm(cx), heldMm(max[1] + HANG_ABOVE), heldMm(cz)], palm: [-1, 0, 0], fingers: [0, -1, 0], close: "wrap", closed: HELD_CLOSED.wrap }],
+      carry: item.carry ?? "side",
+      muzzle,
+      guessed: true
+    };
+  }
+
+  // packages/core/dist/play.js
+  var GRAVITY = 9.8;
+  var PLAY_LIMITS = {
+    /** The fastest anything may be sent out, in metres a second. */
+    speed: 40,
+    /** The longest a thing may stay stuck where it landed, in seconds. */
+    stick: 10,
+    /** The most a thing's aim may be thrown off at random, in radians either way: about six degrees. */
+    spread: 0.1,
+    /** The longest a thing may fly before it is gone, in seconds. */
+    life: 5,
+    /** How far from the middle of a world anything may be said to start, in metres. */
+    far: 1e4,
+    /** How many things one person may send out: a burst, and then so many a second. */
+    burst: 8,
+    perSecond: 6,
+    /**
+     * How many of anyone's things are flown or left lying at once, by default: safe on a headset in a full room. The
+     * oldest go first. A world may raise it by its own code, to `flownTop` at most; and no one sender, a visitor or a
+     * world's own body, has more than `flownEach` of them at once.
+     */
+    flown: 48,
+    flownEach: 12,
+    flownTop: 192,
+    /** How long a hit may wait for the person hit to say so, in seconds, before the thing drops off them. */
+    agree: 0.6,
+    /** The most an item's own words may be: its counter. */
+    words: 24
+  };
+  var NAME3 = /^[a-z][a-z0-9-]{0,23}$/;
+  var num2 = (x) => String(Math.round(x * 1e3) / 1e3);
+  var finite2 = (xs, most) => xs.every((x) => Number.isFinite(x) && Math.abs(x) <= most);
+  function buildShot(o) {
+    const shot = cleanShot(o);
+    return shot ? `shot:${shot.id},${shot.name},${[...shot.from, ...shot.velocity, shot.stick].map(num2).join(",")}` : null;
+  }
+  function cleanShot(o) {
+    if (!o || !Number.isInteger(o.id) || o.id < 0 || o.id > 4294967295 || typeof o.name !== "string" || !NAME3.test(o.name))
+      return null;
+    if (!Array.isArray(o.from) || o.from.length !== 3 || !finite2(o.from, PLAY_LIMITS.far))
+      return null;
+    if (!Array.isArray(o.velocity) || o.velocity.length !== 3 || !finite2(o.velocity, 1e6))
+      return null;
+    const speed = hypot3(o.velocity[0], o.velocity[1], o.velocity[2]);
+    if (speed < 0.01)
+      return null;
+    const k = Math.min(1, PLAY_LIMITS.speed / speed);
+    const stick = Number.isFinite(o.stick) ? Math.min(PLAY_LIMITS.stick, Math.max(0, o.stick)) : 0;
+    return { id: o.id, name: o.name, from: [...o.from], velocity: o.velocity.map((v2) => v2 * k), stick };
+  }
+  function parseShot(text2) {
+    if (typeof text2 !== "string" || !text2.startsWith("shot:") || text2.length > 200)
+      return null;
+    const parts4 = text2.slice(5).split(",");
+    if (parts4.length !== 9)
+      return null;
+    const n = parts4.slice(2).map(Number);
+    return cleanShot({ id: Number(parts4[0]), name: parts4[1], from: [n[0], n[1], n[2]], velocity: [n[3], n[4], n[5]], stick: n[6] });
+  }
+  function shotAt(shot, t) {
+    return [shot.from[0] + shot.velocity[0] * t, shot.from[1] + shot.velocity[1] * t - 0.5 * GRAVITY * t * t, shot.from[2] + shot.velocity[2] * t];
+  }
+  function buildHit(o) {
+    if (!o || !isHex64(o.by) || !Number.isInteger(o.id) || o.id < 0 || !Array.isArray(o.at) || o.at.length !== 3 || !finite2(o.at, 4))
+      return null;
+    return `hit:${o.by},${o.id},${o.at.map(num2).join(",")}`;
+  }
+  function parseHit(text2) {
+    if (typeof text2 !== "string" || !text2.startsWith("hit:") || text2.length > 160)
+      return null;
+    const parts4 = text2.slice(4).split(",");
+    if (parts4.length !== 5)
+      return null;
+    const at = parts4.slice(2).map(Number);
+    const hit = { by: parts4[0], id: Number(parts4[1]), at };
+    return buildHit(hit) ? hit : null;
+  }
+  var CLIP2 = /^[\w .-]{1,64}$/;
+  var POSE = "pose";
+  var isPose = (clip) => clip.startsWith(POSE);
+  function buildDid(o) {
+    if (!o || o.kind !== "sound" && o.kind !== "clip" || typeof o.name !== "string")
+      return null;
+    if (o.kind === "sound" ? !NAME3.test(o.name) : !CLIP2.test(o.name))
+      return null;
+    return `did:${o.kind},${o.name}`;
+  }
+  function parseDid(text2) {
+    if (typeof text2 !== "string" || !text2.startsWith("did:") || text2.length > 90)
+      return null;
+    const at = text2.indexOf(",");
+    const did = { kind: text2.slice(4, at), name: text2.slice(at + 1) };
+    return at > 0 && buildDid(did) ? did : null;
+  }
+  var TINT_PALETTE = [
+    { name: "Orange", color: "#f2691c" },
+    { name: "Red", color: "#e8362c" },
+    { name: "Pink", color: "#f04f9a" },
+    { name: "Purple", color: "#8b5cf6" },
+    { name: "Blue", color: "#2f7df6" },
+    { name: "Cyan", color: "#35f0e0" },
+    { name: "Green", color: "#46d95a" },
+    { name: "Lime", color: "#b6ea2e" },
+    { name: "Yellow", color: "#f8c62c" },
+    { name: "White", color: "#f4f1ea" }
+  ];
+  function cleanTints(item, chosen) {
+    const out = {};
+    if (!item || !chosen || typeof chosen !== "object" || Array.isArray(chosen))
+      return out;
+    for (const { slot } of item.tints) {
+      const color = chosen[slot];
+      if (typeof color === "string" && /^#[0-9a-f]{6}$/.test(color))
+        out[slot] = color;
+    }
+    return out;
+  }
+  function buildTints(chosen) {
+    const parts4 = Object.entries(chosen ?? {}).filter(([slot, color]) => NAME3.test(slot) && /^#[0-9a-f]{6}$/.test(color)).slice(0, 4).map(([slot, color]) => `${slot}=${color.slice(1)}`);
+    return `tint:${parts4.join(",")}`;
+  }
+  function parseTints(text2) {
+    if (typeof text2 !== "string" || !text2.startsWith("tint:") || text2.length > 120)
+      return null;
+    const out = {};
+    for (const part of text2.slice(5).split(",").filter(Boolean).slice(0, 4)) {
+      const [slot, color] = part.split("=");
+      if (!slot || !NAME3.test(slot) || !/^[0-9a-f]{6}$/.test(color ?? ""))
+        return null;
+      out[slot] = `#${color}`;
+    }
+    return out;
+  }
+  function buildWear(item, tints = {}) {
+    const coordinate2 = itemCoordinate(item);
+    if (!coordinate2)
+      return "wear:";
+    const chosen = buildTints(tints);
+    return chosen === "tint:" ? `wear:${coordinate2}` : `wear:${coordinate2} ${chosen}`;
+  }
+  function parseWear(text2) {
+    if (typeof text2 !== "string" || !text2.startsWith("wear:") || text2.length > 300)
+      return null;
+    const [said3, colours, ...more] = text2.slice(5).split(" ");
+    if (more.length)
+      return null;
+    const item = itemCoordinate(said3);
+    if (said3 && !item)
+      return null;
+    const tints = colours === void 0 ? {} : parseTints(colours);
+    return tints && (item || !colours) ? { item, tints } : null;
+  }
+  var HEALTH = {
+    /** How much someone has when nothing has reached them. */
+    full: 5,
+    /** The most one thing may take at once. */
+    most: 5,
+    /** After this long with nothing reaching them, it begins to come back, in seconds. */
+    restSeconds: 4,
+    /** And then one comes back every so many seconds, until they are full. */
+    regenSeconds: 1,
+    /** How long they stay at nothing before they are back to full, in seconds. Nothing reaches them meanwhile. */
+    downSeconds: 3
+  };
+  function buildState(o) {
+    if (!o || o.name !== "health" || !Number.isInteger(o.value) || !Number.isInteger(o.full) || o.full < 1 || o.full > 1e3 || o.value < 0 || o.value > o.full)
+      return null;
+    return `st:${o.name},${o.value},${o.full}`;
+  }
+  function parseState(text2) {
+    if (typeof text2 !== "string" || !text2.startsWith("st:") || text2.length > 40)
+      return null;
+    const [name, value, full] = text2.slice(3).split(",");
+    const state = { name, value: Number(value), full: Number(full) };
+    return buildState(state) ? state : null;
+  }
+  function struck(value, by) {
+    const take = Math.min(HEALTH.most, Math.max(0, Math.round(Math.abs(by))));
+    return Math.max(0, Math.round(value) - take);
+  }
+  function meetsPerson(a, b, feet, height, radius) {
+    const lo = feet[1] + radius;
+    const hi = Math.max(lo, feet[1] + height - radius);
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let best = null;
+    const steps = Math.max(1, Math.ceil(hypot3(d[0], d[1], d[2]) / (radius / 2)));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const p = [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
+      const y = Math.min(hi, Math.max(lo, p[1]));
+      if (hypot3(p[0] - feet[0], p[1] - y, p[2] - feet[2]) <= radius) {
+        best = t;
+        break;
+      }
+    }
+    return best;
+  }
+  var PERSON_SHAPE = { radius: 0.28 };
+  var ITEM_ASKS = {
+    /** Play one of its own sounds, by name. */
+    play: { burst: 6, perSecond: 6 },
+    /** Play one of its own animations, by name. */
+    clip: { burst: 8, perSecond: 8 },
+    /** Send out one of the things it has described. */
+    send: { burst: PLAY_LIMITS.burst, perSecond: PLAY_LIMITS.perSecond },
+    /** Show its own words: a counter. */
+    show: { burst: 8, perSecond: 8 },
+    /** Begin a reload, where its note says how many it holds (`rounds`): the kit keeps the count. */
+    reload: { burst: 2, perSecond: 2 }
+  };
+  var ITEM_EVENTS = ["held", "away", "use", "second", "tick", "sent", "empty", "reloading", "reloaded"];
+  var SCRIPT_LIMITS = { bytes: 64e3, silentMs: 3e3 };
+  function createRate(burst, perSecond) {
+    let have = burst;
+    let last = null;
+    return {
+      take(nowMs) {
+        if (last !== null)
+          have = Math.min(burst, have + (nowMs - last) / 1e3 * perSecond);
+        last = nowMs;
+        if (have < 1)
+          return false;
+        have -= 1;
+        return true;
+      }
+    };
+  }
+  function cleanAsk(name, args) {
+    const a = Array.isArray(args) ? args : [];
+    if (name === "reload")
+      return { ask: "reload" };
+    if (name === "play")
+      return typeof a[0] === "string" && NAME3.test(a[0]) ? { ask: "play", name: a[0] } : null;
+    if (name === "clip")
+      return typeof a[0] === "string" && CLIP2.test(a[0]) ? { ask: "clip", name: a[0] } : null;
+    if (name === "show") {
+      if (typeof a[0] !== "string")
+        return null;
+      return { ask: "show", text: [...a[0].replace(/[^\p{L}\p{N} /:.,+\-·]/gu, "")].slice(0, PLAY_LIMITS.words).join("") };
+    }
+    if (name === "send") {
+      const o = a[1] && typeof a[1] === "object" ? a[1] : {};
+      const within4 = (x, least, most, otherwise) => typeof x === "number" && Number.isFinite(x) ? Math.min(most, Math.max(least, x)) : otherwise;
+      return typeof a[0] === "string" && NAME3.test(a[0]) ? { ask: "send", name: a[0], speed: within4(o.speed, 1, PLAY_LIMITS.speed, 12), stick: within4(o.stick, 0, PLAY_LIMITS.stick, 3), lift: within4(o.lift, -0.5, 0.5, 0), spread: within4(o.spread, 0, PLAY_LIMITS.spread, 0) } : null;
+    }
+    return null;
+  }
+
+  // packages/core/dist/make-item.js
+  var ITEM_THUMB_MOST = 2e5;
+  function overHatLimits(bytes, count3) {
+    const over = [];
+    if (bytes > HAT_BUDGET.bytes)
+      over.push(`${Math.ceil(bytes / 1e3)} KB of ${HAT_BUDGET.bytes / 1e3} KB at most`);
+    if (count3.triangles > HAT_BUDGET.triangles)
+      over.push(`${count3.triangles.toLocaleString("en")} triangles of ${HAT_BUDGET.triangles} at most`);
+    if (count3.meshes > HAT_BUDGET.meshes)
+      over.push(`${count3.meshes} parts of ${HAT_BUDGET.meshes} at most`);
+    if (count3.materials > HAT_BUDGET.materials)
+      over.push(`${count3.materials} materials of ${HAT_BUDGET.materials} at most`);
+    if (count3.texture > HAT_BUDGET.texture)
+      over.push("a picture, which a hat may not have");
+    if (count3.joints > HAT_BUDGET.joints)
+      over.push("a skeleton, which a hat may not have");
+    if (count3.morphs > HAT_BUDGET.morphs)
+      over.push("shapes that morph, which a hat may not have");
+    return over.join(", ") || "more than a hat may have";
+  }
+
+  // packages/core/dist/make-look.js
+  var LOOK_ASK_PARTS = [...LOOK_COLORS, ...Object.keys(LOOK_PARTS), "eye", "chest"];
+  var LOOK_REFUSALS = ["guest", "parts", "model", "slow", "files", "host"];
+  var HEX_COLOR2 = /^#[0-9a-f]{6}$/;
+  var HEX643 = /^[0-9a-f]{64}$/;
+  function lookAskValue(part, value) {
+    if (typeof value !== "string")
+      return "";
+    if (LOOK_COLORS.includes(part))
+      return HEX_COLOR2.test(value.toLowerCase()) ? value.toLowerCase() : "";
+    if (part === "eye")
+      return cleanEye(value);
+    if (part === "chest")
+      return cleanChest(value);
+    return LOOK_PARTS[part].includes(value) ? value : "";
+  }
+  function buildLookNote(parts4, model2, createdAt) {
+    const tags = [["d", "default"]];
+    for (const part of LOOK_ASK_PARTS)
+      if (parts4[part] !== void 0)
+        tags.push(["simple", part, parts4[part]]);
+    if (model2) {
+      tags.push(["model", model2.url, model2.format, model2.sha256]);
+      if (model2.height !== void 0)
+        tags.push(["height", model2.height.toFixed(2)]);
+      if (model2.thumb)
+        tags.push(["thumb", model2.thumb.url, model2.thumb.sha256]);
+    }
+    tags.push(["alt", "Avatar preference"]);
+    return { kind: AVATAR_KIND, created_at: Math.floor(createdAt), tags, content: "" };
+  }
+  function isLookAsked(signed, asked2) {
+    if (!signed || signed.kind !== AVATAR_KIND || signed.pubkey !== asked2.pubkey || signed.content !== "" || !Array.isArray(signed.tags))
+      return false;
+    return JSON.stringify(signed.tags) === JSON.stringify(buildLookNote(asked2.parts, asked2.model, 0).tags);
+  }
+  function isLookAskModel(m) {
+    const https = (u) => {
+      try {
+        const url = new URL(u);
+        return url.protocol === "https:" && !url.username && !url.password;
+      } catch {
+        return false;
+      }
+    };
+    if (!m || !https(m.url) || m.format !== "vrm" && m.format !== "glb" || !HEX643.test(m.sha256))
+      return false;
+    if (m.height !== void 0 && !(m.height >= LOOK_HEIGHT.least && m.height <= LOOK_HEIGHT.most && Math.round(m.height * 100) === m.height * 100))
+      return false;
+    return !m.thumb || https(m.thumb.url) && HEX643.test(m.thumb.sha256);
+  }
+
   // packages/core/dist/score.js
   var SCORE_KIND = 37306;
   var SCORE_LIMITS = {
@@ -7939,9 +9226,9 @@ ${roomName}`)));
     title: 60,
     about: 160
   };
-  var NAME2 = /^[a-z0-9][a-z0-9-]{0,31}$/;
+  var NAME4 = /^[a-z0-9][a-z0-9-]{0,31}$/;
   function cleanAchievementId(input) {
-    return typeof input === "string" && NAME2.test(input) ? input : "";
+    return typeof input === "string" && NAME4.test(input) ? input : "";
   }
   function parseAchievement(event) {
     if (!event || event.kind !== ACHIEVEMENT_KIND || !isHex64(event.pubkey) || !Array.isArray(event.tags))
@@ -8271,7 +9558,7 @@ ${roomName}`)));
       return asked2 ? { t: "confirm", id: d.id, ...asked2 } : null;
     }
     if (d.t === "refused")
-      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" ? { why: "not-sessions" } : {} };
+      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" ? { why: "not-sessions" } : {} };
     if (d.t === "bagAdded" && hasEventShape(d.event))
       return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
     if (d.t === "asking")
@@ -8308,50 +9595,6 @@ ${roomName}`)));
     if (d.t === "opened" && cleanSlot(d.slot) && fitsInSave(d.data) && typeof d.at === "number" && Number.isFinite(d.at))
       return { t: "opened", id: d.id, slot: cleanSlot(d.slot), data: d.data, at: d.at };
     return null;
-  }
-
-  // packages/core/dist/selling-terms.js
-  var DELIVERY2 = "seller-unlock-service-v1";
-  function saleProblem(sale) {
-    const s = sale;
-    if (!s || typeof s !== "object" || Array.isArray(s))
-      return "must be { sats, platform, rate, service, servicePubkey, policy }, as make-item --price writes it";
-    if (!Number.isSafeInteger(s.sats) || s.sats < 1)
-      return "sats must be a whole number of sats, 1 or more";
-    if (s.term !== void 0 && (!Number.isSafeInteger(s.term) || s.term < 1 || s.term > 9999999999))
-      return "term must be whole seconds";
-    if (!isHex64(s.platform) || !isHex64(s.servicePubkey))
-      return "platform and servicePubkey must be keys, 64 lowercase hex";
-    if (!Number.isSafeInteger(s.rate) || s.rate < 1)
-      return "rate must be the platform's parts in ten thousand";
-    if (s.shop !== void 0 && (!Number.isSafeInteger(s.shop) || s.shop < 1))
-      return "shop must be a shop's parts in ten thousand";
-    if (s.rate + (s.shop ?? 0) >= SHARE_LIMITS.whole)
-      return "leaves the maker nothing: the platform's and a shop's shares are the whole";
-    if (typeof s.service !== "string" || !/^https:\/\/[^\s]{1,300}$/.test(s.service))
-      return "service must be the selling service's https address";
-    if (typeof s.policy !== "string" || !s.policy || /[\r\n]/.test(s.policy) || s.policy.length > 400)
-      return "policy must be the service policy's coordinate";
-    return null;
-  }
-  function thingForSaleTags(sale, maker) {
-    if (saleProblem(sale) || !isHex64(maker))
-      return [];
-    return [
-      ["price", String(sale.sats), "SAT"],
-      ...sale.term !== void 0 ? [["nswp:term", String(sale.term)]] : [],
-      ["br:status", "active"],
-      ["br:delivery", DELIVERY2],
-      ["br:delivery-mode", "access"],
-      ["br:unlock-service", sale.service],
-      ["br:unlock-service-pubkey", sale.servicePubkey],
-      ["br:unlock-policy", sale.policy],
-      ["br:claim-epoch", "1"],
-      [PLATFORM_TAG, sale.platform],
-      [SHARE_TAG, sale.platform, String(sale.rate), SHARE_WORDS.platform],
-      ...sale.shop !== void 0 ? [[SHARE_TAG, SHARE_PLACE, String(sale.shop), SHARE_WORDS.shop]] : [],
-      [SHARE_TAG, maker, String(SHARE_LIMITS.whole - sale.rate - (sale.shop ?? 0)), SHARE_WORDS.maker]
-    ];
   }
 
   // packages/core/dist/menu.js
@@ -8421,7 +9664,7 @@ ${roomName}`)));
   var MENU_SIGN_IN = ["none", "ready", "asking", "unanswered"];
   var toldDropped = /* @__PURE__ */ new Set();
   function tellDropped(rest) {
-    const ids = rest.map((r) => isObject(r) && typeof r.id === "string" ? r.id.slice(0, 40) : "(no id)");
+    const ids = rest.map((r) => isObject2(r) && typeof r.id === "string" ? r.id.slice(0, 40) : "(no id)");
     const key = ids.join(",");
     if (toldDropped.has(key))
       return;
@@ -8438,7 +9681,7 @@ ${roomName}`)));
   var CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
   var UNSEEN3 = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
   var UNSEEN_BUT_LINES = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
-  var isObject = (v2) => !!v2 && typeof v2 === "object" && !Array.isArray(v2);
+  var isObject2 = (v2) => !!v2 && typeof v2 === "object" && !Array.isArray(v2);
   var count = (s) => {
     let n = 0;
     for (const _ of s)
@@ -8478,7 +9721,7 @@ ${roomName}`)));
     return MENU_SAVE_TYPES.includes(plain) ? plain : null;
   }
   function readRow(raw, mayType, mayFile, o) {
-    if (!isObject(raw))
+    if (!isObject2(raw))
       return null;
     const rowId = id(raw.id);
     const label = line2(raw.label, MENU_LIMITS.label);
@@ -8529,7 +9772,7 @@ ${roomName}`)));
     return row;
   }
   function readCard(raw, o) {
-    if (!isObject(raw))
+    if (!isObject2(raw))
       return void 0;
     const title = line2(raw.title, MENU_LIMITS.label);
     if (!title)
@@ -8568,9 +9811,9 @@ ${roomName}`)));
     return card;
   }
   function readState(raw) {
-    const s = isObject(raw) ? raw : {};
-    const room3 = isObject(s.room) ? s.room : {};
-    const headset2 = isObject(s.headset) ? s.headset : {};
+    const s = isObject2(raw) ? raw : {};
+    const room3 = isObject2(s.room) ? s.room : {};
+    const headset2 = isObject2(s.headset) ? s.headset : {};
     const has = room3.has === true;
     const n = typeof room3.count === "number" && Number.isFinite(room3.count) ? Math.min(9999, Math.max(0, Math.floor(room3.count))) : 0;
     return {
@@ -8596,7 +9839,7 @@ ${roomName}`)));
     return "own";
   }
   function cleanMenuWorld(input, opts = {}) {
-    if (!isObject(input))
+    if (!isObject2(input))
       return null;
     const world2 = {
       title: line2(input.title, MENU_LIMITS.title) ?? "",
@@ -8616,7 +9859,7 @@ ${roomName}`)));
       if (lines[0])
         world2.target = lines.filter((t) => !!t);
     }
-    if (isObject(input.loading)) {
+    if (isObject2(input.loading)) {
       const f = input.loading.fraction;
       world2.loading = { fraction: typeof f === "number" && Number.isFinite(f) ? Math.round(Math.min(1, Math.max(0, f)) * 100) / 100 : null, words: line2(input.loading.words, MENU_LIMITS.label) ?? "" };
     }
@@ -8628,7 +9871,7 @@ ${roomName}`)));
     if (sent.length > MENU_LIMITS.sections)
       tellDropped(sent.slice(MENU_LIMITS.sections));
     for (const raw of sent.slice(0, MENU_LIMITS.sections)) {
-      if (!isObject(raw) || typeof raw.id !== "string" || !TAB_NAME.test(raw.id) || tabs.has(raw.id))
+      if (!isObject2(raw) || typeof raw.id !== "string" || !TAB_NAME.test(raw.id) || tabs.has(raw.id))
         continue;
       const whose = tabOf(raw.id, opts);
       if (!whose)
@@ -8683,10 +9926,10 @@ ${roomName}`)));
     });
     if (hand.length)
       world2.hand = hand;
-    const buttons = (Array.isArray(input.buttons) ? input.buttons.slice(0, MENU_LIMITS.buttons) : []).flatMap((b) => isObject(b) && pixels(b.x) && pixels(b.y) && pixels(b.width) && pixels(b.height) && b.width > 0 && b.height > 0 ? [{ x: b.x, y: b.y, width: b.width, height: b.height }] : []);
+    const buttons = (Array.isArray(input.buttons) ? input.buttons.slice(0, MENU_LIMITS.buttons) : []).flatMap((b) => isObject2(b) && pixels(b.x) && pixels(b.y) && pixels(b.width) && pixels(b.height) && b.width > 0 && b.height > 0 ? [{ x: b.x, y: b.y, width: b.width, height: b.height }] : []);
     if (buttons.length)
       world2.buttons = buttons;
-    if (isObject(input.tile)) {
+    if (isObject2(input.tile)) {
       const t = input.tile;
       const name = line2(t.name, MENU_TILE_REFUSED.nameMost);
       const refused = !name || MENU_TILE_REFUSED.names.includes(name.toLowerCase().replace(/\s+/g, " "));
@@ -8723,14 +9966,14 @@ ${roomName}`)));
   }
   var pixels = (n) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= MENU_LIMITS.covers;
   function cleanCovers(input) {
-    if (!isObject(input))
+    if (!isObject2(input))
       return null;
     const { top, bottom, left, right, sheet } = input;
     if (!pixels(top) || !pixels(bottom) || !pixels(left) || !pixels(right))
       return null;
     if (sheet === void 0)
       return { top, bottom, left, right };
-    if (!isObject(sheet) || !pixels(sheet.x) || !pixels(sheet.y) || !pixels(sheet.width) || !pixels(sheet.height))
+    if (!isObject2(sheet) || !pixels(sheet.x) || !pixels(sheet.y) || !pixels(sheet.width) || !pixels(sheet.height))
       return null;
     return { top, bottom, left, right, ...sheet.width > 0 && sheet.height > 0 ? { sheet: { x: sheet.x, y: sheet.y, width: sheet.width, height: sheet.height } } : {} };
   }
@@ -8753,7 +9996,7 @@ ${roomName}`)));
     return count(s) <= most ? s : `${[...s].slice(0, most - 1).join("")}\u2026`;
   };
   function cleanMenuClientTab(input) {
-    if (!isObject(input))
+    if (!isObject2(input))
       return null;
     const tabId = id(input.id);
     const label = line2(input.label, MENU_LIMITS.label);
@@ -8775,7 +10018,7 @@ ${roomName}`)));
       delete row.bar;
       tab.rows.push(row);
     }
-    if (isObject(input.letters)) {
+    if (isObject2(input.letters)) {
       const l = input.letters;
       const lettersId = id(l.id);
       if (lettersId && !seen.has(lettersId)) {
@@ -8793,7 +10036,7 @@ ${roomName}`)));
         const sent = Array.isArray(l.lines) ? l.lines.slice(-MENU_LIMITS.letterLines) : [];
         const lines = [];
         for (const raw of sent) {
-          if (!isObject(raw))
+          if (!isObject2(raw))
             continue;
           const key = id(raw.key);
           const text2 = shownText(raw.text, MENU_LIMITS.letter);
@@ -8816,7 +10059,7 @@ ${roomName}`)));
     }
     return JSON.stringify(tab).length <= MENU_LIMITS.bytes ? tab : null;
   }
-  var isMenu = (data) => isObject(data) && data.nswp === "menu";
+  var isMenu = (data) => isObject2(data) && data.nswp === "menu";
   var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"];
   var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
   function readMenuWordDown(data) {
@@ -8826,7 +10069,7 @@ ${roomName}`)));
       const v2 = typeof data.v === "number" && Number.isInteger(data.v) && data.v >= 1 ? Math.min(data.v, MENU_VERSION) : null;
       if (!v2)
         return null;
-      const room3 = isObject(data.room) && data.room.joined === true && data.room.mic === true ? { room: { joined: true, mic: true } } : {};
+      const room3 = isObject2(data.room) && data.room.joined === true && data.room.mic === true ? { room: { joined: true, mic: true } } : {};
       const look = data.look === null ? { look: null } : typeof data.look === "string" && decodeLook(data.look).ok ? { look: data.look } : {};
       const avatar = data.avatar === null ? { avatar: null } : typeof data.avatar === "string" && naddrOfLook(data.avatar) ? { avatar: data.avatar } : {};
       return { what: "has", has: true, v: v2, settings: cleanMenuSettings(data.settings), ...room3, ...look, ...avatar };
@@ -8840,7 +10083,7 @@ ${roomName}`)));
       return tab ? { what: "clientTab", tab } : null;
     }
     if (data.settings !== void 0)
-      return isObject(data.settings) ? { what: "settings", settings: cleanMenuSettings(data.settings) } : null;
+      return isObject2(data.settings) ? { what: "settings", settings: cleanMenuSettings(data.settings) } : null;
     if (data.tile === true)
       return { what: "tile" };
     if (data.press !== void 0) {
@@ -8880,669 +10123,6 @@ ${roomName}`)));
     if (data.mic !== void 0)
       return MIC_ANSWERS.includes(data.mic) ? { what: "mic", mic: data.mic } : null;
     return null;
-  }
-
-  // packages/core/dist/item.js
-  var ITEM_LIMITS = {
-    title: 60,
-    summary: 280,
-    /** No side of an item is longer than this, in metres. A file that is larger is scaled down to fit. */
-    metres: 4,
-    /** How many shapes its hit box may be made of, and how many moments may have an animation. */
-    colliders: 8,
-    clips: 16,
-    /** The longest an address may be. */
-    url: 300,
-    /** How many sounds of its own it may name, and how many things it may send out. */
-    sounds: 12,
-    sends: 4,
-    /** The most letters on one of its buttons. */
-    label: 16,
-    /** How many of its colours a holder may choose. */
-    tints: 4,
-    /** The longest a trail behind a thing sent out may be, in seconds of its flight. */
-    trail: 0.6,
-    /**
-     * How it is held (`grip`, `carry`, `muzzle`; protocol/17-items.md, "Where it is held from"): at most two grips, a
-     * point at most this far outside its box, and a grip's palm and fingers at least this many degrees apart.
-     */
-    grips: 2,
-    gripReach: 0.1,
-    gripApart: 30
-  };
-  var HEX2 = /^#[0-9a-f]{6}$/;
-  var PLAIN = /^[a-z][a-z0-9-]{0,23}$/;
-  var ITEM_CLOSES = ["wrap", "pinch", "flat"];
-  var ITEM_CARRIES = ["side", "level", "front", "aimed", "shoulder"];
-  var ITEM_BEHAVIORS = ["holdable", "sittable", "touchable", "readable", "wearable"];
-  var canBeWorn = (item) => item.behaviors.includes("wearable") && item.fits.includes("head");
-  var HAT_BUDGET = {
-    bytes: 1e5,
-    triangles: 800,
-    meshes: 8,
-    materials: ITEM_LIMITS.tints,
-    texture: 0,
-    joints: 0,
-    morphs: 0
-  };
-  var ITEM_FITS = ["place", "head", "back", "hand-left", "hand-right", "side"];
-  var ITEM_MOMENTS = ["idle", "touch", "held", "move", "use", "reload", "reloaded", "empty", "away", "rounds"];
-  var ROUNDS_LIMITS = { count: 99, reload: [0.1, 10], every: [0.05, 5] };
-  var SEND_FLIGHT_LIMITS = { speed: 40, stick: 10, spread: 0.1, lift: 0.5 };
-  var flightOk = (key, n) => typeof n === "number" && Number.isFinite(n) && (key === "speed" ? n > 0 && n <= SEND_FLIGHT_LIMITS.speed : key === "lift" ? Math.abs(n) <= SEND_FLIGHT_LIMITS.lift : n >= 0 && n <= SEND_FLIGHT_LIMITS[key]);
-  var FLIGHT_KEYS = ["speed", "stick", "spread", "lift"];
-  var roundsInRange = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
-  var roundsOk = (r) => Number.isInteger(r.count) && r.count >= 1 && r.count <= ROUNDS_LIMITS.count && (r.reload === void 0 || roundsInRange(r.reload, ROUNDS_LIMITS.reload)) && (r.every === void 0 || roundsInRange(r.every, ROUNDS_LIMITS.every));
-  var NAME3 = /^[a-z0-9][a-z0-9-]{0,63}$/;
-  var CLIP = /^[\w .-]{1,64}$/;
-  var ROUNDS_CLIP = /^[\w .-]{0,63}#[\w .-]{0,63}$/;
-  var clipOk = (moment, name) => moment === "rounds" ? ROUNDS_CLIP.test(name) && name.length <= 64 : CLIP.test(name);
-  function cleanFile(url, sha2562) {
-    if (typeof url !== "string" || url.length > ITEM_LIMITS.url || !isHex64(sha2562))
-      return null;
-    try {
-      const u = new URL(url);
-      if (u.protocol !== "https:" || u.username || u.password)
-        return null;
-      return { url: u.href, sha256: sha2562 };
-    } catch {
-      return null;
-    }
-  }
-  var numbers = (text2, n) => {
-    if (typeof text2 !== "string")
-      return null;
-    const parts4 = text2.trim().split(/\s+/).map(Number);
-    return parts4.length === n && parts4.every((x) => Number.isFinite(x) && Math.abs(x) <= 100) ? parts4 : null;
-  };
-  var within = (n) => n > 0 && n <= ITEM_LIMITS.metres;
-  var said = (xs) => xs.map((x) => String(Math.round(x * 1e3) / 1e3)).join(" ");
-  function colliderTag(c) {
-    if (!c.centre.every((x) => Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres))
-      return null;
-    if (c.shape === "box")
-      return c.size.every(within) ? ["collider", "box", said(c.centre), said(c.size)] : null;
-    if (c.shape === "sphere")
-      return within(c.radius) ? ["collider", "sphere", said(c.centre), said([c.radius])] : null;
-    return within(c.radius) && within(c.height) ? ["collider", "capsule", said(c.centre), said([c.radius]), said([c.height])] : null;
-  }
-  function readCollider(t) {
-    const centre = numbers(t[2], 3);
-    if (!centre || !centre.every((x) => Math.abs(x) <= ITEM_LIMITS.metres))
-      return null;
-    if (t[1] === "box") {
-      const size = numbers(t[3], 3);
-      return size && size.every(within) ? { shape: "box", centre, size } : null;
-    }
-    const radius = numbers(t[3], 1)?.[0];
-    if (radius === void 0 || !within(radius))
-      return null;
-    if (t[1] === "sphere")
-      return { shape: "sphere", centre, radius };
-    const height = numbers(t[4], 1)?.[0];
-    return t[1] === "capsule" && height !== void 0 && within(height) ? { shape: "capsule", centre, radius, height } : null;
-  }
-  function readAim(t) {
-    const at = numbers(t?.[1], 3);
-    const zoom = Number(t?.[2]);
-    return at && at.every((x) => Math.abs(x) <= ITEM_LIMITS.metres) && zoom > 0 && zoom <= 1 ? { at, zoom } : null;
-  }
-  function itemBox(item) {
-    const min = [Infinity, Infinity, Infinity];
-    const max = [-Infinity, -Infinity, -Infinity];
-    for (const c of item.colliders) {
-      const half = c.shape === "box" ? [c.size[0] / 2, c.size[1] / 2, c.size[2] / 2] : c.shape === "sphere" ? [c.radius, c.radius, c.radius] : [c.radius, c.height / 2, c.radius];
-      for (let i = 0; i < 3; i++) {
-        min[i] = Math.min(min[i], c.centre[i] - half[i]);
-        max[i] = Math.max(max[i], c.centre[i] + half[i]);
-      }
-    }
-    if (!Number.isFinite(min[0])) {
-      const [w, h, d] = item.size;
-      return { min: [-w / 2, 0, -d / 2], max: [w / 2, h, d / 2] };
-    }
-    return { min, max };
-  }
-  var itemPoint = (point) => Array.isArray(point) && point.length === 3 && point.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres);
-  var nearItemBox = (p, box) => p.every((x, i) => x >= box.min[i] - ITEM_LIMITS.gripReach - 1e-9 && x <= box.max[i] + ITEM_LIMITS.gripReach + 1e-9);
-  var gripLength = (way) => hypot3(way[0], way[1], way[2]);
-  var gripsApart = (a, b) => {
-    const la = gripLength(a);
-    const lb = gripLength(b);
-    if (la < 1e-6 || lb < 1e-6)
-      return false;
-    const cos = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (la * lb);
-    return Math.abs(cos) <= Math.cos(ITEM_LIMITS.gripApart * Math.PI / 180) + 1e-9;
-  };
-  function gripOk(g, box) {
-    return itemPoint(g.at) && itemPoint(g.palm) && itemPoint(g.fingers) && nearItemBox(g.at, box) && gripsApart(g.palm, g.fingers) && (g.closed === void 0 || typeof g.closed === "number" && g.closed >= 0 && g.closed <= 1) && (g.trigger === void 0 || itemPoint(g.trigger) && nearItemBox(g.trigger, box));
-  }
-  function gripTag(g) {
-    return ["grip", said(g.at), said(g.palm), said(g.fingers), g.close, ...g.closed === void 0 ? [] : [`closed=${said([g.closed])}`], ...g.trigger === void 0 ? [] : [`trigger=${said(g.trigger)}`]];
-  }
-  function readGrip(t, box) {
-    const at = numbers(t[1], 3);
-    const palm = numbers(t[2], 3);
-    const fingers = numbers(t[3], 3);
-    if (!at || !palm || !fingers)
-      return null;
-    const grip = { at, palm, fingers, close: ITEM_CLOSES.includes(t[4] ?? "") ? t[4] : "wrap" };
-    for (const word of t.slice(5)) {
-      const eq = word.indexOf("=");
-      const key = eq > 0 ? word.slice(0, eq) : word;
-      const value = eq > 0 ? word.slice(eq + 1) : "";
-      if (key === "closed") {
-        const n = numbers(value, 1)?.[0];
-        if (n === void 0)
-          return null;
-        grip.closed = n;
-      } else if (key === "trigger") {
-        const p = numbers(value, 3);
-        if (!p)
-          return null;
-        grip.trigger = p;
-      }
-    }
-    return gripOk(grip, box) ? grip : null;
-  }
-  var mainGripFirst = (grips) => grips.length === 2 && grips[0].at[0] < grips[1].at[0] ? [grips[1], grips[0]] : grips;
-  var SEND_MOMENTS = ["lands", "drops", "strikes", "tells"];
-  function readSend(t) {
-    const model2 = t[3] === "glb" ? cleanFile(t[2], t[4]) : null;
-    const size = numbers(t[5], 3);
-    if (typeof t[1] !== "string" || !PLAIN.test(t[1]) || !model2 || !size || !size.every(within))
-      return null;
-    const send = { name: t[1], model: model2, size };
-    for (const word of t.slice(6)) {
-      const [moment, sound] = word.split("=");
-      if (SEND_MOMENTS.includes(moment ?? "") && sound && PLAIN.test(sound))
-        send[moment] = sound;
-      if (moment === "trail") {
-        const seconds = Number(sound);
-        if (seconds > 0 && seconds <= ITEM_LIMITS.trail)
-          send.trail = seconds;
-      }
-      const key = FLIGHT_KEYS.find((k) => k === moment);
-      if (key && sound !== void 0 && sound !== "" && flightOk(key, Number(sound)))
-        send[key] = Number(sound);
-    }
-    return send;
-  }
-  var TRYING_MAKER = "0".repeat(64);
-  var isTryingItem = (coordinate2) => coordinate2.startsWith(`${ITEM_KIND}:${TRYING_MAKER}:`);
-  function tryingItem(input) {
-    if (itemProblems(input).errors.length)
-      return null;
-    const made = buildItem({ ...input, now: 0 });
-    return made ? parseItem({ ...made, pubkey: TRYING_MAKER, id: "0".repeat(64), sig: "0".repeat(128) }) : null;
-  }
-  function fileProblem(file) {
-    if (!file || typeof file !== "object")
-      return "must be { url, sha256 }: where the file is, and its SHA-256";
-    const { url, sha256: sha2562 } = file;
-    if (typeof url !== "string" || !url)
-      return "has no url";
-    if (url.length > ITEM_LIMITS.url)
-      return `has a url longer than ${ITEM_LIMITS.url} characters`;
-    let u;
-    try {
-      u = new URL(url);
-    } catch {
-      return `has a url that isn't an address (${JSON.stringify(url.slice(0, 60))})`;
-    }
-    if (u.protocol !== "https:")
-      return "must be at an https address, so that any world can fetch it";
-    if (u.username || u.password)
-      return "has a name or password in its url";
-    if (!isHex64(sha2562))
-      return "needs its sha256: 64 lower-case hex characters, the hash of the file's bytes";
-    return null;
-  }
-  var isPoint = (p) => itemPoint(p);
-  var isSize = (v2) => Array.isArray(v2) && v2.length === 3 && v2.every((x) => typeof x === "number" && within(x));
-  var isObject2 = (v2) => !!v2 && typeof v2 === "object" && !Array.isArray(v2);
-  var SIDES = `three numbers, width, height and depth in metres, each more than 0 and at most ${ITEM_LIMITS.metres}`;
-  function itemProblems(input) {
-    const errors = [];
-    const warnings = [];
-    const bad = (path, code, message) => void errors.push({ code, path, message: `${path} ${message}` });
-    const warn2 = (path, code, message) => void warnings.push({ code, path, message: `${path} ${message}` });
-    if (!isObject2(input))
-      return bad("item", "not-an-item", "must be an object: { d, title, model, size, \u2026 }"), { errors, warnings };
-    const o = input;
-    const cut = (path, text2, chars) => {
-      if (typeof text2 === "string" && cleanLine(text2, chars) !== text2.replace(/\s+/g, " ").trim())
-        warn2(path, "cut", `is cut to ${chars} characters, one line, nothing unseen`);
-    };
-    const list = (path, v2, most) => {
-      if (v2 === void 0)
-        return [];
-      if (!Array.isArray(v2))
-        return bad(path, "not-a-list", "must be a list"), [];
-      if (v2.length > most)
-        warn2(path, "too-many", `has ${v2.length}, and only the first ${most} are read`);
-      return v2.slice(0, most);
-    };
-    const object = (path, v2) => {
-      if (v2 === void 0)
-        return {};
-      if (!isObject2(v2))
-        return bad(path, "not-an-object", "must be an object"), {};
-      return v2;
-    };
-    if (typeof o.d !== "string" || !NAME3.test(o.d))
-      bad("d", "name", "is its name among its maker's items: lower-case letters, digits and hyphens, at most 64, starting with a letter or digit");
-    if (!cleanLine(o.title, ITEM_LIMITS.title))
-      bad("title", "title", "is what it is called, and it has none");
-    else
-      cut("title", o.title, ITEM_LIMITS.title);
-    if (o.summary !== void 0 && typeof o.summary !== "string")
-      warn2("summary", "not-words", "isn't words, and is left out");
-    else
-      cut("summary", o.summary, ITEM_LIMITS.summary);
-    const modelWhy = fileProblem(o.model);
-    if (modelWhy)
-      bad("model", "file", modelWhy);
-    if (o.thumb !== void 0) {
-      const why = fileProblem(o.thumb);
-      if (why)
-        bad("thumb", "file", why);
-    }
-    const sized = isSize(o.size);
-    if (!sized)
-      bad("size", "size", `is its box: ${SIDES}`);
-    list("colliders", o.colliders, ITEM_LIMITS.colliders).forEach((c, i) => {
-      const at = `colliders[${i}]`;
-      const ok = isObject2(c) && isPoint(c.centre) && (c.shape === "box" ? isSize(c.size) : c.shape === "sphere" ? typeof c.radius === "number" && within(c.radius) : c.shape === "capsule" && typeof c.radius === "number" && within(c.radius) && typeof c.height === "number" && within(c.height));
-      if (!ok)
-        bad(at, "collider", `must be a box (centre, size), a sphere (centre, radius) or a capsule (centre, radius, height), every number in metres within ${ITEM_LIMITS.metres}`);
-    });
-    const clips = object("clips", o.clips);
-    for (const [moment, clip] of Object.entries(clips)) {
-      if (!ITEM_MOMENTS.includes(moment))
-        warn2(`clips.${moment}`, "unknown", `isn't a moment (${ITEM_MOMENTS.join(", ")}), and is left out`);
-      else if (typeof clip !== "string" || !clipOk(moment, clip))
-        bad(`clips.${moment}`, "clip", moment === "rounds" ? "names an animation with one # for how many are left, at most 64 characters" : "names an animation in its model: letters, digits, spaces, dots, hyphens and _, at most 64");
-    }
-    for (const [path, v2, known] of [
-      ["behaviors", o.behaviors, ITEM_BEHAVIORS],
-      ["fits", o.fits, ITEM_FITS]
-    ]) {
-      list(path, v2, Infinity).forEach((b, i) => {
-        if (!known.includes(b))
-          warn2(`${path}[${i}]`, "unknown", `${JSON.stringify(b)} isn't one a reader knows (${known.join(", ")}), and is left out`);
-      });
-    }
-    if (o.use !== void 0 && o.use !== "anyone" && o.use !== "granted")
-      warn2("use", "unknown", "is anyone or granted; anything else is read as anyone");
-    if (o.guests !== void 0 && typeof o.guests !== "boolean")
-      warn2("guests", "unknown", "is false, or left out; anything else is read as left out");
-    if (o.script !== void 0) {
-      const why = fileProblem(o.script);
-      if (why)
-        bad("script", "file", why);
-    }
-    const soundsGiven = object("sounds", o.sounds);
-    const soundNames = Object.keys(soundsGiven);
-    if (soundNames.length > ITEM_LIMITS.sounds)
-      warn2("sounds", "too-many", `has ${soundNames.length}, and only the first ${ITEM_LIMITS.sounds} are read`);
-    for (const name of soundNames.slice(0, ITEM_LIMITS.sounds)) {
-      if (!PLAIN.test(name))
-        bad(`sounds.${name}`, "plain-name", "is named by a short plain word: a lower-case letter, then letters, digits and hyphens, at most 24");
-      const why = fileProblem(soundsGiven[name]);
-      if (why)
-        bad(`sounds.${name}`, "file", why);
-    }
-    const sendsGiven = list("sends", o.sends, ITEM_LIMITS.sends);
-    sendsGiven.forEach((x, i) => {
-      const at = `sends[${i}]`;
-      if (!isObject2(x))
-        return bad(at, "send", "must be { name, model, size, \u2026 }");
-      if (typeof x.name !== "string" || !PLAIN.test(x.name))
-        bad(`${at}.name`, "plain-name", "is a short plain word: a lower-case letter, then letters, digits and hyphens, at most 24");
-      const why = fileProblem(x.model);
-      if (why)
-        bad(`${at}.model`, "file", why);
-      if (!isSize(x.size))
-        bad(`${at}.size`, "size", `is its box: ${SIDES}`);
-      for (const m of SEND_MOMENTS)
-        if (x[m] !== void 0 && (typeof x[m] !== "string" || !PLAIN.test(x[m])))
-          bad(`${at}.${m}`, "plain-name", "names one of its own sounds by its plain word");
-      if (x.trail !== void 0 && !(typeof x.trail === "number" && x.trail > 0 && x.trail <= ITEM_LIMITS.trail))
-        bad(`${at}.trail`, "range", `is seconds of its flight, more than 0 and at most ${ITEM_LIMITS.trail}`);
-      for (const k of FLIGHT_KEYS)
-        if (x[k] !== void 0 && !flightOk(k, x[k]))
-          bad(`${at}.${k}`, "range", k === "speed" ? `is metres a second, more than 0 and at most ${SEND_FLIGHT_LIMITS.speed}` : k === "lift" ? `is radians, from -${SEND_FLIGHT_LIMITS.lift} to ${SEND_FLIGHT_LIMITS.lift}` : `is from 0 to ${SEND_FLIGHT_LIMITS[k]}`);
-    });
-    const sentNames = new Set(Array.isArray(o.sends) ? o.sends.map((x) => isObject2(x) ? x.name : void 0) : []);
-    const roundsOf = /* @__PURE__ */ new Set();
-    list("rounds", o.rounds, Infinity).forEach((r, i) => {
-      const at = `rounds[${i}]`;
-      if (!isObject2(r))
-        return bad(at, "rounds", "must be { of, count, reload?, every? }");
-      if (!sentNames.has(r.of))
-        bad(`${at}.of`, "rounds-of", "names one of the things it sends (sends[].name)");
-      else if (roundsOf.has(r.of))
-        bad(`${at}.of`, "rounds-twice", "says rounds for a thing it already has rounds for: one each at most");
-      roundsOf.add(r.of);
-      if (!roundsOk(r))
-        bad(at, "range", `holds 1 to ${ROUNDS_LIMITS.count}, with a reload of ${ROUNDS_LIMITS.reload[0]} to ${ROUNDS_LIMITS.reload[1]} s and at least ${ROUNDS_LIMITS.every[0]} to ${ROUNDS_LIMITS.every[1]} s between two`);
-    });
-    const plays = object("plays", o.plays);
-    for (const [moment, sound] of Object.entries(plays)) {
-      if (moment === "rounds" || !ITEM_MOMENTS.includes(moment)) {
-        warn2(`plays.${moment}`, "unknown", "isn't a moment a sound goes with, and is left out");
-        continue;
-      }
-      if (typeof sound !== "string" || !PLAIN.test(sound) || !isObject2(soundsGiven) || soundsGiven[sound] === void 0)
-        bad(`plays.${moment}`, "sound", "names one of its own sounds (sounds) by its plain word");
-    }
-    list("effects", o.effects, ITEM_LIMITS.sends).forEach((e, i) => {
-      if (!isObject2(e) || typeof e.of !== "string" || !PLAIN.test(e.of) || e.state !== "health" || !Number.isInteger(e.take) || e.take < 1 || e.take > 5)
-        bad(`effects[${i}]`, "effect", 'is { of: a thing it sends, state: "health", take: 1 to 5 }');
-    });
-    const does = object("does", o.does);
-    for (const press2 of ["use", "second"])
-      cut(`does.${press2}`, does[press2], ITEM_LIMITS.label);
-    if (o.aim !== void 0) {
-      const a = o.aim;
-      if (!isObject2(a) || !isPoint(a.at) || typeof a.zoom !== "number" || !(a.zoom > 0 && a.zoom <= 1))
-        bad("aim", "aim", `is { at: a point within ${ITEM_LIMITS.metres} m, zoom: more than 0 and at most 1 }`);
-    }
-    list("tints", o.tints, ITEM_LIMITS.tints).forEach((t, i) => {
-      if (!isObject2(t) || typeof t.slot !== "string" || !PLAIN.test(t.slot) || !cleanLine(t.label, ITEM_LIMITS.label) || typeof t.color !== "string" || !HEX2.test(t.color))
-        bad(`tints[${i}]`, "tint", 'is { slot: a plain word, label: a few words, color: "#rrggbb" }');
-    });
-    if (o.grips !== void 0 || o.carry !== void 0 || o.muzzle !== void 0) {
-      const colliders = Array.isArray(o.colliders) ? o.colliders : [];
-      const box = sized && !errors.some((e) => e.path.startsWith("colliders")) ? itemBox({ size: o.size, colliders: colliders.slice(0, ITEM_LIMITS.colliders) }) : null;
-      if (o.grips !== void 0) {
-        if (!Array.isArray(o.grips) || o.grips.length < 1 || o.grips.length > ITEM_LIMITS.grips)
-          bad("grips", "grips", `is one grip, or two`);
-        else
-          o.grips.forEach((g, i) => {
-            if (!isObject2(g) || !ITEM_CLOSES.includes(g.close) || !box || !gripOk(g, box))
-              bad(`grips[${i}]`, "grip", `is { at, palm, fingers, close: ${ITEM_CLOSES.join(" | ")} }, at most ${ITEM_LIMITS.gripReach} m outside its box, its palm and fingers at least ${ITEM_LIMITS.gripApart}\xB0 apart`);
-          });
-      }
-      if (o.carry !== void 0 && !ITEM_CARRIES.includes(o.carry))
-        bad("carry", "carry", `is one of ${ITEM_CARRIES.join(", ")}`);
-      if (o.muzzle !== void 0 && !(isPoint(o.muzzle) && box && nearItemBox(o.muzzle, box) && sendsGiven.length > 0))
-        bad("muzzle", "muzzle", `is a point at most ${ITEM_LIMITS.gripReach} m outside its box, on an item that sends something`);
-    }
-    cut("license", o.license, 40);
-    if (o.sale !== void 0) {
-      const why = saleProblem(o.sale);
-      if (why)
-        bad("sale", "not-a-sale", why);
-    }
-    return { errors, warnings };
-  }
-  function buildItem(o) {
-    if (itemProblems(o).errors.length)
-      return null;
-    const title = cleanLine(o.title, ITEM_LIMITS.title);
-    const model2 = cleanFile(o.model?.url, o.model?.sha256);
-    if (typeof o.d !== "string" || !NAME3.test(o.d) || !title || !model2 || !Array.isArray(o.size) || o.size.length !== 3 || !o.size.every(within))
-      return null;
-    const tags = [
-      ["d", o.d],
-      ["title", title]
-    ];
-    const summary = cleanLine(o.summary ?? "", ITEM_LIMITS.summary);
-    if (summary)
-      tags.push(["summary", summary]);
-    tags.push(["model", model2.url, "glb", model2.sha256]);
-    if (o.thumb) {
-      const thumb = cleanFile(o.thumb.url, o.thumb.sha256);
-      if (!thumb)
-        return null;
-      tags.push(["thumb", thumb.url, thumb.sha256]);
-    }
-    tags.push(["size", said(o.size)]);
-    for (const c of (o.colliders ?? []).slice(0, ITEM_LIMITS.colliders)) {
-      const tag2 = colliderTag(c);
-      if (!tag2)
-        return null;
-      tags.push(tag2);
-    }
-    for (const moment of ITEM_MOMENTS) {
-      const clip = o.clips?.[moment];
-      if (clip === void 0)
-        continue;
-      if (!clipOk(moment, clip))
-        return null;
-      tags.push(["clip", moment, clip]);
-    }
-    for (const b of ITEM_BEHAVIORS)
-      if (o.behaviors?.includes(b))
-        tags.push(["behavior", b]);
-    const fits = ITEM_FITS.filter((f) => o.fits?.includes(f));
-    if (fits.length)
-      tags.push(["fits", ...fits]);
-    if (o.use === "granted")
-      tags.push(["use", "granted"]);
-    if (o.guests === false)
-      tags.push(["guests", "no"]);
-    if (o.script) {
-      const script = cleanFile(o.script.url, o.script.sha256);
-      if (!script)
-        return null;
-      tags.push(["script", script.url, script.sha256]);
-    }
-    for (const [name, file] of Object.entries(o.sounds ?? {}).slice(0, ITEM_LIMITS.sounds)) {
-      const sound = cleanFile(file?.url, file?.sha256);
-      if (!PLAIN.test(name) || !sound)
-        return null;
-      tags.push(["sound", name, sound.url, sound.sha256]);
-    }
-    for (const s of (o.sends ?? []).slice(0, ITEM_LIMITS.sends)) {
-      const model3 = cleanFile(s?.model?.url, s?.model?.sha256);
-      if (!s || !PLAIN.test(s.name) || !model3 || !Array.isArray(s.size) || s.size.length !== 3 || !s.size.every(within))
-        return null;
-      const when = SEND_MOMENTS.filter((m) => s[m] !== void 0);
-      if (when.some((m) => !PLAIN.test(s[m])))
-        return null;
-      if (s.trail !== void 0 && !(typeof s.trail === "number" && s.trail > 0 && s.trail <= ITEM_LIMITS.trail))
-        return null;
-      if (FLIGHT_KEYS.some((k) => s[k] !== void 0 && !flightOk(k, s[k])))
-        return null;
-      tags.push(["sends", s.name, model3.url, "glb", model3.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...s.trail === void 0 ? [] : [`trail=${said([s.trail])}`], ...FLIGHT_KEYS.filter((k) => s[k] !== void 0).map((k) => `${k}=${said([s[k]])}`)]);
-    }
-    const sentNames = new Set((o.sends ?? []).map((x) => x.name));
-    const roundsOf = /* @__PURE__ */ new Set();
-    for (const r of o.rounds ?? []) {
-      if (!r || !sentNames.has(r.of) || roundsOf.has(r.of) || !roundsOk(r))
-        return null;
-      roundsOf.add(r.of);
-      tags.push(["rounds", r.of, String(r.count), ...r.reload === void 0 ? [] : [`reload=${said([r.reload])}`], ...r.every === void 0 ? [] : [`every=${said([r.every])}`]]);
-    }
-    for (const moment of ITEM_MOMENTS) {
-      if (moment === "rounds")
-        continue;
-      const sound = o.plays?.[moment];
-      if (sound === void 0)
-        continue;
-      if (!PLAIN.test(sound) || !o.sounds?.[sound])
-        return null;
-      tags.push(["plays", moment, sound]);
-    }
-    for (const e of (o.effects ?? []).slice(0, ITEM_LIMITS.sends)) {
-      if (!e || !PLAIN.test(e.of) || e.state !== "health" || !Number.isInteger(e.take) || e.take < 1 || e.take > 5)
-        return null;
-      tags.push(["effect", e.of, e.state, String(-e.take)]);
-    }
-    for (const press2 of ["use", "second"]) {
-      const label = cleanLine(o.does?.[press2] ?? "", ITEM_LIMITS.label);
-      if (label)
-        tags.push(["does", press2, label]);
-    }
-    if (o.aim) {
-      const ok = Array.isArray(o.aim.at) && o.aim.at.length === 3 && o.aim.at.every((x) => Number.isFinite(x) && Math.abs(x) <= ITEM_LIMITS.metres) && typeof o.aim.zoom === "number" && o.aim.zoom > 0 && o.aim.zoom <= 1;
-      if (!ok)
-        return null;
-      tags.push(["aim", said(o.aim.at), said([o.aim.zoom])]);
-    }
-    for (const t of (o.tints ?? []).slice(0, ITEM_LIMITS.tints)) {
-      const label = cleanLine(t?.label ?? "", ITEM_LIMITS.label);
-      if (!t || !PLAIN.test(t.slot) || !label || !HEX2.test(t.color))
-        return null;
-      tags.push(["tint", t.slot, label, t.color]);
-    }
-    if (o.grips !== void 0 || o.carry !== void 0 || o.muzzle !== void 0) {
-      const box = itemBox({ size: o.size, colliders: o.colliders ?? [] });
-      if (o.grips !== void 0 && (!Array.isArray(o.grips) || o.grips.length < 1 || o.grips.length > ITEM_LIMITS.grips || !o.grips.every((g) => g && ITEM_CLOSES.includes(g.close) && gripOk(g, box))))
-        return null;
-      if (o.carry !== void 0 && !ITEM_CARRIES.includes(o.carry))
-        return null;
-      if (o.muzzle !== void 0 && !(itemPoint(o.muzzle) && nearItemBox(o.muzzle, box) && (o.sends?.length ?? 0) > 0))
-        return null;
-      for (const g of o.grips ?? [])
-        tags.push(gripTag(g));
-      if (o.carry)
-        tags.push(["carry", o.carry]);
-      if (o.muzzle)
-        tags.push(["muzzle", said(o.muzzle)]);
-    }
-    const license = cleanLine(o.license ?? "", 40);
-    if (license)
-      tags.push(["license", license]);
-    if (o.sale !== void 0) {
-      const sold = isHex64(o.maker) ? thingForSaleTags(o.sale, o.maker) : [];
-      if (!sold.length)
-        return null;
-      tags.push(...sold);
-    }
-    tags.push(["alt", `Item: ${title}`]);
-    return { kind: ITEM_KIND, created_at: Math.floor(o.now), tags, content: "" };
-  }
-  function parseItem(event) {
-    if (!event || event.kind !== ITEM_KIND || !isHex64(event.pubkey) || !Array.isArray(event.tags))
-      return null;
-    const tag2 = (name) => getTags(event, name)[0];
-    const d = tag2("d")?.[1];
-    const title = cleanLine(tag2("title")?.[1], ITEM_LIMITS.title);
-    const m = tag2("model");
-    const model2 = m && m[2] === "glb" ? cleanFile(m[1], m[3]) : null;
-    const size = numbers(tag2("size")?.[1], 3);
-    if (typeof d !== "string" || !NAME3.test(d) || !title || !model2 || !size || !size.every(within))
-      return null;
-    const th = tag2("thumb");
-    const sc = tag2("script");
-    const clips = {};
-    for (const t of getTags(event, "clip").slice(0, ITEM_LIMITS.clips)) {
-      if (ITEM_MOMENTS.includes(t[1] ?? "") && clipOk(t[1], t[2] ?? ""))
-        clips[t[1]] = t[2];
-    }
-    const behaviors = ITEM_BEHAVIORS.filter((b) => getTags(event, "behavior").some((t) => t[1] === b));
-    const fitsTag = tag2("fits")?.slice(1) ?? [];
-    const colliders = getTags(event, "collider").slice(0, ITEM_LIMITS.colliders).map(readCollider).filter((c) => c !== null);
-    const sends = getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s) => s !== null);
-    const itemSounds = Object.fromEntries(getTags(event, "sound").slice(0, ITEM_LIMITS.sounds).map((t) => [t[1], cleanFile(t[2], t[3])]).filter((s) => typeof s[0] === "string" && PLAIN.test(s[0]) && s[1] !== null));
-    const rounds = [];
-    for (const t of getTags(event, "rounds").slice(0, ITEM_LIMITS.sends)) {
-      const r = { of: t[1] ?? "", count: Number(t[2]) };
-      for (const word of t.slice(3)) {
-        const [key, value] = word.split("=");
-        if (key === "reload" || key === "every")
-          r[key] = Number(value);
-      }
-      if (sends.some((x) => x.name === r.of) && !rounds.some((x) => x.of === r.of) && roundsOk(r))
-        rounds.push(r);
-    }
-    const plays = {};
-    for (const t of getTags(event, "plays").slice(0, ITEM_MOMENTS.length)) {
-      const moment = t[1];
-      if (ITEM_MOMENTS.includes(moment) && moment !== "rounds" && typeof t[2] === "string" && itemSounds[t[2]] && !plays[moment])
-        plays[moment] = t[2];
-    }
-    const box = itemBox({ size, colliders });
-    const grips = mainGripFirst(getTags(event, "grip").slice(0, ITEM_LIMITS.grips).map((t) => readGrip(t, box)).filter((g) => g !== null));
-    const carryWord = tag2("carry")?.[1];
-    const muzzle = numbers(tag2("muzzle")?.[1], 3);
-    return {
-      maker: event.pubkey,
-      id: `${ITEM_KIND}:${event.pubkey}:${d}`,
-      d,
-      title,
-      summary: cleanLine(tag2("summary")?.[1], ITEM_LIMITS.summary),
-      model: model2,
-      thumb: th ? cleanFile(th[1], th[2]) : null,
-      size,
-      colliders,
-      clips,
-      behaviors,
-      fits: ITEM_FITS.filter((f) => fitsTag.includes(f)),
-      use: tag2("use")?.[1] === "granted" ? "granted" : "anyone",
-      // Only exactly "no" keeps guests from it: a word that can't be read shuts nobody out.
-      guests: tag2("guests")?.[1] !== "no",
-      // Named, and run by nothing yet: where it runs, and what it may ask for, is protocol/17-items.md.
-      script: sc ? cleanFile(sc[1], sc[2]) : null,
-      sounds: itemSounds,
-      sends,
-      rounds,
-      plays,
-      effects: getTags(event, "effect").slice(0, ITEM_LIMITS.sends).map((t) => {
-        const take = -Number(t[3]);
-        return typeof t[1] === "string" && PLAIN.test(t[1]) && t[2] === "health" && Number.isInteger(take) && take >= 1 && take <= 5 ? { of: t[1], state: "health", take } : null;
-      }).filter((e) => e !== null),
-      does: Object.fromEntries(getTags(event, "does").filter((t) => t[1] === "use" || t[1] === "second").map((t) => [t[1], cleanLine(t[2], ITEM_LIMITS.label)]).filter((d2) => d2[1])),
-      aim: readAim(tag2("aim")),
-      tints: getTags(event, "tint").slice(0, ITEM_LIMITS.tints).map((t) => ({ slot: t[1] ?? "", label: cleanLine(t[2], ITEM_LIMITS.label), color: t[3] ?? "" })).filter((t, i, all) => PLAIN.test(t.slot) && t.label !== "" && HEX2.test(t.color) && all.findIndex((x) => x.slot === t.slot) === i),
-      grips,
-      carry: ITEM_CARRIES.includes(carryWord ?? "") ? carryWord : null,
-      muzzle: muzzle && itemPoint(muzzle) && nearItemBox(muzzle, box) && sends.length > 0 ? muzzle : null,
-      license: cleanLine(tag2("license")?.[1], 40),
-      at: Number.isInteger(event.created_at) ? event.created_at : 0
-    };
-  }
-
-  // packages/core/dist/held.js
-  var HELD_ONE_HAND = 0.35;
-  var HELD_CLOSED = { wrap: 0.6, trigger: 0.48, cupped: 0.5, pinch: 1, flat: 1 };
-  var HANG_ABOVE = 0.05;
-  var heldMm = (n) => Math.round(n * 1e3) / 1e3;
-  var closedOf = (g) => g.closed ?? (g.trigger ? HELD_CLOSED.trigger : HELD_CLOSED[g.close]);
-  function howHeld(item) {
-    const { min, max } = itemBox(item);
-    const cx = (min[0] + max[0]) / 2;
-    const cz = (min[2] + max[2]) / 2;
-    const width = max[0] - min[0];
-    const height = max[1] - min[1];
-    const length = max[2] - min[2];
-    const sends = (item.sends?.length ?? 0) > 0;
-    const saidMuzzle = sends ? item.muzzle ?? null : null;
-    const muzzle = sends ? saidMuzzle ?? [heldMm(cx), heldMm(min[1] + height * 0.7), heldMm(min[2])] : null;
-    const saidGrips = (item.grips ?? []).slice(0, 2);
-    if (saidGrips.length) {
-      const grips = saidGrips.map((g) => ({ ...g, closed: closedOf(g) }));
-      const carry = item.carry ?? (item.aim ? "aimed" : grips.length === 2 ? "front" : "side");
-      return { grips, carry, muzzle, guessed: !item.carry || sends && !saidMuzzle };
-    }
-    if (item.aim) {
-      const long = length > 0.45;
-      const gz = long ? cz + length / 2 - length * 0.3 : cz + length / 2 - Math.min(0.06, length * 0.2);
-      const main2 = {
-        at: [heldMm(cx), heldMm(min[1] + height * 0.25), heldMm(gz)],
-        palm: [-1, 0, 0],
-        fingers: [0, -0.35, -1],
-        close: "wrap",
-        closed: HELD_CLOSED.trigger,
-        trigger: [heldMm(cx), heldMm(min[1] + height * 0.45), heldMm(gz - Math.min(0.07, length * 0.2))]
-      };
-      const support = long ? { at: [heldMm(cx), heldMm(min[1] + height * 0.3), heldMm(gz - Math.min(0.3, length * 0.35))], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped } : { at: [heldMm(cx), heldMm(min[1] - 0.01), heldMm(gz - 5e-3)], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat", closed: HELD_CLOSED.cupped };
-      return { grips: [main2, support], carry: item.carry ?? "aimed", muzzle, guessed: true };
-    }
-    if (Math.max(width, length) > HELD_ONE_HAND) {
-      const under = (x) => ({ at: [heldMm(x), heldMm(min[1]), heldMm(cz + length * 0.3)], palm: [0, 1, 0], fingers: [0, 0, -1], close: "flat", closed: HELD_CLOSED.flat });
-      return { grips: [under(cx + width * 0.32), under(cx - width * 0.32)], carry: item.carry ?? "front", muzzle, guessed: true };
-    }
-    return {
-      grips: [{ at: [heldMm(cx), heldMm(max[1] + HANG_ABOVE), heldMm(cz)], palm: [-1, 0, 0], fingers: [0, -1, 0], close: "wrap", closed: HELD_CLOSED.wrap }],
-      carry: item.carry ?? "side",
-      muzzle,
-      guessed: true
-    };
   }
 
   // packages/core/dist/file-hosts.js
@@ -9714,254 +10294,6 @@ ${roomName}`)));
     return ears;
   }
 
-  // packages/core/dist/play.js
-  var GRAVITY = 9.8;
-  var PLAY_LIMITS = {
-    /** The fastest anything may be sent out, in metres a second. */
-    speed: 40,
-    /** The longest a thing may stay stuck where it landed, in seconds. */
-    stick: 10,
-    /** The most a thing's aim may be thrown off at random, in radians either way: about six degrees. */
-    spread: 0.1,
-    /** The longest a thing may fly before it is gone, in seconds. */
-    life: 5,
-    /** How far from the middle of a world anything may be said to start, in metres. */
-    far: 1e4,
-    /** How many things one person may send out: a burst, and then so many a second. */
-    burst: 8,
-    perSecond: 6,
-    /**
-     * How many of anyone's things are flown or left lying at once, by default: safe on a headset in a full room. The
-     * oldest go first. A world may raise it by its own code, to `flownTop` at most; and no one sender, a visitor or a
-     * world's own body, has more than `flownEach` of them at once.
-     */
-    flown: 48,
-    flownEach: 12,
-    flownTop: 192,
-    /** How long a hit may wait for the person hit to say so, in seconds, before the thing drops off them. */
-    agree: 0.6,
-    /** The most an item's own words may be: its counter. */
-    words: 24
-  };
-  var NAME4 = /^[a-z][a-z0-9-]{0,23}$/;
-  var num2 = (x) => String(Math.round(x * 1e3) / 1e3);
-  var finite2 = (xs, most) => xs.every((x) => Number.isFinite(x) && Math.abs(x) <= most);
-  function buildShot(o) {
-    const shot = cleanShot(o);
-    return shot ? `shot:${shot.id},${shot.name},${[...shot.from, ...shot.velocity, shot.stick].map(num2).join(",")}` : null;
-  }
-  function cleanShot(o) {
-    if (!o || !Number.isInteger(o.id) || o.id < 0 || o.id > 4294967295 || typeof o.name !== "string" || !NAME4.test(o.name))
-      return null;
-    if (!Array.isArray(o.from) || o.from.length !== 3 || !finite2(o.from, PLAY_LIMITS.far))
-      return null;
-    if (!Array.isArray(o.velocity) || o.velocity.length !== 3 || !finite2(o.velocity, 1e6))
-      return null;
-    const speed = hypot3(o.velocity[0], o.velocity[1], o.velocity[2]);
-    if (speed < 0.01)
-      return null;
-    const k = Math.min(1, PLAY_LIMITS.speed / speed);
-    const stick = Number.isFinite(o.stick) ? Math.min(PLAY_LIMITS.stick, Math.max(0, o.stick)) : 0;
-    return { id: o.id, name: o.name, from: [...o.from], velocity: o.velocity.map((v2) => v2 * k), stick };
-  }
-  function parseShot(text2) {
-    if (typeof text2 !== "string" || !text2.startsWith("shot:") || text2.length > 200)
-      return null;
-    const parts4 = text2.slice(5).split(",");
-    if (parts4.length !== 9)
-      return null;
-    const n = parts4.slice(2).map(Number);
-    return cleanShot({ id: Number(parts4[0]), name: parts4[1], from: [n[0], n[1], n[2]], velocity: [n[3], n[4], n[5]], stick: n[6] });
-  }
-  function shotAt(shot, t) {
-    return [shot.from[0] + shot.velocity[0] * t, shot.from[1] + shot.velocity[1] * t - 0.5 * GRAVITY * t * t, shot.from[2] + shot.velocity[2] * t];
-  }
-  function buildHit(o) {
-    if (!o || !isHex64(o.by) || !Number.isInteger(o.id) || o.id < 0 || !Array.isArray(o.at) || o.at.length !== 3 || !finite2(o.at, 4))
-      return null;
-    return `hit:${o.by},${o.id},${o.at.map(num2).join(",")}`;
-  }
-  function parseHit(text2) {
-    if (typeof text2 !== "string" || !text2.startsWith("hit:") || text2.length > 160)
-      return null;
-    const parts4 = text2.slice(4).split(",");
-    if (parts4.length !== 5)
-      return null;
-    const at = parts4.slice(2).map(Number);
-    const hit = { by: parts4[0], id: Number(parts4[1]), at };
-    return buildHit(hit) ? hit : null;
-  }
-  var CLIP2 = /^[\w .-]{1,64}$/;
-  var POSE = "pose";
-  var isPose = (clip) => clip.startsWith(POSE);
-  function buildDid(o) {
-    if (!o || o.kind !== "sound" && o.kind !== "clip" || typeof o.name !== "string")
-      return null;
-    if (o.kind === "sound" ? !NAME4.test(o.name) : !CLIP2.test(o.name))
-      return null;
-    return `did:${o.kind},${o.name}`;
-  }
-  function parseDid(text2) {
-    if (typeof text2 !== "string" || !text2.startsWith("did:") || text2.length > 90)
-      return null;
-    const at = text2.indexOf(",");
-    const did = { kind: text2.slice(4, at), name: text2.slice(at + 1) };
-    return at > 0 && buildDid(did) ? did : null;
-  }
-  var TINT_PALETTE = [
-    { name: "Orange", color: "#f2691c" },
-    { name: "Red", color: "#e8362c" },
-    { name: "Pink", color: "#f04f9a" },
-    { name: "Purple", color: "#8b5cf6" },
-    { name: "Blue", color: "#2f7df6" },
-    { name: "Cyan", color: "#35f0e0" },
-    { name: "Green", color: "#46d95a" },
-    { name: "Lime", color: "#b6ea2e" },
-    { name: "Yellow", color: "#f8c62c" },
-    { name: "White", color: "#f4f1ea" }
-  ];
-  function cleanTints(item, chosen) {
-    const out = {};
-    if (!item || !chosen || typeof chosen !== "object" || Array.isArray(chosen))
-      return out;
-    for (const { slot } of item.tints) {
-      const color = chosen[slot];
-      if (typeof color === "string" && /^#[0-9a-f]{6}$/.test(color))
-        out[slot] = color;
-    }
-    return out;
-  }
-  function buildTints(chosen) {
-    const parts4 = Object.entries(chosen ?? {}).filter(([slot, color]) => NAME4.test(slot) && /^#[0-9a-f]{6}$/.test(color)).slice(0, 4).map(([slot, color]) => `${slot}=${color.slice(1)}`);
-    return `tint:${parts4.join(",")}`;
-  }
-  function parseTints(text2) {
-    if (typeof text2 !== "string" || !text2.startsWith("tint:") || text2.length > 120)
-      return null;
-    const out = {};
-    for (const part of text2.slice(5).split(",").filter(Boolean).slice(0, 4)) {
-      const [slot, color] = part.split("=");
-      if (!slot || !NAME4.test(slot) || !/^[0-9a-f]{6}$/.test(color ?? ""))
-        return null;
-      out[slot] = `#${color}`;
-    }
-    return out;
-  }
-  function buildWear(item, tints = {}) {
-    const coordinate2 = itemCoordinate(item);
-    if (!coordinate2)
-      return "wear:";
-    const chosen = buildTints(tints);
-    return chosen === "tint:" ? `wear:${coordinate2}` : `wear:${coordinate2} ${chosen}`;
-  }
-  function parseWear(text2) {
-    if (typeof text2 !== "string" || !text2.startsWith("wear:") || text2.length > 300)
-      return null;
-    const [said3, colours, ...more] = text2.slice(5).split(" ");
-    if (more.length)
-      return null;
-    const item = itemCoordinate(said3);
-    if (said3 && !item)
-      return null;
-    const tints = colours === void 0 ? {} : parseTints(colours);
-    return tints && (item || !colours) ? { item, tints } : null;
-  }
-  var HEALTH = {
-    /** How much someone has when nothing has reached them. */
-    full: 5,
-    /** The most one thing may take at once. */
-    most: 5,
-    /** After this long with nothing reaching them, it begins to come back, in seconds. */
-    restSeconds: 4,
-    /** And then one comes back every so many seconds, until they are full. */
-    regenSeconds: 1,
-    /** How long they stay at nothing before they are back to full, in seconds. Nothing reaches them meanwhile. */
-    downSeconds: 3
-  };
-  function buildState(o) {
-    if (!o || o.name !== "health" || !Number.isInteger(o.value) || !Number.isInteger(o.full) || o.full < 1 || o.full > 1e3 || o.value < 0 || o.value > o.full)
-      return null;
-    return `st:${o.name},${o.value},${o.full}`;
-  }
-  function parseState(text2) {
-    if (typeof text2 !== "string" || !text2.startsWith("st:") || text2.length > 40)
-      return null;
-    const [name, value, full] = text2.slice(3).split(",");
-    const state = { name, value: Number(value), full: Number(full) };
-    return buildState(state) ? state : null;
-  }
-  function struck(value, by) {
-    const take = Math.min(HEALTH.most, Math.max(0, Math.round(Math.abs(by))));
-    return Math.max(0, Math.round(value) - take);
-  }
-  function meetsPerson(a, b, feet, height, radius) {
-    const lo = feet[1] + radius;
-    const hi = Math.max(lo, feet[1] + height - radius);
-    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    let best = null;
-    const steps = Math.max(1, Math.ceil(hypot3(d[0], d[1], d[2]) / (radius / 2)));
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const p = [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
-      const y = Math.min(hi, Math.max(lo, p[1]));
-      if (hypot3(p[0] - feet[0], p[1] - y, p[2] - feet[2]) <= radius) {
-        best = t;
-        break;
-      }
-    }
-    return best;
-  }
-  var PERSON_SHAPE = { radius: 0.28 };
-  var ITEM_ASKS = {
-    /** Play one of its own sounds, by name. */
-    play: { burst: 6, perSecond: 6 },
-    /** Play one of its own animations, by name. */
-    clip: { burst: 8, perSecond: 8 },
-    /** Send out one of the things it has described. */
-    send: { burst: PLAY_LIMITS.burst, perSecond: PLAY_LIMITS.perSecond },
-    /** Show its own words: a counter. */
-    show: { burst: 8, perSecond: 8 },
-    /** Begin a reload, where its note says how many it holds (`rounds`): the kit keeps the count. */
-    reload: { burst: 2, perSecond: 2 }
-  };
-  var ITEM_EVENTS = ["held", "away", "use", "second", "tick", "sent", "empty", "reloading", "reloaded"];
-  var SCRIPT_LIMITS = { bytes: 64e3, silentMs: 3e3 };
-  function createRate(burst, perSecond) {
-    let have = burst;
-    let last = null;
-    return {
-      take(nowMs) {
-        if (last !== null)
-          have = Math.min(burst, have + (nowMs - last) / 1e3 * perSecond);
-        last = nowMs;
-        if (have < 1)
-          return false;
-        have -= 1;
-        return true;
-      }
-    };
-  }
-  function cleanAsk(name, args) {
-    const a = Array.isArray(args) ? args : [];
-    if (name === "reload")
-      return { ask: "reload" };
-    if (name === "play")
-      return typeof a[0] === "string" && NAME4.test(a[0]) ? { ask: "play", name: a[0] } : null;
-    if (name === "clip")
-      return typeof a[0] === "string" && CLIP2.test(a[0]) ? { ask: "clip", name: a[0] } : null;
-    if (name === "show") {
-      if (typeof a[0] !== "string")
-        return null;
-      return { ask: "show", text: [...a[0].replace(/[^\p{L}\p{N} /:.,+\-·]/gu, "")].slice(0, PLAY_LIMITS.words).join("") };
-    }
-    if (name === "send") {
-      const o = a[1] && typeof a[1] === "object" ? a[1] : {};
-      const within4 = (x, least, most, otherwise) => typeof x === "number" && Number.isFinite(x) ? Math.min(most, Math.max(least, x)) : otherwise;
-      return typeof a[0] === "string" && NAME4.test(a[0]) ? { ask: "send", name: a[0], speed: within4(o.speed, 1, PLAY_LIMITS.speed, 12), stick: within4(o.stick, 0, PLAY_LIMITS.stick, 3), lift: within4(o.lift, -0.5, 0.5, 0), spread: within4(o.spread, 0, PLAY_LIMITS.spread, 0) } : null;
-    }
-    return null;
-  }
-
   // packages/core/dist/item-box.js
   var WORKER_HEAD = `"use strict";
 const __on = Object.create(null);
@@ -10081,228 +10413,6 @@ postMessage({ t: "started" });
       said3.push(`Some of your ${what.length > 1 ? `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}` : what[0]} from before didn't fit to come here.`);
     }
     return said3.length ? said3.join(" ") : null;
-  }
-
-  // packages/core/dist/glb.js
-  function tintSlot(name) {
-    return typeof name === "string" ? /^tint[:_]([a-z][a-z0-9-]{0,23})$/.exec(name)?.[1] ?? "" : "";
-  }
-  var MODEL_BUDGET = {
-    /** The most a model file may weigh, in bytes. */
-    bytes: 2e6,
-    /** The most triangles, meshes and materials a model may have. */
-    triangles: 2e4,
-    meshes: 40,
-    materials: 16,
-    /** The longest side of any picture a model's surfaces may use, in pixels. */
-    texture: 1024
-  };
-  var u322 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
-  function pictureSize(b) {
-    if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
-      const be = (at) => (b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]) >>> 0;
-      return [be(16), be(20)];
-    }
-    if (b.length >= 4 && b[0] === 255 && b[1] === 216) {
-      for (let at = 2; at + 9 < b.length; ) {
-        if (b[at] !== 255)
-          return null;
-        const marker = b[at + 1];
-        const length = b[at + 2] << 8 | b[at + 3];
-        if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204)
-          return [b[at + 7] << 8 | b[at + 8], b[at + 5] << 8 | b[at + 6]];
-        if (length < 2)
-          return null;
-        at += 2 + length;
-      }
-      return null;
-    }
-    if (b.length >= 30 && b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 && b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80) {
-      const kind = String.fromCharCode(b[12], b[13], b[14], b[15]);
-      if (kind === "VP8X")
-        return [1 + (b[24] | b[25] << 8 | b[26] << 16), 1 + (b[27] | b[28] << 8 | b[29] << 16)];
-      if (kind === "VP8 ")
-        return [(b[26] | b[27] << 8) & 16383, (b[28] | b[29] << 8) & 16383];
-      if (kind === "VP8L")
-        return [1 + ((b[22] & 63) << 8 | b[21]), 1 + ((b[24] & 15) << 10 | b[23] << 2 | (b[22] & 192) >> 6)];
-    }
-    return null;
-  }
-  function readGlb(bytes, budget = MODEL_BUDGET) {
-    if (!(bytes instanceof Uint8Array) || bytes.length < 20 || u322(bytes, 0) !== 1179937895 || u322(bytes, 4) !== 2)
-      return { ok: false, why: "not-glb" };
-    if (bytes.length > budget.bytes)
-      return { ok: false, why: "too-big" };
-    const total = u322(bytes, 8);
-    const jsonLength = u322(bytes, 12);
-    if (total > bytes.length || u322(bytes, 16) !== 1313821514 || 20 + jsonLength > bytes.length)
-      return { ok: false, why: "not-glb" };
-    let json;
-    try {
-      json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(20, 20 + jsonLength)));
-    } catch {
-      return { ok: false, why: "unreadable" };
-    }
-    if (!json || typeof json !== "object")
-      return { ok: false, why: "unreadable" };
-    const binAt = 20 + jsonLength;
-    const bin = binAt + 8 <= bytes.length && u322(bytes, binAt + 4) === 5130562 ? bytes.subarray(binAt + 8, Math.min(bytes.length, binAt + 8 + u322(bytes, binAt))) : new Uint8Array(0);
-    const list = (name) => Array.isArray(json[name]) ? json[name].filter((x) => !!x && typeof x === "object") : [];
-    if (list("buffers").some((b) => b.uri !== void 0) || list("images").some((i) => i.uri !== void 0))
-      return { ok: false, why: "outside" };
-    if (Array.isArray(json.extensionsRequired) && json.extensionsRequired.some((x) => !budget.extensions?.includes(x)))
-      return { ok: false, why: "needs-more" };
-    const accessors = list("accessors");
-    const views = list("bufferViews");
-    const meshes = list("meshes");
-    let triangles = 0;
-    let parts4 = 0;
-    let morphs = 0;
-    for (const mesh of meshes) {
-      for (const p of Array.isArray(mesh.primitives) ? mesh.primitives : []) {
-        parts4++;
-        if (Array.isArray(p.targets))
-          morphs = Math.max(morphs, p.targets.length);
-        const mode = typeof p.mode === "number" ? p.mode : 4;
-        const from = typeof p.indices === "number" ? p.indices : p.attributes?.POSITION;
-        const count4 = typeof from === "number" && typeof accessors[from]?.count === "number" ? accessors[from].count : 0;
-        triangles += mode === 4 ? Math.floor(count4 / 3) : mode === 5 || mode === 6 ? Math.max(0, count4 - 2) : Math.ceil(count4 / 3);
-      }
-    }
-    let texture = 0;
-    for (const image of list("images")) {
-      const view2 = typeof image.bufferView === "number" ? views[image.bufferView] : void 0;
-      const at = typeof view2?.byteOffset === "number" ? view2.byteOffset : 0;
-      const length = typeof view2?.byteLength === "number" ? view2.byteLength : 0;
-      const size = view2 && at + length <= bin.length ? pictureSize(bin.subarray(at, at + length)) : null;
-      if (!size)
-        return { ok: false, why: "needs-more" };
-      texture = Math.max(texture, size[0], size[1]);
-    }
-    const materials = list("materials");
-    const joints = /* @__PURE__ */ new Set();
-    for (const skin of list("skins"))
-      for (const j of Array.isArray(skin.joints) ? skin.joints : [])
-        if (typeof j === "number")
-          joints.add(j);
-    const count3 = {
-      triangles,
-      // What a renderer makes a mesh of is each part of each mesh.
-      meshes: parts4,
-      materials: materials.length,
-      texture,
-      animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, 8),
-      materialNames: materials.map((m) => typeof m.name === "string" ? m.name : ""),
-      joints: joints.size,
-      morphs
-    };
-    const within4 = parts4 > 0 && parts4 <= budget.meshes && triangles <= budget.triangles && count3.materials <= budget.materials && texture <= budget.texture && count3.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
-    return within4 ? { ok: true, count: count3 } : { ok: false, why: "over-budget" };
-  }
-
-  // packages/core/dist/look-model.js
-  var LOOK_BUDGET = {
-    /** The most a look's file may weigh, in bytes. */
-    bytes: 1e6,
-    triangles: 12e3,
-    meshes: 24,
-    materials: 8,
-    /** The longest side of any picture its surfaces use, in pixels. */
-    texture: 1024,
-    /** The most joints its skeleton may have. */
-    joints: 128,
-    /** The most morph targets (its faces' shapes) any one of its meshes may have. */
-    morphs: 64,
-    /**
-     * VRM's own extensions, which a VRM may say it requires: read for its skeleton and expressions only, its
-     * materials drawn as the kit's standard material in their base colour. Anything else it requires refuses it.
-     * Spring bones (`VRMC_springBone`) are not among them: hair and cloth that swing are physics the kit would run
-     * for a stranger's file, and are left out in this first round (decided by the owner, 2026-11-22).
-     */
-    extensions: ["VRMC_vrm", "VRMC_materials_mtoon", "KHR_materials_unlit"]
-  };
-  var LOOK_HEIGHT = { least: 0.85, standard: 1.7, most: 2.55 };
-  var LOOK_MODELS_AT_ONCE = 8;
-  var LOOK_NOTE_LIMIT = 8e3;
-  var HEX642 = /^[0-9a-f]{64}$/;
-  var URL_MOST = 500;
-  function cleanUrl(input) {
-    if (typeof input !== "string" || input.length > URL_MOST)
-      return null;
-    try {
-      const u = new URL(input);
-      return u.protocol === "https:" && !u.username && !u.password ? u.href : null;
-    } catch {
-      return null;
-    }
-  }
-  function lookHeight(asked2, world2) {
-    let least = LOOK_HEIGHT.least;
-    let most = LOOK_HEIGHT.most;
-    if (world2 && Number.isFinite(world2[0]) && Number.isFinite(world2[1])) {
-      const a = Math.max(least, world2[0]);
-      const b = Math.min(most, world2[1]);
-      if (a <= b)
-        [least, most] = [a, b];
-    }
-    const n = typeof asked2 === "string" ? Number(asked2) : asked2;
-    const h = typeof n === "number" && Number.isFinite(n) && n > 0 ? n : LOOK_HEIGHT.standard;
-    return Math.round(Math.min(most, Math.max(least, h)) * 1e3) / 1e3;
-  }
-  function readLookModel(note) {
-    if (!note || note.kind !== AVATAR_KIND || !Array.isArray(note.tags))
-      return null;
-    const tag2 = (name) => note.tags.find((t2) => Array.isArray(t2) && t2[0] === name);
-    const m = tag2("model");
-    const url = cleanUrl(m?.[1]);
-    const format = m?.[2];
-    const sha2562 = m?.[3];
-    if (!url || format !== "vrm" && format !== "glb" || typeof sha2562 !== "string" || !HEX642.test(sha2562))
-      return null;
-    const out = { url, format, sha256: sha2562, height: lookHeight(tag2("height")?.[1]) };
-    const t = tag2("thumb");
-    const thumbUrl = cleanUrl(t?.[1]);
-    if (thumbUrl && typeof t?.[2] === "string" && HEX642.test(t[2]))
-      out.thumb = { url: thumbUrl, sha256: t[2] };
-    return out;
-  }
-  var u323 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
-  function glbJson(bytes) {
-    if (bytes.length < 20 || u323(bytes, 0) !== 1179937895 || u323(bytes, 16) !== 1313821514)
-      return null;
-    const n = u323(bytes, 12);
-    if (20 + n > bytes.length)
-      return null;
-    try {
-      const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + n)));
-      return json && typeof json === "object" && !Array.isArray(json) ? json : null;
-    } catch {
-      return null;
-    }
-  }
-  function withoutRequired(bytes) {
-    const json = glbJson(bytes);
-    if (!json)
-      return null;
-    if (!Array.isArray(json.extensionsRequired) || json.extensionsRequired.length === 0)
-      return bytes;
-    delete json.extensionsRequired;
-    const text2 = new TextEncoder().encode(JSON.stringify(json));
-    const padded = new Uint8Array(text2.length + (4 - text2.length % 4) % 4).fill(32);
-    padded.set(text2);
-    const rest = bytes.subarray(20 + u323(bytes, 12));
-    const out = new Uint8Array(20 + padded.length + rest.length);
-    out.set(bytes.subarray(0, 20));
-    out.set(padded, 20);
-    out.set(rest, 20 + padded.length);
-    const v2 = new DataView(out.buffer);
-    v2.setUint32(8, out.length, true);
-    v2.setUint32(12, padded.length, true);
-    return out;
-  }
-  function lookFacing(json) {
-    const ext = json.extensions;
-    return ext && typeof ext === "object" && "VRM" in ext && !("VRMC_vrm" in ext) ? "-z" : "+z";
   }
 
   // packages/core/dist/people.js
@@ -10826,17 +10936,26 @@ postMessage({ t: "started" });
       return null;
     }
   }
-  function mapSoon() {
+  function mapSoon(url) {
     const asked2 = localMap();
     if (!onLocalHost())
       return asked2;
-    return Promise.race([asked2, new Promise((done) => setTimeout(() => done(NONE), LOCAL_MAP_WAIT))]);
+    let came = false;
+    const late = setTimeout(() => {
+      if (!came)
+        console.warn(`[nswp] local map late: still waiting for it before ${url}`);
+    }, LOCAL_MAP_WAIT);
+    return asked2.then((map) => {
+      came = true;
+      clearTimeout(late);
+      return map;
+    });
   }
   async function toLocal(url) {
-    return mapToLocal(url, await mapSoon());
+    return mapToLocal(url, await mapSoon(url));
   }
   async function fromLocal(url) {
-    return mapFromLocal(url, await mapSoon());
+    return mapFromLocal(url, await mapSoon(url));
   }
 
   // packages/core/dist/hands.js
@@ -12665,8 +12784,8 @@ postMessage({ t: "started" });
     }
     if (took === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
       const more = (await foundRelays({ not: tried, now, ...o.query ? { query: o.query } : {} })).open;
-      for (let round2 = 0; round2 < BACKUP_ROUNDS && took === 0; round2++) {
-        const batch = more.slice(round2 * BACKUP_AT_ONCE, (round2 + 1) * BACKUP_AT_ONCE);
+      for (let round3 = 0; round3 < BACKUP_ROUNDS && took === 0; round3++) {
+        const batch = more.slice(round3 * BACKUP_AT_ONCE, (round3 + 1) * BACKUP_AT_ONCE);
         if (!batch.length) break;
         const last = await publish(batch, event).catch(() => ({ relays: Object.fromEntries(batch.map((r) => [r, "error: not sent"])) }));
         learnFrom(last.relays, now());
@@ -15150,7 +15269,8 @@ ${e.o.says}`;
   var ICE_FROM = "https://bitblocks-ice.bitunlock.workers.dev/";
   function trialAsksNoIce() {
     if (typeof window === "undefined" || typeof location === "undefined") return false;
-    return window.__nswpTrial?.iceFrom === null && isLocalHost(String(location.hostname ?? ""));
+    const host = String(location.hostname ?? "").toLowerCase();
+    return window.__nswpTrial?.iceFrom === null && (isLocalHost(host) || host.endsWith(".test"));
   }
   var ICE_FROM_WAIT_MS = 3e3;
   async function askIce(url) {
@@ -16613,6 +16733,16 @@ ${e.o.says}`;
     }
   };
 
+  // packages/sdk/src/door-card.ts
+  var DOOR_CARD = {
+    /** The title's most characters: a door's sign. */
+    title: 60,
+    /** The summary's most characters. */
+    summary: 280,
+    /** The most the card's JSON may be with its announcement in; past it the announcement is left out. */
+    bytes: 12 * 1024
+  };
+
   // packages/sdk/src/index.ts
   var RETURN_KEY = "nswp:return-airlock";
   var SIGNER_KEY = "nswp:signer";
@@ -16973,7 +17103,7 @@ ${e.o.says}`;
         await new Promise((done) => setTimeout(done, 0));
         let answer;
         try {
-          answer = browser.navigate(dest, handed);
+          answer = opts.card ? browser.navigate(dest, handed, opts.card) : browser.navigate(dest, handed);
         } catch {
           answer = false;
         }
@@ -17464,6 +17594,7 @@ ${e.o.says}`;
     score: async () => null,
     achieve: async () => null,
     bagAdd: async () => ({ refused: null }),
+    look: async () => ({ refused: null }),
     onChange: () => () => {
     },
     whenAnswered: async () => {
@@ -17490,6 +17621,7 @@ ${e.o.says}`;
     const watchers10 = /* @__PURE__ */ new Set();
     const pending = /* @__PURE__ */ new Map();
     const kept2 = /* @__PURE__ */ new Map();
+    const shownFor = /* @__PURE__ */ new Set();
     const askAbout = (request, read6, ms = 8e3) => new Promise((done) => {
       const timer = setTimeout(() => {
         kept2.delete(request.id);
@@ -17698,7 +17830,7 @@ ${e.o.says}`;
           return;
         }
         if (reply.t === "refused") heard(reply.words);
-        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" || reply.t === "confirm" ? null : reply);
+        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why || reply.t === "confirm" ? null : reply);
         if (personal.shown) return;
         personal.shown = true;
         clearTimeout(personal.timer);
@@ -17706,6 +17838,32 @@ ${e.o.says}`;
         if (!showPage()) end(null);
         return;
       }
+      if (reply.t === "asking") {
+        const asked2 = kept2.get(reply.id) ?? pending.get(reply.id);
+        if (!asked2 || shownFor.has(reply.id)) return;
+        shownFor.add(reply.id);
+        const giveUp = () => {
+          shownFor.delete(reply.id);
+          const q2 = kept2.get(reply.id);
+          if (q2) {
+            kept2.delete(reply.id);
+            return q2.answer(null);
+          }
+          const p = pending.get(reply.id);
+          if (p) {
+            pending.delete(reply.id);
+            p.done(null);
+          }
+        };
+        clearTimeout(asked2.timer);
+        asked2.timer = setTimeout(giveUp, ASK_PERSON_MS);
+        if (!showPage()) {
+          clearTimeout(asked2.timer);
+          giveUp();
+        }
+        return;
+      }
+      shownFor.delete(reply.id);
       const question = kept2.get(reply.id);
       if (question) {
         kept2.delete(reply.id);
@@ -18116,8 +18274,27 @@ ${e.o.says}`;
         if (state !== "unlocked" || !frame2 || !asked2 || !(guest === true || more.includes("items"))) return Promise.resolve({ refused: null });
         return askAbout(
           { t: "bagAdd", id: `ba${++n}`, item: asked2, ...bag ? { bag } : {} },
-          (reply) => reply.t === "bagAdded" ? isBagAdded(reply.event, { pubkey, item: asked2 }) ? { event: reply.event, had: reply.had === true } : { refused: null } : reply.t === "refused" ? { refused: reply.why === "not-sessions" ? null : reply.why ?? null } : null,
+          (reply) => reply.t === "bagAdded" ? isBagAdded(reply.event, { pubkey, item: asked2 }) ? { event: reply.event, had: reply.had === true } : { refused: null } : reply.t === "refused" ? { refused: BAG_ADD_REFUSALS.includes(reply.why) ? reply.why : null } : null,
           BAG_ADD_WAIT_MS
+        ).then((got) => got ?? { refused: null });
+      },
+      look(parts4, model2) {
+        if (state !== "unlocked" || !frame2 || !pubkey) return Promise.resolve({ refused: null });
+        if (guest === true) return Promise.resolve({ refused: "guest" });
+        const asked2 = {};
+        for (const part of LOOK_ASK_PARTS) {
+          if (parts4?.[part] === void 0) continue;
+          const value = lookAskValue(part, parts4[part]);
+          if (!value) return Promise.resolve({ refused: "parts" });
+          asked2[part] = value;
+        }
+        if (model2 !== void 0 && !isLookAskModel(model2)) return Promise.resolve({ refused: "model" });
+        const m = model2 && { url: model2.url, format: model2.format, sha256: model2.sha256, ...model2.height !== void 0 ? { height: model2.height } : {}, ...model2.thumb ? { thumb: { url: model2.thumb.url, sha256: model2.thumb.sha256 } } : {} };
+        if (Object.keys(asked2).length === 0 && !m) return Promise.resolve({ refused: "parts" });
+        const who2 = pubkey;
+        return putToThem(
+          { t: "look", id: `l${++n}`, look: asked2, ...m ? { model: m } : {} },
+          (reply) => reply.t === "signed" ? verifyEvent(reply.event) && isLookAsked(reply.event, { pubkey: who2, parts: asked2, ...m ? { model: m } : {} }) ? { event: reply.event } : { refused: null } : reply.t === "refused" ? { refused: LOOK_REFUSALS.includes(reply.why) ? reply.why : null } : null
         ).then((got) => got ?? { refused: null });
       },
       achieve(world2, achievement, title) {
@@ -18170,8 +18347,9 @@ ${e.o.says}`;
     hosts.set(controlsOf(controls2), host);
   }
   var VR_ASIDE_SAYS = {
-    // BitLogin's sign-in window, as a desk gets it: the visitor signs in in that window, on this device.
-    "sign-in": "Taking you out of VR to sign in, in BitLogin's own window. Press Back into VR when you're done.",
+    // BitLogin's sign-in, as a desk gets it, on this device: its panel over the world where the client draws one
+    // (BitPortal), else its window. The line says neither: what they see is BitLogin, to sign in (2026-12-16).
+    "sign-in": "Taking you out of VR to sign in with BitLogin. Press Back into VR when you're done.",
     // BitLogin's /headset/ page, pairing a phone (`signInFromPhone`, `createFromPhone`): the visitor finishes on the phone.
     phone: "Taking you out of VR to finish on your phone. You'll come back signed in: press Back into VR.",
     secure: "Taking you out of VR to secure your account on BitLogin's page. Press Back into VR when you're done.",
@@ -18182,7 +18360,7 @@ ${e.o.says}`;
     file: "Taking you out of VR to choose a file on this device. Press Back into VR when you're done."
   };
   var VR_WINDOW_SAYS = {
-    "sign-in": "BitLogin's window is open, here in VR. Sign in there, and you stay where you are.",
+    "sign-in": "BitLogin is open, here in VR. Sign in there, and you stay where you are.",
     phone: "BitLogin's page is open, here in VR. Finish on your phone, then press Back into VR on it.",
     secure: "BitLogin's page is open, here in VR, to secure your account. Close it when you're done.",
     wallet: "BitLogin's page for your account is open, here in VR. Close it when you're done.",
@@ -19053,7 +19231,7 @@ ${e.o.says}`;
     let changing = false;
     let starting = null;
     let disposed = false;
-    let round2 = 0;
+    let round3 = 0;
     let endTimer;
     let graceTimer;
     let retryTimer;
@@ -19143,13 +19321,13 @@ ${e.o.says}`;
         return;
       }
       const said3 = due ? await askAbout(r) : "unknown";
-      if (disposed || mine !== round2) return;
+      if (disposed || mine !== round3) return;
       if (said3 === "stands") return openUp(r);
       if (state !== "ending") shut(said3 === "taken-back" ? "taken-back" : "unchecked");
     };
     const look = async (ended = false) => {
       if (disposed || state === "free") return;
-      const mine = ++round2;
+      const mine = ++round3;
       const signer = opts.signer();
       if (signer && !unwatch) unwatch = signer.onChange(() => void look());
       const buyer = signer?.state === "unlocked" ? signer.pubkey : null;
@@ -19172,7 +19350,7 @@ ${e.o.says}`;
       if (!signer || !buyer) return shut(signer ? "signed-out" : "no-signer");
       if (held2 && held2.buyer !== buyer) held2 = null;
       const got = await Promise.all(listings.map((l) => signer.have(l).then((r) => r ? believe(r.event, l, buyer) : null).catch(() => null)));
-      if (disposed || mine !== round2) return;
+      if (disposed || mine !== round3) return;
       const found2 = best([...got, held2 && !takenBack.has(held2.fulfillment) ? held2 : null]);
       if (found2) return take(found2, mine);
       if (state === "ending") return;
@@ -19458,7 +19636,7 @@ ${e.o.says}`;
         }
         keepGood(receipt.fulfillment, now());
         asked2.set(receipt.fulfillment, now());
-        round2++;
+        round3++;
         openUp(receipt);
         return true;
       },
@@ -20396,13 +20574,13 @@ ${e.o.says}`;
     }
     return first !== null && ids.includes(first) ? [first, ...rest] : rest;
   }
-  function songBeside(order, current, step, round2) {
+  function songBeside(order, current, step, round3) {
     if (order.length === 0) return null;
     const at = current === null ? -1 : order.indexOf(current);
     if (at === -1) return order[0];
     const to = at + step;
     if (to >= 0 && to < order.length) return order[to];
-    return round2 ? order[(to + order.length) % order.length] : null;
+    return round3 ? order[(to + order.length) % order.length] : null;
   }
   function songRefusal(file, have) {
     const ext = (file.name ?? "").split(".").pop()?.toLowerCase() ?? "";
@@ -22085,7 +22263,7 @@ ${e.o.says}`;
     hideAfter: 0.5
   };
   var ARM_TILE = { width: 0.045, gap: 0.01 };
-  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2 };
+  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
   var FOREARM = {
     /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
     wrist: { back: 0.038, y: 0.056, z: 8e-3 },
@@ -22693,6 +22871,7 @@ ${word}`;
   var GreaterEqualCompare = 518;
   var AlwaysCompare = 519;
   var StaticDrawUsage = 35044;
+  var DynamicDrawUsage = 35048;
   var GLSL3 = "300 es";
   var WebGLCoordinateSystem = 2e3;
   var WebGPUCoordinateSystem = 2001;
@@ -58569,7 +58748,7 @@ void main() {
     /** The most one of an item's sounds may weigh, in bytes. */
     sound: 15e4,
     /** The most an item's own small picture (`thumb`) may weigh, in bytes: shown only until its model is drawn. */
-    thumb: 2e5
+    thumb: ITEM_THUMB_MOST
   };
   var ITEMS_KEY = "nswp:items";
   var watchers8 = /* @__PURE__ */ new Set();
@@ -58903,17 +59082,6 @@ void main() {
   }
 
   // packages/sdk/src/items.ts
-  function overHatLimits(bytes, count3) {
-    const over = [];
-    if (bytes > HAT_BUDGET.bytes) over.push(`${Math.ceil(bytes / 1e3)} KB of ${HAT_BUDGET.bytes / 1e3} KB at most`);
-    if (count3.triangles > HAT_BUDGET.triangles) over.push(`${count3.triangles.toLocaleString("en")} triangles of ${HAT_BUDGET.triangles} at most`);
-    if (count3.meshes > HAT_BUDGET.meshes) over.push(`${count3.meshes} parts of ${HAT_BUDGET.meshes} at most`);
-    if (count3.materials > HAT_BUDGET.materials) over.push(`${count3.materials} materials of ${HAT_BUDGET.materials} at most`);
-    if (count3.texture > HAT_BUDGET.texture) over.push("a picture, which a hat may not have");
-    if (count3.joints > HAT_BUDGET.joints) over.push("a skeleton, which a hat may not have");
-    if (count3.morphs > HAT_BUDGET.morphs) over.push("shapes that morph, which a hat may not have");
-    return over.join(", ") || "more than a hat may have";
-  }
   function applyTints(root, item, tints = {}) {
     root.traverse((o) => {
       const mesh = o;
@@ -61704,6 +61872,638 @@ if (fuv.x <= 1.0) {
     return typeof figure2.step === "function";
   }
 
+  // packages/sdk/src/scene-frame.ts
+  var hooked = /* @__PURE__ */ new WeakMap();
+  var KEPT_MOST2 = 64;
+  function onSceneFrame(scene, run2) {
+    hookScene(scene, "onBeforeRender", hooked, run2);
+  }
+  function hookScene(scene, key, lists2, run2) {
+    let runs = lists2.get(scene);
+    if (!runs) {
+      const list = [];
+      runs = list;
+      lists2.set(scene, list);
+      const owns = [scene[key]];
+      let depth = 0;
+      const fire = function(...args) {
+        if (depth > 0) {
+          const older = owns[owns.length - 1 - depth];
+          if (!older) return;
+          const was = depth;
+          depth = was + 1;
+          try {
+            older.apply(this, args);
+          } finally {
+            depth = was;
+          }
+          return;
+        }
+        depth = 1;
+        try {
+          owns[owns.length - 1].apply(this, args);
+        } finally {
+          depth = 0;
+        }
+        for (const r of list) r(args[0], scene, args[2]);
+      };
+      Object.defineProperty(scene, key, {
+        configurable: true,
+        enumerable: true,
+        get: () => fire,
+        set: (fn) => {
+          if (fn === fire) {
+            if (owns.length > 1) owns.pop();
+            return;
+          }
+          owns.push(fn);
+          if (owns.length > KEPT_MOST2) owns.shift();
+        }
+      });
+    }
+    if (!runs.includes(run2)) runs.push(run2);
+  }
+
+  // packages/sdk/src/label-atlas.ts
+  var ATLAS_PAGE = 2064;
+  var ATLAS_GUTTER = 4;
+  var ALIGN = 4;
+  var aligned = (n) => Math.ceil(n / ALIGN) * ALIGN;
+  var ShelfPacker = class {
+    constructor(size = ATLAS_PAGE) {
+      __publicField(this, "size", size);
+      __publicField(this, "shelves", []);
+    }
+    /** The top of the space under the last shelf. */
+    get top() {
+      const last = this.shelves[this.shelves.length - 1];
+      return last ? last.y + last.h : 0;
+    }
+    /** Whether nothing is on the page. */
+    get empty() {
+      return this.shelves.length === 0;
+    }
+    place(w, h) {
+      if (w <= 0 || h <= 0 || w > this.size || h > this.size) return null;
+      let fit = null;
+      for (const shelf of this.shelves) {
+        if (shelf.h < h || fit && fit.shelf.h <= shelf.h) continue;
+        const span = shelf.spans.findIndex((s) => !s.used && s.w >= w);
+        if (span >= 0) fit = { shelf, span };
+        else if (this.size - shelf.end >= w) fit = { shelf, span: -1 };
+      }
+      const fresh = this.top + h <= this.size;
+      if (!fit || fit.shelf.h > h * 1.5 && fresh) {
+        if (!fresh) return fit ? this.take(fit.shelf, fit.span, w, h) : null;
+        const shelf = { y: this.top, h, spans: [], end: 0 };
+        this.shelves.push(shelf);
+        return this.take(shelf, -1, w, h);
+      }
+      return this.take(fit.shelf, fit.span, w, h);
+    }
+    take(shelf, at, w, h) {
+      if (at < 0) {
+        shelf.spans.push({ x: shelf.end, w, used: true });
+        shelf.end += w;
+        return { x: shelf.end - w, y: shelf.y, w, h };
+      }
+      const span = shelf.spans[at];
+      if (span.w > w) shelf.spans.splice(at + 1, 0, { x: span.x + w, w: span.w - w, used: false });
+      span.w = w;
+      span.used = true;
+      return { x: span.x, y: shelf.y, w, h };
+    }
+    free(rect) {
+      const s = this.shelves.findIndex((sh) => sh.y === rect.y);
+      const shelf = this.shelves[s];
+      if (!shelf) return;
+      const i = shelf.spans.findIndex((sp) => sp.x === rect.x && sp.used);
+      if (i < 0) return;
+      shelf.spans[i].used = false;
+      const next = shelf.spans[i + 1];
+      if (next && !next.used) {
+        shelf.spans[i].w += next.w;
+        shelf.spans.splice(i + 1, 1);
+      }
+      const before = shelf.spans[i - 1];
+      if (before && !before.used) {
+        before.w += shelf.spans[i].w;
+        shelf.spans.splice(i, 1);
+      }
+      while (shelf.spans.length && !shelf.spans[shelf.spans.length - 1].used) shelf.end = shelf.spans.pop().x;
+      while (this.shelves.length && this.shelves[this.shelves.length - 1].spans.length === 0) this.shelves.pop();
+    }
+  };
+  var VERTEX = (
+    /* glsl */
+    `
+attribute vec4 labelUv;
+attribute vec4 labelLook;
+attribute vec4 labelTint;
+varying vec2 vLabelUv;
+varying vec4 vLabelTint;
+#include <common>
+#include <fog_pars_vertex>
+#include <logdepthbuf_pars_vertex>
+#include <clipping_planes_pars_vertex>
+void main() {
+	vLabelUv = mix( labelUv.xy, labelUv.zw, uv );
+	vLabelTint = labelTint;
+	// three's sprite.glsl, with the instance's world matrix for the sprite's: its middle, its size, facing the eye.
+	vec4 mvPosition = viewMatrix * vec4( instanceMatrix[ 3 ].xyz, 1.0 );
+	vec2 scale = vec2( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ) );
+	if ( labelLook.w < 0.5 ) {
+		bool isPerspective = isPerspectiveMatrix( projectionMatrix );
+		if ( isPerspective ) scale *= - mvPosition.z;
+	}
+	vec2 alignedPosition = ( position.xy - ( labelLook.xy - vec2( 0.5 ) ) ) * scale;
+	vec2 rotatedPosition;
+	rotatedPosition.x = cos( labelLook.z ) * alignedPosition.x - sin( labelLook.z ) * alignedPosition.y;
+	rotatedPosition.y = sin( labelLook.z ) * alignedPosition.x + cos( labelLook.z ) * alignedPosition.y;
+	mvPosition.xy += rotatedPosition;
+	gl_Position = projectionMatrix * mvPosition;
+	#include <logdepthbuf_vertex>
+	#include <clipping_planes_vertex>
+	#include <fog_vertex>
+}
+`
+  );
+  var FRAGMENT = (
+    /* glsl */
+    `
+uniform sampler2D atlas;
+varying vec2 vLabelUv;
+varying vec4 vLabelTint;
+#include <common>
+#include <fog_pars_fragment>
+#include <logdepthbuf_pars_fragment>
+#include <clipping_planes_pars_fragment>
+void main() {
+	vec4 diffuseColor = vLabelTint;
+	#include <clipping_planes_fragment>
+	vec3 outgoingLight = vec3( 0.0 );
+	#include <logdepthbuf_fragment>
+	diffuseColor *= texture2D( atlas, vLabelUv );
+	outgoingLight = diffuseColor.rgb;
+	#include <opaque_fragment>
+	#include <tonemapping_fragment>
+	#include <colorspace_fragment>
+	#include <fog_fragment>
+}
+`
+  );
+  var flagsOf = (m) => (m.depthTest ? 1 : 0) | (m.depthWrite ? 2 : 0) | (m.transparent ? 4 : 0) | (m.fog ? 8 : 0) | (m.toneMapped ? 16 : 0);
+  var AtlasBatch = class {
+    constructor(scene, page, state) {
+      __publicField(this, "scene", scene);
+      __publicField(this, "page", page);
+      __publicField(this, "state", state);
+      __publicField(this, "holder", new Group());
+      __publicField(this, "mesh");
+      __publicField(this, "material");
+      /** This frame's labels in it, farthest first once written. */
+      __publicField(this, "members", []);
+      __publicField(this, "capacity", 0);
+      __publicField(this, "uv");
+      __publicField(this, "look");
+      __publicField(this, "tint");
+      __publicField(this, "sphere", new Sphere());
+      const uniforms = UniformsUtils.merge([UniformsLib.fog]);
+      uniforms.atlas = { value: page.texture };
+      this.material = new ShaderMaterial({
+        name: "nswp label atlas",
+        uniforms,
+        vertexShader: VERTEX,
+        fragmentShader: FRAGMENT,
+        depthTest: (state.flags & 1) !== 0,
+        depthWrite: (state.flags & 2) !== 0,
+        transparent: (state.flags & 4) !== 0,
+        fog: (state.flags & 8) !== 0,
+        toneMapped: (state.flags & 16) !== 0,
+        blending: state.blending,
+        clipping: true
+      });
+      this.holder.name = "nswp-label-batch";
+      this.holder.renderOrder = state.groupOrder;
+      this.holder.matrixAutoUpdate = false;
+      this.holder.matrixWorldAutoUpdate = false;
+      this.mesh = this.makeMesh(16);
+    }
+    makeMesh(capacity) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
+      geometry.setAttribute("uv", new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+      geometry.setIndex([0, 1, 2, 0, 2, 3]);
+      const attribute = () => new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
+      this.uv = attribute();
+      this.look = attribute();
+      this.tint = attribute();
+      geometry.setAttribute("labelUv", this.uv);
+      geometry.setAttribute("labelLook", this.look);
+      geometry.setAttribute("labelTint", this.tint);
+      const mesh = new InstancedMesh(geometry, this.material, capacity);
+      mesh.name = `nswp label atlas page ${this.page.index}`;
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      mesh.count = 0;
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      mesh.raycast = () => {
+      };
+      mesh.matrixAutoUpdate = false;
+      mesh.matrixWorldAutoUpdate = false;
+      mesh.renderOrder = this.state.renderOrder;
+      mesh.layers.mask = this.state.layers;
+      mesh.userData.nswpNoHit = true;
+      mesh.boundingSphere = this.sphere;
+      this.capacity = capacity;
+      return mesh;
+    }
+    /** Write this frame's labels in, the farthest first (three's order for things seen through), and say how many. */
+    write() {
+      const m = this.members;
+      const n = m.length;
+      for (let i = 1; i < n; i++) {
+        const l = m[i];
+        let j = i - 1;
+        while (j >= 0 && (m[j].depth < l.depth || m[j].depth === l.depth && m[j].id > l.id)) {
+          m[j + 1] = m[j];
+          j--;
+        }
+        m[j + 1] = l;
+      }
+      if (n > this.capacity) {
+        let capacity = this.capacity;
+        while (capacity < n) capacity *= 2;
+        this.holder.remove(this.mesh);
+        this.mesh.geometry.dispose();
+        this.mesh.dispose();
+        this.mesh = this.makeMesh(capacity);
+      }
+      if (!this.mesh.parent) this.holder.add(this.mesh);
+      const mesh = this.mesh;
+      const matrices = mesh.instanceMatrix.array;
+      const uv = this.uv.array;
+      const look = this.look.array;
+      const tint = this.tint.array;
+      let changed = mesh.count !== n;
+      let cx = 0;
+      let cy = 0;
+      let cz = 0;
+      for (let i = 0; i < n; i++) {
+        const label = m[i];
+        const e = label.matrixWorld.elements;
+        for (let k = 0; k < 16; k++) {
+          if (matrices[i * 16 + k] !== e[k]) {
+            matrices[i * 16 + k] = e[k];
+            changed = true;
+          }
+        }
+        cx += e[12];
+        cy += e[13];
+        cz += e[14];
+        const s = label.slot;
+        const p = s.page.texture.image.width;
+        const left = (s.rect.x + s.padX) / p;
+        const top = 1 - (s.rect.y + s.padY) / p;
+        changed = put4(uv, i, left, top - s.h / p, left + s.w / p, top) || changed;
+        const mat = label.material;
+        changed = put4(look, i, label.center.x, label.center.y, mat.rotation, mat.sizeAttenuation ? 1 : 0) || changed;
+        changed = put4(tint, i, mat.color.r, mat.color.g, mat.color.b, mat.opacity) || changed;
+      }
+      mesh.count = n;
+      mesh.visible = n > 0;
+      if (!n || !changed) return;
+      this.sphere.center.set(cx / n, cy / n, cz / n);
+      let r = 0;
+      for (let i = 0; i < n; i++) {
+        const e = m[i].matrixWorld.elements;
+        const half = Math.hypot(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6])) / 2;
+        r = Math.max(r, Math.hypot(e[12] - this.sphere.center.x, e[13] - this.sphere.center.y, e[14] - this.sphere.center.z) + half);
+      }
+      this.sphere.radius = r;
+      for (const a of [mesh.instanceMatrix, this.uv, this.look, this.tint]) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, n * a.itemSize);
+        a.needsUpdate = true;
+      }
+    }
+    dispose() {
+      this.holder.removeFromParent();
+      this.mesh.geometry.dispose();
+      this.mesh.dispose();
+      this.material.dispose();
+    }
+  };
+  function put4(a, i, x, y, z, w) {
+    const o = i * 4;
+    if (a[o] === Math.fround(x) && a[o + 1] === Math.fround(y) && a[o + 2] === Math.fround(z) && a[o + 3] === Math.fround(w)) return false;
+    a[o] = x;
+    a[o + 1] = y;
+    a[o + 2] = z;
+    a[o + 3] = w;
+    return true;
+  }
+  var AtlasLabel = class extends Sprite {
+    constructor(atlas, text2, maker, params) {
+      const canvas = document.createElement("canvas");
+      maker.paint(canvas, text2);
+      const map = new CanvasTexture(canvas);
+      map.colorSpace = SRGBColorSpace;
+      super(new SpriteMaterial({ map, ...params }));
+      __publicField(this, "atlas", atlas);
+      __publicField(this, "maker", maker);
+      __publicField(this, "canvas");
+      __publicField(this, "text");
+      __publicField(this, "slot", null);
+      /** Its rectangle is to be sent again. */
+      __publicField(this, "dirty", false);
+      /** How far it is along the camera's view this frame: the farthest are drawn first. */
+      __publicField(this, "depth", 0);
+      /** What its material's `visible` was last set to: three reads `false` while the atlas draws it. */
+      __publicField(this, "shown", true);
+      /** The mesh it went in last frame, and the state that chose it. */
+      __publicField(this, "batch", null);
+      __publicField(this, "state", { flags: -1, blending: NormalBlending, renderOrder: 0, groupOrder: 0, layers: 0 });
+      this.canvas = canvas;
+      this.text = text2;
+      this.shown = this.material.visible;
+      Object.defineProperty(this.material, "visible", {
+        configurable: true,
+        enumerable: true,
+        get: () => this.slot ? false : this.shown,
+        set: (v2) => {
+          this.shown = v2;
+        }
+      });
+      maker.shape(this, canvas);
+      this.material.addEventListener("dispose", () => atlas.remove(this));
+      this.addEventListener("added", () => atlas.notice(this));
+      atlas.add(this);
+    }
+    /** Its words drawn again: its own rectangle repainted, or a new one where it no longer fits its own. */
+    setText(text2) {
+      this.text = text2;
+      repaint(this, this.maker, this.canvas, text2);
+      this.atlas.redrawn(this);
+    }
+    updateMatrixWorld(force) {
+      super.updateMatrixWorld(force);
+      if (this.slot) this.atlas.notice(this);
+    }
+  };
+  var LabelAtlas = class {
+    constructor(pageSize = ATLAS_PAGE) {
+      __publicField(this, "pageSize", pageSize);
+      __publicField(this, "pages", []);
+      __publicField(this, "labels", []);
+      __publicField(this, "scenes", /* @__PURE__ */ new WeakMap());
+      __publicField(this, "hooked", /* @__PURE__ */ new WeakSet());
+      __publicField(this, "renderer", null);
+      __publicField(this, "watched", /* @__PURE__ */ new WeakSet());
+      __publicField(this, "scratch", null);
+      __publicField(this, "scratchTexture", null);
+      __publicField(this, "at", new Vector2());
+    }
+    /** A label placed on a page, or left to draw itself where it is too big for one. */
+    add(label) {
+      this.labels.push(label);
+      this.place(label);
+    }
+    remove(label) {
+      const i = this.labels.indexOf(label);
+      if (i < 0) return;
+      this.labels.splice(i, 1);
+      this.unplace(label);
+    }
+    /** Its canvas changed: kept in its rectangle where it still fits, else moved to one that does. */
+    redrawn(label) {
+      if (!this.labels.includes(label)) return;
+      const s = label.slot;
+      const w = label.canvas.width;
+      const h = label.canvas.height;
+      if (s && w <= s.rect.w - 2 * s.padX && h <= s.rect.h - 2 * s.padY) {
+        s.w = w;
+        s.h = h;
+        label.dirty = true;
+        return;
+      }
+      this.unplace(label);
+      this.place(label);
+    }
+    place(label) {
+      const w = label.canvas.width;
+      const h = label.canvas.height;
+      const size = this.pageSize;
+      if (!(w > 0 && h > 0 && w <= size && h <= size)) return;
+      const padX = w + 2 * ATLAS_GUTTER <= size ? ATLAS_GUTTER : 0;
+      const padY = h + 2 * ATLAS_GUTTER <= size ? ATLAS_GUTTER : 0;
+      const rw = padX ? Math.min(size, aligned(w + 2 * padX)) : w;
+      const rh = padY ? Math.min(size, aligned(h + 2 * padY)) : h;
+      for (const page of [...this.pages, null]) {
+        const p = page ?? this.newPage();
+        const rect = p.packer.place(rw, rh);
+        if (!rect) continue;
+        label.slot = { page: p, rect, padX, padY, w, h };
+        label.dirty = true;
+        return;
+      }
+    }
+    unplace(label) {
+      if (!label.slot) return;
+      label.slot.page.packer.free(label.slot.rect);
+      label.slot = null;
+      label.dirty = false;
+      label.batch = null;
+    }
+    newPage() {
+      const size = this.pageSize;
+      const texture = new DataTexture(null, size, size, RGBAFormat, UnsignedByteType);
+      texture.colorSpace = SRGBColorSpace;
+      texture.flipY = true;
+      texture.unpackAlignment = 4;
+      texture.magFilter = LinearFilter;
+      texture.minFilter = LinearMipmapLinearFilter;
+      texture.generateMipmaps = true;
+      texture.source.dataReady = false;
+      texture.name = `nswp label atlas page ${this.pages.length}`;
+      texture.needsUpdate = true;
+      const page = { index: this.pages.length, texture, packer: new ShelfPacker(size) };
+      this.pages.push(page);
+      return page;
+    }
+    /** A label is in the world: its scene is drawn through the atlas from now on. */
+    notice(label) {
+      let root = label;
+      while (root.parent) root = root.parent;
+      if (root.isScene) this.hook(root);
+    }
+    /**
+     * Each time the scene is drawn, after three has worked out where everything is and before it chooses what to draw:
+     * three's `scene.onBeforeRender`. A world's own is kept and called first, set before or after.
+     */
+    hook(scene) {
+      if (this.hooked.has(scene)) return;
+      this.hooked.add(scene);
+      onSceneFrame(scene, (renderer, _scene, camera) => this.frame(renderer, scene, camera));
+    }
+    /** The meshes drawing this scene's labels (for tests and the draw-budget trial). */
+    batchesOf(scene) {
+      return [...this.scenes.get(scene)?.batches.values() ?? []];
+    }
+    /** One drawing of `scene` by `camera`: rectangles sent where words changed, and every visible label put in its mesh. */
+    frame(renderer, scene, camera) {
+      this.send(renderer);
+      let own2 = this.scenes.get(scene);
+      if (!own2) {
+        const root = new Group();
+        root.name = "nswp-label-atlas";
+        root.matrixAutoUpdate = false;
+        root.matrixWorldAutoUpdate = false;
+        root.userData.nswpNoHit = true;
+        own2 = { root, batches: /* @__PURE__ */ new Map() };
+        this.scenes.set(scene, own2);
+      }
+      if (own2.root.parent !== scene) scene.add(own2.root);
+      for (const b of own2.batches.values()) b.members.length = 0;
+      const c = camera.matrixWorld.elements;
+      for (const label of this.labels) {
+        const slot = label.slot;
+        if (!slot || !label.visible || !label.shown || !(label.material.opacity > 0)) continue;
+        let o = label.parent;
+        let group = null;
+        let top = label;
+        for (; o; o = o.parent) {
+          if (!o.visible) break;
+          if (group === null && o.isGroup) group = o.renderOrder;
+          top = o;
+        }
+        if (o || top !== scene) continue;
+        const batch = this.batchFor(own2, scene, label, slot.page, group ?? 0);
+        const e = label.matrixWorld.elements;
+        label.depth = -((e[12] - c[12]) * c[8] + (e[13] - c[13]) * c[9] + (e[14] - c[14]) * c[10]);
+        batch.members.push(label);
+      }
+      for (const b of own2.batches.values()) {
+        if (!b.holder.parent) own2.root.add(b.holder);
+        b.write();
+      }
+    }
+    batchFor(own2, scene, label, page, groupOrder) {
+      const m = label.material;
+      const s = label.state;
+      const flags = flagsOf(m);
+      const b = label.batch;
+      if (b && b.scene === scene && b.page === page && s.flags === flags && s.blending === m.blending && s.renderOrder === label.renderOrder && s.groupOrder === groupOrder && s.layers === label.layers.mask) return b;
+      s.flags = flags;
+      s.blending = m.blending;
+      s.renderOrder = label.renderOrder;
+      s.groupOrder = groupOrder;
+      s.layers = label.layers.mask;
+      const key = `${page.index}:${flags}:${s.blending}:${s.renderOrder}:${groupOrder}:${s.layers}`;
+      let batch = own2.batches.get(key);
+      if (!batch) {
+        batch = new AtlasBatch(scene, page, { ...s });
+        own2.batches.set(key, batch);
+      }
+      label.batch = batch;
+      return batch;
+    }
+    /** Every label's rectangle whose words changed, sent on its own; a page's smaller pictures made once, after its last. */
+    send(renderer) {
+      if (renderer !== this.renderer) {
+        this.renderer = renderer;
+        for (const l of this.labels) if (l.slot) l.dirty = true;
+      }
+      const canvas = renderer.domElement;
+      if (canvas && !this.watched.has(canvas)) {
+        this.watched.add(canvas);
+        canvas.addEventListener?.("webglcontextrestored", () => {
+          for (const l of this.labels) if (l.slot) l.dirty = true;
+        });
+      }
+      let last = null;
+      for (const l of this.labels) if (l.dirty && l.slot) (last ?? (last = /* @__PURE__ */ new Map())).set(l.slot.page, l);
+      if (!last) return;
+      for (const l of this.labels) {
+        if (!l.dirty || !l.slot) continue;
+        const { page, rect } = l.slot;
+        const scratch = this.paint(l);
+        page.texture.mipmapsAutoUpdate = last.get(page) === l;
+        renderer.copyTextureToTexture(scratch, page.texture, null, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
+        page.texture.mipmapsAutoUpdate = true;
+        l.dirty = false;
+      }
+    }
+    /** A label's rectangle, drawn on a canvas of its size: its canvas, and its edges drawn again into the gutter. */
+    paint(label) {
+      const s = label.slot;
+      const c = this.scratch ?? (this.scratch = document.createElement("canvas"));
+      const texture = this.scratchTexture ?? (this.scratchTexture = new CanvasTexture(c));
+      c.width = s.rect.w;
+      c.height = s.rect.h;
+      const g = c.getContext("2d");
+      g.clearRect(0, 0, c.width, c.height);
+      g.imageSmoothingEnabled = false;
+      const src = label.canvas;
+      const { padX, padY, w, h } = s;
+      g.drawImage(src, padX, padY);
+      const below = s.rect.h - padY - h;
+      if (padY) g.drawImage(src, 0, 0, w, 1, padX, 0, w, padY);
+      if (below > 0) g.drawImage(src, 0, h - 1, w, 1, padX, padY + h, w, below);
+      const right = s.rect.w - padX - w;
+      if (padX) g.drawImage(c, padX, 0, 1, s.rect.h, 0, 0, padX, s.rect.h);
+      if (right > 0) g.drawImage(c, padX + w - 1, 0, 1, s.rect.h, padX + w, 0, right, s.rect.h);
+      return texture;
+    }
+  };
+  var labelAtlas = new LabelAtlas();
+  var makers = /* @__PURE__ */ new WeakMap();
+  function makeLabel(text2, maker, params, opts = {}, atlas = labelAtlas) {
+    if (opts.atlas !== false) return new AtlasLabel(atlas, text2, maker, params);
+    const canvas = document.createElement("canvas");
+    maker.paint(canvas, text2);
+    const map = new CanvasTexture(canvas);
+    map.colorSpace = SRGBColorSpace;
+    const sprite = new Sprite(new SpriteMaterial({ map, ...params }));
+    maker.shape(sprite, canvas);
+    makers.set(sprite, { maker, text: text2 });
+    return sprite;
+  }
+  function setLabelText(sprite, text2) {
+    if (sprite instanceof AtlasLabel) {
+      if (sprite.text !== text2) sprite.setText(text2);
+      return true;
+    }
+    const own2 = makers.get(sprite);
+    const map = sprite.material.map;
+    if (!own2 || !map) return false;
+    if (own2.text === text2) return true;
+    own2.text = text2;
+    repaint(sprite, own2.maker, map.image, text2);
+    return true;
+  }
+  function repaint(sprite, maker, canvas, text2) {
+    const w = canvas.width;
+    const h = canvas.height;
+    maker.paint(canvas, text2);
+    maker.shape(sprite, canvas);
+    const was = sprite.material.map;
+    if (canvas.width === w && canvas.height === h) {
+      was.needsUpdate = true;
+      return;
+    }
+    const map = new CanvasTexture(canvas);
+    map.colorSpace = was.colorSpace;
+    sprite.material.map = map;
+    sprite.material.needsUpdate = true;
+    was.dispose();
+  }
+
+  // packages/sdk/src/held-pair.ts
+  var pairToOwn = new Matrix4();
+  var pairLeftAt = new Vector3();
+  var pairRightAt = new Vector3();
+
   // packages/sdk/src/held-hands.ts
   function heldModelOn(grip) {
     const group = grip?.children.find((c) => c.name === "nswp-held-hand");
@@ -62312,7 +63112,7 @@ if (fuv.x <= 1.0) {
     sprite.userData.nswpNoHit = true;
     return sprite;
   }
-  var repaint = (sprite, paint2) => {
+  var repaint2 = (sprite, paint2) => {
     const map = sprite.material.map;
     if (!map) return;
     const canvas = map.image;
@@ -62464,7 +63264,7 @@ if (fuv.x <= 1.0) {
     const paintOwn = () => {
       const down = own2.downUntil > 0;
       const growing = own2.regenAt ? (clock - own2.regenAt) / HEALTH.regenSeconds : 0;
-      repaint(ownBar, (g, cw, ch) => paintHealth(g, cw, ch, { value: own2.value, full: own2.full, accent: accent(), growing, down }));
+      repaint2(ownBar, (g, cw, ch) => paintHealth(g, cw, ch, { value: own2.value, full: own2.full, accent: accent(), growing, down }));
       own2.painted = clock;
     };
     const sayState = () => {
@@ -62834,7 +63634,7 @@ if (fuv.x <= 1.0) {
       text2 = [countWords(), scriptWords].filter((t) => t).join(" \xB7 ");
       words2 = text2;
       if (wordsSprite) {
-        repaint(wordsSprite, (g, cw, ch) => {
+        repaint2(wordsSprite, (g, cw, ch) => {
           if (!text2) return;
           g.font = "600 44px system-ui, sans-serif";
           g.textAlign = "center";
@@ -62883,8 +63683,8 @@ if (fuv.x <= 1.0) {
         across.normalize();
         const over = new Vector3().crossVectors(across, dir).normalize();
         const off = spread * Math.sqrt(Math.random());
-        const round2 = Math.random() * Math.PI * 2;
-        dir.applyAxisAngle(over, off * Math.cos(round2)).applyAxisAngle(across, off * Math.sin(round2)).normalize();
+        const round3 = Math.random() * Math.PI * 2;
+        dir.applyAxisAngle(over, off * Math.cos(round3)).applyAxisAngle(across, off * Math.sin(round3)).normalize();
       }
       return dir;
     };
@@ -63161,7 +63961,7 @@ if (fuv.x <= 1.0) {
           shown5.full = Math.min(state.full, 12);
           shown5.until = clock + (state.value < state.full ? 30 : 2);
           person.over.add(shown5.sprite);
-          repaint(shown5.sprite, (g, cw, ch) => paintHealth(g, cw, ch, { value: Math.min(shown5.value, shown5.full), full: shown5.full, accent: accent(), down: shown5.value === 0, heart: false }));
+          repaint2(shown5.sprite, (g, cw, ch) => paintHealth(g, cw, ch, { value: Math.min(shown5.value, shown5.full), full: shown5.full, accent: accent(), down: shown5.value === 0, heart: false }));
           return;
         }
         const hit = parseHit(said3);
@@ -64003,61 +64803,66 @@ if (fuv.x <= 1.0) {
   var FADE_END = 0.45;
   var TOO_CLOSE = 1;
   var ARRIVAL_GAP = 1.4;
-  function textSprite(text2, color, width) {
-    const lines = text2.split("\n");
-    const canvas = document.createElement("canvas");
-    canvas.width = 1024;
-    canvas.height = 64 + lines.length * 72;
-    const g = canvas.getContext("2d");
-    g.fillStyle = "rgba(10,12,18,0.72)";
-    g.beginPath();
-    g.roundRect(0, 0, canvas.width, canvas.height, 32);
-    g.fill();
-    g.fillStyle = color;
-    g.textBaseline = "top";
-    lines.forEach((line3, i) => {
-      g.font = i === 0 ? "bold 56px system-ui, sans-serif" : "44px system-ui, sans-serif";
-      g.fillText(line3, 40, 32 + i * 72, canvas.width - 80);
-    });
-    const tex = new CanvasTexture(canvas);
-    tex.colorSpace = SRGBColorSpace;
-    const sprite = new Sprite(new SpriteMaterial({ map: tex, depthWrite: false }));
-    sprite.scale.set(width, width * canvas.height / canvas.width, 1);
-    return sprite;
+  function textSprite(text2, color, width, opts = {}) {
+    return makeLabel(text2, textLabel(color, width), { depthWrite: false }, opts);
   }
-  function speechSprite(text2, width = 0.8) {
-    const FULL = 768;
-    const PAD2 = 30;
-    const LINE2 = 54;
-    const TAIL = 22;
-    const canvas = document.createElement("canvas");
-    const g = canvas.getContext("2d");
-    const font2 = "500 42px system-ui, sans-serif";
-    g.font = font2;
-    const rows = wrapWords(text2, (t) => g.measureText(t).width, FULL - PAD2 * 2, 5);
-    const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD2 * 2;
-    canvas.width = Math.min(FULL, wide);
-    canvas.height = rows.length * LINE2 + PAD2 * 1.4 + TAIL;
-    const h = canvas.height - TAIL;
-    g.fillStyle = "rgba(246,248,251,0.95)";
-    g.beginPath();
-    g.roundRect(0, 0, canvas.width, h, 26);
-    g.moveTo(canvas.width / 2 - 18, h - 1);
-    g.lineTo(canvas.width / 2, canvas.height);
-    g.lineTo(canvas.width / 2 + 18, h - 1);
-    g.fill();
-    g.fillStyle = "#141a22";
-    g.font = font2;
-    g.textBaseline = "middle";
-    rows.forEach((row, i) => g.fillText(row, PAD2, PAD2 * 0.7 + LINE2 * (i + 0.5), canvas.width - PAD2 * 2));
-    const tex = new CanvasTexture(canvas);
-    tex.colorSpace = SRGBColorSpace;
-    const sprite = new Sprite(new SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
-    const metres = width / FULL;
-    sprite.scale.set(canvas.width * metres, canvas.height * metres, 1);
-    sprite.center.set(0.5, 0);
-    return sprite;
+  var textLabel = (color, width) => ({
+    paint(canvas, text2) {
+      const lines = text2.split("\n");
+      canvas.width = 1024;
+      canvas.height = 64 + lines.length * 72;
+      const g = canvas.getContext("2d");
+      g.fillStyle = "rgba(10,12,18,0.72)";
+      g.beginPath();
+      g.roundRect(0, 0, canvas.width, canvas.height, 32);
+      g.fill();
+      g.fillStyle = color;
+      g.textBaseline = "top";
+      lines.forEach((line3, i) => {
+        g.font = i === 0 ? "bold 56px system-ui, sans-serif" : "44px system-ui, sans-serif";
+        g.fillText(line3, 40, 32 + i * 72, canvas.width - 80);
+      });
+    },
+    shape(sprite, canvas) {
+      sprite.scale.set(width, width * canvas.height / canvas.width, 1);
+    }
+  });
+  function speechSprite(text2, width = 0.8, opts = {}) {
+    return makeLabel(text2, speechLabel(width), { depthWrite: false, transparent: true }, opts);
   }
+  var SPEECH_FULL = 768;
+  var speechLabel = (width) => ({
+    paint(canvas, text2) {
+      const FULL = SPEECH_FULL;
+      const PAD2 = 30;
+      const LINE2 = 54;
+      const TAIL = 22;
+      const g = canvas.getContext("2d");
+      const font2 = "500 42px system-ui, sans-serif";
+      g.font = font2;
+      const rows = wrapWords(text2, (t) => g.measureText(t).width, FULL - PAD2 * 2, 5);
+      const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD2 * 2;
+      canvas.width = Math.min(FULL, wide);
+      canvas.height = rows.length * LINE2 + PAD2 * 1.4 + TAIL;
+      const h = canvas.height - TAIL;
+      g.fillStyle = "rgba(246,248,251,0.95)";
+      g.beginPath();
+      g.roundRect(0, 0, canvas.width, h, 26);
+      g.moveTo(canvas.width / 2 - 18, h - 1);
+      g.lineTo(canvas.width / 2, canvas.height);
+      g.lineTo(canvas.width / 2 + 18, h - 1);
+      g.fill();
+      g.fillStyle = "#141a22";
+      g.font = font2;
+      g.textBaseline = "middle";
+      rows.forEach((row, i) => g.fillText(row, PAD2, PAD2 * 0.7 + LINE2 * (i + 0.5), canvas.width - PAD2 * 2));
+    },
+    shape(sprite, canvas) {
+      const metres = width / SPEECH_FULL;
+      sprite.scale.set(canvas.width * metres, canvas.height * metres, 1);
+      sprite.center.set(0.5, 0);
+    }
+  });
   function heldParts(described, size) {
     const parts4 = [];
     const point = (p) => p && p.length === 3 && p.every(Number.isFinite) ? p : null;
@@ -65160,12 +65965,7 @@ if (fuv.x <= 1.0) {
       s.on("identity", (m) => {
         const a = avatars.get(m.pubkey);
         if (a) {
-          const label = textSprite(m.name, labelColor, 0.5);
-          label.position.copy(a.label.position);
-          a.label.removeFromParent();
-          a.label.material.map?.dispose();
-          a.label.material.dispose();
-          a.label = label;
+          setLabelText(a.label, m.name);
           dress(a, m.look);
           showPicture(a);
           regatePaid(a);
@@ -67202,6 +68002,36 @@ if (fuv.x <= 1.0) {
     return moved2;
   }
 
+  // packages/sdk/src/ui/bar-keys.ts
+  function keysKept(keyOf, make, patch) {
+    let nodes = /* @__PURE__ */ new Map();
+    let slotsNow = /* @__PURE__ */ new Map();
+    let held2 = /* @__PURE__ */ new Set();
+    return {
+      lay(parent, slots) {
+        const next = /* @__PURE__ */ new Map();
+        const nextSlots = /* @__PURE__ */ new Map();
+        const order = [];
+        for (const slot of slots) {
+          const base = keyOf(slot);
+          let key = base;
+          for (let n = 2; next.has(key); n++) key = `${base}\0${n}`;
+          const node = nodes.get(key) ?? make(key);
+          patch(node, slot);
+          next.set(key, node);
+          nextSlots.set(key, slot);
+          order.push(node);
+        }
+        nodes = next;
+        slotsNow = nextSlots;
+        held2 = new Set(order);
+        return placeAll(parent, order);
+      },
+      now: (key) => slotsNow.get(key),
+      holds: (node) => held2.has(node)
+    };
+  }
+
   // packages/sdk/src/ui/port.ts
   function portHere(controls2) {
     return {
@@ -68095,6 +68925,57 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     );
     let barLed = "";
     let barDrawn = "";
+    const barFaces = /* @__PURE__ */ new WeakMap();
+    const setAttr = (e, name, v2) => {
+      if (v2 === null) e.removeAttribute(name);
+      else if (e.getAttribute(name) !== v2) e.setAttribute(name, v2);
+    };
+    const setText = (e, v2) => {
+      if (e && e.textContent !== v2) e.textContent = v2;
+    };
+    const patchKey = (b, s) => {
+      const item = s.item;
+      const pin = s.pin;
+      if (!item && !pin) return;
+      setAttr(b, "class", item ? `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}` : "key pin normal");
+      setAttr(b, "aria-label", item ? item.world ? `${item.label}, from ${item.world}` : item.label : `${pin.label}: a tab you keep on your bar`);
+      setAttr(b, "aria-pressed", item ? item.on === null ? null : String(item.on) : String(!!s.on));
+      if (b.style.getPropertyValue("--i") !== String(s.at)) b.style.setProperty("--i", String(s.at));
+      setText(b.querySelector(".name"), item ? item.short : pin.label);
+      setText(b.querySelector("kbd"), item ? item.key : pin.key);
+      const arch = b.querySelector(".arch");
+      if (!arch) return;
+      const picture2 = item?.kept ? item.picture?.() ?? null : null;
+      const name = item ? item.icon ?? "door" : pin.icon ?? "menu";
+      const drawnFrom = picture2 ? `picture ${markOf2(picture2)}` : `icon ${name}`;
+      if (barFaces.get(arch) === drawnFrom) return;
+      barFaces.set(arch, drawnFrom);
+      let face = icon(name);
+      if (picture2) {
+        const c = document.createElement("canvas");
+        c.width = c.height = 96;
+        try {
+          c.getContext("2d")?.drawImage(picture2, 0, 0, 96, 96);
+          face = c;
+        } catch {
+        }
+      }
+      arch.replaceChildren(...face ? [face] : []);
+    };
+    const barKeys = keysKept(
+      (s) => s.key,
+      (key) => {
+        if (key.startsWith("|")) return el("i", { class: "theirs", "aria-hidden": "true" });
+        const b = el("button", { class: "key", type: "button" }, el("span", { class: "arch" }), el("span", { class: "sill" }), el("span", { class: "name" }), el("kbd", { class: "num mono" }));
+        b.addEventListener("click", () => {
+          const s = barKeys.now(key);
+          if (s?.item) press2(s.item);
+          else if (s?.pin) openPin(s.pin.id);
+        });
+        return b;
+      },
+      (node, s) => patchKey(node, s)
+    );
     const rows = el("div", { class: "rows" });
     const cue = () => {
       const more = scrollMore(rows.scrollTop, rows.clientHeight, rows.scrollHeight);
@@ -69002,51 +69883,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       pinIt.title = here?.pinned ? "" : view2.pinsFull ? "Take a tab off your bar to keep another on it." : "It stays on your bar in every world that has this tab.";
       const barNow = JSON.stringify([view2.hotbar, view2.pins, open3 ? section : "", view2.hotbar.map((i) => i.kept && i.picture ? markOf2(i.picture()) : 0)]);
       if (barNow !== barDrawn) {
-        clearChoice();
         barDrawn = barNow;
         const firstKept = view2.hotbar.findIndex((i) => i.kept);
         const firstWorld = view2.hotbar.findIndex((i) => !!i.world && !i.kept);
-        hotbar.replaceChildren(
-          ...view2.hotbar.flatMap((item, i) => {
-            const picture2 = item.kept ? item.picture?.() ?? null : null;
-            let face = icon(item.icon ?? "door");
-            if (picture2) {
-              const c = document.createElement("canvas");
-              c.width = c.height = 96;
-              try {
-                c.getContext("2d")?.drawImage(picture2, 0, 0, 96, 96);
-                face = c;
-              } catch {
-              }
-            }
-            const b = el(
-              "button",
-              { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
-              el("span", { class: "arch" }, face),
-              el("span", { class: "sill" }),
-              el("span", { class: "name" }, item.short),
-              el("kbd", { class: "num mono" }, item.key)
-            );
-            b.style.setProperty("--i", String(i));
-            b.addEventListener("click", () => press2(item));
-            if (i === firstWorld && i > 0) return [el("i", { class: "theirs", "aria-hidden": "true" }), b];
-            return i === firstKept && i > 0 ? [el("i", { class: "theirs", "aria-hidden": "true" }), b] : [b];
-          }),
-          ...view2.pins.length && view2.hotbar.length ? [el("i", { class: "theirs", "aria-hidden": "true" })] : [],
-          ...view2.pins.map((pin, i) => {
-            const b = el(
-              "button",
-              { class: "key pin normal", type: "button", "aria-label": `${pin.label}: a tab you keep on your bar`, "aria-pressed": String(open3 && section === pin.id) },
-              el("span", { class: "arch" }, icon(pin.icon ?? "menu")),
-              el("span", { class: "sill" }),
-              el("span", { class: "name" }, pin.label),
-              el("kbd", { class: "num mono" }, pin.key)
-            );
-            b.style.setProperty("--i", String(view2.hotbar.length + i));
-            b.addEventListener("click", () => openPin(pin.id));
-            return b;
-          })
-        );
+        const slots = [];
+        view2.hotbar.forEach((item, i) => {
+          if (i === firstWorld && i > 0) slots.push({ key: "|world", at: i });
+          else if (i === firstKept && i > 0) slots.push({ key: "|kept", at: i });
+          slots.push({ key: `key ${item.id}`, at: i, item });
+        });
+        if (view2.pins.length && view2.hotbar.length) slots.push({ key: "|pins", at: view2.hotbar.length });
+        view2.pins.forEach((pin, i) => slots.push({ key: `pin ${pin.id}`, at: view2.hotbar.length + i, pin, on: open3 && section === pin.id }));
+        barKeys.lay(hotbar, slots);
+        if (choice && !barKeys.holds(choice)) clearChoice();
         bar.hidden = view2.hotbar.length === 0 && view2.pins.length === 0;
         const led = view2.hotbar[0]?.id ?? "";
         if (led !== barLed && led) {
@@ -69537,13 +70386,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       keepSaysClear();
       stay(whole2);
     });
-    let framed2 = false;
+    let framed2;
     let queued = false;
     const drawSoon = () => {
       if (framed2) return void (queued = true);
-      framed2 = true;
-      setTimeout(() => {
-        framed2 = false;
+      framed2 = setTimeout(() => {
+        framed2 = void 0;
         if (!queued) return;
         queued = false;
         drawSoon();
@@ -69615,6 +70463,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         vv?.removeEventListener("resize", onViewport);
         vv?.removeEventListener("scroll", onViewport);
         stop();
+        clearTimeout(framed2);
+        framed2 = void 0;
+        queued = false;
         stopAsking();
         removeEventListener("focus", onPageFocus);
         removeEventListener("resize", onWindowSize);
@@ -75736,6 +76587,91 @@ ${who2}`;
     return !!a && !!b && a.origin === b.origin && a.path === b.path && (!b.hash || a.hash === b.hash);
   }
 
+  // packages/sdk/src/main-door-spot.ts
+  var MAIN_DOOR_SPOTS = [
+    [-30, 5],
+    [30, 5],
+    [-38, 5],
+    [38, 5],
+    [-45, 5],
+    [45, 5],
+    [-30, 6.5],
+    [30, 6.5],
+    [-40, 6.5],
+    [40, 6.5],
+    [-30, 3.8],
+    [30, 3.8],
+    [-42, 3.8],
+    [42, 3.8],
+    [-22, 7.5],
+    [22, 7.5],
+    [-14, 8.5],
+    [14, 8.5],
+    [0, 7]
+  ];
+  var MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, mainHalf: 1.28, doorHalf: 1.01, openingHalf: PORTAL_WIDTH / 2, hiddenMost: 0.25 };
+  var RAD = Math.PI / 180;
+  function spotsFor(o) {
+    const [ax, az] = o.at;
+    return MAIN_DOOR_SPOTS.map((spot) => {
+      const [deg, far] = spot;
+      const a = (o.yaw + deg) * RAD;
+      const x = ax - Math.sin(a) * far;
+      const z = az - Math.cos(a) * far;
+      const doors3 = o.doors ?? [];
+      const why = doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : null;
+      const facing = Math.atan2(ax - x, az - z) / RAD;
+      const { floor, between } = floorFor(ax, az, x, z);
+      return { x: round2(x), z: round2(z), facing: round2(facing), points: [...floor, ...between], floor, between, spot, why };
+    });
+  }
+  function mainDoorCandidates(o, which = "clear of the doors") {
+    return spotsFor(o).filter((c) => c.why === null === (which === "clear of the doors")).map(({ x, z, facing, points, floor, between }) => ({ x, z, facing, points, floor, between }));
+  }
+  function floorFor(ax, az, x, z) {
+    const { halfWide, before } = MAIN_DOOR_ROOM;
+    const tx = ax - x;
+    const tz = az - z;
+    const len = Math.hypot(tx, tz) || 1;
+    const fx = tx / len;
+    const fz = tz / len;
+    const sx = -fz;
+    const sz = fx;
+    const points = [];
+    for (const back of [-0.35, 0, 0.35])
+      for (const k of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) points.push([x + sx * halfWide * k + fx * back, z + sz * halfWide * k + fz * back]);
+    points.push(
+      [x + fx * before, z + fz * before],
+      [x + fx * before + sx * halfWide * 0.5, z + fz * before + sz * halfWide * 0.5],
+      [x + fx * before - sx * halfWide * 0.5, z + fz * before - sz * halfWide * 0.5]
+    );
+    const between = [];
+    const { openingHalf } = MAIN_DOOR_ROOM;
+    for (const k of [0, -0.5, 0.5, -1, 1]) {
+      const ex = x + sx * openingHalf * k;
+      const ez = z + sz * openingHalf * k;
+      const lx = ax - ex;
+      const lz = az - ez;
+      const steps = Math.max(2, Math.ceil(Math.hypot(lx, lz) / 0.25));
+      for (let i = 1; i < steps; i++) between.push([ex + lx * i / steps, ez + lz * i / steps]);
+    }
+    const r = (ps) => ps.map(([px, pz]) => [round2(px), round2(pz)]);
+    return { floor: r(points), between: r(between) };
+  }
+  function hides(at, door2, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf) {
+    const lx = door2[0] - at[0];
+    const lz = door2[1] - at[1];
+    const len = Math.hypot(lx, lz);
+    if (len < 1e-6) return false;
+    const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
+    if (along <= 0 || along >= len) return false;
+    const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
+    const { mainHalf, hiddenMost } = MAIN_DOOR_ROOM;
+    const seen = doorHalf * along / len;
+    return off < mainHalf + seen * (1 - 2 * hiddenMost);
+  }
+  var round2 = (v2) => Math.round(v2 * 1e3) / 1e3;
+
   // packages/sdk/src/reduced-motion.ts
   var reducedMotionQuery = null;
   function prefersReducedMotion() {
@@ -75749,7 +76685,7 @@ ${who2}`;
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 31;
+  var VERSION = 32;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
@@ -75903,6 +76839,17 @@ ${who2}`;
   }
   function mainDoor(url) {
     return leadsToMainPlace(typeof url === "string" ? url : "");
+  }
+  function mainDoorPlaces(json) {
+    const place = arrival.mainPlace();
+    if (!place) return JSON.stringify({ place: null, spots: [] });
+    const o = read5(json);
+    const num5 = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : 0;
+    const pair = (v2) => Array.isArray(v2) ? [num5(v2[0]), num5(v2[1])] : [0, 0];
+    const doors3 = Array.isArray(o.doors) ? o.doors.slice(0, 200).map(pair) : [];
+    const spots = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 });
+    const rest = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 }, "the rest");
+    return JSON.stringify({ place: { title: place.title, url: place.url }, spots, rest });
   }
   function wantsStill() {
     return prefersStill2() || engineParts()?.controls.theme.motion === false;

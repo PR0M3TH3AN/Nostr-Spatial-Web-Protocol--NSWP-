@@ -17,7 +17,7 @@
 //   npm run trial -- trials/clicks-by-meaning.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.test";
@@ -183,7 +183,7 @@ try {
       await page.waitForTimeout(500);
       await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
       await page.waitForTimeout(250);
-      await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+      await releaseRead(page);
     };
     const start = await ev(() => window.__nswpTest.where());
     const b0 = await ballOnScreen();

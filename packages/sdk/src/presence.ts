@@ -45,6 +45,7 @@ import { chooseLooks, createLookModels, lookBudget, worldDrawsModels, onModelsCh
 import { LOOK_HEIGHT, lookHeight, markGrid, type NostrEvent } from "@nswp/core";
 import type { PaidShown } from "./paid-shown.js";
 import { headYaw } from "./turn.js";
+import { makeLabel, setLabelText, type LabelMaker, type LabelOptions } from "./label-atlas.js";
 
 
 /** How long after joining a visitor counts as arriving: within this, someone found inside them moves them aside. */
@@ -775,68 +776,73 @@ const FADE_END = 0.45;
 const TOO_CLOSE = 1.0;
 const ARRIVAL_GAP = 1.4;
 
-/** A text panel that always faces the viewer. `width` is in metres. */
-export function textSprite(text: string, color: string, width: number): THREE.Sprite {
-  const lines = text.split("\n");
-  const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 64 + lines.length * 72;
-  const g = canvas.getContext("2d")!;
-  g.fillStyle = "rgba(10,12,18,0.72)";
-  g.beginPath();
-  g.roundRect(0, 0, canvas.width, canvas.height, 32);
-  g.fill();
-  g.fillStyle = color;
-  g.textBaseline = "top";
-  lines.forEach((line, i) => {
-    g.font = i === 0 ? "bold 56px system-ui, sans-serif" : "44px system-ui, sans-serif";
-    g.fillText(line, 40, 32 + i * 72, canvas.width - 80);
-  });
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
-  sprite.scale.set(width, (width * canvas.height) / canvas.width, 1);
-  return sprite;
+/** A text panel that always faces the viewer. `width` is in metres. Drawn from the shared label atlas (label-atlas.ts): `{ atlas: false }` for a sprite of its own. */
+export function textSprite(text: string, color: string, width: number, opts: LabelOptions = {}): THREE.Sprite {
+  return makeLabel(text, textLabel(color, width), { depthWrite: false }, opts);
 }
+const textLabel = (color: string, width: number): LabelMaker => ({
+  paint(canvas, text) {
+    const lines = text.split("\n");
+    canvas.width = 1024;
+    canvas.height = 64 + lines.length * 72;
+    const g = canvas.getContext("2d")!;
+    g.fillStyle = "rgba(10,12,18,0.72)";
+    g.beginPath();
+    g.roundRect(0, 0, canvas.width, canvas.height, 32);
+    g.fill();
+    g.fillStyle = color;
+    g.textBaseline = "top";
+    lines.forEach((line, i) => {
+      g.font = i === 0 ? "bold 56px system-ui, sans-serif" : "44px system-ui, sans-serif";
+      g.fillText(line, 40, 32 + i * 72, canvas.width - 80);
+    });
+  },
+  shape(sprite, canvas) {
+    sprite.scale.set(width, (width * canvas.height) / canvas.width, 1);
+  },
+});
 
 /**
  * A few written words in a speech bubble, facing the viewer: light paper, dark ink, a small tail underneath. It is
  * as wide as its words need, up to `width` metres, and stands on its own bottom edge. The words are drawn as text
- * and as nothing else.
+ * and as nothing else. Drawn from the shared label atlas, as `textSprite`.
  */
-export function speechSprite(text: string, width = 0.8): THREE.Sprite {
-  const FULL = 768; // pixels across, at its widest
-  const PAD = 30;
-  const LINE = 54;
-  const TAIL = 22;
-  const canvas = document.createElement("canvas");
-  const g = canvas.getContext("2d")!;
-  const font = "500 42px system-ui, sans-serif";
-  g.font = font;
-  const rows = wrapWords(text, (t) => g.measureText(t).width, FULL - PAD * 2, 5);
-  const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD * 2;
-  canvas.width = Math.min(FULL, wide);
-  canvas.height = rows.length * LINE + PAD * 1.4 + TAIL;
-  const h = canvas.height - TAIL;
-  g.fillStyle = "rgba(246,248,251,0.95)";
-  g.beginPath();
-  g.roundRect(0, 0, canvas.width, h, 26);
-  g.moveTo(canvas.width / 2 - 18, h - 1);
-  g.lineTo(canvas.width / 2, canvas.height);
-  g.lineTo(canvas.width / 2 + 18, h - 1);
-  g.fill();
-  g.fillStyle = "#141a22";
-  g.font = font;
-  g.textBaseline = "middle";
-  rows.forEach((row, i) => g.fillText(row, PAD, PAD * 0.7 + LINE * (i + 0.5), canvas.width - PAD * 2));
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
-  const metres = width / FULL;
-  sprite.scale.set(canvas.width * metres, canvas.height * metres, 1);
-  sprite.center.set(0.5, 0);
-  return sprite;
+export function speechSprite(text: string, width = 0.8, opts: LabelOptions = {}): THREE.Sprite {
+  return makeLabel(text, speechLabel(width), { depthWrite: false, transparent: true }, opts);
 }
+const SPEECH_FULL = 768; // pixels across, at its widest
+const speechLabel = (width: number): LabelMaker => ({
+  paint(canvas, text) {
+    const FULL = SPEECH_FULL;
+    const PAD = 30;
+    const LINE = 54;
+    const TAIL = 22;
+    const g = canvas.getContext("2d")!;
+    const font = "500 42px system-ui, sans-serif";
+    g.font = font;
+    const rows = wrapWords(text, (t) => g.measureText(t).width, FULL - PAD * 2, 5);
+    const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD * 2;
+    canvas.width = Math.min(FULL, wide);
+    canvas.height = rows.length * LINE + PAD * 1.4 + TAIL;
+    const h = canvas.height - TAIL;
+    g.fillStyle = "rgba(246,248,251,0.95)";
+    g.beginPath();
+    g.roundRect(0, 0, canvas.width, h, 26);
+    g.moveTo(canvas.width / 2 - 18, h - 1);
+    g.lineTo(canvas.width / 2, canvas.height);
+    g.lineTo(canvas.width / 2 + 18, h - 1);
+    g.fill();
+    g.fillStyle = "#141a22";
+    g.font = font;
+    g.textBaseline = "middle";
+    rows.forEach((row, i) => g.fillText(row, PAD, PAD * 0.7 + LINE * (i + 0.5), canvas.width - PAD * 2));
+  },
+  shape(sprite, canvas) {
+    const metres = width / SPEECH_FULL;
+    sprite.scale.set(canvas.width * metres, canvas.height * metres, 1);
+    sprite.center.set(0.5, 0);
+  },
+});
 
 /**
  * The parts of a held thing that matter to whoever holds it, in its own space as the kit draws it (stood on the middle
@@ -2229,12 +2235,8 @@ export function createPresence(d: PresenceOptions): Presence {
     s.on("identity", (m) => {
       const a = avatars.get(m.pubkey);
       if (a) {
-        const label = textSprite(m.name, labelColor, 0.5);
-        label.position.copy(a.label.position);
-        a.label.removeFromParent();
-        a.label.material.map?.dispose();
-        a.label.material.dispose();
-        a.label = label;
+        // Their name drawn again on the same card: in the atlas, only its own rectangle is sent again.
+        setLabelText(a.label, m.name);
         dress(a, m.look);
         showPicture(a);
         // Whose proofs they hold is who their pass now says they are.

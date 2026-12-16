@@ -49,7 +49,7 @@ void startWorld({
       hall.line([-0.7, 0.848 + lift, 0.1], [0.7, 0.848 + lift, 0.1], 0.04, [0, 1, 0], { glow: 0.9 });
     });
     for (const z of [0.9, -7.5]) {
-      addTable(hall.at([0, 0, z], 90), kit.soft);
+      kit.solid(addTable(hall.at([0, 0, z], 90), kit.soft).footprint);
       // Solid: nobody walks through it (docs/plans/seats.md); a thrown thing still goes over it.
       // And each a seat for two at the table: one press sits a visitor (docs/plans/seats.md).
       for (const [x, facing] of [[-1.15, 90], [1.15, -90]] as const) {
@@ -57,10 +57,10 @@ void startWorld({
       }
     }
     for (const [x, z] of [[-4.9, 5.2], [4.9, 5.2], [-4.9, -12.1], [4.9, -12.1]] as const) {
-      addLamp(hall.at([x, 0, z]));
+      kit.solid(addLamp(hall.at([x, 0, z])).footprint);
       kit.halo([x, 1.64, z]);
     }
-    addPlant(hall.at([0, 0, -3.3]), kit.soft, 4);
+    kit.solid(addPlant(hall.at([0, 0, -3.3]), kit.soft, 4).footprint);
     return { canStand: (x, z) => Math.abs(x) < 5.1 && z < 9 && z > -13 };
   },
 });

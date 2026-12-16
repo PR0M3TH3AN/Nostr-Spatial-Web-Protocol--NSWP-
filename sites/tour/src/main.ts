@@ -63,7 +63,7 @@ void startWorld({
       path.lathe([[1.05, 0.014], [0.9, 0.014]], [0, 0, z], 32, () => ({ glow: 0.45 }));
       kit.sign(heading, text, [SIGN_AT[i][0], SIGN_AT[i][1], z - 0.4], 2.2);
       for (const x of [-3.9, 3.9]) {
-        addLamp(path.at([x, 0, z + 2.1]));
+        kit.solid(addLamp(path.at([x, 0, z + 2.1])).footprint);
         kit.halo([x, 1.64, z + 2.1], 1.2);
       }
       path.at();
@@ -89,7 +89,9 @@ void startWorld({
     reach.position.y = 0.85;
     body.add(reach);
     kit.scene.add(body);
-    const talk = kit.talk({ who: body, name: "Guide", conversation: GUIDE, face: guide });
+    // Heard as well as shown (kit.talk's `voice`, the kit's voice made in the page): the Tour is the first world that
+    // switches it on (sites.json `"voice": true`, the owner's yes of 2026-12-15). The voice "Guide" draws, the same every visit.
+    const talk = kit.talk({ who: body, name: "Guide", conversation: GUIDE, face: guide, voice: true });
     let last: number | null = null;
 
     // What lights up when a stop is reached: a marker over its ring.

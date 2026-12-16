@@ -21,11 +21,14 @@ export { faceAsMeant, headYaw, turnAbout, turnVisitor } from "./turn.js";
 export {createChimera,speechVoice,voiceRanges,type SpeechVoice,type SpeechLine} from "./chimera.js";
 export { createGameHud, type GameButton } from "./game-hud.js";
 export { createConsole, type XrConsole } from "./console.js";
+// Which hand leads when both point (also from `nswp-sdk`): plain numbers, for a page that takes this entry only.
+export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
 import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";
 import { offerHeadset, whenSessionGranted, type HeadsetOffer } from "./ui/headset.js";
-import { ARRIVE_SESSION_INIT, sayInputSources, takeArrival } from "./arrive.js";
+import { sayInputSources, sessionInit, takeArrival } from "./arrive.js";
+import { warmPrograms } from "./warm.js";
 import { hostVrAside } from "./ui/vr-aside.js";
 import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, watchFov } from "./desk.js";
@@ -36,6 +39,8 @@ import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
 
+// Every label (textSprite, speechSprite) drawn from one shared atlas, one draw a page (label-atlas.ts).
+export { AtlasLabel, ATLAS_PAGE, labelAtlas, setLabelText, type LabelOptions } from "./label-atlas.js";
 export { createPresence, createRoomIds, speechSprite, textSprite, type AvatarInfo, type OwnHeldDoes, type OwnHold, type Presence, type PresenceOptions, type RoomHead } from "./presence.js";
 // The tag over the holding hand that says its presses ("Trigger Fire", "B Reload"), for a world that draws its own
 // held thing without the kit's hand (`presence.holdOwn` draws it for you).
@@ -219,6 +224,8 @@ interface WaterHold {
   amount: { from: number; to: number; at: number; s: number };
   /** The same for its soft picture, which lies under the full one. */
   soft: { from: number; to: number; at: number; s: number };
+  /** Whether its water may move, asked as it is drawn. */
+  motion: () => boolean;
 }
 /** One texture for every window with no picture yet: it is never read, but a sampler wants one. */
 let noPicture: THREE.DataTexture | null = null;
@@ -291,52 +298,9 @@ export function ripplePortal(window: THREE.Object3D, at: THREE.Vector3, strength
   hold.next++;
 }
 
-/**
- * A window into a panorama: the mesh shows the part of the destination that
- * lies behind it from where the viewer stands, so the view shifts as they
- * move, like looking through a doorway. The mesh's local -Z is "into" the
- * destination and lines up with the centre of the panorama. Its surface is
- * water unless asked for glass (`surface`), and a flat picture can be shown
- * instead of a panorama (`picture`).
- *
- * One material and one pass; its time is kept by the mesh itself as it is
- * drawn, so no world has to tick it.
- */
-export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.Texture | null, opts: PortalWindowOptions = {}): THREE.Mesh {
-  const reach = opts.reach ?? 1.5;
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  const box = geometry.boundingBox!.clone();
-  const aspect = (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y);
-  const water = (opts.surface ?? "water") === "water";
-  const motion = opts.motion ?? (() => !prefersReducedMotion());
-  const material = new THREE.ShaderMaterial({
-    uniforms: {
-      pano: { value: pano ?? blank() },
-      amount: { value: pano ? 1 : 0 },
-      soft: { value: blank() },
-      softAmount: { value: 0 },
-      field: { value: new THREE.Color(opts.field ?? 0x1d3a52) },
-      mask: { value: opts.mask ?? null },
-      useMask: { value: opts.mask ? 1 : 0 },
-      toLocal: { value: new THREE.Matrix3() },
-      center: { value: new THREE.Vector3() },
-      reach: { value: Number.isFinite(reach) ? reach : 0 },
-      flatPicture: { value: opts.picture === "flat" ? 1 : 0 },
-      water: { value: water ? 1 : 0 },
-      still: { value: 0 },
-      time: { value: 0 },
-      aspect: { value: aspect },
-      rippleS: { value: PORTAL_WATER.rippleS },
-      rippling: { value: 0 },
-      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE.Vector4(0, 0, -1e4, 0)) },
-    },
-    vertexShader: `varying vec3 vWorld; varying vec2 vUv;
-      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform sampler2D pano; uniform float amount; uniform sampler2D soft; uniform float softAmount; uniform vec3 field; uniform sampler2D mask; uniform float useMask; uniform mat3 toLocal; uniform vec3 center; uniform float reach;
-      uniform float flatPicture; uniform float water; uniform float still; uniform float time; uniform float aspect; uniform float rippleS; uniform float rippling;
-      uniform vec4 ripples[${PORTAL_WATER.ripples}];
-      varying vec3 vWorld; varying vec2 vUv;
-      void main(){
+/** The body of a portal window's fragment shader, shared by its own and the batch's (`windowFragment`). */
+const WINDOW_BODY = `      void main(){
+        WINDOW_LOCALS
         if (useMask > 0.5 && texture2D(mask, vUv).a < 0.5) discard;
         // The water: slow crossing swells, and the rings of each ripple, as a small bend of where the picture is read.
         vec2 bend = vec2(0.0);
@@ -419,8 +383,8 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
             float lat = asin(clamp(dir.y, -1.0, 1.0));
             at = vec2(lon / 6.283185307179586 + 0.5, lat / 3.141592653589793 + 0.5) + bend;
           }
-          if (softAmount > 0.001 && amount < 0.999) colour = mix(colour, texture2D(soft, at).rgb, softAmount);
-          if (amount > 0.001) colour = mix(colour, texture2D(pano, at).rgb, amount);
+          if (softAmount > 0.001 && amount < 0.999) colour = mix(colour, SOFT(at).rgb, softAmount);
+          if (amount > 0.001) colour = mix(colour, PANO(at).rgb, amount);
         }
         if (water > 0.5) {
           // A soft glow at the edge: the arch, where there is one, else the window's own border.
@@ -436,7 +400,75 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
         }
         gl_FragColor = vec4(colour, 1.0);
         #include <colorspace_fragment>
-      }`,
+      }`;
+
+/**
+ * A portal window's fragment shader: its own (`batched` false), with its uniforms, or the batch's (window-batch.ts),
+ * where what is a window's own comes from its instance (`v…` varyings), its soft picture is a layer of one texture
+ * array, and there is no full picture and no ripple (a window showing either draws itself). One body, so both draw
+ * the same water.
+ */
+export function windowFragment(batched: boolean): string {
+  const own = `uniform sampler2D pano; uniform float amount; uniform sampler2D soft; uniform float softAmount; uniform vec3 field; uniform sampler2D mask; uniform float useMask; uniform mat3 toLocal; uniform vec3 center; uniform float reach;
+      uniform float flatPicture; uniform float water; uniform float still; uniform float time; uniform float aspect; uniform float rippleS; uniform float rippling;
+      uniform vec4 ripples[${PORTAL_WATER.ripples}];
+      varying vec3 vWorld; varying vec2 vUv;
+      #define SOFT(at) texture2D(soft, at)
+      #define PANO(at) texture2D(pano, at)
+      #define WINDOW_LOCALS
+`;
+  const shared = `uniform sampler2D mask; uniform float useMask; uniform sampler2DArray softs; uniform float rippleS;
+      uniform vec4 ripples[${PORTAL_WATER.ripples}];
+      varying vec3 vWorld; varying vec2 vUv; flat varying vec4 vLook; flat varying vec4 vState; flat varying vec3 vField; flat varying vec3 vCenter; flat varying mat3 vToLocal;
+      #define SOFT(at) texture(softs, vec3(at, vState.z))
+      #define PANO(at) vec4(0.0)
+      #define WINDOW_LOCALS float aspect = vLook.x; float reach = vLook.y; float flatPicture = vLook.z; float water = vLook.w; float time = vState.x; float still = vState.y; float softAmount = vState.w; float amount = 0.0; float rippling = 0.0; vec3 field = vField; vec3 center = vCenter; mat3 toLocal = vToLocal;
+`;
+  return `${batched ? shared : own}${WINDOW_BODY}`;
+}
+
+/**
+ * A window into a panorama: the mesh shows the part of the destination that
+ * lies behind it from where the viewer stands, so the view shifts as they
+ * move, like looking through a doorway. The mesh's local -Z is "into" the
+ * destination and lines up with the centre of the panorama. Its surface is
+ * water unless asked for glass (`surface`), and a flat picture can be shown
+ * instead of a panorama (`picture`).
+ *
+ * One material and one pass; its time is kept by the mesh itself as it is
+ * drawn, so no world has to tick it.
+ */
+export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.Texture | null, opts: PortalWindowOptions = {}): THREE.Mesh {
+  const reach = opts.reach ?? 1.5;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const box = geometry.boundingBox!.clone();
+  const aspect = (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y);
+  const water = (opts.surface ?? "water") === "water";
+  const motion = opts.motion ?? (() => !prefersReducedMotion());
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      pano: { value: pano ?? blank() },
+      amount: { value: pano ? 1 : 0 },
+      soft: { value: blank() },
+      softAmount: { value: 0 },
+      field: { value: new THREE.Color(opts.field ?? 0x1d3a52) },
+      mask: { value: opts.mask ?? null },
+      useMask: { value: opts.mask ? 1 : 0 },
+      toLocal: { value: new THREE.Matrix3() },
+      center: { value: new THREE.Vector3() },
+      reach: { value: Number.isFinite(reach) ? reach : 0 },
+      flatPicture: { value: opts.picture === "flat" ? 1 : 0 },
+      water: { value: water ? 1 : 0 },
+      still: { value: 0 },
+      time: { value: 0 },
+      aspect: { value: aspect },
+      rippleS: { value: PORTAL_WATER.rippleS },
+      rippling: { value: 0 },
+      ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE.Vector4(0, 0, -1e4, 0)) },
+    },
+    vertexShader: `varying vec3 vWorld; varying vec2 vUv;
+      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: windowFragment(false),
     side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -444,9 +476,10 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
   // Its own clock, from when it was made: small numbers keep the water smooth however long a world stays open.
   const born = performance.now();
   const clock = () => (performance.now() - born) / 1000;
-  const hold: WaterHold = { material, clock, box, next: 0, amount: { from: pano ? 1 : 0, to: pano ? 1 : 0, at: 0, s: 0 }, soft: { from: 0, to: 0, at: 0, s: 0 } };
+  const hold: WaterHold = { material, clock, box, next: 0, amount: { from: pano ? 1 : 0, to: pano ? 1 : 0, at: 0, s: 0 }, soft: { from: 0, to: 0, at: 0, s: 0 }, motion };
   waters.set(mesh, hold);
-  mesh.onBeforeRender = () => {
+  mesh.onBeforeRender = (renderer, scene) => {
+    windowDrawn?.(renderer, scene, mesh);
     material.uniforms.amount!.value = amountNow(hold);
     material.uniforms.softAmount!.value = fadeNow(hold, hold.soft);
     rotation.extractRotation(mesh.matrixWorld);
@@ -455,9 +488,55 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
     const now = clock();
     material.uniforms.time!.value = now;
     material.uniforms.still!.value = motion() ? 0 : 1;
-    material.uniforms.rippling!.value = (material.uniforms.ripples!.value as THREE.Vector4[]).some((r) => r.w > 0 && now - r.z >= 0 && now - r.z <= PORTAL_WATER.rippleS) ? 1 : 0;
+    material.uniforms.rippling!.value = ripplingAt(hold, now) ? 1 : 0;
   };
   return mesh;
+}
+
+/** Whether a ripple is spreading on a window now. */
+const ripplingAt = (hold: WaterHold, now: number): boolean =>
+  (hold.material.uniforms.ripples!.value as THREE.Vector4[]).some((r) => r.w > 0 && now - r.z >= 0 && now - r.z <= PORTAL_WATER.rippleS);
+
+type WindowDrawn = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, window: THREE.Mesh) => void;
+let windowDrawn: WindowDrawn | null = null;
+/** For the windows' shared draw (window-batch.ts): told each time a window draws itself, and in which scene. */
+export function whenWindowDrawn(fn: WindowDrawn): void {
+  windowDrawn = fn;
+}
+
+/** What a window shows now, for the windows' shared draw (window-batch.ts). Null for a mesh that isn't a window. */
+export interface PortalWindowNow {
+  material: THREE.ShaderMaterial;
+  /** Its full picture, shown or still fading: 0 only where none is, nor is coming or going. */
+  full: number;
+  soft: THREE.Texture | null;
+  softAmount: number;
+  time: number;
+  still: boolean;
+  rippling: boolean;
+}
+export function portalWindowNow(window: THREE.Object3D): PortalWindowNow | null {
+  const hold = waters.get(window);
+  if (!hold) return null;
+  const time = hold.clock();
+  const softAmount = fadeNow(hold, hold.soft);
+  const soft = hold.material.uniforms.soft!.value as THREE.Texture;
+  return {
+    material: hold.material,
+    full: Math.max(amountNow(hold), hold.amount.to),
+    soft: soft === noPicture ? null : soft,
+    softAmount,
+    time,
+    still: !hold.motion(),
+    rippling: ripplingAt(hold, time),
+  };
+}
+
+/** The scene a world's rig stands in: what its first frame draws. */
+function sceneOf(rig: THREE.Object3D): THREE.Object3D {
+  let root = rig;
+  while (root.parent) root = root.parent;
+  return root;
 }
 
 export async function addViewControls(
@@ -519,7 +598,9 @@ export async function addViewControls(
     offer = null;
     d.onOffer?.(false);
   };
-  const init = ARRIVE_SESSION_INIT;
+  // What every session is asked for: the kit's own features, and any the world added (`sessionFeatures`, arrive.ts),
+  // read at each ask, so features added after these controls were set up are asked for too.
+  const init = () => sessionInit();
   /** How many frames a carried session waits for the head's pose before it is let be. */
   const FACE_FRAMES = 90;
   /**
@@ -537,7 +618,19 @@ export async function addViewControls(
     };
     session.requestAnimationFrame(look);
   };
-  const begin = async (session: XRSession, carried = false) => {
+  const begin = async (session: XRSession, carried = false, held = false) => {
+    // A session held since arriving (`arriveImmersive`) still shows the kit's quiet room, "Arriving at …": the world's
+    // programs are made behind it, before three takes the session, not inside the world's first frame there (warm.ts:
+    // 260 to 420 ms of compiling in that frame on BitPortal's Cyberspace arrival). Before the sources are listened for
+    // below, so any the session says it added meanwhile are said to three after. Ended meanwhile, it is let go.
+    if (held) {
+      let over = false;
+      const gone = () => void (over = true);
+      session.addEventListener("end", gone);
+      await warmPrograms(d.renderer, sceneOf(d.rig), d.camera);
+      session.removeEventListener("end", gone);
+      if (over) return;
+    }
     meter?.watch(session);
     // The sources the session says it added while three takes it over, three hears too: only the others are said again.
     const heard = new Set<XRInputSource>();
@@ -580,8 +673,8 @@ export async function addViewControls(
       // for again: the browser gives one at a time. Refused, or ended before now, it is asked for as before.
       const held = takeArrival();
       const arrived = held ? await held : null;
-      if (arrived) return void (await begin(arrived, true));
-      await begin(await xr!.requestSession("immersive-vr", init), carried);
+      if (arrived) return void (await begin(arrived, true, true));
+      await begin(await xr!.requestSession("immersive-vr", init()), carried);
     } catch (err) {
       d.onState?.(`error: ${err instanceof Error ? err.message : String(err)}`);
       // The offer says so itself, and takes the next press. A browser that refused for want of a press in this
@@ -600,7 +693,7 @@ export async function addViewControls(
     const offers = xr as unknown as { offerSession?: (mode: string, init: object) => Promise<XRSession> } | undefined;
     if (!supported || presenting() || typeof offers?.offerSession !== "function") return;
     try {
-      offers.offerSession("immersive-vr", init).then(
+      offers.offerSession("immersive-vr", init()).then(
         (session) => void begin(session).catch(() => {}),
         () => {},
       );
@@ -614,7 +707,7 @@ export async function addViewControls(
   if (arriving) {
     entering = true;
     void arriving
-      .then((session) => (session && !presenting() ? begin(session, true) : undefined))
+      .then((session) => (session && !presenting() ? begin(session, true, true) : undefined))
       .catch((err: unknown) => d.onState?.(`error: ${err instanceof Error ? err.message : String(err)}`))
       .finally(() => {
         entering = false;
@@ -747,6 +840,7 @@ export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, 
 export { createFloorMarks, type FloorMarks } from "./floor-mark.js";
 export { DOOR_REACH, DOOR_SPACING } from "./gate-size.js";
 export { hyperspaceMaterial, leadsToMainPlace, mainDoorDetail, mainDoorFrameGeometry, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SCALE, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING, type MainDoorDetail } from "./main-door.js";
+export { mainDoorCandidates, mainDoorSpot, mainDoorTries, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions, type MainDoorTry } from "./main-door-spot.js";
 export { doorArcStep, doorRow, doorsOnArc, doorsTooClose, type DoorPlace } from "./door-layout.js";
 export { addJump, createJump, JUMP_GRAVITY, JUMP_HEIGHT, JUMP_SPEED, type AddJumpOptions, type Jump } from "./jump.js";
 export { viewScale } from "./sign.js";
@@ -762,7 +856,8 @@ export { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "./door-stayed.js";
  * on the page, true after. Returns how to stop. Starting a session while one is on is the caller's to skip.
  */
 export { whenSessionGranted } from "./ui/headset.js";
-export { arriveImmersive, arrivalTimes, sayInputSources, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
+export { arriveImmersive, arrivalTimes, sayInputSources, sessionFeatures, sessionInit, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
+export { heldUntilWarm, holdUntilWarm, warmPrograms, WARM, type Warmed } from "./warm.js";
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { agentsAction, AGENTS_ROW };
@@ -801,7 +896,8 @@ export { addFollowingControls, keyIn, type Following, type FollowingHand, type F
 export { createProfiles, readProfile, type Profile, type Profiles } from "./profiles.js";
 export { createPeople, type FollowHand, type FollowResult, type FollowWhy, type People, type PeopleOptions } from "./people.js";
 export { askOwn, askWell, learnFrom, relaysWell, sendWell, type AskedOwn, type SentWell } from "./relay-book.js";
-export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type SignerState, type WorldSigner } from "./signer.js";
+export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type LookAsked, type SignerState, type WorldSigner } from "./signer.js";
+export { publishLook, type PublishedLook, type PublishLookOptions, type PublishLookRefusal } from "./publish-look.js";
 // For a page shown inside a client that draws the sign-in address's panel over it (protocol/02-doors.md).
 export { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn, type ClientPanelMode } from "./client-frame.js";
 export { currentForm, deviceForms, formFor, startingForm, usedForm, type DeviceForms, type Form } from "./form.js";
@@ -819,4 +915,4 @@ export { CHAMBER_ORDER, createChamber, createCrossing, laySign, SIGN, type Arriv
 export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
-export { addTalk, lineSeconds, talkLines, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView } from "./talk.js";
+export { addTalk, lineSeconds, talkLines, talkHeardFrom, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView, type TalkVoice } from "./talk.js";

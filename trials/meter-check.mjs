@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync }
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 import { meterDrop, METER_DROP_PATH } from "../scripts/meter-drop.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
@@ -90,7 +90,7 @@ try {
   // The pull.
   await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
   await page.waitForTimeout(200);
-  await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+  await releaseRead(page);
   await until(async () => (await lines()).results?.ended, 15000);
   const after = await lines();
   check("on the pull, to the https address: saved", after.results.trigger === "sent: the laptop saved it" && saved().some((l) => l.way === "trigger"), after.results);

@@ -19,7 +19,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 
 setTimeout(() => {
   console.error("arrive-immersive: gave up after 4 minutes");
@@ -181,7 +181,7 @@ try {
     await ev(() => void (window.__nswpTest.state.lastSelect = null));
     await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
     await page.waitForTimeout(350);
-    await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    await releaseRead(page);
     const selected = await until(() => ev(() => window.__nswpTest.state.lastSelect ?? null), 2000);
     check("in the session taken over, both controllers are seen by the kit's input (this alone held before the fix too)", !!hands, await ev(() => window.__nswpTest.input().slots.map((x) => x.hand)));
     check("in the session taken over, a trigger pressed reaches the world (select: three connected the controller)", selected !== null, selected);
@@ -267,7 +267,7 @@ try {
         await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
         await page.waitForTimeout(150);
         await frames(2);
-        await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+        await releaseRead(page);
         await frames(2);
         await page.waitForTimeout(400);
       };

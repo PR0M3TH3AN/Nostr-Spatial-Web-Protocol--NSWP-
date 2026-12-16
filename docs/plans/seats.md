@@ -122,6 +122,11 @@ So `kit.solid({ at, footprint, facing })` and `kit.seat({ at, facing, height })`
    over each seat meaning `use` (a click, a tap, a headset's trigger), the walk to its front from the sitting side, a
    short fade at a desk and on a phone, the seated view a crouch's lower, "Sit on …" on the bar while a free seat is
    within 3 m and "Stand up" leading it while seated, any walk standing them. trials/seats-sitting.mjs.
+   **The walk never goes through a door** (2026-12-16): in the Grove, the way round the nearer end of a bench went
+   through the Cyberspace door beside it, and a click to sit took the visitor to Cyberspace. `routeTo(…, clear)`
+   goes round the farther end where the nearer one's way crosses a doorway (`throughDoorway`, read as the page's
+   walk-in reads one), and the page takes no door by walking while the kit walks someone to a seat.
+   trials/solid-benches-everywhere.mjs holds it: a click to sit never leaves the world.
 4. `kit.bench` (and `ctx.bench`) as one line; a home layout's bench with seats.
    **Built** (2026-12-07): `addBench(b, soft, { length })` is any length, 1.4 m left out and the same bench as
    before, kept to 0.6 to 12 m (`BENCH_SHORTEST`, `BENCH_LONGEST`); its slats are 0.23 m apart along it, its line

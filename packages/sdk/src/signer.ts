@@ -19,6 +19,7 @@ import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
 import { markSigningIn } from "./signing-in.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { tellRefused } from "./refused.js";
+import { BAG_ADD_REFUSALS, isLookAsked, isLookAskModel, LOOK_ASK_PARTS, LOOK_REFUSALS, lookAskValue, type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
 import { cleanChallenge, cleanSessionsText, isSessionsAuthAsked, isSessionsSealAsked, readSessionsMessage, type SessionsRumor } from "@nswp/core";
 
@@ -364,6 +365,14 @@ export interface WorldSigner {
    * as newer than any relay's. Only an item this world's own file offers (`items_offered`) is added.
    */
   bagAdd(item: string, bag?: NostrEvent | null): Promise<BagAdded>;
+  /**
+   * Ask the visitor to wear a look (NSWP-05, "Changing a look"): its parts, each on its list, and a model of their
+   * own already saved where they keep their files (`saveFile`, or `publishLook`, which does both). Their signer builds
+   * the note, shows it in words on its own page and signs it at their press there, and publishes it to their relays.
+   * Call it from a press. What comes back is checked: their key, really signed, exactly the look asked for. Or a
+   * refusal, with why where the signer may say (`guest`, `parts`, `model`, `slow`); null for a plain no.
+   */
+  look(parts: LookAskParts, model?: LookAskModel): Promise<LookAsked>;
   /** Be told when its state changes. Returns how to stop. */
   onChange(fn: () => void): () => void;
   /**
@@ -402,6 +411,9 @@ export const BAG_ADD_WAIT_MS = 20_000;
 
 /** What came of asking to put one thing in the bag: their bag, signed, to publish (`had`: it was there already); or a refusal, with why where it says. */
 export type BagAdded = { event: NostrEvent; had: boolean } | { refused: BagAddRefusal | null };
+
+/** What came of asking the visitor to wear a look: the look note their signer signed (and published), or why not. */
+export type LookAsked = { event: NostrEvent } | { refused: LookRefusal | null };
 
 const NONE: WorldSigner = {
   state: "none",
@@ -468,6 +480,7 @@ const NONE: WorldSigner = {
   score: async () => null,
   achieve: async () => null,
   bagAdd: async () => ({ refused: null }),
+  look: async () => ({ refused: null }),
   onChange: () => () => {},
   whenAnswered: async () => {},
   dispose() {},
@@ -499,6 +512,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const pending = new Map<string, { asked?: { kind: number; content: string; tags: string[][] }; session?: string; done: (e: NostrEvent | null, device?: NostrEvent) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Questions about saves, each with what its answer must be. A signer that keeps nothing says nothing: then there is none. */
   const kept = new Map<string, { answer: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout> }>();
+  /** Questions of `kept` and `pending` whose page has been shown at their "asking": shown once, however often it is said. */
+  const shownFor = new Set<string>();
   const askAbout = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, ms = 8000): Promise<T | null> =>
     new Promise((done) => {
       const timer = setTimeout(() => {
@@ -761,7 +776,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         return;
       }
       if (reply.t === "refused") heard(reply.words);
-      if (reply.t !== "asking" || askedFor !== undefined) return end(reply.t === "refused" || reply.t === "confirm" ? null : reply);
+      // A refusal that says why (a look's) goes to the question, to be said; any other is no answer.
+      if (reply.t !== "asking" || askedFor !== undefined) return end((reply.t === "refused" && !reply.why) || reply.t === "confirm" ? null : reply);
       if (personal.shown) return;
       personal.shown = true;
       // They have as long as the sign-in address keeps the question, and no longer.
@@ -771,6 +787,38 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (!showPage()) end(null);
       return;
     }
+    // A note to post, or a change of who they follow, that the sign-in address puts to the person first ("asking",
+    // BitLogin's "are you sure?" for a visitor signed in with no Allow, docs/no-allow.md NA2): its page is shown, as
+    // for any question put to them, and the answer comes later under the same id. Before, "asking" was taken for no
+    // answer, the page never came up, and a signed-in visitor's post or follow failed (2026-12-16).
+    if (reply.t === "asking") {
+      const asked = kept.get(reply.id) ?? pending.get(reply.id);
+      if (!asked || shownFor.has(reply.id)) return;
+      shownFor.add(reply.id);
+      const giveUp = () => {
+        shownFor.delete(reply.id);
+        const q = kept.get(reply.id);
+        if (q) {
+          kept.delete(reply.id);
+          return q.answer(null);
+        }
+        const p = pending.get(reply.id);
+        if (p) {
+          pending.delete(reply.id);
+          p.done(null);
+        }
+      };
+      // They have as long as the sign-in address keeps the question, and no longer.
+      clearTimeout(asked.timer);
+      asked.timer = setTimeout(giveUp, ASK_PERSON_MS);
+      // The page where they are asked: nothing to wait for if it can't be shown.
+      if (!showPage()) {
+        clearTimeout(asked.timer);
+        giveUp();
+      }
+      return;
+    }
+    shownFor.delete(reply.id);
     const question = kept.get(reply.id);
     if (question) {
       kept.delete(reply.id);
@@ -1225,8 +1273,32 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       // The signer asks relays for the newest bag before it signs: longer than a plain question.
       return askAbout<BagAdded>(
         { t: "bagAdd", id: `ba${++n}`, item: asked, ...(bag ? { bag } : {}) },
-        (reply) => (reply.t === "bagAdded" ? (isBagAdded(reply.event, { pubkey, item: asked }) ? { event: reply.event, had: reply.had === true } : { refused: null }) : reply.t === "refused" ? { refused: reply.why === "not-sessions" ? null : (reply.why ?? null) } : null),
+        (reply) => (reply.t === "bagAdded" ? (isBagAdded(reply.event, { pubkey, item: asked }) ? { event: reply.event, had: reply.had === true } : { refused: null }) : reply.t === "refused" ? { refused: (BAG_ADD_REFUSALS as readonly unknown[]).includes(reply.why) ? (reply.why as BagAddRefusal) : null } : null),
         BAG_ADD_WAIT_MS,
+      ).then((got) => got ?? { refused: null });
+    },
+    look(parts, model) {
+      if (state !== "unlocked" || !frame || !pubkey) return Promise.resolve({ refused: null });
+      if (guest === true) return Promise.resolve({ refused: "guest" });
+      // Only parts on their lists, as the signer takes them: an editor that sent something wrong learns it here.
+      const asked: LookAskParts = {};
+      for (const part of LOOK_ASK_PARTS) {
+        if (parts?.[part] === undefined) continue;
+        const value = lookAskValue(part, parts[part]);
+        if (!value) return Promise.resolve({ refused: "parts" });
+        asked[part] = value;
+      }
+      if (model !== undefined && !isLookAskModel(model)) return Promise.resolve({ refused: "model" });
+      // The model as the signer reads it, and nothing else of the object that was handed in.
+      const m: LookAskModel | undefined = model && { url: model.url, format: model.format, sha256: model.sha256, ...(model.height !== undefined ? { height: model.height } : {}), ...(model.thumb ? { thumb: { url: model.thumb.url, sha256: model.thumb.sha256 } } : {}) };
+      if (Object.keys(asked).length === 0 && !m) return Promise.resolve({ refused: "parts" });
+      const who = pubkey;
+      return putToThem<LookAsked>({ t: "look", id: `l${++n}`, look: asked, ...(m ? { model: m } : {}) }, (reply) =>
+        reply.t === "signed"
+          ? verifyEvent(reply.event) && isLookAsked(reply.event, { pubkey: who, parts: asked, ...(m ? { model: m } : {}) }) ? { event: reply.event } : { refused: null }
+          : reply.t === "refused"
+            ? { refused: (LOOK_REFUSALS as readonly unknown[]).includes(reply.why) ? (reply.why as LookRefusal) : null }
+            : null,
       ).then((got) => got ?? { refused: null });
     },
     achieve(world, achievement, title) {

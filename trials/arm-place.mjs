@@ -24,7 +24,7 @@
 //   node scripts/build-sites.mjs gallery && npm run trial -- trials/arm-place.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill, releaseRead, headsetFrames } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const THREE = await import(`${NSWP}/node_modules/three/build/three.module.js`);
 /** A ray's turn in the room from its yaw, pitch and roll, in degrees: as arm-up.test.ts makes them. */
@@ -118,6 +118,8 @@ try {
    * quaternion in the room); then, in the room: the eyes, the grip worked out from the ray (Meta's Touch Plus grip
    * offset), the forearm from the grip, and what the kit drew: the arch, the world's tile and the menu.
    */
+  // Then headset frames, so what is measured next was placed for this pose: measured at once, B2 compared the new
+  // wrist with the arch where the palm-up pose had put it, in about half the runs (2026-12-16; the trial's, not the kit's).
   const pose = (from, turn) =>
     page.evaluate(
       ({ from, turn }) => {
@@ -137,7 +139,7 @@ try {
         ctl.quaternion.set(...turn);
       },
       { from, turn },
-    );
+    ).then(() => headsetFrames(page));
   const measure = () =>
     page.evaluate(() => {
       const c = window.__nswpTest.console;
@@ -326,7 +328,7 @@ try {
     await page.waitForTimeout(300);
     await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
     await page.waitForTimeout(150);
-    await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    await releaseRead(page);
     await page.waitForTimeout(300);
     await page.evaluate(() => {
       const r = window.__xr.controllers.right;

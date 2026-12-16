@@ -51,8 +51,13 @@ export const ARM_TILE = { width: 0.045, gap: 0.01 } as const;
  * At the 40 to 50 cm a forearm turned to the eyes is from them, that is 34° to 40° across: its words about seven
  * tenths the size of the floating menu's. `above` and `towardEyes` are what an engine script before version 30 placed
  * it by (12 cm above the forearm, a fifth of the way to the eyes); `hands()` now answers `armPlace` instead.
+ *
+ * Opened before a hand's pose is tracked (the first frames after a crossing, 2026-12-16: "The menus got very large"),
+ * it is drawn at this size `ahead` of the eyes and `below` them, about where a forearm turned up holds it, until a
+ * forearm is there to put it on. `waitS`: how long a session with no hand or controller at all is taken for one whose
+ * hands haven't come yet; after that, nothing having come, the menu is a floating one (gaze and pinch).
  */
-export const ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2 } as const;
+export const ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 } as const;
 
 /**
  * The forearm, from a hand's grip (docs/backlog/headset-menu-on-the-arm.md, "Where it sits, from the owner's Quest").
