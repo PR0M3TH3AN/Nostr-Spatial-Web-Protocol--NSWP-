@@ -8,7 +8,36 @@
 - **Who:** NSWP-Agents builds it; BitBrowser's site carries the downloads; BitLogin adds the "Add this computer" step.
 - **When:** after the Agents host's current work (H2–H6, `start` and `app`, the permission relay for terminal
   sessions), and after the owner's own laptop and desktop have run it without trouble.
+- **Asked next, the same evening:** "what should it be officialy called? And can it have the bitbrowser brand look and
+  feel?" and "i want it to feel as nice as somethin like t3 code".
 - **State:** planned. Code-signing certificates cost money, so buying them is the owner's word (below).
+
+## Its name and look
+
+- **Name (the orchestrator's recommendation, for the owner's word): BitAgents.**
+  - It sits with BitBrowser, BitLogin and BitPortal, and says what it is.
+  - It matches the "Agents" panel in VR, which shows the same sessions.
+  - Other names considered: "BitBrowser Agents", which ties it to the browser but is long, and "BitBridge", which is
+    less plain.
+- **Look:** BitBrowser's own, from `BitBrowser/docs/brand.md`: the dark room, the fading blue grid, the neon door.
+  - Its icon is the door with an agent's mark.
+  - The BitBrowser session owns the brand and reviews the look.
+
+## As nice as T3 Code
+
+The owner's bar is T3 Code: a polished desktop app for coding agents, not a settings window. So BitAgents is a real
+desktop client, not only a tray icon.
+- **All of a computer's Claude Code and Codex sessions in one list,** with their state (working, idle, needs you)
+  live.
+- **Each conversation in full,** with its questions and approvals answered in place.
+  - Type into a session; start a new one in a folder.
+  - "Continue in Claude" and "Open in the Claude app" one press away.
+- **The same session everywhere** (the first rule in [bitportal-agents](../plans/bitportal-agents.md)). What BitAgents
+  shows is what the VR panel and the Claude and Codex apps show, from the same host. BitAgents is the host's own window,
+  so there's no second copy.
+- **The VR panel and BitAgents share their parts** where they can: the same entries, wording and states.
+- **T3 Code is a model for feel and flow.** The "From T3 Code" ideas already taken stay. Its code is reused only where
+  its licence allows, with the licence text beside it.
 
 ## What a visitor does
 
