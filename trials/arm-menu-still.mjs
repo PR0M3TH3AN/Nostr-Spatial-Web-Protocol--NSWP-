@@ -157,9 +157,25 @@ try {
       },
       { target, pull },
     );
+  /** Headset frames run in the page, two of them: what was set before is read by the frame after it. */
+  const frames = (count = 2) =>
+    page.evaluate(
+      (count) =>
+        new Promise((done) => {
+          const step = () => (--count <= 0 ? done(null) : window.__session.requestAnimationFrame(step));
+          window.__session.requestAnimationFrame(step);
+        }),
+      count,
+    );
+  // Let go, and held let go until the headset has read it (its `select` is dispatched then, from where the hand points).
+  // Only waiting a while, the next aim and pull could land between two headset frames: the trigger never read as let
+  // go, no press, and the hand already turned to the next target. That was this trial's B and C failing, in about half
+  // its runs on a busy machine, from before #1776 (2026-12-16): the trial's, not the kit's.
   const release = async () => {
     await page.waitForTimeout(120);
+    await frames();
     await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    await frames();
   };
   const rest = () =>
     page.evaluate(() => {
@@ -263,8 +279,13 @@ try {
   check("B. opened again and another tab pressed in its first frames, where it comes to rest: that tab is up", !!other && after.open && after.section === other.label.toLowerCase(), { other, before: before.section, after: after.section });
   await shot("quick-press");
 
-  // ---- C. You pressed from the first frame the menu shows, at the page's own speed and at a quarter of it.
-  const youAt = await page.evaluate(() => window.__nswpTest.console.sheet?.whereIs("You") ?? null);
+  // ---- C. You pressed from the first frame the menu shows, at the page's own speed and at a quarter of it. Where You
+  // comes to rest, read with the menu open on the arm (put away, the sheet is where the hand is, not where it opens).
+  if (!(await described()).open) {
+    await page.evaluate(() => window.__nswpTest.controls.signal("show:travel"));
+    await page.waitForTimeout(400);
+  }
+  const youAt = (await described()).open ? await page.evaluate(() => window.__nswpTest.console.sheet?.whereIs("You") ?? null) : null;
   const cdp = await ctx.newCDPSession(page);
   for (const slow of [1, 4]) {
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: slow });
