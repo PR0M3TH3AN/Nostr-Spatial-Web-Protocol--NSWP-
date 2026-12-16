@@ -40,7 +40,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     id: "forge",
     label: "Editor",
     icon: "raise",
-    note: () =>
+    note: () => f.wrist.hint ?? (
       f.panel==="comments" && f.pen.reviews.open ? "BitLogin sync is private to you. Agent sharing is separate. Local copies stay unencrypted." :
       f.panel==="comments" ? "Local, unencrypted · Close to draw. Tap to pin, drag to sketch. Reopen Comments to add text." :
       f.panel==="visit" ? "Visiting a published level" :
@@ -57,7 +57,7 @@ export function authoring(kit: WorldKit, f: Forge) {
           ? b.state.lights.length + " / " + MAX_LIGHTS + " lights · Select a bulb to adjust it. Tap a surface to place a light."
           : f.mode==="erode" ? "Drag to weather the ground. Repeat for deeper cuts. Natural ground shows the kit across the landscape."
           : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."
-          : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom.",
+          : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom."),
   });
   const actions: UiAction[] = [
     { id: "fg-continue", label: "Continue your world", section: "forge", icon: "rewind",
@@ -624,10 +624,15 @@ export function authoring(kit: WorldKit, f: Forge) {
   add({id:"fg-spawn-reset",icon:"rewind",hidden:()=>inactive()||!b.state.entities,
     label:"Restore default entrance",act:()=>change(s=>{delete s.entities;})});
   section = "comments";
-  f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"));
+  f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),
+    () => c.view().sections.find(s => s.id === "messages")?.items.find(i => i.id === "messages-setup")?.label,
+    () => c.run("messages-setup"));
   section = "hud";
   hudTools(f, kit, add, change);
   section = "kits";
   library(f, c, add, change);
-  c.add(...actions);
+  const resetScroll = () => {
+    if (kit.editingBlocked?.() && c.menuOf === "world") c.signal("show:forge");
+  };
+  c.add(...f.wrist.navigation(resetScroll), ...f.wrist.rows(...actions));
 }

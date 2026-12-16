@@ -42,13 +42,16 @@ await build({
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
 });
+// The native keyboard entry window needs no editor code or microphone access.
+cpSync(join(dir, "src", "dictate.html"), join(out, "dictate.html"));
+await build({ ...common, entryPoints: [join(dir, "src", "dictate.ts")], outfile: join(out, "dictate.js") });
 // Only this opt-in build carries local character speech. These files are fetched on first use.
 const speech = "chimera/60ae9f9";
 const voiceDir = join(root,"packages/sdk/assets",speech);
 const pins = JSON.parse(readFileSync(join(voiceDir,"provenance.json"),"utf8")).hashes;
 mkdirSync(join(out,speech),{recursive:true});
 for (const file of ["chimera.wasm","cmudict.txt.gz","CHIMERA-LICENSE.txt","CMUDICT-LICENSE.txt","types.ts","wire.ts"]) {
-  const bytes=readFileSync(join(voiceDir,file));
+  const bytes=readFileSync(join(file.endsWith(".ts") ? join(root,"packages/sdk/src",speech) : voiceDir,file));
   if (createHash("sha256").update(bytes).digest("hex")!==pins[file]) throw Error("Unexpected Chimera asset: "+file);
   if (!file.endsWith(".ts")) writeFileSync(join(out,speech,file),bytes);
 }

@@ -4,7 +4,7 @@ import { account } from "./cloud.js";
 import { catalog } from "./doors.js";
 import { localPrefix } from "./library.js";
 import { ReviewSync, type ReviewEntry } from "./review-sync.js";
-import { reviewer, pairReviewer, forgetReviewer, sendReview } from "./review-send.js";
+import { reviewer, clearProposal, chooseReviewer, restoreReviewer, sendReview } from "./review-send.js";
 import type { Comment, Notebook } from "./comments.js";
 
 type Scope = { book: Notebook; selected?: Comment; prefix: string };
@@ -12,8 +12,7 @@ const shortKey = (key: string) => key.slice(0, 8) + "…" + key.slice(-8);
 const worldName = (e: ReviewEntry) =>
   catalog.find((d) => d.world === e.world)?.name ?? (e.world?.slice(0, 10) || "Local world");
 
-// The inspector and the wrist share these actions. No reads, writes, signing or
-// per-frame work until someone explicitly opens Private reviews.
+// Only the destination is restored at sign-in. The notebook is never sent automatically.
 export class ReviewPanel {
   private scope?: Scope;
   private owner?: string;
@@ -23,6 +22,7 @@ export class ReviewPanel {
   private inbox: ReturnType<typeof reviewer> = null;
   private confirmation = 0;
   private busy = false;
+  private restoring?: { owner: string; read: Promise<void> };
 
   constructor(
     private current: () => Scope | undefined,
@@ -64,7 +64,37 @@ export class ReviewPanel {
     );
   }
 
-  actions(add: (row: UiAction) => void, login: () => void, requestMessages: () => boolean) {
+  restore(signer: ReturnType<typeof worldSigner>) {
+    const owner = account(signer);
+    if (!owner || this.restoring?.owner === owner) return;
+    const task = (this.restoring = { owner, read: restoreReviewer(signer) });
+    void task.read
+      .then(() => {
+        if (!this.same() || this.busy) return;
+        const next = reviewer(signer);
+        if (this.inbox?.pubkey !== next?.pubkey || this.inbox?.paired !== next?.paired) {
+          this.confirmation = 0;
+          this.inbox = next;
+          this.refresh();
+        }
+      })
+      .catch(() => {
+        if (!this.same() || this.busy) return;
+        this.status = "Could not check account inbox. Reopen to retry.";
+        this.refresh();
+      })
+      .finally(() => {
+        if (this.restoring === task) this.restoring = undefined;
+      });
+  }
+
+  actions(
+    add: (row: UiAction) => void,
+    login: () => void,
+    requestMessages: () => boolean,
+    setup: () => UiAction["label"] | undefined,
+    publish: () => boolean,
+  ) {
     const signer = worldSigner();
     const signed = () => !!account(signer);
     const open = () => this.open && !!this.current();
@@ -131,6 +161,7 @@ export class ReviewPanel {
         this.index = 0;
         try {
           this.inbox = reviewer(signer);
+          this.restore(signer);
         } catch {
           this.status = "Cannot verify this inbox. Reopen the agent’s invitation.";
         }
@@ -260,32 +291,47 @@ export class ReviewPanel {
     for (const offset of [0, 32]) row("key-" + offset, () => this.inbox!.pubkey.slice(offset, offset + 32), addressed);
     row(
       "pair",
-      () => "Trust inbox " + shortKey(this.inbox!.pubkey),
+      () => "Trust inbox on my account · " + shortKey(this.inbox!.pubkey),
       () => browse() && this.inbox?.paired === false,
       () =>
-        operation("", () => {
-          pairReviewer(signer, this.inbox!.pubkey);
+        operation("Saving private inbox…", async (scope) => {
+          await chooseReviewer(signer, this.inbox!.pubkey, false);
+          if (!this.same(scope)) return;
           this.inbox = reviewer(signer);
-          this.status = "Paired on this device. Nothing sent.";
+          this.status = "Paired with BitLogin. No comment sent.";
         }),
+    );
+    row(
+      "dismiss",
+      "Dismiss invitation",
+      () => browse() && !this.inbox?.paired && new URLSearchParams(location.hash.slice(1)).has("forge-inbox"),
+      () => {
+        clearProposal();
+        this.inbox = reviewer(signer);
+        this.status = "";
+        this.refresh();
+      },
     );
     row(
       "forget",
       "Forget agent inbox",
       () => browse() && !!this.inbox?.paired,
       () =>
-        operation("", () => {
-          forgetReviewer(signer, this.inbox!.pubkey);
+        operation("Removing inbox…", async (scope) => {
+          await chooseReviewer(signer, this.inbox!.pubkey, true);
+          if (!this.same(scope)) return;
           this.inbox = reviewer(signer);
           this.status = "Inbox forgotten.";
         }),
     );
+    let offer: UiAction["label"] | undefined;
     const canSend = () => ready() && !!this.inbox?.paired && !!this.scope?.selected;
     row(
       "send",
       "Send selected to agent…",
       () => canSend() && !this.confirmation,
       () => {
+        offer = signer.more.includes("messages") ? setup() : undefined;
         this.confirmation = performance.now() + 90_000;
         this.status = "";
         this.refresh();
@@ -298,6 +344,26 @@ export class ReviewPanel {
       confirm,
     );
     row("permission", "Messages lets Forge read and send DMs. A copy goes to your own inbox.", confirm);
+    row(
+      "setup-public",
+      "Your inbox relay list will be public. Your comment stays private.",
+      () => confirm() && !!offer,
+    );
+    row(
+      "setup",
+      () => (typeof offer === "string" ? offer : "Set up my inbox"),
+      () => confirm() && !!offer,
+      () => {
+        const current = setup();
+        const matches = current && current === offer && !document.hidden && performance.now() <= this.confirmation;
+        this.cancelSend();
+        this.status =
+          matches && publish()
+            ? "Check the inbox setup result, then select Send again."
+            : "Inbox settings changed. Check again.";
+        this.refresh();
+      },
+    );
     row("cancel", "Cancel", confirm, () => this.cancelSend());
     row(
       "confirm",
@@ -305,7 +371,7 @@ export class ReviewPanel {
         signer.more.includes("messages")
           ? "Send privately to " + shortKey(this.inbox!.pubkey)
           : "Ask BitLogin to allow Messages",
-      confirm,
+      () => confirm() && !offer,
       () => {
         if (document.hidden || performance.now() > this.confirmation) {
           this.status = "Confirmation expired. Review before sending again.";
@@ -322,7 +388,12 @@ export class ReviewPanel {
           return;
         }
         return operation("Sending privately…", async (scope) => {
-          await sendReview(signer, scope.selected!, this.inbox!.pubkey);
+          const to = this.inbox!.pubkey;
+          await restoreReviewer(signer);
+          if (!this.same(scope)) return;
+          this.inbox = reviewer(signer);
+          if (!this.inbox?.paired || this.inbox.pubkey !== to) throw Error("Inbox changed. Check the destination.");
+          await sendReview(signer, scope.selected!, to);
           if (this.same(scope)) this.status = "Inbox relay accepted the encrypted review. No read receipt.";
         });
       },

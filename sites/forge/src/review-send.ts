@@ -12,8 +12,9 @@ import {
 } from "@nswp/core";
 import type { WorldSigner } from "nswp-sdk/three";
 import { askOwn } from "../../../packages/sdk/src/relay-book.js";
-import { account } from "./cloud.js";
+import { account, Cloud } from "./cloud.js";
 import type { Comment } from "./comments.js";
+import { sha256Hex } from "./voxel/canonical.js";
 import { localPrefix } from "./library.js";
 import { mailParts, readInvite } from "./review-mail.js";
 
@@ -31,15 +32,20 @@ export function reviewer(s: WorldSigner) {
     const stored = localStorage.getItem(slot(owner));
     const invite = proposed() ?? stored;
     if (!invite) return null;
-    return { ...readInvite(invite), paired: invite === stored };
+    const peer = readInvite(invite);
+    // The runner signs a fresh timestamp on each launch. Both invites must verify
+    // for the same key and the fixed relay set before reusing the existing trust.
+    const paired = invite === stored || (!!stored && readInvite(stored).pubkey === peer.pubkey);
+    return { ...peer, paired };
   } catch {
     return null; // A broken invite must never select another recipient.
   }
 }
-function clearProposal() {
+export function clearProposal() {
   const url = new URL(location.href);
   const params = new URLSearchParams(url.hash.slice(1));
   params.delete("forge-inbox");
+  params.delete("forge-account");
   url.hash = params.toString();
   history.replaceState(history.state, "", url);
 }
@@ -59,6 +65,71 @@ export function forgetReviewer(s: WorldSigner, expected?: string) {
   if (stored && (!expected || readInvite(stored).pubkey === expected)) localStorage.removeItem(slot(owner));
   clearProposal();
 }
+
+// Only a selection made inside Forge is trusted. A URL, a host advertising
+// itself or an incoming DM cannot install an address. The signed destination
+// travels inside this account's encrypted Forge save, never in a world post.
+const binding = "forge-reviewer-v1";
+type Store = Pick<Cloud, "reviewRead" | "reviewWrite">;
+function readBinding(data: string, owner: string) {
+  const record = JSON.parse(data);
+  if (
+    record?.owner !== owner ||
+    !(record.invite === null || (typeof record.invite === "string" && readInvite(record.invite).pubkey !== owner))
+  )
+    throw Error("Invalid account inbox. Check the pairing.");
+  return record.invite as string | null;
+}
+export async function restoreReviewer(s: WorldSigner, store: Store = new Cloud(s)) {
+  const owner = ownerOf(s);
+  const key = slot(owner);
+  const before = localStorage.getItem(key);
+  const remote = await store.reviewRead(binding);
+  if (owner !== account(s) || before !== localStorage.getItem(key)) return;
+  if (!remote) {
+    // Upgrade an earlier, explicitly trusted device pairing once. Ignore URL offers.
+    if (before && readInvite(before).pubkey !== owner && reviewer(s)?.paired)
+      await store.reviewWrite(binding, JSON.stringify({ owner, invite: before }), null);
+    return;
+  }
+  const invite = readBinding(remote.data, owner);
+  if (invite === null) localStorage.removeItem(key);
+  else localStorage.setItem(key, invite);
+}
+
+export async function chooseReviewer(s: WorldSigner, expected: string, forget: boolean, store: Store = new Cloud(s)) {
+  const owner = ownerOf(s);
+  const key = slot(owner);
+  const before = localStorage.getItem(key);
+  const invite = forget ? null : proposed();
+  const check = () => {
+    if (
+      owner !== account(s) ||
+      before !== localStorage.getItem(key) ||
+      (!forget && proposed() !== invite) ||
+      readInvite((forget ? before : invite) ?? "").pubkey !== expected ||
+      expected === owner
+    )
+      throw Error("Account or inbox changed. Check before retrying.");
+  };
+  check();
+  const target = new URLSearchParams(location.hash.slice(1)).get("forge-account");
+  if (!forget && target !== null && target !== (await sha256Hex(invite + ":" + owner)))
+    throw Error("Sign in to the BitLogin account configured on your desktop runner.");
+  check();
+  const remote = await store.reviewRead(binding);
+  check();
+  if (remote) {
+    const prior = readBinding(remote.data, owner);
+    if (prior && readInvite(prior).pubkey !== expected)
+      throw Error("Another agent is paired. Forget that inbox before replacing it.");
+  }
+  await store.reviewWrite(binding, JSON.stringify({ owner, invite }), remote?.id ?? null);
+  check();
+  if (forget) forgetReviewer(s, expected);
+  else pairReviewer(s, expected);
+}
+
 export async function sendReview(
   s: WorldSigner,
   comment: Comment,

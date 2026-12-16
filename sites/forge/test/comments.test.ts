@@ -1,5 +1,6 @@
 import { it, expect } from "vitest";
 import * as T from "three";
+import { Overview } from "../src/overview.js";
 import { readFeedback, feedback, Notebook, viewpoint, limits, type Mark } from "../src/comments.js";
 
 const root = "a".repeat(64),
@@ -29,6 +30,21 @@ it("preserves recipe coordinates and camera direction across a scaled rotated ov
   expect(v.positionMm).toEqual([4000, 2000, 3000]);
   expect(Math.abs(eye.quaternion.dot(new T.Quaternion().fromArray(v.xyzw)))).toBeCloseTo(1);
   expect(v.xr).toBe(true);
+});
+it("faces the tabletop and records the comment from the same rotated XR rig", () => {
+  const model = new T.Group(), camera = new T.ArrayCamera();
+  camera.position.set(0, 1.6, 0);
+  const head = new T.Vector3(6, 1.6, 4);
+  camera.matrixWorld.makeRotationY(Math.PI / 2).setPosition(head);
+  const frame = camera.matrixWorld.clone();
+  new Overview(model).fit(camera, true, head);
+  expect(model.position.x).toBeCloseTo(head.x - 0.86);
+  expect(model.position.z).toBeCloseTo(head.z);
+  const view = viewpoint(model, camera, true);
+  expect(view.positionMm[0]).toBeCloseTo(0);
+  expect(view.positionMm[2]).toBe(Math.round(860 / model.scale.x));
+  expect(Math.abs(view.xyzw[3])).toBeCloseTo(1);
+  expect(camera.matrixWorld.equals(frame)).toBe(true);
 });
 it("restores drawings and isolates saved notes by account, revision and world", () => {
   const { open } = fixture();
@@ -121,4 +137,14 @@ it("limits an agent handoff to one drawing, checks the anchor and derives its bo
   for (const patch of [{ anchorMm: [0, 0, 0] }, { root: "bad" }, { world: "../test" }, { version: 2 }, { view: {} }]) {
     expect(() => readFeedback(JSON.stringify({ ...JSON.parse(raw), ...patch }))).toThrow();
   }
+});
+it("recolors a draft and every restored stroke without changing its geometry", () => {
+  const { open } = fixture();
+  const n = open();
+  n.append(pin, view, "Aqua");
+  n.append(pin, view, "Aqua");
+  n.undo();
+  n.recolor("Mint");
+  n.redo();
+  expect(open().draft).toMatchObject({ ink: "Mint", marks: [pin, pin] });
 });
