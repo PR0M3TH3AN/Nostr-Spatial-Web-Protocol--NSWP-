@@ -266,3 +266,27 @@ describe("arriving in a headset at once", () => {
     expect(pkg.exports["./arrive"]).toBe("./src/arrive.ts");
   });
 });
+
+describe("a world's own session features (sessionFeatures)", () => {
+  it("asks the arrival's session for the world's features too, optional, each once, and the kit's own first", async () => {
+    const h = headset();
+    const { arriveImmersive, sessionFeatures, sessionInit, ARRIVE_SESSION_INIT } = await import("../src/arrive.js");
+    sessionFeatures("layers", "local-floor");
+    arriveImmersive({ features: ["layers", "depth-sensing"] });
+    h.grant();
+    expect(h.xr.requestSession).toHaveBeenCalledTimes(1);
+    expect(h.xr.requestSession).toHaveBeenCalledWith("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking", "layers", "depth-sensing"] });
+    expect(sessionInit()).toEqual({ optionalFeatures: ["local-floor", "hand-tracking", "layers", "depth-sensing"] });
+    // Never required: a browser without one still gives the session. The kit's own list is left as it was.
+    expect(sessionInit().requiredFeatures).toBeUndefined();
+    expect(ARRIVE_SESSION_INIT).toEqual({ optionalFeatures: ["local-floor", "hand-tracking"] });
+  });
+
+  it("asks only the kit's own with none added, and ignores names that aren't names", async () => {
+    headset();
+    const { sessionFeatures, sessionInit, ARRIVE_SESSION_INIT } = await import("../src/arrive.js");
+    expect(sessionInit()).toEqual(ARRIVE_SESSION_INIT);
+    sessionFeatures("", undefined as unknown as string, 3 as unknown as string);
+    expect(sessionInit()).toEqual(ARRIVE_SESSION_INIT);
+  });
+});
