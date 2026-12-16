@@ -53,6 +53,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **98. The menu the right size from the first seconds** (two minutes; live since kit 0.162.0): cross from one world to
   another, press Menu within two seconds, and it is about the size it is on your wrist, close in front; turn a palm up
   and it goes on to that forearm without growing. See 98 below.
+- **99. COMBATRIG's horizon, buildings and rails in your headset** (five minutes; once COMBATRIG #58 is live): the far
+  hills your trial pictures were missing, with nothing floating in the sky, and the buildings, roads and railway the
+  headset now draws in far fewer pieces. See 99 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -1974,3 +1977,30 @@ moment came up full size, a metre ahead (three times its size on your wrist), an
 
 **Say:** whether the first menu after a crossing was wrist-sized or big; and if anything grew, jumped or opened far
 away, at which step.
+
+## 99. COMBATRIG's horizon, buildings and rails in your headset (five minutes; once COMBATRIG #58 is live)
+
+Your words, 2026-12-16: "there are alot of missing terrain and floating rocks or plants in your screenshots". In a
+headset the far hills and mesas had been painted over by the sky since 2026-12-13, so the trees, rocks and lamps on
+them hung in the air; the desk was never affected. COMBATRIG #58 brings the hills back. Since 2026-12-15 the headset
+also draws COMBATRIG's facades, lot pads, roads, buildings, the hangar and the railway as merged pages: in the
+cockpit about 400 fewer draws a frame than before them. Measured only in a made-up headset on the laptop.
+
+1. **The horizon:** in BitBrowser with the test log on, arrive at COMBATRIG from BitPortal, Deploy a contract, and
+   sit in the cockpit for a minute, looking all round.
+   - Expect: hills and mesas along the horizon, the trees and rocks standing on them. Nothing floating in the sky.
+2. **Buildings and roads:** look at the buildings near and far, the roads and the lot pads under them.
+   - Expect: as on the desk: walls whole, windows in place, roads lying flat on the ground. Nothing black, missing
+     or flickering.
+3. **The railway:** walk or drive until the railway line is in sight. Look at it from the cockpit, then on foot,
+   close up and down the line. If there's a tunnel, look into its mouth.
+   - Expect: rails, sleepers and ballast as on the desk, with no gaps, doubled rails or flicker; the tunnel mouth
+     whole.
+4. **The hangar:** get out on foot and go into the hangar beside you at the start.
+   - Expect: its walls and roof whole and its lights on. The big plain wall you see from the cockpit is its outside,
+     in shade, as designed.
+5. **Out and back in:** leave VR from the menu, then enter VR again.
+   - Expect: everything as before, with no long pause on the way back in.
+
+**Say:** whether the horizon looks right now; anything black, missing, floating or flickering, and at which step;
+and whether it feels smoother than your first COMBATRIG try. The log gives the frame rates.
