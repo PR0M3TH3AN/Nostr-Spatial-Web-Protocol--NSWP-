@@ -34,7 +34,12 @@ travelling from one to the next, each figure showing for a while and fading.
 Every world's sky is arranged differently, from its colours or from a `seed`
 you pass. The skyline is modelled towers (a spire, a blade, twin towers joined
 by bridges, a stack of decks) and a few great arches far off: the doorway's
-shape at the size of a city.
+shape at the size of a city. It is drawn with only the faces a visitor can
+see (`withoutUnseen`): a face turned away from everywhere an eye can be (up to
+60 m past the clear middle and 60 m up; the nearest tower stands 85 m past it)
+is never drawn, so the backs, far sides and undersides of the towers and the
+roofs above 60 m are left out. Nothing looks different, and the skyline is
+about 38% fewer triangles.
 
 ## The rules
 
