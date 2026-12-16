@@ -1,3 +1,4 @@
+import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
 import { worldPanel } from "./world-panel.js";
 import { connection } from "./voxel/architecture.js";
@@ -67,7 +68,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     /* Keep the middle of the scene and the Portal bar clear. Names stay
        visible; precise settings live on the inspector and wrist. */
     @media(min-width:941px) and (min-height:621px) {
-      :host{--panel:#1d302f;--line:#506562;--ink:#fcf7e9;--muted:#dbdfd3;--active:#f3c381;
+      :host{--panel:#1d302f;--line:#506562;--ink:${toolbarInk};--muted:#dbdfd3;--active:#f3c381;
         right:50%;transform:translateX(50%);top:max(14px,env(safe-area-inset-top));width:max-content;max-width:calc(100vw - 164px);
         overflow:visible;border:none;box-shadow:none;background:transparent}
       nav{display:flex;align-items:center;justify-content:safe center;overflow-x:auto;scrollbar-width:thin;border:1px solid #536963;background:var(--panel);
@@ -117,7 +118,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
   nav.setAttribute("aria-label", "Editing tools");
   const divide = () => nav.append(document.createElement("hr"));
   const states: (() => void)[] = [];
-  function button(text: string, path: string, act: () => void, on?: () => boolean) {
+  function button(text: keyof typeof toolPaths, act: () => void, on?: () => boolean) {
     const el = document.createElement("button");
     el.type = "button";
     el.title = text;
@@ -125,11 +126,11 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", "1.65");
+    svg.setAttribute("stroke-width", String(toolStroke));
     svg.setAttribute("stroke-linejoin", "round");
     svg.setAttribute("fill", "none");
     const shape = document.createElementNS(svg.namespaceURI, "path");
-    shape.setAttribute("d", path);
+    shape.setAttribute("d", toolPaths[text]);
     svg.append(shape);
     el.append(svg, text);
     svg.setAttribute("aria-hidden", "true");
@@ -153,95 +154,87 @@ export function toolbar(kit: WorldKit, f: Forge) {
     f.panel = t === "light" ? "lighting" : "build";
     c.run("fg-" + f.panel + "-" + t);
   };
-  button("Worlds", "M3 6h7l2 2h9v12H3zM3 11h18", () => worlds.open());
-  const explore = button("Explore", "M12 2l8 19-8-4-8 4z", () => c.run("fg-explore"));
-  const jump=button("Jump","M12 21V4m-7 7 7-7 7 7",()=>c.run("jump"));
+  button("Worlds", () => worlds.open());
+  const explore = button("Explore", () => c.run("fg-explore"));
+  const jump=button("Jump",()=>c.run("jump"));
   jump.className="play-only";
   explore.title = "Switch between editing and exploring (F2)";
   divide();
-  button("Comments", "M4 4h16v12H9l-5 5zM8 8h8M8 12h5", () => {
+  button("Comments", () => {
     c.run("fg-tab-comments");
     sheet.open();
   }, () => f.pen.enabled);
-  button("HUD", "M3 4h18v14H3zM7 8h6M7 11h4M16 14h2", () => { c.run("fg-tab-hud"); sheet.open(); });
-  button("Editor", "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M9 15v6", () => sheet.open());
-  button(
-    "Select",
-    "M5 3l14 10-7 1-4 7z",
+  button("HUD", () => { c.run("fg-tab-hud"); sheet.open(); });
+  button("Editor", () => sheet.open());
+  button("Select",
     () => tool("select"),
     () => f.blockout.tool === "select",
   );
   divide();
-  const raise = button("Raise", "M2 19h20M6 15l6-10 6 10M12 5v11", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
-  const nature=button("Nature","M12 2Q3 12 5 17a8 8 0 0 0 14-3Q18 9 12 2M8 15q1 4 5 4",()=>{
+  const raise = button("Raise", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
+  const nature=button("Nature",()=>{
     c.run("fg-tab-nature");sheet.open();
   },()=>f.panel==="nature");
   nature.title="Water, wind, forests and ground textures";
-  const smooth=button("Smooth","M2 14q4-9 9-3t11-3M2 19h20",()=>{f.panel="terrain";c.run("fg-smooth");},()=>f.mode==="smooth");
-  const erode = button("Erode","M2 9l7-6 6 6 4-3 3 3M2 14q5-6 10-2t10 0M2 19q5-6 10-2t10 0", () => {
+  const smooth=button("Smooth",()=>{f.panel="terrain";c.run("fg-smooth");},()=>f.mode==="smooth");
+  const erode = button("Erode", () => {
     f.panel = "terrain";
     c.run("fg-erode");
   }, () => f.mode === "erode");
-  const pattern = button("Runoff","M5 3c10 4-7 11 2 18M15 3c10 4-7 11 2 18", () => c.run("fg-pattern"));
+  const pattern = button("Runoff", () => c.run("fg-pattern"));
   pattern.title = "Switch between runoff channels and rock strata";
-  const strength = button("Medium","M4 20v-5m8 5V9m8 11V3", () => c.run("fg-strength"));
+  const strength = button("Medium", () => c.run("fg-strength"));
   strength.title = "Cycle erosion strength";
-  const plants=button("Plant","M12 21V9m0 5C5 15 3 11 3 6c6 0 9 3 9 8zm0-4c0-5 3-8 9-8 0 6-3 8-9 8",()=>{
+  const plants=button("Plant",()=>{
     const b=f.blockout;
     f.panel="terrain";
     const next=b.tool!=="plant"?"oak":b.seed==="oak"?"pine":b.seed==="pine"?"grass":b.seed==="grass"?"erase":b.seed==="erase"?"fern":"oak";
     c.run("fg-plant-"+next);
   },()=>f.blockout.tool==="plant");
   plants.title="Cycle oak, pine, grass, erase and fern";
-  const dig = button("Dig", "M2 6h5l5 12 5-12h5M12 3v10", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.mode === "dig");
+  const dig = button("Dig", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.mode === "dig");
   divide();
-  button(
-    "Wall",
-    "M4 6l13-3 3 2v14l-3 2-13-3zM17 3v18M4 12h13",
+  button("Wall",
     () => tool("wall"),
     () => f.blockout.tool === "wall",
   );
-  button(
-    "Room",
-    "M9 20H4V4h16v16h-5M4 10h7V4",
+  button("Room",
     () => tool("room"),
     () => f.blockout.tool === "room",
   );
-  button(
-    "Floor",
-    "M2 12l10-6 10 6-10 6zM2 12v3l10 6 10-6v-3",
+  button("Floor",
     () => tool("floor"),
     () => f.blockout.tool === "floor",
   );
-  button("Path","M3 21c-1-9 16-3 14-10C16 7 5 8 9 3M9 21c-1-5 14-3 12-11C20 5 10 6 14 3",
+  button("Path",
     () => tool("path"), () => f.blockout.tool==="path");
-  const trace = button("Trace","M3 18Q5 3 12 12T21 6M3 18h.1M21 6h.1",
+  const trace = button("Trace",
     () => c.run("fg-trace"), () => f.blockout.tracing);
   trace.title="Trace a curve or a closed floor plan";
-  const hints = button("Hints","M3 16L16 3M5 4h4v4H5zM16 15h4v4h-4z",
+  const hints = button("Hints",
     () => c.run("fg-align"),()=>f.blockout.alignment.mode==="Magnet");
   hints.title="Cycle alignment suggestions, magnetic joins and off";
-  const signage=button("Signs","M3 4h18v13H3zM12 17v5M7 8h10M12 8v5",()=>{
+  const signage=button("Signs",()=>{
     f.panel="entities";
     if(f.blockout.tool!=="sign")c.run("fg-sign");
     sheet.open();
   },()=>f.blockout.tool==="sign");
   signage.title="Signs, screens and buttons";
-  const volume=button("Volumes","M3 7l9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10",()=>{
+  const volume=button("Volumes",()=>{
     f.panel="entities";
     if(f.blockout.tool!=="zone")c.run("fg-zones");
     sheet.open();
   },()=>f.blockout.tool==="zone");
   volume.title="Invisible boundaries, audio, triggers and level doors";
-  const entities = button("Entities","M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM4 11h16m-8 0v5m-5 6 5-6 5 6",
+  const entities = button("Entities",
     ()=>{f.panel="entities"; c.run("fg-spawn");},()=>f.blockout.tool==="spawn");
   entities.title="Place the main entrance and check multiplayer arrival";
-  const left=button("Left","M4 11a8 8 0 1 1 3 8M4 4v7h7",()=>c.run("fg-spawn-left"));
-  const right=button("Right","M20 11a8 8 0 1 0-3 8m3-15v7h-7",()=>c.run("fg-spawn-right"));
-  const test=button("Test arrival","M6 3l14 9-14 9z",()=>c.run("fg-spawn-test"));
-  const reset=button("Restore","M4 11a8 8 0 1 1 3 8M4 4v7h7M12 7v6h4",()=>c.run("fg-spawn-reset"));
+  const left=button("Left",()=>c.run("fg-spawn-left"));
+  const right=button("Right",()=>c.run("fg-spawn-right"));
+  const test=button("Test arrival",()=>c.run("fg-spawn-test"));
+  const reset=button("Restore",()=>c.run("fg-spawn-reset"));
   reset.title="Restore default entrance";
-  const dismiss=button("Close inspector","M5 5l14 14M19 5 5 19",()=>c.run("fg-release"));
+  const dismiss=button("Close inspector",()=>c.run("fg-release"));
   dismiss.setAttribute("aria-label","Close inspector");
   dismiss.lastChild!.remove();
   test.classList.add("primary");
@@ -260,53 +253,47 @@ export function toolbar(kit: WorldKit, f: Forge) {
   right.lastChild!.remove();
   actions.append(left,test,right);
   inspector.append(title,status,actions,reset);
-  const light = button(
-    "Light",
-    "M9 18h6v-3a7 7 0 1 0-6 0zM10 21h4",
+  const light = button("Light",
     () => tool("light"),
     () => f.blockout.tool === "light",
   );
   divide();
-  const view = button(
-    "View",
-    "M2 12Q12-2 22 12 12 26 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  const view = button("View",
     () => c.run("forge-view"),
   );
-  const tilt=button("Tilt","M3 15l8-10 10 4-8 10z",()=>f.tiltView(),()=>f.view.inclination>.5);
-  const walk = button(
-    "Walk",
-    "M12 22Q-2 3 12 3t0 19M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  const tilt=button("Tilt",()=>f.tiltView(),()=>f.view.inclination>.5);
+  const walk = button("Walk",
     () => c.run("forge-walk"),
     () => f.view.landing,
   );
-  const align = button("Snap","M4 4h16v16H4zM4 12h16M12 4v16", () => {
+  const align = button("Snap", () => {
     f.blockout.free = !f.blockout.free;
     c.add();
   }, () => !f.blockout.free);
   align.title = "Toggle snapping and free placement (G)";
-  const connect = button("Connect","M3 4h8v5m0 6v5H3zm18 0h-8v-5m0-6V4h8zM5 12h14", () => {
+  const connect = button("Connect", () => {
     f.panel = "build";
     if (singleJoin >= 0) c.run("fg-join-" + singleJoin);
   });
-  const kits = button("Kits","M3 7l9-4 9 4-9 5zM3 12l9 5 9-5M3 17l9 5 9-5", () => {
+  const kits = button("Kits", () => {
     c.run("fg-tab-kits");
     sheet.open();
   });
   let singleJoin = -1;
-  const inside = button("Inside", "M3 11l9-7 9 7M5 12v8h14v-8M10 20v-6h4v6", () => {
+  const inside = button("Inside", () => {
     f.panel = "build";
     c.run("fg-cutaway");
   });
-  const turn = button("Turn", "M4 18V5h11v13M9 18h12l-4-4m4 4-4 4", () => c.run("fg-turn"));
+  const turn = button("Turn", () => c.run("fg-turn"));
   turn.title = "Rotate the selected room’s doorway";
-  const release = button("Clear", "M5 5l14 14M19 5L5 19", () => c.run("fg-release"));
+  const release = button("Clear", () => c.run("fg-release"));
   release.title = "Put the tool away (Escape)";
-  const guide = button("XYZ", "M8 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4M8 8v7l-3 6M8 15l3 6M3 13l5-4 5 4M18 4v13h5M18 17l-4 4", () => c.run("forge-reference"), () => f.showScale);
+  const guide = button("XYZ", () => c.run("forge-reference"), () => f.showScale);
   guide.title="Toggle 1.8 m scale figure and XYZ axes";
-  const fit = button("Fit", "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", () => c.run("forge-fit"));
+  const fit = button("Fit", () => c.run("forge-fit"));
   divide();
-  const undo = button("Undo", "M4 10h10a5 5 0 0 1 0 10H9M10 4l-6 6 6 6", () => c.run("forge-undo"));
-  const redo = button("Redo", "M20 10H10a5 5 0 0 0 0 10h5M14 4l6 6-6 6", () => c.run("forge-redo"));
+  const undo = button("Undo", () => c.run("forge-undo"));
+  const redo = button("Redo", () => c.run("forge-redo"));
   const label = (el: HTMLButtonElement, text: string) => {
     if (el.lastChild!.textContent !== text) el.lastChild!.textContent = text;
   };

@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { toolPaths, toolStroke, toolbarInk } from "../src/tool-icons.js";
+import { illustrated } from "../src/wrist-art.js";
 import type { Forge } from "../src/forge.js";
 import { Wrist } from "../src/wrist.js";
 
@@ -121,4 +123,31 @@ it("a brush selection closes once and reopens on its controls, with a direct pat
   get("fg-plant-pine").act();
   get("fg-plant-pine").act();
   expect(closed).toBe(1);
+});
+
+it("draws the desktop outlines on the wrist and reuses the raster between frames", () => {
+  const stroke = vi.fn();
+  const context = { translate() {}, scale() {}, stroke, lineWidth: 0, strokeStyle: "", lineJoin: "" };
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
+  vi.stubGlobal("Path2D", class { constructor(public path: string) {} });
+  try {
+    const shortcuts = {
+      "fg-tab-comments": "Comments", "fg-tab-hud": "HUD", "fg-tab-kits": "Kits", "fg-tab-nature": "Nature",
+      "fg-tab-entities": "Entities", "fg-tab-lighting": "Light", "fg-explore": "Explore",
+      "forge-view": "View", "forge-walk": "Walk", "forge-add": "Raise", "forge-dig": "Dig",
+      "fg-smooth": "Smooth", "fg-erode": "Erode", "fg-wrist-plants": "Plant",
+      "fg-build-wall": "Wall", "fg-build-room": "Room", "fg-build-floor": "Floor",
+      "fg-build-select": "Select", "fg-build-path": "Path", "fg-sign": "Signs", "fg-zones": "Volumes",
+    } as const;
+    for (const [id, key] of Object.entries(shortcuts)) {
+      const tile = illustrated({ id, label: key, act() {} }, () => true);
+      const image = tile.picture!();
+      expect(stroke).toHaveBeenLastCalledWith(expect.objectContaining({ path: toolPaths[key] }));
+      expect(tile.picture!()).toBe(image);
+    }
+    expect(stroke).toHaveBeenCalledTimes(Object.keys(shortcuts).length);
+    expect(context).toMatchObject({ lineWidth: toolStroke, strokeStyle: toolbarInk, lineJoin: "round" });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
