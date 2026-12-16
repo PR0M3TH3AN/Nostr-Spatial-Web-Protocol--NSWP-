@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A click to sit never walks the visitor through a door** (`routeTo(…, clear)`, `throughDoorway` in `nswp-sdk/home`). In the Grove the way round a bench's nearer end went through the Cyberspace door beside it, so a click to sit took the visitor to Cyberspace. The walk now goes round the other end, and our worlds' page takes no door by walking while the kit walks someone to a seat. `solid-benches-everywhere` checks it, and now reaches every world: it holds that every seat is solid instead of a count of solid things, and walks into the Library's bench from behind its table.
+
 - **The console's `sheet.whereIs` finds the arch and the world's tile by the words that press them** ("Menu", "Back to <world>", the world's name), from the same function as `pressLabelled` (`console-tiles.ts`). BitPortal's computers trial looked for the arch by its plane's width, which stopped matching at 0.159.0.
 
 - **The Workshop's main door a metre nearer the middle** (-2.5, 0.67): its two rows of exhibits start a metre further back, to the same far end, so the bench no longer refuses the kit's spot and the door is no longer half out of the arrival's view at a desk.
