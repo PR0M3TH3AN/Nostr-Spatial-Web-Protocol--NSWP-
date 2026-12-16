@@ -15,7 +15,7 @@
 //   node scripts/build-sites.mjs gallery && npm run trial -- trials/two-hands-aim.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://gallery.test";
@@ -122,7 +122,7 @@ try {
     await page.waitForTimeout(120);
   };
   const release = async (side) => {
-    await page.evaluate((side) => window.__xr.controllers[side].updateButtonValue("trigger", 0), side);
+    await releaseRead(page, side);
     await page.waitForTimeout(300);
   };
   // What each controller's ray meets now (by slot), and what the frame loop lit and for which slot.

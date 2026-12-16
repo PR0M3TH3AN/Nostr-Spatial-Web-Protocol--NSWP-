@@ -16,7 +16,7 @@
 //   npm run trial -- trials/world-play.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 // A private address: the kit takes `?items=play` only on the maker's own network. Nothing is served there for real.
@@ -207,7 +207,7 @@ try {
     await page.waitForTimeout(600);
     await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
     await page.waitForTimeout(250);
-    await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    await releaseRead(page);
     const landed = await until(() => onTarget(ev, null), 10000);
     check("headset: the trigger fires at the target, and the world's code is told it came to rest on it", !!landed, { landed: await ev(() => window.__landed), play: await ev(() => window.__nswpTest.play()) });
     check("headset: no page errors", errors.length === 0, errors);

@@ -22,7 +22,7 @@
 //   node scripts/build-sites.mjs grove && npm run trial -- trials/press-pose.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 
 // Its own time limit: a trial that hangs never holds the machine's lock for long.
 setTimeout(() => {
@@ -131,7 +131,7 @@ try {
   const trigger = async (side) => {
     await ev((s) => window.__xr.controllers[s].updateButtonValue("trigger", 1), side);
     await page.waitForTimeout(150);
-    await ev((s) => window.__xr.controllers[s].updateButtonValue("trigger", 0), side);
+    await releaseRead(page, side);
     await page.waitForTimeout(350);
   };
   const where = (label) => ev((l) => window.__nswpTest.console.sheet?.whereIs(l) ?? null, label);
