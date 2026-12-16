@@ -6,7 +6,7 @@
 //      about 30 cm in front of the eyes, is turned up enough to bring the arch to the right arm on its own.
 //   2. The menu opened on the left forearm again; the right hand, so rolled, pressing that tab with its trigger and
 //      keeping its ray there; then the left hand lowered. The menu must go, not move to the right wrist.
-//   3. The right hand turned up so a moment later, pointing elsewhere: the arch comes to it as before.
+//   3. The right hand turned up so a moment later, the menu gone from where it pointed: the arch comes to it as before.
 // What is real: this checkout's build of the Gallery under its own content rules, its kit, a real Chrome. Made up: the
 // headset and its hands (iwer), and the world's tile. Sealed: nothing but this machine's own address resolves.
 // Pictures go to SHOTS (arm-menu-pressing-hand-*.png).
@@ -270,23 +270,15 @@ try {
   check("2. and it is put away", !end.open, end);
   await shot("after");
 
-  // ---- 3. The same right hand, turned up a moment later and pointing elsewhere, brings the arch as before.
+  // ---- 3. The same right hand, turned up so a moment later with nothing of the menu's where it points, brings the arch.
   await rest();
   await page.waitForTimeout(800);
-  const before = await page.evaluate(() => {
-    const c = window.__nswpTest.console;
-    let top = c.group;
-    while (top.parent) top = top.parent;
-    let cam = null;
-    top.traverse((o) => {
-      if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
-    });
-    return cam.getWorldPosition(cam.position.clone()).toArray();
-  });
-  // Pointing out past the forearm, low and to the left, at nothing of the menu's.
-  await aimRight([before[0] - 0.6, before[1] - 1.2, before[2] - 0.4], false, roll ?? 0);
+  // Where the tab was, with the menu put away and nothing there now: the pose found in 1, a second and more after
+  // the hand last pointed at the menu.
+  await page.waitForTimeout(400);
+  await aimRight(tab?.at ?? [0, 0, 0], false, roll ?? 0);
   const came = await until(async () => (await described()).arm === "right", 1500);
-  check("3. turned up a moment later, pointing elsewhere: the arch comes to the right arm as before", !!came, await described());
+  check("3. turned up so a moment later, the menu gone from where it points: the arch comes to the right arm as before", !!came, await described());
   await rest();
 
   check("the headset session goes on through all of it", await page.evaluate(() => window.__nswpTest.state.xr === "presenting"), null);

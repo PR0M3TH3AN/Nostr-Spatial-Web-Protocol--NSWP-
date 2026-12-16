@@ -27,5 +27,5 @@ the pad whose ray is on its menu (`hands()`, engine-hands.ts). Its presses count
 
 Seen in `trials/arm-menu-pressing-hand.mjs` (the Gallery, a made-up Quest 3). It finds a roll of the right wrist that
 brings the arch to the right arm on its own, then presses a tab with the hand so rolled, its ray kept there, and lowers
-the left hand. The menu must go, never to the right wrist, and the same hand pointing elsewhere still brings the arch
-as before. Unit tests: `arm-up.test.ts` ("a hand using the menu") and `engine-hands.test.ts`.
+the left hand. The menu must go, never to the right wrist; and the same hand, so turned with the menu gone from where
+it points, still brings the arch as before. Unit tests: `arm-up.test.ts` ("a hand using the menu") and `engine-hands.test.ts`.
