@@ -61717,6 +61717,606 @@ if (fuv.x <= 1.0) {
     return typeof figure2.step === "function";
   }
 
+  // packages/sdk/src/scene-frame.ts
+  var hooked = /* @__PURE__ */ new WeakMap();
+  function onSceneFrame(scene, run2) {
+    let runs = hooked.get(scene);
+    if (!runs) {
+      const list = [];
+      runs = list;
+      hooked.set(scene, list);
+      let own2 = scene.onBeforeRender;
+      const fire = function(...args) {
+        own2.apply(this, args);
+        for (const r of list) r(args[0], scene, args[2]);
+      };
+      Object.defineProperty(scene, "onBeforeRender", {
+        configurable: true,
+        enumerable: true,
+        get: () => fire,
+        set: (fn) => {
+          own2 = fn;
+        }
+      });
+    }
+    if (!runs.includes(run2)) runs.push(run2);
+  }
+
+  // packages/sdk/src/label-atlas.ts
+  var ATLAS_PAGE = 2064;
+  var ATLAS_GUTTER = 4;
+  var ALIGN = 4;
+  var aligned = (n) => Math.ceil(n / ALIGN) * ALIGN;
+  var ShelfPacker = class {
+    constructor(size = ATLAS_PAGE) {
+      __publicField(this, "size", size);
+      __publicField(this, "shelves", []);
+    }
+    /** The top of the space under the last shelf. */
+    get top() {
+      const last = this.shelves[this.shelves.length - 1];
+      return last ? last.y + last.h : 0;
+    }
+    /** Whether nothing is on the page. */
+    get empty() {
+      return this.shelves.length === 0;
+    }
+    place(w, h) {
+      if (w <= 0 || h <= 0 || w > this.size || h > this.size) return null;
+      let fit = null;
+      for (const shelf of this.shelves) {
+        if (shelf.h < h || fit && fit.shelf.h <= shelf.h) continue;
+        const span = shelf.spans.findIndex((s) => !s.used && s.w >= w);
+        if (span >= 0) fit = { shelf, span };
+        else if (this.size - shelf.end >= w) fit = { shelf, span: -1 };
+      }
+      const fresh = this.top + h <= this.size;
+      if (!fit || fit.shelf.h > h * 1.5 && fresh) {
+        if (!fresh) return fit ? this.take(fit.shelf, fit.span, w, h) : null;
+        const shelf = { y: this.top, h, spans: [], end: 0 };
+        this.shelves.push(shelf);
+        return this.take(shelf, -1, w, h);
+      }
+      return this.take(fit.shelf, fit.span, w, h);
+    }
+    take(shelf, at, w, h) {
+      if (at < 0) {
+        shelf.spans.push({ x: shelf.end, w, used: true });
+        shelf.end += w;
+        return { x: shelf.end - w, y: shelf.y, w, h };
+      }
+      const span = shelf.spans[at];
+      if (span.w > w) shelf.spans.splice(at + 1, 0, { x: span.x + w, w: span.w - w, used: false });
+      span.w = w;
+      span.used = true;
+      return { x: span.x, y: shelf.y, w, h };
+    }
+    free(rect) {
+      const s = this.shelves.findIndex((sh) => sh.y === rect.y);
+      const shelf = this.shelves[s];
+      if (!shelf) return;
+      const i = shelf.spans.findIndex((sp) => sp.x === rect.x && sp.used);
+      if (i < 0) return;
+      shelf.spans[i].used = false;
+      const next = shelf.spans[i + 1];
+      if (next && !next.used) {
+        shelf.spans[i].w += next.w;
+        shelf.spans.splice(i + 1, 1);
+      }
+      const before = shelf.spans[i - 1];
+      if (before && !before.used) {
+        before.w += shelf.spans[i].w;
+        shelf.spans.splice(i, 1);
+      }
+      while (shelf.spans.length && !shelf.spans[shelf.spans.length - 1].used) shelf.end = shelf.spans.pop().x;
+      while (this.shelves.length && this.shelves[this.shelves.length - 1].spans.length === 0) this.shelves.pop();
+    }
+  };
+  var VERTEX = (
+    /* glsl */
+    `
+attribute vec4 labelUv;
+attribute vec4 labelLook;
+attribute vec4 labelTint;
+varying vec2 vLabelUv;
+varying vec4 vLabelTint;
+#include <common>
+#include <fog_pars_vertex>
+#include <logdepthbuf_pars_vertex>
+#include <clipping_planes_pars_vertex>
+void main() {
+	vLabelUv = mix( labelUv.xy, labelUv.zw, uv );
+	vLabelTint = labelTint;
+	// three's sprite.glsl, with the instance's world matrix for the sprite's: its middle, its size, facing the eye.
+	vec4 mvPosition = viewMatrix * vec4( instanceMatrix[ 3 ].xyz, 1.0 );
+	vec2 scale = vec2( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ) );
+	if ( labelLook.w < 0.5 ) {
+		bool isPerspective = isPerspectiveMatrix( projectionMatrix );
+		if ( isPerspective ) scale *= - mvPosition.z;
+	}
+	vec2 alignedPosition = ( position.xy - ( labelLook.xy - vec2( 0.5 ) ) ) * scale;
+	vec2 rotatedPosition;
+	rotatedPosition.x = cos( labelLook.z ) * alignedPosition.x - sin( labelLook.z ) * alignedPosition.y;
+	rotatedPosition.y = sin( labelLook.z ) * alignedPosition.x + cos( labelLook.z ) * alignedPosition.y;
+	mvPosition.xy += rotatedPosition;
+	gl_Position = projectionMatrix * mvPosition;
+	#include <logdepthbuf_vertex>
+	#include <clipping_planes_vertex>
+	#include <fog_vertex>
+}
+`
+  );
+  var FRAGMENT = (
+    /* glsl */
+    `
+uniform sampler2D atlas;
+varying vec2 vLabelUv;
+varying vec4 vLabelTint;
+#include <common>
+#include <fog_pars_fragment>
+#include <logdepthbuf_pars_fragment>
+#include <clipping_planes_pars_fragment>
+void main() {
+	vec4 diffuseColor = vLabelTint;
+	#include <clipping_planes_fragment>
+	vec3 outgoingLight = vec3( 0.0 );
+	#include <logdepthbuf_fragment>
+	diffuseColor *= texture2D( atlas, vLabelUv );
+	outgoingLight = diffuseColor.rgb;
+	#include <opaque_fragment>
+	#include <tonemapping_fragment>
+	#include <colorspace_fragment>
+	#include <fog_fragment>
+}
+`
+  );
+  var flagsOf = (m) => (m.depthTest ? 1 : 0) | (m.depthWrite ? 2 : 0) | (m.transparent ? 4 : 0) | (m.fog ? 8 : 0) | (m.toneMapped ? 16 : 0);
+  var AtlasBatch = class {
+    constructor(scene, page, state) {
+      __publicField(this, "scene", scene);
+      __publicField(this, "page", page);
+      __publicField(this, "state", state);
+      __publicField(this, "holder", new Group());
+      __publicField(this, "mesh");
+      __publicField(this, "material");
+      /** This frame's labels in it, farthest first once written. */
+      __publicField(this, "members", []);
+      __publicField(this, "capacity", 0);
+      __publicField(this, "uv");
+      __publicField(this, "look");
+      __publicField(this, "tint");
+      __publicField(this, "sphere", new Sphere());
+      const uniforms = UniformsUtils.merge([UniformsLib.fog]);
+      uniforms.atlas = { value: page.texture };
+      this.material = new ShaderMaterial({
+        name: "nswp label atlas",
+        uniforms,
+        vertexShader: VERTEX,
+        fragmentShader: FRAGMENT,
+        depthTest: (state.flags & 1) !== 0,
+        depthWrite: (state.flags & 2) !== 0,
+        transparent: (state.flags & 4) !== 0,
+        fog: (state.flags & 8) !== 0,
+        toneMapped: (state.flags & 16) !== 0,
+        blending: state.blending,
+        clipping: true
+      });
+      this.holder.name = "nswp-label-batch";
+      this.holder.renderOrder = state.groupOrder;
+      this.holder.matrixAutoUpdate = false;
+      this.holder.matrixWorldAutoUpdate = false;
+      this.mesh = this.makeMesh(16);
+    }
+    makeMesh(capacity) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
+      geometry.setAttribute("uv", new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+      geometry.setIndex([0, 1, 2, 0, 2, 3]);
+      const attribute = () => new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
+      this.uv = attribute();
+      this.look = attribute();
+      this.tint = attribute();
+      geometry.setAttribute("labelUv", this.uv);
+      geometry.setAttribute("labelLook", this.look);
+      geometry.setAttribute("labelTint", this.tint);
+      const mesh = new InstancedMesh(geometry, this.material, capacity);
+      mesh.name = `nswp label atlas page ${this.page.index}`;
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      mesh.count = 0;
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      mesh.raycast = () => {
+      };
+      mesh.matrixAutoUpdate = false;
+      mesh.matrixWorldAutoUpdate = false;
+      mesh.renderOrder = this.state.renderOrder;
+      mesh.layers.mask = this.state.layers;
+      mesh.userData.nswpNoHit = true;
+      mesh.boundingSphere = this.sphere;
+      this.capacity = capacity;
+      return mesh;
+    }
+    /** Write this frame's labels in, the farthest first (three's order for things seen through), and say how many. */
+    write() {
+      const m = this.members;
+      const n = m.length;
+      for (let i = 1; i < n; i++) {
+        const l = m[i];
+        let j = i - 1;
+        while (j >= 0 && (m[j].depth < l.depth || m[j].depth === l.depth && m[j].id > l.id)) {
+          m[j + 1] = m[j];
+          j--;
+        }
+        m[j + 1] = l;
+      }
+      if (n > this.capacity) {
+        let capacity = this.capacity;
+        while (capacity < n) capacity *= 2;
+        this.holder.remove(this.mesh);
+        this.mesh.geometry.dispose();
+        this.mesh.dispose();
+        this.mesh = this.makeMesh(capacity);
+      }
+      if (!this.mesh.parent) this.holder.add(this.mesh);
+      const mesh = this.mesh;
+      const matrices = mesh.instanceMatrix.array;
+      const uv = this.uv.array;
+      const look = this.look.array;
+      const tint = this.tint.array;
+      let changed = mesh.count !== n;
+      let cx = 0;
+      let cy = 0;
+      let cz = 0;
+      for (let i = 0; i < n; i++) {
+        const label = m[i];
+        const e = label.matrixWorld.elements;
+        for (let k = 0; k < 16; k++) {
+          if (matrices[i * 16 + k] !== e[k]) {
+            matrices[i * 16 + k] = e[k];
+            changed = true;
+          }
+        }
+        cx += e[12];
+        cy += e[13];
+        cz += e[14];
+        const s = label.slot;
+        const p = s.page.texture.image.width;
+        const left = (s.rect.x + s.padX) / p;
+        const top = 1 - (s.rect.y + s.padY) / p;
+        changed = put4(uv, i, left, top - s.h / p, left + s.w / p, top) || changed;
+        const mat = label.material;
+        changed = put4(look, i, label.center.x, label.center.y, mat.rotation, mat.sizeAttenuation ? 1 : 0) || changed;
+        changed = put4(tint, i, mat.color.r, mat.color.g, mat.color.b, mat.opacity) || changed;
+      }
+      mesh.count = n;
+      mesh.visible = n > 0;
+      if (!n || !changed) return;
+      this.sphere.center.set(cx / n, cy / n, cz / n);
+      let r = 0;
+      for (let i = 0; i < n; i++) {
+        const e = m[i].matrixWorld.elements;
+        const half = Math.hypot(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6])) / 2;
+        r = Math.max(r, Math.hypot(e[12] - this.sphere.center.x, e[13] - this.sphere.center.y, e[14] - this.sphere.center.z) + half);
+      }
+      this.sphere.radius = r;
+      for (const a of [mesh.instanceMatrix, this.uv, this.look, this.tint]) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, n * a.itemSize);
+        a.needsUpdate = true;
+      }
+    }
+    dispose() {
+      this.holder.removeFromParent();
+      this.mesh.geometry.dispose();
+      this.mesh.dispose();
+      this.material.dispose();
+    }
+  };
+  function put4(a, i, x, y, z, w) {
+    const o = i * 4;
+    if (a[o] === Math.fround(x) && a[o + 1] === Math.fround(y) && a[o + 2] === Math.fround(z) && a[o + 3] === Math.fround(w)) return false;
+    a[o] = x;
+    a[o + 1] = y;
+    a[o + 2] = z;
+    a[o + 3] = w;
+    return true;
+  }
+  var AtlasLabel = class extends Sprite {
+    constructor(atlas, text2, maker, params) {
+      const canvas = document.createElement("canvas");
+      maker.paint(canvas, text2);
+      const map = new CanvasTexture(canvas);
+      map.colorSpace = SRGBColorSpace;
+      super(new SpriteMaterial({ map, ...params }));
+      __publicField(this, "atlas", atlas);
+      __publicField(this, "maker", maker);
+      __publicField(this, "canvas");
+      __publicField(this, "text");
+      __publicField(this, "slot", null);
+      /** Its rectangle is to be sent again. */
+      __publicField(this, "dirty", false);
+      /** How far it is along the camera's view this frame: the farthest are drawn first. */
+      __publicField(this, "depth", 0);
+      /** What its material's `visible` was last set to: three reads `false` while the atlas draws it. */
+      __publicField(this, "shown", true);
+      /** The mesh it went in last frame, and the state that chose it. */
+      __publicField(this, "batch", null);
+      __publicField(this, "state", { flags: -1, blending: NormalBlending, renderOrder: 0, groupOrder: 0, layers: 0 });
+      this.canvas = canvas;
+      this.text = text2;
+      this.shown = this.material.visible;
+      Object.defineProperty(this.material, "visible", {
+        configurable: true,
+        enumerable: true,
+        get: () => this.slot ? false : this.shown,
+        set: (v2) => {
+          this.shown = v2;
+        }
+      });
+      maker.shape(this, canvas);
+      this.material.addEventListener("dispose", () => atlas.remove(this));
+      this.addEventListener("added", () => atlas.notice(this));
+      atlas.add(this);
+    }
+    /** Its words drawn again: its own rectangle repainted, or a new one where it no longer fits its own. */
+    setText(text2) {
+      this.text = text2;
+      repaint(this, this.maker, this.canvas, text2);
+      this.atlas.redrawn(this);
+    }
+    updateMatrixWorld(force) {
+      super.updateMatrixWorld(force);
+      if (this.slot) this.atlas.notice(this);
+    }
+  };
+  var LabelAtlas = class {
+    constructor(pageSize = ATLAS_PAGE) {
+      __publicField(this, "pageSize", pageSize);
+      __publicField(this, "pages", []);
+      __publicField(this, "labels", []);
+      __publicField(this, "scenes", /* @__PURE__ */ new WeakMap());
+      __publicField(this, "hooked", /* @__PURE__ */ new WeakSet());
+      __publicField(this, "renderer", null);
+      __publicField(this, "watched", /* @__PURE__ */ new WeakSet());
+      __publicField(this, "scratch", null);
+      __publicField(this, "scratchTexture", null);
+      __publicField(this, "at", new Vector2());
+    }
+    /** A label placed on a page, or left to draw itself where it is too big for one. */
+    add(label) {
+      this.labels.push(label);
+      this.place(label);
+    }
+    remove(label) {
+      const i = this.labels.indexOf(label);
+      if (i < 0) return;
+      this.labels.splice(i, 1);
+      this.unplace(label);
+    }
+    /** Its canvas changed: kept in its rectangle where it still fits, else moved to one that does. */
+    redrawn(label) {
+      if (!this.labels.includes(label)) return;
+      const s = label.slot;
+      const w = label.canvas.width;
+      const h = label.canvas.height;
+      if (s && w <= s.rect.w - 2 * s.padX && h <= s.rect.h - 2 * s.padY) {
+        s.w = w;
+        s.h = h;
+        label.dirty = true;
+        return;
+      }
+      this.unplace(label);
+      this.place(label);
+    }
+    place(label) {
+      const w = label.canvas.width;
+      const h = label.canvas.height;
+      const size = this.pageSize;
+      if (!(w > 0 && h > 0 && w <= size && h <= size)) return;
+      const padX = w + 2 * ATLAS_GUTTER <= size ? ATLAS_GUTTER : 0;
+      const padY = h + 2 * ATLAS_GUTTER <= size ? ATLAS_GUTTER : 0;
+      const rw = padX ? Math.min(size, aligned(w + 2 * padX)) : w;
+      const rh = padY ? Math.min(size, aligned(h + 2 * padY)) : h;
+      for (const page of [...this.pages, null]) {
+        const p = page ?? this.newPage();
+        const rect = p.packer.place(rw, rh);
+        if (!rect) continue;
+        label.slot = { page: p, rect, padX, padY, w, h };
+        label.dirty = true;
+        return;
+      }
+    }
+    unplace(label) {
+      if (!label.slot) return;
+      label.slot.page.packer.free(label.slot.rect);
+      label.slot = null;
+      label.dirty = false;
+      label.batch = null;
+    }
+    newPage() {
+      const size = this.pageSize;
+      const texture = new DataTexture(null, size, size, RGBAFormat, UnsignedByteType);
+      texture.colorSpace = SRGBColorSpace;
+      texture.flipY = true;
+      texture.unpackAlignment = 4;
+      texture.magFilter = LinearFilter;
+      texture.minFilter = LinearMipmapLinearFilter;
+      texture.generateMipmaps = true;
+      texture.source.dataReady = false;
+      texture.name = `nswp label atlas page ${this.pages.length}`;
+      texture.needsUpdate = true;
+      const page = { index: this.pages.length, texture, packer: new ShelfPacker(size) };
+      this.pages.push(page);
+      return page;
+    }
+    /** A label is in the world: its scene is drawn through the atlas from now on. */
+    notice(label) {
+      let root = label;
+      while (root.parent) root = root.parent;
+      if (root.isScene) this.hook(root);
+    }
+    /**
+     * Each time the scene is drawn, after three has worked out where everything is and before it chooses what to draw:
+     * three's `scene.onBeforeRender`. A world's own is kept and called first, set before or after.
+     */
+    hook(scene) {
+      if (this.hooked.has(scene)) return;
+      this.hooked.add(scene);
+      onSceneFrame(scene, (renderer, _scene, camera) => this.frame(renderer, scene, camera));
+    }
+    /** The meshes drawing this scene's labels (for tests and the draw-budget trial). */
+    batchesOf(scene) {
+      return [...this.scenes.get(scene)?.batches.values() ?? []];
+    }
+    /** One drawing of `scene` by `camera`: rectangles sent where words changed, and every visible label put in its mesh. */
+    frame(renderer, scene, camera) {
+      this.send(renderer);
+      let own2 = this.scenes.get(scene);
+      if (!own2) {
+        const root = new Group();
+        root.name = "nswp-label-atlas";
+        root.matrixAutoUpdate = false;
+        root.matrixWorldAutoUpdate = false;
+        root.userData.nswpNoHit = true;
+        own2 = { root, batches: /* @__PURE__ */ new Map() };
+        this.scenes.set(scene, own2);
+      }
+      if (own2.root.parent !== scene) scene.add(own2.root);
+      for (const b of own2.batches.values()) b.members.length = 0;
+      const c = camera.matrixWorld.elements;
+      for (const label of this.labels) {
+        const slot = label.slot;
+        if (!slot || !label.visible || !label.shown || !(label.material.opacity > 0)) continue;
+        let o = label.parent;
+        let group = null;
+        let top = label;
+        for (; o; o = o.parent) {
+          if (!o.visible) break;
+          if (group === null && o.isGroup) group = o.renderOrder;
+          top = o;
+        }
+        if (o || top !== scene) continue;
+        const batch = this.batchFor(own2, scene, label, slot.page, group ?? 0);
+        const e = label.matrixWorld.elements;
+        label.depth = -((e[12] - c[12]) * c[8] + (e[13] - c[13]) * c[9] + (e[14] - c[14]) * c[10]);
+        batch.members.push(label);
+      }
+      for (const b of own2.batches.values()) {
+        if (!b.holder.parent) own2.root.add(b.holder);
+        b.write();
+      }
+    }
+    batchFor(own2, scene, label, page, groupOrder) {
+      const m = label.material;
+      const s = label.state;
+      const flags = flagsOf(m);
+      const b = label.batch;
+      if (b && b.scene === scene && b.page === page && s.flags === flags && s.blending === m.blending && s.renderOrder === label.renderOrder && s.groupOrder === groupOrder && s.layers === label.layers.mask) return b;
+      s.flags = flags;
+      s.blending = m.blending;
+      s.renderOrder = label.renderOrder;
+      s.groupOrder = groupOrder;
+      s.layers = label.layers.mask;
+      const key = `${page.index}:${flags}:${s.blending}:${s.renderOrder}:${groupOrder}:${s.layers}`;
+      let batch = own2.batches.get(key);
+      if (!batch) {
+        batch = new AtlasBatch(scene, page, { ...s });
+        own2.batches.set(key, batch);
+      }
+      label.batch = batch;
+      return batch;
+    }
+    /** Every label's rectangle whose words changed, sent on its own; a page's smaller pictures made once, after its last. */
+    send(renderer) {
+      if (renderer !== this.renderer) {
+        this.renderer = renderer;
+        for (const l of this.labels) if (l.slot) l.dirty = true;
+      }
+      const canvas = renderer.domElement;
+      if (canvas && !this.watched.has(canvas)) {
+        this.watched.add(canvas);
+        canvas.addEventListener?.("webglcontextrestored", () => {
+          for (const l of this.labels) if (l.slot) l.dirty = true;
+        });
+      }
+      let last = null;
+      for (const l of this.labels) if (l.dirty && l.slot) (last ?? (last = /* @__PURE__ */ new Map())).set(l.slot.page, l);
+      if (!last) return;
+      for (const l of this.labels) {
+        if (!l.dirty || !l.slot) continue;
+        const { page, rect } = l.slot;
+        const scratch = this.paint(l);
+        page.texture.mipmapsAutoUpdate = last.get(page) === l;
+        renderer.copyTextureToTexture(scratch, page.texture, null, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
+        page.texture.mipmapsAutoUpdate = true;
+        l.dirty = false;
+      }
+    }
+    /** A label's rectangle, drawn on a canvas of its size: its canvas, and its edges drawn again into the gutter. */
+    paint(label) {
+      const s = label.slot;
+      const c = this.scratch ?? (this.scratch = document.createElement("canvas"));
+      const texture = this.scratchTexture ?? (this.scratchTexture = new CanvasTexture(c));
+      c.width = s.rect.w;
+      c.height = s.rect.h;
+      const g = c.getContext("2d");
+      g.clearRect(0, 0, c.width, c.height);
+      g.imageSmoothingEnabled = false;
+      const src = label.canvas;
+      const { padX, padY, w, h } = s;
+      g.drawImage(src, padX, padY);
+      const below = s.rect.h - padY - h;
+      if (padY) g.drawImage(src, 0, 0, w, 1, padX, 0, w, padY);
+      if (below > 0) g.drawImage(src, 0, h - 1, w, 1, padX, padY + h, w, below);
+      const right = s.rect.w - padX - w;
+      if (padX) g.drawImage(c, padX, 0, 1, s.rect.h, 0, 0, padX, s.rect.h);
+      if (right > 0) g.drawImage(c, padX + w - 1, 0, 1, s.rect.h, padX + w, 0, right, s.rect.h);
+      return texture;
+    }
+  };
+  var labelAtlas = new LabelAtlas();
+  var makers = /* @__PURE__ */ new WeakMap();
+  function makeLabel(text2, maker, params, opts = {}, atlas = labelAtlas) {
+    if (opts.atlas !== false) return new AtlasLabel(atlas, text2, maker, params);
+    const canvas = document.createElement("canvas");
+    maker.paint(canvas, text2);
+    const map = new CanvasTexture(canvas);
+    map.colorSpace = SRGBColorSpace;
+    const sprite = new Sprite(new SpriteMaterial({ map, ...params }));
+    maker.shape(sprite, canvas);
+    makers.set(sprite, { maker, text: text2 });
+    return sprite;
+  }
+  function setLabelText(sprite, text2) {
+    if (sprite instanceof AtlasLabel) {
+      if (sprite.text !== text2) sprite.setText(text2);
+      return true;
+    }
+    const own2 = makers.get(sprite);
+    const map = sprite.material.map;
+    if (!own2 || !map) return false;
+    if (own2.text === text2) return true;
+    own2.text = text2;
+    repaint(sprite, own2.maker, map.image, text2);
+    return true;
+  }
+  function repaint(sprite, maker, canvas, text2) {
+    const w = canvas.width;
+    const h = canvas.height;
+    maker.paint(canvas, text2);
+    maker.shape(sprite, canvas);
+    const was = sprite.material.map;
+    if (canvas.width === w && canvas.height === h) {
+      was.needsUpdate = true;
+      return;
+    }
+    const map = new CanvasTexture(canvas);
+    map.colorSpace = was.colorSpace;
+    sprite.material.map = map;
+    sprite.material.needsUpdate = true;
+    was.dispose();
+  }
+
   // packages/sdk/src/held-hands.ts
   function heldModelOn(grip) {
     const group = grip?.children.find((c) => c.name === "nswp-held-hand");
@@ -62325,7 +62925,7 @@ if (fuv.x <= 1.0) {
     sprite.userData.nswpNoHit = true;
     return sprite;
   }
-  var repaint = (sprite, paint2) => {
+  var repaint2 = (sprite, paint2) => {
     const map = sprite.material.map;
     if (!map) return;
     const canvas = map.image;
@@ -62477,7 +63077,7 @@ if (fuv.x <= 1.0) {
     const paintOwn = () => {
       const down = own2.downUntil > 0;
       const growing = own2.regenAt ? (clock - own2.regenAt) / HEALTH.regenSeconds : 0;
-      repaint(ownBar, (g, cw, ch) => paintHealth(g, cw, ch, { value: own2.value, full: own2.full, accent: accent(), growing, down }));
+      repaint2(ownBar, (g, cw, ch) => paintHealth(g, cw, ch, { value: own2.value, full: own2.full, accent: accent(), growing, down }));
       own2.painted = clock;
     };
     const sayState = () => {
@@ -62847,7 +63447,7 @@ if (fuv.x <= 1.0) {
       text2 = [countWords(), scriptWords].filter((t) => t).join(" \xB7 ");
       words2 = text2;
       if (wordsSprite) {
-        repaint(wordsSprite, (g, cw, ch) => {
+        repaint2(wordsSprite, (g, cw, ch) => {
           if (!text2) return;
           g.font = "600 44px system-ui, sans-serif";
           g.textAlign = "center";
@@ -63174,7 +63774,7 @@ if (fuv.x <= 1.0) {
           shown5.full = Math.min(state.full, 12);
           shown5.until = clock + (state.value < state.full ? 30 : 2);
           person.over.add(shown5.sprite);
-          repaint(shown5.sprite, (g, cw, ch) => paintHealth(g, cw, ch, { value: Math.min(shown5.value, shown5.full), full: shown5.full, accent: accent(), down: shown5.value === 0, heart: false }));
+          repaint2(shown5.sprite, (g, cw, ch) => paintHealth(g, cw, ch, { value: Math.min(shown5.value, shown5.full), full: shown5.full, accent: accent(), down: shown5.value === 0, heart: false }));
           return;
         }
         const hit = parseHit(said3);
@@ -63977,606 +64577,6 @@ if (fuv.x <= 1.0) {
   function headYaw(q2) {
     const ahead = new Vector3(0, 0, -1).applyQuaternion(new Quaternion(q2.x, q2.y, q2.z, q2.w));
     return Math.atan2(-ahead.x, -ahead.z);
-  }
-
-  // packages/sdk/src/scene-frame.ts
-  var hooked = /* @__PURE__ */ new WeakMap();
-  function onSceneFrame(scene, run2) {
-    let runs = hooked.get(scene);
-    if (!runs) {
-      const list = [];
-      runs = list;
-      hooked.set(scene, list);
-      let own2 = scene.onBeforeRender;
-      const fire = function(...args) {
-        own2.apply(this, args);
-        for (const r of list) r(args[0], scene, args[2]);
-      };
-      Object.defineProperty(scene, "onBeforeRender", {
-        configurable: true,
-        enumerable: true,
-        get: () => fire,
-        set: (fn) => {
-          own2 = fn;
-        }
-      });
-    }
-    if (!runs.includes(run2)) runs.push(run2);
-  }
-
-  // packages/sdk/src/label-atlas.ts
-  var ATLAS_PAGE = 2064;
-  var ATLAS_GUTTER = 4;
-  var ALIGN = 4;
-  var aligned = (n) => Math.ceil(n / ALIGN) * ALIGN;
-  var ShelfPacker = class {
-    constructor(size = ATLAS_PAGE) {
-      __publicField(this, "size", size);
-      __publicField(this, "shelves", []);
-    }
-    /** The top of the space under the last shelf. */
-    get top() {
-      const last = this.shelves[this.shelves.length - 1];
-      return last ? last.y + last.h : 0;
-    }
-    /** Whether nothing is on the page. */
-    get empty() {
-      return this.shelves.length === 0;
-    }
-    place(w, h) {
-      if (w <= 0 || h <= 0 || w > this.size || h > this.size) return null;
-      let fit = null;
-      for (const shelf of this.shelves) {
-        if (shelf.h < h || fit && fit.shelf.h <= shelf.h) continue;
-        const span = shelf.spans.findIndex((s) => !s.used && s.w >= w);
-        if (span >= 0) fit = { shelf, span };
-        else if (this.size - shelf.end >= w) fit = { shelf, span: -1 };
-      }
-      const fresh = this.top + h <= this.size;
-      if (!fit || fit.shelf.h > h * 1.5 && fresh) {
-        if (!fresh) return fit ? this.take(fit.shelf, fit.span, w, h) : null;
-        const shelf = { y: this.top, h, spans: [], end: 0 };
-        this.shelves.push(shelf);
-        return this.take(shelf, -1, w, h);
-      }
-      return this.take(fit.shelf, fit.span, w, h);
-    }
-    take(shelf, at, w, h) {
-      if (at < 0) {
-        shelf.spans.push({ x: shelf.end, w, used: true });
-        shelf.end += w;
-        return { x: shelf.end - w, y: shelf.y, w, h };
-      }
-      const span = shelf.spans[at];
-      if (span.w > w) shelf.spans.splice(at + 1, 0, { x: span.x + w, w: span.w - w, used: false });
-      span.w = w;
-      span.used = true;
-      return { x: span.x, y: shelf.y, w, h };
-    }
-    free(rect) {
-      const s = this.shelves.findIndex((sh) => sh.y === rect.y);
-      const shelf = this.shelves[s];
-      if (!shelf) return;
-      const i = shelf.spans.findIndex((sp) => sp.x === rect.x && sp.used);
-      if (i < 0) return;
-      shelf.spans[i].used = false;
-      const next = shelf.spans[i + 1];
-      if (next && !next.used) {
-        shelf.spans[i].w += next.w;
-        shelf.spans.splice(i + 1, 1);
-      }
-      const before = shelf.spans[i - 1];
-      if (before && !before.used) {
-        before.w += shelf.spans[i].w;
-        shelf.spans.splice(i, 1);
-      }
-      while (shelf.spans.length && !shelf.spans[shelf.spans.length - 1].used) shelf.end = shelf.spans.pop().x;
-      while (this.shelves.length && this.shelves[this.shelves.length - 1].spans.length === 0) this.shelves.pop();
-    }
-  };
-  var VERTEX = (
-    /* glsl */
-    `
-attribute vec4 labelUv;
-attribute vec4 labelLook;
-attribute vec4 labelTint;
-varying vec2 vLabelUv;
-varying vec4 vLabelTint;
-#include <common>
-#include <fog_pars_vertex>
-#include <logdepthbuf_pars_vertex>
-#include <clipping_planes_pars_vertex>
-void main() {
-	vLabelUv = mix( labelUv.xy, labelUv.zw, uv );
-	vLabelTint = labelTint;
-	// three's sprite.glsl, with the instance's world matrix for the sprite's: its middle, its size, facing the eye.
-	vec4 mvPosition = viewMatrix * vec4( instanceMatrix[ 3 ].xyz, 1.0 );
-	vec2 scale = vec2( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ) );
-	if ( labelLook.w < 0.5 ) {
-		bool isPerspective = isPerspectiveMatrix( projectionMatrix );
-		if ( isPerspective ) scale *= - mvPosition.z;
-	}
-	vec2 alignedPosition = ( position.xy - ( labelLook.xy - vec2( 0.5 ) ) ) * scale;
-	vec2 rotatedPosition;
-	rotatedPosition.x = cos( labelLook.z ) * alignedPosition.x - sin( labelLook.z ) * alignedPosition.y;
-	rotatedPosition.y = sin( labelLook.z ) * alignedPosition.x + cos( labelLook.z ) * alignedPosition.y;
-	mvPosition.xy += rotatedPosition;
-	gl_Position = projectionMatrix * mvPosition;
-	#include <logdepthbuf_vertex>
-	#include <clipping_planes_vertex>
-	#include <fog_vertex>
-}
-`
-  );
-  var FRAGMENT = (
-    /* glsl */
-    `
-uniform sampler2D atlas;
-varying vec2 vLabelUv;
-varying vec4 vLabelTint;
-#include <common>
-#include <fog_pars_fragment>
-#include <logdepthbuf_pars_fragment>
-#include <clipping_planes_pars_fragment>
-void main() {
-	vec4 diffuseColor = vLabelTint;
-	#include <clipping_planes_fragment>
-	vec3 outgoingLight = vec3( 0.0 );
-	#include <logdepthbuf_fragment>
-	diffuseColor *= texture2D( atlas, vLabelUv );
-	outgoingLight = diffuseColor.rgb;
-	#include <opaque_fragment>
-	#include <tonemapping_fragment>
-	#include <colorspace_fragment>
-	#include <fog_fragment>
-}
-`
-  );
-  var flagsOf = (m) => (m.depthTest ? 1 : 0) | (m.depthWrite ? 2 : 0) | (m.transparent ? 4 : 0) | (m.fog ? 8 : 0) | (m.toneMapped ? 16 : 0);
-  var AtlasBatch = class {
-    constructor(scene, page, state) {
-      __publicField(this, "scene", scene);
-      __publicField(this, "page", page);
-      __publicField(this, "state", state);
-      __publicField(this, "holder", new Group());
-      __publicField(this, "mesh");
-      __publicField(this, "material");
-      /** This frame's labels in it, farthest first once written. */
-      __publicField(this, "members", []);
-      __publicField(this, "capacity", 0);
-      __publicField(this, "uv");
-      __publicField(this, "look");
-      __publicField(this, "tint");
-      __publicField(this, "sphere", new Sphere());
-      const uniforms = UniformsUtils.merge([UniformsLib.fog]);
-      uniforms.atlas = { value: page.texture };
-      this.material = new ShaderMaterial({
-        name: "nswp label atlas",
-        uniforms,
-        vertexShader: VERTEX,
-        fragmentShader: FRAGMENT,
-        depthTest: (state.flags & 1) !== 0,
-        depthWrite: (state.flags & 2) !== 0,
-        transparent: (state.flags & 4) !== 0,
-        fog: (state.flags & 8) !== 0,
-        toneMapped: (state.flags & 16) !== 0,
-        blending: state.blending,
-        clipping: true
-      });
-      this.holder.name = "nswp-label-batch";
-      this.holder.renderOrder = state.groupOrder;
-      this.holder.matrixAutoUpdate = false;
-      this.holder.matrixWorldAutoUpdate = false;
-      this.mesh = this.makeMesh(16);
-    }
-    makeMesh(capacity) {
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
-      geometry.setAttribute("uv", new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
-      geometry.setIndex([0, 1, 2, 0, 2, 3]);
-      const attribute = () => new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
-      this.uv = attribute();
-      this.look = attribute();
-      this.tint = attribute();
-      geometry.setAttribute("labelUv", this.uv);
-      geometry.setAttribute("labelLook", this.look);
-      geometry.setAttribute("labelTint", this.tint);
-      const mesh = new InstancedMesh(geometry, this.material, capacity);
-      mesh.name = `nswp label atlas page ${this.page.index}`;
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-      mesh.count = 0;
-      mesh.visible = false;
-      mesh.frustumCulled = false;
-      mesh.raycast = () => {
-      };
-      mesh.matrixAutoUpdate = false;
-      mesh.matrixWorldAutoUpdate = false;
-      mesh.renderOrder = this.state.renderOrder;
-      mesh.layers.mask = this.state.layers;
-      mesh.userData.nswpNoHit = true;
-      mesh.boundingSphere = this.sphere;
-      this.capacity = capacity;
-      return mesh;
-    }
-    /** Write this frame's labels in, the farthest first (three's order for things seen through), and say how many. */
-    write() {
-      const m = this.members;
-      const n = m.length;
-      for (let i = 1; i < n; i++) {
-        const l = m[i];
-        let j = i - 1;
-        while (j >= 0 && (m[j].depth < l.depth || m[j].depth === l.depth && m[j].id > l.id)) {
-          m[j + 1] = m[j];
-          j--;
-        }
-        m[j + 1] = l;
-      }
-      if (n > this.capacity) {
-        let capacity = this.capacity;
-        while (capacity < n) capacity *= 2;
-        this.holder.remove(this.mesh);
-        this.mesh.geometry.dispose();
-        this.mesh.dispose();
-        this.mesh = this.makeMesh(capacity);
-      }
-      if (!this.mesh.parent) this.holder.add(this.mesh);
-      const mesh = this.mesh;
-      const matrices = mesh.instanceMatrix.array;
-      const uv = this.uv.array;
-      const look = this.look.array;
-      const tint = this.tint.array;
-      let changed = mesh.count !== n;
-      let cx = 0;
-      let cy = 0;
-      let cz = 0;
-      for (let i = 0; i < n; i++) {
-        const label = m[i];
-        const e = label.matrixWorld.elements;
-        for (let k = 0; k < 16; k++) {
-          if (matrices[i * 16 + k] !== e[k]) {
-            matrices[i * 16 + k] = e[k];
-            changed = true;
-          }
-        }
-        cx += e[12];
-        cy += e[13];
-        cz += e[14];
-        const s = label.slot;
-        const p = s.page.texture.image.width;
-        const left = (s.rect.x + s.padX) / p;
-        const top = 1 - (s.rect.y + s.padY) / p;
-        changed = put4(uv, i, left, top - s.h / p, left + s.w / p, top) || changed;
-        const mat = label.material;
-        changed = put4(look, i, label.center.x, label.center.y, mat.rotation, mat.sizeAttenuation ? 1 : 0) || changed;
-        changed = put4(tint, i, mat.color.r, mat.color.g, mat.color.b, mat.opacity) || changed;
-      }
-      mesh.count = n;
-      mesh.visible = n > 0;
-      if (!n || !changed) return;
-      this.sphere.center.set(cx / n, cy / n, cz / n);
-      let r = 0;
-      for (let i = 0; i < n; i++) {
-        const e = m[i].matrixWorld.elements;
-        const half = Math.hypot(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6])) / 2;
-        r = Math.max(r, Math.hypot(e[12] - this.sphere.center.x, e[13] - this.sphere.center.y, e[14] - this.sphere.center.z) + half);
-      }
-      this.sphere.radius = r;
-      for (const a of [mesh.instanceMatrix, this.uv, this.look, this.tint]) {
-        a.clearUpdateRanges();
-        a.addUpdateRange(0, n * a.itemSize);
-        a.needsUpdate = true;
-      }
-    }
-    dispose() {
-      this.holder.removeFromParent();
-      this.mesh.geometry.dispose();
-      this.mesh.dispose();
-      this.material.dispose();
-    }
-  };
-  function put4(a, i, x, y, z, w) {
-    const o = i * 4;
-    if (a[o] === Math.fround(x) && a[o + 1] === Math.fround(y) && a[o + 2] === Math.fround(z) && a[o + 3] === Math.fround(w)) return false;
-    a[o] = x;
-    a[o + 1] = y;
-    a[o + 2] = z;
-    a[o + 3] = w;
-    return true;
-  }
-  var AtlasLabel = class extends Sprite {
-    constructor(atlas, text2, maker, params) {
-      const canvas = document.createElement("canvas");
-      maker.paint(canvas, text2);
-      const map = new CanvasTexture(canvas);
-      map.colorSpace = SRGBColorSpace;
-      super(new SpriteMaterial({ map, ...params }));
-      __publicField(this, "atlas", atlas);
-      __publicField(this, "maker", maker);
-      __publicField(this, "canvas");
-      __publicField(this, "text");
-      __publicField(this, "slot", null);
-      /** Its rectangle is to be sent again. */
-      __publicField(this, "dirty", false);
-      /** How far it is along the camera's view this frame: the farthest are drawn first. */
-      __publicField(this, "depth", 0);
-      /** What its material's `visible` was last set to: three reads `false` while the atlas draws it. */
-      __publicField(this, "shown", true);
-      /** The mesh it went in last frame, and the state that chose it. */
-      __publicField(this, "batch", null);
-      __publicField(this, "state", { flags: -1, blending: NormalBlending, renderOrder: 0, groupOrder: 0, layers: 0 });
-      this.canvas = canvas;
-      this.text = text2;
-      this.shown = this.material.visible;
-      Object.defineProperty(this.material, "visible", {
-        configurable: true,
-        enumerable: true,
-        get: () => this.slot ? false : this.shown,
-        set: (v2) => {
-          this.shown = v2;
-        }
-      });
-      maker.shape(this, canvas);
-      this.material.addEventListener("dispose", () => atlas.remove(this));
-      this.addEventListener("added", () => atlas.notice(this));
-      atlas.add(this);
-    }
-    /** Its words drawn again: its own rectangle repainted, or a new one where it no longer fits its own. */
-    setText(text2) {
-      this.text = text2;
-      repaint2(this, this.maker, this.canvas, text2);
-      this.atlas.redrawn(this);
-    }
-    updateMatrixWorld(force) {
-      super.updateMatrixWorld(force);
-      if (this.slot) this.atlas.notice(this);
-    }
-  };
-  var LabelAtlas = class {
-    constructor(pageSize = ATLAS_PAGE) {
-      __publicField(this, "pageSize", pageSize);
-      __publicField(this, "pages", []);
-      __publicField(this, "labels", []);
-      __publicField(this, "scenes", /* @__PURE__ */ new WeakMap());
-      __publicField(this, "hooked", /* @__PURE__ */ new WeakSet());
-      __publicField(this, "renderer", null);
-      __publicField(this, "watched", /* @__PURE__ */ new WeakSet());
-      __publicField(this, "scratch", null);
-      __publicField(this, "scratchTexture", null);
-      __publicField(this, "at", new Vector2());
-    }
-    /** A label placed on a page, or left to draw itself where it is too big for one. */
-    add(label) {
-      this.labels.push(label);
-      this.place(label);
-    }
-    remove(label) {
-      const i = this.labels.indexOf(label);
-      if (i < 0) return;
-      this.labels.splice(i, 1);
-      this.unplace(label);
-    }
-    /** Its canvas changed: kept in its rectangle where it still fits, else moved to one that does. */
-    redrawn(label) {
-      if (!this.labels.includes(label)) return;
-      const s = label.slot;
-      const w = label.canvas.width;
-      const h = label.canvas.height;
-      if (s && w <= s.rect.w - 2 * s.padX && h <= s.rect.h - 2 * s.padY) {
-        s.w = w;
-        s.h = h;
-        label.dirty = true;
-        return;
-      }
-      this.unplace(label);
-      this.place(label);
-    }
-    place(label) {
-      const w = label.canvas.width;
-      const h = label.canvas.height;
-      const size = this.pageSize;
-      if (!(w > 0 && h > 0 && w <= size && h <= size)) return;
-      const padX = w + 2 * ATLAS_GUTTER <= size ? ATLAS_GUTTER : 0;
-      const padY = h + 2 * ATLAS_GUTTER <= size ? ATLAS_GUTTER : 0;
-      const rw = padX ? Math.min(size, aligned(w + 2 * padX)) : w;
-      const rh = padY ? Math.min(size, aligned(h + 2 * padY)) : h;
-      for (const page of [...this.pages, null]) {
-        const p = page ?? this.newPage();
-        const rect = p.packer.place(rw, rh);
-        if (!rect) continue;
-        label.slot = { page: p, rect, padX, padY, w, h };
-        label.dirty = true;
-        return;
-      }
-    }
-    unplace(label) {
-      if (!label.slot) return;
-      label.slot.page.packer.free(label.slot.rect);
-      label.slot = null;
-      label.dirty = false;
-      label.batch = null;
-    }
-    newPage() {
-      const size = this.pageSize;
-      const texture = new DataTexture(null, size, size, RGBAFormat, UnsignedByteType);
-      texture.colorSpace = SRGBColorSpace;
-      texture.flipY = true;
-      texture.unpackAlignment = 4;
-      texture.magFilter = LinearFilter;
-      texture.minFilter = LinearMipmapLinearFilter;
-      texture.generateMipmaps = true;
-      texture.source.dataReady = false;
-      texture.name = `nswp label atlas page ${this.pages.length}`;
-      texture.needsUpdate = true;
-      const page = { index: this.pages.length, texture, packer: new ShelfPacker(size) };
-      this.pages.push(page);
-      return page;
-    }
-    /** A label is in the world: its scene is drawn through the atlas from now on. */
-    notice(label) {
-      let root = label;
-      while (root.parent) root = root.parent;
-      if (root.isScene) this.hook(root);
-    }
-    /**
-     * Each time the scene is drawn, after three has worked out where everything is and before it chooses what to draw:
-     * three's `scene.onBeforeRender`. A world's own is kept and called first, set before or after.
-     */
-    hook(scene) {
-      if (this.hooked.has(scene)) return;
-      this.hooked.add(scene);
-      onSceneFrame(scene, (renderer, _scene, camera) => this.frame(renderer, scene, camera));
-    }
-    /** The meshes drawing this scene's labels (for tests and the draw-budget trial). */
-    batchesOf(scene) {
-      return [...this.scenes.get(scene)?.batches.values() ?? []];
-    }
-    /** One drawing of `scene` by `camera`: rectangles sent where words changed, and every visible label put in its mesh. */
-    frame(renderer, scene, camera) {
-      this.send(renderer);
-      let own2 = this.scenes.get(scene);
-      if (!own2) {
-        const root = new Group();
-        root.name = "nswp-label-atlas";
-        root.matrixAutoUpdate = false;
-        root.matrixWorldAutoUpdate = false;
-        root.userData.nswpNoHit = true;
-        own2 = { root, batches: /* @__PURE__ */ new Map() };
-        this.scenes.set(scene, own2);
-      }
-      if (own2.root.parent !== scene) scene.add(own2.root);
-      for (const b of own2.batches.values()) b.members.length = 0;
-      const c = camera.matrixWorld.elements;
-      for (const label of this.labels) {
-        const slot = label.slot;
-        if (!slot || !label.visible || !label.shown || !(label.material.opacity > 0)) continue;
-        let o = label.parent;
-        let group = null;
-        let top = label;
-        for (; o; o = o.parent) {
-          if (!o.visible) break;
-          if (group === null && o.isGroup) group = o.renderOrder;
-          top = o;
-        }
-        if (o || top !== scene) continue;
-        const batch = this.batchFor(own2, scene, label, slot.page, group ?? 0);
-        const e = label.matrixWorld.elements;
-        label.depth = -((e[12] - c[12]) * c[8] + (e[13] - c[13]) * c[9] + (e[14] - c[14]) * c[10]);
-        batch.members.push(label);
-      }
-      for (const b of own2.batches.values()) {
-        if (!b.holder.parent) own2.root.add(b.holder);
-        b.write();
-      }
-    }
-    batchFor(own2, scene, label, page, groupOrder) {
-      const m = label.material;
-      const s = label.state;
-      const flags = flagsOf(m);
-      const b = label.batch;
-      if (b && b.scene === scene && b.page === page && s.flags === flags && s.blending === m.blending && s.renderOrder === label.renderOrder && s.groupOrder === groupOrder && s.layers === label.layers.mask) return b;
-      s.flags = flags;
-      s.blending = m.blending;
-      s.renderOrder = label.renderOrder;
-      s.groupOrder = groupOrder;
-      s.layers = label.layers.mask;
-      const key = `${page.index}:${flags}:${s.blending}:${s.renderOrder}:${groupOrder}:${s.layers}`;
-      let batch = own2.batches.get(key);
-      if (!batch) {
-        batch = new AtlasBatch(scene, page, { ...s });
-        own2.batches.set(key, batch);
-      }
-      label.batch = batch;
-      return batch;
-    }
-    /** Every label's rectangle whose words changed, sent on its own; a page's smaller pictures made once, after its last. */
-    send(renderer) {
-      if (renderer !== this.renderer) {
-        this.renderer = renderer;
-        for (const l of this.labels) if (l.slot) l.dirty = true;
-      }
-      const canvas = renderer.domElement;
-      if (canvas && !this.watched.has(canvas)) {
-        this.watched.add(canvas);
-        canvas.addEventListener?.("webglcontextrestored", () => {
-          for (const l of this.labels) if (l.slot) l.dirty = true;
-        });
-      }
-      let last = null;
-      for (const l of this.labels) if (l.dirty && l.slot) (last ?? (last = /* @__PURE__ */ new Map())).set(l.slot.page, l);
-      if (!last) return;
-      for (const l of this.labels) {
-        if (!l.dirty || !l.slot) continue;
-        const { page, rect } = l.slot;
-        const scratch = this.paint(l);
-        page.texture.mipmapsAutoUpdate = last.get(page) === l;
-        renderer.copyTextureToTexture(scratch, page.texture, null, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
-        page.texture.mipmapsAutoUpdate = true;
-        l.dirty = false;
-      }
-    }
-    /** A label's rectangle, drawn on a canvas of its size: its canvas, and its edges drawn again into the gutter. */
-    paint(label) {
-      const s = label.slot;
-      const c = this.scratch ?? (this.scratch = document.createElement("canvas"));
-      const texture = this.scratchTexture ?? (this.scratchTexture = new CanvasTexture(c));
-      c.width = s.rect.w;
-      c.height = s.rect.h;
-      const g = c.getContext("2d");
-      g.clearRect(0, 0, c.width, c.height);
-      g.imageSmoothingEnabled = false;
-      const src = label.canvas;
-      const { padX, padY, w, h } = s;
-      g.drawImage(src, padX, padY);
-      const below = s.rect.h - padY - h;
-      if (padY) g.drawImage(src, 0, 0, w, 1, padX, 0, w, padY);
-      if (below > 0) g.drawImage(src, 0, h - 1, w, 1, padX, padY + h, w, below);
-      const right = s.rect.w - padX - w;
-      if (padX) g.drawImage(c, padX, 0, 1, s.rect.h, 0, 0, padX, s.rect.h);
-      if (right > 0) g.drawImage(c, padX + w - 1, 0, 1, s.rect.h, padX + w, 0, right, s.rect.h);
-      return texture;
-    }
-  };
-  var labelAtlas = new LabelAtlas();
-  var makers = /* @__PURE__ */ new WeakMap();
-  function makeLabel(text2, maker, params, opts = {}, atlas = labelAtlas) {
-    if (opts.atlas !== false) return new AtlasLabel(atlas, text2, maker, params);
-    const canvas = document.createElement("canvas");
-    maker.paint(canvas, text2);
-    const map = new CanvasTexture(canvas);
-    map.colorSpace = SRGBColorSpace;
-    const sprite = new Sprite(new SpriteMaterial({ map, ...params }));
-    maker.shape(sprite, canvas);
-    makers.set(sprite, { maker, text: text2 });
-    return sprite;
-  }
-  function setLabelText(sprite, text2) {
-    if (sprite instanceof AtlasLabel) {
-      if (sprite.text !== text2) sprite.setText(text2);
-      return true;
-    }
-    const own2 = makers.get(sprite);
-    const map = sprite.material.map;
-    if (!own2 || !map) return false;
-    if (own2.text === text2) return true;
-    own2.text = text2;
-    repaint2(sprite, own2.maker, map.image, text2);
-    return true;
-  }
-  function repaint2(sprite, maker, canvas, text2) {
-    const w = canvas.width;
-    const h = canvas.height;
-    maker.paint(canvas, text2);
-    maker.shape(sprite, canvas);
-    const was = sprite.material.map;
-    if (canvas.width === w && canvas.height === h) {
-      was.needsUpdate = true;
-      return;
-    }
-    const map = new CanvasTexture(canvas);
-    map.colorSpace = was.colorSpace;
-    sprite.material.map = map;
-    sprite.material.needsUpdate = true;
-    was.dispose();
   }
 
   // packages/sdk/src/presence.ts
