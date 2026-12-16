@@ -3072,7 +3072,10 @@ for someone no client brought). `createPortalGate` does it by itself, for
 the Room's doors, a hall's and a world's own; `{ main: false }` keeps a door
 plain, `{ main: true }` makes one the main place's door. Its light keeps its
 own colours, never its picture's; on a phone its tunnel draws fewer streaks,
-and where the visitor wants things still its streaks stand still. The engine
+and where the visitor wants things still its streaks stand still. It is two
+draws, as it stands in every world: the frame, its neon and the hyperspace in
+one (`mainDoorGeometry`, `mainDoorMaterial`), and its light with its sign in
+the other; its frame is 2,136 triangles (2,952 before 2026-12-15). The engine
 script asks the same (`NSWP.mainDoor`), so a Godot `NswpGate` draws the same
 door.
 

@@ -283,6 +283,104 @@ function gateGlow(color: THREE.Color, o: { spring?: number; pool?: THREE.Color }
 }
 
 /**
+ * The main place's door's light and its sign as one thing drawn (the orchestrator, 2026-12-15: a door the kit stands in
+ * every world should cost as little as it can; with its frame and hyperspace as one, the door is two draws). The light
+ * is `gateGlow`'s, the sign a quad over the door turned to face whoever looks, as a sprite is, showing the sign's
+ * picture (`setSign`). Drawn with premultiplied alpha, so the light still adds and the sign still covers.
+ */
+function mainDoorLight(color: THREE.Color, pool: THREE.Color): { group: THREE.Group; material: THREE.ShaderMaterial; setSign(map: THREE.Texture, w: number, h: number): void } {
+  const glow = gateGlowGeometry();
+  const n = glow.getAttribute("position").count;
+  const g = new THREE.BufferGeometry();
+  const join = (name: string, size: number, extra: number[]) => new THREE.Float32BufferAttribute([...Array.from(glow.getAttribute(name).array as Float32Array), ...extra], size);
+  // The sign's quad: corners of a unit square, sized and turned to the eye in the shader.
+  g.setAttribute("position", join("position", 3, [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]));
+  g.setAttribute("uv", join("uv", 2, [0, 0, 1, 0, 1, 1, 0, 1]));
+  g.setAttribute("floor", join("floor", 1, [0, 0, 0, 0]));
+  g.setAttribute("part", new THREE.Float32BufferAttribute([...new Array(n).fill(0), 1, 1, 1, 1], 1));
+  // The sign last, so it covers the light behind it.
+  g.setIndex([...Array.from(glow.getIndex()!.array), n, n + 1, n + 2, n, n + 2, n + 3]);
+  // Where it is drawn: the light's bounds, and the sign's however it is turned.
+  const box = glow.boundingBox!.clone();
+  box.expandByPoint(new THREE.Vector3(-1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, -1.4)).expandByPoint(new THREE.Vector3(1.4, MAIN_DOOR_SIGN_HEIGHT + 0.8, 1.4));
+  g.boundingBox = box;
+  g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uColor: { value: color },
+      uPool: { value: pool },
+      uAim: { value: 0 },
+      uSpring: { value: MAIN_DOOR_SPRING },
+      uRadius: { value: PORTAL_WIDTH / 2 + 0.09 },
+      uStrength: { value: DOOR_GLOW_STRENGTH },
+      uSign: { value: null as THREE.Texture | null },
+      uSignSize: { value: new THREE.Vector2(0, 0) },
+      uSignY: { value: MAIN_DOOR_SIGN_HEIGHT },
+    },
+    vertexShader: `attribute float floor; attribute float part; uniform vec2 uSignSize; uniform float uSignY;
+      varying vec2 vAt; varying float vFloor; varying float vPart; varying vec2 vUv;
+      void main(){
+        vAt = position.xy; vFloor = floor; vPart = part; vUv = uv;
+        if (part > 0.5) {
+          // The sign: its middle over the door, its corners laid out across the view, as a sprite's are.
+          vec4 mid = modelViewMatrix * vec4(0.0, uSignY, 0.0, 1.0);
+          mid.xy += position.xy * uSignSize;
+          gl_Position = projectionMatrix * mid;
+        } else {
+          vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      }`,
+    fragmentShader: `uniform vec3 uColor; uniform vec3 uPool; uniform float uAim; uniform float uSpring; uniform float uRadius; uniform float uStrength; uniform sampler2D uSign;
+      varying vec2 vAt; varying float vFloor; varying float vPart; varying vec2 vUv;
+      void main(){
+        if (vPart > 0.5) {
+          vec4 s = texture2D(uSign, vUv);
+          vec3 c = s.rgb;
+          #ifdef TONE_MAPPING
+            c = toneMapping(c);
+          #endif
+          // Covers what is behind it, as the sign's sprite did: in the output's colours first, then by how solid it is.
+          gl_FragColor = vec4(linearToOutputTexel(vec4(c, 1.0)).rgb * s.a, s.a);
+        } else {
+          float a;
+          vec3 col = uColor;
+          if (vFloor > 0.5) {
+            col = uPool;
+            vec2 q = vAt / vec2(1.7, 2.4);
+            a = pow(max(1.0 - dot(q, q), 0.0), 2.0) * 0.2;
+          } else {
+            float d = vAt.y < uSpring ? abs(abs(vAt.x) - uRadius) : abs(length(vAt - vec2(0.0, uSpring)) - uRadius);
+            a = (exp(-d * 5.0) * 0.16 + exp(-d * 18.0) * 0.2) * smoothstep(-0.02, 0.5, vAt.y);
+          }
+          // Added to what is behind it, as the light always was (in the output's colours, then by how strong): no cover.
+          gl_FragColor = vec4(linearToOutputTexel(vec4(col, 1.0)).rgb * a * (0.8 + 0.6 * uAim) * uStrength, 0.0);
+        }
+      }`,
+  });
+  const group = new THREE.Group();
+  const mesh = new THREE.Mesh(g, material);
+  mesh.name = "gate-glow";
+  group.add(mesh);
+  return {
+    group,
+    material,
+    setSign(map, w, h) {
+      material.uniforms.uSign!.value = map;
+      (material.uniforms.uSignSize!.value as THREE.Vector2).set(w, h);
+    },
+  };
+}
+
+/**
  * The standard portal: an arched doorway standing on the floor, with a sign
  * above it saying where it leads. It is the same shape wherever a visitor
  * meets one, so a way out is always recognisable.
@@ -360,7 +458,9 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   // Its light, in a colour of its own (`setGlow`): the colour it was made with until told otherwise. The main place's
   // door keeps its warm neon round the arch and hyperspace's blue on the floor.
   const glowColor = color.clone();
-  const glow = gateGlow(glowColor, main ? { spring: MAIN_DOOR_SPRING, pool: new THREE.Color(MAIN_DOOR_HYPERSPACE) } : {});
+  // The main place's door: its light and its sign in one draw (`mainDoorLight`).
+  const mainLight = main ? mainDoorLight(glowColor, new THREE.Color(MAIN_DOOR_HYPERSPACE)) : null;
+  const glow = mainLight ?? gateGlow(glowColor, {});
   const glowEase = { from: color.clone(), to: color.clone(), left: 0, s: 0 };
   const offers = createDoorOffers(opts.offers ?? [], { color, textColor });
   // Clear of the main door's wings.
@@ -368,6 +468,8 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   group.add(frame, target, glow.group, offers.group);
 
   let sign: THREE.Sprite | null = null;
+  /** The main door's sign's picture, drawn by its light (`mainDoorLight`): no sprite of its own. */
+  let signMap: THREE.Texture | null = null;
   let said = opts.label ?? "Portal";
   let category = opts.category ?? null;
   let rating = "";
@@ -380,8 +482,16 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       sign.material.map?.dispose();
       sign.material.dispose();
     }
-    sign = textSprite(`${label}\n${addressLine(destination, category)}${rating ? `\n${rating}` : ""}${items ? `\n${items}` : ""}`, textColor, 2.2);
-    sign.position.set(0, main ? MAIN_DOOR_SIGN_HEIGHT : PORTAL_SIGN_HEIGHT, 0);
+    const made = textSprite(`${label}\n${addressLine(destination, category)}${rating ? `\n${rating}` : ""}${items ? `\n${items}` : ""}`, textColor, 2.2);
+    if (mainLight) {
+      signMap?.dispose();
+      signMap = made.material.map;
+      made.material.dispose();
+      mainLight.setSign(signMap!, made.scale.x, made.scale.y);
+      return;
+    }
+    sign = made;
+    sign.position.set(0, PORTAL_SIGN_HEIGHT, 0);
     group.add(sign);
   };
   setLabel(said);
@@ -491,6 +601,8 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       veil.dispose();
       plane.dispose();
       glow.material.dispose();
+      signMap?.dispose();
+      if (mainLight) (mainLight.group.children[0] as THREE.Mesh).geometry.dispose();
       offers.dispose();
       (alloy ?? wireMaterial)?.dispose();
       if (main) (target.material as THREE.Material).dispose();
