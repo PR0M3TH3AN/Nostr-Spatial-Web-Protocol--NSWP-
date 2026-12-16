@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.165.0
+
+- **The kit's plugin, cut for kit 0.165.0** (`plugins/bitportal-kit/`, version 0.165.0): changed since kit 0.164.0: check-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **An event object already verified isn't hashed again** (`verifyEvent` in `@nswp/core`). Verifying the very object found good before, unchanged since, skips the serializing and the hash, so catalog and feed rebuilds cost a walk of each event's tags (BitPortal's Cyberspace search spent about 2.6 ms of a slow frame there). Each field is compared with what was found good, tags string by string, so an object written to since (content, time, kind, any tag, its id or signature) takes the full check again. Nothing is added to the caller's object and nothing is frozen. `verifyCounts.known` counts this path.
 
 - **In a headset, the trigger on a far door steps towards it again.** Our worlds' page tested a step towards a far door against the floor the ray last met, which is none for a level ray at a door, so the step was often refused. A step towards a door the ray met skips that test.
