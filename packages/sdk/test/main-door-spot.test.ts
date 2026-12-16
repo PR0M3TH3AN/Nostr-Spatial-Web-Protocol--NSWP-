@@ -56,6 +56,20 @@ describe("the main door's spot", () => {
     expect(Math.hypot(s.x - first.x - 0.5, s.z - first.z)).toBeGreaterThanOrEqual(MAIN_DOOR_ROOM.fromDoors);
   });
 
+  it("never hides the world's own doors from where they arrive: it goes further round", () => {
+    // A door of the world's 15 m out, behind where the first spot would be.
+    const first = mainDoorCandidates({ at: [0, 0], yaw: 0 })[0];
+    const behind: [number, number] = [first.x * 3, first.z * 3];
+    const s = mainDoorSpot({ at: [0, 0], yaw: 0, canStand: open, doors: [behind] })!;
+    expect([s.x, s.z]).not.toEqual([first.x, first.z]);
+    // Off the line from them to that door by at least fromSight.
+    const len = Math.hypot(behind[0], behind[1]);
+    expect(Math.abs(s.x * behind[1] - s.z * behind[0]) / len).toBeGreaterThanOrEqual(MAIN_DOOR_ROOM.fromSight);
+    // A door of the world's off to the other side, well clear of the line: the first spot stands.
+    const other = mainDoorSpot({ at: [0, 0], yaw: 0, canStand: open, doors: [[-first.x * 3, first.z * 3]] })!;
+    expect([other.x, other.z]).toEqual([first.x, first.z]);
+  });
+
   it("is nowhere where nothing is clear: then only the Travel tab's row goes there", () => {
     expect(mainDoorSpot({ at: [0, 0], yaw: 0, canStand: () => false })).toBeNull();
     // A small room, 2 m across: no spot has room.

@@ -8,6 +8,8 @@
  * Where: in sight as visitors arrive, ahead and to one side of where they face (the welcome sign is ahead and a little
  * to the left, so the right is tried first), on the first of a few spots (`MAIN_DOOR_SPOTS`) where the whole door
  * stands on floor a visitor can stand on, with room to walk up to it, and clear of the world's own doors. Facing them.
+ * Never in the way of the world's own doors as seen from where they arrive (the orchestrator, 2026-12-15: in a headset
+ * it mustn't block the arrival's view of them): a spot that would hide one is passed over for one further round.
  * Where no spot is clear, it isn't placed: the Travel tab's first row still goes there.
  *
  * Plain numbers in, plain numbers out: our worlds' page, the template's and the engine script ask the same thing.
@@ -35,9 +37,10 @@ export const MAIN_DOOR_SPOTS: readonly (readonly [degrees: number, metres: numbe
 
 /**
  * How much floor the door needs, in metres: half its width with its wings and a little room (`halfWide`), and how far
- * in front of it a visitor stands to walk in (`before`). From any other door's middle, at least `fromDoors`.
+ * in front of it a visitor stands to walk in (`before`). From any other door's middle, at least `fromDoors`. And from
+ * the line between where they arrive and any of the world's doors behind it, at least `fromSight`, so it hides none.
  */
-export const MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1 } as const;
+export const MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, fromSight: 2 } as const;
 
 export interface MainDoorSpotOptions {
   /** Where visitors arrive, on the floor: x and z. */
@@ -79,6 +82,7 @@ export function mainDoorCandidates(o: Omit<MainDoorSpotOptions, "canStand">): Ma
     const x = ax - Math.sin(a) * far;
     const z = az - Math.cos(a) * far;
     if ((o.doors ?? []).some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors)) continue;
+    if ((o.doors ?? []).some((d) => hides([ax, az], d, [x, z]))) continue;
     // Its front (+Z) turned toward where they arrive.
     const facing = Math.atan2(ax - x, az - z) / RAD;
     out.push({ x: round(x), z: round(z), facing: round(facing), points: floorFor(ax, az, x, z) });
@@ -115,6 +119,22 @@ function floorFor(ax: number, az: number, x: number, z: number): [number, number
   const steps = Math.max(2, Math.ceil(len / 0.5));
   for (let i = 1; i < steps; i++) points.push([x + (tx * i) / steps, z + (tz * i) / steps]);
   return points.map(([px, pz]) => [round(px), round(pz)]);
+}
+
+/**
+ * Whether a door standing at `spot` would hide the world's door at `door` from someone standing at `at`: it is nearer
+ * than that door, and within `MAIN_DOOR_ROOM.fromSight` of the line between them.
+ */
+function hides(at: readonly [number, number], door: readonly [number, number], spot: readonly [number, number]): boolean {
+  const lx = door[0] - at[0];
+  const lz = door[1] - at[1];
+  const len = Math.hypot(lx, lz);
+  if (len < 1e-6) return false;
+  // How far along the line the spot is, and how far off it.
+  const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
+  if (along <= 0 || along >= len) return false;
+  const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
+  return off < MAIN_DOOR_ROOM.fromSight;
 }
 
 const round = (v: number) => Math.round(v * 1000) / 1000;

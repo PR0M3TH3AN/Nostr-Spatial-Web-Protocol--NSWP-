@@ -2306,7 +2306,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // of this world's own doors (`mainDoorSpot`). It is the kit's main door by itself (taller, the warm neon, hyperspace
   // inside). Walked into, pointed at and pressed as any door here; it goes as the Travel tab's first row does.
   if (mainPlace && cfg.mainDoor !== false && !gates.some((g) => leadsToMainPlace(g.destination.url))) {
-    const spot = mainDoorSpot({ at: [spawn.position[0], spawn.position[2]], yaw: spawn.yaw, canStand, doors: gates.map((g) => [g.door.position[0], g.door.position[2]] as const) });
+    const spot = mainDoorSpot({ at: [spawn.position[0], spawn.position[2]], yaw: spawn.yaw, canStand, doors: allGates().map((g) => g.group.getWorldPosition(new THREE.Vector3())).map((p) => [p.x, p.z] as const) });
     if (spot) {
       const gate = createPortalGate({ url: mainPlace.url }, { label: mainPlace.title, color: accent, textColor: cfg.palette.text, main: true });
       gate.group.name = "nswp-main-door";
@@ -2318,7 +2318,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       retarget();
     }
   }
-  state.mainDoor = mainDoorGate ? { x: mainDoorGate.group.position.x, z: mainDoorGate.group.position.z, to: mainPlace?.url ?? null } : null;
+  state.mainDoor = mainDoorGate ? { x: mainDoorGate.group.position.x, z: mainDoorGate.group.position.z, to: mainPlace?.url ?? null, from: [spawn.position[0], spawn.position[2]] } : null;
   if (signerNamed()) {
     const look = () => {
       // Who they follow is looked for once they have let this world see it, and the signs follow.

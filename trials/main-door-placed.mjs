@@ -3,19 +3,23 @@
 // each of our worlds as built, under its own rules, arrived at through a stand-in client's Airlock whose arrival names
 // its main place ("Cyberspace"):
 //   - the door stands by itself (`state.mainDoor`), the kit's main door (taller, the neon, hyperspace), in view from
-//     where the visitor arrives, and a picture of each (SHOTS/main-door-placed/, for the report, never committed);
+//     where the visitor arrives, and pictures of each, at a desk and in a made-up headset (iwer, a Quest 3, entered
+//     with a real press), in SHOTS/main-door-placed/ (for the report, never committed);
+//   - it hides none of the world's own doors from where the visitor arrives: it stands at least 2 m off the line from
+//     there to each door behind it (the orchestrator, 2026-12-15: in a headset it mustn't block the arrival's view);
 //   - in the Grove, a real mouse click on it goes to Cyberspace's address (the navigation is refused and counted), as
 //     the Travel tab's first row does; pointed at, it names where it leads;
 //   - the same world arrived at with no main place has no such door; nor does one whose arrival names a main place on
 //     another site than its Airlock (dropped whole by the kit);
 //   - what it costs: the draw calls at arrival with and without it, in each world, against the kit's 50 at a desk.
-// What is real: the worlds as built, their rules, the kit in them, the click. Stand-ins: the client (its Airlock and main
+// What is real: the worlds as built, their rules, the kit in them, the click. Made up: the headset. Stand-ins: the client (its Airlock and main
 // place, on portal.example), and every host (refused; no socket is answered, so nothing presses the page but the mouse).
 //
 //   npm run build && npm run trial -- trials/main-door-placed.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { SEALED, HOST, NO_ICE, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -44,7 +48,7 @@ setTimeout(() => {
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
 /** A world arrived at: with a main place (`main`), or none (null). */
-const open = async (name, main) => {
+const open = async (name, main, headset = false) => {
   const DIST = join(NSWP, "sites", name, "dist");
   if (!existsSync(join(DIST, "app.js"))) throw new Error(`Build the sites first: npm run build (${name})`);
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
@@ -54,6 +58,7 @@ const open = async (name, main) => {
     window.__nswpTrial = { gate: true, trustedClients: [client] };
   }, CLIENT);
   await ctx.addInitScript(NO_ICE);
+  if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.addInitScript(() => {
     const media = window.matchMedia.bind(window);
     window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q));
@@ -111,9 +116,32 @@ const open = async (name, main) => {
     }
     return Math.max(...seen);
   };
-  return { ctx, page, ev, went, errors, door, calls };
+  /** Into the made-up headset with a real press on the menu's VR button. */
+  const enterHeadset = async () => {
+    const enter = page.locator("nswp-hud").getByRole("button", { name: /^(Enter )?VR\b/ }).first();
+    const presenting = () => ev(() => window.__nswpTest.state.xr === "presenting");
+    for (let tries = 0; tries < 3 && !(await presenting()); tries++) {
+      for (let i = 0; i < 100 && !(await enter.isVisible().catch(() => false)); i++) await page.waitForTimeout(300);
+      const box = await enter.boundingBox().catch(() => null);
+      if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      for (let i = 0; i < 60 && !(await presenting()); i++) await page.waitForTimeout(300);
+    }
+    await page.waitForTimeout(1500);
+    return presenting();
+  };
+  return { ctx, page, ev, went, errors, door, calls, enterHeadset };
 };
 
+/** As the kit's rule (main-door-spot.ts `hides`): nearer than the door, and within 2 m of the line to it. */
+const hides = (at, door, spot) => {
+  const lx = door[0] - at[0];
+  const lz = door[1] - at[1];
+  const len = Math.hypot(lx, lz);
+  if (len < 1e-6) return false;
+  const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
+  if (along <= 0 || along >= len) return false;
+  return Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len < 2;
+};
 try {
   for (const name of NAMES) {
     const n = (s) => `${name}: ${s}`;
@@ -130,7 +158,14 @@ try {
         results[n("where")] = d.at;
       }
       withDoor = await w.calls();
-      await w.page.screenshot({ path: join(OUT, `${name}-arriving.png`) });
+      await w.page.screenshot({ path: join(OUT, `${name}-desk.png`) });
+      // None of the world's own doors hidden by it from where they arrive.
+      if (placed) {
+        const doors = await w.ev(() => window.__nswpTest.doors().map((g) => [g.at[0], g.at[2]]));
+        const from = placed.from;
+        const hidden = doors.filter((d) => hides(from, d, [placed.x, placed.z]));
+        check(n("it hides none of the world's own doors from where they arrive"), hidden.length === 0, { from, hidden, placed });
+      }
       // In the Grove: walked up to by a press on the floor before it (a door further off than ten feet isn't gone
       // through by a press), then pointed at, it names where it leads; a click on it goes to Cyberspace.
       if (name === "grove" && d) {
@@ -150,6 +185,18 @@ try {
       check(n("no page errors"), w.errors.length === 0, w.errors);
     } finally {
       await w.ctx.close();
+    }
+    // In a made-up headset: entered with a real press, a picture of the view as they arrive.
+    {
+      const h = await open(name, MAIN, true);
+      try {
+        check(n("headset: the session starts with a real press"), await h.enterHeadset(), null);
+        check(n("headset: the door stands"), !!(await h.ev(() => window.__nswpTest.state.mainDoor)), null);
+        await h.page.screenshot({ path: join(OUT, `${name}-headset.png`) });
+        check(n("headset: no page errors"), h.errors.length === 0, h.errors);
+      } finally {
+        await h.ctx.close();
+      }
     }
     // With none: no door, and what that view costs.
     const bare = await open(name, null);
@@ -175,7 +222,7 @@ try {
 } finally {
   await browser.close();
 }
-results.pictures = NAMES.map((name) => join(OUT, `${name}-arriving.png`));
+results.pictures = NAMES.flatMap((name) => [join(OUT, `${name}-desk.png`), join(OUT, `${name}-headset.png`)]);
 console.log(JSON.stringify(results, null, 2));
 if (fail.length) {
   console.error(`main-door-placed: ${fail.length} failed`);
