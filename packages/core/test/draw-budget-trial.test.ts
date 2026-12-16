@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error a plain script, with no types of its own
-import { BUDGET, KIT_NAMES, consoleFaults, consoleRules, facingFigures, formatBudget, judgeBudget, measureFaults, measureRules, perEye, rankCosts } from "../../../trials/lib/draw-budget-judge.mjs";
+import { BUDGET, KIT_NAMES, budgetExit, isShaderLine, consoleFaults, consoleRules, facingFigures, formatBudget, judgeBudget, measureFaults, measureRules, perEye, rankCosts } from "../../../trials/lib/draw-budget-judge.mjs";
 
 /**
  * The draw budget's arithmetic (trials/lib/draw-budget-judge.mjs), which `npm run budget` and the starter worlds' trials
@@ -162,5 +162,31 @@ describe("the table a world maker reads", () => {
     expect(formatBudget({ where: "x", facings: within, verdict })).toMatch(/within the budget$/);
     expect(formatBudget({ where: "x", facings: within, verdict, costs: true })).toMatch(/biggest costs by draws/);
     expect(formatBudget({ where: "x", facings: within, verdict, faults: ["a line"] })).toMatch(/FAILED:\n {2}- a line/);
+  });
+});
+
+describe("the run's exit: 3 on a shader or WebGL line, whatever the draws", () => {
+  const within = [{ frames: 180 }, { frames: 180 }];
+  it("is 3 on any shader or WebGL line, within the budget or over it, and before 'nothing measured'", () => {
+    const shaderLines = ["THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."];
+    expect(budgetExit({ shaderLines, facings: within, ok: true })).toBe(3);
+    expect(budgetExit({ shaderLines, facings: within, ok: false })).toBe(3);
+    expect(budgetExit({ shaderLines, facings: [], ok: false })).toBe(3);
+  });
+
+  it("is 0 within, 1 over or failing, and 2 when no facing counted a frame", () => {
+    expect(budgetExit({ shaderLines: [], facings: within, ok: true })).toBe(0);
+    expect(budgetExit({ shaderLines: [], facings: within, ok: false })).toBe(1);
+    expect(budgetExit({ shaderLines: [], facings: [{ frames: 0 }, { frames: 0 }], ok: true })).toBe(2);
+    expect(budgetExit({ facings: [] })).toBe(2);
+  });
+
+  it("counts three's and the browser's shader and WebGL errors and warnings, never a log line that says 'shader'", () => {
+    expect(isShaderLine("THREE.WebGLProgram: Shader Error 1282 - VALIDATE_STATUS false", "error")).toBe(true);
+    expect(isShaderLine("THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported.", "warning")).toBe(true);
+    expect(isShaderLine("[.WebGL-0x1234]GL_INVALID_OPERATION: glDrawElements: Insufficient buffer size.", "warning")).toBe(true);
+    expect(isShaderLine("WebGL: INVALID_VALUE: texImage2D: bad image data", "error")).toBe(true);
+    expect(isShaderLine("shader programs warmed: 25", "log")).toBe(false);
+    expect(isShaderLine("the door's sign is up", "warning")).toBe(false);
   });
 });
