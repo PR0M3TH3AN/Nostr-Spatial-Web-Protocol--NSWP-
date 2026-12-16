@@ -886,6 +886,64 @@ func main_door(url: String) -> bool:
 	return bool(_js.mainDoor(url))
 
 
+## The door to the visitor's main place (Cyberspace, under BitPortal), stood by the kit where the
+## world placed none (docs/backlog/the-cyberspace-door.md): near where `visitor` arrives and in
+## sight, on the first spot the kit names (`NSWP.mainDoorPlaces`) whose floor this world's own rays
+## find, clear of its doors, facing them. The same rule as the Three.js kit's (`mainDoorSpot`).
+## `NswpVisitor` asks for it itself unless its `main_door` is off. Nothing where the visitor's client
+## names no main place, a door here already leads there, or no spot is clear. Returns the door.
+func place_main_door(visitor: Node3D) -> Node3D:
+	if _js == null or not visitor.is_inside_tree():
+		return null
+	var doors: Array = []
+	for id: String in _doors:
+		var d: Variant = _doors[id].door
+		if d is NswpPortal and main_door(d.url):
+			return null
+		if d is Node3D:
+			doors.append([d.global_position.x, d.global_position.z])
+	var at := visitor.global_position
+	var asked := {"at": [at.x, at.z], "yaw": visitor.global_rotation_degrees.y, "doors": doors}
+	var got: Variant = JSON.parse_string(str(_js.mainDoorPlaces(JSON.stringify(asked))))
+	if not got is Dictionary or not got.get("place") is Dictionary:
+		return null
+	var space := visitor.get_world_3d().direct_space_state
+	var mine: Array[RID] = []
+	if visitor is CollisionObject3D:
+		mine.append(visitor.get_rid())
+	for spot: Variant in got.get("spots", []):
+		if not _clear_for_door(space, spot, at, mine):
+			continue
+		var gate := NswpGate.new()
+		gate.name = "NswpMainDoor"
+		gate.url = str(got.place.url)
+		gate.label = str(got.place.title)
+		gate.main_place = 1
+		gate.to_main = true
+		visitor.get_parent().add_child(gate)
+		gate.global_position = Vector3(float(spot.x), at.y, float(spot.z))
+		gate.global_rotation_degrees = Vector3(0.0, float(spot.facing), 0.0)
+		return gate
+	return null
+
+
+## Whether every point a spot needs is floor a visitor could stand on, level with where they
+## arrived, and nothing stands between there and the door.
+func _clear_for_door(space: PhysicsDirectSpaceState3D, spot: Dictionary, at: Vector3, mine: Array[RID]) -> bool:
+	for p: Variant in spot.get("points", []):
+		var x := float(p[0])
+		var z := float(p[1])
+		var down := PhysicsRayQueryParameters3D.create(Vector3(x, at.y + 1.2, z), Vector3(x, at.y - 0.6, z))
+		down.exclude = mine
+		var hit := space.intersect_ray(down)
+		if hit.is_empty() or absf(hit.position.y - at.y) > 0.35 or hit.normal.y < 0.7:
+			return false
+	# Nothing in the way at a person's waist, from where they arrive to the door.
+	var across := PhysicsRayQueryParameters3D.create(at + Vector3(0, 1.0, 0), Vector3(float(spot.x), at.y + 1.0, float(spot.z)))
+	across.exclude = mine
+	return space.intersect_ray(across).is_empty()
+
+
 ## Whether the visitor wants things still: their look's Motion is off, or their system asks for
 ## less motion. What moves by itself holds still while this is true. Ask it a few times a second at most.
 func still() -> bool:

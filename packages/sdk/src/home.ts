@@ -733,6 +733,9 @@ export function createHome(layout: Layout, opts: HomeOptions = {}): Home {
 }
 
 export { PORTAL_WIDTH, PORTAL_HEIGHT } from "./models.js";
+// The door to the visitor's main place, where a world placed none (docs/backlog/the-cyberspace-door.md).
+export { leadsToMainPlace } from "./main-door.js";
+export { mainDoorCandidates, mainDoorSpot, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions } from "./main-door-spot.js";
 export { createDoorOffers, doorOfferPlaces, OFFER_COLUMN_X, OFFER_ICONS, OFFER_TILE, OFFER_TILES_KEPT, offerTilesInfo, type DoorOffers, type DoorOffersOptions } from "./door-offers.js";
 export { createEnvironment, GROUND, type Environment, type EnvironmentOptions } from "./environment.js";
 // Glowing walls where a place ends (docs/backlog/cyberspace-glowing-walls-and-detail.md): light only, for any world.

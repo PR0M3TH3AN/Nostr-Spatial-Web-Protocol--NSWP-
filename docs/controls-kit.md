@@ -3076,6 +3076,31 @@ and where the visitor wants things still its streaks stand still. The engine
 script asks the same (`NSWP.mainDoor`), so a Godot `NswpGate` draws the same
 door.
 
+**Every world has that door, placed by the kit** where the world placed none
+([the backlog](backlog/the-cyberspace-door.md), State 2026-12-15): a visitor
+whose client names a main place (Cyberspace, under BitPortal) finds its door
+near where they arrive, in sight. `mainDoorSpot({ at, yaw, canStand, doors })`
+says where: the first of a dozen spots ahead and to one side of the way they
+face as they arrive (`MAIN_DOOR_SPOTS`, the right first, since the welcome
+sign is a little to the left), 3.8 to 7 m off, where the whole door with its
+wings, room in front to walk up to it and the floor back to them are all
+somewhere a visitor can stand (`canStand`), and at least 3.5 m from the
+world's own doors (`MAIN_DOOR_ROOM`). It faces them. Where no spot is clear,
+none is placed; the Travel tab's first row still goes there. It is walked
+into, pointed at ("Cyberspace, at portal.example") and pressed as any door,
+and it goes as that first row does (`portal.main`).
+
+- **Our worlds and the template** do it in their page: no change of a world's
+  own. A world that wants none says `mainDoor: false` (our worlds' config;
+  the template's `world.json` after its next release). One whose own doors
+  already lead to the main place gets no second.
+- **Nothing where nobody named one:** a visitor who came straight in (no
+  client), or whose client names none, or names one on another site than its
+  Airlock (dropped whole), has no such door.
+- **Another engine** asks the engine script (`NSWP.mainDoorPlaces`): the same
+  spots, each with the floor points it needs, to test with its own rays.
+  Godot's `NswpVisitor` does it by itself (`main_door`, on unless set off).
+
 - **On a flat screen,** say what is pointed at beside the controls:
   `controls.setTarget("The Tour, at tour.example", ["Five stops that teach
   looking and moving.", "Click to visit"])`. It is a small card, always the

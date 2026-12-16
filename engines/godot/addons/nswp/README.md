@@ -106,7 +106,13 @@ func _ready() -> void:
   says, `Nswp.main_door`) draws itself as that door, as the kit's own worlds
   do: 1.25 times as tall, a warm neon art-deco frame, and hyperspace inside
   that turns as you walk round it. `main_place` makes it always or never
-  that door instead. It makes its own shape to walk into, lists itself in the
+  that door instead. **The door is there without placing it:** where the
+  visitor's client names a main place (Cyberspace, under BitPortal) and none
+  of the world's doors leads there, `NswpVisitor` stands an `NswpGate` to it
+  near where they arrive, in sight, on the first spot the kit names whose
+  floor its rays find and whose way back to them is clear
+  (`Nswp.place_main_door`; the kit's rule, `NSWP.mainDoorPlaces`). Going
+  through it is `Nswp.go_main()`. Set the visitor's `main_door` off for none. It makes its own shape to walk into, lists itself in the
   menu, and lights when a visitor points at it from within ten feet. Moving
   the casual way, a press then goes through; moving the intense way, it is
   walked into. Walking in always goes through. From further off a door

@@ -30,6 +30,15 @@
     2. **BitPortal (after way 3):** the Room gets the door in the scene, where the visitor faces on arriving, using the
        kit's `createPortalGate` to the main place, so it is the same door as in every world.
     3. Then a kit release, and the worlds take it up.
+  - **Built (2026-12-15), the builder, with one change to item 1:** only the Cathedral and the Library stand a door hall
+    (`createDoorHall`), each fed other worlds' doors; our other worlds place their doors by hand, the template from its
+    `world.json`, Godot from its scene. So the door isn't put in a hall: the kit stands it near where the visitor arrives,
+    in sight, on the first of a dozen spots ahead and to one side whose floor, room in front and way back are clear and
+    which keeps clear of the world's own doors (`mainDoorSpot`, `packages/sdk/src/main-door-spot.ts`). Our worlds' page
+    and Godot's `NswpVisitor` (`Nswp.place_main_door`, through `NSWP.mainDoorPlaces`, engine script version 32) do it
+    by themselves; `mainDoor: false` (Godot: `main_door`) for none. The template takes it in its page after the kit
+    release. Trials: `trials/main-door-placed.mjs` (every world of ours, a press in the Grove, none without a main place,
+    draw calls) and `trials/godot-main-door.mjs`.
 - **The owner on the look (2026-12-11):** shown the trial's pictures (desk straight on, at an angle and close; the
   made-up headset and a phone straight on), and asked through the orchestrator whether the inside should be darker,
   as in his picture: "It looks right". The look stays as it is.

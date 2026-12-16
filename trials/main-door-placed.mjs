@@ -1,0 +1,176 @@
+// The door to the visitor's main place, placed by the kit (docs/backlog/the-cyberspace-door.md, State 2026-12-15; the
+// owner: "when will we see it in game? Like in the home area or other places that want to link to Cyberspace?"). In
+// each of our worlds as built, under its own rules, arrived at through a stand-in client's Airlock whose arrival names
+// its main place ("Cyberspace"):
+//   - the door stands by itself (`state.mainDoor`), the kit's main door (taller, the neon, hyperspace), in view from
+//     where the visitor arrives, and a picture of each (SHOTS/main-door-placed/, for the report, never committed);
+//   - in the Grove, a real mouse click on it goes to Cyberspace's address (the navigation is refused and counted), as
+//     the Travel tab's first row does; pointed at, it names where it leads;
+//   - the same world arrived at with no main place has no such door; nor does one whose arrival names a main place on
+//     another site than its Airlock (dropped whole by the kit);
+//   - what it costs: the draw calls at arrival with and without it, in each world, against the kit's 50 at a desk.
+// What is real: the worlds as built, their rules, the kit in them, the click. Stand-ins: the client (its Airlock and main
+// place, on portal.example), and every host (refused; no socket is answered, so nothing presses the page but the mouse).
+//
+//   npm run build && npm run trial -- trials/main-door-placed.mjs
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { SEALED, HOST, NO_ICE, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const core = await import(`${NSWP}/packages/core/dist/index.js`);
+
+const WORLD = `https://${HOST}:4399`;
+const CLIENT = "https://portal.example";
+const MAIN = { title: "Cyberspace", url: `${CLIENT}/walk/cyberspace/` };
+const WORLDS = JSON.parse(readFileSync(join(NSWP, "sites", "sites.json"), "utf8")).worlds;
+const NAMES = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(WORLDS);
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".wasm": "application/wasm" };
+/** The kit's most draw calls at a desk (docs/backlog/headset-calls-per-eye.md). */
+const CALLS_MOST = 50;
+const OUT = join(SHOTS, "main-door-placed");
+mkdirSync(OUT, { recursive: true });
+
+const results = {};
+const fail = [];
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  if (!ok) (fail.push(name), console.error(`main-door-placed: failed: ${name}: ${JSON.stringify(got ?? null)}`));
+};
+setTimeout(() => {
+  console.error("main-door-placed: over twenty minutes, stopped: something waited with no end");
+  process.exit(2);
+}, 20 * 60_000).unref();
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+
+/** A world arrived at: with a main place (`main`), or none (null). */
+const open = async (name, main) => {
+  const DIST = join(NSWP, "sites", name, "dist");
+  if (!existsSync(join(DIST, "app.js"))) throw new Error(`Build the sites first: npm run build (${name})`);
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  // The stand-in client is named by the page (its trial word, on this machine only): a page believes an arrival's main
+  // place only from a client it names.
+  await ctx.addInitScript((client) => {
+    window.__nswpTrial = { gate: true, trustedClients: [client] };
+  }, CLIENT);
+  await ctx.addInitScript(NO_ICE);
+  await ctx.addInitScript(() => {
+    const media = window.matchMedia.bind(window);
+    window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q));
+  });
+  const went = [];
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === CLIENT) {
+      if (route.request().isNavigationRequest() && !route.request().frame().parentFrame()) went.push(url.origin + url.pathname);
+      return route.abort();
+    }
+    if (url.origin !== WORLD) return route.abort();
+    const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  page.on("console", (m) => m.type() === "error" && (m.text().includes("[nswp]") || /^(TypeError|ReferenceError|RangeError|Error):/.test(m.text()) || /shader|WebGL/i.test(m.text())) && errors.push(m.text().slice(0, 300)));
+  const ev = (fn, a) => page.evaluate(fn, a);
+  const fragment = core.encodeArrival({ airlock: `${CLIENT}/go/`, ...(main ? { main } : {}) });
+  await page.goto(`${WORLD}/#nswp=${fragment}`, { timeout: 120000 });
+  for (let i = 0; i < 400; i++) {
+    if (await ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.crossing?.() === "none").catch(() => false)) break;
+    await page.waitForTimeout(300);
+  }
+  // Settled: a few frames drawn after arriving.
+  const d0 = await ev(() => window.__nswpTest.framesDrawn());
+  for (let i = 0; i < 200 && (await ev((d) => window.__nswpTest.framesDrawn() < d + 20, d0)); i++) await page.waitForTimeout(150);
+  await page.waitForTimeout(800);
+  /** The door, as the page has it, and where it is on the screen from where the visitor stands. */
+  const door = () =>
+    ev(() => {
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      const d = top.getObjectByName("nswp-main-door");
+      if (!d) return null;
+      let cam = null;
+      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+      cam.updateMatrixWorld(true);
+      const p = d.getWorldPosition(d.position.clone());
+      const mid = p.clone().setY(p.y + 1.3).project(cam);
+      return { at: [Math.round(p.x * 100) / 100, Math.round(p.z * 100) / 100], screen: { x: ((mid.x + 1) / 2) * innerWidth, y: ((1 - mid.y) / 2) * innerHeight, ahead: mid.z < 1 } };
+    });
+  const calls = async () => {
+    const seen = [];
+    for (let i = 0; i < 5; i++) {
+      seen.push((await ev(() => window.__nswpTest.drawn())).calls);
+      await page.waitForTimeout(120);
+    }
+    return Math.max(...seen);
+  };
+  return { ctx, page, ev, went, errors, door, calls };
+};
+
+try {
+  for (const name of NAMES) {
+    const n = (s) => `${name}: ${s}`;
+    // With a main place.
+    const w = await open(name, MAIN);
+    let withDoor = 0;
+    try {
+      const placed = await w.ev(() => window.__nswpTest.state.mainDoor);
+      const d = await w.door();
+      check(n("the door to Cyberspace stands by itself"), !!placed && !!d && placed.to === MAIN.url, { placed, d });
+      if (d) {
+        const inView = d.screen.ahead && d.screen.x > 0 && d.screen.x < 1100 && d.screen.y > 0 && d.screen.y < 700;
+        check(n("in view from where the visitor arrives"), inView, d);
+        results[n("where")] = d.at;
+      }
+      withDoor = await w.calls();
+      await w.page.screenshot({ path: join(OUT, `${name}-arriving.png`) });
+      // In the Grove: pointed at, it names where it leads; a click on it goes to Cyberspace.
+      if (name === "grove" && d) {
+        await w.page.mouse.move(d.screen.x, d.screen.y);
+        await w.page.waitForTimeout(500);
+        const said = await w.ev(() => window.__nswpTest.controls.view().target ?? null).catch(() => null);
+        results[n("pointed at, it says")] = said;
+        check(n("pointed at, it names where it leads"), typeof said === "string" && said.includes("Cyberspace") && said.includes("portal.example"), said);
+        await w.page.mouse.click(d.screen.x, d.screen.y);
+        for (let i = 0; i < 80 && !w.went.length; i++) await w.page.waitForTimeout(250);
+        check(n("a click on it goes to Cyberspace's address"), w.went[0] === MAIN.url, w.went);
+      }
+      check(n("no page errors"), w.errors.length === 0, w.errors);
+    } finally {
+      await w.ctx.close();
+    }
+    // With none: no door, and what that view costs.
+    const bare = await open(name, null);
+    try {
+      const placed = await bare.ev(() => window.__nswpTest.state.mainDoor);
+      check(n("with no main place, no such door"), placed === null && (await bare.door()) === null, placed);
+      const without = await bare.calls();
+      results[n("draw calls at arrival, without and with")] = [without, withDoor];
+      check(n(`the door keeps the view within the kit's ${CALLS_MOST} calls where it was`), without > CALLS_MOST || withDoor <= CALLS_MOST, [without, withDoor]);
+    } finally {
+      await bare.ctx.close();
+    }
+  }
+  // A main place on another site than its Airlock: dropped whole by the kit, so no door.
+  {
+    const other = await open(NAMES[0], { title: "Cyberspace", url: "https://elsewhere.example/walk/" });
+    try {
+      check("a main place on another site than its Airlock gets no door", (await other.ev(() => window.__nswpTest.state.mainDoor)) === null, null);
+    } finally {
+      await other.ctx.close();
+    }
+  }
+} finally {
+  await browser.close();
+}
+results.pictures = NAMES.map((name) => join(OUT, `${name}-arriving.png`));
+console.log(JSON.stringify(results, null, 2));
+if (fail.length) {
+  console.error(`main-door-placed: ${fail.length} failed`);
+  process.exit(1);
+}
+console.log("main-door-placed: all passed");
