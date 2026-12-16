@@ -5,7 +5,8 @@
   we start with?" It's part of the Forge studio ([forge-character-studio.md](forge-character-studio.md)), and he'll
   design the mesh editor with Astra.
 - **Who:** Astra and the owner (the Forge). The kit, for picking, budgets and GLB export, where every world needs them.
-- **State:** asked. The first set below is the orchestrator's proposal, for Astra and the owner to settle.
+- **State:** decided 2026-12-16. The owner on the flow and first set below: "Yes i really like that modeling flow
+  approach. Lets do that." Astra builds it with the owner.
 
 ## What the Forge has to build on
 
@@ -13,7 +14,7 @@
   undo on Y or B, a wrist tool palette, God's-eye scale, and a 1.8 m figure for scale.
 - The studio's shared loop: spatial comments to an agent, a live reload, and a one-press publish to Blossom.
 
-## A proposed first set (v1)
+## The first set (v1), as decided
 
 - **Primitives:** box, cylinder, sphere, capsule, plane and cone, placed and sized with the hands.
 - **Direct manipulation:**
