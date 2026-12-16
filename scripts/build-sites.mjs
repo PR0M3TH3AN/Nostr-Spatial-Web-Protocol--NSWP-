@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, CARRY_HTML, CARRY_CSP, carryScript, cleanMove, withCarryTag, stampPage, cleanLightningAddress, cleanAccess, paidWorldReaches, cleanRoot, checkEntryPlaces, itemsOffered, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
 const { serveMusic } = await import("./music-site.mjs");
-const { scriptSrc, webassemblyOf } = await import("./site-webassembly.mjs");
+const { scriptSrc, voiceOf, webassemblyOf, VOICE_FROM_CHIMERA } = await import("./site-webassembly.mjs");
 const { connectSrc } = await import("./site-connect.mjs");
 const config = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
 // A door says what kind of place it leads to, from sites.json. That must be the place's own word, in its world.json.
@@ -287,6 +287,13 @@ for (const s of sites) {
     // The kit's Docent, the figure other people are drawn as (packages/sdk/src/docent.ts): served by the world itself
     // the same way, with where it comes from.
     cpSync(join(root, "packages", "sdk", "assets", "docent"), join(out, "docent", "kit"), { recursive: true });
+    // The kit's voice (nswp-sdk/voice), in a world that says `"voice": true` and no other: its audio-thread script, and
+    // CHIMERA's engine and dictionary from the kit's one copy of them (assets/chimera/60ae9f9, which the kit's other
+    // speech uses too), each with its licence beside it (packages/sdk/assets/voice/PROVENANCE.md).
+    if (voiceOf(s.name, config.worlds[s.name])) {
+      cpSync(join(root, "packages", "sdk", "assets", "voice"), join(out, "voice", "kit"), { recursive: true });
+      for (const f of VOICE_FROM_CHIMERA) cpSync(join(root, "packages", "sdk", "assets", "chimera", "60ae9f9", f), join(out, "voice", "kit", f));
+    }
     // A world that performs (protocol/18-performances.md): the archive's engine at music/kit/ and the works its
     // world.json names under `music`, each as its pins say (scripts/music-site.mjs). One that names none, none of it.
     serveMusic(s.name, world, dir, out);
