@@ -62499,6 +62499,11 @@ void main() {
     was.dispose();
   }
 
+  // packages/sdk/src/held-pair.ts
+  var pairToOwn = new Matrix4();
+  var pairLeftAt = new Vector3();
+  var pairRightAt = new Vector3();
+
   // packages/sdk/src/held-hands.ts
   function heldModelOn(grip) {
     const group = grip?.children.find((c) => c.name === "nswp-held-hand");
