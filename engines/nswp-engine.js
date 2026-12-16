@@ -10863,17 +10863,26 @@ postMessage({ t: "started" });
       return null;
     }
   }
-  function mapSoon() {
+  function mapSoon(url) {
     const asked2 = localMap();
     if (!onLocalHost())
       return asked2;
-    return Promise.race([asked2, new Promise((done) => setTimeout(() => done(NONE), LOCAL_MAP_WAIT))]);
+    let came = false;
+    const late = setTimeout(() => {
+      if (!came)
+        console.warn(`[nswp] local map late: still waiting for it before ${url}`);
+    }, LOCAL_MAP_WAIT);
+    return asked2.then((map) => {
+      came = true;
+      clearTimeout(late);
+      return map;
+    });
   }
   async function toLocal(url) {
-    return mapToLocal(url, await mapSoon());
+    return mapToLocal(url, await mapSoon(url));
   }
   async function fromLocal(url) {
-    return mapFromLocal(url, await mapSoon());
+    return mapFromLocal(url, await mapSoon(url));
   }
 
   // packages/core/dist/hands.js
