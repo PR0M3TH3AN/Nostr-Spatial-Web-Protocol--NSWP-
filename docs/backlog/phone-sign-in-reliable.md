@@ -119,3 +119,13 @@
   Settings gets a "BitLogin" section near the top: "Sign in with your phone", "Your BitLogin account". BitBrowser still
   holds no keys or account data; it only opens BitLogin's pages, in its own panel in VR. Sent to BitBrowser and
   BitLogin the same day.
+
+## Signed in means no per-world Allow; an "are you sure?" for the action is fine (the owner, 2026-12-16)
+
+- **The owner:** "if logged in it should do what you asked without any login prompt. It can still ask, "are you
+  sure?" but if the user is logged in with bitbrowser and its clear that they are acting as themselved in the world
+  then no extra login should be needed. We can always add this back in later if we need to".
+- **So:** BitLogin drops its once-per-world Allow before a world signs, posts or pays as a signed-in visitor.
+  Actions that matter keep one plain "are you sure?" naming the action and the world (for money: what, how much, to
+  whom). BitBrowser already gives BitLogin's frame its storage in every world (wolvic 0066), so a BitBrowser visitor
+  sees neither prompt. Sent to BitLogin the same day.
