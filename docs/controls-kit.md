@@ -1904,7 +1904,49 @@ in the visitor's saves for the world, and moves it each frame.
   guide (`sites/tour/src/main.ts`, its words in `guide.ts`) is the first:
   beside the first ring, in sight as visitors arrive, turned to whoever it
   talks with.
-- **Not yet:** its voice (CHIMERA, dialogue PR 4).
+- **A voice:** give `voice` (below) and each line is heard as well as shown.
+
+### A character's voice
+
+`nswp-sdk/voice`: a character's lines heard, in a voice made in the page by CHIMERA, a model of a body speaking. It
+is the playground's voice, moved into the kit (the owner, 2026-12-15: "Yes to all"). Nothing is recorded and nothing
+is sent anywhere: each line is made from its words on the visitor's own machine, and costs nothing.
+
+```ts
+import { createVoice } from "nswp-sdk/voice";
+const voice = createVoice({ out: { context: sounds.context, destination: sounds.input("effects") } });
+addTalk(controls, { who, name: "Guide", conversation, host, camera, parent: scene, presenting, voice });
+```
+
+In our own worlds' page it is one word: `kit.talk({ who, name, conversation, voice: true })`, or a voice given
+(`voice: "woman"`, or the numbers below).
+
+- **A world switches it on.** Its files (the engine, its pronunciation dictionary and its audio-thread script, 2.1 MB
+  with their licences: the kit's one copy of CHIMERA in `packages/sdk/assets/chimera/60ae9f9/` and the script in
+  `packages/sdk/assets/voice/`, `PROVENANCE.md`) are served by the world at `voice/kit/`. The
+  engine is WebAssembly, so the world's rules must allow it. In our worlds both are one word each in the world's
+  `sites/sites.json` entry, `"webassembly": true` and `"voice": true` (the build refuses the second without the
+  first), and only that world gets the files. The Tour is the first. A world that doesn't switch it on has none of it,
+  and doesn't fetch the module either: our page loads it when a character first asks.
+- **Where it can't speak** (no files, rules that refuse WebAssembly, a browser with no AudioWorklet, sound not let out
+  yet), nothing is heard, and every line is shown as ever. Nothing waits on it.
+- **Heard as the world's sound:** at the visitor's own effects volume, in the room's echo, through the one limiter,
+  and from where the character stands (`talkHeardFrom`: left or right of the way the visitor faces). "All sound off"
+  silences it. The press that uses the character is the press that lets sound out.
+- **Each character has its own voice,** drawn from its name, the same every visit and on every machine
+  (`voiceByName`); or one given: `"low"`, `"mid"`, `"high"`, `"woman"`, `"small"` (`LOOKS`), or the numbers that
+  differ (`{ pitch, rate, female, child, roughness, breathiness }`).
+- **No waiting:** a line is made a sentence at a time and heard once its first part is ready (`partsOf`); the lines a
+  character may say next are made while the visitor chooses (the runner's `expect`); each part made is kept in the
+  visitor's browser (`linesInBrowser`, at most 60 MB, the longest unused let go first), so the next visit has it at
+  once. A line that waited over 6 s behind the same voice is let go, not said late. The next line, closing the
+  panel, or walking away stops what is being said.
+- **Mood words:** a line may carry a cue in brackets before the words it colours, `"[whispers] Over here."`, and an
+  emoji. Neither is said: the cue shades the voice (softer, quicker, higher: `moodDials`), and only the cues on the
+  kit's list (`CUES`) pass. A bracket no one chose ("[explosion]") is dropped.
+- **For a trial:** `voice.status()` says how many lines were made and played, and how loud the last one was where it
+  left (`out`, from 0): a line really went out.
+- **A world with its own engine** (Godot) isn't given it: the kit's voice is a three.js world's for now.
 
 ### Who someone is
 

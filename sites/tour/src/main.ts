@@ -89,7 +89,9 @@ void startWorld({
     reach.position.y = 0.85;
     body.add(reach);
     kit.scene.add(body);
-    const talk = kit.talk({ who: body, name: "Guide", conversation: GUIDE, face: guide });
+    // Heard as well as shown (kit.talk's `voice`, the kit's voice made in the page): the Tour is the first world that
+    // switches it on (sites.json `"voice": true`, the owner's yes of 2026-12-15). The voice "Guide" draws, the same every visit.
+    const talk = kit.talk({ who: body, name: "Guide", conversation: GUIDE, face: guide, voice: true });
     let last: number | null = null;
 
     // What lights up when a stop is reached: a marker over its ring.

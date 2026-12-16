@@ -6,11 +6,26 @@
   Astra's Forge guide. Plan only; nothing is built until the orchestrator answers the plan.
 - **Who:** the kit (this plan). The agents session for what stays in nswp-agents. Astra for the Forge guide, on the
   kit's API.
-- **State:** PR 1 (`nswp-sdk/dialogue`) merged 2026-12-15 (NSWP 1687). PR 2 (`addTalk`) merged 2026-12-15 (NSWP 1691). PR 3 (the Tour's guide talks, its face speaking) built 2026-12-15, for review. **The licence is given (2026-12-15)** for PRs 1 to 3: the owner, asked "Release the
+- **State:** PR 1 (`nswp-sdk/dialogue`) merged 2026-12-15 (NSWP 1687). PR 2 (`addTalk`) merged 2026-12-15 (NSWP 1691). PR 3 (the Tour's guide talks, its face speaking) merged 2026-12-15 (NSWP 1693). PR 4 (the voice) built 2026-12-15, for review. **The licence is given (2026-12-15)** for PRs 1 to 3: the owner, asked "Release the
   playground's dialogue, its memory and the talk panel into the kit under MIT: yes, or not yet?", answered "Yes". The voice's
   own code (PR 4) was not part of that question: ask him with PR 4, together with its header change.
   **Given (2026-12-15):** the orchestrator recommended releasing the voice's own code into the kit under MIT, and the
   header change (WebAssembly allowed only in worlds that switch the voice on, the Tour first); the owner: "Yes to all".
+- **PR 4 as built:** `nswp-sdk/voice` (`packages/sdk/src/voice.ts` and `src/voice/`): the playground's speaker
+  (`bark-voices.ts` less its arena's bark kinds and `BarkVoices`), its agent voice, its mood words (less the
+  instructions for minds and the ElevenLabs list) and the engine's door, about 1,500 lines moved; `createVoice` for a
+  world. Changed on the way in: it plays through the world's own sounds (`sounds.input("effects")`), waits a moment for
+  sound to be let out rather than dropping the line, stops a line's later parts when hushed, and a line's cues shade
+  its voice. `addTalk` takes `voice`: each line heard from where the character stands, the next made ahead, closing
+  stops it. The files (`packages/sdk/assets/voice/`, 2.1 MB, `PROVENANCE.md`): CHIMERA and CMUdict byte for byte as
+  nswp-agents pinned them (since main took the same CHIMERA in #1746, the kit's one copy under `assets/chimera/60ae9f9/`
+  and `src/chimera/60ae9f9/`; the voice adds none of its own), with their licences, and `processor.js` built from the kit's source
+  (`scripts/voice-worklet.mjs`, checked by a test). Our worlds: `"voice": true` in sites.json (refused without
+  `"webassembly": true`) serves them at `voice/kit/` in that world alone; `kit.talk({ voice: true })`. The Tour's
+  guide is the first: the Tour's rules gain `'wasm-unsafe-eval'`, no other world's change. `trials/voice.mjs` hears its
+  first line through the world's output after a real click. BitPortal's `scripts/sdk-entries.mjs` must name `./voice`
+  (in `SDK_LEFT`) before the next release. The template takes it after that release (its page's `ctx.talk` and its
+  build copying the files where `world.json` says `"voice": true`).
 - **Corrected on building PR 1:** `journal.ts` is not the quest log. It is the playground's interaction journal (a
   record of model calls, for the owner to copy out), and nothing in talking needs it: it stays in nswp-agents. The quest
   log is the runner's own (`DialogueRunner.quest`), in `dialogue.ts`.
