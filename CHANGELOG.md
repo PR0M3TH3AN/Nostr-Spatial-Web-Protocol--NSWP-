@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The main place's door stands where nothing is in front of it.** The way from the arrival to its opening is checked along lines to its middle, the opening's sides and halfway, every quarter metre, so it is never behind a solid (`canSee`: what the view crosses, a solid itself without a body's room; `mainDoorTries` says "in the way"; `MainDoorCandidate` gives `floor` and `between`). Our worlds' plinths, lamps, tables and plant are solids now (`kit.solid`), as their benches were: walked round, not through. `trials/main-door-placed.mjs` checks the page's rays from the eyes to nine points on its face meet nothing first.
+
+- **The Cyberspace door in every world** (`mainDoorSpot`, `mainDoorCandidates`; `NSWP.mainDoorPlaces`, engine script version 32; Godot's `Nswp.place_main_door`; `docs/backlog/the-cyberspace-door.md`): a visitor whose client names a main place finds its door, the kit's main door, near where they arrive and in sight, where the world placed none: on the first of the spots within 45° of the way they face whose floor, room in front and way back are clear, away from the world's own doors and hiding none of them (`mainDoorTries` says why a spot was passed over). It goes as the Travel tab's first row does. Our worlds' page and Godot's `NswpVisitor` stand it by themselves; `mainDoor: false` (Godot: `main_door`) for none. No main place, no door. The main door is drawn in two calls where it was four (the frame, neon and hyperspace in one; its light and sign in the other), and its frame is 2,136 triangles where it was 2,952.
+
 ## 0.162.0
 
 - **The kit's plugin, cut for kit 0.162.0** (`plugins/bitportal-kit/`, version 0.162.0): changed since kit 0.161.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

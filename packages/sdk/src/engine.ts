@@ -45,10 +45,11 @@ export { doorGlow } from "./engine-glow.js";
 export { roomHear, roomHeard, roomSay, roomUnhear } from "./engine-room-values.js";
 import { travellingNow } from "./engine-people.js";
 import { leadsToMainPlace } from "./main-place.js";
+import { mainDoorCandidates } from "./main-door-spot.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
 
-/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. 27: `doorGlow()` and its `glow` event, a door's light in its picture's colour. 28: `worldMenu()`, the world's own tile, and its `world-row` and `world-menu` events. 29: the menu on the arm: `hands()` takes grips and the head and answers `arm`; `armTiles()` and `armTilesPixels()`; `kit().armTile` and `armMenu`. 30: `hands()` answers `armPlace`, where the arch and the menu go on the forearm, given each grip's `along`. 31: `mainDoor()` and `still()`, and `kit().mainDoor`: the door to the main place drawn as its own. */
-export const VERSION = 31;
+/** Bumped when what the functions take or give changes, so an engine's side can tell. 20: `cover()` and `bounds()`. 21: `playing()`. 22: `press()`. 23: `held.at`, where to draw the held thing. 24: `main()`, the client's main place. 25: `files` in a frame, grown when models that failed may come now. 26: `acoustics()`, the room's echo. 27: `doorGlow()` and its `glow` event, a door's light in its picture's colour. 28: `worldMenu()`, the world's own tile, and its `world-row` and `world-menu` events. 29: the menu on the arm: `hands()` takes grips and the head and answers `arm`; `armTiles()` and `armTilesPixels()`; `kit().armTile` and `armMenu`. 30: `hands()` answers `armPlace`, where the arch and the menu go on the forearm, given each grip's `along`. 31: `mainDoor()` and `still()`, and `kit().mainDoor`: the door to the main place drawn as its own. 32: `mainDoorPlaces()`, where that door stands where a world placed none. */
+export const VERSION = 32;
 /** The kit this script was built from, as a world's manifest should say it (`"kit": NSWP.KIT`). */
 export const KIT = KIT_VERSION;
 
@@ -309,6 +310,25 @@ export function main(state?: string): boolean {
  */
 export function mainDoor(url: string): boolean {
   return leadsToMainPlace(typeof url === "string" ? url : "");
+}
+
+/**
+ * Where the door to the visitor's main place may stand in a world that placed none (docs/backlog/the-cyberspace-door.md,
+ * State 2026-12-15; `mainDoorSpot` in the Three.js kit), as JSON: `{ "place": { "title", "url" } | null, "spots": [...] }`.
+ * Given where visitors arrive and the way they face (`{ "at": [x, z], "yaw": degrees, "doors": [[x, z], ...] }`, yaw 0
+ * facing -Z and growing to the left, as a camera's), the spots to try in order, each `{ x, z, facing, points }`: stand
+ * the door at the first whose every point is floor a visitor can stand on (the engine's own rays), turned `facing`
+ * degrees about up so its front faces them. No main place (the visitor's client names none), no spots.
+ */
+export function mainDoorPlaces(json?: string): string {
+  const place = arrivals.mainPlace();
+  if (!place) return JSON.stringify({ place: null, spots: [] });
+  const o = read(json);
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const pair = (v: unknown): [number, number] => (Array.isArray(v) ? [num(v[0]), num(v[1])] : [0, 0]);
+  const doors = Array.isArray(o.doors) ? o.doors.slice(0, 200).map(pair) : [];
+  const spots = mainDoorCandidates({ at: pair(o.at), yaw: num(o.yaw), doors });
+  return JSON.stringify({ place: { title: place.title, url: place.url }, spots });
 }
 
 /**

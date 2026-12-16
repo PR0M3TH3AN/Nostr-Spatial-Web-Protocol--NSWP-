@@ -83,7 +83,7 @@ void startWorld({
       kit.bench([x, 0, 6.6], { facing, says: "Sit on the bench" });
     }
     for (const [x, z] of [[-6.4, 0.4], [6.4, 0.4]] as const) {
-      addLamp(field.at([x, 0, z]));
+      kit.solid(addLamp(field.at([x, 0, z])).footprint);
       kit.halo([x, 1.64, z]);
     }
     addCrystal(field, 1.2, 4, [-9, 0, -17], 30);

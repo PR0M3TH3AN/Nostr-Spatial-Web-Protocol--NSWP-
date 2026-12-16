@@ -46,7 +46,7 @@ void startWorld({
       kit.bench([x, 0, 4.4], { facing, says: "Sit on the bench" });
     }
     for (const x of [-4.4, 4.4]) {
-      addLamp(room.at([x, 0, -8.6]));
+      kit.solid(addLamp(room.at([x, 0, -8.6])).footprint);
       kit.halo([x, 1.64, -8.6]);
     }
     // The sculptures are made of something else: a metal whose colour moves as you walk round it.
@@ -54,7 +54,7 @@ void startWorld({
     const pieces = works.map(([title, how, make], i) => {
       const x = i < 3 ? -3.2 : 3.2;
       const z = 2 - (i % 3) * 3.5;
-      addPlinth(room.at([x, 0, z]));
+      kit.solid(addPlinth(room.at([x, 0, z])).footprint);
       const piece = new MeshBuilder().at();
       piece.tone = new THREE.Color(0x1b2733);
       make(piece);
