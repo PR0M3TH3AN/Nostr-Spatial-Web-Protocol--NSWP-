@@ -31,9 +31,22 @@ export async function checkForge(v, check, worlds = false) {
   await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
   const tab = worlds ? "my-worlds" : "forge";
   check("trigger opens " + tab, await v.until(async () => (await state()).menu.section === tab, 4000), (await state()).menu);
-  if (worlds) return;
   await ev(() => window.__nswpTest.console.pressLabelled("Close"));
   await page.waitForTimeout(400);
+  if (worlds) {
+    // On the second arrival, also exercise step locomotion on the blank floor.
+    await ev(() => {
+      window.__nswpTest.controls.run("move-mode");
+      const c = window.__xr.controllers.left;
+      c.position.set(-0.2, 1.2, -0.3);
+      c.quaternion.set(-Math.sin(0.32), 0, 0, Math.cos(0.32));
+      c.updateAxes("thumbstick", 0, -0.98);
+    });
+    check("aim for a step", await v.until(async () => (await state()).input.aiming.length > 0, 4500), await state());
+    await ev(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, 0));
+    check("step after crossing", await v.until(async () => start.at[1] - (await state()).at[1] > 0.5, 4500), await state());
+    return;
+  }
   await ev(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, -0.98));
   const moved = await v.until(async () => Math.abs((await state()).at[1] - start.at[1]) > 0.1, 3500);
   await ev(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, 0));
