@@ -58,6 +58,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   headset now draws in far fewer pieces. See 99 below.
 - **100. Send screenshots from the headset** (two minutes; once BitBrowser 19m is in the update feed): on the
   laptop drop page, press Send screenshots and a picker comes up, and the picture arrives. See 100 below.
+- **101. The door home and two hands at once** (three minutes; live since kit 0.163.0): in each world the door to
+  BitPortal is in sight on arrival and never in front of the welcome; with both hands pointing at different things,
+  only the hand you last moved or pressed with lights anything. See 101 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2024,3 +2027,23 @@ log. Tried only in BitBrowser's own tests (93 of 93), not on a Quest.
 
 **Say:** whether the picker came up and the picture arrived. If the picker doesn't show, the log's BitBrowserPrompt
 lines say why, and I can read them from here.
+
+## 101. The door home and two hands at once (three minutes; live since kit 0.163.0)
+
+Kit 0.163.0 places every world's door back to BitPortal where you can see it as you arrive, with nothing standing in
+front of it, and never in front of the welcome sign. It also fixes two hands pointing at once: before, the thing lit
+was the last controller's in the loop, so a left-hand press could light a row your right hand was on. Now only the
+hand you last moved or pressed with lights anything. Tried in made-up headsets on the laptop and the desktop (all
+eight worlds), not on a Quest.
+
+1. **The door:** from BitPortal, visit the Gallery, the Workshop and the Arcade. In each, look around as you arrive.
+   - Expect: the door home in sight within a turn of your head, not blocked by anything, and not covering the
+     welcome sign.
+2. **Two hands, the menu:** open the menu. Point your right hand at one row and your left at another. Press with the
+   left.
+   - Expect: the row lit is the left hand's, and the left hand's row is the one that happens.
+3. **Two hands, a door:** point one hand at a door and the other at something else. Press with the hand on the door.
+   - Expect: you go through that door, and nothing else was lit at the same time.
+
+**Say:** any world where the door home was hard to find or blocked, and whether the lit row ever disagreed with the hand
+you pressed.
