@@ -22,7 +22,7 @@
 //   npm run build && npm run trial -- trials/look-editor.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, HOST, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, HOST, ROOT as NSWP, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${NSWP}/packages/core/dist/index.js`);
 
@@ -211,7 +211,7 @@ try {
     const trigger = async (side) => {
       await ev((side) => window.__xr.controllers[side].updateButtonValue("trigger", 1), side);
       await page.waitForTimeout(150);
-      await ev((side) => window.__xr.controllers[side].updateButtonValue("trigger", 0), side);
+      await releaseRead(page, side);
       await page.waitForTimeout(350);
     };
     const whereIs = (label) => ev((label) => window.__nswpTest.console.sheet?.whereIs(label) ?? null, label);

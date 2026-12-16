@@ -24,7 +24,7 @@
 //   node scripts/build-sites.mjs gallery && npm run trial -- trials/arm-place.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const THREE = await import(`${NSWP}/node_modules/three/build/three.module.js`);
 /** A ray's turn in the room from its yaw, pitch and roll, in degrees: as arm-up.test.ts makes them. */
@@ -326,7 +326,7 @@ try {
     await page.waitForTimeout(300);
     await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
     await page.waitForTimeout(150);
-    await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    await releaseRead(page);
     await page.waitForTimeout(300);
     await page.evaluate(() => {
       const r = window.__xr.controllers.right;

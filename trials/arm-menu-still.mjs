@@ -16,7 +16,7 @@
 //   node scripts/build-sites.mjs gallery && npm run trial -- trials/arm-menu-still.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const THREE = await import(`${NSWP}/node_modules/three/build/three.module.js`);
 /** A ray's turn in the room from its yaw, pitch and roll, in degrees: as arm-up.test.ts makes them. */
@@ -157,26 +157,14 @@ try {
       },
       { target, pull },
     );
-  /** Headset frames run in the page, two of them: what was set before is read by the frame after it. */
-  const frames = (count = 2) =>
-    page.evaluate(
-      (count) =>
-        new Promise((done) => {
-          const step = () => (--count <= 0 ? done(null) : window.__session.requestAnimationFrame(step));
-          window.__session.requestAnimationFrame(step);
-        }),
-      count,
-    );
-  // Let go, and held let go until the headset has read it (its `select` is dispatched then, from where the hand points).
-  // Only waiting a while, the next aim and pull could land between two headset frames: the trigger never read as let
-  // go, no press, and the hand already turned to the next target. That was this trial's B and C failing, in about half
-  // its runs on a busy machine, from before #1776 (2026-12-16): the trial's, not the kit's.
+  // Let go, held let go until the headset has read it (`releaseRead`): waiting a while alone, the next aim and pull
+  // could land between two headset frames, the trigger never read as let go. That was this trial's B and C failing, in
+  // about half its runs on a busy machine, from before #1776 (2026-12-16): the trial's, not the kit's.
   const release = async () => {
     await page.waitForTimeout(120);
-    await frames();
-    await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
-    await frames();
+    await releaseRead(page);
   };
+
   const rest = () =>
     page.evaluate(() => {
       const r = window.__xr.controllers.right;

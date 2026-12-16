@@ -193,3 +193,33 @@ export const drawRate = async (page, ms = 2000) => {
   const b = await page.evaluate(() => window.__nswpTest.framesDrawn());
   return Math.round(((b - a) * 10000) / (Date.now() - t)) / 10;
 };
+
+/**
+ * Page frames, `count` of them, run in the page. A made-up headset (iwer) runs one headset frame for each of the page's
+ * own animation frames, and reads its controllers' buttons and dispatches `selectstart`, `select` and `selectend` then:
+ * three page frames hold at least two headset frames. A page that draws no frames (hidden) is waited on for a second.
+ */
+export const headsetFrames = (page, count = 3) =>
+  page.evaluate(
+    (count) =>
+      new Promise((done) => {
+        setTimeout(() => done(null), 1000);
+        const step = () => (--count <= 0 ? done(null) : requestAnimationFrame(step));
+        requestAnimationFrame(step);
+      }),
+    count,
+  );
+
+/**
+ * Let go of a made-up controller's trigger, held let go until the headset has read it: its `select` is dispatched then,
+ * from where that hand points. The pull is read first (headset frames before letting go), and nothing that comes next
+ * (turning the hand to the next target, pulling again) can land before the release is read. Waiting a while alone
+ * let a release and the next pull fall between two headset frames on a busy machine: no press, and the select came
+ * later from where the hand pointed next (arm-menu-still's B and C, about half its runs, 2026-12-16).
+ */
+export async function releaseRead(page, side = "right") {
+  await headsetFrames(page);
+  await page.evaluate((side) => window.__xr.controllers[side].updateButtonValue("trigger", 0), side);
+  // A press that leaves the page (a door taken) ends it here: the release was read.
+  await headsetFrames(page).catch(() => null);
+}

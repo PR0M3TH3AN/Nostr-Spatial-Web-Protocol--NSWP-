@@ -16,7 +16,7 @@
 //   npm run trial -- trials/headset-said.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.test";
@@ -167,7 +167,7 @@ try {
   const trigger = async (side) => {
     await ev((s) => window.__xr.controllers[s].updateButtonValue("trigger", 1), side);
     await page.waitForTimeout(150);
-    await ev((s) => window.__xr.controllers[s].updateButtonValue("trigger", 0), side);
+    await releaseRead(page, side);
     await page.waitForTimeout(400);
   };
   const where = (label) => ev((l) => window.__nswpTest.console.sheet?.whereIs(l) ?? null, label);
