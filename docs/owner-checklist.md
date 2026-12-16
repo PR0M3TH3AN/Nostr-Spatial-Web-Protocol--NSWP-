@@ -8,18 +8,11 @@ Last updated: 2026-12-16, evening.
 
 ## On the computer (about 20 minutes in all)
 
-### 1. Blossom on BitRelay: one click left (1 minute)
+### 1. ~~Blossom on BitRelay~~ Done
 
-BitRelay's file server ([bitrelay PR #42](https://github.com/PR0M3TH3AN/bitrelay/pull/42)) is built and green. It
-waits only on BitRelay rechecking the token. R2 is already on, and the address blossom.bitblocks.network is already approved.
-
-- [x] **a. Create two buckets.** Done by the orchestrator on 2026-12-16 through the Cloudflare connector:
-  `bitblocks-blossom` and `bitblocks-blossom-staging`, ENAM, Standard, private.
-- [x] **b. Let BitRelay's token use R2.** Done by the orchestrator in your Brave, at your word, on 2026-12-16:
-  `bitrelay-dev` now also has Workers R2 Storage Edit. Its value didn't change.
-- [ ] **c. CSAM scanning: click Cloudflare's verification email.** The orchestrator submitted the form at your word
-  (bitblocks.network, your Proton address). Open the email from Cloudflare and click its link; that's all.
-  Merging #42 doesn't wait on this.
+Your part finished on 2026-12-16: the buckets and the token permission (by the orchestrator, at your word), and CSAM
+scanning (you verified the email). [bitrelay PR #42](https://github.com/PR0M3TH3AN/bitrelay/pull/42) is merged, and
+BitRelay is deploying it: staging first, then blossom.bitblocks.network.
 
 ### 2. Claim your BitRelay allowance (1 minute)
 
