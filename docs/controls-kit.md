@@ -3112,7 +3112,8 @@ to its middle, the opening's sides and halfway are clear floor every quarter
 metre, so it is never behind a plinth, a lamp or a table that is a solid
 (`kit.solid`, the footprint `addPlinth`, `addLamp`, `addTable` and the like
 return; a line of sight may pass close by one, `canSee`), nor behind a
-world's sign hanging low enough to cover it (`kit.sign`). Its own floor is
+world's sign hanging low enough to cover it (`kit.sign`), and never in front
+of the world's welcome sign as they arrive (`keepSeen`; "hides the welcome"). Its own floor is
 clear across its whole width, from just behind its face to the room in front.
 It
 faces them. `mainDoorTries` says why each spot before it was passed over ("no

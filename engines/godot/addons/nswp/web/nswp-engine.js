@@ -76409,7 +76409,7 @@ ${who2}`;
       const x = ax - Math.sin(a) * far;
       const z = az - Math.cos(a) * far;
       const doors3 = o.doors ?? [];
-      const why = doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : null;
+      const why = doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : null;
       const facing = Math.atan2(ax - x, az - z) / RAD;
       const { floor, between } = floorFor(ax, az, x, z);
       return { x: round2(x), z: round2(z), facing: round2(facing), points: [...floor, ...between], floor, between, spot, why };
@@ -76448,7 +76448,7 @@ ${who2}`;
     const r = (ps) => ps.map(([px, pz]) => [round2(px), round2(pz)]);
     return { floor: r(points), between: r(between) };
   }
-  function hides(at, door2, spot) {
+  function hides(at, door2, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf) {
     const lx = door2[0] - at[0];
     const lz = door2[1] - at[1];
     const len = Math.hypot(lx, lz);
@@ -76456,7 +76456,7 @@ ${who2}`;
     const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
     if (along <= 0 || along >= len) return false;
     const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
-    const { mainHalf, doorHalf, hiddenMost } = MAIN_DOOR_ROOM;
+    const { mainHalf, hiddenMost } = MAIN_DOOR_ROOM;
     const seen = doorHalf * along / len;
     return off < mainHalf + seen * (1 - 2 * hiddenMost);
   }

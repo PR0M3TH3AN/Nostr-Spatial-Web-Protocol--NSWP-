@@ -44,6 +44,9 @@ void startWorld({
   itemsOffered: ["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"],
   purpose: "Everything in these places is a shape written in code. Here are the parts, each with its name. A world of your own starts at the Starter Home.",
   palette: { ground: 0x0d0704, accent: 0xff8a3d, text: "#ffeede" },
+  // The welcome hangs high, straight ahead of the way in: the left of it is the kit's main door's, the right is the
+  // table of things to pick up (2026-12-16: hung ahead and to the left, the main door stood in front of it).
+  welcome: [0, 3, 1.4],
   entryPoints: { "main-entrance": { position: [0, 0, 5], yaw: 0, places: [{ position: [-1.2, 0, 5], yaw: 0 }, { position: [1.2, 0, 5], yaw: 0 }, { position: [-2.4, 0, 5], yaw: 0 }, { position: [2.4, 0, 5], yaw: 0 }, { position: [0, 0, 6.2], yaw: 0 }, { position: [-1.2, 0, 6.2], yaw: 0 }, { position: [1.2, 0, 6.2], yaw: 0 }] } },
   doors: [
     { to: "starter", label: "The Starter Home", position: [-3.8, 0, -17], rotation: 0 },

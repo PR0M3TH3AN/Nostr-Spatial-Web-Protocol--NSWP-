@@ -130,7 +130,7 @@ const open = async (name, main, headset = false) => {
     ev(() => {
       const v = window.__nswpTest.mainDoorView?.() ?? null;
       if (!v) return null;
-      return { at: v.at.map((n) => Math.round(n * 100) / 100), screen: v.mid, front: v.front, draws: v.draws, triangles: v.triangles, between: v.between };
+      return { at: v.at.map((n) => Math.round(n * 100) / 100), screen: v.mid, front: v.front, draws: v.draws, triangles: v.triangles, between: v.between, welcomeHidden: v.welcomeHidden };
     });
   const calls = async () => {
     const seen = [];
@@ -298,6 +298,9 @@ try {
         // Seen from where they arrive, nothing stands in front of its face: the page's rays from the eyes to nine points
         // across its opening meet nothing first (2026-12-16: the Gallery's first spot was behind an exhibit's plinth).
         check(n("nothing stands between the arrival and the door's face"), d.between.length === 0, d.between);
+        // And it stands in front of none of the world's welcome sign (2026-12-16: the Workshop's and the Arcade's were
+        // behind it): of nine points across the sign, at most two behind the door as the eyes see them.
+        check(n("it hides the welcome sign from the arrival no more than at an edge"), d.welcomeHidden <= 2, { welcomeHidden: d.welcomeHidden });
         check(n(`the door itself is at most ${DOOR_DRAWS} draws and ${DOOR_TRIANGLES} triangles`), d.draws <= DOOR_DRAWS && d.triangles <= DOOR_TRIANGLES, { draws: d.draws, triangles: d.triangles });
       }
       withDoor = await w.calls();

@@ -527,7 +527,7 @@ type TestHooks = {
   /** The doors' windows, where a preview is shown (null where none yet), and a ripple on one of them from a point. */
   windows?: () => (THREE.Mesh | null)[];
   /** The main place's door, where the kit placed one: where it is, and its middle and the floor before it on the screen. */
-  mainDoorView?: () => { at: number[]; mid: { x: number; y: number; ahead: boolean }; front: { x: number; y: number; ahead: boolean }; draws: number; triangles: number; between: string[] } | null;
+  mainDoorView?: () => { at: number[]; mid: { x: number; y: number; ahead: boolean }; front: { x: number; y: number; ahead: boolean }; draws: number; triangles: number; between: string[]; welcomeHidden: number } | null;
   rippleDoor?: (i: number, at: number[], strength?: number) => void;
   /** Where a crossing stands: arriving in the chamber, its doors opening, leaving, or none. */
   crossing?: () => string;
@@ -1324,7 +1324,22 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         for (let x: THREE.Object3D | null = hit.object; x && x !== scene; x = x.parent) chain.push(x.name || x.type);
         between.add(`${chain.join(" < ")} at ${hit.point.x.toFixed(1)}, ${hit.point.y.toFixed(1)}, ${hit.point.z.toFixed(1)}`);
       }
-    return { at: [at.x, at.z], mid: screen(at.clone().setY(at.y + 1.3)), front: screen(front), draws, triangles, between: [...between] };
+    // How much of the world's welcome sign it hides from the eyes: of nine points across the sign, how many a ray from the
+    // eyes meets the door (its frame, its glow, its own sign) on the way to. For the trial's "hides not the welcome".
+    let welcomeHidden = 0;
+    welcome.updateMatrixWorld(true);
+    const ws = welcome.getWorldScale(new THREE.Vector3());
+    const wa = welcome.getWorldPosition(new THREE.Vector3());
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
+    for (const across of [-0.4, 0, 0.4])
+      for (const up of [-0.35, 0, 0.35]) {
+        const to = wa.clone().addScaledVector(right, across * ws.x).add(new THREE.Vector3(0, up * ws.y, 0));
+        const way = to.clone().sub(eye);
+        ray.set(eye, way.clone().normalize());
+        ray.far = way.length();
+        if (ray.intersectObject(g, true).some((h) => drawn(h.object))) welcomeHidden++;
+      }
+    return { at: [at.x, at.z], mid: screen(at.clone().setY(at.y + 1.3)), front: screen(front), draws, triangles, between: [...between], welcomeHidden };
   };
   hooks.rippleDoor = (i, at, strength) => {
     const w = gates[i]?.window;
@@ -2402,7 +2417,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     !solids.blocks(x, z, { pad: 0 }) &&
     !signs.some((s) => s.visible && s.parent !== null && s.position.y - s.scale.y / 2 < 3 && Math.hypot(x - s.position.x, z - s.position.z) < s.scale.x / 2 + 0.15);
   if (mainPlace && cfg.mainDoor !== false && !gates.some((g) => leadsToMainPlace(g.destination.url))) {
-    const tries = mainDoorTries({ at: [spawn.position[0], spawn.position[2]], yaw: spawn.yaw, canStand, canSee, doors: allGates().map((g) => g.group.getWorldPosition(new THREE.Vector3())).map((p) => [p.x, p.z] as const) });
+    // Never in front of the world's welcome sign as they arrive (2026-12-16: the Workshop's).
+    const keepSeen = [{ at: [welcome.position.x, welcome.position.z] as const, half: welcome.scale.x / 2 }];
+    const tries = mainDoorTries({ at: [spawn.position[0], spawn.position[2]], yaw: spawn.yaw, canStand, canSee, keepSeen, doors: allGates().map((g) => g.group.getWorldPosition(new THREE.Vector3())).map((p) => [p.x, p.z] as const) });
     // Why each spot before the one taken was passed over: for the trials, and a world's maker wondering where it went.
     state.mainDoorTried = tries.filter((s) => s.why !== "not tried");
     const taken = tries.find((s) => s.why === null);

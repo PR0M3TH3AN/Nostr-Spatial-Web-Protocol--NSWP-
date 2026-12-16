@@ -57,8 +57,11 @@ void startWorld({
   palette: { ground: 0x0c0510, accent: 0xff5fa2, text: "#ffe6f1" },
   entryPoints: { "main-entrance": { position: [0, 0, 5], yaw: 0, places: [{ position: [-1.2, 0, 5], yaw: 0 }, { position: [1.2, 0, 5], yaw: 0 }, { position: [-2.4, 0, 5], yaw: 0 }, { position: [2.4, 0, 5], yaw: 0 }, { position: [0, 0, 6.2], yaw: 0 }, { position: [-1.2, 0, 6.2], yaw: 0 }, { position: [1.2, 0, 6.2], yaw: 0 }] } },
   doors: [
-    { to: "tour", label: "The Tour", position: [-4.2, 0, -2.2], rotation: 40 },
-    { to: "grove", label: "The Grove", position: [4.2, 0, -2.2], rotation: -40 },
+    // Out to either side, clear of where the kit's main door stands, ahead and to the right, so it hides neither, nor the
+    // welcome and the board straight ahead (2026-12-16: at (±4.2, -2.2) every spot was beside one, and the door stood
+    // straight ahead, in front of the board and on a lantern's place).
+    { to: "tour", label: "The Tour", position: [-6.5, 0, -3], rotation: 40 },
+    { to: "grove", label: "The Grove", position: [6.5, 0, -3], rotation: -40 },
   ],
   middle: FIELD,
   reach: 15.5,

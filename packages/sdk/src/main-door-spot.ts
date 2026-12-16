@@ -69,6 +69,11 @@ export interface MainDoorSpotOptions {
    * `canStand`: a line of sight may pass close by a plinth a visitor would walk round. `canStand`, where not given.
    */
   canSee?(x: number, z: number): boolean;
+  /**
+   * What the door must never hide from where they arrive, as a world's own doors: its welcome sign (where it hangs, x
+   * and z, and half its width). The Workshop, 2026-12-16: the door stood in front of its welcome sign.
+   */
+  keepSeen?: readonly { at: readonly [number, number]; half: number }[];
 }
 
 /** Where the door stands (x, z) and the way it faces, degrees (as `yaw`: toward the arrival). */
@@ -100,20 +105,21 @@ export interface MainDoorTry {
   z: number;
   /** Degrees to the left of the way they face, and metres away (`MAIN_DOOR_SPOTS`). */
   spot: readonly [number, number];
-  why: "near a door" | "hides a door" | "no floor" | "in the way" | "not tried" | null;
+  why: "near a door" | "hides a door" | "hides the welcome" | "no floor" | "in the way" | "not tried" | null;
   /**
    * Set on the one taken where no spot was clear, so a world always has its main door (the orchestrator, 2026-12-16:
-   * a builder's full front room with no door is worse than a door beside a sign): why it was passed over at first, and
+   * a builder's full front room with no door is worse than a door beside a sign): of the spots clear of the world's
+   * doors and welcome if any are, else of those only hiding the welcome, else of all; why it was passed over at first, and
    * how many of its points (`of`: its floor and the way to its opening) aren't clear. The fewest; the earlier spot of
    * those as few (nearest the way they face, as the spots are tried).
    */
-  leastBlocked?: { was: "near a door" | "hides a door" | "no floor" | "in the way"; blocked: number; of: number };
+  leastBlocked?: { was: "near a door" | "hides a door" | "hides the welcome" | "no floor" | "in the way"; blocked: number; of: number };
 }
 
 const RAD = Math.PI / 180;
 
 /** Every spot in order, where it is and the floor it needs, and why it can't be, before any floor is asked. */
-function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">): (MainDoorCandidate & { spot: readonly [number, number]; why: "near a door" | "hides a door" | null })[] {
+function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">): (MainDoorCandidate & { spot: readonly [number, number]; why: "near a door" | "hides a door" | "hides the welcome" | null })[] {
   const [ax, az] = o.at;
   return MAIN_DOOR_SPOTS.map((spot) => {
     const [deg, far] = spot;
@@ -122,7 +128,13 @@ function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">): (MainDoorCandidate 
     const x = ax - Math.sin(a) * far;
     const z = az - Math.cos(a) * far;
     const doors = o.doors ?? [];
-    const why = doors.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : null;
+    const why = doors.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors)
+      ? "near a door"
+      : doors.some((d) => hides([ax, az], d, [x, z]))
+        ? "hides a door"
+        : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half))
+          ? "hides the welcome"
+          : null;
     // Its front (+Z) turned toward where they arrive.
     const facing = Math.atan2(ax - x, az - z) / RAD;
     const { floor, between } = floorFor(ax, az, x, z);
@@ -159,12 +171,14 @@ export function mainDoorTries(o: MainDoorSpotOptions): MainDoorTry[] {
     return { x, z, spot, why: reason };
   });
   if (taken || spots.length === 0) return tries;
-  // Nowhere clear: the spot with the fewest points not clear, its floor and its view, of those clear of the doors.
-  const away = spots.some((c) => c.why === null);
+  // Nowhere clear: the spot with the fewest points not clear, its floor and its view, of those clear of the doors and
+  // the welcome; failing any, of those that only hide the welcome; failing any, of them all.
+  const tier = spots.some((c) => c.why === null) ? 0 : spots.some((c) => c.why === "hides the welcome") ? 1 : 2;
+  const inTier = (why: (typeof spots)[number]["why"]) => (tier === 0 ? why === null : tier === 1 ? why === "hides the welcome" : true);
   let best = -1;
   let fewest = Infinity;
   spots.forEach((c, i) => {
-    if (away && c.why !== null) return;
+    if (!inTier(c.why)) return;
     const blocked = c.floor.filter(([px, pz]) => !o.canStand(px, pz)).length + c.between.filter(([px, pz]) => !sees(px, pz)).length;
     if (blocked < fewest) [best, fewest] = [i, blocked];
   });
@@ -227,7 +241,7 @@ function floorFor(ax: number, az: number, x: number, z: number): { floor: [numbe
  * distance along the line, the far door looks `doorHalf * along / len` wide either side of the line; the main door
  * covers `mainHalf` either side of its own middle, `off` from the line.
  */
-function hides(at: readonly [number, number], door: readonly [number, number], spot: readonly [number, number]): boolean {
+function hides(at: readonly [number, number], door: readonly [number, number], spot: readonly [number, number], doorHalf: number = MAIN_DOOR_ROOM.doorHalf): boolean {
   const lx = door[0] - at[0];
   const lz = door[1] - at[1];
   const len = Math.hypot(lx, lz);
@@ -236,7 +250,7 @@ function hides(at: readonly [number, number], door: readonly [number, number], s
   const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
   if (along <= 0 || along >= len) return false;
   const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
-  const { mainHalf, doorHalf, hiddenMost } = MAIN_DOOR_ROOM;
+  const { mainHalf, hiddenMost } = MAIN_DOOR_ROOM;
   const seen = (doorHalf * along) / len;
   return off < mainHalf + seen * (1 - 2 * hiddenMost);
 }

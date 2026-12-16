@@ -110,6 +110,22 @@ describe("the main door's spot", () => {
     expect(mainDoorSpot({ at: [0, 0], yaw: 0, canStand: open, canSee })).toMatchObject({ x: taken[0]!.x, z: taken[0]!.z });
   });
 
+  it("never stands in front of the world's welcome sign as they arrive", () => {
+    // The Workshop, 2026-12-16: the welcome ahead and to the left, 2.1 m wide, and the door taken in front of it. Here
+    // the only floor is near the arrival on the left, where the two near spots stand in front of the sign.
+    const keepSeen = [{ at: [-1.75, 1.6] as const, half: 1.05 }];
+    const near = (x: number, z: number) => x < 0.3 && Math.hypot(x, z - 5) < 4.2;
+    const tries = mainDoorTries({ at: [0, 5], yaw: 0, canStand: near, keepSeen });
+    const passed = tries.filter((t) => t.why === "hides the welcome");
+    expect(passed.map((t) => [t.x, t.z])).toEqual([[-1.9, 1.709], [-2.543, 2.176]]);
+    // Neither is taken, even as the least blocked: a spot clear of the sign is, though it has no floor.
+    const taken = tries.find((t) => t.why === null)!;
+    expect(taken.leastBlocked?.was).toBe("no floor");
+    expect(passed.some((t) => t.x === taken.x && t.z === taken.z)).toBe(false);
+    // Without the sign, the first of them is taken (the least blocked: the floor ends just behind it).
+    expect(mainDoorTries({ at: [0, 5], yaw: 0, canStand: near }).find((t) => t.why === null)).toMatchObject({ x: -1.9, z: 1.709 });
+  });
+
   it("takes a spot near or hiding a world's door only when every spot is", () => {
     // A door on each spot: every one too near one.
     const all = mainDoorCandidates({ at: [0, 0], yaw: 0 }).map((c) => [c.x, c.z] as [number, number]);
@@ -143,7 +159,7 @@ describe("the main door's spot", () => {
     const worlds: [string, [number, number], [number, number][]][] = [
       ["gallery", [0, 5], [[-1.7, -8.4], [1.7, -8.4]]],
       ["grove", [0, 5], [[-3.2, -9], [3.2, -9]]],
-      ["arcade", [0, 5], [[-4.2, -2.2], [4.2, -2.2]]],
+      ["arcade", [0, 5], [[-6.5, -3], [6.5, -3]]],
       ["observatory", [0, 5], [[-6.2, -8.6], [6.2, -8.6]]],
       ["workshop", [0, 5], [[-3.8, -17], [0, -17], [3.8, -17]]],
     ];
