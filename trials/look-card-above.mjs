@@ -79,7 +79,8 @@ try {
     );
     // In the world's page: "Your look" by the trial's word. In the client's: every card picture counted as it arrives.
     await ctx.addInitScript(([world, client]) => {
-      if (location.origin === world) window.__nswpTrial = { lookEditor: true };
+      // Kept beside NO_ICE's word (iceFrom), set before: replaced, the room would ask the ICE host after all.
+      if (location.origin === world) window.__nswpTrial = Object.assign(window.__nswpTrial ?? {}, { lookEditor: true });
       if (location.origin === client) {
         window.__cards = [];
         window.__tabs = [];
