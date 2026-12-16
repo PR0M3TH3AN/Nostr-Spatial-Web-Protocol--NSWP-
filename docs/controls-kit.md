@@ -3111,11 +3111,18 @@ stand in stands between them and its opening: lines from where they arrive
 to its middle, the opening's sides and halfway are clear floor every quarter
 metre, so it is never behind a plinth, a lamp or a table that is a solid
 (`kit.solid`, the footprint `addPlinth`, `addLamp`, `addTable` and the like
-return; a line of sight may pass close by one, `canSee`). Signs float, and
-don't count. It
+return; a line of sight may pass close by one, `canSee`), nor behind a
+world's sign hanging low enough to cover it (`kit.sign`). Its own floor is
+clear across its whole width, from just behind its face to the room in front.
+It
 faces them. `mainDoorTries` says why each spot before it was passed over ("no
 floor", "in the way", "near a door", "hides a door"). Where no spot is clear,
-none is placed; the Travel tab's first row still goes there. It is walked
+the door still stands: on the least blocked spot (the fewest of its points
+not clear, the earlier spot of those as few; one near or hiding a world's
+door only where every spot is), and the page's console says once, as a
+warning, where it stood and why ("[nswp] The main door: no spot near where
+visitors arrive is clear…"; `leastBlocked` on that try). Leave some clear
+floor in sight of the arrival, or say `mainDoor: false`. It is walked
 into, pointed at ("Cyberspace, at portal.example") and pressed as any door,
 and it goes as that first row does (`portal.main`).
 

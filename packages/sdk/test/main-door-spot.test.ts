@@ -72,10 +72,61 @@ describe("the main door's spot", () => {
     expect([other.x, other.z]).toEqual([first.x, first.z]);
   });
 
-  it("is nowhere where nothing is clear: then only the Travel tab's row goes there", () => {
-    expect(mainDoorSpot({ at: [0, 0], yaw: 0, canStand: () => false })).toBeNull();
-    // A small room, 2 m across: no spot has room.
-    expect(mainDoorSpot({ at: [0, 0], yaw: 0, canStand: (x, z) => Math.abs(x) < 1 && Math.abs(z) < 1 })).toBeNull();
+  it("always stands somewhere: where nothing is clear, on the least blocked spot, and says so", () => {
+    // No floor anywhere: every point of every spot blocked, so the spot with the fewest points (the nearest), the
+    // earliest of those.
+    const none = mainDoorTries({ at: [0, 0], yaw: 0, canStand: () => false });
+    const all = mainDoorCandidates({ at: [0, 0], yaw: 0 });
+    const least = all.find((c) => c.points.length === Math.min(...all.map((k) => k.points.length)))!;
+    expect(none.filter((t) => t.why === null)).toHaveLength(1);
+    expect(none.find((t) => t.why === null)).toMatchObject({ x: least.x, z: least.z, leastBlocked: { was: "no floor", blocked: least.points.length, of: least.points.length } });
+    expect(mainDoorSpot({ at: [0, 0], yaw: 0, canStand: () => false })).toMatchObject({ x: least.x, z: least.z });
+    // A small room, 2 m across: no spot has room, and the one with the most of its floor inside it is taken.
+    const small = (x: number, z: number) => Math.abs(x) < 1 && Math.abs(z) < 1;
+    const tries = mainDoorTries({ at: [0, 0], yaw: 0, canStand: small });
+    const taken = tries.find((t) => t.why === null)!;
+    const blocked = (c: (typeof candidates)[number]) => c.points.filter(([x, z]) => !small(x, z)).length;
+    const candidates = mainDoorCandidates({ at: [0, 0], yaw: 0 });
+    expect(taken.leastBlocked!.blocked).toBe(Math.min(...candidates.map(blocked)));
+    // The earlier of those as few.
+    expect(candidates.find((c) => blocked(c) === taken.leastBlocked!.blocked)).toMatchObject({ x: taken.x, z: taken.z });
+    // A clear spot is never marked.
+    expect(mainDoorTries({ at: [0, 0], yaw: 0, canStand: open }).find((t) => t.why === null)!.leastBlocked).toBeUndefined();
+  });
+
+  it("a builder's front room full of signs: no spot clear, and the door still stands on the least blocked", () => {
+    // 2026-12-16 (the Workshop, before its exhibits moved back): every way to every spot crosses a sign. Here a low row of
+    // them, the whole room's width, 2 m in front of the arrival, with one gap 1 m wide off to the right.
+    const canSee = (x: number, z: number) => !(z < -1.5 && z > -2.5 && !(x > -3 && x < -2));
+    const tries = mainDoorTries({ at: [0, 0], yaw: 0, canStand: open, canSee });
+    const taken = tries.filter((t) => t.why === null);
+    expect(taken).toHaveLength(1);
+    expect(taken[0]!.leastBlocked).toMatchObject({ was: "in the way" });
+    expect(taken[0]!.leastBlocked!.blocked).toBeGreaterThan(0);
+    // Every other spot was tried, and was worse or as bad and later.
+    expect(tries.every((t) => t.why !== "not tried")).toBe(true);
+    const counts = mainDoorCandidates({ at: [0, 0], yaw: 0 }).map((c) => c.between.filter(([x, z]) => !canSee(x, z)).length);
+    expect(taken[0]!.leastBlocked!.blocked).toBe(Math.min(...counts));
+    expect(mainDoorSpot({ at: [0, 0], yaw: 0, canStand: open, canSee })).toMatchObject({ x: taken[0]!.x, z: taken[0]!.z });
+  });
+
+  it("takes a spot near or hiding a world's door only when every spot is", () => {
+    // A door on each spot: every one too near one.
+    const all = mainDoorCandidates({ at: [0, 0], yaw: 0 }).map((c) => [c.x, c.z] as [number, number]);
+    const tries = mainDoorTries({ at: [0, 0], yaw: 0, canStand: open, doors: all });
+    expect(tries.every((t) => t.why === "near a door" || t.leastBlocked?.was === "near a door")).toBe(true);
+    expect(tries.filter((t) => t.why === null)).toHaveLength(1);
+    // Doors only on the spots well away from the first: the spots clear of them, though blocked, are taken before any
+    // spot beside a door, and the least blocked of them.
+    const far = all.filter(([x, z]) => Math.hypot(x - all[0]![0], z - all[0]![1]) > MAIN_DOOR_ROOM.fromDoors + 0.1);
+    const o = { at: [0, 0] as const, yaw: 0, doors: far };
+    const fewer = mainDoorTries({ ...o, canStand: open, canSee: () => false });
+    const taken = fewer.find((t) => t.why === null)!;
+    expect(taken.leastBlocked?.was).toBe("in the way");
+    const clearOfDoors = mainDoorCandidates(o);
+    expect(clearOfDoors.length).toBeGreaterThan(0);
+    expect(clearOfDoors.some((c) => c.x === taken.x && c.z === taken.z)).toBe(true);
+    expect(taken.leastBlocked!.blocked).toBe(Math.min(...clearOfDoors.map((c) => c.between.length)));
   });
 
   it("tries only spots in view as they arrive: within 45° of the way they face, none further than 8.5 m", () => {
@@ -109,27 +160,55 @@ describe("the main door's spot", () => {
 });
 
 describe("the main door's view from the arrival", () => {
-  // The Gallery as built: arriving at (0, 5) facing -z, its walls at x = ±5.2, its doors at (±1.7, -8.4), and six
-  // plinths at x = ±3.2, now solids (a visitor's body, 0.3 m, kept off their 0.7 m footprint as the page's solids do).
-  const plinths = [-3.2, 3.2].flatMap((x) => [2, -1.5, -5].map((z) => [x, z] as const));
-  const on = (x: number, z: number, pad: number) =>
-    Math.abs(x) < 4.75 && z > -9.6 && z < 9 && !plinths.some(([px, pz]) => Math.abs(x - px) < 0.35 + pad && Math.abs(z - pz) < 0.35 + pad);
-  const gallery = (x: number, z: number) => on(x, z, 0.3);
-  // Seen across: the plinths themselves, without the room a body keeps.
-  const canSee = (x: number, z: number) => on(x, z, 0);
+  // The Gallery: arriving at (0, 5) facing -z, its walls at x = ±5.2, its doors at (±1.7, -8.4), six plinths at
+  // x = ±3.2, solids (a visitor's body, 0.3 m, kept off their 0.7 m footprint as the page's solids do), and each
+  // piece's sign, 1.15 m wide, hanging 0.5 m in front of it at x = ±2.11. Before 2026-12-16 the pieces stood at
+  // z = 2, -1.5, -5; now at 0.5, -2.7, -5.9.
+  const gallery = (zs: number[]) => {
+    const plinths = [-3.2, 3.2].flatMap((x) => zs.map((z) => [x, z] as const));
+    const signs = [-2.112, 2.112].flatMap((x) => zs.map((z) => [x, z + 0.5] as const));
+    const on = (x: number, z: number, pad: number) =>
+      Math.abs(x) < 4.75 && z > -9.6 && z < 9 && !plinths.some(([px, pz]) => Math.abs(x - px) < 0.35 + pad && Math.abs(z - pz) < 0.35 + pad);
+    return {
+      canStand: (x: number, z: number) => on(x, z, 0.3),
+      // Seen across: the plinths themselves, without the room a body keeps, and the signs hanging there.
+      canSee: (x: number, z: number) => on(x, z, 0) && !signs.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 0.575 + 0.15),
+      plinths,
+    };
+  };
   const doors: [number, number][] = [[-1.7, -8.4], [1.7, -8.4]];
 
-  it("passes over a spot behind a plinth, saying something is in the way, and takes one with nothing between", () => {
-    const tries = mainDoorTries({ at: [0, 5], yaw: 0, canStand: gallery, canSee, doors });
-    // 2026-12-16: the first spot taken in the Gallery, (3.08, 1.06), stood behind the plinth at (3.2, 2).
-    const behind = tries.find((t) => t.x === 3.078 && t.z === 1.06);
-    expect(behind?.why).toBe("in the way");
-    const taken = tries.find((t) => t.why === null)!;
+  it("in the Gallery's old layout, takes none of the spots it took beside its pieces: each is passed over", () => {
+    const tries = mainDoorTries({ at: [0, 5], yaw: 0, ...gallery([2, -1.5, -5]), doors });
+    // 2026-12-16, one after another: (3.08, 1.06) behind the plinth at (3.2, 2); (3.25, -0.63) behind the first
+    // piece's sign; (2.54, 2.18) on that plinth's floor.
+    for (const [x, z] of [[3.078, 1.06], [3.25, -0.629], [2.543, 2.176]]) {
+      const t = tries.find((k) => k.x === x && k.z === z)!;
+      expect(t.why === null && !t.leastBlocked, `${x}, ${z}`).toBe(false);
+    }
+    // A sign alone, the first piece's (1.15 m wide at (2.11, 2.5)), with every floor clear: the first spot, behind it,
+    // is in the way, and the one across from it taken.
+    const behindSign = mainDoorTries({ at: [0, 5], yaw: 0, canStand: () => true, canSee: (x, z) => Math.hypot(x - 2.112, z - 2.5) > 0.725, doors });
+    expect(behindSign.slice(0, 2).map((t) => [t.x, t.z, t.why])).toEqual([[2.5, 0.67, "in the way"], [-2.5, 0.67, null]]);
+  });
+
+  it("never stands on a piece: its whole footprint is clear, not three points across it", () => {
+    // 2026-12-16: (2.54, 2.18) was taken with the plinth at (3.2, 2) 0.66 m from its middle, behind its frame.
+    const tries = mainDoorTries({ at: [0, 5], yaw: 0, ...gallery([2, -1.5, -5]), doors });
+    expect(tries.find((t) => t.x === 2.543 && t.z === 2.176)?.why).toBe("no floor");
+  });
+
+  it("in the Gallery as it stands: a spot in sight, with nothing standing or hanging between", () => {
+    const g = gallery([0.5, -2.7, -5.9]);
+    const taken = mainDoorTries({ at: [0, 5], yaw: 0, ...g, doors }).find((t) => t.why === null)!;
     expect(taken).toBeDefined();
     const c = mainDoorCandidates({ at: [0, 5], yaw: 0, doors }).find((k) => k.x === taken.x && k.z === taken.z)!;
     expect(c.between.length).toBeGreaterThan(50);
-    expect(c.between.every(([x, z]) => canSee(x, z))).toBe(true);
-    expect(mainDoorSpot({ at: [0, 5], yaw: 0, canStand: gallery, canSee, doors })).toMatchObject({ x: taken.x, z: taken.z });
+    expect(c.between.every(([x, z]) => g.canSee(x, z))).toBe(true);
+    expect(c.floor.every(([x, z]) => g.canStand(x, z))).toBe(true);
+    // Its middle keeps a body's room and more from every plinth.
+    expect(g.plinths.every(([px, pz]) => Math.hypot(px - taken.x, pz - taken.z) > 1)).toBe(true);
+    expect(mainDoorSpot({ at: [0, 5], yaw: 0, ...g, doors })).toMatchObject({ x: taken.x, z: taken.z });
   });
 
   it("looks across with canSee, not canStand: what the view can't cross is in the way; its own floor is only stood on", () => {

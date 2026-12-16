@@ -942,6 +942,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // What no one walks through, and where one may sit (docs/plans/seats.md): one list each for this page, which its
   // walking asks (`canStand`, below).
   const solids = createSolids();
+  // The world's signs (`kit.sign`): not solids, but drawn where they hang, so the main door is never put behind one.
+  const signs: THREE.Sprite[] = [];
   const seats = createSeats();
   hooks.solids = () => solids.list;
   hooks.seats = () => seats.list;
@@ -1092,7 +1094,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     sign(heading, text, at, width = 1.8) {
       const sprite = textSprite([heading, ...wrap(text, 38)].join("\n"), cfg.palette.text, width);
       sprite.position.set(...at);
+      sprite.name = "nswp-sign";
       scene.add(sprite);
+      signs.push(sprite);
       return sprite;
     },
     cullByBox(object, box) {
@@ -1287,9 +1291,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       triangles += (geo.index ? geo.index.count : (geo.getAttribute("position")?.count ?? 0)) / 3;
     });
     // What stands between the eyes and its face, as drawn: rays from where the camera is to nine points across its
-    // opening, each naming the first thing it meets before the door (a plinth, a lamp, a table), if any. Glows (added
-    // light), what isn't drawn, the visitor's own rig (camera, hands), and floating words (sprites: a world's signs,
-    // names) don't count: they stand nowhere. For the trial's "nothing between".
+    // opening, each naming the first thing it meets before the door (a plinth, a lamp, a table, a world's sign), if any.
+    // Glows (added light), what isn't drawn, the visitor's own rig (camera, hands), and other floating words (names over
+    // people, who move) don't count. For the trial's "nothing between".
     const eye = camera.getWorldPosition(new THREE.Vector3());
     const ray = new THREE.Raycaster();
     ray.camera = camera;
@@ -1313,7 +1317,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         ray.far = way.length();
         const hit = ray
           .intersectObjects(scene.children, true)
-          .find((h) => (h.object as THREE.Mesh).isMesh && !mine(h.object) && drawn(h.object));
+          .find((h) => ((h.object as THREE.Mesh).isMesh || h.object.name === "nswp-sign") && !mine(h.object) && drawn(h.object));
         if (!hit) continue;
         // What it is, by the names up its parents (a world's pieces, the kit's), for whoever reads the trial.
         const chain: string[] = [];
@@ -2388,14 +2392,25 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // (docs/backlog/the-cyberspace-door.md, State 2026-12-15): near where they arrive and in sight, on clear floor, clear
   // of this world's own doors (`mainDoorSpot`). It is the kit's main door by itself (taller, the warm neon, hyperspace
   // inside). Walked into, pointed at and pressed as any door here; it goes as the Travel tab's first row does.
-  // Where the view across the floor is open, for the main door's sight line from the arrival: floor, and no solid
-  // itself (the room a visitor keeps round one is for walking, not seeing). A world's signs float, and don't count.
-  const canSee = (x: number, z: number) => groundAllows(x, z) && !solids.blocks(x, z, { pad: 0 });
+  // Where the view across the floor is open, for the main door's sight line from the arrival: floor, no solid itself
+  // (the room a visitor keeps round one is for walking, not seeing), and no sign of the world's low enough to cover a
+  // door hanging there: within half its width of where it hangs (it turns to face whoever looks, so any way), a little
+  // more. A sign over the door's top (3 m) doesn't count. (The Gallery, 2026-12-16: an exhibit's sign across its
+  // opening looked as wrong as the plinth had.)
+  const canSee = (x: number, z: number) =>
+    groundAllows(x, z) &&
+    !solids.blocks(x, z, { pad: 0 }) &&
+    !signs.some((s) => s.visible && s.parent !== null && s.position.y - s.scale.y / 2 < 3 && Math.hypot(x - s.position.x, z - s.position.z) < s.scale.x / 2 + 0.15);
   if (mainPlace && cfg.mainDoor !== false && !gates.some((g) => leadsToMainPlace(g.destination.url))) {
     const tries = mainDoorTries({ at: [spawn.position[0], spawn.position[2]], yaw: spawn.yaw, canStand, canSee, doors: allGates().map((g) => g.group.getWorldPosition(new THREE.Vector3())).map((p) => [p.x, p.z] as const) });
     // Why each spot before the one taken was passed over: for the trials, and a world's maker wondering where it went.
     state.mainDoorTried = tries.filter((s) => s.why !== "not tried");
     const taken = tries.find((s) => s.why === null);
+    // Nowhere near the arrival was clear, and the door stands on the least blocked spot: one line for the world's maker.
+    if (taken?.leastBlocked) {
+      const b = taken.leastBlocked;
+      console.warn(`[nswp] The main door: no spot near where visitors arrive is clear, so it stands at (${taken.x}, ${taken.z}), the least blocked (${b.was}: ${b.blocked} of its ${b.of} points). Leave it clear floor in sight of the arrival, or set mainDoor: false.`);
+    }
     const spot = taken ? { x: taken.x, z: taken.z, facing: (Math.atan2(spawn.position[0] - taken.x, spawn.position[2] - taken.z) * 180) / Math.PI } : null;
     if (spot) {
       const gate = createPortalGate({ url: mainPlace.url }, { label: mainPlace.title, color: accent, textColor: cfg.palette.text, main: true });

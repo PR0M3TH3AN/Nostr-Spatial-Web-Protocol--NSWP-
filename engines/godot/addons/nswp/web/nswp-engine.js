@@ -76399,7 +76399,7 @@ ${who2}`;
     [14, 8.5],
     [0, 7]
   ];
-  var MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, mainHalf: 1.28, doorHalf: 1.01, hiddenMost: 0.25 };
+  var MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, mainHalf: 1.28, doorHalf: 1.01, openingHalf: PORTAL_WIDTH / 2, hiddenMost: 0.25 };
   var RAD = Math.PI / 180;
   function spotsFor(o) {
     const [ax, az] = o.at;
@@ -76415,8 +76415,8 @@ ${who2}`;
       return { x: round2(x), z: round2(z), facing: round2(facing), points: [...floor, ...between], floor, between, spot, why };
     });
   }
-  function mainDoorCandidates(o) {
-    return spotsFor(o).filter((c) => c.why === null).map(({ x, z, facing, points, floor, between }) => ({ x, z, facing, points, floor, between }));
+  function mainDoorCandidates(o, which = "clear of the doors") {
+    return spotsFor(o).filter((c) => c.why === null === (which === "clear of the doors")).map(({ x, z, facing, points, floor, between }) => ({ x, z, facing, points, floor, between }));
   }
   function floorFor(ax, az, x, z) {
     const { halfWide, before } = MAIN_DOOR_ROOM;
@@ -76427,19 +76427,19 @@ ${who2}`;
     const fz = tz / len;
     const sx = -fz;
     const sz = fx;
-    const points = [
-      [x, z],
-      [x + sx * halfWide, z + sz * halfWide],
-      [x - sx * halfWide, z - sz * halfWide],
+    const points = [];
+    for (const back of [-0.35, 0, 0.35])
+      for (const k of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) points.push([x + sx * halfWide * k + fx * back, z + sz * halfWide * k + fz * back]);
+    points.push(
       [x + fx * before, z + fz * before],
       [x + fx * before + sx * halfWide * 0.5, z + fz * before + sz * halfWide * 0.5],
       [x + fx * before - sx * halfWide * 0.5, z + fz * before - sz * halfWide * 0.5]
-    ];
+    );
     const between = [];
-    const { mainHalf } = MAIN_DOOR_ROOM;
+    const { openingHalf } = MAIN_DOOR_ROOM;
     for (const k of [0, -0.5, 0.5, -1, 1]) {
-      const ex = x + sx * mainHalf * k;
-      const ez = z + sz * mainHalf * k;
+      const ex = x + sx * openingHalf * k;
+      const ez = z + sz * openingHalf * k;
       const lx = ax - ex;
       const lz = az - ez;
       const steps = Math.max(2, Math.ceil(Math.hypot(lx, lz) / 0.25));
@@ -76638,7 +76638,8 @@ ${who2}`;
     const pair = (v2) => Array.isArray(v2) ? [num5(v2[0]), num5(v2[1])] : [0, 0];
     const doors3 = Array.isArray(o.doors) ? o.doors.slice(0, 200).map(pair) : [];
     const spots = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 });
-    return JSON.stringify({ place: { title: place.title, url: place.url }, spots });
+    const rest = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 }, "the rest");
+    return JSON.stringify({ place: { title: place.title, url: place.url }, spots, rest });
   }
   function wantsStill() {
     return prefersStill2() || engineParts()?.controls.theme.motion === false;

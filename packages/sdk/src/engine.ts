@@ -318,7 +318,9 @@ export function mainDoor(url: string): boolean {
  * Given where visitors arrive and the way they face (`{ "at": [x, z], "yaw": degrees, "doors": [[x, z], ...] }`, yaw 0
  * facing -Z and growing to the left, as a camera's), the spots to try in order, each `{ x, z, facing, points }`: stand
  * the door at the first whose every point is floor a visitor can stand on (the engine's own rays), turned `facing`
- * degrees about up so its front faces them. No main place (the visitor's client names none), no spots.
+ * degrees about up so its front faces them. Where none is, the one with the fewest points not clear, and failing any
+ * spot clear of the world's doors, the same of `rest` (the spots near or hiding one): a world always has its door,
+ * with a warning. No main place (the visitor's client names none), no spots.
  */
 export function mainDoorPlaces(json?: string): string {
   const place = arrivals.mainPlace();
@@ -328,7 +330,8 @@ export function mainDoorPlaces(json?: string): string {
   const pair = (v: unknown): [number, number] => (Array.isArray(v) ? [num(v[0]), num(v[1])] : [0, 0]);
   const doors = Array.isArray(o.doors) ? o.doors.slice(0, 200).map(pair) : [];
   const spots = mainDoorCandidates({ at: pair(o.at), yaw: num(o.yaw), doors });
-  return JSON.stringify({ place: { title: place.title, url: place.url }, spots });
+  const rest = mainDoorCandidates({ at: pair(o.at), yaw: num(o.yaw), doors }, "the rest");
+  return JSON.stringify({ place: { title: place.title, url: place.url }, spots, rest });
 }
 
 /**

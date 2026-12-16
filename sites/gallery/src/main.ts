@@ -53,7 +53,9 @@ void startWorld({
     const metal = kit.alloy({ gloss: 1, sheen: 0.6 });
     const pieces = works.map(([title, how, make], i) => {
       const x = i < 3 ? -3.2 : 3.2;
-      const z = 2 - (i % 3) * 3.5;
+      // From 0.5 m back, 3.2 m apart: room beside the way in, near where visitors arrive, for the kit's main door in
+      // sight of them with no piece or its sign in front of it (2026-12-16; they were 2 m forward, 3.5 m apart).
+      const z = 0.5 - (i % 3) * 3.2;
       kit.solid(addPlinth(room.at([x, 0, z])).footprint);
       const piece = new MeshBuilder().at();
       piece.tone = new THREE.Color(0x1b2733);

@@ -63,7 +63,9 @@ void startWorld({
     };
     const show = (list: Exhibit[], x: number) =>
       list.forEach(([name, about, make, glow], i) => {
-        const z = 2 - i * 3.2;
+        // From z = 0, 3.2 m apart: room between the way in and the first exhibits for the kit's main door, in sight of
+        // the arrival with no exhibit, sign or panel in front of it (2026-12-16; they started 2 m further forward).
+        const z = -i * 3.2;
         stand(x, z, 1.05);
         // Each part faces the aisle.
         shop.at([x, 0.1, z], x < 0 ? 90 : -90);
@@ -117,7 +119,8 @@ void startWorld({
         title: "A panel",
         text: "Take this by its bar and hang it where you like: drag it with a mouse, or point and squeeze a controller's grip. It turns to face you.\n\nThe buttons on the bar make it smaller, larger, or put it away.\n\nA panel shows a note, a picture or a video. It can't show another website: no page is allowed to draw one.",
       },
-      { position: [-2.2, 1.5, 3.2], width: 0.9 },
+      // Out to the left, nearer the way in: at (-2.2, 3.2) it hung across the main door's sight line (2026-12-16).
+      { position: [-4, 1.5, 4.6], width: 0.9 },
     );
     return { canStand: (x, z) => Math.abs(x) < 8.4 && z < 8 && z > -17.9 && !(Math.abs(x - 2.3) < 0.55 && Math.abs(z - 3.4) < 0.8) };
   },
