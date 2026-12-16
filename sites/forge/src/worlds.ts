@@ -242,6 +242,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       reviewAfterLogin = undefined;
       check(owner);
       reset();
+      f.wrist.home();
       f.panel = "terrain";
       f.explore(false);
       browse.close();
@@ -326,6 +327,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(f.playing)f.explore(false);
       if(f.playing)throw Error("Return to Edit first.");
       browse.close();f.closeWorlds?.();
+      f.wrist.home();
       c.run("fg-tab-hud");
       previewFor(f)?.review(game,row.author,row.post);
       if(f.inXR||kit.editorCovered?.())c.signal("show:forge");
@@ -823,8 +825,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act() {},
   });
   c.add(...actions);
+  let messages = signer.more.includes("messages");
+  f.pen.reviews.restore(signer);
   signer.onChange(() => {
     const next = account(signer);
+    const allowed = signer.more.includes("messages");
+    if (next && next === who && allowed && !messages) f.pen.reviews.restore(signer);
+    messages = allowed;
     if (next === who) {
       if (!who && !busy)
         status = signer.device
@@ -837,6 +844,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (previous) reviewAfterLogin = undefined;
     if (f.pen.enabled) f.setMode("off");
     who = next;
+    f.pen.reviews.restore(signer);
     suggested = null;
     active = undefined;
     shared = "";

@@ -875,6 +875,28 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     `renderer.setAnimationLoop`. It never throws, does nothing in a session
     already drawing, and waits `WARM.withinMs` (3 s) at most: what isn't
     finished by then is left to the first frame, as before.
+  - **What comes after the warm, held until its programs are made**
+    (`holdUntilWarm(object)`, from `nswp-sdk/three`). What a scene gains once
+    it is standing (a hall's doorways as they arrive, the doors' shared draws,
+    a door's offer tiles, the held hands and controllers on entering a
+    headset) was made inside a frame. On BitPortal's Cyberspace that was 13
+    programs and 58 to 133 ms of waiting in the first seconds, a made-up Quest
+    3 at a quarter speed. The kit now holds each of these undrawn. At its
+    scene's next frame, before three chooses what to draw, it is shown at
+    once if its materials' programs are made already. Otherwise three makes
+    them between frames (`compileAsync` with the scene's lights and fog, on
+    the browser's own threads) and it is shown when they are done, a frame or
+    a few later. Where the browser can't compile on its own threads it is
+    shown at once, as before. It is never held past `WARM.withinMs`, and
+    the held hands and controllers never past `WARM.handsWithinMs` (150 ms):
+    a visitor entering a headset who sees no hands reads it as broken, so
+    past that they are shown and the rest is made in a frame. Measured at a
+    quarter speed (made-up Quest 3): a hall's doorways held 36 to 219 ms, the
+    doors' shared draws 197 to 284 ms, a door's offer tiles about 65 ms, the
+    hands 76 to 115 ms; no program left to a frame. Held,
+    its `visible` reads false, and what its owner sets meanwhile is kept and
+    given back. A world can hold its own late additions the same way:
+    `holdUntilWarm(group)` once, after adding it to the scene.
   - **A world's own session features** (`sessionFeatures(...names)`, from
     `nswp-sdk/arrive` and `nswp-sdk/three`, or `arriveImmersive({ features })`).
     Every headset session the kit asks for (on arriving, at a press, and in the
@@ -3346,20 +3368,23 @@ its own the first time a column showing it is drawn, as the label atlas sends it
 stay where they stand, drawn by nothing (`targets`, for rays, and `offerOf` as before), so pointing and the words
 in front of the door are unchanged. Nothing changes for a world or a client that adds a door's offers.
 
-### Every doorway's veil and light in two draws a scene
+### Every doorway's veil, light and frame drawn together
 
 Each doorway's opening (its veil, the honeycomb field that fills it) and its light (the glow round its arch and the
 pool on the floor) were two draws of its own, a draw for each eye in a headset. Now every doorway's veil in a scene is
 one draw, and every doorway's light another (`door-batch.ts`): two draws however many doorways are in view, a door
-hall's whole row included. With three doorways in view that is two draws an eye where it was six.
+hall's whole row included. With three doorways in view that is two draws an eye where it was six. Their frames too:
+every polished arch in a scene is one draw, and every neon one (a hall's `look: "neon"`, `frame: "wire"`) another,
+each in its doorway's colour, its lights answering its aim as its own material's did.
 
 - **What a world maker does: nothing.** A doorway's `target` is still the opening a ray meets, where it was, and its
-  light still stands where it did; both draw nothing themselves. `setGlow`, being aimed at, `showThrough`'s windows (in
+  light and frame still stand where they did; all three draw nothing themselves. `setGlow`, being aimed at, `showThrough`'s windows (in
   front of the veil, as before), hiding a doorway (`visible`, its or anything over it) and `dispose` work as they did.
 - **One thing it asks:** a doorway's `update(t, dt)` each frame, as the kit's own places, door halls and worlds
   already do. That is how its scene comes to draw it.
-- **How it is drawn:** two instanced meshes a scene, `nswp door veils` (solid) and `nswp door lights` (added light,
-  at `DOOR_GLOW_STRENGTH`), the doorway's own shaders with its colour and aim read from its instance. Each time the
+- **How it is drawn:** instanced meshes a scene, `nswp door veils` (solid), `nswp door lights` (added light, at
+  `DOOR_GLOW_STRENGTH`), `nswp door frames` (alloy at a doorway's gloss) and `nswp door neon` (unlit, untouched by
+  tone mapping), the doorway's own shaders with its colour and aim read from its instance. Each time the
   scene is drawn, after three has worked out where everything is, each doorway three would draw is written in: where
   it stands, its colours and its aim. They are culled and sorted round the doorways drawn. The main place's door is
   not among them: its frame, hyperspace, light and sign are its own two draws.

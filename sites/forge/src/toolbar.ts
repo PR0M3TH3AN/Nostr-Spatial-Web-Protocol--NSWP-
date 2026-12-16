@@ -301,6 +301,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
   turn.title = "Rotate the selected room’s doorway";
   const release = button("Clear", "M5 5l14 14M19 5L5 19", () => c.run("fg-release"));
   release.title = "Put the tool away (Escape)";
+  const guide = button("XYZ", "M8 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4M8 8v7l-3 6M8 15l3 6M3 13l5-4 5 4M18 4v13h5M18 17l-4 4", () => c.run("forge-reference"), () => f.showScale);
+  guide.title="Toggle 1.8 m scale figure and XYZ axes";
   const fit = button("Fit", "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6", () => c.run("forge-fit"));
   divide();
   const undo = button("Undo", "M4 10h10a5 5 0 0 1 0 10H9M10 4l-6 6 6 6", () => c.run("forge-undo"));
@@ -403,7 +405,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     label(view, f.view.active ? "Ground" : "Overview");
     label(release, f.view.active ? "Pan" : "Clear");
     const overview = f.view.active;
-    if (walk.hidden !== !overview) walk.hidden = tilt.hidden = fit.hidden = !overview;
+    if (walk.hidden !== !overview) walk.hidden = tilt.hidden = fit.hidden = guide.hidden = !overview;
     const idle = !f.editing && !f.view.landing;
     if (release.disabled !== idle) release.disabled = idle;
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;

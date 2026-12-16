@@ -1,3 +1,4 @@
+import { commentVoice, nativeDictationAvailable, openNativeDictation } from "./comment-voice.js";
 import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
 import { ReviewPanel } from "./review-panel.js";
@@ -99,7 +100,96 @@ export class CommentPen {
     private f: Forge,
     private refresh: () => void,
     private say: (s: string) => void,
-  ) {}
+  ) {
+    if (typeof window === "undefined") return;
+    window.addEventListener("pagehide", () => this.resume());
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && this.finishing && !this.nativeClose) this.stopInput();
+    });
+  }
+  private phase: "draw" | "color" | "message" = "draw";
+  private voice?: ReturnType<typeof commentVoice>;
+  private nativeClose?: () => void;
+  private status = "";
+  private speechToken = 0;
+  private note = "";
+  private noteId = "";
+  get finishing() {
+    return this.phase !== "draw";
+  }
+  private stopInput() {
+    this.speechToken++;
+    this.voice?.cancel();
+    this.nativeClose?.();
+    this.nativeClose = undefined;
+    this.status = "";
+  }
+  resume() {
+    if (!this.finishing) return;
+    this.phase = "draw";
+    this.stopInput();
+    this.refresh();
+  }
+  finish() {
+    if (!this.f.inXR || !this.current() || this.reviews.open || this.finishing) return false;
+    if (this.active) this.end();
+    const draft = this.book?.draft;
+    if (!draft || this.selected) return false;
+    if (this.noteId !== draft.id) this.note = "";
+    this.noteId = draft.id;
+    this.phase = "color";
+    if (!this.voice) {
+      this.voice = commentVoice();
+      this.voice.subscribe(() => {
+        if (this.finishing) this.refresh();
+      });
+    }
+    this.f.wrist.open();
+    this.refresh();
+    return true;
+  }
+  private dictate(native: boolean) {
+    const draft = this.book?.draft;
+    const token = this.voice?.state === "listening" ? this.speechToken : ++this.speechToken;
+    const valid = () =>
+      token === this.speechToken &&
+      this.f.inXR &&
+      this.current() &&
+      this.book?.draft === draft &&
+      this.phase === "message";
+    const show = (text: string) => {
+      if (!valid()) return;
+      this.status = text;
+      this.refresh();
+    };
+    const accept = (text: string) => {
+      if (!valid()) return;
+      if (text.length > limits.text) return this.say("Over 500 characters. Try a shorter message.");
+      this.note = text.trim();
+      show("");
+    };
+    if (native) {
+      this.nativeClose =
+        openNativeDictation(this.note, (text) => {
+          if (!valid()) return;
+          this.nativeClose = undefined;
+          if (text === null) show("Dictation cancelled.");
+          else accept(text);
+        }) ?? undefined;
+      show(
+        this.nativeClose ? "Use the keyboard mic, then return the text." : "Browser window blocked. Try typing here.",
+      );
+      return;
+    }
+    this.voice!.toggle({ onText: (text) => accept((this.note + " " + text).trim()), say: show });
+  }
+  private save(text: string) {
+    this.book!.save(text);
+    this.index = 0;
+    this.note = this.noteId = "";
+    this.resume();
+    this.say("Comment saved on this device.");
+  }
   private attempt(fn: () => void) {
     try {
       fn();
@@ -133,6 +223,8 @@ export class CommentPen {
     });
   }
   close() {
+    this.resume();
+    this.note = this.noteId = "";
     this.reviews.close();
     this.picture = undefined;
     this.book = undefined;
@@ -158,6 +250,7 @@ export class CommentPen {
       this.refresh();
       return;
     }
+    if (!this.f.inXR && this.finishing) this.resume();
     if (!this.f.inXR && this.mode === "tip") this.mode = "surface";
     if (this.scale !== this.f.group.scale.x) this.redraw();
   }
@@ -181,7 +274,7 @@ export class CommentPen {
     mesh.visible = !!mesh.count;
   }
   begin(at: T.Vector3, hand: number | "mouse", camera: T.Camera) {
-    if (!this.current() || this.active || !this.f.ready) return false;
+    if (!this.current() || this.finishing || this.active || !this.f.ready) return false;
     if ((this.book!.draft?.marks.length ?? 0) >= limits.marks) {
       this.say("Save the drawing first.");
       return false;
@@ -283,7 +376,13 @@ export class CommentPen {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
-  actions(add: (r: UiAction) => void, login: () => void, requestMessages: () => boolean) {
+  actions(
+    add: (r: UiAction) => void,
+    login: () => void,
+    requestMessages: () => boolean,
+    setup: () => UiAction["label"] | undefined,
+    publish: () => boolean,
+  ) {
     const row = (
       id: string,
       label: UiAction["label"],
@@ -291,18 +390,128 @@ export class CommentPen {
       show = () => true,
       extra: Partial<UiAction> = {},
     ) => {
+      const visible = () => this.finishing === id.startsWith("step-") && show();
       add({
         id: "fg-comment-" + id,
         label,
-        hidden: () => !this.current() || this.reviews.open || !show(),
+        hidden: () => !this.current() || this.reviews.open || !visible(),
         act: (v) => {
-          if (this.current() && !this.reviews.open && !this.active && show()) this.attempt(() => act(v));
+          if (this.current() && !this.reviews.open && !this.active && visible()) this.attempt(() => act(v));
         },
         ...extra,
       });
     };
     const selected = () => !!this.selected;
     const draft = () => !!this.book?.draft && !selected();
+    const color = () => this.phase === "color";
+    const message = () => this.phase === "message";
+    const idle = () => message() && !this.nativeClose && this.voice?.state === "idle";
+    const hasVoice = () => !!this.voice?.source;
+    row(
+      "finish",
+      "Finish drawing · B",
+      () => this.finish(),
+      () => this.f.inXR && draft(),
+      { tone: "primary" },
+    );
+    row(
+      "step-keep",
+      () => "Keep " + this.book!.draft!.ink + " · Next",
+      () => {
+        this.phase = "message";
+      },
+      color,
+      { tone: "primary" },
+    );
+    row(
+      "step-color",
+      "Change stroke color",
+      () => {
+        const palette = Object.keys(inks) as Ink[];
+        const ink = palette[(palette.indexOf(this.book!.draft!.ink) + 1) % palette.length];
+        this.book!.recolor(ink);
+        this.f.penColour();
+      },
+      color,
+    );
+    row(
+      "step-title",
+      () => this.note || "Add a message?",
+      () => {},
+      () => message() && !this.status,
+      { kind: "line" },
+    );
+    row(
+      "step-status",
+      () => this.status,
+      () => {},
+      () => message() && !!this.status,
+      { kind: "line" },
+    );
+    row(
+      "step-save",
+      "Save comment on device",
+      () => this.save(this.note),
+      () => idle() && !!this.note,
+      { tone: "primary" },
+    );
+    row(
+      "step-native",
+      "Keyboard mic · BitBrowser",
+      () => this.dictate(true),
+      () => idle() && nativeDictationAvailable(),
+      { tone: "primary" },
+    );
+    row(
+      "step-voice",
+      () =>
+        this.voice?.state === "listening"
+          ? "Stop and review"
+          : this.voice?.state === "asking"
+            ? "Allow browser transcription"
+            : this.note
+              ? "Dictate more"
+              : "Dictate message",
+      () => this.dictate(false),
+      () => message() && hasVoice() && !this.nativeClose && this.voice?.state !== "working",
+      { tone: "primary" },
+    );
+    row(
+      "step-stop",
+      "Cancel dictation",
+      () => this.stopInput(),
+      () => message() && !idle(),
+    );
+    row(
+      "step-type",
+      () => (this.note ? "Replace message" : "Type message"),
+      (v) => {
+        if (!v?.trim() || v.length > limits.text) return this.say("Enter 1–500 characters.");
+        this.note = v.trim();
+        this.status = "";
+      },
+      idle,
+      { kind: "field" },
+    );
+    row(
+      "step-headset",
+      "For a system mic, exit VR and tap the comment field. Your keyboard provider may receive audio.",
+      () => {},
+      () => idle() && (!hasVoice() || !!this.status) && !nativeDictationAvailable(),
+      { kind: "line" },
+    );
+    row(
+      "step-alone",
+      "Save drawing only",
+      () => this.save("Drawing only"),
+      () => idle() && !this.note,
+    );
+    row(
+      "step-back",
+      "Back to drawing",
+      () => this.resume(),
+      () => this.finishing,
+    );
     const browse = (dir: number) => {
       const n = this.book!.saved.length;
       this.index = this.index === -1 ? (dir > 0 ? 0 : n - 1) : (this.index + dir + n) % n;
@@ -328,12 +537,8 @@ export class CommentPen {
     row(
       "save",
       "Save comment on device",
-      (v) => {
-        this.book!.save(v ?? "");
-        this.index = 0;
-        this.say("Comment saved on this device.");
-      },
-      draft,
+      (v) => this.save(v ?? ""),
+      () => !this.f.inXR && draft(),
       { kind: "field" },
     );
     row("undo", "Undo stroke", () => this.book!.undo(), draft);
@@ -343,7 +548,7 @@ export class CommentPen {
       () => this.book!.redo(),
       () => !!this.book?.canRedo && !selected(),
     );
-    this.reviews.actions(add, login, requestMessages);
+    this.reviews.actions(add, login, requestMessages, setup, publish);
     row(
       "pen",
       () =>

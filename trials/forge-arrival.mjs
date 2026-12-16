@@ -13,24 +13,33 @@ export async function checkForge(v, check, worlds = false) {
         tool: t.state.forge.tool,
         root: t.state.forge.root,
         stand: window.__forge.canStand(0, 3.8),
+        overview: t.state.forge.overview,
+        scale: t.state.forge.scale,
+        figure: t.state.forge.scaleGuide,
+        doors: t.doors().length,
       };
     });
+  await page.waitForFunction(() => window.__nswpTest.state.forge.overview, null, { timeout: 5000 });
   const start = await state();
-  // Use a real simulated trigger for the two cards.
-  await ev(
-    (x) => {
-      const c = window.__xr.controllers.right;
-      c.position.set(x, window.__xr.position.y - 0.16, -0.3);
-      c.quaternion.set(0, 0, 0, 1);
-    },
-    worlds ? 0.49 : -0.49,
-  );
-  await page.waitForTimeout(500);
-  await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
-  await page.waitForTimeout(450);
-  await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
-  const tab = worlds ? "my-worlds" : "forge";
-  check("trigger opens " + tab, await v.until(async () => (await state()).menu.section === tab, 4000), (await state()).menu);
+  if (process.env.FORGE_PREVIEW) await page.screenshot({path:"/tmp/forge-tabletop.png"});
+  check("headset tabletop, no doors or walking", start.scale === 0.017 && start.figure && !start.doors && !start.stand, start);
+  if (worlds) {
+    await ev(() => window.__nswpTest.controls.signal("show:my-worlds"));
+    check("My Worlds available", await v.until(async () => (await state()).menu.section === "my-worlds", 4000), (await state()).menu);
+    await ev(() => window.__nswpTest.console.pressLabelled("Close"));
+    await page.waitForTimeout(400);
+  }
+  await ev(() => window.__nswpTest.controls.signal("show:forge"));
+  check("Forge available", await v.until(async () => (await state()).menu.section === "forge", 4000), (await state()).menu);
+  const original = (await state()).root;
+  for(const shown of [false,true]) {
+    await ev(() => window.__nswpTest.controls.run("forge-reference"));
+    const view = await state();
+    check("toggle scale figure and axes " + shown, view.figure === shown && original === view.root, view);
+  }
+  await ev(() => window.__nswpTest.console.pressLabelled("Return to ground"));
+  check("headset returns to walkable ground", await v.until(async () => (await state()).stand, 4000), await state());
+  check("scale guide hidden at ground level", !(await state()).figure, await state());
   await ev(() => window.__nswpTest.console.pressLabelled("Close"));
   await page.waitForTimeout(400);
   if (worlds) {

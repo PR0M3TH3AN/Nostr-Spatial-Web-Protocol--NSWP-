@@ -374,9 +374,8 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   const wire = !main && opts.frame === "wire";
   // The main place's door: its frame, its neon and its hyperspace in one draw (main-door.ts `mainDoorMaterial`).
   const oneDraw = main ? mainDoorMaterial(mainDoorDetail()) : null;
-  const alloy = wire || main ? null : createAlloy(color, { gloss: 0.75 });
-  const wireMaterial = wire ? new THREE.MeshBasicMaterial({ color, toneMapped: false }) : null;
-  const frame = new THREE.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), (oneDraw ?? alloy ?? wireMaterial)!);
+  // Any other doorway's frame is drawn with every other doorway's of its look (door-batch.ts): its own draws nothing.
+  const frame = new THREE.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? DRAWS_NOTHING);
   // What fills the opening: the veil, drawn by its scene's one veil for every doorway (door-batch.ts); the main place's
   // door draws its hyperspace with its frame. Either way the opening here is only pointed at and walked into, never drawn.
   const still = main ? mainDoorStill() : null;
@@ -391,9 +390,9 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   // The main place's door: its light and its sign in one draw (`mainDoorLight`).
   const mainLight = main ? mainDoorLight(glowColor, new THREE.Color(MAIN_DOOR_HYPERSPACE)) : null;
   const glow = mainLight ?? gateGlow();
-  // Drawn with every other doorway's veil and light, its colours and aim read each frame (door-batch.ts).
-  const batched: BatchedDoor | null = mainLight ? null : { veil: target, glow: (glow as { mesh: THREE.Mesh }).mesh, veilColor: color, glowColor, aim: 0 };
-  if (batched) batchDoor(batched, gateGlowGeometry);
+  // Drawn with every other doorway's veil, light and frame, its colours and aim read each frame (door-batch.ts).
+  const batched: BatchedDoor | null = mainLight ? null : { veil: target, glow: (glow as { mesh: THREE.Mesh }).mesh, frame, frameKind: wire ? "wire" : "alloy", veilColor: color, glowColor, aim: 0 };
+  if (batched) batchDoor(batched, { glow: gateGlowGeometry, arch: archFrameGeometry, wire: wireFrameGeometry });
   const glowEase = { from: color.clone(), to: color.clone(), left: 0, s: 0 };
   const offers = createDoorOffers(opts.offers ?? [], { color, textColor });
   // Clear of the main door's wings.
@@ -523,10 +522,6 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
         // The main door's neon pulses on the alloy's clock, as any frame's lights do.
         oneDraw.uniforms.uTime!.value = t;
       }
-      if (alloy) {
-        alloy.tick(t);
-        alloy.aim(aim);
-      }
     },
     dispose() {
       if (gone) return;
@@ -543,7 +538,6 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       signMap?.dispose();
       if (mainLight) (mainLight.group.children[0] as THREE.Mesh).geometry.dispose();
       offers.dispose();
-      (alloy ?? wireMaterial)?.dispose();
       if (main) (target.material as THREE.Material).dispose();
       for (const w of windows) {
         const material = w.material as THREE.ShaderMaterial;
