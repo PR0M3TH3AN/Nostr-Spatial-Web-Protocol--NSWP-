@@ -2033,7 +2033,19 @@ const files: Record<string, unknown> = {
   // (BitLogin's `item` ask, 2026-12-16): every tag in buildItem's order, whatever order the input came in, numbers as
   // `said` writes them, and null where `itemProblems` finds an error. `created_at` is the signer's; the content empty.
   const sound = (c: string) => ({ url: `https://items.example/${H(c)}.ogg`, sha256: H(c) });
-  const buildingCases: { name: string; why: string; input: Record<string, unknown> }[] = [
+  // A thing for sale through a platform (NSWP-10, "A maker's own note as the listing"): the same test platform, service
+  // and maker as selling.json's, its sale made from the platform's terms (`saleFromTerms`) and its tags those
+  // `thingForSaleTags` writes, the maker's share under the key that signs it (`maker`).
+  const SALE_SERVICE: ReceiptIssuer = { name: "A test service", service: "https://unlock.test", pubkey: getPublicKey(sha256(utf8ToBytes("nswp test vector receipt service"))) };
+  const SALE_MAKER = getPublicKey(sha256(utf8ToBytes("nswp test vector maker")));
+  const saleTerms = { platform: getPublicKey(sha256(utf8ToBytes("nswp test vector platform"))), rate: 800, placeMax: null, service: SALE_SERVICE, policy: `30078:${SALE_SERVICE.pubkey}:bitunlock:service-policy:v1`, eventId: "" };
+  const saleOf = (ask: { sats: number; days?: number; shopPercent?: number }): ItemSale => {
+    const made = saleFromTerms(saleTerms, ask);
+    if (!made.ok) throw new Error(`items/building sale: ${made.why}`);
+    return made.sale;
+  };
+  const forSale = saleOf({ sats: 1000, days: 30, shopPercent: 10 });
+  const buildingCases: { name: string; why: string; input: Record<string, unknown>; maker?: string }[] = [
     { name: "a_plain_item", why: "The least: its name, title, model and size, then `alt`.", input: good },
     {
       name: "a_hat",
@@ -2097,17 +2109,39 @@ const files: Record<string, unknown> = {
       },
     },
     { name: "refused", why: "Each word it needs, wrong: no tags at all, and a signer refuses it (`why` `item`).", input: { d: "Tin Mug", title: "  ", model: { url: "http://items.example/m.glb", sha256: H("a") }, size: [0.1, 5, 0.1] } },
+    {
+      name: "for_sale_through_a_platform",
+      why: "For sale through a platform, from its terms: 1,000 sats for 30 days, a shop offered 10%. The sale's tags come after the licence and before `alt`: the price, the service, the platform and every share, the maker's (82%) under `maker`, the key that signs it.",
+      input: { ...good, d: "tin-mug-for-sale", title: "Tin mug for sale", license: "CC-BY-4.0", sale: forSale },
+      maker: SALE_MAKER,
+    },
+    { name: "for_sale_for_good", why: "For sale for good, with no shop offered a share: no `nswp:term` and no shop's share.", input: { ...good, sale: saleOf({ sats: 2500 }) }, maker: SALE_MAKER },
+    {
+      name: "a_sale_with_no_platform",
+      why: "A sale is always through a platform: one that names none (only a price) is no sale, and the description is refused, never signed without its sale.",
+      input: { ...good, sale: { sats: 1000 } },
+      maker: SALE_MAKER,
+    },
+    {
+      name: "a_sale_that_leaves_the_maker_nothing",
+      why: "The platform's and a shop's shares the whole price: refused, as the terms would never make it.",
+      input: { ...good, sale: { ...forSale, shop: 9200 } },
+      maker: SALE_MAKER,
+    },
   ];
   const building = buildingCases.map((c) => {
-    const made = buildItem({ ...(c.input as unknown as ItemInput), now: T0 });
-    return { name: c.name, why: c.why, input: c.input, expect: made ? made.tags : null };
+    const made = buildItem({ ...(c.input as unknown as ItemInput), now: T0, ...(c.maker ? { maker: c.maker } : {}) });
+    return { name: c.name, why: c.why, input: c.input, ...(c.maker ? { maker: c.maker } : {}), expect: made ? made.tags : null };
   });
   expectEqual("items/building_refused", building.find((b) => b.name === "refused")!.expect, null);
-  expectEqual("items/building_all_built", building.filter((b) => b.name !== "refused").every((b) => b.expect !== null), true);
+  expectEqual("items/building_built", building.map((b) => b.expect !== null), [true, true, true, true, true, false, true, true, false, false]);
+  const saleTagsOf = (name: string) => building.find((b) => b.name === name)!.expect!.filter((x) => !["d", "title", "model", "size", "colliders", "collider", "license", "alt"].includes(x[0]!));
+  expectEqual("items/building_for_sale", saleTagsOf("for_sale_through_a_platform"), thingForSaleTags(forSale, SALE_MAKER));
+  expectEqual("items/building_for_sale_order", building.find((b) => b.name === "for_sale_through_a_platform")!.expect!.slice(-2).map((x) => x[0]), ["nswp:share", "alt"]);
   expectEqual("items/building_order", building.find((b) => b.name === "its_own_order")!.expect!.map((x) => x[0]), ["d", "title", "model", "size", "clip", "clip", "behavior", "behavior", "fits", "use", "guests", "license", "alt"]);
   files["items.json"] = {
     description:
-      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder. `checking`: what a maker is told of a description before it is signed (`itemProblems`): `errors` stop it being signed at all, and `buildItem` is null exactly where there is one (`built`); `warnings` are what a reader leaves out alone, the rest kept. Each is a `code`, a `path` into the description and a `message` for its maker. `building`: the tags a signer that writes them itself puts on a description, from what its maker said (`buildItem`; BitLogin's `item` ask): every tag in this order, whatever order the input came in, numbers to three places as written here, and null where `checking` finds an error. Kind 37303, `created_at` the signer's, content empty.",
+      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder. `checking`: what a maker is told of a description before it is signed (`itemProblems`): `errors` stop it being signed at all, and `buildItem` is null exactly where there is one (`built`); `warnings` are what a reader leaves out alone, the rest kept. Each is a `code`, a `path` into the description and a `message` for its maker. `building`: the tags a signer that writes them itself puts on a description, from what its maker said (`buildItem`; BitLogin's `item` ask): every tag in this order, whatever order the input came in, numbers to three places as written here, and null where `checking` finds an error. Kind 37303, `created_at` the signer's, content empty. A thing for sale (`sale`, from a platform's terms as selling.json's) also gives `maker`, the key that signs it: its share is written under that key, so a signer puts its own there.",
     testKeys,
     reading,
     held,
