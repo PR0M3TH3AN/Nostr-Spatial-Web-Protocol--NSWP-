@@ -68,8 +68,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **104. A door's card in the Airlock** (three minutes; BitBrowser 19o with kit 0.164.0, both live): with "Ask at
   each door" on, a door shows the world's name, a line and its picture, in the world's own words when its site
   vouches for them. See 104 below.
-- **105. A far door by the trigger, and the kit's words under the arm menu** (three minutes; once kit 0.165.0 is
-  live): a level trigger at a far door steps you towards it every time; the words under the arm menu show below it,
+- **105. A far door by the trigger, and the kit's words under the arm menu** (three minutes; live since kit
+  0.165.0): a level trigger at a far door steps you towards it every time; the words under the arm menu show below it,
   not hidden. See 105 below.
 - **106. Into a COMBATRIG contract without the half-second freeze** (two minutes; live since COMBATRIG #71): from
   the hangar, start a contract; the loader hands over to the cockpit without a long stop. See 106 below.
@@ -2113,7 +2113,7 @@ see the card only when the Airlock shows, which is why step 1 turns asking on. T
 
 **Say:** whether the card showed, whether the picture loaded, and what its label said.
 
-## 105. A far door by the trigger, and the kit's words under the arm menu (three minutes; once kit 0.165.0 is live)
+## 105. A far door by the trigger, and the kit's words under the arm menu (three minutes; live since kit 0.165.0)
 
 Two faults the trials found that you would have met on the Quest. Both were in the kit and our worlds' page, and both
 are fixed. Tried only in a made-up Quest 3, never on a real one.
