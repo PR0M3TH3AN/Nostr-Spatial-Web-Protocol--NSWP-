@@ -69529,15 +69529,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let framed2 = false;
     let queued = false;
     const drawSoon = () => {
-      if (typeof requestAnimationFrame !== "function") return draw();
       if (framed2) return void (queued = true);
       framed2 = true;
-      requestAnimationFrame(() => {
+      setTimeout(() => {
         framed2 = false;
         if (!queued) return;
         queued = false;
         drawSoon();
-      });
+      }, 16);
       draw();
     };
     const stop = controls2.subscribe(drawSoon);
