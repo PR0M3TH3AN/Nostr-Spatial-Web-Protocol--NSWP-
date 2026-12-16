@@ -1881,8 +1881,8 @@ loader, then far fewer draw calls. So expect better, not smooth yet.
 
 1. In BitBrowser with the test log on, arrive at COMBATRIG from BitPortal as tonight, Deploy a contract, and play a
    minute seated and a minute on foot.
-   - Expect: the log's `[quality]` line ends `start low · headset true` (tonight's said `start high`). The orchestrator
-     reads it from the drop page.
+   - Expect: the log's `[quality]` line says `headset true` and `start low` (tonight's said `start high`). The
+     orchestrator reads it from the drop page.
    - If you ever saved a graphics setting in COMBATRIG, that setting still wins. Settings → Video → RESET puts it on LOW.
 2. Look at the buildings, roads and ground in the field.
    - Expect: the same world, a little plainer up close than at HIGH: no near-ground detail layer, lower clouds.
