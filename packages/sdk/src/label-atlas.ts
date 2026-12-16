@@ -20,8 +20,14 @@
  */
 import * as THREE from "three";
 
-/** Pixels across and down one page of the atlas. */
-export const ATLAS_PAGE = 1024;
+/**
+ * Pixels across and down one page of the atlas: two columns of `textSprite`'s 1024-wide labels with their gutters
+ * (2 × (1024 + 2 × `ATLAS_GUTTER`)). A page of 1024 held about three of a world's labels, and four starter worlds
+ * stayed over the draw budget; this one holds 28 one-line labels, a page or two a world (Performance, 2026-12-16).
+ * Not a power of two, which WebGL2 draws, smaller pictures and all; under 4096, which every headset takes. About
+ * 17 MB a page with its smaller pictures, against today's 1024-wide texture for every label.
+ */
+export const ATLAS_PAGE = 2064;
 /** Pixels of a label's own edge drawn again round it: what its own texture's clamped edge was. */
 export const ATLAS_GUTTER = 4;
 /** Every rectangle starts on a multiple of this, so the page's first smaller pictures halve each label exactly. */

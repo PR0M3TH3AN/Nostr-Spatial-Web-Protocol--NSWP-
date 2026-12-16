@@ -3105,7 +3105,8 @@ their labels as their biggest cost (9 to 19 draws an eye).
   the graphics card; a label that grows past its rectangle moves to a new one.
   It works on a label of its own too. Making a new label each time also works,
   as long as you give the old one back.
-- **How it is drawn:** pages of 1024 × 1024, labels packed in shelves with
+- **How it is drawn:** pages of 2064 × 2064 (two columns of labels, since
+  `textSprite` paints each 1024 wide, with a 4-pixel edge round each), labels packed in shelves with
   their edges drawn again round them (so the page's smaller pictures never
   bleed one label into the next), a new page when one is full. Each page is
   one InstancedMesh of quads, turned to face the eye in the shader exactly as

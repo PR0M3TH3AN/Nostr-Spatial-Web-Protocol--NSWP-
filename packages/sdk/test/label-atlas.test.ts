@@ -3,9 +3,9 @@
 // page's canvas and the renderer are stand-ins: three.js runs here without WebGL.
 import * as THREE from "three";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ATLAS_GUTTER, AtlasLabel, LabelAtlas, makeLabel, setLabelText, ShelfPacker, type AtlasRenderer, type LabelMaker } from "../src/label-atlas.js";
+import { ATLAS_GUTTER, ATLAS_PAGE, AtlasLabel, LabelAtlas, makeLabel, setLabelText, ShelfPacker, type AtlasRenderer, type LabelMaker } from "../src/label-atlas.js";
 
-/** These atlases' page: 1024², the size the kit's shared atlas starts with. */
+/** These atlases' page: 1024², small enough to fill in a test (the kit's shared atlas is `ATLAS_PAGE`, 2064²). */
 const PAGE = 1024;
 const pen = new Proxy({}, { get: (_t, key) => (key === "measureText" ? () => ({ width: 10 }) : () => {}), set: () => true });
 const g = globalThis as Record<string, unknown>;
@@ -96,6 +96,15 @@ describe("the label atlas", () => {
       [PAGE, PAGE],
       [PAGE, PAGE],
     ]);
+  });
+
+  it("the kit's own page holds two columns of 1024-wide labels with their edges: sixteen one-line labels on one page", () => {
+    expect(ATLAS_PAGE).toBe(2 * (1024 + 2 * ATLAS_GUTTER));
+    const atlas = new LabelAtlas(ATLAS_PAGE);
+    // Fourteen rows of 144 is 2016; two of 1032 to a row, so 28 fit. Sixteen, as at the Tour's arrival, are one page.
+    const labels = Array.from({ length: 16 }, () => makeLabel("one", boxes(1024, 136), { depthWrite: false }, {}, atlas) as AtlasLabel);
+    expect(new Set(labels.map((l) => l.slot!.page.index))).toEqual(new Set([0]));
+    expect(new Set(labels.map((l) => l.slot!.rect.x))).toEqual(new Set([0, 1024 + 2 * ATLAS_GUTTER]));
   });
 
   it("draws ten labels on one page as one InstancedMesh of ten, each with its own rectangle and size", () => {
