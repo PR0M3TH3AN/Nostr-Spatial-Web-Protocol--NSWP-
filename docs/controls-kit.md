@@ -3388,6 +3388,34 @@ draws an eye for its tiles (BitPortal's Cyberspace, 2026-12-16), and draws one.
   the first time a scene showing it is drawn, as the label atlas sends its rectangles.
 - `offerTilesOf(scene)` gives a scene's meshes of tiles, for tests and the draw-budget trial.
 
+### Every window of water drawn together
+
+A doorway's window (`showThrough`, `createPortalWindow`), the water a door shows with its soft picture under it, was a
+draw of its own, a draw for each eye in a headset: thirteen draws an eye facing a hall of thirteen doors (BitPortal's
+Cyberspace, 2026-12-16). Now every window in a scene that shows only water, or water over its soft picture, is one
+draw (`window-batch.ts`), a draw for each arch shape it is cut out with (a doorway's, nearly always the only one).
+
+- **What a world maker does: nothing.** A window is still the mesh `showThrough` gave, where it was, with its own
+  material: `setPortalPicture`, `ripplePortal`, hiding it (`visible`, its own, its material's or anything's over it)
+  and `dispose` work as they did.
+- **Which windows are drawn together:** those showing water alone or over a soft picture of `HALL_SOFT_SIZE` (256 ×
+  128, a hall's). A window showing its full picture (or fading one in or out), one a ripple is spreading on, one
+  whose soft picture is another size, one that isn't a plane, or one its owner has hidden draws itself, as before,
+  and joins again once it doesn't. The water is the same either way: both draw from one shader body
+  (`windowFragment`), the window's own uniforms in one, its instance's in the other.
+- **How it is drawn:** an instanced mesh a scene and arch, `nswp portal windows`, a quad an instance, sized to each
+  window. A window is listed the first time it draws itself, with its scene; from then on, each time the scene is
+  drawn (its `onBeforeRender`, through `scene-frame.ts`), every listed window three would draw is written in (where it
+  stands, its water's time and stillness, its field colour, its soft picture's layer and how far it has faded up), and
+  its own material is left out of that drawing, put back as the drawing ends (`onSceneFrameEnd`). Its program is made
+  between frames before it is first shown (`holdUntilWarm`, `WARM.doorsWithinMs`); until then each window draws
+  itself.
+- **Soft pictures:** one texture array of 256 × 128 layers (`WINDOW_SOFT_LAYER`), 16 to start, twice as many when
+  every layer is shown at once, at most 256. Each picture is copied into its layer on the graphics card from the
+  copy three already holds, once, the first time the shared draw shows it; a picture no window shows gives up its
+  layer when another is needed, and one disposed gives it up at once.
+- `windowBatchesOf(scene)` gives a scene's shared draws, for tests and the draw-budget trial.
+
 ### Every doorway's veil, light and frame drawn together
 
 Each doorway's opening (its veil, the honeycomb field that fills it) and its light (the glow round its arch and the
