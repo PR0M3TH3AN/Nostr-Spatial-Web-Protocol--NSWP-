@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Glowing walls drawn in one draw** (`createGlowWalls`, `glow-walls.ts`): every wall of one `createGlowWalls` is a quad in one shape with one material, not a mesh each, so Cyberspace's 17 walls are one draw an eye where they were 17 (made-up Quest 3, `npm run budget`). Its traces are laid out along each wall as before, from a per-corner `aAt` in place of each wall's `uLength`; a run whose length follows a function writes its quads again in place when the length changes. Each wall's placing stays in the group as an empty `glow-wall` object, drawing nothing.
+
 - **The console's `sheet.whereIs` finds the arch and the world's tile by the words that press them** ("Menu", "Back to <world>", the world's name), from the same function as `pressLabelled` (`console-tiles.ts`). BitPortal's computers trial looked for the arch by its plane's width, which stopped matching at 0.159.0.
 
 - **The Workshop's main door a metre nearer the middle** (-2.5, 0.67): its two rows of exhibits start a metre further back, to the same far end, so the bench no longer refuses the kit's spot and the door is no longer half out of the arrival's view at a desk.
