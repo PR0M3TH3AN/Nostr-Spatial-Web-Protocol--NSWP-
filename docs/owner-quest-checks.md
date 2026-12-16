@@ -48,6 +48,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   wearing it, leaving nothing on the headset.
 - **94. Sign in with your phone, the whole loop** (five minutes; once BitBrowser 19f or 19g is in the update feed):
   the first launch's "Sign in with your phone", your phone's QR, then every world knowing you with no Allow. See 94 below.
+- **97. The window to your room while you sign in** (five minutes; once BitBrowser 19j is in the update feed): open
+  BitLogin's sign-in, see your real room in a small window low in front of you, your hands gone and the pointer kept.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -1924,3 +1926,25 @@ Labels in one page sort together against other see-through things, so one case i
 
 **Say:** any name that disappears, flickers or looks cut at its edges.
 
+## 97. The window to your room while you sign in (five minutes; once BitBrowser 19j is in the update feed)
+
+Your ask, 2026-12-16: a floating window to the outside, fixed to your face, cutting through every BitBrowser screen
+and your hands, so you can see the phone in your hand. BitBrowser wolvic 0077 (PR 125).
+
+1. **Where it opens:** open BitLogin's sign-in (bitlogin.network/headset/) or your account page (/connect/). A
+   rectangle of your real room appears a little below straight ahead, where you'd hold a phone, about 45 cm away.
+   It's about the size of a phone held sideways, with some margin.
+2. **It stays on your face:** turn and tilt your head; it moves with you.
+3. **It covers everything:** BitBrowser's window, the toolbar, the pointer, your hands. Point at the page behind
+   it: the pointer still works.
+4. **Hands gone, pointer kept:** while it's up, the hand or controller models are gone, but the pointer line and
+   its dot stay.
+5. **What closes it:** Back (a second Back goes back as usual), signing in, or leaving for another site. Coming
+   back to the page, or starting a QR scan, opens it again. Your hands come back each time it closes.
+6. **Scanning:** with the window up, the scan no longer turns your whole view to the room. Hold the phone's QR
+   inside the window.
+7. **Never over a world:** it doesn't show over a running VR world.
+8. **Not in this first build:** dragging it, or a close bar. It always opens in the same place.
+
+Say back: did it appear where you hold your phone, could you read your phone's screen through it (the code, and
+the QR), and did your hands stay out of the way? If anything is off, say which number.
