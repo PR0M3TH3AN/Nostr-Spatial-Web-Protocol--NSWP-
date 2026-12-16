@@ -112,9 +112,10 @@ func _ready() -> void:
   near where they arrive, in sight, on the first spot the kit names whose
   floor its rays find and whose way back to them is clear
   (`Nswp.place_main_door`; the kit's rule, `NSWP.mainDoorPlaces`). Going
-  through it is `Nswp.go_main()`. Set the visitor's `main_door` off for none. It makes its own shape to walk into, lists itself in the
-  menu, and lights when a visitor points at it from within ten feet. Moving
-  the casual way, a press then goes through; moving the intense way, it is
+  through it is `Nswp.go_main()`. Set the visitor's `main_door` off for none.
+  A door makes its own shape to walk into, lists itself in the menu, and
+  lights when a visitor points at it from within ten feet. Moving the casual
+  way, a press then goes through; moving the intense way, it is
   walked into. Walking in always goes through. From further off a door
   does nothing, so nobody leaves by a stray click.
   Its light is the colour of where it leads, as the kit's own doors are:

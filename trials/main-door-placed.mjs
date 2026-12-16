@@ -98,7 +98,10 @@ const open = async (name, main) => {
       cam.updateMatrixWorld(true);
       const p = d.getWorldPosition(d.position.clone());
       const mid = p.clone().setY(p.y + 1.3).project(cam);
-      return { at: [Math.round(p.x * 100) / 100, Math.round(p.z * 100) / 100], screen: { x: ((mid.x + 1) / 2) * innerWidth, y: ((1 - mid.y) / 2) * innerHeight, ahead: mid.z < 1 } };
+      // The floor a metre and a half in front of it (its front is +Z), where a press walks them up to it.
+      const front = p.clone().add(d.getWorldDirection(p.clone()).multiplyScalar(1.5)).project(cam);
+      const px = (v) => ({ x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight });
+      return { at: [Math.round(p.x * 100) / 100, Math.round(p.z * 100) / 100], screen: { ...px(mid), ahead: mid.z < 1 }, front: px(front) };
     });
   const calls = async () => {
     const seen = [];
@@ -128,14 +131,19 @@ try {
       }
       withDoor = await w.calls();
       await w.page.screenshot({ path: join(OUT, `${name}-arriving.png`) });
-      // In the Grove: pointed at, it names where it leads; a click on it goes to Cyberspace.
+      // In the Grove: walked up to by a press on the floor before it (a door further off than ten feet isn't gone
+      // through by a press), then pointed at, it names where it leads; a click on it goes to Cyberspace.
       if (name === "grove" && d) {
-        await w.page.mouse.move(d.screen.x, d.screen.y);
+        await w.page.mouse.click(d.front.x, d.front.y);
+        await w.page.waitForTimeout(3500);
+        const near = await w.door();
+        results[n("walked up to it")] = near;
+        await w.page.mouse.move(near.screen.x, near.screen.y);
         await w.page.waitForTimeout(500);
         const said = await w.ev(() => window.__nswpTest.controls.view().target ?? null).catch(() => null);
         results[n("pointed at, it says")] = said;
         check(n("pointed at, it names where it leads"), typeof said === "string" && said.includes("Cyberspace") && said.includes("portal.example"), said);
-        await w.page.mouse.click(d.screen.x, d.screen.y);
+        await w.page.mouse.click(near.screen.x, near.screen.y);
         for (let i = 0; i < 80 && !w.went.length; i++) await w.page.waitForTimeout(250);
         check(n("a click on it goes to Cyberspace's address"), w.went[0] === MAIN.url, w.went);
       }

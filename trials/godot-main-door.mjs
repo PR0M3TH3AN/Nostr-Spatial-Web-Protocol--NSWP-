@@ -6,11 +6,17 @@
 //   A. The Godot example comes up, with no page errors.
 //   B. Each door asked the kit whether it is the main place's: the Workshop's answered yes, the Gallery's no.
 //   C. Pictures straight on and at an angle, beside the kit's own (trials/main-door.mjs), for a person to judge.
+//   D. Placed by the kit (docs/backlog/the-cyberspace-door.md, State 2026-12-15): arrived at through a stand-in
+//      client's Airlock that names its main place, the visitor (`NswpVisitor.main_door`) stands that door by itself,
+//      drawn as the main door, in view; a real press on the floor before it walks them up, and a real press on it goes
+//      to the main place's address (refused and counted). Arrived at with no main place, none. What it costs: the
+//      frames drawn in three seconds, with it in view and without it.
 // What is real: this checkout's export of the Godot example (`npm run build:godot`), its add-on and its engine script,
 // served here over https under its own content rules, and a real Chrome drawing with this machine's graphics card.
-// Made up: which place is the main place. The example's doors lead to other sites, and an arrival names a main place
+// Made up, for A to C: which place is the main place. The example's doors lead to other sites, and an arrival names a main place
 // only on its Airlock's own site, so here the page's `NSWP.mainDoor` answers yes for the Workshop's address too. The
-// kit's own answer is tested in packages/sdk/test/main-place.test.ts. Sealed: nothing but this machine's own address
+// kit's own answer is tested in packages/sdk/test/main-place.test.ts. For D, the client is made up: its Airlock and main
+// place on portal.example, named by the page as a world names its clients (`trustedClients` in `NSWP.start`). Sealed: nothing but this machine's own address
 // resolves, and every socket is closed.
 //
 //   GODOT=/path/to/godot npm run build:godot && npm run trial -- trials/godot-main-door.mjs
@@ -20,6 +26,9 @@ import { homedir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, HOST, NO_ICE, SEALED, SHOTS, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+const core = await import(`${NSWP}/packages/core/dist/index.js`);
+const CLIENT = "https://portal.example";
+const MAIN = { title: "Cyberspace", url: `${CLIENT}/walk/cyberspace/` };
 
 const DIST = join(NSWP, "engines", "godot", "dist");
 if (!existsSync(join(DIST, "nswp-engine.js"))) throw new Error("The Godot example isn't exported in this checkout. Run `npm run build:godot` first.");
@@ -30,9 +39,9 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 const OUT = join(SHOTS, "main-door");
 mkdirSync(OUT, { recursive: true });
 setTimeout(() => {
-  console.error("godot-main-door: out of time (5 minutes)");
+  console.error("godot-main-door: out of time (10 minutes)");
   process.exit(2);
-}, 5 * 60 * 1000).unref();
+}, 10 * 60 * 1000).unref();
 
 const tls = join(homedir(), ".config/nswp/dev-https");
 const server = await new Promise((ok) => {
@@ -129,6 +138,84 @@ try {
   check("C. the visitor moved for the second picture", !!up && (moved.at?.[0] !== up.at?.[0] || moved.yaw !== up.yaw), { from: up?.at, to: moved.at, yaw: moved.yaw });
   check("A. no page errors", errors.length === 0, errors);
   await ctx.close();
+
+  // D. The door placed by the kit: with a main place, and without.
+  const frames = async (page) => page.evaluate(() => new Promise((done) => {
+    let n = 0;
+    const end = performance.now() + 3000;
+    const tick = (t) => (t < end ? (n++, requestAnimationFrame(tick)) : done(n));
+    requestAnimationFrame(tick);
+  }));
+  const arrive = async (main) => {
+    const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 760 } });
+    const went = [];
+    await c.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === CLIENT && route.request().isNavigationRequest() && !route.request().frame().parentFrame()) went.push(url.origin + url.pathname);
+      if (url.protocol === "data:" || url.protocol === "blob:" || url.origin === ORIGIN) return route.continue();
+      return route.abort();
+    });
+    await c.addInitScript(NO_ICE);
+    // The page names the stand-in client, as a world names its own (`trustedClients`): the one change to its start.
+    await c.addInitScript((client) => {
+      let real;
+      Object.defineProperty(window, "NSWP", {
+        configurable: true,
+        get: () => real,
+        set: (v) => {
+          real = new Proxy(v, { get: (t, k) => (k === "start" ? (o) => t.start(JSON.stringify({ ...JSON.parse(o || "{}"), trustedClients: [client] })) : t[k]) });
+        },
+      });
+    }, CLIENT);
+    const p = await c.newPage();
+    const errs = [];
+    p.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
+    const fragment = core.encodeArrival({ airlock: `${CLIENT}/go/`, ...(main ? { main } : {}) });
+    await p.goto(`${ORIGIN}/#nswp=${fragment}`, { timeout: 180000, waitUntil: "domcontentloaded" });
+    const read = () => p.evaluate(() => JSON.parse(window.nswpExample ?? "{}"));
+    const ready = async () => ((await read()).ready === true ? await read() : null);
+    const end = Date.now() + 180000;
+    while (!(await ready().catch(() => null)) && Date.now() < end) await p.waitForTimeout(150);
+    await p.waitForTimeout(2500);
+    return { c, p, went, errs, read };
+  };
+  {
+    const { c, p, went, errs, read } = await arrive(MAIN);
+    try {
+      const d = (await read()).main_door;
+      check("D. with a main place, the visitor stands its door by itself, drawn as the main door", !!d && d.url === MAIN.url && d.main === true, d);
+      check("D. in view as they arrive", !!d && d.ahead && d.screen[0] > 0 && d.screen[0] < 1100 && d.screen[1] > 0 && d.screen[1] < 760, d);
+      results["D. where"] = d?.at ?? null;
+      results["D. frames in three seconds, the door in view"] = await frames(p);
+      {
+        const file = join(OUT, "godot-placed.png");
+        await p.screenshot({ path: file });
+        pictures.push(file);
+      }
+      if (d) {
+        await p.mouse.click(d.front[0], d.front[1]);
+        await p.waitForTimeout(3500);
+        const near = (await read()).main_door;
+        results["D. walked up to it"] = near;
+        await p.mouse.click(near.screen[0], near.screen[1]);
+        const end = Date.now() + 20000;
+        while (!went.length && Date.now() < end) await p.waitForTimeout(250);
+        check("D. a press on it goes to the main place's address", went[0] === MAIN.url, went);
+      }
+      check("D. no page errors", errs.length === 0, errs);
+    } finally {
+      await c.close();
+    }
+  }
+  {
+    const { c, p, read } = await arrive(null);
+    try {
+      check("D. with no main place, no such door", (await read()).main_door === null, (await read()).main_door);
+      results["D. frames in three seconds, without it"] = await frames(p);
+    } finally {
+      await c.close();
+    }
+  }
 } finally {
   await browser.close();
   server.close();
