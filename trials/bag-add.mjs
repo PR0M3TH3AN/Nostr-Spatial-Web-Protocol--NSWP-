@@ -63,7 +63,8 @@ addEventListener("message", async (e) => {
   if (e.origin !== WORLD || !d || d.nswp !== "nswp-signer") return;
   if (d.t === "state") return state(d.id);
   if (d.t === "have") return say({ t: "none", id: d.id });
-  if (d.t === "want") { await window.__trialWant(d.more ?? []); return; }
+  // Only an ask for more: the kit's ask at ready for its family and guest asks the person nothing.
+  if (d.t === "want") { if (Array.isArray(d.more)) await window.__trialWant(d.more); return; }
   if (d.t === "bagAdd") { const got = JSON.parse(await window.__trialBagAdd(d.item, d.bag ? JSON.stringify(d.bag) : "")); return say({ id: d.id, ...got }); }
   if (d.t === "pass") return say({ t: "refused", id: d.id });
 });
