@@ -40,6 +40,18 @@ describe("asking to say who you are, from inside a world", () => {
     expect(new URL(link).hash).not.toMatch(/look=|s=/);
   });
 
+  it("may ask to see their agents, and says only that", () => {
+    const link = buildAirlockUrl("https://lobby.example/go/", { url: "https://garden.example/" }, { who: "agents", immersive: true });
+    expect(new URL(link).hash).toContain("who=agents");
+    const req = parseAirlockFragment(new URL(link).hash);
+    expect(req?.who).toBe("agents");
+    expect(req?.url).toBe("https://garden.example/");
+    expect(req?.immersive).toBe(true);
+    // Nothing of where they stood, or which agent: the place they come back to is the world's own to keep.
+    expect(new URL(link).hash).not.toMatch(/at=|stood=|session=/);
+    expect(parseAirlockFragment("#to=https%3A%2F%2Fgarden.example%2F&who=Agents")?.who).toBeUndefined();
+  });
+
   it("never rides on the way home, which has no world to come back to", () => {
     const home = buildWayUrl("https://lobby.example/go/", { who: true } as never);
     expect(new URL(home).hash).not.toContain("who");

@@ -150,8 +150,9 @@ const ASKS_FIRST = "bl-asks";
  * under Travel. A world under a client that has the menu leaves them out, and the client's own stand in their place,
  * once, in the client's own order (`STANDARD_ORDER`: the main place, then Home). Said by the world as well, "Go to
  * Cyberspace" stood after the client's Home under the world's name, or twice (BitPortal, 0.124.0).
+ * Their agents too (ui/agents-row.ts): a client that has the menu has its own Agents, in its own place.
  */
-const VISITORS_ROWS: readonly string[] = ["back", "main", "home", "go-home", "doors", "list"];
+const VISITORS_ROWS: readonly string[] = ["back", "main", "home", "go-home", "doors", "list", "agents"];
 const COLOR = /^#[0-9a-f]{6}$/;
 /** No oftener than eight times a second. */
 const EVERY_MS = 125;

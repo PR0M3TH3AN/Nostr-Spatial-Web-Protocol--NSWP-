@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **"Agents · opens in your room" in every world** (`agentsAction`, under Travel; `agentsRow` and `NSWP.agents()` for an engine, `Nswp.agents()` in Godot): the visitor's agents are their own client's to show, so the row leaves for its room with the door back and `who=agents` (`portal.ask("agents")`, core's `AirlockRequest.who`). It marks the world's tab first (`markComingBack`), and `createStay().cameBack` puts them back where they stood when they return. A client that draws the menu has its own Agents, so the row isn't described upward.
 - **Relay sign-in for private messages** (NIP-42): core's `queryRelays` and `publishEvent` take an `auth(relay, challenge)`, used only when a relay refuses with "auth-required:", only for that relay and its own challenge, once a connection (a challenge sent after the refusal is waited for a moment). `createMessages`' hand takes the same `auth`, as the Sessions tab's does. `isRelayAuthFor` checks a sign-in. Without `auth`, nothing changes.
 - **A suggested next message in a conversation** (`controls.letters`): `suggestion` on what is attached is drawn faded where the visitor writes, and one press sends it (`take`: Tab or Send on the empty box at a desk, "Send it" in the headset). Never sent on its own; nothing drawn when there is none.
 

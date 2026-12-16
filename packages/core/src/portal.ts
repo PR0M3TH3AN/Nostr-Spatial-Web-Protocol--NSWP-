@@ -128,8 +128,12 @@ export interface AirlockUrlOptions {
    * never changes a look (protocol/10-identity.md, "Signing in from inside a
    * world"; protocol/05-looks.md). Only with a destination, never on the way
    * home.
+   *
+   * Or to see their agents (`who=agents`): their client shows them its own place
+   * for them (BitPortal Agents, docs/plans/bitportal-agents.md) and offers the
+   * way back. Their agents are their client's to show; a world never sees them.
    */
-  who?: boolean | "look";
+  who?: boolean | "look" | "agents";
 }
 
 /** How a visitor is using a flat screen: with their fingers, or with a mouse and keys. */
@@ -173,7 +177,7 @@ export function buildAirlockUrl(airlock: string, dest: PortalDestination, opts: 
   const parts = [`to=${encodeURIComponent(to)}`];
   if (dest.naddr && dest.url) parts.push(`url=${encodeURIComponent(dest.url)}`);
   if (dest.entryPoint) parts.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
-  parts.push(...(opts.ask ? ["ask=1"] : []), ...(opts.who === "look" ? ["who=look"] : opts.who ? ["who=1"] : []), ...stateFlags(opts), ...(isForm(opts.form) ? [`form=${opts.form}`] : []), ...settingsFlag(opts), ...blockedFlag(opts));
+  parts.push(...(opts.ask ? ["ask=1"] : []), ...(opts.who === "look" ? ["who=look"] : opts.who === "agents" ? ["who=agents"] : opts.who ? ["who=1"] : []), ...stateFlags(opts), ...(isForm(opts.form) ? [`form=${opts.form}`] : []), ...settingsFlag(opts), ...blockedFlag(opts));
   u.hash = parts.join("&");
   return u.href;
 }
@@ -201,10 +205,11 @@ export interface AirlockRequest {
   /** The link says what their settings were (`set=`). Preferences, with everything unknown already left out. */
   settings?: TravelSettings;
   /**
-   * The link says the visitor asked for something of their own first: to say who they are (`who=1`), or to change
-   * how they look (`who=look`). A request: it shows them their own client's place for it, and decides nothing.
+   * The link says the visitor asked for something of their own first: to say who they are (`who=1`), to change
+   * how they look (`who=look`), or to see their agents (`who=agents`). A request: it shows them their own client's
+   * place for it, and decides nothing.
    */
-  who?: "identity" | "look";
+  who?: "identity" | "look" | "agents";
 }
 
 /** Whether a fragment says the visitor came from a headset session, with or without a destination: a way home carries it too. */
@@ -280,6 +285,7 @@ export function parseAirlockFragment(hash: string): AirlockRequest | null {
   if (params.get("ask") === "1") req.ask = true;
   if (params.get("who") === "1") req.who = "identity";
   else if (params.get("who") === "look") req.who = "look";
+  else if (params.get("who") === "agents") req.who = "agents";
   if (params.get("joined") === "1") {
     req.joined = true;
     if (params.get("mic") === "1") req.mic = true;
