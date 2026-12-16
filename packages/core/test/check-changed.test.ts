@@ -3,14 +3,33 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { READ_BY, readTests } from "../../../scripts/check-changed.mjs";
+import { READ_BY, readersOf, readTests } from "../../../scripts/check-changed.mjs";
 
 const root = join(__dirname, "..", "..", "..");
 
 describe("check:changed", () => {
   it("runs the kit's entries test when the kit's package.json changes (a new export is imported by nothing)", () => {
-    expect(readTests(["packages/sdk/package.json", "docs/x.md"])).toContain("packages/sdk/test/entries.test.ts");
-    expect(readTests(["docs/x.md", "packages/sdk/src/voice.ts"])).toEqual([]);
+    expect(readTests(["packages/sdk/package.json", "docs/x.md"], [])).toEqual(READ_BY["packages/sdk/package.json"].slice().sort());
+    expect(readTests(["docs/x.md", "packages/sdk/src/voice.ts"], [])).toEqual([]);
+  });
+
+  it("finds the tests that read a changed file's text, in each way they name it, and only those", () => {
+    const tests = [
+      { file: "a.test.ts", text: 'const src = (f) => readFileSync(join(here, "..", "src", f), "utf8");\nconst index = src("index.ts");' },
+      { file: "b.test.ts", text: 'readFileSync(join(sdk, "src", "index.ts"), "utf8")' },
+      { file: "c.test.ts", text: "readFileSync(new URL(`../src/index.ts`, import.meta.url))" },
+      { file: "d.test.ts", text: 'import { go } from "../src/index.ts";' }, // imports it: vitest related's
+      { file: "e.test.ts", text: 'readFileSync(join(root, "src", "reindex.ts"))' }, // another file
+      { file: "f.test.ts", text: 'readFileSync(join(root, "browser", "spec.md"))' },
+    ];
+    expect(readersOf(["packages/sdk/src/index.ts"], tests).sort()).toEqual(["a.test.ts", "b.test.ts", "c.test.ts"]);
+    expect(readersOf(["browser/spec.md"], tests)).toEqual(["f.test.ts"]);
+    // A changed test is run by vitest itself.
+    expect(readersOf(["packages/sdk/test/x.test.ts"], [{ file: "g.test.ts", text: 'readFileSync("x.test.ts")' }])).toEqual([]);
+  });
+
+  it("would have run bridge.test.ts for #1799's change to the kit's index.ts, from the repository's own tests", () => {
+    expect(readTests(["packages/sdk/src/index.ts"])).toContain("packages/sdk/test/bridge.test.ts");
   });
 
   it("names only tests that are there and do read the file", () => {

@@ -15,11 +15,17 @@ describe("the bridge a browser may offer (window.nswp)", () => {
   it("is found by asking, and handed the door and what the visitor carries", () => {
     expect(index).toContain('typeof browser?.navigate === "function"');
     expect(index).toContain("const handed = carried(opts, immersive);");
-    expect(index).toContain("answer = browser.navigate(dest, handed);");
+    // Its answer heard, with the door and what is carried, and the door's card where the page gave one (what is
+    // handed, with and without a card, is door-card.test.ts's): the order is held here, not the line's exact words.
+    const asked = /answer = [^;]*\bbrowser\.navigate\(dest, handed\b[^;]*;/.exec(index);
+    expect(asked?.[0]).toBeTruthy();
+    expect(asked![0]).toContain("browser.navigate(dest, handed, opts.card)");
+    const at = asked!.index;
     // Asked before the headset session is ended: when that ends is the browser's to manage.
-    expect(index.indexOf("browser.navigate(dest, handed)")).toBeLessThan(index.indexOf("await opts.xrSession.end()"));
+    expect(at).toBeLessThan(index.indexOf("await opts.xrSession.end()"));
     // The destination is checked first, whoever takes the door.
-    expect(index.indexOf("checkDestination(dest.url)")).toBeLessThan(index.indexOf("browser.navigate(dest, handed)"));
+    expect(index.indexOf("checkDestination(dest.url)")).toBeGreaterThan(-1);
+    expect(index.indexOf("checkDestination(dest.url)")).toBeLessThan(at);
   });
 
   it("has no identity and nothing that pays on it, anywhere in the kit", () => {
