@@ -3,8 +3,10 @@ import { entrance, type Spawn } from "./entities.js";
 import { surfaces3D,highland } from "./geology.js";
 import { Landscape, N, small } from "./landscape.js";
 import {Wind} from "./wind.js";
+import {Atmosphere} from "./atmosphere.js";
 import {Water} from "./water.js";
-import { weathered } from "./weathering.js";
+import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
+import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
 import { Planting, spacing, type Seed } from "./planting.js";
 import { surfaceTile, surfaceKind } from "./finishes.js";
@@ -40,10 +42,11 @@ const boxOf = (p: Part) =>
   );
 
 /** Recipe-space grid. Box faces and the terrain share a metre. Fade subpixel lines by footprint in each eye. */
-function gridMaterial(instanced: boolean, guides: { value: number }, traced=false) {
+function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader) {
   const building=instanced || traced;
   const mat = new THREE.MeshLambertMaterial({ color: instanced ? 0xffffff : colors.gray });
   mat.onBeforeCompile = (shader) => {
+    coat?.bind(shader,weatherTile());
     shader.uniforms.showGuides = guides;
     if(building) shader.uniforms.forgeTile={value:surfaceTile()};
     shader.vertexShader =
@@ -77,19 +80,30 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         `
       #include <color_fragment>
       vec2 plane=axis.y>=max(axis.x,axis.z)?coord.xz:(axis.x>axis.z?coord.zy:coord.xy);
-      ${building ? "if(surfaceKind<0.5){" : ""}
+      ${building ? "float styleId=mod(surfaceKind,8.); if(styleId<0.5){" : ""}
       float minor=ruled(plane*4.,.82);
       float major=ruled(plane,1.3);
       float section=ruled(plane*.25,1.65);
       diffuseColor.rgb*=1.-showGuides*(.16*minor+.32*major);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.89,.97),section*.55*showGuides);
-      ${building ? `} else if(surfaceKind>2.5){
+      ${building ? `} else if(styleId>2.5){
         vec4 texel=texture2D(forgeTile,plane*.5);
-        float shade=surfaceKind<3.5?texel.r:surfaceKind<4.5?texel.g:surfaceKind<5.5?texel.b:texel.a;
+        float shade=styleId<3.5?texel.r:styleId<4.5?texel.g:styleId<5.5?texel.b:texel.a;
         diffuseColor.rgb*=shade*1.16;
-      }else if(surfaceKind>1.5){totalEmissiveRadiance+=diffuseColor.rgb*0.85;}` : ""}
+      }else if(styleId>1.5){totalEmissiveRadiance+=diffuseColor.rgb*0.85;}` : ""}
     `,
       );
+    if(coat) shader.fragmentShader=shader.fragmentShader
+      .replace("#include <alphamap_fragment>",`
+        int coatSlot=surfaceKind>=8.?8:7;
+        float coatWeight=1.;
+        vec2 coatUV=plane;
+        float forgeHeight=0.;
+        ${layerGLSL}
+        #include <alphamap_fragment>`)
+      .replace("#include <normal_fragment_maps>",`
+        #include <normal_fragment_maps>
+        if(coatOn){${normalGLSL}}`);
   };
   mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid");
   return mat;
@@ -97,7 +111,8 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
 
 export class Blockout {
   readonly guides = { value:1 };
-  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true));
+  private cladding=new CoatingShader();
+  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true,this.cladding));
   private readonly preview = new SketchLayer(true);
   readonly alignment=new Alignment();
   tracing=false;
@@ -116,6 +131,7 @@ export class Blockout {
   waterDepth=350;
   get radius(){return this.layer==="forest"?this.forestRadius:this.landRadius;}
   readonly wind = new Wind();
+  readonly atmosphere:Atmosphere;
   readonly water:Water;
   plan?:Landscape;
   private mask?:THREE.DataTexture;
@@ -148,9 +164,10 @@ export class Blockout {
   private applyLand(s:Studio){
     this.surfacePaint=!!s.marks?.some(m=>m.facing);
     const marks=s.marks?.filter(m=>!m.facing);
-    const key=JSON.stringify([s.sea,marks?.length?marks:null,s.plants,s.paint?.water]);
+    const key=JSON.stringify([s.sea,marks?.length?marks:null,s.plants,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     if(this.marksKey===key)return;
     this.marksKey=key;
+    this.atmosphere.invalidate();
     this.plantingDirty=true;
     const enabled=s.sea!==undefined||marks?.length||s.plants?.some(p=>!small(p));
     if(enabled&&!this.plan){
@@ -162,7 +179,7 @@ export class Blockout {
       this.mask?.dispose(); this.mask=undefined;this.plan=undefined;
     }
     this.natural.layers?.(this.mask??null);this.wornGrid.layers(this.mask??null);
-    const waterKey=JSON.stringify([s.sea,s.marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water]);
+    const waterKey=JSON.stringify([s.sea,s.marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
@@ -277,7 +294,7 @@ export class Blockout {
   private target = new THREE.Vector3();
   private readonly ground = gridMaterial(false,this.guides);
   private readonly wornGrid = weathered(gridMaterial(false,this.guides), true);
-  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides), MAX_BLOCKS * MAX_PARTS);
+  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding), MAX_BLOCKS * MAX_PARTS);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
   private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
   private readonly lamps = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.13, 1), new THREE.MeshBasicMaterial(), MAX_LIGHTS);
@@ -308,7 +325,7 @@ export class Blockout {
   constructor(
     private scene: THREE.Scene,
     private model: THREE.Group,
-    private natural: THREE.Material & { layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number) => void },
+    private natural: THREE.Material & { layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
     this.water=new Water(model,this.wind);
     this.planting=new Planting(model,this.wind);
@@ -329,6 +346,8 @@ export class Blockout {
     this.boxes.geometry.setAttribute("finishKind",this.finishKind);
     this.boxes.count = this.lamps.count = 0;
     model.add(this.boxes, this.lamps, this.outline, this.fill, this.sun, this.sun.target);
+    for(const m of [this.boxes,this.roofs.cap,this.roofs.peak,this.sketches.mesh])m.castShadow=m.receiveShadow=true;
+    this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill);
     this.apply(studio());
   }
 
@@ -368,25 +387,28 @@ export class Blockout {
   private structureKey="";
   apply(s: Studio) {
     if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
+    if(this.state.plants!==s.plants&&JSON.stringify(this.state.plants)!==JSON.stringify(s.plants))this.atmosphere.invalidate();
     this.state = s;
     this.wind.setBase(s.wind);
+    this.water.configure(s.paint??original,s.wind?.heading);
     this.applyLand(s);
     if (!this.selectedBlock && !this.selectedLight) this.pick = null;
-    const palette = s.paint ?? original;
-    this.natural.paint?.(palette,s.wind?.heading);
-    this.wornGrid.paint(palette,s.wind?.heading);
+    const paint=s.paint??original;
+    const palette={...paint,gray:paint.finishes?.gray?.color??paint.gray,orange:paint.finishes?.orange?.color??paint.orange};
+    this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
+    this.cladding.apply(palette,this.water.sky);
+    this.natural.paint?.(palette,s.wind?.heading,this.water.sky);
+    this.wornGrid.paint(palette,s.wind?.heading,this.water.sky);
     if (s.surface !== "natural") {
       this.ground.color.setHex(palette[s.surface]);
       this.wornGrid.color.copy(this.ground.color);
     }
     this.scene.background = new THREE.Color(s.sky);
-    this.fill.intensity = s.fill / 100;
-    this.sun.intensity = s.sun / 100;
-    this.sun.position.setFromSphericalCoords(10, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
     const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
     const changed=this.structureKey!==key;
     if(changed) {
       this.plantingDirty=true;
+      this.atmosphere.invalidate();
       this.buildStructures(s,palette);
       this.structureKey=key;
     }
@@ -424,7 +446,7 @@ export class Blockout {
         else matrix.makeScale(piece.w / 1000, piece.h / 1000, piece.d / 1000).setPosition(box.getCenter(this.tmp));
         this.boxes.setMatrixAt(i, matrix.premultiply(plan));
         this.planCenter.setXY(i,(piece.x+piece.w/2)/1000,(piece.z+piece.d/2)/1000);
-        this.finishKind.setX(i,surfaceKind(b,piece.detail,piece.glow));
+        this.finishKind.setX(i,surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0));
         color.setHex(piece.accent ? accent : primary);
         if (b.profile && piece.accent && !piece.glow) color.multiplyScalar(b.profile === "timber" ? 0.42 : 0.73);
         if (b.profile && piece.support && piece.y + piece.h === b.y) color.multiplyScalar(0.72);
@@ -698,7 +720,7 @@ export class Blockout {
   }
   private showSketch(b: Block) {
     this.preview.reset();
-    this.preview.add(b,0,b.tint ?? (this.state.paint ?? original)[b.finish]);
+    this.preview.add(b,0,b.tint ?? this.state.paint?.finishes?.[b.finish]?.color ?? (this.state.paint ?? original)[b.finish]);
     this.preview.finish();
     this.outline.visible=false;
     this.showOpening();
@@ -883,7 +905,7 @@ export class Blockout {
             return;
           }
           this.outline.material.color.setHex(0xffbb58);
-          this.ghost.material.color.setHex(b.tint ?? (this.state.paint ?? original)[b.finish]);
+          this.ghost.material.color.setHex(b.tint ?? this.state.paint?.finishes?.[b.finish]?.color ?? (this.state.paint ?? original)[b.finish]);
           this.transform(b.frame,this.previewFrame);
           this.ghost.count = parts.length;
           for (const [i, p] of parts.entries()) {

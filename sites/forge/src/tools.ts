@@ -1,3 +1,4 @@
+import {appearance} from "./appearance-tools.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {actions as actionsForSigns,fonts,styles,signs,type Sign} from "./signs.js";
@@ -404,12 +405,14 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     label: () => b.selectedBlock?.tint === undefined ? "Pin this color" : "Use kit color",
     act: () => change(s => {
       const p = s.blocks[b.pick!.index];
-      if (p.tint === undefined) p.tint = (s.paint ?? original)[p.finish];
+      if (p.tint === undefined) p.tint = s.paint?.finishes?.[p.finish]?.color ?? (s.paint ?? original)[p.finish];
       else delete p.tint;
     }),
   });
   transform(false);
+  const environment=appearance(f,add,change);
   section = "terrain";
+  environment.materials();
   add({id:"fg-smooth",label:"Smooth terrain",icon:"size",on:()=>f.mode==="smooth",
     act:()=>f.setMode(f.mode==="smooth"?"off":"smooth")});
   add({ id: "fg-erode", label: "Erode", icon: "dig",
@@ -490,6 +493,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     on:()=>b.state.surface==="natural",
     act:()=>change(s=>{s.surface=s.surface==="natural"?"gray":"natural";})});
   section = "nature";
+  environment.water();
   let weather=false;
   const wind=()=>b.state.wind??calm;
   const weatherEdit=(patch:Partial<WindSettings>)=>change(s=>{s.wind={...wind(),...patch};});
@@ -548,6 +552,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     return terrainSetting({softness});
   }});
   section = "lighting";
+  environment.sky();
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");
   const absent = () => !b.state.backdrop;
@@ -604,6 +609,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   ] as const) {
     add({
       id: "fg-" + key,
+      hidden:()=>!!b.state.atmosphere&&(key==="elevation"||key==="sky"),
       label: () => name + " · " + fmt(b.state[key]),
       act: () =>
         change((s) => {

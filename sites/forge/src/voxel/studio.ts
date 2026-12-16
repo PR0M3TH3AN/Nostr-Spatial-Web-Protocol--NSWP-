@@ -10,6 +10,7 @@ import { endpoints, stairCount, validateSketch, type Sketch } from "./sketch.js"
 import { boundsOK, samePlane, toPlan, validateFrame, type Frame } from "./frame.js";
 import { links, type Joint } from "./joints.js";
 import {windSettings,windSounds,type WindSettings,type WindSounds} from "../wind-settings.js";
+import {day,type Day} from "../environment.js";
 import { forms, profiles, type Profile, paint, type Paint } from "../catalog.js";
 
 /** Optional, canonical extension. Older recipes without a layout keep their original hash. All lengths in mm. */
@@ -127,6 +128,7 @@ export interface Studio {
   joints?: Joint[];
   blocks: Block[];
   lights: Lamp[];
+  atmosphere?: Day;
   sky: number;
   fill: number;
   sun: number;
@@ -231,6 +233,7 @@ export function layout(input: unknown): Studio {
     blocks,
     lights,
     ...(s.paint !== undefined ? { paint: paint(s.paint) } : {}),
+    ...(s.atmosphere!==undefined?{atmosphere:day(s.atmosphere)}:{}),
     sky: n(s.sky, 0, 0xffffff),
     fill: n(s.fill, 0, 400),
     sun: n(s.sun, 0, 600),

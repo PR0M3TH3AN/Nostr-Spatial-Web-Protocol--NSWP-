@@ -21,6 +21,9 @@ const icons: Record<string, string> = {
   "fg-wrist-plants": tools.Plant, "fg-wrist-ground": rock, "fg-wrist-water": tools.Nature,
   "fg-wrist-forest": forest, "fg-wrist-paint": "M4 14l11-11a4 4 0 0 1 6 5L11 18C10 22 6 22 2 21Q5 19 4 14zM5 14l6 4",
   "fg-wind": "M2 8h10a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3",
+  "fg-wrist-waves":"M2 7q3-4 7 0t7 0t6 0M2 13q3-4 7 0t7 0t6 0M2 19q3-4 7 0t7 0t6 0",
+  "fg-wrist-clouds":"M6 19a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 0 8z",
+  "fg-wrist-materials":"M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M6 5l13 13M4 9l11 11M9 3l12 12",
   "fg-wrist-sky": "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
   "fg-wrist-skybox": "M2 19L9 6l4 7 3-5 6 11zM6 12l3 2 3-2M13 13l2 3",
   "fg-plant-oak": "M7 17C1 17 1 8 6 8C7 1 17 1 18 8C23 8 23 17 17 17zM12 22V10m0 5 4-3",
@@ -29,6 +32,7 @@ const icons: Record<string, string> = {
   "fg-plant-fern": "M12 21V9M12 13Q2 13 3 5Q10 5 12 13M12 17Q12 8 21 9Q20 17 12 17M12 20Q4 21 3 15Q10 14 12 20",
   "fg-form-mountain":tools.Raise,"fg-form-crag":rock,"fg-form-cliff":"M3 20L6 5h9v11l6 4z",
   "fg-form-terrace":"M2 20h20M3 17h5v-5h6V7h7","fg-form-talus":"M2 20L7 5l5 9 10 6zM15 17l2-3 3 2",
+  "fg-form-arete":"M2 20L9 6l3 3 4-6 6 17zM16 3l-2 12","fg-form-fault":"M2 6h8L8 20m14-14h-7l-3 14",
   "fg-form-glacier":"M2 5l4 11q6 9 12 0l4-11M8 6v7m8-7v7","fg-form-karst":"M2 20L6 5l11 1 5 14h-6q-4-16-8 0z",
   "fg-form-dune":"M2 17Q8 18 14 6L22 17M3 21h18",
   "fg-land-mineral":"M3 9l4-5h10l4 5-9 11zM3 9h18M8 9l4 11 4-11-4-5z",
@@ -39,6 +43,7 @@ const icons: Record<string, string> = {
   "fg-land-soil": "M2 7l10-3 10 3v10l-10 3-10-3zM2 7l10 3 10-3M2 12l10 3 10-3m-10-2v10",
 };
 const names: Record<string, string> = {
+  "fg-wrist-clouds":"Clouds","fg-wrist-waves":"Waves","fg-wrist-materials":"Materials",
   "fg-wrist-plants": "Plants", "fg-wrist-ground": "Ground", "fg-wrist-water": "Water", "fg-wrist-paint": "Textures",
   "fg-wrist-forest": "Forest", "fg-wrist-sky": "Daylight", "fg-wrist-skybox": "Skybox", "fg-smooth": "Smooth",
   "fg-land-river": "River", "fg-land-pond": "Pond", "fg-zones": "Volumes", "fg-sign": "Signs",

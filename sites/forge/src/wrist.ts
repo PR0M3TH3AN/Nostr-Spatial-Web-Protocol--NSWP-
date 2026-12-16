@@ -12,6 +12,9 @@ type Page = {
 };
 
 const pages: Page[] = [
+  {panel:"terrain",key:"materials",label:"Materials",rows:/^fg-mat-/},
+  {panel:"nature",key:"waves",label:"Waves & riverbeds",rows:/^fg-wave-/},
+  {panel:"lighting",key:"clouds",label:"Sky & clouds",rows:/^fg-day-/},
   { panel: "build", key: "guides", label: "Grid & alignment", rows: /^fg-(free|guides|align|snap)$/ },
   { panel: "build", key: "brush", label: "New brush settings", rows: /^fg-(preset|height|width|finish|surface)$/ },
   { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|angle|size-[wdh]$)/ },

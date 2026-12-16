@@ -216,8 +216,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
         /^(forge-(smaller|bigger)|fg-(forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
-        /^fg-(cladding|repaint|pin-tint|surface)/.test(id) ? "Materials" :
-        /^fg-(sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
+        /^fg-(mat-|cladding|repaint|pin-tint|surface)/.test(id) ? "Materials" :
+        /^fg-(day-|sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
         /^fg-plant-/.test(id) ? "Plants" : "Settings";
       if (!buckets.has(title)) buckets.set(title, []);
       buckets.get(title)!.push(item);
@@ -237,6 +237,25 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           text(row.label);
           continue;
         }
+        if(row.id==="fg-mat-color"){
+          const input=document.createElement("input"),label=document.createElement("label");
+          input.id=label.htmlFor=row.id;
+          label.textContent=row.label;
+          input.type="color";input.value=row.label.slice(-7);
+          input.style.cssText="display:block;width:100%;padding:2px;cursor:pointer";
+          input.onchange=()=>{input.blur();c.run(row.id,input.value)};
+          main.append(label,input);
+          continue;
+        }
+        if(row.kind==="file"){
+          const button=document.createElement("button"),input=document.createElement("input");
+          button.textContent=row.label;
+          input.type="file";input.accept="image/png";
+          input.onchange=()=>{if(input.files?.[0])c.run(row.id,undefined,input.files[0])};
+          button.onclick=()=>input.click();
+          main.append(button);
+          continue;
+        }
         if (row.kind === "slider" && row.slider) {
           const label=document.createElement("label"), control=document.createElement("input");
           label.textContent=row.label;
@@ -246,6 +265,18 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
           control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
           control.onchange=()=>{control.blur();update()};
+          if(/^fg-(wave|day|mat)-/.test(row.id)){
+            const suffix=row.slider.text?.()??"";
+            const clock=suffix.includes(":");
+            const delta=clock?0:parseInt(suffix)-row.slider.value();
+            label.textContent=row.label+" · "+suffix;
+            control.setAttribute("aria-label",row.label);
+            control.oninput=()=>{
+              const n=Number(control.value)+delta;
+              label.textContent=row.label+" · "+(clock?String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0"):n+suffix.replace(/^\d+/,""));
+            };
+            control.onchange=()=>{control.blur();c.run(row.id,control.value)};
+          }
           main.append(label,control);
           continue;
         }
@@ -307,6 +338,12 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             thumb.getContext("2d")?.drawImage(pic, 0, 0, 64, 64);
             b.append(thumb);
           }
+        }
+        if(row.id.startsWith("fg-mat-pick-")){
+          const swatch=document.createElement("span");
+          swatch.style.cssText="display:inline-block;width:24px;height:16px;vertical-align:middle;border-radius:3px;margin-right:9px;box-shadow:inset 0 0 0 1px #fff3";
+          swatch.style.backgroundColor=row.color;
+          b.append(swatch);
         }
         if(row.id==="fg-comment-ink"){
           const swatch=document.createElement("span");

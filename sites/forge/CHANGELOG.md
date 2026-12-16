@@ -2,8 +2,10 @@
 
 ## Next
 
+- **Water, materials and daylight.** Tune lake and river waves separately, paint shores and beds by water depth, customize material colors and relief, and share the settings in a kit. Walk to preview moving clouds, dawn, dusk, haze and optional cached sun shadows. [Environment controls](kits.md#environment-controls).
+
 - **Terrain materials and paint.** Highlands, Badlands and Moraine add swappable stone, soil, ground and accent slots, dampness and snow lines. New paint follows the touched surface with a soft edge. Terrain workers bake local shading and update paint without rebuilding the mesh.
-- **Landforms and weather.** Raise and Dig offer eight landforms. Erode gains Hydraulic, Thermal, Wind, Rain shadow and Frost. These run once on release and save the result for replay. Mix and share can carry one sculpt or erosion brush and one paint brush alongside the palette. See [Geological terrain](kits.md#geological-terrain).
+- **Landforms and weather.** Raise and Dig offer ten landforms. Erode gains Hydraulic, Thermal, Wind, Rain shadow, Frost and Watershed. These run once on release and save the result for replay. Mix and share can carry one sculpt or erosion brush and one paint brush alongside the palette. See [Geological terrain](kits.md#geological-terrain).
 
 - **Desktop workspace.** A left tool rail, top controls and right properties panel share the canvas. XYZ follows the view in the lower right or above the VR arch. The 1.8 m figure stays at the edge. The editor door now shows the blank gray workspace.
 

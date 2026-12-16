@@ -1,0 +1,103 @@
+import * as T from "three";
+import { slots, textures, type Finishes } from "./environment.js";
+
+// One optional layer per material. Only the dominant recipe at a point is
+// sampled. Base paints still blend continuously under the detail layer.
+export class CoatingShader {
+  private knobs = slots.map(() => new T.Vector4());
+  private light = slots.map(() => new T.Vector4());
+  private tile = new T.DataTexture(new Uint8Array(256), 16, 16, T.RedFormat);
+  private code?: string;
+  private active = { value: false };
+  private sky = new T.Color();
+  constructor() {
+    this.tile.wrapS = this.tile.wrapT = T.RepeatWrapping;
+    this.tile.magFilter = T.LinearFilter;
+    this.tile.minFilter = T.LinearMipMapLinearFilter;
+    this.tile.generateMipmaps = true;
+    this.tile.needsUpdate = true;
+  }
+  apply(p: Finishes, horizon?: T.Color) {
+    this.sky.copy(horizon ?? new T.Color(0xbbd7ef));
+    this.active.value = false;
+    slots.forEach((slot, i) => {
+      const f = p.finishes?.[slot];
+      const on = !!f && Object.keys(f).some((k) => k !== "color");
+      if (on && slot !== "water" && slot !== "deep") this.active.value = true;
+      this.knobs[i]!.set(
+        textures.indexOf(f?.pattern ?? "grain"),
+        100 / (f?.scale ?? 100),
+        on ? (f.mix ?? 50) / 100 : 0,
+        on ? (f.bump ?? 20) * 0.00027 : 0,
+      );
+      this.light[i]!.set((f?.rough ?? 68) / 100, on ? (f.shine ?? 12) / 100 : 0, on ? (f.reflect ?? 0) / 100 : 0, +on);
+    });
+    if (p.tile !== this.code) {
+      this.code = p.tile;
+      if (p.tile) {
+        for (let i = 0; i < 256; i++) this.tile.image.data![i] = parseInt(p.tile[i]!, 16) * 17;
+        this.tile.needsUpdate = true;
+      }
+    }
+  }
+  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture) {
+    Object.assign(shader.uniforms, {
+      coatTile: { value: this.tile },
+      coatNoise: { value: grain },
+      coatOn: this.active,
+      coatK: { value: this.knobs },
+      coatL: { value: this.light },
+      coatSky: { value: this.sky },
+    });
+    shader.fragmentShader =
+      `
+     uniform vec4 coatK[${slots.length}],coatL[${slots.length}];
+     uniform vec3 coatSky;
+     uniform sampler2D coatTile,coatNoise;
+     uniform bool coatOn;
+     float coatDetail(vec2 uv, vec4 k){
+       uv*=k.y;
+       vec2 g=texture2D(coatNoise,uv*.24).rg;
+       float f=g.g;
+       if(k.x>3.5)f=texture2D(coatTile,uv).r;
+       else if(k.x>2.5)f=1.-smoothstep(.35,.54,length(fract(uv*3.+g*.15)-.5));
+       else if(k.x>1.5)f=.5+.42*sin(uv.y*29.+g.r*5.);
+       else if(k.x>.5)f=smoothstep(.005,.09,abs(g.r-.5+.06*(g.g-.5)))*.87;
+       return (f-.5)*(1.-smoothstep(.045,.32,length(fwidth(uv))));
+     }
+   ` +
+      shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
+     if(coatOn&&finishLight.w>.5){
+       vec3 v=normalize(vViewPosition);
+       float rim=pow(clamp(1.-abs(dot(v,normal)),0.,1.),3.);
+       outgoingLight=mix(outgoingLight,coatSky,finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
+       #if NUM_DIR_LIGHTS > 0
+       vec3 halfV=normalize(v+directionalLights[0].direction);
+       float shine=pow(max(dot(halfV,normal),0.),mix(136.,6.,finishLight.x));
+       outgoingLight+=reflectedLight.directDiffuse*shine*finishLight.y*(2.-finishLight.x);
+       #endif
+     }
+     #include <opaque_fragment>`,
+      );
+  }
+}
+export const layerGLSL = `
+  vec4 finishLight=vec4(0.);
+  if(coatOn){
+    vec4 k=coatK[coatSlot];
+    finishLight=coatL[coatSlot];
+    finishLight.yz*=coatWeight;
+    float detail=coatDetail(coatUV,k)*coatWeight;
+    diffuseColor.rgb*=1.+detail*k.z;
+    forgeHeight+=detail*k.w;
+  }
+`;
+export const normalGLSL = `
+  vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
+  vec3 rx=cross(sy,normal),ry=cross(normal,sx);
+  float det=dot(sx,rx);
+  vec3 grad=sign(det)*(dFdx(forgeHeight)*rx+dFdy(forgeHeight)*ry);
+  normal=normalize(normal-grad/max(abs(det),1.e-10));
+`;

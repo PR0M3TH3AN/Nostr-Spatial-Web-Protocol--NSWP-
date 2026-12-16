@@ -51,6 +51,49 @@ export function transport(r: Recipe, s: Stroke) {
       water[k] = hit.weight;
       grain[k] = valueNoise(r.seed, x, z, Math.max(300, Math.round(p.scale * 0.42)), 18) / 65536;
     }
+  // Gather runoff from a collar around the stroke. The 33² routing grid is
+  // transient worker memory. Only the original signed patch goes on the wire.
+  if (s.pattern === "watershed") {
+    const pad = 8,
+      width = N + 2 * pad;
+    const ground = new Float64Array(width * width).fill(NaN);
+    const rain = new Float32Array(ground.length);
+    const cells: number[] = [];
+    const inside = (i: number, j: number) => (i >= 0 && i < N && j >= 0 && j < N ? i + j * N : -1);
+    for (let j = -pad; j < N + pad; j++)
+      for (let i = -pad; i < N + pad; i++) {
+        const x = Math.round(b.x + i * b.dx),
+          z = Math.round(b.z + j * b.dz);
+        if (x < r.boundsMm[0] || x > r.boundsMm[3] || z < r.boundsMm[2] || z > r.boundsMm[5]) continue;
+        const a = i + pad + (j + pad) * width,
+          k = inside(i, j);
+        if (Number.isFinite(heights[k])) ground[a] = heights[k]!;
+        else {
+          ground[a] = sample.top(x, z);
+          rain[a] = 1;
+          cells.push(a);
+        }
+      }
+    cells.sort((a, d) => ground[d]! - ground[a]!);
+    for (const a of cells) {
+      let best = 0,
+        to = a;
+      for (let j = -1; j <= 1; j++)
+        for (let i = -1; i <= 1; i++) {
+          const t = a + i + j * width;
+          if (t === a || Math.abs((t % width) - (a % width)) > 1) continue;
+          const g = (ground[a]! - ground[t]!) / Math.hypot(i * b.dx, j * b.dz);
+          if (g > best) {
+            best = g;
+            to = t;
+          }
+        }
+      if (a === to) continue;
+      const k = inside((to % width) - pad, Math.floor(to / width) - pad);
+      if (Number.isFinite(heights[k])) water[k] += rain[a]! * Math.min(1, water[k]!);
+      else rain[to] += rain[a]!;
+    }
+  }
   const wind = [-N, 1 - N, 1, N + 1, N, N - 1, -1, -N - 1][Math.round((r.studio?.wind?.heading ?? 90) / 45) % 8]!;
   const real = (i: number, k: number) => Number.isFinite(heights[i]) && Math.abs((i % N) - (k % N)) <= 1;
   const intensity = (Math.min(max, p.height) * s.strength!) / 3;

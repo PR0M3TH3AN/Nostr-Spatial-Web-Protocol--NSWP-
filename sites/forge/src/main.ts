@@ -294,6 +294,7 @@ void startWorld({
           if (kit.scene.background === backdrop) kit.scene.background = originalSky;
           originalSky = undefined;
         }
+        b.atmosphere.update(dt,kit.controls.theme.motion,forge.view.active,b.water.submerged);
         b.wind.update(kit,dt,b.planting,forge.view.active,b.water.submerged,b.state.sounds);
         // The room can be ready while the arrival doors still cover the view.
         // Start the expedition, its wrist HUD and Mira together once inside.

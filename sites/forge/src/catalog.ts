@@ -1,5 +1,6 @@
 // Built-in data only. Catalog IDs identify presets. Recipes store the concrete values
 // produced by tools so an author changing presets cannot change earlier saves.
+import {coatings,day,type Day,type Finishes} from "./environment.js";
 import {processes} from "./voxel/flow.js";
 import {landforms,type Landform} from "./voxel/forms.js";
 import {highland,geology,surfaces3D,type Geology} from "./geology.js";
@@ -69,7 +70,7 @@ export const waters = {
   Plasma: [0x9956e8, 0x381b62, 0x62d4cb],
 } as const;
 export type WaterStyle = keyof typeof waters;
-export type Paint = Record<Finish, number> & {
+export type Paint = Record<Finish, number> & Finishes & {
   grass: number[]; rock: number[];
   geology?: Geology;
   soil?: number[];
@@ -97,6 +98,7 @@ export function paint(p: Paint): Paint {
   if (p.cliff !== undefined && !cliffAngles.includes(p.cliff)) throw Error("Invalid cliff angle.");
   return {
     gray: bounded(p.gray, 0xffffff), orange: bounded(p.orange, 0xffffff), grass: rgb(p.grass), rock: rgb(p.rock),
+    ...coatings(p),
     ...(p.geology!==undefined?{geology:geology(p.geology)}:{}),
     ...(p.water ? {water:p.water} : {}),
     ...(p.bedding !== undefined ? { bedding: bounded(p.bedding, 100) } : {}),
@@ -139,6 +141,7 @@ function coating(b:Coating):Coating{
   return {layer:b.layer,radius:b.radius,softness:b.softness};
 }
 export type Collection = {
+  atmosphere?:Day;
   coating?:Coating;
   brush?:ToolBrush;
   sounds?: WindSounds;
@@ -184,17 +187,18 @@ function checked(c: Collection): Collection {
   for (const r of [c.raise, c.dig])
     if (!Number.isInteger(r) || r < 500 || r > 4000 || r % 250) throw Error("Invalid sculpt radius.");
   if (c.profile !== undefined && !profiles.includes(c.profile)) throw Error("Unsupported architecture.");
-  return { v: 1, name: c.name,...(c.coating!==undefined?{coating:coating(c.coating)}:{}),...(c.brush!==undefined?{brush:kitBrush(c.brush)}:{}), ...(c.sounds!==undefined?{sounds:windSounds(c.sounds)}:{}), ...(c.profile ? { profile: c.profile } : {}), paint: paint(c.paint), build: { snap, height, thickness, finish }, raise: c.raise, dig: c.dig };
+  return { v: 1, name: c.name,...(c.atmosphere!==undefined?{atmosphere:day(c.atmosphere)}:{}),...(c.coating!==undefined?{coating:coating(c.coating)}:{}),...(c.brush!==undefined?{brush:kitBrush(c.brush)}:{}), ...(c.sounds!==undefined?{sounds:windSounds(c.sounds)}:{}), ...(c.profile ? { profile: c.profile } : {}), paint: paint(c.paint), build: { snap, height, thickness, finish }, raise: c.raise, dig: c.dig };
 }
 
 // A checksum catches corruption, it makes no claim about who made a kit.
 // Only this bounded data shape is accepted. There is no URL or script loader.
 export async function encodeKit(c: Collection) {
   const body = canonical(checked(c));
+  if(body.length+69>3072)throw Error('Kit exceeds 3072 characters.');
   return "fg1." + await sha256Hex(body) + "." + body;
 }
 export async function decodeKit(code: string): Promise<Collection> {
-  if (code.length > 1024 || !/^fg1\.[a-f0-9]{64}\./.test(code)) throw Error("Expected a Forge kit.");
+  if (code.length > 3072 || !/^fg1\.[a-f0-9]{64}\./.test(code)) throw Error("Expected a Forge kit.");
   try {
     const c = checked(JSON.parse(code.slice(69)));
     if (await encodeKit(c) === code) return c;

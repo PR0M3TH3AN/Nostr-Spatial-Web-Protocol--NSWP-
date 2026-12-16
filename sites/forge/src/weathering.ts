@@ -1,3 +1,5 @@
+import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
+import {banks} from "./environment.js";
 import {highland,stones,soils,covers,mineralColors} from "./geology.js";
 import * as T from "three";
 import { waters, cliffAngle, type Paint } from "./catalog.js";
@@ -54,6 +56,7 @@ export function weatherTile() {
 export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = false) {
   const map = { value: null as T.DataTexture|null }, enabled={value:false};
   const kind=new T.Vector4(-1,0,0,0),climate=new T.Vector4(), geological=new T.Color(), sediment=new T.Color(), carpet=new T.Color(), accent=new T.Color();
+  const coating=new CoatingShader(),shoreColor=new T.Color(),bedColor=new T.Color(),surfaceStyle=new T.Vector2();
   const beach=new T.Color(), lake=new T.Color();
   const grass = new T.Color(),
     rock = new T.Color(),
@@ -63,7 +66,9 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v2" : "weather-natural-v2");
   mat.onBeforeCompile = (shader, renderer) => {
     prepare(shader, renderer);
+    coating.bind(shader,weatherTile());
     Object.assign(shader.uniforms, {
+      forgeShore:{value:shoreColor},forgeBottom:{value:bedColor},forgeStyle:{value:surfaceStyle},
       forgeKinds:{value:kind},forgeClimate:{value:climate},forgeBedrock:{value:geological},forgeSediment:{value:sediment},forgeCarpet:{value:carpet},forgeAccent:{value:accent},
       forgeLayers:map, forgePainted:enabled, forgeSand:{value:beach}, forgeDeep:{value:lake},
       forgeGrass: { value: grass },
@@ -96,7 +101,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       uniform vec4 forgeKinds,forgeClimate;
       uniform vec3 forgeBedrock,forgeSediment,forgeCarpet,forgeAccent;
       uniform sampler2D forgeLayers;
-      uniform vec3 forgeSand,forgeDeep;
+      uniform vec3 forgeSand,forgeDeep,forgeShore,forgeBottom;
+      uniform vec2 forgeStyle;
       uniform vec3 forgeGrass, forgeRock, forgeSoil;
       uniform vec2 forgeSlopes;
       uniform float forgeBedding;
@@ -174,6 +180,12 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         strata=mix(strata,cover,growth*(1.-exposure));
         worn=max(worn,smoothstep(.74,.96,wet)*.63);
       }
+      int coatSlot=stone>.5?2:(worn>.5?1:0);
+      if(forgeKinds.x>=0.){
+        float split=1.-smoothstep(.012,.055,abs(bed.r+.36*seam.g-.67));
+        strata*=1.-.32*split;
+        forgeHeight-=.009*stone*split*(1.-smoothstep(.02,.12,length(fwidth(side))));
+      }
       vec3 groundColor=mix(mix(cover,earth,worn),strata,stone)*(1.-.19*exposure);
       if(forgeKinds.x>=0. && forgeClimate.x<25.){
         float snow=smoothstep(forgeClimate.x-1.,forgeClimate.x+.55,p.y+fleck*4.);
@@ -190,13 +202,20 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
 
         if(mask.a>0.){
           float depth=mask.a<.006?-.31:mask.a*31.875-8.-p.y;
-          vec3 silt=mix(earth,forgeDeep,.43+.28*turf.r);
-          vec3 bank=mix(sand,earth,.25+.35*slope);
+          vec2 grit=mix(vec2(.68+.56*turf.r+.15*bed.g),vec2(.44+.8*bed.g+.25*seam.r),forgeStyle);
+          vec3 silt=mix(forgeBottom*grit.y,forgeDeep,.21+.28*smoothstep(.6,3.,depth));
+          vec3 bank=mix(forgeShore*grit.x,strata,.48*slope);
+          if(depth+fleck>-.4){
+            terrainCoverage=1.;
+            coatSlot=depth+fleck>.15?6:5;
+          }
           float glint=smoothstep(.78,.97,1.-abs(turf.g+seam.r-1.)*2.);
           vec3 shore=mix(bank,silt*(.85+.32*glint),smoothstep(-.08,.43,depth+fleck));
           diffuseColor.rgb=mix(diffuseColor.rgb,shore,smoothstep(-.64,-.17,depth+fleck));
         }
         if(mask.g>0.){
+          terrainCoverage=max(terrainCoverage,mask.g);
+          if(mask.g>.5)coatSlot=mask.r<.35?0:mask.r<.59?1:mask.r<.82?2:3;
           vec3 underlying=diffuseColor.rgb;
           vec3 manual=mask.r<.35?cover:mask.r<.59?earth:mask.r<.82?strata:sand;
           diffuseColor.rgb=mix(underlying,manual,clamp(mask.g*(1.+fleck*.24),0.,1.)*(1.-vLayers.y));
@@ -207,22 +226,27 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       vec3 hand=vPaint.r*cover+vPaint.g*earth+vPaint.b*strata+vPaint.a*sand+vLayers.x*spot;
       diffuseColor.rgb=diffuseColor.rgb*max(0.,1.-paintTotal)+hand/max(1.,paintTotal);
       diffuseColor.rgb*=mix(1.,forgeShade,terrainCoverage);
+      if(paintTotal>.5)coatSlot=vLayers.x>.4?4:vPaint.a>.4?3:vPaint.b>.4?2:vPaint.g>.4?1:0;
+      vec2 coatUV=mix(p.xz,vec2(dot(p.xz,vec2(.67,.74)),p.y),smoothstep(.45,.7,1.-abs(vUp)));
+      float coatWeight=terrainCoverage;
+      ${layerGLSL}
       #include <alphamap_fragment>`,
       ).replace("#include <normal_fragment_maps>",`
       #include <normal_fragment_maps>
-      if(forgeKinds.x>=0.){
-        // Derivative bump mapping in view space, with no tangent or normal map.
-        vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
-        vec3 rx=cross(sy,normal),ry=cross(normal,sx);
-        float det=dot(sx,rx);
-        vec3 grad=sign(det)*(dFdx(forgeHeight)*rx+dFdy(forgeHeight)*ry);
-        normal=normalize(normal-grad/max(abs(det),1.e-10));
+      if(forgeKinds.x>=0.||coatOn){
+        ${normalGLSL}
       }`);
 
   };
   return Object.assign(mat, {
     layers(texture:T.DataTexture|null){map.value=texture;enabled.value=!!texture;},
-    paint(p: Paint,heading=90) {
+    paint(p: Paint,heading=90,horizon?:T.Color) {
+      coating.apply(p,horizon);
+      const f=p.finishes,w=p.waterFX,auto=banks(p.water??"Lagoon");
+      const shore=w?.shore??auto.shore,bottom=w?.bed??auto.bed;
+      shoreColor.setHex(f?.shore?.color??mineralColors[shore]);
+      bedColor.setHex(f?.bed?.color??mineralColors[bottom]);
+      surfaceStyle.set(+stones.some(v=>v===shore),+stones.some(v=>v===bottom));
       const g=p.geology??highland,angle=heading*Math.PI/180;
       kind.set(p.geology?stones.indexOf(g.stone):-1,soils.indexOf(g.soil),covers.indexOf(g.cover),g.accent==="ripples"?1:0);
       climate.set(g.snow/1000,g.damp/100,Math.sin(angle),-Math.cos(angle));
@@ -237,6 +261,12 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       tint(rock, p.rock);
       if (p.soil) tint(soil, p.soil);
       else soil.setRGB(rock.r * 0.64, rock.g * 0.44, rock.b * 0.3);
+      if(f?.grass?.color!==undefined){grass.setHex(f.grass.color);carpet.copy(grass);}
+      if(f?.soil?.color!==undefined){soil.setHex(f.soil.color);sediment.copy(soil);}
+      if(f?.rock?.color!==undefined){rock.setHex(f.rock.color);geological.copy(rock);}
+      if(f?.sand?.color!==undefined)beach.setHex(f.sand.color);
+      if(f?.deep?.color!==undefined)lake.setHex(f.deep.color);
+      if(f?.accent?.color!==undefined)accent.setHex(f.accent.color);
       bedding.value = (p.bedding ?? 65) / 100;
       const a = cliffAngle(p);
       limits.set(Math.cos(((a + 12) * Math.PI) / 180), Math.cos(((a - 12) * Math.PI) / 180));

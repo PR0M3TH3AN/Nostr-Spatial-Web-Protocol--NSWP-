@@ -15,6 +15,9 @@ function sample({ paint: p, profile }: Collection) {
     const rgb=(color:number)=>[16,8,0].map(n=>Math.round(1000*((color>>n&255)/255)**2.2));
     p={...p,rock:rgb(mineralColors[p.geology.stone]),grass:rgb(mineralColors[p.geology.cover])};
   }
+  const layer=p.finishes;
+  const tint=(k:"rock"|"grass"|"soil")=>layer?.[k]?.color!==undefined?hex(layer[k]!.color!):linear(p[k]!);
+  p={...p,gray:layer?.gray?.color??p.gray,orange:layer?.orange?.color??p.orange};
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 128;
   const c = canvas.getContext("2d")!;
@@ -27,9 +30,9 @@ function sample({ paint: p, profile }: Collection) {
     c.fillStyle = color;
     c.fill();
   }
-  shape(linear(p.rock), 0, 60, 30, 19, 52, 44, 96, 12, 128, 50, 128, 100, 0, 100);
-  if (p.soil) shape(linear(p.soil), 0, 49, 26, 42, 55, 53, 94, 45, 128, 63, 128, 86, 0, 74);
-  shape(linear(p.grass), 0, 54, 128, 74, 128, 128, 0, 128);
+  shape(tint("rock"), 0, 60, 30, 19, 52, 44, 96, 12, 128, 50, 128, 100, 0, 100);
+  if (p.soil||layer?.soil?.color!==undefined) shape(tint("soil"), 0, 49, 26, 42, 55, 53, 94, 45, 128, 63, 128, 86, 0, 74);
+  shape(tint("grass"), 0, 54, 128, 74, 128, 128, 0, 128);
   shape(hex(p.gray), 23, 76, 64, 60, 105, 76, 66, 97);
   shape(hex(p.orange), 23, 76, 23, 47, 64, 31, 64, 60);
   shape(hex(p.gray), 64, 31, 105, 47, 105, 76, 64, 60);
@@ -70,9 +73,13 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     act: () => change(s => {
       if (chosen === collections[0]) delete s.paint;
       else s.paint = structuredClone(chosen.paint);
-      if(chosen.paint.geology)s.surface="natural";
+      if(chosen.paint.geology||chosen.paint.finishes?.grass||chosen.paint.finishes?.soil||chosen.paint.finishes?.rock)s.surface="natural";
       b.softness=undefined;
     }),
+  });
+  add({
+    id:"fg-kit-day",hidden:()=>!chosen.atmosphere,label:"Use daylight & clouds",
+    act:()=>change(s=>{s.atmosphere=structuredClone(chosen.atmosphere)}),
   });
   add({
     id: "fg-kit-build", label: "Use building settings", icon: "room",
@@ -162,17 +169,36 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     label:()=>"Mix "+key+" · "+(chosen.sounds??woodlandSounds)[key],
     act:()=>change(s=>{s.sounds={...s.sounds??woodlandSounds,[key]:(chosen.sounds??woodlandSounds)[key]};}),
   });
-  for (const slot of ["gray", "orange", "grass", "rock", "soil", "water"] as const) {
+  for (const slot of ["gray", "orange", "grass", "rock", "soil", "water", "shore", "bed", "accent", "sand", "deep"] as const) {
     add({
       id: "fg-mix-" + slot, hidden: () => !expanded, label: () => "Mix " + slot + " · " + chosen.name,
       act() {
         const p = structuredClone(b.state.paint ?? original);
         if (slot === "gray" || slot === "orange") p[slot] = chosen.paint[slot];
-        else if (slot === "water") p.water = chosen.paint.water ?? "Lagoon";
+        else if (slot === "water") {
+          p.water = chosen.paint.water ?? "Lagoon";
+          if(chosen.paint.waterFX)p.waterFX=structuredClone(chosen.paint.waterFX);
+          else delete p.waterFX;
+        }
         else if (slot === "soil") {
           if (chosen.paint.soil) p.soil = [...chosen.paint.soil];
           else delete p.soil;
-        } else p[slot] = [...chosen.paint[slot]];
+        } else if(slot==="grass"||slot==="rock") p[slot] = [...chosen.paint[slot]];
+        if(slot==="shore"||slot==="bed"){
+          const id=chosen.paint.waterFX?.[slot];
+          if(id)p.waterFX={...p.waterFX,[slot]:id};
+          else if(p.waterFX)delete p.waterFX[slot];
+        }
+        const layer=chosen.paint.finishes?.[slot];
+        if(layer){
+          if(layer.pattern==="image"){
+            if(p.tile&&p.tile!==chosen.paint.tile&&Object.entries(p.finishes??{}).some(([key,f])=>key!==slot&&f.pattern==="image")){
+              f.refuse("One shared texture per world. Reset the other image layers first.");return;
+            }
+            p.tile=chosen.paint.tile;
+          }
+          p.finishes={...p.finishes,[slot]:layer};
+        }else if(p.finishes)delete p.finishes[slot];
         return change(s => { s.paint = p; });
       },
     });
@@ -200,6 +226,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       const r = Math.round(f.radiusM * 1000);
       try {
         const code = await encodeKit({
+          ...(b.state.atmosphere?{atmosphere:b.state.atmosphere}:{}),
           coating:f.captureCoating(),brush:f.captureBrush()??chosen.brush, v: 1, name: value?.trim() ?? "", ...(b.profile ? { profile: b.profile } : {}), paint: b.state.paint ?? original,
           ...(b.state.sounds?{sounds:b.state.sounds}:{}),
           build: { snap, height, thickness, finish },

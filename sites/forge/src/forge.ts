@@ -213,7 +213,7 @@ export class Forge {
   form?:Landform;
   useForm(form:Landform){
     this.panel="terrain";
-    this.setMode(form==="glacier"||form==="karst"?"dig":"add");
+    this.setMode(form==="glacier"||form==="karst"||form==="fault"?"dig":"add");
     const [radius,height,noise,scale]=presets[form];
     this.radiusM=radius/1000;
     this.form=form;
@@ -393,6 +393,7 @@ export class Forge {
     const span = (chunkCells * cellMm) / 1000;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx + 0.5, cy + 0.5, cz + 0.5).multiplyScalar(span), (span * Math.sqrt(3)) / 2 + 0.001);
     const m = new THREE.Mesh(g, this.blockout.terrainMaterial(a.mesh.worn));
+    m.castShadow=m.receiveShadow=true;
     m.userData.worn = a.mesh.worn;
     m.name = `chunk ${a.key}`;
     return m;
@@ -417,6 +418,7 @@ export class Forge {
   /** Stage the entire batch before touching the scene. A preview never disposes committed geometry. */
   private draw(answers: MeshAnswer[], preview: boolean): void {
     const start = performance.now();
+    if(!preview&&answers.length)this.blockout.atmosphere.invalidate();
     const staged = answers.map((a) => this.makeMesh(a));
     if (!preview) this.clearPreviews();
     const target = preview ? this.previews : this.meshes;
@@ -837,7 +839,7 @@ export class Forge {
       }
       this.blockout.apply(r.studio ?? studio());
       if (kind === "load") this.blockout.wind.reset(r.seed);
-      this.skybox.apply(r);
+      this.skybox.apply(r,r.studio?.atmosphere?this.blockout.water.sky:undefined);
       for (const mesh of this.meshes.values()) mesh.material = this.blockout.terrainMaterial(mesh.userData.worn);
     } else if (kind === "commit") this.changes.splice(this.cursor);
     const ms = performance.now() - start;
@@ -1505,6 +1507,7 @@ export class Forge {
       if(this.pen.enabled) this.pen.capture(args[0]);
     };
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
+      this.blockout.atmosphere.before(renderer,this.view.active);
       this.renderer = renderer;
       this.camera = camera;
       // Frame the model only once the visitor's camera is in place. A deferred VR grant

@@ -2,7 +2,7 @@ import type { Stroke } from "./recipe.js";
 
 // A fixed, bounded patch per gesture. Store only signed displacement (mm).
 // Peers interpolate the author's result, never running the simulation again.
-export const processes = ["hydraulic", "thermal", "wind", "rainshadow", "frost"] as const;
+export const processes = ["hydraulic", "thermal", "wind", "rainshadow", "frost", "watershed"] as const;
 export type Process = (typeof processes)[number];
 export const physical = (p: unknown): p is Process => processes.some((v) => v === p);
 export const N = 17,
