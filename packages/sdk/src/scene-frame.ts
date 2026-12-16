@@ -34,3 +34,32 @@ export function onSceneFrame(scene: THREE.Scene, run: SceneFrame): void {
   }
   if (!runs.includes(run)) runs.push(run);
 }
+
+const ended = new WeakMap<THREE.Scene, SceneFrame[]>();
+
+/**
+ * Calls `run` each time `scene` has been drawn (three's `scene.onAfterRender`, shared the same way): to put back what
+ * was changed for that drawing only. A world's own `onAfterRender` is kept and called first.
+ */
+export function onSceneFrameEnd(scene: THREE.Scene, run: SceneFrame): void {
+  let runs = ended.get(scene);
+  if (!runs) {
+    const list: SceneFrame[] = [];
+    runs = list;
+    ended.set(scene, list);
+    let own = scene.onAfterRender;
+    const fire = function (this: THREE.Scene, ...args: Parameters<THREE.Scene["onAfterRender"]>) {
+      own.apply(this, args);
+      for (const r of list) r(args[0], scene, args[2]);
+    };
+    Object.defineProperty(scene, "onAfterRender", {
+      configurable: true,
+      enumerable: true,
+      get: () => fire,
+      set: (fn: THREE.Scene["onAfterRender"]) => {
+        own = fn;
+      },
+    });
+  }
+  if (!runs.includes(run)) runs.push(run);
+}
