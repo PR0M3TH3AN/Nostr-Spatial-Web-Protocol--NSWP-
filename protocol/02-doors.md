@@ -1096,6 +1096,55 @@ visitor's own can stop that. What changes is that the real one is always
 in the same place, above the world, and a world's drawing can never be
 above it; and that the way home is the client's, whatever the world does.
 
+### A tab the client lends
+
+In a headset session only the world can draw, so a tab of the client's
+own can't be seen there. A client may **lend** one of its tabs to the
+world in its frame, for the world to draw in its own menu. BitPortal lends
+its Agents tab this way to the visitor's own worlds, so that their agents
+are in their headset in those worlds, with one copy of everything, the
+client's (docs/plans/agents-panel-in-every-worlds-vr.md, way 4).
+
+- the client: `{ nswp: "menu", clientTab: { id, label, icon, note, rows,
+  letters } }`, said again whenever the tab changes, no oftener than
+  eight times a second, and `{ nswp: "menu", clientTab: null }` to take it
+  back.
+  - `rows` are rows as a world describes them, of four kinds only:
+    `button`, `line`, `field` and `copy`. No pictures, nothing on the bar.
+  - `letters`, where the tab has a conversation up: `{ id, with, title,
+    lead, said, suggestion, limit, lines }`. Each line is `{ key, mine,
+    who, text, at, state }`, `state` being `"sending"` or `"failed"` where
+    it isn't simply sent. `text` is plain text, with anything unseen but
+    line breaks and tabs taken out, at most 8,000 characters
+    (`MENU_LIMITS.letter`). Only the newest 60 lines are said, fewer where
+    the whole would be over 64 KiB.
+- the world, at the visitor's press on one of its rows:
+  `{ nswp: "menu", tabPress: id }`; on a `field` row, with what they typed:
+  `{ nswp: "menu", tabPress: id, typed }`; and a message sent in its
+  conversation, or its suggestion taken: `{ nswp: "menu", tabPress:
+  letters.id, typed }`.
+
+**The client acts on a press only for an id it last lent, and only as
+that row's kind allows:** a button with nothing typed, a field with what
+was typed, the conversation with a message while it is still the tab's.
+A line and a copy row are never a press. Any other `tabPress`, a forged
+one for an id the world wasn't given, one from another origin, or one
+after the tab was taken back, is refused and nothing is done for it.
+
+**It is lent to one page.** Only to the page that said `here`, and only
+until another page comes up in the frame: the client lends again, for each
+page, only once it has decided that page may have it. A world draws a lent
+tab after its own, and never describes it back upward. It is gone from the
+world when the client says `has: false`.
+
+**Whatever is lent, the world can read and press.** It is in the world's
+page. So a client lends a tab only to a world it trusts as the visitor's
+own. BitPortal lends Agents only to a world announced by a key the visitor
+has listed as theirs, while they are in a headset in it. A world opened
+any other way, straight in BitBrowser with no BitPortal around it, or by
+a key that isn't theirs, is lent nothing: its menu's Agents row takes the
+visitor to their own room instead (`who=agents`, above).
+
 ## A world that moves
 
 A browser keeps what a world stores by the world's address: a visitor's

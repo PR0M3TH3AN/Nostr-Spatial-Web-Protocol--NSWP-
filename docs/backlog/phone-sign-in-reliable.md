@@ -88,3 +88,8 @@
   (signer-only, like an Allow) or the whole account (as if the password were typed): "The whole account". Every new
   device still needs the phone and a matching number; the phone asks "Sign this device in to your whole BitLogin
   account?". BitLogin specifies its own sealed kind first, usable later by the QR-from-phone way.
+
+- **The owner, 2026-12-16:** "yes, release BitLogin when it's ready". That is his word for the BitLogin release carrying
+  K1.2 (the lock-keeper as its own classic script, BitLogin 203) with 199, 200, 202 and 204. The release goes when its
+  gate is green and ceb4898's live check is written. Then the production deploy, the after-release checks, and BitPortal
+  vendors it.
