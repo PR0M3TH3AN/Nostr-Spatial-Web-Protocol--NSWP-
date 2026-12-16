@@ -220,6 +220,19 @@ The old figure of parts (`createFigure`, and `figureStyle`'s `material` and `omi
 world made with another engine still gets its shapes until its engine draws the Docent. A visitor wearing a model of
 their own is drawn as it, where your world allows that (NSWP-05, "A model of your own").
 
+A world may let a visitor change their look, or wear a model made there (the Forge), through their own signer. It
+never writes a look itself:
+
+- `signer.look(parts, model?)` (`nswp-sdk/three`) puts the parts, each on its list, and a model already saved to
+  their sign-in address. Their sign-in address builds the note, shows it in words, signs it at their press and
+  publishes it. What comes back is checked to be exactly that look, or says why not (`guest`, `parts`, `model`,
+  `slow`).
+- `publishLook(signer, bytes, { height, thumb })` does the whole of it for a model. It checks the model as every world
+  will (`makeLook` in `@nswp/core`, against `LOOK_BUDGET`), and saves it in public with `saveFile`. It keeps their
+  current colours and shape, and asks for the look naming the model.
+- For now that is one press to save the model, one for its picture, and one to sign. It becomes one press once
+  BitLogin's `look` with the model's bytes is live.
+
 Whatever you do, try to keep the **mark** visible: a five-by-five pattern from
 the visitor's key (`markGrid(look.mark)` in `@nswp/core`). It is the one thing
 that follows a person from world to world and that someone else can't copy.
