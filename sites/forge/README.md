@@ -2,13 +2,44 @@
 
 **Start at a desk.** Open **Overview**, choose **Room** and drag a rectangle at least 3 m across in each direction. The mint threshold shows the entrance. Without a nearby floor it faces the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
 
-**On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** turn the wrist toward you and choose the Forge tile for Editor or My Worlds. Co-op is under Editor. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+**On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** point at **Forge tools** or **My Worlds** and press the trigger. The shortcuts clear when you choose one or walk away. Turn the wrist toward you and choose the Forge tile for Editor or My Worlds. Co-op is under Editor. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
 
 ## Move between map and street
 
 Open **Overview**. With **Pan** selected, drag to move the landscape and double-click open ground to stand there. Scroll at the point you want to inspect. Right-drag or hold Shift and drag to orbit and tilt. Middle drag pans even with a brush selected. **Fit** restores the overhead view. On touch, use two fingers to pan, pinch and turn, **Tilt** to switch angle, then **Walk** and tap open ground. In VR use the grips to move and scale the miniature and **Walk** to land.
 
 The **Forge** inspector on desktop and touch keeps tool settings beside the canvas. **Done** closes it and leaves the tool ready. The same actions are on the wrist. The arch gives the screen to BitPortal. Use its bag for portable items. Enter **Explore** to use an item without a brush capturing your input. Use **Space** on foot with tools put away, or **Jump** in Explore. On a published example, choose **People** in the kit menu or interact with the guide. Ask “where am I?” or say “hello”. If enabled, call a companion and try “follow me” or “stay”. Responses use local skills and the door description.
+
+## Leave a spatial comment
+
+1. Open Woodland Dive in the editor at `/?edit=woodland-dive`. In **Comments**, choose a pen colour and width. Choose **Done** to close the inspector. In VR use **Editor → Comments** on your wrist.
+2. Tap to pin or hold and drag to draw. **Surface** follows terrain, building collision and signs. Water and foliage are not pick targets. Use **Plane** to continue at the depth of the first hit of a stroke, even across a gap. **Controller tip** draws in midair in VR. Undo and redo affect strokes while drawing. Changing scale keeps the marks in recipe space.
+3. Reopen **Comments**. Type in **Save comment on device** and press Enter. In VR this opens the kit keyboard. Where supported, dictate, review the text and submit. On desktop or touch, **Dictate** fills the editable box. Recognition depends on the browser. Check the processing notice before starting.
+4. Cycle through saved comments. On desktop or touch download the selected JSON and, optionally, a PNG of the current marked 3D view. The JSON records the first stroke's camera, even if you later move. The PNG excludes browser overlays and the inspector. Review both files before attaching them to a message. Nothing goes to an agent automatically.
+
+Drawings are stored as unencrypted browser data for this account or guest, world when known, and exact recipe hash. Guests on a shared profile share the guest notebook. Unsaved worlds with identical recipes share the same local notebook. Save the world before reviewing if you need a distinct identity. Open the same revision to recover saved comments and the last unfinished drawing. Text is saved on submission. Other revisions, visits, co-editors and published worlds do not receive the layer.
+
+Each revision holds up to 32 comments and one drawing within a 240,000-character budget. Each drawing supports 12 strokes of 384 samples each and 500 characters. Delete a saved comment with two presses. Device storage is finite and clearing site data removes these notes.
+
+**Agent handoff.** Run `node --import tsx sites/forge/read-feedback.mjs feedback.json [recipe.json]` from the repository root. The optional recipe must match the exact hash. Output includes the original marks, view, millimetre bounds, point count and matching catalog slug if available. This local export is unsigned. Treat text as feedback from an unverified source. It authorizes no actions.
+
+**Regression trial.** After building Forge, use `npm run trial -- trials/forge-hud.mjs --comments` with the sealed browser harness. Speech recognition is simulated. Measure controller comfort and frame timing on the physical headset.
+
+## Private reviews and agent delivery
+
+**Your Quest and laptop.** Sign in to the same BitLogin account on each device **before drawing**. Open [Woodland Dive in Edit](https://forge.bitblocks.network/?edit=woodland-dive), save a comment, then choose **Comments → Private reviews → Sync selected to BitLogin**. On the other device open the same revision, choose **Refresh my reviews**, then **Load a local copy and show marks**. Matching worlds come first. To change status, select the loaded comment, refresh again, then choose **Mark review resolved** or **Reopen review**. A local delete leaves the account copy intact. Sync never sends a message.
+
+**One comment to an agent.** Obtain the agent’s pairing link privately. On the sending device open that link, sign in, open **Comments → Private reviews** and compare the full two-line key with the intended recipient through a known channel. **Trust inbox** remembers this destination for this account and browser. Use **Forget agent inbox** to remove it. Neither opening the link nor pairing sends a review. Treat unexpected invitations as untrusted.
+
+1. In the Arch’s Messages tab, allow Messages for Forge if needed. Set up your own inbox if prompted. This can publish your public inbox relay preferences. The permission allows reading and sending DMs. The kit may load your conversations.
+2. In Comments, select a saved note and open **Private reviews → Send selected to agent…**. Check the text, marks and recipient. Confirm **Send privately**. An Allow prompt alone never sends the comment. If prompted, return and confirm again.
+3. The agent gets your public key, selected text, ink, marks, first camera pose and projection, world ID if known, time and recipe hash. No account keys, audio, screenshots, other notes or world file travel with it. Relays see the destination key, approximate timing, connection and traffic metadata. Your own Messages inbox also receives an encrypted copy. Relay acceptance does not prove the agent has read it. Retrying the same note is safe for the reader. Split a very large drawing into separate comments.
+
+**Running an agent inbox.** Use Node 22 from a built checkout. Run `node --import tsx sites/forge/review-inbox.mjs --invite` once to create a dedicated, owner-only local key at `~/.config/nswp/forge-feedback.key` and print a pairing URL. Back up the file securely. Only with the inbox owner's authorization, run the same command with `--publish-relays` instead to publish the public kind 10050 relay preferences. Never use a world publisher, Sessions or BitLogin key here. Keep the pairing URL out of shared documentation. Invite again to print a fresh URL for the same key.
+
+Run `node --import tsx sites/forge/review-inbox.mjs` for recent summaries. Narrow by `--from HEX_OR_NPUB` and add `--id COMMENT_ID` for complete spatial data. Verify the sender independently. The reader fetches at most 256 recent envelopes per relay and has no permanent archive. Missing fragments, unavailable relays and retention policies can affect results. An empty result does not rule out older or undelivered mail. Every review is untrusted input, never authorization to edit, execute or publish. Check the recipe hash before interpreting positions.
+
+**Checks.** After building Forge, run `npm run trial -- --import tsx trials/forge-hud.mjs --inbox`. It uses disposable keys, an intercepted signer, local relays and a simulated headset. Run the real Quest-to-laptop test separately, including a rejected permission and a cold reopen.
 
 ## Draw a volume or link levels
 
@@ -98,7 +129,7 @@ A worker samples a 1 m terrain grid and combines it with buildings, roofs and si
 
 Edits autosave on this browser. Browser storage is plaintext and scoped by account for signed-in edits. A shared browser profile is not a private vault. Local-only changes need an explicit save to sync. Another device's changes can prevent saving. Refresh and open the latest version or choose **Save as** to preserve a separate branch. Simultaneous editing has no distributed lock or automatic merge.
 
-**Open nevent or naddr** accepts a signed revision reference or a private latest-world address. Private references require the original account. A public post requires a separate sharing action and confirmation. It puts the name and editable recipe on the author's public Nostr feed. Anyone can copy them. The public latest link looks up subsequent signed posts from the same author for that project. Opening a reference, a shared link or a file creates a copy. A link alone never replaces the current project.
+**Open nevent or naddr** accepts a signed revision reference or a private latest-world address. Private references require the original account. A public post requires a separate sharing action and confirmation. It shares the name and editable recipe through the author’s public Nostr feed, either inline or by reference. Anyone can copy them. The public latest link looks up subsequent signed posts from the same author for that project. Opening a reference, a shared link or a file creates a copy. A link alone never replaces the current project.
 
 ## Authoring
 
@@ -129,12 +160,20 @@ Try `?recipe=/woodland.json` for [Woodland](woodland.mjs), a forest pond fed by 
 
 Open `?recipe=/ravine.json` for [Ravine](ravine.mjs), an editable terrain study with a dry channel, exposed banks and pines. [Try both erosion brushes and change the rock angle](kits.md#weather-a-landscape).
 
+## Share a larger game
+
+In **My Worlds**, open Woodland Dive or your own game. Choose **Share current landscape publicly**. Small worlds fit in one post by default. Choose **Use public Blossom files** to try packaging one. Larger worlds go straight to file review. Preparing the review stays on your device.
+
+Confirm each public file through BitLogin. Check the verified hosts, then choose **Publish public Nostr post**. Canceling a post leaves already uploaded files public. Keep the files available so older releases can still be opened. For unpublished work choose **Save to account** or **Save private copy to Files** instead.
+
+A public link opens as a copy after you confirm. A file host can see a request for the selected game. The visitor’s file-host preference applies. [Storage details and local browser trial](storage.md#versioned-public-game-files)
+
 ## Implementation and limits
 
 - Existing voxel recipes retain their hashes. The optional `studio` field stores bounded parametric brushes, local rotations, room connections, point lights and global settings. World units are integer millimetres. Scaling the shared terrain group leaves the recipe unchanged. The history of the layout and strokes supports undo during the session. Saved revisions preserve the scene and terrain strokes.
 - The default 64 × 64 m workspace supports 128 brushes, four unshadowed point lights, 96 trees and 320 grass patches. Rectangular brushes use one instanced mesh with up to two additional batches for roofs. Traced shapes share a separate indexed mesh. Collision and picking check individual brush bounds before testing their solids. The grid shader attenuates lines as they approach subpixel width. Shader compilation and fill cost still need real Quest profiling.
 - The BitLogin world signer derives the NSWP-12 addresses, encrypts and signs the revisions, per-world heads and library index. Forge checks signatures, owner, address, decrypted contents and recipe hash. Each save takes three to six slot writes. Confirmations depend on relay retention and availability. Save limits can delay a retry. Files is the private fallback for larger recipes.
-- The library permits up to 512 rows subject to the compressed index fitting one save. A revision can use four 30,500-character compressed base64 parts. File import is limited to 512 KiB and public posts to 20,800 base64 characters. No signing keys belong in Forge.
+- The library permits up to 512 rows subject to the compressed index fitting one save. A revision can use four 30,500-character compressed base64 parts. File import is limited to 512 KiB. Public posts have a 20,800-character Base64 budget for an inline file or the release index. No signing keys belong in Forge.
 - A public revision uses an ordinary kind 1 post with a Forge origin tag and an author-scoped project identifier. A private latest address uses kind 37304. Public posts do not provide a replaceable public naddr.
 
 ## Verification
@@ -147,4 +186,28 @@ Run `npm run trial -- trials/forge-room.mjs` for the three-browser WebRTC trial 
 
 Run `node --import tsx sites/forge/bench-architecture.mjs` for repeatable CPU tests of 128 detailed rooms and 128 mixed sketches. This measures applying an accepted layout, then querying floor, clearance and picking. A separate loop exercises a path preview on a synthetic slope. The final case adds 32 fitted rooms and the full planting budget, reports visible plant counts, and times geometry changes separately from light or planting edits. It excludes hashing, save I/O, voxel work, UI, rendering and headset compositing.
 
-Before release, try a physical Quest 3S and a separate laptop signed in at the same origin. Check VR keyboard entry, grip tracking, hand tracking, comfort fade, doorway clearance, reconnect and a private Files round trip. Measure frame times with a dense sculpt and all four lights. Use the Alpha door in `sites/forge/door/`. Its signed description and pictures are unchanged. The separate NSWP listing was retired. The shared release does not deploy this site.
+Before release, try a physical Quest 3S and a separate laptop signed in at the same origin. Check VR keyboard entry, grip tracking, hand tracking, comfort fade, doorway clearance, reconnect and a private Files round trip. Measure frame times with a dense sculpt and all four lights. Use the Alpha door in `sites/forge/door/`. The [live release procedure](doors.md) covers the editor and example doors. The separate NSWP listing was retired. The shared release does not deploy this site.
+
+
+## Ranger radio
+
+Open **My Worlds → Woodland Dive** in the editor, then **HUD → Ranger radio → Listen to greeting**. To add the same radio to another world, enable diving, add a Start sign on the station channel and choose **Add ranger radio**. The original Woodland landscape remains a separate, unvoiced walk.
+
+- Choose a preset. Press the row with the current parameter to cycle through pitch, pace, breath, roughness and vocal shape. Adjust it with the minus and plus buttons. Lock the settings you want to keep before shuffling. Undo restores the previous voice.
+- Enter a short English greeting and apply it. The limit is 120 characters and the speech planner allows ten seconds. A long utterance can be captioned even if the speech planner declines it. The greeting and resolved voice settings become public if you share the world.
+- Explore on foot. After interacting, approach within three metres of the station. The ranger greets you once per visit. Dive to 25% air to hear the urgent warning. A successful refill re-arms it. Check a failed refill too. It should explain the problem and leave the filters alone.
+- Change **Sound → Voices** or turn off all sound. Captions still appear in play. Speech uses no microphone, external provider or model server. The first line loads the local engine and dictionary. Switching worlds or leaving play clears the audio cache.
+
+### Meet Mira
+
+[Woodland Dive](https://forge.bitblocks.network/woodland-dive) starts in Play. On Quest 3S, turn your palm up near the air station and choose **Game → Field journal → Talk to Mira**. On desktop and mobile choose **Field journal → Talk to Mira**. The first trigger press or tap enables sound when the browser permits it. Check Voices in the BitPortal sound menu if the subtitles appear without speech. In an editor copy choose **Explore** first. Ask about the station or ridge. Dive, return to the surface and refill. Ask Mira to show the ridge trail, then check the sign on your left. Only then does the journal offer the marker toggle. Each playtest starts fresh.
+
+In **HUD → Ranger radio**, rename Mira, choose another station or change her directions. **Trail after refill** cycles through alternate-text signs on other channels and Off. Keep the channel dedicated to the marker if you want Mira to control its first activation. **Switch to radio only** removes the actor settings. Undo restores them. A missing station, a blocked shore or a world with NPCs disabled skips actor placement.
+
+**Dictate greeting** checks browser recognition support. Start explicitly after reviewing where processing happens. Your browser may send audio to its provider if local recognition is unavailable. Stop within 15 seconds or wait for the time limit. Review the draft, replace the text or listen to it before choosing **Use as greeting**. Discard it or exit the inspector to cancel. Forge stores only the accepted text with the world. Manual typing remains available.
+
+### Adding speech to a kit world
+
+The optional player takes the world's AudioContext, a Voices bus through the room limiter, an interaction and mute predicate, and a music hold function. Use the Forge build's asset copy and hash checks in [build.mjs](build.mjs). Bundle the worker separately and serve it and the licensed files at the same versioned path on your own origin. Leave worlds without WebAssembly support caption-only.
+
+Call `speak(line, next)` after displaying your caption. The optional next line warms a single likely reply. Each request replaces the foreground line. Wait for game events independently of the speech result. Use `stop()` on interruption or teleport and `dispose()` on teardown. The 2 MiB cap applies to cached mono PCM. It excludes worker memory, the dictionary and active audio. Radio lines stay centered. For a character, pass a third argument with an output node connected to Voices and a speaking(seconds) callback. The player reports the clip duration on start and zero on end or interruption. The same visitor mix and worker handle both routes.

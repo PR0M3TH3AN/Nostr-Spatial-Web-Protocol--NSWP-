@@ -42,10 +42,21 @@ await build({
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
 });
+// Only this opt-in build carries local character speech. These files are fetched on first use.
+const speech = "chimera/60ae9f9";
+const voiceDir = join(root,"packages/sdk/assets",speech);
+const pins = JSON.parse(readFileSync(join(voiceDir,"provenance.json"),"utf8")).hashes;
+mkdirSync(join(out,speech),{recursive:true});
+for (const file of ["chimera.wasm","cmudict.txt.gz","CHIMERA-LICENSE.txt","CMUDICT-LICENSE.txt","types.ts","wire.ts"]) {
+  const bytes=readFileSync(join(voiceDir,file));
+  if (createHash("sha256").update(bytes).digest("hex")!==pins[file]) throw Error("Unexpected Chimera asset: "+file);
+  if (!file.endsWith(".ts")) writeFileSync(join(out,speech,file),bytes);
+}
+await build({...common,entryPoints:[join(root,"packages/sdk/src/chimera-worker.ts")],outfile:join(out,speech,"worker.js")});
 // The mesher's worker, a file of its own beside the page.
 await build({
   ...common,
-  entryPoints: { "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
+  entryPoints: { "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
   outdir: out,
 });
 writeFileSync(
@@ -67,7 +78,7 @@ writeFileSync(
 </head>
 <body>
 <div id="stage"></div>
-<script type="module" src="./app.js"></script>
+<script type="module" src="./app.js?v=${createHash("sha256").update(readFileSync(join(out, "app.js"))).digest("hex").slice(0, 16)}"></script>
 </body>
 </html>
 `,
@@ -243,6 +254,16 @@ if (!announced.ok || !verifyOrigin(announced.value, parsed.value, new URL("/.wel
   throw Error("Invalid Forge door " + JSON.stringify(announced.errors));
 if (!process.argv.includes("--before-pictures")) {
   mkdirSync(join(out, "previews"));
+  // Offline starter bundles still reference the first signed panorama.
+  for (const hash of [
+    "b7e2e68c152d8cd9a26be8166c597fc2983bc12aef1f51c1645591554ac0bf27",
+    "817f848d5e8008ee96ed829c94222f48c31aed23c1410177f45fd7ef8140f8b1",
+  ]) {
+    const file = hash + ".webp";
+    const bytes = readFileSync(join(dir, "door", "previews", file));
+    if (createHash("sha256").update(bytes).digest("hex") !== hash) throw Error("Invalid starter preview");
+    writeFileSync(join(out, "previews", file), bytes);
+  }
   for (const type of ["pano", "pano-soft"]) {
     const image = world.previews.find((p) => p.type === type);
     const file = image.sha256 + ".webp";

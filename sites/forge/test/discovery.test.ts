@@ -30,7 +30,8 @@ it("verifies and ranks signed posts, keeps revisions distinct by creator, and is
   expect(results(all, "My posts", other.author, "", "")).toEqual([other]);
   expect(results(all, "My posts", null, "", "")).toEqual([]);
   expect(results(all, "Official", publisher, "", "Doors").length).toBe(rows.length - 1);
-  expect(results(listed(), "Community", null, "#forge woodland", "Orchard")[0].name).toBe("Woodland");
+  expect(results(listed(), "Community", null, "#forge woodland", "Orchard").map(r => r.name).sort())
+    .toEqual(["Woodland", "Woodland Dive"]);
   expect(results(all, "Community", null, "", "", (r) => (r === older ? 5 : r === other ? 4 : 0))[0]).toBe(other);
 });
 it("rejects malformed panels, free URLs, duplicate ids and excessive atlas use", () => {

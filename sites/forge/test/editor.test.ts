@@ -276,3 +276,18 @@ it("never asks guests or device-only keys to sign a public post", async () => {
   }
   expect(requests).toBe(0);
 });
+
+it("round trips an editable HUD through an encrypted save and a signed public world snapshot",async()=>{
+  const {woodlandLayout}=await import("../src/dive.js");
+  const key=crypto.getRandomValues(new Uint8Array(32)), net=relays(), draft=await doc();
+  const first=new Cloud(device(key).signer,net.query,net.publish),second=new Cloud(device(key).signer,net.query,net.publish);
+  draft.recipe.studio!.game=woodlandLayout();
+  draft.recipe.studio!.dive=2;
+  draft.info.root=await stateRoot(draft.recipe);
+  const [row]=await first.save(draft,[]);
+  expect(JSON.stringify([...net.db.values()])).not.toContain("Field journal");
+  expect(await second.exact(row.event!)).toEqual(draft);
+  const post=finalizeEvent(prepareForWorld(await publicNote(draft),origin,++clock)!,key);
+  expect(await openPost(post)).toEqual(draft);
+  expect(await fromFile(fileOf(draft))).toEqual(draft);
+});

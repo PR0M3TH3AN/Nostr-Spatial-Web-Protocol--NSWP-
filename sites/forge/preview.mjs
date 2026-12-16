@@ -1,4 +1,4 @@
-// Capture a clean seed, with external requests disabled. Use the kit's full and softened preview sizes.
+// Capture the editable Emberwick example, with external requests disabled. Use the kit's full and softened preview sizes.
 import { createHash } from "node:crypto";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, extname } from "node:path";
@@ -9,7 +9,7 @@ const dir = fileURLToPath(new URL(".", import.meta.url));
 const outDir = join(dir, "door", "previews");
 mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true,
-  args: [...SEALED(), "--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu", "--ignore-gpu-blocklist"] });
+  args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const SOFT = { width: 256, height: 128, bytes: 16 * 1024 };
 /** A page to draw the soft copies in: nothing loads in it. */
 let softPage = null;
@@ -69,7 +69,7 @@ try {
       return route.fulfill({ body: readFileSync(join(dist, path)), contentType: types[extname(path)] ?? "application/octet-stream", headers: rules(path) });
     } catch { return route.fulfill({ status: 404 }); }
   });
-  await page.goto("https://forge.test/");
+  await page.goto("https://forge.test/?edit=emberwick");
   await page.waitForFunction(() => window.__nswpTest?.state?.["forge-ready"] && window.__nswpTest.state.ready, null, { timeout: 90000 });
   const shot = await page.evaluate(() => window.__nswpTest.capturePreview(2048));
   const picture = await keep("forge", shot);
