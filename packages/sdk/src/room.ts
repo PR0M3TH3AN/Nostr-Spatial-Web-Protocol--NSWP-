@@ -378,11 +378,13 @@ export const ICE_FROM: string | null = "https://bitblocks-ice.bitunlock.workers.
 /**
  * A sealed trial on the maker's own machine may say a room asks nowhere for TURN servers, so nothing leaves the page
  * for them: `window.__nswpTrial = { iceFrom: null }`, set before the page's own scripts. Read only on a local address
- * (localhost, a loopback or a private one), never by a link, and all it can do is turn the lookup off.
+ * (localhost, a loopback or a private one) or a name under `.test`, which never resolves on the public internet (RFC
+ * 6761) and is where most trials serve a world by route; never by a link, and all it can do is turn the lookup off.
  */
 function trialAsksNoIce(): boolean {
   if (typeof window === "undefined" || typeof location === "undefined") return false;
-  return (window as { __nswpTrial?: { iceFrom?: unknown } }).__nswpTrial?.iceFrom === null && isLocalHost(String(location.hostname ?? ""));
+  const host = String(location.hostname ?? "").toLowerCase();
+  return (window as { __nswpTrial?: { iceFrom?: unknown } }).__nswpTrial?.iceFrom === null && (isLocalHost(host) || host.endsWith(".test"));
 }
 /** How long a room waits for its TURN servers as it is joined, in milliseconds, before going on with STUN alone. */
 const ICE_FROM_WAIT_MS = 3000;

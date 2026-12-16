@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A sealed trial's `NO_ICE` holds on a `.test` address too** (`packages/sdk/src/room.ts` `trialAsksNoIce`): a room asked nowhere for TURN servers when a trial said so (`window.__nswpTrial = { iceFrom: null }`, trials/lib.mjs `NO_ICE`) only on a local address, and most trials serve their world at a `.test` name, so their rooms still asked the live ICE host and their seal refused it. A `.test` name never resolves on the public internet (RFC 6761), so no visitor's page is affected; all it can do is still only turn the lookup off.
+
 ## 0.166.0
 
 - **The kit's plugin, cut for kit 0.166.0** (`plugins/bitportal-kit/`, version 0.166.0): nothing in it changed since kit 0.165.0, so there is nothing new to publish.
