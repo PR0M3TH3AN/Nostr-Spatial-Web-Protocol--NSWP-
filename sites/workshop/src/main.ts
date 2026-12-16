@@ -44,6 +44,9 @@ void startWorld({
   itemsOffered: ["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:dart-blaster"],
   purpose: "Everything in these places is a shape written in code. Here are the parts, each with its name. A world of your own starts at the Starter Home.",
   palette: { ground: 0x0d0704, accent: 0xff8a3d, text: "#ffeede" },
+  // The welcome hangs high, straight ahead of the way in: the left of it is the kit's main door's, the right is the
+  // table of things to pick up (2026-12-16: hung ahead and to the left, the main door stood in front of it).
+  welcome: [0, 3, 1.4],
   entryPoints: { "main-entrance": { position: [0, 0, 5], yaw: 0, places: [{ position: [-1.2, 0, 5], yaw: 0 }, { position: [1.2, 0, 5], yaw: 0 }, { position: [-2.4, 0, 5], yaw: 0 }, { position: [2.4, 0, 5], yaw: 0 }, { position: [0, 0, 6.2], yaw: 0 }, { position: [-1.2, 0, 6.2], yaw: 0 }, { position: [1.2, 0, 6.2], yaw: 0 }] } },
   doors: [
     { to: "starter", label: "The Starter Home", position: [-3.8, 0, -17], rotation: 0 },
@@ -63,7 +66,9 @@ void startWorld({
     };
     const show = (list: Exhibit[], x: number) =>
       list.forEach(([name, about, make, glow], i) => {
-        const z = 2 - i * 3.2;
+        // From z = 0, 3.2 m apart: room between the way in and the first exhibits for the kit's main door, in sight of
+        // the arrival with no exhibit, sign or panel in front of it (2026-12-16; they started 2 m further forward).
+        const z = -i * 3.2;
         stand(x, z, 1.05);
         // Each part faces the aisle.
         shop.at([x, 0.1, z], x < 0 ? 90 : -90);
@@ -92,7 +97,7 @@ void startWorld({
     addWall(shop.at([0, 0, -18.4]), 10, 3.4);
     kit.sign("addWall", "A run of wall, any length and height, in bays between posts.", [0, 0.62, -15.4], 1.3);
     // By the way in: three things to pick up, for anyone with a controller's grip or tracked fingers.
-    addTable(shop.at([2.3, 0, 3.4], 90), kit.soft);
+    kit.solid(addTable(shop.at([2.3, 0, 3.4], 90), kit.soft).footprint);
     kit.sign("Pick these up", "In a headset, squeeze a controller's grip on one, or pinch it with your fingers. Point and squeeze to take one from where you stand. Let go, and it goes home.", [2.3, 1.75, 3.4], 1.5);
     const pieces: [name: string, at: number, make: (b: MeshBuilder) => void][] = [
       ["a block", -0.36, (b) => b.box([0.12, 0.12, 0.12], [0, 0, 0], { bevel: 0.014, panel: { margin: 0.022, depth: 0.008, glow: 0.7 } })],
@@ -117,7 +122,8 @@ void startWorld({
         title: "A panel",
         text: "Take this by its bar and hang it where you like: drag it with a mouse, or point and squeeze a controller's grip. It turns to face you.\n\nThe buttons on the bar make it smaller, larger, or put it away.\n\nA panel shows a note, a picture or a video. It can't show another website: no page is allowed to draw one.",
       },
-      { position: [-2.2, 1.5, 3.2], width: 0.9 },
+      // Out to the left, nearer the way in: at (-2.2, 3.2) it hung across the main door's sight line (2026-12-16).
+      { position: [-4, 1.5, 4.6], width: 0.9 },
     );
     return { canStand: (x, z) => Math.abs(x) < 8.4 && z < 8 && z > -17.9 && !(Math.abs(x - 2.3) < 0.55 && Math.abs(z - 3.4) < 0.8) };
   },
