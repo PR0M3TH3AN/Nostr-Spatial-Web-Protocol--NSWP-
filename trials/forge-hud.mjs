@@ -1,3 +1,4 @@
+import {reviewTrial} from "./forge-comments.mjs";
 // Real Forge builds and controls, isolated local HTTP and relay stand-ins.
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -100,6 +101,7 @@ async function profile(mode) {
     const run = async (id, text) =>
       assert.ok(await page.evaluate(([id, text]) => window.__nswpTest.controls.run(id, text), [id, text]), id);
     const inspector = page.getByLabel("Forge inspector");
+    if (process.argv.includes("--comments")) return await reviewTrial(page, mode, load, run, tools, inspector, hud);
     assert.equal(await runtime.count(), 0);
     const role = (id) => inspector.locator('[data-id="' + id + '"]').first();
     const shot = (name) => page.screenshot({ path: "/tmp/forge-hud-" + mode + "-" + name + ".png" });
@@ -446,7 +448,7 @@ async function profile(mode) {
   }
 }
 try {
-  for (const mode of ["xr", "desk", "mobile"]) await profile(mode);
+  for (const mode of process.argv.includes("--comments") ? ["desk","mobile","xr"] : ["xr", "desk", "mobile"]) await profile(mode);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

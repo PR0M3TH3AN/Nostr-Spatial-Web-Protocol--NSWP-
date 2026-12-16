@@ -41,6 +41,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     label: "Editor",
     icon: "raise",
     note: () =>
+      f.panel==="comments" ? "Local, unencrypted · Close to draw. Tap to pin, drag to sketch. Reopen Comments to add text." :
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Share a revision with other builders in this room." :
       f.panel==="entities" ? b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
@@ -63,7 +64,7 @@ export function authoring(kit: WorldKit, f: Forge) {
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];
-  for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits", "hud"] as const)
+  for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits", "hud", "comments"] as const)
     actions.push({
       id: "fg-tab-" + panel,
       section: "forge",
@@ -71,6 +72,12 @@ export function authoring(kit: WorldKit, f: Forge) {
       icon: panel === "terrain" ? "raise" : panel === "build" ? "room" : "look",
       on: () => f.panel === panel,
       act() {
+        if (panel === "comments") {
+          if (f.pen.enabled) return;
+          f.panel = panel;
+          f.setMode("off", null, true);
+          return;
+        }
         if (panel !== f.panel && b.tool !== "select") f.setMode("off");
         f.panel = panel;
       },
@@ -615,6 +622,8 @@ export function authoring(kit: WorldKit, f: Forge) {
   add({id:"fg-spawn-test",icon:"step",hidden:inactive,label:"Test arrival",act:()=>f.testEntrance()});
   add({id:"fg-spawn-reset",icon:"rewind",hidden:()=>inactive()||!b.state.entities,
     label:"Restore default entrance",act:()=>change(s=>{delete s.entities;})});
+  section = "comments";
+  f.pen.actions(add);
   section = "hud";
   hudTools(f, kit, add, change);
   section = "kits";

@@ -266,6 +266,7 @@ void startWorld({
       },
       update(_t, dt) {
         if (!forge) return;
+        if (forge.pen.enabled) forge.pen.update();
         refreshTools?.();
         if (offerWelcome && forge.inXR && !kit.editingBlocked?.()) {
           offerWelcome = false;

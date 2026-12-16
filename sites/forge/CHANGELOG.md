@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Forge spatial comments.** Pin a spot or draw on an editable revision. Keep notes on this device and download the selected note with its view and coordinates. Play, world saves and door images omit the review layer.
+
 - **Headset arrival.** Controller input attaches before the recipe loads, including immediate immersive crossings. A blank VR studio offers Forge tools and My Worlds in front of you. The editor door now previews the editable Emberwick village.
 
 - **Public game files.** Keep small worlds inline or sign a compact index after verifying the public terrain and studio files saved through BitLogin. Browsing skips file downloads. Opening checks the exact recipe and HUD. Woodland Dive is the first local release test.

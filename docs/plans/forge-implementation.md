@@ -4,6 +4,57 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 
 **First playable milestone.** Make the hillside pump house from an empty patch entirely inside Forge. Walk down to the stream, ring the bell, find out why the caretaker did or did not arrive, correct the design, then open it on a second device. This milestone is larger than the first collaborative terrain trial. Keep the smaller trial independently runnable throughout.
 
+## Phase C priority · Spatial comments and agent review
+
+Start here before expanding game logic. Use [Woodland Dive in Edit](https://forge.bitblocks.network/?edit=woodland-dive) and leave its visitor door untouched. The first example is a yellow outline of a proposed ranger station on the bank, an arrow toward the pond and a short request to face the porch toward the water. A second reviewer should be able to tell which bank, which direction and which version the creator saw. Make this available to every author, including a guest working alone. Keep the implementation local to Forge until a second world can reuse it.
+
+**First local build.** [Using Comments](../../sites/forge/README.md#leave-a-spatial-comment) covers fixed pins, surface, plane and tip strokes, device storage, keyboard and reviewed dictation. The first manual handoff uses selected JSON and an optional current-view PNG. The [local reader](../../sites/forge/read-feedback.mjs) checks an optional recipe and reports the bounding box. Moving object attachments, editable frozen screenshots, network sharing, trusted chat delivery and comparison are still planned. These files are an experimental local export. No new NSWP wire format has shipped.
+
+### 1. Independent review layer and anchors
+
+- Record a stable comment ID, exact recipe root, world identity when known, creation time, message, colour, sampled strokes and the author's view. Store integer millimetres in the recipe frame, right-handed, Y up. Record orientation as XYZW, projection and scale. Convert the camera and controller through the inverse editor model transform. Walking, scaling the tabletop, or standing on a different floor must not move the mark.
+- A short tap creates a spatial pin. Start with fixed points and surface strokes. Later add a surface normal, stable entity and component IDs, local transform and a frozen fallback for each attachment. Support terrain, walls, individual windows, paths, regions, actors, Director rules, HUD elements and a view without a hit. Follow a moved target only through a verified stable ID. Show missing or ambiguous targets at their original location with a warning. Never use a changing array index to identify a different object.
+- Separate review history from sculpt undo, multiplayer edits, world snapshots, door previews, saves and Play. Keep unfinished work local. Partition by account or guest and revision. Make device-only plaintext clear on shared headsets. Changing account must close private UI and clear transient state. Validate lengths, point counts, coordinates and IDs on read. Do not silently replace damaged data or acknowledge a failed write. Handle simultaneous edits explicitly.
+- Initial acceptance is a pin, a drawing and a recoverable note at the same location after reload. Verify identical recipe bytes, no cross-account display and no markers on another revision. Later offer explicit review of an older revision, comparison and reassignment.
+
+### 2. Direct drawing in VR
+
+Add a single Comments entry to the existing palette and wrist inspector. The trigger draws, releasing ends one stroke, the grip remains available for moving and resizing the model. Preserve the selected colour between visits. Offer a small palette, thickness, undo, redo and a keyboard field. Hide distant marks by default and expand one selected thread. Keep pen input out of locomotion, items, game controls and the Arch. Losing tracking or focus cancels the incomplete stroke.
+
+Use a surface ray for the ground and architectural brushes, a controller tip for free space and a lockable work plane for elevations. Extend the same data with arrows, outlines, selection volumes and measured dimensions. Keep drawing and navigation separate. A miss must never invent a ground hit. Show a preview before committing any inferred depth.
+
+### 3. Desktop and touch review
+
+Reuse the same anchors and inspector with click, drag and touch. Add an explicit freeze-frame action for 2D annotation. Save the annotated frame, original viewport, projection, pose and normalized screen paths. Project visible hits onto the world. Retain sky strokes as screen annotations until the author chooses a depth. Capture the Forge scene only, exclude private menus and allow crop, removal and review before sharing. Keep mobile controls large and let a second finger navigate without painting.
+
+### 4. Speech and correction
+
+Use the kit keyboard in XR and the browser text field on flat screens. Offer push-to-dictate through the existing voice adapter where available. Explain browser processing before microphone use and prefer local recognition. Stop on timeout, navigation, hiding the panel or losing the session. Keep text editable and require deliberate submission. Never keep audio or let speech press a control. Unsupported devices keep typing and paste.
+
+### 5. Signed collaboration and attachments
+
+Draft the interoperable format separately with the protocol maintainers before adding network traffic. Evaluate existing Nostr threading conventions first. Authenticate through the visitor's signer. Bind the signed comment to the exact revision, thread, author, attachment digests and intended visibility. Keep small notes and compact drawings inline within checked byte budgets. Put larger drawings, still images and optional clips in Blossom. Verify content type, decoded size, hash and availability before showing success. Make private, collaborator, agent and public audiences explicit. Encrypt restricted content and files before upload, minimize exposed metadata and explain that public copies may persist. Private by default. No account is needed for local work. Do not silently upload a failed draft or expose it when login changes.
+
+### 6. Review inbox and conversations
+
+Offer nearby, all, mine, assigned, open, awaiting review and resolved filters. Select multiple comments for a single review. A marker opens the corresponding thread and original view on demand. Confirm before moving the player, including in VR. Track replies, assignments, author decisions and proposals separately. Support request changes, accept, resolve and reopen. Enforce author and moderator permissions, opt-in community reports, blocking, rate limits, bounded pagination and safe handling of duplicate or reordered events. Public participation never implies edit access.
+
+### 7. Agent retrieval and reproducible rendering
+
+Begin with a user-initiated local handoff of one selected comment. Include verified root, view and annotation data. Omit account storage keys, secrets and unrelated drafts. The agent needs separate access to the exact recipe. Warn when it is unavailable. A text-only consumer can calculate geometry from points. Next expose scoped list_comments, read_comment, inspect_region, render_comment and render_comparison tools. Render from the captured projection and pose, report missing assets or drift, and retain the source. Separately authorize reply_comment, submit_revision and request_review. Treat every annotation and reply as untrusted content. None grants permission to execute commands, modify a world or publish a door.
+
+### 8. BitPortal Agents and BitBrowser handoff
+
+Offer Send to agent for a selected thread or batch. Hand a reviewed attachment reference to a trusted picker. BitPortal or the isolated BitBrowser panel owns session choice and final confirmation. A world cannot read chats, press Send, select a host, access keys or grant itself privileges. Discover support by capability. Preserve a manual handoff on ordinary browsers and the kit's Agents round trip with a return to the same location. Sign and verify replies, deduplicate retries and distinguish queued, delivered, read and answered.
+
+### 9. Review a proposed change in place
+
+Keep the proposal on a separate revision pinned to its parent. Show original and proposed views from the same camera. Add a movable comparison plane if measured frame time allows. Recheck the parent before accepting, report conflicts and never overwrite intervening work. Approval of a visual change does not publish it. Retain independent review and publication controls.
+
+### Quest 3S checks
+
+Bound input and geometry before allocation. Use one selected drawing and batched markers, reuse buffers, decimate points by distance, load detail on demand and move large encoding tasks off the render thread. No continuous capture, physics bodies, terrain rebuilds or review network polling in Play. Measure idle, drawing, inspector, capture and return to Play in the same scene. Record draw calls, allocations, frame times and missed frames over ten minutes at 72 Hz. Test both controllers, tracking loss, two-grip zoom, keyboard, dictation refusal, Arch transitions, a full store and reopening on a shared device. Report simulated XR separately. The full exit test is a creator reviewing a proposed ranger station at the original location and sending a correction without leaving the headset.
+
 ## Architecture to put in place at the beginning
 
 Build on [sites/forge](../../sites/forge/src/main.ts). The divisions below are proposed internal responsibilities. Keep them local to Forge until a second consumer and the responsible maintainer agree on a shared contract.

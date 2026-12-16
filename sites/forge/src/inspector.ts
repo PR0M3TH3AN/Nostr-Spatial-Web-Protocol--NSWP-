@@ -1,3 +1,4 @@
+import {createVoice, type Voice} from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 
@@ -46,7 +47,52 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
   header.append(brand, heading, close);
   root.append(style, header, main);
   document.body.append(host);
+  // Immersive fields already use the kit's virtual keyboard and its microphone.
+  // On flat screens recognition only fills the editable field. Save is a separate press.
+  let voice: Voice | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let spokenFor: string | undefined;
+  let notice="";
+  function stopVoice(){
+    clearTimeout(timer);
+    spokenFor=undefined;
+    notice="";
+    voice?.cancel();
+  }
+  function dictate(){
+    const target=main.querySelector<HTMLInputElement>("#fg-comment-save");
+    if (!target || !voice || !f.pen.current()) return;
+    const note=f.pen.book?.draft;
+    if(!note)return;
+    const focus=note.id;
+    spokenFor=focus;
+    const valid=()=>spokenFor===focus && !document.hidden && !host.hidden && f.pen.current() && f.pen.book?.draft===note;
+    const setNotice=(message:string)=>{
+      if(!valid()) return;
+      notice=message;
+      if(voice?.state==="idle") clearTimeout(timer);
+      c.add();
+    };
+    try {
+      voice.toggle({
+        onText(text){
+          const field=main.querySelector<HTMLInputElement>("#fg-comment-save");
+          if(!valid() || !field)return;
+          const next=(field.value+" "+text).trim();
+          if(next.length>500){ c.say("Dictation too long. Shorten the note and try again."); return; }
+          field.value=next;
+        },
+        say:setNotice,
+      });
+      clearTimeout(timer);
+      if(voice.state==="listening")timer=setTimeout(()=>{if(valid())dictate();else stopVoice();},15000);
+      else if(voice.state==="working")timer=setTimeout(()=>{stopVoice();c.add();},5000);
+    }catch{stopVoice();c.say("Microphone unavailable. Type instead.");}
+  }
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)stopVoice();});
+  window.addEventListener("pagehide",stopVoice);
   function dismiss() {
+    stopVoice();
     host.hidden = true;
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
   }
@@ -58,10 +104,12 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
   };
   let dirty = true,
     previous = "";
+  const panelKey=()=>f.panel+":"+f.blockout.tool+(f.panel==="comments"?":"+f.pen.book?.draft?.id:"");
   function render() {
     const section = c.view().sections.find((s) => s.id === "forge");
     if (!section) return;
-    const panel = f.panel + ":" + f.blockout.tool;
+    const panel = panelKey();
+    if(spokenFor && (!f.pen.current() || f.pen.book?.draft?.id!==spokenFor || f.pen.selected))stopVoice();
     const scroll = panel === previous ? main.scrollTop : 0;
     const samePanel = previous === panel;
     previous = panel;
@@ -71,9 +119,12 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
     heading.textContent =
       f.panel === "hud" ? "Game HUD" : f.panel === "visit" ? "Visit" : f.panel === "entities" && f.blockout.tool === "zone" ? "Volumes & doors" : f.panel;
     const tabs = document.createElement("nav");
+    tabs.hidden=f.panel==="comments";
+    if(tabs.hidden)tabs.style.display="none";
     main.replaceChildren(tabs);
     if (!(f.panel === "visit" && f.exploring)) text(section.note);
     for (const row of section.items) {
+      if (f.panel==="comments" && !/^(fg-comment-|fg-release$|forge-view$)/.test(row.id)) continue;
       if(f.panel==="hud" && !/^(fg-tab-|fg-hud-|fg-explore$|forge-(undo|redo)$)/.test(row.id)) continue;
       if (f.panel === "visit" && f.exploring && !row.id.startsWith("visit-") && row.id !== "fg-explore") continue;
       if (row.kind === "line") {
@@ -102,15 +153,39 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
         input.dataset.id = row.id;
         input.value = (samePanel ? old.get(row.id) : "") ?? "";
         input.autocomplete = "off";
+        if (row.id === "fg-comment-save") {
+          input.placeholder = "What should change here?";
+          input.maxLength = 500;
+          input.required = true;
+        }
         apply.textContent = "↵";
         apply.setAttribute("aria-label", "Apply " + row.label);
         apply.type = "submit";
         form.onsubmit = (e) => {
           e.preventDefault();
-          if (c.run(row.id, input.value)) input.value = "";
+          if(row.id==="fg-comment-save"){
+            stopVoice();
+            input.blur();
+            c.run(row.id,input.value);
+          }else if (c.run(row.id, input.value)) input.value = "";
         };
         form.append(label, input, apply);
         main.append(form);
+        if(row.id==="fg-comment-save"){
+          if(!voice){
+            voice=createVoice({storage:null});
+            voice.subscribe(()=>{if(!host.hidden && f.panel==="comments")c.add();});
+          }
+          if(voice.source){
+            const mic=document.createElement("button");
+            mic.dataset.id="fg-comment-mic";
+            mic.textContent=voice.state==="listening"?"Stop and review":voice.state==="working"?"Transcribing…":voice.state==="asking"?"Allow browser transcription":"Dictate";
+            mic.disabled=voice.state==="working";
+            mic.onclick=dictate;
+            main.append(mic);
+            if(notice)text(notice);
+          }
+        }
         continue;
       }
       const b = document.createElement("button");
@@ -125,6 +200,11 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
           thumb.getContext("2d")?.drawImage(pic, 0, 0, 64, 64);
           b.append(thumb);
         }
+      }
+      if(row.id==="fg-comment-ink"){
+        const swatch=document.createElement("span");
+        swatch.style.cssText="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:9px;background:#"+f.pen.color.toString(16).padStart(6,"0");
+        b.append(swatch);
       }
       b.append(row.label);
       b.onclick = () => {
@@ -152,7 +232,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
       !(
         root.activeElement instanceof HTMLInputElement &&
         root.activeElement.value &&
-        previous === f.panel + ":" + f.blockout.tool
+        previous === panelKey()
       )
     )
       render();
@@ -179,8 +259,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
       render();
     },
     update(covered: boolean) {
-      if (covered) host.hidden = true;
+      if (covered && !host.hidden) { stopVoice(); host.hidden = true; }
       update();
+      f.inspectingComments = !host.hidden && f.panel==="comments" && f.pen.enabled;
       f.hudInspect = !host.hidden && f.panel === "hud";
       return !host.hidden;
     },

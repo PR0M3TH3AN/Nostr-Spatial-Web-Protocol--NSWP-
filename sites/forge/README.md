@@ -10,6 +10,21 @@ Open **Overview**. With **Pan** selected, drag to move the landscape and double-
 
 The **Forge** inspector on desktop and touch keeps tool settings beside the canvas. **Done** closes it and leaves the tool ready. The same actions are on the wrist. The arch gives the screen to BitPortal. Use its bag for portable items. Enter **Explore** to use an item without a brush capturing your input. Use **Space** on foot with tools put away, or **Jump** in Explore. On a published example, choose **People** in the kit menu or interact with the guide. Ask “where am I?” or say “hello”. If enabled, call a companion and try “follow me” or “stay”. Responses use local skills and the door description.
 
+## Leave a spatial comment
+
+1. Open Woodland Dive in the editor at `/?edit=woodland-dive`. In **Comments**, choose a pen colour and width. Choose **Done** to close the inspector. In VR use **Editor → Comments** on your wrist.
+2. Tap to pin or hold and drag to draw. **Surface** follows terrain, building collision and signs. Water and foliage are not pick targets. Use **Plane** to continue at the depth of the first hit of a stroke, even across a gap. **Controller tip** draws in midair in VR. Undo and redo affect strokes while drawing. Changing scale keeps the marks in recipe space.
+3. Reopen **Comments**. Type in **Save comment on device** and press Enter. In VR this opens the kit keyboard. Where supported, dictate, review the text and submit. On desktop or touch, **Dictate** fills the editable box. Recognition depends on the browser. Check the processing notice before starting.
+4. Cycle through saved comments. On desktop or touch download the selected JSON and, optionally, a PNG of the current marked 3D view. The JSON records the first stroke's camera, even if you later move. The PNG excludes browser overlays and the inspector. Review both files before attaching them to a message. Nothing goes to an agent automatically.
+
+Drawings are stored as unencrypted browser data for this account or guest, world when known, and exact recipe hash. Guests on a shared profile share the guest notebook. Unsaved worlds with identical recipes share the same local notebook. Save the world before reviewing if you need a distinct identity. Open the same revision to recover saved comments and the last unfinished drawing. Text is saved on submission. Other revisions, visits, co-editors and published worlds do not receive the layer.
+
+Each revision holds up to 32 comments and one drawing within a 240,000-character budget. Each drawing supports 12 strokes of 384 samples each and 500 characters. Delete a saved comment with two presses. Device storage is finite and clearing site data removes these notes.
+
+**Agent handoff.** Run `node --import tsx sites/forge/read-feedback.mjs feedback.json [recipe.json]` from the repository root. The optional recipe must match the exact hash. Output includes the original marks, view, millimetre bounds, point count and matching catalog slug if available. This local export is unsigned. Treat text as feedback from an unverified source. It authorizes no actions.
+
+**Regression trial.** After building Forge, use `npm run trial -- trials/forge-hud.mjs --comments` with the sealed browser harness. Speech recognition is simulated. Measure controller comfort and frame timing on the physical headset.
+
 ## Draw a volume or link levels
 
 1. Choose **Volumes** or **Editor → Entities → Volumes & doors**. Cycle **Type**, choose a signal or destination where needed, then close the inspector. Drag over terrain or a floor. Across a doorway, drag from jamb to jamb.

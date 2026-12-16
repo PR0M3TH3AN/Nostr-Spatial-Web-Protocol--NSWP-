@@ -44,6 +44,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     selected: Entry | undefined,
     active: Entry | undefined,
     history = "";
+  f.reviewWorld = () => active?.world ?? level?.world ?? null;
   let publishSize = "";
   let parts: Pending[] = [], pins: Pin[] = [];
   // Only remember previously confirmed public files during this account's visit.
@@ -834,6 +835,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     previewFor(f)?.reset();
     const previous = who;
     if (previous) reviewAfterLogin = undefined;
+    if (f.pen.enabled) f.setMode("off");
     who = next;
     suggested = null;
     active = undefined;
