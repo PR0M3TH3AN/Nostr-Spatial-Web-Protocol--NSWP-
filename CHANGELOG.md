@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.162.0
+
+- **The kit's plugin, cut for kit 0.162.0** (`plugins/bitportal-kit/`, version 0.162.0): changed since kit 0.161.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **The headset menu is the arm's size from a session's first frames.** Opened before the controllers' or hands' poses are tracked (the first seconds after a crossing), it came up full size 1.05 m ahead and stayed so (the owner's Quest: "The menus got very large"). For a visitor whose hands are the way to it, it is now drawn at `ARM_MENU.scale`, `ARM_MENU.ahead` in front, and goes on to the forearm once one turns up; a session with no hand or controller after `ARM_MENU.waitS` keeps the full-size floating menu (gaze and pinch). The console's `describe()` gives `scale`. `trials/menu-size-at-start.mjs`.
 
 - **No console line from the shader warm where the browser has no parallel compiling** (`packages/sdk/src/warm.ts`): `warmPrograms` asks three whether `KHR_parallel_shader_compile` is there with `extensions.has`, which writes nothing, and uses `compileAsync` only where it is; elsewhere it uses `compile`, the same compiling without `compileAsync`'s added wait. three's `compileAsync` asked with `get`, whose "THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported." then landed in the console of every world at load there, and the Cathedral's look trial, which fails on any shader or WebGL line, failed on main.
