@@ -39,6 +39,7 @@ export const toolPaths = {
   Walk: "M12 22Q-2 3 12 3t0 19M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   Snap: "M4 4h16v16H4zM4 12h16M12 4v16",
   Connect: "M3 4h8v5m0 6v5H3zm18 0h-8v-5m0-6V4h8zM5 12h14",
+  Studio: "M12 2l9 6-3 11-6 3-6-3L3 8zM3 8l9 4 9-4M12 12v10M6 19l6-17 6 17",
   Kits: "M3 7l9-4 9 4-9 5zM3 12l9 5 9-5M3 17l9 5 9-5",
   Inside: "M3 11l9-7 9 7M5 12v8h14v-8M10 20v-6h4v6",
   Turn: "M4 18V5h11v13M9 18h12l-4-4m4 4-4 4",

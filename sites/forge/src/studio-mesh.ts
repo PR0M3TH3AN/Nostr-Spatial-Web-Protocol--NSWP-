@@ -1,0 +1,149 @@
+import * as T from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { bake } from "./material-bake.js";
+import type { FinishLayer } from "./environment.js";
+import type { Model, Part } from "./studio-model.js";
+
+// A small, shared tile for every enamel part. Use the same recipe evaluator as terrain.
+// The second noise reveals flecks of metal through the green glaze.
+export const enamel: FinishLayer = {
+  color: 0x154d49,
+  rough: 38,
+  layers: [
+    {
+      noise: [5, 250, 31, 52, 45, 0, 24],
+      ramp: [
+        [0, 0x082024],
+        [50, 0x17605d],
+        [100, 0x408a7b],
+      ],
+      blend: "Normal",
+      opacity: 100,
+    },
+    {
+      noise: [0, 100, 53, 70, 0, 0, 40],
+      ramp: [
+        [0, 0x663f22],
+        [100, 0xffd38c],
+      ],
+      blend: "Normal",
+      opacity: 36,
+      mask: [[0, 42, 93, 54, 12, 0, 25], 88, 6, 0],
+    },
+  ],
+};
+function glaze() {
+  const side = 64,
+    raw = bake(enamel, side);
+  const pixels = raw.slice(0, side * side * 4);
+  const rgb = new T.Color();
+  for (let i = 0; i < pixels.length; i += 4) {
+    rgb.setRGB(pixels[i] / 255, pixels[i + 1] / 255, pixels[i + 2] / 255).convertLinearToSRGB();
+    pixels[i] = Math.round(rgb.r * 255);
+    pixels[i + 1] = Math.round(rgb.g * 255);
+    pixels[i + 2] = Math.round(rgb.b * 255);
+  }
+  const map = new T.DataTexture(pixels, side, side);
+  map.colorSpace = T.SRGBColorSpace;
+  map.generateMipmaps = true;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.magFilter = T.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+function surface(finish: Part["finish"]) {
+  const m = new T.MeshStandardMaterial({ name: finish, roughness: 0.52 });
+  switch (finish) {
+    case "Amber":
+      m.color.setHex(0xfaba54);
+      m.emissive.setHex(0xff9a22);
+      break;
+    case "Enamel":
+      m.map = glaze();
+      m.roughness = 0.38;
+      break;
+    case "Brass":
+      m.color.setHex(0xe6a858);
+      m.metalness = 0.28;
+      m.roughness = 0.32;
+      break;
+    case "Iron":
+      m.color.setHex(0x35323a);
+      break;
+    case "Porcelain":
+      m.color.setHex(0xf3e9cc);
+      break;
+  }
+  return m;
+}
+function geometry(shape: Part["shape"]): T.BufferGeometry {
+  switch (shape) {
+    case "Box":
+      return new T.BoxGeometry();
+    case "Cylinder":
+      return new T.CylinderGeometry(0.5, 0.5, 1, 24);
+    case "Cone":
+      return new T.ConeGeometry(0.5, 1, 24);
+    case "Shade":
+      return new T.CylinderGeometry(0.23, 0.5, 1, 24);
+    case "Plane":
+      return new T.PlaneGeometry();
+    case "Capsule":
+      return new T.CapsuleGeometry(0.5, 0.7, 5, 20).scale(1, 1 / 1.7, 1);
+    case "Sphere":
+      return new T.SphereGeometry(0.5, 16, 10);
+    case "Ring":
+      return new T.TorusGeometry(0.475, 0.025, 6, 36).scale(1, 1, 20);
+  }
+}
+export class Parts {
+  readonly group = new T.Group();
+  readonly meshes: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[] = [];
+  private surfaces = new Map<Part["finish"], T.MeshStandardMaterial>();
+  private shapes = new Map<Part["shape"], T.BufferGeometry>();
+  draw(model: Model) {
+    while (this.meshes.length > model.parts.length) this.group.remove(this.meshes.pop()!);
+    model.parts.forEach((p, i) => {
+      if (!this.shapes.has(p.shape)) this.shapes.set(p.shape, geometry(p.shape));
+      if (!this.surfaces.has(p.finish)) this.surfaces.set(p.finish, surface(p.finish));
+      const geo = this.shapes.get(p.shape)!,
+        mat = this.surfaces.get(p.finish)!;
+      let m = this.meshes[i];
+      if (!m) {
+        m = new T.Mesh(geo, mat);
+        this.meshes.push(m);
+        this.group.add(m);
+      }
+      m.material = mat;
+      m.geometry = geo;
+      m.name = p.name + " " + p.id;
+      m.position.set(p.x, p.y, p.z).multiplyScalar(0.001);
+      m.scale.set(p.width, p.height, p.depth).multiplyScalar(0.001);
+      m.rotation.y = (p.yaw * Math.PI) / 180;
+      m.updateMatrix();
+    });
+  }
+  get triangles() {
+    return this.meshes.reduce((sum, m) => sum + (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
+  }
+  // Merge by finish for placement. Never include preview pose, helpers, lights or scene objects.
+  compact() {
+    const out = new T.Group();
+    for (const material of this.surfaces.values()) {
+      const pieces = this.meshes.filter((m) => m.material === material).map((m) => m.geometry.clone().applyMatrix4(m.matrix));
+      if (!pieces.length) continue;
+      const g = mergeGeometries(pieces);
+      for (const p of pieces) p.dispose();
+      if (!g) throw Error("Could not combine parts.");
+      out.add(new T.Mesh(g, material));
+    }
+    return out;
+  }
+  dispose() {
+    for (const g of this.shapes.values()) g.dispose();
+    for (const m of this.surfaces.values()) {
+      m.map?.dispose();
+      m.dispose();
+    }
+  }
+}

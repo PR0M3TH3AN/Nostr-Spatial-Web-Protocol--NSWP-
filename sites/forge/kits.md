@@ -1,5 +1,16 @@
 # Forge Phase B · Build with context
 
+## Studio workbench
+
+Open **Scene → Studio** on a wide desktop or **Forge → Studio** on the wrist. The level stays in memory while a separate turntable shows the Woodland lantern. On desktop select a part by clicking, drag to turn and scroll to zoom. In a headset point and press the trigger with the console closed, or use Previous and Next on the wrist. Turntable changes the preview angle. Yaw changes the part itself. **Move & resize** on the wrist opens the transforms. All lengths are in millimetres.
+
+Choose a shape and add it, duplicate a part, change its finish or remove it. The workbench accepts 1–32 parts and retains 32 undo steps independently of world edits. The enamel uses a small layered color tile shared by all enamel parts. The preview has its own lights, grid and selection box. Close with **Done** or **‹ Tools** to restore the landscape.
+
+**Save on device** keeps one editable, unencrypted lantern draft in this browser profile. **Reopen draft** checks the stored recipe before replacing the working model. Undo can reverse a reopen. The draft is separate from world saves, co-op, account sync and public posts.
+
+**Download GLB** on desktop bakes the current parts into metre-scale geometry grouped by finish. The kit checks the result as a placed item before download. The GLB excludes the preview helpers and turntable transforms. This creates a local file only. Studio does not yet publish an item, place instances in a world or run scripts.
+
+
 ## Build away from the grid
 
 1. Choose **Overview → Wall**. Click **Snap** so the label reads **Free**. Desktop **G** toggles the same setting. In the wrist editor turn off **Build → Snap to grid**. Drag from any start to any end. The wall follows the stroke. Leave **Measured lines** on to judge scale or hide them separately.

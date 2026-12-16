@@ -341,6 +341,10 @@ export function toolbar(kit: WorldKit, f: Forge) {
     f.panel = "build";
     if (singleJoin >= 0) c.run("fg-join-" + singleJoin);
   });
+  const studio = button("Studio", () => {
+    c.run("fg-tab-studio");
+    queueMicrotask(() => sheet.open());
+  }, () => f.panel === "studio");
   const kits = button("Kits", () => {
     c.run("fg-tab-kits");
     sheet.open();
@@ -409,7 +413,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     group(rail,"Tools",["Select","Clear"]);
     group(rail,"Build",["Wall","Room","Floor","Path"]);
     group(rail,"Terrain",["Raise","Dig","Smooth","Erode","Plant","Nature"]);
-    group(rail,"Scene",["Light","Entities","Signs","Volumes","Kits"]);
+    group(rail,"Scene",["Light","Entities","Signs","Volumes","Kits","Studio"]);
     for (const key of [align, hints, trace, connect, turn, inside, pattern, strength]) options.append(key);
     nav.replaceChildren(top, rail, options);
   }
@@ -453,7 +457,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const browsing = worlds.update(covered);
     const inspecting = sheet.update(covered || browsing || f.exploring);
     const hidden = covered || browsing || (inspecting && !wide.matches);
-    const showAxes = f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
+    const showAxes = !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
@@ -504,6 +508,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     label(align, b.free ? "Free" : "Snap");
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
+    studio.hidden = !wide.matches;
     kits.hidden = !wide.matches && !room;
     pattern.hidden = f.mode !== "erode";
     strength.hidden = f.mode !== "erode" && f.mode !== "smooth";
@@ -522,7 +527,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     label(release, f.view.active ? "Pan" : "Clear");
     const overview = f.view.active;
     if (walk.hidden !== !overview) walk.hidden = tilt.hidden = fit.hidden = guide.hidden = !overview;
-    const idle = !f.editing && !f.view.landing;
+    const idle = !f.bench?.active && !f.editing && !f.view.landing;
     if (release.disabled !== idle) release.disabled = idle;
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
@@ -535,7 +540,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     release.setAttribute("aria-pressed",String(idle));
     release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
     const tool = b.tool ?? f.mode;
-    const help = busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
+    const help = f.bench?.active ? "Select a part · Drag to turn · Scroll to zoom" : busy ? "Updating view…" : f.exploring ? "Edit or F2 to return." :
       f.pen.enabled ? "Tap to pin · Drag to draw · Comments to add text" :
       f.view.landing ? "Choose open ground to walk there." :
       tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
@@ -560,7 +565,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
       tool !== "off" ? (f.view.active ? "Drag to sculpt · [ ] radius · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
       f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
     const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.plantScale+"%":f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
-    const info = f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
+    const info = f.bench?.active ? "Studio" : f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;
     const cue = drawing && b.alignment.label ? b.alignment.label + (b.alignment.mode==="Magnet" ? " · Aligned" : " · Guide") : help;
     if (hint.textContent !== cue) hint.textContent = cue;

@@ -280,6 +280,7 @@ void startWorld({
       update(_t, dt) {
         if (!forge) return;
         if (forge.pen.enabled) forge.pen.update();
+        forge.bench?.frame();
         refreshTools?.();
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         if (!level) forge.headsetFrame();

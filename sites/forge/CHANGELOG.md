@@ -2,6 +2,8 @@
 
 ## Next
 
+- **[Studio workbench](kits.md#studio-workbench).** Build and edit the Woodland lantern in a separate preview on the desktop or wrist, save an editable draft in this browser, and download a checked GLB on desktop. The world recipe stays unchanged.
+
 - **[Layered materials](kits.md#layered-materials).** Compose up to four layers per solid surface. Shape color with gradient stops and mask the result. Give bump, roughness, specular and sky reflection separate noise patterns. Save one material or share the entire kit.
 
 - **Material library.** Preview a procedural finish on a sphere, select a pattern and gradient, save it locally and share its compact code. See [Make and share a material](kits.md#make-and-share-a-material).

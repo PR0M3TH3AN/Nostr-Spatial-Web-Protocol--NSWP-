@@ -12,6 +12,7 @@ type Page = {
 };
 
 const pages: Page[] = [
+  {panel:"studio",key:"part",label:"Move & resize",rows:/^fg-studio-adjust-/},
   {panel:"terrain",key:"materials",label:"Materials",rows:/^fg-mat-/},
   {panel:"nature",key:"waves",label:"Waves & riverbeds",rows:/^fg-wave-/},
   {panel:"lighting",key:"clouds",label:"Sky & clouds",rows:/^fg-day-/},
@@ -65,6 +66,7 @@ export class Wrist {
   constructor(private f: Forge) {}
 
   home() {
+    if(this.f.panel==="studio") this.f.closeStudio();
     this.root = true;
     this.chosen = undefined;
   }

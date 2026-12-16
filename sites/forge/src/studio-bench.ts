@@ -1,0 +1,312 @@
+import * as T from "three";
+import type { Forge } from "./forge.js";
+import type { WorldKit } from "../../shared/world.js";
+import { cameraPose } from "./overview.js";
+import { Parts } from "./studio-mesh.js";
+import { Draft, draftKey, dimensions, finishes, forms, limit } from "./studio-model.js";
+import type { UiAction } from "nswp-sdk/ui";
+
+class Turntable {
+  root = new T.Group();
+  parts = new Parts();
+  outline = new T.Box3Helper(new T.Box3(), 0xffe4ab);
+  base = new T.Mesh(new T.CylinderGeometry(0.31, 0.32, 0.016, 64), new T.MeshStandardMaterial({ color: 0x27292e }));
+  grid = new T.PolarGridHelper(0.3, 24, 6, 64, 0x585858, 0x464646);
+  xr = false;
+  constructor() {
+    this.root.name = "forge-studio";
+    this.base.position.y = -0.009;
+    const key = new T.DirectionalLight(0xffecd0, 2.6);
+    key.position.set(-1, 1.3, 1);
+    const rim = new T.DirectionalLight(0xc9eaff, 2.0);
+    rim.position.set(1, 0.6, -0.9);
+    key.target = rim.target = this.root;
+    this.root.add(this.parts.group, this.base, this.grid, key, rim, new T.HemisphereLight(0xfff8ef, 0xebcab7, 1.25));
+    this.parts.group.add(this.outline);
+  }
+  dispose() {
+    this.root.removeFromParent();
+    this.outline.dispose();
+    this.grid.dispose();
+    this.base.geometry.dispose();
+    this.base.material.dispose();
+    this.parts.dispose();
+  }
+}
+
+export class Workbench {
+  readonly draft = new Draft();
+  view?: Turntable;
+  private screen: string | number = "";
+  private saved = "";
+  private replace = false;
+  private pending = "";
+  yaw = 28;
+  zoom = 1;
+  notice = "";
+  saving = false;
+  private previous = true;
+  private drag?: { id: number; x: number; yaw: number };
+  constructor(
+    private f: Forge,
+    private kit: WorldKit,
+  ) {}
+  get active() {
+    return this.f.panel === "studio" && !this.f.playing && this.f.view.active;
+  }
+  frame() {
+    const camera = this.f.editorCamera;
+    if (!this.active || !camera || this.kit.crossingActive?.()) {
+      if (this.view) {
+        this.replace = false;
+        this.view.dispose();
+        this.view = undefined;
+        this.f.group.visible = this.previous;
+        this.drag = undefined;
+      }
+      return;
+    }
+    const screen = this.f.inXR ? "xr" : camera.projectionMatrix.elements[0];
+    if (this.view?.xr === this.f.inXR && this.screen === screen) return;
+    if (this.view && this.view.xr !== this.f.inXR) this.zoom = 1;
+    this.screen = screen;
+    if (!this.view) {
+      this.view = new Turntable();
+      this.kit.scene.add(this.view.root);
+      this.previous = this.f.group.visible;
+      this.f.group.visible = false;
+    }
+    const v = this.view,
+      m = v.root;
+    v.xr = this.f.inXR;
+    cameraPose(camera, m.position, m.quaternion);
+    const forward = new T.Vector3(0, 0, -1).applyQuaternion(m.quaternion);
+    if (v.xr) {
+      forward.y = 0;
+      if (forward.lengthSq() < 0.01) forward.set(0, 0, -1);
+      m.position.copy(this.kit.head).addScaledVector(forward.normalize(), 0.85);
+      m.position.y -= 0.43;
+      m.quaternion.setFromAxisAngle(new T.Vector3(0, 1, 0), Math.atan2(-forward.x, -forward.z));
+      m.scale.setScalar(1);
+    } else {
+      const p = camera.projectionMatrix.elements;
+      const scale = 3.95 / Math.max(p[5], p[0] * 1.4);
+      m.position.addScaledVector(forward, 2);
+      m.translateX(-0.16 / p[0]);
+      m.rotateX(0.2);
+      m.translateY(-0.215 * scale);
+      m.scale.setScalar(scale);
+    }
+    this.draw();
+    this.kit.controls.add();
+  }
+  private pose() {
+    const v = this.view;
+    if (!v) return;
+    v.parts.group.rotation.y = (this.yaw * Math.PI) / 180;
+    v.parts.group.scale.setScalar(this.zoom);
+    v.parts.group.position.y = (1 - this.zoom) * 0.22;
+    v.grid.position.y = v.parts.group.position.y;
+    v.base.position.y = v.grid.position.y - 0.009;
+  }
+  private draw() {
+    const v = this.view;
+    if (!v) return;
+    v.parts.draw(this.draft.model);
+    this.pose();
+    const m = v.parts.meshes[this.draft.index];
+    // Part-local outline follows the model without rebuilding when the viewer orbits.
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    const box = m.geometry.boundingBox!;
+    v.outline.box.copy(box).applyMatrix4(m.matrix).expandByScalar(0.001);
+  }
+  update() {
+    this.notice = "";
+    this.replace = false;
+    this.draw();
+    this.kit.controls.add();
+  }
+  pick(ray: T.Raycaster) {
+    if (!this.view) return;
+    const hit = ray.intersectObjects(this.view.parts.meshes, false)[0];
+    if (!hit) return;
+    this.draft.index = this.view.parts.meshes.indexOf(hit.object as (typeof this.view.parts.meshes)[number]);
+    this.update();
+  }
+  down(e: PointerEvent, ray: T.Raycaster) {
+    if (e.button === 0) this.pick(ray);
+    this.drag = { id: e.pointerId, x: e.clientX, yaw: this.yaw };
+  }
+  move(e: PointerEvent) {
+    if (this.drag?.id === e.pointerId) {
+      this.yaw = (this.drag.yaw + (Math.round((e.clientX - this.drag.x) * 0.5) % 360) + 360) % 360;
+      this.pose();
+    }
+  }
+  release(id: number) {
+    if (this.drag?.id === id) {
+      this.drag = undefined;
+      this.kit.controls.add();
+    }
+  }
+  wheel(delta: number) {
+    this.zoom = T.MathUtils.clamp(this.zoom * Math.exp(-delta * 0.001), 0.4, 1.5);
+    this.pose();
+  }
+  actions(add: (row: UiAction) => void) {
+    const d = this.draft,
+      c = this.kit.controls;
+    let shape = 0;
+    const button = (id: string, label: UiAction["label"], action: () => void, hidden?: () => boolean) =>
+      add({
+        id: "fg-studio-" + id,
+        label,
+        hidden,
+        act: () => {
+          try {
+            action();
+            this.update();
+          } catch (e) {
+            c.say((e as Error).message);
+          }
+        },
+      });
+    const line = (id: string, label: () => string) => add({ id: "fg-studio-" + id, label, kind: "line", act() {} });
+    line(
+      "title",
+      () =>
+        "Woodland lantern · " +
+        d.model.parts.length +
+        "/" +
+        limit +
+        " parts · " +
+        (this.view?.parts.triangles ?? 0) +
+        " triangles",
+    );
+    line("selected", () => d.part.name + " #" + d.part.id + " · " + d.part.shape);
+    for (const direction of [-1, 1])
+      button(direction < 0 ? "prev" : "next", direction < 0 ? "Previous" : "Next", () => {
+        d.index = (d.index + direction + d.model.parts.length) % d.model.parts.length;
+      });
+    button(
+      "finish",
+      () => "Finish · " + d.part.finish,
+      () => {
+        d.change((_, p) => {
+          p.finish = finishes[(finishes.indexOf(p.finish) + 1) % finishes.length];
+        });
+      },
+    );
+    add({
+      id: "fg-studio-orbit",
+      kind: "slider",
+      label: "Turntable",
+      slider: { max: () => 359, value: () => this.yaw, text: () => this.yaw + "°" },
+      act: (v) => {
+        const n = Number(v);
+        if (Number.isInteger(n) && n >= 0 && n < 360) {
+          this.yaw = n;
+          this.pose();
+          c.add();
+        }
+      },
+    });
+    button(
+      "copy",
+      "Duplicate",
+      () => d.add(),
+      () => d.model.parts.length >= limit,
+    );
+    button(
+      "delete",
+      "Remove",
+      () => d.remove(),
+      () => d.model.parts.length === 1,
+    );
+    button(
+      "shape",
+      () => "Shape · " + forms[shape],
+      () => {
+        shape = (shape + 1) % forms.length;
+      },
+    );
+    button(
+      "add",
+      "Add part",
+      () => d.add(forms[shape]),
+      () => d.model.parts.length >= limit,
+    );
+    for (const k of Object.keys(dimensions) as (keyof typeof dimensions)[]) {
+      const [lo, hi] = dimensions[k];
+      add({
+        id: "fg-studio-adjust-" + k,
+        label: k.length === 1 ? "Position " + k.toUpperCase() : k[0].toUpperCase() + k.slice(1),
+        kind: "slider",
+        hidden: () => k === "depth" && d.part.shape === "Plane",
+        slider: { max: () => hi - lo, value: () => d.part[k] - lo, text: () => d.part[k] + (k === "yaw" ? "°" : " mm") },
+        act: (v) => {
+          const n = Number(v) + lo;
+          if (Number.isInteger(n) && n >= lo && n <= hi) {
+            d.change((_, p) => {
+              p[k] = n;
+            });
+            this.update();
+          }
+        },
+      });
+    }
+
+    add({
+      id: "fg-studio-save",
+      label: () => (this.replace ? "Replace draft?" : "Save on device"),
+      act: () => {
+        try {
+          const last = localStorage.getItem(draftKey) ?? "",
+            raw = JSON.stringify(d.model);
+          if (last && last !== this.saved && last !== raw && !(this.replace && last === this.pending)) {
+            this.replace = true;
+            this.pending = last;
+            c.say("Press Replace draft to overwrite the existing device copy.");
+          } else {
+            localStorage.setItem(draftKey, raw);
+            this.saved = raw;
+            this.replace = false;
+            this.notice = "Saved on this device";
+            c.say(this.notice);
+          }
+          c.add();
+        } catch {
+          c.say("Could not save to this browser.");
+        }
+      },
+    });
+    button("load", "Reopen draft", () => {
+      const raw = localStorage.getItem(draftKey);
+      if (!raw) throw Error("No lantern saved here yet.");
+      d.restore(raw);
+      this.saved = raw;
+    });
+    add({
+      id: "fg-studio-export",
+      label: () => (this.saving ? "Checking model…" : "Download GLB"),
+      hidden: () => this.f.inXR,
+      act: async () => {
+        if (this.saving) return;
+        this.saving = true;
+        c.add();
+        const model = d.model;
+        try {
+          const result = await (await import("./studio-export.js")).exportModel(model);
+          if (model === d.model) this.notice = result;
+          c.say(result);
+        } catch (e) {
+          c.say((e as Error).message);
+        } finally {
+          this.saving = false;
+          c.add();
+        }
+      },
+    });
+    line("cost", () => this.notice || "Local draft · Visible to anyone using this browser");
+  }
+}

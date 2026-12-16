@@ -249,8 +249,91 @@ async function drag(page, [x0, y0], [x1, y1], steps = 12) {
   await page.mouse.up();
 }
 
+// Run just the workbench with STEREO=1 node trials/forge.mjs --studio.
+async function studioTrial() {
+  for (const xr of [false, true]) {
+    const ctx = await context(xr, false, xr);
+    const h = await open(ctx);
+    const { page, ev, frames, forge } = h;
+    const initial = await forge();
+    const scene = () => ev(() => {
+      let s = window.__nswpTest.console.group;
+      while (s.parent) s = s.parent;
+      const bench = s.getObjectByName("forge-studio");
+      return { visible: !!bench, terrain: s.getObjectByName("forge-terrain").visible, pose: bench?.matrixWorld.toArray() };
+    });
+    const draft = () => ev(() => JSON.parse(localStorage.getItem("forge/studio/lantern/1")));
+    const run = async (id, value) => {
+      if (!await ev(([i,v]) => window.__nswpTest.controls.run(i,v), [id,value])) throw Error(id);
+      await frames(4);
+    };
+    const click = async name => {
+      await page.getByRole("button", {name, exact:true}).click({timeout:5000});
+      await frames(4);
+    };
+    if (xr) {
+      await page.locator("nswp-hud").getByRole("button", { name: "Menu", exact: true }).click();
+      await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
+      await page.locator("nswp-hud").getByRole("button", {name:/Enter VR/}).first().click({timeout:10000});
+      if (!await h.until(() => ev(() => window.__nswpTest.state.xr === "presenting"))) throw Error("XR unavailable");
+      await ev(() => window.__xr.position.set(0,1.6,0));
+      await frames(10);
+      await run("fg-tab-studio");
+      const start = await scene();
+      check("wrist opens turntable", start.visible && !start.terrain, start);
+      await run("fg-studio-next");
+      await run("fg-studio-copy");
+      await run("fg-wrist-part");
+      await run("fg-studio-adjust-x","462");
+      await run("fg-wrist-back");
+      await run("fg-studio-save");
+      const saved = await draft();
+      check("wrist edits a copy", saved.parts.length === 25 && saved.parts.at(-1).x === 62, saved.parts.at(-1));
+      await ev(() => window.__xr.position.set(.15,1.6,0));
+      await frames(5);
+      check("lean leaves turntable fixed", JSON.stringify((await scene()).pose) === JSON.stringify(start.pose), await scene());
+      await run("fg-wrist-back");
+    } else {
+      await click("Studio");
+      const start = await scene();
+      check("desktop opens turntable", start.visible && !start.terrain, start);
+      await h.shot("studio");
+      await click("Duplicate");
+      await click("Undo");
+      await click("Redo");
+      await click("Save on device");
+      check("part redo", (await draft()).parts.length === 25, null);
+      await click("Remove");
+      await click("Reopen draft");
+      await click("Save on device");
+      check("local draft reopens", (await draft()).parts.length === 25, null);
+      await click("Remove");
+      const download = page.waitForEvent("download",{timeout:10000});
+      await click("Download GLB");
+      const glb = await download;
+      const { makeItem } = await import("@nswp/core");
+      const made = makeItem(readFileSync(await glb.path()), {title:"Lantern",kind:"placed"});
+      check("batched portable lantern", made.ok && made.count.meshes === 4 && made.count.texture === 64, made.ok ? made.count : made.words);
+      await page.getByLabel("Forge inspector",{exact:true}).getByRole("button",{name:"Close",exact:true}).click();
+      await frames(4);
+    }
+    const end = await scene();
+    check((xr ? "wrist" : "desktop")+" returns to unchanged world", !end.visible && end.terrain && (await forge()).root === initial.root && !h.errors.length, [end,h.errors]);
+    await ctx.close();
+  }
+}
+
 let timing = null;
 try {
+  if (process.argv.includes("--studio")) await studioTrial();
+  else await worldTrials();
+} catch (e) {
+  fail.push(`threw: ${String(e?.stack ?? e).slice(0, 600)}`);
+} finally {
+  await browser.close();
+}
+
+async function worldTrials() {
   const manifest = JSON.parse(readFileSync(join(DIST, ".well-known/nswp.json"), "utf8"));
   {
     const folder = "forge/door";
@@ -1614,10 +1697,6 @@ try {
     timing = { desk: timing, headset: { ...(await forge())?.ms, meshing: (await forge())?.meshing } };
     await ctx.close();
   }
-} catch (e) {
-  fail.push(`threw: ${String(e?.stack ?? e).slice(0, 600)}`);
-} finally {
-  await browser.close();
 }
 
 // The kit asks for its own two (a visitor's signer in a frame, the room's ICE service): refused here like any other.

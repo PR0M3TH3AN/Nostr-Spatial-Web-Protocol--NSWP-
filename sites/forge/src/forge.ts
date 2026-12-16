@@ -92,6 +92,13 @@ class Timings {
 }
 
 export class Forge {
+  bench?: import("./studio-bench.js").Workbench;
+  closeStudio() {
+    if (this.panel !== "studio") return;
+    this.panel = "terrain";
+    this.bench?.frame();
+    this.kit.controls.add();
+  }
   team?: Coop;
   readonly group = new THREE.Group();
   readonly stickers=new Stickers(this.group);
@@ -110,7 +117,7 @@ export class Forge {
   reviewWorld: () => string | null = () => null;
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
-  panel: "comments" | "hud" | "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" = "terrain";
+  panel: "studio" | "comments" | "hud" | "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" = "terrain";
   private building: number | "mouse" | null = null;
   private get hand() {
     return this.pen.hand ?? this.building ?? this.stroke?.hand;
@@ -355,7 +362,7 @@ export class Forge {
   }
 
   previewExclusions(): THREE.Object3D[] {
-    return [...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
+    return [...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
   }
 
   recipe(): Recipe {
@@ -730,6 +737,7 @@ export class Forge {
   }
 
   async undo(): Promise<void> {
+    if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo();
     if (this.team?.active) {
       if (!this.ready || !this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.");
@@ -747,6 +755,7 @@ export class Forge {
   }
 
   async redo(): Promise<void> {
+    if (this.bench?.active) { this.bench.draft.history(true); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo(true);
     if (this.team?.active) return this.refuse("Redo is unavailable during co-op.");
     const edit = this.changes[this.cursor];
@@ -788,11 +797,13 @@ export class Forge {
   }
 
   get canUndo(): boolean {
+    if (this.bench?.active) return !!this.bench.draft.past.length;
     if(this.pen.enabled) return !!this.pen.book?.draft;
     if (this.team?.active) return !!this.team.removable;
     return this.cursor > 0 || this.strokes > 0;
   }
   get canRedo(): boolean {
+    if (this.bench?.active) return !!this.bench.draft.future.length;
     if(this.pen.enabled) return !!this.pen.book?.canRedo;
     if (this.team?.active) return false;
     return this.cursor < this.changes.length || this.strokes < this.displayed.history.length;
@@ -1275,6 +1286,7 @@ export class Forge {
   }
 
   toggleView(fit = false, point?: THREE.Vector3) {
+    this.closeStudio();
     if (!this.camera || !this.ready) return this.refuse("Wait for the ground to finish.");
     const enter = fit || !this.view.active;
     if (!enter && this.team?.active) return this.refuse("End co-op to walk the landscape.");
@@ -1438,6 +1450,7 @@ export class Forge {
     this.note();
   }
   walkHere() {
+    this.closeStudio();
     if (this.team?.active) return this.refuse("End co-op to walk the landscape.");
     if (!this.view.active || !this.ready) return;
     const on = !this.view.landing;
@@ -1452,6 +1465,7 @@ export class Forge {
   }
 
   setMode(mode: Mode, tool: Tool | null = null, comments = false) {
+    this.closeStudio();
     this.cancel();
     if (mode !== "off" || tool || comments) this.exploring = false;
     if (!comments) {
@@ -1583,7 +1597,7 @@ export class Forge {
     };
     addEventListener("contextmenu",e=>{if(mine(e)&&this.view.active)e.preventDefault();},true);
     addEventListener("dblclick",e=>{
-      if(!mine(e)||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
+      if(!mine(e)||this.bench?.active||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
       e.stopPropagation(); e.preventDefault();
       const at=aim(e as PointerEvent);
       if(at)this.toggleView(false,at);
@@ -1602,6 +1616,11 @@ export class Forge {
         e.stopPropagation();
         editorPointers.add(e.pointerId);
         this.renderer!.domElement.setPointerCapture(e.pointerId);
+        if (this.bench?.active && this.camera) {
+          plane(new THREE.Vector2(e.clientX, e.clientY));
+          this.bench.down(e,this.ray);
+          return;
+        }
         if (this.view.active && this.camera) {
           fingers.set(e.pointerId, new THREE.Vector2(e.clientX, e.clientY));
           if (orbit||pan||fingers.size > 1 || (!this.editing && !this.view.landing)) {
@@ -1631,6 +1650,7 @@ export class Forge {
       "pointermove",
       (e) => {
         if (!mine(e)) return;
+        if (this.bench?.active) return this.bench.move(e);
         const p = fingers.get(e.pointerId);
         if (p && this.view.active && this.camera) {
           e.stopPropagation();
@@ -1657,6 +1677,7 @@ export class Forge {
       { capture: true },
     );
     const release = (e: PointerEvent) => {
+      this.bench?.release(e.pointerId);
       // Touchscreens also capture ordinary taps implicitly. Only consume editor gestures.
       if (editorPointers.delete(e.pointerId)) e.stopPropagation();
       if (fingers.delete(e.pointerId)) e.stopPropagation();
@@ -1697,6 +1718,7 @@ export class Forge {
             (!this.view.active && this.mode === "off" && this.blockout.tool!=="land" && this.blockout.tool!=="plant")) return;
         e.preventDefault();
         e.stopPropagation();
+        if (this.bench?.active) return this.bench.wheel(e.deltaY);
         if (this.building !== null) return;
         if (this.view.active && this.camera) {
           const at = anchor(e);
@@ -1837,7 +1859,7 @@ export class Forge {
     }
     const blocked = this.switching || this.kit.crossingActive?.() || this.kit.editingBlocked?.();
     if (blocked) this.view.reset();
-    const grabbing = !blocked && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
+    const grabbing = !blocked && !this.bench?.active && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
     if (this.grabbing && !grabbing) this.note();
     this.grabbing = grabbing;
     if (blocked || grabbing) {
@@ -1875,6 +1897,14 @@ export class Forge {
       if (this.hand === i && !c.visible) this.cancel();
       c.getWorldPosition(o);
       c.getWorldQuaternion(q);
+      if (this.bench?.active) {
+        if (c.visible && held && !this.triggerWas[i]) {
+          this.ray.set(o,this.aimDirection.set(0,0,-1).applyQuaternion(q));
+          this.bench.pick(this.ray);
+        }
+        this.triggerWas[i] = held;
+        continue;
+      }
       const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || (!aimed && (this.editing || this.view.landing))));
       const at: THREE.Vector3 | null =
         !src || !c.visible || !wantsAim || (!this.editing && !this.view.landing)

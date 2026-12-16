@@ -53,6 +53,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
      padding:12px 3px 4px;margin:10px 0 3px;border-top:1px solid #444}
    main h3:first-of-type{margin-top:0;border:0;padding-top:4px}
    form button{padding-inline:6px}
+   input[type=range][data-id^=fg-studio-]{display:block;min-height:16px;margin:0 0 8px;padding:0}
    .profile{margin:5px 0 8px}
    .profile svg{display:block;background:#181818;border-radius:5px;width:100%;height:48px}
    .profile label{margin:5px 1px 0;display:flex;justify-content:space-between}
@@ -115,6 +116,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   document.addEventListener("visibilitychange",()=>{if(document.hidden){stopVoice();f.pen.reviews.cancelSend();}});
   window.addEventListener("pagehide",stopVoice);
   function dismiss() {
+    f.closeStudio();
     stopVoice();
     host.hidden = true;
     f.pen.reviews.cancelSend();
@@ -202,20 +204,21 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const current = f.blockout.tool ?? (f.mode === "add" ? "Raise" : f.mode);
     if (compact && current !== "off") heading.textContent = current;
     const tabs = document.createElement("nav");
-    tabs.hidden=compact || f.panel==="comments";
+    tabs.hidden=f.panel==="studio" || compact || f.panel==="comments";
     if(tabs.hidden)tabs.style.display="none";
     main.replaceChildren(tabs);
-    if (!compact && !(f.panel === "visit" && f.exploring)) text(section.note);
+    if (!compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
     const buckets = new Map<string, typeof section.items>();
     for (const item of section.items) {
       const id = item.id;
+      if(f.panel==="studio" && !id.startsWith("fg-studio-")) continue;
       if (compact && id.startsWith("fg-sculpt-") && id !== "fg-sculpt-curve") continue;
       if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-continue|fg-blank)$/.test(id)) continue;
       if (compact && /^(fg-(tab-.+|build-(wall|room|floor|path|select)|lighting-(light|select)|release|smooth|erode|trace|align|free|turn|cutaway|strength|pattern)|forge-(add|dig))$/.test(id)) continue;
       if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant") continue;
       if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;
       if (compact && (!f.editing || id === "forge-signs" || id === "fg-surface")) continue;
-      const title = !compact ? "" :
+      const title = f.panel==="studio" ? (id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(save|load|export|cost)$/.test(id)?"Files":"") : !compact ? "" :
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
         /^(forge-(smaller|bigger)|fg-(range-|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
@@ -226,7 +229,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       buckets.get(title)!.push(item);
     }
     const materialOpen=section.items.some(r=>r.id==="fg-mat-slot");
-    const order = [...(materialOpen?["Materials"]:[]),"Transform", "Architecture", "Brush", "Plants", "Materials", "Settings", "Environment"];
+    const order = f.panel==="studio" ? ["","Transform","Files"] : [...(materialOpen?["Materials"]:[]),"Transform", "Architecture", "Brush", "Plants", "Materials", "Settings", "Environment"];
     for (const [title, items] of [...buckets].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
       if (title) {
         const h = document.createElement("h3");
@@ -269,7 +272,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
           control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
           control.onchange=()=>{control.blur();update()};
-          if(/^fg-(wave|day|mat|slope|range|decal)-/.test(row.id)){
+          if(/^fg-(studio|wave|day|mat|slope|range|decal)-/.test(row.id)){
             const suffix=row.slider.text?.()??"";
             const clock=suffix.includes(":");
             const unit=row.id==='fg-decal-size'?100:row.id.startsWith('fg-range-')?.25:1;
@@ -278,7 +281,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             control.setAttribute("aria-label",row.label);
             control.oninput=()=>{
               const n=Number(control.value)*unit+delta;
-              label.textContent=row.label+" · "+(clock?String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0"):n+suffix.replace(/^\d+(\.\d+)?/,""));
+              label.textContent=row.label+" · "+(clock?String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0"):n+suffix.replace(/^-?\d+(\.\d+)?/,""));
             };
             control.onchange=()=>{control.blur();c.run(row.id,control.value)};
           }
@@ -375,6 +378,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           swatch.style.cssText="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:9px;background:#"+f.pen.color.toString(16).padStart(6,"0");
           b.append(swatch);
         }
+        if(/^fg-studio-(prev|next|copy|delete|shape|add|save|load)$/.test(row.id))
+          b.style.cssText="display:inline-block;text-align:center;padding-inline:2px;width:48%;margin:2px 1%;font-size:12px";
         b.append(row.label);
         b.onclick = () => {
           if (row.kind === "copy") {
@@ -444,7 +449,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     },
     update(covered: boolean) {
       if (contextual && !host.hidden && !f.editing) dismiss();
-      if (covered && !host.hidden) { stopVoice(); host.hidden = true; f.pen.reviews.cancelSend(); }
+      if (covered && !host.hidden) { if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; f.pen.reviews.cancelSend(); }
       update();
       f.inspectingComments = !host.hidden && f.panel==="comments" && f.pen.enabled;
       f.hudInspect = !host.hidden && f.panel === "hud";

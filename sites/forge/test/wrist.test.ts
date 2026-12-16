@@ -132,7 +132,7 @@ it("draws the desktop outlines on the wrist and reuses the raster between frames
   vi.stubGlobal("Path2D", class { constructor(public path: string) {} });
   try {
     const shortcuts = {
-      "fg-tab-comments": "Comments", "fg-tab-hud": "HUD", "fg-tab-kits": "Kits", "fg-tab-nature": "Nature",
+      "fg-tab-comments": "Comments", "fg-tab-hud": "HUD", "fg-tab-kits": "Kits", "fg-tab-studio": "Studio", "fg-tab-nature": "Nature",
       "fg-tab-entities": "Entities", "fg-tab-lighting": "Light", "fg-explore": "Explore",
       "forge-view": "View", "forge-walk": "Walk", "forge-add": "Raise", "forge-dig": "Dig",
       "fg-smooth": "Smooth", "fg-erode": "Erode", "fg-wrist-plants": "Plant",

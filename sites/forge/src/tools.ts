@@ -1,3 +1,4 @@
+import {Workbench} from "./studio-bench.js";
 import {designs} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
 import {landforms} from "./voxel/forms.js";
@@ -47,6 +48,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     note: () => f.wrist.hint ?? (
       f.panel==="comments" && f.pen.reviews.open ? "BitLogin sync is private to you. Agent sharing is separate. Local copies stay unencrypted." :
       f.panel==="comments" ? "Local, unencrypted · Close to draw. Tap to pin, drag to sketch. Reopen Comments to add text." :
+      f.panel==="studio" ? "Select a part to edit. Drafts stay on this device." :
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Share a revision with other builders in this room." :
       f.panel==="entities" ? b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
@@ -70,7 +72,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];
-  for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits", "hud", "comments"] as const)
+  for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits", "studio", "hud", "comments"] as const)
     actions.push({
       id: "fg-tab-" + panel,
       section: "forge",
@@ -78,6 +80,14 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       icon: panel === "terrain" ? "raise" : panel === "build" ? "room" : "look",
       on: () => f.panel === panel,
       act() {
+        if (panel === "studio") {
+          if (!f.ready) return f.refuse("Finish editing the ground first.");
+          if (!f.view.active) f.toggleView(true);
+          if (!f.view.active) return;
+          f.setMode("off");
+          f.panel = panel;
+          return;
+        }
         if (panel === "comments") {
           if (f.pen.enabled) return;
           f.panel = panel;
@@ -693,6 +703,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     () => c.run("messages-setup"));
   section = "hud";
   hudTools(f, kit, add, change);
+  section = "studio";
+  f.bench = new Workbench(f,kit);
+  f.bench.actions(add);
   section = "kits";
   library(f, c, add, change);
   const resetScroll = () => {

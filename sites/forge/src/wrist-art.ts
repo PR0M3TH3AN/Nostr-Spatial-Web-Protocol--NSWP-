@@ -11,7 +11,7 @@ const icons: Record<string, string> = {
   "fg-tab-build": tools.Inside, "fg-tab-terrain": tools.Raise,
   "fg-tab-nature": tools.Nature, "fg-tab-lighting": tools.Light,
   "fg-tab-entities": tools.Entities, "fg-tab-hud": tools.HUD,
-  "fg-tab-kits": tools.Kits, "fg-tab-comments": tools.Comments, "fg-tab-team": tools.Team,
+  "fg-tab-kits": tools.Kits, "fg-tab-studio": tools.Studio, "fg-tab-comments": tools.Comments, "fg-tab-team": tools.Team,
   "fg-explore": tools.Explore, "forge-view": tools.View, "forge-walk": tools.Walk,
   "forge-add": tools.Raise, "forge-dig": tools.Dig, "fg-smooth": tools.Smooth, "fg-erode": tools.Erode,
   "fg-build-wall": tools.Wall, "fg-build-room": tools.Room, "fg-build-floor": tools.Floor,
