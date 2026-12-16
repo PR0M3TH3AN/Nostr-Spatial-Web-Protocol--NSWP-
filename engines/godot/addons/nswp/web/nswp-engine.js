@@ -108,7 +108,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.166.0";
+  var KIT_VERSION = "0.166.1";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -61802,15 +61802,34 @@ if (fuv.x <= 1.0) {
 
   // packages/sdk/src/scene-frame.ts
   var hooked = /* @__PURE__ */ new WeakMap();
+  var KEPT_MOST2 = 64;
   function onSceneFrame(scene, run2) {
     let runs = hooked.get(scene);
     if (!runs) {
       const list = [];
       runs = list;
       hooked.set(scene, list);
-      let own2 = scene.onBeforeRender;
+      const owns = [scene.onBeforeRender];
+      let depth = 0;
       const fire = function(...args) {
-        own2.apply(this, args);
+        if (depth > 0) {
+          const older = owns[owns.length - 1 - depth];
+          if (!older) return;
+          const was = depth;
+          depth = was + 1;
+          try {
+            older.apply(this, args);
+          } finally {
+            depth = was;
+          }
+          return;
+        }
+        depth = 1;
+        try {
+          owns[owns.length - 1].apply(this, args);
+        } finally {
+          depth = 0;
+        }
         for (const r of list) r(args[0], scene, args[2]);
       };
       Object.defineProperty(scene, "onBeforeRender", {
@@ -61818,7 +61837,12 @@ if (fuv.x <= 1.0) {
         enumerable: true,
         get: () => fire,
         set: (fn) => {
-          own2 = fn;
+          if (fn === fire) {
+            if (owns.length > 1) owns.pop();
+            return;
+          }
+          owns.push(fn);
+          if (owns.length > KEPT_MOST2) owns.shift();
         }
       });
     }
