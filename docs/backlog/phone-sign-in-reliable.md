@@ -150,3 +150,18 @@
 whatever shuld be logged in now." BitLogin's frames tell each other when the account changes (same origin, same store),
 each tells its world "state changed", and the world (the kit's identity row, BitPortal's shell) takes it up live, with
 no reload and no Allow. A reload or a newly opened site is signed in from the start. Sign-out follows the same way.
+
+## See the phone through the headset while pairing (the owner, 2026-12-16)
+
+The owner, on 19h: "why cant the camera scan the QR code? And why does it not show like a floating window to the
+outside? For either entering a code into the phone or scaninning from the phones QR. This shuld be a foalting panel
+fixed to the users face that can cut through all the bitbrowser screens and hands and controllers to see the phone in
+my hand."
+
+- **Passthrough window (BitBrowser, 19j):** while BitLogin's pairing page is up, either way (typing the headset's
+  code on the phone, or scanning the phone's QR), a head-locked floating window of live passthrough, below centre
+  where a hand holds a phone, drawn over every BitBrowser panel, hand and controller. It closes when pairing ends;
+  the visitor can move or close it. BitBrowser picks the way (XR_FB_passthrough layer, a compositor hole, or the
+  headset camera feed in a panel) by cost at 72 Hz.
+- **The scan on 19h still fails for him:** BitBrowser lists every failure path of scanCode after 0069 and gives each
+  its own words on screen (19i), so a failure can be read out with no laptop log.
