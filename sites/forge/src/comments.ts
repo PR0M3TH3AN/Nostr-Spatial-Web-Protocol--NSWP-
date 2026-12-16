@@ -2,6 +2,7 @@
 import { id, validId } from "./library.js";
 import { isHex64 } from "@nswp/core";
 import * as T from "three";
+import { cameraPose } from "./overview.js";
 
 export type Point = [number, number, number];
 export type Mark = { mode: "surface" | "tip" | "plane"; pointsMm: Point[] };
@@ -18,12 +19,11 @@ export const limits = { saved: 32, marks: 12, points: 384, text: 500, chars: 240
 export const mm = (p: T.Vector3): Point => [Math.round(1000 * p.x), Math.round(1000 * p.y), Math.round(1000 * p.z)];
 
 export function viewpoint(group: T.Group, camera: T.Camera, xr: boolean) {
-  const position = group.worldToLocal(camera.getWorldPosition(new T.Vector3()));
-  const rotation = group
-    .getWorldQuaternion(new T.Quaternion())
-    .invert()
-    .multiply(camera.getWorldQuaternion(new T.Quaternion()))
-    .normalize();
+  const position = new T.Vector3();
+  const rotation = new T.Quaternion();
+  cameraPose(camera, position, rotation);
+  group.worldToLocal(position);
+  rotation.premultiply(group.getWorldQuaternion(new T.Quaternion()).invert()).normalize();
   return {
     positionMm: mm(position),
     xyzw: rotation.toArray(),
@@ -170,6 +170,11 @@ export class Notebook {
     if (draft.marks.length >= limits.marks) throw Error("Save this drawing before adding more strokes.");
     this.write({ ...this.page, draft: { ...draft, marks: [...draft.marks, mark] } });
     this.undone = [];
+  }
+  recolor(ink: Ink) {
+    if (!this.draft) return;
+    this.write({ ...this.page, draft: { ...this.draft, ink } });
+    this.undone = this.undone.map(c => ({ ...c, ink }));
   }
   undo() {
     const d = this.draft;

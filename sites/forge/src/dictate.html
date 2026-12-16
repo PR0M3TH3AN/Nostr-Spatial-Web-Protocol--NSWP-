@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Comment · Forge</title>
+<style>
+  body{margin:0;background:#172c2b;color:#fcf7e9;font:18px/1.45 system-ui}
+  main{max-width:36rem;margin:auto;padding:clamp(16px,5vw,32px)}
+  label{font-size:1.3em;font-weight:600}
+  p{color:#c1ddd2;margin:.45em 0 .85em}
+  button,textarea{color:inherit;font:inherit;background:#2b4542;border:0;border-radius:12px;padding:12px 18px}
+  textarea{background:#102320;width:100%;box-sizing:border-box;resize:vertical}
+  nav{margin-top:12px;display:flex;justify-content:space-between}
+  #use{background:#f3c381;color:#172c2b;font-weight:600}
+  :focus-visible{outline:3px solid #8affdc}
+  :disabled{opacity:.5}
+</style>
+<main>
+  <label for="draft">Comment</label>
+  <p id="hint">Tap the field and use your keyboard’s microphone or type. Your keyboard may send audio to its provider. Review your words in Forge before saving.</p>
+  <textarea id="draft" rows="4" maxlength="500" autocomplete="off" aria-describedby="hint" disabled></textarea>
+  <nav><button id="cancel">Cancel</button><button id="use" disabled>Use draft</button></nav>
+</main>
+<script type="module" src="./dictate.js"></script>
+</html>

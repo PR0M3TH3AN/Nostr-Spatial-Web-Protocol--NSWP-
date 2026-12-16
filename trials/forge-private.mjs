@@ -115,14 +115,14 @@ export async function exerciseInbox(page, run, book, load, mode) {
   const before = wraps.size;
   if (mode === "desk")
     await page.getByLabel("Forge workspace").getByRole("button", { name: "Comments", exact: true }).click();
-  else await run("fg-tab-comments");
   await click("reviews");
   await click("sync");
   await click("refresh");
   await wait("resolve");
   assert.ok([...db.values()].some((e) => e.kind === SAVE_KIND));
   assert.equal(wraps.size, before);
-  await click("pair");
+  if (mode === "desk") await click("pair");
+  else await wait("forget"); // XR inherited the trusted runner from the desktop account.
   await click("send");
   await wait("confirm");
   assert.equal(wraps.size, before);
@@ -148,6 +148,7 @@ export async function exerciseInbox(page, run, book, load, mode) {
       await page.getByLabel("Forge workspace").getByRole("button", { name: "Comments", exact: true }).click();
     else await run("fg-tab-comments");
     await click("reviews");
+    await wait("forget"); // New profile, same BitLogin, no invitation.
     await click("refresh");
     await click("load");
     await wait("export");

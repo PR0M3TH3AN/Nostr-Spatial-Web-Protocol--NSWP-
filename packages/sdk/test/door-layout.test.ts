@@ -74,7 +74,11 @@ describe("every reference world keeps its doors apart", () => {
 
   it("finds the worlds and their doors", () => {
     expect(worlds.length).toBeGreaterThanOrEqual(7);
-    for (const name of worlds) expect(doorsOf(name).length, `${name} has doors`).toBeGreaterThanOrEqual(2);
+    expect(worlds).toContain("forge");
+    // The blank editor has no built-in exits. Authors add their own when creating a level.
+    expect(readFileSync(join(sites, "forge", "src", "main.ts"), "utf8")).toMatch(/^  doors: \[\],$/m);
+    expect(doorsOf("forge")).toEqual([]);
+    for (const name of worlds.filter(n => n !== "forge")) expect(doorsOf(name).length, `${name} has doors`).toBeGreaterThanOrEqual(2);
   });
 
   it.each(worlds)("%s", (name) => {

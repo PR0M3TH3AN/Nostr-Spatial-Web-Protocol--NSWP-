@@ -1,0 +1,96 @@
+import { expect, it } from "vitest";
+import type { Forge } from "../src/forge.js";
+import { Wrist } from "../src/wrist.js";
+
+function menu() {
+  const editor = {
+    panel: "terrain",
+    inXR: true,
+    exploring: false,
+    mode: "off",
+    pen: { enabled: false, reviews: { open: false }, finishing: false },
+    blockout: { layer: "river" },
+  };
+  const wrist = new Wrist(editor as unknown as Forge);
+  let selected = false;
+  const row = (id: string, hidden = () => false) => ({ id, label: id, hidden, act() {} });
+  const list = [
+    ...wrist.navigation(),
+    ...wrist.rows(
+      row("fg-tab-terrain"),
+      row("forge-view"),
+      row("forge-add"),
+      row("forge-bigger"),
+      row("fg-plant-pine"),
+      row("fg-land-forest"),
+      row("fg-land-river"),
+      row("fg-width-up"),
+      row("fg-buildx-plus", () => !selected),
+      row("fg-explore"),
+    ),
+  ];
+  const visible = () => list.filter((r) => !r.hidden?.());
+  return {
+    editor,
+    wrist,
+    select() {
+      selected = true;
+    },
+    ids: () => visible().map((r) => r.id),
+    press(id: string) {
+      return visible()
+        .find((r) => r.id === id)!
+        .act();
+    },
+  };
+}
+
+it("the wrist starts with categories, shows only relevant settings and backs up one level", () => {
+  const { editor, press, ids } = menu();
+  expect(ids()).toEqual(["fg-tab-terrain", "forge-view", "fg-explore"]);
+  press("fg-tab-terrain");
+  expect(ids()).toEqual(["fg-wrist-back", "fg-wrist-plants", "forge-add"]);
+  editor.mode = "add";
+  expect(ids()).toContain("forge-bigger");
+  press("fg-wrist-plants");
+  expect(ids()).toEqual(["fg-wrist-back", "fg-plant-pine"]);
+  press("fg-wrist-back");
+  expect(ids()).toContain("forge-add");
+  press("fg-wrist-back");
+  expect(ids()).toContain("forge-view");
+  editor.inXR = false;
+  expect(ids()).toContain("fg-plant-pine");
+  expect(ids().filter((id) => id.startsWith("fg-wrist"))).toHaveLength(0);
+});
+
+it("an empty transform page stays hidden and an unrelated brush width stays out of water tools", () => {
+  const { editor, wrist, press, ids, select } = menu();
+  wrist.open();
+  editor.panel = "build";
+  expect(ids()).not.toContain("fg-wrist-position");
+  select();
+  press("fg-wrist-position");
+  expect(ids()).toContain("fg-buildx-plus");
+  editor.panel = "nature";
+  press("fg-wrist-water");
+  expect(ids()).toEqual(["fg-wrist-back", "fg-land-river", "fg-width-up"]);
+  editor.blockout.layer = "forest";
+  expect(ids()).not.toContain("fg-width-up");
+});
+
+it("a drawing in review uses only the comment flow's own back controls", () => {
+  const { editor, wrist, ids } = menu();
+  editor.panel = "comments";
+  editor.pen.enabled = editor.pen.finishing = true;
+  wrist.open();
+  expect(ids()).not.toContain("fg-wrist-back");
+  expect(ids()).not.toContain("fg-explore");
+  editor.pen.finishing = false;
+  expect(ids()).toContain("fg-wrist-back");
+});
+
+it("exploring hides authoring actions until returning to edit", () => {
+  const { editor, ids } = menu();
+  editor.exploring = true;
+  expect(ids()).toEqual(["fg-explore"]);
+});

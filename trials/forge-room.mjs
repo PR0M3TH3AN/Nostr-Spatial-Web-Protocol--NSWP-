@@ -155,7 +155,6 @@ try {
   for (const v of [a, b]) {
     await need("Forge ready · " + v.name, async () => (await v.state())?.ready);
     await v.act("fg-tab-team");
-    await v.act("team-view");
     await need("Overview · " + v.name, async () => (await v.state()).overview);
   }
   await a.act("team-host");
@@ -189,7 +188,7 @@ try {
   const late = await visitor("Late editor");
   await need("Late editor loaded", async () => (await late.state())?.ready);
   await late.act("fg-tab-team");
-  await late.act("team-view");
+  await need("Late editor in Overview", async () => (await late.state()).overview);
   await need("New arrival sees the host", () => late.has("team-join-0"));
   await late.act("team-join-0");
   await a.act("fg-tab-team");

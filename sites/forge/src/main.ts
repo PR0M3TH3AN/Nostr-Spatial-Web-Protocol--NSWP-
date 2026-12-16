@@ -1,4 +1,3 @@
-import { welcome as welcomeVR } from "./welcome.js";
 import {gameInterface} from "./game.js";
 /**
  * The Forge: a proof of concept of the owner's hash-to-world design (v0.2; docs/backlog/forge-hash-to-world.md). A
@@ -17,7 +16,7 @@ import {gameInterface} from "./game.js";
 import * as THREE from "three";
 import { arrival } from "nswp-sdk";
 import { Coop } from "./coop.js";
-import { startWorld, type Door } from "../../shared/world.js";
+import { startWorld } from "../../shared/world.js";
 import { Forge, WELCOME_AT } from "./forge.js";
 import { sculpt } from "./catalog.js";
 import { toolbar } from "./toolbar.js";
@@ -31,20 +30,6 @@ import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
 let forge: Forge | null = null;
-/** Where its doors stand (`doors` below), to hold each on the ground under it. */
-const DOORS: [number, number, number][] = [
-  [-5.5, 0, 7.5],
-  [5.5, 0, 7.5],
-];
-
-// The workshop exits belong only to the editor. A published level can
-// build freely at those coordinates.
-const studio: {doors:Door[]} = {
-  doors: [
-    { to: "gallery", label: "The Gallery", position: [-5.5, 0, 7.5] },
-    { to: "workshop", label: "The Workshop", position: [5.5, 0, 7.5] },
-  ],
-};
 void startWorld({
   site: level ? "forge-" + level.slug : "forge",
   quiet: !level,
@@ -59,7 +44,7 @@ void startWorld({
   entryPoints: {
     "main-entrance": entryPoint(level?.spawn ?? defaultEntrance),
   },
-  doors: level ? [] : studio.doors,
+  doors: [],
   middle: [0, 0],
   reach: 31,
   welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
@@ -90,8 +75,6 @@ void startWorld({
         forge?.disconnectHand(i);
       });
     }
-    let offerWelcome = false;
-    let shortcuts: ReturnType<typeof welcomeVR> | undefined;
     let guests: ((dt: number) => void) | undefined;
     let updateHud: ((dt:number)=>void) | undefined;
     let refreshTools: (() => void) | undefined;
@@ -100,7 +83,7 @@ void startWorld({
     for (const child of kit.scene.children) if (child instanceof THREE.HemisphereLight) child.visible = false;
     const rows = (f: Forge) => {
       const section = "forge";
-      kit.controls.add(
+      kit.controls.add(...f.wrist.rows(
         {
           id: "forge-add",
           section,
@@ -139,6 +122,14 @@ void startWorld({
           act: () => f.walkHere(),
         },
         {
+          id: "forge-reference",
+          section,
+          label: "Scale figure & XYZ",
+          hidden: () => !f.view.active,
+          on: () => f.showScale,
+          act: () => f.toggleScale(),
+        },
+        {
           id: "forge-fit",
           section,
           icon: "full",
@@ -174,7 +165,7 @@ void startWorld({
           label: "Smaller brush",
           act: () => f.resize(-0.25),
         },
-      );
+      ));
     };
     // Its door picture waits for its ground (scripts/capture-previews.mjs): the terrain is made after the kit is ready.
     kit.note("picture-ready", false);
@@ -191,7 +182,7 @@ void startWorld({
       .then(async (o) => {
         forge = new Forge(kit, o.recipe, hands);
         forge.published = !!level;
-        forge.watch();
+        forge.watch(o.from === "new");
         if (!level) {
           forge.listenDesk();
         } else {
@@ -217,7 +208,14 @@ void startWorld({
           myWorlds(kit, forge, editing, o.from === "new");
           kit.controls.setPlaying(true);
           refreshTools = toolbar(kit, forge);
-          offerWelcome = o.from === "new";
+          // A runner can take its owner straight to the trust prompt on desktop.
+          // This never starts a login, sends feedback, or grants trust from a URL.
+          const proposal = new URLSearchParams(location.hash.slice(1));
+          if (proposal.has("forge-account") && proposal.has("forge-inbox") && !forge.inXR) {
+            kit.controls.run("fg-tab-comments");
+            kit.controls.run("fg-comment-reviews");
+            forge.openInspector?.();
+          }
         }
         if (o.refused) forge.refuse(o.refused);
         // The kit's welcome sign (drawn at `welcome`), held above the ground like the hash's: nothing sculpted buries it.
@@ -228,13 +226,6 @@ void startWorld({
             Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6,
         );
         if (welcome) forge.holdSign(welcome, WELCOME_AT[0], WELCOME_AT[1]);
-        // The kit's doorways, stood after this world's build: found where its doors say, and held on the ground.
-        for (const door of level ? [] : DOORS) {
-          const gate = kit.scene.children.find(
-            (o) => o instanceof THREE.Group && Math.abs(o.position.x - door[0]) < 1e-6 && Math.abs(o.position.z - door[2]) < 1e-6,
-          );
-          if (gate) forge.holdDoor(gate, door[0], door[2]);
-        }
         updateHud = gameInterface(kit, forge, level?.npc !== false);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
@@ -256,23 +247,17 @@ void startWorld({
         eyeClear: () => forge?.eyeClearNow() ?? null,
         canStand: (x: number, z: number) => forge?.canStand(x, z) ?? false,
         signs: () => forge?.signTops() ?? null,
-        doors: () => forge?.doorFeet() ?? null,
       },
     });
     return {
       freeCursor: level ? undefined : () => forge?.cursorFree ?? true,
       get hideFromPreview() {
-        return [...(forge?.previewExclusions() ?? []), ...(shortcuts?.cards ?? [])];
+        return forge?.previewExclusions() ?? [];
       },
       update(_t, dt) {
         if (!forge) return;
         if (forge.pen.enabled) forge.pen.update();
         refreshTools?.();
-        if (offerWelcome && forge.inXR && !kit.editingBlocked?.()) {
-          offerWelcome = false;
-          if (!forge.editing && !forge.playing && !forge.view.active) shortcuts = welcomeVR(kit, forge);
-        }
-        if (shortcuts && !shortcuts.update()) shortcuts = undefined;
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         if (!level) forge.headsetFrame();
         forge.follow(kit.head, dt);

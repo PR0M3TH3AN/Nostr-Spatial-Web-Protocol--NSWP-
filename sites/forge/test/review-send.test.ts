@@ -4,7 +4,14 @@ import { buildMessageRelays, finalizeEvent, getPublicKey, nowSeconds, sealMessag
 import type { WorldSigner } from "nswp-sdk/three";
 import { viewpoint, type Comment } from "../src/comments.js";
 import { createInvite, REVIEW_RELAYS } from "../src/review-mail.js";
-import { reviewer, pairReviewer, forgetReviewer, sendReview } from "../src/review-send.js";
+import {
+  restoreReviewer,
+  chooseReviewer,
+  reviewer,
+  pairReviewer,
+  forgetReviewer,
+  sendReview,
+} from "../src/review-send.js";
 
 const note: Comment = {
   id: "d".repeat(24),
@@ -47,8 +54,16 @@ function setup() {
   } as unknown as WorldSigner;
   const publish = vi.fn(async (_: string[], _e: NostrEvent) => ({ relays: { one: "ok" } }));
   const query = vi.fn(async () => ({ events, relays: { one: "eose" } }));
-  return { s, seal, to, invite, events, publish, query, send: () => sendReview(s, note, to, query, publish) };
+  return { s, seal, to, invite, agent, events, publish, query, send: () => sendReview(s, note, to, query, publish) };
 }
+it("recognizes a new signature from the same trusted runner but never a different runner", () => {
+  const { s, to, agent } = setup();
+  pairReviewer(s, to);
+  location.hash = "forge-inbox=" + createInvite(agent);
+  expect(reviewer(s)).toMatchObject({ paired: true, pubkey: to });
+  location.hash = "forge-inbox=" + createInvite(crypto.getRandomValues(new Uint8Array(32)));
+  expect(reviewer(s)?.paired).toBe(false);
+});
 it("requires explicit local trust for this account and recipient, retaining unrelated hash state", async () => {
   const { s, send, query, to, invite } = setup();
   expect(reviewer(s)?.paired).toBe(false);
@@ -86,4 +101,54 @@ it("rechecks pairing after sealing and reports a relay refusal", async () => {
   });
   await expect(send()).rejects.toThrow(/changed/);
   expect(publish).toHaveBeenCalledTimes(2);
+});
+
+it("restores the signed destination without an invitation, and forgetting travels with the account", async () => {
+  const { s, to, invite, seal } = setup();
+  let current: { id: string; data: string } | null = null;
+  const store = {
+    reviewRead: async () => current,
+    reviewWrite: async (key: string, data: string, expected: string | null) => {
+      expect(key).toBe("forge-reviewer-v1");
+      expect(expected).toBe(current?.id ?? null);
+      current = { id: "saved", data };
+    },
+  };
+  await chooseReviewer(s, to, false, store);
+  forgetReviewer(s); // A different browser has no device preference.
+  await restoreReviewer(s, store);
+  expect(reviewer(s)).toMatchObject({ paired: true, pubkey: to });
+  await chooseReviewer(s, to, true, store);
+  location.hash = "forge-inbox=" + invite;
+  pairReviewer(s); // An offline device still has the old preference.
+  await restoreReviewer(s, store);
+  expect(reviewer(s)).toBeNull();
+  expect(seal).not.toHaveBeenCalled();
+});
+it("rejects misaddressed or changed inboxes and drops a late restore after another login", async () => {
+  const { s, invite, to } = setup();
+  let data = JSON.stringify({ owner: "0".repeat(64), invite });
+  const store = { reviewRead: async () => ({ id: "remote", data }), reviewWrite: vi.fn() };
+  await expect(restoreReviewer(s, store)).rejects.toThrow();
+  data = JSON.stringify({ owner: s.pubkey, invite: invite + "0" });
+  await expect(restoreReviewer(s, store)).rejects.toThrow();
+  data = JSON.stringify({ owner: s.pubkey, invite: createInvite(crypto.getRandomValues(new Uint8Array(32))) });
+  await expect(chooseReviewer(s, to, false, store)).rejects.toThrow(/Another agent/);
+  expect(store.reviewWrite).not.toHaveBeenCalled();
+  const signer = { ...s };
+  const pending = restoreReviewer(signer, store);
+  signer.pubkey = "f".repeat(64);
+  await pending;
+  location.hash = "";
+  expect(reviewer(s)).toBeNull();
+});
+
+it("a runner link cannot pair under a different BitLogin", async () => {
+  const { s, to } = setup();
+  location.hash += "&forge-account=" + "0".repeat(64);
+  const store = { reviewRead: vi.fn(), reviewWrite: vi.fn() };
+  await expect(chooseReviewer(s, to, false, store)).rejects.toThrow(/desktop runner/);
+  expect(store.reviewRead).not.toHaveBeenCalled();
+  expect(store.reviewWrite).not.toHaveBeenCalled();
+  expect(reviewer(s)?.paired).toBe(false);
 });

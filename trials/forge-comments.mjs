@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 export async function reviewTrial(page, mode, load, run, tools, inspector, hud, privateTrial) {
-  const url = privateTrial?.invitePath ?? "/?edit=woodland-dive";
+  const url = (mode === "desk" ? privateTrial?.invitePath : null) ?? "/?edit=woodland-dive";
   await load(url);
   const root = await page.evaluate(() => window.__nswpTest.state.forge.root);
   const book = () =>
@@ -46,20 +46,46 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud, 
     const line = (await book())?.draft?.marks[0];
     assert.equal(line?.mode, "tip");
     assert.ok(line.pointsMm.length > 1);
-    await page.evaluate(() => window.__nswpTest.controls.signal("show:forge"));
-    await page.waitForFunction(() => window.__nswpTest.console.section === "forge");
-    assert.ok(await page.evaluate(() => window.__nswpTest.console.pressLabelled("Save comment on device")));
-    await page.waitForFunction(() => window.__nswpTest.panels.keyboard.info().open);
-    const press = (key) => page.evaluate((k) => window.__nswpTest.panels.keyboard.press("kb:" + k), key);
-    await press("mic");
+    const rightB = v => page.evaluate(v => window.__xr.controllers.right.updateButtonValue("b-button", v), v);
+    await rightB(1);
+    await page.waitForFunction(() => window.__nswpTest.console.section === "forge" && window.__nswpTest.console.describe().buttons.includes("Change stroke color"));
+    await rightB(0);
+    const press = async label => assert.ok(await page.evaluate(l => window.__nswpTest.console.pressLabelled(l), label), label);
+    await press("Change stroke color");
+    await page.waitForFunction(() => window.__nswpTest.console.describe().buttons.includes("Keep Aqua · Next"));
+    await press("Keep Aqua · Next");
+    await page.waitForFunction(() => window.__nswpTest.console.describe().buttons.includes("Dictate message"));
+    assert.equal(await page.evaluate(() => window.__dictation.starts), 0);
+    await press("Dictate message");
     await page.waitForFunction(() => window.__dictation.starts === 1);
-    await press("mic");
-    await page.waitForFunction(() => window.__nswpTest.panels.keyboard.info().value.includes("grove"));
+    await press("Stop and review");
+    await page.waitForFunction(() => window.__nswpTest.console.describe().buttons.includes("Save comment on device"));
     assert.equal((await book()).saved.length, 0);
-    await press("enter");
+    assert.equal((await book()).draft.ink, "Aqua");
+    assert.ok(!(await page.evaluate(() => window.__nswpTest.panels.keyboard.info().open)));
+    if (!privateTrial) {
+      await press("Replace message");
+      await page.waitForFunction(() => window.__nswpTest.panels.keyboard.info().open);
+      for (const key of ["g", "r", "o", "v", "e", "enter"])
+        await page.evaluate(k => window.__nswpTest.panels.keyboard.press("kb:" + k), key);
+      await page.waitForFunction(() => !window.__nswpTest.panels.keyboard.info().open &&
+        window.__nswpTest.console.describe().buttons.includes("Save comment on device"));
+      assert.equal((await book()).saved.length, 0);
+      await page.evaluate(() => { window.nswp = {can: name => name === "windows"}; window.__nswpTest.controls.add(); });
+      const [popup] = await Promise.all([page.waitForEvent("popup"), run("fg-comment-step-native")]);
+      const field = popup.getByLabel("Comment", {exact:true});
+      await field.waitFor();
+      await popup.waitForFunction(() => !document.querySelector("#draft").disabled);
+      assert.match(await field.inputValue(), /grove/);
+      await field.fill("Light the grove from the left.");
+      await popup.getByRole("button", {name:"Use draft"}).click();
+      await page.waitForFunction(() => window.__nswpTest.console.describe().buttons.includes("Save comment on device"));
+      assert.equal((await book()).saved.length, 0);
+    }
+    await press("Save comment on device");
     await page.waitForTimeout(200);
     assert.equal((await book()).saved[0].view.xr, true);
-    assert.match((await book()).saved[0].text, /grove/);
+    assert.match((await book()).saved[0].text, privateTrial ? /grove/ : /from the left/);
     await page.evaluate(() => window.__nswpTest.console.setOpen(false));
   } else {
     await open();

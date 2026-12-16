@@ -1,4 +1,5 @@
-import {createVoice, type Voice} from "nswp-sdk/three";
+import type { Voice } from "nswp-sdk/three";
+import { commentVoice } from "./comment-voice.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 
@@ -47,14 +48,11 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
   header.append(brand, heading, close);
   root.append(style, header, main);
   document.body.append(host);
-  // Immersive fields already use the kit's virtual keyboard and its microphone.
   // On flat screens recognition only fills the editable field. Save is a separate press.
   let voice: Voice | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let spokenFor: string | undefined;
   let notice="";
   function stopVoice(){
-    clearTimeout(timer);
     spokenFor=undefined;
     notice="";
     voice?.cancel();
@@ -70,7 +68,6 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
     const setNotice=(message:string)=>{
       if(!valid()) return;
       notice=message;
-      if(voice?.state==="idle") clearTimeout(timer);
       c.add();
     };
     try {
@@ -84,9 +81,6 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
         },
         say:setNotice,
       });
-      clearTimeout(timer);
-      if(voice.state==="listening")timer=setTimeout(()=>{if(valid())dictate();else stopVoice();},15000);
-      else if(voice.state==="working")timer=setTimeout(()=>{stopVoice();c.add();},5000);
     }catch{stopVoice();c.say("Microphone unavailable. Type instead.");}
   }
   document.addEventListener("visibilitychange",()=>{if(document.hidden){stopVoice();f.pen.reviews.cancelSend();}});
@@ -175,7 +169,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
         main.append(form);
         if(row.id==="fg-comment-save"){
           if(!voice){
-            voice=createVoice({storage:null});
+            voice=commentVoice();
             voice.subscribe(()=>{if(!host.hidden && f.panel==="comments")c.add();});
           }
           if(voice.source){
@@ -183,10 +177,11 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement) {
             mic.dataset.id="fg-comment-mic";
             mic.textContent=voice.state==="listening"?"Stop and review":voice.state==="working"?"Transcribing…":voice.state==="asking"?"Allow browser transcription":"Dictate";
             mic.disabled=voice.state==="working";
+            mic.dataset.tone="primary";
             mic.onclick=dictate;
             main.append(mic);
             if(notice)text(notice);
-          }
+          } else if(navigator.maxTouchPoints) text("Tap the field to type or use your keyboard microphone. Your keyboard may send audio to its provider.");
         }
         continue;
       }

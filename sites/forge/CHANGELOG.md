@@ -2,11 +2,14 @@
 
 ## Next
 
+- **Overview.** Blank arrivals show an editable tabletop with a 1.8 m scale figure and XYZ axes. Preset doors and floating shortcut signs have been removed. The wrist groups settings under the relevant tool.
+- **Feedback.** B finishes a drawing and Y undoes a stroke. Review the colour, dictate, type or keep a drawing alone. A trusted review inbox now follows the signed-in account. Sending remains a separate confirmation.
+
 - **Forge private reviews.** Sync a selected spatial comment through BitLogin and restore it on the same revision. Send one reviewed drawing to a paired Nostr inbox with a separate confirmation.
 
 - **Forge spatial comments.** Pin a spot or draw on an editable revision. Keep notes on this device and download the selected note with its view and coordinates. Play, world saves and door images omit the review layer.
 
-- **Headset arrival.** Controller input attaches before the recipe loads, including immediate immersive crossings. A blank VR studio offers Forge tools and My Worlds in front of you. The editor door now previews the editable Emberwick village.
+- **Headset arrival.** Controller input attaches before the recipe loads, including immediate immersive crossings. Turn your wrist to reach Forge tools and My Worlds. The editor door now previews the editable Emberwick village.
 
 - **Public game files.** Keep small worlds inline or sign a compact index after verifying the public terrain and studio files saved through BitLogin. Browsing skips file downloads. Opening checks the exact recipe and HUD. Woodland Dive is the first local release test.
 

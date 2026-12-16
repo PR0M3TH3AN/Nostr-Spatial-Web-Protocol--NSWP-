@@ -4,6 +4,19 @@ const up = new THREE.Vector3(0, 1, 0);
 const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 export const clampScale = (s: number) => THREE.MathUtils.clamp(s, 0.006, 0.4);
 
+// Three gives the XR array camera a world matrix that includes the player rig,
+// but the camera itself has no parent. Its getters recompute that matrix from
+// the headset-local pose, losing the rig translation and heading.
+export function cameraPose(camera: THREE.Camera, position: THREE.Vector3, rotation: THREE.Quaternion) {
+  if (camera instanceof THREE.ArrayCamera) {
+    position.setFromMatrixPosition(camera.matrixWorld);
+    rotation.setFromRotationMatrix(camera.matrixWorld);
+  } else {
+    camera.getWorldPosition(position);
+    camera.getWorldQuaternion(rotation);
+  }
+}
+
 /** Move the model around a fixed point in its own coordinates. No edits, jobs or camera transforms. */
 export class Overview {
   active = false;
@@ -37,13 +50,11 @@ export class Overview {
     this.reset();
     this.active = true;
     const m = this.model;
-    camera.getWorldPosition(m.position);
-    camera.getWorldQuaternion(m.quaternion);
+    cameraPose(camera, m.position, m.quaternion);
     this.pitch=0;
     this.screenRight.set(1,0,0).applyQuaternion(m.quaternion);
     if (xr) {
-      // The renderer's XR array camera may be relative to the rig. Use the
-      // kit's world-space head so the model and tracked hands share a frame.
+      // Keep the table anchored to the kit's head, independent of eye separation.
       if (head) m.position.copy(head);
       const forward = this.tmp.set(0, 0, -1).applyQuaternion(m.quaternion).setY(0);
       if (forward.lengthSq() < 0.01) forward.set(0, 0, -1);
@@ -55,7 +66,7 @@ export class Overview {
       m.position.add(this.tmp.set(0, 0, -2).applyQuaternion(m.quaternion));
       m.quaternion.multiply(tilt);
       const p = camera.projectionMatrix.elements;
-      m.scale.setScalar(clampScale(3.35 / (64 * Math.max(p[0], p[5]))));
+      m.scale.setScalar(clampScale(3.24 / (64 * Math.max(1.24*p[0], p[5]))));
     }
     m.position.add(this.tmp.set(0, -4 * m.scale.x, 0).applyQuaternion(m.quaternion));
     m.updateMatrixWorld();

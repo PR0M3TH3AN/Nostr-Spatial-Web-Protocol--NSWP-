@@ -7,6 +7,8 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { scaleGuide } from "./scale-guide.js";
+import { Wrist } from "./wrist.js";
 import { CommentPen } from "./comment-pen.js";
 import { hypot3 } from "@nswp/core";
 import * as THREE from "three";
@@ -91,8 +93,17 @@ export class Forge {
   readonly blockout: Blockout;
   readonly skybox = new Skybox(this.group, why => why ? this.refuse(why) : this.note());
   showSigns = false;
+  showScale = true;
+  private guide?: ReturnType<typeof scaleGuide>;
+  toggleScale() {
+    this.showScale = !this.showScale;
+    this.placeSigns();
+    this.note();
+    this.kit.controls.add();
+  }
   openInspector?:()=>void;
   reviewWorld: () => string | null = () => null;
+  readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
   panel: "comments" | "hud" | "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" = "terrain";
   private building: number | "mouse" | null = null;
@@ -217,8 +228,6 @@ export class Forge {
   private rootSign: THREE.Sprite | null = null;
   /** Signs held above the ground under them, wherever a stroke puts it: each with the top of that ground (m). */
   private readonly signs: { sprite: THREE.Object3D; x: number; z: number; top: number }[] = [];
-  /** The world's doorways, each stood on the ground under it, with the top of that ground (m). */
-  private readonly doors: { sprite: THREE.Object3D; x: number; z: number; top: number }[] = [];
   /** Whether each hand's B or Y was down last frame: a press is its going down. */
   private readonly upper = [false, false];
   /** Whether each hand's trigger was down last frame: a stroke begins, or is refused, as it goes down. */
@@ -245,6 +254,9 @@ export class Forge {
     recipe: Recipe,
     private readonly hands: readonly (XRInputSource | null)[] = [null, null],
   ) {
+    kit.controls.onSignal?.(name => {
+      if(name === "menuClose") this.pen.resume();
+    });
     this.displayed = { recipe, root: null, history: recipe.edits, revision: 0, saved: false };
     this.requested = recipe.edits.length;
     this.blockout = new Blockout(kit.scene, this.group, this.material);
@@ -281,7 +293,7 @@ export class Forge {
   }
 
   previewExclusions(): THREE.Object3D[] {
-    return [...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
+    return [...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
   }
 
   recipe(): Recipe {
@@ -820,6 +832,7 @@ export class Forge {
       revision: this.displayed.revision,
       ready: this.ready,
       overview: this.view.active,
+      scaleGuide: !!this.guide?.visible,
       tilt: this.view.inclination,
       zones:this.blockout.state.zones?.length??0,
       team: this.team?.summary ?? "",
@@ -940,7 +953,10 @@ export class Forge {
    */
   follow(head: THREE.Vector3, dt: number): void {
     this.blockout.rescale();
-    if (this.view.active) return;
+    if (this.view.active) {
+      if (this.guide?.visible && this.camera) this.guide.orient(!this.inXR && this.view.inclination < .5, this.camera.quaternion);
+      return;
+    }
     if (!this.lastHead) this.lastHead = head.clone();
     else this.lastHead.copy(head);
     if (!this.built) return;
@@ -1039,20 +1055,9 @@ export class Forge {
     this.liftSigns(this.recipe());
   }
 
-  /** A doorway of the world's, stood on the ground at (x, z) however it is sculpted. */
-  holdDoor(door: THREE.Object3D, x: number, z: number): void {
-    this.doors.push({ sprite: door, x, z, top: 0 });
-    this.liftSigns(this.recipe());
-  }
-
-  /** Each held doorway: how far its foot is from the ground under it (m): for a trial. */
-  doorFeet(): { x: number; z: number; off: number }[] {
-    return this.doors.map((d) => ({ x: d.x, z: d.z, off: Math.round((d.sprite.position.y + this.groundOffset - d.top) * 1000) / 1000 }));
-  }
-
-  /** The ground's top under each sign and doorway, found again after an edit (from the top of the patch down). */
+  /** The ground's top under each sign, found again after an edit (from the top of the patch down). */
   private liftSigns(r: Recipe): void {
-    for (const s of [...this.signs, ...this.doors]) s.top = this.groundBelow(r, s.x, s.z, r.boundsMm[4] / 1000) ?? 0;
+    for (const s of this.signs) s.top = this.groundBelow(r, s.x, s.z, r.boundsMm[4] / 1000) ?? 0;
     this.placeSigns();
   }
 
@@ -1073,13 +1078,22 @@ export class Forge {
   }
 
   private placeSigns(): void {
+    const show = this.showScale && this.view.active && !this.playing;
+    if (show) {
+      if (!this.guide) {
+        this.guide = scaleGuide();
+        this.group.add(this.guide);
+      }
+      // Stand on a little shelf at the left edge, clear of editable ground.
+      const r = this.recipe();
+      const x = r.boundsMm[0]/1000;
+      const y = this.groundBelow(r,x+.25,0,r.boundsMm[4]/1000) ?? r.terrain.baseMm/1000;
+      this.guide.position.set(x-5.65, y, 0);
+    }
+    if(this.guide) this.guide.visible = show;
     for (const s of this.signs) {
       s.sprite.visible = this.showSigns && !this.view.active;
       s.sprite.position.y = s.top - this.groundOffset + SIGN_LIFT;
-    }
-    for (const d of this.doors) {
-      d.sprite.visible = !this.view.active;
-      d.sprite.position.y = d.top - this.groundOffset;
     }
   }
 
@@ -1202,6 +1216,7 @@ export class Forge {
       this.switching = false;
       this.setMode(mode, tool, comments);
       this.placeSigns();
+      this.note();
       this.kit.controls.add();
     };
     if (this.kit.editView) this.kit.editView(change, point ? [point.x, point.z] : undefined);
@@ -1303,6 +1318,7 @@ export class Forge {
       this.switching=false;
       this.setMode("off");
       this.placeSigns();
+      this.note();
       this.kit.controls.add();
     };
     const [first, ...places] = check.spots.map(p => ({
@@ -1383,7 +1399,8 @@ export class Forge {
   }
 
   /** The renderer and camera, as the frame is drawn (the kit hands them to the scene). */
-  watch(): void {
+  watch(blank: boolean): void {
+    let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
       after.apply(this.kit.scene, args);
@@ -1392,6 +1409,20 @@ export class Forge {
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
       this.renderer = renderer;
       this.camera = camera;
+      // Frame the model only once the visitor's camera is in place. A deferred VR grant
+      // may come after the desktop frame. Refit on that transition, never on head motion.
+      const xr = this.inXR;
+      if ((!blank && lastXR === xr) || this.published || !this.ready || this.kit.crossingActive?.()) return;
+      const refit = this.view.active && lastXR !== xr;
+      lastXR = xr;
+      if (!blank && !refit) return;
+      blank = false;
+      if (this.playing) return;
+      this.view.fit(camera, xr, this.kit.head);
+      this.setMode(this.mode, this.blockout.tool, this.pen.enabled);
+      this.placeSigns();
+      this.note();
+      this.kit.controls.add();
     };
   }
 
@@ -1679,8 +1710,14 @@ export class Forge {
       const i = slot === 0 ? first : 1 - first;
       const src = this.hands[i];
       const held = !!src?.gamepad?.buttons[0]?.pressed;
-      // B or Y (xr-standard's sixth button), while a brush is chosen: undo. The kit reads it only for a held item.
+      // B finishes a comment, Y still undoes a stroke. Both undo with other brushes.
       const up = !!src?.gamepad?.buttons[5]?.pressed;
+      if (up && !this.upper[i] && this.pen.enabled && src?.handedness === "right") {
+        this.upper[i] = true;
+        this.triggerWas[i] = held;
+        if (this.pen.finish()) this.kit.controls.signal("show:forge");
+        return;
+      }
       if (up && !this.upper[i] && this.editing && this.ready) void this.undo();
       this.upper[i] = up;
       const c = x.getController(i);

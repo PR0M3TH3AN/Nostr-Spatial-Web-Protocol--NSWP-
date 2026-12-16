@@ -98,6 +98,19 @@ async function profile(mode) {
   const hud = page.locator("nswp-hud");
   const tools = page.getByLabel("Forge workspace");
   try {
+    if (process.argv.includes("--overview")) {
+      await load("/");
+      await page.waitForFunction(() => window.__nswpTest.state.forge.scaleGuide);
+      const toggle = tools.getByRole("button", { name: "XYZ", exact: true });
+      await toggle.click();
+      await page.waitForFunction(() => !window.__nswpTest.state.forge.scaleGuide);
+      await toggle.click();
+      await page.waitForFunction(() => window.__nswpTest.state.forge.scaleGuide);
+      await page.mouse.move(10, 20);
+      await page.screenshot({path:"/tmp/forge-overview-"+mode+".png"});
+      console.log(mode, "blank overview guide and toggle passed");
+      return;
+    }
     await load("/?example=woodland-dive");
     const runtime = page.locator('aside[aria-label="Game HUD"]');
     const run = async (id, text) =>
@@ -450,7 +463,7 @@ async function profile(mode) {
   }
 }
 try {
-  for (const mode of privateTrial ? ["desk","xr"] : process.argv.includes("--comments") ? ["desk","mobile","xr"] : ["xr", "desk", "mobile"]) await profile(mode);
+  for (const mode of process.argv.includes("--overview") ? ["desk","mobile"] : privateTrial ? ["desk","xr"] : process.argv.includes("--comments") ? ["desk","mobile","xr"] : ["xr", "desk", "mobile"]) await profile(mode);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

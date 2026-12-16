@@ -94,6 +94,9 @@ try {
     await page.evaluate(() => window.__nswpTest.hold(""));
   };
   await load("/");
+  await click(dock, "Ground");
+  await wait(() => !window.__nswpTest.state.forge.overview && window.__nswpTest.state.forge.ready);
+  await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press("Space");
   await wait(() => window.__nswpTest.jump.airborne);
   await wait(() => !window.__nswpTest.jump.airborne);
@@ -147,7 +150,6 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem("forge:last")), draft);
   await dock.getByText("Continue your world").waitFor({ state: "hidden" });
   console.log("Phone resumes the exact draft and desktop can dismiss without overwriting it");
-  await click(dock, "Overview");
   await wait(() => window.__nswpTest.state.forge.overview && window.__nswpTest.state.forge.ready);
   await click(dock, "Volumes");
   await click(sheet, "Close");

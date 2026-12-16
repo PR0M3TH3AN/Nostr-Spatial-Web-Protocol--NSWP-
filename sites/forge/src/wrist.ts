@@ -1,0 +1,184 @@
+import type { UiAction } from "nswp-sdk/ui";
+import type { Forge } from "./forge.js";
+
+// The inspector and wrist run the same registered actions. Assign rows to pages
+// once, when registered, so opening the console needs no catalog or scene scans.
+type Page = {
+  panel: Forge["panel"];
+  key: string;
+  label: string;
+  rows: RegExp;
+};
+
+const pages: Page[] = [
+  { panel: "build", key: "guides", label: "Grid & alignment", rows: /^fg-(free|guides|align|snap)$/ },
+  { panel: "build", key: "brush", label: "New brush settings", rows: /^fg-(preset|height|width|finish|surface)$/ },
+  { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|angle|size-[wdh]$)/ },
+  { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-)/ },
+  { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(cladding|repaint|pin-tint)$/ },
+  { panel: "terrain", key: "plants", label: "Individual plants", rows: /^fg-(plant-|size-terrain)/ },
+  { panel: "terrain", key: "ground", label: "Ground & rock", rows: /^(fg-(natural|cliff|bedding)|forge-signs)$/ },
+  { panel: "nature", key: "water", label: "Water & rivers", rows: /^fg-(water-|sea|land-(pond|river|drain))/ },
+  {
+    panel: "nature",
+    key: "forest",
+    label: "Forest & growth",
+    rows: /^fg-(size-nature|land-(forest|grow|shrink|clear))/,
+  },
+  { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-land-(grass|soil|rock|sand|restore)$/ },
+  { panel: "lighting", key: "sky", label: "Sky & daylight", rows: /^fg-(sky|scene|sun|fill|azimuth|elevation)$/ },
+  { panel: "lighting", key: "skybox", label: "3D skybox", rows: /^fg-sky-/ },
+  { panel: "lighting", key: "lamp", label: "Move light", rows: /^fg-lighting[xyz]-/ },
+  { panel: "entities", key: "volume", label: "Move & resize volume", rows: /^fg-zone-([xzwhdy]|yaw)$/ },
+  { panel: "entities", key: "type", label: "Sign appearance", rows: /^fg-sign-(font|style|custom|color|width)$/ },
+  { panel: "entities", key: "pose", label: "Position sign", rows: /^fg-sign-(yaw|tilt|y)-/ },
+  { panel: "kits", key: "samples", label: "Choose a kit", rows: /^fg-kit-(\d+|custom)$/ },
+  { panel: "hud", key: "dive", label: "Diving rules", rows: /^fg-hud-(demo|dive|channel|missing)$/ },
+  { panel: "hud", key: "layout", label: "Save & reuse", rows: /^fg-hud-(keep|copy|recall|import|off)$/ },
+  {
+    panel: "hud",
+    key: "buttons",
+    label: "Menu buttons",
+    rows: /^fg-hud-(row|row-name|action|target|append|delete-row)$/,
+  },
+  { panel: "hud", key: "actor", label: "Ranger & station", rows: /^fg-hud-radio-(place|name|home|directions|trail)$/ },
+  {
+    panel: "hud",
+    key: "voice",
+    label: "Voice settings",
+    rows: /^fg-hud-radio-(feminine|masculine|dial|up|down|lock|shuffle)$/,
+  },
+];
+
+export class Wrist {
+  private root = true;
+  private chosen?: Page;
+  private members = new Map<Page, UiAction[]>();
+  private recording?: UiAction;
+  constructor(private f: Forge) {}
+
+  home() {
+    this.root = true;
+    this.chosen = undefined;
+  }
+
+  open() {
+    this.root = false;
+    this.chosen = undefined;
+  }
+
+  private get page() {
+    return this.chosen?.panel === this.f.panel ? this.chosen : undefined;
+  }
+
+  get hint() {
+    if (!this.f.inXR) return;
+    if (this.root) return this.f.exploring ? "Exploring on foot" : "Choose a tool or change your view.";
+    if (this.page) return this.page.label;
+    if (this.f.panel === "comments" && !this.f.pen.reviews.open)
+      return this.f.pen.finishing
+        ? "Review your drawing · Private until shared."
+        : "Stored locally, unencrypted. Close to draw. Trigger to mark · Y to undo · B to finish.";
+    if (this.f.panel === "nature") return "Choose water, vegetation, textures or wind.";
+  }
+
+  // Private reviews, dictation and finishing a drawing have their own back
+  // controls. Don't navigate away mid-recording or cover up a confirmation.
+  private get focused() {
+    const f = this.f;
+    if (f.panel === "comments") return f.pen.finishing || f.pen.reviews.open;
+    return f.panel === "hud" && !!this.recording && !this.recording.hidden?.();
+  }
+
+  // Entering another list should show its first row, even after scrolling
+  // to the end of the previous list on the same kit tab.
+  private resetScroll?: () => void;
+  navigation(resetScroll?: () => void): UiAction[] {
+    this.resetScroll = resetScroll;
+    const f = this.f;
+    return [
+      {
+        id: "fg-wrist-back",
+        section: "forge",
+        icon: "rewind",
+        label: () =>
+          this.page ? "‹ " + (f.panel === "hud" ? "Game HUD" : f.panel[0].toUpperCase() + f.panel.slice(1)) : "‹ Tools",
+        hidden: () => !f.inXR || f.exploring || this.root || this.focused,
+        act: () => {
+          this.resetScroll?.();
+          if (this.page) return this.open();
+          this.home();
+          if (f.panel === "comments") f.setMode("off");
+        },
+      },
+      ...pages.map((p): UiAction => ({
+        id: "fg-wrist-" + p.key,
+        section: "forge",
+        label: p.label + " ›",
+        hidden: () =>
+          !f.inXR ||
+          f.exploring ||
+          this.root ||
+          f.panel !== p.panel ||
+          !!this.page ||
+          !this.members.get(p)?.some((a) => !a.hidden?.()),
+        act: () => {
+          this.chosen = p;
+          this.resetScroll?.();
+        },
+      })),
+    ];
+  }
+
+  private show(id: string, page?: Page) {
+    const f = this.f;
+    if (f.exploring) return id === "fg-explore";
+    if (id === "fg-explore")
+      return this.root || (f.panel === "comments" && !f.pen.finishing && f.pen.reviews.page !== "send");
+    if (id === "forge-undo" || id === "forge-redo")
+      return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
+    if (id === "fg-release") return this.root;
+    if (
+      id.startsWith("fg-tab-") ||
+      id === "fg-continue" ||
+      id === "fg-blank" ||
+      id === "forge-view" ||
+      id === "forge-walk" ||
+      id === "forge-reference" ||
+      id === "forge-fit"
+    )
+      return this.root;
+    if (this.root) return false;
+    if (id === "forge-smaller" || id === "forge-bigger") return !this.page && f.mode !== "off";
+    if (id === "fg-width-up" || id === "fg-width-down")
+      return !!this.page && this.page.rows.test("fg-land-" + f.blockout.layer);
+    if (id.startsWith("fg-light-") && !f.blockout.selectedLight && f.blockout.tool !== "light") return false;
+    return page === this.page;
+  }
+
+  rows(...actions: UiAction[]): UiAction[] {
+    return actions.map((a) => {
+      const page = pages.find((p) => p.rows.test(a.id));
+      if (page) {
+        const members = this.members.get(page) ?? [];
+        members.push(a);
+        this.members.set(page, members);
+      }
+      if (a.id === "fg-hud-radio-discard") this.recording = a;
+      return {
+        ...a,
+        hidden: () => (this.f.inXR && !this.show(a.id, page)) || !!a.hidden?.(),
+        act: (value, file) => {
+          if (this.f.inXR) {
+            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || a.kind === "tile") {
+              this.open();
+              this.resetScroll?.();
+            }
+            if (a.id === "fg-explore") this.home();
+          }
+          return a.act(value, file);
+        },
+      };
+    });
+  }
+}
