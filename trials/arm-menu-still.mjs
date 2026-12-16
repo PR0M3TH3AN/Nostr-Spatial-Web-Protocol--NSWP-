@@ -203,8 +203,16 @@ try {
   await page.waitForTimeout(800);
 
   // ---- A. Opened by the arch, the You tab watched from the press.
-  const arch = await archAt();
-  await aimRight(arch, false);
+  // Found by the words that press it, as a client's trial finds it (`console.sheet.whereIs("Menu")`; BitPortal's
+  // computers trial looked for the arch by its plane's width, which stopped matching at kit 0.159.0), and pressed there.
+  const archByName = await archAt();
+  const arch = await page.evaluate(() => window.__nswpTest.console.sheet?.whereIs("Menu") ?? null);
+  check(
+    'the console\'s test aid finds the arch by its words: whereIs("Menu") is where the arch is, within 1 mm',
+    !!arch && !!archByName && Math.hypot(arch[0] - archByName[0], arch[1] - archByName[1], arch[2] - archByName[2]) < 0.001,
+    { arch, archByName },
+  );
+  await aimRight(arch ?? archByName, false);
   await page.waitForTimeout(300);
   await watch("You", 1500);
   await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
