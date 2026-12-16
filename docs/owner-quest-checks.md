@@ -2176,7 +2176,7 @@ in the emulator and unit tests, never on a real headset.
 
 **Why:** BitPortal found that the menu on your arm could jump to the hand pressing it. With the menu open on your left
 forearm, a right hand pressing a row from close in, its wrist turned toward your eyes, then the left arm dropped: the
-menu went to the right wrist and stayed open. Now a hand that is pointing at the menu, or pressed in the last half
+menu went to the right wrist and stayed open. Now a hand that is pointing at the menu, or pressed it in the last
 second, never takes it. Tried only in a made-up headset. In the Gallery, in VR, in the Quest's own browser or
 BitBrowser, with hands or controllers:
 

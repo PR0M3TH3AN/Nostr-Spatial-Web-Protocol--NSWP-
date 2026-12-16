@@ -44,8 +44,10 @@ export const ARM_UP = {
    * Seconds a hand counts as busy after it pressed, or after its ray was last on the menu, the arch or the world's
    * tile: so a hand pressing the menu doesn't take it to its own arm (BitPortal, 2026-12-16: the right hand pressed a
    * row, its wrist turned to the eyes; the left palm turned down, and the menu went to the right wrist and stayed open).
+   * Longer than `hideAfter`: the menu on the wrist goes with the forearm as it falls, so the ray leaves it at once, and
+   * the arm must have gone before the hand counts as free (at 0.5 s the two raced, and the hand took it in the trial).
    */
-  heldAfter: 0.5,
+  heldAfter: 1,
   /** How far from a hand's grip a ray may start and still be that hand's, in metres. */
   rayFrom: 0.2,
 } as const;

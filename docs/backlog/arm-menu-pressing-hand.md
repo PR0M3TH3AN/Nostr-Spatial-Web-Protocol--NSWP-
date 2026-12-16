@@ -19,9 +19,11 @@ and the open menu with it.
 
 A hand that is using the menu can't take it to its own arm. In the kit's console that means its ray is on the menu, the
 arch, the world's tile or a said line's More (`pick`, by the grip the ray starts nearest: `rayHand`), or it pressed
-something, then or in the last `ARM_UP.heldAfter` (0.5 s): it counts as `busy` (`createHandsInUse`). Keeping is
+something, then or in the last `ARM_UP.heldAfter` (1 s): it counts as `busy` (`createHandsInUse`). One second, not the
+half second first asked: the menu on the wrist goes with the forearm as it falls, so the ray leaves it at once, and at
+0.5 s the hand came free just as the arm went (`hideAfter`, 0.5 s) and took it in the trial; the arm must be gone first. Keeping is
 unchanged: the menu's own arm holds it as before. A world of another engine says the same with `pointing: true` on
-the pad whose ray is on its menu (`hands()`, engine-hands.ts). Its presses count for half a second as they do here.
+the pad whose ray is on its menu (`hands()`, engine-hands.ts). Its presses count for a second as they do here.
 
 Seen in `trials/arm-menu-pressing-hand.mjs` (the Gallery, a made-up Quest 3). It finds a roll of the right wrist that
 brings the arch to the right arm on its own, then presses a tab with the hand so rolled, its ray kept there, and lowers

@@ -291,7 +291,7 @@ describe("the menu on the arm, for an engine that gives its grips", () => {
     expect(seen.map((s) => s.arm)).not.toContain("right");
     expect(seen.some((s) => s.armDropped)).toBe(true);
     // Pointing elsewhere, a moment later, that hand brings the arch up as before.
-    const after = [1, 2, 3, 4, 5].map(() => ask([pad("left", 0), rightUp({})], 0.2).arm);
+    const after = [1, 2, 3, 4, 5, 6, 7, 8].map(() => ask([pad("left", 0), rightUp({})], 0.2).arm);
     expect(after.at(-1)).toBe("right");
   });
 
