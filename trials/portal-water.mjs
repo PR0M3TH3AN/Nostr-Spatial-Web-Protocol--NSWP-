@@ -17,10 +17,11 @@
 //   npm run build && npm run trial -- trials/portal-water.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { NO_ICE, SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
-const WORLD = "https://grove.test";
+// A local address (`.localhost`): the room keeps to `NO_ICE` only on one (room.ts `trialAsksNoIce`).
+const WORLD = "https://grove.localhost";
 const DIST = join(NSWP, "sites", "grove", "dist");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg" };
 if (!existsSync(join(DIST, "index.html"))) throw new Error("Build the sites first: npm run build");
@@ -38,6 +39,8 @@ const measured = {};
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 960, height: 640 } });
+  // Its room asks nowhere for TURN servers (room.ts `ICE_FROM`): sealed, nothing is asked of anywhere else.
+  await ctx.addInitScript(NO_ICE);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); }));
   const elsewhere = new Set();
   await ctx.route("**/*", (route) => {
