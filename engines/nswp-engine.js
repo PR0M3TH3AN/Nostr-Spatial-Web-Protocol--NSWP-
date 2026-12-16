@@ -67202,6 +67202,36 @@ if (fuv.x <= 1.0) {
     return moved2;
   }
 
+  // packages/sdk/src/ui/bar-keys.ts
+  function keysKept(keyOf, make, patch) {
+    let nodes = /* @__PURE__ */ new Map();
+    let slotsNow = /* @__PURE__ */ new Map();
+    let held2 = /* @__PURE__ */ new Set();
+    return {
+      lay(parent, slots) {
+        const next = /* @__PURE__ */ new Map();
+        const nextSlots = /* @__PURE__ */ new Map();
+        const order = [];
+        for (const slot of slots) {
+          const base = keyOf(slot);
+          let key = base;
+          for (let n = 2; next.has(key); n++) key = `${base}\0${n}`;
+          const node = nodes.get(key) ?? make(key);
+          patch(node, slot);
+          next.set(key, node);
+          nextSlots.set(key, slot);
+          order.push(node);
+        }
+        nodes = next;
+        slotsNow = nextSlots;
+        held2 = new Set(order);
+        return placeAll(parent, order);
+      },
+      now: (key) => slotsNow.get(key),
+      holds: (node) => held2.has(node)
+    };
+  }
+
   // packages/sdk/src/ui/port.ts
   function portHere(controls2) {
     return {
@@ -68095,6 +68125,57 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     );
     let barLed = "";
     let barDrawn = "";
+    const barFaces = /* @__PURE__ */ new WeakMap();
+    const setAttr = (e, name, v2) => {
+      if (v2 === null) e.removeAttribute(name);
+      else if (e.getAttribute(name) !== v2) e.setAttribute(name, v2);
+    };
+    const setText = (e, v2) => {
+      if (e && e.textContent !== v2) e.textContent = v2;
+    };
+    const patchKey = (b, s) => {
+      const item = s.item;
+      const pin = s.pin;
+      if (!item && !pin) return;
+      setAttr(b, "class", item ? `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}` : "key pin normal");
+      setAttr(b, "aria-label", item ? item.world ? `${item.label}, from ${item.world}` : item.label : `${pin.label}: a tab you keep on your bar`);
+      setAttr(b, "aria-pressed", item ? item.on === null ? null : String(item.on) : String(!!s.on));
+      if (b.style.getPropertyValue("--i") !== String(s.at)) b.style.setProperty("--i", String(s.at));
+      setText(b.querySelector(".name"), item ? item.short : pin.label);
+      setText(b.querySelector("kbd"), item ? item.key : pin.key);
+      const arch = b.querySelector(".arch");
+      if (!arch) return;
+      const picture2 = item?.kept ? item.picture?.() ?? null : null;
+      const name = item ? item.icon ?? "door" : pin.icon ?? "menu";
+      const drawnFrom = picture2 ? `picture ${markOf2(picture2)}` : `icon ${name}`;
+      if (barFaces.get(arch) === drawnFrom) return;
+      barFaces.set(arch, drawnFrom);
+      let face = icon(name);
+      if (picture2) {
+        const c = document.createElement("canvas");
+        c.width = c.height = 96;
+        try {
+          c.getContext("2d")?.drawImage(picture2, 0, 0, 96, 96);
+          face = c;
+        } catch {
+        }
+      }
+      arch.replaceChildren(...face ? [face] : []);
+    };
+    const barKeys = keysKept(
+      (s) => s.key,
+      (key) => {
+        if (key.startsWith("|")) return el("i", { class: "theirs", "aria-hidden": "true" });
+        const b = el("button", { class: "key", type: "button" }, el("span", { class: "arch" }), el("span", { class: "sill" }), el("span", { class: "name" }), el("kbd", { class: "num mono" }));
+        b.addEventListener("click", () => {
+          const s = barKeys.now(key);
+          if (s?.item) press2(s.item);
+          else if (s?.pin) openPin(s.pin.id);
+        });
+        return b;
+      },
+      (node, s) => patchKey(node, s)
+    );
     const rows = el("div", { class: "rows" });
     const cue = () => {
       const more = scrollMore(rows.scrollTop, rows.clientHeight, rows.scrollHeight);
@@ -69002,51 +69083,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       pinIt.title = here?.pinned ? "" : view2.pinsFull ? "Take a tab off your bar to keep another on it." : "It stays on your bar in every world that has this tab.";
       const barNow = JSON.stringify([view2.hotbar, view2.pins, open3 ? section : "", view2.hotbar.map((i) => i.kept && i.picture ? markOf2(i.picture()) : 0)]);
       if (barNow !== barDrawn) {
-        clearChoice();
         barDrawn = barNow;
         const firstKept = view2.hotbar.findIndex((i) => i.kept);
         const firstWorld = view2.hotbar.findIndex((i) => !!i.world && !i.kept);
-        hotbar.replaceChildren(
-          ...view2.hotbar.flatMap((item, i) => {
-            const picture2 = item.kept ? item.picture?.() ?? null : null;
-            let face = icon(item.icon ?? "door");
-            if (picture2) {
-              const c = document.createElement("canvas");
-              c.width = c.height = 96;
-              try {
-                c.getContext("2d")?.drawImage(picture2, 0, 0, 96, 96);
-                face = c;
-              } catch {
-              }
-            }
-            const b = el(
-              "button",
-              { class: `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
-              el("span", { class: "arch" }, face),
-              el("span", { class: "sill" }),
-              el("span", { class: "name" }, item.short),
-              el("kbd", { class: "num mono" }, item.key)
-            );
-            b.style.setProperty("--i", String(i));
-            b.addEventListener("click", () => press2(item));
-            if (i === firstWorld && i > 0) return [el("i", { class: "theirs", "aria-hidden": "true" }), b];
-            return i === firstKept && i > 0 ? [el("i", { class: "theirs", "aria-hidden": "true" }), b] : [b];
-          }),
-          ...view2.pins.length && view2.hotbar.length ? [el("i", { class: "theirs", "aria-hidden": "true" })] : [],
-          ...view2.pins.map((pin, i) => {
-            const b = el(
-              "button",
-              { class: "key pin normal", type: "button", "aria-label": `${pin.label}: a tab you keep on your bar`, "aria-pressed": String(open3 && section === pin.id) },
-              el("span", { class: "arch" }, icon(pin.icon ?? "menu")),
-              el("span", { class: "sill" }),
-              el("span", { class: "name" }, pin.label),
-              el("kbd", { class: "num mono" }, pin.key)
-            );
-            b.style.setProperty("--i", String(view2.hotbar.length + i));
-            b.addEventListener("click", () => openPin(pin.id));
-            return b;
-          })
-        );
+        const slots = [];
+        view2.hotbar.forEach((item, i) => {
+          if (i === firstWorld && i > 0) slots.push({ key: "|world", at: i });
+          else if (i === firstKept && i > 0) slots.push({ key: "|kept", at: i });
+          slots.push({ key: `key ${item.id}`, at: i, item });
+        });
+        if (view2.pins.length && view2.hotbar.length) slots.push({ key: "|pins", at: view2.hotbar.length });
+        view2.pins.forEach((pin, i) => slots.push({ key: `pin ${pin.id}`, at: view2.hotbar.length + i, pin, on: open3 && section === pin.id }));
+        barKeys.lay(hotbar, slots);
+        if (choice && !barKeys.holds(choice)) clearChoice();
         bar.hidden = view2.hotbar.length === 0 && view2.pins.length === 0;
         const led = view2.hotbar[0]?.id ?? "";
         if (led !== barLed && led) {
@@ -69537,13 +69586,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       keepSaysClear();
       stay(whole2);
     });
-    let framed2 = false;
+    let framed2;
     let queued = false;
     const drawSoon = () => {
       if (framed2) return void (queued = true);
-      framed2 = true;
-      setTimeout(() => {
-        framed2 = false;
+      framed2 = setTimeout(() => {
+        framed2 = void 0;
         if (!queued) return;
         queued = false;
         drawSoon();
@@ -69615,6 +69663,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         vv?.removeEventListener("resize", onViewport);
         vv?.removeEventListener("scroll", onViewport);
         stop();
+        clearTimeout(framed2);
+        framed2 = void 0;
+        queued = false;
         stopAsking();
         removeEventListener("focus", onPageFocus);
         removeEventListener("resize", onWindowSize);
