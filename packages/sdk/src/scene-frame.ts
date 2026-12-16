@@ -26,14 +26,23 @@ const KEPT_MOST = 64;
  * XR loop asked for no other frame. COMBATRIG's, the worlds session, 2026-12-16.)
  */
 export function onSceneFrame(scene: THREE.Scene, run: SceneFrame): void {
-  let runs = hooked.get(scene);
+  hookScene(scene, "onBeforeRender", hooked, run);
+}
+
+/**
+ * Makes `scene[key]` one function for good, which calls what a world sets there and then every run added for
+ * `scene`. See `onSceneFrame` for how a world's own functions, chained or not, are kept.
+ */
+function hookScene(scene: THREE.Scene, key: "onBeforeRender" | "onAfterRender", lists: WeakMap<THREE.Scene, SceneFrame[]>, run: SceneFrame): void {
+  type Own = THREE.Scene["onBeforeRender"];
+  let runs = lists.get(scene);
   if (!runs) {
     const list: SceneFrame[] = [];
     runs = list;
-    hooked.set(scene, list);
-    const owns: THREE.Scene["onBeforeRender"][] = [scene.onBeforeRender];
+    lists.set(scene, list);
+    const owns: Own[] = [scene[key] as Own];
     let depth = 0;
-    const fire = function (this: THREE.Scene, ...args: Parameters<THREE.Scene["onBeforeRender"]>) {
+    const fire = function (this: THREE.Scene, ...args: Parameters<Own>) {
       if (depth > 0) {
         // Called again from within a world's own: the next older of the world's, or nothing past the oldest.
         const older = owns[owns.length - 1 - depth];
@@ -55,11 +64,11 @@ export function onSceneFrame(scene: THREE.Scene, run: SceneFrame): void {
       }
       for (const r of list) r(args[0], scene, args[2]);
     };
-    Object.defineProperty(scene, "onBeforeRender", {
+    Object.defineProperty(scene, key, {
       configurable: true,
       enumerable: true,
       get: () => fire,
-      set: (fn: THREE.Scene["onBeforeRender"]) => {
+      set: (fn: Own) => {
         if (fn === fire) {
           if (owns.length > 1) owns.pop();
           return;
@@ -75,28 +84,9 @@ export function onSceneFrame(scene: THREE.Scene, run: SceneFrame): void {
 const ended = new WeakMap<THREE.Scene, SceneFrame[]>();
 
 /**
- * Calls `run` each time `scene` has been drawn (three's `scene.onAfterRender`, shared the same way): to put back what
- * was changed for that drawing only. A world's own `onAfterRender` is kept and called first.
+ * Calls `run` each time `scene` has been drawn (three's `scene.onAfterRender`, shared the same way, chained or not): to
+ * put back what was changed for that drawing only. A world's own `onAfterRender` is kept and called first.
  */
 export function onSceneFrameEnd(scene: THREE.Scene, run: SceneFrame): void {
-  let runs = ended.get(scene);
-  if (!runs) {
-    const list: SceneFrame[] = [];
-    runs = list;
-    ended.set(scene, list);
-    let own = scene.onAfterRender;
-    const fire = function (this: THREE.Scene, ...args: Parameters<THREE.Scene["onAfterRender"]>) {
-      own.apply(this, args);
-      for (const r of list) r(args[0], scene, args[2]);
-    };
-    Object.defineProperty(scene, "onAfterRender", {
-      configurable: true,
-      enumerable: true,
-      get: () => fire,
-      set: (fn: THREE.Scene["onAfterRender"]) => {
-        own = fn;
-      },
-    });
-  }
-  if (!runs.includes(run)) runs.push(run);
+  hookScene(scene, "onAfterRender", ended, run);
 }
