@@ -1859,7 +1859,10 @@ BitBrowser use its cameras while a world is in VR. Only your headset can answer.
    `8dfde966…4d3549`; updated 2026-12-15). It is BitBrowser 19b, your everyday build with the QR scanner and this
    camera probe folded in, so test build E is no longer needed. The probe only opens the camera, measures one frame's
    size and closes it; no picture is kept or sent.
-2. Open it with the test log on. Say Allow when it asks for the headset's cameras.
+2. Open it with the test log on. **It asks for the headset's cameras only when you press scan on BitLogin's sign-in
+   page, which goes live with BitLogin's next release** (the orchestrator says when). Say Allow then. Until then,
+   just use 19b as normal; no camera question is expected. (Optional: granting BitBrowser the headset cameras in the
+   Quest's own app permissions lets the probe run sooner.)
 3. Open any world, enter VR, and stay half a minute. Then leave VR.
 
 **Say:** only whether it asked for the cameras and what you answered. The log tells the rest
