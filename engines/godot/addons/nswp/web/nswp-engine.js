@@ -10127,7 +10127,7 @@ ${roomName}`)));
 
   // packages/core/dist/file-hosts.js
   var FILE_HOST_LIST_KIND = 10063;
-  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"];
+  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/", "https://blossom.bitblocks.network/"];
   var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
   function onceEachHost(urls, same = SAME_FILES) {
     const seen = /* @__PURE__ */ new Set();
