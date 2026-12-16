@@ -63968,7 +63968,7 @@ if (fuv.x <= 1.0) {
   }
 
   // packages/sdk/src/label-atlas.ts
-  var ATLAS_PAGE = 1024;
+  var ATLAS_PAGE = 2064;
   var ATLAS_GUTTER = 4;
   var ALIGN = 4;
   var aligned = (n) => Math.ceil(n / ALIGN) * ALIGN;
