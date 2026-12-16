@@ -1906,7 +1906,8 @@ In our own worlds' page it is one word: `kit.talk({ who, name, conversation, voi
 (`voice: "woman"`, or the numbers below).
 
 - **A world switches it on.** Its files (the engine, its pronunciation dictionary and its audio-thread script, 2.1 MB
-  with their licences: `packages/sdk/assets/voice/`, `PROVENANCE.md`) are served by the world at `voice/kit/`. The
+  with their licences: the kit's one copy of CHIMERA in `packages/sdk/assets/chimera/60ae9f9/` and the script in
+  `packages/sdk/assets/voice/`, `PROVENANCE.md`) are served by the world at `voice/kit/`. The
   engine is WebAssembly, so the world's rules must allow it. In our worlds both are one word each in the world's
   `sites/sites.json` entry, `"webassembly": true` and `"voice": true` (the build refuses the second without the
   first), and only that world gets the files. The Tour is the first. A world that doesn't switch it on has none of it,

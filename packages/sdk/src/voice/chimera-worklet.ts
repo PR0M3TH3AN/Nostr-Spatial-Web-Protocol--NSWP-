@@ -3,8 +3,8 @@
  * module the page compiled, turns a line's plan into sound. Built into the world's `voice/kit/processor.js`
  * (scripts/voice-worklet.mjs); the kit's test checks the file shipped is what this builds.
  */
-import { writeGestures } from "./chimera/wire.js";
-import type { Gesture } from "./chimera/types.js";
+import { writeGestures } from "../chimera/60ae9f9/wire.js";
+import type { Gesture } from "../chimera/60ae9f9/types.js";
 declare const sampleRate: number;
 declare function registerProcessor(name: string, ctor: unknown): void;
 declare class AudioWorkletProcessor {

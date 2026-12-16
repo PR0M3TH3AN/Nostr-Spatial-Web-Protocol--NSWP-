@@ -18,7 +18,8 @@
   sound to be let out rather than dropping the line, stops a line's later parts when hushed, and a line's cues shade
   its voice. `addTalk` takes `voice`: each line heard from where the character stands, the next made ahead, closing
   stops it. The files (`packages/sdk/assets/voice/`, 2.1 MB, `PROVENANCE.md`): CHIMERA and CMUdict byte for byte as
-  nswp-agents pinned them, with their licences, and `processor.js` built from the kit's source
+  nswp-agents pinned them (since main took the same CHIMERA in #1746, the kit's one copy under `assets/chimera/60ae9f9/`
+  and `src/chimera/60ae9f9/`; the voice adds none of its own), with their licences, and `processor.js` built from the kit's source
   (`scripts/voice-worklet.mjs`, checked by a test). Our worlds: `"voice": true` in sites.json (refused without
   `"webassembly": true`) serves them at `voice/kit/` in that world alone; `kit.talk({ voice: true })`. The Tour's
   guide is the first: the Tour's rules gain `'wasm-unsafe-eval'`, no other world's change. `trials/voice.mjs` hears its

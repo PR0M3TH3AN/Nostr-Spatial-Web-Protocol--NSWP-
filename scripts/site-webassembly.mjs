@@ -20,6 +20,9 @@ export const scriptSrc = (webassembly) => (webassembly ? "script-src 'self' 'was
  * licences) are served at voice/kit/; off, none of them is in the site. The voice runs WebAssembly, so it is refused
  * where the site doesn't also say `"webassembly": true`: the content rules are said in one place, by hand.
  */
+/** CHIMERA's files the voice serves beside its own script at voice/kit/, from the kit's one copy (assets/chimera/60ae9f9). */
+export const VOICE_FROM_CHIMERA = ["chimera.wasm", "cmudict.txt.gz", "CHIMERA-LICENSE.txt", "CMUDICT-LICENSE.txt"];
+
 export function voiceOf(name, place) {
   const said = place?.voice;
   if (said === undefined || said === false) return false;

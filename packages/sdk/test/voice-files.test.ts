@@ -14,12 +14,12 @@ const sha = (path: string) => createHash("sha256").update(readFileSync(path)).di
 
 /** As nswp-agents pinned them (vendor/chimera/provenance.json, at 809e53ae7f), and PROVENANCE.md says. */
 const PINNED: Record<string, string> = {
-  "assets/voice/chimera.wasm": "a6153a7c7bab6a6fa7fdf53f3c6438d1bd525237c1178cda9ff1c89264539de7",
-  "assets/voice/cmudict.txt.gz": "336293a10a93c3ba183483308a22eab8e2b6a5e1ac91262dd0d3d4b85da285b5",
-  "assets/voice/CHIMERA-LICENSE.txt": "0b8d6e0649e7b2068a8300cafb9ebded80d9a0fe99e699b96538ba0a8c5236b1",
-  "assets/voice/CMUDICT-LICENSE.txt": "bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a",
-  "src/voice/chimera/wire.ts": "1f2d179eafffb3e07f026cf42d4aa38508753f9828c735a28295c7de24646967",
-  "src/voice/chimera/types.ts": "697b8a9ff14fa13be4a0e95598f831f6307f14534cc67cd34b1bb3e179a5546a",
+  "assets/chimera/60ae9f9/chimera.wasm": "a6153a7c7bab6a6fa7fdf53f3c6438d1bd525237c1178cda9ff1c89264539de7",
+  "assets/chimera/60ae9f9/cmudict.txt.gz": "336293a10a93c3ba183483308a22eab8e2b6a5e1ac91262dd0d3d4b85da285b5",
+  "assets/chimera/60ae9f9/CHIMERA-LICENSE.txt": "0b8d6e0649e7b2068a8300cafb9ebded80d9a0fe99e699b96538ba0a8c5236b1",
+  "assets/chimera/60ae9f9/CMUDICT-LICENSE.txt": "bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a",
+  "src/chimera/60ae9f9/wire.ts": "1f2d179eafffb3e07f026cf42d4aa38508753f9828c735a28295c7de24646967",
+  "src/chimera/60ae9f9/types.ts": "697b8a9ff14fa13be4a0e95598f831f6307f14534cc67cd34b1bb3e179a5546a",
 };
 
 describe("the voice's files", () => {
@@ -32,8 +32,8 @@ describe("the voice's files", () => {
   });
 
   it("carry their licences: MIT for CHIMERA, CMU's for the dictionary", () => {
-    expect(readFileSync(join(sdk, "assets", "voice", "CHIMERA-LICENSE.txt"), "utf8")).toMatch(/^MIT License[\s\S]*Jameson Hodge/);
-    expect(readFileSync(join(sdk, "assets", "voice", "CMUDICT-LICENSE.txt"), "utf8")).toMatch(/Carnegie Mellon University/);
+    expect(readFileSync(join(sdk, "assets", "chimera", "60ae9f9", "CHIMERA-LICENSE.txt"), "utf8")).toMatch(/^MIT License[\s\S]*Jameson Hodge/);
+    expect(readFileSync(join(sdk, "assets", "chimera", "60ae9f9", "CMUDICT-LICENSE.txt"), "utf8")).toMatch(/Carnegie Mellon University/);
   });
 
   it("serve an audio-thread script that is what its source builds", async () => {
@@ -44,9 +44,9 @@ describe("the voice's files", () => {
   }, 30_000);
 
   it("hold an engine that asks for nothing and plans a line from its words", async () => {
-    const planner = await instantiateChimera(readFileSync(join(sdk, "assets", "voice", "chimera.wasm")));
+    const planner = await instantiateChimera(readFileSync(join(sdk, "assets", "chimera", "60ae9f9", "chimera.wasm")));
     expect(WebAssembly.Module.imports(planner.module)).toEqual([]);
-    planner.call("g2pLoad", { text: gunzipSync(readFileSync(join(sdk, "assets", "voice", "cmudict.txt.gz"))).toString("utf8") });
+    planner.call("g2pLoad", { text: gunzipSync(readFileSync(join(sdk, "assets", "chimera", "60ae9f9", "cmudict.txt.gz"))).toString("utf8") });
     const plan = planner.plan("Welcome to the Tour.", { pitch: 136, rate: 1.16, body: { female: 0, child: 0 } });
     expect(plan.gestures.length).toBeGreaterThan(5);
     expect(plan.end).toBeGreaterThan(0.5);
