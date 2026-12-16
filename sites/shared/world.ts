@@ -19,7 +19,7 @@ import type { MadeStatus, Voice, VoiceSpec } from "nswp-sdk/voice";
 import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
-import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
+import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorTries, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
 import { warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
@@ -285,6 +285,12 @@ export interface WorldConfig {
    * (`doorGlowOf`, docs/plans/door-glow-from-its-picture.md); `"accent"`, this world's colour for every door's light.
    */
   doorGlow?: "picture" | "accent";
+  /**
+   * False where this world wants no door to the visitor's main place by itself (docs/backlog/the-cyberspace-door.md):
+   * left out, a visitor whose client names one (Cyberspace, under BitPortal) finds it near where they arrive
+   * (`mainDoorSpot`), unless one of this world's own doors already leads there.
+   */
+  mainDoor?: boolean;
   sharedMusic?: boolean;
   /**
    * Where the world's own built mesh (`kit.builder`) is cut in two across the hall (a z, `cut-across.ts`): what lies
@@ -526,6 +532,8 @@ type TestHooks = {
   offerThing?: (item: string) => boolean;
   /** The doors' windows, where a preview is shown (null where none yet), and a ripple on one of them from a point. */
   windows?: () => (THREE.Mesh | null)[];
+  /** The main place's door, where the kit placed one: where it is, and its middle and the floor before it on the screen. */
+  mainDoorView?: () => { at: number[]; mid: { x: number; y: number; ahead: boolean }; front: { x: number; y: number; ahead: boolean }; draws: number; triangles: number; between: string[]; welcomeHidden: number } | null;
   rippleDoor?: (i: number, at: number[], strength?: number) => void;
   /** Where a crossing stands: arriving in the chamber, its doors opening, leaving, or none. */
   crossing?: () => string;
@@ -940,6 +948,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // What no one walks through, and where one may sit (docs/plans/seats.md): one list each for this page, which its
   // walking asks (`canStand`, below).
   const solids = createSolids();
+  // The world's signs (`kit.sign`): not solids, but drawn where they hang, so the main door is never put behind one.
+  const signs: THREE.Sprite[] = [];
   const seats = createSeats();
   hooks.solids = () => solids.list;
   hooks.seats = () => seats.list;
@@ -1105,7 +1115,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     sign(heading, text, at, width = 1.8) {
       const sprite = textSprite([heading, ...wrap(text, 38)].join("\n"), cfg.palette.text, width);
       sprite.position.set(...at);
+      sprite.name = "nswp-sign";
       scene.add(sprite);
+      signs.push(sprite);
       return sprite;
     },
     cullByBox(object, box) {
@@ -1277,6 +1289,79 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       turn: new THREE.Euler().setFromQuaternion(g.gate.group.getWorldQuaternion(new THREE.Quaternion()), "YXZ").y,
     }));
   hooks.windows = () => gates.map((g) => g.window);
+  /** The main place's door, where the kit placed one: its middle and the floor 1.5 m before it, on the screen now. */
+  hooks.mainDoorView = () => {
+    if (!mainDoorGate) return null;
+    const g = mainDoorGate.group;
+    const at = g.getWorldPosition(new THREE.Vector3());
+    const front = at.clone().add(g.getWorldDirection(new THREE.Vector3()).multiplyScalar(1.5));
+    const screen = (v: THREE.Vector3) => {
+      const p = v.clone().project(camera);
+      return { x: Math.round(((p.x + 1) / 2) * innerWidth), y: Math.round(((1 - p.y) / 2) * innerHeight), ahead: p.z < 1 };
+    };
+    // What it costs to draw, as it is: the meshes it draws and their triangles.
+    let draws = 0;
+    let triangles = 0;
+    g.traverseVisible((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh && !(o as THREE.Sprite).isSprite) return;
+      const material = m.material as THREE.Material | THREE.Material[];
+      if (Array.isArray(material) ? !material.some((x) => x.visible) : !material.visible) return;
+      draws++;
+      const geo = m.geometry;
+      triangles += (geo.index ? geo.index.count : (geo.getAttribute("position")?.count ?? 0)) / 3;
+    });
+    // What stands between the eyes and its face, as drawn: rays from where the camera is to nine points across its
+    // opening, each naming the first thing it meets before the door (a plinth, a lamp, a table, a world's sign), if any.
+    // Glows (added light), what isn't drawn, the visitor's own rig (camera, hands), and other floating words (names over
+    // people, who move) don't count. For the trial's "nothing between".
+    const eye = camera.getWorldPosition(new THREE.Vector3());
+    const ray = new THREE.Raycaster();
+    ray.camera = camera;
+    const mine = (o: THREE.Object3D) => {
+      for (let x: THREE.Object3D | null = o; x; x = x.parent) if (x === g || x === camera.parent) return true;
+      return false;
+    };
+    const drawn = (o: THREE.Object3D) => {
+      for (let x: THREE.Object3D | null = o; x; x = x.parent) if (!x.visible) return false;
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      const ms = m === undefined ? [] : Array.isArray(m) ? m : [m];
+      // A sky is a sphere seen from inside (BackSide), drawn far off by its shader but a metre round as a ray finds it.
+      return ms.some((x) => x.visible && x.side !== THREE.BackSide && x.blending !== THREE.AdditiveBlending && !(x.transparent && x.opacity < 0.3));
+    };
+    const between = new Set<string>();
+    for (const across of [-0.6, 0, 0.6])
+      for (const up of [0.5, 1.3, 2.2]) {
+        const to = g.localToWorld(new THREE.Vector3(across, up, 0.05));
+        const way = to.clone().sub(eye);
+        ray.set(eye, way.clone().normalize());
+        ray.far = way.length();
+        const hit = ray
+          .intersectObjects(scene.children, true)
+          .find((h) => ((h.object as THREE.Mesh).isMesh || h.object.name === "nswp-sign") && !mine(h.object) && drawn(h.object));
+        if (!hit) continue;
+        // What it is, by the names up its parents (a world's pieces, the kit's), for whoever reads the trial.
+        const chain: string[] = [];
+        for (let x: THREE.Object3D | null = hit.object; x && x !== scene; x = x.parent) chain.push(x.name || x.type);
+        between.add(`${chain.join(" < ")} at ${hit.point.x.toFixed(1)}, ${hit.point.y.toFixed(1)}, ${hit.point.z.toFixed(1)}`);
+      }
+    // How much of the world's welcome sign it hides from the eyes: of nine points across the sign, how many a ray from the
+    // eyes meets the door (its frame, its glow, its own sign) on the way to. For the trial's "hides not the welcome".
+    let welcomeHidden = 0;
+    welcome.updateMatrixWorld(true);
+    const ws = welcome.getWorldScale(new THREE.Vector3());
+    const wa = welcome.getWorldPosition(new THREE.Vector3());
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
+    for (const across of [-0.4, 0, 0.4])
+      for (const up of [-0.35, 0, 0.35]) {
+        const to = wa.clone().addScaledVector(right, across * ws.x).add(new THREE.Vector3(0, up * ws.y, 0));
+        const way = to.clone().sub(eye);
+        ray.set(eye, way.clone().normalize());
+        ray.far = way.length();
+        if (ray.intersectObject(g, true).some((h) => drawn(h.object))) welcomeHidden++;
+      }
+    return { at: [at.x, at.z], mid: screen(at.clone().setY(at.y + 1.3)), front: screen(front), draws, triangles, between: [...between], welcomeHidden };
+  };
   hooks.rippleDoor = (i, at, strength) => {
     const w = gates[i]?.window;
     if (w) ripplePortal(w, new THREE.Vector3(...at), strength);
@@ -1347,6 +1432,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
   /** Through a hall's doorway: as through one of this world's own, named as its sign names it. */
   const goHall = async (gate: PortalGate | undefined, how: "chosen" | "walked" = "chosen") => {
+    // The door to the main place goes as the Travel tab's first row does.
+    if (gate && gate === mainDoorGate) return goMain();
     const door = gate ? hallOfGate.get(gate)?.doorOf(gate) : null;
     if (!gate || !door || state.leaving) return;
     state.leaving = true;
@@ -1669,6 +1756,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Every door here, by its place in one list: this world's own first, then a hall's doorways as they stand (followed
   // below). A door's number is good for the frame it was found in: a hall's come and go.
   const hallGates: PortalGate[] = [];
+  /** The door to the visitor's main place, where the kit placed one (below): among `hallGates`, in no hall. */
+  let mainDoorGate: PortalGate | null = null;
   /** Which hall a standing doorway is in, and so what it is. */
   const hallOfGate = new Map<PortalGate, DoorHall>();
   const allGates = (): PortalGate[] => [...gates.map((g) => g.gate), ...hallGates];
@@ -2336,6 +2425,44 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     });
   for (const h of halls) follow(h);
   followLater = follow;
+  // The door to the visitor's main place (Cyberspace, under BitPortal), placed by the kit where the world placed none
+  // (docs/backlog/the-cyberspace-door.md, State 2026-12-15): near where they arrive and in sight, on clear floor, clear
+  // of this world's own doors (`mainDoorSpot`). It is the kit's main door by itself (taller, the warm neon, hyperspace
+  // inside). Walked into, pointed at and pressed as any door here; it goes as the Travel tab's first row does.
+  // Where the view across the floor is open, for the main door's sight line from the arrival: floor, no solid itself
+  // (the room a visitor keeps round one is for walking, not seeing), and no sign of the world's low enough to cover a
+  // door hanging there: within half its width of where it hangs (it turns to face whoever looks, so any way), a little
+  // more. A sign over the door's top (3 m) doesn't count. (The Gallery, 2026-12-16: an exhibit's sign across its
+  // opening looked as wrong as the plinth had.)
+  const canSee = (x: number, z: number) =>
+    groundAllows(x, z) &&
+    !solids.blocks(x, z, { pad: 0 }) &&
+    !signs.some((s) => s.visible && s.parent !== null && s.position.y - s.scale.y / 2 < 3 && Math.hypot(x - s.position.x, z - s.position.z) < s.scale.x / 2 + 0.15);
+  if (mainPlace && cfg.mainDoor !== false && !gates.some((g) => leadsToMainPlace(g.destination.url))) {
+    // Never in front of the world's welcome sign as they arrive (2026-12-16: the Workshop's).
+    const keepSeen = [{ at: [welcome.position.x, welcome.position.z] as const, half: welcome.scale.x / 2 }];
+    const tries = mainDoorTries({ at: [spawn.position[0], spawn.position[2]], yaw: spawn.yaw, canStand, canSee, keepSeen, doors: allGates().map((g) => g.group.getWorldPosition(new THREE.Vector3())).map((p) => [p.x, p.z] as const) });
+    // Why each spot before the one taken was passed over: for the trials, and a world's maker wondering where it went.
+    state.mainDoorTried = tries.filter((s) => s.why !== "not tried");
+    const taken = tries.find((s) => s.why === null);
+    // Nowhere near the arrival was clear, and the door stands on the least blocked spot: one line for the world's maker.
+    if (taken?.leastBlocked) {
+      const b = taken.leastBlocked;
+      console.warn(`[nswp] The main door: no spot near where visitors arrive is clear, so it stands at (${taken.x}, ${taken.z}), the least blocked (${b.was}: ${b.blocked} of its ${b.of} points). Leave it clear floor in sight of the arrival, or set mainDoor: false.`);
+    }
+    const spot = taken ? { x: taken.x, z: taken.z, facing: (Math.atan2(spawn.position[0] - taken.x, spawn.position[2] - taken.z) * 180) / Math.PI } : null;
+    if (spot) {
+      const gate = createPortalGate({ url: mainPlace.url }, { label: mainPlace.title, color: accent, textColor: cfg.palette.text, main: true });
+      gate.group.name = "nswp-main-door";
+      gate.group.position.set(spot.x, spawn.position[1], spot.z);
+      gate.group.rotation.y = THREE.MathUtils.degToRad(spot.facing);
+      scene.add(gate.group);
+      mainDoorGate = gate;
+      hallGates.push(gate);
+      retarget();
+    }
+  }
+  state.mainDoor = mainDoorGate ? { x: mainDoorGate.group.position.x, z: mainDoorGate.group.position.z, to: mainPlace?.url ?? null, from: [spawn.position[0], spawn.position[2]] } : null;
   if (signerNamed()) {
     const look = () => {
       // Who they follow is looked for once they have let this world see it, and the signs follow.
@@ -2998,6 +3125,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const tileGate = tile ? allGates()[tile.door] : undefined;
       const besideLabel = !tile ? null : tile.door < gates.length ? gates[tile.door]!.door.label : tileGate ? (hallOfGate.get(tileGate)?.doorOf(tileGate)?.label ?? null) : null;
       if (tile && besideLabel) controls.setTarget(`${tile.offer.name}: ${besideLabel}`, [tile.offer.words]);
+      else if (hallAt && hallAt === mainDoorGate && mainPlace) controls.setTarget(`${mainPlace.title}, at ${host(mainPlace.url)}`, []);
       else if (hallDoor) controls.setTarget(`${hallDoor.label}${hallDoor.destination.url ? `, at ${host(hallDoor.destination.url)}` : ""}`, hallDoor.why ? [hallDoor.why] : []);
       // A thing the world said a meaning of: its words ("Take the ball"), or the meaning's own.
       else if (thingAimed) controls.setTarget(thingAimed.says ?? meaningWord(thingAimed.meaning), []);
@@ -3016,6 +3144,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         gt.offers.point(tile && tile.door === gates.length + k ? tile.offer : null, renderer.xr.isPresenting);
         gt.aimed = gates.length + k === aimed ? 1 : 0;
       });
+      // The main door is in no hall: it steps itself (its tunnel, its light).
+      mainDoorGate?.update(t, dt);
       camera.getWorldPosition(head);
       for (const h of halls) h.hall.update(dt, head);
     });

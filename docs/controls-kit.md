@@ -280,7 +280,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
 | Presses B or Y | The world's: no controller button opens the console. On a free hand it is `onUpper(slot)` (`createXrInput`), for the world to use. While a hand holds something with a second press, that hand's B or Y is the press (Reload). A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
-| Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.3 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts); on the world's tile, the world's menu. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all |
+| Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.3 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts); on the world's tile, the world's menu. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all: then the arch floats low in front. Pressed in a session's first seconds (`ARM_MENU.waitS`), or once a hand or controller has been seen, the menu opens at the arm's size, `ARM_MENU.ahead` in front, and goes on to the forearm when one turns up: the hands' poses come a moment after a crossing, and it was full size a metre ahead until 2026-12-16. With no hand or controller past that, it is the floating menu, full size |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
   nothing here knows a make or a model. A wand with a touchpad and no stick
@@ -3130,9 +3130,55 @@ for someone no client brought). `createPortalGate` does it by itself, for
 the Room's doors, a hall's and a world's own; `{ main: false }` keeps a door
 plain, `{ main: true }` makes one the main place's door. Its light keeps its
 own colours, never its picture's; on a phone its tunnel draws fewer streaks,
-and where the visitor wants things still its streaks stand still. The engine
+and where the visitor wants things still its streaks stand still. It is two
+draws, as it stands in every world: the frame, its neon and the hyperspace in
+one (`mainDoorGeometry`, `mainDoorMaterial`), and its light with its sign in
+the other; its frame is 2,136 triangles (2,952 before 2026-12-15). The engine
 script asks the same (`NSWP.mainDoor`), so a Godot `NswpGate` draws the same
 door.
+
+**Every world has that door, placed by the kit** where the world placed none
+([the backlog](backlog/the-cyberspace-door.md), State 2026-12-15): a visitor
+whose client names a main place (Cyberspace, under BitPortal) finds its door
+near where they arrive, in sight. `mainDoorSpot({ at, yaw, canStand, doors })`
+says where: the first of the spots in `MAIN_DOOR_SPOTS`, all within 45° of
+the way they face as they arrive so it is in view at a desk and in a headset
+(to one side first, the right before the left since the welcome sign is a
+little to the left; then further out; straight ahead last), where the whole
+door with its wings, room in front to walk up to it and the floor back to
+them are all somewhere a visitor can stand (`canStand`), at least 3.5 m from
+the world's own doors, and hiding no more than a quarter of any of them as
+seen from where they arrive (`MAIN_DOOR_ROOM`). Nothing a visitor can't
+stand in stands between them and its opening: lines from where they arrive
+to its middle, the opening's sides and halfway are clear floor every quarter
+metre, so it is never behind a plinth, a lamp or a table that is a solid
+(`kit.solid`, the footprint `addPlinth`, `addLamp`, `addTable` and the like
+return; a line of sight may pass close by one, `canSee`), nor behind a
+world's sign hanging low enough to cover it (`kit.sign`), and never in front
+of the world's welcome sign as they arrive (`keepSeen`; "hides the welcome"). Its own floor is
+clear across its whole width, from just behind its face to the room in front.
+It
+faces them. `mainDoorTries` says why each spot before it was passed over ("no
+floor", "in the way", "near a door", "hides a door"). Where no spot is clear,
+the door still stands: on the least blocked spot (the fewest of its points
+not clear, the earlier spot of those as few; one near or hiding a world's
+door only where every spot is), and the page's console says once, as a
+warning, where it stood and why ("[nswp] The main door: no spot near where
+visitors arrive is clear…"; `leastBlocked` on that try). Leave some clear
+floor in sight of the arrival, or say `mainDoor: false`. It is walked
+into, pointed at ("Cyberspace, at portal.example") and pressed as any door,
+and it goes as that first row does (`portal.main`).
+
+- **Our worlds and the template** do it in their page: no change of a world's
+  own. A world that wants none says `mainDoor: false` (our worlds' config;
+  the template's `world.json` after its next release). One whose own doors
+  already lead to the main place gets no second.
+- **Nothing where nobody named one:** a visitor who came straight in (no
+  client), or whose client names none, or names one on another site than its
+  Airlock (dropped whole), has no such door.
+- **Another engine** asks the engine script (`NSWP.mainDoorPlaces`): the same
+  spots, each with the floor points it needs, to test with its own rays.
+  Godot's `NswpVisitor` does it by itself (`main_door`, on unless set off).
 
 - **On a flat screen,** say what is pointed at beside the controls:
   `controls.setTarget("The Tour, at tour.example", ["Five stops that teach
