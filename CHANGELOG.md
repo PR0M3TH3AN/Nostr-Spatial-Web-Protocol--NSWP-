@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The bar's keys stay the same buttons when the bar changes** (SDK `ui/hud.ts`, new `ui/bar-keys.ts` `keysKept`; `docs/backlog/hud-lost-press.md`). Found by Performance, 2026-12-16. Each change to the bar's keys (a toggle's words, a key gone faint, one added) used to rebuild the whole bar. A key reached with Tab lost focus, so the next Enter or space pressed nothing. A key chosen with the wheel or a controller (`bar-next`) was let go, so `bar-choose` pressed nothing. A script's handle to a key went stale. Now each key is kept by its id, changed in place, and moved only when the order changes. A press acts on what the key is at the press. The chosen key stays chosen while it is on the bar. A pointer press was already safe: drawing waits while one is being made. **Tried:** `packages/sdk/test/bar-keys.test.ts`, 9 checks; with origin/main's `hud.ts` its 2 source checks fail, and with main's drawing in place of `keysKept` 5 of its 7 key checks fail. **Not tried:** a browser, a phone or the Quest; the menu's tabs, which are still rebuilt. Also: the HUD's 16 ms redraw timer (`drawSoon`) is cleared when the HUD is taken down, so a redraw queued just before is not drawn on a HUD that has gone.
+
 ## 0.161.0
 
 - **The kit's plugin, cut for kit 0.161.0** (`plugins/bitportal-kit/`, version 0.161.0): changed since kit 0.160.2: add-the-kit-to-an-existing-site. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
