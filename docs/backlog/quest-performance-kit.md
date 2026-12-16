@@ -4,8 +4,46 @@
   engine for quest and bitbrowser?"
 - **Who:** Performance designs and measures each piece. The NSWP builder builds the kit parts. BitBrowser builds its own
   part.
-- **State:** items 1 and 2 in progress; the console's per-frame view is merged (NSWP 1749). Item 3's first table is
-  in, and it sets item 3's order (below).
+- **State (2026-12-16, evening):** every starter world measured is within the draw budget (the table just below).
+  Item 3's atlas, trial and door pieces are merged. Its still-scenery merge (`settleScenery`) is parked: no world needs
+  it now. Items 1 and 2 are in progress; the console's per-frame view is merged (NSWP 1749). Next: Cyberspace's
+  arrival and frame times, then COMBATRIG's cockpit after the owner's Quest check 102.
+
+## Where it stands (2026-12-16, evening)
+
+Draws an eye at the arrival, the worst way faced (`npm run budget`, a made-up Quest 3 in stereo; the budget is 50).
+Draw counts don't depend on the machine or its load.
+
+| world | first table (morning) | main 40a3b224 | after 1796 (offer tiles) | after 1807 (veils, lights) |
+|---|---|---|---|---|
+| gallery | 59 | 50 | 36 | 34 |
+| grove | 49 | 44 | 30 | 28 |
+| tour | 61 | 45 | not measured | not measured |
+| arcade | 72 | 48 | not measured | not measured |
+| observatory | 57 | 48 | not measured | not measured |
+| workshop | 77 | 57 (over) | 36 | 32 |
+| cathedral | not measured | 48 | not measured | not measured |
+| library | 57 | 45 | not measured | 29 |
+
+The worlds not measured since 40a3b224 were already within; the later pieces only take draws away (each door's tiles,
+veil and light), never add them. Triangles are unchanged throughout. No world logged a shader or WebGL line.
+
+**What landed, in order:**
+- **One label atlas** (label-atlas.ts): every label on a page is one draw. With the baked skyline, it brought the
+  gallery, tour, observatory and library within.
+- **The skyline baked into one mesh** (NSWP 1782).
+- **Shaders warmed behind the arrival** (NSWP 1773), and a world's own headset session features (`sessionFeatures`,
+  NSWP 1784; the template's RULES.md, template 293).
+- **The draw-budget trial** (NSWP 1787; exit 3 on a shader or WebGL line, NSWP 1791). It is item 3's trial helper.
+- **A door's offer tiles in one draw** (NSWP 1796): the workshop's three doors were 18 of its 57.
+- **Every doorway's veil and light, two draws a scene** (NSWP 1807).
+- **In review: every doorway's frame drawn together** (branch kit-door-frames), polished and neon a draw each a
+  scene. Expected to take the workshop to about 29.
+
+**`settleScenery` is parked.** It was for the arcade and the workshop, at about 57 and 59 after the atlas. Both are
+within now, the workshop by 18, without it. Merging still scenery at load is main-thread work every world would pay on
+arrival, so it waits until a world is over the budget again. The trial already fails a world on a long merge step, if
+it ever comes. Its start is on branch kit-settle-scenery.
 
 ## What the measurements say
 
@@ -76,8 +114,8 @@ The draw-budget trial (item 3's trial helper, branch kit-draw-budget-trial) was 
    within the budget on its own, and every world with labels gains.
 2. **The environment's 7 shader layers as one kit merge.** That gives 14 draws a frame back in every world.
 3. **Still scenery merged at load (`settleScenery`).** This is for the arcade and the workshop, which are still about 57
-   and 59 after the atlas, and for whatever else is still over. Begun on branch kit-settle-scenery, and parked there
-   until 1 and 2 land.
+   and 59 after the atlas, and for whatever else is still over. Begun on branch kit-settle-scenery. **Parked
+   (2026-12-16, evening):** every world is within without it (see "Where it stands").
 
 The cathedral at z −21 is over on the Docent's near triangles. That is item 4 (figures by distance), not item 3.
 
