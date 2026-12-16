@@ -60,6 +60,8 @@
 //   measuring NSWP 1323's worst case).
 //   --init=<file> adds that script to every page and frame before anything of their own, beside the harness's: to keep
 //   hold of what a page makes (its three.js scenes through __THREE_DEVTOOLS__, say) for a --try script to read.
+//   --after=<file> runs that script in the drawing frame once the window is measured (after a headset's press), and
+//   prints what it says: to read what an --init script kept over the whole visit.
 //   --settle=<s> waits at most s seconds for the page to settle (no request for three seconds; 30 by default): a world
 //   that streams music for a minute and more is measured while it does, and a soak stays within the lock's 10 minutes.
 // "brotli" is what brotli would send of the files served by settle (files already squeezed count as they are), worked
@@ -96,6 +98,7 @@ const OUT = flag("out");
 const TRY = flag("try") ? readFileSync(flag("try"), "utf8") : null;
 const THEN = flag("then") ? readFileSync(flag("then"), "utf8") : null;
 const INIT = flag("init") ? readFileSync(flag("init"), "utf8") : null;
+const AFTER = flag("after") ? readFileSync(flag("after"), "utf8") : null;
 const SETTLE_MOST = Number(flag("settle", 30));
 const AB = !!flag("ab") && !!TRY;
 // --from-load=N: the arrival, not the settled world. The CPU profile and the long tasks run from the first byte, the
@@ -133,7 +136,7 @@ const brotli = (file, length) => {
 // In every page and frame, before anything of the page's own: WebGL's own counts, frames, long tasks.
 const INSTRUMENT = `(() => {
   if (window.__perf) return;
-  const P = window.__perf = { frames: [], frameAt: [], work: [], gl: [], firstDraw: null, ready: null, long: [], loaf: [], live: { tex: 0, buf: 0, prog: 0, texBytes: 0 }, made: { tex: 0, buf: 0, prog: 0, ctx: 0 }, uploadsBy: {}, paramStacks: new Map() };
+  const P = window.__perf = { frames: [], frameAt: [], work: [], xrWork: [], iwer: [], gl: [], firstDraw: null, ready: null, long: [], loaf: [], live: { tex: 0, buf: 0, prog: 0, texBytes: 0 }, made: { tex: 0, buf: 0, prog: 0, ctx: 0 }, uploadsBy: {}, paramStacks: new Map() };
   const now = () => performance.now();
   let f = { getParams: 0, calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 };
   const zero = () => ({ getParams: 0, calls: 0, tris: 0, uploads: 0, uploadBytes: 0, uploadMs: 0, uploadMax: 0, links: 0, linkMs: 0, bufBytes: 0, programs: 0, textures: 0 });
@@ -187,8 +190,10 @@ const INSTRUMENT = `(() => {
     wrap("texStorage2D", upload((a) => a[3] * a[4] * 4 * (a[1] > 1 ? 1.33 : 1)));
     wrap("compressedTexImage2D", upload((a) => a[a.length - 1]?.byteLength || 0));
     // getParameter waits on the graphics process: who asks, and how often.
+    const CLEAR_VALUES = new Set([0x0c22, 0x0b73, 0x0b91]);
     wrap("getParameter", function (o, a) {
       f.getParams++;
+      if (CLEAR_VALUES.has(a[0])) { const s = now(); try { return o.apply(this, a); } finally { iwer += now() - s; } }
       if (P.paramStacks.size < 12 || Math.random() < 0.002) {
         const st = (new Error().stack || "").split(String.fromCharCode(10)).slice(2, 7).map((l) => l.trim().replace(/^at /, "").split(location.origin + "/").join("")).join(" < ");
         P.paramStacks.set(a[0] + " " + st, (P.paramStacks.get(a[0] + " " + st) || 0) + 1);
@@ -217,14 +222,25 @@ const INSTRUMENT = `(() => {
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
-  // The script time inside each frame's callbacks, the page's and a headset session's.
-  let work = 0, workAt = -1;
-  const timed = (cb) => function (t, ...rest) {
+  // The script time inside each frame's callbacks, the page's and a headset session's. A made-up headset (IWER) calls
+  // the session's callbacks from inside its own window callback: only the outermost is counted in work, so the page's
+  // isn't counted twice; xrWork is the time inside the session's callbacks alone (the page's own headset frame), and
+  // iwer the made-up headset's reads of the clear values each frame, which a real headset never makes.
+  let work = 0, xrWork = 0, iwer = 0, workAt = -1, depth = 0;
+  const closeWork = () => { if (workAt >= 0) { P.work.push(work); P.xrWork.push(xrWork); P.iwer.push(iwer); } work = 0; xrWork = 0; iwer = 0; };
+  const timed = (cb, xr = false) => function (t, ...rest) {
     const s = now();
-    try { return cb.call(this, t, ...rest); } finally {
+    const outer = depth === 0;
+    if (outer) {
       const frame = Math.round(t);
-      if (frame !== workAt) { if (workAt >= 0) P.work.push(work); work = 0; workAt = frame; }
-      work += now() - s;
+      if (frame !== workAt) { closeWork(); workAt = frame; }
+    }
+    depth++;
+    try { return cb.call(this, t, ...rest); } finally {
+      depth--;
+      const d = now() - s;
+      if (outer) work += d;
+      if (xr) xrWork += d;
     }
   };
   const raf = window.requestAnimationFrame.bind(window);
@@ -236,7 +252,7 @@ const INSTRUMENT = `(() => {
     if (!S || S.prototype.__perf) return;
     S.prototype.__perf = true;
     const o = S.prototype.requestAnimationFrame;
-    S.prototype.requestAnimationFrame = function (cb) { return o.call(this, timed(function (t, fr) { P.xrFrames++; return cb.call(this, t, fr); })); };
+    S.prototype.requestAnimationFrame = function (cb) { return o.call(this, timed(function (t, fr) { P.xrFrames++; return cb.call(this, t, fr); }, true)); };
   };
   patchXr();
   P.patchXr = patchXr;
@@ -492,7 +508,7 @@ async function visit(device, tryScript = TRY) {
   };
   const heardBefore = (await heardNow()).length;
   // The window: SECONDS, a quarter facing each way. Counters cleared at its start.
-  await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.frameAt = []; P.work = []; P.gl = []; P.long = []; P.loaf = []; P.xr0 = P.xrFrames; P.uploadsBy = {}; P.paramStacks = new Map(); });
+  await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.frameAt = []; P.work = []; P.xrWork = []; P.iwer = []; P.gl = []; P.long = []; P.loaf = []; P.xr0 = P.xrFrames; P.uploadsBy = {}; P.paramStacks = new Map(); });
   const busy0 = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
   const wall0 = Date.now();
   let profile = null;
@@ -516,6 +532,11 @@ async function visit(device, tryScript = TRY) {
     if (OUT) raw = { profile, profiledAt, ...(await fr.evaluate(() => ({ origin: performance.timeOrigin, frameAt: window.__perf.frameAt, frames: window.__perf.frames, work: window.__perf.work })).catch(() => ({}))) };
   }
   const wall = (Date.now() - wall0) / 1000;
+  // --after=<file>: a script run in the drawing frame once the window is measured (after a headset's press), printed.
+  if (AFTER) {
+    const said = await fr.evaluate(AFTER).catch((e) => `--after: ${String(e).slice(0, 200)}`);
+    if (said !== undefined) console.log(`  --after said: ${JSON.stringify(said)}`);
+  }
   const busy1 = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
   const win = await fr.evaluate(() => {
     const P = window.__perf;
@@ -554,7 +575,7 @@ async function visit(device, tryScript = TRY) {
         census.hiddenBones = hiddenBones;
       }
     } catch {}
-    return { census, paramStacks: [...P.paramStacks.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6), frames: P.frames, work: P.work, gl: P.gl, long: P.long, loaf: P.loaf, live: P.live, made: P.made, uploadsBy: P.uploadsBy, xr: P.xrFrames - (P.xr0 ?? 0), drawn: window.__nswpTest?.drawn?.() ?? null };
+    return { census, paramStacks: [...P.paramStacks.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6), frames: P.frames, work: P.work, xrWork: P.xrWork, iwer: P.iwer, gl: P.gl, long: P.long, loaf: P.loaf, live: P.live, made: P.made, uploadsBy: P.uploadsBy, xr: P.xrFrames - (P.xr0 ?? 0), drawn: window.__nswpTest?.drawn?.() ?? null };
   });
   // Memory after a collection.
   await cdp.send("HeapProfiler.collectGarbage").catch(() => {});
@@ -564,7 +585,7 @@ async function visit(device, tryScript = TRY) {
   const soak = [];
   if (SOAK) {
     for (let minute = 1; minute <= SOAK; minute++) {
-      await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.frameAt = []; P.work = []; P.gl = []; P.long = []; });
+      await fr.evaluate(() => { const P = window.__perf; P.frames = []; P.frameAt = []; P.work = []; P.xrWork = []; P.iwer = []; P.gl = []; P.long = []; });
       const sock0 = relays.opened, req0 = relays.reqs, rq0 = net.requests;
       await page.waitForTimeout(60000);
       const w = await fr.evaluate(() => { const P = window.__perf; return { frames: P.frames, work: P.work, long: P.long.length, live: P.live, made: P.made }; });
@@ -604,6 +625,10 @@ async function visit(device, tryScript = TRY) {
       xrFrames: win.xr,
       workP50: r1(quant(win.work, 0.5)),
       workP95: r1(quant(win.work, 0.95)),
+      // In a headset: the page's own frame (inside the session's callbacks), and the made-up headset's clear-value reads.
+      xrWorkP50: r1(quant(win.xrWork.filter((x) => x > 0), 0.5)),
+      xrWorkP95: r1(quant(win.xrWork.filter((x) => x > 0), 0.95)),
+      iwerP50: r1(quant(win.iwer, 0.5)),
     },
     gl: {
       getParamsP50: quant(per("getParams"), 0.5),
@@ -731,7 +756,7 @@ try {
         continue;
       }
       results.runs.push(r);
-      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms${r.loadMs.settleCapped ? ` (settle capped at ${SETTLE_MOST} s)` : ""}, ${r.loaded.distinct} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)})${r.loaded.repeated ? ` + ${r.loaded.repeated} repeated (${r1(r.loaded.repeatedBytes / 1e6)} MB a cache would keep)` : ""}, frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, heard ${r.heard.all}, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
+      console.log(`${device} run ${run} (load ${r.load}): ready ${r.loadMs.ready} ms${r.loadMs.settleCapped ? ` (settle capped at ${SETTLE_MOST} s)` : ""}, ${r.loaded.distinct} req ${r1(r.loaded.bytes / 1e6)} MB (br ${r1(r.loaded.brotli / 1e6)})${r.loaded.repeated ? ` + ${r.loaded.repeated} repeated (${r1(r.loaded.repeatedBytes / 1e6)} MB a cache would keep)` : ""}, frame p50 ${r.frames.p50} p95 ${r.frames.p95} ms, work p50 ${r.frames.workP50} ms${r.frames.xrWorkP50 ? ` (the page's headset frame ${r.frames.xrWorkP50}, p95 ${r.frames.xrWorkP95}; the made-up headset's reads ${r.frames.iwerP50})` : ""}, calls ${r.gl.callsP50}/${r.gl.callsMax}, tris ${r.gl.trisP50}, tex ${r.gl.live.tex} (${r.gl.liveTexMB} MB), progs ${r.gl.live.prog}, heap ${r.memory.heapMB} MB, renderer ${r.memory.rendererMB} MB, gpu ${r.memory.gpuMB} MB, main ${r.mainThreadMsPerS.task} ms/s, heard ${r.heard.all}, sockets ${r.relays.opened} reqs ${r.relays.reqs}${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
       if (r.profile) for (const p of r.profile) console.log(`    ${String(p.ms).padStart(8)} ms ${String(p.share).padStart(5)}%  ${p.fn}`);
     }
 } finally {
@@ -750,7 +775,7 @@ results.summary = Object.fromEntries(WAYS.map((d) => {
   return [d, {
     readyMs: of((r) => r.loadMs.ready), firstDrawMs: of((r) => r.loadMs.firstDraw), fcpMs: of((r) => r.loadMs.fcp),
     requests: of((r) => r.loaded.requests), repeated: of((r) => r.loaded.repeated), MB: of((r) => r1(r.loaded.bytes / 1e6)), brotliMB: of((r) => r1(r.loaded.brotli / 1e6)),
-    frameP50: of((r) => r.frames.p50), frameP95: of((r) => r.frames.p95), workP50: of((r) => r.frames.workP50), workP95: of((r) => r.frames.workP95),
+    frameP50: of((r) => r.frames.p50), frameP95: of((r) => r.frames.p95), workP50: of((r) => r.frames.workP50), workP95: of((r) => r.frames.workP95), xrWorkP50: of((r) => r.frames.xrWorkP50), xrWorkP95: of((r) => r.frames.xrWorkP95), iwerP50: of((r) => r.frames.iwerP50),
     calls: of((r) => r.gl.callsP50), callsMax: of((r) => r.gl.callsMax), tris: of((r) => r.gl.trisP50),
     textures: of((r) => r.gl.live.tex), texMB: of((r) => r.gl.liveTexMB), programs: of((r) => r.gl.live.prog), buffers: of((r) => r.gl.live.buf),
     uploadsInWindow: of((r) => r.gl.uploads), linksInWindow: of((r) => r.gl.links),
