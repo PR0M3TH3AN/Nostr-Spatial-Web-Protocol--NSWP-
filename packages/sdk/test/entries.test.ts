@@ -59,6 +59,17 @@ describe("the kit's entries", () => {
     expect(readFileSync(join(sdk, "src", "library.ts"), "utf8")).toMatch(/export \{ fileStore \};/);
   });
 
+  it("hands on the lead hand from nswp-sdk/three as from nswp-sdk, the very same, for a page that takes only three", async () => {
+    // BitPortal takes nswp-sdk/three and not "." (the orchestrator, 2026-12-16): its room, /go/ and /computers/ had the
+    // two-hand fault the kit's worlds had (docs/backlog/two-hands-one-aim.md).
+    const three = readFileSync(join(sdk, "src", "three.ts"), "utf8");
+    expect(three).toMatch(/export \{ createLeadHand, LEAD_HAND, type HandPose, type LeadHand \} from "\.\/lead-hand\.js";/);
+    const index = readFileSync(join(sdk, "src", "index.ts"), "utf8");
+    expect(index).toMatch(/export \{ createLeadHand, LEAD_HAND, type HandPose, type LeadHand \} from "\.\/lead-hand\.js";/);
+    const { createLeadHand, LEAD_HAND } = await import("../src/lead-hand.js");
+    expect([typeof createLeadHand, LEAD_HAND.degrees, LEAD_HAND.metres]).toEqual(["function", 2, 0.02]);
+  });
+
   it("hands on from nswp-sdk/three the kit's way out of VR for a moment, for a world's own presses", () => {
     const three = readFileSync(join(sdk, "src", "three.ts"), "utf8");
     expect(three).toMatch(/export \{ outOfVr, whenWindowGone, type Opened, type VrAsideWhy \} from "\.\/ui\/vr-aside\.js";/);

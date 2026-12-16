@@ -778,6 +778,27 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   If it gives no answer, a door walked into lets go once they walk a metre out
   of it, and a chosen door's shut chamber opens after 10 seconds in view
   (`GoOptions.stayed`, `stepOutOfDoor`; docs/backlog/door-didnt-open.md).
+- **What a door shows of where it leads** (`portal.go(dest, { card })`, with
+  `card = doorCard({ title, summary, image, logo, announcement })` from
+  `nswp-sdk`; docs/backlog/the-door-card.md). A browser that takes doors itself
+  is handed it as `navigate`'s third argument and shows it on its Airlock's
+  page about the place. An Airlock page isn't given it. `doorCard` cleans it
+  as the browser reads it:
+  - **Text:** a title of 1 to 60 characters, or no card at all. A summary cut
+    to 280 characters. Both plain text, with control characters and the marks
+    that turn text round taken out.
+  - **Pictures:** only at an https address, with the sha256 of their bytes.
+  - **The announcement:** only while the whole card stays within 12 KB.
+
+  All of it is shown as "As <this page's host> describes it". The place's own
+  words are shown only when its announcement is **Verified**
+  (protocol/01-worlds.md, "Verified"): the manifest at the place's own
+  `https://<origin>/.well-known/nswp.json` names the signing key under
+  `publishers`, with this world's `d`, and that world's `entry.url` is the
+  announcement's address (core `verifyOrigin`). Then it reads "As <the place>
+  describes itself", with no badge for any key. A signature alone proves only
+  that some key signed it. Our worlds' page hands each door's sign and its
+  picture, and for a hall's door the summary and announcement it came with.
 - **Where a browser carries the session over** (`sessiongranted`), the offer
   is answered for them, and they arrive facing the room. They face wherever
   they faced in the world before, and a world faces its arrival place along

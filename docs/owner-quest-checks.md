@@ -63,6 +63,11 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   only the hand you last moved or pressed with lights anything. See 101 below.
 - **102. COMBATRIG drawn once for both eyes** (five minutes; live since COMBATRIG #61): the cockpit with and without
   `?xrmultiview=1`, the meter on; the only way to learn if it helps, since no made-up headset can switch it on. See 102 below.
+- **103. Move the window to your room** (two minutes; once BitBrowser 19n is in the update feed): hold grip and
+  point to move the small window to your room while you sign in; it stays where you leave it. See 103 below.
+- **104. A door's card in the Airlock** (three minutes; BitBrowser 19o with kit 0.164.0, both live): with "Ask at
+  each door" on, a door shows the world's name, a line and its picture, in the world's own words when its site
+  vouches for them. See 104 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2066,3 +2071,39 @@ plain kind of layer), so your Quest is the only place to learn whether it works 
 
 **Say:** whether anything looked wrong in either eye in step 2, and whether it felt smoother. I'll read the rest from
 the log.
+
+## 103. Move the window to your room (two minutes; once BitBrowser 19n is in the update feed)
+
+The small window to your real room while you sign in (check 97) can now be moved: hold grip and point where you want
+it. It stays there next time. Back still closes it. With hand tracking there's no grip, so it stays put. Tried only in
+BitBrowser's own tests (95 of 95), not on a Quest.
+
+1. **Update** to 19n, and open BitLogin's sign-in in BitBrowser so the room window shows.
+   - Expect: for the first two times, a line "Hold grip and point to move this window" for a few seconds.
+2. **Move it:** hold grip and point somewhere else.
+   - Expect: the window follows your pointer, up to about a third of the way round to each side and from well
+     below to a little above eye level. Let go and it stays.
+3. **Close and reopen:** press Back, then open the sign-in again.
+   - Expect: the window where you left it.
+4. **Third time:** open it a third time.
+   - Expect: no hint line.
+
+**Say:** whether moving it was easy, whether the limits felt too tight, and whether it got in the way of your phone.
+
+## 104. A door's card in the Airlock (three minutes; BitBrowser 19o with kit 0.164.0, both live)
+
+Your ask of 2026-12-08: a door's page in BitBrowser's Airlock that shows where it leads. Our worlds' doors now hand
+BitBrowser a card: the world's name, a short line and its picture (checked by fingerprint). When the world's own site
+lists the key that signed its description, the card says "As <the world> describes itself"; otherwise "As <the site
+you're leaving> describes it". There's no "official" badge. Doors that check out still open straight through, so you
+see the card only when the Airlock shows, which is why step 1 turns asking on. Tried in BitBrowser's tests (107 of
+107) and the kit's, not on a Quest.
+
+1. **Turn asking on:** in BitBrowser, update to 19o. Open the menu's settings and turn on "Ask at each door".
+2. **A door:** go to the Grove and walk into its door to the Gallery.
+   - Expect: the Airlock shows "The Gallery", a line about it and its picture, with a label naming who describes it.
+3. **Through:** press to continue.
+   - Expect: you arrive in the Gallery as before.
+4. **Turn asking off again** if you prefer doors straight through.
+
+**Say:** whether the card showed, whether the picture loaded, and what its label said.

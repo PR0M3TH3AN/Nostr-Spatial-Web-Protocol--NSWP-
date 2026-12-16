@@ -108,7 +108,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.163.0";
+  var KIT_VERSION = "0.164.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -16614,6 +16614,16 @@ ${e.o.says}`;
     }
   };
 
+  // packages/sdk/src/door-card.ts
+  var DOOR_CARD = {
+    /** The title's most characters: a door's sign. */
+    title: 60,
+    /** The summary's most characters. */
+    summary: 280,
+    /** The most the card's JSON may be with its announcement in; past it the announcement is left out. */
+    bytes: 12 * 1024
+  };
+
   // packages/sdk/src/index.ts
   var RETURN_KEY = "nswp:return-airlock";
   var SIGNER_KEY = "nswp:signer";
@@ -16974,7 +16984,7 @@ ${e.o.says}`;
         await new Promise((done) => setTimeout(done, 0));
         let answer;
         try {
-          answer = browser.navigate(dest, handed);
+          answer = opts.card ? browser.navigate(dest, handed, opts.card) : browser.navigate(dest, handed);
         } catch {
           answer = false;
         }

@@ -9,7 +9,7 @@
 // It exits with the first failure's code, or 0 when both pass. Read it from the script itself: piped through `| tail`,
 // a shell gives tail's exit.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,9 +22,37 @@ export const READ_BY = {
   "packages/sdk/package.json": ["packages/sdk/test/entries.test.ts", "packages/sdk/test/pins.test.ts", "packages/sdk/test/arrive-immersive.test.ts"],
 };
 
-/** The tests to run for what changed: those that import a changed code file (by vitest), and these, that read one. */
-export function readTests(changed) {
-  return [...new Set(changed.flatMap((f) => READ_BY[f] ?? []))];
+/**
+ * The tests that read a changed file's text, found rather than listed: a test that reads files (`readFileSync`) and
+ * names the file, its last part in quotes or after a slash (`src("index.ts")`, `join(sdk, "src", "index.ts")`,
+ * `"../src/index.ts"`). Many tests hold source text to a line the owner drew; a list kept by hand fell behind them:
+ * #1799 changed `packages/sdk/src/index.ts`, `bridge.test.ts` holds its words, and nothing ran it until kit 0.164.0's
+ * gate. It may run a test or two more than needed (two `index.ts`), never one fewer that names the file.
+ */
+export function readersOf(changed, tests) {
+  const found = new Set();
+  for (const f of changed) {
+    if (/\.test\.ts$/.test(f)) continue;
+    const name = f.split("/").pop();
+    const named = new RegExp(`["'\`/]${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`);
+    for (const t of tests) if (t.text.includes("readFileSync") && named.test(t.text)) found.add(t.file);
+  }
+  return [...found];
+}
+
+/** The repository's tests, as vitest collects them (vitest.config.mjs's TEST_FILES), with their text. */
+const repoTests = () =>
+  execFileSync("git", ["ls-files", "--", ":(glob)packages/*/test/**/*.test.ts"], { cwd: root, encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean)
+    .map((file) => ({ file, text: readFileSync(join(root, file), "utf8") }));
+
+/**
+ * The tests to run for what changed beyond those that import a changed code file (vitest's): those READ_BY names, and
+ * those found to read one (`readersOf`).
+ */
+export function readTests(changed, tests = repoTests()) {
+  return [...new Set([...changed.flatMap((f) => READ_BY[f] ?? []), ...readersOf(changed, tests)])].sort();
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -60,7 +88,7 @@ function main() {
   } else console.log("\nNo code changed: no tests to run for it.");
   const reading = readTests(changed).filter((f) => existsSync(join(root, f)));
   if (reading.length) {
-    const tests = step(`the tests that read what changed (${changed.filter((f) => READ_BY[f]).join(", ")})`, "npx", ["vitest", "run", ...reading]);
+    const tests = step(`the tests that read what changed (${reading.length}: ${reading.map((f) => f.split("/").pop()).join(", ")})`, "npx", ["vitest", "run", ...reading]);
     failed ||= tests;
   }
   console.log(failed ? `\ncheck:changed failed (exit ${failed})` : "\ncheck:changed passed");
