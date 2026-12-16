@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **`check:changed` runs the tests that read a changed file, not only those that import it** (`READ_BY` in `scripts/check-changed.mjs`; `docs/fleet.md` rule 16). A change to the kit's `package.json` exports alone ran no test, so the entries test stayed red on main from #1783 until #1785.
+- **`check:changed` runs the tests that read a changed file, not only those that import it** (`READ_BY` in `scripts/check-changed.mjs`; `docs/fleet.md` rule 16). A change to the kit's `package.json` exports alone ran no test, so the entries test stayed red on main from #1783 until #1785. It also runs the gate's static checks (`check-trials-sealed`, `check-test-files`) every time: the voice trial's unsealed launch stopped 0.163.0's gate (#1789).
 
 - **A world adds its own headset session features** (`sessionFeatures`, `sessionInit` and `arriveImmersive({ features })` in `packages/sdk/src/arrive.ts`, also from `nswp-sdk/three`; `addViewControls`; docs/controls-kit.md, "A world's own session features"): every session the kit asks for (on arriving, at a press, and in the browser's own `offerSession`) asked for `local-floor` and `hand-tracking` and nothing a world could add, so COMBATRIG wrapped `navigator.xr.requestSession` to ask for `"layers"`, which three's projection layers and multiview need. A world now names them (`sessionFeatures("layers")`, before `arriveImmersive` asks), and every ask carries them, always optional: a browser without one still gives the session. With none added, every ask is as before.
 

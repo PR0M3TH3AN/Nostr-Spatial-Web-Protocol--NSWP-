@@ -1,4 +1,5 @@
-// The checks a pull request runs (fleet rule 16): the type check, and the tests of the files it changed, against
+// The checks a pull request runs (fleet rule 16): the type check, the gate's static checks, the tests of the files it
+// changed and the tests that read a changed file no test imports (READ_BY), against
 // origin/main. Not the full gate, which runs once, at a release. Light enough to take no lock (rule 14): run it as
 // often as you like.
 //
@@ -47,6 +48,12 @@ function main() {
   };
 
   let failed = step("the type check", "npm", ["run", "typecheck"]);
+  // The gate's two static checks, under a second each, every time: a trial launching an unsealed browser (#1789) and a
+  // test file vitest wouldn't collect stopped kit 0.163.0's gate, and neither is a test any change imports.
+  for (const [words, script] of [["every trial's browser sealed (check-trials-sealed)", "scripts/check-trials-sealed.mjs"], ["the test files where vitest collects them (check-test-files)", "scripts/check-test-files.mjs"]]) {
+    const status = step(words, "node", [script]);
+    failed ||= status;
+  }
   if (code.length) {
     const tests = step(`the tests of what changed (vitest related, ${code.length} files)`, "npx", ["vitest", "related", "--run", "--passWithNoTests", ...code]);
     failed ||= tests;

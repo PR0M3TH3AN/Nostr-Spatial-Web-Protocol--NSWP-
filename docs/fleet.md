@@ -225,7 +225,9 @@ the same way. The orchestrator says what is live.
       its checks ran without the kit's entries test, which reads that list, and main's tests stayed red until #1785,
       found before a release's gate stopped on it. `npm run check:changed` now also runs the tests that read such a
       file (`READ_BY` in `scripts/check-changed.mjs`). Whoever adds a test that reads a file rather than importing
-      it adds the file there.
+      it adds the file there. The same day, 0.163.0's gate stopped again on `check-trials-sealed` (the voice trial
+      sealed by rules of its own, outside its launch call; #1789): `check:changed` now runs the gate's two static
+      checks, `check-trials-sealed` and `check-test-files`, every time. They take under a second.
 
 17. **A trial meets what the live site sends** (the orchestrator,
     2026-12-01, after a fault that was live for days). A browser trial
