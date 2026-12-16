@@ -15,6 +15,7 @@ import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
 import { keepOpen, refuseShortcuts } from "nswp-sdk/keep-open";
 import { savedStories, type Conversation, type DialogueHost, type StoryStore } from "nswp-sdk/dialogue";
+import type { MadeStatus, Voice, VoiceSpec } from "nswp-sdk/voice";
 import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
@@ -105,8 +106,11 @@ export interface WorldKit {
    * write it. `host` is the rest of what the conversation may ask of the world (`DialogueHost`). `face`, a Docent's
    * (`createDocent`), speaks each line as it is said. `who` stands where its origin is and is what a press meets: for a
    * Docent (posed from its head, its group left at the origin), an unseen body standing where its head is.
+   * `voice` (docs/controls-kit.md, "A character's voice"): its lines heard too, in the voice its name draws (`true`) or
+   * one given (`"woman"`, or the numbers). Only in a world whose sites.json entry says `"voice": true`, which serves the
+   * voice's files; anywhere else it is only shown.
    */
-  talk(o: { who: THREE.Object3D; name: string; conversation: Conversation; says?: string; show?: (line: string) => string; face?: { speaking(seconds: number): void }; host?: Partial<Omit<DialogueHost, "world" | "visitor" | "store">> }): Talk;
+  talk(o: { who: THREE.Object3D; name: string; conversation: Conversation; says?: string; show?: (line: string) => string; face?: { speaking(seconds: number): void }; host?: Partial<Omit<DialogueHost, "world" | "visitor" | "store">>; voice?: true | VoiceSpec }): Talk;
   /** One builder for everything that stays still. Its tone is this world's metal. */
   builder: MeshBuilder;
   /** This world's metal with a little of its accent in it: for seats, leaves, things to notice. */
@@ -362,7 +366,9 @@ type TestHooks = {
   /** A trial's: a kit bench at (x, z) facing `facing`, `length` long, as a world's code would make one (`kit.bench`): its seat's number. */
   addSeat?: (x: number, z: number, facing: number, says?: string, length?: number) => number;
   /** A trial's: a plain figure at (x, z) that talks this conversation (`kit.talk`), as a world's code would make one; its talk. */
-  addTalk?: (x: number, z: number, conversation: Conversation, name?: string) => Talk;
+  addTalk?: (x: number, z: number, conversation: Conversation, name?: string, voice?: true | VoiceSpec) => Talk;
+  /** How the world's voice stands (`kit.talk`'s `voice`): lines made and played, and how loud the last was where it left; null before any character asked for it. */
+  voice?: () => Promise<MadeStatus | null>;
   /** Each character that talks here (`kit.talk`), in the order made: its panel, and whether its face is speaking (null: no face, or one that doesn't say). */
   talks?: () => (TalkView & { speaking: boolean | null })[];
   /** Where the `i`th character's line hangs in the room (`Talk.whereIs`), or null. */
@@ -988,6 +994,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const talks = new Set<Talk>();
   const talkFaces = new Map<Talk, { speaking(seconds: number): void; isSpeaking?: boolean }>();
   let stories: Promise<StoryStore> | null = null;
+  // The world's one voice for its characters (nswp-sdk/voice), loaded when a character first asks for it: a world
+  // whose characters don't speak never fetches it. Heard through the world's own sounds, at the visitor's volume.
+  let voiceLoad: Promise<Voice> | null = null;
+  const worldVoice = () =>
+    (voiceLoad ??= import("nswp-sdk/voice").then((m) =>
+      m.createVoice({ out: { context: sounds.context as AudioContext, destination: sounds.input("effects") } }),
+    ));
   const kit: WorldKit = {
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
     editMenu: (tab) => hud.setOpen(true, tab),
@@ -1019,6 +1032,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         ...(t.says ? { says: t.says } : {}),
         ...(t.show ? { show: t.show } : {}),
         ...(t.face ? { face: t.face } : {}),
+        ...(t.voice
+          ? {
+              voice: worldVoice().then((v) => {
+                if (t.voice !== true) v.give(t.name, t.voice!);
+                return v;
+              }),
+            }
+          : {}),
         // One story for each world, in the visitor's own saves: the save is theirs, so `visitor` isn't part of it.
         host: { ...t.host, world: cfg.site, visitor: "visitor", store: (stories ??= savedStories(worldSaves())) },
         camera,
@@ -2170,7 +2191,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     kit.bench([x, 0, z], { facing, ...(says ? { says } : {}), ...(length !== undefined ? { length } : {}) });
     return seats.list.length - 1;
   };
-  hooks.addTalk = (x, z, conversation, name = "Guide") => {
+  hooks.voice = () => (voiceLoad ? voiceLoad.then((v) => v.status()) : Promise.resolve(null));
+  hooks.addTalk = (x, z, conversation, name = "Guide", voice) => {
     // A plain figure: a body a ray can meet, standing on the floor and facing where the visitor came in.
     const who = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.2, 4, 12), new THREE.MeshStandardMaterial({ color: kit.accent, roughness: 0.6 }));
@@ -2179,7 +2201,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     who.name = "nswp-trial-talker";
     who.position.set(x, floorY, z);
     scene.add(who);
-    return kit.talk({ who, name, conversation });
+    return kit.talk({ who, name, conversation, ...(voice ? { voice } : {}) });
   };
   hooks.talks = () => [...talks].map((t) => ({ ...t.describe(), speaking: typeof talkFaces.get(t)?.isSpeaking === "boolean" ? talkFaces.get(t)!.isSpeaking! : null }));
   hooks.talkLine = (i, line) => [...talks][i]?.whereIs(line) ?? null;

@@ -13,3 +13,17 @@ export function webassemblyOf(name, place) {
 
 /** A site's `script-src`: its own scripts, and compiling WebAssembly where it runs some. */
 export const scriptSrc = (webassembly) => (webassembly ? "script-src 'self' 'wasm-unsafe-eval'" : "script-src 'self'");
+
+/**
+ * Whether a site of ours speaks with the kit's voice (`nswp-sdk/voice`; docs/backlog/dialogue-into-the-kit.md, PR 4):
+ * its sites.json entry's `voice`, true, false or absent. On, the voice's files (packages/sdk/assets/voice/, with their
+ * licences) are served at voice/kit/; off, none of them is in the site. The voice runs WebAssembly, so it is refused
+ * where the site doesn't also say `"webassembly": true`: the content rules are said in one place, by hand.
+ */
+export function voiceOf(name, place) {
+  const said = place?.voice;
+  if (said === undefined || said === false) return false;
+  if (said !== true) throw new Error(`sites.json: ${name}'s "voice" must be true or false, or left out.`);
+  if (!webassemblyOf(name, place)) throw new Error(`sites.json: ${name} has "voice": true, which runs WebAssembly: it needs "webassembly": true too.`);
+  return true;
+}
