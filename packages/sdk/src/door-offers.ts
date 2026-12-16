@@ -62,6 +62,9 @@ export interface DoorOffers {
 }
 
 const tileGeo = new THREE.PlaneGeometry(OFFER_TILE, OFFER_TILE);
+/** A tile itself, drawn by nothing: what rays are tested against. Its picture is drawn in the door's column (`drawColumn`). */
+const TARGET = new THREE.MeshBasicMaterial({ visible: false });
+TARGET.name = "nswp offer tile (ray target)";
 
 /**
  * How many tile pictures no door shows any more are kept, to be shown again without drawing them again. A tile's
@@ -71,17 +74,74 @@ const tileGeo = new THREE.PlaneGeometry(OFFER_TILE, OFFER_TILE);
  */
 export const OFFER_TILES_KEPT = 64;
 
+/**
+ * The tile sheet. Every tile picture a door shows has a cell on a shared page (`SHEET`² pixels, cells of `CELL`²), so
+ * a door's whole column is one mesh and one draw, where each tile was a mesh and a draw of its own: six draws an eye a
+ * door, eighteen of the workshop's fifty-seven with three doors in view (`npm run budget`, 2026-12-16). A page is made on
+ * the graphics card empty and never sent whole: a cell is sent on its own (`copyTextureToTexture`), the first time a
+ * column showing it is drawn, as the label atlas sends its rectangles (label-atlas.ts).
+ */
+const CELL = 128;
+const SHEET = 1024;
+const PER_ROW = SHEET / CELL;
+/** A page of the sheet: its texture, the one material every column drawing from it shares, and its cells not in use. */
+interface SheetPage {
+  index: number;
+  texture: THREE.DataTexture;
+  material: THREE.MeshBasicMaterial;
+  free: number[];
+}
+const pages: SheetPage[] = [];
+/** A tile picture: its canvas, where it is on the sheet, how many doors show it, and whether its cell has been sent. */
+interface Tile {
+  canvas: HTMLCanvasElement;
+  page: SheetPage;
+  cell: number;
+  users: number;
+  sent: boolean;
+}
 /** The tile pictures drawn, by what they show: how many doors show each, and those none does, oldest first. */
-const tiles = new Map<string, { texture: THREE.CanvasTexture; users: number }>();
+const tiles = new Map<string, Tile>();
 const tileKey = (icon: IconName, on: boolean, color: THREE.Color, pointed: boolean) => `${icon}|${on ? 1 : 0}|${pointed ? 1 : 0}|${color.getHexString()}`;
-function takeTile(icon: IconName, on: boolean, color: THREE.Color, pointed: boolean): { key: string; texture: THREE.CanvasTexture } {
+
+function newPage(): SheetPage {
+  // Made on the graphics card empty, never sent whole: each cell is sent on its own.
+  const texture = new THREE.DataTexture(null, SHEET, SHEET, THREE.RGBAFormat, THREE.UnsignedByteType);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.flipY = true;
+  texture.unpackAlignment = 4;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.source.dataReady = false;
+  texture.name = `nswp offer tiles page ${pages.length}`;
+  texture.needsUpdate = true;
+  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false });
+  material.name = "nswp offer tiles";
+  const page: SheetPage = { index: pages.length, texture, material, free: Array.from({ length: PER_ROW * PER_ROW }, (_, i) => i) };
+  pages.push(page);
+  return page;
+}
+/** A cell for a new picture: a free one, else the oldest picture no door shows gives up its own, else a new page. */
+function takeCell(): { page: SheetPage; cell: number } {
+  for (const page of pages) if (page.free.length) return { page, cell: page.free.shift()! };
+  for (const [k, t] of tiles) {
+    if (t.users > 0) continue;
+    tiles.delete(k);
+    return { page: t.page, cell: t.cell };
+  }
+  const page = newPage();
+  return { page, cell: page.free.shift()! };
+}
+function takeTile(icon: IconName, on: boolean, color: THREE.Color, pointed: boolean): { key: string; tile: Tile } {
   const key = tileKey(icon, on, color, pointed);
   let tile = tiles.get(key);
   if (tile) tiles.delete(key); // to the end: the most recently used
-  else tile = { texture: tileTexture(icon, on, color, pointed), users: 0 };
+  else tile = { canvas: tileCanvas(icon, on, color, pointed), ...takeCell(), users: 0, sent: false };
   tile.users++;
   tiles.set(key, tile);
-  return { key, texture: tile.texture };
+  return { key, tile };
 }
 function giveTile(key: string | undefined): void {
   const tile = key ? tiles.get(key) : undefined;
@@ -93,18 +153,69 @@ function giveTile(key: string | undefined): void {
     if (idle <= OFFER_TILES_KEPT) break;
     if (t.users > 0) continue;
     tiles.delete(k);
-    t.texture.dispose();
+    t.page.free.push(t.cell);
     idle--;
   }
 }
+/** A cell's rectangle on its page, in UV (bottom left origin), drawn half a pixel in from its edges. */
+function cellUV(cell: number): [u0: number, v0: number, u1: number, v1: number] {
+  const x = (cell % PER_ROW) * CELL;
+  const y = Math.floor(cell / PER_ROW) * CELL; // from the top, as a canvas counts
+  const inset = 0.5;
+  return [(x + inset) / SHEET, 1 - (y + CELL - inset) / SHEET, (x + CELL - inset) / SHEET, 1 - (y + inset) / SHEET];
+}
+/** What copies a cell up: three's renderer (`copyTextureToTexture`), as the label atlas's is. */
+interface SheetRenderer {
+  copyTextureToTexture(src: THREE.Texture, dst: THREE.Texture, srcRegion?: THREE.Box2 | null, dstPosition?: THREE.Vector2 | null): void;
+  domElement?: HTMLCanvasElement;
+}
+let scratch: THREE.CanvasTexture | null = null;
+const at = new THREE.Vector2();
+const watched = new WeakSet<object>();
+/** Send the cells of these tiles not yet on the graphics card. A lost and restored context sends them all again. */
+function sendTiles(renderer: SheetRenderer, shown: Iterable<Tile>): void {
+  const canvas = renderer.domElement;
+  if (canvas && !watched.has(canvas)) {
+    watched.add(canvas);
+    canvas.addEventListener?.("webglcontextrestored", () => {
+      for (const t of tiles.values()) t.sent = false;
+    });
+  }
+  const unsent = [...shown].filter((t) => !t.sent);
+  if (!unsent.length) return;
+  if (!scratch) {
+    const c = document.createElement("canvas");
+    c.width = c.height = CELL;
+    scratch = new THREE.CanvasTexture(c);
+    scratch.colorSpace = THREE.SRGBColorSpace;
+    scratch.flipY = true;
+    scratch.generateMipmaps = false;
+    scratch.minFilter = THREE.LinearFilter;
+  }
+  const pen = (scratch.image as HTMLCanvasElement).getContext("2d")!;
+  unsent.forEach((t, i) => {
+    pen.clearRect(0, 0, CELL, CELL);
+    pen.drawImage(t.canvas, 0, 0);
+    scratch!.needsUpdate = true;
+    // The page's mipmaps are made again once, after its last cell this time.
+    t.page.texture.mipmapsAutoUpdate = !unsent.slice(i + 1).some((o) => o.page === t.page);
+    const x = (t.cell % PER_ROW) * CELL;
+    const y = Math.floor(t.cell / PER_ROW) * CELL;
+    // The page is the right way up as a canvas would be (flipY): a cell's bottom row is counted from the bottom.
+    renderer.copyTextureToTexture(scratch!, t.page.texture, null, at.set(x, SHEET - y - CELL));
+    t.page.texture.mipmapsAutoUpdate = true;
+    t.sent = true;
+  });
+}
+
 /** How many tile pictures are drawn, and how many no door shows: for tests. */
 export function offerTilesInfo(): { drawn: number; idle: number } {
   return { drawn: tiles.size, idle: [...tiles.values()].filter((t) => t.users === 0).length };
 }
 
 /** A tile's picture: a square with the line drawing in it. Lit, it is the door's own colour; dark, a dim outline. */
-function tileTexture(icon: IconName, on: boolean, color: THREE.Color, pointed: boolean): THREE.CanvasTexture {
-  const size = 128;
+function tileCanvas(icon: IconName, on: boolean, color: THREE.Color, pointed: boolean): HTMLCanvasElement {
+  const size = CELL;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const pen = canvas.getContext("2d")!;
@@ -129,10 +240,7 @@ function tileTexture(icon: IconName, on: boolean, color: THREE.Color, pointed: b
   pen.lineJoin = "round";
   pen.strokeStyle = on ? (pointed ? "#ffffff" : css) : pointed ? "rgba(214, 226, 236, 0.8)" : "rgba(160, 174, 186, 0.42)";
   pen.stroke(new Path2D(ICONS[icon]));
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
+  return canvas;
 }
 
 export function createDoorOffers(offers: readonly Offer[] = [], opts: DoorOffersOptions = {}): DoorOffers {
@@ -146,17 +254,48 @@ export function createDoorOffers(offers: readonly Offer[] = [], opts: DoorOffers
   let label: THREE.Sprite | null = null;
   let labelled = "";
 
-  const material = (mesh: THREE.Mesh) => mesh.material as THREE.MeshBasicMaterial;
+  // The column as it is drawn: one mesh, every tile a quad in it with its cell on the sheet (a geometry group a page,
+  // nearly always one). The tiles themselves stay where they stand, drawn by nothing, for rays to find (`targets`).
+  const column = new THREE.Mesh(new THREE.BufferGeometry(), [] as THREE.Material[]);
+  column.name = "offer-tiles";
+  column.onBeforeRender = (renderer) => sendTiles(renderer as unknown as SheetRenderer, shownTiles());
+  group.add(column);
+  const shownTiles = () => targets.map((t) => tiles.get(t.userData.tile as string)).filter((t): t is Tile => !!t);
+  const drawColumn = () => {
+    const quads = targets.map((t) => ({ at: t.position, tile: tiles.get(t.userData.tile as string)! })).filter((q) => q.tile);
+    const used = [...new Set(quads.map((q) => q.tile.page))].sort((a, b) => a.index - b.index);
+    const position: number[] = [];
+    const uv: number[] = [];
+    const index: number[] = [];
+    const geometry = new THREE.BufferGeometry();
+    const h = OFFER_TILE / 2;
+    used.forEach((page, g) => {
+      const first = index.length;
+      for (const { at, tile } of quads) {
+        if (tile.page !== page) continue;
+        const v = position.length / 3;
+        const [u0, v0, u1, v1] = cellUV(tile.cell);
+        position.push(at.x - h, at.y - h, at.z, at.x + h, at.y - h, at.z, at.x + h, at.y + h, at.z, at.x - h, at.y + h, at.z);
+        uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+        index.push(v, v + 1, v + 2, v, v + 2, v + 3);
+      }
+      geometry.addGroup(first, index.length - first, g);
+    });
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(index);
+    geometry.computeBoundingSphere();
+    column.geometry.dispose();
+    column.geometry = geometry;
+    column.material = used.map((p) => p.material);
+    column.visible = quads.length > 0;
+  };
   // A tile's picture is shared with every door showing the same (`takeTile`): given back, never disposed here.
   const paint = (mesh: THREE.Mesh, offer: Offer) => {
     const was = mesh.userData.tile as string | undefined;
-    const { key, texture } = takeTile(OFFER_ICONS[offer.id as keyof typeof OFFER_ICONS], offer.on, color, offer.id === pointed);
+    const { key } = takeTile(OFFER_ICONS[offer.id as keyof typeof OFFER_ICONS], offer.on, color, offer.id === pointed);
     giveTile(was);
     mesh.userData.tile = key;
-    if (material(mesh).map !== texture) {
-      material(mesh).map = texture;
-      material(mesh).needsUpdate = true;
-    }
   };
   const dropLabel = () => {
     if (!label) return;
@@ -182,6 +321,7 @@ export function createDoorOffers(offers: readonly Offer[] = [], opts: DoorOffers
         shown.forEach((o, i) => {
           if (o.id === before || o.id === next) paint(targets[i]!, o);
         });
+        drawColumn();
       }
       const say = words && next ? `${shown.find((o) => o.id === next)!.name}\n${shown.find((o) => o.id === next)!.words}` : "";
       if (say === labelled) return;
@@ -207,21 +347,22 @@ export function createDoorOffers(offers: readonly Offer[] = [], opts: DoorOffers
       for (const mesh of targets.splice(0)) {
         group.remove(mesh);
         giveTile(mesh.userData.tile as string | undefined);
-        material(mesh).dispose();
       }
       pointed = null;
       dropLabel();
       doorOfferPlaces(shown.length).forEach((at, i) => {
-        const mesh = new THREE.Mesh(tileGeo, new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false }));
+        const mesh = new THREE.Mesh(tileGeo, TARGET);
         mesh.name = `offer:${shown[i]!.id}`;
         mesh.position.set(...at);
         paint(mesh, shown[i]!);
         targets.push(mesh);
         group.add(mesh);
       });
+      drawColumn();
     },
     dispose() {
       api.set([]);
+      column.geometry.dispose();
     },
   };
   api.set(offers);

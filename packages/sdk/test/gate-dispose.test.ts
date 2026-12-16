@@ -164,7 +164,7 @@ describe("a hall's doorways drawn without waste (BitPortal's soak trial, 2026-12
     b.setOffers(offers);
     // The second door's tiles: the first's pictures, none drawn.
     expect(made.canvases).toBe(signOnly);
-    expect(b.offers.targets.map((t) => (t.material as THREE.MeshBasicMaterial).map)).toEqual(a.offers.targets.map((t) => (t.material as THREE.MeshBasicMaterial).map));
+    expect(b.offers.targets.map((t) => t.userData.tile)).toEqual(a.offers.targets.map((t) => t.userData.tile));
     // Told the same offers again: the same tiles, nothing drawn.
     const tiles = [...a.offers.targets];
     a.setOffers(worldOffers({ modes: ["immersive-vr"], capabilities: ["rooms"], items: "play" }));
@@ -174,16 +174,70 @@ describe("a hall's doorways drawn without waste (BitPortal's soak trial, 2026-12
     a.offers.point(a.offers.offerOf(a.offers.targets[0]!));
     a.offers.point(null);
     expect(made.canvases).toBeLessThanOrEqual(signOnly + 1);
-    // Taken away: the pictures wait to be shown again, none disposed while a door still shows them.
-    const shared = (a.offers.targets[0]!.material as THREE.MeshBasicMaterial).map!;
-    let gone = false;
-    shared.addEventListener("dispose", () => void (gone = true));
+    // Taken away: the pictures wait to be shown again, kept while a door still shows them.
+    const drawn = offerTilesInfo().drawn;
     a.dispose();
-    expect(gone).toBe(false);
+    expect(offerTilesInfo().drawn).toBe(drawn);
     b.dispose();
-    expect(gone).toBe(false);
+    expect(offerTilesInfo().drawn).toBe(drawn);
     expect(offerTilesInfo().idle).toBeLessThanOrEqual(OFFER_TILES_KEPT);
     expect(drawnForOne).toBeGreaterThan(1);
+  });
+});
+
+describe("a door's offer tiles in one draw (the tile sheet, door-offers.ts)", () => {
+  // A tile's icon is a line drawing (Path2D), which this test's page has none of.
+  beforeEach(() => void ((globalThis as { Path2D?: unknown }).Path2D ??= class {}));
+  it("draws a door's whole column as one mesh from one page, with the tiles left for rays and drawn by nothing", async () => {
+    const { worldOffers } = await import("@nswp/core");
+    const { createPortalGate } = await import("../src/home.js");
+    const offers = worldOffers({ modes: ["immersive-vr"], capabilities: ["rooms"], items: "play" });
+    const a = createPortalGate({ url: "https://a.example/" }, { color: 0x123456 });
+    a.setOffers(offers);
+    const n = a.offers.targets.length;
+    expect(n).toBeGreaterThan(1);
+    const column = a.offers.group.getObjectByName("offer-tiles") as THREE.Mesh;
+    expect(column).toBeTruthy();
+    // One page, one group: one draw for the whole column, where each tile was a draw of its own.
+    const mats = column.material as THREE.Material[];
+    expect(mats).toHaveLength(1);
+    expect(column.geometry.groups).toEqual([{ start: 0, count: 6 * n, materialIndex: 0 }]);
+    expect(column.geometry.getAttribute("position").count).toBe(4 * n);
+    // The tiles stay where they stand, for rays, with a material that draws nothing.
+    for (const t of a.offers.targets) expect((t.material as THREE.Material).visible).toBe(false);
+    // A second door of the same colour draws from the same page: its tiles' cells are the first's.
+    const b = createPortalGate({ url: "https://b.example/" }, { color: 0x123456 });
+    b.setOffers(offers);
+    const columnB = b.offers.group.getObjectByName("offer-tiles") as THREE.Mesh;
+    expect((columnB.material as THREE.Material[])[0]).toBe(mats[0]);
+    expect(Array.from(columnB.geometry.getAttribute("uv").array)).toEqual(Array.from(column.geometry.getAttribute("uv").array));
+    // Pointed at: that tile's quad looks at another cell; the others don't move.
+    const before = Array.from(column.geometry.getAttribute("uv").array);
+    a.offers.point(a.offers.offerOf(a.offers.targets[0]!));
+    const after = Array.from(column.geometry.getAttribute("uv").array);
+    expect(after.slice(0, 8)).not.toEqual(before.slice(0, 8));
+    expect(after.slice(8)).toEqual(before.slice(8));
+    a.dispose();
+    b.dispose();
+  });
+
+  it("sends each cell once, on its own, the first time a column showing it is drawn", async () => {
+    const { worldOffers } = await import("@nswp/core");
+    const { createPortalGate } = await import("../src/home.js");
+    const a = createPortalGate({ url: "https://a.example/" }, { color: 0x654321 });
+    a.setOffers(worldOffers({ modes: ["immersive-vr"], capabilities: ["rooms"], items: "play" }));
+    const column = a.offers.group.getObjectByName("offer-tiles") as THREE.Mesh;
+    const sent: { to: string; x: number; y: number }[] = [];
+    const renderer = { copyTextureToTexture: (_s: THREE.Texture, dst: THREE.Texture, _r: unknown, at: THREE.Vector2) => sent.push({ to: dst.name, x: at.x, y: at.y }) };
+    const draw = () => column.onBeforeRender(renderer as unknown as THREE.WebGLRenderer, new THREE.Scene(), new THREE.PerspectiveCamera(), column.geometry, (column.material as THREE.Material[])[0]!, null as unknown as THREE.Group);
+    draw();
+    expect(sent).toHaveLength(a.offers.targets.length);
+    expect(new Set(sent.map((c) => `${c.x},${c.y}`)).size).toBe(sent.length);
+    for (const c of sent) expect(c.to).toMatch(/^nswp offer tiles page /);
+    // Drawn again (the other eye, the next frame): nothing more is sent.
+    draw();
+    expect(sent).toHaveLength(a.offers.targets.length);
+    a.dispose();
   });
 });
 

@@ -3310,3 +3310,14 @@ their labels as their biggest cost (9 to 19 draws an eye).
   three draws its scene (`scene.onBeforeRender`; a world's own is kept, set
   before or after). Only labels drawn are written, nothing is made new, and a
   page's figures are sent only when something on it changed.
+
+### A door's offer tiles in one draw
+
+The column of tiles beside each door (`createDoorOffers`, door-offers.ts) is drawn as one mesh, one draw a door (a
+draw for each eye in a headset), where each tile was a mesh and a draw of its own: six draws an eye a door, eighteen
+of the workshop's fifty-seven with three doors in view (`npm run budget`). Every tile picture (its icon, lit or
+dark, pointed at or not, in the door's colour) has a 128-pixel cell on a shared 1024 × 1024 page; every door of a
+colour shows the same cells. A page is made empty on the graphics card and never sent whole: each cell is sent on
+its own the first time a column showing it is drawn, as the label atlas sends its rectangles. The tiles themselves
+stay where they stand, drawn by nothing (`targets`, for rays, and `offerOf` as before), so pointing and the words
+in front of the door are unchanged. Nothing changes for a world or a client that adds a door's offers.
