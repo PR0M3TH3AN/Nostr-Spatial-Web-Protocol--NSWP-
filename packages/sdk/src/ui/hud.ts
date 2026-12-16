@@ -2649,7 +2649,25 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
     stay(whole);
   });
-  const stop = controls.subscribe(draw);
+  // At most one redraw a frame for what the controls say changed (Performance, 2026-12-15): on Cyberspace's arrival the
+  // HUD redrew 15 to 50 times a second, 113 of 270 redraws within a frame of the last, each building the whole view. The
+  // first change in a frame draws at once, as before; any more in that frame are drawn once, at the next frame. Draws the
+  // HUD asks for itself (a press, opening a tab) and the slow tick are unchanged.
+  let framed = false;
+  let queued = false;
+  const drawSoon = () => {
+    if (typeof requestAnimationFrame !== "function") return draw();
+    if (framed) return void (queued = true);
+    framed = true;
+    requestAnimationFrame(() => {
+      framed = false;
+      if (!queued) return;
+      queued = false;
+      drawSoon();
+    });
+    draw();
+  };
+  const stop = controls.subscribe(drawSoon);
   // Something in the world asks for the menu on one of its sections: pressing someone's picture asks for People.
   // The page is given the keys while the chat is open with nothing holding them: they go to the box to write in.
   // A page in a frame can't take the keys for itself (a browser lets it only at a press in it), so when the chat is
