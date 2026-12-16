@@ -1,4 +1,5 @@
-// The checks a pull request runs (fleet rule 16): the type check, and the tests of the files it changed, against
+// The checks a pull request runs (fleet rule 16): the type check, the gate's static checks, the tests of the files it
+// changed and the tests that read a changed file no test imports (READ_BY), against
 // origin/main. Not the full gate, which runs once, at a release. Light enough to take no lock (rule 14): run it as
 // often as you like.
 //
@@ -12,27 +13,56 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const base = process.argv.slice(2).find((a) => !a.startsWith("-")) ?? "origin/main";
-const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
-
-// Changed since where this branch left `base`, and what is changed here and not yet committed.
-const changed = [...new Set([...git("diff", "--name-only", "--diff-filter=ACMR", `${base}...HEAD`), ...git("diff", "--name-only", "--diff-filter=ACMR", "HEAD"), ...git("ls-files", "--others", "--exclude-standard")])];
-const code = changed.filter((f) => /^(packages|sites|scripts|engines)\/.*\.(ts|mts|mjs|js)$/.test(f) && !/(^|\/)(dist|node_modules)\//.test(f) && !/\.min\.js$/.test(f) && !/^engines\/.*nswp-engine\.js$/.test(f) && existsSync(join(root, f)));
-console.log(`check:changed against ${base}: ${changed.length} files changed, ${code.length} of them code`);
-
-const step = (words, cmd, args) => {
-  console.log(`\n── ${words}`);
-  const done = spawnSync(cmd, args, { cwd: root, stdio: "inherit" });
-  const status = done.status ?? 1;
-  console.log(status === 0 ? `✔ ${words}` : `✘ ${words} (exit ${status})`);
-  return status;
+/**
+ * Files that no test imports but some tests read, each with those tests. `vitest related` follows imports only, so a
+ * change to one of these alone ran nothing: #1783 added `./voice` to the kit's exports, and the test of the kit's
+ * entries, which reads that list, stayed red on main until #1785. A file a test reads goes here with that test.
+ */
+export const READ_BY = {
+  "packages/sdk/package.json": ["packages/sdk/test/entries.test.ts", "packages/sdk/test/pins.test.ts", "packages/sdk/test/arrive-immersive.test.ts"],
 };
 
-let failed = step("the type check", "npm", ["run", "typecheck"]);
-if (code.length) {
-  const tests = step(`the tests of what changed (vitest related, ${code.length} files)`, "npx", ["vitest", "related", "--run", "--passWithNoTests", ...code]);
-  failed ||= tests;
-} else console.log("\nNo code changed: no tests to run for it.");
-console.log(failed ? `\ncheck:changed failed (exit ${failed})` : "\ncheck:changed passed");
-process.exit(failed);
+/** The tests to run for what changed: those that import a changed code file (by vitest), and these, that read one. */
+export function readTests(changed) {
+  return [...new Set(changed.flatMap((f) => READ_BY[f] ?? []))];
+}
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+
+function main() {
+  const base = process.argv.slice(2).find((a) => !a.startsWith("-")) ?? "origin/main";
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+
+  // Changed since where this branch left `base`, and what is changed here and not yet committed.
+  const changed = [...new Set([...git("diff", "--name-only", "--diff-filter=ACMR", `${base}...HEAD`), ...git("diff", "--name-only", "--diff-filter=ACMR", "HEAD"), ...git("ls-files", "--others", "--exclude-standard")])];
+  const code = changed.filter((f) => /^(packages|sites|scripts|engines)\/.*\.(ts|mts|mjs|js)$/.test(f) && !/(^|\/)(dist|node_modules)\//.test(f) && !/\.min\.js$/.test(f) && !/^engines\/.*nswp-engine\.js$/.test(f) && existsSync(join(root, f)));
+  console.log(`check:changed against ${base}: ${changed.length} files changed, ${code.length} of them code`);
+
+  const step = (words, cmd, args) => {
+    console.log(`\n── ${words}`);
+    const done = spawnSync(cmd, args, { cwd: root, stdio: "inherit" });
+    const status = done.status ?? 1;
+    console.log(status === 0 ? `✔ ${words}` : `✘ ${words} (exit ${status})`);
+    return status;
+  };
+
+  let failed = step("the type check", "npm", ["run", "typecheck"]);
+  // The gate's two static checks, under a second each, every time: a trial launching an unsealed browser (#1789) and a
+  // test file vitest wouldn't collect stopped kit 0.163.0's gate, and neither is a test any change imports.
+  for (const [words, script] of [["every trial's browser sealed (check-trials-sealed)", "scripts/check-trials-sealed.mjs"], ["the test files where vitest collects them (check-test-files)", "scripts/check-test-files.mjs"]]) {
+    const status = step(words, "node", [script]);
+    failed ||= status;
+  }
+  if (code.length) {
+    const tests = step(`the tests of what changed (vitest related, ${code.length} files)`, "npx", ["vitest", "related", "--run", "--passWithNoTests", ...code]);
+    failed ||= tests;
+  } else console.log("\nNo code changed: no tests to run for it.");
+  const reading = readTests(changed).filter((f) => existsSync(join(root, f)));
+  if (reading.length) {
+    const tests = step(`the tests that read what changed (${changed.filter((f) => READ_BY[f]).join(", ")})`, "npx", ["vitest", "run", ...reading]);
+    failed ||= tests;
+  }
+  console.log(failed ? `\ncheck:changed failed (exit ${failed})` : "\ncheck:changed passed");
+  process.exit(failed);
+}

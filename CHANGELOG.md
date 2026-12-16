@@ -6,6 +6,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **A door's offer tiles in one draw** (`packages/sdk/src/door-offers.ts`; docs/controls-kit.md, "A door's offer tiles in one draw"): the column of tiles beside each door, eight tiles and eight draws an eye a door, is one mesh and one draw, its pictures in cells of a shared 1024² page (one cell for each icon, lit or dark, pointed at or not, in a door's colour, shared by every door of that colour), each cell sent to the graphics card on its own. The tiles stay where they were for rays, drawn by nothing (`targets`, `offerOf`), so pointing and its words are as before. Draws an eye at the arrival (`npm run budget`): the workshop 57 to 36 (it was over the budget of 50, facing three doors), the gallery 50 to 36, the grove 44 to 30.
 
+- **`check:changed` runs the tests that read a changed file, not only those that import it** (`READ_BY` in `scripts/check-changed.mjs`; `docs/fleet.md` rule 16). A change to the kit's `package.json` exports alone ran no test, so the entries test stayed red on main from #1783 until #1785. It also runs the gate's static checks (`check-trials-sealed`, `check-test-files`) every time: the voice trial's unsealed launch stopped 0.163.0's gate (#1789).
+
 ## 0.163.0
 
 - **The kit's plugin, cut for kit 0.163.0** (`plugins/bitportal-kit/`, version 0.163.0): changed since kit 0.162.0: a-game-with-items, add-the-kit-to-an-existing-site, check-in-every-mode, doors-and-announcing. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
