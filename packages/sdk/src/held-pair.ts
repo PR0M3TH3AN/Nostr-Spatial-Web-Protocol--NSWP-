@@ -39,10 +39,10 @@ interface ScenePair {
   /** The sides left out of this drawing, to be put back once it is drawn. */
   hidden: THREE.Mesh[];
 }
-const scenes = new WeakMap<THREE.Scene, ScenePair>();
+const pairScenes = new WeakMap<THREE.Scene, ScenePair>();
 
 /** Drawn only where three would draw it: it and everything over it visible, up to `scene`. */
-function shownIn(o: THREE.Object3D | null, scene: THREE.Scene): boolean {
+function pairShownIn(o: THREE.Object3D | null, scene: THREE.Scene): boolean {
   let top: THREE.Object3D | null = null;
   for (; o; o = o.parent) {
     if (!o.visible) return false;
@@ -99,14 +99,14 @@ function makePair(left: HeldSideDrawn, right: HeldSideDrawn): Pair {
   return { left, right, mesh, at };
 }
 
-const toPair = new THREE.Matrix4();
-const a = new THREE.Vector3();
-const b = new THREE.Vector3();
-function frame(_renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
-  const own = scenes.get(scene);
+const pairToOwn = new THREE.Matrix4();
+const pairLeftAt = new THREE.Vector3();
+const pairRightAt = new THREE.Vector3();
+function pairFrame(_renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+  const own = pairScenes.get(scene);
   if (!own) return;
   const { left, right } = own;
-  const both = !!left && !!right && shownIn(left.one, scene) && shownIn(right.one, scene) && (left.one.material as THREE.Material).visible && (right.one.material as THREE.Material).visible;
+  const both = !!left && !!right && pairShownIn(left.one, scene) && pairShownIn(right.one, scene) && (left.one.material as THREE.Material).visible && (right.one.material as THREE.Material).visible;
   if (own.pair && (!both || own.pair.left !== left || own.pair.right !== right)) {
     own.pair.mesh.visible = false;
     if (both) {
@@ -132,18 +132,18 @@ function frame(_renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
   pair.mesh.visible = true;
   if (!pair.mesh.visible) return;
   // Between the grips, and every part's place in the pair's own space.
-  pair.mesh.position.addVectors(a.setFromMatrixPosition(left!.one.matrixWorld), b.setFromMatrixPosition(right!.one.matrixWorld)).multiplyScalar(0.5);
+  pair.mesh.position.addVectors(pairLeftAt.setFromMatrixPosition(left!.one.matrixWorld), pairRightAt.setFromMatrixPosition(right!.one.matrixWorld)).multiplyScalar(0.5);
   pair.mesh.updateMatrixWorld(true);
-  toPair.copy(pair.mesh.matrixWorld).invert();
+  pairToOwn.copy(pair.mesh.matrixWorld).invert();
   const parts = [...left!.parts, ...right!.parts];
-  parts.forEach((p, k) => pair.at[k]!.multiplyMatrices(toPair, p.matrixWorld));
+  parts.forEach((p, k) => pair.at[k]!.multiplyMatrices(pairToOwn, p.matrixWorld));
   for (const s of [left!, right!]) {
     s.one.visible = false;
     own.hidden.push(s.one);
   }
 }
-function frameEnd(_renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
-  const own = scenes.get(scene);
+function pairFrameEnd(_renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+  const own = pairScenes.get(scene);
   if (!own) return;
   for (const o of own.hidden) o.visible = true;
   own.hidden.length = 0;
@@ -152,20 +152,20 @@ function frameEnd(_renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
 /** A side that drew itself in `scene`: listed there (the newest of its side), and the scene's frames watched. */
 export function heldSideDrawn(scene: THREE.Scene | null | undefined, side: HeldSideDrawn): void {
   if (!scene?.isScene) return;
-  let own = scenes.get(scene);
+  let own = pairScenes.get(scene);
   if (!own) {
     const root = new THREE.Group();
     root.name = "nswp-held-pair";
     root.userData.nswpNoHit = true;
     own = { root, left: null, right: null, pair: null, hidden: [] };
-    scenes.set(scene, own);
-    onSceneFrame(scene, frame);
-    onSceneFrameEnd(scene, frameEnd);
+    pairScenes.set(scene, own);
+    onSceneFrame(scene, pairFrame);
+    onSceneFrameEnd(scene, pairFrameEnd);
   }
   own[side.side] = side;
 }
 
 /** For tests and trials: the pair's mesh drawing in `scene`, if any. */
 export function heldPairOf(scene: THREE.Scene): THREE.Mesh | null {
-  return scenes.get(scene)?.pair?.mesh ?? null;
+  return pairScenes.get(scene)?.pair?.mesh ?? null;
 }
