@@ -87,6 +87,12 @@ export type Site = {
   path?: number[][];
   growth?: number;
   follow?: number;
+  // Outward wall bearing in tenths of a degree. Path offsets are then
+  // [along wall, upward, 0] in mm, so stamps turn with their new support.
+  wallAngle?: number;
+  // One-based support. Attached coordinates are metres converted to mm
+  // in its local, unscaled frame. Never carry the id into a kit.
+  support?: number;
   damage?: number;
   kind: (typeof types)[number];
   x: number;
@@ -272,6 +278,11 @@ export function sites(list?: Site[]) {
       (!Array.isArray(p.path) || p.path.length > 80 || p.path.some((q) => !Array.isArray(q) || q.length !== 3))
     )
       throw Error("Invalid painted path.");
+    if (p.kind === "Paint" && p.support !== undefined &&
+        !["Crate", "Gate", "Lift"].includes(list[n(p.support, 1, 24) - 1]?.kind))
+      throw Error("Missing particle support.");
+    if (p.kind === "Paint" && p.support && p.wallAngle !== undefined && p.wallAngle % 900)
+      throw Error("Paint one side of the support.");
     if (p.track && !["Gate", "Lift", "Gust", "Valve", "Glass", "Emitter"].includes(p.kind))
       throw Error("Static effect.");
     return {
@@ -316,6 +327,8 @@ export function sites(list?: Site[]) {
       ...(p.track ? { track: track(p.track) } : {}),
       ...(p.kind === "Gust" ? { force: n(p.force ?? 80, 0, 100), feather: n(p.feather ?? 35, 0, 100) } : {}),
       ...(p.kind === "Mask" ? { shape: pick(volumes, p.shape ?? "Box"), inside: p.inside === true } : {}),
+      ...(p.kind === "Paint" && p.support !== undefined ? { support: p.support } : {}),
+      ...(p.kind === "Paint" && p.wallAngle !== undefined ? { wallAngle: n(p.wallAngle, 0, 3599) } : {}),
       ...(p.kind === "Paint" && p.follow !== undefined ? { follow: n(p.follow, 0, 1) } : {}),
       ...((p.kind === "Paint" || p.kind === "Emitter") && p.damage !== undefined
         ? { damage: n(p.damage, 0, 100) }
@@ -348,7 +361,7 @@ export function readEffects(o: Effects) {
       ...(o.shade.fire !== undefined ? { fire: n(o.shade.fire, 0, 200) } : {}),
     };
   if (o.stamp) {
-    const sample = sites([{ ...o.stamp, x: 0, y: 0, z: 0 }])![0];
+    const sample = sites([{ ...o.stamp, support: undefined, x: 0, y: 0, z: 0 }])![0];
     if (sample.kind === "Cable") sample.pinA = sample.pinB = 0;
     e.stamp = sample;
   }

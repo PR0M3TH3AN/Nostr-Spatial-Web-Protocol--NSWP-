@@ -25,7 +25,14 @@ export function maskTest(sites: Site[], signal: (channel: number) => boolean) {
 // Rasterize a narrow stroke once per edit or gate change. Traverse from the ignition end
 // using only four neighbours. Sparse cells cap work even for a stroke across the whole map.
 type Cell = { point: T.Vector3; links: Cell[]; distance: number; seen: boolean };
+export function wallNormal(angle: number) {
+  const a = (angle * Math.PI) / 1800;
+  return new T.Vector3(Math.sin(a), 0, Math.cos(a));
+}
 export function bakeStroke(s: Site, surface?: Pick<FireSurfaces, "project" | "blocked">) {
+  const normal = s.wallAngle === undefined ? undefined : wallNormal(s.wallAngle);
+  const along = normal ? new T.Vector3(normal.z, 0, -normal.x) : undefined;
+  const axis = normal ? 1 : 2;
   const radius = s.w * 0.0005,
     step = Math.max(0.16, radius / 5);
   const cells = new Map<number, Cell>();
@@ -33,7 +40,7 @@ export function bakeStroke(s: Site, surface?: Pick<FireSurfaces, "project" | "bl
   const path = [[0, 0, 0], ...(s.path ?? [])];
   const key = (i: number, j: number) => i * 4096 + j;
   const seed = new T.Vector3(s.x, s.y, s.z).multiplyScalar(0.001);
-  if (surface && !surface.project(seed)) return [];
+  if (surface && !surface.project(seed, normal)) return [];
   const origin: Cell = { point: seed, links: [], distance: 0, seen: false };
   cells.set(0, origin);
   visited.add(0);
@@ -41,25 +48,30 @@ export function bakeStroke(s: Site, surface?: Pick<FireSurfaces, "project" | "bl
   outer: for (let i = 0; i < path.length; i++) {
     const a = path[Math.max(i - 1, 0)],
       b = path[i];
-    const length = Math.max(1, Math.ceil((Math.hypot(a[0] - b[0], a[2] - b[2]) * 0.001) / step));
+    const length = Math.max(1, Math.ceil((Math.hypot(a[0] - b[0], a[axis] - b[axis]) * 0.001) / step));
     for (let j = 0; j <= length; j++) {
       const x = (a[0] + ((b[0] - a[0]) * j) / length) * 0.001,
-        z = (a[2] + ((b[2] - a[2]) * j) / length) * 0.001;
+        z = (a[axis] + ((b[axis] - a[axis]) * j) / length) * 0.001;
       const y = (a[1] + ((b[1] - a[1]) * j) / length) * 0.001;
       const r = Math.ceil(radius / step);
       for (let u = -r; u <= r; u++)
         for (let v = -r; v <= r; v++) {
-          if (--budget <= 0 || visited.size >= 2048) break outer;
+          if (--budget <= 0 || visited.size >= (s.support ? 256 : 2048)) break outer;
           const ix = Math.round(x / step) + u,
             iz = Math.round(z / step) + v,
             id = key(ix, iz);
           if (visited.has(id) || Math.hypot(ix * step - x, iz * step - z) > radius) continue;
           visited.add(id);
           const p = seed.clone();
-          p.x += ix * step;
-          p.z += iz * step;
-          p.y = s.y * 0.001 + y;
-          if (!surface || surface.project(p)) cells.set(id, { point: p, links: [], distance: 0, seen: false });
+          if (along) {
+            p.addScaledVector(along, ix * step);
+            p.y += iz * step;
+          } else {
+            p.x += ix * step;
+            p.z += iz * step;
+            p.y = s.y * 0.001 + y;
+          }
+          if (!surface || surface.project(p, normal)) cells.set(id, { point: p, links: [], distance: 0, seen: false });
         }
     }
   }
@@ -71,7 +83,7 @@ export function bakeStroke(s: Site, surface?: Pick<FireSurfaces, "project" | "bl
       if (surface) {
         mid.lerpVectors(a.point, b.point, 0.5);
         const y = mid.y;
-        if (!surface.project(mid) || Math.abs(y - mid.y) > 0.16 || surface.blocked(a.point, b.point)) continue;
+        if (!surface.project(mid, normal) || Math.abs(y - mid.y) > 0.16 || surface.blocked(a.point, b.point)) continue;
       }
       a.links.push(b);
       b.links.push(a);

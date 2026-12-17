@@ -754,7 +754,11 @@ export class Forge {
       try {
         if(this.fx.stroke){
           const effects=[...this.fx.list],stroke=this.fx.stroke;
-          if(!stroke.path!.length&&this.fx.selected<0&&this.fx.draft.path)stroke.path=this.fx.draft.path;
+          if(!stroke.path!.length&&this.fx.selected<0&&this.fx.draft.path){
+            const draft=this.fx.draft;
+            const reorient=(draft.wallAngle===undefined)!==(stroke.wallAngle===undefined);
+            stroke.path=reorient?draft.path!.map(([x,y,z])=>[x,z,y]):draft.path;
+          }
           this.fx.stroke=undefined;
           if(this.fx.selected>=0)effects[this.fx.selected]=stroke;else effects.push(stroke);
           await this.change({...this.blockout.state,effects});return;
@@ -1406,6 +1410,8 @@ export class Forge {
       if (this.pen.enabled || this.blockout.tool === "sign") {
         return this.displays.aim(o, d, this.blockout.aim(o, d, p, false));
       }
+      if(!this.view.landing && this.blockout.tool==="effect" && !this.fx.testing && this.fx.current.kind==="Paint")
+        return this.fx.paintHit.aim(this.fx.list,this.fx.fixtures,o,d,this.blockout.aim(o,d,p,false));
       return this.blockout.tool || this.view.landing
         ? this.blockout.aim(o, d, p, this.view.landing || this.blockout.tool === "spawn" || this.blockout.tool === "zone")
         : p;

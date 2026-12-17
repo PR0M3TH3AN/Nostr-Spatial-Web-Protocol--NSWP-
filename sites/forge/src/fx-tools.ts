@@ -33,6 +33,20 @@ import {
   type Slot,
 } from "./fx-data.js";
 
+// Remove attached paint in the same undo step. Rebase every reference
+// once, including cables that straddle deleted strokes.
+export function removeFixture(list: Site[], index: number) {
+  const ids = [0];
+  let count = 0;
+  for (const [i, s] of list.entries()) ids.push(i === index || s.support === index + 1 ? 0 : ++count);
+  const keep = list.filter((_, i) => ids[i + 1]);
+  for (const s of keep) {
+    if (s.support) s.support = ids[s.support];
+    for (const k of ["pinA", "pinB"] as const) if (s[k]) s[k] = ids[s[k]] ?? 0;
+  }
+  list.splice(0, list.length, ...keep);
+}
+
 export function effectTools(
   f: Forge,
   c: WorldKit["controls"],
@@ -213,12 +227,7 @@ export function effectTools(
     "Remove selected",
     () =>
       change((s) => {
-        s.effects!.splice(fx.selected, 1);
-        for (const q of s.effects!)
-          for (const k of ["pinA", "pinB"] as const) {
-            const index = q[k] ?? 0;
-            if (index > fx.selected) q[k] = index === fx.selected + 1 ? 0 : index - 1;
-          }
+        removeFixture(s.effects!, fx.selected);
         fx.selected = -1;
       }),
     () => fx.selected >= 0,
@@ -307,13 +316,17 @@ export function effectTools(
   for (const axis of ["x", "y", "z"] as const)
     slider(
       "pos-" + axis,
-      "Start " + axis.toUpperCase(),
+      () => (cur().support ? "Local " : "Start ") + axis.toUpperCase(),
       () => cur()[axis],
       (v) => edit({ [axis]: v }),
       axis === "y" ? -8000 : -32000,
       axis === "y" ? 24000 : 32000,
       " mm",
-      () => fx.selected >= 0,
+      () => {
+        if (fx.selected < 0 || !cur().support) return fx.selected >= 0;
+        const angle = cur().wallAngle;
+        return axis !== (angle === undefined ? "y" : angle % 1800 === 0 ? "z" : "x");
+      },
     );
   group = "Rigging";
   const wire = () => cur().kind === "Cable",
@@ -677,12 +690,18 @@ export function effectTools(
     () => fx.selected >= 0 && emitter(),
     () => fx.solo,
   );
+  row(
+    "support",
+    () => "On #" + cur().support + " " + fx.list[cur().support! - 1]?.kind + " · repaint to move",
+    () => page("Place"),
+    () => cur().kind === "Paint" && !!cur().support,
+  );
   const attached = () => !!(cur().follow ?? cur().burst === "Fire");
   row(
     "follow",
     () => (attached() ? "Follow surfaces" : "Free space"),
     () => edit({ follow: attached() ? 0 : 1 }),
-    () => cur().kind === "Paint",
+    () => cur().kind === "Paint" && !cur().support,
     attached,
   );
   slider(

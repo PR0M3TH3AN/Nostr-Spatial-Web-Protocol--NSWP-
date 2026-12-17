@@ -49,10 +49,37 @@ export class FireSurfaces {
   }
   private local = new T.Vector3();
   private normal = new T.Vector3();
+  private projectWall(p: T.Vector3, outward: T.Vector3) {
+    if (this.b.water.waterLevel(p.x * 1000, p.z * 1000) > p.y * 1000) return false;
+    // The stored seed is 30 mm in front of the face. A short inward ray
+    // tolerates quantization on long rotated walls without crossing the wall.
+    const r = this.ray;
+    r.origin.copy(p).addScaledVector(outward, 0.035);
+    r.direction.copy(outward).negate();
+    let distance = this.b.effectWall(r, 0.10);
+    const stamp = ++this.serial;
+    for (let x = Math.floor(p.x - 0.1); x <= Math.floor(p.x + 0.1); x++)
+      for (let z = Math.floor(p.z - 0.1); z <= Math.floor(p.z + 0.1); z++) {
+        const bin = this.tiles.get(tile(x, z));
+        if (!bin) continue;
+        for (const t of bin) {
+          if (t.checked === stamp || t.lo > p.y || t.hi < p.y) continue;
+          t.checked = stamp;
+          if (!r.intersectTriangle(t.a, t.b, t.c, false, this.hit)) continue;
+          T.Triangle.getNormal(t.a, t.b, t.c, this.normal);
+          if (Math.abs(this.normal.dot(outward)) < 0.9999) continue;
+          distance = Math.min(distance, r.origin.distanceTo(this.hit));
+        }
+      }
+    if (distance >= 0.10) return false;
+    r.at(distance - 0.03, p);
+    return true;
+  }
   // A downward ray starts just above the brush trace. Pick the nearest
   // supporting layer so a lower room doesn't acquire a fire on its roof.
-  project(p: T.Vector3) {
+  project(p: T.Vector3, outward?: T.Vector3) {
     if (Math.max(Math.abs(p.x), Math.abs(p.z)) > 32) return false;
+    if (outward) return this.projectWall(p, outward);
     const x = p.x * 1000,
       z = p.z * 1000,
       top = p.y + 0.48;

@@ -3,7 +3,8 @@ import { Obstacles } from "./cable-path.js";
 import { LineRig } from "./rigging.js";
 import { MachineSound } from "./machine-sound.js";
 import { Motion } from "./timeline.js";
-import { maskTest, bakeStroke, connected } from "./spread.js";
+import { maskTest, bakeStroke, connected, wallNormal } from "./spread.js";
+import { PaintHit, MovingPaint } from "./fire-support.js";
 import { FireSurfaces } from "./fire-surfaces.js";
 import type { PlacedModels } from "./studio-instances.js";
 import * as T from "three";
@@ -92,22 +93,51 @@ export class Workshop {
   }
   private gates = -1;
   private allowed?: (p: T.Vector3) => boolean;
+  readonly paintHit = new PaintHit();
   beginPaint(at: T.Vector3) {
+    const support = this.paintHit.id || undefined;
+    const face = support ? this.paintHit.normal : this.b.faceNormal;
+    if (support) {
+      if (face.y < 0) throw Error("Paint the top or side of the object.");
+      at = this.paintHit.local(this.fixtures.get(support - 1)!, at);
+    }
+    const wall = (support !== undefined || !this.b.onSoil) && Math.abs(face.y) < 0.02 && face.lengthSq() > 0.99;
+    const wallAngle = wall ? (Math.round(Math.atan2(face.x, face.z) * 1800 / Math.PI) + 3600) % 3600 : undefined;
+    const n = wallAngle === undefined ? up : wallNormal(wallAngle);
     this.stroke = {
       ...this.current,
+      wallAngle,
+      support,
       path: [],
-      x: Math.round(at.x * 1000),
-      y: Math.round(at.y * 1000) + 30,
-      z: Math.round(at.z * 1000),
+      x: Math.round(at.x * 1000 + n.x * 30),
+      y: Math.round(at.y * 1000 + n.y * 30),
+      z: Math.round(at.z * 1000 + n.z * 30),
     };
   }
   paint(at: T.Vector3) {
     const s = this.stroke!;
+    const preview = at;
+    if ((s.support ?? 0) !== this.paintHit.id) return;
+    if (s.support) {
+      const mesh = this.fixtures.get(s.support - 1);
+      if (!mesh) return;
+      at = this.paintHit.local(mesh, at);
+      if (s.wallAngle === undefined ? this.paintHit.normal.y !== 1 : this.paintHit.normal.dot(wallNormal(s.wallAngle)) < 0.99) return;
+    }
     const p = [Math.round(at.x * 1000) - s.x, Math.round(at.y * 1000) + 30 - s.y, Math.round(at.z * 1000) - s.z];
+    if (s.wallAngle !== undefined) {
+      const n = wallNormal(s.wallAngle);
+      // Ignore stray samples from the floor or a wall behind a window.
+      if (Math.abs(p[0] * n.x + p[2] * n.z + 30) > 60) return;
+      p[0] = Math.round(p[0] * n.z - p[2] * n.x);
+      p[1] -= 30;
+      p[2] = 0;
+    }
     const a = s.path!.at(-1) ?? [0, 0, 0];
-    if (s.path!.length >= 80 || Math.hypot(p[0] - a[0], p[2] - a[2]) < Math.max(180, s.w * 0.18)) return;
+    const axis = s.wallAngle === undefined ? 2 : 1;
+    if (s.path!.length >= 80 || Math.hypot(p[0] - a[0], p[axis] - a[axis]) < Math.max(180, s.w * 0.18)) return;
     s.path!.push(p);
-    this.batch.emit(this.kit, s.burst, at, up, 3, ++this.seq);
+    this.batch.emit(this.kit, s.burst, preview, up, 3, ++this.seq);
     this.root.visible = true;
   }
   private kit: Effects = {};
@@ -122,6 +152,7 @@ export class Workshop {
     rate: number;
     core: T.Vector3;
     graph?: ReturnType<typeof bakeStroke>;
+    moving?: MovingPaint;
     cells?: ReturnType<typeof connected>;
     age: number;
     front: number;
@@ -650,7 +681,10 @@ export class Workshop {
     for (const e of this.emitters) {
       if (e.site.kind !== "Paint") continue;
       const follow = e.site.follow ?? e.site.burst === "Fire";
-      e.graph = bakeStroke(e.site, follow ? (this.surfaces ??= new FireSurfaces(this.b, this.models)) : undefined);
+      const mesh = e.site.support && this.fixtures.get(e.site.support - 1);
+      e.moving = mesh ? new MovingPaint(e.site, mesh) : undefined;
+      e.moving?.sync();
+      e.graph = e.moving?.graph ?? bakeStroke(e.site, follow ? (this.surfaces ??= new FireSurfaces(this.b, this.models)) : undefined);
       e.point.copy(e.graph[0]?.point ?? pos(e.site));
     }
     this.gates = -1;
@@ -785,14 +819,24 @@ export class Workshop {
     for (const e of this.emitters) {
       const s = e.site,
         dist = overview || e.cells ? 0 : eye.distanceToSquared(e.point);
+      if (e.moving?.sync() && e.graph?.length) {
+        e.point.copy(e.graph[0].point);
+        // Recompute distances only when a world-space mask can split the
+        // connected front. Rigid motion preserves the unmasked distances.
+        if (this.allowed) e.cells = connected(e.graph, this.allowed);
+        e.front = 0;
+      }
       const enabled = !s.channel || signal(s.channel);
       if (!enabled) this.quenched.delete(e.id);
+      if (enabled && s.burst === "Fire" && e.moving &&
+          this.b.water.waterLevel(e.point.x * 1000, e.point.z * 1000) > e.point.y * 1000) this.quenched.add(e.id);
       if (enabled && s.burst === "Fire")
         for (const m of this.gusts) {
           if ((!m.site.channel || signal(m.site.channel)) && m.weight(e.point) > 0.55) this.quenched.add(e.id);
         }
       const on =
         !this.quenched.has(e.id) &&
+        (!e.moving || e.moving.mesh.visible) &&
         (!e.cells || !!e.cells.length) &&
         (!this.allowed || this.allowed(e.point)) &&
         (s.burst !== "Fire" || this.b.water.waterLevel(e.point.x * 1000, e.point.z * 1000) <= e.point.y * 1000) &&
@@ -818,7 +862,7 @@ export class Workshop {
             e.front++;
           }
         const stain = style.stain ?? fallbacks[s.burst].stain;
-        if (playing && stain && stain !== "None") {
+        if (playing && !e.moving && stain && stain !== "None") {
           const marks = this.stains.get(e.id) ?? 0;
           const stride = cells ? Math.ceil(cells.length / 6) : 1;
           if (marks < (cells ? 6 : 1) && marks * stride < e.front + (cells ? 0 : 1)) {
@@ -826,18 +870,19 @@ export class Workshop {
             const x = Math.round(p.x * 1000),
               z = Math.round(p.z * 1000),
               soil = this.b.soil?.(x, z);
-            const floor = this.b.floor(p.x, p.z, p.y + 0.04, Number.isFinite(soil) ? soil! / 1000 : null);
-            if (floor !== null && p.y - floor < 0.24) {
+            const wall = s.wallAngle === undefined ? undefined : wallNormal(s.wallAngle);
+            const floor = wall ? p.y : this.b.floor(p.x, p.z, p.y + 0.04, Number.isFinite(soil) ? soil! / 1000 : null);
+            if (floor !== null && p.y - floor < 0.24 && (!wall || (s.follow ?? s.burst === "Fire"))) {
               this.stickers.deposit(this.b, [
                 {
                   kind: stain,
-                  x,
+                  x: x - Math.round((wall?.x ?? 0) * 30),
                   y: Math.round(floor * 1000),
-                  z,
-                  normal: [0, 1000, 0],
+                  z: z - Math.round((wall?.z ?? 0) * 30),
+                  normal: wall ? [Math.round(wall.x * 1000), 0, Math.round(wall.z * 1000)] : [0, 1000, 0],
                   angle: (e.id * 89 + marks * 67) % 360,
                   size: Math.min(2100, cells ? s.w : Math.max(420, style.start * 2)),
-                  ...(Math.abs(soil! - floor * 1000) < 10 ? { soil: true as const } : {}),
+                  ...(!wall && Math.abs(soil! - floor * 1000) < 10 ? { soil: true as const } : {}),
                 },
               ]);
             }

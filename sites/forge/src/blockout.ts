@@ -694,6 +694,25 @@ export class Blockout {
     }
     return this.sketches.floor(x,z,from,base,FOOT);
   }
+  // A wall brush stays on its starting plane. Only a front-facing vertical
+  // side can support it. Door gaps, reveals and back faces stop the stroke.
+  effectWall(ray:THREE.Ray, limit:number) {
+    for(const group of this.ranges){
+      if(!ray.intersectsBox(group.bounds))continue;
+      const local=this.localAim.copy(ray).applyMatrix4(group.inverse);
+      for(let i=group.start;i<group.end;i++){
+        const {box,detail}=this.colliders[i];
+        if(detail||!local.intersectBox(box,this.tmp))continue;
+        for(const axis of ["x","z"] as const){
+          const d=local.direction[axis];
+          if(Math.abs(d)<0.9999||Math.abs(this.tmp[axis]-box[d<0?"max":"min"][axis])>1e-5)continue;
+          const distance=this.tmp.distanceTo(local.origin);
+          if(distance<limit)limit=distance;
+        }
+      }
+    }
+    return limit;
+  }
   effectDeck(x:number,z:number,top:number,base:number,local:THREE.Vector3) {
     for(const group of this.ranges){
       const bounds=group.bounds;

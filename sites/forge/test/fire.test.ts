@@ -1,7 +1,10 @@
 import * as T from "three";
 import { it, expect } from "vitest";
 import { Blockout, groundMaterial } from "../src/blockout.js";
-import { layout, studio } from "../src/voxel/studio.js";
+import { removeFixture } from "../src/fx-tools.js";
+import { lift } from "../src/timeline.js";
+import { angleFrame } from "../src/voxel/frame.js";
+import { footprint, layout, studio } from "../src/voxel/studio.js";
 import { trace } from "../src/voxel/sketch.js";
 import { bakeStroke, connected } from "../src/spread.js";
 import { PlacedModels } from "../src/studio-instances.js";
@@ -176,4 +179,145 @@ it("transfers heat from a burning crate only after ignition, within reach and th
   expect(fx.heatAt(new T.Vector3(0.1, 4.36, 0), 0.35)).toBe(false);
   m.visible = false;
   expect(fx.heatAt(near, 0.35)).toBe(false);
+});
+
+it("paints up a rotated wall from a real editor hit and leaves soot on that face", () => {
+  const { b, group } = build();
+  const block = footprint("wall", [-2, 4, 0], [2, 4, 0], 1, 3000, 200, "orange");
+  block.frame = angleFrame(block, 4500);
+  b.apply(layout({ ...studio(), blocks: [block] }));
+  b.tool = "effect";
+  const stickers = new Stickers(group);
+  const marks: Parameters<Stickers["deposit"]>[1] = [];
+  stickers.deposit = (_, batch) => { marks.push(...batch); };
+  const fx = new Workshop(group, b, stickers, { context: { state: "suspended" } } as unknown as WorldKit["audio"]);
+  fx.draft = { ...paint, path: [] };
+  const outside = new T.Vector3(-1, 4.5, 1);
+  const n = new T.Vector3(-1, 0, 1).normalize();
+  const start = b.aim(outside, n.clone().negate(), null, false)!.clone();
+  expect(b.faceNormal.dot(n)).toBeCloseTo(1);
+  fx.beginPaint(start);
+  fx.paint(outside.clone().setY(5)); // a stray sample from a different plane
+  fx.paint(start.clone().setY(6.8));
+  const stroke = sites([fx.stroke!])![0];
+  expect(stroke.wallAngle).toBe(3150);
+  expect(stroke.path).toEqual([[0, 2300, 0]]);
+  expect(readEffects({ stamp: stroke }).stamp).toMatchObject({ wallAngle: 3150, path: stroke.path });
+  b.apply(layout({ ...b.state, effects: [stroke] }));
+  const cells = connected(bakeStroke(stroke, new FireSurfaces(b)), all);
+  expect(cells.some(({ point }) => point.y > 6.7)).toBe(true);
+  for (const { point } of cells) {
+    expect(point.dot(n)).toBeCloseTo(0.13);
+    expect(point.y).toBeLessThanOrEqual(7.001);
+  }
+  fx.apply(true);
+  for (let i = 0; i < 12; i++) fx.tick(1 / 60, null, outside, false, true, () => false);
+  expect(marks.length).toBeGreaterThan(0);
+  for (const mark of marks) {
+    expect(mark.normal).toEqual([-707, 0, 707]);
+    expect(new T.Vector3(mark.x, mark.y, mark.z).dot(n)).toBeCloseTo(100, -1);
+    expect(mark.soil).toBeUndefined();
+  }
+});
+it("keeps strokes off unsupported gaps, below-water faces and missing walls", () => {
+  const { b } = build();
+  const wall = (x: number) => footprint("wall", [x, 4, 0], [x + 2, 4, 0], 1, 3000, 200, "orange");
+  const s = { ...paint, x: -1000, y: 5500, z: 130, wallAngle: 0 };
+  b.apply(layout({ ...studio(), blocks: [wall(-2), wall(0.6)] }));
+  const graph = bakeStroke(s, new FireSurfaces(b));
+  expect(graph.some(({ point }) => point.x > 1)).toBe(true);
+  expect(connected(graph, all).every(({ point }) => point.x <= 0.001)).toBe(true);
+  b.water.waterLevel = () => 5600;
+  expect(bakeStroke(s, new FireSurfaces(b))).toHaveLength(0);
+  b.water.waterLevel = () => -Infinity;
+  b.apply(studio());
+  expect(bakeStroke(s, new FireSurfaces(b))).toHaveLength(0);
+  for (const wallAngle of [-1, 3600, 0.2]) expect(() => sites([{ ...s, wallAngle }])).toThrow();
+});
+it("bakes bounded upward strokes on traced walls and tests masks without another ray pass", () => {
+  const { b } = build();
+  const wall = trace("wall", [[0, -1800], [0, 0], [0, 1800]], 4000, 3000, 200, "orange", 1600);
+  b.apply(layout({ ...studio(), blocks: [wall] }));
+  const s = { ...paint, x: 130, y: 4400, wallAngle: 900, path: [[0, 16000, 0]] };
+  const graph = bakeStroke(s, new FireSurfaces(b));
+  expect(graph.length).toBeLessThanOrEqual(2048);
+  expect(connected(graph, all).some(({ point }) => point.y > 6.5)).toBe(true);
+  expect(connected(graph, p => p.y < 5).some(({ point }) => point.y > 5)).toBe(false);
+  expect(connected(graph, all).every(({ point }) => point.y <= 7.001)).toBe(true);
+});
+
+it("attaches heat to a moving deck, clips to its bounds, and follows a restored playhead", () => {
+  const { b, group } = build();
+  const deck = { ...site("Lift"), y: 4400, track: { ...lift, turn: 90 } };
+  const stickers = new Stickers(group);
+  stickers.deposit = () => { throw Error("A moving object must not stain empty space."); };
+  const fx = new Workshop(group, b, stickers, { context: { state: "suspended" } } as unknown as WorldKit["audio"]);
+  b.apply(layout({ ...studio(), effects: [deck] }));
+  fx.apply(true);
+  fx.draft = { ...paint, w: 1800, path: [] };
+  const o = new T.Vector3(1, 9, 0);
+  const down = new T.Vector3(0, -1, 0);
+  const obstacle = new T.Vector3(1, 6, 0);
+  expect(fx.paintHit.aim(fx.list, fx.fixtures, o, down, obstacle)).toBe(obstacle);
+  expect(fx.paintHit.id).toBe(0);
+  const hit = fx.paintHit.aim(fx.list, fx.fixtures, o, down, null)!;
+  fx.beginPaint(hit);
+  const effects = sites([deck, fx.stroke!])!;
+  expect(effects[1]).toMatchObject({ support: 1, x: 1000, y: 130, z: 0 });
+  expect(readEffects({ stamp: effects[1] }).stamp?.support).toBeUndefined();
+  b.apply(layout({ ...studio(), effects }));
+  fx.apply(true);
+  const tick = (on: boolean, dt = 1 / 60) => fx.tick(dt, null, o, false, true, () => on);
+  tick(false);
+  const start = new T.Vector3(1, 4.53, 0);
+  expect(fx.heatAt(start, 0.03)).toBe(true);
+  expect(fx.heatAt(start.clone().setX(1.8), 0.03)).toBe(false);
+  const atRest = fx.machinePose();
+  for (let i = 0; i < 155; i++) tick(true);
+  expect(fx.heatAt(start, 0.03)).toBe(false);
+  expect(fx.heatAt(new T.Vector3(0, 7.53, -1), 0.03)).toBe(true);
+  fx.restorePose(atRest, o);
+  tick(false);
+  expect(fx.heatAt(start, 0.03)).toBe(true);
+});
+it("moves a side stroke with a tilted crate and stops emitting when it fractures", () => {
+  const { b, group } = build();
+  const crate = { ...site("Crate"), x: 1200, y: 5000, yaw: 90, w: 800, d: 800, h: 800 };
+  const fx = new Workshop(group, b, new Stickers(group), { context: { state: "suspended" } } as unknown as WorldKit["audio"]);
+  b.apply(layout({ ...studio(), effects: [crate] }));
+  fx.apply(true);
+  fx.draft = { ...paint, path: [] };
+  const o = new T.Vector3(4, 5, 0);
+  fx.beginPaint(fx.paintHit.aim(fx.list, fx.fixtures, o, new T.Vector3(-1, 0, 0), null)!);
+  expect(fx.stroke).toMatchObject({ support: 1, wallAngle: 0, z: 430 });
+  b.apply(layout({ ...studio(), effects: [crate, fx.stroke!] }));
+  fx.apply(true);
+  const m = fx.fixtures.get(0)!;
+  const tick = () => fx.tick(1 / 60, null, o, false, true, () => false);
+  tick();
+  expect(fx.heatAt(new T.Vector3(1.63, 5, 0), 0.02)).toBe(true);
+  m.position.set(-2, 5, -2);
+  m.rotation.set(Math.PI / 2, 0, 0);
+  const p = new T.Vector3(-2, 4.57, -2);
+  tick();
+  expect(fx.heatAt(p, 0.02)).toBe(true);
+  m.visible = false;
+  tick();
+  expect(fx.heatAt(p, 0.02)).toBe(false);
+  m.visible = true;
+  b.water.waterLevel = () => 4700;
+  tick();
+  b.water.waterLevel = () => -Infinity;
+  tick();
+  expect(fx.heatAt(p, 0.02)).toBe(false);
+  expect(fx.extinguished).toBe(1);
+});
+it("removes dependent strokes and keeps the remaining bindings stable", () => {
+  const list = sites([site("Gate"), { ...paint, support: 1 }, site("Crate"), { ...paint, support: 3 },
+    { ...site("Cable"), pinA: 1, pinB: 3 }])!;
+  removeFixture(list, 0);
+  expect(sites(list)?.map(s => s.kind)).toEqual(["Crate", "Paint", "Cable"]);
+  expect(list[1].support).toBe(1);
+  expect(list[2]).toMatchObject({ pinA: 0, pinB: 1 });
+  for (const support of [0, 2, 3, 4, -1, 1.5]) expect(() => sites([site("Gate"), { ...paint, support }])).toThrow();
 });
