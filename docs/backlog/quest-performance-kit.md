@@ -65,6 +65,16 @@ browser's own copies:
   Since the PR that brought this note, `perf.mjs` counts a frame once and reports the page's own headset frame
   (`xrWorkP50`) and IWER's reads (`iwerP50`) apart. Compare `xrWork` between builds, never `work` against a real
   headset. Earlier made-up-headset "work" figures in these notes include both.
+- **GPU by material (Performance, 2026-12-16, after 1855 and 1864):**
+  - **How:** a made-up Quest 3 at 1440×900 on the laptop's GPU, timed with TIME_ELAPSED over XR frames, each
+    material hidden in turn.
+  - **Whole frame:** 1.85 ms at the Grove's arrival, 0.97 ms at Cyberspace's (BitPortal 549 on the main kit). At
+    Cyberspace no material beats the noise (±0.1 ms). At the Grove only the kit's sky does (0.34 ms).
+  - **The sky, swapped within one page, two rounds each:** stars, band cloud and planet each make no difference
+    beyond the noise. A flat-colour sky costs what the full one does (2.14 ms against 1.93–2.32; hidden, 1.83–1.89).
+  - **So:** the sky costs by the pixels it covers, not by its maths. On Quest that is foveation and the eye-buffer
+    resolution (item 1, sent to BitBrowser). No kit shader is worth changing for the GPU now. The frame is
+    main-thread bound next: the kit's per-frame code, profiled in `xrWork`.
 - **BitBrowser:** fixed foveation does nothing in Chromium 150; every frame is copied once more on its way to the
   headset; no multiview.
 - **Where it was done by hand, it worked:**
