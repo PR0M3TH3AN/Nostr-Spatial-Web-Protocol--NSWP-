@@ -2,6 +2,7 @@
 import { connectSrc } from "../../scripts/site-connect.mjs";
 import { ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
 import { ravine } from "./ravine.mjs";
+import { splitFalls } from "./split-falls.mjs";
 import { woodland } from "./woodland.mjs";
 import { grove } from "./grove.mjs";
 import { orchard } from "./orchard.mjs";
@@ -24,7 +25,12 @@ const framers = [new URL(config.airlock).origin, ...config.trustedClients.map((u
 const out = join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+const pumpModule=await build({entryPoints:[join(dir,"src/pump.ts")],bundle:true,platform:"node",format:"esm",write:false});
+const {pumpHouse}=await import("data:text/javascript;base64,"+Buffer.from(pumpModule.outputFiles[0].text).toString("base64"));
+writeFileSync(join(out,"pump-house.json"),JSON.stringify(pumpHouse()));
+writeFileSync(join(out,"pump-dusk.json"),JSON.stringify(pumpHouse(true)));
 writeFileSync(join(out,"oak-grove.json"),JSON.stringify(grove()));
+writeFileSync(join(out,"split-falls.json"),JSON.stringify(splitFalls()));
 writeFileSync(join(out,"woodland.json"),JSON.stringify(woodland()));
 writeFileSync(join(out, "ravine.json"), JSON.stringify(ravine()));
 writeFileSync(join(out, "orchard.json"), JSON.stringify(orchard()));
@@ -66,11 +72,12 @@ for (const file of ["chimera.wasm","cmudict.txt.gz","CHIMERA-LICENSE.txt","CMUDI
   if (!file.endsWith(".ts")) writeFileSync(join(out,speech,file),bytes);
 }
 await build({...common,entryPoints:[join(root,"packages/sdk/src/chimera-worker.ts")],outfile:join(out,speech,"worker.js")});
+cpSync(join(root,"node_modules/@dimforge/rapier3d-compat/LICENSE"),join(out,"RAPIER-LICENSE.txt"));
 cpSync(join(dir,"MESHOPT-LICENSE.txt"),join(out,"MESHOPT-LICENSE.txt"));
 // The mesher's worker, a file of its own beside the page.
 await build({
   ...common,
-  entryPoints: { "material-worker": join(dir, "src", "material-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
+  entryPoints: { "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
   outdir: out,
 });
 writeFileSync(

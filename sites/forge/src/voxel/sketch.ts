@@ -402,7 +402,7 @@ export function solids(b: Block): Solid[] {
 
 // Validate serverless imports before triangulation. Never accept geometry
 // described only by its axis-aligned envelope.
-export function validateSketch(b: Block): Sketch {
+export function validateSketch(b: Block, halfExtent=32000): Sketch {
   const s = b.sketch!;
   if (!s || !Array.isArray(s.points) || s.points.length > MAX_KNOTS || s.points.length < (isStrip(b) ? 2 : 3))
     throw Error("Trace a longer shape.");
@@ -458,7 +458,7 @@ export function validateSketch(b: Block): Sketch {
     if (rim.length === 4 && (meets(rim[0], rim[1], rim[2], rim[3]) || meets(rim[1], rim[2], rim[3], rim[0])))
       throw Error("Widen that bend or narrow the stroke.");
     for (const p of rim)
-      if (worldPoint(b, p).some((v) => !Number.isFinite(v) || Math.abs(v) > 32000.00001))
+      if (worldPoint(b, p).some((v) => !Number.isFinite(v) || Math.abs(v) > halfExtent+.00001))
         throw Error("Keep the trace inside the map.");
   }
   if (b.type === "room" && b.y - b.thickness < -8000) throw Error("Raise the room floor.");

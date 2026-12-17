@@ -1,6 +1,6 @@
 # Integrating a world
 
-**Games** follow the [game interface standard](world-owned-interface.md). Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
+**Games** follow the [game interface standard](world-owned-interface.md). Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Workspaces without a pause screen may explicitly map the desk summons to the Arch with `deskArch: true` on their world menu. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
 
 Everything a world needs to join the open spatial web and be good to arrive
 in, in one place: what is required, what comes ready-made, and what you may
@@ -105,9 +105,10 @@ last is the one thing that has to stay true when you do.
 | Default | To change it | What stays true |
 |---|---|---|
 | **The menu** (the visitor's console): the way home, sound, how they move, fullscreen, the way into VR | `controls.setPresence("quiet")` or `"hidden"`; `controls.claimInput(true)`; add sections of your own; or draw your own from `controls.view()` ([controls-kit.md](controls-kit.md)) | The visitor's things stay in it, and the summons still brings it up ([NSWP-11](../protocol/11-the-visitors-console.md)) |
+| **[VR performance monitor](vr-performance.md)** | Supply a shared monitor or pass `monitor: false` to Three.js `addViewControls` | Off until requested. The display stays local. Showing it gives no consent to send diagnostics. |
 | **Desktop shortcut bar** | Consume the wheel first on an editor canvas for zoom or sizing, or claim the keyboard during play | Wheel steps highlight a visible key only. Enter or clicking that key confirms it. Keep scrolling in panels, browser zoom and the visitor's summons available. |
 | **Sounds**: seventeen cues, a room's hum | Name your own file for any cue, or `null` for silence, in the world's settings ([controls-kit.md](controls-kit.md), "Sound") | The visitor's volumes are theirs. Footsteps stay quieter than everything else |
-| **Music**: a piece every world starts with | Name your own pieces, or `null` for none. Give the files names worth reading: the menu shows which is playing | The visitor can turn it off, and their own music is theirs |
+| **Music**: a piece every world starts with | Name your own pieces, or `null` for none. Set `manualMusic: true` to wait for a cue (`nextPiece()`) before starting. Give the files names worth reading: the menu shows which is playing | The visitor can turn it off, and their own music is theirs |
 | **The doorway** | Draw your own. In Godot, `NswpPortal` in place of `NswpGate`; in Three.js, your own mesh with `portal.go()` | It says where it leads, by whose site it is. It answers only from near it. Walking in goes through |
 | **Moving**: casual and intense, running, jumping, how far a press reaches | Your own controls. Read the kit's numbers (`NSWP.kit()`, `Nswp.kit`) or choose your own | Nothing slides unless the visitor asked. Their choice of casual or intense is carried on |
 | **Marks on the floor**: where a press would lead, and the way there | Leave them out, or draw your own | They are for that visitor alone |

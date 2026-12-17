@@ -611,7 +611,9 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       // The summons is the visitor's whatever the world has done with its keys, and the world never hears it.
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (!e.repeat) tell("summon");
+      // Ask the enclosing client for its own View tab, never the editor tabs.
+      if (!e.repeat && !open && controls.worldTile?.deskArch) above.say({ show: "view" });
+      else if (!e.repeat) tell("summon");
       return;
     }
     if (e.repeat) return;

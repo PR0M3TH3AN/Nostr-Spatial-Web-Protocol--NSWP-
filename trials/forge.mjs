@@ -17,6 +17,7 @@
 // is sent anywhere: every address but the made-up site is refused, every socket answered here).
 //
 //   node sites/forge/build.mjs && npm run trial -- trials/forge.mjs
+//   npm run trial -- trials/forge.mjs --budget   (stereo draw counts, blank, oak and dive)
 import {
   buildItem,
   finalizeEvent,
@@ -27,7 +28,7 @@ import {
   saveAddress,
   sealSave,
   SAVE_KIND,
-  verifyEvent,
+  verifyEvent, parseItem, howHeld,
 } from "@nswp/core";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -53,7 +54,7 @@ if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Forge first: n
 mkdirSync(SHOTS, { recursive: true });
 
 /** STEREO=1: the made-up headset draws both eyes, as a Quest does (twice the drawing; the default draws one). */
-const STEREO = process.env.STEREO === "1";
+const STEREO = process.env.STEREO === "1" || process.argv.includes("--highlands") || process.argv.includes("--split") || process.argv.includes("--budget");
 const results = {};
 const fail = [];
 const shots = [];
@@ -191,7 +192,10 @@ async function context(headset = false, mobile = false, account = false) {
 async function open(ctx, query = "") {
   const page = await ctx.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  page.on("pageerror", (e) => {
+    if(!errors.length) console.error(e.stack?.slice(0,600));
+    errors.push(String(e).slice(0, 200));
+  });
   page.on(
     "console",
     (m) =>
@@ -211,7 +215,8 @@ async function open(ctx, query = "") {
   };
   const ev = (fn, arg) => page.evaluate(fn, arg);
   await page.goto(`${WORLD}/${query}`, { timeout: 60000 });
-  await until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.state?.["forge-ready"] === true), 120000);
+  const ready = await until(() => errors.length || ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.state?.["forge-ready"] === true), 120000);
+  if(!ready || errors.length) throw Error("Forge startup failed " + errors.slice(0,2).join(" "));
   const d0 = await ev(() => window.__nswpTest.framesDrawn());
   await until(() => ev((d) => window.__nswpTest.framesDrawn() > d + 20, d0), 90000);
   const forge = () => ev(() => window.__nswpTest.state.forge ?? null);
@@ -292,6 +297,107 @@ async function studioTrial() {
       await run("fg-tab-studio");
       const start = await scene();
       check("wrist opens turntable", start.visible && !start.terrain, start);
+      const position = () => ev(() => {
+        let s = window.__nswpTest.console.group;
+        while (s.parent) s = s.parent;
+        const items = s.getObjectsByProperty("name", "forge-grip-test");
+        return items.map(t => t.matrixWorld.elements[12]);
+      });
+      await run("fg-wrist-carry");
+      await run("fg-studio-held");
+      for (const side of ["right","left"]) {
+        await run("fg-studio-try-" + side);
+        const before = await position();
+        await ev(s => {window.__xr.controllers[s].position.x += .13;},side);
+        await frames(5);
+        const after = await position();
+        check(side+" controller moves one handheld Studio preview",before.length===1 && after.length===1 &&
+          Math.abs(after[0]-before[0]-.13)<.002,[before,after]);
+        await ev(s => {window.__xr.controllers[s].position.x -= .13;},side);
+      }
+      await ev(() => {window.__xr.controllers.left.quaternion.set(0,0,Math.SQRT1_2,Math.SQRT1_2);});
+      await frames(5);
+      const up = await ev(() => {
+        let s = window.__nswpTest.console.group;
+        while (s.parent) s = s.parent;
+        return s.getObjectByName("forge-grip-test")?.matrixWorld.elements[5];
+      });
+      check("side carry stays upright as the wrist rolls",Math.abs(up-1)<.001,up);
+      await ev(() => {window.__xr.controllers.left.quaternion.set(0,0,0,1);});
+      await run("fg-studio-try-left");
+      check("returning to stand clears both palms",!(await position()).length,await position());
+      await run("fg-wrist-back");
+      await run("fg-wrist-mesh");
+      await run("fg-studio-mesh-box");
+      await ev(()=>{
+        let top=window.__nswpTest.console.group,cam;
+        while(top.parent)top=top.parent;
+        top.traverse(o=>{if(!cam&&o.isPerspectiveCamera&&o.parent&&o.parent!==top&&!o.parent.isCubeCamera)cam=o});
+        const m=top.getObjectByName("Box 25");
+        const p=cam.parent.worldToLocal(m.localToWorld(new cam.position.constructor(0,0,.5)));
+        const r=window.__xr.controllers.right;
+        r.position.set(p.x,p.y,p.z+.19);
+        r.quaternion.set(0,0,0,1);
+      });
+      await frames(6);
+      await ev(()=>window.__xr.controllers.right.updateButtonValue("trigger",1));
+      await frames(4);
+      await ev(()=>{window.__xr.controllers.right.position.y+=.008});
+      await frames(5);
+      await ev(()=>window.__xr.controllers.right.updateButtonValue("trigger",0));
+      await frames(4);
+      await run("fg-studio-mesh-Vertex");
+      await run("fg-studio-mesh-multi");
+      await run("fg-studio-mesh-next");
+      await run("fg-studio-mesh-multi");
+      await run("fg-studio-mesh-last");
+      await run("fg-studio-mesh-Face");
+      await run("fg-studio-mesh-Extrude");
+      await run("fg-studio-mesh-Edge");
+      await run("fg-studio-mesh-cut");
+      await run("fg-studio-mesh-Object");
+      await run("fg-wrist-back");
+      await run("fg-studio-save");
+      const cage = (await draft()).parts.at(-1);
+      check("controller trigger drags a face",cage.edits?.[0]?.[0]==="Face" && cage.edits[0][3]>0,cage);
+      check("wrist merges the selected corners at the last one",JSON.stringify(cage.edits?.[1])===JSON.stringify(["Merge",1,0,1]),cage);
+      check("wrist extrudes a face and cuts its edge loop",cage.edits?.at(-2)?.[0]==="Extrude" && cage.edits?.at(-1)?.[0]==="Cut",cage);
+      const hands=async (span,angle,pressed,offset=0)=>{
+        await ev(([span,angle,pressed,offset])=>{
+          for(const sign of [-1,1]){
+            const c=window.__xr.controllers[sign<0?"left":"right"];
+            c.quaternion.set(0,0,0,1);
+            c.position.set(sign*span*Math.cos(angle),1.1+offset,-.44-sign*span*Math.sin(angle));
+            c.updateButtonValue("squeeze",pressed);
+          }
+        },[span,angle,pressed,offset]);
+        await frames(7);
+      };
+      // The emulator offsets grip space from the ray origin. Measure the actual
+      // hands from a separate WebXR frame instead of assuming the two coincide.
+      const grips=()=>ev(async()=>{
+        const session=window.__xr.activeSession;
+        const floor=await session.requestReferenceSpace("local-floor");
+        return new Promise(resolve=>session.requestAnimationFrame((_,frame)=>{
+          const [a,b]=Array.from(session.inputSources).filter(s=>s.gripSpace)
+            .map(s=>frame.getPose(s.gripSpace,floor).transform.position);
+          resolve({span:Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z),height:(a.y+b.y)/2});
+        }));
+      });
+      await hands(.1,0,1);
+      const from=await grips();
+      await hands(.15,Math.PI/6,1,.02);
+      const to=await grips();
+      await hands(.15,Math.PI/6,0,.02);
+      await run("fg-studio-save");
+      const scaled=(await draft()).parts.at(-1);
+      const mm=Math.round(cage.width*to.span/from.span);
+      check("two grips scale, turn and lift the part without changing the world",mm>80&&
+        scaled.width===mm&&scaled.height===mm&&scaled.depth===mm&&scaled.yaw===30&&
+        scaled.y===cage.y+Math.round((to.height-from.height)*1000)&&(await forge()).root===initial.root,{scaled,from,to,mm});
+      await run("forge-undo");
+      await run("fg-studio-save");
+      check("one undo reverses the entire two-hand transform",JSON.stringify((await draft()).parts.at(-1))===JSON.stringify(cage),(await draft()).parts.at(-1));
       await run("fg-studio-next");
       await run("fg-studio-copy");
       await run("fg-wrist-part");
@@ -299,7 +405,7 @@ async function studioTrial() {
       await run("fg-wrist-back");
       await run("fg-studio-save");
       const saved = await draft();
-      check("wrist edits a copy", saved.parts.length === 25 && saved.parts.at(-1).x === 62, saved.parts.at(-1));
+      check("wrist edits a copy", saved.parts[24].edits?.length===4 && saved.parts.length === 26 && saved.parts.at(-1).x === 62, saved.parts.at(-1));
       await run("fg-wrist-drafts");
       await run("fg-studio-sync");
       const status = tab => tab.ev(()=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items)
@@ -309,6 +415,7 @@ async function studioTrial() {
       await run("fg-wrist-back");
       const profile=await context(false,false,true);
       const laptop=await open(profile);
+      await dismissWelcome(laptop);
       await laptop.page.getByRole("button",{name:"Studio",exact:true}).click({timeout:5000});
       await laptop.frames(4);
       await laptop.page.getByRole("button",{name:"Open private draft",exact:true}).click({timeout:5000});
@@ -327,6 +434,11 @@ async function studioTrial() {
       const accepted=await laptop.until(()=>laptop.page.getByText(/Public item · [0-9a-f]{12}/).first().isVisible(),8000);
       check("Studio sends one reviewed GLB to the stand-in signer",accepted&&itemRequests.length===1&&verifyEvent(itemRequests[0])
         &&itemRequests[0].kind===37303&&events.size===1&&!laptop.errors.length,[accepted,itemRequests.length,laptop.errors]);
+      const portable = parseItem(itemRequests[0]);
+      check("reviewed draft has an authored bail grip and supports both hands and placement",
+        saved.grip===saved.parts.find(p=>p.name==="Bail").id && portable?.carry==="side" &&
+        !howHeld(portable).guessed && portable.grips.length===1 && Math.abs(portable.grips[0].at[1]-.492)<.002 &&
+        ["hand-left","hand-right","place"].every(f=>portable.fits.includes(f)),portable?.grips);
       await profile.close();
       await ev(() => window.__xr.position.set(.15,1.6,0));
       await frames(5);
@@ -337,6 +449,86 @@ async function studioTrial() {
       const start = await scene();
       check("desktop opens turntable", start.visible && !start.terrain, start);
       await h.shot("studio");
+      await click("Add editable box");
+      const corner=await ev(()=>{
+        let top=window.__nswpTest.console.group, cam;
+        while(top.parent)top=top.parent;
+        top.traverse(o=>{if(!cam&&o.isPerspectiveCamera&&o.parent&&o.parent!==top&&!o.parent.isCubeCamera)cam=o});
+        const m=top.getObjectByName("Box 25");
+        const p=m.localToWorld(new cam.position.constructor(0,0,.5)).project(cam);
+        return [(1+p.x)*innerWidth/2,(1-p.y)*innerHeight/2];
+      });
+      await drag(page,corner,[corner[0],corner[1]-8],5);
+      await click("Save on device");
+      const moved=(await draft()).parts.at(-1);
+      check("one real pointer drag produces one face move",moved.edits?.length===1&&moved.edits[0][0]==="Face"&&moved.edits[0][3]>0,moved);
+      await click("Undo");
+      await click("Object");await click("Drag part");
+      await drag(page,corner,[corner[0]+12,corner[1]-9],6);
+      await click("Save on device");
+      const positioned=(await draft()).parts.at(-1);
+      check("Drag part moves the whole box independently of mesh edits",positioned.x>150&&positioned.y>220&&!positioned.edits,positioned);
+      await click("Undo");await click("Drag part");
+      await click("Vertex");
+      const vertices=await ev(()=>{
+        let top=window.__nswpTest.console.group, cam;
+        while(top.parent)top=top.parent;
+        top.traverse(o=>{if(!cam&&o.isPerspectiveCamera&&o.parent&&o.parent!==top&&!o.parent.isCubeCamera)cam=o});
+        const m=top.getObjectByName("Box 25");
+        return [-.32,.32].map(x=>{
+          const p=m.localToWorld(new cam.position.constructor(x,.32,.5)).project(cam);
+          return [(1+p.x)*innerWidth/2,(1-p.y)*innerHeight/2];
+        });
+      });
+      await page.mouse.click(...vertices[0]);await frames(3);
+      await page.keyboard.down("Control");
+      await page.mouse.click(...vertices[1]);await frames(3);
+      await page.keyboard.up("Control");
+      await click("+ Y");
+      await h.shot("studio-select");
+      await click("Merge at center");
+      await click("Save on device");
+      const weld=(await draft()).parts.at(-1).edits;
+      check("two projected pointer picks move then weld in one step each",JSON.stringify(weld)===JSON.stringify([["Move",0,250,0,3,2],["Merge",0,3,2]]),weld);
+      const mergedFile=page.waitForEvent("download",{timeout:10000});
+      await click("Download GLB");
+      const welded=(await import("@nswp/core")).makeItem(readFileSync(await (await mergedFile).path()),{title:"Welded lantern",kind:"placed"});
+      check("mixed triangle and quad part exports",welded.ok&&welded.count.meshes===4&&welded.count.triangles===3570,welded.ok?welded.count:welded.words);
+      await click("Undo");await click("Undo");await click("Face");
+      await click("Extrude");
+      await click("Inset");
+      await click("Save on device");
+      const meshDraft = (await draft()).parts.at(-1);
+      check("desktop keeps face edits in the draft",meshDraft.shape==="Box" && meshDraft.edits?.length===2,meshDraft);
+      await click("Edge");
+      await click("Loop cut");
+      await click("Vertex");
+      await click("+ Y");
+      await click("Save on device");
+      const meshOps=(await draft()).parts.at(-1).edits;
+      check("desktop records a cut and vertex move",meshOps?.[2]?.[0]==="Cut" && meshOps?.[3]?.[0]==="Vertex",meshOps);
+      await page.getByRole("button",{name:"Vertex",exact:true}).evaluate(el=>el.scrollIntoView({block:"center"}));
+      await frames(2);
+      await h.shot("studio-mesh");
+      const meshFile=page.waitForEvent("download",{timeout:10000});
+      await click("Download GLB");
+      const item=(await import("@nswp/core")).makeItem(readFileSync(await (await meshFile).path()),{title:"Lantern with detail",kind:"placed"});
+      check("edited mesh bakes to GLB without cage or extra draw",item.ok && item.count.meshes===4 && item.count.triangles>3560,item.ok?item.count:item.words);
+      await click("Undo");
+      await click("Undo");
+      await click("Undo");
+      await click("Undo");
+      await click("Undo");
+      await click("Item · Place only");
+      await h.shot("studio-grip");
+      await click("Grip selected part");
+      await click("Save on device");
+      const selected = await draft();
+      check("desktop can choose another handle", selected.grip===selected.parts[0].id, selected.grip);
+      await click("Undo");
+      await click("Undo");
+      await click("Save on device");
+      check("undo restores a place-only item", !(await draft()).grip, null);
       await click("Duplicate");
       await click("Undo");
       await click("Redo");
@@ -361,10 +553,12 @@ async function studioTrial() {
     if(xr) {
       await run("fg-tab-studio");
       await run("fg-wrist-placements");
+      await run("fg-studio-physics");
       await run("fg-studio-place");
       check("wrist starts placement", (await forge()).placing, await forge());
     } else {
       await click("Studio");
+      await click("Placement · Fixed");
       await click("Place in world");
       const {width,height}=page.viewportSize();
       for(const n of [1,2]){
@@ -373,14 +567,456 @@ async function studioTrial() {
       }
       await click("Undo");
       check("undo leaves first copy",await h.until(async()=>(await forge()).models===1),await forge());
+      const props = () => ev(()=>window.__forge.recipe().studio.effects?.filter(s=>s.studioBody)??[]);
+      check("loose placement and undo preserve the first body",(await props()).length===1 && (await props())[0].studioBody.copy===0, await props());
+      await run("fg-tab-entities");await run("fg-fx");await run("fg-fx-tab-Rigging");
+      await run("fg-fx-prop");await run("fg-fx-loose");
+      check("detaching physics preserves the model",await h.until(async()=>!(await props()).length&&(await forge()).models===1),await props());
+      await run("fg-fx-loose");
+      await h.until(async()=>!!(await props()).length&&(await forge()).ready);
+      await run("fg-fx-burn","12");
+      check("rigging saves prop flammability",await h.until(async()=>(await props())[0]?.burn===12),await props());
+      await run("fg-explore");
+      const fx=()=>ev(()=>window.__forge.effects());
+      check("Studio prop starts a simulation without timber crates",await h.until(async()=>(await fx()).physics,6500),await fx());
+      const [x,,z]=(await fx()).boxes[0];
+      await ev(([a,b])=>{window.__nswpTest.teleport(a,b+1.4);window.__nswpTest.face(0,-43)},[x,z]);
+      await frames(12);
+      const prompt=()=>ev(()=>document.querySelector("#forge-use:not([hidden])")?.textContent??"");
+      check("loose lantern has a pickup prompt",/pick up prop/i.test(await prompt()),await prompt());
+      await page.keyboard.press("e");await frames(18);
+      check("desktop carries the Studio prop", (await fx()).held===0 && (await fx()).boxes[0][1]>4.35,await fx());
+      check("pending notices leave the drop prompt clear",await ev(()=>{
+        const rect=document.querySelector("#forge-use")?.getBoundingClientRect();
+        const stack=document.querySelector("nswp-hud")?.shadowRoot.querySelector(".says:not(.sheet>*)")?.getBoundingClientRect();
+        return rect && (!stack || !stack.height || rect.bottom<=stack.top || stack.bottom<=rect.top);
+      }),await prompt());
+      await h.shot("studio-prop");
+      await page.keyboard.press("e");await frames(5);
+      check("desktop releases the Studio prop",(await fx()).held===undefined&&!h.errors.length,[await fx(),h.errors]);
     }
     await ctx.close();
   }
 }
 
+// Compare the same poses with and without the wrist display. Count submissions,
+// never use emulated frame rate as evidence for the headset timing budget.
+async function dismissWelcome(h, phone = false) {
+  const button = h.page.getByRole("button", {name: phone ? "Continue on mobile" : "Start creating"});
+  if (phone) await button.tap({timeout:5000});
+  else await button.click({timeout:5000});
+  await h.frames(4);
+}
+
+async function welcomeTrial() {
+  const visible = h => h.page.locator("#forge-welcome[open]").isVisible();
+  const desk = await context(false,false,true);
+  const first = await open(desk);
+  check("welcome: signed in account sees the BitBrowser link", await first.until(() => visible(first),5000)
+    && await first.page.locator("#forge-welcome a").getAttribute("href") === "https://browser.bitblocks.network/");
+  await first.shot("welcome");
+  await first.page.keyboard.press("F2");
+  await first.frames(4);
+  check("welcome: no editor shortcuts behind the dialog", await visible(first) && !(await first.forge()).exploring);
+  await dismissWelcome(first);
+  await first.page.close();
+  const again = await open(desk);
+  check("welcome: dismissal remembered across tabs", !await visible(again) && !again.errors.length);
+  await desk.close();
+
+  const mobile = await context(false,true,true);
+  const phone = await open(mobile);
+  const workspace = phone.page.getByLabel("Forge workspace");
+  check("welcome: phone notice hides tools", await visible(phone) && !await workspace.isVisible());
+  await phone.shot("welcome-phone");
+  await phone.page.setViewportSize({width:844,height:390});
+  await phone.frames(5);
+  await phone.shot("welcome-landscape");
+  await dismissWelcome(phone,true);
+  check("welcome: phone editor accessible without second prompt", await workspace.isVisible() && !await visible(phone) && !phone.errors.length);
+  await phone.page.close();
+  const visit = await open(mobile,"?example=highlands");
+  check("welcome: phone play link goes straight to the world", !await visible(visit) && !visit.errors.length);
+  await mobile.close();
+
+  const guest = await context();
+  const narrow = await open(guest);
+  await narrow.page.setViewportSize({width:420,height:750});
+  await narrow.frames(5);
+  check("welcome: narrow desktop guest goes straight to editing", !await visible(narrow));
+  await guest.close();
+  const vr = await context(true,true,true);
+  const headset = await open(vr);
+  check("welcome: headset bypasses both notices", !await visible(headset) && !headset.errors.length);
+  await vr.close();
+}
+
+function sphereRadius(h) {
+  return h.ev(() => {
+    let scene = window.__nswpTest.console.group;
+    while (scene.parent) scene = scene.parent;
+    const b = scene.getObjectByName("forge-brush");
+    return b?.visible && b.geometry.type === "SphereGeometry" && b.scale.x === b.scale.z && b.scale.y === b.scale.x
+      ? b.scale.x : 0;
+  });
+}
+
+// A bent upper reach, a shelf, then a steep diagonal plunge. The river ends
+// below the pond and well inside its footprint to expose overlapping edges.
+async function splitTrial(){
+  const ctx=await context(true);
+  try {
+    const h=await open(ctx,"?recipe=/split-falls.json");
+    const {page,frames,ev}=h;
+    const inspect=()=>ev(()=>{
+      let root=window.__nswpTest.console.group;
+      while(root.parent)root=root.parent;
+      return ["forge-water","forge-crags","forge-ribbons","forge-spray"].map(name=>{
+        const mesh=root.getObjectByName(name);
+        return {name,visible:mesh?.visible,triangles:mesh?.geometry.index.count/3,instances:mesh?.geometry.instanceCount};
+      });
+    });
+    await frames(10);
+    const batches=await inspect();
+    results["water batches"]=batches;
+    check("one visible batch per effect",batches.every(b=>b.visible && b.triangles>0) &&
+      batches[1].triangles<=9792 && batches[2].triangles<=32768 && batches[3].instances<=320,batches);
+    await ev(()=>window.__nswpTest.controls.run("fg-explore"));
+    await page.waitForTimeout(4300);
+    for(const [name,x,z,yaw,pitch] of [["front",0,-.2,0,5],["near",1.7,-3,20,11],["side",-4.6,-3.5,-46,9]]){
+      await ev(([x,z,y,p])=>{window.__nswpTest.teleport(x,z);window.__nswpTest.face(y,p);},[x,z,yaw,pitch]);
+      await frames(15);
+      await h.shot("split-"+name);
+      results[name]=await ev(()=>window.__nswpTest.drawn());
+    }
+    await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
+    await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
+    await page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
+    if(!await h.until(()=>ev(()=>window.__nswpTest.state.xr==="presenting")))throw Error("Split Falls XR entry");
+    await ev(()=>{window.__xr.position.set(0,1.6,0);window.__nswpTest.teleport(0,0);window.__nswpTest.face(0,0);});
+    await frames(16);
+    const stereo=await ev(()=>window.__nswpTest.drawn());
+    results["falls stereo"]=stereo;
+    check("stereo water",stereo.views===2 && stereo.triangles>0 && (await inspect()).every(b=>b.visible),stereo);
+    await h.shot("split-stereo");
+    check("clean water shaders",!h.errors.length,h.errors);
+    await page.close();
+    const sample=JSON.parse(readFileSync(join(DIST,"split-falls.json"),"utf8"));
+    sample.studio.marks=sample.studio.marks.filter(m=>m.kind!=="pond"&&!m.falls?.layer);
+    sample.studio.sea=4100;
+    files.set("/recipes/tide.json",JSON.stringify(sample));
+    const sea=await open(ctx,"?recipe=/recipes/tide.json");
+    await sea.ev(()=>window.__nswpTest.controls.run("fg-explore"));
+    for(const side of [-1,1]){
+      await sea.ev(s=>{window.__nswpTest.teleport(4*s,-1);window.__nswpTest.face(36*s,-14);},side);
+      await sea.frames(12);
+      await sea.shot(side>0?"split-sea-east":"split-sea-west");
+    }
+    check("sea level meets river without shader errors",!sea.errors.length,sea.errors);
+    await sea.page.close();
+    // Four independent, uneven brush strokes across an exposed cliff.
+    const routes=[
+      [[-4300,-10500,13200],[-1500,-7700,10900],[350,-7600,10500],[100,-6200,7930],[560,-5750,7050],[-300,-4800,4400],[0,-1900,4070]],
+      [[-380,-8230,11520],[560,-7030,9670],[3000,-6200,7380],[2800,-5420,5200],[3840,-4220,4020]],
+      [[-1540,-8600,11800],[-100,-7600,10650],[-1530,-6400,6930],[-2040,-6050,6350],[-3230,-5250,4770],[-4040,-4540,4050]],
+      [[1200,-6880,9850],[650,-6300,7980],[-1360,-5950,6600],[-800,-5750,4080],[-1600,-3100,3910]]
+    ];
+    const rivers=routes.map((points,i)=>({kind:"river",natural:true,radius:[1330,1170,1190,780][i],depth:460,points}));
+    sample.studio.marks=rivers;
+    sample.edits=[];
+    sample.terrain={preset:"rolling-hills",baseMm:4000,heightMm:0};
+    files.set("/recipes/junction.json",JSON.stringify(sample));
+    const crossing=await open(ctx,"?recipe=/recipes/junction.json");
+    await crossing.ev(()=>window.__nswpTest.controls.run("fg-explore"));
+    await crossing.ev(()=>{window.__nswpTest.teleport(0,1);window.__nswpTest.face(0,17);});
+    await crossing.frames(16);
+    await crossing.shot("split-junction");
+    check("crossing streams render",!crossing.errors.length && await crossing.ev(()=>window.__forge.recipe().studio.marks.length===4),crossing.errors);
+    await crossing.page.close();
+    const desk=await open(ctx,"?recipe=/split-falls.json");
+    await desk.ev(()=>{window.__nswpTest.teleport(0,0);window.__nswpTest.face(0,6);});
+    const dock=desk.page.getByLabel("Forge workspace"),prop=desk.page.getByLabel("Forge inspector",{exact:true});
+    const click=id=>prop.locator('[data-id="'+id+'"]').first().click({timeout:5000});
+    await dock.locator('[data-tool="Water"]').click({timeout:4000});
+    await desk.frames(4);
+    await click("fg-land-river");
+    await click("fg-water-mode-layer");
+    await click("fg-water-flow-torrent");
+    await desk.frames(4);
+    await desk.shot("split-tools");
+    await click("fg-water-update");
+    await desk.frames(12);
+    check("last overlay updates",await desk.ev(()=>window.__forge.recipe().studio.marks.at(-1).falls.style==="torrent"));
+    await click("fg-water-delete-layer");
+    await desk.frames(12);
+    check("remove only the last layer",await desk.ev(()=>window.__forge.recipe().studio.marks.filter(m=>m.falls?.layer).length===3));
+    await click("fg-water-mode-rock");
+    await desk.frames(4);
+    check("rock mode hides flow controls",!(await prop.locator('[data-id="fg-water-speed"]').isVisible())&&!desk.errors.length,desk.errors);
+  } finally {await ctx.close();}
+}
+
+async function fallsTrial() {
+  const world = JSON.parse(readFileSync(join(DIST, "woodland.json"), "utf8"));
+  world.edits = [
+    { id: 1, op: "add", radiusMm: 4300, pointsMm: [[-4200, 4350, -11000], [3800, 4260, -11200]] },
+    { id: 2, op: "add", radiusMm: 4500, pointsMm: [[-3700, 6150, -15300], [1900, 6200, -16100]] },
+    { id: 3, op: "add", radiusMm: 1240, pointsMm: [[-2060, 3780, -6890]] },
+    { id: 4, op: "add", radiusMm: 920, pointsMm: [[1860, 4170, -6860]] },
+  ];
+  world.studio.marks = [
+    { kind: "pond", natural: true, depth: 900, radius: 3250, points: [[0, -4430, 3930]] },
+    { kind: "river", natural: true, depth: 630, radius: 1470, points: [
+      [-3100, -15800, 10500], [-2790, -13000, 9900], [-1330, -11100, 8040],
+      [-640, -9200, 7790], [-410, -8610, 7610], [170, -6900, 3910], [330, -4410, 3600],
+    ] },
+  ];
+  files.set("/recipes/falls.json", JSON.stringify(world));
+  const ctx = await context();
+  try {
+    const h = await open(ctx, "?recipe=/recipes/falls.json");
+    const {ev, frames} = h;
+    await ev(() => window.__nswpTest.controls.run("fg-explore"));
+    await frames(12);
+    for (const [name,x,z,yaw,pitch] of [
+      ["front",0,-.4,0,6], ["mouth",3.85,-3.6,46,-7], ["bend",-4.3,-4.9,-55,11],
+    ]) {
+      await ev(([x,z,y,p]) => {
+        window.__nswpTest.teleport(x,z);
+        window.__nswpTest.face(y,p);
+      }, [x,z,yaw,pitch]);
+      await frames(12);
+      await h.shot("falls-" + name);
+      results["falls draw " + name] = await ev(() => window.__nswpTest.drawn());
+    }
+    const water = await ev(() => {
+      let scene = window.__nswpTest.console.group;
+      while (scene.parent) scene = scene.parent;
+      const surface = scene.getObjectByName("forge-water"), spray = scene.getObjectByName("forge-spray");
+      return {
+        visible: surface?.visible && spray?.visible,
+        finite: surface?.geometry.attributes.position.array.every(Number.isFinite),
+        drops: spray?.geometry.instanceCount, radius: spray?.geometry.boundingSphere?.radius,
+      };
+    });
+    check("falls: water and bounded splash batch render together", water.visible && water.finite &&
+      water.drops > 0 && water.drops <= 320 && Number.isFinite(water.radius) && water.radius > 0, water);
+    check("falls: clean shaders and scene", !h.errors.length, h.errors);
+    await h.page.close();
+
+    const editor = await open(ctx);
+    const dock = editor.page.getByLabel("Forge workspace");
+    for (const [tool, layer] of [["Raise"], ["Dig"], ["Smooth"], ["Erode"], ["Plant"], ["Water","river"], ["Paint","rock"]]) {
+      await dock.locator('[data-tool="' + tool + '"]').click({timeout:4000});
+      await editor.frames(3);
+      if (layer) await editor.ev(id => window.__nswpTest.controls.run(id), "fg-land-" + layer);
+      await editor.page.mouse.move(525,335);
+      await editor.frames(4);
+      check("falls: spherical desktop cursor for " + tool, await sphereRadius(editor) > 0, await editor.forge());
+      if (tool === "Dig") await editor.shot("falls-brush");
+    }
+    check("falls: clean brush previews", !editor.errors.length, editor.errors);
+  } finally { await ctx.close(); }
+}
+
+async function highlandTrial() {
+  const ctx=await context(true);
+  try {
+    const h=await open(ctx,"?example=highlands");
+    const {page,ev,frames,forge}=h;
+    const reading=()=>ev(()=>window.__forge.adaptive());
+    const initial=await reading();
+    results["initial geometry"]=initial;
+    const root=(await forge()).root;
+    const start=await ev(()=>({ground:window.__forge.groundHere(),air:window.__forge.eyeClear(),bounds:window.__forge.recipe().boundsMm}));
+    check("walkable arrival and expanded bounds",start.air && Number.isFinite(start.ground) &&
+      start.bounds.join()==="-160000,-8000,-160000,160000,24000,160000",start);
+    check("320 m village uses mixed terrain",initial.levels[8]>0 && initial.levels[32]>0 && initial.meshes<800,initial);
+    async function visit(x,z,yaw,pitch,name) {
+      await ev(([x,z,y,p])=>{window.__nswpTest.teleport(x,z);window.__nswpTest.face(y,p)},[x,z,yaw,pitch]);
+      await frames(6);
+      const ready=await h.until(async()=>{
+        const a=await reading();
+        return !a.busy && !a.failed && Math.abs(a.focus.x-x)<7 && Math.abs(a.focus.z-z)<7;
+      },10000);
+      const a=await reading();
+      results[name+" geometry"]={...a,draw:await ev(()=>window.__nswpTest.drawn())};
+      check(name+" detail follows the viewer",!!ready && a.meshes<800 && a.bytes<64*1024*1024,a);
+      await frames(5);
+      await h.shot(name);
+    }
+    await h.shot("highlands-arrival");
+    await visit(0,0,0,0,"highlands");
+    await visit(-3,-6,18,0,"highlands-pier");
+    await visit(-1,-4,-40,5,"highlands-lodge");
+    await visit(-93,-76,0,5,"highlands-ridge");
+    await visit(101,56,180,0,"highlands-pass");
+    await visit(149,-143,135,0,"highlands-edge");
+    const edge=await ev(()=>({ground:window.__forge.groundHere(),air:window.__forge.eyeClear(),
+      inside:window.__forge.canStand(149,-143),outside:window.__forge.canStand(161,-143)}));
+    check("ground and bounds beyond the old 64 m limit",edge.air && Number.isFinite(edge.ground) && edge.inside && !edge.outside,edge);
+    // Step across a detail boundary without teleporting across the world.
+    for(const x of [145,141,138,134,130,126,122]) {
+      await ev(x=>window.__nswpTest.teleport(x,-143),x);
+      await frames(2);
+    }
+    await visit(120,-143,135,0,"highlands-forest");
+    // Compare the same residency footprint, including when the arrival
+    // point is offset from the village centre.
+    await visit(initial.focus.x,initial.focus.z,0,0,"highlands-return");
+    const back=await reading();
+    check("round trip releases obsolete patches",back.swaps>=4 && back.patches===initial.patches && back.bytes===initial.bytes && back.meshes===initial.meshes && (await forge()).root===root,back);
+    await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
+    await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
+    await page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
+    if(!await h.until(()=>ev(()=>window.__nswpTest.state.xr==="presenting")))throw Error("Highlands XR entry");
+    await ev(()=>window.__xr.position.set(0,1.6,0));
+    await frames(16);
+    const off=await ev(()=>window.__nswpTest.drawn());
+    results["village stereo"]=off;
+    check("village stereo draws",off.views===2 && off.triangles>0,off);
+    const visibility=await ev(()=>window.__forge.visibility());
+    results["village plants"]=visibility;
+    check("stereo culls distant stands",visibility.total>900 && visibility.selected>0 && visibility.selected<visibility.total,visibility);
+    await ev(()=>window.__nswpTest.teleport(-122,110));
+    await frames(1);
+    await ev(()=>window.__nswpTest.teleport(126,-119));
+    const caughtUp=await h.until(async()=>{
+      const a=await reading();
+      return !a.busy && !a.failed && Math.abs(a.focus.x-126)<7 && Math.abs(a.focus.z+119)<7;
+    },16000);
+    await frames(8);
+    results["edge stereo"]=await ev(()=>window.__nswpTest.drawn());
+    check("fast XR travel keeps the last destination",caughtUp && results["edge stereo"].views===2,await reading());
+    check("no renderer errors",!h.errors.length,h.errors);
+  } finally {await ctx.close();}
+}
+
+async function budgetTrial() {
+  const roots = new Set();
+  for (const [name, query] of [
+    ["blank", ""],
+    ["oak", "?recipe=/oak-grove.json"],
+    ["dive", "?example=woodland-dive"],
+  ]) {
+    const ctx = await context(true);
+    try {
+      const h = await open(ctx, query);
+      const { page, ev, frames, forge } = h;
+      const root = (await forge()).root;
+      check(name + " distinct recipe", !!root && !roots.has(root), root);
+      roots.add(root);
+      await page.locator("nswp-hud").getByRole("button", { name: "Menu", exact: true }).click();
+      await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
+      await page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first().click({timeout:10000});
+      if (!await h.until(() => ev(() => window.__nswpTest.state.xr === "presenting"))) throw Error(name + " XR entry");
+      await ev(() => window.__xr.position.set(0, 1.6, 0));
+      await frames(10);
+      if (!(await forge()).overview) await ev(() => window.__nswpTest.controls.run("forge-view"));
+      let tableHigh;
+      for (const stage of ["table", "ground"]) {
+        const playing = stage === "ground";
+        if (playing) await ev(() => window.__nswpTest.controls.run("fg-explore"));
+        const id = name + " " + stage;
+        const ready = await h.until(async () => {
+          const f = await forge();
+          return f.ready && f.exploring === playing && f.overview !== playing;
+        }, 6000);
+        if (!ready) throw Error(id + " did not settle");
+        await frames(20);
+        const toggle = () => ev(() => window.__nswpTest.controls.run("vr-performance"));
+        const meter = () => ev(() => window.__forge.performance());
+        const off = await ev(() => window.__nswpTest.drawn());
+        check(id + " unmetered stereo", await meter() === null && off.views === 2 && off.calls > 0 && off.triangles > 0, off);
+        await toggle();
+        const on = await h.until(meter, 5000);
+        check(id + " measured stereo", on?.views === 2 && on.calls > 0 && on.triangles > 0 &&
+          Number.isFinite(on.saved) && on.saved >= 0 && on.saved <= 100, on);
+        const visibility = await ev(() => window.__forge.visibility());
+        if (name === "dive" && playing) {
+          check("Dive culls offscreen instances in stereo", visibility?.selected > 0 &&
+            visibility.selected < visibility.total && visibility.total >= 96, visibility);
+        }
+        results[id] = { off: [off.calls, off.triangles], on: [on?.calls, on?.triangles], detail: on?.detail, visibility };
+        // Compare within the same pose. Allow small changes in visible effects
+        // while the sampling window fills. Never set an FPS target for IWER.
+        check(id + " monitor draw budget", on && on.calls <= off.calls + 6 &&
+          on.triangles <= off.triangles + 2048, { off, on });
+        if (!playing) tableHigh = on?.plants?.high;
+        else if (name !== "blank") {
+          check(id + " nearer plants gain detail", on?.plants?.high > tableHigh && on?.plants?.low > 0, on);
+        }
+        await toggle();
+        await frames(4);
+        check(id + " monitor closed without edits", await meter() === null && (await forge()).root === root, await forge());
+      }
+      check(name + " clean route", !h.errors.length, h.errors.slice(0, 3));
+    } finally {
+      await ctx.close();
+    }
+  }
+}
+
+async function wideTrial() {
+  const ctx=await context();
+  try {
+    const h=await open(ctx,"?size=320");
+    const {page,ev,forge,settled}=h;
+    const run=(id,value)=>ev(([id,value])=>window.__nswpTest.controls.run(id,value),[id,value]);
+    const recipe=()=>ev(()=>window.__forge.recipe());
+    check("wide editor starts at 320 m",(await recipe()).boundsMm[3]===160000,(await recipe()).boundsMm);
+    await h.press(/Add ground/);
+    await page.mouse.move(732,417);
+    await h.frames(6);
+    await drag(page,[732,417],[769,432],6);
+    const first=await settled(1);
+    const point=(await recipe()).edits[0]?.pointsMm[0];
+    check("wide editor sculpts outside the old map",!!first && Math.abs(point?.[0])>32000,{first,point});
+    await run("forge-undo");
+    check("wide undo",!!await settled(0),await forge());
+    await run("forge-redo");
+    check("wide redo",(await settled(1))?.root===first?.root,await forge());
+    await page.getByLabel("Forge workspace").getByRole("button",{name:"Sky",exact:true}).click();
+    if(!(await recipe()).studio?.atmosphere)await run("fg-day-toggle");
+    await h.until(async()=>(await recipe()).studio?.atmosphere,3000);
+    await run("fg-day-weather-Rain");
+    await h.until(async()=>(await recipe()).studio?.climate?.kind==="Rain",3000);
+    await run("fg-day-fog","52");
+    await h.until(async()=>(await recipe()).studio?.climate?.fog===52,3000);
+    const sky=(await recipe()).studio;
+    check("rain and fog together in the editor",!!sky?.atmosphere && sky.climate?.kind==="Rain" && sky.climate.fog===52,sky?.climate);
+    await h.frames(6);
+    await h.shot("wide");
+    const root=(await forge()).root;
+    await run("fg-as","Wide valley");
+    await h.frames(5);
+    const again=await open(ctx,"?root="+root);
+    check("reopening preserves wide edits and atmosphere",(await again.settled(1))?.root===root,await again.forge());
+    await again.page.close();
+    await run("fg-seed","123");
+    check("classic world still fits",!!await settled(0) && (await recipe()).boundsMm[3]===32000,(await recipe()).boundsMm);
+    await h.frames(5);
+    await run("fg-world-size");
+    await run("fg-seed","456");
+    await h.until(async()=>(await recipe()).seed===456,5000);
+    check("map size action creates an editable large world",!!await settled(0) && (await recipe()).boundsMm[3]===160000,(await recipe()).boundsMm);
+    await h.frames(5);
+    await run("fg-bellwater");
+    const pass=await h.until(async()=>{const r=await recipe();return r.seed===1831 && (await forge()).ready && r.studio?.plants?.length>1000;},45000);
+    check("editable Bellwater includes the outer groves",!!pass,await forge());
+    await h.shot("wide-bellwater");
+    check("wide editor runs cleanly",!h.errors.length && !again.errors.length,[...h.errors,...again.errors]);
+  } finally {await ctx.close();}
+}
 let timing = null;
 try {
-  if (process.argv.includes("--studio")) await studioTrial();
+  if (process.argv.includes("--wide")) await wideTrial();
+  else if (process.argv.includes("--welcome")) await welcomeTrial();
+  else if (process.argv.includes("--split")) await splitTrial();
+  else if (process.argv.includes("--falls")) await fallsTrial();
+  else if (process.argv.includes("--highlands")) await highlandTrial();
+  else if (process.argv.includes("--budget")) await budgetTrial();
+  else if (process.argv.includes("--studio")) await studioTrial();
   else await worldTrials();
 } catch (e) {
   fail.push(`threw: ${String(e?.stack ?? e).slice(0, 600)}`);
@@ -577,6 +1213,567 @@ async function worldTrials() {
     check("restore exact sculpt after storage spill",(await resume.forge()).root===sculpted?.root && !resume.errors.length,await resume.forge());
     await ctx.close();
   }
+  if(process.argv.includes("--studio-fire")){
+    const sample=JSON.parse(readFileSync(join(DIST,"pump-dusk.json"),"utf8"));
+    sample.studio.effects.pop(); // test copy only, free one slot from the hoist
+    for(const id of [19,20])sample.studio.effects[id].burn=10;
+    files.set("/recipes/studio-fire.json",JSON.stringify(sample));
+    const ctx=await context(),h=await open(ctx,"?recipe=/recipes/studio-fire.json"),{page,ev,frames,shot}=h;
+    const run=(id,v)=>ev(([i,val])=>window.__nswpTest.controls.run(i,val),[id,v]);
+    const dock=page.getByLabel("Forge workspace");
+    await dock.locator('[data-tool="Entities"]').click({timeout:4000});
+    await run("fg-fx");await run("fg-fx-new-Paint");await frames(8);
+    if(!(await h.forge()).overview)await run("forge-view");
+    await h.until(async()=>{const f=await h.forge();return f.overview&&f.ready},3500);
+    await frames(8);
+    await page.mouse.move(584,363);await page.mouse.wheel(0,-560);await frames(10);
+    await shot("deck-aim");
+    const pixels=await ev(()=>{
+      let top=window.__nswpTest.console.group, cam;
+      while(top.parent)top=top.parent;
+      top.traverse(o=>{if(!cam&&o.isPerspectiveCamera&&o.parent&&o.parent!==top&&!o.parent.isCubeCamera)cam=o});
+      const world=top.getObjectByName("forge-terrain");
+      return [-.32,.32].map(x=>{
+        const p=world.localToWorld(new cam.position.constructor(3.8+x,4.0225,1.405)).project(cam);
+        return [(1+p.x)*innerWidth/2,(1-p.y)*innerHeight/2];
+      });
+    });
+    await drag(page,pixels[0],pixels[1],6);
+    const tail=()=>ev(()=>window.__forge.recipe().studio.effects.at(-1));
+    check("paint the rotating Studio deck",await h.until(async()=>(await tail())?.studioFace?.part===5,3500),[pixels,await tail()]);
+    const pulse=()=>ev(()=>{
+      let top=window.__nswpTest.console.group;
+      while(top.parent)top=top.parent;
+      const lamp=top.getObjectByName("forge-effects").children.find(o=>o.isPointLight);
+      const s=window.__forge.effects();
+      // The nearest flame can change with the point of view. Check ignition
+      // on the two actual fixtures independently of the light's owner.
+      const burning=top.getObjectByName("forge-effects").children
+        .filter(o=>o.visible&&o.userData.burning).map(o=>o.userData.crate);
+      return {burning,stack:s.boxes.slice(0,2),y:lamp?.position.y,fire:s.firelight,time:s.studioTimes[0],particles:s.particles};
+    });
+    await page.keyboard.press("F2");await frames(10);
+    await ev(()=>{window.__nswpTest.teleport(3.8,4.65);window.__nswpTest.face(0,-13)});
+    check("deck heats at rest",await h.until(async()=>{const p=await pulse();return p.fire===23&&p.y>4.6&&p.y<4.9},4000),await pulse());
+    await ev(()=>{window.__nswpTest.teleport(6.22,-1.65);window.__nswpTest.face(0,-7)});
+    await frames(10);await page.keyboard.press("e");
+    await ev(()=>{window.__nswpTest.teleport(3.8,4.65);window.__nswpTest.face(0,-6)});
+    check("moving fire ignites stack",await h.until(async()=>{const p=await pulse();return p.time===2800&&p.burning.includes(19)&&p.burning.includes(20)&&p.stack[0]?.[1]>5.5&&
+        [19,20,23].includes(p.fire)&&p.y>5.85&&p.particles>0&&p.particles<=3072},12000),await pulse());
+    await shot("moving-fire");
+    check("deck carries shared light after burnout",await h.until(async()=>{const p=await pulse();return p.time===2800&&p.stack.every(x=>x===null)&&p.fire===23&&p.y>5.85&&p.y<6.12&&p.particles>0&&p.particles<=3072},32000),await pulse());
+    await shot("deck-fire");
+    check("moving fire clean",!h.errors.length,h.errors.slice(0,3));
+    await ctx.close();
+    return;
+  }
+  if(process.argv.includes("--actions")){
+    for(const device of ["desktop","touch","VR"]){
+      const vr=device==="VR",touch=device==="touch";
+      const ctx=await context(vr,touch),h=await open(ctx,"?recipe=/pump-dusk.json"),{page,ev,frames}=h;
+      if (touch && !vr) await dismissWelcome(h,true);
+      if(vr){
+        await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
+        await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
+        await page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
+        if(!await h.until(()=>ev(()=>window.__nswpTest.state.xr==="presenting")))throw Error("No XR");
+        await ev(()=>window.__xr.position.set(0,1.6,0));
+      }
+      if(!vr&&!touch){
+        const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});
+        await dock.locator('[data-tool="Settings"]').click({timeout:4000});
+        const press=id=>prop.locator('[data-id="fg-access-input-aux-'+id+'"]').click({timeout:4000});
+        await press("edit");
+        await press("desktop-k");
+        check("designer remaps Prime",await h.until(()=>ev(()=>window.__forge.recipe().studio.inputs?.aux?.desktop==="K")));
+        await press("desktop-h");
+        await dock.locator('[data-tool="HUD"]').click({timeout:4000});
+        const hint=prop.getByText("Touch · Prime · H / B",{exact:true});
+        check("HUD reflects Prime binding",await h.until(()=>hint.isVisible(),3500),await prop.locator("main").innerText());
+      }
+      await ev(()=>window.__nswpTest.controls.run("fg-explore"));await frames(14);
+      await ev(vr=>{
+        window.__nswpTest.teleport(3.02,-1.24);
+        if(vr){
+          const r=window.__xr.controllers.right;
+          r.position.set(0,1.45,-.23);r.quaternion.set(0,0,0,1);
+        }else window.__nswpTest.face(0,-7);
+      },vr);
+      const hint=()=>ev(vr=>vr?window.__forge.effects().vrPrompt:document.querySelector("#forge-use:not([hidden])")?.textContent,vr);
+      const label=vr?"B":touch?"Prime":"H";
+      const verify=async(on,reason)=>{
+        const name=(on?"Release ":"Hold ")+label,verb=on?"PRIMING":"PRIME PUMP";
+        check(device+" "+reason,await h.until(async()=>{const s=await hint();return s?.startsWith(name)&&s.includes(verb)},4000),await hint());
+      };
+      await verify(false,"shows the named control");
+      const face=(v)=>ev(v=>window.__xr.controllers.right.updateButtonValue("b-button",v),v);
+      if(vr)await face(1);
+      else if(touch){
+        const box=await page.locator("#forge-use").boundingBox();
+        const cdp=await ctx.newCDPSession(page);
+        await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]});
+        await verify(true,"holds with a finger");
+        await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+        await cdp.detach();
+      }else{
+        await page.keyboard.press("e");await frames(5);
+        check("default Use cannot press Prime",!(await ev(()=>window.__forge.effects().trace)).length,await hint());
+        await page.keyboard.down("h");
+      }
+      if(!touch){
+        await verify(true,"primes while held");
+        if(vr)await face(0);else await page.keyboard.up("h");
+      }
+      await verify(false,"returns on release");
+      if(!touch&&!vr){
+        await page.keyboard.down("h");await verify(true,"primes again");
+        await ev(()=>window.__nswpTest.face(180,0));await frames(7);
+        await ev(()=>window.__nswpTest.face(0,-7));await verify(false,"looking away releases a held button");
+        await page.keyboard.up("h");
+        const {width,height}=page.viewportSize();
+        await page.mouse.move(width/2,height/2);
+        await page.mouse.down();await verify(true,"holds the physical button");
+        await page.mouse.up();await verify(false,"releasing the physical button does not toggle");
+      }
+      if (vr) {
+        await ev(()=>window.__nswpTest.controls.signal("show:game"));
+        check("VR opens objective console",await h.until(()=>ev(()=>window.__nswpTest.console.section==="game")));
+        await ev(()=>window.__nswpTest.controls.run("game-menu"));
+        const visible = id=>ev(key=>window.__nswpTest.controls.view().sections
+          .find(s=>s.id==="game")?.items.some(i=>i.id===key),id);
+        check("VR can review but cannot save an empty checklist",
+          await h.until(()=>visible("game-goals-review")) && !await visible("game-goals-save"));
+        await ev(()=>window.__nswpTest.controls.run("game-goals-review"));
+        check("VR shows missing local save",await h.until(()=>ev(()=>window.__nswpTest.controls.view().sections
+          .find(s=>s.id==="game")?.items.some(i=>i.id==="game-goals-info"&&i.label.includes("No saved goals")))));
+      }
+      check(device+" actions clean",!h.errors.length,h.errors.slice(0,3));
+      await ctx.close();
+    }
+    return;
+  }
+  if(process.argv.includes("--pump")){
+    const ctx=await context(),h=await open(ctx,"?recipe=/pump-house.json"),{page,ev,frames,shot}=h;
+    const fx=()=>ev(()=>window.__forge.effects());
+    const run=(id,v)=>ev(([i,val])=>window.__nswpTest.controls.run(i,val),[id,v]);
+    check("pump loads and completes one bake",await h.until(async()=>(await fx()).bakes===1),await fx());
+    await frames(8);
+    const baked=await fx();
+    check("no continuous capture",baked.faces===6&&baked.particles>0&&baked.particles<=256,baked);
+    await shot("pump-overview");
+    const dock=page.getByLabel("Forge workspace"),prop=page.getByLabel("Forge inspector",{exact:true});
+    await dock.locator('[data-tool="Entities"]').click({timeout:4000});await frames(4);
+    check("editor offers effects",await prop.locator('[data-id="fg-fx"]').isVisible(),await h.forge());
+    await run("fg-fx");await frames(4);
+    await run("fg-fx-new-Paint");await frames(4);
+    await shot("pump-controls");
+    await run("fg-fx-tab-Particles");await frames(5);
+    await shot("pump-brush");
+    await run("fg-fx-follow");await run("fg-fx-follow");
+    await run("fg-fx-damage","18");await frames(3);
+    await run("fg-fx-tab-Place");await frames(4);
+    await run("forge-view");await frames(8);
+    const strokeCount=await ev(()=>window.__forge.recipe().studio.effects.length);
+    await drag(page,[580,415],[656,450],6);
+    const ready=await h.until(async()=>await ev(n=>window.__forge.recipe().studio.effects.length>n,strokeCount),3500);
+    const stroke=await ev(()=>window.__forge.recipe().studio.effects.at(-1));
+    check("painted stroke records a single path",ready&&stroke.kind==="Paint"&&stroke.path?.length>0,stroke);
+    check("fire brush saves contact and damage",stroke.follow===1&&stroke.damage===18,stroke);
+    if(ready){await page.keyboard.press("Control+z");await frames(8);}
+    check("undo restores layout",await ev(n=>window.__forge.recipe().studio.effects.length===n,strokeCount),await h.forge());
+    const gateIndex=await ev(()=>window.__forge.recipe().studio.effects.findIndex(s=>s.kind==="Gate"));
+    const pick=()=>ev(()=>window.__forge.effects().selected);
+    await run("fg-fx-tab-Timeline");
+    for(let i=0;i<=strokeCount && await pick()!==gateIndex;i++)await run("fg-fx-item");
+    await run("fg-fx-scrub","50");await run("fg-fx-key-add");await frames(4);
+    await run("fg-fx-turn","1170");await frames(4);
+    await run("fg-fx-mark-signal","6");await frames(4);
+    const gateKeys=()=>ev(i=>window.__forge.recipe().studio.effects[i].track.keys,gateIndex);
+    check("inspector inserts a turning key and signal",await h.until(async()=>{const k=(await gateKeys())?.[0];return k?.at===50&&k.turn===90&&k.signal===6},3000),await gateKeys());
+    await run("fg-fx-key-delete");await frames(5);
+    check("removing the turning key restores the lift",!(await gateKeys())?.length,await gateKeys());
+    await run("fg-fx-tab-Rigging");
+    const lineIndex=await ev(()=>window.__forge.recipe().studio.effects.findIndex(s=>s.kind==="Cable"));
+    for(let i=0;i<=strokeCount && await pick()!==lineIndex;i++)await run("fg-fx-item");
+    await run("fg-fx-pinB");await frames(3);
+    await run("fg-fx-tension","85");await frames(5);
+    const control=prop.locator('[data-id="fg-fx-cable-contact"]');
+    check("rigging inspector offers routing and a crate hitch",await control.isVisible()&&await prop.locator('[data-id="fg-fx-hitchB"]').isVisible(),await fx());
+    await run("fg-fx-hitchB","175");await run("fg-fx-cable-contact");await frames(4);
+    const cable=()=>ev(i=>window.__forge.recipe().studio.effects[i],lineIndex);
+    check("editing the hitch preserves the pin and signed offset",(await cable()).hitchB===75&&(await cable()).contact===0&&(await cable()).pinB===20,await cable());
+    for(let i=0;i<4;i++){await page.keyboard.press("Control+z");await frames(5);}
+    check("undo restores original decorative lift line",(await cable()).pinB===18&&!(await cable()).tension,await cable());
+    await run("fg-fx-tab-Impact");await frames(3);
+    await page.mouse.click(540,430);await frames(3);
+    check("impact preview consumes no saved slots",await ev(()=>window.__forge.recipe().studio.decals.length===4),await fx());
+    await run("fg-explore");await frames(12);
+    for(const [name,x,z,yaw,pitch] of [["street",0,3,0,0],["room",0,-4.2,0,-8],["fire",-.5,-5,10,-20]]){
+      await ev(([x,z,y,p])=>{window.__nswpTest.teleport(x,z);window.__nswpTest.face(y,p)},[x,z,yaw,pitch]);
+      await frames(10);
+      await shot("pump-"+name);
+      results[name]=await ev(()=>[window.__forge.effects(),window.__nswpTest.drawn()]);
+    }
+    check("local light active on foot",(await fx()).shadow,await fx());
+    const approach=async(x,z,y=0,p=-7)=>{
+      await ev(([x,z,y,p])=>{window.__nswpTest.teleport(x,z);window.__nswpTest.face(y,p)},[x,z,y,p]);await frames(8)
+    };
+    const promptText=()=>ev(()=>document.querySelector("#forge-use:not([hidden])")?.textContent??"");
+    const opened=()=>ev(()=>window.__forge.canStand(0,-3.09));
+    check("stacked crates settle on terrain",await h.until(async()=>{
+      const {physics,boxes}=await fx();return physics&&Math.abs(boxes[1]?.[1]-5.05)<.04;
+    },4500),await fx());
+    check("crate floats at the pond waterline",await h.until(async()=>{
+      const p=(await fx()).boxes[3];return p && p[1]>3.74 && p[1]<3.93;
+    },3500),await fx());
+    await approach(3.8,4.75,0,-18);
+    await shot("pump-stack");
+    results.stack=await ev(()=>window.__nswpTest.drawn());
+    await approach(8,-.15,0,-24);
+    await shot("pump-float");
+    await approach(4.55,2.38,0,-39);
+    check("desktop crate prompt",/pick up crate/i.test(await promptText()),await promptText());
+    await page.keyboard.press("e");
+    await approach(4.55,2.38,0,0);
+    check("look up carries crate",await h.until(async()=> (await fx()).boxes[2]?.[1]>5,3200),await fx());
+    await shot("pump-carry");
+    await page.keyboard.press("e");
+    check("release settles crate",await h.until(async()=> (await fx()).held===undefined && (await fx()).boxes[2]?.[1]<4.42,3200),await fx());
+    await approach(0,-1.4);
+    check("door itself offers an action",/open gate/i.test(await promptText()),await promptText());
+    await approach(1.77,-1.24);
+    check("panel gives a use prompt",(await promptText()).includes("OPEN GATE"),await promptText());
+    await shot("pump-button");
+    await ev(()=>{const t=document.createElement("textarea");document.body.append(t);t.focus()});
+    await page.keyboard.press("e");await frames(3);
+    check("typing E leaves panel alone",(await promptText()).includes("OPEN GATE"),await promptText());
+    await ev(()=>document.querySelector("textarea:focus")?.remove());
+    await page.keyboard.press("e");
+    check("panel reports travel before completion",await h.until(async()=> (await fx()).travel[1]==="OPENING" && (await promptText()).includes("OPENING"),2200),await fx());
+    check("E raises the gate and changes state",await h.until(opened,6500)&&(await promptText()).includes("CLOSE GATE"),await promptText());
+    await shot("pump-pressed");
+    check("gate completes and the panel records a signal",await h.until(async()=>!(await fx()).travel[1] && (await fx()).trace[0]?.channel===1,5000),await fx());
+    await page.keyboard.press("f");
+    check("F lowers it again",await h.until(async()=>!await opened(),6500),await promptText());
+    await approach(-2.425,-.5);
+    check("valve gives its purpose",(await promptText()).includes("Turn valve"),await promptText());
+    await shot("pump-wheel");
+    await page.keyboard.press("f");
+    check("valve raises the same gate",await h.until(opened,6500),await promptText());
+    await approach(1.61,-5,180);
+    await page.mouse.click(550,350);
+    check("vent click quenches flame",await h.until(async()=>(await fx()).quenched===1,9000),await fx());
+    check("fire leaves ash after ventilation",(await fx()).stains>0,await fx());
+    await approach(0,-4.2,0,-8);
+    check("vent also removes the shared firelight",await h.until(async()=>(await fx()).firelight===-1,3000),await fx());
+    await shot("pump-vented");
+    await approach(2.225,-7.1);
+    await page.keyboard.press("e");await frames(6);
+    check("turning the pump starts audio and changes its label",(await fx()).voices>0&&(await promptText()).includes("STOP PUMP"),[await fx(),await promptText()]);
+    await shot("pump-flow");
+    await run("fg-explore");await frames(10);
+    await dock.locator('[data-tool="Settings"]').click({timeout:4000});
+    const useF=prop.locator('[data-id="fg-access-input-desktop-f"]');
+    await useF.click({timeout:4000});
+    check("world settings bind use to F",await h.until(()=>ev(()=>window.__forge.recipe().studio.inputs?.desktop==="F")),await h.forge());
+    await dock.locator('[data-tool="HUD"]').click({timeout:4000});
+    await prop.locator('[data-id="fg-hud-input-placement-right"]').click({timeout:4000});
+    check("HUD edits the same world input map",await h.until(()=>ev(()=>window.__forge.recipe().studio.inputs?.placement==="Right")),await h.forge());
+    const rule = id => prop.locator('[data-id="fg-hud-rule'+id+'"]');
+    for (const id of ["s","-new","-event-depleted","-once"]) await rule(id).click({timeout:4000});
+    await rule("-channel").press("End",{timeout:4000});
+    check("author a one-shot health rule with the inspector slider",await h.until(()=>ev(()=>{
+      const r=window.__forge.recipe().studio.rules?.[0];
+      return r?.when==="depleted"&&r.once&&r.channel===16;
+    })),await ev(()=>window.__forge.recipe().studio.rules));
+    await shot("director");
+    await run("fg-explore");await frames(12);
+    await approach(1.77,-1.24);
+    const label=await promptText();
+    await page.keyboard.press("e");await frames(4);
+    check("F-only prompt ignores E",label.startsWith("F ")&&label===await promptText()&&
+      await ev(()=>document.querySelector("#forge-use")?.dataset.placement==="Right"),label);
+    await page.keyboard.press("f");await frames(5);
+    check("F still activates the panel",(await promptText())!==label,await promptText());
+    await run("fg-access-device-open");await run("fg-access-device-desktop-e");await frames(6);
+    check("player override updates hint only",/^E\s+·/.test(await promptText())&&await ev(()=>window.__forge.recipe().studio.inputs?.desktop==="F"),await promptText());
+    const beforeOverride=(await fx()).trace[0]?.on;
+    await page.keyboard.press("f");await frames(4);
+    check("overridden F ignored",(await fx()).trace[0]?.on===beforeOverride,await fx());
+    await page.keyboard.press("e");await frames(4);
+    check("device E works",(await fx()).trace[0]?.on!==beforeOverride,await fx());
+    await run("fg-access-device-reset");await frames(3);
+    check("world default restored",/^F\s+·/.test(await promptText()),await promptText());
+    check("pump render clean",!h.errors.length,h.errors.slice(0,4));
+    const sample=JSON.parse(readFileSync(join(DIST,"pump-house.json"),"utf8"));
+    sample.studio.atmosphere.minutes=1090;
+    sample.studio.effects.find(s=>s.kind==="Paint").damage=18;
+    sample.studio.rules=[{when:"depleted",channel:15,set:"on"},{when:"recovered",channel:15,set:"off"}];
+    Object.assign(sample.studio.effects.filter(s=>s.kind==="Crate")[2],{x:-2700,y:4460,z:-6900,burn:3});
+    const crane=sample.studio.effects.find(s=>s.kind==="Cable");
+    const load=sample.studio.effects.findIndex(s=>s.kind==="Crate")+3;
+    Object.assign(crane,{x:6600,y:5000,z:-3500,pinB:load+1,pulley:2700,second:[1400,2700,0],slack:0,tension:100,winch:1450,speed:1500,channel:7});
+    sample.studio.effects.find(s=>s.kind==="Gate").unlock=2;
+    Object.assign(sample.studio.effects.find(s=>s.kind==="Gate").track,{keys:[{at:50,dx:0,dy:1500,dz:0,signal:7}]});
+    sample.studio.zones=[1,2].map(channel=>({id:"bbbbbbbbbbb"+channel,kind:"trigger",x:1500,y:3900,z:1000,w:1500,h:2500,d:1500,yaw:0,channel}));
+    // A Studio platform with canonical key order for the model hash.
+    const platform={next:2,parts:[{depth:600,finish:"Iron",height:200,id:1,name:"Deck",shape:"Box",width:600,x:0,y:100,yaw:0,z:0}],version:1};
+    sample.studio.models=[{hash:createHash("sha256").update(JSON.stringify(platform)).digest("hex"),model:platform,
+      poses:[{x:3800,y:4000,z:960,scale:300,yaw:0,solid:1,channel:7,track:{dx:0,dy:1200,dz:0,turn:20,duration:2000,delay:0,ease:"Smooth",reverse:true}}]}];
+    for(const box of sample.studio.effects.filter(s=>s.kind==="Crate"&&s.x===3800))box.y+=600;
+    files.set("/recipes/pump.json",JSON.stringify(sample));
+    const trigger=await open(ctx,"?recipe=/recipes/pump.json");
+    await trigger.page.keyboard.press("F2");await trigger.frames(6);
+    const hot=()=>trigger.ev(()=>window.__forge.effects());
+    await trigger.ev(()=>{window.__nswpTest.teleport(1.77,-1.24);window.__nswpTest.face(0,0)});
+    await trigger.frames(6);
+    check("locked panel explains refusal",await trigger.ev(()=>/Locked/i.test(document.querySelector("#forge-use:not([hidden])")?.textContent)),await hot());
+    await trigger.page.keyboard.press("e");await trigger.frames(4);
+    check("locked input traced without activating", (await hot()).trace.some(e=>e.reason==="LOCKED"&&e.channel===1&&!e.on) && (await hot()).travel[1]==="LOCKED",await hot());
+    await trigger.ev(()=>{window.__nswpTest.teleport(-2.7,-4.8);window.__nswpTest.face(0,-22)});
+    check("painted fire ignites crate",await trigger.until(async()=> (await hot()).burning===1,5000),await hot());
+    await trigger.frames(7);
+    await trigger.shot("pump-burning");
+    check("burned crate breaks",await trigger.until(async()=> (await hot()).boxes[2]===null,12000),await hot());
+    check("Studio deck supports the stack before the gate signal",Math.abs((await hot()).boxes[0]?.[1]-4.95)<.08,await hot());
+    check("burning crate leaves four boards",(await hot()).boards===4,await hot());
+    await trigger.ev(()=>window.__nswpTest.teleport(-2.7,-6.9));
+    check("flame heats player",await trigger.until(async()=> (await hot()).heatRate===18,3000),await hot());
+    const alarms=async()=> (await hot()).trace.filter(e=>e.source==="Rule 1 · depleted"&&e.channel===15&&e.on);
+    check("health depletion fires a Director alarm",await trigger.until(async()=> (await alarms()).length===1,18000),await hot());
+    await trigger.frames(6);
+    check("staying at zero does not repeat the alarm",(await alarms()).length===1,await hot());
+    const pass=()=>trigger.ev(()=>window.__forge.canStand(0,-3.09));
+    check("closed gate blocks entry",!await pass(),await trigger.forge());
+    await trigger.ev(()=>window.__nswpTest.teleport(1.5,1));
+    check("director lifts gate and extinguishes fire",await trigger.until(async()=>await pass()&&await trigger.ev(()=>window.__forge.effects().quenched===1),12000),await trigger.ev(()=>window.__forge.effects()));
+    check("quenched flame stops heat and light",await trigger.until(async()=>{const f=await hot();return f.heatRate===0&&f.firelight===-1},3000),await hot());
+    check("trace records key crossing",await trigger.until(async()=> (await hot()).trace.some(e=>e.source==="timeline" && e.channel===7),5000),await hot());
+    check("gate key drives a two-wheel hoist",await trigger.until(async()=> (await hot()).boxes[3]?.[1]>5.6,6000),await hot());
+    check("a shared gate key lifts the stack on a turning Studio deck",await trigger.until(async()=> (await hot()).boxes[0]?.[1]>6.05,6000),await hot());
+    check("recovery clears the Director alarm",await trigger.until(async()=> (await hot()).trace.some(e=>e.source==="Rule 2 · recovered"&&e.channel===15&&!e.on),14000),await hot());
+    await trigger.shot("pump-dusk");
+    await trigger.ev(()=>{window.__nswpTest.teleport(3.8,4.75);window.__nswpTest.face(0,5)});
+    await trigger.frames(6);
+    await trigger.shot("pump-platform");
+    const yard=await open(ctx,"?recipe=/pump-dusk.json");
+    await yard.page.keyboard.press("F2");await yard.frames(15);
+    const gear=()=>yard.ev(()=>window.__forge.effects());
+    await yard.ev(()=>{window.__nswpTest.teleport(6.22,-1.65);window.__nswpTest.face(0,-7)});
+    check("dusk yard offers HOIST",await yard.until(()=>yard.ev(()=>/HOIST/.test(document.querySelector("#forge-use:not([hidden])")?.textContent)),3500),await gear());
+    await yard.page.keyboard.press("e");
+    await yard.ev(()=>{window.__nswpTest.teleport(5.85,5.25);window.__nswpTest.face(0,3)});
+    check("yard hoist and Studio deck lift in tandem",await yard.until(async()=>{const g=await gear();return g.boxes[3]?.[1]>5.5&&g.boxes[0]?.[1]>5.5&&g.studioTimes[0]===2800;},8000),await gear());
+    await yard.shot("pump-yard");
+    await yard.ev(()=>{window.__nswpTest.teleport(6.22,-1.65);window.__nswpTest.face(0,-7)});
+    await yard.frames(7);await yard.page.keyboard.press("e");
+    check("lower brings the deck home and floats the crate",await yard.until(async()=>{const g=await gear();return g.boxes[3]?.[1]<4.04&&g.boxes[0]?.[1]<4.45&&g.studioTimes[0]===0;},9000),await gear());
+    check("yard clean",!yard.errors.length,yard.errors.slice(0,4));
+    check("trigger scene clean",!trigger.errors.length,trigger.errors.slice(0,4));
+    await ctx.close();
+    const mobile=await context(false,true),touch=await open(mobile,"?recipe=/pump-house.json");
+    await dismissWelcome(touch,true);
+    await touch.ev(()=>window.__nswpTest.controls.run("fg-explore"));await touch.frames(12);
+    await touch.ev(()=>{window.__nswpTest.teleport(1.77,-1.24);window.__nswpTest.face(0,-7)});await touch.frames(6);
+    const use=touch.page.locator("#forge-use");
+    check("mobile offers Use on the focused gate",/^Use .*OPEN GATE/.test(await use.innerText({timeout:5000})),await touch.forge());
+    await use.tap({timeout:4000});
+    check("tap raises the gate once",await touch.until(()=>touch.ev(()=>window.__forge.canStand(0,-3.09)),6500)&&!touch.errors.length,touch.errors.slice(0,3));
+    await mobile.close();
+    const baseline=JSON.parse(readFileSync(join(DIST,"pump-house.json"),"utf8"));
+    delete baseline.studio.effects;
+    delete baseline.studio.paint.effects;
+    delete baseline.studio.decals;
+    files.set("/recipes/basic.json",JSON.stringify(baseline));
+    for(const enabled of [false,true]){
+    const vr=await context(true),stereo=await open(vr,enabled?"?recipe=/pump-house.json":"?recipe=/recipes/basic.json");
+    await stereo.page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
+    await stereo.ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
+    await stereo.page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
+    if(!await stereo.until(()=>stereo.ev(()=>window.__nswpTest.state.xr==="presenting")))throw Error("No XR");
+    await stereo.ev(()=>window.__nswpTest.controls.run("vr-performance"));
+    await stereo.frames(15);
+    const reading=await stereo.until(()=>stereo.ev(()=>window.__forge.performance()),5000);
+    const variant=enabled?"full":"baseline";
+    results[variant]=reading;
+    check(variant+" stereo pump measured",reading?.calls>0&&reading.triangles>0&&reading.views===(STEREO||process.argv.includes("--stereo")?2:1),reading);
+    if(enabled){
+      await stereo.ev(()=>{window.__xr.position.set(0,1.6,0);window.__nswpTest.controls.run("fg-explore")});
+      await stereo.frames(13);
+      const press=async(x,z,y,key)=>{
+        await stereo.ev(([x,z,y])=>{
+          window.__nswpTest.teleport(x,z);
+          const r=window.__xr.controllers.right;
+          r.position.set(0,y,-.23);r.quaternion.set(0,0,0,1);
+        },[x,z,y]);await stereo.frames(8);
+        const hint=await stereo.ev(()=>window.__forge.effects().vrPrompt);
+        check("controller prompt for "+key,hint?.startsWith("A\n")&&(key==="trigger"?/turn valve/i:/open gate/i).test(hint),hint);
+        await stereo.ev(k=>window.__xr.controllers.right.updateButtonValue(k,1),key);await stereo.frames(4);
+        const jumped=await stereo.ev(()=>window.__nswpTest.jump.airborne);
+        await stereo.ev(k=>window.__xr.controllers.right.updateButtonValue(k,0),key);await stereo.frames(4);
+        return jumped;
+      };
+      const gate=()=>stereo.ev(()=>window.__forge.canStand(0,-3.09));
+      await stereo.ev(()=>{window.__nswpTest.teleport(4.55,2.38);const r=window.__xr.controllers.right;r.position.set(0,.37,-.33);r.quaternion.set(0,0,0,1);});
+      const boxes=()=>stereo.ev(()=>window.__forge.effects());
+      await stereo.until(async()=>!!(await boxes()).physics,4500);
+      await stereo.frames(8);
+      check("crate shows grip",/Grip\nPick up/.test((await boxes()).vrPrompt),await boxes());
+      await stereo.ev(()=>window.__xr.controllers.right.updateButtonValue("squeeze",1));
+      await stereo.frames(8);
+      await stereo.ev(()=>window.__xr.controllers.right.position.set(0,1.35,-.33));
+      check("grip moves a crate",await stereo.until(async()=> (await boxes()).boxes[2]?.[1]>5,3200),await boxes());
+      check("carrying shows release",/Release grip\nDrop/.test((await boxes()).vrPrompt),await boxes());
+      await stereo.ev(()=>window.__xr.controllers.right.updateButtonValue("squeeze",0));
+      check("grip release settles crate",await stereo.until(async()=> (await boxes()).held===undefined && (await boxes()).boxes[2]?.[1]<4.42,3200),await boxes());
+      const jumped=await press(1.77,-1.24,1.45,"a-button");
+      check("A raises gate without jumping",!jumped&&await stereo.until(gate,5500),await stereo.forge());
+      await press(-2.425,-.5,1.35,"trigger");
+      check("direct trigger on valve closes gate",await stereo.until(async()=>!await gate(),5500),await stereo.forge());
+      await stereo.ev(()=>window.__xr.controllers.left.updateButtonValue("x-button",1));await stereo.frames(3);
+      check("X remains jump",await stereo.ev(()=>window.__nswpTest.jump.airborne),await stereo.forge());
+      await stereo.ev(()=>window.__xr.controllers.left.updateButtonValue("x-button",0));
+      await stereo.ev(()=>window.__xr.controllers.right.quaternion.set(0,1,0,0));
+      await stereo.frames(6);
+      check("prompt clears off target",!(await boxes()).vrPrompt,await boxes());
+    }
+    check(variant+" stereo render clean",!stereo.errors.length,stereo.errors.slice(0,3));
+    await vr.close();
+    }
+    return;
+  }
+  if (process.argv.includes("--finishes")) {
+    const ctx=await context(), h=await open(ctx), {page,ev,frames,shot}=h;
+    const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});
+    const tool=async key=>{await dock.locator('[data-tool="'+key+'"]').click({timeout:4000});await frames(5)};
+    const row=id=>prop.locator('[data-id="fg-'+id+'"]');
+    const pick=async id=>{await row(id).click({timeout:4000});await frames(6)};
+    const recipe=()=>ev(()=>window.__forge.recipe().studio);
+    const brush = () => sphereRadius(h);
+    await tool("Plant");
+    await pick("plant-group-cover");
+    await page.mouse.move(525,335);
+    await frames(3);
+    const before=await brush();
+    await page.keyboard.press("]");
+    await frames(3);
+    const bigger=await brush();
+    await page.keyboard.press("[");
+    await frames(3);
+    check("Both brackets immediately resize the plant sphere",before>0&&bigger>before&&await brush()===before,[before,bigger,await brush()]);
+    await row("range-plant").evaluate(el=>{
+      el.focus();el.value="15";el.dispatchEvent(new Event("input"));
+    });
+    await frames(4);
+    check("Live 4 m brush before slider release",await brush()===4,await brush());
+    await row("range-plant").dispatchEvent("change");
+    await frames(4);
+    await page.mouse.click(525,335);
+    await frames(8);
+    const {plants=[]}=await recipe();
+    check("Wide grass dab preserves individual scale",plants.length>4&&plants.every(p=>p.kind==="grass"&&(p.scale??100)===100),plants);
+    await pick("plant-group-forest");
+    await pick("plant-mix");
+    await row("plant-weight-1").press("Home");
+    await frames(5);
+    await page.mouse.click(570,390);
+    await frames(10);
+    const forest=(await recipe()).marks?.at(-1);
+    check("Forest excludes disabled pine",forest?.kind==="forest"&&forest.mix?.[1]===0,forest);
+    await shot("material-forest");
+    await tool("Materials");
+    await shot("material-color");
+    await pick("mat-slot");
+    await pick("mat-pick-gray");
+    await prop.getByRole("slider",{name:"Hue",exact:true}).press("End");
+    await frames(4);
+    await prop.getByRole("slider",{name:"Saturation",exact:true}).press("End");
+    await frames(5);
+    const tinted=(await recipe()).paint?.finishes?.gray?.color;
+    check("HSB adjusts the selected construction finish",tinted>0&&(tinted&65535)===0,tinted);
+    await pick("mat-channel-preset");
+    await pick("mat-starter-0");
+    await frames(20);
+    await shot("material-brick");
+    await pick("mat-l-channel-mask");
+    await shot("material-mask");
+    await pick("mat-channel-preset");
+    await pick("mat-starter-1");
+    await frames(20);
+    await shot("material-oak");
+    await pick("mat-channel-color");
+    await pick("mat-channel-pattern");
+    await shot("material-pattern");
+    check("Material channel rail stays visible",await row("mat-channel-color").isVisible(),null);
+    check("No editor errors",!h.errors.length,h.errors);
+    await ctx.close();
+    return;
+  }
+  if (process.argv.includes("--display")) {
+    for (const headset of [false, true]) {
+      const ctx = await context(headset);
+      if (!headset) await ctx.addInitScript(() => {
+        Object.defineProperty(navigator, "xr", {value: {isSessionSupported: async () => false}});
+      });
+      const h = await open(ctx);
+      const dock = h.page.getByLabel("Forge workspace");
+      const full = dock.locator('[data-tool="Fullscreen"]');
+      const vr = dock.locator('[data-tool="VR"]');
+      await full.waitFor({ timeout: 8000 });
+      check("editor VR availability " + headset, await vr.isVisible() === headset, await vr.isVisible());
+      if (!headset) {
+        const portal = () => h.ev(() => window.__nswpTest.hud.open && window.__nswpTest.controls.menuOf === "kit");
+        for (const mode of ["Edit", "Explore"]) {
+          if (mode === "Explore") {
+            await dock.locator('[data-tool="Explore"]').click();
+            await h.page.waitForFunction(() => { const f = window.__nswpTest.state.forge; return f.exploring && !f.overview && f.ready; });
+          }
+          await h.page.keyboard.press("Shift+Backquote");
+          check("shift stays in " + mode, !await portal() && await dock.isVisible(), null);
+          await h.page.keyboard.press("Backquote");
+          check("Arch shortcut in " + mode, !!await h.until(async () => await portal() && await dock.isHidden(),4000),null);
+          await h.page.locator('nswp-hud .sheet button[data-tab="view"]').waitFor({timeout:4000});
+          await h.frames(4);
+          check("BitPortal tabs in " + mode, await h.page.locator('nswp-hud .sheet button[data-tab="forge"]').count() === 0, null);
+          if (mode === "Explore") await h.shot("display-portal");
+          await h.page.keyboard.press("Backquote");
+          await dock.waitFor({timeout:4000});
+          check("return to " + mode, (await h.forge()).exploring === (mode==="Explore") && !await portal(), await h.forge());
+        }
+        await h.page.keyboard.press("F2");
+        await h.page.waitForFunction(() => window.__nswpTest.state.forge.ready && window.__nswpTest.state.forge.overview);
+        await full.waitFor({timeout:4000});
+        await full.click();
+        check("fullscreen enters", !!await h.until(() => h.ev(() => !!document.fullscreenElement),4000), null);
+        await full.click();
+        check("no automatic music after editing, Explore and fullscreen", await h.ev(() => {
+          const sounds = window.__nswpTest.sounds;
+          return sounds.context.state === "running" && !sounds.piece &&
+            !performance.getEntriesByType("resource").some(r => r.name.includes("/sounds/kit/music/"));
+        }),null);
+        check("explicit playlist starts and stops", await h.ev(() => {
+          const sounds = window.__nswpTest.sounds;
+          const started = sounds.nextPiece() && sounds.piece?.of === 2;
+          sounds.stopPlaylist();
+          return started && !sounds.piece;
+        }),null);
+        check("fullscreen exits", !!await h.until(() => h.ev(() => !document.fullscreenElement),4000), null);
+      } else {
+        for (const width of [941,1081,1128,1161,1180,1281,1381,1500]) {
+          await h.page.setViewportSize({width, height:700});
+          await h.frames(2);
+          const size = await dock.locator(".top").evaluate(el=>[el.scrollWidth,el.clientWidth]);
+          check("both display tools fit " + width, size[0]<=size[1], size);
+          if (width === 1128 || width === 1500) await h.shot("display-"+width);
+        }
+        await vr.click({timeout:5000});
+        check("editor VR button enters", !!await h.until(() => h.ev(() => window.__nswpTest.state.xr === "presenting"),30000), null);
+      }
+      check("no display errors " + headset,!h.errors.length,h.errors);
+      await ctx.close();
+    }
+    return;
+  }
   if (process.argv.includes("--wrist")) return wristTrial();
   if (process.argv.includes("--dock")) return dockTrial();
   const only = process.argv.find(arg => arg.startsWith("--group="))?.slice(8);
@@ -604,8 +1801,9 @@ async function worldTrials() {
     const rootY = () => m.ev(() => {
       let scene = window.__nswpTest.console.group;
       while (scene.parent) scene = scene.parent;
-      const oak = scene.getObjectByName("forge-oak");
-      return oak?.count ? oak.instanceMatrix.array[13] : null;
+      // Detail levels have distinct batches with the same name.
+      const oak = scene.getObjectsByProperty("name","forge-oak").find(o=>o.visible && o.count);
+      return oak?.instanceMatrix.array[13] ?? null;
     });
     await click("Plant");
     await m.page.mouse.click(542, 360);
@@ -634,7 +1832,12 @@ async function worldTrials() {
     await m.settled(0);
     const placed=await at(), original=(await m.forge()).root;
     check("spawn: drag creates one entrance without meshing",placed?.x>0 && (await m.forge()).meshing.bytes===base.meshing.bytes,placed);
-    await click("Left");
+    const inspector=m.page.getByLabel("Forge inspector");
+    const property=async name=>{
+      await inspector.getByRole("button",{name,exact:true}).click({timeout:4000});
+      await m.frames(4);
+    };
+    await property("Turn left 15°");
     check("spawn: rotate one group",(await at())?.yaw===15,await at());
     await click("Undo");
     check("spawn: undo turn",(await m.forge()).root===original,await m.forge());
@@ -643,7 +1846,7 @@ async function worldTrials() {
     await m.page.mouse.wheel(0,-670);
     await m.frames(4);
     await m.shot("entrance");
-    await click("Test arrival");
+    await property("Test arrival");
     const landed=await m.until(async()=>(await m.forge()).exploring,4000);
     const [x,z]=await m.ev(()=>window.__nswpTest.where());
     const yaw = await m.ev(() => window.__nswpTest.headLook().yaw);
@@ -668,15 +1871,27 @@ async function worldTrials() {
     const sig=await m.ev(()=>window.__forge.recipe().studio?.signs?.[0]);
     check("panels: place a switch on flat ground",sig?.text==="Start"&&sig?.next==="Playing"&&sig?.action==="toggle"&&sig?.tilt===90,sig);
     const root=(await m.forge()).root;
-    await run("fg-explore");await m.until(async()=>(await m.forge()).exploring,3000);
+    await run("fg-explore");
+    // Exploring becomes true before the asynchronous overview transition
+    // finishes. Position the test player only after the ground view owns input.
+    const onFoot=await m.until(async()=>{
+      const state=await m.forge();
+      return state.exploring && state.ready && !state.overview && state.scale===1;
+    },5000);
+    check("panels: switch to play at human scale",onFoot,await m.forge());
     await m.frames(5);
-    const signal=await m.ev(()=>{
+    // Buttons now enforce reach from the player's eyes. Walk up to the
+    // authored switch, independently of table framing or the spawn.
+    await m.ev(([x,z])=>window.__nswpTest.teleport(x/1000,z/1000),[sig.x,sig.z]);
+    await m.frames(6);
+    const target=await m.ev(()=>{
       const t=window.__nswpTest;
       const button=t.controls.meantThings().find(r=>r.says==="Press button");
       if(button)t.controls.meanOn("use",button.thing);
-      return t.state["forge-signal"];
+      return [t.where(),button?.thing.position?.toArray(),t.controls.meantThings().map(r=>r.says)];
     });
-    check("panels: kit use triggers the Director without editing",signal?.on&&signal?.channel===1&&root===(await m.forge()).root,[signal,m.errors]);
+    const signal=await m.until(()=>m.ev(()=>window.__nswpTest.state["forge-signal"]),1500);
+    check("panels: kit use triggers the Director without editing",signal?.on&&signal?.channel===1&&root===(await m.forge()).root,[signal,sig,target,await m.ev(()=>window.__forge.effects().trace),m.errors]);
     await m.ev(()=>localStorage.setItem("nswp:full","1"));
     const a=await open(ctx);
     const draft=await a.ev(()=>({last:localStorage.getItem("forge:last"),height:window.__forge.recipe().terrain.heightMm}));
@@ -1101,7 +2316,8 @@ async function worldTrials() {
     const m = await open(ctx, "?seed=11");
     const dock = m.page.getByLabel("Forge workspace");
     const tap = async name => dock.getByRole("button", {name, exact:true}).tap({ timeout: 3500 });
-    check("mobile: editor by default", await dock.getByText("Explore", {exact:true}).isVisible() && !(await m.forge()).exploring, await m.forge());
+    await dismissWelcome(m,true);
+    check("mobile: editor after notice", await dock.getByText("Explore", {exact:true}).isVisible() && !(await m.forge()).exploring, await m.forge());
     await tap("Explore");
     await m.frames(4);
     check("mobile: explore hides drawing tools", await dock.getByText("Edit", {exact:true}).isVisible() && !await dock.getByText("Room").isVisible(), await m.forge());
@@ -1145,6 +2361,9 @@ async function worldTrials() {
       { before, after, errors: m.errors },
     );
     await tap("Entities");
+    await m.frames(3);
+    // On phones the properties sheet covers the canvas until Done.
+    await m.page.getByLabel("Forge inspector").getByRole("button",{name:"Close",exact:true}).tap({timeout:3500});
     await m.frames(3);
     await m.page.touchscreen.tap(197,402);
     await m.frames(5);
@@ -1387,15 +2606,17 @@ async function worldTrials() {
     await click("Plant");
     await run("fg-natural");
     await draw([[553,294],[535,361],[548,427],[579,515]]);
-    await click("Oak");
+    const plantPanel=page.getByLabel("Forge inspector",{exact:true});
+    const choosePlant=async id=>{ await plantPanel.locator('[data-id="fg-plant-'+id+'"]').click({timeout:4000}); await frames(4); };
+    await choosePlant("pine");
     await draw([[316,336],[363,337],[410,345]]);
-    await click("Pine");
+    await choosePlant("group-cover");
     await draw([[372,535],[434,539],[507,542]]);
     const plants=()=>ev(()=>window.__forge.recipe().studio?.plants??[]);
     const planted=await plants();
     check("plant: all three species on the desktop",["oak","pine","grass"].every(k=>planted.some(p=>p.kind===k)),planted);
     const garden=(await forge()).root;
-    await click("Grass");
+    await choosePlant("erase");
     await page.mouse.click(553,294);
     await frames(6);
     check("plant: erase a patch",(await plants()).length<planted.length,await plants());
@@ -1459,6 +2680,7 @@ async function worldTrials() {
     await click("Materials");
     const palette=page.getByLabel("Forge inspector",{exact:true});
     await palette.getByRole("button",{name:"Natural ground"}).click({timeout:4000});
+    await palette.locator("summary").filter({hasText:"Terrain rules"}).click();
     for(const [name,value] of [["Rock starts","55"],["Rock layers","75"]]) {
       await palette.getByRole("slider",{name,exact:true}).evaluate((node,n)=>{
         node.value=n;
@@ -1526,11 +2748,12 @@ async function worldTrials() {
       l.quaternion.set(-.270598,-.653281,.270598,.653281);
     });
     await frames(12);
-    await ev(() => window.__nswpTest.console.pressLabelled("Forge"));
+    const auto = await consoleState();
+    check("Forge palette opens automatically on the wrist",auto.open && auto.section==="forge" && auto.mount==="wrist",auto);
     await frames(8);
     const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Editor","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done"]);
     check("wrist workspace: all fixed targets visible", !missing.length, missing);
-    async function ray(label) {
+    async function ray(label,drag=0) {
       const ok = await ev(label => {
         const arch = window.__nswpTest.console.sheet.whereIs(label);
         if (!arch) return false;
@@ -1550,19 +2773,90 @@ async function worldTrials() {
       check("wrist ray target " + label, ok, await consoleState());
       if (!ok) return;
       await frames(6);
+      if(label==="Plant") check("Controller guide stops on the wrist workspace",await ev(()=>{
+        const con=window.__nswpTest.console;
+        let scene=con.group; while(scene.parent) scene=scene.parent;
+        const guide=scene.getObjectByName("forge-palette-ray");
+        if (!guide?.visible) return false;
+        const end=scene.position.clone().fromBufferAttribute(guide.geometry.attributes.position,1);
+        return Math.abs(con.workspaceSurface.worldToLocal(end).z)<.005;
+      }),await consoleState());
       await ev(() => window.__xr.controllers.right.updateButtonValue("trigger",1));
       await frames(3);
+      if (drag) {
+        await ev(distance=>{
+          const con=window.__nswpTest.console;
+          const r=window.__xr.controllers.right;
+          const p=con.group.position.clone().setFromMatrixColumn(con.workspaceSurface.matrixWorld,0).normalize();
+          r.position.set(r.position.x+distance*p.x,r.position.y+distance*p.y,r.position.z+distance*p.z);
+          r.quaternion.set(0,0,0,1); // steer the pointer away, keep the physical drag
+        },drag);
+        await frames(6);
+      }
       await ev(() => window.__xr.controllers.right.updateButtonValue("trigger",0));
       await frames(5);
     }
+    await ray("Plant");
+    await ray("Forest");
+    const wristRows = () => ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.map(i=>i.id));
+    const forestRows = await wristRows();
+    check("Forest brush and plant scale coexist on the wrist",["fg-plant-mix","fg-size-terrain","fg-range-plant"].every(k=>forestRows.includes(k)),forestRows);
+    await ray("Brush radius@0.5");
+    const wristRadius = await ev(()=>{
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent)scene=scene.parent;
+      const b=scene.getObjectByName("forge-brush");
+      return b?.visible && b.scale.x===b.scale.y && b.scale.y===b.scale.z ? b.scale.x : 0;
+    });
+    const preview = () => ev(() => {
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent)scene=scene.parent;
+      const lines=scene.getObjectsByProperty("name","nswp-controller-ray");
+      const brush=scene.getObjectByName("forge-brush");
+      return {scale:brush.scale.toArray(),visible:brush.visible,
+        clear:lines.length===2 && lines.every(l=>!l.visible) && !scene.getObjectByName("nswp-floor-reticle").visible};
+    });
+    const wristText=await ev(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-range-plant")?.slider?.text?.());
+    check("Editor hides both rays and the floor ring",(await preview()).clear,await preview());
+    check("Wrist radius previews without painting",Math.abs(wristRadius-9)<0.4&&wristRadius===parseFloat(wristText)&&(await forge()).root===m.root,[wristRadius,wristText]);
+    await ray("Materials");
+    await ray("Texture");
+    const textureRows = await wristRows();
+    check("Wrist texture picker offers brick and planks",textureRows.includes("fg-mat-type-brick")&&textureRows.includes("fg-mat-type-planks"),textureRows);
     await ray("Room");
     check("direct Room", (await forge()).tool==="room", await consoleState());
     await ray("Wall height@0.5");
     const metres = await ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-tune-wall-height")?.slider?.text?.());
     check("controller hits wall slider midpoint", Math.abs(parseFloat(metres)-7.25)<.2,metres);
+    await ray("Wall height@0.5",.032);
+    const dragged = await ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-tune-wall-height")?.slider?.text?.());
+    check("Held slider follows physical hand travel off the row",parseFloat(dragged)>8 && (await forge()).root===m.root,dragged);
     await ev(() => window.__nswpTest.controls.run("fg-tune-wall-height","500"));
     await ray("Raise");
     check("direct Raise", (await forge()).mode==="add", await consoleState());
+    const resizeStick = async x => {
+      await ev(x=>window.__xr.controllers.left.updateAxes("thumbstick", x, 0), x);
+      await frames(4);
+      await ev(()=>window.__xr.controllers.left.updateAxes("thumbstick", 0, 0));
+      await frames(3);
+      return preview();
+    };
+    const stickLarge=await resizeStick(.92), stickSmall=await resizeStick(-.92);
+    check("Left stick adjusts a spherical Raise preview with the palette open",stickLarge.visible && stickSmall.visible &&
+      stickLarge.scale[0]>stickSmall.scale[0] && stickLarge.scale.every(v=>v===stickLarge.scale[0]) &&
+      (await consoleState()).open && (await forge()).root===m.root,[stickLarge,stickSmall]);
+    await ev(()=>{void window.__nswpTest.panels.keyboard.ask({title:"Test wrist entry"});});
+    await frames(6);
+    const typing = await ev(()=>{
+      const {panels,console:con}=window.__nswpTest;
+      const g=panels.keyboard.group, mesh=g.children[0];
+      return {visible:g.visible && con.open && con.group.visible, scale:g.scale.x,
+        overlay:!mesh.material.depthTest && !mesh.material.depthWrite && mesh.renderOrder>con.workspaceSurface?.renderOrder};
+    });
+    check("Wrist keyboard fits between panels above the world",typing.visible && typing.scale<.3 && typing.overlay,typing);
+    await ev(()=>window.__nswpTest.panels.keyboard.cancel());
+    await frames(4);
+    check("Releasing the keyboard restores its normal pose",await ev(()=>window.__nswpTest.panels.keyboard.group.scale.x===1),null);
     await ray("Done");
     check("Done keeps brush without editing", !(await consoleState()).open && (await forge()).root===m.root, await consoleState());
     // Reach the monitor through the actual wrist inspector. Count a completed
@@ -1587,13 +2881,23 @@ async function worldTrials() {
       check("monitor pauses on lost focus and samples again", paused && !!await h.until(monitor, 5000), await monitor());
       await ev(() => window.__nswpTest.console.pressLabelled("Forge"));
       await frames(5);
-      check("menu suspends the monitor", (await monitor()) === null && (await consoleState()).open, await consoleState());
+      check("editing palette keeps the monitor active", (await monitor())?.calls > 0 && (await consoleState()).open, await consoleState());
       await ray("Settings");
       await ev(() => window.__nswpTest.console.pressLabelled("Performance monitor"));
       await frames(3);
       await page.waitForTimeout(600);
       check("monitor switches off cleanly", (await monitor()) === null && !(await consoleState()).open, await monitor());
     }
+    const shared = await ev(() => window.__nswpTest.controls.view().sections
+      .find(s => s.id === "view")?.items.some(i => i.id === "vr-performance"));
+    check("kit View has the monitor", shared, await consoleState());
+    await ev(() => window.__nswpTest.controls.run("vr-performance"));
+    const reading = await h.until(monitor, 5000);
+    check("kit View and Forge share one XR display and LOD provider", reading?.views === meterFrame.views &&
+      reading.detail?.plants?.low >= 0 && reading.detail.saved === reading.saved, reading);
+    await ev(() => window.__nswpTest.controls.run("fg-performance"));
+    await frames(4);
+    check("switching off in Forge also stops the kit display", (await monitor()) === null, await monitor());
     // Check the large-text list as well.
     await ev(() => {
       window.__xr.controllers.right.position.set(.35,.75,-.1);
@@ -1609,7 +2913,7 @@ async function worldTrials() {
       if (tool) {
         const closed = await consoleState();
         const adjusts = ["room","wall","floor","path","light","dig","add"].includes(tool);
-        check("wrist: " + name + " keeps its inspector while adjusting", closed.open === adjusts, closed);
+        check("wrist: " + name + " keeps its inspector while adjusting", closed.open, closed);
         if (adjusts) {
           const expected={room:"fg-tune-wall-height",wall:"fg-tune-width",floor:"fg-tune-width",path:"fg-tune-path",light:"fg-light-power-range",dig:"fg-range-sculpt",add:"fg-range-sculpt"}[tool];
           const sliders=await ev(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="forge" && s.toolRail && s.world).items.filter(i=>i.kind==="slider").map(i=>i.id));
@@ -1887,6 +3191,7 @@ async function worldTrials() {
     await ev(() => window.__nswpTest.controls.run("fg-back"));
     const laptop = await context(false, false, true);
     const tab = await open(laptop, "?seed=32");
+    await dismissWelcome(tab);
     const tile = await tab.until(
       () =>
         tab.ev(() =>

@@ -62,6 +62,9 @@ game mark or dismissing restores the previous game view and focus.
 **Default console.** For worlds without a game interface, the summons brings
 the console up, releasing the mouse without leaving fullscreen. Worlds with
 a menu tile show their own menu first and keep the Arch one action away.
+A workspace with dedicated commands and no pause screen, such as Forge,
+may use the unmodified desktop key as the Arch's keyboard equivalent.
+This leaves explicit game actions, the wrist and the touch gesture intact.
 
 It is put away the same way, or with Escape or its Close button, or by a
 press anywhere outside it. That press puts the console away and is nothing

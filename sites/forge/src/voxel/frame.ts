@@ -13,20 +13,20 @@ export function toPlan(frame: Frame | undefined, x: number, z: number, inverse =
   return { x: frame.x+c*(x-frame.x)-s*(z-frame.z), z: frame.z+s*(x-frame.x)+c*(z-frame.z) };
 }
 
-export function validateFrame(b: Block) {
+export function validateFrame(b: Block, half=32000) {
   const { frame } = b;
   if (frame === undefined) return;
   if (!frame || !Number.isSafeInteger(frame.angle) || frame.angle < 1 || frame.angle >= 36000 ||
       !Number.isSafeInteger(frame.x) || !Number.isSafeInteger(frame.z) ||
-      Math.abs(frame.x)>64000 || Math.abs(frame.z)>64000) throw Error("Invalid building angle.");
+      Math.abs(frame.x)>2*half || Math.abs(frame.z)>2*half) throw Error("Invalid building angle.");
   return { angle:frame.angle, x:frame.x || 0, z:frame.z || 0 };
 }
 
-export function boundsOK(frame: Frame | undefined, x: number,z: number,w: number,d: number) {
-  if (!frame) return x >= -32000 && z >= -32000 && x+w <= 32000 && z+d <= 32000;
+export function boundsOK(frame: Frame | undefined, x: number,z: number,w: number,d: number,half=32000) {
+  if (!frame) return x >= -half && z >= -half && x+w <= half && z+d <= half;
   for (const u of [x,x+w]) for (const v of [z,z+d]) {
     const p = toPlan(frame,u,v);
-    if (Math.abs(p.x)>32000.00001 || Math.abs(p.z)>32000.00001) return false;
+    if (Math.abs(p.x)>half+.00001 || Math.abs(p.z)>half+.00001) return false;
   }
   return true;
 }

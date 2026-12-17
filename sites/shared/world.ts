@@ -9,6 +9,7 @@
  * `window.__nswpTest` is for automation.
  */
 import * as THREE from "three";
+import { createPerformanceMonitor, type PerformanceMonitor } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, type PortalDestination } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
@@ -61,8 +62,12 @@ export interface Door {
 }
 
 export interface WorldKit {
+  /** The same local XR monitor as the View tab. Worlds may supply optional LOD counters. */
+  monitor?: PerformanceMonitor;
   /** Modal surfaces own editor inputs. Local model/view changes use the kit's comfort fade. */
-  editingBlocked?(): boolean;
+  editingBlocked?(allowPalette?: boolean): boolean;
+  editorPaletteOpen?(): boolean;
+  editorScrolling?(): boolean;
   /** Register controller listeners before immersive arrival attaches the session. */
   editorXR?(): THREE.WebXRManager;
   editorRayBlocked?(slot: number): boolean;
@@ -166,6 +171,7 @@ export interface WorldKit {
   audio: { context: BaseAudioContext; music: AudioNode; effects: AudioNode; readonly voices: AudioNode; canSpeak(): boolean };
   /** Advance this world’s playlist if available, keeping the visitor’s mix. */
   nextMusic?(): boolean;
+  stopPlaylist?(): void;
   /**
    * Step the place's music back to a tenth for a moment of this world's own (a performance, a speech), and have it
    * back by calling what this returns. Counted with every other reason, the visitor's own music among them: the
@@ -197,6 +203,8 @@ export interface WorldKit {
    * holding and firing an item. Nothing of it is said to the room.
    */
   play: WorldPlay | null;
+  /** True when the held item consumes a primary press. Worlds can release overlapping use targets. */
+  itemUsesPress?(): boolean;
   /**
    * Draw `object` only while some of `box` (in its own space: its geometry's `boundingBox`, say) is in view: tested
    * each frame, through the object's place in the world, against the camera about to
@@ -257,6 +265,8 @@ export interface WorldHandle {
   freeCursor?(): boolean;
   /** Model editors own pointer motion and navigation while orbiting a tabletop. */
   editingCanvas?(): boolean;
+  /** Opt in only while authoring, never in a playable world. */
+  xrEditor?(): "overview" | "tool" | "idle" | undefined;
   jumpEnabled?(): boolean;
   /** May a visitor stand here? Asked on top of the world's `reach`. */
   canStand?(x: number, z: number): boolean;
@@ -276,6 +286,7 @@ export interface WorldConfig {
    * music or null for none. Whatever it doesn't name keeps the kit's default.
    */
   sounds?: SoundTheme;
+  manualMusic?: boolean;
   /**
    * What this place sounds like as a room: `acoustics` from its world.json, such as
    * `{ "reverb": { "decay": 4.5, "wet": 0.35 } }` for a stone hall (core `cleanAcoustics`). Its cues, its music and the
@@ -319,6 +330,8 @@ export interface WorldConfig {
   items?: ItemsRule;
   /** A temporary restriction for authoring views. Can only narrow the manifest rule. */
   itemsActive?(): boolean;
+  /** A local projectile came to rest on this world's own geometry. No player or item identity is exposed. */
+  localImpact?(object: THREE.Object3D, point: THREE.Vector3):void;
   /**
    * What this world offers to put in its visitors' bags (`items_offered` in its world.json, which its manifest says
    * too): each an item's coordinate or an `naddr` naming one, at most 60. Left out, nothing. Its Bag shows them as
@@ -840,7 +853,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let worldOpened = () => {};
   const opened = new Promise<void>((resolve) => (worldOpened = resolve));
   // Its sound files (cues, hum, music) are fetched once it is ready: not beside what it needs to be drawn.
-  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: cfg.title, kit: "/sounds/kit/", theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined ? { acoustics: cfg.acoustics } : {}), fetchAfter: opened });
+  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: cfg.title, kit: "/sounds/kit/", manualMusic: cfg.manualMusic === true, theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined ? { acoustics: cfg.acoustics } : {}), fetchAfter: opened });
   // Where this world's client has the menu, the client's page makes the menu's own sounds, so they aren't made twice.
   const MENU_CUES: readonly string[] = ["press", "menuOpen", "menuClose", "notice"];
   let warning=false;
@@ -1031,7 +1044,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     (voiceLoad ??= import("nswp-sdk/voice").then((m) =>
       m.createVoice({ out: { context: sounds.context as AudioContext, destination: sounds.input("effects") } }),
     ));
+  const monitor = createPerformanceMonitor(renderer, scene, {
+    // The editing palette stays up while sculpting. Keep the meter
+    // sampling this workload while still pausing for modal screens.
+    blocked: () => !!kit.editingBlocked?.(true) || !!kit.crossingActive?.(),
+  });
   const kit: WorldKit = {
+    monitor,
     gameArm: () => xrConsole.gameAnchor,
     gameHealth: () => playNow?.health,
     gameItems: () => activeRule() !== "none",
@@ -1047,10 +1066,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     visitWorld: (url, title, naddr, entryPoint) => void goLink(url, title, naddr, entryPoint),
     editorXR: () => renderer.xr,
     editorRayBlocked: (slot) => {
+      if (sliderDrag?.slot === slot) return true;
       aimFrom(controllers[slot]!);
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
     },
-    editingBlocked: () => xrConsole.open || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
+    editorPaletteOpen: () => paletteOpen(),
+    editorScrolling: () => xrConsole.scrolling,
+    editingBlocked: (allowPalette = false) => (xrConsole.open && !(allowPalette && paletteOpen())) || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
     editView: (change, landing, yaw, recovery) => {
       const move = () => faded(() => {
         stroll.stop();
@@ -1123,6 +1145,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       canSpeak: () => !sounds.levels.off && sounds.levels.voices > 0,
     },
     nextMusic: () => sounds.nextPiece(),
+    stopPlaylist: () => sounds.stopPlaylist?.(),
     holdMusicBack: (reason) => sounds.holdBack(reason),
     jukeboxChannel,
     warn(text){
@@ -1168,6 +1191,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     scores,
     achievements,
     play: worldsPlay,
+    itemUsesPress: () => !!playNow?.does?.use,
     grabbable(object, options) {
       if (input) input.grabbable(object, options);
       else toHold.push([object, options]);
@@ -1581,7 +1605,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     note: `${cfg.purpose} ${helpWords("world")}`,
   });
   // A row to type in, and the chat panel, ask for words on the headset's own keyboard (panels, below).
-  const xrConsole: XrConsole = createConsole(controls, { renderer, rig, ask: (o) => panels?.keyboard.ask(o) ?? Promise.resolve(null) });
+  const palette = (section: string) => section === "forge" && controls.menuOf === "world" && !!handle.xrEditor?.();
+  const paletteOpen = (): boolean => xrConsole.open && palette(xrConsole.section);
+  const toolActive = () => {
+    const mode = handle.xrEditor?.();
+    return mode === "tool" || mode === "overview";
+  };
+  const xrConsole: XrConsole = createConsole(controls, { renderer, rig, keepWrist: palette, ask: (o) => panels?.keyboard.ask(o) ?? Promise.resolve(null) });
   scene.add(xrConsole.group);
   /** "Your look"'s body beside the headset's menu, where this page offers the editor (a trial's, for now). */
   let lookBeside: LookBeside | null = null;
@@ -1698,6 +1728,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return spotAt;
   };
   const reticle = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.28, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthTest: false }));
+  reticle.name = "nswp-floor-reticle";
   reticle.rotation.x = -Math.PI / 2;
   reticle.renderOrder = 5;
   reticle.visible = false;
@@ -2023,24 +2054,92 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return i >= 0 && doorLit(doorFar(i)) ? i : -1;
   };
   const controllers: THREE.Group[] = [];
+  const controllerLines: THREE.Line[] = [];
+  const typingOnWrist = () => renderer.xr.isPresenting && paletteOpen() && !!panels?.keyboard.open &&
+    !panels.keyboard.isLive && !panels.library.showing && crossing.state === "none";
+  // Only the active workspace gets a guide, terminating on the actual UI plane.
+  // The long game rays and floor reticle remain hidden while painting.
+  let guide: THREE.Line | undefined;
+  const pointAtPalette = (target: THREE.Object3D | undefined) => {
+    const end = target && raycaster.intersectObject(target, false)[0]?.point;
+    if (!end) return;
+    if (!guide) {
+      guide = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+        new THREE.LineBasicMaterial({ transparent: true, opacity: .92, depthTest: false, depthWrite: false }),
+      );
+      guide.name = "forge-palette-ray";
+      guide.renderOrder = 33;
+      guide.frustumCulled = false;
+      scene.add(guide);
+    }
+    const pos = guide.geometry.getAttribute("position");
+    const start = raycaster.ray.origin;
+    pos.setXYZ(0, start.x, start.y, start.z);
+    pos.setXYZ(1, end.x, end.y, end.z);
+    pos.needsUpdate = true;
+    guide.visible = true;
+  };
+  // Capture one slider and its world-space axis on trigger down. Turning the
+  // pointer cannot steer this drag or press a different control on release.
+  type Grab = NonNullable<ReturnType<NonNullable<XrConsole["grabSlider"]>>>;
+  let sliderDrag: { slot: number; pose: THREE.Object3D; start: THREE.Vector3; grab: Grab; last: number; next: number } | undefined;
+  const delta = new THREE.Vector3();
+  const slide = (release = false) => {
+    const drag = sliderDrag;
+    if (!drag) return;
+    if (release || !renderer.xr.isPresenting || !drag.pose.visible || crossing.state !== "none" ||
+        !paletteOpen() || panels?.keyboard.open || panels?.library.showing) {
+      sliderDrag = undefined;
+      if (!release) return;
+    }
+    const now = performance.now();
+    if (!release && now < drag.next) return;
+    const { pose, start, grab } = drag;
+    const distance = pose.getWorldPosition(delta).sub(start).dot(grab.direction);
+    const value = Math.round(grab.max * THREE.MathUtils.clamp(grab.at + distance / Math.max(.10, grab.width), 0, 1));
+    if (value === drag.last) return;
+    drag.next = now + 60; // Limit expensive brush rebuilds, always flush the final position.
+    drag.last = value;
+    controls.run(grab.id, String(value));
+  };
   // Which hand pointing follows when both point (`createLeadHand`): the one that last pressed, or moved of itself.
   const leadHand = createLeadHand();
   for (let i = 0; i < 2; i++) {
     const c = renderer.xr.getController(i);
-    c.add(
-      new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -5)]),
-        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }),
-      ),
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -5)]),
+      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }),
     );
+    line.name = "nswp-controller-ray";
+    controllerLines.push(line);
+    c.add(line);
+    let capture: "ui" | "tool" | "slider" | undefined;
     // A trigger pressed on a client's Airlock card may drag what scrolls on it, until it is let go.
     c.addEventListener("selectstart", () => {
       // The hand that presses leads: what is lit is what it points at (`createLeadHand`).
       leadHand.pressed(i);
       aimDoorFrom(c);
       crossing.dragStart(i, raycaster);
+      // The surface under the initial press owns the gesture through release.
+      capture = undefined;
+      if (handle.xrEditor?.() && crossing.state === "none") {
+        const hit = xrConsole.pick(raycaster);
+        const grab = hit && !sliderDrag && !panels?.keyboard.open && xrConsole.grabSlider?.(hit);
+        if (grab) {
+          const grip = renderer.xr.getControllerGrip(i);
+          const pose = grip.visible ? grip : c;
+          capture = "slider";
+          sliderDrag = { slot: i, pose, start: pose.getWorldPosition(new THREE.Vector3()), grab, last: -1, next: 0 };
+          slide();
+        } else if (hit || panels?.pick(raycaster)) capture = "ui";
+        else if (toolActive() || paletteOpen()) capture = "tool";
+      }
     });
-    c.addEventListener("selectend", () => void crossing.dragEnd(i));
+    c.addEventListener("selectend", () => {
+      crossing.dragEnd(i);
+      if (sliderDrag?.slot === i) slide(true);
+    });
     c.addEventListener("select", () => {
       if (input?.claimed(i)) return; // that pinch picked something up; it wasn't a press
       // A drag on the card ends as it is let go: that release is no press.
@@ -2053,10 +2152,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         if (crossing.press(onCard)) input?.pulse(i, 0.5, 30);
         return;
       }
+      if (capture === "tool" || capture === "slider") return;
       // While the keyboard is up it is in front of everything, the console's own button included.
       const key = panels!.keyboard.pick(raycaster);
+      if (!key && typingOnWrist()) return;
       const button = key ? null : xrConsole.pick(raycaster);
       const onPanel = key ?? (button ? null : panels!.pick(raycaster));
+      if (!button && !onPanel && (capture === "ui" || toolActive() || paletteOpen())) return;
       // A thing the world said a meaning of, where this hand points ("Press the bell to start"): the trigger means it,
       // as a click does.
       const meant = button || key || onPanel ? null : meantAt();
@@ -2132,7 +2234,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     onJump: () => { if (handle.jumpEnabled?.() !== false) jump.jump(); },
     // While a ray rests on the menu, a stick scrolls it and doesn't also walk or turn them.
-    sticksTaken: () => xrConsole.scrolling || crossing.holding,
+    sticksTaken: () => xrConsole.scrolling || crossing.holding || handle.xrEditor?.() === "overview",
+    leftXForTool: toolActive,
   });
   for (const [object, options] of toHold) input.grabbable(object, options);
   hooks.input = () => input!.info();
@@ -2362,7 +2465,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.talks = () => [...talks].map((t) => ({ ...t.describe(), speaking: typeof talkFaces.get(t)?.isSpeaking === "boolean" ? talkFaces.get(t)!.isSpeaking! : null }));
   hooks.talkLine = (i, line) => [...talks][i]?.whereIs(line) ?? null;
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
-  const presence = (presenceNow = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => { for (const fn of [...landedFns]) fn(l); } }));
+  const presence = (presenceNow = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
+    for (const fn of [...landedFns]) fn(l);
+    if(cfg.localImpact && l.on==="world" && l.object && l.how==="flown" && l.by===(meNow()??"") && activeRule()!=="none")
+      cfg.localImpact(l.object,new THREE.Vector3(...l.at));
+  } }));
   // What the world asked to be told while it was built (`kit.heard`), now that there is a presence to tell it.
   for (const h of heardLater.splice(0)) if (!h.gone) h.stop = presence.heard(h.name, h.fn);
   // A trial's: say a value, and keep what is heard of a name to read back.
@@ -2839,7 +2946,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // Left out: the sign of welcome, anything about one visitor, and the views
     // through the doors, since a preview that held another world's preview
     // would change every time either was retaken.
-    const hide: THREE.Object3D[] = [welcome, ...(handle.hideFromPreview ?? []), ...gates.flatMap((g) => (g.window ? [g.window] : []))];
+    const hide: THREE.Object3D[] = [welcome, ...(monitor.panel ? [monitor.panel] : []), ...(handle.hideFromPreview ?? []), ...gates.flatMap((g) => (g.window ? [g.window] : []))];
     const blob = await capturePanorama(renderer, scene, new THREE.Vector3(main.position[0], 1.6, main.position[2]), { width, hide });
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let binary = "";
@@ -2877,6 +2984,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return { yaw: Math.round(THREE.MathUtils.radToDeg(Math.atan2(-ahead.x, -ahead.z)) * 10) / 10 };
   };
   state.vrSupported = await addViewControls(controls, {
+    monitor,
     renderer,
     rig,
     camera,
@@ -2966,7 +3074,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // The keyboard and the library's board come up where the console is: it steps aside for them, and comes back
       // when they have gone, on the same tab and with the chat panel beside it where that was up: what was typed was
       // most often for it.
-      const busy = panels!.keyboard.open || panels!.library.showing;
+      const busy = (panels!.keyboard.open && !typingOnWrist()) || panels!.library.showing;
       if (busy && !wasBusy) {
         steppedAside = xrConsole.open;
         xrConsole.setOpen(false);
@@ -3066,7 +3174,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     let going = null as readonly (readonly [number, number])[] | null;
     let thingAimed = null as ReturnType<typeof meantAt>;
     reticle.visible = false;
+    if (guide) guide.visible = false;
+    if (sliderDrag) guard("wrist slider", slide);
     if (renderer.xr.isPresenting) {
+      const editorPointers = !!handle.xrEditor?.() && crossing.state === "none" &&
+        (!xrConsole.open || paletteOpen()) && (!panels?.keyboard.open || typingOnWrist()) && !panels?.library.showing;
+      for (const line of controllerLines) line.visible = !editorPointers;
       guard("looking", () => dragLook.update(dt, { walking: false, active: false }));
       let button = null as string | null;
       let cardAimed = null as string | null;
@@ -3096,7 +3209,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         guard("pointing at the menu", () => {
           aimFrom(c);
           const key = panels!.keyboard.pick(raycaster);
+          if (!key && typingOnWrist()) return;
           onMenu = key ? null : xrConsole.pick(raycaster);
+          if (editorPointers && paletteOpen() && (onMenu || key)) {
+            pointAtPalette(key ? panels!.keyboard.group.children[0] : xrConsole.workspaceSurface ?? undefined);
+          }
           onPanel = onMenu ? null : (key ?? panels!.pick(raycaster));
         });
         guard("pointing at doors and the floor", () => {
@@ -3105,7 +3222,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           if (offer) tile = offer;
           if (onMenu || onPanel) return;
           if (door >= 0) aimed = door;
-          const spot = door >= 0 ? null : floorUnder();
+          const spot = editorPointers || door >= 0 ? null : floorUnder();
           if (spot) {
             reticle.position.set(spot.x, 0.02, spot.z);
             reticle.visible = true;
@@ -3204,7 +3321,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       xrConsole.update(dt, camera, renderer.xr.isPresenting);
       lookBeside?.update(dt, xrConsole, camera, rig.position.y);
       // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
-      if (panels!.keyboard.open) xrConsole.group.visible = false;
+      const dock = typingOnWrist() ? xrConsole.workspaceSurface : null;
+      panels!.keyboard.dock?.(dock ?? null);
+      if (panels!.keyboard.open && !dock) xrConsole.group.visible = false;
     });
     guard("what is pointed at", () => {
       const at = gates[aimed];

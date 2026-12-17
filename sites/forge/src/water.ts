@@ -1,27 +1,62 @@
+import { Crags } from "./crags.js";
+import { Ribbons } from "./ribbons.js";
+import { Spray } from "./spray.js";
 import {Coast} from "./coast.js";
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { waves, type Waves } from "./environment.js";
 import { waters, type Paint, type WaterStyle } from "./catalog.js";
 import { Landscape, N, DRY } from "./landscape.js";
+import { shoreLift, waterCorner } from "./voxel/basins.js";
 import type { Wind } from "./wind.js";
 import { weatherTile } from "./weathering.js";
+
+// Spread white water down the pool from the foot of a drop. This mask
+// lives only during mesh construction. No per-frame water simulation.
+function landings(plan: Landscape) {
+  const N=plan.side;
+  if (!plan.reach) return;
+  const {grade,flow,levels,bank}=plan;
+  const foam=new Uint8Array(N*N);
+  for(let i=0;i<grade.length;i++){
+    if(grade[i]<140 || bank[i]>185)continue;
+    const dx=flow[2*i]/100, dz=flow[2*i+1]/100;
+    const x=i%N,z=Math.floor(i/N),u=x+Math.round(dx),w=z+Math.round(dz);
+    if(u<0||w<0||u>=N||w>=N)continue;
+    const j=u+w*N;
+    if(levels[j]===DRY||grade[j]>110||levels[i]-levels[j]<90)continue;
+    const strength=Math.min(1,(levels[i]-levels[j])/450+.28);
+    for(let b=Math.max(0,w-6);b<=Math.min(N-1,w+6);b++)
+      for(let a=Math.max(0,u-6);a<=Math.min(N-1,u+6);a++){
+        const k=a+b*N;
+        if(Math.abs(levels[k]-levels[j])>420)continue;
+        const along=(a-u)*dx+(b-w)*dz, side=(a-u)*dz-(b-w)*dx;
+        const falloff=1-((along-1)/5)**2-(side/3)**2;
+        if (falloff>0) foam[k]=Math.max(foam[k],Math.round(255*strength*falloff));
+      }
+  }
+  return foam;
+}
 
 // One mesh, no scene refraction, depth copy, screen-space pass or simulation.
 // Coalesce horizontal runs. Tall steps along a channel make a foamy spill.
 export function waterGeometry(plan: Landscape, swell = false) {
+  const N=plan.side, half=plan.half/1000;
   const positions: number[] = [],
     currents: number[] = [],
     indices: number[] = [],
-    channels: number[] = [], edges:number[]=[];
+    designs: number[] = [], channels: number[] = [], edges:number[]=[], sides:number[]=[], impacts:number[]=[];
   // A continuous ocean can share lattice nodes in both directions. Avoid
   // building 65,536 independent vertices just to animate a level sea.
   const sea = plan.levels[0]!;
   if (swell && sea !== DRY && plan.levels.every((y) => y === sea) && !plan.flow.some((v) => v)) {
-    const grid = new T.PlaneGeometry(64, 64, 64, 64).rotateX(-Math.PI / 2).translate(0, sea / 1000, 0);
+    const grid = new T.PlaneGeometry(half*2, half*2, 64, 64).rotateX(-Math.PI / 2).translate(0, sea / 1000, 0);
     const vertices = grid.attributes.position!.count;
     grid.deleteAttribute("normal");
     grid.deleteAttribute("uv");
+    grid.setAttribute("design",new T.BufferAttribute(new Float32Array(vertices*2),2));
+    grid.setAttribute("impact",new T.BufferAttribute(new Float32Array(vertices),1));
+    grid.setAttribute("lateral",new T.BufferAttribute(new Float32Array(vertices),1));
     grid.setAttribute("shore",new T.BufferAttribute(new Float32Array(vertices),1));
     grid.setAttribute("channel", new T.BufferAttribute(new Float32Array(vertices), 1));
     grid.setAttribute("current", new T.BufferAttribute(new Float32Array(vertices * 4), 4));
@@ -29,44 +64,74 @@ export function waterGeometry(plan: Landscape, swell = false) {
     grid.boundingSphere!.radius += 0.61;
     return grid;
   }
+  const foam = landings(plan);
   const h = plan.levels,
     v = plan.flow,
     grade = plan.grade;
   // Still water has a single height right out to the edge. Nearby channel
-  // samples share corners along gradients. A drop gets its own vertical face.
+  // samples share corners along gradients and between overlapping strokes.
   const moving = (i: number) => v[2 * i] !== 0 || v[2 * i + 1] !== 0;
-  function corner(x: number, z: number, i: number) {
-    if (!moving(i)) return h[i] / 1000;
-    let sum = 0,
-      n = 0;
-    for (let j = Math.max(0, z - 1); j <= Math.min(N - 1, z); j++)
-      for (let k = Math.max(0, x - 1); k <= Math.min(N - 1, x); k++) {
-        const a = k + j * N;
-        if (h[a] === DRY || Math.abs(h[i] - h[a]) > 420) continue;
-        if (!moving(a)) return h[a] / 1000;
-        sum += h[a];
-        n++;
-      }
-    return sum / n / 1000;
-  }
-  function emit(i: number, wall: boolean) {
+  // The terrain support pass uses these same water heights, including
+  // wet/wet cliffs, crossing streams, and adjoining pools at different levels.
+  const corner = (x: number, z: number, i: number) => waterCorner(h,v,x,z,i) * .001;
+  function emit() {
     const k = positions.length / 3 - 4;
-    for (let n = 0; n < 4; n++)
-      currents.push(v[i * 2] / 100, v[i * 2 + 1] / 100, wall ? 1 : (grade[i] / 255) * 0.94, wall ? 1 : 0);
     // Resolve the profile at the shared corner, including waterfall lips.
     for (let n = k; n < k + 4; n++) {
-      const x = (positions[3 * n]! + 32) * 4,
-        z = (positions[3 * n + 2]! + 32) * 4;
-      let channel = 1, edge=0;
+      const x = (positions[3 * n]! + half) * 4,
+        z = (positions[3 * n + 2]! + half) * 4;
+      let pace=0, style=0, dry=false, rim=0, low=Infinity, high=-Infinity;
+      let channel = 1, impact=0, slope=0, steep=0, samples=0, vx=0,vz=0, side=0, count=0;
       for (let j = Math.max(z - 1, 0); j <= Math.min(N - 1, z); j++)
         for (let l = Math.max(x - 1, 0); l <= Math.min(N - 1, x); l++) {
           const a = l + j * N;
           if (h[a] !== DRY && !moving(a)) channel = 0;
-          if(h[a]!==DRY)edge=Math.max(edge,plan.bank[a]);
+          if(h[a]===DRY){dry=true;continue;}
+          low=Math.min(low,h[a]); high=Math.max(high,h[a]);
+          rim=Math.max(rim,plan.bank[a]);
+          if(foam)impact+=foam[a];
+          if (moving(a)) {
+            const f=plan.rivers[(plan.reach?.[a]??0)-1]?.falls;
+            pace+=(f?.rate??100)/100;
+            style+=!f?0:f.style==="torrent"?1:f.style==="silk"?-1:.5;
+            side+=plan.lateral?.[a]??0;
+            count++;
+          }
+          samples++;
+          slope+=grade[a];
+          if(grade[a]===255)steep++;
+          vx+=v[2*a]; vz+=v[2*a+1];
         }
-      channels.push(channel); edges.push(edge/255);
+      // Interpolate along the stream, even at bends. Keep a single
+      // continuous velocity and spray value on both sides of every seam.
+      samples=Math.max(1,samples);
+      const spray=Math.max(0,2*steep/samples-1);
+      currents.push(vx/(100*samples),vz/(100*samples),slope/(255*samples),spray);
+      // Pin both sides of a raised bank to the static terrain. Don't
+      // flag a submerged river mouth as shoreline or bleed it into the sea.
+      const held = dry || (high !== low && shoreLift(h,v,x,z)>0);
+      channels.push(held ? -1 : channel);
+      // Legacy one-cell dabs have no interior vertex. Keep a little
+      // coverage where the water's centre itself touches dry land.
+      edges.push(dry ? Math.min(1, .7 + rim / 420) : 0);
+      impacts.push(impact/(255*samples));
+      sides.push(side/(1000*Math.max(1,count)));
+      designs.push(count?pace/count:1,style/Math.max(1,count));
     }
     indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  // Keep both ends of an optimized strip away from non-uniform corners.
+  // Even a single shore or current value at the tip of a long triangle
+  // would otherwise smear diagonally over tens of metres of still sea.
+  function transition(i:number){
+    if(i<0||i>=N*N)return false;
+    return moving(i) || plan.bank[i]>120 || !!foam?.[i];
+  }
+  function varied(i:number){
+    // A change of level along the parallel row also changes shared
+    // vertices. Keep the strip short here to avoid a gap along the bank.
+    return transition(i) || transition(i-N) || transition(i+N)
+      || (i>=N && h[i-N]!==h[i]) || (i+N<N*N && h[i+N]!==h[i]);
   }
   for (let j = 0; j < N; j++)
     for (let i = 0; i < N;) {
@@ -78,16 +143,16 @@ export function waterGeometry(plan: Landscape, swell = false) {
       let end = i + 1;
       // A pond's two outer vertices both carry the bank fade. Do not
       // interpolate that fade over its entire interior on a long strip.
-      if (!moving(a)) {
-        while (end < N && (!swell || end % 4 !== 0) && h[j * N + end] === h[a] && !moving(j * N + end)) {
+      if (!varied(a) && (!i || (h[a-1]===h[a] && !varied(a-1)))) {
+        while (end < N && (!swell || end % (N===256?4:20) !== 0) && h[j * N + end] === h[a] && !moving(j * N + end)) {
           const next = j * N + end;
-          if (plan.bank[next] > 120 || plan.bank[next-1] > 120) break;
+          if (varied(next) || (end+1<N && (h[next+1]!==h[a] || varied(next+1)))) break;
           end++;
         }
       }
-      const left = i * 0.25 - 32,
-        right = end * 0.25 - 32,
-        top = j * 0.25 - 32,
+      const left = i * 0.25 - half,
+        right = end * 0.25 - half,
+        top = j * 0.25 - half,
         bottom = top + 0.25;
       positions.push(
         left,
@@ -103,32 +168,16 @@ export function waterGeometry(plan: Landscape, swell = false) {
         corner(end, j, a),
         top,
       );
-      emit(a, false);
-      for (let x = i; x < end; x++) {
-        const p = x + j * N;
-        for (let side = 0; side < 4; side++) {
-          const b = side === 0 ? p - 1 : side === 1 ? p + 1 : side === 2 ? p - N : p + N;
-          if ((side === 0 && x === 0) || (side === 1 && x === N - 1) || b < 0 || b >= N * N || h[b] === DRY || h[p] - h[b] <= 420)
-            continue;
-          if (!moving(p) && !moving(b)) continue;
-          const l = x + Number(side === 1),
-            t = j + Number(side === 3),
-            u = l + Number(side >= 2),
-            w = t + Number(side < 2);
-          const x0 = l * 0.25 - 32,
-            z0 = t * 0.25 - 32,
-            x1 = u * 0.25 - 32,
-            z1 = w * 0.25 - 32;
-          positions.push(x0, corner(l, t, p), z0, x1, corner(u, w, p), z1, x1, corner(u, w, b), z1, x0, corner(l, t, b), z0);
-          emit(p, true);
-        }
-      }
+      emit();
       i = end;
     }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   g.setAttribute("current", new T.Float32BufferAttribute(currents, 4));
   g.setAttribute('shore',new T.Float32BufferAttribute(edges,1));
+  g.setAttribute("impact", new T.Float32BufferAttribute(impacts, 1));
+  g.setAttribute("lateral", new T.Float32BufferAttribute(sides, 1));
+  g.setAttribute("design",new T.Float32BufferAttribute(designs,2));
   g.setAttribute("channel", new T.Float32BufferAttribute(channels, 1));
   g.setIndex(indices);
   if (positions.length) {
@@ -140,6 +189,9 @@ export function waterGeometry(plan: Landscape, swell = false) {
 
 export class Water {
   readonly coast:Coast;
+  readonly spray:Spray;
+  readonly crags:Crags;
+  readonly ribbons:Ribbons;
   private optics=new T.Vector3();
   private still = new T.Vector4();
   private current = new T.Vector4();
@@ -157,6 +209,7 @@ export class Water {
 
   private release?: () => void;
   private plan?: Landscape;
+  waterLevel(x:number,z:number){return this.plan?.level(x,z)??-Infinity;}
   private style?: WaterStyle;
   private mesh = new T.Mesh(
     new T.BufferGeometry(),
@@ -171,7 +224,7 @@ export class Water {
         heading: { value: this.heading },
         froth: { value: this.foam },
         surface: { value: this.surface },
-        optics:{value:this.optics},shoreMap:{value:null},
+        optics:{value:this.optics},shoreMap:{value:null},waterSpan:{value:64},
         zenith:{value:new T.Color()},skyLight:{value:new T.Vector3()},coverage:{value:0},formation:{value:new T.Vector2(0,1)},drift:{value:new T.Vector2()},
         skyTint: { value: this.sky },
         sunlight: { value: this.sunlight },
@@ -183,8 +236,10 @@ export class Water {
       },
       vertexShader: `
       attribute vec4 current;
-      attribute float channel,shore;
-      varying float bank;
+      attribute vec2 design;
+      attribute float channel,shore,lateral,impact;
+      varying float bank,across,landing;
+      varying vec2 pattern;
       uniform vec4 basin,stream;
       uniform float clockS;
       uniform vec2 heading;
@@ -198,14 +253,15 @@ export class Water {
       varying vec3 p,eye; varying vec4 flow;
       varying float lift;
       void main(){
-        p=position;flow=current;bank=shore;
+        pattern=design;
+        p=position;flow=current;bank=shore;across=lateral;landing=impact;
         vec4 wave=channel>.5?stream:basin;
         // Fractional shore vertices sit on the very same edge as long lake strips.
-        if(wave.x>0.){
+        if(wave.x>0. && channel>=0.){
           vec2 start=vec2(floor(p.x),p.z);
           p.y+=channel>.5||fract(p.x)==0.?swell(p.xz,wave):mix(swell(start,wave),swell(start+vec2(1.,0.),wave),fract(p.x));
         }
-        p.y=mix(p.y,position.y,smoothstep(.52,.85,shore));
+        p.y=mix(p.y,position.y,max(smoothstep(.52,.85,shore),current.w));
         vec4 world=modelMatrix*vec4(p,1.);
         lift=p.y-position.y;
         eye=(cameraPosition-world.xyz)*mat3(modelMatrix);
@@ -216,33 +272,61 @@ export class Water {
       uniform sampler2D grain;
       uniform bool submerged;
       uniform float clockS;
-      varying float bank;
+      varying float bank,across,landing;
+      varying vec2 pattern;
       uniform vec2 forgeDrift,drift,formation;
       varying float lift;
       uniform sampler2D shoreMap;
+      uniform float waterSpan;
       uniform vec3 optics,zenith,skyLight;
       uniform float coverage;
       uniform vec3 waterColor, depthColor,skyTint;
       uniform vec4 basin,stream,surface,sunlight;
       uniform vec2 froth;
       void main(){
-        bool wall=flow.w>.5;
+        float cascade=smoothstep(.0,.98,flow.w);
         float rush=smoothstep(.01,.86,flow.z);
-        float channelMix=step(.01,length(flow.xy));
-        vec4 wave=mix(basin,stream,channelMix);
-        float seconds=clockS*wave.z;
-        float speed=mix(.057,.59,rush);
-        vec2 uv=wall?vec2((p.x+p.z)*.74,p.y*.15+seconds*.83):p.xz*.8/wave.y-flow.xy*seconds*speed;
-        if(!wall)uv-=forgeDrift*wave.z*(1.-min(1.,length(flow.xy)));
-        vec4 a=texture2D(grain,uv+vec2(.023,.011)*seconds);
+        float channelMix=smoothstep(.0,.99,length(flow.xy));
+        // Keep both clocks uniform, even if an author sets very different
+        // wave speeds. Only the short transition at a river mouth needs both.
+        float seconds=clockS*basin.z;
+        float riverTime=clockS*stream.z;
+        // Advection never exceeds one short cycle. Blend two staggered
+        // phases so varying speed at a bend cannot stretch the UVs forever.
+        vec2 base=p.xz*.8/basin.y-forgeDrift*basin.z;
+        vec4 a=vec4(0.);
+        if(channelMix<1.)a=texture2D(grain,base+vec2(.023,.011)*seconds);
+        if(channelMix>0.){
+          vec2 origin=p.xz*.8/stream.y;
+          vec2 velocity=flow.xy*mix(.075,.53,rush)*pattern.x;
+          float phase=fract(riverTime*.5);
+          vec2 uv=origin-velocity*(phase-.5)*2.;
+          vec2 other=origin-velocity*(fract(phase+.5)-.5)*2.;
+          vec4 current=mix(texture2D(grain,uv),texture2D(grain,other),abs(phase*2.-1.));
+          a=mix(a,current,channelMix);
+        }
         // Fade the fine chop as its wave pattern falls below a few pixels.
         // Keep depth, banks, reflections and the large current at every scale.
-        vec2 chop=uv.yx*1.72-vec2(.014,.026)*seconds;
+        // Blend samples instead of scaling the coordinates with speed:
+        // either side of the mouth can have a different wavelength.
+        vec2 chop=p.zx*1.376;
         vec2 chopDx=dFdx(chop),chopDy=dFdy(chop);
-        float fine=1.-smoothstep(.045,.28,length(abs(chopDx)+abs(chopDy)));
+        float wavelength=mix(basin.y,stream.y,channelMix);
+        float fine=1.-smoothstep(.045,.28,length(abs(chopDx)+abs(chopDy))/wavelength);
         vec4 b=vec4(.5);
-        if(fine>0.)b=mix(b,textureGrad(grain,chop,chopDx,chopDy),fine);
-        vec2 coast=texture2D(shoreMap,p.xz/64.+.5).rg;
+        if(fine>0.){
+          vec4 detail=vec4(.5);
+          if(channelMix<1.)detail=textureGrad(grain,chop/basin.y-vec2(.014,.026)*seconds,chopDx/basin.y,chopDy/basin.y);
+          if(channelMix>0.){
+            float phase=fract(riverTime*.5);
+            vec2 velocity=flow.yx*mix(.129,.912,rush)*pattern.x;
+            vec4 advected=mix(textureGrad(grain,chop/stream.y-velocity*(phase-.5)*2.,chopDx/stream.y,chopDy/stream.y),
+              textureGrad(grain,chop/stream.y-velocity*(fract(phase+.5)-.5)*2.,chopDx/stream.y,chopDy/stream.y),abs(phase*2.-1.));
+            detail=mix(detail,advected,channelMix);
+          }
+          b=mix(b,detail,fine);
+        }
+        vec2 coast=texture2D(shoreMap,p.xz/waterSpan+.5).rg;
         vec3 v=normalize(eye);
         vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));
         vec3 r=reflect(-v,facet);
@@ -267,7 +351,7 @@ export class Water {
           spec=pow(sun,mix(220.,12.,surface.y))*surface.z*sunlight.w;
           daylight=clamp((sunlight.y+.17)*3.,0.,1.);
         }
-        float mirror=wall||submerged?0.:min(1.,surface.w*(.27+1.86*rim)*(1.-.42*surface.y));
+        float mirror=submerged?0.:(1.-cascade)*min(1.,surface.w*(.27+1.86*rim)*(1.-.42*surface.y));
         vec3 light=mix(vec3(.06,.09,.18),mix(skyTint,vec3(1.),.76),daylight);
         vec3 c=mix(waterColor,depthColor,absorb)*light*(.83+.22*a.r+.12*b.g);
         c=mix(c,sky,mirror)+skyTint*spec;
@@ -275,29 +359,50 @@ export class Water {
         float lace=.5*a.r+.3*b.g+.2*b.r;
         float streak=smoothstep(.31,.81,lace);
         float foam=rush*(.16+.61*streak+.2*crest);
+        foam*=1.+.4*pattern.y;
         foam=max(foam,mix(froth.x,froth.y,channelMix)*smoothstep(.56,.85,lace)*(.45+.55*crest));
-        if(wall){
-          // Ragged, gravity-aligned filaments. Break up the sheet at the lip.
-          float jet=texture2D(grain,vec2((p.x+p.z)*1.31,p.y*.047+seconds*.31)).r;
-          foam=clamp(.02+.72*jet+.31*streak+.24*crest,0.,1.);
-          absorb=.3+.65*smoothstep(.24,.76,jet);
-        }else{
-          float dist=min(coast.y*7.97,depth*5.);
-          float front=dist/optics.z+.37*(lace-.5);
-          float breaker=.5+.5*sin(front*13.+seconds*2.3+lift*3.);
-          float surf=(1.-smoothstep(.0,1.,front))*(.36+.76*breaker);
-          float line=1.-smoothstep(.02,.18+optics.z*.045,dist);
-          float wash=optics.y*(surf+line*.67)*smoothstep(.22,.69,lace);
-          foam=max(foam,wash);
-          c+=light*wash*(.09+channelMix*.19);
+        float dist=min(coast.y*7.97,depth*5.);
+        float front=dist/optics.z+.37*(lace-.5);
+        float breaker=.5+.5*sin(front*13.+seconds*2.3+lift*3.);
+        float surf=(1.-smoothstep(.0,1.,front))*(.36+.76*breaker);
+        float line=1.-smoothstep(.02,.18+optics.z*.045,dist);
+        float wash=optics.y*(surf+line*.67)*smoothstep(.22,.69,lace);
+        foam=max(foam,wash);
+        c+=light*wash*(.09+channelMix*.19);
+        if(cascade>0.){
+          // Moving filaments across the slope. Blend the spray, never
+          // interpolate unrelated UV coordinates or flip whole triangles.
+          // Across is signed distance from the stroke, never a fixed
+          // world axis. A constant phase travels toward decreasing height.
+          // Vary wavelength instead of multiplying an unbounded clock
+          // by interpolated speed at a junction.
+          float braid=1.-smoothstep(.02,.41,abs(pattern.y-.5));
+          float silk=max(0.,-pattern.y);
+          float torrent=smoothstep(.5,1.,pattern.y);
+          float split=sin(across*6.+p.y*.78+lace*1.8);
+          float drift=braid*.1*sin(p.y*1.45+across);
+          vec2 fall=vec2(across*(.67+silk*.39)+drift,p.y*.125/max(.1,pattern.x)+riverTime*.55);
+          vec4 jet=texture2D(grain,fall);
+          float ribbons=smoothstep(.21,.82,jet.r*.72+jet.g*.28);
+          float threads=.16+.76*ribbons;
+          threads=mix(threads,.24+.52*ribbons,silk);
+          threads=mix(threads,.5+.5*streak,torrent);
+          threads*=1.-braid*.75*smoothstep(.25,.93,split);
+          foam=mix(foam,threads,cascade);
+          absorb=mix(absorb,.42+.55*ribbons,cascade);
+          c=mix(c,mix(waterColor,depthColor,.24)*light*(.74+.41*jet.b),cascade);
+        }
+        if(landing>0.){
+          float bubbles=texture2D(grain,p.xz*.72+vec2(.12,.09)*riverTime).r;
+          foam=max(foam,smoothstep(.12,.91,landing+.56*(bubbles-.5))*(.52+.48*streak));
         }
         foam=clamp(foam,0.,1.);
         c=mix(c,vec3(.91,.99,1.)*light,foam);
         if(submerged)c=mix(c,depthColor,1.-exp(-.11*length(eye)));
         // Blend over the actual opaque scene once, in each eye.
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,spec))*(.65+.3*optics.x);
-        float fringe=bank+(a.r-.5)*.11;
-        float cover=1.-smoothstep(wall?.44:.72,wall?.73:.98,fringe);
+        float fringe=bank+(a.r-.5)*.11*(1.-bank);
+        float cover=1.-smoothstep(.78-.2*cascade,1.-.06*cascade,fringe);
         gl_FragColor=vec4(c,clamp(alpha,.06,.99)*cover);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -310,6 +415,9 @@ export class Water {
   reflectSky(uniforms:Record<string,T.IUniform>){Object.assign(this.mesh.material.uniforms,uniforms);}
   constructor(group: T.Group, wind: Wind) {
     this.coast=new Coast(group);
+    this.crags=new Crags(group);
+    this.ribbons=new Ribbons(group,this.time,this.sunlight,this.current,this.tint);
+    this.spray=new Spray(group,this.time,this.sunlight,this.current);
     this.mesh.material.uniforms.shoreMap.value=this.coast.texture;
     this.configure({});
     this.mesh.material.uniforms.forgeDrift = wind.drift;
@@ -342,6 +450,7 @@ export class Water {
   }
   rebuild(plan: Landscape | undefined, style: WaterStyle) {
     this.plan = plan;
+    this.mesh.material.uniforms.waterSpan.value=(plan?.half??32000)/500;
     this.mesh.visible = !!plan?.wet;
     this.mesh.geometry.dispose();
     this.mesh.geometry = this.mesh.visible ? waterGeometry(plan!, this.still.x > 0) : new T.BufferGeometry();

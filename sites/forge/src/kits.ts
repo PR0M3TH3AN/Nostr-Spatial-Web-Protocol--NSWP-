@@ -1,5 +1,6 @@
+import {pumpCollection} from "./catalog.js";
 import {streets} from "./road-data.js";
-import {species,oakStyles} from "./growth.js";
+import {species,oakStyle,oakStyles} from "./growth.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -91,6 +92,8 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       b.softness=undefined;
     }),
   });
+  add({id:"fg-kit-effects",label:()=>"Use effects · "+chosen.name,
+    act:()=>change(s=>{const p=s.paint??original;s.paint={...p,effects:structuredClone(chosen.paint.effects)};})});
   add({id:"fg-kit-weather",hidden:()=>!chosen.climate,label:"Use weather",
     act:()=>change(s=>{s.climate=structuredClone(chosen.climate)})});
   add({
@@ -119,7 +122,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     }),
   });
   // Lazy pictures keep Worlds and the editing hot path free of catalog work.
-  for (const [i, kit] of collections.entries()) {
+  for (const [i, kit] of [...collections,pumpCollection].entries()) {
     let tile: HTMLCanvasElement | undefined;
     add({
       id: "fg-kit-" + i, kind: "tile", label: kit.name, picture: () => tile ??= sample(kit),
@@ -187,7 +190,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
   });
   add({
     id:"fg-kit-oak",hidden:()=>!chosen.paint.garden?.oak?.style,
-    label:()=>"Use oak only · "+oakStyles[chosen.paint.garden?.oak?.style??0],
+    label:()=>"Use oak only · "+oakStyles[oakStyle(chosen.paint.garden?.oak)],
     act:()=>change(s=>{
       const p=s.paint??original;
       s.paint={...p,garden:{...p.garden,oak:{...chosen.paint.garden!.oak!}}};

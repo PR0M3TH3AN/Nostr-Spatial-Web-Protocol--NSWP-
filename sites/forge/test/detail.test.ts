@@ -1,4 +1,4 @@
-import { FrameWindow, detailReading } from "../src/performance.js";
+import { detailReading } from "../src/performance.js";
 import { expect, it } from "vitest";
 import * as T from "three";
 import { detailAt, terrainDetail } from "../src/detail.js";
@@ -45,13 +45,17 @@ it("keeps a dead band both ways and stable plant placement at every level", () =
     Array.from(b.batches.values())
       .filter((m) => m.visible)
       .map((m) => Array.from(m.instanceMatrix.array.slice(0, 16)));
+  expect([...b.batches.values()].find(m=>m.name==="forge-oak" && m.visible)?.material).toHaveProperty("map", expect.anything());
+  b.lowPoly = true;
+  expect(detailReading({full:1, triangles:1, reduced:0}, b).plants).toEqual({high:2,mid:0,low:2});
+  b.lowPoly = false;
   const before = transforms();
   const terrain = { full: 1000, triangles: 400, reduced: 3 };
   expect(detailReading(terrain, b)).toEqual({ saved: 60, reduced: 3, plants: { high: 4, mid: 0, low: 0 } });
   group.scale.setScalar(0.01);
   b.viewer(0, 0, true);
   expect(transforms()).toEqual(before);
-  for (const kind of kinds) expect(b.batches.get(kind + "@0")?.count).toBe(1);
+  for (const kind of kinds) expect([...b.batches.values()].find(m=>m.name==="forge-"+kind && m.userData.detail===0)?.count).toBe(1);
   expect(detailReading(terrain, b).plants).toEqual({ high: 0, mid: 0, low: 4 });
   const grass = b.batches.get("grass@0")!;
   const version = grass.instanceMatrix.version;
@@ -60,19 +64,6 @@ it("keeps a dead band both ways and stable plant placement at every level", () =
   group.scale.setScalar(1);
   b.viewer(0, 0, false);
   expect(transforms()).toEqual(before);
-});
-
-it("measures actual frame cadence, keeps stalls and drops gaps across menu pauses", () => {
-  const clock = new FrameWindow();
-  for (let i = 0; i < 36; i++) expect(clock.tick(i * 1000 / 72)).toBeUndefined();
-  expect(clock.tick(500)).toEqual({ fps: 72, peakMs: 14 });
-  for (let i = 1; i <= 20; i++) clock.tick(500 + 20 * i);
-  expect(clock.tick(1000)).toEqual({ fps: 42, peakMs: 100 });
-  clock.tick(1100);
-  clock.reset();
-  expect(clock.tick(30000)).toBeUndefined();
-  for (let i = 1; i < 45; i++) clock.tick(30000 + i * 1000 / 90);
-  expect(clock.tick(30500)).toEqual({ fps: 90, peakMs: 11 });
 });
 
 it("splits lanterns by distance and returns to the original batch without losing copies", () => {
@@ -227,4 +218,31 @@ it("reduces only the rendered indices, keeping seams, paint, support and source 
   g.userData.exactPaint = true;
   terrainDetail(g, far);
   expect(g.drawRange.start).toBe(0);
+});
+
+it("keeps trunk collision independent of detail and lets players exit a newly painted trunk", () => {
+  const batch=new Planting(new T.Group(),new Wind());
+  batch.apply([{kind:"pine",x:0,z:0},{kind:"fern",x:3000,z:0}],()=>4000,original,()=>true);
+  expect(batch.clear(.3,4,0,1.6)).toBe(false);
+  expect(batch.clear(.3,4,0,1.6,{x:.1,z:0})).toBe(true);
+  expect(batch.clear(0,7,0,1.6)).toBe(true);
+  expect(batch.clear(0,1,0,1.6)).toBe(true);
+  expect(batch.clear(3,4,0,1.6)).toBe(true);
+  batch.lowPoly=true;
+  expect(batch.clear(0,4,0,1.6)).toBe(false);
+  batch.apply([],undefined,original,()=>true);
+  expect(batch.clear(0,4,0,1.6)).toBe(true);
+});
+it("pairs both tree tiers for a short dissolve and releases the old tier even at rest",()=>{
+  const b=new Planting(new T.Group(),new Wind());
+  b.apply([{kind:"oak",x:0,z:0,form:{style:3,fixed:1}}],()=>0,original,()=>true);
+  const view=(z:number,dt:number)=>b.viewer(0,z,false,1.6,undefined,dt);
+  const fades=()=>[...b.batches.values()].filter(m=>m.visible).map(m=>m.geometry.getAttribute("forgeFade").getX(0));
+  view(11,.01);
+  view(14,.01);
+  view(16,.01);
+  expect(fades()).toHaveLength(2);
+  expect(fades()[0]).toBe(-fades()[1]);
+  view(16,.35);
+  expect(fades()).toEqual([0]);
 });

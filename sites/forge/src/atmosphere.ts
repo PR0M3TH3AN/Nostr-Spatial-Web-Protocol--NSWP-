@@ -156,22 +156,32 @@ export class Atmosphere {
     this.sun.shadow.needsUpdate = true;
   }
   update(dt: number, motion: boolean, overview: boolean, submerged: boolean, fog=0,tint=0x8797af) {
-    this.dome.visible = this.configured && !overview && !submerged;
+    this.dome.visible = this.configured && !submerged;
     if (!submerged) {
-      this.haze.density=this.dry+fog;
+      // The tabletop sits within arm’s reach. Limit preview opacity so a
+      // dense bank of fog does not obscure the terrain and editor tools.
+      const density=this.dry+fog;
+      this.haze.density=overview?Math.min(.38,density/Math.max(.17,this.model.scale.x)):density;
       this.haze.color.setHex(tint).lerp(this.airColor,1-Math.min(.8,fog*12));
-      if (!overview && this.haze.density > 0) {
+      if (this.haze.density > 0) {
         if (this.scene.fog !== this.haze) this.prior = this.scene.fog;
         this.scene.fog = this.haze;
       } else if (this.scene.fog === this.haze) this.scene.fog = this.prior;
     }
     if (this.dome.visible && motion) this.uniforms.drift.value.addScaledVector(this.velocity, dt);
   }
+  // Only skip fully hazed terrain between cached shadow passes.
+  terrainDepth() {
+    return this.scene.fog===this.haze && this.haze.density>0 && !this.localShadow &&
+      (!this.sun.castShadow || (this.sun.shadow.map && !this.sun.shadow.needsUpdate))
+      ? 2.64/this.haze.density : Infinity;
+  }
+  localShadow=false;
   before(renderer: T.WebGLRenderer, overview: boolean) {
     const enabled = this.requested && !overview && this.model.visible;
     if (enabled && !this.sun.castShadow) this.invalidate();
     this.sun.castShadow = enabled;
-    if (!enabled) {
+    if (!enabled && !this.localShadow) {
       if (this.ownsEnable) {
         renderer.shadowMap.enabled = false;
         this.ownsEnable = false;

@@ -157,3 +157,35 @@ it("cuts lane paint and footways at intersections, restores underlying cover on 
   r.update([]);
   expect(r.data).toBeUndefined();
 });
+
+it("plants a disk without scaling each tuft and erases only inside the new radius", () => {
+  const b = new Blockout(new Scene(), new Group(), groundMaterial());
+  b.terrain = () => 0;
+  b.tool = "plant";
+  b.seed = "grass";
+  b.plantScale = 75;
+  b.plantRadius = 4000;
+  b.begin(new Vector3());
+  b.apply(b.finishDrag());
+  const all = b.state.plants!;
+  expect(all.length).toBeGreaterThan(5);
+  expect(all.every(p => p.scale === 75 && Math.hypot(p.x, p.z) <= 4001)).toBe(true);
+  b.seed = "erase";
+  b.plantRadius = 1500;
+  b.begin(new Vector3());
+  b.apply(b.finishDrag());
+  expect(b.state.plants).toEqual(all.filter(p => Math.hypot(p.x, p.z) > 1500));
+});
+it("replays custom forest species and restores natural growth when repainted", () => {
+  const l = new Landscape();
+  const grow = (...marks: Mark[]) => l.compile(layout({ ...studio(), marks }), [], () => true);
+  const natural = grow(park);
+  const custom: Mark = { ...park, mix: [100, 0, 100, 0] };
+  const mix = grow(custom);
+  expect(new Set(mix.map(p => p.kind))).toEqual(new Set(["oak", "fern"]));
+  expect(grow(park, custom)).toEqual(mix);
+  expect(grow(custom, park)).toEqual(natural);
+  expect(() => grow({ ...park, mix: [0, 0, 0, 0] })).toThrow();
+  expect(() => grow({ ...park, mix: [100, 0, 101, 0] })).toThrow();
+  expect(() => grow({ ...street, mix: custom.mix })).toThrow();
+});

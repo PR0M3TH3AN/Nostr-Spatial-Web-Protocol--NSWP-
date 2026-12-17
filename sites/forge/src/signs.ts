@@ -2,7 +2,13 @@
 export const fonts = ["sans-serif", "serif", "monospace", "cursive"] as const;
 export const styles = ["Plaque", "Glass", "Letters"] as const;
 export const actions = ["none", "toggle", "start", "stop", "wind", "level", "gate", "spawn", "remove"] as const;
+export const switches = ["Right", "Left", "Panel"] as const;
 export type Sign = {
+  input?: "aux" | "alt";
+  hold?: true;
+  switch?: (typeof switches)[number];
+  idleLabel?: string;
+  activeLabel?: string;
   id: string;
   x: number;
   y: number;
@@ -72,6 +78,11 @@ export function signs(list?: Sign[]) {
                 "action",
                 "channel",
                 "level",
+                "switch",
+                "input",
+                "hold",
+                "idleLabel",
+                "activeLabel",
               ].includes(k),
           ) ||
           typeof p.id !== "string" ||
@@ -80,6 +91,9 @@ export function signs(list?: Sign[]) {
           !fonts.includes(p.font) ||
           !styles.includes(p.style) ||
           !actions.includes(p.action) ||
+          (p.input !== undefined && ((!button(p) || p.action === "level") || !["aux", "alt"].includes(p.input))) ||
+          (p.hold !== undefined && (p.hold !== true || p.action !== "toggle")) ||
+          (p.switch !== undefined && !switches.includes(p.switch)) ||
           !label(p.text).trim() ||
           (p.soil !== undefined && p.soil !== true) ||
           (p.level !== undefined && p.action !== "level") ||
@@ -89,8 +103,8 @@ export function signs(list?: Sign[]) {
         ids.add(p.id);
         return {
           id: p.id,
-          x: num(p.x, -32000, 32000),
-          z: num(p.z, -32000, 32000),
+          x: num(p.x, -160000, 160000),
+          z: num(p.z, -160000, 160000),
           y: num(p.y, -8000, 24000),
           yaw: num(p.yaw, 0, 359),
           tilt: num(p.tilt, -90, 90),
@@ -102,6 +116,11 @@ export function signs(list?: Sign[]) {
           font: p.font,
           style: p.style,
           action: p.action,
+          ...(p.input ? { input: p.input } : {}),
+          ...(p.hold ? { hold: true as const } : {}),
+          ...(p.switch ? { switch: p.switch } : {}),
+          ...(p.idleLabel !== undefined ? { idleLabel: label(p.idleLabel) } : {}),
+          ...(p.activeLabel !== undefined ? { activeLabel: label(p.activeLabel) } : {}),
           channel: num(p.channel, 1, 16),
           ...(p.action === "level" ? { level: p.level } : {}),
         };

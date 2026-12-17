@@ -23,12 +23,13 @@ import { Roofs } from "./roofs.js";
 import { resize, sockets } from "./voxel/joints.js";
 import { architecture, MAX_PARTS, type Part } from "./voxel/architecture.js";
 import { Handles, pull } from "./handles.js";
+import {sampleMaps,applyNormal} from "./packed-maps.js";
 import * as THREE from "three";
 import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS, MAX_GRASS, MAX_TREES, type Plant, type Mark, type Layer, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 
-export type Tool = Brush | "zone" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select";
+export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -107,16 +108,53 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         vec2 coatUV=plane;
         float forgeHeight=0.;
         ${layerGLSL}
+        ${sampleMaps}
         #include <alphamap_fragment>`)
       .replace("#include <normal_fragment_maps>",`
         #include <normal_fragment_maps>
-        if(coatOn){${normalGLSL}}`);
+        if(coatOn||fgPack.x>=0.){${normalGLSL}
+        ${applyNormal}}`);
   };
   mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid");
   return mat;
 }
 
+// Index one spacing class for the duration of a stroke. A gap-sized
+// cell and its eight neighbours cover every possible spacing conflict.
+// Preserve insertion order in the actual draft for undo and co-op.
+class PlantGrid {
+  private readonly cells: (Plant[] | undefined)[] = [];
+  private readonly stride: number;
+  count = 0;
+  constructor(readonly plants: Plant[], readonly gap: number, readonly grass: boolean) {
+    this.stride = Math.floor(320000 / gap) + 3;
+    for (const p of plants) if (grass === small(p)) this.add(p);
+  }
+  private cell(x: number, z: number) {
+    return 1 + Math.floor((x + 160000) / this.gap) +
+      this.stride * (1 + Math.floor((z + 160000) / this.gap));
+  }
+  add(p: Plant) {
+    (this.cells[this.cell(p.x, p.z)] ??= []).push(p);
+    this.count++;
+  }
+  occupied(x: number, z: number) {
+    const at = this.cell(x, z);
+    for (let row = at - this.stride; row <= at + this.stride; row += this.stride) {
+      for (let i = row - 1; i <= row + 1; i++) {
+        const bucket = this.cells[i];
+        if (!bucket) continue;
+        for (const p of bucket) if ((x-p.x)**2 + (z-p.z)**2 < this.gap**2) return true;
+      }
+    }
+    return false;
+  }
+}
+
 export class Blockout {
+  halfExtent=32000;
+  get coatings(){return this.cladding;}
+  captureObjects(){return [this.boxes,this.roofs.cap,this.roofs.peak,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
   private cladding=new CoatingShader();
   get materialAtlas(){return this.cladding.atlas;}
@@ -133,15 +171,96 @@ export class Blockout {
   seed:Seed="oak";
   layer:Layer="pond";
   plantScale=100;
+  plantRadius=250;
+  forestFringe=25;
+  forestMix?: import("./voxel/studio.js").ForestMix;
+  get plantBrush(){return this.tool==="plant"&&!this.pickPlant&&!this.selectedPlant;}
+  private lastDab?: [number, number];
   landRadius=2000;
   // A kit can supply brush settings without changing the world's palette.
   softness?:number;
   forestRadius=6000;
   waterDepth=350;
+  riverMode:"channel"|"layer"|"rock"="channel";
+  ribbonRadius=500;
+  fallsStyle:"silk"|"torrent"|"braid"="braid";
+  fallsRocks=65;
+  fallsRate=100;
+  fallsSeed=1;
+  pickedRock?:{mark:number;id:number;x:number;z:number;scale:number};
+  private rockDrag?:{x:number,z:number};
+  get lastRiver(){
+    const rows=this.state.marks??[];
+    for(let i=rows.length-1;i>=0;i--)
+      if(rows[i].kind==="river" && !!rows[i].falls?.layer===(this.riverMode==="layer"))return i;
+    return -1;
+  }
+  sampleRiver(){
+    const mark=this.state.marks?.[this.lastRiver];
+    if(!mark?.falls || this.riverMode==="rock")return;
+    const f=mark.falls;
+    this.fallsStyle=f.style??"braid";
+    this.fallsRate=f.rate??100;
+    this.fallsRocks=f.rocks??0;
+    this.fallsSeed=f.seed??1;
+    if(f.layer)this.ribbonRadius=mark.radius;
+  }
+  private flowOptions(){
+    return {...(this.riverMode==="layer"?{layer:true as const}:{}),style:this.fallsStyle,
+      rocks:this.fallsRocks,seed:this.fallsSeed,rate:this.fallsRate};
+  }
+  removeLayer(){
+    const index=this.lastRiver;
+    if(this.riverMode!=="layer"||index<0)return this.state;
+    const s=structuredClone(this.state);
+    s.marks!.splice(index,1);
+    return layout(s,this.halfExtent);
+  }
+  updateRiver(){
+    const s=structuredClone(this.state), mark=s.marks?.[this.lastRiver];
+    if(!mark)return this.state;
+    if(this.riverMode==="layer")mark.radius=this.ribbonRadius;
+    mark.falls={...mark.falls,...this.flowOptions()};
+    this.pickedRock=undefined;
+    return layout(s,this.halfExtent);
+  }
+  editRock(action:"remove"|"reset"|number|{x:number,z:number}){
+    const rock=this.pickedRock;
+    if(!rock)return this.state;
+    const s=structuredClone(this.state), f=s.marks?.[rock.mark]?.falls;
+    if(!f)return this.state;
+    const prior=f.edits?.find(e=>e.id===rock.id);
+    const edits=f.edits?.filter(e=>e.id!==rock.id)??[];
+    if(action==="remove")edits.push({id:rock.id,hide:true});
+    else if(action!=="reset"){
+      const change=typeof action==="number"?{scale:action}:action;
+      edits.push({...prior,id:rock.id,...change});
+      this.pickedRock={...rock,...change};
+    }
+    if(typeof action==="string")this.pickedRock=undefined;
+    f.edits=edits;
+    return layout(s,this.halfExtent);
+  }
+  private outlineRock(){
+    const selected=this.pickedRock;
+    if(!this.rockMode||!selected)return;
+    const piece=this.water.crags.find(selected.mark,selected.id);
+    if(!piece){
+      this.pickedRock=undefined;
+      this.outline.visible=false;
+      return;
+    }
+    this.pickedRock={...piece.stone};
+    this.outline.visible=true;
+    this.outline.rotation.y=0;
+    piece.box.getSize(this.outline.scale);
+    piece.box.getCenter(this.outline.position);
+  }
+  private get rockMode(){return this.tool==="land"&&this.layer==="river"&&this.riverMode==="rock";}
   road:Road={surface:"asphalt",line:"Dashed",walk:0};
   roadRadius=2500;
   get roadActive(){return this.layer==="road"||this.layer==="unroad";}
-  get radius(){return this.roadActive?this.roadRadius:this.layer==="forest"?this.forestRadius:this.landRadius;}
+  get radius(){return this.layer==="river"&&this.riverMode==="layer"?this.ribbonRadius:this.roadActive?this.roadRadius:this.layer==="forest"?this.forestRadius:this.landRadius;}
   readonly wind = new Wind();
   readonly atmosphere:Atmosphere;
   readonly water:Water;
@@ -154,7 +273,8 @@ export class Blockout {
       this.roadTexture?.dispose();
       this.roadTexture=undefined;
     }else{
-      this.roadTexture??=new THREE.DataTexture(data,roadSide,roadSide);
+      const width=this.plan?.roads.side??roadSide;
+      this.roadTexture??=new THREE.DataTexture(data,width,width);
       this.roadTexture.needsUpdate=true;
     }
     this.natural.roads?.(this.roadTexture??null);
@@ -166,9 +286,9 @@ export class Blockout {
     const m=this.draftMark!,pts=m.points;
     const x=Math.round(at.x*1000)||0,z=Math.round(at.z*1000)||0;
     const prev=pts.at(-1);
-    if(Math.abs(x)>32000||Math.abs(z)>32000)return;
+    if(Math.abs(x)>this.halfExtent||Math.abs(z)>this.halfExtent)return;
     const y=Math.max(-8000,Math.min(24000,Math.round(at.y*1000)))||0;
-    if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
+    if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing||m.falls?.layer?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
     if(pts.length>=96&&this.roadActive){
       // Preserve both ends while making room for another stretch of road.
       const keep=(_:unknown,i:number)=>i%2===0||i===pts.length-1;
@@ -181,7 +301,9 @@ export class Blockout {
     let h=0;
     if(m.facing){h=y;m.facing.push(this.facingAt!(x,y,z));}
     if(m.kind==="pond"||m.kind==="river"){
-      h=Math.min(24000,Math.max(-8000,Math.round(at.y*1000)-65));
+      // A ribbon sits over the visible water or stone. It never excavates.
+      const level=m.falls?.layer ? Math.max(y,this.plan?.level(x,z)??-Infinity)+35 : y-65;
+      h=Math.min(24000,Math.max(-8000,level));
       if(prev)h=m.kind==="pond"?prev[2]:Math.min(h,prev[2]);
     }
     pts.push([x,z,h]);
@@ -191,33 +313,59 @@ export class Blockout {
   }
   private heights:number[]=[];
   private waterKey="";
+  private detailsKey="";
+  private detailsDirty=false;
   private marksKey="";
   private surfacePaint=false;
   private plantingDirty=true;
   private applyLand(s:Studio){
     this.surfacePaint=!!s.marks?.some(m=>m.facing);
-    const marks=s.marks?.filter(m=>!m.facing);
-    const key=JSON.stringify([s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
+    // A dragged boulder or a decorative stream doesn't change planting,
+    // the coastal distance field or the mesh for the underlying lake.
+    const detailsKey=JSON.stringify(s.marks?.map(m=>m.kind==="river"?m:null)??[]);
+    this.detailsDirty ||= this.detailsKey!==detailsKey;
+    this.detailsKey=detailsKey;
+    const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer).map(m=>m.falls?
+      {...m,falls:{rate:m.falls.rate,style:m.falls.style}}:m);
+    const key=JSON.stringify([this.halfExtent,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     if(this.marksKey===key)return;
     this.marksKey=key;
     this.atmosphere.invalidate();
     this.plantingDirty=true;
     const enabled=s.sea!==undefined||marks?.length||s.plants?.some(p=>!small(p));
-    if(enabled&&!this.plan){
-      this.plan=new Landscape();
-      this.mask=new THREE.DataTexture(this.plan.rgba,N,N);
-      this.mask.magFilter=this.mask.minFilter=THREE.NearestFilter;
+    if(enabled&&this.plan?.half!==this.halfExtent){
+      this.setRoads();
+      this.roadVersion=-1;
+      this.plan=new Landscape(this.halfExtent/125);
+      this.waterDirty=true;
     }
     if(!enabled){
       if(this.roadTexture)this.setRoads();
-      this.mask?.dispose(); this.mask=undefined;this.plan=undefined;
+      this.plan=undefined;
+      this.bindLandscape();
     }
-    this.natural.layers?.(this.mask??null);this.wornGrid.layers(this.mask??null);
-    const waterKey=JSON.stringify([s.sea,s.marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height]);
+    const waterKey=JSON.stringify([s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
+  private bindLandscape(){
+    const data=this.plan?.atlas,N=this.plan?.side??256;
+    if(this.mask?.image.data!==data){
+      this.mask?.dispose();
+      this.mask=data?new THREE.DataTexture(data,N,data.length/(4*N)):undefined;
+      if(this.mask)this.mask.magFilter=this.mask.minFilter=THREE.LinearFilter;
+      this.natural.layers?.(this.mask??null);
+      this.wornGrid.layers(this.mask??null);
+    }
+    if(this.mask)this.mask.needsUpdate=true;
+  }
   private waterDirty=false;
+  private land?: Studio;
+  get waterMarks(){return (this.land??this.state).marks??[];}
+  resolvedLand(land:Studio|undefined, recut:boolean) {
+    this.land=land;
+    this.waterDirty ||= recut;
+  }
   zoneKind:Zone["kind"]="boundary";
   zoneChannel=1;
   zoneLevel="woodland";
@@ -228,31 +376,44 @@ export class Blockout {
   draftSpawn?: Spawn;
   onSpawnPreview?: (spawn?:Spawn)=>void;
   private draftPlants?:Plant[];
+  private plantGrid?:PlantGrid;
   pickPlant=false;
   specimen?:number;
   get selectedPlant(){
-    return this.state.plants?.find(p=>p.form&&p.x*65536+p.z===this.specimen);
+    if (this.specimen === undefined) return;
+    return this.state.plants?.find(p=>p.form&&p.x*524288+p.z===this.specimen);
   }
   private plantChanged=false;
   private visiblePlants:Plant[]=[];
   private roadVersion=-1;
   private readonly plantHeights=new Map<number,number>();
   refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[]){
-    if(layoutOnly && !this.plantingDirty && !terrainChanged)return;
+    const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
+    if(detailsOnly && !this.detailsDirty)return;
     this.plantingDirty=false;
     if(terrainChanged)this.plantHeights.clear();
     const sample:Ground=(x,z)=>{
-      const key=x*65536+z;
+      const key=x*524288+z;
       let value=this.plantHeights.get(key);
       if(value===undefined){
-        value=(this.soil ?? this.terrain)?.(x,z)??0;
-        if(this.plantHeights.size>=2048)this.plantHeights.clear();
+        // Swapping a distant mesh must never move a trunk or its collider.
+        value=(this.halfExtent>32000 ? this.terrain ?? this.soil : this.soil ?? this.terrain)?.(x,z)??0;
+        // A tree checks its centre and four roots. Keep two passes of
+        // probes so a large brush can move without evicting the entire map.
+        if(this.plantHeights.size>=2*(5*MAX_TREES+MAX_GRASS))this.plantHeights.clear();
         this.plantHeights.set(key,value);
       }
       return value;
     };
+    const refreshDetails=()=>{
+      this.water.crags.rebuild(this.waterMarks,this.plan,this.bed??((x,z)=>sample(x,z)));
+      this.water.ribbons.rebuild(this.waterMarks,this.plan,this.bed,this.water.crags);
+      this.outlineRock();
+      this.detailsDirty=false;
+    };
+    if(detailsOnly)return refreshDetails();
     const manual=this.draftPlants??this.state.plants??[];
-    const plants=this.plan?.compile(this.state,manual,p=>{
+    const plants=this.plan?.compile(this.land??this.state,manual,p=>{
       if(this.plan!.level(p.x,p.z)>=24000)return false;
       const y=sample(p.x,p.z),h=plantHeight(p,this.state.paint?.garden);
       if(!Number.isFinite(y)||y<this.plan!.level(p.x,p.z)-30||y/1000+h>24)return false;
@@ -265,14 +426,23 @@ export class Blockout {
         }
       }
       return this.clear(p.x/1000,y/1000,p.z/1000,h);
-    })??manual;
+    },sample)??manual;
     this.visiblePlants=plants;
+    const shade=this.cladding.shade;
+    shade.clear(this.halfExtent/500);
+    this.state.blocks.forEach((b,i)=>{
+      const range=this.ranges[i];
+      if(b.type==="room"&&b.roof&&!b.sketch&&range)shade.cover(range.bounds,range.inverse,b);
+    });
+    for(const p of plants)if(!small(p))shade.canopy(p.x/1000,p.z/1000,plantHeight(p,this.state.paint?.garden)*.55);
+    shade.finish();
     if(this.plan&&(this.roadVersion!==this.plan.roads.version||!this.roadTexture&&this.plan.roads.data)){
       this.roadVersion=this.plan.roads.version;
       this.setRoads(this.plan.roads.data);
     }
-    if(this.mask)this.mask.needsUpdate=true;
+    this.bindLandscape();
     if(this.waterDirty)this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon");
+    if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
     if(this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
     this.waterDirty=false;
     this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h));
@@ -280,7 +450,7 @@ export class Blockout {
   private plant(at:THREE.Vector3){
     const list=this.draftPlants!, kind=this.seed;
     const x=Math.round(at.x*1000),z=Math.round(at.z*1000);
-    if(Math.abs(x)>32000 || Math.abs(z)>32000)return;
+    if(Math.abs(x)>this.halfExtent || Math.abs(z)>this.halfExtent)return;
     if(this.pickPlant){
       if(this.plantChanged||this.traceError)return;
       let match:Plant|undefined,score=Infinity;
@@ -291,33 +461,52 @@ export class Blockout {
       if(!match){this.traceError="Tap a plant at its base.";return;}
       if(!match.form&&list.filter(p=>p.form).length>=specimenLimit){this.traceError="Eight unique plants already. Rejoin one to its species first.";return;}
       const i=list.findIndex(p=>p.x===match!.x&&p.z===match!.z);
-      this.specimen=match.x*65536+match.z;
+      this.specimen=match.x*524288+match.z;
       list[i<0?list.length:i]={...match,...(i<0?{detached:true as const}:{}),form:{...design(match,this.state.paint?.garden)}};
       this.seed=match.kind;
       this.plantChanged=true;
       return;
     }
     if(this.selectedPlant)return;
-    if(kind!=="erase"&&this.plan?.roads.has(x,z)){if(!this.plantChanged)this.traceError="Choose ground beside the road.";return;}
-    const nearby=(p:Plant)=> (x-p.x)**2+(z-p.z)**2<(1000*spacing[kind])**2;
+    const r=this.plantRadius;
+    if (this.lastDab && (x-this.lastDab[0])**2+(z-this.lastDab[1])**2 < Math.min(r*.3,350)**2) return;
+    this.lastDab=[x,z];
     if(kind==="erase"){
-      const kept=list.filter(p=>!nearby(p));
+      const kept=list.filter(p=>(x-p.x)**2+(z-p.z)**2>r*r);
       if(kept.length===list.length)return;
       this.draftPlants=kept;
     } else {
       const grass=kind==="grass"||kind==="fern";
-      if(list.some(p=>nearby(p) && grass===small(p))) return;
+      const gap=1000*spacing[kind], limit=grass?MAX_GRASS:MAX_TREES;
+      if (this.plantGrid?.plants !== list || this.plantGrid.gap !== gap || this.plantGrid.grass !== grass)
+        this.plantGrid = new PlantGrid(list,gap,grass);
+      const grid = this.plantGrid;
+      let left=limit-grid.count;
+      if(!left){if(!this.plantChanged)this.traceError="Planting limit reached. Clear a patch first.";return;}
+      const before=list.length;
       const h=plantHeight({kind,x,z,scale:this.plantScale},this.state.paint?.garden);
-      if(at.y*1000<(this.plan?.level(x,z)??-32768)-30||!this.clear(at.x,at.y,at.z,h)||at.y+h>24) {
-        if(!this.plantChanged)this.traceError="Plant on open ground.";
+      // One centre placement for a small dab. Spread a finite number of
+      // candidates over even a world-sized disk. Upload instances once per dab.
+      const reach=Math.min(r,Math.ceil(this.halfExtent*2*Math.SQRT2));
+      const count=reach<gap?1:1+Math.min(limit*2,Math.floor(2.6*(reach/gap)**2));
+      const turn=(x*13+z*7)*.001;
+      for(let i=0;i<count&&left;i++){
+        const a=turn+i*2.39996323,d=i?reach*Math.sqrt(i/(count-1)):0;
+        const u=x+Math.round(Math.cos(a)*d),v=z+Math.round(Math.sin(a)*d);
+        if(Math.abs(u)>this.halfExtent||Math.abs(v)>this.halfExtent||this.plan?.roads.has(u,v))continue;
+        if(grid.occupied(u,v))continue;
+        const ground=i?(this.soil??this.terrain)?.(u,v)??at.y*1000:at.y*1000;
+        if(!Number.isFinite(ground)||ground<(this.plan?.level(u,v)??-32768)-30||
+          ground/1000+h>24||!this.clear(u/1000,ground/1000,v/1000,h))continue;
+        const plant = {kind,x:u,z:v,...(this.plantScale!==100?{scale:this.plantScale}:{})};
+        grid.add(plant);
+        list.push(plant);
+        left--;
+      }
+      if(before===list.length){
+        if(!this.plantChanged)this.traceError="Choose open ground away from roads and other plants.";
         return;
       }
-      const count=list.reduce((n,p)=>n+Number(grass===small(p)),0);
-      if(count>=(grass?MAX_GRASS:MAX_TREES)){
-        if(!this.plantChanged)this.traceError="Planting limit reached. Clear a patch first.";
-        return;
-      }
-      list.push({kind,x,z,...(this.plantScale!==100?{scale:this.plantScale}:{})});
     }
     this.plantChanged=true;
     this.traceError="";
@@ -356,6 +545,7 @@ export class Blockout {
   light = { color: 0xffdda0, power: 55, range: 8000 };
   lightHeight = 2000;
   pick: { light: boolean; index: number } | null = null;
+  private startedOnSoil=false;
   private start: number[] | null = null;
   private pending: Block | null = null;
   private target = new THREE.Vector3();
@@ -394,7 +584,7 @@ export class Blockout {
     private model: THREE.Group,
     private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
-    if(natural.coating)natural.coating.atlas=this.cladding.atlas;
+    if(natural.coating){natural.coating.atlas=this.cladding.atlas;natural.coating.shade=this.cladding.shade;}
     this.water=new Water(model,this.wind);
     this.weather=new Weather(scene);
     this.planting=new Planting(model,this.wind);
@@ -422,7 +612,7 @@ export class Blockout {
   }
 
   terrainMaterial(worn: boolean) {
-    return this.state.surface === "natural" ? this.natural : worn || this.mask || this.surfacePaint ? this.wornGrid : this.ground;
+    return this.state.surface === "natural" ? this.natural : worn || this.plan || this.surfacePaint ? this.wornGrid : this.ground;
   }
   get drawing() {
     return !!this.start;
@@ -455,11 +645,15 @@ export class Blockout {
 
   // The plant brush, natural ground and light controls never change the
   // building buffers. Compare the resolved data once per accepted edit.
+  structureRevision = 0;
+  terrainRevision = 0;
   private structureKey="";
+  private wheelKey="";
   apply(s: Studio) {
     if(JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
     if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
     if(this.state.plants!==s.plants&&JSON.stringify(this.state.plants)!==JSON.stringify(s.plants))this.atmosphere.invalidate();
+    this.land = undefined;
     this.state = s;
     this.wind.setBase(s.wind);
     this.water.configure(s.paint??original,s.wind?.heading);
@@ -468,6 +662,8 @@ export class Blockout {
     const paint=s.paint??original;
     const palette={...paint,gray:paint.finishes?.gray?.color??paint.gray,orange:paint.finishes?.orange?.color??paint.orange};
     this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
+    this.cladding.shade.set(palette.effects?.shade);
+    this.cladding.maps.set(palette.effects?.pack);
     this.cladding.apply(palette,this.water.sky);
     this.natural.paint?.(palette,s.wind?.heading,this.water.sky);
     this.wornGrid.paint(palette,s.wind?.heading,this.water.sky,true);
@@ -482,7 +678,17 @@ export class Blockout {
       this.plantingDirty=true;
       this.atmosphere.invalidate();
       this.buildStructures(s,palette);
+      this.structureRevision++;
       this.structureKey=key;
+    }
+    const wheels = s.effects?.filter(p => p.kind === "Valve" && !p.track) ?? [];
+    const wheelKey = JSON.stringify(wheels.map(p => [p.x, p.y, p.z, p.w, p.h, p.d, p.yaw]));
+    if (changed || this.wheelKey !== wheelKey) {
+      const contacts = this.cladding.shade.contacts;
+      contacts.clear();
+      this.fixedShapes(contacts.add);
+      contacts.bake(wheels);
+      this.wheelKey = wheelKey;
     }
     this.updateLights(s,changed);
     this.lastScale = 0;
@@ -655,6 +861,63 @@ export class Blockout {
     }
     return this.sketches.floor(x,z,from,base,FOOT);
   }
+  // A wall brush stays on its starting plane. Only a front-facing vertical
+  // side can support it. Door gaps, reveals and back faces stop the stroke.
+  effectWall(ray:THREE.Ray, limit:number) {
+    for(const group of this.ranges){
+      if(!ray.intersectsBox(group.bounds))continue;
+      const local=this.localAim.copy(ray).applyMatrix4(group.inverse);
+      for(let i=group.start;i<group.end;i++){
+        const {box,detail}=this.colliders[i];
+        if(detail||!local.intersectBox(box,this.tmp))continue;
+        for(const axis of ["x","z"] as const){
+          const d=local.direction[axis];
+          if(Math.abs(d)<0.9999||Math.abs(this.tmp[axis]-box[d<0?"max":"min"][axis])>1e-5)continue;
+          const distance=this.tmp.distanceTo(local.origin);
+          if(distance<limit)limit=distance;
+        }
+      }
+    }
+    return limit;
+  }
+  effectDeck(x:number,z:number,top:number,base:number,local:THREE.Vector3) {
+    for(const group of this.ranges){
+      const bounds=group.bounds;
+      if(x<bounds.min.x||x>bounds.max.x||z<bounds.min.z||z>bounds.max.z)continue;
+      local.set(x,0,z).applyMatrix4(group.inverse);
+      for(let i=group.start;i<group.end;i++){
+        const {box,detail}=this.colliders[i];
+        if(detail||local.x<box.min.x||local.x>box.max.x||local.z<box.min.z||local.z>box.max.z)continue;
+        if(box.min.y<top&&box.max.y>top)return Infinity;
+        if(box.max.y<=top)base=Math.max(base,box.max.y);
+      }
+    }
+    return base;
+  }
+  fixedShapes(add:(center:THREE.Vector3,size:THREE.Vector3,rotation:THREE.Quaternion)=>void){
+    for(const group of this.ranges){
+      const q=new THREE.Quaternion().setFromRotationMatrix(group.matrix);
+      for(let i=group.start;i<group.end;i++){
+        const {box,detail}=this.colliders[i];
+        if(!detail)add(box.getCenter(new THREE.Vector3()).applyMatrix4(group.matrix),box.getSize(new THREE.Vector3()),q);
+      }
+    }
+  }
+  // Test the segment to the face of the switch, without the walking capsule's margin.
+  obstructed(origin: THREE.Vector3, target: THREE.Vector3) {
+    const limit = origin.distanceTo(target)-.04;
+    this.ray.origin.copy(origin);
+    this.ray.direction.subVectors(target,origin).normalize();
+    for(const group of this.ranges){
+      if(!this.ray.intersectsBox(group.bounds))continue;
+      const local=this.localAim.copy(this.ray).applyMatrix4(group.inverse);
+      for(let i=group.start;i<group.end;i++){
+        const {detail,box}=this.colliders[i];
+        if(!detail&&local.intersectBox(box,this.tmp)&&this.tmp.applyMatrix4(group.matrix).distanceTo(origin)<limit)return true;
+      }
+    }
+    return false;
+  }
   clear(x: number, y: number, z: number, head: number) {
     for (const group of this.ranges) {
       if (!overlaps(group.bounds,x,z)) continue;
@@ -677,8 +940,18 @@ export class Blockout {
   private readonly contact=new THREE.Vector3();
   readonly faceNormal=new THREE.Vector3();
   readonly aimDir=new THREE.Vector3();
+  get surfaceSlot(){return this.hover ? this.state.blocks[this.hover.index]?.finish ?? "gray" : "ground";}
   get onSoil(){return !this.hover;}
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
+    if(!landing && this.tool==="land" && this.layer==="river" && this.riverMode!=="channel"){
+      if(this.rockMode && this.start && Math.abs(d.y)>.001){
+        // Hold the grab height so the first movement doesn't jump through the rock.
+        const t=(this.start[1]-o.y)/d.y;
+        if(t>0)return this.at.copy(d).multiplyScalar(t).add(o);
+      }
+      const hit=this.water.crags.hit(this.ray.set(o,d));
+      if(hit && (!terrain||hit.distanceToSquared(o)<terrain.distanceToSquared(o)))return hit;
+    }
     if((this.tool==="plant"||this.tool==="land") && !landing)return terrain;
     this.ray.set(o, d);
     this.aimDir.copy(d);
@@ -693,7 +966,7 @@ export class Blockout {
       const t = (this.start[1] - o.y) / d.y;
       if (t >= 0) {
         this.ray.at(t,this.at);
-        if (this.sketching && (Math.abs(this.at.x)>32 || Math.abs(this.at.z)>32)) return null;
+        if (this.sketching && (Math.abs(this.at.x)>this.halfExtent/1000 || Math.abs(this.at.z)>this.halfExtent/1000)) return null;
         return this.at;
       }
     }
@@ -705,7 +978,7 @@ export class Blockout {
       for (let i=group.start; i<group.end; i++) {
         const { box, index, floor, ceiling, detail } = this.colliders[i];
         if (detail || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
-        if((this.tool==="sign"||this.tool==="decal") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
+        if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
           const n=this.faceNormal.set(0,0,0);
           let edge=Infinity;
           for(const axis of ["x","y","z"] as const)for(const side of ["min","max"] as const){
@@ -722,13 +995,13 @@ export class Blockout {
         hit = landing && !floor ? null : this.at.copy(this.tmp);
       }
     }
-    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="decal"?this.faceNormal:undefined);
+    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="effect"||this.tool==="decal"?this.faceNormal:undefined);
     if (sketch) {
       best=o.distanceToSquared(this.at);
       this.hover={index:sketch.index,light:false};
       hit=landing && !sketch.support ? null : this.at;
     }
-    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light") {
+    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="effect" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light") {
       const guide=hit && this.alignment.find(hit.x*1000,hit.z*1000,hit.y*1000,this.model.scale.x);
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
@@ -746,6 +1019,15 @@ export class Blockout {
     return hit;
   }
   begin(at: THREE.Vector3) {
+    if(this.rockMode){
+      const rock=this.pickedRock=this.water.crags.pick(at);
+      this.pick=null;
+      this.highlight();
+      if(!rock)return false;
+      this.start=at.toArray();
+      this.rockDrag={x:rock.x,z:rock.z};
+      return true;
+    }
     if (this.tool === "select") {
       const selected = this.selectedBlock;
       // A first tap selects. Drag the selected surface itself to reposition.
@@ -765,6 +1047,7 @@ export class Blockout {
     this.workPlane = undefined;
     this.sharedEdge = undefined;
     this.anchorGuide=false;
+    this.startedOnSoil=this.onSoil;
     this.start = at.toArray();
     this.alignment.reset();
     this.stroke.visible=false;
@@ -774,7 +1057,8 @@ export class Blockout {
     }
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
-      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{scale:this.plantScale}:{})};
+      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{})};
+      if(this.layer==="river")this.draftMark.falls=this.flowOptions();
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
         this.draftMark.facing=[];
         this.draftMark.softness=this.softness??(this.state.paint?.geology??highland).softness;
@@ -782,6 +1066,7 @@ export class Blockout {
       this.traceLand(at);return true;
     }
     if(this.tool==="plant"){
+      this.lastDab=undefined;
       this.draftPlants=[...this.state.plants??[]];
       this.plantChanged=false;
       this.plant(at);
@@ -872,7 +1157,7 @@ export class Blockout {
   }
   private sample(at: THREE.Vector3) {
     const points=this.samples, first=points[0], tool=this.tool!;
-    if (tool==="zone" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
+    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
     const closed=tool==="room" || tool==="floor";
     const y=this.start![1], scale=this.model.scale.x;
     const tol=Math.min(240,Math.max(45,3/scale));
@@ -911,7 +1196,7 @@ export class Blockout {
         if (b.type==="room" && this.profile) Object.assign(b,{profile:this.profile,roof:true,windows:true,trim:true});
         if (b.type==="room") b.sketch!.entrance=pathDoor(b,this.state.blocks) ?? b.sketch!.entrance;
         if (this.follow && this.terrain) fitTrail(b,this.terrain);
-        validateSketch(b);
+        validateSketch(b,this.halfExtent);
         this.pending=b;
         this.showSketch(b);
       } catch (e) { this.traceError=(e as Error).message; }
@@ -919,7 +1204,7 @@ export class Blockout {
     this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError,this.pending?.sketch?.grades ? knotHeights(this.pending) : undefined);
   }
   move(at: THREE.Vector3) {
-    if (!this.start || !this.tool || this.tool==="sign" || this.tool==="decal") return;
+    if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){
       this.draftZone=drawZone(this.zoneKind,this.start,at.toArray(),this.interval,this.zoneChannel,this.zoneLevel,this.zoneCue,
         this.draftZone?.id??crypto.randomUUID().replaceAll("-","").slice(0,12));
@@ -934,6 +1219,17 @@ export class Blockout {
       const {kind,id,yaw}=entrance(this.state.entities);
       this.draftSpawn={kind,id,yaw,x,z,...(floor===undefined?{}:{floor})};
       this.onSpawnPreview?.(this.draftSpawn);
+      return;
+    }
+    if(this.rockDrag && this.pickedRock){
+      const clamp=(x:number)=>Math.max(-this.halfExtent,Math.min(this.halfExtent,Math.round(x)));
+      const prev=this.rockDrag;
+      const x=clamp(this.pickedRock.x+(at.x-this.start[0])*1000), z=clamp(this.pickedRock.z+(at.z-this.start[2])*1000);
+      this.rockDrag={x,z};
+      this.outline.position.x+=(x-prev.x)/1000;
+      this.outline.position.z+=(z-prev.z)/1000;
+      const floor=this.bed?.(x,z,Infinity);
+      if(floor!==undefined&&Number.isFinite(floor))this.outline.position.y=floor*.001+this.outline.scale.y*.1;
       return;
     }
     if(this.tool==="land")return this.traceLand(at);
@@ -971,7 +1267,7 @@ export class Blockout {
           this.lastDelta = delta;
           if (this.handles.active === "turn") {
             b = { ...this.selectedBlock, frame: angleFrame(this.selectedBlock,(this.selectedBlock.frame?.angle ?? 0) + delta) };
-          } else b = pull(this.selectedBlock, this.handles.active, delta);
+          } else b = pull(this.selectedBlock, this.handles.active, delta,this.halfExtent);
         }
       } else if (this.free && this.tool === "wall") {
         const [x,z]=this.align(at,[this.start[0]*1000,this.start[2]*1000]);
@@ -990,7 +1286,7 @@ export class Blockout {
         this.traceError="";
         this.preview.reset();
         try {
-          validateSketch(b);
+          validateSketch(b,this.halfExtent);
           this.sketches.mask(this.pick!.index);
           this.showSketch(b);
         } catch (e) {
@@ -1102,6 +1398,7 @@ export class Blockout {
   }
   cancel() {
     this.draftMark=undefined;
+    this.rockDrag=undefined;
     if(this.draftZone){this.draftZone=undefined;this.onZonePreview?.();}
     if(this.draftSpawn){
       this.draftSpawn=undefined;
@@ -1109,6 +1406,7 @@ export class Blockout {
     }
     if(this.draftPlants){
       this.draftPlants=undefined;
+      this.plantGrid=undefined;
       if(this.plantChanged)this.refreshPlants();
     }
     this.maskSelection(false);
@@ -1142,6 +1440,7 @@ export class Blockout {
     }
     this.showOpening(b);
     this.outline.visible = !!b || !!l;
+    this.outlineRock();
     if (b) {
       this.orientOutline(b);
       this.outline.scale.set(b.w, b.h, b.d).multiplyScalar(0.001);
@@ -1151,7 +1450,12 @@ export class Blockout {
       this.outline.scale.setScalar(0.38);
     }
   }
-  finishDrag() {
+  finishDrag(after = 0, gradeSoil = false) {
+    if(this.rockDrag){
+      const move=this.rockDrag, rock=this.pickedRock;
+      this.cancel();
+      return !rock||Math.hypot(move.x-rock.x,move.z-rock.z)<45?this.state:this.editRock(move);
+    }
     const s = structuredClone(this.state);
     const b = this.pending;
     const pulled = this.handles.active;
@@ -1161,7 +1465,7 @@ export class Blockout {
     if (error) throw Error(error);
     if(zone){
       s.zones=[...(s.zones??[]),zone];
-      const next=layout(s);
+      const next=layout(s,this.halfExtent);
       this.zoneSelection=zone.id;
       return next;
     }
@@ -1169,7 +1473,7 @@ export class Blockout {
       const prior=this.state.entities?.[0];
       if(prior && prior.x===spawn.x && prior.z===spawn.z && prior.floor===spawn.floor)return this.state;
       s.entities=[spawn];
-      return layout(s);
+      return layout(s,this.halfExtent);
     }
     if(mark){
       if(mark.kind==="grow"||mark.kind==="shrink"||mark.kind==="clear"){
@@ -1181,14 +1485,16 @@ export class Blockout {
           return true;
         });
       }
+      if(mark.falls?.layer && mark.points.length<2)throw Error("Drag downhill to add a stream.");
+      if(mark.kind==="pond" || mark.kind==="river") mark.after=after;
       (s.marks??=[]).push(mark);
-      return layout(s);
+      return layout(s,this.halfExtent);
     }
     if(plants){
       if(!this.plantChanged)return this.state;
       if(this.pickPlant)this.pickPlant=false;
       s.plants=plants;
-      return layout(s);
+      return layout(s,this.halfExtent);
     }
     if (!b && this.sketching) throw Error("Trace a longer shape.");
     if (pulled !== undefined && b && this.pick) {
@@ -1196,10 +1502,11 @@ export class Blockout {
       if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) return this.state;
       if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
       else resize(s, this.pick.index, b);
-      return layout(s);
+      return layout(s,this.halfExtent);
     }
     if (b) {
       if (b.w < 100 || b.d < 100) throw Error("Drag out a larger footprint.");
+      if(gradeSoil && this.startedOnSoil && b.type==="room") b.blend=1500;
       s.blocks.push(b);
     } else if (this.tool === "light") {
       const [x, y, z] = this.target.toArray().map((v) => Math.round(v * 1000));
@@ -1207,7 +1514,7 @@ export class Blockout {
       if(!this.hover && soil!==undefined && !Number.isFinite(soil))throw Error("Place the light over solid ground.");
       s.lights.push({ x, y, z, ...this.light, ...(!this.hover && soil!==undefined && Number.isFinite(soil)?{aboveSoil:y-soil}:{}) });
     } else throw Error("Choose a brush.");
-    const next = layout(s);
+    const next = layout(s,this.halfExtent);
     this.pick = { light: !b, index: (b ? next.blocks : next.lights).length - 1 };
     return next;
   }

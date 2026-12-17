@@ -58,6 +58,8 @@ export interface Keyboard {
   readonly open: boolean;
   /** Whether it is up for a terminal: every key sent as it is pressed. */
   readonly isLive: boolean;
+  /** Position a text prompt in a wrist workspace. Pass null to release it. */
+  dock?(surface: THREE.Mesh | null): void;
   /**
    * Speaking instead of typing. Where something can turn speech into words
    * (the visitor's own computer, or their browser), the keyboard has a Speak
@@ -307,7 +309,29 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     if (!done) group.visible = false;
     was.o.onClose?.();
   };
+  let docked = false;
+  const scale = new THREE.Vector3();
   const api: Keyboard = {
+    dock(surface) {
+      if (!surface || !done || live) {
+        if (!docked) return;
+        docked = false;
+        board.renderOrder = 0;
+        board.material.depthTest = board.material.depthWrite = true;
+        group.scale.setScalar(1);
+        if (live || done) putUp(!!live);
+        return;
+      }
+      // The free centre between tools and inspector. Keep normal keyboard hit tests
+      // and voice handling, and never inherit nonuniform sheet aspect scaling.
+      docked = true;
+      board.renderOrder = surface.renderOrder + 2;
+      board.material.depthTest = board.material.depthWrite = false;
+      surface.localToWorld(group.position.set(-.105, -.06, .012));
+      surface.getWorldQuaternion(group.quaternion);
+      group.scale.setScalar(surface.getWorldScale(scale).x * .31 / WIDTH);
+      group.updateMatrixWorld(true);
+    },
     group,
     get open() {
       return !!done || !!live;

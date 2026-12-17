@@ -7,6 +7,7 @@ import { studio } from "../src/voxel/studio.js";
 import { it, expect } from "vitest";
 import * as T from "three";
 import { MODEL_BUDGET } from "@nswp/core";
+import { studioGrip, handlePoint } from "../src/studio-grip.js";
 import { Draft, decodeDraft, forms, lantern, limit } from "../src/studio-model.js";
 import { enamel, Parts } from "../src/studio-mesh.js";
 import { coatings } from "../src/environment.js";
@@ -111,5 +112,47 @@ it("reuses the kit layer format, batches by finish and omits the preview transfo
   const all = parts.compact();
   expect(all.children.length).toBeLessThanOrEqual(5);
   for (const m of all.children) (m as T.Mesh).geometry.dispose();
+  parts.dispose();
+});
+
+it("keeps a grip attached to a valid part and restores place-only versions exactly", () => {
+  const draft = new Draft(), original = JSON.stringify(draft.model);
+  draft.index = draft.model.parts.findIndex(p => p.name === "Bail");
+  const id = draft.part.id;
+  draft.change((m, p) => { m.grip = p.id; });
+  expect(assetId(draft.model)).not.toBe(assetId(lantern()));
+  for (const grip of [null, 0, String(id), draft.model.next, 1.5])
+    expect(() => decodeDraft(JSON.stringify({ ...draft.model, grip }))).toThrow();
+  draft.remove();
+  expect(draft.model.grip).toBeUndefined();
+  draft.history();
+  expect(draft.model.grip).toBe(id);
+  draft.restore(original);
+  expect(JSON.stringify(draft.model)).toBe(original);
+  draft.history();
+  expect(draft.model.grip).toBe(id);
+});
+
+it("fits the upper arc in published coordinates independent of the workbench pose", () => {
+  const model = lantern(), parts = new Parts();
+  const ring = model.parts.find(p => p.name === "Bail")!;
+  const grip = () => {
+    parts.draw(model);
+    const object = parts.compact();
+    const bounds = new T.Box3().setFromObject(object);
+    const size = bounds.getSize(new T.Vector3()).multiplyScalar(0.5).toArray();
+    const fit = studioGrip(model, object, size);
+    for (const mesh of object.children) (mesh as T.Mesh).geometry.dispose();
+    return fit;
+  };
+  expect(grip()).toBeUndefined();
+  expect(handlePoint(ring).y).toBeCloseTo(0.492);
+  model.grip = ring.id;
+  ring.yaw = 90;
+  const before = grip()!;
+  expect(before.fingers).toEqual([-1, 0, 0]);
+  expect(before.at[1]).toBeCloseTo(0.246, 3);
+  for (const p of model.parts) { p.x += 100; p.z -= 100; p.y += 35; }
+  expect(grip()).toEqual(before);
   parts.dispose();
 });

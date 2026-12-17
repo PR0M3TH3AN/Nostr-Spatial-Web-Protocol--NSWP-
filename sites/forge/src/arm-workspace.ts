@@ -1,6 +1,6 @@
 import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
 import { toolPaths, toolStroke } from "./tool-icons.js";
-import { railGroups, topGroups, palettes, type Focus } from "./workspace.js";
+import { railGroups, topGroups, palettes, riverChoice, riverSetting, riverGroup, type Focus } from "./workspace.js";
 import type { Forge } from "./forge.js";
 
 export type ArmTool = keyof typeof toolPaths;
@@ -19,7 +19,7 @@ const pageNames: Record<string, string> = {
   paint: "Paint",
   plants: "Plant",
 };
-const tools: Record<string, string> = { spawn: "Entities", zone: "Volumes", sign: "Signs", add: "Raise" };
+const tools: Record<string, string> = { effect:"Effects",spawn: "Entities", zone: "Volumes", sign: "Signs", add: "Raise" };
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Only the property list scrolls. All coordinates are in logical pixels, including
@@ -77,7 +77,9 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           g.stroke();
         }
       }
+      const panels: {x:number;y:number;w:number;h:number}[] = [];
       function panel(x: number, y: number, w: number, h: number) {
+        panels.push({x,y,w,h});
         rect(x, y, w, h, 12, "rgba(30,30,30,.975)", "#5a5a5a");
       }
       function text(s: string, x: number, y: number, size = 15, color = ink, weight = 500, max = width, center = false) {
@@ -268,7 +270,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
         if (!page && f.panel === "lighting" && k === "fg-scene") continue;
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
-        const group = /^fg-road-/.test(k)?"Roads":/^fg-(entrance|room-|join-|turn)/.test(k)
+        const group = riverSetting(k) ? riverGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
           : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,
@@ -276,7 +278,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             ? "Brush"
             : /^fg-(guides|wrist-|cutaway|surface)/.test(k)
               ? "Settings"
-              : /^fg-day-(weather-|amount|sound|signal)/.test(k)
+              : /^fg-day-(weather-|amount|fog|sound|signal)/.test(k)
                 ? "Weather"
                 : /^fg-wave-/.test(k)
                   ? "Waves & banks"
@@ -295,6 +297,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       }
       const order = [
         "Draft",
+        riverGroup,
+        "Species",
         "Architecture",
         "Brush",
         "Roads",
@@ -349,7 +353,25 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           heads.push({ label: name, y: y + 16 });
           y += 32;
         }
-        for (const item of list.sort((a, b) => score(a) - score(b))) {
+        const sorted = list.sort((a, b) => score(a) - score(b));
+        for (let index = 0; index < sorted.length; index++) {
+          const item = sorted[index];
+          if (riverChoice(item.id)) {
+            // Keep the three choices on one row, with a distinct ray target each.
+            const prefix = item.id.slice(0, item.id.lastIndexOf("-") + 1);
+            const width = (w - 36) / 3;
+            let col = 0;
+            while (col < 3 && sorted[index + col]?.id.startsWith(prefix)) {
+              const choice = sorted[index + col];
+              const box = { id:"act:" + choice.id, x:x+12+(width+4)*col, y, w:width, h:41 };
+              rows.push(box);
+              labels.set(box, [choice.label]);
+              col++;
+            }
+            index += col - 1;
+            y += 45;
+            continue;
+          }
           const lines = wrap(item.label, w - (item.picture ? 76 : 48));
           const h = (item.slider ? 56 : 41) + (lines.length - 1) * 19;
           const box = { id: "act:" + item.id, x: x + 12, y, w: w - 28, h };
@@ -440,7 +462,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         rect(x + w - 9, start, 4, limit, 2, "#424242");
         rect(x + w - 9, start + ((limit - thumb) * scroll) / (content - limit), 4, thumb, 2, "#aaa");
       }
-      return { fixed, rows, viewport, content };
+      return { panels, fixed, rows, viewport, content };
     },
   };
 }

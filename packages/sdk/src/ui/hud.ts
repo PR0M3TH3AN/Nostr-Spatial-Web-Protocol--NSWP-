@@ -1099,8 +1099,15 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     draw();
   };
   /** The summons, the visitor's own in every world: the game's menu first; again, it is all put away. */
-  const summon = () => {
+  const summon = (desk = false) => {
     if (up) return stepOut();
+    // Workspaces can keep their own tabs for explicit actions and the wrist.
+    // The desktop shortcut then uses the same visitor menu as the Arch.
+    if (desk && controls.view().world?.deskArch) {
+      if (open) return setOpen(false);
+      if (archSwaps(controls.view())) return stepIn(openKit);
+      return openKit();
+    }
     const v = controls.view();
     if (v.presence === "quiet" && (!archSwaps(v) || v.world?.press)) return stepIn();
     if (open) return setOpen(false);
@@ -2504,7 +2511,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (key === "bar-next" || key === "bar-prev") return browse(key === "bar-next" ? 1 : -1);
     if (key === "bar-choose") return choose();
     clearChoice();
-    if (key === "summon") return summon();
+    if (key === "summon") return summon(true);
     if (key === "escape" && up && !open) return stepOut();
     if (key === "escape") {
       const does = escapeDoes({ menuOpen: open, held: escapeHeld() });
@@ -2634,7 +2641,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (!e.repeat) summon();
+    if (!e.repeat) summon(true);
   };
   const swallow = (e: KeyboardEvent) => {
     if (!chatOnly && !host.hidden && isSummons(e, plainPress)) e.stopImmediatePropagation();

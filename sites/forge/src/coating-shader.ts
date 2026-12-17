@@ -1,3 +1,6 @@
+import {Shade} from "./shade.js";
+import {PackedMaps} from "./packed-maps.js";
+import {LocalReflection,reflectionGLSL} from "./local-reflection.js";
 import * as T from "three";
 import { slots, textures, type Finishes } from "./environment.js";
 
@@ -6,6 +9,9 @@ import { MaterialAtlas } from "./material-atlas.js";
 // Only the dominant recipe at a point is
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
+  shade=new Shade();
+  readonly maps=new PackedMaps();
+  reflection?:LocalReflection;
   atlas = new MaterialAtlas();
   private knobs = slots.map(() => new T.Vector4());
   private freq = slots.map(() => new T.Vector2());
@@ -59,7 +65,8 @@ export class CoatingShader {
     }
   }
   bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture) {
-    Object.assign(shader.uniforms, {
+    this.shade.bind(shader);
+    Object.assign(shader.uniforms, this.reflection?.uniforms,this.maps.uniforms, {
       coatStack: this.atlas.texture,
       coatReady: { value: this.atlas.ready },
       coatTile: { value: this.tile },
@@ -74,6 +81,9 @@ export class CoatingShader {
     });
     shader.fragmentShader =
       `
+     ${this.reflection?reflectionGLSL:""}
+     uniform highp sampler2DArray fgMaps;
+     uniform vec4 fgPack;
      uniform vec4 coatK[${slots.length}],coatL[${slots.length}];
      uniform vec3 coatSky;
      uniform vec4 coatPattern[${slots.length}],coatTint[${slots.length}];
@@ -92,7 +102,17 @@ export class CoatingShader {
        if(footprint>=.32)return 0.;
        vec2 g=textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
        float f=g.g;
-       if(k.x>9.5)f=textureGrad(coatTile,uv,dx,dy).r;
+       if(k.x>11.5)f=textureGrad(coatTile,uv,dx,dy).r;
+       else if(k.x>10.5){
+         float board=fract(floor(uv.y*4.)*.618);
+         vec2 cut=.5-abs(fract(vec2(uv.x+board,uv.y*4.))-.5);
+         f=smoothstep(0.,.0625,min(cut.x*4.,cut.y))*(.5+.22*board+.19*sin(uv.y*76.+g.r*5.+20.*board)+.08*g.g);
+       }else if(k.x>9.5){
+         vec2 cell=uv*vec2(2.,4.);
+         cell.x+=floor(cell.y)*.5;
+         vec2 joint=abs(fract(cell)-.5);
+         f=(1.-smoothstep(.414,.47,max(joint.x*2.-.5,joint.y)))*(.72+.23*fract(dot(floor(cell),vec2(.718,.419)))+.05*g.g);
+       }
        else if(k.x>8.5)f=1.-abs(g.r+g.g*.35-.67)*2.;
        else if(k.x>7.5)f=smoothstep(.05,.48,length(fract(uv*2.+g*.44)-.5));
        else if(k.x>6.5)f=.5+.46*sin(length(uv*vec2(1.,.22))*32.+g.r*6.);
@@ -109,10 +129,10 @@ export class CoatingShader {
       shader.fragmentShader.replace(
         "#include <opaque_fragment>",
         `
-     if(coatOn&&finishLight.w>.5){
+     if(finishLight.w>.5){
        vec3 v=normalize(vViewPosition);
        float rim=pow(clamp(1.-abs(dot(v,normal)),0.,1.),3.);
-       outgoingLight=mix(outgoingLight,coatSky,finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
+       outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky)":"coatSky"},openness*finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
        #if NUM_DIR_LIGHTS > 0
        vec3 halfV=normalize(v+directionalLights[0].direction);
        float shine=pow(max(dot(halfV,normal),0.),mix(136.,6.,finishLight.x));

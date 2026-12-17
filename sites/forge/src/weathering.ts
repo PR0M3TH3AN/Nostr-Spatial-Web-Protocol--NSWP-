@@ -210,10 +210,20 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         groundColor=mix(groundColor,vec3(.86,.92,1.)*(.82+.32*turf.r),snow);
       }
       diffuseColor.rgb=${grid ? "mix(diffuseColor.rgb,groundColor,smoothstep(0.,.26,vLand.w))" : "groundColor"};
+      vec4 painted=vPaint;
       if(forgePainted){
-        vec2 landUV=(p.xz+vec2(turf.r-.5,bed.g-.5)*.29)/64.+.5;
-        vec4 mask=texture2D(forgeLayers,landUV);
-        float needles=clamp(mask.b*(1.55+fleck*.72),0.,1.);
+        float worldWidth=float(textureSize(forgeLayers,0).x)*.25;
+        vec2 landUV=(p.xz+vec2(turf.r-.5,bed.g-.5)*.29)/worldWidth+.5;
+        ivec2 atlas=textureSize(forgeLayers,0);
+        vec2 uv=clamp(landUV,vec2(.5/float(atlas.x)),vec2(1.-.5/float(atlas.x)));
+        vec4 mask=texture2D(forgeLayers,vec2(uv.x,uv.y*float(atlas.x)/float(atlas.y)));
+        // Beyond the editable patch, fade the last texel instead
+        // of stretching an edge stroke or tree litter across distant tiles.
+        float extent=1.-smoothstep(worldWidth*.5,worldWidth*.5+.25,max(abs(p.x),abs(p.z)));
+        // Filter leaf litter but never interpolate a dry cell's height
+        // into water. Only wet areas need the exact elevation lookup.
+        if(mask.a>0.)mask.a=texelFetch(forgeLayers,ivec2(uv*float(atlas.x)),0).a;
+        float needles=smoothstep(.0,1.,mask.b*(1.55+fleck*.72))*smoothstep(.18,.65,vUp)*extent;
         vec3 litter=mix(earth,vec3(.49,.245,.062),.34+.24*turf.g)*(.45+.7*turf.g);
         stackWeight*=1.-needles*.85;
         diffuseColor.rgb=mix(diffuseColor.rgb,litter,needles*.85);
@@ -236,34 +246,64 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
           vec3 shore=mix(bank,silt*(.85+.32*glint),smoothstep(-.18,.48,fringe));
           diffuseColor.rgb=mix(diffuseColor.rgb,shore,smoothstep(-.64,-.17,depth+fleck));
         }
-        if(mask.g>0.){
-          terrainCoverage=max(terrainCoverage,mask.g);
-          stackWeight=mask.g>.5?smoothstep(.5,.88,mask.g):stackWeight*(1.-smoothstep(.12,.5,mask.g));
-          if(mask.g>.5)coatSlot=mask.r<.35?0:mask.r<.59?1:mask.r<.82?2:3;
-          vec3 underlying=diffuseColor.rgb;
-          vec3 manual=mask.r<.35?cover:mask.r<.59?earth:mask.r<.82?strata:sand;
-          diffuseColor.rgb=mix(underlying,manual,clamp(mask.g*(1.+fleck*.24),0.,1.)*(1.-vLayers.y));
+        if(atlas.y>atlas.x){
+          // Hardware-filter the four weights together. The second page
+          // exists only for overhead paint and never bleeds into water.
+          painted+=texture2D(forgeLayers,vec2(uv.x,.5+.5*uv.y))*(1.-vLayers.y)*extent;
         }
       }
-      float paintTotal=dot(vPaint,vec4(1.))+vLayers.x;
-      vec3 spot=forgeAccent*(forgeKinds.w>.5?ripples:1.)*(.67+.37*bed.r+.29*seam.g);
-      vec3 hand=vPaint.r*cover+vPaint.g*earth+vPaint.b*strata+vPaint.a*sand+vLayers.x*spot;
-      diffuseColor.rgb=diffuseColor.rgb*max(0.,1.-paintTotal)+hand/max(1.,paintTotal);
+      float paintTotal=dot(painted,vec4(1.))+vLayers.x;
+      if(paintTotal>0.){
+        terrainCoverage=max(terrainCoverage,min(1.,paintTotal));
+        vec3 spot=forgeAccent*(forgeKinds.w>.5?ripples:1.)*(.67+.37*bed.r+.29*seam.g);
+        vec3 hand=painted.r*cover+painted.g*earth+painted.b*strata+painted.a*sand+vLayers.x*spot;
+        diffuseColor.rgb=diffuseColor.rgb*max(0.,1.-paintTotal)+hand/max(1.,paintTotal);
+        // Sample one finish. Fade its noise, reflections and bump as well
+        // as its layer stack before a different material takes over.
+        float winner=max(max(painted.r,painted.g),max(painted.b,painted.a));
+        winner=max(winner,vLayers.x)/max(1.,paintTotal);
+        stackWeight*=1.-smoothstep(.12,.5,paintTotal);
+        if(winner>.5){
+          coatSlot=vLayers.x>.5?4:painted.a>.5?3:painted.b>.5?2:painted.g>.5?1:0;
+          stackWeight=smoothstep(.5,.88,winner);
+        }
+      }
       diffuseColor.rgb*=mix(1.,forgeShade,terrainCoverage);
-      stackWeight=paintTotal>.5?smoothstep(.5,.88,paintTotal):stackWeight*(1.-smoothstep(.12,.5,paintTotal));
-      if(paintTotal>.5)coatSlot=vLayers.x>.4?4:vPaint.a>.4?3:vPaint.b>.4?2:vPaint.g>.4?1:0;
       vec2 coatUV=mix(p.xz,vec2(dot(p.xz,vec2(.67,.74)),p.y),smoothstep(.45,.7,1.-abs(vUp)));
-      float coatWeight=terrainCoverage;
+      // The same fade applies to all procedural channels. Applying it
+      // a second time inside the baked stack would thin the boundary.
+      float coatWeight=terrainCoverage*stackWeight;
+      stackWeight=1.;
       float coatShade=forgeShade;
       float stripe=0.;
       if(forgeRoadOn){
-        vec4 route=texture2D(forgeRoads,p.xz/64.+.5);
+        // Filter lane markings and shoulder weights in hardware. Read
+        // categorical finish indices from the same texel only on roads.
+        float streetWidth=textureSize(forgeRoads,0).x==512?64.:320.;
+        vec2 roadUV=p.xz/streetWidth+.5;
+        vec4 route=texture2D(forgeRoads,roadUV);
         float coverage=route.g*smoothstep(.22,.58,vUp);
         vec2 roadDx=dFdx(p.xz),roadDy=dFdy(p.xz);
         float fadeDetail=1.-smoothstep(.04,.32,length(abs(roadDx)+abs(roadDy)));
         if(coverage>0.){
-          int id=clamp(int(route.r*255.+.5)-1,0,4);
+          ivec2 last=textureSize(forgeRoads,0)-1;
+          ivec2 pixel=clamp(ivec2(roadUV*vec2(last+1)),ivec2(0),last);
+          ivec2 code=ivec2(texelFetch(forgeRoads,pixel,0).ra*255.+.5);
+          int id=clamp(code.x-1,0,4);
           vec3 base=forgeStreet[id];
+          float dominance=1.;
+          if(code.y>0 && code.y!=255){
+            int other=clamp((code.y>>5)-1,0,4);
+            float blend=float(code.y & 31)/31.;
+            base=mix(base,forgeStreet[other],blend);
+            if(blend>.5)id=other;
+            dominance=smoothstep(0.,.78,abs(2.*blend-1.));
+          }
+          // Break up loose shoulders with the ground's existing noise.
+          // Both pure terrain and full pavement remain unchanged.
+          float edgeNoise=(id==1||id==2?2.6:.52)*fleck*fadeDetail;
+          coverage=code.x==0?0.:clamp(coverage+edgeNoise*coverage*(1.-coverage),0.,1.);
+          coverage*=step(max(abs(p.x),abs(p.z)),streetWidth*.5);
           float relief=0.;
           if(fadeDetail>0.){
             float grain=textureGrad(forgeWeather,p.xz*.91,roadDx*.91,roadDy*.91).g-.5;
@@ -276,10 +316,15 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
               relief-=.45*joint;
             }
           }
+          relief*=dominance;
           diffuseColor.rgb=mix(diffuseColor.rgb,base*(1.+relief*fadeDetail)*forgeShade,coverage);
-          coatSlot=id+${slots.indexOf("asphalt")};
-          coatWeight=coverage;
-          stackWeight=1.;
+          if(coverage>.5){
+            coatSlot=id+${slots.indexOf("asphalt")};
+            coatWeight=dominance*smoothstep(.5,.93,coverage);
+            stackWeight=1.;
+          }else{
+            coatWeight*=1.-smoothstep(.06,.5,coverage);
+          }
           forgeHeight=mix(forgeHeight,relief*.009*fadeDetail,coverage);
           stripe=route.b*coverage;
         }
@@ -296,7 +341,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   };
   return Object.assign(mat, {
     coating,
-    roads(texture:T.DataTexture|null){roads.value=texture;roadOn.value=!!texture;},
+    roads(texture:T.DataTexture|null){
+      if(texture)texture.magFilter=texture.minFilter=T.LinearFilter;
+      roads.value=texture;roadOn.value=!!texture;
+    },
     layers(texture:T.DataTexture|null){map.value=texture;enabled.value=!!texture;},
     paint(p: Paint,heading=90,horizon?:T.Color,prepared=false) {
       if(!prepared)coating.apply(p,horizon);

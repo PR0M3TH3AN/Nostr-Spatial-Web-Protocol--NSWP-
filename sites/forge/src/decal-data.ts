@@ -1,4 +1,4 @@
-export const designs = ["Crack", "Splatter", "Damp", "Scuff"] as const;
+export const designs = ["Crack", "Splatter", "Damp", "Scuff", "Impact", "Lath", "Pothole", "Hazard", "Ash"] as const;
 export type Decal = {
   kind: (typeof designs)[number];
   x: number;
@@ -7,6 +7,7 @@ export type Decal = {
   size: number;
   angle: number;
   normal: [number, number, number];
+  tint?: number; opacity?:number;
   soil?: true;
 };
 export function decals(list?: Decal[]) {
@@ -30,9 +31,11 @@ export function decals(list?: Decal[]) {
     if (Math.abs(Math.hypot(...normal) - 1000) > 2) throw Error("Invalid decal normal.");
     return {
       kind: d.kind,
-      x: int(d.x, -32000, 32000),
+      ...(d.tint===undefined?{}:{tint:int(d.tint,0,0xffffff)}),
+      ...(d.opacity===undefined?{}:{opacity:int(d.opacity,0,100)}),
+      x: int(d.x, -160000, 160000),
       y: int(d.y, -8000, 24000),
-      z: int(d.z, -32000, 32000),
+      z: int(d.z, -160000, 160000),
       angle: int(d.angle, 0, 359),
       size: int(d.size, 100, 5000),
       normal,

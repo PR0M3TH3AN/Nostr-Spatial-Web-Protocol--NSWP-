@@ -1,5 +1,5 @@
 import { Color, ShapeUtils, Vector2 } from "three";
-import { candidateChunks, chunkField, fieldReader, hillsHeight } from "./voxel/field.js";
+import { adjustedStudio, candidateChunks, chunkField, fieldReader, hillsHeight } from "./voxel/field.js";
 import { meshChunk } from "./voxel/mc.js";
 import { isStrip, knots, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { roofHeight, type Backdrop } from "./voxel/studio.js";
@@ -9,6 +9,7 @@ import { waters, original, cliffAngle } from "./catalog.js";
 
 // A self-contained, one-level snapshot. No links to accounts, parent skies or live saves.
 export function asBackdrop(recipe: Recipe): Backdrop {
+  if(recipe.boundsMm[3]>32000) throw Error("Choose a 64 m world for the miniature skybox.");
   const source = structuredClone(recipe);
   if (source.studio) {
     source.studio.lights = [];
@@ -21,7 +22,7 @@ export function asBackdrop(recipe: Recipe): Backdrop {
 
 export const triangleLimit = 32000;
 export function sceneryMesh(source: Recipe) {
-  const { studio: s } = source;
+  const s = adjustedStudio(source);
   const paint = s?.paint ?? original,
     limit = Math.cos((cliffAngle(paint) * Math.PI) / 180);
   // One metre sampling in the miniature. Preserve all three dimensions of cliffs and overhangs.
@@ -102,7 +103,7 @@ export function sceneryMesh(source: Recipe) {
   }
   const sample = fieldReader(source);
   const plan=s && (s.sea!==undefined||s.marks?.length)?new Landscape():undefined;
-  const plants=plan?.compile(s!,s?.plants??[],p=>sample.top(p.x,p.z)>=plan.level(p.x,p.z))??s?.plants??[];
+  const plants=plan?.compile(s!,s?.plants??[],p=>sample.top(p.x,p.z)>=plan.level(p.x,p.z),sample.top)??s?.plants??[];
   if(plan?.wet){
     const tint=waters[paint.water??"Lagoon"][0];
     for(let j=-32000;j<32000;j+=1000){

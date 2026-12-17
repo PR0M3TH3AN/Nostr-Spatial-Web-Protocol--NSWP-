@@ -29,11 +29,11 @@ export async function opening(location: URL): Promise<Opening> {
         if (dive) woodlandDive(recipe.studio!);
         return { recipe: dive ? checked(recipe) : recipe, from: "recipe" };
       }
-      if (seed !== null) return { recipe: newRecipe(Number(seed) >>> 0), from: "seed" };
+      if (seed !== null) return { recipe: newRecipe(Number(seed) >>> 0,q.get("size")==="320"?320:64), from: "seed" };
       if(q.get("resume")==="1")await device.prepare("forge:");
       root = q.get("resume")==="1" ? device.getItem("forge:last") : null;
       if (root === null) {
-        const recipe = newRecipe(1);
+        const recipe = newRecipe(1,q.get("size")==="320"?320:64);
         recipe.terrain.heightMm = 0;
         return { recipe, from: "new" };
       }

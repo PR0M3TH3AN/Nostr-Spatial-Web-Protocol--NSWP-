@@ -67,6 +67,7 @@ export class Coast {
       if (this.pieces) this.pieces.visible = false;
       return;
     }
+    const step=plan.half*2/side, origin=plan.half-step/2;
     if (!keys || keys.length) {
       const dirty = new Uint8Array(64);
       for (const k of keys ?? []) {
@@ -77,9 +78,9 @@ export class Coast {
       for (let j = 0; j < side; j++)
         for (let i = 0; i < side; i++) {
           const q = 2 * (i + j * side);
-          if (!keys || dirty[(i >> 4) + 8 * (j >> 4)]) {
-            const x = i * 500 - 31750,
-              z = j * 500 - 31750,
+          if (!keys || plan.half>32000 || dirty[(i >> 4) + 8 * (j >> 4)]) {
+            const x = i * step - origin,
+              z = j * step - origin,
               y = plan.level(x, z);
             let d = -250;
             if (y !== DRY) {
@@ -92,19 +93,19 @@ export class Coast {
           a[q + 1] = a[q] <= 8 ? 0 : 255;
         }
       // Chamfer distance, 32 units / metre. Never wrap across map edges.
-      for (const step of [1, -1]) {
-        const jump = step * 2,
+      for (const direction of [1, -1]) {
+        const jump = direction * 2,
           row = jump * side;
         for (let k = 0; k < side * side; k++) {
-          const i = step === 1 ? k : side * side - 1 - k,
+          const i = direction === 1 ? k : side * side - 1 - k,
             q = i * 2 + 1;
           if (!a[q]) continue;
-          const left = i % side !== (step === 1 ? 0 : side - 1);
-          if (left) a[q] = Math.min(a[q], a[q - jump] + 16);
-          if (i - step * side >= 0 && i - step * side < side * side) {
-            a[q] = Math.min(a[q], a[q - row] + 16);
-            if (left) a[q] = Math.min(a[q], a[q - row - jump] + 23);
-            if (i % side !== (step === 1 ? side - 1 : 0)) a[q] = Math.min(a[q], a[q - row + jump] + 23);
+          const left = i % side !== (direction === 1 ? 0 : side - 1);
+          if (left) a[q] = Math.min(a[q], a[q - jump] + step*.032);
+          if (i - direction * side >= 0 && i - direction * side < side * side) {
+            a[q] = Math.min(a[q], a[q - row] + step*.032);
+            if (left) a[q] = Math.min(a[q], a[q - row - jump] + Math.round(step*.046));
+            if (i % side !== (direction === 1 ? side - 1 : 0)) a[q] = Math.min(a[q], a[q - row + jump] + Math.round(step*.046));
           }
         }
       }
@@ -127,8 +128,8 @@ export class Coast {
       seed = k + 191;
       random();
       if (random() > (fx.scatter / 100) * 0.52) continue;
-      const x = 500 * (k % side) - 31750,
-        z = 500 * Math.floor(k / side) - 31750,
+      const x = step * (k % side) - origin,
+        z = step * Math.floor(k / side) - origin,
         y = plan.level(x, z);
       const h = sample(x, z, y + 300);
       if (!Number.isFinite(h) || Math.abs(h - y) > 195) continue;

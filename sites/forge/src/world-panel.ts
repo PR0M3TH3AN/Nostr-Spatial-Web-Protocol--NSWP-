@@ -29,7 +29,12 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
  [aria-pressed=true],[aria-pressed=true]:hover{background:#eee;color:#161616}
  [data-tone=primary],[data-tone=primary]:hover{background:#eee;color:#181818}
  [data-tone=warn]{color:#fff;border:1px dashed #aaa}
- canvas{height:36px;width:36px;vertical-align:middle;margin-right:12px;border-radius:8px}
+ main>button.world{display:flex;align-items:center;gap:12px;padding:7px}
+ .world canvas{height:auto;width:clamp(72px,28%,98px);flex:none;border-radius:7px}
+ .world span{font-size:15px;font-weight:600;min-width:0}
+ .world small{display:block;font-size:12px;font-weight:450;opacity:.78;margin-top:5px}
+ .world[data-id=fg-details]{flex-direction:column;gap:7px}
+ .world[data-id=fg-details] canvas{width:min(100%,192px)}
  @media(max-width:620px){:host{left:8px;right:auto;top:8px;bottom:clamp(12px,22vh,172px);width:calc(100vw - 86px)}button{min-height:44px}input{font-size:16px}}
  `;
   const header = document.createElement("header"),
@@ -115,12 +120,24 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
         const pic = row.picture();
         if (pic) {
           const thumb = document.createElement("canvas");
-          thumb.width = thumb.height = 64;
-          thumb.getContext("2d")?.drawImage(pic, 0, 0, 64, 64);
+          b.className = "world";
+          thumb.width = thumb.height = 192;
+          thumb.getContext("2d")?.drawImage(pic, 0, 0, 192, 192);
           b.append(thumb);
         }
       }
-      b.append(row.label);
+      if (b.className === "world") {
+        const title = document.createElement("span");
+        const split = row.id.startsWith("fg-tile-") ? row.label.lastIndexOf(" · ") : -1;
+        title.textContent = split < 0 ? row.label : row.label.slice(0,split);
+        if(split >= 0) {
+          const date = document.createElement("small");
+          date.textContent = row.label.slice(split+3);
+          title.append(date);
+        }
+        b.setAttribute("aria-label",row.label);
+        b.append(title);
+      } else b.append(row.label);
       b.onclick = () => {
         if (row.kind === "copy") {
           if (row.copy)

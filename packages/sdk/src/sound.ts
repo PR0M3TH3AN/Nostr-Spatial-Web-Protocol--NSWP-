@@ -83,6 +83,8 @@ export interface SoundsOptions {
   context?: AudioContext;
   /** The world's own sounds. Left out, everything is the default. */
   theme?: SoundTheme | null;
+  /** Wait for nextPiece before starting the world's playlist. Keep cues and voices independent. */
+  manualMusic?: boolean;
   /** What the place's own music is made from when the world names none: its title is a good choice. */
   seed?: string;
   /** Where the theme's addresses are relative to. Left out, this page. */
@@ -210,6 +212,8 @@ export interface Sounds {
   readonly piece: { name: string; of: number } | null;
   /** Go on to the place's next piece now. Returns false when there is only one, or none. */
   nextPiece(): boolean;
+  /** Stop a manually started playlist without touching the visitor's player. */
+  stopPlaylist?(): void;
   /** Whether this place has a hum to hear. */
   readonly hasHum: boolean;
   /**
@@ -695,31 +699,37 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
       // The hum: the world's, or the kit's unless the world said none.
       humAddress = theme.hum === null ? null : (theme.hum ?? kit.hum ?? null);
       if (humAddress) stopHum = loopPlayer([humAddress], humGain, { gain: 0.55 }).stop;
-      // The music: the world's, else the kit's recorded piece, else the one made here.
-      const tracks = theme.music === null ? null : (theme.music ?? kit.music ?? null);
-      if (theme.music === undefined && kit.music) kind = "kit";
-      changed();
-      if (theme.music === null) return;
-      if (tracks) {
-        // A piece that can't be played here (a kind of file this browser doesn't know) gives way to the made one.
-        const player = loopPlayer(tracks, placeMusic, {
-          gain: 0.6,
-          onTurn: () => changed(),
-          onFail: () => {
-            stopMusic?.();
-            pieces = null;
-            kind = "made";
-            stopMusic = madeMusic();
-            changed();
-          },
-        });
-        pieces = player;
-        stopMusic = player.stop;
-        changed();
-        return;
-      }
-      stopMusic = madeMusic();
+      readyForPlaylist = true;
+      if (!o.manualMusic || requested) startPlaylist();
     });
+  };
+  let readyForPlaylist = false, requested = false;
+  const startPlaylist = () => {
+    // The music: the world's, else the kit's recorded piece, else the one made here.
+    const tracks = theme.music === null ? null : (theme.music ?? kit.music ?? null);
+    if (theme.music) kind = "world";
+    else if (theme.music === undefined && kit.music) kind = "kit";
+    changed();
+    if (theme.music === null) return;
+    if (tracks) {
+      // A piece that can't be played here (a kind of file this browser doesn't know) gives way to the made one.
+      const player = loopPlayer(tracks, placeMusic, {
+        gain: 0.6,
+        onTurn: () => changed(),
+        onFail: () => {
+          stopMusic?.();
+          pieces = null;
+          kind = "made";
+          stopMusic = madeMusic();
+          changed();
+        },
+      });
+      pieces = player;
+      stopMusic = player.stop;
+      changed();
+      return;
+    }
+    stopMusic = madeMusic();
   };
   const madeMusic = (): (() => void) => {
     // The kit's own: held notes that swell and fade, and a single note over them now and then.
@@ -996,7 +1006,21 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
       return pieces ? { name: pieceName(pieces.now), of: pieces.count } : null;
     },
     nextPiece() {
+      if (disposed) return false;
+      if (o.manualMusic && !requested && ctx.state === "running" && theme.music !== null) {
+        requested = true;
+        if (readyForPlaylist) startPlaylist();
+        else startMusic();
+        return true;
+      }
       return pieces?.next() ?? false;
+    },
+    stopPlaylist() {
+      if (!o.manualMusic || !requested) return;
+      requested = false;
+      stopMusic?.();
+      stopMusic = pieces = null;
+      changed();
     },
     stepBack: (on) => holds.set("music elsewhere", on),
     holdBack: (reason) => holds.hold(reason),

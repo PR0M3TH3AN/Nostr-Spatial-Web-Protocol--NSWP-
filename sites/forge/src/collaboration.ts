@@ -2,6 +2,7 @@ import { assetId, type Asset } from "./studio-assets.js";
 import { lantern, type Model } from "./studio-model.js";
 import { checked, MAX_BYTES } from "./library.js";
 import { canonical } from "./voxel/canonical.js";
+import { nextStrokeId } from "./voxel/basins.js";
 import { chunksTouched, strokeBox } from "./voxel/field.js";
 import { validateClearance } from "./voxel/architecture.js";
 import { type Recipe, type Stroke } from "./voxel/recipe.js";
@@ -11,7 +12,7 @@ const fields = [
   "models",
   "entities",
   "signs",
-  "decals",
+  "effects", "decals",
   "zones",
   "blocks",
   "lights",
@@ -21,6 +22,8 @@ const fields = [
   "wind",
   "sounds",
   "game",
+  "inputs",
+  "rules",
   "dive",
   "ranger",
   "joints",
@@ -51,7 +54,8 @@ function packModel(a: Asset, before: Studio) {
       ? {}
       : {
           next: a.model.next,
-          parts: a.model.parts.map((p) => [p.id, p.name, p.shape, p.finish, p.x, p.y, p.z, p.width, p.height, p.depth, p.yaw]),
+          ...(a.model.grip ? {grip:a.model.grip} : {}),
+          parts: a.model.parts.map((p) => [p.id, p.name, p.shape, p.finish, p.x, p.y, p.z, p.width, p.height, p.depth, p.yaw, ...(p.edits ? [p.edits] : [])]),
         }),
   };
 }
@@ -61,10 +65,11 @@ function unpackModel(raw: unknown, before: Studio): Asset {
     ? {
         version: 1 as const,
         next: a.next!,
+        ...(a.grip !== undefined ? {grip:a.grip} : {}),
         parts: a.parts.map((row) => {
-          if (!Array.isArray(row) || row.length !== 11) throw Error("Bad model part");
+          if (!Array.isArray(row) || (row.length !== 11 && row.length !== 12)) throw Error("Bad model part");
           const [id, name, shape, finish, x, y, z, width, height, depth, yaw] = row;
-          return { id, name, shape, finish, x, y, z, width, height, depth, yaw } as Model["parts"][number];
+          return { id, name, shape, finish, x, y, z, width, height, depth, yaw, ...(row.length===12 ? {edits:row[11]} : {}) } as Model["parts"][number];
         }),
       }
     : a.hash === originalLamp
@@ -115,7 +120,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
   if ("stroke" in edit) {
     const s = edit.stroke;
     if (!s?.pointsMm?.length || s.pointsMm.length > 96) throw Error("Use a shorter stroke.");
-    r.edits = [...base.edits, { ...s, id: (base.edits.at(-1)?.id ?? 0) + 1 }];
+    r.edits = [...base.edits, { ...s, id: nextStrokeId(base) }];
   } else if ("remove" in edit) {
     if (!base.edits.some((s) => s.id === edit.remove)) throw Error("That stroke has already gone.");
     r.edits = base.edits.filter((s) => s.id !== edit.remove);
@@ -127,7 +132,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
       if (!Array.isArray(p) || !fields.includes(p[0]) || seen.has(p[0])) throw Error("Unknown or repeated field.");
       const field = p[0];
       seen.add(field);
-      if (["models", "zones", "signs", "decals", "entities", "blocks", "lights", "plants", "marks", "joints"].includes(field)) {
+      if (["models", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "joints"].includes(field)) {
         const a = next[field] ?? [];
         if (
           !Array.isArray(a) ||
@@ -144,8 +149,8 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
         list.splice(p[1], p[2], ...((field === "models" ? p[3].map((row) => unpackModel(row, next)) : p[3]) as typeof list));
         if (
           !list.length &&
-          (field === "models" ||
-            field === "decals" ||
+          (field === "rules" || field === "models" ||
+            field === "effects" || field === "decals" ||
             field === "zones" ||
             field === "signs" ||
             field === "entities" ||
@@ -165,6 +170,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
             field === "wind" ||
             field === "sounds" ||
             field === "game" ||
+            field === "inputs" ||
             field === "dive" ||
             field === "ranger") &&
           p[1] === null

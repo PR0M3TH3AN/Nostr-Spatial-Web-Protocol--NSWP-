@@ -3,7 +3,18 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 import { extname, join } from "node:path";
-import { finalizeEvent, getPublicKey, prepareForWorld, verifyEvent } from "@nswp/core";
+import {
+  SAVE_KIND,
+  getConversationKey,
+  saveAddress,
+  openSave,
+  sealSave,
+  nowSeconds,
+  finalizeEvent,
+  getPublicKey,
+  prepareForWorld,
+  verifyEvent,
+} from "@nswp/core";
 import { SEALED, ROOT, siteRules, fulfill } from "./lib.mjs";
 const { chromium } = await import(ROOT + "/node_modules/playwright-core/index.mjs");
 const dist = join(ROOT, "sites/forge/dist"),
@@ -21,6 +32,10 @@ const browser = await chromium.launch({
   headless: true,
   args: [...SEALED(), "--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu", "--ignore-gpu-blocklist"],
 });
+const conversationKey = getConversationKey(key, pubkey);
+const options = { conversationKey, pubkey, world: origin };
+let at = nowSeconds() - 100;
+const privateSaves = new Map();
 const frame = `<!doctype html><script>
 const say=m=>parent.postMessage({nswp:"nswp-signer",v:1,...m},"${origin}");
 addEventListener("message",async e=>{
@@ -38,15 +53,22 @@ const serverList = finalizeEvent(
   key,
 );
 let reads = 0;
-async function open(query, writer) {
+async function open(query, writer, mobile = !writer) {
   const ctx = await browser.newContext({
     ignoreHTTPSErrors: true,
-    ...(writer ? {} : { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }),
+    ...(!mobile ? {} : { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }),
   });
   await ctx.exposeBinding("ask", ({ frame }, d) => {
     if (!writer || new URL(frame.url()).origin !== login) return { t: "refused" };
     if (d.t === "state")
       return { t: "state", unlocked: true, pubkey, name: "Test", guest: false, vr: withoutUrl ? ["files"] : [] };
+    if (d.t === "find") return { t: "found", d: saveAddress(conversationKey, origin, d.slot) };
+    if (d.t === "save")
+      return {
+        t: "signed",
+        event: finalizeEvent(sealSave({ ...options, slot: d.slot, data: d.data, now: ++at }), key),
+      };
+    if (d.t === "open") return { t: "opened", ...openSave(d.event, options) };
     if (d.t === "file-save" && d.private === false) {
       const body = Buffer.from(d.bytes),
         hash = createHash("sha256").update(body).digest("hex");
@@ -69,6 +91,12 @@ async function open(query, writer) {
   await ctx.routeWebSocket(/^wss?:/, (ws) =>
     ws.onMessage((m) => {
       const [t, id, ...filters] = JSON.parse(String(m));
+      if (writer && t === "EVENT" && id.kind === SAVE_KIND) {
+        assert.ok(verifyEvent(id));
+        assert.doesNotMatch(String(m), /Mira|forge-terrain|depleted|recipe-mm|fg-p-|fg-r-|greeted|filters|goalOffer|playtest|pump-dusk/);
+        privateSaves.set(id.id, id);
+        return ws.send(JSON.stringify(["OK", id.id, true, ""]));
+      }
       if (writer && t === "EVENT" && id.kind === 1 && verifyEvent(id)) {
         posts.set(id.id, id);
         ws.send(JSON.stringify(["OK", id.id, true, ""]));
@@ -76,6 +104,18 @@ async function open(query, writer) {
       if (t !== "REQ") return;
       if (writer && withoutUrl && filters.some((f) => f.kinds?.includes(10063) && f.authors?.includes(pubkey)))
         ws.send(JSON.stringify(["EVENT", id, serverList]));
+      if (writer)
+        for (const e of privateSaves.values())
+          if (
+            filters.some(
+              (f) =>
+                f.kinds?.includes(SAVE_KIND) &&
+                (!f.authors || f.authors.includes(e.pubkey)) &&
+                (!f.ids || f.ids.includes(e.id)) &&
+                (!f["#d"] || e.tags.some(([k, v]) => k === "d" && f["#d"].includes(v))),
+            )
+          )
+            ws.send(JSON.stringify(["EVENT", id, e]));
       for (const post of posts.values())
         if (
           filters.some(
@@ -100,13 +140,14 @@ async function open(query, writer) {
       });
     }
     if (u.origin !== origin) return route.abort();
-    const file = join(dist, u.pathname === "/" ? "/index.html" : u.pathname);
+    const file = join(dist, u.pathname === "/" || u.pathname === "/woodland-dive" ? "/index.html" : u.pathname);
     if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
     return fulfill(route, {
       headers: rules(u.pathname),
       contentType:
         {
           ".js": "text/javascript",
+          ".wasm": "application/wasm",
           ".html": "text/html",
           ".json": "application/json",
           ".svg": "image/svg+xml",
@@ -120,7 +161,7 @@ async function open(query, writer) {
   page.on("console", (m) => {
     if (m.text().includes("Content Security Policy")) errors.push(m.text());
   });
-  await page.goto(origin + "/?" + query);
+  await page.goto(origin + (query.startsWith("/") ? query : "/?" + query));
   await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 45000 });
   const section = () =>
     page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"));
@@ -135,27 +176,191 @@ async function open(query, writer) {
   };
   return { page, ctx, run, section };
 }
-try {
+async function goals() {
+  const enter = async (mobile) => {
+    const visit = await open("recipe=/pump-dusk.json", true, mobile);
+    const { page } = visit;
+    await page.waitForFunction(() => window.__nswpTest.state.forge.ready);
+    assert.ok(await page.evaluate(() => window.__nswpTest.controls.run("fg-explore")));
+    await page.waitForFunction(() => window.__forge.effects().physics);
+    return visit;
+  };
+  const menu = async page => {
+    await page.getByLabel("Game HUD", {exact:true}).getByText("Objectives").click({timeout:8000});
+    return page.locator("nswp-hud");
+  };
+  const writer = await enter(false);
+  const { page } = writer;
+  for (const [x,z,pitch,verb] of [[1.77,-1.24,-7,"OPEN GATE"],[2.225,-7.1,0,"START PUMP"]]) {
+    await page.evaluate(([x,z,p])=>{
+      window.__nswpTest.teleport(x,z);
+      window.__nswpTest.face(0,p);
+    },[x,z,pitch]);
+    await page.waitForFunction(word=>document.querySelector("#forge-use:not([hidden])")?.textContent.includes(word),
+      verb,{timeout:8000});
+    await page.keyboard.press("e");
+    await page.waitForFunction(word=>!document.querySelector("#forge-use:not([hidden])")?.textContent.includes(word),verb);
+  }
+  await page.waitForFunction(()=>window.__forge.effects().roomState === 37);
+  const hud = await menu(page);
+  await hud.getByText("Save completed goals · BitLogin").first().click({timeout:10000});
+  await hud.getByText("Goals saved to BitLogin.").first().waitFor();
+  assert.equal(privateSaves.size, 1);
+  const copy = openSave([...privateSaves.values()][0], options);
+  assert.match(copy.slot,/^fg-r-/);
+  assert.equal(JSON.parse(copy.data).done,32);
+  assert.deepEqual(Object.keys(JSON.parse(copy.data)).sort(),["done","scope","v"]);
+  await writer.ctx.close();
+  const reader = await enter(true);
+  const other = await menu(reader.page);
+  await other.getByText("Review saved goals").first().click();
+  await other.getByText("Open gate and start pump · Restore").first().waitFor();
+  assert.equal(await reader.page.evaluate(()=>window.__forge.effects().roomState),0);
+  await other.getByText("Restore room goals").first().click();
+  await other.getByText("Goals restored for this run.").first().waitFor();
+  const p = await reader.page.evaluate(()=>window.__forge.effects());
+  assert.equal(p.roomState,32);
+  assert.equal(p.trace.length,0);
+  assert.equal(posts.size,0);
+  await reader.ctx.close();
+  console.log("Mobile restored completed goals from a private account save without switch replay.");
+}
+async function checkpoint() {
+  const { page, ctx } = await open("/woodland-dive", true);
+  const game = page.getByLabel("Game HUD", { exact: true }),
+    hud = page.locator("nswp-hud");
+  const journal = game.getByText("Field journal");
+  await journal.waitFor();
+  await page.waitForTimeout(900);
+  await page.keyboard.down("w");
+  try {
+    await game.getByText("Oxygen").waitFor({ timeout: 8000 });
+  } finally {
+    await page.keyboard.up("w");
+  }
+  await page.waitForTimeout(700);
+  await page.keyboard.down("s");
+  try {
+    await page.waitForFunction(() => window.__nswpTest.where()[1] >= 3.4, null, { timeout: 8000 });
+  } finally {
+    await page.keyboard.up("s");
+  }
+  await game.getByText("Oxygen").waitFor({ state: "hidden" });
+  await game.getByText("Refill air").click();
+  await page.evaluate(() => window.__nswpTest.controls.run("game-recipe"));
+  await hud
+    .getByText(/2 filters/)
+    .first()
+    .waitFor();
+  await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
+  await journal.click();
+  await hud.getByText("Talk to Mira", { exact: true }).first().click();
+  await page.waitForFunction(() => window.__nswpTest.talks()[0]?.lines[0] === "Show the ridge trail.");
+  await page.waitForTimeout(450);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => window.__nswpTest.state["forge-signal"]?.source === "ranger");
+  await page.keyboard.press("Escape");
+  await journal.click();
+  await hud.getByText("Save progress · BitLogin", { exact: true }).first().click();
+  await hud.getByText("Progress saved to BitLogin.", { exact: true }).first().waitFor();
+  assert.equal(privateSaves.size, 1);
+  assert.equal(posts.size, 0);
+  await ctx.close();
+  const second = await open("/woodland-dive", true, true);
+  const other = second.page.locator("nswp-hud");
+  await second.page.getByLabel("Game HUD", { exact: true }).getByText("Field journal").click();
+  await other
+    .getByText(/3 filters/)
+    .first()
+    .waitFor();
+  assert.equal(await other.getByText("Toggle trail marker", { exact: true }).count(), 0);
+  await other.getByText("Resume saved progress", { exact: true }).first().click();
+  await other.getByText("Resumed from BitLogin.", { exact: true }).first().waitFor();
+  await other
+    .getByText(/2 filters/)
+    .first()
+    .waitFor();
+  const marker = other.getByText("Toggle trail marker", { exact: true }).first();
+  await marker.waitFor();
+  assert.equal(await second.page.evaluate(() => window.__nswpTest.state["forge-signal"]), undefined);
+  await marker.click();
+  await second.page.waitForFunction(
+    () => window.__nswpTest.state["forge-signal"]?.channel === 2 && !window.__nswpTest.state["forge-signal"].on,
+  );
+  assert.equal(privateSaves.size, 1);
+  assert.equal(posts.size, 0);
+  await second.ctx.close();
+  console.log("Restored the marked trail and two remaining filters in a fresh mobile profile. No replay.");
+}
+async function release(){
   const writer = await open("example=woodland-dive", true);
-  const root = await writer.page.evaluate(() => window.__nswpTest.state.forge.root);
   assert.equal(await writer.page.evaluate(() => window.__forge.recipe().studio.dive), 1);
   const has = (id) => (s) => s.items.some((i) => i.id === id);
   await writer.page.waitForFunction(() =>
     window.__nswpTest.controls.view().sections.some((s) => s.items.some((i) => i.id === "fg-backup")),
   );
-  await writer.run("fg-share", null, has("fg-use-files"));
-  await writer.run("fg-use-files", null, has("fg-upload"));
+  const beforeRoot = await writer.page.evaluate(() => window.__nswpTest.state.forge.root);
+  for (const id of ["fg-tab-hud", "fg-hud-rules", "fg-hud-rule-new", "fg-hud-rule-event-refill"])
+    assert.ok(await writer.page.evaluate((i) => window.__nswpTest.controls.run(i), id), id);
+  await writer.page.waitForFunction(
+    (old) =>
+      window.__forge.recipe().studio?.rules?.[0]?.when === "refill" &&
+      window.__nswpTest.state.forge.ready &&
+      window.__nswpTest.state.forge.root !== old,
+    beforeRoot,
+  );
+  for (const id of ["fg-hud-rule-back", "fg-hud-rule-back", "fg-hud-radio", "fg-hud-talk-open", "fg-hud-talk-node-0", "fg-hud-talk-version-ready"])
+    assert.ok(await writer.page.evaluate(i=>window.__nswpTest.controls.run(i),id),id);
+  const offer = "Ready to climb the ridge?";
+  assert.ok(await writer.page.evaluate(line=>window.__nswpTest.controls.run("fg-hud-talk-text",line),offer));
+  await writer.page.waitForFunction(line=>window.__forge.recipe().studio.ranger.actor.dialogue?.[0].variants.ready===line && window.__nswpTest.state.forge.ready,offer);
+  // Rotate the main entrance to exercise the spatial part of the saved game.
+  const tools = writer.page.getByLabel("Forge workspace");
+  await tools.locator('[data-tool="Entities"]').click();
+  await writer.page.getByLabel("Forge inspector").locator('[data-id="fg-spawn-left"]').click({timeout:5000});
+  await writer.page.waitForFunction(
+    () => window.__forge.recipe().studio.entities?.[0]?.yaw === 15 && window.__nswpTest.state.forge.ready,
+  );
+  const root = await writer.page.evaluate(() => window.__nswpTest.state.forge.root);
+  await writer.run("fg-save", null, (s) => s.note?.includes("Account save confirmed"));
+  assert.ok(privateSaves.size >= 3);
+  const savedCount = privateSaves.size;
+  assert.equal(posts.size, 0);
   assert.equal(blobs.size, 0);
-  assert.equal(has("fg-publish")(await writer.section()), false);
-  await writer.run("fg-upload", null, (s) => s.items.some((i) => i.id === "fg-upload" && i.label.includes("2/2")));
-  await writer.run("fg-upload", null, has("fg-publish"));
+  await writer.ctx.close();
+  console.log("Fresh account save", privateSaves.size, root);
+  // A second signed-in profile has no in-memory recipe, cookies or device cache.
+  const second = await open("", true);
+  await second.page.waitForFunction(() =>
+    window.__nswpTest.controls.view().sections.some((s) => s.items.some((i) => i.id === "fg-tile-0")),
+  );
+  await second.run("fg-tile-0", null, has("fg-open"));
+  await second.run("fg-open", null, (s) => s.note?.includes("Opened "));
+  assert.equal(await second.page.evaluate(() => window.__nswpTest.state.forge.root), root);
+  assert.equal(await second.page.evaluate(() => window.__forge.recipe().studio.rules[0].when), "refill");
+  console.log("Restored from encrypted revisions into second profile", root);
+  await second.run("fg-share", null, has("fg-use-files"));
+  if (withoutUrl) await second.run("fg-listing", null, has("fg-list-info"));
+  await second.run("fg-use-files", null, has("fg-upload"));
+  assert.equal(blobs.size, 0);
+  assert.equal(has("fg-publish")(await second.section()), false);
+  await second.run("fg-upload", null, (s) => s.items.some((i) => i.id === "fg-upload" && i.label.includes("2/2")));
+  await second.run("fg-upload", null, has("fg-publish"));
   assert.equal(blobs.size, 2);
   assert.equal(posts.size, 0);
-  await writer.run("fg-publish", null, has("fg-post"));
-  const ref = (await writer.section()).items.find((i) => i.id === "fg-post").copy;
+  await second.run("fg-publish", null, has("fg-post"));
+  const ref = (await second.section()).items.find((i) => i.id === "fg-post").copy;
   assert.match(ref, /^nevent1/);
   assert.equal(posts.size, 1);
-  await writer.ctx.close();
+  assert.equal(privateSaves.size, savedCount);
+  const post = [...posts.values()][0];
+  assert.ok(post.tags.some(([key, value]) => key === "t" && value === "forge"));
+  assert.deepEqual(
+    post.tags.filter(([key]) => key === "forge-door"),
+    withoutUrl ? [["forge-door", "allowed", "models", "guide", "follow"]] : [],
+  );
+  assert.equal(post.kind, 1);
+  await second.ctx.close();
   const before = reads;
   const reader = await open("open=" + ref, false);
   assert.equal(reads, before);
@@ -164,13 +369,21 @@ try {
   assert.equal(await reader.page.evaluate(() => window.__nswpTest.state.forge.root), root);
   assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.game.pieces.length), 8);
   assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.ranger.actor.name), "Mira");
+  assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.ranger.actor.dialogue[0].variants.ready),offer);
+  assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.rules[0].when), "refill");
+  assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.entities[0].yaw), 15);
   await reader.ctx.close();
-  assert.deepEqual(errors, []);
   console.log("Woodland Dive verified in a fresh profile", {
     root,
     compressedBytes: [...blobs.values()].map((b) => b.length),
     postBytes: Buffer.byteLength(JSON.stringify(["EVENT", [...posts.values()][0]])),
   });
+}
+try {
+  if(process.argv.includes("--goals")) await goals();
+  else if(process.argv.includes("--checkpoint")) await checkpoint();
+  else await release();
+  assert.deepEqual(errors, []);
 } finally {
   await browser.close();
 }

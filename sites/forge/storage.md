@@ -6,9 +6,25 @@ In **My Worlds → Check world size**, Forge measures the current revision on th
 
 On this browser, Forge reads existing local saves and moves new revisions and pointers to IndexedDB when space runs low. Both stores are unencrypted and can be cleared with site data. On desktop **Worlds → Download world** makes an unencrypted JSON backup. Use **Open local world as copy** to verify and edit it separately. A downloaded world includes placed Studio model versions. It excludes the private workbench draft. BitLogin Files remains available for private backups.
 
+## Experimental scale tests
+
+The [large-world study](../../docs/plans/forge-implementation.md#large-worlds-on-quest-3s) has a local, in-memory experiment for splitting stroke history by location and reusing identical bytes. Its page index is internal test data. The editor, private saves, public posts, door loader and Blossom publisher still use the formats and checks below.
+
+### Roadmap for tiled worlds
+
+- [x] Separate the number of editable plants from the number of detailed meshes drawn. Check both eye views and keep trunk collisions independent of visibility.
+- [x] Exercise dense forest painting, replay and camera turns on the current 64 m square. See the [stereo comparison](creation-checklist.md#dense-forest-check).
+- [x] Stream terrain detail around the brush or player from the verified recipe. Retain the previous patches during a swap and use a dead band at boundaries. Keep exact cave geometry and independent tree collisions.
+- [ ] Prefetch along the route and page distant vegetation and collision data. The experimental 320 m editor still holds the full recipe and landscape masks in memory.
+- [ ] Resolve neighbouring samples at tile edges so brush strokes, rivers, roads and roots cross seams consistently. Rebuild only affected chunks.
+- [ ] Sign a small Nostr revision pointing to a versioned index. Store spatial pages as hash-addressed Blossom blobs. Reuse unchanged pages across revisions and verify newly fetched bytes before use. Keep the previous verified revision available on failure.
+- [ ] Test edits across tile boundaries, offline recovery, corrupt or missing pages, memory pressure and sustained frame times on Quest 3S before expanding the default grid.
+
+A storage page can cover multiple render chunks. File size, working memory and per-frame rendering need separate budgets. The editor should handle page boundaries automatically.
+
 ## Current Alpha format
 
-- The recipe describes a 64 × 32 × 64 m volume, a seed and terrain generator, ordered add/dig paths in millimetres, and optional parametric construction and lights. A room is one brush even though it makes seven collision boxes. Moving a light changes the current record. Undo history for layout changes, rendered triangles and the collision cache stay out of the file.
+- The recipe describes a 64 × 32 × 64 m or experimental 320 × 32 × 320 m volume, a seed and terrain generator, ordered add/dig paths in millimetres, and optional parametric construction and lights. A room is one brush even though it makes seven collision boxes. Moving a light changes the current record. Undo history for layout changes, rendered triangles and the collision cache stay out of the file.
 - The file is UTF-8 JSON with revision metadata and a 12 × 12 thumbnail. The file and decompressed import must each fit 1 MiB. Separate limits include 256 construction brushes, 512 landscape marks, four lights, 8,192 sculpting strokes, 512 points per stroke and a sculpting work check. These bounds interact. A small file can still be too expensive to open.
 - An inline public kind 1 event holds gzip then Base64 in ordered `forge-v1` tags of up to 400 characters. The current maximum is 20,800 encoded characters, or 15,600 compressed bytes before padding. At that maximum there are 52 payload tags, three metadata tags and a signer-added origin tag. The human-readable content is short. The event still has JSON, timestamps, hashes, a public key and a signature. Check the complete UTF-8 `["EVENT",event]` message against the relay's limits. The local estimator uses fixed-width hex stand-ins and the current timestamp. The byte-count test includes a Unicode name.
 - A private BitLogin save splits the same packed payload into one to four **data parts** of up to 30,500 characters each. The upper bound of 122,000 encoded characters corresponds to 91,500 gzip bytes. Two further encrypted writes update the head and library. The encrypted messages have their own overhead. Saves require readback and space in the index. Files is a fallback within the file limit.
@@ -33,7 +49,27 @@ Signatures pin the compressed files. The recipe hash separately verifies the mea
 
 **Reading.** Search verifies the post and index without requesting game files. The Blossom label means that file availability is checked on open. The kit orders allowed locations according to the visitor's host preference. Fetch without credentials, redirects or a referrer. Reject an excessive stated or streamed length, wrong digest, over-expansion, unsupported recipe or mismatched project and root. A temporary worker handles splitting and assembly on browser builds. The editor waits for a fully checked document before switching. An exact nevent stays pinned. The latest link tries the newest signed update from the same creator and project and falls back to its pinned post on a broken update. A post remains distinct from an approved door.
 
-**Local verification.** Build Forge and run `npm run trial -- trials/forge-release.mjs`. A sealed Chrome session with a disposable signer, file store and intercepted relays publishes Woodland Dive locally. A fresh mobile browser profile opens the nevent and checks the same root and eight HUD pieces. Repeat with `--without-url` to simulate a VR save response and recover the file via a signed kind 10063 server list. One run used 424 bytes for terrain, 1,078 bytes for studio and 1,250 bytes for the complete signed relay submission. Post sizes vary with metadata and host addresses. No public servers or headset hardware are exercised.
+## Player checkpoints
+
+The journal uses the kit’s NSWP-12 saves for verified dive games with a station ranger. The slot is a digest of the published author, project and exact world root with separate prefixes for guest and account play. The versioned payload checks all three fields again. A press saves locally first. Signed-in account sync uses the signer. An unsuccessful sync can leave a device-only save. The browser retains local copies. Guests on the same device share their guest slot. A new revision gets a new slot until compatible migration is available.
+
+Resume is explicit at the surface beside the station. Changing visits or accounts during a read discards that result. A sign-out clears the station state. The save includes no positions, live room snapshots, code, speech, names or pending interactions. Use the normal game state to display a restored trail marker without publishing a signal. One-shot completion bits only accumulate across resumes within a play session. This checkpoint is personal progress, never proof for an award or a shared-world action.
+
+Run `npm run trial -- trials/forge-release.mjs --checkpoint` with a local build. Two isolated browser profiles use a disposable signer and stand-in relays. Dive, surface, spend a filter, ask Mira for the trail and save. Close the first browser. Resume on a fresh mobile profile and check the remaining filters and active marker without replaying a signal.
+
+## Saved room objectives
+
+**Save completed goals** keeps a separate private copy for the player who pressed it. The room itself has no account or shared secret. Signed copies use the kit’s NSWP-12 saves. Guests use device storage. The game stores a version, revision scope and a 16-bit completion mask, with a 512-character read limit. Published scopes include the verified author, world and root. Explicit editor playtest copies use a separate scope with only the recipe hash. Neither contains the recipe. The slot uses the first 27 hexadecimal digits of the scope SHA-256 after `fg-r-` for a full account or `fg-t-` for a guest. Changing accounts clears a pending review. Closing Explore cancels the offer and keeps any explicitly saved copy.
+
+Saving a partial checklist combines it with the previous readable copy. Concurrent writes on different devices or an unreachable relay can still leave independent versions. Finish syncing on one device before switching. Restoring adds completions, never clears them. A player can choose to [offer the additions](effects.md#return-with-a-team) in a new room. Only a local host confirmation changes the simulation. This feature does not restore full physics, save campaign rewards or automatically publish anything to a door.
+
+Run `npm run trial -- trials/forge-release.mjs --goals` to verify an encrypted desktop save and a fresh mobile restore with a disposable account. Run `npm run trial -- trials/forge-room.mjs --physics` to check guest recovery, a different host, withdrawal and acceptance over local WebRTC after closing every browser profile.
+
+## Release checks
+
+**Local verification.** Build Forge and run `npm run trial -- trials/forge-release.mjs`. In sealed Chrome, edit a station response, create a refill rule and rotate Woodland Dive’s entrance, save privately, then close the writer. A fresh profile using the same disposable signer opens the encrypted revision from My Worlds and checks the content hash. This second profile approves the two files separately and posts a test note. A guest mobile profile opens the nevent, checks the same hash, response, spawn, rule, eight HUD pieces and Mira. All relay and file requests are intercepted.
+
+Repeat with `--without-url` to test an upload response without a URL, locate files via a signed kind 10063 server list and include the four visitor settings for a door candidate. Both paths assert the #forge tag. They create no real door. One run used 424 bytes for terrain, 2,210 bytes for Studio and 1,242 bytes for the signed post or 1,293 bytes with the door policy. Sizes depend on metadata and host addresses. Live accounts, relay retention and headset hardware need separate verification.
 
 ### Phase C placement data
 

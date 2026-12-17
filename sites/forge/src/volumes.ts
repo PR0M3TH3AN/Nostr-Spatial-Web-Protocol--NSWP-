@@ -66,9 +66,10 @@ export class Volumes {
         if (p.kind === "sound") this.score.play(p.cue!, s.channel);
         if (p.kind === "travel" && direct?.kind !== "sound") exit ??= p;
       }
-      if (exit) this.cross(exit);
+      if (exit && !(s.source === "timeline" && this.sharedMachines())) this.cross(exit);
     });
   }
+  sharedMachines: () => boolean = () => false;
   private cross(p: Zone) {
     const door = catalog.find((v) => v.slug === p.level);
     if (door) visit(this.kit, door);
@@ -76,7 +77,10 @@ export class Volumes {
       // Drop untrusted relay hints. Only the Airlock resolves, checks and asks.
       const { kind, pubkey, identifier } = decodeNaddr(p.level);
       this.kit.visitWorld?.(undefined, "World door", encodeNaddr({ kind, pubkey, identifier }));
-    } else this.kit.controls.say("This destination is unavailable.");
+    } else {
+      this.signals.refused(p.channel, p.id, "NO DESTINATION");
+      this.kit.controls.say("This destination is unavailable.");
+    }
   }
   select(id: string) {
     const p = id ? this.regions.find((r) => r.p.id === id)?.p : undefined;

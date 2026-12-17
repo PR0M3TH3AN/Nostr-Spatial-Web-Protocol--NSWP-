@@ -11,6 +11,7 @@ import {gameInterface} from "./game.js";
  *   ?root=<hex>    reopen the state kept on this device under that hash (checked against it)
  *   ?recipe=<url>  open a recipe from a file (same site), checked and named by its hash
  *   ?seed=<n>      a new world from a seed
+ *   ?example=highlands   explore the bundled 320 m landscape without opening a draft
  * Use ?resume=1 for the guest draft. Plain arrivals always open a flat, unsaved editor.
  */
 import * as THREE from "three";
@@ -18,6 +19,7 @@ import { arrival } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
 import { startWorld } from "../../shared/world.js";
+import { deviceInputRows } from "./input-tools.js";
 import { Forge, WELCOME_AT } from "./forge.js";
 import { sculpt } from "./catalog.js";
 import { toolbar } from "./toolbar.js";
@@ -30,15 +32,24 @@ import { entryPoint, defaultEntrance } from "./entities.js";
 import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
+// Bundled, read-only rendering trial. Never take expanded bounds from guest data.
+const highlands = location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
+const visiting=!!level || highlands;
+// The native modal handles focus, Tab and Escape. Keep window-level shortcuts
+// from switching modes or editing the world underneath it.
+if (!visiting) addEventListener("keydown", e => {
+  if (e.target instanceof Element && e.target.closest("#forge-welcome")) e.stopImmediatePropagation();
+}, true);
 let forge: Forge | null = null;
 void startWorld({
-  site: level ? "forge-" + level.slug : "forge",
+  site: highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level,
-  title: level?.name ?? "The Forge · Alpha",
+  title: highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "allowed",
+  localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose:
+  purpose: highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -50,9 +61,10 @@ void startWorld({
   mainDoor: !!level,
   doors: [],
   middle: [0, 0],
-  reach: 31,
+  reach: 227, // Forge.canStand enforces the active recipe bounds after world switches.
   welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
-  // No music of its own: the kit's recorded pieces, which its build serves with the kit's sounds.
+  // Leave the visitor's mix alone. Only an explicit preview or authored cue starts the playlist.
+  manualMusic: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
     // A neutral surround for the stock gray grid. Preserve custom skies and
@@ -74,13 +86,12 @@ void startWorld({
       };
       ray.addEventListener("selectstart", activate);
       ray.addEventListener("select", activate);
-      if (level) continue;
       ray.addEventListener("connected", (e) => {
         hands[i] = (e as unknown as { data: XRInputSource }).data;
       });
       ray.addEventListener("disconnected", () => {
         hands[i] = null;
-        forge?.disconnectHand(i);
+        if (!visiting) forge?.disconnectHand(i);
       });
     }
     let guests: ((dt: number) => void) | undefined;
@@ -181,9 +192,11 @@ void startWorld({
     // existing reviewed slug can select a recipe. No arbitrary URL imports.
     const entry = arrival.read().context?.entry;
     const slug = entry?.startsWith("edit-") ? entry.slice(5) : new URLSearchParams(location.search).get("edit");
-    const editing = !level && slug ? doorAt("/" + slug) : undefined;
+    const editing = !visiting && slug ? doorAt("/" + slug) : undefined;
     const source = level ?? editing;
-    const load = source
+    const load = highlands
+      ? import("./highlands.js").then(m=>({recipe:m.highlands(),from:"recipe" as const,refused:undefined}))
+      : source
       ? readLevel(source).then(({ recipe }) => ({ recipe, from: "recipe" as const, refused: undefined }))
       : opening(new URL(location.href));
     let loading = true;
@@ -191,10 +204,22 @@ void startWorld({
     void load
       .then(async (o) => {
         forge = new Forge(kit, o.recipe, hands);
-        forge.published = !!level;
-        tabletop = !level && (o.from === "new" || !!editing);
+        forge.published = visiting;
+        kit.controls.add(...deviceInputRows(forge,visiting,()=>kit.controls.add()));
+        const trees = forge.blockout.planting;
+        const preference = "forge.lowPolyTrees";
+        try { trees.lowPoly = localStorage.getItem(preference) === "1"; } catch { /* session only */ }
+        kit.controls.add({
+          id: "fg-access-trees", section: visiting ? "travel" : "world-settings",
+          label: "Low-poly trees · This device", on: () => trees.lowPoly,
+          act() {
+            trees.lowPoly = !trees.lowPoly;
+            try { localStorage.setItem(preference, trees.lowPoly ? "1" : "0"); } catch { /* session only */ }
+          },
+        });
+        tabletop = !visiting && (o.from === "new" || !!editing);
         forge.watch(tabletop);
-        if (!level) {
+        if (!visiting) {
           forge.listenDesk();
         } else {
           // Visitors never register sculpting, undo, F2 or grip handlers.
@@ -203,12 +228,29 @@ void startWorld({
         }
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
-        if (!(await forge.build(!source && o.from !== "recovery" && o.from !== "new"))) {
+        if (!(await forge.build(!source && o.from !== "recovery" && o.from !== "new",highlands))) {
           tabletop = false;
           return;
         }
-        if (level) {
+        if (highlands) {
+          forge.populateGroves((await import("./highlands.js")).highlandGroves());
+          kit.controls.setPlaying(true);
+          kit.controls.add({id:"back-to-forge",section:"travel",icon:"raise",label:"Back to Forge",act:()=>location.assign("/")});
+        } else if (level) {
           if (level.spawn) forge.arrivePublished(true);
+          // The kit places this gate before the asynchronous recipe is ready.
+          // Parent it exactly once so its visuals and crossing target share the
+          // terrain transform, even when descending into the spring.
+          const gate = kit.scene.getObjectByName("nswp-main-door");
+          if (gate) {
+            const { x, z } = gate.position;
+            const r = forge.recipe();
+            const y = forge.groundBelow(r, x, z, forge.groundOffset + 1.6)
+              ?? forge.groundBelow(r, x, z, r.boundsMm[4] / 1000);
+            gate.position.y = Math.max(y ?? forge.groundOffset,
+              (forge.blockout.plan?.level(x * 1000, z * 1000) ?? -32768) / 1000);
+            forge.group.add(gate);
+          }
           guests = company(kit, forge, level);
           kit.controls.add({
             id: "open-in-forge", section: "travel", icon: "raise", label: "Open in the Forge",
@@ -240,11 +282,12 @@ void startWorld({
             Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6,
         );
         if (welcome) forge.holdSign(welcome, WELCOME_AT[0], WELCOME_AT[1]);
-        updateHud = gameInterface(kit, forge, level?.npc !== false);
+        updateHud = gameInterface(kit, forge, level);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
       })
-      .catch(() => {
+      .catch((err) => {
+        if(highlands) console.error(err);
         tabletop = false;
         kit.controls.say("Cannot open this Forge world. Reload to retry.");
         kit.note("forge-error", true);
@@ -253,9 +296,15 @@ void startWorld({
     // A trial's: the terrain's digest, and where a point of the terrain (the recipe's frame, m) is on the screen.
     Object.assign(window, {
       __forge: {
+        effects:()=> forge?{suggestedGoals:forge.mechanics.objectives?.suggestedGoals,roomState:forge.displays.signals.rules?.roomState,studioTimes:forge.fx.models?.tracks.map(m=>m?.time),vrPrompt:forge.displays.controllerPrompt,voices:forge.fx.sound.voices,stains:forge.stickers.stains,trace:forge.displays.signals.trace,travel:Object.fromEntries(forge.fx.travel),selected:forge.fx.selected,firelight:forge.fx.lightSource,heatRate:forge.fx.heatRate,shared:forge.mechanics.status,lifts:[...forge.fx.fixtures.entries()].filter(([id])=>forge!.fx.list[id].kind==='Lift').map(([,m])=>m.position.y),physics:forge.mechanics.running,boards:forge.mechanics.boardCount,held:forge.mechanics.held,burning:[...forge.fx.fixtures.values()].filter(m=>m.userData.burning).length,boxes:[...forge.fx.fixtures.entries()].filter(([id])=>forge!.fx.list[id].kind==="Crate").map(([,m])=>m.visible?m.position.toArray():null),quenched:forge.fx.extinguished,faces:forge.fx.probe.faces,bakes:forge.fx.probe.completed,status:forge.fx.probe.status,particles:forge.fx.batch.count,shadow:forge.blockout.atmosphere.localShadow,sites:forge.fx.list.length}:null,
         wind: () => forge ? { ...forge.blockout.wind.target, force:forge.blockout.wind.sample(0,0),
           visual:forge.blockout.wind.vector.value.z, clock:forge.blockout.wind.clock.value } : null,
-        performance: () => forge?.monitor?.reading ?? null,
+        visibility: () => forge?.visibility.stats,
+        adaptive: () => forge?.adaptiveReading(),
+        performance: () => {
+          const sample = kit.monitor?.reading;
+          return sample ? { ...sample, ...sample.detail } : null;
+        },
         terrainDetail: () => forge ? { ...forge.terrainStats } : null,
         terrainDigest: () => forge?.terrainDigest() ?? null,
         recipe: () => (forge ? structuredClone(forge.recipe()) : null),
@@ -268,7 +317,7 @@ void startWorld({
       },
     });
     return {
-      prepareArrival: level ? undefined : (frame, xr) => {
+      prepareArrival: visiting ? undefined : (frame, xr) => {
         if (loading) return false;
         if (!tabletop || !forge) return true;
         // Wait for a rendered frame in the correct mode, including a deferred VR grant.
@@ -276,9 +325,11 @@ void startWorld({
         if (xr) forge.view.atDoor(frame.origin, frame.forward, kit.head.y);
         return true;
       },
-      jumpEnabled: () => !!level || !!forge?.playing,
-      editingCanvas:()=>!level&&!!forge&&(forge.view.active||forge.transitioning),
-      freeCursor: level ? undefined : () => forge?.cursorFree ?? true,
+      jumpEnabled: () => !!forge?.playing && !forge.usingPrimary,
+      xrEditor: () => visiting || !forge || forge.playing ? undefined :
+        forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
+      editingCanvas:()=>!visiting&&!!forge&&(forge.view.active||forge.transitioning),
+      freeCursor: visiting ? undefined : () => forge?.cursorFree ?? true,
       get hideFromPreview() {
         return forge?.previewExclusions() ?? [];
       },
@@ -288,9 +339,10 @@ void startWorld({
         forge.bench?.frame();
         refreshTools?.();
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
-        if (!level) forge.headsetFrame();
+        if (!visiting) forge.headsetFrame(dt);
         forge.follow(kit.head, dt);
-        forge.updateDetail(kit.head);
+        forge.updateDetail(kit.head,dt);
+        forge.updateEffects(dt);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);
         const b=forge.blockout;
         if (!level && forge.view.active && b.state.surface === "gray" && b.state.sky === 0x637184) {
@@ -313,7 +365,7 @@ void startWorld({
         if (!level || !kit.crossingActive?.()) updateHud?.(dt);
         guests?.(dt);
       },
-      canStand: (x, z) => forge?.canStand(x, z) ?? !level,
+      canStand: (x, z) => forge?.canStand(x, z) ?? !visiting,
     };
   },
 });

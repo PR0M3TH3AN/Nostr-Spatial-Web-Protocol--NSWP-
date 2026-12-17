@@ -3,7 +3,7 @@ import { designs, type Decal } from "./decal-data.js";
 import type { Blockout } from "./blockout.js";
 function atlas() {
   const c = document.createElement("canvas");
-  c.width = 1024;
+  c.width = designs.length * 256;
   c.height = 256;
   const g = c.getContext("2d")!;
   let seed = 1000;
@@ -53,6 +53,48 @@ function atlas() {
     g.lineWidth = rand() * 4;
     g.stroke();
   }
+  for(const style of ["Impact","Lath","Pothole","Hazard"]){
+    g.translate(256,0);
+    g.save();
+    if(style==="Hazard"){
+      g.beginPath();g.rect(-120,-24,240,48);g.clip();
+      g.fillStyle="#efae29";g.fillRect(-120,-24,240,48);
+      g.rotate(.52);g.fillStyle="#191919";
+      for(let i=-130;i<140;i+=38)g.fillRect(i,-140,19,280);
+    }else{
+      if(style==="Impact")for(let i=0;i<8;i++)line(0,0,i*.785,10);
+      g.beginPath();
+      for(let i=0;i<58;i++){
+        const a=i*Math.PI/29,r=(style==="Impact"?46:92)+rand()*24;
+        g.lineTo(Math.cos(a)*r,Math.sin(a)*r*.85);
+      }
+      g.closePath();g.strokeStyle="#e8dbc2";g.lineWidth=9;g.stroke();g.clip();
+      g.fillStyle="#271f19";g.fill();
+      if(style==="Lath"){
+        for(let y=-98;y<120;y+=27){
+          g.fillStyle="#956645";g.fillRect(-120,y,240,21);
+          g.fillStyle="#664027";g.fillRect(-120,y+15,240,6);
+          for(let i=0;i<14;i++)g.fillRect(rand()*240-120,y+rand()*17,rand()*35,1);
+        }
+      }else{
+        for(let i=0;i<800;i++){
+          const x=rand()*240-120,y=rand()*240-120;
+          g.fillStyle=Math.hypot(x,y*1.2)>(style==="Impact"?31:73)?"#92877e":"#403832";
+          g.fillRect(x,y,2+rand()*7,rand()*6);
+        }
+      }
+    }
+    g.restore();
+  }
+  g.translate(256, 0);
+  const soot=g.createRadialGradient(0,0,14,0,0,122);
+  soot.addColorStop(0,"#100d0bfa");soot.addColorStop(.57,"#211a14d2");soot.addColorStop(1,"#30291d00");
+  g.fillStyle=soot;g.fillRect(-125,-125,250,250);
+  for(let i=0;i<540;i++){
+    const a=rand()*6.283,r=rand()**.63*113;
+    g.fillStyle=rand()<.8?"#100c09a0":"#8c827553";
+    g.fillRect(Math.cos(a)*r,Math.sin(a)*r,rand()*6+1,rand()*3+1);
+  }
   const map = new T.CanvasTexture(c);
   map.colorSpace = T.SRGBColorSpace;
   return map;
@@ -61,6 +103,27 @@ export class Stickers {
   kind: Decal["kind"] = "Crack";
   size = 1000;
   angle = 0;
+  opacity=100;
+  tint=0xffffff;
+  // Separate transient ring. Rebuild the shared atlas batch only when its membership changes.
+  private marks:Decal[]=[];
+  private residue:Decal[]=[];
+  get stains(){return this.residue.length}
+  deposit(b:Blockout,marks:Decal[]){
+    if(!marks.length)this.residue.length=0;
+    this.residue.push(...marks);
+    if(this.residue.length>24)this.residue.splice(0,this.residue.length-24);
+    this.apply(b,false);
+  }
+  private timeout=0;
+  transient(b:Blockout,d?:Decal){
+    if(!d)this.marks.length=0;
+    else{if(this.marks.length===24)this.marks.shift();this.marks.push(d);this.timeout=18;}
+    this.apply(b,false);
+  }
+  tick(b:Blockout,dt:number){
+    if(this.marks.length&&(this.timeout-=dt)<=0)this.transient(b);
+  }
   erase = false;
   private mesh?: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
   private signature = "";
@@ -83,12 +146,13 @@ export class Stickers {
     const normal = soil
       ? ([0, 1000, 0] as Decal["normal"])
       : (b.faceNormal.toArray().map((n) => Math.round(n * 1000) || 0) as Decal["normal"]);
-    list.push({ kind: this.kind, size: this.size, angle: this.angle, x, y, z, normal, ...(soil ? { soil: true as const } : {}) });
+    list.push({ kind: this.kind,tint:this.tint,opacity:this.opacity, size: this.size, angle: this.angle, x, y, z, normal, ...(soil ? { soil: true as const } : {}) });
     return list;
   }
   apply(b: Blockout, dirty: boolean) {
-    const list = b.state.decals ?? [],
-      sig = JSON.stringify(list);
+    const list = (b.state.decals ?? []).concat(this.residue,this.marks),
+      marks=b.state.paint?.effects?.marks,
+      sig = JSON.stringify([list,marks]);
     if (sig === this.signature && (!dirty || !list.some((d) => d.soil))) return;
     this.signature = sig;
     if (!list.length) {
@@ -98,7 +162,7 @@ export class Stickers {
     const mesh = (this.mesh ??= new T.Mesh(
       new T.BufferGeometry(),
       new T.MeshLambertMaterial({
-        map: atlas(),
+        map: atlas(),vertexColors:true,
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
@@ -112,9 +176,11 @@ export class Stickers {
     mesh.geometry.dispose();
     const g = (mesh.geometry = new T.BufferGeometry());
     const xyz: number[] = [],
+      rgba:number[]=[],
       uv: number[] = [],
       tri: number[] = [];
     for (const d of list) {
+      const color=new T.Color(d.tint??0xffffff);
       const a = (d.angle * Math.PI) / 180,
         n = new T.Vector3(...d.normal).normalize();
       const q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), n);
@@ -140,7 +206,8 @@ export class Stickers {
             (Number.isFinite(height) ? height! : h!) / 1000 + n.y * 0.003,
             pz / 1000 + n.z * 0.003,
           );
-          uv.push((designs.indexOf(d.kind) + 0.01 + u * 0.98) / 4, v);
+          rgba.push(color.r,color.g,color.b,(d.opacity??100)/100);
+          uv.push((designs.indexOf(marks?.[d.kind]??d.kind) + 0.01 + u * 0.98) / designs.length, v);
           const k = valid.length - 1,
             l = k - steps - 1;
           if (i && j && valid[k] && valid[k - 1] && valid[l] && valid[l - 1])
@@ -149,6 +216,7 @@ export class Stickers {
     }
     g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
     g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    g.setAttribute("color",new T.Float32BufferAttribute(rgba,4));
     g.setIndex(tri);
     g.computeVertexNormals();
     mesh.visible = !!tri.length;

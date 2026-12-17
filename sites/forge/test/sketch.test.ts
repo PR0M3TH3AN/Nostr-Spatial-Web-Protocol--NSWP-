@@ -5,7 +5,7 @@ import { Alignment } from "../src/alignment.js";
 import { freeWall, rotate, toPlan } from "../src/voxel/frame.js";
 import { thumbnail } from "../src/library.js";
 import { contains, pathDoor, fitTrail, knots, MAX_KNOTS, rail, reshape, solids, trace, type Point } from "../src/voxel/sketch.js";
-import { approach, footprint, layout, studio, type Block } from "../src/voxel/studio.js";
+import { approach, footprint, layout, studio, MAX_TREES, MAX_GRASS, type Block } from "../src/voxel/studio.js";
 import { normalize, stateRoot } from "../src/voxel/recipe.js";
 import { toggleConnection, validateClearance } from "../src/voxel/architecture.js";
 
@@ -370,9 +370,10 @@ it("plants, cancels and erases on the terrain in batches without adding physics 
   const original = b.state;
   expect(original.plants!.length).toBe(14);
   expect(original.blocks).toEqual([]);
-  expect(b.planting.batches.size).toBe(3);
-  const tree = b.planting.batches.get("oak")!;
-  expect(tree.count).toBe(3);
+  const trees = () => [...b.planting.batches.values()].filter(m=>m.name==="forge-oak" && m.visible);
+  expect(new Set([...b.planting.batches.values()].map(m=>m.name)).size).toBe(3);
+  const tree = trees()[0];
+  expect(trees().reduce((n,m)=>n+m.count,0)).toBe(3);
   expect(tree.instanceMatrix.array[13]).toBe(4);
   height = 5600;
   b.refreshPlants(true);
@@ -380,7 +381,7 @@ it("plants, cancels and erases on the terrain in batches without adding physics 
   expect(b.clear(0, 5.6, 0, 1.7)).toBe(true);
   plant("erase", 0);
   b.cancel();
-  expect(tree.count).toBe(3);
+  expect(trees().reduce((n,m)=>n+m.count,0)).toBe(3);
   plant("erase", 0);
   expect(b.finishDrag().plants!.length).toBe(11);
   const r = normalize({ seed: 55, studio: original });
@@ -391,8 +392,8 @@ it("bounds planting counts and material identifiers before generating assets", (
   for (const plants of [
     [{ kind: "unknown", x: 0, z: 0 }],
     [{ kind: "oak", x: 33000, z: 0 }],
-    Array(97).fill({ kind: "pine", x: 0, z: 0 }),
-    Array(321).fill({ kind: "grass", x: 0, z: 0 }),
+    Array(MAX_TREES+1).fill({ kind: "pine", x: 0, z: 0 }),
+    Array(MAX_GRASS+1).fill({ kind: "grass", x: 0, z: 0 }),
   ]) {
     expect(() => layout({ ...studio(), plants })).toThrow();
   }

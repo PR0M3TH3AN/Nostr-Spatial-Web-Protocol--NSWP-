@@ -175,10 +175,40 @@ it("reuses one weather batch and suppresses it under cover, in overview and with
   expect(update()).toBe(false);
   roof = false;
   expect(update(true)).toBe(false);
-  expect(weather.fog).toBe(0);
+  expect(weather.fog).toBeGreaterThan(0);
+  for(const kind of ["Snow","Rain","Dust","Ash","Fog"] as const){
+    const w={...climate,kind,fog:70};
+    weather.update(kit as never,.25,w,block as never,true,0);
+    expect(weather.fog).toBeCloseTo(.117*.7);
+    weather.update(kit as never,.25,{...w,fog:0},block as never,false,0);
+    expect(weather.fog).toBe(0);
+    expect(layout({...studio(),climate:w}).climate).toEqual(w);
+    expect(()=>layout({...studio(),climate:{...w,fog:101}})).toThrow();
+  }
   theme.motion = false;
   expect(update()).toBe(false);
   theme.motion = true;
   expect(update()).toBe(true);
   expect(scene.children.length).toBe(1);
+});
+
+it("grades a steep reach into the shared bed and shares corners down the sloping cascade",()=>{
+  const m:Mark={...river,points:[[-1000,0,6000],[1000,0,3500]]};
+  const l=new Landscape(),recipe=crossed([m]);
+  l.compile(recipe.studio!,[],()=>true);
+  const ys=Array.from({length:8},(_,i)=>l.level(-875+i*250,0));
+  expect(new Set(ys).size).toBe(8);
+  expect(fieldReader(recipe).top(0,0)).toBe(4400);
+  const legacy={...m};
+  delete legacy.natural;
+  expect(fieldReader(crossed([legacy])).top(0,0)).toBe(4400);
+  const g=waterGeometry(l),p=g.getAttribute("position"), samples=new Map<number,number>();
+  for(let i=0;i<p.count;i++){
+    if(p.getZ(i)!==0 || Math.abs(p.getX(i))>.75)continue;
+    const x=p.getX(i);
+    if(samples.has(x))expect(p.getY(i)).toBeCloseTo(samples.get(x)!,4);
+    samples.set(x,p.getY(i));
+  }
+  expect(samples.size).toBe(7);
+  g.dispose();
 });

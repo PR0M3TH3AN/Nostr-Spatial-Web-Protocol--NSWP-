@@ -2,6 +2,41 @@
 
 ## Next
 
+- **Larger editable worlds.** Choose 320 m for a new map or edit Bellwater Pass. The terrain worker follows the viewer and brush. Terrain swaps preserve the previous surface until replacements are ready. Save cards illustrate local recipes without uploading new images.
+- **Atmosphere and effects.** Preview sky and fog on the editing table. Tune fog independently of rain or snow. Fire supports more particles and painted sources within a shared budget.
+- **Wrist palette.** The palette opens on entry with a contextual pointing ray, trigger drag for sliders and compact text entry.
+
+- **Dense forests.** Paint across the entire editable area. Adjust Forest edge for gradual transitions. Near trees facing the viewer get priority for detail, distant trees use simpler crowns and the renderer checks both eyes before skipping instances. The placement limits are now 3,072 trees and 16,384 ground-cover patches.
+- **Terrain transitions.** Smooth repairs isolated spikes and pits. Water follows bank heights more closely after edits. River rocks vary in silhouette, size and grouping and stay individually editable.
+- **Roads, paint and rooms.** Overlapping materials and road shoulders blend with their surroundings. Ground blend grades the soil around a room and follows it when moved.
+
+- **Water junctions.** Overlapping waterfalls share a surface across brush strokes. Steep reaches taper into a wider shoulder and smooth abrupt changes in the riverbed before meshing and collision.
+- **Split Falls.** Paint streams over existing water, choose Silk, Braid or Torrent, and edit individual river rocks. Desktop and wrist controls share the same tools. River foam and edge shading now stay near the channel when a waterfall enters the sea.
+
+- **Waterfalls.** Streams accelerate down steep slopes and meet ponds without a seam. Falling ribbons, splash fans and mist appear on steep stretches and at impacts. Raise or dig the banks to shape the channel. A stroke down its middle adjusts the water more gently than the terrain.
+- **Brush previews.** Desktop uses spherical cursors like VR, including for land, water and planting. Height and volume sculpting still use their own falloff rules.
+
+- **Welcome.** Forge introduces BitBrowser on first desktop sign-in. Phones show desktop and VR guidance before opening the editor. Headsets and playable world links skip the introduction.
+
+- **Sculpting.** The terrain worker now reuses unchanged edits for every brush and narrows long height strokes to the sections reaching each chunk. Undo, new branches and updated rivers still use the original stroke order. World dimensions and save limits remain unchanged.
+
+- **Visibility.** Terrain uses worker-calculated surface bounds. Plants and opaque Studio instances share one visible draw prefix across both eyes. A turn restores the rest without changing collision, ambient sounds or shadow casters.
+
+- **Valve lighting.** Brass picks up the local lamp, daylight, fire and reflection probe in any world. Fixed mounts shade nearby surfaces. Moving valves leave no baked shadow behind.
+
+- **Woodland Dive.** The return door, Mira and her interaction area stay rooted when you descend the bank. Walk through foliage, around solid trunks and past fading tree detail. Steep channels shape their bed and blend whitewater into the pond.
+- **Game controls.** [HUD shortcuts](../../docs/forge-game-hud.md) follow the world's page titles. The item bar fits small screens, leaves the Bag closed on selection and keeps its permission checks. Raise your wrist for Game guidance in VR.
+
+- **Studio selections and grips.** [Move several elements](kits.md#move-and-combine-selections) in a single edit, weld vertices at their center or the last point, and use both hands to move, turn and resize one part. A continuous gesture takes one undo step.
+
+- **Studio mesh editing.** Pick faces, edges or vertices on a box or plane. Drag with a mouse or trigger, step along an axis, extrude, inset, bevel a cap, cut a loop, flip a normal or remove a face. [Mesh controls](kits.md#shape-a-mesh) share the same recipe across drafts, co-op placements and exports.
+
+- **Loose Studio props.** Carry a single placed lantern, float it or choose a burn time in Rigging. Keep other copies fixed. Co-op edits preserve the model's grip and players share the moving prop. Explore keeps notifications clear of the pickup prompt even without a custom game HUD.
+
+- **Studio grips.** Choose a part as a handle for the Woodland lantern, preview either controller and carry that choice through private drafts and reviewed item publication. Existing items stay place-only.
+
+- **Projectile receivers.** Item presses reach crates, impacts can toggle machinery and Rigging controls each crate’s response. The orange Pump House crate starts the lift.
+
 - **Automatic detail.** Distant terrain, vegetation, building trim, placed Studio models and shoreline scatter draw fewer triangles. Road, water and material shaders filter fine detail. Both eyes share the same geometry and walking, picking and saving keep full-resolution data.
 
 - **Oak Grove.** Compare Low-poly, Painterly and Realistic oaks in Worlds. Adjust branching and leaf cover, share a design in Kits and keep individual specimens independent. Automatic detail levels follow the viewer and tabletop scale. Existing oak designs retain Classic.

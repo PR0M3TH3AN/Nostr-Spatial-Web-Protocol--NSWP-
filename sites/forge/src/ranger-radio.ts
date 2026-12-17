@@ -1,8 +1,7 @@
 import { createChimera, type SpeechLine } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import type { Ranger } from "./ranger.js";
-export const warning = "Low air. Surface now!";
+import { stationLines, type Ranger } from "./ranger.js";
 const radios = new WeakMap<Forge, ReturnType<typeof createRadio>>();
 export function radioFor(kit: WorldKit, f: Forge) {
   let radio = radios.get(f);
@@ -43,7 +42,7 @@ function createRadio(kit: WorldKit, f: Forge) {
   function say(
     r: Ranger,
     text: string,
-    mode: "preview" | "radio" | "warning" | "actor" = "radio",
+    mode: "preview" | "preview-warning" | "radio" | "warning" | "actor" = "radio",
     speaker?: Parameters<typeof player.speak>[2],
     caption = true,
   ) {
@@ -53,11 +52,13 @@ function createRadio(kit: WorldKit, f: Forge) {
       start = performance.now();
     active = true;
     session = f.gameSession;
-    preview = mode === "preview";
+    preview = mode === "preview" || mode === "preview-warning";
     // Explicit press for the first transmission, including in immersive sessions.
-    const line: SpeechLine = { text, voice: r.voice, mood: mode === "warning" ? "urgent" : "neutral" };
+    const line: SpeechLine = { text, voice: r.voice, mood: mode.endsWith("warning") ? "urgent" : "neutral" };
     const next: SpeechLine | undefined =
-      (mode === "radio" || positional) && text === r.greeting ? { ...line, text: warning, mood: "urgent" } : undefined;
+      (mode === "radio" || positional) && text === r.greeting
+        ? { ...line, text: r.responses?.low ?? stationLines.low, mood: "urgent" }
+        : undefined;
     void player.speak(line, next, speaker).then((status) => {
       if (id !== serial) return;
       kit.note("forge-speech", {

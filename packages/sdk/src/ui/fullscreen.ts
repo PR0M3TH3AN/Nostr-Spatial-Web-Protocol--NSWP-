@@ -126,6 +126,11 @@ const isFilled = (): boolean => (clientHoldsScreen() ? clientScreenFilled() : !!
 /** Whether there is any way to fill it here: this page may, or the client that holds it can be asked. */
 const canFill = (): boolean => clientHoldsScreen() || pageMayFill();
 
+/** Current screen state for world-owned controls. The enclosing client may own the screen. */
+export function fullscreenState(): "unavailable" | "windowed" | "fullscreen" {
+  return !canFill() ? "unavailable" : isFilled() ? "fullscreen" : "windowed";
+}
+
 /** Whether the screen is still waiting for a press to fill it again. */
 export const fullscreenWaiting = (): boolean => waiting && canFill() && !isFilled();
 

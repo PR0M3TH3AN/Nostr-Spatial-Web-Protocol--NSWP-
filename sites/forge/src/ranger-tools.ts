@@ -1,9 +1,19 @@
+import { dialogueTools } from "./dialogue-tools.js";
 import { greetingDraft } from "./ranger-draft.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Studio } from "./voxel/studio.js";
 import type { UiAction } from "nswp-sdk/ui";
-import { stationActor, newRanger, rangerPresets, shuffleVoice, dials, type Dial } from "./ranger.js";
+import {
+  stationLines,
+  type StationLine,
+  stationActor,
+  newRanger,
+  rangerPresets,
+  shuffleVoice,
+  dials,
+  type Dial,
+} from "./ranger.js";
 import { radioFor } from "./ranger-radio.js";
 
 export function rangerTools(
@@ -13,6 +23,9 @@ export function rangerTools(
   change: (fn: (s: Studio) => void) => Promise<void>,
   overview: () => boolean,
 ) {
+  let station = false,
+    response: StationLine | undefined;
+  let discarding: "actor" | "radio" | undefined;
   let editing = false,
     selected: Dial = "pitch";
   const locks = new Set<Dial>();
@@ -20,7 +33,12 @@ export function rangerTools(
   const radio = radioFor(kit, f);
   const show = () => editing && !!current() && !!f.blockout.state.dive;
   const draft = greetingDraft(kit, f, radio, show, add, change);
+  const graph = dialogueTools(f, kit, add, change, () => show() && !discarding && !station, draft, radio);
   function exit() {
+    graph.close();
+    station = false;
+    response = undefined;
+    discarding = undefined;
     draft.cancel();
     editing = false;
     radio.stop();
@@ -31,7 +49,7 @@ export function rangerTools(
       label,
       act,
       ...extra,
-      hidden: () => !show() || draft.open() || !!extra.hidden?.(),
+      hidden: () => !show() || draft.open() || graph.open() || station || !!discarding || !!extra.hidden?.(),
     });
   }
   add({
@@ -48,6 +66,107 @@ export function rangerTools(
     },
   });
   button("back", "‹ Game HUD", exit);
+  button("messages", "Station responses", () => {
+    station = true;
+    response = undefined;
+    kit.controls.add();
+  });
+  const labels: Record<StationLine, string> = {
+    low: "Low air",
+    filled: "Refill successful",
+    far: "Too far away",
+    submerged: "Still underwater",
+    full: "Tank already full",
+    empty: "No filters left",
+  };
+  function stationRow(
+    id: string,
+    label: UiAction["label"],
+    act: UiAction["act"],
+    visible: () => boolean,
+    kind?: UiAction["kind"],
+  ) {
+    add({
+      id: "fg-hud-message-" + id,
+      label,
+      act,
+      kind,
+      hidden: () => !show() || !station || draft.open() || !visible(),
+    });
+  }
+  const selectedMessage = () => !!response;
+  stationRow(
+    "back",
+    () => (response ? "‹ Responses / " + labels[response] : "‹ Ranger radio"),
+    () => {
+      if (response) response = undefined;
+      else station = false;
+      radio.stop();
+      kit.controls.add();
+    },
+    () => true,
+  );
+  for (const key of Object.keys(labels) as StationLine[])
+    stationRow(
+      key,
+      labels[key] + "  ›",
+      () => {
+        response = key;
+        kit.controls.add();
+      },
+      () => !response,
+    );
+  const line = (r: NonNullable<Studio["ranger"]> = current()!, k = response!) => r.responses?.[k] ?? stationLines[k];
+  stationRow(
+    "current",
+    () => line(),
+    () => {},
+    selectedMessage,
+    "line",
+  );
+  stationRow(
+    "listen",
+    "Listen",
+    () => radio.say(current()!, line(), response === "low" ? "preview-warning" : "preview"),
+    selectedMessage,
+  );
+  stationRow(
+    "text",
+    "New response · 120 characters",
+    (text) =>
+      change((s) => {
+        (s.ranger!.responses ??= {})[response!] = text ?? "";
+      }),
+    selectedMessage,
+    "field",
+  );
+  stationRow(
+    "dictate",
+    "Dictate response…",
+    () => {
+      const key = response!,
+        before = line();
+      return draft.begin({
+        title: "response",
+        read: (s) => s.ranger && line(s.ranger, key),
+        write(s, text) {
+          if (line(s.ranger!, key) !== before) throw Error("Response changed. Reopen the line.");
+          (s.ranger!.responses ??= {})[key] = text;
+        },
+      });
+    },
+    selectedMessage,
+  );
+  stationRow(
+    "reset",
+    "Use default response",
+    () =>
+      change((s) => {
+        delete s.ranger!.responses![response!];
+        if (!Object.keys(s.ranger!.responses!).length) delete s.ranger!.responses;
+      }),
+    () => !!response && !!current()?.responses?.[response],
+  );
   button("listen", "Listen to greeting", () => radio.say(current()!, current()!.greeting, "preview"), {
     tone: "primary",
   });
@@ -66,7 +185,7 @@ export function rangerTools(
       }),
     { kind: "field" },
   );
-  button("dictate", "Dictate greeting…", draft.begin);
+  button("dictate", "Dictate greeting…", () => draft.begin());
   const stations = () =>
     f.blockout.state.signs?.filter((p) => p.action === "start" && p.channel === f.blockout.state.dive) ?? [];
   const actorOnly = () => !show() || !current()?.actor;
@@ -74,6 +193,11 @@ export function rangerTools(
     "place",
     () => (current()?.actor ? "Switch to radio only" : "Place ranger at air station"),
     async () => {
+      if (current()?.actor?.dialogue) {
+        discarding = "actor";
+        kit.controls.add();
+        return;
+      }
       const home = stations()[0];
       if (!current()?.actor && !home) return kit.controls.say("Add a Start sign on the air station channel first.");
       await change((s) => {
@@ -171,7 +295,36 @@ export function rangerTools(
       s.ranger!.voice = shuffleVoice(s.ranger!.voice, locks);
     }),
   );
+  add({
+    id: "fg-hud-radio-keep",
+    label: "‹ Keep dialogue",
+    hidden: () => !show() || !discarding,
+    act() {
+      discarding = undefined;
+      kit.controls.add();
+    },
+  });
+  add({
+    id: "fg-hud-radio-drop",
+    label: () => (discarding === "actor" ? "Remove actor and dialogue" : "Remove radio and dialogue"),
+    tone: "warn",
+    hidden: () => !show() || !discarding,
+    async act() {
+      const whole = discarding === "radio";
+      if (whole) exit();
+      discarding = undefined;
+      await change((s) => {
+        if (whole) delete s.ranger;
+        else delete s.ranger!.actor;
+      });
+    },
+  });
   button("remove", "Remove ranger radio", async () => {
+    if (current()?.actor?.dialogue) {
+      discarding = "radio";
+      kit.controls.add();
+      return;
+    }
     exit();
     await change((s) => {
       delete s.ranger;

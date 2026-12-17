@@ -8,7 +8,7 @@ const clamp = THREE.MathUtils.clamp;
 
 // Deltas are relative to the accepted brush, never the last event. Keep the
 // opposite edge fixed and preserve off-grid dimensions until a full snap.
-export function pull(b: Block, side: Exclude<Handle,"turn">, delta: number): Block {
+export function pull(b: Block, side: Exclude<Handle,"turn">, delta: number, half=32000): Block {
   if (side === "up") {
     if (b.type === "floor") return { ...b, y: clamp(b.y + delta, -8000, 24000 - b.h) };
     return { ...b, h: clamp(b.h + delta, b.type === "room" ? 2500 : 100, Math.min(12000, 24000 - b.y)) };
@@ -21,8 +21,8 @@ export function pull(b: Block, side: Exclude<Handle,"turn">, delta: number): Blo
     const length = Math.max(min,b[size]+(side.startsWith("+") ? delta : -delta));
     return { ...b, [size]: length, [axis]: side.startsWith("+") ? start : end-length };
   }
-  if (side.startsWith("+")) return { ...b, [size]: clamp(b[size] + delta, min, 32000 - start) };
-  const next = clamp(start + delta, -32000, end - min);
+  if (side.startsWith("+")) return { ...b, [size]: clamp(b[size] + delta, min, half - start) };
+  const next = clamp(start + delta, -half, end - min);
   return { ...b, [axis]: next, [size]: end - next };
 }
 

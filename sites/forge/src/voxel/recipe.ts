@@ -32,6 +32,8 @@ export interface Stroke {
   flow?:number[];
   // Absent on legacy strokes, which also exposed material.
   shapeOnly?:true;
+  /** Sculpt after water in saves created before marks recorded their stroke order. */
+  bank?:true;
   strength?: number;
   radiusMm: number;
   /** Integer millimetres, in order; consecutive equal points are one. */
@@ -109,7 +111,7 @@ export function normalize(input: unknown): Recipe {
   e.forEach((s, i) => {
     const o = s as Record<string, unknown>;
     if (typeof o !== "object" || o === null) throw new Error(`edits[${i}] is an object`);
-    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile"].includes(k) && !(o.op === "smooth" && k==="strength") && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
+    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile", "bank"].includes(k) && !(o.op === "smooth" && k==="strength") && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
     const id = int(o.id, `edits[${i}].id`, 1);
     if (id <= lastId) throw new Error(`edits[${i}].id: ids rise in order`);
     lastId = id;
@@ -155,9 +157,10 @@ export function normalize(input: unknown): Recipe {
     });
     // A stroke that changes nothing is not part of the world.
     if (radiusMm === 0 || pointsMm.length === 0) return;
-    edits.push({ id, op: o.op, ...weather, radiusMm, pointsMm });
+    if (o.bank !== undefined && o.bank !== true) throw Error("Invalid bank setting.");
+    edits.push({ id, op: o.op, ...weather, ...(o.bank ? {bank:true as const} : {}), radiusMm, pointsMm });
   });
-  return { schema: SCHEMA, seed, units: "mm", boundsMm, grid, terrain, edits, ...(r.studio === undefined ? {} : { studio: layout(r.studio) }) };
+  return { schema: SCHEMA, seed, units: "mm", boundsMm, grid, terrain, edits, ...(r.studio === undefined ? {} : { studio: layout(r.studio, boundsMm[3] === 160000 ? 160000 : 32000) }) };
 }
 
 /** The recipe's canonical bytes (UTF-8 of its JCS text), normalized first. */
@@ -171,6 +174,7 @@ export function stateRoot(r: unknown): Promise<string> {
 }
 
 /** A new, empty recipe from a seed, every default written. */
-export function newRecipe(seed: number): Recipe {
-  return normalize({ seed });
+export const WIDE_BOUNDS: Recipe["boundsMm"] = [-160000,-8000,-160000,160000,24000,160000];
+export function newRecipe(seed: number, side:64|320=64): Recipe {
+  return normalize({ seed, boundsMm:side===320 ? WIDE_BOUNDS : DEFAULTS.boundsMm });
 }

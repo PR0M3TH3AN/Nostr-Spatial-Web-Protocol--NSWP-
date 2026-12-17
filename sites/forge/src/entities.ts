@@ -25,8 +25,8 @@ export function entities(input: unknown): Entity[] | undefined {
     !e ||
     e.kind !== "spawn" ||
     e.id !== "main-entrance" ||
-    !within(e.x, -32000, 32000) ||
-    !within(e.z, -32000, 32000) ||
+    !within(e.x, -160000, 160000) ||
+    !within(e.z, -160000, 160000) ||
     !within(e.yaw, 0, 359) ||
     (e.floor !== undefined && !within(e.floor, -8000, 24000)) ||
     Object.keys(e).some((k) => !["id", "kind", "x", "z", "yaw", "floor"].includes(k))

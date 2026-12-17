@@ -2,6 +2,16 @@
   "about": "Differences between our worlds' page (sites/shared/world.ts, WorldKit) and the world template's (src/plumbing/boot.ts, SceneContext) that are written down: each with its reason and the date it was accepted. scripts/template-parity.mjs fails on any other. Take a line out when the template has it.",
   "exceptions": [
     {
+      "name": "kit.closeDialogue",
+      "reason": "Only the Forge editor needs Escape to dismiss an NPC conversation before leaving Explore. The template has no Explore-to-editor transition.",
+      "accepted": "2026-12-17"
+    },
+    {
+      "name": "kit.warn",
+      "reason": "Forge alone routes an editor warning through its save status and dedicated error cue. Ordinary template notices use controls.say.",
+      "accepted": "2026-12-17"
+    },
+    {
       "name": "controls.cover",
       "reason": "A trial's hook in our page (hooks.cover). The kit sets the cover itself, in both pages.",
       "accepted": "2026-12-02"

@@ -1,0 +1,1014 @@
+import type { Refusal } from "./circuits.js";
+import { FixtureBatch, woodMaterial } from "./fixture-batch.js";
+import { Obstacles } from "./cable-path.js";
+import { LineRig } from "./rigging.js";
+import { MachineSound } from "./machine-sound.js";
+import { Motion } from "./timeline.js";
+import { maskTest, bakeStroke, connected, wallNormal } from "./spread.js";
+import { PaintHit, MovingPaint } from "./fire-support.js";
+import { FireSurfaces } from "./fire-surfaces.js";
+import type { PlacedModels } from "./studio-instances.js";
+import * as T from "three";
+import type { Blockout } from "./blockout.js";
+import type { WorldKit } from "../../shared/world.js";
+import type { Stickers } from "./decals.js";
+import { LocalReflection, reflectionGLSL } from "./local-reflection.js";
+import { Particles, playTone } from "./particles.js";
+import { finish, wheel, wheelMaterial } from "./glazing.js";
+import { defaults, glazing, lighting, site, preset, type Site, type Surface, type Effects } from "./fx-data.js";
+
+import { bursts, maxRate, type Burst } from "./fx-data.js";
+const fallbacks = Object.fromEntries(bursts.map((k) => [k, preset(k)])) as Record<Burst, ReturnType<typeof preset>>;
+const pos = (s: Site) => new T.Vector3(s.x, s.y, s.z).multiplyScalar(0.001);
+const up = new T.Vector3(0, 1, 0);
+export class Workshop {
+  readonly sound: MachineSound;
+  failure?: (channel: number, source: string, reason: Refusal) => void;
+  private issues: (Refusal | undefined)[] = [];
+  private issue(i: number, s: Site, reason?: Refusal) {
+    if (this.issues[i] === reason) return;
+    this.issues[i] = reason;
+    if (reason && s.channel) this.failure?.(s.channel, s.kind + " #" + (i + 1), reason);
+  }
+  private stains = new Map<number, number>();
+  obstacles?: Obstacles;
+  readonly cables: LineRig[] = [];
+  readonly fixtures = new Map<number, T.Object3D>();
+  private spin = new Map<number, number>();
+  readonly probe = new LocalReflection();
+  readonly root = new T.Group();
+  readonly batch = new Particles();
+  draft = site("Emitter");
+  selected = -1;
+  testing = false;
+  override?: Surface;
+  paused = false;
+  solo = false;
+  stroke?: Site;
+  preview?: number;
+  private motions: Motion[] = [];
+  private readonly gateIds = new WeakMap<Motion, number>();
+  private crates: T.Object3D[] = [];
+  private batches: FixtureBatch[] = [];
+  readonly travel = new Map<number, string>();
+  private phases = Array<string>(17).fill("");
+  travelRevision = 0;
+  private report(channel: number, state: string) {
+    if ((this.travel.get(channel) ?? "") === state) return;
+    if (state) this.travel.set(channel, state);
+    else this.travel.delete(channel);
+    this.travelRevision++;
+  }
+  private gusts: Motion[] = [];
+  private quenched = new Set<number>();
+  machinePose() {
+    let ash = 0;
+    for (const id of this.quenched) ash |= 1 << id;
+    return {
+      ...(this.models?.tracks.length ? { studio: this.models.tracks.map((m) => Math.round(m?.time ?? 0)) } : {}),
+      times: this.motions.map((m) => Math.round(m.time)),
+      reels: this.cables.map((w) => Math.round(w.route.reel * 1000)),
+      ash,
+    };
+  }
+  restorePose(p: ReturnType<Workshop["machinePose"]>, eye: T.Vector3) {
+    if (p.times.length !== this.motions.length || p.reels.length !== this.cables.length) return;
+    if (p.studio) this.models?.restore(p.studio);
+    this.motions.forEach((m, i) => {
+      const t = m.site.track;
+      if (!t || p.times[i] > t.duration + t.delay) return;
+      if (m.site.kind === "Gate") {
+        // Reconcile through the same sweep as a local move. A delayed
+        // snapshot cannot close the gate through the person in the doorway.
+        m.gate(0, false, true, eye, undefined, Math.max(0.3, eye.y + this.model.position.y), this.crates, p.times[i]);
+      } else {
+        m.time = p.times[i];
+        m.update(0, false);
+      }
+    });
+    this.cables.forEach(({ route }, i) => {
+      route.reel = p.reels[i] * 0.001;
+      route.wind(0, false);
+    });
+    this.quenched.clear();
+    for (let i = 0; i < this.list.length; i++) if (p.ash & (1 << i)) this.quenched.add(i);
+  }
+  get extinguished() {
+    return this.quenched.size;
+  }
+  clear(x: number, y: number, z: number, h: number) {
+    for (const m of this.motions) if (!m.clear(x, y, z, h)) return false;
+    return true;
+  }
+  private gates = -1;
+  private allowed?: (p: T.Vector3) => boolean;
+  readonly paintHit = new PaintHit();
+  beginPaint(at: T.Vector3) {
+    const support = this.paintHit.id || undefined;
+    const studioFace = this.paintHit.studioFace;
+    const face = support || studioFace ? this.paintHit.normal : this.b.faceNormal;
+    if (support || studioFace) {
+      if (face.y < -0.001) throw Error("Paint the top or side of the object.");
+      at = studioFace ? this.paintHit.partLocal(at) : this.paintHit.local(this.fixtures.get(support! - 1)!, at);
+    }
+    const wall = studioFace ? face.y < 0.5 :
+      (support !== undefined || !this.b.onSoil) && Math.abs(face.y) < 0.02 && face.lengthSq() > 0.99;
+    const wallAngle = wall ? (Math.round(Math.atan2(face.x, face.z) * 1800 / Math.PI) + 3600) % 3600 : undefined;
+    const n = wallAngle === undefined ? up : wallNormal(wallAngle);
+    this.stroke = {
+      ...this.current,
+      wallAngle,
+      support,
+      studioFace,
+      path: [],
+      x: Math.round(at.x * 1000 + n.x * 30),
+      y: Math.round(at.y * 1000 + n.y * 30),
+      z: Math.round(at.z * 1000 + n.z * 30),
+    };
+  }
+  paint(at: T.Vector3) {
+    const s = this.stroke!;
+    const preview = at;
+    if ((s.support ?? 0) !== this.paintHit.id || !this.paintHit.samePart(s.studioFace)) return;
+    if (s.studioFace) {
+      const normal = this.paintHit.normal;
+      if (s.wallAngle === undefined ? normal.y < 0.5 : normal.dot(wallNormal(s.wallAngle)) < 0.5) return;
+      at = this.paintHit.partLocal(at);
+    } else if (s.support) {
+      const mesh = this.fixtures.get(s.support - 1);
+      if (!mesh) return;
+      at = this.paintHit.local(mesh, at);
+      if (s.wallAngle === undefined ? this.paintHit.normal.y !== 1 : this.paintHit.normal.dot(wallNormal(s.wallAngle)) < 0.99) return;
+    }
+    const p = [Math.round(at.x * 1000) - s.x, Math.round(at.y * 1000) + 30 - s.y, Math.round(at.z * 1000) - s.z];
+    if (s.wallAngle !== undefined) {
+      const n = wallNormal(s.wallAngle);
+      // Ignore stray samples from the floor or a wall behind a window.
+      if (Math.abs(p[0] * n.x + p[2] * n.z + 30) > (s.studioFace ? 140 : 60)) return;
+      p[0] = Math.round(p[0] * n.z - p[2] * n.x);
+      p[1] -= 30;
+      p[2] = 0;
+    }
+    const a = s.path!.at(-1) ?? [0, 0, 0];
+    const axis = s.wallAngle === undefined ? 2 : 1;
+    if (s.path!.length >= 80 || Math.hypot(p[0] - a[0], p[axis] - a[axis]) < Math.max(180, s.w * 0.18)) return;
+    s.path!.push(p);
+    this.batch.emit(this.kit, s.burst, preview, up, 3, ++this.seq);
+    this.root.visible = true;
+  }
+  private kit: Effects = {};
+  private nodes: Site[] = [];
+  private emitters: {
+    id: number;
+    site: Site;
+    point: T.Vector3;
+    elapsed: number;
+    active: boolean;
+    hot?: boolean;
+    rate: number;
+    core: T.Vector3;
+    graph?: ReturnType<typeof bakeStroke>;
+    moving?: MovingPaint;
+    cells?: ReturnType<typeof connected>;
+    age: number;
+    front: number;
+  }[] = [];
+  private solids: T.Mesh[] = [];
+  poseIndex = -1;
+  get pose() {
+    let i = this.poseIndex;
+    if (i < 0) return;
+    for (const a of this.b.state.models ?? []) {
+      if (i < a.poses.length) return a.poses[i];
+      i -= a.poses.length;
+    }
+  }
+  get helpers() {
+    return this.marker;
+  }
+  private marker = new T.Group();
+  private lamp?: T.SpotLight;
+  private lampY = NaN;
+  private glow?: T.PointLight;
+  private shimmer?: T.Mesh;
+  private time = { value: 0 };
+  private lastSound = -1;
+
+  private seq = 0;
+  private previous = false;
+  private signature = "";
+  constructor(
+    private model: T.Group,
+    private b: Blockout,
+    private stickers: Stickers,
+    private audio: WorldKit["audio"],
+    readonly models?: PlacedModels,
+  ) {
+    this.sound = new MachineSound(audio);
+    b.coatings.reflection = this.probe;
+    model.add(this.root);
+    this.root.name = "forge-effects";
+  }
+  get current() {
+    return this.nodes[this.selected] ?? this.draft;
+  }
+  get list() {
+    return this.nodes;
+  }
+  get palette() {
+    return this.kit;
+  }
+  restart() {
+    this.paused = false;
+    this.seq = 0;
+    this.quenched.clear();
+    this.travel.clear();
+    this.issues.length = 0;
+    this.travelRevision++;
+    this.spin.clear();
+    this.stains.clear();
+    this.heatRate = this.exposureClock = 0;
+    this.lit = -1;
+    this.sound.finish(true);
+    if (this.stickers.stains) this.stickers.deposit(this.b, []);
+    for (const m of this.motions) m.time = 0;
+    this.batch.reset();
+    for (const e of this.emitters) {
+      e.elapsed = 0;
+      e.age = e.front = 0;
+      e.active = false;
+    }
+  }
+  strike(object: T.Object3D, point: T.Vector3, direction: T.Vector3) {
+    // Only actual fixtures can receive an item hit. Never trust an id on
+    // imported geometry. Portable item scripts cannot supply a channel.
+    for (const [id, m] of this.fixtures) {
+      if (m !== object || !m.visible) continue;
+      const site = this.nodes[id];
+      if (site.kind !== "Crate" && !site.onHit) return;
+      if (site.kind === "Gate" && site.unlock && this.travel.get(site.channel) === "LOCKED") return;
+      const surface = site.kind === "Crate" ? "Timber" : site.kind === "Glass" ? "Glass" : "Metal";
+      // Don't leave stationary decals floating where a movable prop used to be.
+      this.hit(point, direction.clone().negate(), surface, ++this.seq, false);
+      return { id, site };
+    }
+  }
+  hit(at: T.Vector3, normal: T.Vector3, surface: Surface, seed = ++this.seq, mark = true) {
+    const r = this.kit.responses?.[surface] ?? defaults[surface];
+    const n = normal.clone().normalize();
+    if (!n.lengthSq()) n.copy(up);
+    this.root.visible = true;
+    this.batch.emit(this.kit, r.burst, at, n, this.kit.recipes?.[r.burst]?.rate ?? 18, seed);
+    if (mark && r.mark !== "None") {
+      const [x, y, z] = at.toArray().map((v) => Math.round(v * 1000));
+      const soil = n.y > 0.4 && Math.abs((this.b.soil?.(x, z) ?? Infinity) - y) < 90;
+      this.stickers.transient(this.b, {
+        x,
+        y,
+        z,
+        size: r.size,
+        angle: r.mark === "Lath" ? 0 : Math.abs(seed * 117) % 360,
+        kind: r.mark,
+        normal: [n.x * 1000, n.y * 1000, n.z * 1000],
+        soil: soil ? true : undefined,
+      });
+    }
+    if (this.time.value - this.lastSound > 0.07) {
+      this.lastSound = this.time.value;
+      playTone(this.audio, r.tone);
+    }
+  }
+  anchor = false;
+  place(at: T.Vector3) {
+    const slot = this.b.surfaceSlot;
+    const x = Math.round(at.x * 1000),
+      y = Math.round(at.y * 1000),
+      z = Math.round(at.z * 1000);
+    if (this.testing) {
+      const wet = this.b.water.waterLevel(x, z);
+      const water = slot === "ground" && wet > y;
+      const surface =
+        this.override ??
+        (water
+          ? "Water"
+          : (this.kit.assign?.[slot] ?? (slot === "ground" ? "Earth" : slot === "orange" ? "Metal" : "Concrete")));
+      this.hit(water ? new T.Vector3(at.x, wet / 1000, at.z) : at, water ? up : this.b.faceNormal, surface);
+      this.root.visible = true;
+      return;
+    }
+    const p = this.current;
+    if (p.studioBody) throw Error("Move the Studio copy under Timeline.");
+    if (this.anchor && p.kind === "Cable" && this.selected >= 0) {
+      this.anchor = false;
+      const list = [...this.nodes];
+      list[this.selected] = { ...p, pinB: 0, end: [x - p.x, y - p.y, z - p.z] };
+      return list;
+    }
+    const next = {
+      ...p,
+      x,
+      y:
+        y +
+        (p.kind === "Emitter"
+          ? 30
+          : p.kind === "Lamp"
+            ? 3000
+            : p.kind === "Valve" || p.kind === "Cable"
+              ? 0
+              : Math.round(p.h / 2)),
+      z,
+    };
+    const list = [...this.nodes];
+    if (this.selected >= 0 && list[this.selected]) list[this.selected] = next;
+    else list.push(next);
+    return list;
+  }
+  bake(reset = false) {
+    this.probe.schedule(
+      this.nodes.find((p) => p.kind === "Probe"),
+      reset,
+    );
+  }
+  apply(load: boolean) {
+    const state = this.b.state;
+    const previous = this.nodes;
+    this.nodes = state.effects ?? [];
+    this.hazards = this.nodes.some(
+      (s) => s.burst === "Fire" && !!s.damage && (s.kind === "Paint" || (s.kind === "Emitter" && s.mode === "Loop")),
+    );
+    this.kit = state.paint?.effects ?? {};
+    if (load) {
+      this.poseIndex = -1;
+      this.preview = undefined;
+      this.selected = -1;
+      this.solo = this.testing = false;
+      this.stickers.transient(this.b);
+    }
+    if (this.selected >= this.nodes.length) this.selected = -1;
+    const sig = JSON.stringify([this.nodes, this.kit, state.sky]);
+    this.bake(load);
+    if (this.lamp) this.lamp.shadow.needsUpdate = true;
+    if (sig === this.signature && !load) {
+      this.models?.bindBodies(this.nodes,this.fixtures);
+      if (this.obstacles?.refresh(this.nodes, this.fixtures)) {
+        for (const cable of this.cables) cable.route.refit();
+        this.lines();
+      }
+      for (const m of this.motions) {
+        const idx = previous.indexOf(m.site as Site);
+        if (idx >= 0) m.site = this.nodes[idx];
+      }
+      this.rebuildStrokes();
+      return;
+    }
+    this.gates = -1;
+    this.signature = sig;
+    this.restart();
+    this.lamp?.dispose();
+    this.lamp = undefined;
+    this.glow = undefined;
+    this.shimmer = undefined;
+    this.lampY = NaN;
+    this.b.atmosphere.localShadow = false;
+    this.root.remove(this.batch.mesh);
+    for (const { mesh } of this.batches) mesh.dispose();
+    this.batches.length = 0;
+    this.root.traverse((m) => {
+      if (m instanceof T.Mesh || m instanceof T.LineSegments) {
+        m.geometry.dispose();
+        m.material.dispose();
+      }
+    });
+    this.motions = [];
+    this.gusts = [];
+    this.fixtures.clear();
+    this.crates.length = 0;
+    for (const wire of this.cables) wire.line.dispose();
+    this.cables.length = 0;
+    this.obstacles = this.nodes.some((s) => s.kind === "Cable" && s.tension && s.contact !== 0)
+      ? new Obstacles(this.b, this.nodes, this.fixtures)
+      : undefined;
+    this.root.clear();
+    this.marker.clear();
+    this.solids = [];
+    this.emitters = [];
+    this.root.add(this.batch.mesh, this.marker);
+    const light = this.kit.light ?? lighting;
+    const timber: T.Mesh<T.BufferGeometry, T.Material>[] = [],
+      valves: T.Mesh<T.BufferGeometry, T.Material>[] = [];
+    let sharedWheel: T.BufferGeometry | undefined;
+    for (const [id, s] of this.nodes.entries()) {
+      const point = pos(s);
+      if (s.kind === "Cable") {
+        this.cables.push(new LineRig(s, this.root, this.nodes, this.obstacles));
+        continue;
+      }
+      if (s.kind === "Sound") {
+        const source = new T.Mesh(
+          new T.IcosahedronGeometry(0.13, 0),
+          new T.MeshBasicMaterial({ wireframe: true, color: 0xffd077 }),
+        );
+        source.position.copy(point);
+        this.marker.add(source);
+        continue;
+      }
+      if (["Gate", "Gust", "Crate", "Lift"].includes(s.kind)) {
+        const gust = s.kind === "Gust";
+        const mesh = new T.Mesh(
+          new T.BoxGeometry(),
+          gust
+            ? new T.MeshBasicMaterial({ wireframe: true, color: 0x95ffee })
+            : new T.MeshLambertMaterial({ color: this.b.state.paint?.orange ?? 0x285958 }),
+        );
+        mesh.name = "forge-" + s.kind.toLowerCase();
+        this.fixtures.set(id, mesh);
+        if (s.kind === "Crate") {
+          this.crates.push(mesh);
+          mesh.userData.crate = id;
+          if (s.studioBody) {
+            mesh.userData.studioProp = true;
+            mesh.material.visible = false;
+            mesh.material.color.setHex(0xffffff);
+            mesh.raycast = function (ray,hits) {
+              if (this.visible) T.Mesh.prototype.raycast.call(this,ray,hits);
+            };
+          } else {
+            timber.push(mesh);
+            mesh.material.color.setHex(s.fracture ? 0xe7854a : 0xecc586);
+          }
+          // The shared timber tile already draws a dark bevel on all four edges.
+        }
+        mesh.position.copy(point);
+        mesh.scale.set(s.w, s.h, s.d).multiplyScalar(0.001);
+        mesh.rotation.y = gust ? 0 : (s.yaw * Math.PI) / 180;
+        const m = new Motion(s, mesh.position, mesh.rotation);
+        if (s.kind === "Gate") this.gateIds.set(m, id);
+        if (s.kind !== "Crate") this.motions.push(m);
+        if (gust) {
+          this.gusts.push(m);
+          this.marker.add(mesh);
+        } else {
+          mesh.receiveShadow = true;
+          mesh.material.onBeforeCompile = (shader) => this.b.coatings.shade.bind(shader, mesh.matrix);
+          this.root.add(mesh);
+        }
+      } else if (s.kind === "Mask") {
+        const geometry =
+          s.shape === "Sphere"
+            ? new T.SphereGeometry(0.5, 12, 8)
+            : s.shape === "Cylinder"
+              ? new T.CylinderGeometry(0.5, 0.5, 1, 14)
+              : new T.BoxGeometry();
+        const bounds = new T.Mesh(
+          geometry,
+          new T.MeshBasicMaterial({
+            wireframe: true,
+            color: s.inside ? 0x5cffb5 : 0xff9a60,
+            transparent: true,
+            opacity: 0.48,
+            depthWrite: false,
+          }),
+        );
+        bounds.position.copy(point);
+        bounds.rotation.y = (s.yaw * Math.PI) / 180;
+        bounds.scale.set(s.w, s.h, s.d).multiplyScalar(0.001);
+        this.marker.add(bounds);
+      } else if (s.kind === "Emitter" || s.kind === "Paint") {
+        if (s.track) this.motions.push(new Motion(s, point));
+        this.emitters.push({
+          id,
+          point,
+          site: s,
+          age: 0,
+          core: new T.Vector3(),
+          front: 0,
+          active: false,
+          elapsed: 0,
+          rate: this.kit.recipes?.[s.burst]?.rate ?? preset(s.burst).rate,
+        });
+        if (s.burst === "Fire" && !this.glow) {
+          this.glow = new T.PointLight(0xff812b, 0, 5.8);
+          this.glow.position.copy(point);
+          this.glow.position.y += 0.45;
+          this.root.add(this.glow);
+          this.heat(point);
+        }
+      } else if (s.kind === "Lamp") {
+        const lamp = (this.lamp = new T.SpotLight(
+          light.tint,
+          light.power * 0.18,
+          s.h / 1000,
+          Math.atan2(s.w, s.h),
+          light.falloff / 100,
+        ));
+        lamp.position.copy(point);
+        lamp.target.position.copy(point).add(new T.Vector3(0, -1, 0));
+        lamp.shadow.mapSize.set(256, 256);
+        lamp.shadow.autoUpdate = false;
+        lamp.shadow.needsUpdate = true;
+        lamp.shadow.bias = -0.0006;
+        lamp.shadow.normalBias = 0.025;
+        this.root.add(lamp, lamp.target);
+      } else if (s.kind === "Probe") {
+        const box = new T.Box3Helper(
+          new T.Box3().setFromCenterAndSize(point, new T.Vector3(s.w, s.h, s.d).multiplyScalar(0.001)),
+          0xaaddff,
+        );
+        const silver = new T.Mesh(
+          new T.SphereGeometry(0.15, 16, 10),
+          finish(this.probe, this.b.water.sky, glazing, { ...lighting, brass: 0xffffff, shine: 100 }, true),
+        );
+        silver.position.copy(point);
+        this.marker.add(silver, box);
+      } else {
+        const valve = s.kind === "Valve";
+        const mesh = new T.Mesh<T.BufferGeometry, T.Material>(
+          valve ? (sharedWheel ??= wheel()) : new T.PlaneGeometry(),
+          valve ? new T.MeshBasicMaterial() : finish(this.probe, this.b.water.sky, this.kit.glass ?? glazing, light),
+        );
+        mesh.position.copy(point);
+        mesh.rotation.y = (s.yaw * Math.PI) / 180;
+        mesh.scale.set(s.w, s.h, s.d).multiplyScalar(0.001);
+        mesh.castShadow = mesh.receiveShadow = valve;
+        if (valve && s.track) {
+          mesh.material.dispose();
+          mesh.material = wheelMaterial(this.probe, this.b.coatings.shade, light, mesh.matrix);
+        }
+        this.root.add(mesh);
+        this.fixtures.set(id, mesh);
+        if (s.track) this.motions.push(new Motion(s, mesh.position, mesh.rotation));
+        else if (valve) valves.push(mesh);
+        else this.solids.push(mesh);
+      }
+    }
+    if (timber.length)
+      this.batches.push(new FixtureBatch(timber, woodMaterial(this.b.coatings.shade), "forge-timber", this.root));
+    if (valves.length) {
+      const batch = new FixtureBatch(
+        valves,
+        wheelMaterial(this.probe, this.b.coatings.shade, light),
+        "forge-wheels",
+        this.root,
+      );
+      this.batches.push(batch);
+      this.solids.push(batch.mesh);
+    }
+    this.models?.bindBodies(this.nodes,this.fixtures);
+    this.rebuildStrokes();
+    this.lines();
+    this.root.visible = !!this.nodes.length;
+  }
+  lines() {
+    this.models?.syncBodies();
+    for (const batch of this.batches) batch.update();
+    this.obstacles?.update(this.fixtures);
+    for (const wire of this.cables) wire.update(this.fixtures);
+  }
+  platform(x: number, z: number, from: number, ground: number | null) {
+    for (const [id, m] of this.fixtures) {
+      const s = this.nodes[id];
+      if (s.kind !== "Lift") continue;
+      const dx = x - m.position.x,
+        dz = z - m.position.z,
+        t = m.rotation.y;
+      const h = m.position.y + m.scale.y * 0.5;
+      if (
+        h <= from &&
+        h > (ground ?? -Infinity) &&
+        Math.abs(dx * Math.cos(t) - dz * Math.sin(t)) <= m.scale.x * 0.5 &&
+        Math.abs(dx * Math.sin(t) + dz * Math.cos(t)) <= m.scale.z * 0.5
+      )
+        ground = h;
+    }
+    return ground;
+  }
+  // One narrow wisp refracts the room sample above the hottest flame. No framebuffer copy.
+  private heat(point: T.Vector3) {
+    const m = new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      uniforms: { ...this.probe.uniforms, clock: this.time },
+      vertexShader: `varying vec3 eyeFX;varying vec2 st;
+    void main(){vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);
+    p.xy+=position.xy*length(modelViewMatrix[0].xyz);eyeFX=-p.xyz;st=uv;gl_Position=projectionMatrix*p;}`,
+      fragmentShader:
+        reflectionGLSL +
+        `
+    varying vec3 eyeFX;varying vec2 st;uniform float clock;
+    void main(){
+     vec3 ray=-normalize(eyeFX);
+     ray.x+=.025*sin(32.*st.y-7.*clock+sin(st.x*12.));
+     vec3 c=vec3(.96,.69,.35);
+     vec3 bend=localReflection(-ray*length(eyeFX),vec3(0.),0.,c);
+     float mask=1.-smoothstep(.0,.25,dot(st-.5,st-.5));
+     gl_FragColor=vec4(bend,mask*(roomReady?.21:.03));
+     #include <tonemapping_fragment>
+     #include <colorspace_fragment>
+    }`,
+    });
+    m.forceSinglePass = true;
+    const plane = new T.Mesh(new T.PlaneGeometry(0.65, 1.25), m);
+    this.shimmer = plane;
+    plane.name = "forge-heat";
+    plane.position.copy(point);
+    plane.position.y += 1.02;
+    this.root.add(plane);
+  }
+  private lit = -1;
+  private exposureClock = 0;
+  private samplePosition = new T.Vector3();
+  private lightAt = new T.Vector3();
+  private probeAt = new T.Vector3();
+  hazards = false;
+  heatRate = 0;
+  get lightSource() {
+    return this.lit;
+  }
+  private wall(a: T.Vector3, b: T.Vector3) {
+    if (this.surfaces?.blocked(a, b) ?? this.b.obstructed(a, b)) return true;
+    for (const m of this.motions) {
+      if (m.site.kind !== "Gate") continue;
+      const cos = Math.cos(m.yaw),
+        sin = Math.sin(m.yaw);
+      // Segment against the current oriented door leaf.
+      const dx = a.x - m.target.x,
+        dz = a.z - m.target.z,
+        vx = b.x - a.x,
+        vz = b.z - a.z;
+      let min = 0,
+        max = 1;
+      for (let i = 0; i < 3; i++) {
+        const u = i === 0 ? cos * dx - sin * dz : i === 1 ? a.y - m.target.y : sin * dx + cos * dz;
+        const v = i === 0 ? cos * vx - sin * vz : i === 1 ? b.y - a.y : sin * vx + cos * vz;
+        const r = (i === 0 ? m.site.w : i === 1 ? m.site.h : m.site.d) * 0.0005;
+        if (Math.abs(v) < 1e-7) {
+          if (Math.abs(u) > r) {
+            max = -1;
+            break;
+          }
+          continue;
+        }
+        const l = (-r - u) / v,
+          h = (r - u) / v;
+        min = Math.max(min, Math.min(l, h));
+        max = Math.min(max, Math.max(l, h));
+        if (max < min) break;
+      }
+      if (max >= min) return true;
+    }
+    return false;
+  }
+  // One source for both eyes. Score only on the low-frequency heat tick.
+  // Hysteresis prevents the light jumping between adjacent, equally hot fires.
+  private sampleHeat(eye: T.Vector3, playing: boolean, overview: boolean) {
+    let best = Infinity,
+      source = -1;
+    this.heatRate = 0;
+    const consider = (id: number, p: T.Vector3, height: number) => {
+      const q = this.probeAt.copy(p);
+      q.y += height;
+      const d = q.distanceToSquared(eye) * (id === this.lit ? 0.78 : 1);
+      if (d >= best || (!overview && (d > 900 || this.wall(q, eye)))) return;
+      best = d;
+      source = id;
+      this.lightAt.copy(q);
+    };
+    const feet = this.samplePosition.copy(eye);
+    feet.y = Math.max(-this.model.position.y + 0.15, eye.y - 1.65);
+    for (const e of this.emitters) {
+      if (!e.hot) continue;
+      const p = e.front ? e.core : e.point;
+      consider(e.id, p, 0.7);
+      const damage = e.site.damage ?? 0;
+      if (!playing || overview || damage <= this.heatRate || (this.allowed && !this.allowed(feet))) continue;
+      const touching = (a: T.Vector3) =>
+        Math.abs(a.y - feet.y) < 0.68 && (feet.x - a.x) ** 2 + (feet.z - a.z) ** 2 < 0.19 && !this.wall(a, feet);
+      if (!e.cells ? touching(p) : this.touches(e, touching)) this.heatRate = damage;
+    }
+    for (const m of this.crates)
+      if (playing && m.visible && m.userData.burning) consider(m.userData.crate, m.position, m.scale.y * 0.43 + 0.23);
+    this.lit = source;
+  }
+  private touches(e: Workshop["emitters"][number], near: (p: T.Vector3) => boolean) {
+    for (let i = 0; i < e.front; i++) if (near(e.cells![i].point)) return true;
+    return false;
+  }
+  // Use the authored fire front, independent of the viewer's particle budget.
+  heatAt(p: T.Vector3, radius: number, exclude?: T.Object3D) {
+    if (this.paused || (this.allowed && !this.allowed(p))) return false;
+    const near = (a: T.Vector3) => a.distanceToSquared(p) < (radius + 0.32) ** 2 && !this.wall(a, p);
+    for (const m of this.crates) {
+      if (m === exclude || !m.visible || !m.userData.burning || m.userData.burnAge < 0.6) continue;
+      const reach = radius + Math.min(1, Math.max(m.scale.x, m.scale.y, m.scale.z) * 0.5) + 0.1;
+      if (m.position.distanceToSquared(p) <= reach * reach && !this.wall(m.position, p)) return true;
+    }
+    for (const e of this.emitters) {
+      if (!e.hot) continue;
+      if (!e.cells) {
+        if (near(e.point)) return true;
+        continue;
+      }
+      if (this.touches(e, near)) return true;
+    }
+    return false;
+  }
+  private surfaces?: FireSurfaces;
+  rebuildStrokes() {
+    this.surfaces = undefined;
+    for (const e of this.emitters) {
+      if (e.site.kind !== "Paint") continue;
+      const follow = e.site.follow ?? e.site.burst === "Fire";
+      const mesh = e.site.support && this.fixtures.get(e.site.support - 1);
+      const part = e.site.studioFace && this.models?.paintTarget(e.site.studioFace);
+      e.moving = part ? MovingPaint.onPart(e.site, part) : mesh ? new MovingPaint(e.site, mesh) : undefined;
+      e.moving?.sync();
+      // If the copy lost its ground, never reinterpret its local offsets as world coordinates.
+      e.graph = e.moving?.graph ?? (e.site.studioFace || e.site.support ? [] :
+        bakeStroke(e.site, follow ? (this.surfaces ??= new FireSurfaces(this.b, this.models)) : undefined));
+      e.point.copy(e.graph[0]?.point ?? pos(e.site));
+    }
+    // Index fixed meshes only if a descending cell actually needs a
+    // probe. Reuse the paint index when fire and water share a scene.
+    let support=this.surfaces;
+    this.b.water.spray.rebuild(this.b.plan, (x,z,ceiling) => {
+      const surfaces = support ??= new FireSurfaces(this.b,this.models);
+      return Math.max(1000*surfaces.support(x/1000,z/1000,ceiling/1000),this.b.water.crags.support(x,z,ceiling));
+    },this.b.waterMarks,this.b.water.ribbons.paths);
+    this.gates = -1;
+  }
+  private coal = new T.Vector3();
+  burning(m: T.Object3D) {
+    const p = this.coal.copy(m.position);
+    p.y += m.scale.y * 0.43;
+    if (this.paused || (this.allowed && !this.allowed(p))) return;
+    const seed = ++this.seq;
+    p.x += Math.sin(seed * 2.4) * m.scale.x * 0.36;
+    p.z += Math.cos(seed * 2.4) * m.scale.z * 0.36;
+    this.batch.emit(this.kit, "Fire", p, up, 2, seed, m.position);
+    if (seed % 5 === 0) this.batch.emit(this.kit, "Smoke", p, up, 1, seed);
+  }
+  tick(
+    dt: number,
+    renderer: T.WebGLRenderer | null,
+    eye: T.Vector3,
+    overview: boolean,
+    playing: boolean,
+    signal: (channel: number) => boolean,
+    send?: (channel: number, on: boolean) => void,
+    camera?: T.Camera | null,
+  ) {
+    if (playing !== this.previous) {
+      this.previous = playing;
+      this.preview = undefined;
+      this.restart();
+      this.solo = false;
+      this.stickers.transient(this.b);
+    }
+    this.stickers.tick(this.b, dt);
+    if (!this.nodes.length && !this.batch.live && !this.batch.mesh.visible && !this.root.visible) {
+      this.time.value += dt;
+      return;
+    }
+    if (renderer)
+      this.probe.step(renderer, this.model, dt, () => [...this.b.captureObjects(), ...this.solids], this.b.water.sky);
+    this.marker.visible =
+      !playing &&
+      this.b.tool === "effect" &&
+      ["Probe", "Paint", "Mask", "Gust", "Sound", "Cable"].includes(this.current.kind);
+    if (this.lamp) {
+      const s = this.nodes.find((p) => p.kind === "Lamp")!,
+        l = this.kit.light ?? lighting;
+      const scale = this.model.scale.x;
+      this.lamp.intensity = !s.channel || signal(s.channel) ? l.power * 0.18 * scale * scale : 0;
+      this.lamp.distance = s.h * 0.001 * scale;
+      const enabled =
+        !!l.shadow && !overview && this.lamp.intensity > 0 && eye.distanceToSquared(this.lamp.position) < 196;
+      if (enabled && (!this.lamp.castShadow || this.lampY !== this.model.position.y))
+        this.lamp.shadow.needsUpdate = true;
+      this.lampY = this.model.position.y;
+      this.b.atmosphere.localShadow = this.lamp.castShadow = enabled;
+    }
+    if (playing && this.motions.length) this.phases.fill("");
+    for (const m of this.motions) {
+      const enabled = !m.site.channel || signal(m.site.channel);
+      const preview =
+        !playing && !this.pose && this.b.tool === "effect" && this.current === m.site && this.preview !== undefined
+          ? this.preview * 0.01
+          : undefined;
+      if (playing && m.site.kind === "Gate") {
+        m.gate(
+          dt,
+          enabled,
+          !m.site.unlock || signal(m.site.unlock),
+          eye,
+          send,
+          Math.max(0.3, eye.y + this.model.position.y),
+          this.crates,
+        );
+        const ch = m.site.channel;
+        const state = m.state;
+        if (ch) this.issue(this.gateIds.get(m)!, m.site as Site,
+          state === "BLOCKED" || state === "JAMMED" || (enabled && (state === "NO TRACK" || state === "LOCKED"))
+            ? state : undefined);
+        if (
+          ch &&
+          m.state &&
+          (!this.phases[ch] ||
+            m.state === "BLOCKED" ||
+            m.state === "JAMMED" ||
+            m.state === "LOCKED" ||
+            m.state === "NO TRACK")
+        )
+          this.phases[ch] = m.state;
+      } else m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0), send);
+    }
+    if (playing && this.motions.length) for (let ch = 1; ch <= 16; ch++) this.report(ch, this.phases[ch]);
+    this.batch.configureView(camera);
+    if (this.paused) {
+      this.batch.tick(0, 0, 0);
+      this.heatRate = 0;
+      if (this.glow) this.glow.intensity = 0;
+      if (this.shimmer) this.shimmer.visible = false;
+      this.sound.finish(true);
+      return;
+    }
+    for (let i = 0; i < this.nodes.length; i++) {
+      const s = this.nodes[i],
+        mesh = this.fixtures.get(i);
+      const on = playing && (!s.channel || signal(s.channel));
+      if (!on) this.sound.reset(32 + i);
+      if (playing && s.channel && s.kind === "Sound")
+        this.issue(i, s, on && (!s.cue || s.cue === "Silent" || s.gain === 0) ? "SILENT" : undefined);
+      if (playing && s.channel && s.kind === "Lift")
+        this.issue(i, s, on && !s.track ? "NO TRACK" : undefined);
+      if (s.kind === "Valve" && mesh && s.spin) {
+        const u = T.MathUtils.clamp((this.spin.get(i) ?? 0) + (on ? dt : -dt) / 1.4, 0, 1);
+        this.spin.set(i, u);
+        mesh.rotation.z = (u * s.spin * Math.PI) / 180;
+      }
+      if (playing && !overview && mesh?.userData.burning) {
+        this.sound.listen(
+          64 + i,
+          this.kit.recipes?.Fire?.sound ?? "Fire",
+          0.32 * Math.max(0, 1 - eye.distanceTo(mesh.position) / 10),
+          true,
+        );
+      } else if (s.kind === "Crate") this.sound.reset(64 + i);
+      if (on && s.cue && !overview) {
+        const d = mesh
+          ? eye.distanceTo(mesh.position)
+          : Math.hypot(s.x / 1000 - eye.x, s.y / 1000 - eye.y, s.z / 1000 - eye.z);
+        const loop = s.kind === "Sound" ? s.mode === "Loop" : ["Flow", "Fire", "Motor"].includes(s.cue);
+        this.sound.listen(32 + i, s.cue, (s.gain ?? 60) * 0.01 * Math.max(0, 1 - d / 12), loop);
+      }
+    }
+    this.time.value += dt;
+    let gates = 0;
+    for (const p of this.nodes) if (p.kind === "Mask" && p.channel && signal(p.channel)) gates |= 1 << p.channel;
+    if (gates !== this.gates) {
+      this.gates = gates;
+      this.allowed = this.nodes.some((s) => s.kind === "Mask") ? maskTest(this.nodes, signal) : undefined;
+      for (const e of this.emitters)
+        if (e.site.kind === "Paint") {
+          e.cells = connected(e.graph!, this.allowed ?? (() => true));
+          e.front = 0;
+        }
+    }
+    for (const e of this.emitters) {
+      const s = e.site,
+        dist = overview || e.cells ? 0 : eye.distanceToSquared(e.point);
+      if (e.moving?.sync() && e.graph?.length) {
+        e.point.copy(e.graph[0].point);
+        // Recompute distances only when a world-space mask can split the
+        // connected front. Rigid motion preserves the unmasked distances.
+        if (this.allowed) e.cells = connected(e.graph, this.allowed);
+        e.front = 0;
+      }
+      const enabled = !s.channel || signal(s.channel);
+      if (!enabled) this.quenched.delete(e.id);
+      if (enabled && s.burst === "Fire" && e.moving &&
+          this.b.water.waterLevel(e.point.x * 1000, e.point.z * 1000) > e.point.y * 1000) this.quenched.add(e.id);
+      if (enabled && s.burst === "Fire")
+        for (const m of this.gusts) {
+          if ((!m.site.channel || signal(m.site.channel)) && m.weight(e.point) > 0.55) this.quenched.add(e.id);
+        }
+      const reason = !enabled ? undefined :
+        (e.moving && !e.moving.mesh.visible) || (e.graph && !e.graph.length) ? "NO SURFACE" :
+        this.quenched.has(e.id) ? "QUENCHED" :
+        (e.cells && !e.cells.length) || (this.allowed && !this.allowed(e.point)) ? "MASKED" :
+        s.burst === "Fire" && this.b.water.waterLevel(e.point.x * 1000, e.point.z * 1000) > e.point.y * 1000 ? "UNDERWATER" : undefined;
+      if (playing && s.channel) this.issue(e.id, s, reason);
+      const on = enabled && !reason &&
+        (!this.solo || this.selected === e.id) &&
+        (s.mode !== "Triggered" || !!s.channel);
+      e.hot = on && s.burst === "Fire" && (s.kind === "Paint" || s.mode === "Loop");
+      if (on && (dist < 900 || e.hot)) {
+        const loop = s.mode === "Loop" || s.kind === "Paint";
+        const style = this.kit.recipes?.[s.burst] ?? fallbacks[s.burst];
+        if (playing && !overview && (loop || !e.active))
+          this.sound.listen(
+            e.id,
+            style.sound ?? fallbacks[s.burst].sound,
+            (style.volume ?? 55) * 0.01 * Math.max(0, 1 - eye.distanceTo(e.point) / 12),
+            loop,
+          );
+        e.age += dt;
+        const cells = e.cells;
+        if (cells)
+          while (e.front < cells.length && (!s.growth || cells[e.front].distance <= e.age * s.growth * 0.001)) {
+            e.core.lerp(cells[e.front].point, 1 / (e.front + 1));
+            e.front++;
+          }
+        const stain = style.stain ?? fallbacks[s.burst].stain;
+        if (playing && !e.moving && stain && stain !== "None") {
+          const marks = this.stains.get(e.id) ?? 0;
+          const stride = cells ? Math.ceil(cells.length / 6) : 1;
+          if (marks < (cells ? 6 : 1) && marks * stride < e.front + (cells ? 0 : 1)) {
+            const p = cells?.[marks * stride]?.point ?? e.point;
+            const x = Math.round(p.x * 1000),
+              z = Math.round(p.z * 1000),
+              soil = this.b.soil?.(x, z);
+            const wall = s.wallAngle === undefined ? undefined : wallNormal(s.wallAngle);
+            const floor = wall ? p.y : this.b.floor(p.x, p.z, p.y + 0.04, Number.isFinite(soil) ? soil! / 1000 : null);
+            if (floor !== null && p.y - floor < 0.24 && (!wall || (s.follow ?? s.burst === "Fire"))) {
+              this.stickers.deposit(this.b, [
+                {
+                  kind: stain,
+                  x: x - Math.round((wall?.x ?? 0) * 30),
+                  y: Math.round(floor * 1000),
+                  z: z - Math.round((wall?.z ?? 0) * 30),
+                  normal: wall ? [Math.round(wall.x * 1000), 0, Math.round(wall.z * 1000)] : [0, 1000, 0],
+                  angle: (e.id * 89 + marks * 67) % 360,
+                  size: Math.min(2100, cells ? s.w : Math.max(420, style.start * 2)),
+                  ...(!wall && Math.abs(soil! - floor * 1000) < 10 ? { soil: true as const } : {}),
+                },
+              ]);
+            }
+            this.stains.set(e.id, marks + 1);
+          }
+        }
+        const density = !cells
+          ? 1
+          : s.burst === "Fire"
+            ? Math.min(1.86, 1.18 + e.front * 0.018)
+            : Math.min(4, 0.24 + e.front * 0.042);
+        const distance = cells && !overview ? eye.distanceToSquared(e.core) : dist;
+        // Ease the requested spawn rate into the distance instead of allocating
+        // full-size plumes for a tabletop view or the far edge of the world.
+        const lod = overview ? 0.35 : 1 - T.MathUtils.smoothstep(distance, 64, 900) * 0.92;
+        e.elapsed += Math.min(0.1, dt) * e.rate * density * lod;
+        const count = distance >= 900 ? 0 : loop ? Math.floor(e.elapsed) : e.active ? 0 : Math.ceil(e.rate * lod);
+        e.elapsed %= 1;
+        if (count && s.burst === "Fire") {
+          // Keep each tongue local on long strokes. Sample once per birth,
+          // independent of frame batching, even at low frame rates.
+          for (let j = 0; j < Math.min(count, maxRate); j++) {
+            const seq = ++this.seq;
+            // Consecutive multiplicative hashes modulo small cell counts
+            // can revisit a single strip. Select with the high bits instead.
+            const sample = (Math.imul(seq, 2654435761) >>> 0) / 4294967296;
+            const origin = cells?.[Math.floor(sample * e.front)]?.point ?? e.point;
+            const middle = cells && e.front ? e.core : e.point;
+            const core = origin.distanceToSquared(middle) < 0.85 ? middle : origin;
+            this.batch.emit(this.kit, s.burst, origin, up, 1, seq, core);
+            if (seq % 8 === 0) this.batch.emit(this.kit, "Embers", origin, up, 1, seq);
+            if (seq % 16 === 0) this.batch.emit(this.kit, "Smoke", origin, up, 1, seq);
+          }
+        } else if (count) {
+          const origin = cells
+            ? cells[(Math.imul(this.seq + 1, 2654435761) >>> 0) % Math.max(1, e.front)].point
+            : e.point;
+          this.batch.emit(this.kit, s.burst, origin, up, count, ++this.seq);
+        }
+      }
+      if (!on) {
+        this.sound.reset(e.id);
+        e.age = e.front = 0;
+      }
+      e.active = on && dist < 900;
+    }
+    if (this.glow) {
+      if ((this.exposureClock -= dt) <= 0) {
+        this.sampleHeat(eye, playing, overview);
+        this.exposureClock = 0.12;
+      }
+      const fire = this.lit >= 0;
+      const t = this.time.value;
+      const flicker = 1 + 0.13 * Math.sin(12 * t) + 0.09 * Math.sin(23 * t) + 0.07 * Math.sin(4.7 * t);
+      this.glow.intensity = fire ? 5.8 * flicker * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0;
+      if (fire) {
+        this.glow.position.copy(this.lightAt);
+        this.glow.position.y += 0.08 * Math.sin(9 * t);
+        this.shimmer!.position.copy(this.lightAt);
+        this.shimmer!.position.y += 0.32;
+      }
+      this.glow.distance = 5.8 * this.model.scale.x;
+      this.shimmer!.visible = fire;
+    }
+    this.sound.finish();
+    const wind = this.b.wind.vector.value;
+    this.batch.tick(Math.min(dt, 0.1), wind.x * wind.z, wind.y * wind.z, this.allowed, this.gusts, signal);
+    this.root.visible = !!this.nodes.length || !!this.batch.live;
+  }
+}

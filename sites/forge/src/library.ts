@@ -1,5 +1,5 @@
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
-import { DEFAULTS, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
+import { DEFAULTS, WIDE_BOUNDS, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
 import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
 import { toPlan } from "./voxel/frame.js";
 import { strokeBox } from "./voxel/field.js";
@@ -63,17 +63,27 @@ export function metadata(o: Entry): Entry {
 // Limit work before making any chunks. A valid recipe for a future generator may be far too large for this alpha.
 export function checked(input: unknown): Recipe {
   const r = normalize(input);
-  if (r.studio?.backdrop) checkBudget(r.studio.backdrop.source);
+  if (r.studio?.backdrop) {
+    if (r.studio.backdrop.source.boundsMm[3]>32000) throw Error("Choose a 64 m world for the miniature skybox.");
+    checkBudget(r.studio.backdrop.source);
+  }
   checkBudget(r);
   return r;
 }
-function checkBudget(r: Recipe) {
-  if (String(r.boundsMm) !== String(DEFAULTS.boundsMm) || r.grid.cellMm !== 250 || r.grid.chunkCells !== 32)
+// Run the candidate accounting in the scale study only. Existing clients
+// must still be able to reopen everything the live editor accepts.
+export function checkBudget(r: Recipe, studyColumns = false) {
+  if ((![String(DEFAULTS.boundsMm),String(WIDE_BOUNDS)].includes(String(r.boundsMm))) || r.grid.cellMm !== 250 || r.grid.chunkCells !== 32)
     throw Error("This world needs a different terrain grid.");
   let work = 0;
   for (const s of r.edits) {
     const b = strokeBox(s);
-    work += s.pointsMm.length * [0, 1, 2].reduce((v, i) => v * (1 + Math.ceil((Math.min(r.boundsMm[i+3],b[i+3]) - Math.max(r.boundsMm[i],b[i])) / 250)), 1);
+    const samples = (i: number) => 1 + Math.ceil((Math.min(r.boundsMm[i+3], b[i+3]) - Math.max(r.boundsMm[i], b[i])) / 250);
+    const n = s.pointsMm.length, depth = samples(1), volume = n * depth;
+    // Profile projection walks the path once per column, then updates the
+    // vertical samples. Reserve extra noise work and bound the discount.
+    const cost = studyColumns && s.profile ? Math.min(volume, Math.max(volume/10, n+depth+8)) : volume;
+    work += samples(0) * samples(2) * cost;
     if (work > 600_000_000) throw Error("This landscape exceeds the alpha sculpting budget.");
   }
 }
@@ -88,16 +98,17 @@ export async function verify(info: Revision, input: unknown): Promise<Document> 
 // A tiny topographic thumbnail. Sample the surface vertices already in memory, never render another scene.
 export function thumbnail(geometry: Iterable<ArrayLike<number>>, recipe?: Recipe): string {
   const pixels = new Uint8Array(144);
+  const [west,,north,east,,south] = recipe?.boundsMm ?? DEFAULTS.boundsMm;
+  const span = east-west;
+  const tile = (mm: number, offset=west) => Math.max(0, Math.min(11, Math.floor((mm-offset)*12/span)));
   for (const points of geometry) {
     for (let i = 0; i + 2 < points.length; i += 9) {
-      const x = Math.min(11, Math.floor(((points[i] + 32) * 12) / 64)),
-        z = Math.min(11, Math.floor(((points[i + 2] + 32) * 12) / 64));
+      const x = tile(1000*points[i]), z = tile(1000*points[i+2],north);
       const ix = z * 12 + x;
       pixels[ix] = Math.max(pixels[ix], Math.min(255, Math.round((points[i + 1] + 8) * 7.9)));
     }
   }
-  const tile = (mm: number) => Math.max(0, Math.min(11, Math.floor(((mm + 32000) * 12) / 64000)));
-  for (const p of recipe?.studio?.plants ?? []) pixels[tile(p.z)*12+tile(p.x)]=252;
+  for (const p of recipe?.studio?.plants ?? []) pixels[tile(p.z,north)*12+tile(p.x)]=252;
   for (const block of recipe?.studio?.blocks ?? []) {
     if (block.sketch) {
       const strip=isStrip(block);
@@ -106,22 +117,22 @@ export function thumbnail(geometry: Iterable<ArrayLike<number>>, recipe?: Recipe
       for (let i=0;i<rim.length-Number(strip);i++) {
         const [x,z]=rim[i], [u,v]=rim[(i+1)%rim.length];
         const n=Math.ceil(Math.hypot(u-x,v-z)/2500) || 1;
-        for (let k=0;k<=n;k++) pixels[tile(z+(v-z)*k/n)*12+tile(x+(u-x)*k/n)]=color;
+        for (let k=0;k<=n;k++) pixels[tile(z+(v-z)*k/n,north)*12+tile(x+(u-x)*k/n)]=color;
       }
       if (!strip) for (let i=0;i<144;i++) {
-        if (contains(rim,(i%12-5.5)*64000/12,(Math.floor(i/12)-5.5)*64000/12)) pixels[i]=color;
+        if (contains(rim,west+(i%12+.5)*span/12,north+(Math.floor(i/12)+.5)*(south-north)/12)) pixels[i]=color;
       }
       continue;
     }
     const corners = [block.x,block.x+block.w].flatMap(x => [block.z,block.z+block.d].map(z => toPlan(block.frame,x,z)));
-    const xs = corners.map(p => tile(p.x)), zs = corners.map(p => tile(p.z));
+    const xs = corners.map(p => tile(p.x)), zs = corners.map(p => tile(p.z,north));
     for (let z = Math.min(...zs); z <= Math.max(...zs); z++)
       for (let x = Math.min(...xs); x <= Math.max(...xs); x++) {
         const i = z * 12 + x;
         pixels[i] = block.finish === "orange" ? 255 : 254;
       }
   }
-  for (const lamp of recipe?.studio?.lights ?? []) pixels[tile(lamp.z) * 12 + tile(lamp.x)] = 253;
+  for (const lamp of recipe?.studio?.lights ?? []) pixels[tile(lamp.z,north) * 12 + tile(lamp.x)] = 253;
   return btoa(String.fromCharCode(...pixels));
 }
 
@@ -143,9 +154,6 @@ export function picture(info: Revision) {
       ctx.fillStyle = h === 255 ? "#ee8f4e" : h === 254 ? "#bac8d3" : h === 253 ? "#fff1b0" : h===252 ? "#86b875" : "hsl(211 14% " + (24 + offset * 1.7) + "%)";
       ctx.fillRect(u, v, 10, 4);
     }
-  ctx.fillStyle = "#dcffe2";
-  ctx.font = "bold 13px monospace";
-  ctx.fillText(info.count + " strokes", 8, 111);
   return c;
 }
 

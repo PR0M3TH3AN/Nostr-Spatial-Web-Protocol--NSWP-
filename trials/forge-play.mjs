@@ -48,6 +48,7 @@ try {
     const file = join(asset ? join(ROOT, "sites/grove/dist") : dist, name);
     if (!existsSync(file)) return route.fulfill({ status: 404 });
     const mime = {
+      ".wasm": "application/wasm",
       ".js": "text/javascript",
       ".html": "text/html",
       ".json": "application/json",
@@ -81,7 +82,7 @@ try {
       .getByRole("button", { name, exact: typeof name === "string" })
       .first()
       .click();
-  const hold = async () => {
+  const equip = async () => {
     const result = await page.evaluate(async (coord) => {
       const h = window.__nswpTest.hold;
       const first = await h(coord);
@@ -89,6 +90,9 @@ try {
     }, coord);
     assert.equal(result.ok, true, JSON.stringify(result));
     await wait(() => JSON.stringify(window.__nswpTest.play()).includes('"running"'));
+  };
+  const hold = async () => {
+    await equip();
     await page.mouse.click(733, 330);
     await wait(() => window.__nswpTest.play().sent > 0);
     await page.evaluate(() => window.__nswpTest.hold(""));
@@ -98,10 +102,14 @@ try {
   await wait(() => !window.__nswpTest.state.forge.overview && window.__nswpTest.state.forge.ready);
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press("Space");
+  assert.equal(await page.evaluate(() => window.__nswpTest.jump.airborne), false);
+  await click(dock, "Explore");
+  await wait(() => window.__nswpTest.state.forge.exploring && window.__nswpTest.state.forge.ready);
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press("Space");
   await wait(() => window.__nswpTest.jump.airborne);
   await wait(() => !window.__nswpTest.jump.airborne);
-  console.log("Space jumps and lands");
-  await click(dock, "Explore");
+  console.log("Space is reserved in Edit and jumps and lands in Explore");
   await click(dock, "Jump");
   await wait(() => window.__nswpTest.jump.airborne);
   await wait(() => !window.__nswpTest.jump.airborne);
@@ -217,6 +225,16 @@ try {
   console.log("Water portal handed the approved Woodland address to the Airlock with confirmation");
   for (const row of catalog) {
     await load("/" + row.slug);
+    if (row.slug === "woodland-dive") {
+      // This door replaced the generic Guide with an authored actor.
+      await wait(() => window.__nswpTest.talks()[0]?.name === "Mira");
+      await page.getByText("Field journal", { exact: true }).first().click();
+      await page.locator("nswp-hud").getByText("Talk to Mira", { exact: true }).first().click();
+      await wait(() => window.__nswpTest.talks()[0]?.open && window.__nswpTest.talks()[0].lines.includes("How do I refill?"));
+      assert.equal(await page.evaluate(() => !!window.__nswpTest.state["forge-guide"]), false);
+      console.log("Woodland Dive authored dialogue ready");
+      continue;
+    }
     await wait(() => window.__nswpTest.controls.meantThings().some((t) => t.says === "Talk to guide"));
     await page.evaluate(() => {
       const c = window.__nswpTest.controls;
@@ -237,6 +255,31 @@ try {
     }
     console.log(row.slug, "local dialogue ready");
   }
+  await load("/?recipe=/pump-house.json");
+  await click(dock, "Explore");
+  await wait(() => window.__nswpTest.state.forge.exploring && window.__forge.effects().physics);
+  const aim = async (x, pitch) => {
+    await page.evaluate(([x,pitch]) => {
+      window.__nswpTest.teleport(x,4.75);
+      window.__nswpTest.face(0,pitch);
+    },[x,pitch]);
+    await page.waitForTimeout(450);
+  };
+  await aim(4.55, -17);
+  await equip();
+  // Aim directly through the pickup target. A 'use' meaning must not absorb the shot.
+  await page.mouse.click(610,380,{delay:60});
+  await wait(() => window.__nswpTest.play().landings.some(l => l.object === "Mesh:forge-crate") &&
+    window.__forge.effects().boxes[2][2] < 0);
+  assert.equal(await page.evaluate(() => window.__forge.effects().held), undefined);
+  await aim(3.8, -8);
+  await page.mouse.click(610,380,{delay:60});
+  await wait(() => window.__forge.effects().boxes[1] === null);
+  await wait(() => window.__forge.effects().boards === 4);
+  assert.deepEqual(await page.evaluate(() => window.__forge.effects().trace.filter(s => s.source === "impact")
+    .map(s => [s.channel,s.on])), [[5,true]]);
+  console.log("Signed darts push a crate, break the orange crate and trigger the lift once");
+  await page.evaluate(() => window.__nswpTest.hold(""));
   await load("/?items=none");
   assert.equal((await page.evaluate((c) => window.__nswpTest.hold(c), coord)).ok, false);
   assert.deepEqual(errors, []);

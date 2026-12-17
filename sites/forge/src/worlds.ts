@@ -1,3 +1,5 @@
+import {inputRows} from "./input-tools.js";
+import { worldPictures } from "./world-pictures.js";
 import { device } from "./device.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
@@ -16,7 +18,6 @@ import {
   id,
   localPrefix,
   merge,
-  picture,
   title,
   type Document,
   type Entry,
@@ -40,6 +41,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     busy = false,
     status = "",
     flat = true,
+    side:64|320 = 64,
     page = 0;
   let rows: Entry[] = [],
     selected: Entry | undefined,
@@ -84,14 +86,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     clearParts();
     confirm = undefined;
   };
-  const images = new Map<string, HTMLCanvasElement>();
-  const image = (row: Entry) => {
-    if (!images.has(key(row))) {
-      if (images.size >= 12) images.clear();
-      images.set(key(row), picture(row));
-    }
-    return images.get(key(row))!;
-  };
+  const images = worldPictures(root=>device.body(localPrefix(who)+root),()=>c.add());
+  const image = images.image;
   let shown: Entry[] = [];
   function display() {
     const seen = new Set<string>();
@@ -200,6 +196,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const lib = library();
     await lib.put(doc.info, doc.recipe,true);
     check(lib.who);
+    images.forget(doc.info.root);
     f.prefix = lib.prefix;
     rows = merge(rows, lib.list());
     active = rows.find((r) => key(r) === key(doc.info))!;
@@ -264,7 +261,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       f.closeWorlds?.();
       active = info && !copy ? info : undefined;
       if (info && copy) await keep(snapshot(title(Array.from(info.name).slice(0, 29).join("") + " copy")));
-      else if (info) await library().put(info, recipe);
+      else if (info) {
+        await library().put(info, recipe);
+        images.forget(info.root);
+      }
       check(owner);
       rows = merge(rows, local());
       if (play) f.arrivePublished();
@@ -313,7 +313,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     );
   function create(seed: number) {
     return load(async () => {
-      const recipe = newRecipe(seed);
+      const recipe = newRecipe(seed, side);
       if (flat) recipe.terrain.heightMm = 0;
       return { recipe };
     });
@@ -368,15 +368,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save", note: () => status });
   actions.push({
     id: "fg-performance", section: "world-settings", label: "Performance monitor",
-    hidden: () => !f.inXR || f.playing || !!confirm,
-    on: () => !!f.monitor,
+    hidden: () => !kit.monitor || !f.inXR || f.playing || !!confirm,
+    on: () => !!kit.monitor?.active,
     act() {
-      f.toggleMonitor();
+      kit.monitor?.toggle();
       c.add();
       kit.closeEditor?.();
     },
   });
-  c.worldMenu({ name: "Forge", icon: "raise", tabs: ["forge", "world-settings", "my-worlds"] });
+  c.worldMenu({ name: "Forge", icon: "raise", deskArch: true, tabs: ["forge", "world-settings", "my-worlds"] });
   actions.push({ id: "fg-status", section: "my-worlds", kind: "line", label: () => status, hidden: () => !busy, act() {} });
   for (const [id, name] of [
     ["official", "Official"],
@@ -596,6 +596,33 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   }
   add({
+    id:"fg-pump-house",icon:"look",label:"Pump House · Effects & lighting",hidden:main,
+    act:()=>load(async()=>{
+      const result=await opening(new URL("/?recipe=/pump-house.json",location.href));
+      if(result.refused)throw Error("Pump House unavailable. Try again.");
+      return result;
+    }),
+  });
+  add({
+    id:"fg-bellwater",icon:"look",label:"Bellwater Pass · Edit 320 m",hidden:main,
+    act:()=>load(async()=>{
+      const {highlands,highlandGroves}=await import("./highlands.js");
+      const recipe=highlands();
+      // A playable showcase can regenerate these stands. An editor copy
+      // needs each tree in the recipe for selection, removal and replay.
+      recipe.studio!.plants=[...(recipe.studio!.plants??[]),...highlandGroves().flat()];
+      return {recipe};
+    }),
+  });
+  add({
+    id:"fg-split-falls",icon:"look",label:"Split Falls · Layered streams",hidden:main,
+    act:()=>load(async()=>{
+      const result=await opening(new URL("/?recipe=/split-falls.json",location.href));
+      if(result.refused)throw Error("Split Falls unavailable. Try again.");
+      return result;
+    }),
+  });
+  add({
     id:"fg-oak-grove",icon:"look",label:"Oak Grove · Compare three styles",hidden:main,
     act:()=>load(async()=>{
       const result=await opening(new URL("/?recipe=/oak-grove.json",location.href));
@@ -610,6 +637,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(result.refused)throw Error("Woodland unavailable. Try again.");
       return result;
     },false,true),
+  });
+  add({
+    id: "fg-world-size", icon:"look", hidden:main,
+    label:()=>side===320?"New world size · 320 m (experimental)":"New world size · 64 m",
+    act(){ side=side===64?320:64; c.add(); },
   });
   add({
     id: "fg-new",
@@ -884,6 +916,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     hidden: () => main() || !shared,
     act() {},
   });
+  actions.push(...inputRows(f,false,()=>f.playing||!!confirm));
   c.add(...actions);
   let messages = signer.more.includes("messages");
   f.pen.reviews.restore(signer);

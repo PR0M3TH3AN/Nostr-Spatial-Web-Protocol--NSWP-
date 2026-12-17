@@ -1,0 +1,75 @@
+import { expect, it, vi, afterEach } from "vitest";
+import * as T from "three";
+import { FrameWindow } from "../src/frame-window.js";
+import { createPerformanceMonitor, addPerformanceControl } from "../src/performance.js";
+import type { Controls, UiAction } from "../src/ui/model.js";
+
+it("measures actual frame cadence, keeps stalls and drops gaps across menu pauses", () => {
+  const clock = new FrameWindow();
+  for (let i = 0; i < 36; i++) expect(clock.tick(i * 1000 / 72)).toBeUndefined();
+  expect(clock.tick(500)).toEqual({ elapsed: 500, fps: 72, peakMs: 14 });
+  for (let i = 1; i <= 20; i++) clock.tick(500 + 20 * i);
+  expect(clock.tick(1000)).toEqual({ elapsed: 500, fps: 42, peakMs: 100 });
+  clock.tick(1100);
+  clock.reset();
+  expect(clock.tick(30000)).toBeUndefined();
+  for (let i = 1; i < 45; i++) clock.tick(30000 + i * 1000 / 90);
+  expect(clock.tick(30500)).toEqual({ elapsed: 500, fps: 90, peakMs: 11 });
+});
+
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it("allocates only on request, samples the stereo pass and restores render hooks at session end", () => {
+  const draw = vi.fn();
+  const canvas = { getContext: () => ({ canvas, fillText: draw, beginPath() {}, roundRect() {}, fill() {}, clearRect() {}, fillRect() {} }) };
+  const createElement = vi.fn(() => canvas);
+  const doc = Object.assign(new EventTarget(), { hidden: false, createElement });
+  vi.stubGlobal("document", doc);
+  const session = Object.assign(new EventTarget(), { visibilityState: "visible", frameRate: 72 });
+  const camera = new T.ArrayCamera([new T.PerspectiveCamera(), new T.PerspectiveCamera()]);
+  const scene = new T.Scene();
+  const xr = { isPresenting: false, enabled: true, getSession: () => session, getCamera: () => camera };
+  const renderer = { xr, info: { render: { calls: 34, triangles: 67890 } } } as unknown as T.WebGLRenderer;
+  const before = scene.onBeforeRender = vi.fn(), after = scene.onAfterRender = vi.fn();
+  const sample = vi.fn();
+  const monitor = createPerformanceMonitor(renderer, scene, { sample });
+  let action: UiAction;
+  const controls = { has: () => !!action, add: (a?: UiAction) => { if (a) action = a; } } as unknown as Controls;
+  addPerformanceControl(controls, renderer, monitor);
+  expect(action!.hidden!()).toBe(true);
+  monitor.toggle();
+  expect(createElement).not.toHaveBeenCalled();
+  xr.isPresenting = true;
+  action!.act();
+  expect(action!.on!()).toBe(true);
+  expect(scene.children).toHaveLength(1);
+  const now = vi.spyOn(performance, "now");
+  const frame = (t: number, c: T.Camera = camera) => {
+    now.mockReturnValue(t);
+    const args = [renderer, scene, c, new T.BufferGeometry(), new T.MeshBasicMaterial(), new T.Group()] as const;
+    scene.onBeforeRender(...args);
+    scene.onAfterRender(...args);
+  };
+  for (let i = 0; i <= 36; i++) frame(i * 500 / 36);
+  expect(before).toHaveBeenCalledTimes(37);
+  expect(after).toHaveBeenCalledTimes(37);
+  expect(draw).toHaveBeenCalledTimes(6);
+  expect(sample.mock.calls).toEqual([[500, 72, 72]]);
+  expect(monitor.reading).toMatchObject({ calls: 34, triangles: 67890, views: 2 });
+  frame(1000, new T.Camera());
+  expect(monitor.panel!.visible).toBe(false);
+  session.dispatchEvent(new Event("visibilitychange"));
+  frame(10000);
+  session.frameRate = 90;
+  frame(10400);
+  frame(10600);
+  expect(sample).toHaveBeenCalledTimes(1);
+  doc.hidden = true;
+  frame(11000);
+  expect(monitor.reading).toBeUndefined();
+  session.dispatchEvent(new Event("end"));
+  expect(monitor.active).toBe(false);
+  expect(scene.children).toHaveLength(0);
+  expect(scene.onBeforeRender).toBe(before);
+  expect(scene.onAfterRender).toBe(after);
+});

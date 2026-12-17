@@ -60,6 +60,18 @@ export function sampleBall(side = 104, atlas?: MaterialAtlas, notify?: () => voi
         case "marble":
           value = 0.5 + 0.48 * Math.sin(u * 8 + r * 12 + g * 2);
           break;
+        case "brick": {
+          const row=Math.floor(v*4), col=u*2+row*.5;
+          const joint=Math.max(2*Math.abs(frac(col))-.5,Math.abs(frac(v*4)));
+          value=Math.max(0,Math.min(1,(.47-joint)*18))*(.72+.23*(frac(Math.floor(col)*.718+row*.419)+.5)+.05*g);
+          break;
+        }
+        case "planks": {
+          const b=frac(Math.floor(v*4)*.618)+.5;
+          const cut=Math.min(.5-Math.abs(frac(v*4)),4*(.5-Math.abs(frac(u+b))));
+          value=Math.min(1,cut*16)*(.5+.22*b+.19*Math.sin(v*76+r*5+20*b)+.08*g);
+          break;
+        }
         case "wood":
           value = 0.5 + 0.46 * Math.sin(Math.hypot(u, v * 0.22) * 32 + r * 6);
           break;

@@ -58,9 +58,9 @@ export function zones(input?: Zone[]) {
         return {
           id: p.id,
           kind: p.kind,
-          x: num(p.x, -32000, 32000),
+          x: num(p.x, -160000, 160000),
           y: num(p.y, -8000, 24000 - h),
-          z: num(p.z, -32000, 32000),
+          z: num(p.z, -160000, 160000),
           w: num(p.w, 100, 64000),
           d: num(p.d, 100, 64000),
           h,

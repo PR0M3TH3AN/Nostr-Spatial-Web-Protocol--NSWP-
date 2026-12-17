@@ -1,25 +1,48 @@
 import type { Recipe } from "./recipe.js";
 import type { Mark } from "./studio.js";
-export const channel = (m: Mark) => m.kind === "pond" || m.kind === "river";
+export const channel = (m: Mark) => m.kind === "pond" || (m.kind === "river" && !m.falls?.layer);
 export const channels = (r: Recipe) => r.studio?.marks?.filter(channel) ?? [];
+// A peer can undo the last sculpt after another peer painted water.
+// Never reuse that number on the wrong side of a watercourse's history.
+export function nextStrokeId(r:Recipe) {
+  let last = r.edits.at(-1)?.id ?? 0;
+  for (const m of r.studio?.marks ?? []) if (m.after !== undefined) last = Math.max(last,m.after);
+  return last+1;
+}
 // Crossings follow the paint order, including repeated identical strokes.
 export function changedChannels(before: Recipe, after: Recipe) {
-  const a = channels(before),
-    b = channels(after);
+  const a = resolveMouths(channels(before)),
+    b = resolveMouths(channels(after));
+  // The sea and explicit drains can expose or submerge channel banks.
+  if (a.some(supported) || b.some(supported)) {
+    const drains=(r:Recipe)=>{
+      const strokes=r.studio?.marks??[];
+      if(!strokes.some(m=>m.kind==="drain"))return "";
+      return JSON.stringify(strokes.filter(m=>channel(m)||m.kind==="drain").map(m=>m.kind==="drain"?m:0));
+    };
+    if (before.studio?.sea!==after.studio?.sea || drains(before)!==drains(after)) return a.concat(b);
+  }
+  // Flow style and individual boulder edits never require remeshing dry land.
+  const shape=(m:Mark)=>JSON.stringify({...m,falls:undefined});
   let i = 0;
-  while (i < a.length && i < b.length && JSON.stringify(a[i]) === JSON.stringify(b[i])) i++;
+  while (i < a.length && i < b.length && shape(a[i]) === shape(b[i])) i++;
   return a.slice(i).concat(b.slice(i));
 }
-export const drop = (dy: number, run: number) => dy > Math.max(420, run * 0.8);
-const size = 257,
-  cell = 250,
+import { blendBreaks, cascade, drop, resolveMouths, rasterRadius, steepBank, WaterPlan, DRY, N } from "./hydrology.js";
+export { blendBreaks, cascade, drop, resolveMouths, steepBank } from "./hydrology.js";
+const cell = 250,
   empty = 32767;
-type Plan = { cut: Int16Array; fill?: Int16Array };
+type Plan = Window & { rim?: Int16Array; cut: Int16Array; fill?: Int16Array; banks?: Uint16Array };
 const cache = new WeakMap<Recipe, Plan | null>();
-export const apron = (m: Mark) => (m.natural ? Math.min(2750, Math.max(500, m.radius * 0.48)) : 0);
-// Both the raster and mesh use the same ledge, broken up across the flow.
-export function lip(t: number, side: number, natural?: boolean) {
-  return t > (natural ? 0.55 + 0.095 * Math.sin(side * 0.0033) + 0.066 * Math.sin(side * 0.0091) : 0.55);
+// Earlier worlds predate filled banks. Preserve their flat cuts, but
+// steep channels also need support where they cross above the ground.
+const supported = (m:Mark) => m.natural || steepBank(m);
+export const apron = (m: Mark) => (supported(m) ? Math.min(2750, Math.max(500, m.radius * 0.48)) : 0);
+// Taper high banks over additional samples, bounded to eight more
+// cells per side. Preserve the validation budget for saved strokes.
+export function blendReach(m:Mark, base:number) {
+  const reach=steepBank(m)?2000:m.natural?Math.min(2500,Math.max(0,m.points[0][2]-base)*.55):0;
+  return Math.max(reach,apron(m))+rasterRadius(m)-m.radius;
 }
 
 // A channel is an implicit subtraction from terrain. Compute its target
@@ -27,22 +50,54 @@ export function lip(t: number, side: number, natural?: boolean) {
 export function basin(r: Recipe) {
   const prior = cache.get(r);
   if (prior !== undefined) return prior;
-  const marks = channels(r);
+  const marks = resolveMouths(channels(r));
   if (!marks.length) {
     cache.set(r, null);
     return null;
   }
+  // Bound worker scratch space to the wet region, including a filter halo.
+  // The legacy grid keeps its exact addressing for old worlds.
+  let minX=-32000,minZ=-32000,size=257;
+  if(r.boundsMm[3]===160000){
+    let maxX=-160000,maxZ=-160000;
+    minX=minZ=160000;
+    for(const m of marks){
+      const d=m.radius+blendReach(m,r.terrain.baseMm)+8*cell;
+      for(const [x,z] of m.points){
+        minX=Math.min(minX,x-d); minZ=Math.min(minZ,z-d);
+        maxX=Math.max(maxX,x+d); maxZ=Math.max(maxZ,z+d);
+      }
+    }
+    minX=Math.max(-160000,Math.floor(minX/cell)*cell);
+    minZ=Math.max(-160000,Math.floor(minZ/cell)*cell);
+    const width=Math.ceil(Math.max(Math.min(160000,maxX)-minX,Math.min(160000,maxZ)-minZ)/cell);
+    size=width+1;
+    minX=Math.min(minX,160000-width*cell);
+    minZ=Math.min(minZ,160000-width*cell);
+  }
   const bed = new Int16Array(size * size).fill(empty);
-  const fill = marks.some((m) => m.natural) ? new Int16Array(bed.length).fill(empty) : undefined;
+  // Only needed for sculpting after the channel was cut. The upper bits
+  // identify the winning stroke, the lower six its distance from the centre.
+  const last = r.edits.at(-1)?.id ?? 0;
+  const banks = r.edits.some(s => s.bank) || marks.some(m => m.after !== undefined && m.after < last)
+    ? new Uint16Array(bed.length) : undefined;
+  const fill = marks.some(supported) ? new Int16Array(bed.length).fill(empty) : undefined;
   // Reuse the scratch maps across strokes. Clear only touched samples.
   const wet = fill ? new Uint8Array(bed.length) : null;
+  // At a pond/river junction keep the deeper bed. A river crossing
+  // another river still belongs to the most recent stroke.
+  const pools = fill && marks.some(m=>m.kind==="pond") ? new Uint8Array(bed.length) : null;
   const closest = fill ? new Float64Array(bed.length).fill(Infinity) : null;
   const localCut = new Int16Array(fill ? bed.length : 0),
     localFill = new Int16Array(localCut.length);
   const touched = new Uint32Array(localCut.length);
-  const at = (mm: number) => Math.min(size - 1, Math.max(0, Math.floor((mm + 32000) / cell)));
+  const at = (mm: number,origin:number) => Math.min(size - 1, Math.max(0, Math.floor((mm - origin) / cell)));
+  const blend=marks.some(steepBank)?new Uint8Array(bed.length):undefined;
+  let markId = 0;
   for (const m of marks) {
-    const radius = m.radius + apron(m),
+    markId++;
+    const steep=steepBank(m);
+    const width=rasterRadius(m), radius=m.radius+blendReach(m,r.terrain.baseMm), shoulder=radius-width,
       depth = m.depth ?? 350;
     let count = 0;
     for (let i = m.points.length > 1 ? 1 : 0; i < m.points.length; i++) {
@@ -51,47 +106,54 @@ export function basin(r: Recipe) {
       const dx = u - x,
         dz = v - z,
         len2 = dx * dx + dz * dz || 1;
-      const x0 = at(Math.min(x, u) - radius),
-        x1 = at(Math.max(x, u) + radius),
-        z1 = at(Math.max(z, v) + radius);
-      for (let j = at(Math.min(z, v) - radius); j <= z1; j++)
+      const x0 = at(Math.min(x, u) - radius,minX),
+        x1 = at(Math.max(x, u) + radius,minX),
+        z1 = at(Math.max(z, v) + radius,minZ);
+      for (let j = at(Math.min(z, v) - radius,minZ); j <= z1; j++)
         for (let k = x0; k <= x1; k++) {
-          const px = k * cell - 32000 - x,
-            pz = j * cell - 32000 - z;
+          const px = k * cell + minX - x,
+            pz = j * cell + minZ - z;
           const t = Math.min(1, Math.max(0, (px * dx + pz * dz) / len2));
           const distance = Math.sqrt((px - t * dx) ** 2 + (pz - t * dz) ** 2);
           if (distance >= radius) continue;
-          const d = distance / m.radius,
+          const col=k+(minX+32000)/cell, row=j+(minZ+32000)/cell;
+          const d = distance / width,
             id = j * size + k;
-          if (m.natural && closest && closest[id] <= distance) continue;
+          if (shoulder && closest && closest[id] <= distance) continue;
           const fall = drop(h - w, Math.sqrt(len2));
-          const level = fall ? (lip(t, (px * dz - pz * dx) / Math.sqrt(len2), m.natural) ? w : h) : h + t * (w - h);
+          const level = h + (w - h) * (fall ? cascade(t, (px * dz - pz * dx) / Math.sqrt(len2), (h-w)/Math.sqrt(len2)) : t);
           // A raised lip of uncut soil hides the perimeter of the level sheet.
           const bank = Math.min(1, Math.max(0, (d - 0.32) / 0.68));
           // Vary the shelf, leaving an unbroken rim above the still water.
-          const uBank = m.natural
+          const uBank = shoulder
             ? Math.max(
                 0,
                 Math.min(
                   1,
                   (d - 0.14) / 0.86 +
-                    bank * (1 - bank) * 0.34 * (Math.sin(k * 0.29 + j * 0.13) + 0.55 * Math.sin(j * 0.47 - k * 0.21)),
+                    bank * (1 - bank) * 0.34 * (Math.sin(col * 0.29 + row * 0.13) + 0.55 * Math.sin(row * 0.47 - col * 0.21)),
                 ),
               )
             : bank;
-          const y = Math.round(level - depth + (depth + 180) * (m.natural ? uBank * uBank * (3 - 2 * uBank) : bank * bank));
-          if (m.natural && closest && fill) {
+          const y = Math.round(level - depth + (depth + 180) * (shoulder ? uBank * uBank * (3 - 2 * uBank) : bank * bank));
+          if (shoulder && closest && fill) {
             // A minimum bed under the wet footprint and a sloping shoulder.
             // At a bend the nearest segment owns the bank, not its end cap.
-            const outside = Math.max(0, distance - m.radius);
-            const rim = Math.min(1, outside / apron(m));
-            const floor = Math.round(y - Math.max(0, rim - 0.16) ** 3 * 55000);
-            const ceiling = Math.round(y + rim ** 3 * 36000);
+            const outside = Math.max(0, distance - width);
+            const rim = Math.min(1, outside / shoulder);
+            // Fade the support into nearby ground before releasing the
+            // constraint. A fixed multi-metre drop over one voxel leaves teeth.
+            const t=rim*rim*(3-2*rim);
+            const base=r.terrain.baseMm;
+            const floor = Math.round(y - (steep || y>base ? t*Math.max(0,y-base)+rim**5*1100 : Math.max(0, rim - 0.16) ** 3 * 55000));
+            const ceiling = Math.round(y + (steep ? t*Math.max(0,base-y)+rim**3*14500 : rim**3*36000));
             if (closest[id] === Infinity) touched[count++] = id;
             closest[id] = distance;
             localCut[id] = Math.max(-7750, Math.min(24000, ceiling));
             localFill[id] = Math.max(-8000, Math.min(24000, floor));
           } else {
+            if (pools && y <= bed[id]) pools[id] = Number(m.kind==="pond");
+            if (banks && y <= bed[id]) banks[id] = markId * 64 + Math.round(63 * d);
             bed[id] = Math.min(bed[id], Math.max(-7750, y));
             if (wet && fill) {
               wet[id] = 1;
@@ -103,25 +165,56 @@ export function basin(r: Recipe) {
     if (closest && fill && wet)
       for (let n = 0; n < count; n++) {
         const i = touched[n],
-          inside = closest[i] < m.radius;
+          inside = closest[i] < width;
+        const distance = closest[i];
         closest[i] = Infinity;
+        if(blend && steep)blend[i]=1;
         // A shoulder can support a neighbouring channel, never displace its bed.
         if (!inside && (wet[i] || (fill[i] !== empty && localFill[i] <= fill[i]))) continue;
+        // Preserve the deeper bed under a legacy pool at the river mouth.
+        if (!m.natural && wet[i] && bed[i]<localCut[i]) continue;
+        if (pools && inside) {
+          const pond=Number(m.kind==="pond");
+          if (wet[i] && pools[i]!==pond && bed[i] <= localCut[i]) continue;
+          pools[i]=pond;
+        }
         if (inside) wet[i] = 1;
+        if (banks) banks[i] = markId * 64 + Math.round(63 * Math.min(1, distance/width));
         bed[i] = localCut[i];
         fill[i] = localFill[i];
       }
   }
-  const plan = { cut: bed, fill };
+  if(blend && fill){
+    blendBreaks(bed,size,blend,empty,true);
+    blendBreaks(fill,size,blend,empty,true);
+    for(let i=0;i<bed.length;i++){
+      if(!blend[i] || fill[i]===empty)continue;
+      if(wet?.[i])bed[i]=Math.min(bed[i],fill[i]);
+      fill[i]=Math.min(fill[i],bed[i]);
+    }
+  }
+  const rim=fill && banks ? new Int16Array(bed.length).fill(empty) : undefined;
+  if(fill)contain(r,bed,fill,size,minX,minZ,rim);
+  const plan = { cut: bed, fill, banks, rim, size, minX, minZ };
+  locateBed(plan);
   cache.set(r, plan);
   return plan;
 }
+type Window = {size:number;minX:number;minZ:number};
+const windows=new WeakMap<Int16Array,Window>();
+export function locateBed(plan:Window & {cut:Int16Array;fill?:Int16Array}){
+  const {size,minX,minZ}=plan;
+  const window={size,minX,minZ};
+  windows.set(plan.cut,window);
+  if(plan.fill)windows.set(plan.fill,window);
+}
 export function bedAt(bed: Int16Array, x: number, z: number, floor = false) {
-  const a = (x + 32000) / cell,
-    b = (z + 32000) / cell;
-  if (a < 0 || b < 0 || a > 256 || b > 256) return empty;
-  const i = Math.min(255, Math.floor(a)),
-    j = Math.min(255, Math.floor(b)),
+  const win=windows.get(bed), size=win?.size??257;
+  const a = (x - (win?.minX??-32000)) / cell,
+    b = (z - (win?.minZ??-32000)) / cell;
+  if (a < 0 || b < 0 || a > size-1 || b > size-1) return empty;
+  const i = Math.min(size-2, Math.floor(a)),
+    j = Math.min(size-2, Math.floor(b)),
     k = j * size + i;
   if (a === i && b === j) return bed[k];
   const u = a - i,
@@ -134,4 +227,86 @@ export function bedAt(bed: Int16Array, x: number, z: number, floor = false) {
 export function cutBed(f: number, y: number, bed: number, floor = empty) {
   if (bed === empty) return f;
   return Math.max(floor === empty ? f : Math.min(f, y - floor), Math.min(y - bed, 1000));
+}
+
+// Water occupies cells, whereas the terrain samples their corners. Both
+// meshes use this same height in mm, also where two still pools meet.
+export function waterCorner(h:Int16Array, v:Int8Array, x:number, z:number, i:number) {
+  const N=Math.sqrt(h.length);
+  let sum=0,n=0,still=0,quiet=0;
+  for(let j=Math.max(0,z-1);j<=Math.min(N-1,z);j++)
+    for(let k=Math.max(0,x-1);k<=Math.min(N-1,x);k++) {
+      const a=k+j*N;
+      if(h[a]===DRY)continue;
+      if(!v[2*a]&&!v[2*a+1]){still+=h[a];quiet++;}
+      else {sum+=h[a];n++;}
+    }
+  if(!n)return quiet?still/quiet:h[i];
+  if(!quiet)return sum/n;
+  const pool=still/quiet,delta=sum/n-pool;
+  const weight=Math.min(1,Math.max(0,(delta-65)/285));
+  return pool+delta*weight*n/(n+quiet);
+}
+
+// A step down along a current is a waterfall. A step across the current
+// into lower standing water needs a bank, even though both cells are wet.
+function across(h:Int16Array,v:Int8Array,a:number,b:number,axis:number) {
+  if(h[a]===DRY || h[b]===DRY || Math.abs(h[a]-h[b])<450)return DRY;
+  const hi=h[a]>h[b]?a:b, lo=hi===a?b:a;
+  if(v[2*lo] || v[2*lo+1] || Math.abs(v[2*hi+axis])>71)return DRY;
+  return h[hi];
+}
+export function shoreLift(h:Int16Array,v:Int8Array,x:number,z:number) {
+  const N=Math.sqrt(h.length);
+  const a=x+N*z;
+  let crest=DRY;
+  if(x>0 && x<N){
+    if(z>0)crest=across(h,v,a-N-1,a-N,0);
+    if(z<N)crest=Math.max(crest,across(h,v,a-1,a,0));
+  }
+  if(z>0 && z<N){
+    if(x>0)crest=Math.max(crest,across(h,v,a-N-1,a-1,1));
+    if(x<N)crest=Math.max(crest,across(h,v,a-N,a,1));
+  }
+  return crest===DRY?0:Math.max(0,crest-waterCorner(h,v,x,z,a));
+}
+
+
+// The channel is drawn on cells but its banks are sculpted at corners.
+// Constrain the actual perimeter, including the holes between overlapping
+// strokes, instead of assuming the radius of each pass is still a shore.
+let scratch:WaterPlan|undefined;
+function contain(r:Recipe,cut:Int16Array,fill:Int16Array,size:number,minX:number,minZ:number,rim?:Int16Array) {
+  const N=size-1;
+  if(!scratch||scratch.side!==N||scratch.minX!==minX||scratch.minZ!==minZ)
+    scratch=new WaterPlan(N,minX,minZ);
+  const {levels:h,flow:v,bank}=scratch.waterField(r.studio!);
+  for (let z=0;z<size;z++) for(let x=0;x<size;x++) {
+    const i=x+z*size;
+    if(fill[i]===empty)continue;
+    let dry=false,wet=-1,core=false;
+    for(let j=Math.max(0,z-1);j<=Math.min(N-1,z);j++)
+      for(let k=Math.max(0,x-1);k<=Math.min(N-1,x);k++){
+        const q=k+j*N;
+        if(h[q]===DRY)dry=true;
+        else {
+          wet=q;
+          if((v[2*q]||v[2*q+1]) && bank[q]<130)core=true;
+        }
+      }
+    if(wet<0)continue;
+    const lift=shoreLift(h,v,x,z);
+    if(!dry&&(!lift||core))continue;
+    const water=waterCorner(h,v,x,z,wet);
+    let top=Math.min(24000,Math.ceil(water+lift)+75);
+    if(!dry && x && z && x<N && z<N){
+      // Never dam a tributary by pushing a single point above the
+      // adjoining bed. Allow a ridge only where the hillside supports it.
+      const cap = Math.min(fill[i-1]+fill[i+1],fill[i-size]+fill[i+size]);
+      top=Math.min(top,Math.round(cap*.5)+300);
+    }
+    if(rim)rim[i]=top;
+    cut[i]=Math.max(cut[i],top);
+    fill[i]=Math.max(fill[i],top);
+  }
 }

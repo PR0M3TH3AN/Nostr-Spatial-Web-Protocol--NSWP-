@@ -1,4 +1,5 @@
 import { applyMaterial, decodeMaterial, encodeMaterial, shelf, saveShelf, type Material } from "./material-library.js";
+import { starterMaterials } from "./finish-presets.js";
 import { layerTools } from "./layer-tools.js";
 import { sampleBall } from "./sample-ball.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -62,7 +63,7 @@ export function baseColor(p: Paint, slot: Slot) {
 
 // Decode a bounded PNG locally. The recipe carries a mipmapped relief stamp,
 // never the original file, URL, metadata, script or third-party shader code.
-export async function stamp(file: Blob) {
+export async function readStamp(file: Blob,size:number) {
   if (file.type !== "image/png" || file.size < 33 || file.size > 2097152) throw Error("Choose a PNG up to 2 MB.");
   const header = new DataView(await file.slice(0, 24).arrayBuffer());
   if (
@@ -73,20 +74,21 @@ export async function stamp(file: Blob) {
     header.getUint32(20) > 2048
   )
     throw Error("Choose a PNG up to 2048 × 2048.");
-  const bitmap = await createImageBitmap(file, { resizeWidth: 16, resizeHeight: 16, resizeQuality: "high" });
+  const bitmap = await createImageBitmap(file, { resizeWidth: size, resizeHeight: size, resizeQuality: "high" });
   try {
     const c = document.createElement("canvas");
-    c.width = c.height = 16;
+    c.width = c.height = size;
     const g = c.getContext("2d")!;
     g.drawImage(bitmap, 0, 0);
-    const pixels = g.getImageData(0, 0, 16, 16).data;
+    return g.getImageData(0,0,size,size).data;
+  }finally{bitmap.close();}
+}
+export async function stamp(file: Blob) {
+    const pixels=await readStamp(file,16);
     let out = "";
     for (let i = 0; i < pixels.length; i += 4)
       out += Math.round((0.2126 * pixels[i]! + 0.7152 * pixels[i + 1]! + 0.0722 * pixels[i + 2]!) / 17).toString(16);
     return out;
-  } finally {
-    bitmap.close();
-  }
 }
 
 export function appearance(f: Forge, add: Add, change: Change, refresh: () => void) {
@@ -124,9 +126,9 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
   }
   function materials() {
     let choosing = false;
-    let open = false,
-      slot: Slot = "grass";
-    const closed = () => !open && !f.inXR;
+    let slot: Slot = "grass";
+    let channel = "color";
+    const closed = () => !f.materialsOpen && !f.inXR;
     const hide = () => closed() || choosing;
     const finish = () => palette().finishes?.[slot] ?? {};
     const water = () => slot === "water" || slot === "deep";
@@ -141,11 +143,11 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-open",
       hidden: () => f.inXR,
-      label: () => (open ? "Close materials" : "Edit materials ›"),
+      label: () => (f.materialsOpen ? "Close materials" : "Edit materials ›"),
       act: () => {
         choosing = false;
         layers.close();
-        open = !open;
+        f.materialsOpen = !f.materialsOpen;
       },
     });
     add({
@@ -166,6 +168,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         on: () => choice === slot,
         act() {
           layers.close();
+          library = false;channel = "color";
           slot = choice;
           choosing = false;
         },
@@ -194,10 +197,10 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     const sample = sampleBall(104, f.blockout.materialAtlas, refresh);
     add({
       id: "fg-mat-library",
-      hidden: () => hide() || water() || layers.visible(),
+      hidden: () => hide() || water(),
       label: () => (library ? "Close material library" : "Save & share material ›"),
       async act() {
-        library = !library;
+        layers.close();library = !library;
         if (library) await pick(saved[0]);
       },
     });
@@ -298,7 +301,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-preview",
       kind: "tile",
-      hidden: hide,
+      hidden: closed,
       label: () => (right ? "Light from right" : "Light from left"),
       picture: () => ball(baseColor(palette(), slot), finish(), palette().tile, right, water()),
       act() {
@@ -308,7 +311,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     });
     const layers = layerTools(
       add,
-      () => hide() || water() || library,
+      () => hide() || water(),
       () => f.inXR,
       () => baseColor(palette(), slot),
       () => finish().layers ?? [],
@@ -323,12 +326,35 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
           slot !== "gray" && slot !== "orange",
         ),
       (why) => f.refuse(why),
+      () => {library=false;},
     );
     const basics = () => hide() || layers.visible() || (library && !water());
+    const active = (key:string) => !basics() && channel === key;
+    for (const [id,label] of [["color","Color"],["pattern","Texture"],["noise","Noise"],["bump","Bump"],
+      ["reflect","Reflectance"],["preset","Presets"]] as const) {
+      add({id:"fg-mat-channel-"+id,label,
+        hidden:()=>closed()||(water()&&id!=="color"&&(slot==="deep"||!["bump","reflect"].includes(id))),
+        on:()=>active(id),
+        act(){choosing=false;layers.close();library=false;channel=id;}
+      });
+    }
+    for(const [i,m] of starterMaterials().entries()){
+      add({id:"fg-mat-starter-"+i,hidden:()=>!active("preset"),label:m.name,kind:"swatch",
+        color:()=>hex(m.layer.color!),
+        act:async()=>{
+          await edit(p=>applyMaterial(p,slot,m),slot!=="gray"&&slot!=="orange");
+          channel="color";
+          if(m.layer.layers)layers.open();
+          refresh();
+        }});
+    }
+    add({id:"fg-mat-starter-note",kind:"line",hidden:()=>!active("preset"),
+      label:"Replace this finish with an editable recipe. Undo restores the previous finish.",act(){}});
+
     add({
       id: "fg-mat-color",
       kind: "field",
-      hidden: basics,
+      hidden: () => !active("color"),
       label: () => "Base color · " + hex(baseColor(palette(), slot)),
       act: (value) => {
         if (!value || !/^#?[0-9a-f]{6}$/i.test(value.trim())) return f.refuse("Enter #RRGGBB.");
@@ -340,7 +366,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       slider(
         "fg-mat-" + name.toLowerCase(),
         name,
-        () => basics() || !f.inXR,
+        () => !active("color") || !f.inXR,
         () => (baseColor(palette(), slot) >> shift) & 255,
         (n) => tune({ color: (baseColor(palette(), slot) & ~(255 << shift)) | (n << shift) }),
         255,
@@ -348,12 +374,12 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         String,
       );
     }
-    const solid = () => basics() || water();
-    let picker = false;
+    const solid = () => !active("pattern") || water();
+    let picker = true;
     add({
       id: "fg-mat-choose",
       hidden: solid,
-      label: () => (picker ? "Close patterns" : "Browse patterns ›"),
+      label: () => (picker ? "Hide patterns" : "Browse patterns ›"),
       act() {
         picker = !picker;
       },
@@ -375,16 +401,16 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         },
       });
     }
-    let noise = false;
+    let noise = true;
     add({
       id: "fg-mat-noise",
-      hidden: solid,
+      hidden: () => !active("noise"),
       label: () => (noise ? "Close noise settings" : "Noise & gradient ›"),
       act() {
         noise = !noise;
       },
     });
-    const fold = () => solid() || !noise;
+    const fold = () => !active("noise") || !noise;
     add({
       id: "fg-mat-tint",
       kind: "field",
@@ -458,7 +484,9 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       slider(
         "fg-mat-" + key,
         label,
-        () => basics() || slot === "deep" || (water() && (key === "scale" || key === "mix")),
+        () => !(active(key==="bump"?"bump":key==="scale"||key==="mix"?"pattern":"reflect") ||
+          (active("color") && (key==="scale" || key==="mix"))) ||
+          slot === "deep" || (water() && (key === "scale" || key === "mix")),
         () => finish()[key] ?? (water() ? defaults[key] : start),
         (n) => tune({ [key]: n }),
         key === "scale" ? 400 : 100,
@@ -492,7 +520,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       hidden: () => f.inXR,
       label: () => (open ? "Close water tuning" : "Waves & riverbeds ›"),
       act() {
-        open = !open;
+        f.materialsOpen = !f.materialsOpen;
       },
     });
     add({
@@ -610,6 +638,11 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       () => weather()!.amount,
       (n) => forecast({ amount: n }),
     );
+    slider("fg-day-fog","Fog density",off,
+      ()=>weather()?.fog??Math.round((weather()?.amount??0)*({Rain:33,Snow:42,Ash:59,Dust:87,Fog:117}[weather()?.kind??"Fog"])/117),
+      n=>forecast({fog:n}));
+    add({id:"fg-day-fog-reset",label:"Use weather fog",hidden:()=>weather()?.fog===undefined,
+      act:()=>change(s=>{if(s.climate)delete s.climate.fog;})});
     slider(
       "fg-day-sound",
       "Weather sound",
@@ -678,7 +711,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       on: () => !!d()?.shadows,
       act: () => set({ shadows: !d()!.shadows }),
     });
-    add({ id: "fg-day-info", hidden: hide, label: "Walk to preview the sky and shadows.", kind: "line", act() {} });
+    add({ id: "fg-day-info", hidden: hide, label: "Sky and fog preview here. Walk to see shadows.", kind: "line", act() {} });
   }
   function slopes() {
     const hide = () => state().surface !== "natural";
@@ -708,13 +741,14 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     const b = f.blockout;
     const forest = () => land && b.layer === "forest";
     const mm = () => (land ? b.radius : Math.round(f.radiusM * 1000));
-    const active = () => (land ? b.tool === "land" && !b.roadActive : f.mode !== "off");
+    const active = () => (land ? b.tool === "land" && !b.roadActive && !(b.layer === "river" && b.riverMode === "rock") : f.mode !== "off");
     const set = (v: number) => {
       const n = Math.round(v / 250) * 250;
       if (!Number.isFinite(n) || n < (forest() ? 2000 : land ? 250 : 500) || n > 1000000)
         return f.refuse("Use a positive radius up to the recipe precision limit of 1 km.");
       if (land) {
         if (forest()) b.forestRadius = n;
+        else if (b.layer === "river" && b.riverMode === "layer") b.ribbonRadius = n;
         else b.landRadius = n;
       } else f.radiusM = n / 1000;
       f.resize(0);

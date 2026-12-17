@@ -1,0 +1,175 @@
+import * as T from "three";
+
+// Test both eyes once. The light's shadow pass and all gameplay still have
+// the complete batch. Only the colour draw uses the visible prefix.
+export class ViewInstances extends T.InstancedMesh {
+  private selected = -1;
+  private original = -1;
+  private readonly local = new T.Matrix4();
+  private readonly sphere = new T.Sphere();
+  private readonly wind: number;
+  // Local xyz + wind-expanded radius. Allocate for occupied slots, not
+  // every possible plant of every form. Swaps follow the GPU slot order.
+  private bounds = new Float64Array(0);
+  private boundCount = -1;
+  private boundVersion = -1;
+  private readonly source = new T.Sphere();
+  constructor(g: T.BufferGeometry, material: T.Material | T.Material[], capacity: number) {
+    super(g, material, capacity);
+    const flex = g.getAttribute("forgeFlex");
+    let margin = 0;
+    // Bound the wind shader at full strength, including transverse flutter.
+    if (flex) for (let i = 0; i < flex.count; i++)
+      margin = Math.max(margin, 1.02 * flex.getX(i) + .029);
+    this.wind = margin;
+  }
+
+  override setMatrixAt(i: number, matrix: T.Matrix4) {
+    this.boundingSphere = null;
+    return super.setMatrixAt(i, matrix);
+  }
+
+  override computeBoundingSphere() {
+    const g = this.geometry;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    this.source.copy(g.boundingSphere!);
+    const batch = (this.boundingSphere ??= new T.Sphere()).makeEmpty();
+    if (this.bounds.length < this.count * 4)
+      this.bounds = new Float64Array(4 * 2 ** Math.ceil(Math.log2(this.count)));
+    for (let i = 0; i < this.count; i++) {
+      this.getMatrixAt(i, this.local);
+      this.sphere.copy(this.source);
+      this.sphere.radius += this.wind;
+      this.sphere.applyMatrix4(this.local);
+      this.sphere.center.toArray(this.bounds, 4 * i);
+      this.bounds[4 * i + 3] = this.sphere.radius;
+      batch.union(this.sphere);
+    }
+    this.boundCount = this.count;
+    this.boundVersion = this.instanceMatrix.version;
+  }
+
+  private inView(i:number, scale:number, view:T.Frustum | T.FrustumArray) {
+    this.sphere.center.fromArray(this.bounds, i * 4).applyMatrix4(this.matrixWorld);
+    this.sphere.radius = this.bounds[i * 4 + 3] * scale;
+    return view.intersectsSphere(this.sphere);
+  }
+
+  // Plant and Studio instance indices are render slots. Paint, motion,
+  // physics and collision use stable identities in their original lists.
+  select(view: T.Frustum | T.FrustumArray) {
+    this.selected = -1;
+    if (!this.frustumCulled || !this.visible) return this.count;
+    const g = this.geometry;
+    // Preview uses direct array edits and bypasses selection. The version
+    // catches those edits on restore, even before the whole-batch test.
+    if (!this.boundingSphere || this.boundCount !== this.count ||
+        this.boundVersion !== this.instanceMatrix.version ||
+        !g.boundingSphere || !this.source.equals(g.boundingSphere)) this.computeBoundingSphere();
+    if (!view.intersectsObject(this)) return this.selected = 0;
+    if (this.count < 2) return this.count;
+    const scale = this.matrixWorld.getMaxScaleOnAxis();
+    const fade = g.getAttribute("forgeFade") as T.InstancedBufferAttribute | undefined;
+    let end = this.count, first = end;
+    for (let i=0; i<end;) {
+      if (this.inView(i, scale, view)) { i++; continue; }
+      // Skip invisible tail slots without reshuffling or uploading them.
+      while (--end > i && !this.inView(end, scale, view)) { /* skipped */ }
+      if (end === i) break;
+      first = Math.min(first, i);
+      for (let j = 0; j < 4; j++) {
+        const value = this.bounds[4 * i + j];
+        this.bounds[4 * i + j] = this.bounds[4 * end + j];
+        this.bounds[4 * end + j] = value;
+      }
+      swap(this.instanceMatrix, i, end);
+      if (this.instanceColor) swap(this.instanceColor, i, end);
+      if (fade) swap(fade, i, end);
+      i++;
+    }
+    if (first < this.count) {
+      upload(this.instanceMatrix, this.count);
+      this.boundVersion = this.instanceMatrix.version;
+      if (this.instanceColor) upload(this.instanceColor, this.count);
+      if (fade) upload(fade, this.count);
+    }
+    return this.selected = end;
+  }
+  override onBeforeRender() {
+    if (this.selected < 0) return;
+    this.original = this.count;
+    this.count = this.selected;
+  }
+  override onAfterRender() {
+    if (this.original >= 0) this.count = this.original;
+    this.original = -1;
+  }
+  resetView() { this.selected = -1; }
+}
+
+function swap(attr: T.InstancedBufferAttribute, a: number, b: number) {
+  const data = attr.array, n = attr.itemSize;
+  for (let j=0; j<n; j++) {
+    const v = data[a*n+j];
+    data[a*n+j] = data[b*n+j]!;
+    data[b*n+j] = v;
+  }
+}
+function upload(attr: T.InstancedBufferAttribute, count: number) {
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(0, count * attr.itemSize);
+  attr.needsUpdate = true;
+}
+
+// Three's exponential fog uses forward depth, not Euclidean distance.
+// Test the nearest corner for each eye so a wide patch at the edge of the
+// field of view survives until even its nearest part contributes < 0.1%.
+export function behindHaze(box:T.Box3, camera:T.Camera, depth:number) {
+  const cameras=(camera as T.ArrayCamera).cameras;
+  if(cameras) {
+    for (const c of cameras) if(!behindHaze(box,c,depth))return false;
+    return !!cameras.length;
+  }
+  const m=camera.matrixWorldInverse.elements;
+  return -(m[2]*(m[2]>0?box.max.x:box.min.x)+m[6]*(m[6]>0?box.max.y:box.min.y)+
+    m[10]*(m[10]>0?box.max.z:box.min.z)+m[14])>depth;
+}
+
+export class Visibility {
+  private hidden:TerrainMesh[]=[];
+  private bounds=new T.Box3();
+  private readonly single = new T.Frustum();
+  private readonly pair = new T.FrustumArray();
+  private readonly matrix = new T.Matrix4();
+  readonly stats = { total: 0, selected: 0 };
+  begin(group: T.Group, camera: T.Camera, fogDepth=Infinity) {
+    const view = (camera as T.ArrayCamera).isArrayCamera
+      ? this.pair.setFromArrayCamera(camera as T.ArrayCamera)
+      : this.single.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+          camera.coordinateSystem, camera.reversedDepth);
+    this.stats.total = this.stats.selected = 0;
+    for (const m of group.children) if (m instanceof ViewInstances && m.visible) {
+      this.stats.total += m.count;
+      this.stats.selected += m.select(view);
+    } else if(fogDepth<Infinity && m.visible && m instanceof TerrainMesh && m.geometry.boundingBox &&
+      behindHaze(this.bounds.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld),camera,fogDepth)) {
+      this.hidden.push(m);
+      m.visible=false;
+    }
+  }
+  end(group: T.Group) {
+    for(const m of this.hidden)m.visible=true;
+    this.hidden.length=0;
+    for (const m of group.children) if (m instanceof ViewInstances) m.resetView();
+  }
+}
+
+// The full chunk sphere still controls LOD. A much thinner box can reject
+// empty space above a slope without having to change detail distances.
+export class TerrainMesh extends T.Mesh {
+  private readonly box = new T.Box3();
+  override intersectsFrustum(view: T.Frustum | T.FrustumArray) {
+    const box = this.geometry.boundingBox;
+    return box ? view.intersectsBox(this.box.copy(box).applyMatrix4(this.matrixWorld)) : super.intersectsFrustum(view);
+  }
+}

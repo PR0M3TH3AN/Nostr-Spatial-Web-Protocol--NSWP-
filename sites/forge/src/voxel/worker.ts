@@ -5,6 +5,7 @@
  *
  * No world, kit or DOM dependency beyond a worker's own `postMessage`: this file can move into the kit as it is.
  */
+import { border,hillGrid,type Tile } from "./residency.js";
 import {distantIndices} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
@@ -17,19 +18,21 @@ export type PaintInput={positions:Float32Array;normals:Float32Array};
 export interface MeshJob {
   repaint?:Record<string,PaintInput>;
   job: number;
-  recipe: Recipe;
+  recipe?: Recipe;
+  revision?: number;
   transport?:Stroke;
   keys: string[];
   /** Also give each chunk's field digest (SHA-256 of its samples): for a trial comparing two loads. */
   digest?: boolean;
   preview?: boolean;
+  patches?: Record<string,Tile>;
 }
 
 export interface MeshAnswer {
   job: number;
   key: string;
   /** Null where the chunk holds no surface. */
-  mesh: { positions: Float32Array; normals: Float32Array; wear: Uint8Array; paint:Uint8Array; worn: boolean; fullCount: number; indices: ChunkMesh["indices"] } | null;
+  mesh: { bounds: number[]; positions: Float32Array; normals: Float32Array; wear: Uint8Array; paint:Uint8Array; worn: boolean; fullCount: number; indices: ChunkMesh["indices"] } | null;
   flow?:number[];
   weights?:Uint8Array;
   hillHit?: boolean;
@@ -42,11 +45,22 @@ export interface MeshAnswer {
 
 const fields = new BrushCache();
 
+type Resident = { revision:number; recipe:Recipe; field:ReturnType<BrushCache["prepare"]> };
+let resident:Resident|undefined;
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void };
 
 scope.onmessage = async (e) => {
-  const { job, recipe, keys, digest } = e.data;
-  const field = e.data.transport||e.data.repaint ? undefined : fields.prepare(recipe);
+  const { job, revision, keys, digest } = e.data;
+  // A worker's message port is FIFO. Capture the revision before the first
+  // await so a late simplification cannot swap in a newer recipe.
+  const prior=revision!==undefined && resident?.revision===revision ? resident : undefined;
+  const recipe=e.data.recipe??prior?.recipe;
+  if (!recipe) {
+    scope.postMessage({job,key:keys[0],error:"Missing terrain revision",mesh:null,fieldMs:0,meshMs:0,digest:null} satisfies MeshAnswer,[]);
+    return;
+  }
+  const field = e.data.transport||e.data.repaint ? undefined : prior?.field??fields.prepare(recipe);
+  resident=revision!==undefined && field ? {recipe,revision,field} : undefined;
   for (const key of keys) {
     try {
       const input=e.data.repaint?.[key];
@@ -61,7 +75,7 @@ scope.onmessage = async (e) => {
         scope.postMessage({job,key,flow,mesh:null,fieldMs:performance.now()-start,meshMs:0,digest:null} satisfies MeshAnswer,[]);
         continue;
       }
-      scope.postMessage(...(await make(job, recipe, key, field!, digest, e.data.preview)));
+      scope.postMessage(...(await make(job, recipe, key, field!, digest, e.data.preview, e.data.patches?.[key])));
     } catch (err) {
       scope.postMessage({ job, key, mesh: null, fieldMs: 0, meshMs: 0, digest: null, error: String((err as Error)?.message ?? err).slice(0, 200) || "Worker error" } satisfies MeshAnswer, []);
     }
@@ -69,30 +83,41 @@ scope.onmessage = async (e) => {
 };
 
 /** One chunk: its field, its surface, timed, and what to hand over without copying. */
-async function make(job: number, recipe: Recipe, key: string, field: ReturnType<BrushCache["prepare"]>, digest?: boolean, preview?:boolean): Promise<[MeshAnswer, Transferable[]]> {
+async function make(job: number, recipe: Recipe, key: string, field: ReturnType<BrushCache["prepare"]>, digest?: boolean, preview?:boolean, tile?: Tile): Promise<[MeshAnswer, Transferable[]]> {
   {
     const t0 = performance.now();
     const before = fields.hits;
-    const f = field(parseKey(key));
+    if (tile && digest) throw Error("Terrain digests require the original field.");
+    const chunk = tile ? {cx:tile.x/tile.span,cy:tile.cy,cz:tile.z/tile.span} : parseKey(key);
+    const cellMm = tile ? tile.span*1000/32 : recipe.grid.cellMm;
+    // Coarse profiles use the same signed brush operations. Caves stay exact.
+    const f = cellMm===recipe.grid.cellMm ? field(chunk) : undefined;
     const t1 = performance.now();
-    const m = !digest && f.crosses ? meshChunk(f, recipe.grid.cellMm,true) : null;
+    const m = !f && tile ? hillGrid(recipe,tile) : !digest && f?.crosses ? meshChunk(f, cellMm,true) : null;
 
     let mesh: MeshAnswer["mesh"] = null;
     const transfer: Transferable[] = [];
     if (m && m.indices.length) {
+      if(f && tile && tile.edges.some(e=>e>.25)) border(recipe,tile,m);
       const wear = m.wear;
-      const paint=surfaceWeights(recipe.studio?.marks,parseKey(key),m.positions,m.normals);
+      const paint=surfaceWeights(recipe.studio?.marks,chunk,m.positions,m.normals,tile?.span);
       if(m.relief)for(let i=0;i<m.relief.length;i+=2){
         paint[i*4+6]=m.relief[i]!;
         paint[i*4+7]=m.relief[i+1]!;
       }
       transfer.push(paint.buffer);
-      const indices = preview ? m.indices : await distantIndices(m,paint);
-      mesh = { paint, positions: m.positions, normals: m.normals, wear, worn: !!f.wear && wear.some(v => v > 0), indices, fullCount: m.indices.length };
+      const indices = preview ? m.indices : await distantIndices(m,paint,tile?.span);
+      const bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      for (let i=0; i<m.positions.length; i+=3) for (let k=0; k<3; k++) {
+        const v = m.positions[i+k]!;
+        bounds[k] = Math.min(bounds[k]!, v);
+        bounds[k+3] = Math.max(bounds[k+3]!, v);
+      }
+      mesh = { bounds, paint, positions: m.positions, normals: m.normals, wear, worn: !!f?.wear && wear.some(v => v > 0), indices, fullCount: m.indices.length };
       transfer.push(m.positions.buffer, m.normals.buffer, wear.buffer, indices.buffer);
     }
     const t2=performance.now();
-    const answer: MeshAnswer = { job, key, mesh, hillHit: fields.hits !== before, fieldMs: t1 - t0, meshMs: t2 - t1, digest: digest ? await sha256Hex(new Uint8Array(f.values.buffer)) : null };
+    const answer: MeshAnswer = { job, key, mesh, hillHit: fields.hits !== before, fieldMs: t1 - t0, meshMs: t2 - t1, digest: digest ? await sha256Hex(new Uint8Array(f!.values.buffer)) : null };
     return [answer, transfer];
   }
 }

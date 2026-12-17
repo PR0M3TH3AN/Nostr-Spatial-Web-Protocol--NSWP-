@@ -22,22 +22,44 @@ export async function checkForge(v, check, worlds = false) {
     });
   await page.waitForFunction(() => window.__nswpTest.state.forge.overview, null, { timeout: 5000 });
   const start = await state();
-  check("table stays put when the chamber disappears" + (worlds ? " after offer" : ""), await ev(() => {
+  check("table comes within reach after the chamber clears" + (worlds ? " after offer" : ""), await v.until(() => ev(() => {
     let scene = window.__nswpTest.console.group;
     while (scene.parent) scene = scene.parent;
-    return scene.getObjectByName("forge-terrain").matrixWorld.toArray()
-      .every((x, i) => x === window.__tableAtDoor?.[i]);
-  }));
+    const m = scene.getObjectByName("forge-terrain").matrixWorld.toArray();
+    const [x,z] = window.__nswpTest.where();
+    return m.slice(0,12).every((n,i) => n === window.__tableAtDoor?.[i]) &&
+      Math.abs(Math.hypot(m[12]-x,m[14]-z)-.86) < .015;
+  }), 4000));
   if (process.env.FORGE_PREVIEW) await page.screenshot({path:"/tmp/forge-tabletop.png"});
   check("no kit door on the table" + (worlds ? " after offer" : ""), start.mainDoor === null, start.mainDoor);
   check("headset tabletop, no doors or walking", start.scale === 0.017 && start.figure && !start.doors && !start.stand, start);
   if (!worlds) {
+    await ev(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, .95));
+    const reached = await v.until(() => ev(() => {
+      let scene = window.__nswpTest.console.group;
+      while (scene.parent) scene = scene.parent;
+      const m = scene.getObjectByName("forge-terrain").matrixWorld.elements;
+      const [x,z] = window.__nswpTest.where();
+      return Math.hypot(m[12]-x,m[14]-z) < .76;
+    }), 2500);
+    await ev(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, 0));
+    const pulled = await state();
+    check("pulling the table leaves the visitor, scale and world unchanged", reached &&
+      pulled.at.every((x,i) => x===start.at[i]) && pulled.scale===start.scale &&
+      pulled.root===start.root, pulled);
     await ev(() => {
       window.__xr.quaternion.set(-Math.sin(Math.PI/12),0,0,Math.cos(Math.PI/12));
       const l = window.__xr.controllers.left;
       l.position.set(-.06,1.3,-.32);
       l.quaternion.set(0,0,Math.SQRT1_2,Math.SQRT1_2);
     });
+    // The open sheet occupies the compass position. Check the new
+    // arrival state first, then the unobstructed compass on dismissal.
+    check("Forge palette opens on the wrist after crossing",await v.until(async()=>{
+      const {menu}=await state();
+      return menu.open && menu.mount==="wrist" && menu.section==="forge";
+    },4500), (await state()).menu);
+    await ev(() => window.__nswpTest.console.pressLabelled("Close"));
     check("XYZ follows the raised forearm above the arch", await v.until(() => ev(() => {
       const t = window.__nswpTest.console;
       const dial = t.group.getObjectByName("forge-wrist-axes");
@@ -125,8 +147,6 @@ export async function checkForge(v, check, worlds = false) {
     if (label === "Raise") check("Raise selected", mode === "add", mode);
     await capture(label);
   }
-  await ev(() => window.__nswpTest.console.pressLabelled("Close"));
-  check("dismiss keeps the brush active", !(await state()).menu.open && (await state()).mode === "add", await state());
   await ev(() => {
     window.__xr.quaternion.set(0, 0, 0, 1);
     const l = window.__xr.controllers.left;
@@ -148,5 +168,9 @@ export async function checkForge(v, check, worlds = false) {
     }, 8500),
     await state(),
   );
+  const drawing = await state();
+  check("wrist stays open while painting with a lowered arm", drawing.menu.open && drawing.menu.arm==="left" && drawing.menu.section==="forge", drawing.menu);
+  await ev(() => window.__nswpTest.console.pressLabelled("Close"));
+  check("dismiss keeps the brush active", !(await state()).menu.open && (await state()).mode === "add", await state());
   check("no errors", !v.errors.length, v.errors);
 }

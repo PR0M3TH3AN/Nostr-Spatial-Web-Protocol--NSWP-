@@ -1,0 +1,138 @@
+import * as T from "three";
+import type { Site } from "./fx-data.js";
+
+export const reflectionGLSL = `
+ uniform samplerCube roomCube;
+ uniform mat4 roomInverse;
+ uniform vec3 roomCentre,roomExtent;
+ uniform bool roomReady;
+ vec3 localReflection(vec3 eyeVec,vec3 norm,float rough,vec3 sky){
+   if(!roomReady)return sky;
+   vec3 eyeWorld=cameraPosition-(vec4(eyeVec,0.)*viewMatrix).xyz;
+   vec3 offset=(roomInverse*vec4(eyeWorld,1.)).xyz-roomCentre;
+   if(any(greaterThan(abs(offset),roomExtent)))return sky;
+   vec3 dir=reflect(-normalize(eyeVec),norm);
+   vec3 ray=mat3(roomInverse)*(vec4(dir,0.)*viewMatrix).xyz;
+   vec3 edge=(roomExtent-sign(ray)*offset)/max(abs(ray),vec3(.00001));
+   vec3 hit=offset+ray*min(edge.x,min(edge.y,edge.z));
+   return textureLod(roomCube,hit,clamp(rough*5.,0.,5.)).rgb;
+ }`;
+
+function capture(s: Site) {
+  const target = new T.WebGLCubeRenderTarget(128, { minFilter: T.LinearMipmapLinearFilter, generateMipmaps: false });
+  const camera = new T.CubeCamera(0.05, 65, target);
+  camera.coordinateSystem = T.WebGLCoordinateSystem;
+  camera.updateCoordinateSystem();
+  camera.position.set(s.x, s.y, s.z).multiplyScalar(0.001);
+  camera.updateMatrixWorld();
+  return { target, camera, face: 0 };
+}
+// Explicit allowlist, in model space. Capture never enters the visitor's scene or kit render hooks.
+export class LocalReflection {
+  readonly uniforms = {
+    roomCube: { value: null as T.Texture | null },
+    roomInverse: { value: new T.Matrix4() },
+    roomCentre: { value: new T.Vector3() },
+    roomExtent: { value: new T.Vector3() },
+    roomReady: { value: false },
+  };
+  private live?: T.WebGLCubeRenderTarget;
+  private job?: ReturnType<typeof capture>;
+  private site?: Site;
+  private wait = -1;
+  private scene = new T.Scene();
+  private fill = new T.HemisphereLight(0xfff7e0, 0x8a8279, 1.8);
+  private key = new T.DirectionalLight(0xffefcb, 1.5);
+  completed = 0;
+  faces = 0;
+  error = false;
+  constructor() {
+    this.scene.matrixWorldAutoUpdate = false;
+    this.key.position.set(4, 6, 3);
+    this.scene.add(this.fill, this.key);
+  }
+  schedule(site?: Site, reset = false) {
+    this.job?.target.dispose();
+    this.job = undefined;
+    this.site = site;
+    this.wait = site?.kind ? 0.45 : -1;
+    this.error = false;
+    if (!site || reset) {
+      this.live?.dispose();
+      this.live = undefined;
+      this.uniforms.roomReady.value = false;
+      this.uniforms.roomCube.value = null;
+    }
+  }
+  get status() {
+    return this.error
+      ? "Sky fallback"
+      : this.job
+        ? "Face " + (this.job.face + 1) + " / 6"
+        : this.wait >= 0
+          ? "Queued"
+          : this.live
+            ? "Baked"
+            : "Sky";
+  }
+  step(renderer: T.WebGLRenderer, model: T.Group, dt: number, objects: () => T.Object3D[], sky: number | T.Color) {
+    if (!this.site) return;
+    const u = this.uniforms;
+    model.updateWorldMatrix(true, false);
+    u.roomInverse.value.copy(model.matrixWorld).invert();
+    if (this.wait < 0 || (this.wait -= dt) > 0) return;
+    this.wait = 0;
+    const target = renderer.getRenderTarget(),
+      face = renderer.getActiveCubeFace(),
+      level = renderer.getActiveMipmapLevel();
+    const xr = renderer.xr.enabled,
+      shadows = renderer.shadowMap.enabled;
+    const ready = u.roomReady.value;
+    const restore: T.Object3D[] = [];
+    try {
+      const j = (this.job ??= capture(this.site));
+      this.key.updateMatrixWorld();
+      this.scene.background = new T.Color(sky);
+      this.fill.intensity = 0.5 + this.scene.background.g * 1.6;
+      this.key.intensity = 0.3 + this.scene.background.r * 1.7;
+      // Borrow only direct children without reparenting or copying GPU buffers.
+      for (const m of objects()) {
+        if (m.matrixAutoUpdate) m.updateMatrix();
+        m.matrixWorld.copy(m.matrix);
+        this.scene.children.push(m);
+        restore.push(m);
+      }
+      renderer.xr.enabled = false;
+      renderer.shadowMap.enabled = false;
+      u.roomReady.value = false;
+      j.target.texture.generateMipmaps = j.face === 5;
+      renderer.setRenderTarget(j.target, j.face);
+      renderer.clear();
+      renderer.render(this.scene, j.camera.children[j.face] as T.Camera);
+      this.faces++;
+      if (++j.face === 6) {
+        const s = this.site;
+        u.roomCentre.value.copy(j.camera.position);
+        u.roomExtent.value.set(s.w, s.h, s.d).multiplyScalar(0.0005);
+        this.completed++;
+        this.live?.dispose();
+        this.live = j.target;
+        u.roomCube.value = j.target.texture;
+        this.wait = -1;
+        this.job = undefined;
+      }
+    } catch {
+      this.error = true;
+      this.job?.target.dispose();
+      this.job = undefined;
+      this.wait = -1;
+    } finally {
+      this.scene.children.length -= restore.length;
+      for (const m of restore) m.updateMatrixWorld(true);
+      renderer.setRenderTarget(target, face, level);
+      renderer.xr.enabled = xr;
+      renderer.shadowMap.enabled = shadows;
+      u.roomReady.value = ready || !!this.live;
+    }
+  }
+}

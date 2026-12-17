@@ -1,24 +1,39 @@
 # Forge Alpha
 
+**[Split Falls](kits.md#layered-waterfalls).** Open `/?recipe=/split-falls.json` or select **Split Falls · Layered streams** in Worlds. Try **Water → River & falls → Rocks** and drag a boulder. Switch to **Layer** to draw another stream over it without widening the ravine.
+
+**Large worlds (experimental).** In **Worlds**, change **New world size** to **320 m** before creating a world, open `/?size=320` for a blank map, or choose **Bellwater Pass · Edit 320 m** to edit a copy of the showcase including its trees. The normal default is 64 m. Switching size applies to new maps only. Use a 64 m source for miniature skyboxes.
+
+**Bellwater Pass · walking preview.** Open `/?example=highlands` on a Forge build to explore a 320 × 320 m landscape. From the village, look left for the pier and cascade, then head northwest to the second ridge or southeast for the pass through the hill. Use the arch for VR and the performance monitor. Return to `/` for the editor. This preview runs locally from a bundled seed and never replaces your draft.
+
+
 **Desktop workspace.** The top bar holds Worlds, history, view controls, Comments, Team, HUD, Editor and Explore. The arch stays in the upper right. Select a tool on the left to draw straight away. The right panel shows that tool’s properties. Use the small row above the canvas for snapping, tracing and other frequent adjustments. Close the panel with Done to keep drawing, or open Editor for the full settings. On compact screens the controls fold back into the scrollable strip.
 
-**[Plants and roads](kits.md#design-a-plant).** Use **Plant → Design** for a species, **Make unique** for a single plant and **Nature** for whole groves. Choose **Paint → Roads** for terrain-following streets. Select a road finish in **Materials** and save designs through **Kits**. The same controls are available on the wrist.
+**[Plants and roads](kits.md#design-a-plant).** Use **Plant → Design** for a species, **Make unique** for a single plant and **Plant → Forest** for whole groves. Choose **Paint → Roads** for terrain-following streets. Select a road finish in **Materials** and save designs through **Kits**. The same controls are available on the wrist.
 
 **Start at a desk.** A blank editor opens in **Overview**. Choose **Room** and drag a rectangle at least 3 m across in each direction. The mint threshold shows the entrance. Without a nearby floor it faces the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
 
-**On a phone** the blank studio opens in Edit. Slide the tool strip or choose **Worlds** to browse. **In VR** the blank editor starts in God’s eye with a tabletop landscape and no preset doors. Grip to move it, then spread both grips to zoom. Choose **Ground** to walk. Turn the wrist toward you and choose the Forge tile for Editor or My Worlds. The large wrist tiles use the desktop toolbar icons. Co-op is under Team. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+**First sign-in on desktop** shows a short introduction to playing Forge worlds with [BitBrowser](https://browser.bitblocks.network/). Dismiss it once per account in each browser.
+
+**On a phone** choose **Continue on mobile** to open the editor. Slide the tool strip or choose **Worlds** to browse. **In VR** the blank editor starts in God’s eye with a tabletop landscape and no preset doors. Grip to move it, then spread both grips to zoom. Choose **Ground** to walk. The editor palette opens on the wrist. Aim at it to see the ray. Hold the trigger and move your hand sideways to adjust a slider. Text entry opens a compact keyboard with the palette. The large wrist tiles use the desktop toolbar icons. Co-op is under Team. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return.
 
 ## Editor and play
 
-On desktop **Escape** or **F2** returns from Explore. Escape closes an active dialogue first. **Settings** on the left opens **World Settings**. On the wrist choose **Settings** at the bottom of the tool rail. **Portable items** governs play in this world. Save the world and review its visitor policy before sharing. Explore offers **Bag** when allowed. The editor always stows portable items. The editor reserves A and X for increasing and decreasing brush size. Hold to repeat. At a desk, Shift + wheel adjusts a brush and the wheel alone zooms the overview. Jump is available during play.
+On desktop the **key below Esc** (unshifted backquote) toggles the BitPortal HUD just like the Arch in Edit, Explore and games. Use the toolbar for editing, the wrist in VR and game buttons for actions like the Field journal. **Escape** or **F2** returns from Explore. Escape closes an active dialogue first. **Settings** on the left opens **World Settings**. On the wrist choose **Settings** at the bottom of the tool rail. **Portable items** governs play in this world. Save the world and review its visitor policy before sharing. Explore offers **Bag** when allowed. The editor always stows portable items. The editor reserves A and X for increasing and decreasing brush size. Hold to repeat. At a desk, Shift + wheel adjusts a brush and the wheel alone zooms the overview. Jump is available during play.
 
-Select **Sky** and enable **Sky & clouds** for time, cover, size, stretch, pattern, drift and haze. Choose a weather type directly. On the wrist, tool tiles and their controls share one canvas. Smaller layouts or enlarged type can stack the controls. The Quest system controls its own safety boundary.
+Select **Sky** and enable **Sky & clouds** for time, cover, size, stretch, pattern, drift and haze. Preview the sky and fog while editing. Select rain, snow, dust or ash and adjust **Fog density** independently, or choose Fog alone. **Use weather fog** restores the automatic density. On the wrist, tool tiles and their controls share one canvas. Smaller layouts or enlarged type can stack the controls. The Quest system controls its own safety boundary.
 
 Use **Surfaces** to select a structure and change its finish. **Paint** applies a texture to land. **Materials** adjusts shared recipes. **Water** collects shore, wave, river and sea controls. **Studio** builds [reusable models](kits.md#studio-workbench).
 
+Forge starts without background music. Sound effects, environmental sounds, voices and personal music keep their own settings. A **Next track** cue or its preview starts the playlist. Changing between Edit and Explore stops it.
+
+## Display controls
+
+In Edit, use **Fullscreen** beside the view tools to fill the window or leave fullscreen. The four arrows collapse to an icon on smaller desktops. **VR** appears next to it only when the browser reports support for immersive VR. Both use the same kit actions as the Arch. A headset session can still be declined. The controls disappear while in VR.
+
 ## Check VR performance
 
-Open **Forge → Settings → Performance monitor** on the wrist. It closes the menu and places a small readout above and left of centre. The same switch turns it off. It stays on in the editor’s Explore mode, suspends while menus or the airlock cover the scene and resets on exit from VR. It starts off each session. It never travels in a save, preview or published world.
+Open **Forge → Settings → Performance monitor** on the wrist. The [kit’s View tab](../../docs/vr-performance.md) controls the same display, including during a visit to a published world. It closes the menu and places a small readout above and left of centre. The same switch turns it off. It stays on in the editor’s Explore mode, suspends while menus or the airlock cover the scene and resets on exit from VR. It starts off each session. Your choice never travels in a save, preview or published world.
 
 - **FPS** counts completed WebXR app frames over the last half second. **Hz** appears when the browser reports the session rate. **Peak** is the longest interval between those frames. At 72 Hz a frame has about 13.9 ms. A jump toward 28 ms can reveal a hitch even when the average looks good. These timings cannot measure compositor delivery or GPU time.
 - **Tris and calls** are the renderer’s latest frame totals across the indicated views, including the monitor and any shadow work. No multiplication by eye count is needed.
@@ -45,9 +60,9 @@ Choose a terrain tool and adjust its properties on the right. In VR adjust the s
 
 In God’s eye the black figure at the edge is 1.8 m tall. On a flat overhead map it faces the screen for readability. Tilt the map or use the headset to see it standing on its base. The monochrome XYZ compass follows the map orientation in the lower right of the desktop viewport. In VR, raise either forearm to see it above the arch while the menu is closed. Y is up. Choose **XYZ** on the toolbar or **Scale figure & XYZ** on the wrist to hide both guides. The guides never become part of the world or its door preview.
 
-Coming through the editor door in VR, the model waits just beyond the sill. Grip to bring it closer or use **Fit landscape to view**. A direct headset visit starts with the model close at hand. Published games keep their own player entrances.
+Coming through the editor door in VR, the miniature waits beyond the sill until the chamber clears, then settles within reach. Pull the left stick back to bring the table closer or push forward to move it away. Aim away from the palette when doing this. **Fit** recentres the table in front of you at its original scale. Published games keep their own player entrances.
 
-Turn your wrist and press **Forge**. Choose **Room**, **Raise** or **Water** on the left, then adjust the controls on the right. Snap, Hints and Trace appear between the panels when available. Scroll the inspector with the thumbstick. The tool rail stays in place. Press **Done** to draw with the trigger and **Forge** to resume adjusting. The top bar includes **Worlds** for saves, **Team** for co-op and **Explore** for play. Use the arch for BitPortal. The larger text setting keeps the grouped list with **Build → Room** and **Terrain → Add ground**.
+Turn your wrist and press **Forge**. Choose **Room**, **Raise** or **Water** on the left, then adjust the controls on the right. Snap, Hints and Trace appear between the panels when available. Point at the inspector and move the stick vertically to scroll. Aim beside or between panels and hold the trigger to draw. Lowering your arm keeps the palette open. **Done** simply puts it away. A translucent sphere shows the current brush. Move the left stick left or right to shrink or grow it. For placement tools this adjusts the marker without resizing the object. For painting, it changes the area covered without resizing plants. The top bar includes **Worlds** for saves, **Team** for co-op and **Explore** for play. Use the arch for BitPortal. The larger text setting keeps the grouped list with **Build → Room** and **Terrain → Add ground**.
 
 Open **Overview**. With **Pan** selected, drag to move the landscape and double-click open ground to stand there. Scroll at the point you want to inspect. Right-drag or hold Shift and drag to orbit and tilt. Middle drag pans even with a brush selected. **Fit** restores the overhead view. On touch, use two fingers to pan, pinch and turn, **Tilt** to switch angle, then **Walk** and tap open ground. In VR use the grips to move and scale the miniature and **Walk** to land.
 
@@ -184,6 +199,8 @@ Edits autosave on this browser. Browser storage is plaintext and scoped by accou
 
 ## Authoring
 
+[Paint fire, animate a gate or a gust, and share the effects](effects.md) with the Pump House examples.
+
 | Control | How to use it |
 | --- | --- |
 | Editor → Build | Choose Room, Wall or Floor. Hold a trigger, drag a mouse or drag a finger. Release to commit the preview. Choose **Snap** to switch to **Free** or press **G** on desktop. In VR use **Build → Snap to grid**. |
@@ -196,8 +213,9 @@ Edits autosave on this browser. Browser storage is plaintext and scoped by accou
 | Lighting | Place a point light on a surface. Adjust its height, tint, power and range. Set the plain sky color, ambient fill and sun strength, azimuth and elevation. |
 | Editor → Kits | Preview Studio, Orchard, Fjord, Neon or Atrium. Apply paint independently of building settings, Raise and Dig. Pin a selected brush color in Build to protect it from later palette swaps. |
 | Mix and share | Mix individual colors, capture the current setup under a name, copy a code or paste one to preview. The custom tile lasts for this session. Keep the code to reuse the tools. [Design and limits](kits.md) |
-| Water, Paint and Nature | Draw ponds, rivers, forests or ground materials. Set wind, gusts and sound choices. [Landscape controls](kits.md#water-planting-and-wind) |
-| Plant | In Terrain, paint oaks, pines, ferns or patches of grass. Select Erase plants to clear an area. On desktop, put tools away and use Plant to cycle brushes. |
+| Water, Paint and Nature | Draw ponds, rivers or ground materials. Set wind, gusts and sound choices. [Landscape controls](kits.md#water-planting-and-wind) |
+| Plant | Choose Trees, Plants or Forest. Use [ and ] or Brush radius for coverage and Plant size for individual scale. Set the forest mix before painting or apply it to the last forest. |
+| Materials | [Edit a material](kits.md#make-and-share-a-material) by channel. Try Fired brick or Oak boards under Presets and edit the resulting layers. |
 | Erode | Paint **Runoff** along a dry channel or **Strata** across a cliff. Tap the pattern or strength to cycle it. Use **Natural ground**, **Rock slope** and **Rock layers** in Terrain to change the material blend. |
 | Terrain | Choose Add ground, Dig, Smooth or Erode. Change brush radius with the buttons or scroll at ground level. B or Y undoes while editing. Desktop also supports Ctrl/Cmd+Z and redo. |
 | God’s eye | In VR hold one grip to translate and two to scale and rotate. Tracked fingertip pinches can grab the model. On a flat screen drag with no brush active, pinch and twist, or scroll to zoom. |
@@ -222,7 +240,7 @@ A public link opens as a copy after you confirm. A file host can see a request f
 ## Implementation and limits
 
 - Existing voxel recipes retain their hashes. The optional `studio` field stores bounded parametric brushes, local rotations, room connections, point lights and global settings. World units are integer millimetres. Scaling the shared terrain group leaves the recipe unchanged. The history of the layout and strokes supports undo during the session. Saved revisions preserve the scene and terrain strokes.
-- The default 64 × 64 m workspace supports 256 brushes, four unshadowed point lights, 96 trees and 320 grass patches. Rectangular brushes use one instanced mesh with up to two additional batches for roofs. Traced shapes share a separate indexed mesh. Collision and picking check individual brush bounds before testing their solids. The grid shader attenuates lines as they approach subpixel width. Shader compilation and fill cost still need real Quest profiling.
+- The default 64 × 64 m workspace supports 256 brushes, four unshadowed point lights, 3,072 trees and 16,384 ground-cover patches. Paint forest saves a path and species settings instead of recording each generated plant. Individual placements still count toward [file and sync limits](storage.md). Rectangular brushes use one instanced mesh with up to two additional batches for roofs. Traced shapes share a separate indexed mesh. Collision and picking check individual brush bounds before testing their solids. The grid shader attenuates lines as they approach subpixel width. Shader compilation and fill cost still need real Quest profiling.
 - The BitLogin world signer derives the NSWP-12 addresses, encrypts and signs the revisions, per-world heads and library index. Forge checks signatures, owner, address, decrypted contents and recipe hash. Each save takes three to six slot writes. Confirmations depend on relay retention and availability. Save limits can delay a retry. Files is the private fallback for larger recipes.
 - The library permits up to 512 rows subject to the compressed index fitting one save. A revision can use four 30,500-character compressed base64 parts. File import is limited to 1 MiB. Public posts have a 20,800-character Base64 budget for an inline file or the release index. No signing keys belong in Forge.
 - A public revision uses an ordinary kind 1 post with a Forge origin tag and an author-scoped project identifier. A private latest address uses kind 37304. Public posts do not provide a replaceable public naddr.
@@ -256,6 +274,25 @@ Open **My Worlds → Woodland Dive** in the editor, then **HUD → Ranger radio 
 In **HUD → Ranger radio**, rename Mira, choose another station or change her directions. **Trail after refill** cycles through alternate-text signs on other channels and Off. Keep the channel dedicated to the marker if you want Mira to control its first activation. **Switch to radio only** removes the actor settings. Undo restores them. A missing station, a blocked shore or a world with NPCs disabled skips actor placement.
 
 **Dictate greeting** checks browser recognition support. Start explicitly after reviewing where processing happens. Your browser may send audio to its provider if local recognition is unavailable. Stop within 15 seconds or wait for the time limit. Review the draft, replace the text or listen to it before choosing **Use as greeting**. Discard it or exit the inspector to cancel. Forge stores only the accepted text with the world. Manual typing remains available.
+
+### Write a conversation
+
+Open an editor copy of Woodland Dive. Choose **HUD → Ranger radio → Dialogue** on the desktop or wrist. Try making a second destination at the spring.
+
+1. Open **Greeting → Add reply**. Enter “Where is the orchard?” or dictate the reply. Choose **Leads to → Create linked line** and write “Follow the apple trees upstream.” You can link back to Greeting, another line or End. Confirm any removal of lines that would become unreachable.
+2. Use **After refill** to reserve the reply for players who have refilled here. A trail sign is optional. **Also mark trail** needs a linked sign and a successful refill. **Require signal** adds a separate condition. Zero clears it.
+3. Set **Reply event** to 7. In **HUD → Director rules** add a **Dialogue reply** rule for event 7. Set its output to the channel of an orchard sign. Enable **Once per play** if you only want the first answer to change it.
+4. In **Rehearse conversation**, try the first visit and a refill. Switch test signals on to check the branches. The preview shows the event without changing the world. Enter **Explore** to test the actual sign and check **Last play** afterwards.
+
+The world stores up to 12 lines of 120 characters and four 56-character replies per line. A line can have a different version for a returning player, a refill or a marked trail. Greeting and directions share the existing ranger fields. **Ranger radio → Station responses** edits the low-air warning, successful refill and reasons a refill failed. Accepted text travels with the world. Rehearsal and editor playtests start fresh.
+
+### Save a visit
+
+Open [Woodland Dive in Play](https://forge.bitblocks.network/woodland-dive), surface at Mira’s station and open **Field journal**. Choose **Save progress**. Guests using this browser share one local slot for the current version. With BitLogin unlocked the journal keeps a local copy and attempts an encrypted account save. Check the confirmation before switching devices. In the same version of the game on the second device, sign in to the same account, return to the station and choose **Resume saved progress**. You can keep playing without loading a checkpoint.
+
+For a multiplayer checklist, add [room objectives](effects.md#room-objectives) under Game HUD. The active room keeps the result when another player takes over. [Save completed goals](effects.md#return-with-a-team) to resume after the last player leaves, even when a different person hosts next time.
+
+The journal restores the tank, filters, warning, station refill, greeting, accepted trail and one-time rule history. It restores the trail display when the channel is isolated from moving models, effects, zones and interactive panels. It leaves your position, health, stamina and shared machines alone. A different revision or remix starts separately. The editor never reads or writes a visitor checkpoint. See [storage](storage.md#player-checkpoints).
 
 ### Adding speech to a kit world
 

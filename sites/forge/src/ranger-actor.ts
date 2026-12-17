@@ -6,7 +6,7 @@ import type { Forge } from "./forge.js";
 import type { Sign } from "./signs.js";
 import type { Ranger, RangerRadio } from "./ranger.js";
 import type { radioFor } from "./ranger-radio.js";
-import { stationTalk, trailChoice } from "./ranger-talk.js";
+import { stationHost, stationTalk, trailChoice } from "./ranger-talk.js";
 
 // Resolve once on entering Play. Do not sample the field during animation.
 function perch(f: Forge, p: Sign) {
@@ -32,7 +32,7 @@ function perch(f: Forge, p: Sign) {
     const y = f.groundBelow(r, x, z, base / 1000 + 1.6);
     if (y === null || (b.plan?.level(x * 1000, z * 1000) ?? -32768) > y * 1000) continue;
     if (
-      f.volumes.clear(x, y, z, 1.75) &&
+      b.planting.clear(x, y, z, 1.75) && f.volumes.clear(x, y, z, 1.75) &&
       b.clear(x, y, z, 1.75) &&
       f.displays.clear(x, y, z, 1.75) &&
       f.eyeClear(r, x, y + 1.6, z)
@@ -64,31 +64,32 @@ export function spawnRanger(
   body.add(reach);
   const facing = () => Math.atan2(x - kit.head.x, z - kit.head.z);
   guide.head.rotation.y = facing();
-  function place() {
-    body.position.set(x, y - f.groundOffset, z);
-    guide.head.position.copy(body.position);
-    guide.head.position.y += DOCENT_STANDING_EYES;
-  }
-  place();
-  kit.scene.add(guide.group, body);
+  // Only the animation is throttled. Parent the rig and the hit capsule
+  // together so the floor, eyes and target move in the very same frame.
+  body.position.set(x, y, z);
+  guide.head.position.set(x, y + DOCENT_STANDING_EYES, z);
+  guide.group.name = "forge-station-figure";
+  f.group.add(guide.group, body);
+  const distance = () => (x-kit.head.x)**2 + (z-kit.head.z)**2 +
+    (guide.head.position.y - f.groundOffset - kit.head.y)**2;
   let disposed = false,
     ready = false,
     elapsed = 0;
   void guide.ready.then((ok) => {
     if (!disposed) ready = ok;
   });
-  const closeBy = () => !disposed && available() && guide.head.position.distanceToSquared(kit.head) <= 9;
+  const closeBy = () => !disposed && available() && distance() <= 9;
   const trail = trailChoice(
     closeBy,
-    () => !!a.trail && refilled(),
-    () => f.displays.signals.revealTrail(a.trail!),
+    refilled,
+    () => { if (a.trail) f.displays.signals.revealTrail(a.trail); },
   );
   // The kit's listener already follows the camera in this context. Only the source moves.
   let output: PannerNode | undefined;
   function position() {
     if (!output) return;
     output.positionX.value = x;
-    output.positionY.value = guide.head.position.y - 0.1;
+    output.positionY.value = guide.head.position.y - f.groundOffset - 0.1;
     output.positionZ.value = z;
   }
   function say(text: string, caption = false) {
@@ -122,9 +123,8 @@ export function spawnRanger(
       },
     },
     host: {
-      state: (thing, key) =>
-        thing === "station" && key === "phase" ? (ranger.greeted ? trail.phase() : "first") : undefined,
-      play: trail.play,
+      ...stationHost(a, closeBy, () => ranger.greeted, trail,
+        ch => f.displays.signals.active(ch), cue => f.displays.signals.rules?.reply(cue)),
       say,
     },
   });
@@ -132,6 +132,7 @@ export function spawnRanger(
     get open() {
       return talk.isOpen;
     },
+    restore(marked:boolean) { if (talk.isOpen) talk.close(); trail.restore(marked); },
     get accepted() {
       return trail.accepted;
     },
@@ -143,11 +144,8 @@ export function spawnRanger(
       if (closeBy()) talk.open();
     },
     update(dt: number, covered: boolean) {
-      if (body.position.y !== y - f.groundOffset) {
-        place();
-        position();
-      }
-      const dist = guide.head.position.distanceToSquared(kit.head);
+      if (output && output.positionY.value !== Math.fround(guide.head.position.y - f.groundOffset - 0.1)) position();
+      const dist = distance();
       if (covered || dist > 9 || !available()) {
         if (talk.isOpen) talk.close();
         radio.stopActor();

@@ -1,9 +1,14 @@
-import { worldSigner, publishItem } from "nswp-sdk/three";
+import { MODEL_BUDGET } from "@nswp/core";
+import { PartTransform } from "./studio-transform.js";
+import { MeshEdit } from "./studio-edit.js";
+import { handlePoint, studioGrip } from "./studio-grip.js";
+import { worldSigner, publishItem, fitToSize, heldModelOn, holdInHand, howHeld, palmOnGrip } from "nswp-sdk/three";
 import { account, Cloud } from "./cloud.js";
 import * as T from "three";
 import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
 import { cameraPose } from "./overview.js";
+import { removeLastCopy } from "./fx-tools.js";
 import { Parts } from "./studio-mesh.js";
 import { Draft, draftKey, dimensions, finishes, forms, limit } from "./studio-model.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -11,6 +16,7 @@ import type { UiAction } from "nswp-sdk/ui";
 class Turntable {
   root = new T.Group();
   parts = new Parts();
+  grip = new T.Mesh(new T.SphereGeometry(0.012, 10, 6), new T.MeshBasicMaterial({ color: 0x5af3eb, depthTest: false }));
   outline = new T.Box3Helper(new T.Box3(), 0xffe4ab);
   base = new T.Mesh(new T.CylinderGeometry(0.31, 0.32, 0.016, 64), new T.MeshStandardMaterial({ color: 0x27292e }));
   grid = new T.PolarGridHelper(0.3, 24, 6, 64, 0x585858, 0x464646);
@@ -24,10 +30,14 @@ class Turntable {
     rim.position.set(1, 0.6, -0.9);
     key.target = rim.target = this.root;
     this.root.add(this.parts.group, this.base, this.grid, key, rim, new T.HemisphereLight(0xfff8ef, 0xebcab7, 1.25));
-    this.parts.group.add(this.outline);
+    this.grip.renderOrder = 10;
+    this.grip.name = "forge-grip";
+    this.parts.group.add(this.outline, this.grip);
   }
   dispose() {
     this.root.removeFromParent();
+    this.grip.geometry.dispose();
+    this.grip.material.dispose();
     this.outline.dispose();
     this.grid.dispose();
     this.base.geometry.dispose();
@@ -38,6 +48,10 @@ class Turntable {
 
 export class Workbench {
   readonly draft = new Draft();
+  readonly transform = new PartTransform();
+  moving=false;
+  private waitForRelease=false;
+  readonly edit = new MeshEdit(this.draft,()=>this.update(),text=>this.f.warning(text));
   view?: Turntable;
   private screen: string | number = "";
   private saved = "";
@@ -57,12 +71,58 @@ export class Workbench {
   get active() {
     return this.f.panel === "studio" && !this.f.playing && this.f.view.active;
   }
+  private preview?: { side: "left" | "right"; controller: T.Object3D; follow(): void; release(): void };
+  private stopPreview() {
+    this.preview?.release();
+    this.preview = undefined;
+  }
+  private tryHand(side: "left" | "right") {
+    const v = this.view, current = this.preview?.side;
+    this.stopPreview();
+    if (current === side || !v?.xr || !this.draft.model.grip) return;
+    const controller = this.f.studioController(side);
+    if (!controller) throw Error("Wake the " + side + " controller first.");
+    const object = v.parts.compact();
+    const fallback = palmOnGrip(side);
+    let placed: T.Object3D | undefined;
+    const release = () => {
+      placed?.removeFromParent();
+      fallback.removeFromParent();
+      for (const m of object.children) (m as T.Mesh).geometry.dispose();
+      v.parts.group.visible = true;
+    };
+    try {
+      const bounds = new T.Box3().setFromObject(object).getSize(new T.Vector3());
+      const size = bounds.toArray().map(x => Math.max(0.001, Math.round(x * 1000) / 1000)) as [number, number, number];
+      const grip = studioGrip(this.draft.model, object, size)!;
+      placed = fitToSize(object, size);
+      placed.name = "forge-grip-test";
+      controller.add(fallback);
+      const how = howHeld({ size, colliders: [], aim: null, grips: [grip], carry: "side" });
+      const forward = new T.Vector3(), orientation = new T.Quaternion();
+      const follow = () => {
+        // Match the Bag's side carry, even if a tracked wrist rolls or the hand mesh arrives late.
+        const ray = this.f.studioController(side, true) ?? controller;
+        forward.set(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(orientation));
+        holdInHand(placed!, heldModelOn(controller)?.palm ?? fallback, how, side, forward);
+      };
+      follow();
+      v.parts.group.visible = false;
+      this.preview = { side, controller, follow, release };
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
   frame() {
     const camera = this.f.editorCamera;
     if (!this.active || !camera || this.kit.crossingActive?.()) {
       this.review=undefined;
+      this.stopPreview();
       if (this.view) {
         this.replace = false;
+        this.edit.dispose();
+        this.transform.finish(this.draft,true);
         this.view.dispose();
         this.view = undefined;
         this.f.group.visible = this.previous;
@@ -70,12 +130,19 @@ export class Workbench {
       }
       return;
     }
+    if (this.preview && this.f.studioController(this.preview.side) !== this.preview.controller) {
+      this.stopPreview();
+      this.kit.controls.add();
+    }
+    this.preview?.follow();
     const screen = this.f.inXR ? "xr" : camera.projectionMatrix.elements[0];
     if (this.view?.xr === this.f.inXR && this.screen === screen) return;
     if (this.view && this.view.xr !== this.f.inXR) this.zoom = 1;
     this.screen = screen;
     if (!this.view) {
+      this.waitForRelease=false;
       this.view = new Turntable();
+      this.view.parts.group.add(this.edit.root);
       this.kit.scene.add(this.view.root);
       this.previous = this.f.group.visible;
       this.f.group.visible = false;
@@ -116,30 +183,84 @@ export class Workbench {
   private draw() {
     const v = this.view;
     if (!v) return;
+    if(this.transform.active){
+      this.transform.finish(this.draft,true);
+      this.waitForRelease=true;
+    }
     v.parts.draw(this.draft.model);
+    const handle = this.draft.model.parts.find(p => p.id === this.draft.model.grip);
+    v.grip.visible = !!handle;
+    if (handle) v.grip.position.copy(handlePoint(handle));
     this.pose();
     const m = v.parts.meshes[this.draft.index];
+    this.edit.draw(m);
+    v.outline.visible=!this.edit.editing;
     // Part-local outline follows the model without rebuilding when the viewer orbits.
     if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
     const box = m.geometry.boundingBox!;
     v.outline.box.copy(box).applyMatrix4(m.matrix).expandByScalar(0.001);
   }
   update() {
+    this.stopPreview();
     this.review=undefined;
     this.notice = "";
     this.replace = false;
     this.draw();
     this.kit.controls.add();
   }
-  pick(ray: T.Raycaster) {
-    if (!this.view) return;
-    const hit = ray.intersectObjects(this.view.parts.meshes, false)[0];
-    if (!hit) return;
-    this.draft.index = this.view.parts.meshes.indexOf(hit.object as (typeof this.view.parts.meshes)[number]);
+  private showTransform(p:ReturnType<PartTransform["movePointer"]>){
+    const v=this.view;
+    if(!p||!v)return;
+    const m=v.parts.meshes[this.draft.index];
+    m.position.set(p.x,p.y,p.z).multiplyScalar(.001);
+    m.rotation.y=p.yaw*Math.PI/180;
+    m.scale.set(p.width,p.height,p.depth).multiplyScalar(.001);
+    m.updateMatrix();
+    v.outline.box.copy(m.geometry.boundingBox!).applyMatrix4(m.matrix).expandByScalar(.001);
+    if(this.draft.part.id===this.draft.model.grip)v.grip.visible=false;
+  }
+  finishTransform(cancel=false){
+    if(!this.transform.active)return;
+    try{this.transform.finish(this.draft,cancel)}catch(error){this.f.warning((error as Error).message)}
+    this.waitForRelease=cancel;
     this.update();
   }
+  grab(a:T.Vector3|null,b:T.Vector3|null,fine:boolean,blocked:boolean){
+    const held=!!(a||b);
+    if(!held)this.waitForRelease=false;
+    if(!this.view||this.preview||this.edit.editing||blocked){
+      if(held)this.waitForRelease=true;
+      this.finishTransform(true);
+      return false;
+    }
+    if(!held){this.finishTransform();return false}
+    if(this.waitForRelease||this.transform.mouse!==undefined)return false;
+    this.showTransform(this.transform.hands(this.draft.part,this.view.parts.group,a,b,fine));
+    return true;
+  }
+  movePart(id:number,ray:T.Ray,fine:boolean){
+    this.showTransform(this.transform.movePointer(id,ray,fine));
+  }
+  pick(ray: T.Raycaster, id: number, extend=false, fine=false) {
+    if (this.preview || !this.view || this.edit.dragging || this.transform.active) return;
+    this.view.parts.group.updateWorldMatrix(true,true);
+    const parts = this.view.parts.meshes;
+    const hit = ray.intersectObjects(parts, false)[0];
+    if (!hit) return;
+    const mesh = hit.object as (typeof parts)[number];
+    this.draft.index = parts.indexOf(mesh);
+    const toggled=this.edit.select(mesh,hit,extend);
+    this.update();
+    if(this.moving&&!this.edit.editing&&id>=0){
+      this.transform.startPointer(id,this.draft.part,this.view.parts.group,ray.ray,hit.point,fine);
+      return true;
+    }
+    if(!toggled)this.edit.start(id,ray.ray,hit,mesh);
+    return toggled;
+  }
   down(e: PointerEvent, ray: T.Raycaster) {
-    if (e.button === 0) this.pick(ray);
+    if (e.button === 0 && this.pick(ray,e.pointerId,e.ctrlKey||e.metaKey,e.shiftKey)) return;
+    if(this.edit.dragging)return;
     this.drag = { id: e.pointerId, x: e.clientX, yaw: this.yaw };
   }
   move(e: PointerEvent) {
@@ -148,13 +269,16 @@ export class Workbench {
       this.pose();
     }
   }
-  release(id: number) {
+  release(id: number, cancel=false) {
+    if(this.transform.mouse===id)this.finishTransform(cancel);
+    this.edit.end(id,cancel);
     if (this.drag?.id === id) {
       this.drag = undefined;
       this.kit.controls.add();
     }
   }
   wheel(delta: number) {
+    if(this.transform.active||this.edit.dragging)return;
     this.zoom = T.MathUtils.clamp(this.zoom * Math.exp(-delta * 0.001), 0.4, 1.5);
     this.pose();
   }
@@ -230,10 +354,21 @@ export class Workbench {
         limit +
         " parts · " +
         (this.view?.parts.triangles ?? 0) +
-        " triangles",
+        " / " + MODEL_BUDGET.triangles + " triangles · " + new Set(d.model.parts.map(p=>p.finish)).size + " export draws",
     );
+    this.edit.actions(add,()=>c.add());
+    add({id:"fg-studio-move",label:"Drag part",hidden:()=>this.f.inXR||this.edit.editing,
+      on:()=>this.moving,act:()=>{this.moving=!this.moving;this.update()}});
+    button("grid",()=>"Move snap · "+this.transform.snap+" mm",()=>{
+      this.transform.snap=this.transform.snap===1?5:this.transform.snap===5?10:1;
+    },()=>this.edit.editing);
+    button("yaw-snap",()=>this.transform.rotateSnap?"Rotation · 15°":"Rotation · 1°",()=>{
+      this.transform.rotateSnap=!this.transform.rotateSnap;
+    },()=>!this.f.inXR||this.edit.editing);
     const stored = () => this.f.blockout.state.models ?? [];
-    button("place", "Place in world", () => this.f.placeModel(d.model, yaw, scale));
+    let loose = false;
+    button("physics", () => loose ? "Placement · Loose prop" : "Placement · Fixed", () => { loose = !loose; });
+    button("place", "Place in world", () => this.f.placeModel(d.model, yaw, scale, loose));
     for (const [key,label,lo,hi] of [["scale","Size",25,400],["turn","Heading",0,359]] as const) {
       const current = () => key==="scale" ? scale : yaw;
       add({
@@ -267,12 +402,7 @@ export class Workbench {
       "remove-last",
       "Remove last copy of this version",
       () => {
-        const a = asset();
-        const next = { ...this.f.blockout.state };
-        next.models = stored()
-          .map((v) => (v !== a ? v : { ...a, poses: a.poses.slice(0, -1) }))
-          .filter((v) => v.poses.length);
-        if (!next.models.length) delete next.models;
+        const next = removeLastCopy(this.f.blockout.state, asset());
         void this.f.change(next).catch((e) => this.f.refuse(e.message));
       },
       () => !asset(),
@@ -393,6 +523,30 @@ export class Workbench {
       d.restore(raw);
       this.saved = raw;
     });
+    button("held", () => d.model.grip ? "Item · Handheld + place" : "Item · Place only", () => {
+      d.change((model, part) => {
+        if (model.grip) delete model.grip;
+        else model.grip = (model.parts.find(p => p.name === "Bail" && p.shape === "Ring") ?? part).id;
+      });
+    });
+    button("handle", "Grip selected part", () => d.change((model, part) => {
+      model.grip = part.id;
+    }), () => !d.model.grip || d.model.grip === d.part.id);
+    add({ id: "fg-studio-grip", kind: "line", hidden: () => !d.model.grip,
+      label: () => {
+        const handle = d.model.parts.find(p => p.id === d.model.grip);
+        return "Grip · " + handle?.name + (handle?.shape === "Ring" ? " · top" : " · centre");
+      }, act() {} });
+    for (const side of ["right", "left"] as const) add({
+      id: "fg-studio-try-" + side,
+      label: () => this.preview?.side === side ? "Return to stand" : "Try " + side + " hand",
+      hidden: () => !this.f.inXR || !d.model.grip,
+      act: () => {
+        try { this.tryHand(side); }
+        catch (e) { this.f.warning((e as Error).message); }
+        c.add();
+      },
+    });
     add({
       id: "fg-studio-export",
       label: () => (this.saving ? "Checking model…" : "Download GLB"),
@@ -439,7 +593,7 @@ export class Workbench {
       }
     });
     add({id:"fg-studio-review",kind:"line",hidden:()=>!this.review,
-      label:()=>"Public · Placed item · "+(this.review?.made.files.model.bytes.length??0)+" bytes via BitLogin. Anyone can reuse the GLB.",act(){}});
+      label:()=>"Public · "+(this.review?.model.grip ? "Held + placed" : "Placed item")+" · "+(this.review?.made.files.model.bytes.length??0)+" bytes via BitLogin. Anyone can reuse the GLB.",act(){}});
     add({id:"fg-studio-cancel",label:"Cancel publishing",hidden:()=>!this.review,act:()=>{this.review=undefined;c.add();}});
     line("cost", () => this.notice || "Local draft · Visible to anyone using this browser");
   }

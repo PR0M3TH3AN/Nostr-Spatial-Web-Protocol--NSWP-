@@ -121,7 +121,7 @@ export function oakAtlas() {
       light = 161 + roll() * 78;
     for (let i = 0; i < length; i += 0.6) {
       const t = i / length,
-        w = Math.sqrt(t * (1 - t)) * length * (0.52 + 0.12 * Math.sin(t * 24));
+        w = Math.sqrt(t * (1 - t)) * length * (0.68 + 0.13 * Math.sin(t * 24));
       for (let j = -w; j <= w; j += 0.6)
         dot(x + i * c - j * s, y + i * s + j * c, Math.abs(j) < 0.7 ? 250 : light + (j < 0 ? 12 : -13));
     }
@@ -132,7 +132,7 @@ export function oakAtlas() {
     for (let i = 0; i < length; i += 0.6) for (let j = -1; j <= 1; j++) dot(x + i * c + j, y + i * s, 95);
     for (let j = 1; j <= count; j++) {
       const b = (length * j) / (count + 1);
-      leaf(x + b * c, y + b * s, a + (j % 2 ? 1 : -1) * (0.68 + roll() * 0.61), 24 + roll() * 17);
+      leaf(x + b * c, y + b * s, a + (j % 2 ? 1 : -1) * (0.68 + roll() * 0.61), 30 + roll() * 18);
     }
     leaf(x + c * length, y + s * length, a, 31);
   }

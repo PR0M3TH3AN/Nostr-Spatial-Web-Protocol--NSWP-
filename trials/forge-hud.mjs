@@ -169,7 +169,9 @@ async function profile(mode) {
       console.log(mode, "blank overview guide and toggle passed");
       return;
     }
-    await load("/?example=woodland-dive");
+    // The review scenario loads its own edit URL. Do not abort an in-flight
+    // first-login save by navigating away from an unrelated visitor page.
+    if (!privateTrial && !process.argv.includes("--comments")) await load("/?example=woodland-dive");
     const runtime = page.locator('aside[aria-label="Game HUD"]');
     const run = async (id, text) =>
       assert.ok(await page.evaluate(([id, text]) => window.__nswpTest.controls.run(id, text), [id, text]), id);
@@ -265,7 +267,93 @@ async function profile(mode) {
       assert.ok(
         await page.evaluate(() => window.__forge.recipe().studio.ranger.greeting.startsWith("Welcome to the spring")),
       );
+      const graph = id => role("fg-hud-talk-"+id);
+      const click = id => graph(id).click({timeout:5000});
+      const write = async (id,words) => {
+        await graph(id).fill(words,{timeout:5000});
+        await graph(id).press("Enter");
+      };
+      await role("fg-hud-radio-messages").click();
+      await role("fg-hud-message-filled").click();
+      await run("fg-hud-message-text","Tank topped up. Ready for the ridge?");
+      await page.waitForFunction(()=>window.__forge.recipe().studio.ranger.responses?.filled==="Tank topped up. Ready for the ridge?");
+      await role("fg-hud-message-back").click();
+      await role("fg-hud-message-back").click();
+      await click("open");
+      await runtime.waitFor({state:"detached",timeout:3000});
+      await click("node-1");
+      await click("dictate");
+      await record.click();
+      await role("fg-hud-radio-stop").click();
+      await role("fg-hud-radio-accept").click();
+      await page.waitForFunction(()=>window.__forge.recipe().studio.ranger.actor.directions==="Welcome to the grove.");
+      assert.ok(await page.evaluate(()=>window.__forge.recipe().studio.ranger.greeting.startsWith("Welcome to the spring")));
+      await run("forge-undo");
+      await page.waitForFunction(()=>!window.__forge.recipe().studio.ranger.actor.dialogue);
+      await click("back");
+      await click("node-0");
+      await click("edit-1");
+      await graph("cue").press("End");
+      await page.waitForFunction(()=>window.__forge.recipe().studio.ranger.actor.dialogue?.[0].replies[1].cue===16);
+      await shot("dialogue-choice");
+      await click("jump-next");
+      await write("text","The stone path leads to the old orchard.");
+      await page.waitForFunction(()=>window.__forge.recipe().studio.ranger.actor.directions.includes("old orchard"));
+      await click("new");
+      await write("words","What grows there?");
+      await page.waitForFunction(()=>window.__forge.recipe().studio.ranger.actor.dialogue[1].replies[1]?.say==="What grows there?");
+      await click("target");
+      await click("link-new");
+      await write("text","Wild apples grow by the spring.");
+      await page.waitForFunction(()=>window.__forge.recipe().studio.ranger.actor.dialogue[4]?.text==="Wild apples grow by the spring.");
+      await click("back");
+      await click("node-1");
+      await click("edit-1");
+      await click("remove");
+      await graph("prune").waitFor({timeout:4000});
+      await click("back");
+      await click("back");
+      await click("back");
+      assert.equal(await page.evaluate(()=>window.__forge.recipe().studio.ranger.actor.dialogue.length),5);
+      await shot("dialogue");
+      await click("try");
+      await click("start-first");
+      await click("answer-0");
+      await inspector.getByText(/Reply event 16/).waitFor({timeout:4000});
+      await click("answer-1");
+      await inspector.getByText(/Wild apples grow/).waitFor({timeout:4000});
+      assert.equal(await page.evaluate(()=>window.__forge.effects().trace.length),0);
+      await click("finish");
+      await click("back");
+      await click("back");
       await role("fg-hud-radio-back").click();
+      if (mode === "desk") {
+        await role("fg-hud-rules").click();
+        await role("fg-hud-rule-new").click();
+        await role("fg-hud-rule-event-refill").click();
+        await role("fg-hud-rule-channel").press("End");
+        await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[0]?.channel === 16);
+        await role("fg-hud-rule-back").click();
+        await role("fg-hud-rule-new").click();
+        await role("fg-hud-rule-event-trail").click();
+        await role("fg-hud-rule-require").press("End");
+        await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[1]?.require === 16);
+        await role("fg-hud-rule-back").click();
+        await role("fg-hud-rule-new").click();
+        await role("fg-hud-rule-event-reply").click();
+        await role("fg-hud-rule-cue").press("End");
+        await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[2]?.cue === 16);
+        await role("fg-hud-rule-back").click();
+        await role("fg-hud-rule-new").click();
+        await role("fg-hud-rule-event-objective").click();
+        await role("fg-hud-rule-title").fill("Find the valve");
+        await role("fg-hud-rule-title").press("Enter");
+        await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[3]?.title === "Find the valve");
+        await role("fg-hud-rule-input").press("End");
+        await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[3]?.input === 16);
+        await role("fg-hud-rule-remove").click();
+        await role("fg-hud-rule-back").click();
+      }
       await role("fg-hud-other").click();
       await role("fg-hud-style").click();
       await page.waitForFunction(
@@ -310,6 +398,11 @@ async function profile(mode) {
     };
     await answer("Which way is the ridge?");
     await page.waitForFunction(() => window.__nswpTest.talks()[0]?.says.includes("stone path"));
+    if (mode !== "xr") {
+      await answer("What grows there?");
+      await page.waitForFunction(()=>window.__nswpTest.talks()[0]?.says==="Wild apples grow by the spring.");
+      if(mode==="desk") assert.equal(await page.evaluate(()=>window.__forge.effects().trace.filter(e=>e.source==="Rule 3 · reply"&&e.on).length),1);
+    }
     await answer("Goodbye.");
     await page.waitForFunction(() => !window.__nswpTest.talks()[0]?.open && !window.__nswpTest.talks()[0]?.speaking);
     await runtime.getByText("Field journal").click();
@@ -399,7 +492,32 @@ async function profile(mode) {
       await run("fg-explore");
       await page.waitForFunction(() => window.__nswpTest.talks().length === 0);
       await run("fg-tab-hud");
+      await run("fg-hud-rules");
+      await run("fg-hud-rule-new");
+      await run("fg-hud-rule-event-enter");
+      await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[0]?.area === 1);
+      await run("fg-hud-rule-remove");
+      await page.waitForFunction(() => !window.__forge.recipe().studio.rules);
+      await run("fg-hud-rule-new");
+      await run("fg-hud-rule-event-objective");
+      await run("fg-hud-rule-title", "Restore water");
+      await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[0]?.title === "Restore water");
+      await run("fg-hud-rule-remove");
+      await page.waitForFunction(() => !window.__forge.recipe().studio.rules);
+      await run("fg-hud-rule-back");
       await run("fg-hud-radio");
+      await run("fg-hud-talk-open");
+      await run("fg-hud-talk-node-2");
+      await run("fg-hud-talk-text","Come up for air at the spring.");
+      await page.waitForFunction(()=>window.__forge.recipe().studio.ranger.actor.dialogue?.[2]?.text==="Come up for air at the spring.");
+      await run("fg-hud-talk-back");
+      await run("fg-hud-talk-try");
+      await run("fg-hud-talk-start-ready");
+      await run("fg-hud-talk-answer-0");
+      assert.equal(await page.evaluate(()=>window.__forge.effects().trace.filter(e=>e.source==="ranger").length),0);
+      await run("fg-hud-talk-finish");
+      await run("fg-hud-talk-back");
+      await run("fg-hud-talk-back");
       await page.evaluate(() => {
         delete window.__nswpTest.state["forge-speech"];
       });
@@ -462,13 +580,18 @@ async function profile(mode) {
           .waitFor();
         await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
         await runtime.getByText("Field journal").click();
+        const trace = await page.evaluate(() => window.__forge.effects().trace);
+        assert.equal(trace.filter(e => e.source === "Rule 1 · refill" && e.on && e.channel === 16).length, 1);
+        assert.ok(trace.some(e => e.reason === "TANK FULL"));
+        assert.ok(!trace.some(e => e.source === "Rule 2 · trail"));
         await hud.getByText("Talk to Mira", { exact: true }).first().click();
         await page.waitForFunction(() => window.__nswpTest.talks()[0]?.lines[0] === "Show the ridge trail.");
         await page.waitForTimeout(450);
         await page.keyboard.press("Enter");
         await page.waitForFunction(
           () =>
-            window.__nswpTest.state["forge-signal"]?.on && window.__nswpTest.state["forge-signal"].source === "ranger",
+            window.__forge.effects().trace.some(e => e.on && e.source === "ranger") &&
+            window.__forge.effects().trace.some(e => e.on && e.source === "Rule 2 · trail"),
         );
         await page.keyboard.press("Escape");
         await runtime.getByText("Field journal").click();

@@ -1,3 +1,5 @@
+import { UseBadge, controllerHint, obstacle } from "./use-badge.js";
+import { DeviceInputs, desktopUse, defaults as bindings } from "./input-map.js";
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { Circuits } from "./circuits.js";
@@ -5,6 +7,9 @@ import { button, defaults, type Sign } from "./signs.js";
 import type { Blockout } from "./blockout.js";
 import { catalog, visit } from "./doors.js";
 
+import type { Mechanics } from "./mechanics.js";
+import type { Workshop } from "./fx.js";
+const pad = (s: Sign) => (button(s) && s.switch !== "Panel" ? (s.switch === "Left" ? -1 : 1) : 0);
 const rad = Math.PI / 180;
 const round = (n: number) => Math.round(n) || 0;
 const degrees = (v: number) => (round(v / rad) + 360) % 360;
@@ -28,8 +33,15 @@ function paint(c: CanvasRenderingContext2D, s: Sign, i: number, on: boolean) {
   const text = Array.from(on && s.next ? s.next : s.text);
   const rows = Math.ceil(text.length / 24);
   const n = Math.ceil(text.length / rows);
-  const font = Math.min(42, Math.floor(88 / rows));
+  const side = pad(s);
+  const font = Math.min(40, Math.floor((side ? 70 : 88) / rows));
   c.font = "bold " + font + "px " + s.font;
+  if (side && rows === 1)
+    c.font =
+      "bold " +
+      Math.min(font, Math.floor((font * 148) / Math.max(1, c.measureText(text.join("")).width))) +
+      "px " +
+      s.font;
   c.textAlign = "center";
   c.textBaseline = "middle";
   if (s.style === "Letters") {
@@ -37,8 +49,22 @@ function paint(c: CanvasRenderingContext2D, s: Sign, i: number, on: boolean) {
     c.shadowBlur = 4;
   }
   for (let j = 0; j < rows; j++)
-    c.fillText(text.slice(j * n, j * n + n).join(""), 128, 62 + (j - (rows - 1) / 2) * font, 222);
-  if (button(s)) {
+    c.fillText(
+      text.slice(j * n, j * n + n).join(""),
+      128 - 34 * side,
+      (side ? 50 : 62) + (j - (rows - 1) / 2) * font,
+      side ? 148 : 222,
+    );
+  if (side) {
+    const x = 128 + 82 * side;
+    c.beginPath();
+    c.arc(x, 64, 34, 0, Math.PI * 2);
+    c.strokeStyle = ink;
+    c.lineWidth = 2;
+    c.stroke();
+    c.font = "bold 16px monospace";
+    c.fillText(on ? "● " + (s.activeLabel || "ON") : "○ " + (s.idleLabel || "OFF"), 128 - 34 * side, 96, 142);
+  } else if (button(s)) {
     c.fillRect(108, 110, 40, 3);
     if (on) c.fillRect(108, 104, 40, 3);
   }
@@ -54,6 +80,24 @@ export class Displays {
   private mesh?: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
   private props?: T.InstancedMesh;
   private solids: { x: number; y: number; z: number; cos: number; sin: number; w: number; h: number; d: number }[] = [];
+  private caps?: T.InstancedMesh;
+  private machines = new Map<T.Object3D, { channel: number; kind: string }>();
+  private focus?: T.Object3D;
+  private prompt?: HTMLButtonElement;
+  private badge?: UseBadge;
+  readonly device = new DeviceInputs();
+  get inputs() {
+    return this.device.resolve(this.b.state.inputs);
+  }
+  get controllerPrompt() {
+    return this.badge?.mesh.visible ? this.badge.mesh.userData.prompt : undefined;
+  }
+  private eye = new T.Vector3();
+  private rayOrigin = new T.Vector3();
+  private forward = new T.Vector3();
+  private delta = new T.Vector3();
+  private point = new T.Vector3();
+  private normal = new T.Vector3();
   private signature = "";
   private playing = false;
   private hit = "";
@@ -62,13 +106,18 @@ export class Displays {
     private group: T.Group,
     private kit: WorldKit,
     private b: Blockout,
+    private carrying?: Mechanics,
   ) {
-    this.signals.onSignal((s) => {
+    this.signals.refresh = () => {
       if (!this.playing) return;
       this.render();
       this.b.wind.direct(
         this.list.some((p) => p.action === "wind" && this.signals.active(p.channel)) ? { strength: 85 } : null,
       );
+    };
+    this.signals.onSignal((s) => {
+      if (!this.playing) return;
+      this.signals.refresh?.();
       kit.note("forge-signal", s);
     });
   }
@@ -120,34 +169,324 @@ export class Displays {
   }
   play(on: boolean) {
     if (on === this.playing) return;
+    this.release();
     this.playing = on;
+    if (on) this.signals.trace.length = 0;
     this.signals.reset();
+    if (on) this.signals.startRules(this.b.state.rules);
     this.b.wind.direct(null);
     this.render();
     this.bind();
   }
-  private bind() {
-    this.means?.done();
-    this.means = undefined;
-    if (!this.playing || !this.targets.length) return;
-    const means = (this.means = this.kit.controls.means([{ meaning: "use", says: "Press button", things: this.targets }]));
-    means.on("use", (on, which) => {
-      if (!on || !this.playing) return;
-      const t = this.targets.find((t) => t === which);
-      if (!t) return;
+
+  get interactive() {
+    return !!(this.targets.length || this.machines.size);
+  }
+  private workshop?: Workshop;
+  private travelRevision = -1;
+  equipment(fx: Workshop) {
+    this.workshop = fx;
+    this.machines.clear();
+    for (const [i, m] of fx.fixtures) {
+      const s = fx.list[i];
+      if (s.kind === "Crate" ? s.pickup === 0 : !s.channel || (s.kind !== "Gate" && s.kind !== "Valve")) continue;
+      // The hub, spokes and the gaps between them form a single target.
+      let target = m;
+      if (s.kind === "Valve") {
+        target =
+          m.getObjectByName("wheel-hit") ??
+          new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ side: T.DoubleSide }));
+        target.visible = false;
+        target.name = "wheel-hit";
+        if (!target.parent) m.add(target);
+      }
+      target.userData.impactTarget = !!s.onHit;
+      this.machines.set(target, { channel: s.channel, kind: s.kind });
+    }
+    this.bind();
+  }
+  private title(t: T.Object3D) {
+    const m = this.machines.get(t);
+    if (m) {
+      if (m.kind === "Crate")
+        return (
+          (this.carrying?.held === t.userData.crate ? "Drop" : "Pick up") +
+          (t.userData.burning ? " burning" : "") + (t.userData.studioProp ? " prop" : " crate")
+        );
+      if (m.kind === "Gate") return this.signals.active(m.channel) ? "Close gate" : "Open gate";
+      const panel = this.list.find((p) => p.channel === m.channel && button(p));
+      return "Turn valve" + (panel ? " · " + ((this.signals.active(m.channel) && panel.next) || panel.text) : "");
+    }
+    const p = this.list[t.userData.index];
+    return (this.signals.active(p.channel) && p.next) || p.text;
+  }
+  private travel(t: T.Object3D) {
+    const ch = this.machines.get(t)?.channel ?? this.list[t.userData.index]?.channel;
+    return this.playing && ch && this.list[t.userData.index]?.action !== "level"
+      ? this.workshop?.travel.get(ch)
+      : undefined;
+  }
+  private held?: { target: T.Object3D; key: string };
+  private panel(t: T.Object3D) {
+    return this.machines.has(t) ? undefined : this.list[t.userData.index];
+  }
+  private binding(t: T.Object3D) {
+    const slot = this.panel(t)?.input;
+    return slot && this.inputs[slot];
+  }
+  release(key?: string) {
+    if (!this.held || (key && key !== this.held.key)) return;
+    this.held = undefined;
+    this.signals.release();
+  }
+  // Only actual down events can start a hold. Kit "use" is a completed
+  // click/select and can arrive after a walk, even after the player let go.
+  private use(t: T.Object3D, key?: string) {
+    if (!this.playing || this.held) return;
+    if (this.carrying?.held !== undefined) {
+      this.carrying.drop();
+      return;
+    }
+    if (!this.all.includes(t)) return;
+    const panel = this.panel(t);
+    if (panel?.hold && !key) return;
+    if (!this.reachable(t)) {
+      const machine = this.machines.get(t);
+      this.signals.refused(machine?.channel ?? panel?.channel ?? 0, machine?.kind ?? panel!.id, "OUT OF REACH");
+      return;
+    }
+    if (panel?.input && !this.binding(t)) {
+      this.signals.refused(panel.channel, panel.id, "NO BINDING");
+      return;
+    }
+    if (t.userData.crate !== undefined) {
+      this.carrying?.toggle(t.userData.crate);
+      return;
+    }
+    const state = this.travel(t);
+    if (
+      (state === "LOCKED" || state === "NO TRACK") &&
+      (this.machines.has(t) || this.list[t.userData.index]?.action !== "level")
+    ) {
+      const m = this.machines.get(t),
+        panel = this.list[t.userData.index];
+      const ch = m?.channel ?? panel?.channel;
+      if (ch) this.signals.refused(ch, m?.kind ?? panel.id, state);
+      this.kit.controls.say(state === "LOCKED" ? "Gate locked" : "Gate has no motion track");
+      return;
+    }
+    const m = this.machines.get(t);
+    if (m) this.signals.send(m.channel, !this.signals.active(m.channel), m.kind);
+    else {
       const p = this.list[t.userData.index];
       if (p.action === "level") {
         const door = catalog.find((d) => d.slug === p.level);
         if (door) visit(this.kit, door);
-        else this.kit.controls.say("Level unavailable.");
-      } else this.signals.press(p);
+        else {
+          this.signals.refused(p.channel, p.id, "NO DESTINATION");
+          this.kit.controls.say("Level unavailable.");
+        }
+      } else {
+        if (p.hold && key) this.held = { target: t, key };
+        this.signals.press(p);
+      }
+    }
+  }
+  private reachable(t: T.Object3D) {
+    if (t.userData.crate !== undefined && !t.visible) return false;
+    t.getWorldPosition(this.point);
+    this.group.worldToLocal(this.point);
+    this.delta.subVectors(this.point, this.eye);
+    if (this.delta.x ** 2 + this.delta.z ** 2 > 4.1 || Math.abs(this.delta.y) > 2) return false;
+    if (!this.machines.has(t) && this.normal.set(0, 0, 1).applyQuaternion(t.quaternion).dot(this.delta) >= 0)
+      return false;
+    return !this.b.obstructed(this.eye, this.point);
+  }
+  private itemUse = false;
+  private squeezing = false;
+  private gripHold = false;
+  update(eye: T.Vector3, camera: T.Camera | null, ray?: T.Object3D, squeeze = false) {
+    if (this.playing && this.itemUse !== !!this.kit.itemUsesPress?.()) this.bind();
+    if (this.playing && this.workshop && this.travelRevision !== this.workshop.travelRevision) {
+      this.travelRevision = this.workshop.travelRevision;
+      this.render();
+    }
+    this.eye.copy(eye);
+    const previous = this.focus;
+    this.focus = undefined;
+    if (this.playing && (camera || ray) && this.interactive) {
+      if (ray) {
+        this.group.worldToLocal(ray.getWorldPosition(this.rayOrigin));
+        this.forward.set(0, 0, -1).transformDirection(ray.matrixWorld);
+      } else camera!.getWorldDirection(this.forward);
+      let score = ray ? 0.97 : 0.78;
+      for (const t of this.all) {
+        if (this.carrying?.held !== undefined) {
+          if (t.userData.crate === this.carrying.held) this.focus = t;
+          continue;
+        }
+        if (!this.reachable(t)) continue;
+        if (ray) this.delta.subVectors(this.point, this.rayOrigin);
+        const dot = this.delta.normalize().dot(this.forward);
+        if (dot > score) {
+          score = dot;
+          this.focus = t;
+        }
+      }
+    } else this.carrying?.drop();
+    if (this.held && (this.focus !== this.held.target || !!ray !== this.held.key.startsWith("xr:"))) this.release();
+    if (
+      squeeze &&
+      !this.squeezing &&
+      ray &&
+      this.focus?.userData.crate !== undefined &&
+      this.carrying?.held === undefined
+    ) {
+      this.use(this.focus);
+      this.gripHold = true;
+    }
+    if (!squeeze && this.gripHold) {
+      this.carrying?.drop();
+      this.gripHold = false;
+    }
+    this.squeezing = squeeze;
+    if (this.carrying?.held !== undefined) this.carrying.aim(eye, ray ? this.rayOrigin : eye, this.forward, !!ray);
+    if (previous !== this.focus && this.caps) {
+      for (const t of this.targets) {
+        if ((t === previous || t === this.focus) && t.userData.cap !== undefined) this.tintCap(t);
+      }
+    }
+    if (this.focus && ray) {
+      const target = this.focus;
+      const crate = target.userData.crate !== undefined;
+      const held = crate && this.carrying?.held === target.userData.crate;
+      const action = this.binding(target);
+      const key = action?.vr ?? controllerHint(
+        this.inputs,
+        crate,
+        held,
+        this.gripHold,
+        !!(this.itemUse && (crate || target.userData.impactTarget)),
+      );
+      target.getWorldPosition(this.point);
+      this.group.worldToLocal(this.point);
+      (this.badge ??= new UseBadge(this.group)).show(
+        this.point,
+        this.eye,
+        (this.held ? "Release " : this.panel(target)?.hold ? "Hold " : "") + key,
+        this.title(target),
+        this.travel(target),
+      );
+    } else this.badge?.hide();
+    if (!this.focus || ray) {
+      if (this.prompt && !this.prompt.hidden) this.prompt.hidden = true;
+      return;
+    }
+    if (!this.prompt) {
+      const b = (this.prompt = document.createElement("button"));
+      b.type = "button";
+      b.id = "forge-use";
+      b.style.cssText =
+        "position:fixed;z-index:9;bottom:min(36vh,clamp(192px,26vh,215px));width:max-content;left:50%;transform:translateX(-50%);padding:10px 16px;max-width:86vw;border-radius:8px;border:1px solid #ffde96;background:#151917ed;color:#fff0cf;font:600 15px system-ui;box-shadow:0 3px 16px #0005;cursor:pointer";
+      b.style.touchAction = "none";
+      b.onpointerdown = (e) => {
+        e.stopPropagation();
+        if (e.button !== 0 || !this.focus || !this.panel(this.focus)?.hold) return;
+        b.setPointerCapture(e.pointerId);
+        this.use(this.focus, "pointer:" + e.pointerId);
+      };
+      b.onlostpointercapture = (e) => this.release("pointer:" + e.pointerId);
+      b.onclick = (e) => {
+        e.stopPropagation();
+        this.activate();
+      };
+      document.body.append(b);
+    }
+    const input = this.inputs;
+    const placement = input.placement ?? bindings.placement;
+    if (this.prompt.dataset.placement !== placement) {
+      this.prompt.dataset.placement = placement;
+      this.prompt.style.left = placement === "Center" ? "50%" : placement === "Left" ? "7%" : "auto";
+      this.prompt.style.right = placement === "Right" ? "7%" : "auto";
+      this.prompt.style.transform = placement === "Center" ? "translateX(-50%)" : "none";
+    }
+    const action = this.binding(this.focus);
+    const hint = (this.held ? "Release " : this.panel(this.focus)?.hold ? "Hold " : "") +
+      (matchMedia("(pointer:coarse)").matches
+        ? (action?.name ?? input.touch ?? bindings.touch)
+        : (action?.desktop ?? input.desktop ?? bindings.desktop));
+    const state = this.travel(this.focus);
+    const why = obstacle(state);
+    const text = hint + "   ·   " + this.title(this.focus) + (state ? " · " + (why ?? state) : "");
+    if (this.prompt.textContent !== text) this.prompt.textContent = text;
+    if (this.prompt.hidden) this.prompt.hidden = false;
+  }
+  activate(key?: string) {
+    const target = this.focus;
+    if (!target || !this.playing) return false;
+    const action = this.binding(target);
+    if (key) {
+      if (key.startsWith("xr:")) {
+        const name = key.slice(3);
+        if (name === "Trigger") {
+          // Taps come through the kit. Do not steal the held item's trigger.
+          if (action || this.itemUse || !this.panel(target)?.hold) return false;
+        } else if (name !== (action?.vr ?? this.inputs.vr)) return false;
+      } else if (action ? key !== "Key" + action.desktop : !desktopUse(this.inputs, key)) return false;
+    }
+    this.use(target, key);
+    return true;
+  }
+  // Handle a direct press on a physical button independently of the HUD.
+  // Ordinary taps retain the kit's hit ordering and approach behaviour.
+  pointerHold(ray: T.Raycaster, id: number) {
+    if (!this.playing || !this.focus || !this.panel(this.focus)?.hold || this.held) return false;
+    if (!ray.intersectObject(this.focus, false).length) return false;
+    this.use(this.focus, "pointer:" + id);
+    return !!this.held;
+  }
+  private all: T.Object3D[] = [];
+  private bind() {
+    this.release();
+    this.means?.done();
+    this.means = undefined;
+    this.focus = undefined;
+    this.badge?.hide();
+    if (this.prompt) this.prompt.hidden = true;
+    this.itemUse = !!this.kit.itemUsesPress?.();
+    this.all = [...this.targets, ...this.machines.keys()];
+    if (!this.playing || !this.all.length) return;
+    // A 'use' ray takes precedence over firing and can even walk toward
+    // an out-of-reach crate. Keep keyboard, touch prompt and grip separate.
+    const clickable = this.itemUse
+      ? this.all.filter((t) => t.userData.crate === undefined && !t.userData.impactTarget)
+      : this.all;
+    if (!clickable.length) return;
+    const means = (this.means = this.kit.controls.means(
+      clickable.map((t) => ({
+        meaning: "use",
+        says:
+          t.userData.crate !== undefined
+            ? (t.userData.studioProp ? "Pick up or drop prop" : "Pick up or drop crate")
+            : this.machines.has(t)
+              ? this.machines.get(t)?.kind === "Valve"
+                ? "Turn valve"
+                : "Use gate"
+              : "Press button",
+        things: [t],
+      })),
+    ));
+    means.on("use", (on, which) => {
+      if (on && which && this.all.includes(which as T.Object3D)) this.use(which as T.Object3D);
     });
   }
   apply(list: Sign[] = [], reset = false) {
     if (reset) {
+      this.signals.trace.length = 0;
       this.selected = "";
       this.draft = { ...defaults };
       this.signals.reset();
+      if (this.playing) this.signals.startRules(this.b.state.rules);
       this.b.wind.direct(null);
     }
     if (!list.length && !this.list.length) return;
@@ -166,11 +505,19 @@ export class Displays {
       t.material.dispose();
     }
     this.targets = [];
+    if (this.caps) {
+      this.caps.removeFromParent();
+      this.caps.geometry.dispose();
+      (this.caps.material as T.Material).dispose();
+      this.caps.dispose();
+      this.caps = undefined;
+    }
     this.mesh?.removeFromParent();
     this.mesh?.geometry.dispose();
     this.mesh?.material.map?.dispose();
     this.mesh?.material.dispose();
     this.mesh = undefined;
+    this.lastPaint.clear();
     if (list.length) {
       // One draw for all panels. Both pages are baked once, switching only changes UVs.
       const canvas = document.createElement("canvas");
@@ -202,6 +549,15 @@ export class Displays {
           t.position.copy(center);
           t.translateZ(0.017);
           this.group.add(t);
+          if (pad(p) && !this.caps) {
+            this.caps = new T.InstancedMesh(
+              new T.CylinderGeometry(1, 1, 1, 20).rotateX(Math.PI / 2),
+              new T.MeshBasicMaterial({ toneMapped: false }),
+              16,
+            );
+            this.caps.name = "Forge push buttons";
+            this.group.add(this.caps);
+          }
           this.targets.push(t);
         }
       }
@@ -217,10 +573,68 @@ export class Displays {
     this.render();
     this.bind();
   }
+  private lastPaint = new Map<number, string>();
+  private tintCap(t: T.Object3D) {
+    const caps = this.caps!,
+      p = this.list[t.userData.index];
+    const active = this.playing && this.signals.active(p.channel);
+    const state = this.travel(t);
+    const color = new T.Color(
+      state === "LOCKED" || state === "BLOCKED" || state === "JAMMED" || state === "NO TRACK"
+        ? 0xf05146
+        : state
+          ? 0xffce4d
+          : active
+            ? 0x62f8c5
+            : 0xff9236,
+    );
+    if (t === this.focus) color.lerp(new T.Color(0xffffff), 0.38);
+    caps.setColorAt(t.userData.cap, color);
+    caps.instanceColor!.needsUpdate = true;
+  }
   private render() {
     this.solids = [];
     if (this.props) this.props.visible = false;
     if (!this.mesh) return;
+    if (this.caps) {
+      const caps = this.caps;
+      caps.count = 0;
+      for (const t of this.targets) {
+        const p = this.list[t.userData.index],
+          side = pad(p);
+        if (!side) continue;
+        const w = p.width / 1000,
+          on = this.playing && this.signals.active(p.channel);
+        const cap = new T.Object3D();
+        cap.position.copy(t.position);
+        cap.quaternion.copy(t.quaternion);
+        cap.translateX((w * side * 82) / 252);
+        cap.translateZ(w * (on ? 0.011 : 0.026));
+        cap.scale.set(w * 0.102, w * 0.102, w * (on ? 0.02 : 0.05));
+        cap.updateMatrix();
+        caps.setMatrixAt(caps.count, cap.matrix);
+        t.userData.cap = caps.count++;
+        this.tintCap(t);
+      }
+      caps.instanceMatrix.needsUpdate = true;
+      if (caps.instanceColor) caps.instanceColor.needsUpdate = true;
+      caps.computeBoundingSphere();
+    }
+    // Redraw only on phase changes, never every frame of an animation.
+    const map = this.mesh.material.map!;
+    for (const [i, p] of this.list.entries()) {
+      if (!pad(p)) continue;
+      const status = (this.playing && p.action !== "level" && this.workshop?.travel.get(p.channel)) || "";
+      if (status === (this.lastPaint.get(i) ?? "")) continue;
+      const canvas = map.image as HTMLCanvasElement;
+      const c = canvas.getContext("2d")!;
+      const panel = status ? { ...p, idleLabel: status, activeLabel: status } : p;
+      c.clearRect((i % 2) * 512, Math.floor(i / 2) * 128, 512, 128);
+      paint(c, panel, 2 * i, false);
+      paint(c, panel, 2 * i + 1, true);
+      this.lastPaint.set(i, status);
+      map.needsUpdate = true;
+    }
     const uv = this.mesh.geometry.getAttribute("uv"),
       height = 128 * Math.ceil(this.list.length / 2);
     for (const [i, p] of this.list.entries()) {

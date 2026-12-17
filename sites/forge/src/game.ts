@@ -1,6 +1,12 @@
+import { gameKey, gameKeys } from "./input-map.js";
+import { goalBook, goalScope } from "./goal-book.js";
+import { limit as ruleLimit } from "./play-rules.js";
+import { journal, type Progress } from "./journal.js";
+import type { Door } from "./doors.js";
 import { spawnRanger } from "./ranger-actor.js";
 import { RangerRadio } from "./ranger.js";
-import { radioFor, warning } from "./ranger-radio.js";
+import { stationLines } from "./ranger.js";
+import { radioFor } from "./ranger-radio.js";
 import { createGameHud, type GameButton } from "nswp-sdk/three";
 import {
   displayed,
@@ -17,10 +23,11 @@ import { Expedition } from "./dive.js";
 import { previewFor } from "./hud-tools.js";
 
 // The projection belongs to this visit. Never put it in the scene or its co-op patch.
-export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
+export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
   // Keep transient messages in the free canvas column, clear of the rail,
   // properties and bottom meter. Leave the arch's inline status alone.
   const notices=document.querySelector("nswp-hud")?.shadowRoot;
+  let playNotices = false;
   if(notices){
     const rule=document.createElement("style");
     rule.textContent=`
@@ -28,6 +35,9 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
         :host(:not([data-bar])) .says:not(.sheet>*){
           left:calc(50% - 65px);transform:translateX(-50%);right:auto;
           max-width:min(360px,calc(100vw - 530px));bottom:72px;
+        }
+        :host([data-forge-materials]:not([data-bar])) .says:not(.sheet>*){
+          left:calc(50% - 188px);max-width:min(330px,calc(100vw - 700px));
         }
       }
       /* A running game reserves the sides for its controls. Stack the
@@ -71,6 +81,11 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
     bagClock = 0,
     bag: { id: string; label: string; selected: boolean }[] = [];
   const allowed = () => b.state.visitors?.items !== "none" && kit.gameItems?.() !== false;
+  // Use the same health for the HUD and Director, including portable-item damage.
+  function healthPercent(health: ReturnType<NonNullable<WorldKit["gameHealth"]>>) {
+    const game = health && health.full > 0 ? 100 * health.value / health.full : 100;
+    return Math.min(game, actor?.health ?? 100);
+  }
   const view: GameView = {
     get diving() {
       return b.water.submerged;
@@ -80,7 +95,10 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       if (value === "signal") return { current: signals.active(n) ? 100 : 0, maximum: 100 };
       if (value === "health") {
         const h = kit.gameHealth?.();
-        if (h) return { current: h.value, maximum: h.full };
+        if (h || (actor && (f.fx.hazards || b.state.dive || signals.rules))) {
+          const full = h?.full ?? 100;
+          return { current: healthPercent(h) * full / 100, maximum: full };
+        }
       }
       return actor?.read(value, !!b.state.dive);
     },
@@ -115,8 +133,16 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       nearby,
     );
     const profile = b.state.ranger;
-    if (result.ok && nearby === profile?.actor?.station) filledHere = true;
-    const reply = ranger.refill(result.ok);
+    if (result.ok) {
+      if (nearby === profile?.actor?.station) filledHere = true;
+      signals.rules?.refill();
+    } else {
+      signals.refused(b.state.dive, id ?? "Refill", !nearby ? "OUT OF REACH" :
+        actor.diving ? "SURFACE FIRST" : actor.air >= 100 ? "TANK FULL" :
+        actor.filters < 1 ? "NO FILTERS" : "REFILL REFUSED");
+    }
+    const reply = ranger.refill(result.ok,profile,!nearby?"far":actor.diving?"submerged":
+      actor.air>=100?"full":actor.filters<1?"empty":undefined);
     if (profile) radio.say(profile, reply ?? result.message.replace("3 m", "three meters"));
     else c.say(result.message);
     c.add();
@@ -149,13 +175,15 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
     if (!allowed()) return [];
     return (c.view().sections.find((s) => s.id === "bag")?.items ?? [])
       .filter((r) => r.kind === "tile" && r.mark === "bag" && !r.faint && r.on !== null)
-      .map((r) => ({ id: r.id, label: r.short || r.label, selected: !!r.on }));
+      .map((r) => ({ id: r.id, label: r.short || r.label, selected: /, (in your hand|on your head)/.test(r.label.slice(r.short?.length??0)) }));
   }
   function select(item: (typeof bag)[number]) {
     if (!gameOwnsInput() || !allowed() || !(live("inventory") || live("toolbar"))) return;
     if (!bagItems().some((p) => p.id === item.id && p.label === item.label)) return;
+    // The real Bag action already equips or stows the item, including
+    // the explicit second press for scripts. Leave the portal closed.
     c.run(item.id);
-    c.signal("show:bag");
+    bagDirty=true;
   }
   let page = 0;
   function open(id: GameRole) {
@@ -167,6 +195,86 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
   const supplies = () =>
     actor && b.state.dive ? "Tank " + Math.round(actor.air) + "% · " + actor.filters + " filters" : "";
   const onPage = (id: GameRole) => current === id && live(id);
+  // A verified visit owns the checkpoint. Explore never opens a save slot.
+  const trail = b.state.ranger?.actor?.trail;
+  // Only restore a dedicated display channel. A personal save cannot set
+  // levels on shared machinery, zones or an interactive panel.
+  const privateMarker =
+    trail &&
+    !b.state.rules?.some(r => r.when === "objective" && [r.input, r.require, r.channel].includes(trail)) &&
+    !b.state.effects?.length &&
+    !b.state.models?.some((m) => m.poses.some((p) => p.track)) &&
+    !b.state.zones?.some((z) => z.channel === trail) &&
+    !b.state.signs?.some((s) => s.channel === trail && s.action !== "none")
+      ? 1 << (trail - 1)
+      : 0;
+  const permitted = b.state.rules?.reduce((bits, r, i) => (r.once && r.when !== "objective" ? bits | (1 << i) : bits), 0) ?? 0;
+  function readProgress(): Progress | undefined {
+    if (
+      !actor ||
+      !f.published ||
+      !level ||
+      f.root !== level.root ||
+      !npc?.closeBy() ||
+      npc.open ||
+      !onPage("menu") ||
+      f.transitioning ||
+      b.water.submerged ||
+      !station(b.state.ranger?.actor?.station)
+    )
+      return;
+    return {
+      air: Math.round(actor.air * 100),
+      filters: actor.filters,
+      filled: filledHere,
+      marked: npc.accepted,
+      greeted: ranger.greeted,
+      warned: ranger.warned,
+      visible: !!(privateMarker && npc.accepted && signals.steady(trail!)),
+      done: signals.rules?.completed ?? 0,
+    };
+  }
+  function resume(p: Progress, newPlayer = false) {
+    if (!actor || !npc) return;
+    radio.stop();
+    // Keep the player’s position, health and stamina. This is a supply and story checkpoint.
+    actor.restoreTank(p.air / 100, p.filters);
+    ranger.warned = p.warned;
+    ranger.greeted = p.greeted;
+    filledHere = p.filled;
+    npc.restore(p.marked);
+    signals.rules?.resume(p.done, p.greeted, actor.air, newPlayer);
+    if (privateMarker) signals.reconcile(p.visible ? privateMarker : 0, privateMarker);
+    clock = 1;
+  }
+  const log =
+    level && b.state.dive && b.state.ranger?.actor
+      ? journal(
+          level,
+          readProgress,
+          resume,
+          permitted,
+          !!trail,
+          () => c.add(),
+          () =>
+            resume(
+              {
+                air: 10000,
+                filters: 3,
+                filled: false,
+                marked: false,
+                visible: false,
+                greeted: false,
+                warned: false,
+                done: 0,
+              },
+              true,
+            ),
+        )
+      : undefined;
+  let goals: ReturnType<typeof goalBook> | undefined;
+  const runRoom = () => f.playing && !f.transitioning ? f.mechanics.objectives : undefined;
+  const goalsPage = () => !!goals && onPage("menu") && !!runRoom();
   function register() {
     if (registered) return;
     registered = true;
@@ -229,6 +337,36 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
           page = 0;
         },
       );
+    // Actions are registered only once. Resolve cards from the current
+    // recipe after an edit, undo or a change of worlds.
+    for (let i = 0; i < ruleLimit; i++) {
+      const card = () => b.state.rules?.[i];
+      row("objective-" + i, () => {
+        const r = card();
+        if (!r || r.when !== "objective") return "";
+        if (signals.steady(r.channel)) return "✓ " + r.title + " · Complete";
+        if ((goals?.review?.bits ?? 0) & (1 << (r.channel - 1))) return "+ " + r.title + " · Restore";
+        const two = r.require && r.require !== r.input;
+        const progress = Number(signals.steady(r.input!)) + Number(!!two && signals.steady(r.require!));
+        return r.title + " · " + progress + (two ? "/2" : "/1");
+      }, () => onPage("menu") && card()?.when === "objective", () => {}, { kind: "line" });
+    }
+    const idle = () => goalsPage() && !goals!.busy && !goals!.review && !runRoom()?.offering;
+    row("goals-save", () => "Save completed goals · " + (goals?.signed ? "BitLogin" : "Device"),
+      () => idle() && !!runRoom()?.completedGoals, () => void goals?.run(true));
+    row("goals-review", () => "Review saved goals", idle, () => void goals?.run(false));
+    row("goals-suggestion", () => "Review teammate’s goals",
+      () => idle() && !!runRoom()?.suggestedGoals, () => goals?.preview());
+    row("goals-info", () => {
+      if (goals?.review) return goals.review.peer ? "Teammate’s offer · Add marked goals for everyone?" :
+        runRoom()?.following ? "Offer marked goals in this room?" : "Add marked goals for everyone?";
+      if (runRoom()?.offering) return "Waiting for host · 30 second offer";
+      return goals?.notice ?? "";
+    }, () => goalsPage() && !!(goals?.notice || goals?.review || runRoom()?.offering), () => {}, { kind: "line" });
+    row("goals-apply", () => runRoom()?.following ? "Offer to host" : "Restore room goals",
+      () => goalsPage() && !!goals?.review, () => goals?.accept());
+    row("goals-cancel", () => runRoom()?.offering ? "Withdraw offer" : "Cancel",
+      () => goalsPage() && !!(goals?.review || runRoom()?.offering), () => goals?.cancel());
     row(
       "talk",
       () => "Talk to " + b.state.ranger?.actor?.name,
@@ -259,6 +397,28 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       () => refill(),
       { tone: "primary" },
     );
+    if (log) {
+      const stationMenu = () => onPage("menu") && !!npc?.closeBy() && !!station(b.state.ranger?.actor?.station);
+      row(
+        "save",
+        () => (log.signed ? "Save progress · BitLogin" : "Save progress · Device"),
+        () => stationMenu() && !log.busy,
+        () => void log.run(true),
+      );
+      row(
+        "resume",
+        () => "Resume saved progress",
+        () => stationMenu() && !log.busy,
+        () => void log.run(false),
+      );
+      row(
+        "progress",
+        () => log.status,
+        () => stationMenu() && !!log.status,
+        () => {},
+        { kind: "line" },
+      );
+    }
     const showItems = () => onPage("inventory") || (!current && live("toolbar"));
     row(
       "empty",
@@ -354,16 +514,36 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
     for (const p of stationList()) dot(p.x / 1000, p.z / 1000, 5, "#ffbf60");
     return canvas;
   }
+  function shortcuts(e:KeyboardEvent){
+    if (!attached || !playing || preview || f.inXR || e.repeat || e.isComposing || e.defaultPrevented ||
+        e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || covered() || npc?.open || f.transitioning ||
+        e.composedPath().some(el=>el instanceof HTMLElement &&
+          (el.isContentEditable || el.matches("input,textarea,select,[role=textbox]")))) return;
+    const key=e.key.toUpperCase();
+    const role=(Object.keys(gameKeys) as (keyof typeof gameKeys)[]).find(id=>gameKey(id)===key);
+    const slot=/^[1-9]$/.test(key) ? Number(key)-1 : -1;
+    if(role ? !live(role) : !(slot>=0 && live("toolbar") && allowed() && bag[slot]))return;
+    const controls=c.view();
+    if(controls.keys.menu===e.key || controls.keys.chat===e.key ||
+       (slot>=0 && controls.keys.hotbar && controls.presence==="full"))return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if(role)open(role);
+    else select(bag[slot]);
+  }
   function setWorld(on: boolean) {
     if (attached === on) return;
-    if (on) register();
+    if (on) {
+      register();
+      window.addEventListener("keydown",shortcuts,true);
+    } else window.removeEventListener("keydown",shortcuts,true);
     attached = on;
     c.worldMenu(
       f.published
         ? on
-          ? { name: "Game", icon: "play", tabs: ["game"] }
+          ? { name: "Game", icon: "play", deskArch: true, tabs: ["game"] }
           : null
-        : { name: "Forge", icon: "raise", tabs: on ? ["game", "forge", "my-worlds"] : ["forge", "world-settings", "my-worlds"] },
+        : { name: "Forge", icon: "raise", deskArch: true, tabs: on ? ["game", "forge", "my-worlds"] : ["forge", "world-settings", "my-worlds"] },
     );
     if (f.published) c.setPlaying(on);
     current = "";
@@ -387,9 +567,14 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
     editor?.update();
     const s = b.state,
       active = f.playing,
-      drawPreview = !active && f.panel === "hud" && (f.hudInspect || (f.inXR && !!editor?.wrist));
+      drawPreview = !active && !editor?.composing && f.panel === "hud" && (f.hudInspect || (f.inXR && !!editor?.wrist));
     const next = (active || drawPreview) && s.game?.pieces.length ? s.game : undefined;
-    const running = active && !!(s.dive || next);
+    // Plain Explore also has interaction prompts even without a custom HUD.
+    if (playNotices !== active) {
+      playNotices = active;
+      notices?.host.toggleAttribute("data-forge-play", active);
+    }
+    const running = active && !!(s.dive || next || f.fx.hazards || s.rules);
     if (!running && !next && !hud && !actor) return;
     const position = kit.gamePosition?.() ?? kit.head;
     if (playing !== running || session !== f.gameSession) {
@@ -400,6 +585,14 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       filledHere = false;
       ranger = new RangerRadio();
       session = f.gameSession;
+      goals?.dispose();
+      goals = undefined;
+      const root = f.root, visit = session;
+      if (running && root && (!level || level.root === root) && s.rules?.some(r => r.when === "objective")) {
+        const outputs = s.rules.reduce((bits, r) => r.when === "objective" ? bits | (1 << (r.channel - 1)) : bits, 0);
+        goals = goalBook(goalScope(root, level), outputs,
+          () => f.root === root && f.gameSession === visit ? runRoom() : undefined, () => c.add());
+      }
       actor = running ? new Expedition() : undefined;
       x = position.x;
       z = position.z;
@@ -407,7 +600,7 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       stations = s.signs?.filter((p) => p.action === "start" && p.channel === s.dive) ?? [];
       const link = s.ranger?.actor;
       const home = link && stations.find((p) => p.id === link.station);
-      if (running && allowNpc && s.ranger && link && home && s.visitors?.npc !== false) {
+      if (running && level?.npc !== false && s.ranger && link && home && s.visitors?.npc !== false) {
         npc = spawnRanger(
           kit,
           f,
@@ -438,7 +631,6 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       clock = 1;
       readings.clear();
       if (playing) watch();
-      notices?.host.toggleAttribute("data-forge-play", playing && !!next);
       setWorld(playing && !!next);
       if (next) hud = createGameHud(next, preview ? editor?.move : undefined);
     }
@@ -447,18 +639,23 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       x = position.x;
       z = position.z;
       travel = moved > 0.001 ? 0.16 : Math.max(0, travel - dt);
-      actor.advance(dt, !!s.dive && b.water.submerged, travel > 0);
+      const heat=f.transitioning||b.water.submerged?0:f.fx.heatRate;
+      const before=actor.health;
+      actor.advance(dt, !!s.dive && b.water.submerged, travel > 0, heat);
+      if (heat && before>0 && (!actor.health||before===100)) c.say(!actor.health?"Health depleted · Leave the fire to recover":"Burning · Move away from fire");
+      if (s.dive && !heat && before > 0 && !actor.health) c.say("Health depleted · Surface to recover");
       if (s.dive && s.ranger) {
         npc?.update(dt, covered());
         if (moved > 2.5) radio.stop();
         approachClock -= dt;
-        if (ranger.low(actor.air, actor.diving)) radio.say(s.ranger, warning, "warning");
+        if (ranger.low(actor.air, actor.diving)) radio.say(s.ranger, s.ranger.responses?.low??stationLines.low, "warning");
         else if (!ranger.greeted && approachClock <= 0 && !actor.diving && !covered() && b.wind.interacted && kit.audio.context.state === "running") {
           approachClock = 0.25;
           if (npc?.closeBy()) npc.greet();
           else if (!npc && ranger.approach(!!station())) radio.say(s.ranger, s.ranger.greeting);
         }
       }
+      if (!f.transitioning) signals.rules?.sample(healthPercent(kit.gameHealth?.()), actor.air, ranger.greeted);
     }
     if (!hud || !layout) return;
     const busy = covered() || !!npc?.open;
@@ -494,10 +691,15 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
           readings.get("health")?.text,
           Math.round(actor!.stamina),
           view.diving,
+          current === "menu" && signals.rules?.roomState,
+          goals && current === "menu" && runRoom()?.run,
+          goals && current === "menu" && runRoom()?.suggestedGoals,
+          goals && current === "menu" && runRoom()?.offering,
           current,
           near,
           npc?.closeBy(),
           npc?.accepted,
+          log && current === "menu" && !!station(b.state.ranger?.actor?.station),
           ...layout.pieces.map((p) => view.signal(p.channel)),
         ].join(",");
         if (key !== last) {
@@ -509,13 +711,18 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
     }
     const projection = preview && editor ? editor.view : view;
     const buttons: GameButton[] = [];
-    if (!f.inXR)
-      for (const p of layout.pieces) {
-        if (p.value || !displayed(p, projection)) continue;
-        if (!preview && p.id === "toolbar" && bag.length && allowed()) {
-          for (const item of bag.slice(0, 12)) buttons.push({ ...item, press: () => select(item) });
-        } else buttons.push({ id: p.id, label: p.label, press: () => (preview ? editor?.select(p.id) : open(p.id)) });
+    const compact = !f.inXR && (innerWidth<900 || innerHeight<500);
+    for (const p of layout.pieces) {
+      if (p.value || !displayed(p, projection)) continue;
+      if (!preview && !f.inXR && p.id==="toolbar" && bag.length && allowed()) {
+        const count=compact?1:3;
+        for (const [i,item] of bag.slice(0,count).entries())
+          buttons.push({...item,key:gameKey("toolbar",i),press:()=>select(item)});
+        if(bag.length<=count)continue;
       }
+      buttons.push({id:p.id,label:p.label,key:preview?"":gameKey(p.id),
+        press:()=>preview ? editor?.select(p.id) : open(p.id)});
+    }
     hud.update(projection, buttons, f.inXR, kit.gameArm?.(), c.theme.scale);
   };
 }

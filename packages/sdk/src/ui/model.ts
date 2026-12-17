@@ -176,6 +176,8 @@ export interface WorldSheet {
   height: number;
   draw(g: CanvasRenderingContext2D, section: UiSectionView, hot: string | null, scroll: number,
     track: (box: {x:number;w:number}, text:string) => {left:number;wide:number}): {
+    /** Omit for a solid sheet. Only these panels intercept rays on split workspaces. */
+    panels?: readonly {x:number;y:number;w:number;h:number}[];
     fixed: WorldButton[];
     rows: WorldButton[];
     viewport: { y: number; h: number };
@@ -224,10 +226,13 @@ export interface UiWorldMenu {
    * Without `press` it is not read.
    */
   toggle?: boolean;
+  /** A workspace with dedicated controls and no pause menu can make the desk key an Arch shortcut. */
+  deskArch?: boolean;
 }
 
 /** The world's tile as drawn (`UiView.world`). */
 export interface UiWorldView {
+  deskArch?: boolean;
   name: string;
   icon: IconName | null;
   picture?: () => CanvasImageSource | null;
@@ -1195,7 +1200,7 @@ export function createControls(opts: ControlsOptions): Controls {
         corner: hudNow() === "own" ? skin.mark.corner : corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
-        world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...(worldTile.picture ? { picture: worldTile.picture } : {}), accent: worldColours().accent, tabs: worldTabs().filter((id) => shown.some((x) => x.id === id)), press: !!worldTile.press, toggle: !!worldTile.press && worldTile.toggle === true } : null,
+        world: worldTile ? { name: worldTile.name, ...(worldTile.deskArch ? { deskArch: true } : {}), icon: worldTile.icon ?? null, ...(worldTile.picture ? { picture: worldTile.picture } : {}), accent: worldColours().accent, tabs: worldTabs().filter((id) => shown.some((x) => x.id === id)), press: !!worldTile.press, toggle: !!worldTile.press && worldTile.toggle === true } : null,
         chat: chat.view(),
         feed: feed.view(),
         letters: letters.view(),

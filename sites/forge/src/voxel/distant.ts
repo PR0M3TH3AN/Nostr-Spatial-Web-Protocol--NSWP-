@@ -10,7 +10,7 @@ const ready = reducer.supported
     )
   : Promise.resolve(false);
 
-export async function distantIndices(m: ChunkMesh, paint: Uint8Array) {
+export async function distantIndices(m: ChunkMesh, paint: Uint8Array, span=8) {
   const { indices, positions, normals, wear } = m;
   if (indices.length < 600 || indices.length > 60000 || !(await ready)) return indices;
   try {
@@ -19,9 +19,9 @@ export async function distantIndices(m: ChunkMesh, paint: Uint8Array) {
       // Preserve contact points at chunk faces, weathering, and paint marks.
       // LockBorder also covers open mesh boundaries away from those planes.
       if (
-        positions[i * 3] % 8 === 0 ||
-        positions[i * 3 + 1] % 8 === 0 ||
-        positions[i * 3 + 2] % 8 === 0 ||
+        positions[i * 3] % span === 0 ||
+        positions[i * 3 + 1] % span === 0 ||
+        positions[i * 3 + 2] % span === 0 ||
         wear[i] ||
         paint[i * 8 + 5] ||
         paint[i * 8 + 6] > 32
