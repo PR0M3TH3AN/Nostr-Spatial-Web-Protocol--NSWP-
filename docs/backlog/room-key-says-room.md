@@ -10,5 +10,6 @@
 
 The key's short words on the bar are now "Join room" and "Leave room" ("Joining…" while a join is on its way). Its
 full words in the menu were already "Join the room" and "Leave the room". Home already comes before it on the bar
-(`BAR_FIRST`: the main place, Home, then the room's keys), so nothing moves. On the bar the two words wrap onto two
-lines at a key's width, flat and in a headset alike (the headset lays the bar out from the same words).
+(`BAR_FIRST`: the main place, Home, then the room's keys), so nothing moves. At a desk and in a headset "Leave room"
+is one line on its key; on a phone's narrower keys (54 px) it wraps to "Leave / room", within the bar, which grows by
+that line (`trials/bar-scrolls.mjs` at 320 and 390 wide: within the screen, the arrows beside the keys).
