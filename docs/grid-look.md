@@ -34,7 +34,14 @@ travelling from one to the next, each figure showing for a while and fading.
 Every world's sky is arranged differently, from its colours or from a `seed`
 you pass. The skyline is modelled towers (a spire, a blade, twin towers joined
 by bridges, a stack of decks) and a few great arches far off: the doorway's
-shape at the size of a city.
+shape at the size of a city. A world that can promise where its visitors'
+eyes can be says so (`environment: { seenFrom: { radius, high } }`, round the
+environment's middle), and the skyline then leaves out every face turned away
+from all of that (`withoutUnseen`): the towers' backs, far sides and
+undersides, about a third of its triangles in a small place, with no picture
+changed. A world that doesn't say draws every face; don't say it where a hall
+of doors, terrain, a seat, a vehicle, flying or the world growing can take an
+eye past it. The Grove says 40 m out and 30 m up.
 
 ## The rules
 
