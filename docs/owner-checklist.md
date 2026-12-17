@@ -4,7 +4,7 @@ Everything that waits on the owner, in one place. The orchestrator keeps it curr
 them, and adds new ones the day they come up. Nothing secret is written here. Quest checks have their full steps in
 [owner-quest-checks.md](owner-quest-checks.md); this list names them and says which come first.
 
-Last updated: 2026-12-16, late night (kit 0.168.0 live).
+Last updated: 2026-12-16, after midnight (kit 0.168.0 live; BitLogin 36c6e3f live).
 
 ## On the computer (about 20 minutes in all)
 
@@ -35,8 +35,9 @@ The steps are in BitUnlock's docs/PAID_PATH_TEST.md; the orchestrator walks you 
 - [x] Sign in as your personal key and make the store account: done 2026-12-16 (fee cap 1%, 10 to 5,000 sats).
 - [x] Say where sales are paid: done 2026-12-16, by Lightning address (pr0m3th3an@coinos.io; Coinos confirms
   payments). Wallet connections (NWC) were taken off /connect at your word.
-- [ ] Press "Sign & list product" for BitRelay Plus (1,000 sats for 30 days): the orchestrator has filled it in, in
-  your Brave at https://bitunlock.network/portal. Then it fills in Creator (5,000 sats for 30 days) and you sign that.
+- [x] Sign BitRelay Plus (1,000 sats for 30 days): listed 2026-12-16.
+- [ ] Press "Sign & list product" for BitRelay Creator (5,000 sats for 30 days): the orchestrator has filled it in,
+  in your Brave at https://bitunlock.network/portal.
 - [x] Say whether buying may open at bitlogin.network: yes, 2026-12-16 ("Yes buying may open. Test it however you
   need to"). BitLogin runs a whole purchase with pretend money after its next release, then opens buying.
 - [ ] Make one small real purchase of Plus (about 1,010 sats; as seller, 1,000 come back to you).
