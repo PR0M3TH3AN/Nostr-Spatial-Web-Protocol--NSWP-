@@ -29,6 +29,9 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
           left:calc(50% - 65px);transform:translateX(-50%);right:auto;
           max-width:min(360px,calc(100vw - 530px));bottom:72px;
         }
+        :host([data-forge-materials]:not([data-bar])) .says:not(.sheet>*){
+          left:calc(50% - 188px);max-width:min(330px,calc(100vw - 700px));
+        }
       }
       /* A running game reserves the sides for its controls. Stack the
          newest notice first and let longer histories scroll inside the gap. */

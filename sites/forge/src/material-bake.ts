@@ -57,6 +57,19 @@ export function sampler([pattern, size, seed, contrast, warp, angle, fine]: Nois
       case "marble":
         f = 0.5 + 0.49 * Math.sin(x * 5 + a * 10 + q * 7);
         break;
+      case "brick": {
+        const row = Math.floor(y * 4);
+        const joint = Math.max(2 * Math.abs(fract(x * 2 + .5 * row) - .5) - .5, Math.abs(fract(y * 4) - .5));
+        f = smooth(clamp((.47 - joint) * 18)) * (.7 + .23 * hash(Math.floor(x * 2 + .5 * row), row, seed) + .07*g);
+        break;
+      }
+      case "planks": {
+        const board = Math.floor(y * 4);
+        const offset = hash(0,board,seed);
+        const cut = Math.min(.5 - Math.abs(fract(y * 4) - .5), 4 * (.5 - Math.abs(fract(x + offset) - .5)));
+        f = smooth(clamp(cut*16)) * (.5 + .22*offset + .19*Math.sin(y*76 + q*5 + 20*offset) + .08*g);
+        break;
+      }
       case "wood":
         f = 0.5 + 0.47 * Math.sin(Math.hypot(x, y * 0.26) * 21 + q * 6);
         break;

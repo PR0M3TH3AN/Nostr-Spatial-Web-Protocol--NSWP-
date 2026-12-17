@@ -1,7 +1,7 @@
 // One bounded plan for water, hand-painted ground and generated planting.
 // Work in recipe space, irrespective of the visitor's scale or origin.
 import { drop,lip } from "./voxel/basins.js";
-import { MAX_TREES, MAX_GRASS, type Studio, type Plant, type Mark } from "./voxel/studio.js";
+import { MAX_TREES, MAX_GRASS, type ForestMix, type Studio, type Plant, type Mark } from "./voxel/studio.js";
 export const N = 256,
   CELL = 64000 / N,
   DRY = -32768;
@@ -31,6 +31,9 @@ export class Landscape {
   flow = new Int8Array(N * N * 2);
   rgba = new Uint8Array(N * N * 4);
   private depths = new Uint16Array(N * N);
+  // Store a stroke index per cell only when the world has a custom mix.
+  private blends?: Uint16Array;
+  private recipes: ForestMix[] = [];
   private sizes = new Uint16Array(N * N);
   private touched = new Uint32Array(N * N);
   private best = new Float32Array(N * N);
@@ -44,6 +47,8 @@ export class Landscape {
   }
   private stamp(m: Mark) {
     const { kind, points, radius: r } = m;
+    const blend = m.mix ? this.recipes.push(m.mix) : 0;
+    if (blend) this.blends ??= new Uint16Array(N*N);
     const pigment = materials.findIndex((k) => k === kind),
       water = waterTools.some((k) => k === kind);
     let count = 0;
@@ -89,7 +94,8 @@ export class Landscape {
             }
           } else if (kind === "forest") {
             const depth = Math.round(1000 * (1 - Math.sqrt(d2) / r));
-            if (depth >= this.depths[a]) {
+            if (blend || this.blends?.[a] || depth >= this.depths[a]) {
+              if (this.blends) this.blends[a] = blend;
               this.depths[a] = depth;
               this.sizes[a] = m.scale ?? 100;
               this.candidates.add((i >> 3) + (j >> 3) * 32);
@@ -116,6 +122,8 @@ export class Landscape {
     this.rgba.fill(0);
     this.depths.fill(0);
     this.sizes.fill(0);
+    this.recipes.length = 0;
+    this.blends?.fill(0);
     this.adjust.fill(100);
     this.candidates.clear();
     this.roads.update(s.marks);
@@ -176,6 +184,28 @@ export class Landscape {
             (d, p) => Math.min(d, ((x - p.x) ** 2 + (z - p.z) ** 2) / ((p.scale ?? 100) / 100) ** 2),
             Infinity,
           );
+          const blend = this.blends?.[at];
+          const mix = blend ? this.recipes[blend - 1] : undefined;
+          if (mix) {
+            // Separate density rolls for the canopy and understory. Species
+            // weights favour pine in the interior and ferns beneath crowns.
+            const [oak,pine,fern,grass] = mix;
+            const bias = understory ? (near < 2100 ** 2 ? .8 : .2) : .75 - .55 * depth;
+            const first = (understory ? fern : oak) * bias;
+            const second = (understory ? grass : pine) * (1 - bias);
+            if (hash(i,j,a+32+Number(understory)*10) * 100 >= (understory ? fern+grass : oak+pine)) continue;
+            const left = hash(i,j,a+54) * (first + second) < first;
+            if (understory) {
+              if (plants.length-trees.length>=MAX_GRASS) break;
+              if (near < 300 ** 2) continue;
+              add({x,z,kind:left?"fern":"grass",scale:Math.round(Math.min(250,factor*(.75+rnd*.5)))});
+            } else {
+              const scale=Math.round(Math.min(250,Math.max(20,factor*(.66+depth*.65)*(.85+rnd*.3))));
+              if (near < (1470+scale*3)**2) continue;
+              add({x,z,kind:left?"oak":"pine",scale});
+            }
+            continue;
+          }
           if (understory) {
             if (plants.length - trees.length >= MAX_GRASS) break;
             const patch=.5+.25*Math.sin(x*.0014+z*.00039)+.25*Math.sin(z*.00175-x*.00065);

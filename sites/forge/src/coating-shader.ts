@@ -92,7 +92,17 @@ export class CoatingShader {
        if(footprint>=.32)return 0.;
        vec2 g=textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
        float f=g.g;
-       if(k.x>9.5)f=textureGrad(coatTile,uv,dx,dy).r;
+       if(k.x>11.5)f=textureGrad(coatTile,uv,dx,dy).r;
+       else if(k.x>10.5){
+         float board=fract(floor(uv.y*4.)*.618);
+         vec2 cut=.5-abs(fract(vec2(uv.x+board,uv.y*4.))-.5);
+         f=smoothstep(0.,.0625,min(cut.x*4.,cut.y))*(.5+.22*board+.19*sin(uv.y*76.+g.r*5.+20.*board)+.08*g.g);
+       }else if(k.x>9.5){
+         vec2 cell=uv*vec2(2.,4.);
+         cell.x+=floor(cell.y)*.5;
+         vec2 joint=abs(fract(cell)-.5);
+         f=(1.-smoothstep(.414,.47,max(joint.x*2.-.5,joint.y)))*(.72+.23*fract(dot(floor(cell),vec2(.718,.419)))+.05*g.g);
+       }
        else if(k.x>8.5)f=1.-abs(g.r+g.g*.35-.67)*2.;
        else if(k.x>7.5)f=smoothstep(.05,.48,length(fract(uv*2.+g*.44)-.5));
        else if(k.x>6.5)f=.5+.46*sin(length(uv*vec2(1.,.22))*32.+g.r*6.);

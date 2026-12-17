@@ -268,7 +268,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
         if (!page && f.panel === "lighting" && k === "fg-scene") continue;
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
-        const group = /^fg-road-/.test(k)?"Roads":/^fg-(entrance|room-|join-|turn)/.test(k)
+        const group = /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
           : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,
@@ -295,6 +295,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       }
       const order = [
         "Draft",
+        "Species",
         "Architecture",
         "Brush",
         "Roads",

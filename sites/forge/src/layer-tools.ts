@@ -42,6 +42,7 @@ export function layerTools(
   read: () => PaintLayer[],
   write: (layers: PaintLayer[]) => Promise<void>,
   refuse: (msg: string) => void,
+  onOpen: () => void,
 ) {
   let open = false,
     selected = 0,
@@ -115,7 +116,7 @@ export function layerTools(
     act() {
       if (open) close();
       else {
-        open = true;
+        onOpen(); open = true;
         reset(Math.max(0, read().length - 1));
       }
     },
@@ -441,5 +442,5 @@ export function layerTools(
       hi,
       unit,
     );
-  return { visible, close };
+  return { visible, close, open() { open=true;reset(Math.max(0,read().length-1)); } };
 }
