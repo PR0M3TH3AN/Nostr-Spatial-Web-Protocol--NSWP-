@@ -8,12 +8,12 @@
   resolution, maybe."
 - **Who:** Astra (the Forge's save format, forge-release/2). The kit, if tile streaming or coarse levels belong there
   for every world. BitRelay's file host (blossom.bitblocks.network), so that no maker needs a website.
-- **State:** asked, not started. Briefed to Astra on 2026-12-16.
+- **State:** See the [ordered implementation plan](../plans/forge-implementation.md#large-worlds-on-quest-3s). Visibility and sculpting come before file streaming.
 
 ## What exists today
 
 - forge-release/1 keeps a small world inside its note (about 15 KB). A larger one becomes a signed manifest (at most
-  4 KB) naming two Blossom files by sha256, terrain and studio, capped at 512 KB together
+  4 KB) naming two Blossom files by sha256, terrain and studio, capped at 1 MiB together for both packed and decoded data
   (`sites/forge/src/release-codec.ts`). The note is already the source of truth: a world loads only files whose hash
   matches it.
 - Tessera plugins follow the same pattern: a signed release note that names an archive on Blossom.

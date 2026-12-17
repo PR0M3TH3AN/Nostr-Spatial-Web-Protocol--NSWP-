@@ -69,7 +69,14 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] [Multi-selection and welding](../../sites/forge/kits.md#move-and-combine-selections), desktop part dragging and two-grip translation, yaw and uniform scaling of one part. Browser trials cover selection, triangle export, simulated grip measurements and undo.
 - [ ] Verify physical grip precision, panel reach, tiny edges and long edits on Quest. Next add symmetry and subdivision. Track the rest in the [mesh plan](../backlog/forge-mesh-modelling.md).
 
-## Recommended delivery order
+## Current priority
+
+Follow the [eight large-world phases](forge-implementation.md#large-worlds-on-quest-3s) in order. Increase defaults only after the single-world tests. Preserve the earlier work below as parallel product milestones.
+
+- [x] Phase 1 first pass. Surface bounds in the terrain worker, two-eye plant and opaque Studio filtering, retained shadow casters, preview bypass and stereo counters.
+- [ ] Phase 1 follow-up. Measure architecture, water, occlusion candidates, upload costs and native device timing before choosing additional culling methods.
+
+## Other product milestones
 
 1. **Measure and stabilize.** The [stereo comparison](../../sites/forge/creation-checklist.md#stereo-scene-comparison) now covers the editor table and ground view with the monitor off and on. Desktop recovery checks include a full Web Storage quota and exact reopening from IndexedDB. In the same Quest 3S and BitBrowser build, compare blank Forge, Oak Grove and Woodland Dive. Warm up, repeat the same route with the monitor off and on, then test walking, shrinking and sculpting. Check native timing separately. At 72 Hz the budget is 13.9 ms. Record sustained behavior and spikes, especially after thermal warm-up. Pair this pass with save recovery and controller checks. Use the [acceptance list](../../sites/forge/creation-checklist.md).
 2. **Finish one creator-to-player loop.** The [sealed release trial](../../sites/forge/storage.md) covers editing a spawn, station response and rule, restoring the encrypted save in a second profile, approving each file, signing a test post with or without a door policy and opening it on a guest phone profile. Verify with a real second device, capture an entry panorama and follow the separate door approval process. Preserve prior versions and permission checks. Include the feedback and revision loop.

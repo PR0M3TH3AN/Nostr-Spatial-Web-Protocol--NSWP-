@@ -1,0 +1,128 @@
+import * as T from "three";
+
+// Test both eyes once. The light's shadow pass and all gameplay still have
+// the complete batch. Only the colour draw uses the visible prefix.
+export class ViewInstances extends T.InstancedMesh {
+  private selected = -1;
+  private original = -1;
+  private readonly local = new T.Matrix4();
+  private readonly sphere = new T.Sphere();
+  private readonly wind: number;
+  constructor(g: T.BufferGeometry, material: T.Material | T.Material[], capacity: number) {
+    super(g, material, capacity);
+    const flex = g.getAttribute("forgeFlex");
+    let margin = 0;
+    // Bound the wind shader at full strength, including transverse flutter.
+    if (flex) for (let i = 0; i < flex.count; i++)
+      margin = Math.max(margin, 1.02 * flex.getX(i) + .029);
+    this.wind = margin;
+  }
+
+  override computeBoundingSphere() {
+    super.computeBoundingSphere();
+    if (this.wind && this.count) {
+      let max = 0;
+      for (let i=0; i<this.count; i++) max = Math.max(max, this.getScale(i));
+      this.boundingSphere!.radius += this.wind * max;
+    }
+  }
+  private getScale(i: number) {
+    this.getMatrixAt(i, this.local);
+    return this.local.getMaxScaleOnAxis();
+  }
+
+  // Plant and Studio instance indices are render slots. Paint, motion,
+  // physics and collision use stable identities in their original lists.
+  select(view: T.Frustum | T.FrustumArray) {
+    this.selected = -1;
+    if (!this.frustumCulled || !this.visible) return this.count;
+    if (!view.intersectsObject(this)) return this.selected = 0;
+    if (this.count < 2) return this.count;
+    const g = this.geometry;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    const fade = g.getAttribute("forgeFade") as T.InstancedBufferAttribute | undefined;
+    let end = this.count, first = end;
+    for (let i=0; i<end;) {
+      this.getMatrixAt(i, this.local);
+      this.sphere.copy(g.boundingSphere!);
+      this.sphere.radius += this.wind;
+      this.sphere.applyMatrix4(this.local).applyMatrix4(this.matrixWorld);
+      if (view.intersectsSphere(this.sphere)) { i++; continue; }
+      // Skip invisible tail slots without reshuffling or uploading them.
+      do {
+        if (--end === i) break;
+        this.getMatrixAt(end, this.local);
+        this.sphere.copy(g.boundingSphere!);
+        this.sphere.radius += this.wind;
+        this.sphere.applyMatrix4(this.local).applyMatrix4(this.matrixWorld);
+      } while (!view.intersectsSphere(this.sphere));
+      if (end === i) break;
+      first = Math.min(first, i);
+      swap(this.instanceMatrix, i, end);
+      if (this.instanceColor) swap(this.instanceColor, i, end);
+      if (fade) swap(fade, i, end);
+      i++;
+    }
+    if (first < this.count) {
+      upload(this.instanceMatrix, this.count);
+      if (this.instanceColor) upload(this.instanceColor, this.count);
+      if (fade) upload(fade, this.count);
+    }
+    return this.selected = end;
+  }
+  override onBeforeRender() {
+    if (this.selected < 0) return;
+    this.original = this.count;
+    this.count = this.selected;
+  }
+  override onAfterRender() {
+    if (this.original >= 0) this.count = this.original;
+    this.original = -1;
+  }
+  resetView() { this.selected = -1; }
+}
+
+function swap(attr: T.InstancedBufferAttribute, a: number, b: number) {
+  const data = attr.array, n = attr.itemSize;
+  for (let j=0; j<n; j++) {
+    const v = data[a*n+j];
+    data[a*n+j] = data[b*n+j]!;
+    data[b*n+j] = v;
+  }
+}
+function upload(attr: T.InstancedBufferAttribute, count: number) {
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(0, count * attr.itemSize);
+  attr.needsUpdate = true;
+}
+
+export class Visibility {
+  private readonly single = new T.Frustum();
+  private readonly pair = new T.FrustumArray();
+  private readonly matrix = new T.Matrix4();
+  readonly stats = { total: 0, selected: 0 };
+  begin(group: T.Group, camera: T.Camera) {
+    const view = (camera as T.ArrayCamera).isArrayCamera
+      ? this.pair.setFromArrayCamera(camera as T.ArrayCamera)
+      : this.single.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+          camera.coordinateSystem, camera.reversedDepth);
+    this.stats.total = this.stats.selected = 0;
+    for (const m of group.children) if (m instanceof ViewInstances && m.visible) {
+      this.stats.total += m.count;
+      this.stats.selected += m.select(view);
+    }
+  }
+  end(group: T.Group) {
+    for (const m of group.children) if (m instanceof ViewInstances) m.resetView();
+  }
+}
+
+// The full chunk sphere still controls LOD. A much thinner box can reject
+// empty space above a slope without having to change detail distances.
+export class TerrainMesh extends T.Mesh {
+  private readonly box = new T.Box3();
+  override intersectsFrustum(view: T.Frustum | T.FrustumArray) {
+    const box = this.geometry.boundingBox;
+    return box ? view.intersectsBox(this.box.copy(box).applyMatrix4(this.matrixWorld)) : super.intersectsFrustum(view);
+  }
+}

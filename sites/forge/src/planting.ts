@@ -1,3 +1,4 @@
+import { ViewInstances } from "./visibility.js";
 import { detailAt, type Detail } from "./detail.js";
 import {oak,oakAtlas} from "./oak.js";
 import {oakStyle,design,plantHeight,type Growth} from "./growth.js";
@@ -500,7 +501,7 @@ export class Planting {
     if (!mesh) {
       const grass = p.kind === "grass" || p.kind === "fern";
       const material = style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
-      mesh = new T.InstancedMesh(template(p.kind, p.form, detail), material, grass ? MAX_GRASS : MAX_TREES);
+      mesh = new ViewInstances(template(p.kind, p.form, detail), material, grass ? MAX_GRASS : MAX_TREES);
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1));
       mesh.castShadow = !grass;
       mesh.receiveShadow = true;
@@ -534,7 +535,6 @@ export class Planting {
         attr.needsUpdate = true;
       }
       mesh.computeBoundingSphere();
-      mesh.boundingSphere!.radius += 1.6; // Leave room for the largest crown in a gust.
     }
   }
 }

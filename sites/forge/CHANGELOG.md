@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Visibility.** Terrain uses worker-calculated surface bounds. Plants and opaque Studio instances share one visible draw prefix across both eyes. A turn restores the rest without changing collision, ambient sounds or shadow casters.
+
 - **Valve lighting.** Brass picks up the local lamp, daylight, fire and reflection probe in any world. Fixed mounts shade nearby surfaces. Moving valves leave no baked shadow behind.
 
 - **Woodland Dive.** The return door, Mira and her interaction area stay rooted when you descend the bank. Walk through foliage, around solid trunks and past fading tree detail. Steep channels shape their bed and blend whitewater into the pond.

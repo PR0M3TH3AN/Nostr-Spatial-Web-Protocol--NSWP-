@@ -1,4 +1,5 @@
 import * as T from "three";
+import { ViewInstances } from "./visibility.js";
 import { Parts } from "./studio-mesh.js";
 import { Motion } from "./timeline.js";
 import type { Site } from "./fx-data.js";
@@ -37,7 +38,9 @@ class Batch {
     for (const detail of (curved ? [2, 1, 0] : [2]) as Detail[]) {
       for (const child of this.parts.compact(detail).children) {
         const m = child as T.Mesh;
-        const draw = new T.InstancedMesh(m.geometry, m.material, 64);
+        // Preserve authored blend order on translucent finishes.
+        const Draw = !Array.isArray(m.material) && !m.material.transparent ? ViewInstances : T.InstancedMesh;
+        const draw = new Draw(m.geometry, m.material, 64);
         draw.name = "forge-object-" + asset.hash;
         draw.visible = false;
         this.levels[detail].push(draw);

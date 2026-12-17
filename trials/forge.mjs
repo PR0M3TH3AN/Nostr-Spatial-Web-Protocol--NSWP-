@@ -640,7 +640,12 @@ async function budgetTrial() {
         const on = await h.until(meter, 5000);
         check(id + " measured stereo", on?.views === 2 && on.calls > 0 && on.triangles > 0 &&
           Number.isFinite(on.saved) && on.saved >= 0 && on.saved <= 100, on);
-        results[id] = { off: [off.calls, off.triangles], on: [on?.calls, on?.triangles], detail: on?.detail };
+        const visibility = await ev(() => window.__forge.visibility());
+        if (name === "dive" && playing) {
+          check("Dive culls offscreen instances in stereo", visibility?.selected > 0 &&
+            visibility.selected < visibility.total && visibility.total >= 96, visibility);
+        }
+        results[id] = { off: [off.calls, off.triangles], on: [on?.calls, on?.triangles], detail: on?.detail, visibility };
         // Compare within the same pose. Allow small changes in visible effects
         // while the sampling window fills. Never set an FPS target for IWER.
         check(id + " monitor draw budget", on && on.calls <= off.calls + 6 &&

@@ -33,6 +33,8 @@ At `e62a231d` the local Vulkan run measured the following scene submissions with
 | Oak Grove | 162 / 103,090 | 94 / 123,574 | 45% |
 | Woodland Dive | 216 / 168,210 | 162 / 251,806 | 48% |
 
+The visibility pass on the same sealed stereo route reduced Woodland Dive on foot from 164 calls / 256,382 triangles at 7ff87a44 to 154 / 202,874, with 205 of 424 eligible instance slots selected. The table used 202 / 165,922. Oak Grove on foot used 90 / 114,994. The trial reports visibility separately from the monitor's pre-culling LOD counts. Check both edges of the visor while turning, wind, shadows behind the player and live sculpt previews. A different pose or different particles can change these figures.
+
 The monitor added two calls and four triangles at each pose. This measures submission counts only. The table in Woodland Dive is the first place to inspect draw calls. On foot, check foliage overdraw and nearby plant meshes. Never use the emulated refresh rate as a hardware result.
 
 On Quest 3S use one BitBrowser build at 72 Hz. Record headset and browser versions, resolution and detail mode. Let the headset warm up. Visit the same three scenes, fit the table, shrink and enlarge it, walk the same route, sculpt, undo and reopen. Repeat with the monitor on. Compare native missed frames and GPU time against the 13.9 ms frame interval. Check both cold and warm runs and record stalls separately.

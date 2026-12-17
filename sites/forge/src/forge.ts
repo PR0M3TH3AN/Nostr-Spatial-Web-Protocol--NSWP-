@@ -7,6 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { TerrainMesh, Visibility } from "./visibility.js";
 import { detailReading } from "./performance.js";
 import {ViewSample,terrainDetail} from "./detail.js";
 import { scaleGuide } from "./scale-guide.js";
@@ -111,6 +112,7 @@ export class Forge {
   team?: Coop;
   readonly group = new THREE.Group();
   private readonly objects=new PlacedModels(this.group);
+  readonly visibility = new Visibility();
   readonly terrainStats={reduced:0,triangles:0,full:0};
   private readonly terrainSample=new ViewSample();
   readonly mechanics:Mechanics;
@@ -550,7 +552,10 @@ export class Forge {
     const { chunkCells, cellMm } = this.recipe().grid;
     const span = (chunkCells * cellMm) / 1000;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx + 0.5, cy + 0.5, cz + 0.5).multiplyScalar(span), (span * Math.sqrt(3)) / 2 + 0.001);
-    const m = new THREE.Mesh(g, this.blockout.terrainMaterial(a.mesh.worn));
+    if (a.mesh.bounds) g.boundingBox = new THREE.Box3(
+      new THREE.Vector3().fromArray(a.mesh.bounds), new THREE.Vector3().fromArray(a.mesh.bounds, 3),
+    ).expandByScalar(.001);
+    const m = new TerrainMesh(g, this.blockout.terrainMaterial(a.mesh.worn));
     m.castShadow=m.receiveShadow=true;
     m.userData.worn = a.mesh.worn;
     m.name = `chunk ${a.key}`;
@@ -1779,11 +1784,13 @@ export class Forge {
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
+      this.visibility.end(this.group);
       after.apply(this.kit.scene, args);
       if(this.pen.enabled) this.pen.capture(args[0]);
     };
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
       this.blockout.atmosphere.before(renderer,this.view.active);
+      if (this.group.visible) this.visibility.begin(this.group, camera);
       this.renderer = renderer;
       this.camera = camera;
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
