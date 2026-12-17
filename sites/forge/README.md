@@ -16,6 +16,17 @@ Select **Sky** and enable **Sky & clouds** for time, cover, size, stretch, patte
 
 Use **Surfaces** to select a structure and change its finish. **Paint** applies a texture to land. **Materials** adjusts shared recipes. **Water** collects shore, wave, river and sea controls. **Studio** builds [reusable models](kits.md#studio-workbench).
 
+## Check VR performance
+
+Open **Forge → Settings → Performance monitor** on the wrist. It closes the menu and places a small readout above and left of centre. The same switch turns it off. It stays on in the editor’s Explore mode, suspends while menus or the airlock cover the scene and resets on exit from VR. It starts off each session. It never travels in a save, preview or published world.
+
+- **FPS** counts completed WebXR app frames over the last half second. **Hz** appears when the browser reports the session rate. **Peak** is the longest interval between those frames. At 72 Hz a frame has about 13.9 ms. A jump toward 28 ms can reveal a hitch even when the average looks good. These timings cannot measure compositor delivery or GPU time.
+- **Tris and calls** are the renderer’s latest frame totals across the indicated views, including the monitor and any shadow work. No multiplication by eye count is needed.
+- **Terrain LOD** compares selected terrain triangles with all loaded chunks at full resolution and counts reduced tiles. **Plants H/M/L** counts plant instances assigned high, medium and low detail. Both describe selection before visibility culling. Neither estimates whole-frame savings.
+- Try shrinking a planted world and then walking up to a tree. Look for more low-detail plants and higher terrain savings at a distance. Look for high detail returning nearby. Compare calls and triangles from the same viewpoint.
+
+The monitor sends nothing to BitPulse or to other people. Frame intervals and geometry counts stay on the device.
+
 ## Desktop shortcuts and sculpting
 
 The docked workspace stays open at 941 CSS pixels wide and above, even on short laptop screens. Choose **Room** for the architecture inspector. **Explore** tests the level on foot. Choose **Edit** and then **Overview** to resume tabletop editing.

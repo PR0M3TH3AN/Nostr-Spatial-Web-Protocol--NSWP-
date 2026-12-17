@@ -1565,6 +1565,35 @@ async function worldTrials() {
     check("direct Raise", (await forge()).mode==="add", await consoleState());
     await ray("Done");
     check("Done keeps brush without editing", !(await consoleState()).open && (await forge()).root===m.root, await consoleState());
+    // Reach the monitor through the actual wrist inspector. Count a completed
+    // XR scene once, regardless of how many eyes the emulator is rendering.
+    const monitor = () => ev(() => window.__forge.performance());
+    check("monitor off by default", (await monitor()) === null, await monitor());
+    await ev(() => window.__nswpTest.console.pressLabelled("Forge"));
+    await frames(5);
+    await ray("Settings");
+    const enabled = await ev(() => window.__nswpTest.console.pressLabelled("Performance monitor"));
+    const sample = enabled && await h.until(monitor, 5000);
+    const meterFrame = await ev(() => window.__nswpTest.drawn());
+    check("headset: scene totals and LOD in monitor", sample?.fps > 0 && sample.peakMs > 0 &&
+      sample.calls > 0 && sample.triangles > 0 && sample.views === meterFrame.views &&
+      sample.saved >= 0 && sample.saved <= 100 && sample.saved !== null &&
+      (await forge()).root === m.root, {enabled, sample, meterFrame});
+    if (enabled) {
+      await h.shot("performance");
+      await ev(() => window.__xr.updateVisibilityState("visible-blurred"));
+      const paused = await h.until(async () => (await monitor()) === null, 3000);
+      await ev(() => window.__xr.updateVisibilityState("visible"));
+      check("monitor pauses on lost focus and samples again", paused && !!await h.until(monitor, 5000), await monitor());
+      await ev(() => window.__nswpTest.console.pressLabelled("Forge"));
+      await frames(5);
+      check("menu suspends the monitor", (await monitor()) === null && (await consoleState()).open, await consoleState());
+      await ray("Settings");
+      await ev(() => window.__nswpTest.console.pressLabelled("Performance monitor"));
+      await frames(3);
+      await page.waitForTimeout(600);
+      check("monitor switches off cleanly", (await monitor()) === null && !(await consoleState()).open, await monitor());
+    }
     // Check the large-text list as well.
     await ev(() => {
       window.__xr.controllers.right.position.set(.35,.75,-.1);
