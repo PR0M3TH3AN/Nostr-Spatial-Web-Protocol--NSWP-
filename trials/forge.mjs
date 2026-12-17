@@ -600,6 +600,9 @@ async function worldTrials() {
           check("shift stays in " + mode, !await portal() && await dock.isVisible(), null);
           await h.page.keyboard.press("Backquote");
           check("Arch shortcut in " + mode, !!await h.until(async () => await portal() && await dock.isHidden(),4000),null);
+          await h.page.locator('nswp-hud .sheet button[data-tab="view"]').waitFor({timeout:4000});
+          await h.frames(4);
+          check("BitPortal tabs in " + mode, await h.page.locator('nswp-hud .sheet button[data-tab="forge"]').count() === 0, null);
           if (mode === "Explore") await h.shot("display-portal");
           await h.page.keyboard.press("Backquote");
           await dock.waitFor({timeout:4000});

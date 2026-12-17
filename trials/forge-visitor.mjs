@@ -84,6 +84,7 @@ async function profile(mode) {
       if (mode === "desk") {
         await page.keyboard.press("Backquote");
         await page.waitForFunction(() => window.__nswpTest.hud.open && window.__nswpTest.controls.menuOf === "kit");
+        await hud.locator('.sheet button[data-tab="view"]').waitFor({timeout:4000});
         await game.waitFor({ state: "hidden" });
         await page.keyboard.press("Backquote");
         await game.getByText("Health").waitFor();
