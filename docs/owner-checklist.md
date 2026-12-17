@@ -4,7 +4,7 @@ Everything that waits on the owner, in one place. The orchestrator keeps it curr
 them, and adds new ones the day they come up. Nothing secret is written here. Quest checks have their full steps in
 [owner-quest-checks.md](owner-quest-checks.md); this list names them and says which come first.
 
-Last updated: 2026-12-16, late evening.
+Last updated: 2026-12-16, night (kit 0.167.0 live).
 
 ## On the computer (about 20 minutes in all)
 
@@ -37,8 +37,8 @@ The steps are in BitUnlock's docs/PAID_PATH_TEST.md; the orchestrator walks you 
   receive-only NWC connection yourself. Until then the Products form stays switched off, on purpose.
 - [ ] Then the orchestrator fills in the two plans (Plus, 1,000 sats for 30 days; Creator, 5,000 sats for 30 days)
   and you press "Sign & list product" for each.
-- [ ] Say whether buying may open at bitlogin.network. First BitLogin runs a whole purchase with pretend money; the
-  listing-name fix it needed has been live since 2026-11-21.
+- [x] Say whether buying may open at bitlogin.network: yes, 2026-12-16 ("Yes buying may open. Test it however you
+  need to"). BitLogin runs a whole purchase with pretend money after its next release, then opens buying.
 - [ ] Make one small real purchase of Plus (about 1,010 sats; as seller, 1,000 come back to you).
 
 ## In the headset (about 15 minutes, in this order)
@@ -54,6 +54,8 @@ Update BitBrowser first: the update feed offers 19r.
 - [ ] **7. Quest check 106:** into a COMBATRIG contract without the half-second freeze (2 minutes).
 - [ ] **8. Quest check 107:** a blocked world warns, and moves within COMBATRIG go straight through (3 minutes).
   BitBrowser 19r covers it.
+- [ ] **9. Quest check 108:** the arm menu stays on its arm while your other hand presses it (2 minutes). Live
+  since kit 0.167.0 (2026-12-16), in every world.
 
 For each check, tell the orchestrator what you saw, in a sentence or two. The full steps are in
 [owner-quest-checks.md](owner-quest-checks.md), under the same numbers.
