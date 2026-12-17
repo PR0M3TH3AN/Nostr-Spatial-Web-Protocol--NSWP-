@@ -3,11 +3,11 @@
  *
  * Each frame three walks every object in the scene to work out where it is (`updateMatrixWorld`), whether anything
  * moved or not: BitPortal's Cyberspace hall is 614 objects, 359 of them its own still hall, and the walk was about
- * 0.9 ms of a 5 ms headset frame on a phone-speed processor (the performance session, 2026-12-16). Working out only
+ * 0.8 ms of a 4.5 ms headset frame on a phone-speed processor (the performance session, 2026-12-16). Working out only
  * what changed saved nothing: the time is in visiting each object, not in its sums. `keepStill(group)` takes a whole
  * group out of the walk while nothing about it changes: it is walked again, all of it, the frame after the group
  * itself is moved, turned or resized, the frame after what it stands in moves, the frame after anything is added
- * anywhere inside it, and the frame after `moved()` is called. In the hall that took the walk from 1.0 to 0.45 ms a
+ * anywhere inside it, and the frame after `moved()` is called. In the hall that took the walk from 0.8 to 0.4 ms a
  * frame, with every object exactly where three would put it.
  *
  * Something moved inside it without `moved()` (an animated model, a door that swings) is found within

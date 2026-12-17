@@ -1775,11 +1775,11 @@ addBagControls(controls, {
   figure) is still drawn in its paint, a plain picture in place of its own.
 - **Still scenery of many objects: `keepStill(group)` (from `nswp-sdk/three`).** Each frame three walks every object
   in the scene to work out where it is, moved or not, and the time is in the visiting, not the sums: BitPortal's
-  Cyberspace hall is 614 objects, and the walk was about 0.9 ms of a 5 ms headset frame on a phone-speed processor.
+  Cyberspace hall is 614 objects, and the walk was about 0.8 ms of a 4.5 ms headset frame on a phone-speed processor.
   `keepStill(hall)` leaves the group and everything in it out of the walk while nothing about it changes. It is walked
   again, all of it, the frame after the group itself moves, the frame after what it stands in moves, the frame after
   anything is added anywhere inside it, and the frame after `moved()` on what `keepStill` returned. In Cyberspace,
-  keeping its 359-object hall still took the walk from 1.0 to 0.45 ms a frame, with every object exactly where three
+  keeping its 359-object hall still took the walk from 0.8 to 0.4 ms a frame, with every object exactly where three
   puts it. Keep what moves by itself (an animated model, a swinging door, a figure) outside it, or call `moved()` after
   each move; `scene.updateMatrixWorld(true)` does not reach inside. A move made inside without `moved()` is found
   within `STILL_CHECK_EVERY` frames (60): a console line names it and the group is walked every frame again from then
