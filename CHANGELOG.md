@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The headset's menu leaves More its own line where the flat menu wraps it** (`laySheet`). A said line with the rest behind More: where More doesn't fit after the words, the flat strip grows a line, and the headset's sheet now does too, so its rows and note stand where the flat sheet's do. headset-menu-same now gives the drawing the words shown, not the whole line, as the headset's own drawing is given them; its `note.y` check passes again.
+
 - **The menu's tab strip shows only whole tabs** (BitPortal's stranger walk, 2026-12-16; `ui/tabs-whole.ts`). At 375 wide the strip read "Travel, You, Room, Pe…" by the › arrow and looked broken. A tab not wholly clear of an arrow is now faded out entirely, flat and in a headset, so the row ends on a whole tab with the arrow standing clear; the headset offers a ray only the tabs it draws.
 
 - **The room's key on the bar says "Join room" and "Leave room"** (BitPortal's stranger walk, 2026-12-16). Inside a world, "Leave" alone read as leaving the world: a stranger pressed it to go home, stayed put, and then saw "Join". Home already comes before it on the bar. Its words in the menu ("Join the room", "Leave the room") are as they were. `docs/backlog/room-key-says-room.md`.
