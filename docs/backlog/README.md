@@ -141,6 +141,7 @@ urgent (a live fault), it goes first.
 
 | File | What | Who | State |
 |---|---|---|---|
+| [menu-words-with-glass](menu-words-with-glass.md) | The menu's words seen in the first frame its glass is: a stalled page showed empty glass for up to 2 s | the NSWP builder (kit menu styles) | built, 2026-12-16 |
 | [doors-clear-again](doors-clear-again.md) | Every door's 360 picture clear and still again, without the water (but the Cyberspace door); soft pictures only stand-ins | the NSWP builder (kit defaults); BitPortal (its PR 568) | kit half built, 2026-12-16; Quest check 109 |
 | [doors-01-spacing](doors-01-spacing.md) | A least distance between two doors | BitPortal (kit half and client half) | live (kit 0.73.0) |
 | [doors-02-what-a-world-offers](doors-02-what-a-world-offers.md) | Lit and dark icons on a door for what its world offers, explained in the game on hover | BitPortal (kit half and client half) | live (kit 0.73.0; Godot and a headset look left) |
