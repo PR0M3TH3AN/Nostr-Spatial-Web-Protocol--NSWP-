@@ -82,6 +82,8 @@ Do these in order. Steps marked **HUMAN** are the owner's: stop, say so, and giv
    npm run preview
    ```
    It writes the picture into `previews/` and rewrites `world.json` to name it. List anything about one visitor in the scene's `hideFromPreview`, so it stays out.
+
+   Optional, when the owner has a logo or pictures and clips for the world's store page: for each file, `nswp world-file <file> --host <the world's address>/media/ [--logo] [--alt "what it shows"] [--size WxH for a clip] --files media/`, and put what it prints into `world.json` as `logo` (2D), `logoModel` (3D, a glb) or one of `media` (at most 12, in the order shown). Every picture needs its `alt`. Ceilings: a 2D logo 1024 × 512 and 256 KB, a 3D logo 1 MB, a picture 1920 × 1080 and 1 MB, a clip 1080p and 30 MB (NSWP-01, "Its logo, pictures and clips").
 4. **You, when the owner asked for the world to be made ready (else ask them): sign.** It sends nothing.
    ```sh
    npm run sign

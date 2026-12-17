@@ -4,7 +4,7 @@ Everything that waits on the owner, in one place. The orchestrator keeps it curr
 them, and adds new ones the day they come up. Nothing secret is written here. Quest checks have their full steps in
 [owner-quest-checks.md](owner-quest-checks.md); this list names them and says which come first.
 
-Last updated: 2026-12-16, night (kit 0.167.0 live).
+Last updated: 2026-12-16, late night (kit 0.168.0 live).
 
 ## On the computer (about 20 minutes in all)
 
@@ -33,10 +33,10 @@ The steps are in BitUnlock's docs/PAID_PATH_TEST.md; the orchestrator walks you 
 - [x] Seller key chosen: your personal key. It is BitUnlock's admin key, so no allowlisting is needed.
 - [x] Deploy BitUnlock's site with the Products form: live since 2026-12-16; the seller-page fixes (PRs 97, 98) too.
 - [x] Sign in as your personal key and make the store account: done 2026-12-16 (fee cap 1%, 10 to 5,000 sats).
-- [ ] Connect your receiving wallet at https://bitunlock.network/connect: press "Choose a wallet", or paste a
-  receive-only NWC connection yourself. Until then the Products form stays switched off, on purpose.
-- [ ] Then the orchestrator fills in the two plans (Plus, 1,000 sats for 30 days; Creator, 5,000 sats for 30 days)
-  and you press "Sign & list product" for each.
+- [x] Say where sales are paid: done 2026-12-16, by Lightning address (pr0m3th3an@coinos.io; Coinos confirms
+  payments). Wallet connections (NWC) were taken off /connect at your word.
+- [ ] Press "Sign & list product" for BitRelay Plus (1,000 sats for 30 days): the orchestrator has filled it in, in
+  your Brave at https://bitunlock.network/portal. Then it fills in Creator (5,000 sats for 30 days) and you sign that.
 - [x] Say whether buying may open at bitlogin.network: yes, 2026-12-16 ("Yes buying may open. Test it however you
   need to"). BitLogin runs a whole purchase with pretend money after its next release, then opens buying.
 - [ ] Make one small real purchase of Plus (about 1,010 sats; as seller, 1,000 come back to you).
@@ -56,6 +56,8 @@ Update BitBrowser first: the update feed offers 19r.
   BitBrowser 19r covers it.
 - [ ] **9. Quest check 108:** the arm menu stays on its arm while your other hand presses it (2 minutes). Live
   since kit 0.167.0 (2026-12-16), in every world.
+- [ ] **10. Quest check 109:** the doors are clear again (3 minutes). The kit side is live since 0.168.0; your room
+  and Cyberspace need BitPortal 568, which is on the test machine now.
 
 For each check, tell the orchestrator what you saw, in a sentence or two. The full steps are in
 [owner-quest-checks.md](owner-quest-checks.md), under the same numbers.

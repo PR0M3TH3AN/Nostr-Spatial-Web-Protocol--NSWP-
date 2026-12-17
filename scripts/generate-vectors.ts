@@ -188,7 +188,7 @@ const withTags = (f: (tags: string[][]) => string[][]): EventTemplate => {
   return { ...t, tags: f(t.tags) };
 };
 
-type WorldVector = { name: string; description: string; event: unknown; expect: { valid: boolean; signatureValid: boolean | null; errors: string[]; warnings: string[]; audience?: string; category?: string | null; items?: string | null; items_only?: string[] | null; items_refused?: string[] | null; access?: string[]; byInvitation?: boolean; discovery?: "open" | "doors"; shownThrough?: Record<string, boolean> } };
+type WorldVector = { name: string; description: string; event: unknown; expect: { valid: boolean; signatureValid: boolean | null; errors: string[]; warnings: string[]; audience?: string; category?: string | null; items?: string | null; items_only?: string[] | null; items_refused?: string[] | null; access?: string[]; byInvitation?: boolean; discovery?: "open" | "doors"; shownThrough?: Record<string, boolean>; logo?: unknown; logoModel?: unknown; media?: unknown[] } };
 /** Each way a world could be come to, and whether a world found as `discovery` says is shown that way. */
 const SHOWN_THROUGH: Record<string, FoundThrough> = { search: "search", feed: "feed", ranked: "ranked", starter: "starter", shop: "shop", door: "door", saved: "saved", history: "history", address: "address", "list by its own key": { list: PK1 }, "list by another key": { list: PK2 } };
 const shownThroughFor = (discovery: "open" | "doors"): Record<string, boolean> => Object.fromEntries(Object.keys(SHOWN_THROUGH).map((k) => [k, discovery === "open" || !["search", "feed", "ranked", "starter", "shop", "list by another key"].includes(k)]));
@@ -355,6 +355,80 @@ const worldVectors: WorldVector[] = [
     event: withTags((t) => [...t, ["preview", "https://blossom.example/scene.glb", "diorama", "ab".repeat(32)]]),
     expect: { valid: true, signatureValid: null, errors: [], warnings: ["unknown_value"] },
   },
+  // A world's logo, pictures and clips (protocol/01-worlds.md, "Its logo, pictures and clips"; world-media.ts).
+  {
+    name: "logo_and_media_valid",
+    description: "A 2D logo, a 3D logo, a wide picture, a tall picture and a clip with no words, each with its hash. Media keep their order.",
+    event: withTags((t) => [
+      ...t,
+      ["logo", "https://museum.example/logo.webp", "webp", "1a".repeat(32), "1024x512"],
+      ["logo", "https://museum.example/logo.glb", "glb", "1b".repeat(32)],
+      ["media", "https://museum.example/hall.webp", "webp", "2a".repeat(32), "1920x1080", "The east wing at night"],
+      ["media", "https://museum.example/phone.jpeg", "jpeg", "2b".repeat(32), "1080x1920", "The lift, seen on a phone"],
+      ["media", "https://museum.example/walk.mp4", "mp4", "2c".repeat(32), "1920x1080"],
+    ]),
+    expect: {
+      valid: true,
+      signatureValid: null,
+      errors: [],
+      warnings: [],
+      logo: { url: "https://museum.example/logo.webp", type: "webp", sha256: "1a".repeat(32), width: 1024, height: 512 },
+      logoModel: { url: "https://museum.example/logo.glb", type: "glb", sha256: "1b".repeat(32) },
+      media: [
+        { url: "https://museum.example/hall.webp", type: "webp", sha256: "2a".repeat(32), width: 1920, height: 1080, alt: "The east wing at night" },
+        { url: "https://museum.example/phone.jpeg", type: "jpeg", sha256: "2b".repeat(32), width: 1080, height: 1920, alt: "The lift, seen on a phone" },
+        { url: "https://museum.example/walk.mp4", type: "mp4", sha256: "2c".repeat(32), width: 1920, height: 1080, alt: "" },
+      ],
+    },
+  },
+  {
+    name: "logo_over_ceiling",
+    description: "A 2D logo larger than 1024x512 is left out, and the world's name is shown instead. The world stays valid.",
+    event: withTags((t) => [...t, ["logo", "https://museum.example/logo.png", "png", "1a".repeat(32), "2048x512"]]),
+    expect: { valid: true, signatureValid: null, errors: [], warnings: ["logo_too_large"], logo: null },
+  },
+  {
+    name: "logo_without_size",
+    description: "A 2D logo needs its size, to be checked before it is fetched.",
+    event: withTags((t) => [...t, ["logo", "https://museum.example/logo.png", "png", "1a".repeat(32)]]),
+    expect: { valid: true, signatureValid: null, errors: [], warnings: ["logo_dimensions_invalid"], logo: null },
+  },
+  {
+    name: "logo_second_2d_ignored",
+    description: "Only the first 2D logo is used; a 3D one beside it is its own.",
+    event: withTags((t) => [...t, ["logo", "https://museum.example/a.png", "png", "1a".repeat(32), "512x256"], ["logo", "https://museum.example/b.png", "png", "1c".repeat(32), "512x256"]]),
+    expect: { valid: true, signatureValid: null, errors: [], warnings: ["duplicate_tag"], logo: { url: "https://museum.example/a.png", type: "png", sha256: "1a".repeat(32), width: 512, height: 256 } },
+  },
+  {
+    name: "media_clip_over_1080p",
+    description: "A clip larger than 1080p is left out; the picture beside it stays.",
+    event: withTags((t) => [...t, ["media", "https://museum.example/big.webm", "webm", "2d".repeat(32), "3840x2160"], ["media", "https://museum.example/hall.png", "png", "2a".repeat(32), "1280x720", "The hall"]]),
+    expect: { valid: true, signatureValid: null, errors: [], warnings: ["media_too_large"], media: [{ url: "https://museum.example/hall.png", type: "png", sha256: "2a".repeat(32), width: 1280, height: 720, alt: "The hall" }] },
+  },
+  {
+    name: "media_unknown_type",
+    description: "A media type this version doesn't know (a GIF) is left out, so newer types don't break older clients.",
+    event: withTags((t) => [...t, ["media", "https://museum.example/spin.gif", "gif", "2e".repeat(32), "640x480"]]),
+    expect: { valid: true, signatureValid: null, errors: [], warnings: ["unknown_value"], media: [] },
+  },
+  {
+    name: "media_past_twelve",
+    description: "At most 12 pictures and clips are shown, in order; the rest are left out with one warning.",
+    event: withTags((t) => [...t, ...Array.from({ length: 14 }, (_, i) => ["media", `https://museum.example/${i}.webp`, "webp", i.toString(16).padStart(2, "0").repeat(32), "1920x1080"])]),
+    expect: {
+      valid: true,
+      signatureValid: null,
+      errors: [],
+      warnings: ["media_too_many"],
+      media: Array.from({ length: 12 }, (_, i) => ({ url: `https://museum.example/${i}.webp`, type: "webp", sha256: i.toString(16).padStart(2, "0").repeat(32), width: 1920, height: 1080, alt: "" })),
+    },
+  },
+  {
+    name: "media_not_https",
+    description: "A picture at an http address is left out.",
+    event: withTags((t) => [...t, ["media", "http://museum.example/hall.webp", "webp", "2a".repeat(32), "1920x1080"]]),
+    expect: { valid: true, signatureValid: null, errors: [], warnings: ["url_not_https"], media: [] },
+  },
   {
     name: "manifest_not_well_known",
     description: "A manifest elsewhere is allowed but can never verify the publisher.",
@@ -375,6 +449,9 @@ for (const v of worldVectors) {
   if (v.expect.items_only !== undefined && r.ok) expectEqual(`world/${v.name} items_only`, r.value.items_only ?? null, v.expect.items_only);
   if (v.expect.items_refused !== undefined && r.ok) expectEqual(`world/${v.name} items_refused`, r.value.items_refused ?? null, v.expect.items_refused);
   if (v.expect.access !== undefined && r.ok) expectEqual(`world/${v.name} access`, r.value.access ?? [], v.expect.access);
+  if (v.expect.logo !== undefined && r.ok) expectEqual(`world/${v.name} logo`, r.value.logo ?? null, v.expect.logo);
+  if (v.expect.logoModel !== undefined && r.ok) expectEqual(`world/${v.name} logoModel`, r.value.logoModel ?? null, v.expect.logoModel);
+  if (v.expect.media !== undefined && r.ok) expectEqual(`world/${v.name} media`, r.value.media ?? [], v.expect.media);
   if (v.expect.byInvitation !== undefined && r.ok) expectEqual(`world/${v.name} byInvitation`, r.value.byInvitation === true, v.expect.byInvitation);
   if (v.expect.discovery !== undefined && r.ok) {
     expectEqual(`world/${v.name} discovery`, discoveryOf(r.value), v.expect.discovery);

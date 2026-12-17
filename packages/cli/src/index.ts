@@ -6,6 +6,7 @@
  *   nswp validate <file.json> [--model <file.glb>]
  *   nswp keygen <key-file>
  *   nswp sign-world <world-input.json> --key-file <path> [--out <file>]
+ *   nswp world-file <file> --host <https://…/> [--logo] [--alt <words>] [--size <w>x<h>] [--files <dir>]
  *   nswp sign-list <list-input.json> --key-file <path> [--out <file>]
  *   nswp sign-world-list <block|allow> <world> [people...] --key-file <path> [--out <file>]
  *   nswp make-item <model.glb> --title <name> --host <https://…/> [--kind held|placed|worn] [--d <name>] [--summary <words>] [--out <file>] [--files <dir>]
@@ -88,6 +89,13 @@ import {
   readPlatformTerms,
   readThingForSale,
   RECEIPT_ISSUERS,
+  checkWorldFileBytes,
+  pictureSize,
+  worldMediaIssue,
+  type LogoType,
+  type MediaType,
+  type WorldLogo,
+  type WorldMedia,
   saleFromTerms,
   saleWords,
   SELLING_OPEN,
@@ -594,6 +602,13 @@ function signWorld(inputPath: string): number {
     console.log(`${BAD} ${input.d}: ${stocked}`);
     return 1;
   }
+  // Its logo, pictures and clips (protocol/01-worlds.md, "Its logo, pictures and clips"): signed only as a reader will
+  // take them, so nothing a maker gives is left out where a visitor looks for it.
+  const shown = worldMediaIssue(input);
+  if (shown) {
+    console.log(`${BAD} ${input.d}: ${shown} Nothing was signed. \`nswp world-file <file> --host <address>\` writes an entry that holds up.`);
+    return 1;
+  }
   const event = finalizeEvent(buildWorldEvent(input), readKey(keyFile));
   const r = parseWorldEvent(event, { requireSigned: true });
   if (!r.ok) {
@@ -782,6 +797,78 @@ async function publish(path: string): Promise<number> {
   return ok > 0 ? 0 : 1;
 }
 
+/** What each of a world's files is, from its name's extension. */
+const WORLD_FILE_TYPES: Record<string, LogoType | MediaType> = { png: "png", webp: "webp", jpg: "jpeg", jpeg: "jpeg", mp4: "mp4", webm: "webm", glb: "glb" };
+
+/**
+ * A world's logo, picture or clip, ready for its WorldInput (protocol/01-worlds.md, "Its logo, pictures and clips"):
+ * its hash, its type, its size (read from a picture's own first bytes; a clip's is --size), and the address it will be
+ * served from (--host, by its hash). Checked against the same ceilings a reader holds it to. With --files, the file
+ * is copied there under its hash, ready to put on the host.
+ */
+function worldFile(path: string): number {
+  const host = flag("host");
+  if (!host || !/^https:\/\/[^/]+\/(.*\/)?$/.test(host)) {
+    console.log(`${BAD} --host is required: the https address the file will be served from, ending in /`);
+    return 1;
+  }
+  const ext = (/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? "").toLowerCase();
+  const type = WORLD_FILE_TYPES[ext];
+  if (!type) {
+    console.log(`${BAD} ${path}: a world's file is a png, webp, jpeg, mp4, webm or (for a 3D logo) glb`);
+    return 1;
+  }
+  const logo = has("logo") || type === "glb";
+  if (logo && (type === "jpeg" || type === "mp4" || type === "webm")) {
+    console.log(`${BAD} a logo is a png or webp (transparency allowed), or a glb for a 3D one`);
+    return 1;
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(readFileSync(path));
+  } catch {
+    console.log(`${BAD} ${path} couldn't be read`);
+    return 1;
+  }
+  const hash = bytesToHex(sha256(bytes));
+  const url = `${host}${hash}.${ext === "jpg" ? "jpeg" : ext}`;
+  const video = type === "mp4" || type === "webm";
+  const said = flag("size");
+  const size = video ? (said && /^(\d{1,5})x(\d{1,5})$/.exec(said) ? (said.split("x").map(Number) as [number, number]) : null) : type === "glb" ? null : pictureSize(bytes);
+  if (video && !size) {
+    console.log(`${BAD} a clip's size can't be read from its file here: give it as --size 1920x1080`);
+    return 1;
+  }
+  if (type !== "glb" && !size) {
+    console.log(`${BAD} ${path}: its size couldn't be read; is it really a ${type}?`);
+    return 1;
+  }
+  const checked = checkWorldFileBytes({ type, sha256: hash }, bytes, logo ? "logo" : "media");
+  if (!checked.ok) {
+    console.log(`${BAD} ${path}: ${checked.message}`);
+    return 1;
+  }
+  const entry: WorldLogo | WorldMedia =
+    type === "glb" ? { url, type, sha256: hash }
+    : logo ? { url, type: type as LogoType, sha256: hash, width: size![0], height: size![1] }
+    : { url, type: type as MediaType, sha256: hash, width: size![0], height: size![1], alt: (flag("alt") ?? "").trim() };
+  const key = type === "glb" ? "logoModel" : logo ? "logo" : "media";
+  const issue = worldMediaIssue(key === "media" ? { media: [entry as WorldMedia] } : { [key]: entry });
+  if (issue) {
+    console.log(`${BAD} ${path}: ${issue}`);
+    return 1;
+  }
+  if (key === "media" && !(entry as WorldMedia).alt) console.error(`${WARN} it has no words for those who can't see it: --alt "what it shows"`);
+  const files = flag("files");
+  if (files) {
+    mkdirSync(files, { recursive: true });
+    copyFileSync(path, `${files.replace(/\/$/, "")}/${hash}.${ext === "jpg" ? "jpeg" : ext}`);
+  }
+  console.error(`${OK} for its WorldInput, ${key === "media" ? "one of" : "as"} "${key}"${key === "media" ? " (in the order they are shown, at most 12)" : ""}; served at ${url}`);
+  process.stdout.write(`${JSON.stringify(entry, null, 2)}\n`);
+  return 0;
+}
+
 async function main(): Promise<number> {
   const [cmd, arg] = positional;
   switch (cmd) {
@@ -796,6 +883,9 @@ async function main(): Promise<number> {
       break;
     case "sign-world":
       if (arg) return signWorld(arg);
+      break;
+    case "world-file":
+      if (arg) return worldFile(arg);
       break;
     case "sign-list":
       if (arg) return signList(arg);
@@ -851,6 +941,9 @@ async function main(): Promise<number> {
                                                           (with --model, its model too: hash, budget and size)
   nswp keygen <key-file>                                  create a publisher key (hex, mode 600)
   nswp sign-world <input.json> --key-file <f> [--out f]   sign a world announcement from a WorldInput file
+  nswp world-file <file> --host <https://…/> [--logo] [--alt words] [--size WxH] [--files dir]
+                                                          a world's logo, picture or clip, hashed and checked, as an entry for its
+                                                          WorldInput ("logo", "logoModel" or "media")
   nswp sign-list <input.json> --key-file <f> [--out f]    sign a list of worlds: { "d", "title", "description", "worlds": [addresses] }
   nswp sign-world-list <block|allow> <world> [people...] --key-file <f> [--out f]
                                                           sign a world owner's whole list of who is kept out or let in (anyone can read it)

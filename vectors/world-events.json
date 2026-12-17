@@ -5864,6 +5864,1215 @@
       }
     },
     {
+      "name": "logo_and_media_valid",
+      "description": "A 2D logo, a 3D logo, a wide picture, a tall picture and a clip with no words, each with its hash. Media keep their order.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "example-museum"
+          ],
+          [
+            "title",
+            "Example Virtual Museum"
+          ],
+          [
+            "summary",
+            "An immersive art gallery with three wings."
+          ],
+          [
+            "r",
+            "https://museum.example/world"
+          ],
+          [
+            "image",
+            "https://blossom.example/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp",
+            "1920x1080"
+          ],
+          [
+            "mode",
+            "immersive-vr"
+          ],
+          [
+            "mode",
+            "inline-3d"
+          ],
+          [
+            "capability",
+            "webxr"
+          ],
+          [
+            "capability",
+            "spatial-portals"
+          ],
+          [
+            "capability",
+            "entry-assertion"
+          ],
+          [
+            "comfort",
+            "locomotion",
+            "teleport"
+          ],
+          [
+            "comfort",
+            "intensity",
+            "low"
+          ],
+          [
+            "comfort",
+            "seated",
+            "supported"
+          ],
+          [
+            "input",
+            "controllers"
+          ],
+          [
+            "input",
+            "hands"
+          ],
+          [
+            "perf",
+            "standalone"
+          ],
+          [
+            "t",
+            "museum"
+          ],
+          [
+            "t",
+            "art"
+          ],
+          [
+            "L",
+            "ISO-639-1"
+          ],
+          [
+            "l",
+            "en",
+            "ISO-639-1"
+          ],
+          [
+            "alt",
+            "Spatial world listing: Example Virtual Museum"
+          ],
+          [
+            "logo",
+            "https://museum.example/logo.webp",
+            "webp",
+            "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+            "1024x512"
+          ],
+          [
+            "logo",
+            "https://museum.example/logo.glb",
+            "glb",
+            "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b"
+          ],
+          [
+            "media",
+            "https://museum.example/hall.webp",
+            "webp",
+            "2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+            "1920x1080",
+            "The east wing at night"
+          ],
+          [
+            "media",
+            "https://museum.example/phone.jpeg",
+            "jpeg",
+            "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b",
+            "1080x1920",
+            "The lift, seen on a phone"
+          ],
+          [
+            "media",
+            "https://museum.example/walk.mp4",
+            "mp4",
+            "2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c",
+            "1920x1080"
+          ]
+        ],
+        "content": "Walk through three wings of rotating exhibitions."
+      },
+      "expect": {
+        "valid": true,
+        "signatureValid": null,
+        "errors": [],
+        "warnings": [],
+        "logo": {
+          "url": "https://museum.example/logo.webp",
+          "type": "webp",
+          "sha256": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+          "width": 1024,
+          "height": 512
+        },
+        "logoModel": {
+          "url": "https://museum.example/logo.glb",
+          "type": "glb",
+          "sha256": "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b"
+        },
+        "media": [
+          {
+            "url": "https://museum.example/hall.webp",
+            "type": "webp",
+            "sha256": "2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+            "width": 1920,
+            "height": 1080,
+            "alt": "The east wing at night"
+          },
+          {
+            "url": "https://museum.example/phone.jpeg",
+            "type": "jpeg",
+            "sha256": "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b",
+            "width": 1080,
+            "height": 1920,
+            "alt": "The lift, seen on a phone"
+          },
+          {
+            "url": "https://museum.example/walk.mp4",
+            "type": "mp4",
+            "sha256": "2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "logo_over_ceiling",
+      "description": "A 2D logo larger than 1024x512 is left out, and the world's name is shown instead. The world stays valid.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "example-museum"
+          ],
+          [
+            "title",
+            "Example Virtual Museum"
+          ],
+          [
+            "summary",
+            "An immersive art gallery with three wings."
+          ],
+          [
+            "r",
+            "https://museum.example/world"
+          ],
+          [
+            "image",
+            "https://blossom.example/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp",
+            "1920x1080"
+          ],
+          [
+            "mode",
+            "immersive-vr"
+          ],
+          [
+            "mode",
+            "inline-3d"
+          ],
+          [
+            "capability",
+            "webxr"
+          ],
+          [
+            "capability",
+            "spatial-portals"
+          ],
+          [
+            "capability",
+            "entry-assertion"
+          ],
+          [
+            "comfort",
+            "locomotion",
+            "teleport"
+          ],
+          [
+            "comfort",
+            "intensity",
+            "low"
+          ],
+          [
+            "comfort",
+            "seated",
+            "supported"
+          ],
+          [
+            "input",
+            "controllers"
+          ],
+          [
+            "input",
+            "hands"
+          ],
+          [
+            "perf",
+            "standalone"
+          ],
+          [
+            "t",
+            "museum"
+          ],
+          [
+            "t",
+            "art"
+          ],
+          [
+            "L",
+            "ISO-639-1"
+          ],
+          [
+            "l",
+            "en",
+            "ISO-639-1"
+          ],
+          [
+            "alt",
+            "Spatial world listing: Example Virtual Museum"
+          ],
+          [
+            "logo",
+            "https://museum.example/logo.png",
+            "png",
+            "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+            "2048x512"
+          ]
+        ],
+        "content": "Walk through three wings of rotating exhibitions."
+      },
+      "expect": {
+        "valid": true,
+        "signatureValid": null,
+        "errors": [],
+        "warnings": [
+          "logo_too_large"
+        ],
+        "logo": null
+      }
+    },
+    {
+      "name": "logo_without_size",
+      "description": "A 2D logo needs its size, to be checked before it is fetched.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "example-museum"
+          ],
+          [
+            "title",
+            "Example Virtual Museum"
+          ],
+          [
+            "summary",
+            "An immersive art gallery with three wings."
+          ],
+          [
+            "r",
+            "https://museum.example/world"
+          ],
+          [
+            "image",
+            "https://blossom.example/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp",
+            "1920x1080"
+          ],
+          [
+            "mode",
+            "immersive-vr"
+          ],
+          [
+            "mode",
+            "inline-3d"
+          ],
+          [
+            "capability",
+            "webxr"
+          ],
+          [
+            "capability",
+            "spatial-portals"
+          ],
+          [
+            "capability",
+            "entry-assertion"
+          ],
+          [
+            "comfort",
+            "locomotion",
+            "teleport"
+          ],
+          [
+            "comfort",
+            "intensity",
+            "low"
+          ],
+          [
+            "comfort",
+            "seated",
+            "supported"
+          ],
+          [
+            "input",
+            "controllers"
+          ],
+          [
+            "input",
+            "hands"
+          ],
+          [
+            "perf",
+            "standalone"
+          ],
+          [
+            "t",
+            "museum"
+          ],
+          [
+            "t",
+            "art"
+          ],
+          [
+            "L",
+            "ISO-639-1"
+          ],
+          [
+            "l",
+            "en",
+            "ISO-639-1"
+          ],
+          [
+            "alt",
+            "Spatial world listing: Example Virtual Museum"
+          ],
+          [
+            "logo",
+            "https://museum.example/logo.png",
+            "png",
+            "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+          ]
+        ],
+        "content": "Walk through three wings of rotating exhibitions."
+      },
+      "expect": {
+        "valid": true,
+        "signatureValid": null,
+        "errors": [],
+        "warnings": [
+          "logo_dimensions_invalid"
+        ],
+        "logo": null
+      }
+    },
+    {
+      "name": "logo_second_2d_ignored",
+      "description": "Only the first 2D logo is used; a 3D one beside it is its own.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "example-museum"
+          ],
+          [
+            "title",
+            "Example Virtual Museum"
+          ],
+          [
+            "summary",
+            "An immersive art gallery with three wings."
+          ],
+          [
+            "r",
+            "https://museum.example/world"
+          ],
+          [
+            "image",
+            "https://blossom.example/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp",
+            "1920x1080"
+          ],
+          [
+            "mode",
+            "immersive-vr"
+          ],
+          [
+            "mode",
+            "inline-3d"
+          ],
+          [
+            "capability",
+            "webxr"
+          ],
+          [
+            "capability",
+            "spatial-portals"
+          ],
+          [
+            "capability",
+            "entry-assertion"
+          ],
+          [
+            "comfort",
+            "locomotion",
+            "teleport"
+          ],
+          [
+            "comfort",
+            "intensity",
+            "low"
+          ],
+          [
+            "comfort",
+            "seated",
+            "supported"
+          ],
+          [
+            "input",
+            "controllers"
+          ],
+          [
+            "input",
+            "hands"
+          ],
+          [
+            "perf",
+            "standalone"
+          ],
+          [
+            "t",
+            "museum"
+          ],
+          [
+            "t",
+            "art"
+          ],
+          [
+            "L",
+            "ISO-639-1"
+          ],
+          [
+            "l",
+            "en",
+            "ISO-639-1"
+          ],
+          [
+            "alt",
+            "Spatial world listing: Example Virtual Museum"
+          ],
+          [
+            "logo",
+            "https://museum.example/a.png",
+            "png",
+            "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+            "512x256"
+          ],
+          [
+            "logo",
+            "https://museum.example/b.png",
+            "png",
+            "1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c",
+            "512x256"
+          ]
+        ],
+        "content": "Walk through three wings of rotating exhibitions."
+      },
+      "expect": {
+        "valid": true,
+        "signatureValid": null,
+        "errors": [],
+        "warnings": [
+          "duplicate_tag"
+        ],
+        "logo": {
+          "url": "https://museum.example/a.png",
+          "type": "png",
+          "sha256": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+          "width": 512,
+          "height": 256
+        }
+      }
+    },
+    {
+      "name": "media_clip_over_1080p",
+      "description": "A clip larger than 1080p is left out; the picture beside it stays.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "example-museum"
+          ],
+          [
+            "title",
+            "Example Virtual Museum"
+          ],
+          [
+            "summary",
+            "An immersive art gallery with three wings."
+          ],
+          [
+            "r",
+            "https://museum.example/world"
+          ],
+          [
+            "image",
+            "https://blossom.example/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp",
+            "1920x1080"
+          ],
+          [
+            "mode",
+            "immersive-vr"
+          ],
+          [
+            "mode",
+            "inline-3d"
+          ],
+          [
+            "capability",
+            "webxr"
+          ],
+          [
+            "capability",
+            "spatial-portals"
+          ],
+          [
+            "capability",
+            "entry-assertion"
+          ],
+          [
+            "comfort",
+            "locomotion",
+            "teleport"
+          ],
+          [
+            "comfort",
+            "intensity",
+            "low"
+          ],
+          [
+            "comfort",
+            "seated",
+            "supported"
+          ],
+          [
+            "input",
+            "controllers"
+          ],
+          [
+            "input",
+            "hands"
+          ],
+          [
+            "perf",
+            "standalone"
+          ],
+          [
+            "t",
+            "museum"
+          ],
+          [
+            "t",
+            "art"
+          ],
+          [
+            "L",
+            "ISO-639-1"
+          ],
+          [
+            "l",
+            "en",
+            "ISO-639-1"
+          ],
+          [
+            "alt",
+            "Spatial world listing: Example Virtual Museum"
+          ],
+          [
+            "media",
+            "https://museum.example/big.webm",
+            "webm",
+            "2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d",
+            "3840x2160"
+          ],
+          [
+            "media",
+            "https://museum.example/hall.png",
+            "png",
+            "2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+            "1280x720",
+            "The hall"
+          ]
+        ],
+        "content": "Walk through three wings of rotating exhibitions."
+      },
+      "expect": {
+        "valid": true,
+        "signatureValid": null,
+        "errors": [],
+        "warnings": [
+          "media_too_large"
+        ],
+        "media": [
+          {
+            "url": "https://museum.example/hall.png",
+            "type": "png",
+            "sha256": "2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+            "width": 1280,
+            "height": 720,
+            "alt": "The hall"
+          }
+        ]
+      }
+    },
+    {
+      "name": "media_unknown_type",
+      "description": "A media type this version doesn't know (a GIF) is left out, so newer types don't break older clients.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "example-museum"
+          ],
+          [
+            "title",
+            "Example Virtual Museum"
+          ],
+          [
+            "summary",
+            "An immersive art gallery with three wings."
+          ],
+          [
+            "r",
+            "https://museum.example/world"
+          ],
+          [
+            "image",
+            "https://blossom.example/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp",
+            "1920x1080"
+          ],
+          [
+            "mode",
+            "immersive-vr"
+          ],
+          [
+            "mode",
+            "inline-3d"
+          ],
+          [
+            "capability",
+            "webxr"
+          ],
+          [
+            "capability",
+            "spatial-portals"
+          ],
+          [
+            "capability",
+            "entry-assertion"
+          ],
+          [
+            "comfort",
+            "locomotion",
+            "teleport"
+          ],
+          [
+            "comfort",
+            "intensity",
+            "low"
+          ],
+          [
+            "comfort",
+            "seated",
+            "supported"
+          ],
+          [
+            "input",
+            "controllers"
+          ],
+          [
+            "input",
+            "hands"
+          ],
+          [
+            "perf",
+            "standalone"
+          ],
+          [
+            "t",
+            "museum"
+          ],
+          [
+            "t",
+            "art"
+          ],
+          [
+            "L",
+            "ISO-639-1"
+          ],
+          [
+            "l",
+            "en",
+            "ISO-639-1"
+          ],
+          [
+            "alt",
+            "Spatial world listing: Example Virtual Museum"
+          ],
+          [
+            "media",
+            "https://museum.example/spin.gif",
+            "gif",
+            "2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e",
+            "640x480"
+          ]
+        ],
+        "content": "Walk through three wings of rotating exhibitions."
+      },
+      "expect": {
+        "valid": true,
+        "signatureValid": null,
+        "errors": [],
+        "warnings": [
+          "unknown_value"
+        ],
+        "media": []
+      }
+    },
+    {
+      "name": "media_past_twelve",
+      "description": "At most 12 pictures and clips are shown, in order; the rest are left out with one warning.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "example-museum"
+          ],
+          [
+            "title",
+            "Example Virtual Museum"
+          ],
+          [
+            "summary",
+            "An immersive art gallery with three wings."
+          ],
+          [
+            "r",
+            "https://museum.example/world"
+          ],
+          [
+            "image",
+            "https://blossom.example/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp",
+            "1920x1080"
+          ],
+          [
+            "mode",
+            "immersive-vr"
+          ],
+          [
+            "mode",
+            "inline-3d"
+          ],
+          [
+            "capability",
+            "webxr"
+          ],
+          [
+            "capability",
+            "spatial-portals"
+          ],
+          [
+            "capability",
+            "entry-assertion"
+          ],
+          [
+            "comfort",
+            "locomotion",
+            "teleport"
+          ],
+          [
+            "comfort",
+            "intensity",
+            "low"
+          ],
+          [
+            "comfort",
+            "seated",
+            "supported"
+          ],
+          [
+            "input",
+            "controllers"
+          ],
+          [
+            "input",
+            "hands"
+          ],
+          [
+            "perf",
+            "standalone"
+          ],
+          [
+            "t",
+            "museum"
+          ],
+          [
+            "t",
+            "art"
+          ],
+          [
+            "L",
+            "ISO-639-1"
+          ],
+          [
+            "l",
+            "en",
+            "ISO-639-1"
+          ],
+          [
+            "alt",
+            "Spatial world listing: Example Virtual Museum"
+          ],
+          [
+            "media",
+            "https://museum.example/0.webp",
+            "webp",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/1.webp",
+            "webp",
+            "0101010101010101010101010101010101010101010101010101010101010101",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/2.webp",
+            "webp",
+            "0202020202020202020202020202020202020202020202020202020202020202",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/3.webp",
+            "webp",
+            "0303030303030303030303030303030303030303030303030303030303030303",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/4.webp",
+            "webp",
+            "0404040404040404040404040404040404040404040404040404040404040404",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/5.webp",
+            "webp",
+            "0505050505050505050505050505050505050505050505050505050505050505",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/6.webp",
+            "webp",
+            "0606060606060606060606060606060606060606060606060606060606060606",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/7.webp",
+            "webp",
+            "0707070707070707070707070707070707070707070707070707070707070707",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/8.webp",
+            "webp",
+            "0808080808080808080808080808080808080808080808080808080808080808",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/9.webp",
+            "webp",
+            "0909090909090909090909090909090909090909090909090909090909090909",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/10.webp",
+            "webp",
+            "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/11.webp",
+            "webp",
+            "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/12.webp",
+            "webp",
+            "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+            "1920x1080"
+          ],
+          [
+            "media",
+            "https://museum.example/13.webp",
+            "webp",
+            "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d",
+            "1920x1080"
+          ]
+        ],
+        "content": "Walk through three wings of rotating exhibitions."
+      },
+      "expect": {
+        "valid": true,
+        "signatureValid": null,
+        "errors": [],
+        "warnings": [
+          "media_too_many"
+        ],
+        "media": [
+          {
+            "url": "https://museum.example/0.webp",
+            "type": "webp",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          },
+          {
+            "url": "https://museum.example/1.webp",
+            "type": "webp",
+            "sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          },
+          {
+            "url": "https://museum.example/2.webp",
+            "type": "webp",
+            "sha256": "0202020202020202020202020202020202020202020202020202020202020202",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          },
+          {
+            "url": "https://museum.example/3.webp",
+            "type": "webp",
+            "sha256": "0303030303030303030303030303030303030303030303030303030303030303",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          },
+          {
+            "url": "https://museum.example/4.webp",
+            "type": "webp",
+            "sha256": "0404040404040404040404040404040404040404040404040404040404040404",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          },
+          {
+            "url": "https://museum.example/5.webp",
+            "type": "webp",
+            "sha256": "0505050505050505050505050505050505050505050505050505050505050505",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          },
+          {
+            "url": "https://museum.example/6.webp",
+            "type": "webp",
+            "sha256": "0606060606060606060606060606060606060606060606060606060606060606",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          },
+          {
+            "url": "https://museum.example/7.webp",
+            "type": "webp",
+            "sha256": "0707070707070707070707070707070707070707070707070707070707070707",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          },
+          {
+            "url": "https://museum.example/8.webp",
+            "type": "webp",
+            "sha256": "0808080808080808080808080808080808080808080808080808080808080808",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          },
+          {
+            "url": "https://museum.example/9.webp",
+            "type": "webp",
+            "sha256": "0909090909090909090909090909090909090909090909090909090909090909",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          },
+          {
+            "url": "https://museum.example/10.webp",
+            "type": "webp",
+            "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          },
+          {
+            "url": "https://museum.example/11.webp",
+            "type": "webp",
+            "sha256": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+            "width": 1920,
+            "height": 1080,
+            "alt": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "media_not_https",
+      "description": "A picture at an http address is left out.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "example-museum"
+          ],
+          [
+            "title",
+            "Example Virtual Museum"
+          ],
+          [
+            "summary",
+            "An immersive art gallery with three wings."
+          ],
+          [
+            "r",
+            "https://museum.example/world"
+          ],
+          [
+            "image",
+            "https://blossom.example/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp",
+            "1920x1080"
+          ],
+          [
+            "mode",
+            "immersive-vr"
+          ],
+          [
+            "mode",
+            "inline-3d"
+          ],
+          [
+            "capability",
+            "webxr"
+          ],
+          [
+            "capability",
+            "spatial-portals"
+          ],
+          [
+            "capability",
+            "entry-assertion"
+          ],
+          [
+            "comfort",
+            "locomotion",
+            "teleport"
+          ],
+          [
+            "comfort",
+            "intensity",
+            "low"
+          ],
+          [
+            "comfort",
+            "seated",
+            "supported"
+          ],
+          [
+            "input",
+            "controllers"
+          ],
+          [
+            "input",
+            "hands"
+          ],
+          [
+            "perf",
+            "standalone"
+          ],
+          [
+            "t",
+            "museum"
+          ],
+          [
+            "t",
+            "art"
+          ],
+          [
+            "L",
+            "ISO-639-1"
+          ],
+          [
+            "l",
+            "en",
+            "ISO-639-1"
+          ],
+          [
+            "alt",
+            "Spatial world listing: Example Virtual Museum"
+          ],
+          [
+            "media",
+            "http://museum.example/hall.webp",
+            "webp",
+            "2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+            "1920x1080"
+          ]
+        ],
+        "content": "Walk through three wings of rotating exhibitions."
+      },
+      "expect": {
+        "valid": true,
+        "signatureValid": null,
+        "errors": [],
+        "warnings": [
+          "url_not_https"
+        ],
+        "media": []
+      }
+    },
+    {
       "name": "manifest_not_well_known",
       "description": "A manifest elsewhere is allowed but can never verify the publisher.",
       "event": {
