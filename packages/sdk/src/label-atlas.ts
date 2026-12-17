@@ -435,6 +435,10 @@ export class AtlasLabel extends THREE.Sprite {
     super.updateMatrixWorld(force);
     if (this.slot) this.atlas.notice(this);
   }
+  /** On a page (its material then reads hidden), the atlas draws it: three passes over it (hidden-skip.ts). */
+  override intersectsFrustum(frustum: THREE.Frustum): boolean {
+    return this.material.visible !== false && super.intersectsFrustum(frustum);
+  }
 }
 
 /** The pages, every label on them, and each scene's meshes that draw them. */
