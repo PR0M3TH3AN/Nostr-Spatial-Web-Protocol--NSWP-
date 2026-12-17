@@ -1,3 +1,4 @@
+import {design,plantHeight,type Growth} from "./growth.js";
 import {windGLSL,type Wind} from "./wind.js";
 import {small} from "./landscape.js";
 import * as T from "three";
@@ -11,7 +12,7 @@ type V = [number, number, number];
 
 // One template per species. Ring silhouettes, leaning branches, uneven
 // crowns and tip gradients need no alpha cards or shadow pass.
-function template(kind: Plant["kind"]) {
+export function template(kind: Plant["kind"],form?:Growth) {
   const points: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
@@ -20,7 +21,9 @@ function template(kind: Plant["kind"]) {
     colors.push(c.r, c.g, c.b);
     return points.length / 3 - 1;
   };
-  let state = 359;
+  let state = form?.seed??359;
+  const branches=form?.density??4;
+  const twist=(form?.twist??0)*Math.PI/180;
   const random = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
   const ring = (axis: V[], widths: number[], n: number, hex: number, rough: number) => {
     const base = points.length / 3;
@@ -44,8 +47,8 @@ function template(kind: Plant["kind"]) {
   };
   const pine = kind === "pine";
   if(kind==="fern"){
-    for(let i=0;i<9;i++){
-      const a=i*2.4,l=.29+random()*.30,h=.21+random()*.22;
+    for(let i=0;i<branches*2+1;i++){
+      const a=i*(2.4+twist*.3),l=.29+random()*.30,h=.21+random()*.22;
       const leaf=(t:number,w:number):V=>[Math.cos(a)*l*t-Math.sin(a)*w,h*(2.6*t-1.8*t*t)-.04,Math.sin(a)*l*t+Math.cos(a)*w];
       for(let j=0;j<6;j++){
         const t=j/6, w=.105*(1-t*.7), color=new T.Color(0x28532c).lerp(new T.Color(0xa8cb5b),t);
@@ -56,7 +59,7 @@ function template(kind: Plant["kind"]) {
       }
     }
   } else if (kind === "grass") {
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < branches*6; i++) {
       const a = random() * Math.PI * 2,
         x = (random() - 0.5) * 1.1,
         z = (random() - 0.5) * 1.1;
@@ -84,29 +87,30 @@ function template(kind: Plant["kind"]) {
       0.15,
     );
     if (pine) {
-      for (let j = 0; j < 4; j++) {
-        const y = 1.62 + j * 0.62,
-          r = 1.32 - 0.21 * j;
+      for (let j = 0; j < branches; j++) {
+        const step=j*3/(branches-1);
+        const y = 1.62 + step * 0.62,
+          r = 1.32 - 0.21 * step;
         ring(
           [
             [0, y - 0.15, 0],
             [0, y, 0],
             [0, y + 0.39, 0],
-            [0.06, y + 1.75, 0],
+            [0.06+twist*.16, y + 1.75, 0],
           ],
           [0, r, r * 0.66, 0],
           9,
-          [0x286353, 0x38775b, 0x598958, 0x84ab6e][j],
+          [0x286353, 0x38775b, 0x598958, 0x84ab6e][Math.round(step)],
           0.36,
         );
       }
     } else
-      for (let j = 0; j < 5; j++) {
-        const a = j * 1.57 + 0.2,
-          x = j === 4 ? 0 : Math.cos(a) * 0.89,
-          z = j === 4 ? 0 : Math.sin(a) * 0.89,
-          y = j === 4 ? 3.74 : 2.6 + random() * 0.56;
-        if (j < 4)
+      for (let j = 0; j <= branches; j++) {
+        const a = j * 6.28/branches + 0.2 + twist*j*.23,
+          x = j === branches ? 0 : Math.cos(a) * 0.89,
+          z = j === branches ? 0 : Math.sin(a) * 0.89,
+          y = j === branches ? 3.74 : 2.6 + random() * 0.56;
+        if (j < branches)
           ring(
             [
               [0, 1.24, 0],
@@ -127,10 +131,35 @@ function template(kind: Plant["kind"]) {
           ],
           [0, 0.85, 1.08, 0.72, 0],
           7,
-          [0x8ea949, 0x699648, 0x779649, 0x98b953, 0xb1c959][j],
+          [0x8ea949, 0x699648, 0x779649, 0x98b953, 0xb1c959][j===branches?4:j%4],
           0.38,
         );
       }
+  }
+  // A low, tapered fan of buttress roots. Only one root needs individual
+  // art direction, the others keep the seeded shape.
+  if(form?.roots && kind!=="grass"&&kind!=="fern"){
+    for(let j=1;j<=5;j++){
+      const custom=j===(form.root??1);
+      const a=j*1.257+random()*.32,b=a+(custom?(form.bend??0)*Math.PI/180:0);
+      const length=(.75+.48*random())*form.roots/100*(custom?(form.reach??100)/100:1);
+      ring([[0,.54,0],[.4*length*Math.cos(a),.12,.4*length*Math.sin(a)],[length*Math.cos(b),-.14,length*Math.sin(b)]],
+        [.135,.13,0],5,0x835436,.2);
+    }
+  }
+  if(form){
+    const color=new T.Color(),hsl={h:0,s:0,l:0};
+    for(let i=0;i<points.length;i+=3){
+      const height=points[i+1]*(form.height??100)/100;
+      const spread=(form.spread??100)/100;
+      points[i]=points[i]*spread+Math.max(0,height)*(form.lean??0)/100;
+      points[i+1]=height;
+      points[i+2]*=spread;
+      if(form.hue&&colors[i+1]>=colors[i]){
+        color.fromArray(colors,i).getHSL(hsl);
+        color.setHSL(hsl.h+form.hue/360,hsl.s,hsl.l).toArray(colors,i);
+      }
+    }
   }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(points, 3));
@@ -150,7 +179,7 @@ function template(kind: Plant["kind"]) {
   return g;
 }
 export class Planting {
-  readonly batches = new Map<Plant["kind"], T.InstancedMesh>();
+  readonly batches = new Map<string, T.InstancedMesh>();
   private material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true });
   private transform = new T.Matrix4();
   private tint = new T.Color();
@@ -167,7 +196,7 @@ export class Planting {
   proximity(x:number,z:number){
     this.trees=this.brush=0;
     for(const [kind,mesh] of this.batches){
-      const tree=kind==="pine"||kind==="oak";
+      const tree=kind.startsWith("pine")||kind.startsWith("oak");
       const a=mesh.instanceMatrix.array;
       for(let i=0;i<mesh.count;i++){
         if(a[i*16+13]<-999)continue;
@@ -248,16 +277,18 @@ export class Planting {
         z = p.z / 1000,
         y = (ground?.(p.x, p.z) ?? 0) / 1000;
       const grass = small(p);
-      if (!Number.isFinite(y) || y + (grass ? 0.5 : 6)*(p.scale??100)/100 > 24 || !clear(x, y, z, grass ? 0.25 : 2)) continue;
-      let mesh = this.batches.get(p.kind);
+      if (!Number.isFinite(y) || y + plantHeight(p,paint.garden) > 24 || !clear(x, y, z, grass ? 0.25 : 2)) continue;
+      const form=design(p,paint.garden);
+      const key=form&&Object.keys(form).length?p.kind+JSON.stringify(form):p.kind;
+      let mesh = this.batches.get(key);
       if (!mesh) {
-        mesh = new T.InstancedMesh(template(p.kind), this.material, grass ? MAX_GRASS : MAX_TREES);
+        mesh = new T.InstancedMesh(template(p.kind,form), this.material, grass ? MAX_GRASS : MAX_TREES);
         mesh.castShadow=!grass;
         mesh.receiveShadow=true;
         mesh.name = "forge-" + p.kind;
         mesh.count = 0;
         this.group.add(mesh);
-        this.batches.set(p.kind, mesh);
+        this.batches.set(key, mesh);
       }
       const hash = (Math.imul(p.x, 73856093) ^ Math.imul(p.z, 19349663)) >>> 0;
       const size = (0.78 + (0.37 * ((hash >>> 8) % 101)) / 100)*(p.scale??100)/100;
@@ -268,9 +299,17 @@ export class Planting {
       this.tint.setRGB(0.48 + r * 0.00155, 0.53 + g * 0.001, 0.55 + b * 0.002).multiplyScalar(0.84 + (0.24 * (hash % 31)) / 30);
       mesh.setColorAt(mesh.count++, this.tint);
     }
-    for (const mesh of this.batches.values()) {
+    for (const [key,mesh] of this.batches) {
       mesh.visible = mesh.count > 0;
-      if (!mesh.visible) continue;
+      if (!mesh.visible) {
+        if(key.includes("{")){
+          this.batches.delete(key);
+          this.group.remove(mesh);
+          mesh.dispose();
+          mesh.geometry.dispose();
+        }
+        continue;
+      }
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
       mesh.computeBoundingSphere();

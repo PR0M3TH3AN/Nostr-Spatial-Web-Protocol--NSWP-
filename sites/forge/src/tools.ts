@@ -1,3 +1,4 @@
+import {plantTools,roadTools} from "./garden-tools.js";
 import {Workbench} from "./studio-bench.js";
 import {designs} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
@@ -512,11 +513,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     label:kind==="erase"?"Erase plants":kind==="fern"?"Plant fern":kind==="grass"?"Paint grass":kind==="oak"?"Plant oak":"Plant pine",
     on:()=>b.tool==="plant"&&b.seed===kind,
     act(){
-      const off=b.tool==="plant"&&b.seed===kind;
+      const off=b.tool==="plant"&&b.seed===kind&&!b.selectedPlant&&!b.pickPlant;
+      b.specimen=undefined;b.pickPlant=false;
       f.setMode("off",off?null:"plant");
       b.seed=kind;
     }
   });
+  plantTools(f,add,environment.slider,change);
   const geo=()=>b.state.paint?.geology??highland;
   const terrainSetting=(patch:Partial<Geology>)=>change(s=>{
     s.surface="natural";
@@ -576,16 +579,18 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   land("pond","Paint pond");land("river","River & falls");land("drain","Drain");
   environment.slider("fg-water-depth","Bed depth",()=>b.tool!=="land"||!["pond","river"].includes(b.layer),
     ()=>b.waterDepth,async n=>{b.waterDepth=n;c.add();},3000,100,n=>n+" mm");
-  for(const sign of [-1,1])add({id:"fg-width-"+(sign>0?"up":"down"),icon:"size",hidden:()=>b.tool!=="land",
+  for(const sign of [-1,1])add({id:"fg-width-"+(sign>0?"up":"down"),icon:"size",hidden:()=>b.tool!=="land"||b.roadActive,
     label:()=>(sign>0?"Widen":"Narrow")+" · "+metres(b.radius)+" radius",act:()=>f.resize(sign*.25)});
   land("forest","Plant forest");
   land("grow","Grow plants");land("shrink","Shrink plants");land("clear","Clear planting");
   for(const sectionName of ["nature","terrain"]){
     section=sectionName;
-    environment.slider("fg-size-"+sectionName,"Plant size",()=>b.tool!=="plant" && !(b.tool==="land"&&b.layer==="forest"),
+    environment.slider("fg-size-"+sectionName,"Plant size",()=>b.pickPlant||!!b.selectedPlant||b.tool!=="plant" && !(b.tool==="land"&&b.layer==="forest"),
       ()=>b.plantScale,async n=>{b.plantScale=n;c.add();},250,20);
   }
   section="nature";
+  land("road","Roads");land("unroad","Erase road");
+  roadTools(f,add,environment.slider,()=>c.add());
   land("grass","Paint turf");land("soil","Paint soil");land("rock","Paint stone");land("sand","Paint sand");land("mineral","Paint accent");land("restore","Erase texture");
   add({id:"fg-accent",label:()=>"Accent · "+geo().accent,act:()=>terrainSetting({accent:cycle(deposits,geo().accent)})});
   add({id:"fg-softness",label:()=>"Paint softness · "+(b.softness??geo().softness)+"%",act:()=>{

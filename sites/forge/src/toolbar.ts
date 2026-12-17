@@ -557,10 +557,10 @@ export function toolbar(kit: WorldKit, f: Forge) {
       f.view.landing ? "Choose open ground to walk there." :
       tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
       tool==="smooth" ? "Brush over bumps and seams · Repeat for a softer slope" :
-      tool==="land" ? (b.layer==="river"?"Drag downhill · Trace over a ledge to make a waterfall":b.layer==="forest"?"Tap for a grove or drag for a forest · Nature for size":"Drag to paint · Paint for settings") :
+      tool==="land" ? (b.roadActive?"Drag to lay or erase roads · Customize finishes in Materials":b.layer==="river"?"Drag downhill · Trace over a ledge to make a waterfall":b.layer==="forest"?"Tap for a grove or drag for a forest · Nature for size":"Drag to paint · Paint for settings") :
       tool==="erode" && f.transport ? "Drag across a slope · Release to move sediment" :
       tool==="erode" ? "Drag to weather · Repeat to deepen · Terrain → Natural ground for full coverage" :
-      tool==="plant" ? "Drag on ground · Tap the plant icon to cycle oak, pine, grass and erase" :
+      tool==="plant" ? b.pickPlant?"Tap the base of a plant to make it independent":b.selectedPlant?"Editing one "+b.selectedPlant.kind+" · Choose a species to plant again":"Drag on ground · Tap the plant icon to cycle oak, pine, grass and erase" :
       b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
         tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
       tool === "select" && b.selectedBlock?.sketch ? "Drag gold points to reshape · Mint lifts · Violet rotates" :
@@ -576,7 +576,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
       f.shaping && !f.spherical && f.curve === "level" ? "Drag to level at the first point’s height" :
       tool !== "off" ? (f.view.active ? "Drag to sculpt · Shift + wheel for size · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
       f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
-    const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.plantScale+"%":f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
+    const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.roadActive?"Road · "+b.radius/500+" m wide":b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.plantScale+"%":f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
     const info = f.bench?.active ? "Studio" : f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;
     const cue = drawing && b.alignment.label ? b.alignment.label + (b.alignment.mode==="Magnet" ? " · Aligned" : " · Guide") : help;

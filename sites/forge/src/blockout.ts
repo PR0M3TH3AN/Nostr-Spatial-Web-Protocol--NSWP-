@@ -9,6 +9,9 @@ import {Water} from "./water.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
 import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
+import {plantHeight,design,specimenLimit} from "./growth.js";
+import {roadSide} from "./roads.js";
+import type {Road} from "./road-data.js";
 import { Planting, spacing, type Seed } from "./planting.js";
 import { surfaceTile, surfaceKind } from "./finishes.js";
 import { Alignment } from "./alignment.js";
@@ -134,13 +137,28 @@ export class Blockout {
   softness?:number;
   forestRadius=6000;
   waterDepth=350;
-  get radius(){return this.layer==="forest"?this.forestRadius:this.landRadius;}
+  road:Road={surface:"asphalt",line:"Dashed",walk:0};
+  roadRadius=2500;
+  get roadActive(){return this.layer==="road"||this.layer==="unroad";}
+  get radius(){return this.roadActive?this.roadRadius:this.layer==="forest"?this.forestRadius:this.landRadius;}
   readonly wind = new Wind();
   readonly atmosphere:Atmosphere;
   readonly water:Water;
   readonly weather:Weather;
   plan?:Landscape;
+  private roadTexture?:THREE.DataTexture;
   private mask?:THREE.DataTexture;
+  private setRoads(data?:Uint8Array){
+    if(!data){
+      this.roadTexture?.dispose();
+      this.roadTexture=undefined;
+    }else{
+      this.roadTexture??=new THREE.DataTexture(data,roadSide,roadSide);
+      this.roadTexture.needsUpdate=true;
+    }
+    this.natural.roads?.(this.roadTexture??null);
+    this.wornGrid.roads(this.roadTexture??null);
+  }
   facingAt?:(x:number,y:number,z:number)=>number;
   private draftMark?:Mark;
   private traceLand(at:THREE.Vector3){
@@ -150,6 +168,14 @@ export class Blockout {
     if(Math.abs(x)>32000||Math.abs(z)>32000)return;
     const y=Math.max(-8000,Math.min(24000,Math.round(at.y*1000)))||0;
     if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
+    if(pts.length>=96&&this.roadActive){
+      // Preserve both ends while making room for another stretch of road.
+      const keep=(_:unknown,i:number)=>i%2===0||i===pts.length-1;
+      this.samples=this.samples.filter(keep);
+      this.heights=this.heights.filter(keep);
+      const reduced=pts.filter(keep);
+      pts.splice(0,pts.length,...reduced);
+    }
     if(pts.length>=96){this.traceError="Use a shorter stroke.";return;}
     let h=0;
     if(m.facing){h=y;m.facing.push(this.facingAt!(x,y,z));}
@@ -182,6 +208,7 @@ export class Blockout {
       this.mask.magFilter=this.mask.minFilter=THREE.NearestFilter;
     }
     if(!enabled){
+      if(this.roadTexture)this.setRoads();
       this.mask?.dispose(); this.mask=undefined;this.plan=undefined;
     }
     this.natural.layers?.(this.mask??null);this.wornGrid.layers(this.mask??null);
@@ -200,7 +227,14 @@ export class Blockout {
   draftSpawn?: Spawn;
   onSpawnPreview?: (spawn?:Spawn)=>void;
   private draftPlants?:Plant[];
+  pickPlant=false;
+  specimen?:number;
+  get selectedPlant(){
+    return this.state.plants?.find(p=>p.form&&p.x*65536+p.z===this.specimen);
+  }
   private plantChanged=false;
+  private visiblePlants:Plant[]=[];
+  private roadVersion=-1;
   private readonly plantHeights=new Map<number,number>();
   refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[]){
     if(layoutOnly && !this.plantingDirty && !terrainChanged)return;
@@ -219,7 +253,7 @@ export class Blockout {
     const manual=this.draftPlants??this.state.plants??[];
     const plants=this.plan?.compile(this.state,manual,p=>{
       if(this.plan!.level(p.x,p.z)>=24000)return false;
-      const y=sample(p.x,p.z),h=(small(p)?.5:6)*(p.scale??100)/100;
+      const y=sample(p.x,p.z),h=plantHeight(p,this.state.paint?.garden);
       if(!Number.isFinite(y)||y<this.plan!.level(p.x,p.z)-30||y/1000+h>24)return false;
       // A tree needs stable soil across its roots. Reject cliffs and lips.
       if(!small(p)){
@@ -231,6 +265,11 @@ export class Blockout {
       }
       return this.clear(p.x/1000,y/1000,p.z/1000,h);
     })??manual;
+    this.visiblePlants=plants;
+    if(this.plan&&(this.roadVersion!==this.plan.roads.version||!this.roadTexture&&this.plan.roads.data)){
+      this.roadVersion=this.plan.roads.version;
+      this.setRoads(this.plan.roads.data);
+    }
     if(this.mask)this.mask.needsUpdate=true;
     if(this.waterDirty)this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon");
     if(this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
@@ -241,6 +280,24 @@ export class Blockout {
     const list=this.draftPlants!, kind=this.seed;
     const x=Math.round(at.x*1000),z=Math.round(at.z*1000);
     if(Math.abs(x)>32000 || Math.abs(z)>32000)return;
+    if(this.pickPlant){
+      if(this.plantChanged||this.traceError)return;
+      let match:Plant|undefined,score=Infinity;
+      for(const p of this.visiblePlants){
+        const d=Math.hypot(x-p.x,z-p.z);
+        if(d<=Math.max(350,(small(p)?6:17)*(p.scale??100))&&d<score){score=d;match=p;}
+      }
+      if(!match){this.traceError="Tap a plant at its base.";return;}
+      if(!match.form&&list.filter(p=>p.form).length>=specimenLimit){this.traceError="Eight unique plants already. Rejoin one to its species first.";return;}
+      const i=list.findIndex(p=>p.x===match!.x&&p.z===match!.z);
+      this.specimen=match.x*65536+match.z;
+      list[i<0?list.length:i]={...match,...(i<0?{detached:true as const}:{}),form:{...design(match,this.state.paint?.garden)}};
+      this.seed=match.kind;
+      this.plantChanged=true;
+      return;
+    }
+    if(this.selectedPlant)return;
+    if(kind!=="erase"&&this.plan?.roads.has(x,z)){if(!this.plantChanged)this.traceError="Choose ground beside the road.";return;}
     const nearby=(p:Plant)=> (x-p.x)**2+(z-p.z)**2<(1000*spacing[kind])**2;
     if(kind==="erase"){
       const kept=list.filter(p=>!nearby(p));
@@ -249,7 +306,8 @@ export class Blockout {
     } else {
       const grass=kind==="grass"||kind==="fern";
       if(list.some(p=>nearby(p) && grass===small(p))) return;
-      if(at.y*1000<(this.plan?.level(x,z)??-32768)-30||!this.clear(at.x,at.y,at.z,(grass?.5:6)*this.plantScale/100) || at.y+(grass ? .5 : 6)*this.plantScale/100>24) {
+      const h=plantHeight({kind,x,z,scale:this.plantScale},this.state.paint?.garden);
+      if(at.y*1000<(this.plan?.level(x,z)??-32768)-30||!this.clear(at.x,at.y,at.z,h)||at.y+h>24) {
         if(!this.plantChanged)this.traceError="Plant on open ground.";
         return;
       }
@@ -333,7 +391,7 @@ export class Blockout {
   constructor(
     private scene: THREE.Scene,
     private model: THREE.Group,
-    private natural: THREE.Material & { coating?:CoatingShader;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
+    private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
     if(natural.coating)natural.coating.atlas=this.cladding.atlas;
     this.water=new Water(model,this.wind);
@@ -373,6 +431,7 @@ export class Blockout {
     if (this.traceError) return this.traceError;
     if(this.draftZone)return [this.draftZone.w,this.draftZone.d,this.draftZone.h].map(n=>n/1000).join(" × ")+" m";
     if (this.draftSpawn) return "Main entrance";
+    if(this.draftMark&&this.roadActive)return "Road · "+this.radius/500+" m wide";
     if(this.draftMark)return this.layer+" · "+this.radius/1000+" m radius";
     if(this.draftPlants)return this.seed+" · "+this.draftPlants.length+" planted";
     if (p?.sketch && this.sketching) {
@@ -397,6 +456,7 @@ export class Blockout {
   // building buffers. Compare the resolved data once per accepted edit.
   private structureKey="";
   apply(s: Studio) {
+    if(JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
     if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
     if(this.state.plants!==s.plants&&JSON.stringify(this.state.plants)!==JSON.stringify(s.plants))this.atmosphere.invalidate();
     this.state = s;
@@ -656,7 +716,7 @@ export class Blockout {
     }
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
-      this.draftMark={kind:this.layer,radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{scale:this.plantScale}:{})};
+      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{scale:this.plantScale}:{})};
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
         this.draftMark.facing=[];
         this.draftMark.softness=this.softness??(this.state.paint?.geology??highland).softness;
@@ -1055,6 +1115,7 @@ export class Blockout {
     if(mark){
       if(mark.kind==="grow"||mark.kind==="shrink"||mark.kind==="clear"){
         s.plants=s.plants?.filter(p=>{
+          if(p.form)return true;
           if(!mark.points.some(([x,z])=>(p.x-x)**2+(p.z-z)**2<=mark.radius**2))return true;
           if(mark.kind==="clear")return false;
           p.scale=Math.min(250,Math.max(20,Math.round((p.scale??100)*(mark.kind==="grow"?1.25:.8))));
@@ -1066,6 +1127,7 @@ export class Blockout {
     }
     if(plants){
       if(!this.plantChanged)return this.state;
+      if(this.pickPlant)this.pickPlant=false;
       s.plants=plants;
       return layout(s);
     }

@@ -1518,6 +1518,7 @@ export class Forge {
     else if (!this.pen.enabled) this.pen.open();
     this.blockout.alignment.reset();
     this.lastCoating=this.captureCoating();
+    if(tool!=="plant"){this.blockout.pickPlant=false;this.blockout.specimen=undefined;}
     this.blockout.tool = tool;
     this.volumes.select(tool==="zone"?this.blockout.zoneSelection:"");
     this.displays.play(this.playing);
@@ -1556,7 +1557,8 @@ export class Forge {
     const r=b.tool==="land"?b.radius/1000:this.radiusM;
     if(b.tool!=="plant" && Math.abs(by)===.25) by*=Math.max(1,Math.floor(r/4));
     if(b.tool==="land"){
-      if(b.layer==="forest")b.forestRadius=Math.max(2000,Math.min(LIMITS.radiusMm,b.forestRadius+by*2000));
+      if(b.roadActive)b.roadRadius=Math.max(250,Math.min(12000,b.roadRadius+by*1000));
+      else if(b.layer==="forest")b.forestRadius=Math.max(2000,Math.min(LIMITS.radiusMm,b.forestRadius+by*2000));
       else b.landRadius=Math.max(250,Math.min(LIMITS.radiusMm,b.landRadius+by*1000));
     }else if(b.tool==="plant")b.plantScale=Math.max(20,Math.min(250,b.plantScale+by*40));
     else this.radiusM = Math.max(BRUSH_MIN_M, Math.min(LIMITS.radiusMm/1000, Math.round((this.radiusM + by) * 4) / 4));

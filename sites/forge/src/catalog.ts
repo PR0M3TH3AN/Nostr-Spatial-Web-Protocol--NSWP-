@@ -71,8 +71,9 @@ export const waters = {
   Plasma: [0x9956e8, 0x381b62, 0x62d4cb],
 } as const;
 export type WaterStyle = keyof typeof waters;
+import {garden,type Garden} from "./growth.js";
 export type Paint = Record<Finish, number> & Finishes & {
-  grass: number[]; rock: number[];
+  grass: number[]; rock: number[]; garden?:Garden;
   geology?: Geology;
   soil?: number[];
   water?: WaterStyle;
@@ -101,6 +102,7 @@ export function paint(p: Paint): Paint {
   return {
     gray: bounded(p.gray, 0xffffff), orange: bounded(p.orange, 0xffffff), grass: rgb(p.grass), rock: rgb(p.rock),
     ...coatings(p),
+    ...(p.garden!==undefined?{garden:garden(p.garden)}:{}),
     ...(p.angle!==undefined?{angle:bounded(p.angle,90)}:{}),
     ...(p.earthAngle!==undefined?{earthAngle:bounded(p.earthAngle,90)}:{}),
     ...(p.blend!==undefined?{blend:bounded(p.blend,45)}:{}),

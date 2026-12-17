@@ -35,7 +35,7 @@ const pages: Page[] = [
     label: "Forest & growth",
     rows: /^fg-(size-nature|land-(forest|grow|shrink|clear))/,
   },
-  { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-(land-(grass|soil|rock|sand|mineral|restore)|softness|accent)$/ },
+  { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-(road-.+|land-(road|unroad|grass|soil|rock|sand|mineral|restore)|softness|accent)$/ },
   { panel: "lighting", key: "sky", label: "Sky & daylight", rows: /^fg-(sky|scene|sun|fill|azimuth|elevation)$/ },
   { panel: "lighting", key: "skybox", label: "3D skybox", rows: /^fg-sky-/ },
   { panel: "lighting", key: "lamp", label: "Move light", rows: /^fg-lighting[xyz]-/ },

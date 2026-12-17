@@ -2,6 +2,10 @@
 
 ## Next
 
+- **Plants.** Design shared oak, pine, fern and grass forms. Pull individual plants out of a forest and adjust them independently, including tree roots.
+- **Roads.** Paint terrain-following streets, footways and centre lines. Customize five road finishes with the existing material tools and share them in kits.
+- **Studio.** Review a Woodland lantern before asking BitLogin to publish the model as a public placed item. Local and private saves remain separate.
+
 - **Wrist workspace.** The default VR editor shares the desktop toolbar, grouped icons and right-hand inspector. Select tools directly and adjust sliders without leaving the workspace.
 
 - **Editor controls.** Escape returns to Forge from Explore. Edit with the wrist tool rail and sliders, change brush size with A and X, and set visitor permissions in World Settings. Sky and weather have direct controls.

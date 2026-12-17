@@ -1,4 +1,4 @@
-import { worldSigner } from "nswp-sdk/three";
+import { worldSigner, publishItem } from "nswp-sdk/three";
 import { account, Cloud } from "./cloud.js";
 import * as T from "three";
 import type { Forge } from "./forge.js";
@@ -47,6 +47,7 @@ export class Workbench {
   zoom = 1;
   notice = "";
   saving = false;
+  private review?:{model:Draft["model"];who:string;made:Awaited<ReturnType<typeof import("./studio-export.js").prepareModel>>};
   private previous = true;
   private drag?: { id: number; x: number; yaw: number };
   constructor(
@@ -59,6 +60,7 @@ export class Workbench {
   frame() {
     const camera = this.f.editorCamera;
     if (!this.active || !camera || this.kit.crossingActive?.()) {
+      this.review=undefined;
       if (this.view) {
         this.replace = false;
         this.view.dispose();
@@ -123,6 +125,7 @@ export class Workbench {
     v.outline.box.copy(box).applyMatrix4(m.matrix).expandByScalar(0.001);
   }
   update() {
+    this.review=undefined;
     this.notice = "";
     this.replace = false;
     this.draw();
@@ -411,6 +414,33 @@ export class Workbench {
         }
       },
     });
+    add({
+      id:"fg-studio-public",
+      label:()=>this.saving?"Working…":this.review?"Publish public lantern":"Review public item",
+      act:async()=>{
+        if(!this.active||this.saving)return;
+        const model=d.model,signer=worldSigner(),who=account(signer),review=this.review;
+        this.review=undefined;
+        if(!who){this.f.warning("Sign in with BitLogin to publish a public item.");c.add();return;}
+        this.saving=true;
+        try{
+          if(!review){
+            const made=await (await import("./studio-export.js")).prepareModel(model);
+            if(this.active&&model===d.model&&account(signer)===who)this.review={model,who,made};
+          }else{
+            if(who!==review.who||model!==review.model)throw Error("Account or model changed. Review the item again.");
+            const result=await publishItem(signer,review.made);
+            if(!result.ok)throw Error(result.words);
+            this.notice="Public item · "+result.event.id.slice(0,12);
+            c.say(this.notice);
+          }
+        }catch(e){this.f.warning((e as Error).message);}
+        finally{this.saving=false;c.add();}
+      }
+    });
+    add({id:"fg-studio-review",kind:"line",hidden:()=>!this.review,
+      label:()=>"Public · Placed item · "+(this.review?.made.files.model.bytes.length??0)+" bytes via BitLogin. Anyone can reuse the GLB.",act(){}});
+    add({id:"fg-studio-cancel",label:"Cancel publishing",hidden:()=>!this.review,act:()=>{this.review=undefined;c.add();}});
     line("cost", () => this.notice || "Local draft · Visible to anyone using this browser");
   }
 }

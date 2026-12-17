@@ -1,3 +1,5 @@
+import {streets} from "./road-data.js";
+import {species} from "./growth.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -172,7 +174,15 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     label:()=>"Mix "+key+" · "+(chosen.sounds??woodlandSounds)[key],
     act:()=>change(s=>{s.sounds={...s.sounds??woodlandSounds,[key]:(chosen.sounds??woodlandSounds)[key]};}),
   });
-  for (const slot of ["gray", "orange", "grass", "rock", "soil", "water", "shore", "bed", "accent", "sand", "deep"] as const) {
+  for(const kind of species)add({
+    id:"fg-mix-plant-"+kind,hidden:()=>!expanded||!chosen.paint.garden?.[kind],
+    label:()=>"Mix "+kind+" design · "+chosen.name,
+    act:()=>change(s=>{
+      const p=s.paint??original;
+      s.paint={...p,garden:{...p.garden,[kind]:{...chosen.paint.garden![kind]}}};
+    }),
+  });
+  for (const slot of ["gray", "orange", "grass", "rock", "soil", "water", "shore", "bed", "accent", "sand", "deep", ...streets] as const) {
     add({
       id: "fg-mix-" + slot, hidden: () => !expanded, label: () => "Mix " + slot + " · " + chosen.name,
       act() {

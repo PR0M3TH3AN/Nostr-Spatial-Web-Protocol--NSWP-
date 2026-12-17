@@ -26,6 +26,7 @@ const cycle = <T>(all: readonly T[], value: T) => all[(all.indexOf(value) + 1) %
 const hex = (c: number) => "#" + c.toString(16).padStart(6, "0");
 const percent = (n: number) => n + "%";
 const time = (n: number) => String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
+import {pavements} from "./road-data.js";
 const names: Record<Slot, string> = {
   grass: "Grass & cover",
   rock: "Rock",
@@ -38,6 +39,7 @@ const names: Record<Slot, string> = {
   water: "Surface water",
   deep: "Deep water",
   accent: "Mineral paint",
+  asphalt:"Road · Asphalt",dirt:"Road · Dirt",gravel:"Road · Gravel",cobble:"Road · Cobblestone",sidewalk:"Sidewalk",
 };
 export function baseColor(p: Paint, slot: Slot) {
   const g = p.geology ?? highland,
@@ -48,6 +50,7 @@ export function baseColor(p: Paint, slot: Slot) {
   if (slot === "water" || slot === "deep" || slot === "sand")
     return waters[style][slot === "water" ? 0 : slot === "deep" ? 1 : 2];
   if (slot === "gray" || slot === "orange") return p[slot];
+  if(slot!=="grass"&&slot!=="soil"&&slot!=="rock"&&slot!=="accent")return pavements[slot];
   if (slot === "accent") return mineralColors[g.accent];
   if (p.geology) return mineralColors[slot === "rock" ? g.stone : slot === "grass" ? g.cover : g.soil];
   const linear = p[slot] ?? p.rock.map((v, i) => v * [0.64, 0.44, 0.3][i]!);
@@ -705,7 +708,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     const b = f.blockout;
     const forest = () => land && b.layer === "forest";
     const mm = () => (land ? b.radius : Math.round(f.radiusM * 1000));
-    const active = () => (land ? b.tool === "land" : f.mode !== "off");
+    const active = () => (land ? b.tool === "land" && !b.roadActive : f.mode !== "off");
     const set = (v: number) => {
       const n = Math.round(v / 250) * 250;
       if (!Number.isFinite(n) || n < (forest() ? 2000 : land ? 250 : 500) || n > 1000000)
