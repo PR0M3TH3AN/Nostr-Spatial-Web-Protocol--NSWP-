@@ -397,3 +397,4 @@ urgent (a live fault), it goes first.
 | [checkout-with-payment-choices](checkout-with-payment-choices.md) | One checkout page: pay any Lightning wallet by invoice or the BitLogin wallet, BitLogin in a frame, no pop-up | BitLogin, BitUnlock, BitRelay | planning |
 | [profile-picture-and-name-everywhere](profile-picture-and-name-everywhere.md) | Always show the profile picture and name with the short npub below it, wherever the signed-in person is shown | every site and the kit | building |
 | [agents-t3-code-and-simpler](agents-t3-code-and-simpler.md) | T3 Code threads in BitPortal Agents beside Claude Code and Codex; far simpler to set up and use | NSWP-Agents, BitPortal, BitLogin | waiting (paused) |
+| [errors-with-context](errors-with-context.md) | Every error says what failed, whether money moved, what to do next, and folded details | every site and the kit | building |
