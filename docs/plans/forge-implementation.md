@@ -8,6 +8,8 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 
 ## Large worlds on Quest 3S
 
+**17 December 2026.** The 320 m editor option and editable Bellwater Pass use local worker streaming with one verified recipe. The player or brush controls detail. New terrain patches replace old patches as a complete batch. The 64 m default remains until measured on Quest 3S. Keep network paging, memory pressure and sustained headset timing open on the [storage checklist](../../sites/forge/storage.md#roadmap-for-tiled-worlds).
+
 Priority for the next eight phases, 17 December 2026. Keep the earlier delivery history below. Start with one continuous authoring space. A rendering chunk is a unit of computation. A storage file is a unit of retrieval. Their boundaries and sizes can differ. Creators draw across both without managing either.
 
 ### Baseline and targets

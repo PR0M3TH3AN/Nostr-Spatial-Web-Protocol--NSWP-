@@ -1045,7 +1045,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       m.createVoice({ out: { context: sounds.context as AudioContext, destination: sounds.input("effects") } }),
     ));
   const monitor = createPerformanceMonitor(renderer, scene, {
-    blocked: () => !!kit.editingBlocked?.() || !!kit.crossingActive?.(),
+    // The editing palette stays up while sculpting. Keep the meter
+    // sampling this workload while still pausing for modal screens.
+    blocked: () => !!kit.editingBlocked?.(true) || !!kit.crossingActive?.(),
   });
   const kit: WorldKit = {
     monitor,

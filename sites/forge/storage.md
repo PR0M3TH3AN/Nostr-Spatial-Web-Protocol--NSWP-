@@ -14,7 +14,8 @@ The [large-world study](../../docs/plans/forge-implementation.md#large-worlds-on
 
 - [x] Separate the number of editable plants from the number of detailed meshes drawn. Check both eye views and keep trunk collisions independent of visibility.
 - [x] Exercise dense forest painting, replay and camera turns on the current 64 m square. See the [stereo comparison](creation-checklist.md#dense-forest-check).
-- [ ] Keep a coarse overview resident. Stream nearby terrain, collision and vegetation first, prefetch along the route and delay eviction to avoid repeated loading at boundaries.
+- [x] Stream terrain detail around the brush or player from the verified recipe. Retain the previous patches during a swap and use a dead band at boundaries. Keep exact cave geometry and independent tree collisions.
+- [ ] Prefetch along the route and page distant vegetation and collision data. The experimental 320 m editor still holds the full recipe and landscape masks in memory.
 - [ ] Resolve neighbouring samples at tile edges so brush strokes, rivers, roads and roots cross seams consistently. Rebuild only affected chunks.
 - [ ] Sign a small Nostr revision pointing to a versioned index. Store spatial pages as hash-addressed Blossom blobs. Reuse unchanged pages across revisions and verify newly fetched bytes before use. Keep the previous verified revision available on failure.
 - [ ] Test edits across tile boundaries, offline recovery, corrupt or missing pages, memory pressure and sustained frame times on Quest 3S before expanding the default grid.
