@@ -572,6 +572,12 @@ export class Jukebox {
       // Nothing playing, or the last host left before what they chose began here: choose now.
       if (this.current && !this.runner.playing) this.current = null;
       this.runner.next();
+    } else if (became && this.current && this.runner.playing === this.current.work) {
+      // Host now, with a work playing: what plays, to everyone, as at a work's start (those following it already hear
+      // the same word, and nothing changes for them). A newcomer who came as the last host went heard its word too late,
+      // or held it for a time reading that host never gave, and was silent until the next work (2026-12-16).
+      const c = this.current;
+      this.channel?.send(jukeNow(c.work, c.start, this.nextWords(c.work)));
     }
     this.changed();
   }
