@@ -411,10 +411,12 @@ async function studioTrial() {
     if(xr) {
       await run("fg-tab-studio");
       await run("fg-wrist-placements");
+      await run("fg-studio-physics");
       await run("fg-studio-place");
       check("wrist starts placement", (await forge()).placing, await forge());
     } else {
       await click("Studio");
+      await click("Placement · Fixed");
       await click("Place in world");
       const {width,height}=page.viewportSize();
       for(const n of [1,2]){
@@ -423,6 +425,33 @@ async function studioTrial() {
       }
       await click("Undo");
       check("undo leaves first copy",await h.until(async()=>(await forge()).models===1),await forge());
+      const props = () => ev(()=>window.__forge.recipe().studio.effects?.filter(s=>s.studioBody)??[]);
+      check("loose placement and undo preserve the first body",(await props()).length===1 && (await props())[0].studioBody.copy===0, await props());
+      await run("fg-tab-entities");await run("fg-fx");await run("fg-fx-tab-Rigging");
+      await run("fg-fx-prop");await run("fg-fx-loose");
+      check("detaching physics preserves the model",await h.until(async()=>!(await props()).length&&(await forge()).models===1),await props());
+      await run("fg-fx-loose");
+      await h.until(async()=>!!(await props()).length&&(await forge()).ready);
+      await run("fg-fx-burn","12");
+      check("rigging saves prop flammability",await h.until(async()=>(await props())[0]?.burn===12),await props());
+      await run("fg-explore");
+      const fx=()=>ev(()=>window.__forge.effects());
+      check("Studio prop starts a simulation without timber crates",await h.until(async()=>(await fx()).physics,6500),await fx());
+      const [x,,z]=(await fx()).boxes[0];
+      await ev(([a,b])=>{window.__nswpTest.teleport(a,b+1.4);window.__nswpTest.face(0,-43)},[x,z]);
+      await frames(12);
+      const prompt=()=>ev(()=>document.querySelector("#forge-use:not([hidden])")?.textContent??"");
+      check("loose lantern has a pickup prompt",/pick up prop/i.test(await prompt()),await prompt());
+      await page.keyboard.press("e");await frames(18);
+      check("desktop carries the Studio prop", (await fx()).held===0 && (await fx()).boxes[0][1]>4.35,await fx());
+      check("pending notices leave the drop prompt clear",await ev(()=>{
+        const rect=document.querySelector("#forge-use")?.getBoundingClientRect();
+        const stack=document.querySelector("nswp-hud")?.shadowRoot.querySelector(".says:not(.sheet>*)")?.getBoundingClientRect();
+        return rect && (!stack || !stack.height || rect.bottom<=stack.top || stack.bottom<=rect.top);
+      }),await prompt());
+      await h.shot("studio-prop");
+      await page.keyboard.press("e");await frames(5);
+      check("desktop releases the Studio prop",(await fx()).held===undefined&&!h.errors.length,[await fx(),h.errors]);
     }
     await ctx.close();
   }

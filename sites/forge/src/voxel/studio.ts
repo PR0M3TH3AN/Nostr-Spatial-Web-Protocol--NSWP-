@@ -1,6 +1,6 @@
 import {growth,specimenLimit,type Growth} from "../growth.js";
 import {roadSettings,type Road} from "../road-data.js";
-import {readAssets,type Asset} from "../studio-assets.js";
+import {readAssets,fitBodies,type Asset} from "../studio-assets.js";
 import {surfaces3D} from "../geology.js";
 import {readRanger,type Ranger} from "../ranger.js";
 import {readRules,type PlayRule} from "../play-rules.js";
@@ -244,6 +244,7 @@ export function layout(input: unknown): Studio {
   const joints = links(blocks, s.joints);
   const effects=sites(s.effects);
   const models=s.models===undefined?undefined:readAssets(s.models);
+  if (effects) fitBodies(effects, models);
   for(const {studioFace: face} of effects??[]) if(face){
     const asset=models?.find(a=>a.hash===face.hash);
     if(!asset?.poses[face.copy] || !asset.model.parts.some(p=>p.id===face.part))

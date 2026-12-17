@@ -4,10 +4,13 @@ import * as T from "three";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { layout, studio, type Studio } from "../src/voxel/studio.js";
 import { trace } from "../src/voxel/sketch.js";
+import { applyEdit, difference } from "../src/collaboration.js";
+import { newRecipe } from "../src/voxel/recipe.js";
+import { removeLastCopy } from "../src/fx-tools.js";
 import { putModel } from "../src/studio-assets.js";
 import { lantern } from "../src/studio-model.js";
 import { PlacedModels } from "../src/studio-instances.js";
-import { site, sites, readEffects, type Site } from "../src/fx-data.js";
+import { looseProp, site, sites, readEffects, type Site } from "../src/fx-data.js";
 import { Workshop } from "../src/fx.js";
 import { Stickers } from "../src/decals.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -456,4 +459,88 @@ it("filters a dense 4096-wall layout without rescanning distant boxes on a movin
   b.structureRevision++;
   obstacles.refresh([], new Map());
   expect(calls).toBe(2);
+});
+
+it("pins a body to a single Studio copy through co-op edits and rejects conflicting ownership", () => {
+  const model = lantern();
+  model.grip = model.parts.find(p => p.name === "Bail")!.id;
+  for (const p of model.parts) p.x += 100;
+  const pose = { x: 1500, y: 4000, z: 800, scale: 200, yaw: 90 };
+  const models = putModel(undefined, model, pose);
+  const body = looseProp(models[0].hash,0);
+  const before = layout({...studio(),models});
+  const after = layout({...before, effects:[{...body, x:-9999,w:3999}, {...site("Cable"),pinB:1}]});
+  expect(after.effects![0]).toMatchObject({x:1500,z:600,y:4498,yaw:90,w:528,burn:0,boards:0});
+  for (const from of [before,studio()]) {
+    expect(applyEdit({...newRecipe(1),studio:from},difference(from,after)).studio).toEqual(after);
+  }
+  expect(layout(removeLastCopy(after,models[0])).effects).toMatchObject([{kind:"Cable",pinB:0}]);
+  expect(readEffects({stamp:body}).stamp?.studioBody).toBeUndefined();
+  for (const effects of [[body,body],[looseProp(models[0].hash,1)],[{...body,kind:"Valve"}],[looseProp("f".repeat(64),0)]])
+    expect(()=>layout({...before,effects})).toThrow();
+  expect(()=>layout({...after,models:putModel(undefined,model,{...pose,solid:1})})).toThrow();
+});
+
+it("keeps a loose Studio copy in its LOD batch on pickup, room restore, burn, fracture and reset", async () => {
+  await ready;
+  const model = lantern(), pose = {x:0,y:4000,z:0,yaw:30,scale:100};
+  const models = putModel(putModel(undefined,model,pose),model,{...pose,x:2300});
+  const body = {...looseProp(models[0].hash,0),burn:2};
+  const {fx,sim} = world({models},[body]);
+  const at = (copy: number) => fx.models!.paintTarget({hash:models[0].hash,copy,part:1})!;
+  const moving = at(0), still = at(1);
+  const start = moving.matrix.clone(), fixed = still.matrix.clone();
+  const mesh = fx.fixtures.get(0)!;
+  expect(mesh.userData.studioProp).toBe(true);
+  expect(fx.root.getObjectByName("forge-timber")).toBeUndefined();
+  expect(sim.carry(0,new T.Vector3(0,5.4,-1))).toBe(true);
+  step(sim,35);
+  fx.lines();
+  expect(moving.matrix.elements[13]).toBeGreaterThan(4.3);
+  sim.release(0);
+  const packet = sim.capture();
+  packet[0][10]=1000;
+  const peer = world({models},[body]);
+  peer.sim.restore(packet,1);
+  peer.fx.lines();
+  expect(peer.fx.fixtures.get(0)!.userData.burning).toBe(true);
+  const other = peer.fx.models!.paintTarget({hash:models[0].hash,copy:0,part:1})!;
+  expect(other.matrix.elements[13]).toBeCloseTo(moving.matrix.elements[13],2);
+  for (const distance of [1,10,50]) {
+    peer.fx.models!.viewer(new T.Vector3(0,5,distance));
+    expect(other.visible).toBe(true);
+  }
+  peer.sim.dispose();
+  sim.restore([[]],1);
+  fx.lines();
+  expect(moving.visible).toBe(false);
+  expect(still.visible).toBe(true);
+  expect(still.matrix.equals(fixed)).toBe(true);
+  sim.dispose();
+  fx.lines();
+  expect(moving.visible).toBe(true);
+  moving.matrix.elements.forEach((v,i)=>expect(v).toBeCloseTo(start.elements[i],6));
+});
+
+it("floats a burning Studio prop, quenches it and lets dry heat consume only that copy", async () => {
+  await ready;
+  const models = putModel(undefined, lantern(), {x:0,y:4000,z:0,yaw:0,scale:100});
+  const body = {...looseProp(models[0].hash,0), burn:2, buoyancy:175};
+  const {fx,b,sim} = world({models},[body]);
+  const mesh = fx.fixtures.get(0)!;
+  const part = fx.models!.paintTarget({hash:models[0].hash,copy:0,part:1})!;
+  fx.heatAt = () => true;
+  step(sim, 35);
+  expect(mesh.userData.burning).toBe(true);
+  b.water.waterLevel = () => 5000;
+  step(sim, 240);
+  fx.lines();
+  expect(mesh.position.y).toBeGreaterThan(4.75);
+  expect(mesh.userData.burning).toBe(false);
+  expect(part.visible).toBe(true);
+  b.water.waterLevel = () => -Infinity;
+  step(sim, 180);
+  fx.lines();
+  expect(part.visible).toBe(false);
+  sim.dispose();
 });

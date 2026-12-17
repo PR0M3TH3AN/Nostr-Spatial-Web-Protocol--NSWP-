@@ -13,6 +13,7 @@ import {
   cables,
   sounds,
   site,
+  looseProp,
   types,
   volumes,
   surfaces,
@@ -59,7 +60,7 @@ export function removeLastCopy(world: Studio, asset: Asset) {
   if (world.effects) {
     const effects = structuredClone(world.effects);
     for (let i = effects.length - 1; i >= 0; i--) {
-      const ref = effects[i].studioFace;
+      const ref = effects[i].studioFace ?? effects[i].studioBody;
       if (ref?.hash === asset.hash && ref.copy === asset.poses.length - 1) removeFixture(effects, i);
     }
     if (effects.length) next.effects = effects;
@@ -106,6 +107,10 @@ export function effectTools(
   const updateHit = (patch: Partial<ReturnType<typeof response>>) =>
     tune({ responses: { ...fx.palette.responses, [surface]: { ...response(), ...patch } } });
   const track = () => (fx.pose ? (fx.pose.track ?? lift) : (cur().track ?? lift));
+  const bodyFor = (p?: Pose) => fx.list.findIndex(s => {
+    const ref = s.studioBody;
+    return !!p && !!ref && b.state.models?.find(a => a.hash === ref.hash)?.poses[ref.copy] === p;
+  });
   const poseEdit = (patch: Partial<Pose>) =>
     change((s) => {
       const pose = s.models!.flatMap((m) => m.poses)[fx.poseIndex];
@@ -189,24 +194,27 @@ export function effectTools(
     id: "fg-fx-item",
     hidden: () => !open() || !fx.list.length,
     label: () =>
-      fx.selected < 0 ? "Select placed effect" : fx.selected + 1 + " / " + fx.list.length + " · " + cur().kind + " ›",
+      fx.selected < 0 ? "Select placed effect" : fx.selected + 1 + " / " + fx.list.length + " · " + (cur().studioBody ? "Studio prop" : cur().kind) + " ›",
     act() {
       fx.poseIndex = -1;
       fx.selected = (fx.selected + 1) % fx.list.length;
+      propIndex = cur().studioBody ? placements().findIndex(p => bodyFor(p) === fx.selected) : -1;
       fx.preview = undefined;
       c.add();
     },
   });
+  let propIndex = -1;
   row(
     "save-stamp",
-    () => "Capture " + cur().kind + " in kit",
-    () => tune({ stamp: { ...cur(), x: 0, y: 0, z: 0, ...(cur().kind === "Cable" ? { pinA: 0, pinB: 0 } : {}) } }),
+    () => "Capture " + (cur().studioBody ? "physics" : cur().kind) + " in kit",
+    () => tune({ stamp: { ...cur(), studioBody: undefined, x: 0, y: 0, z: 0, ...(cur().kind === "Cable" ? { pinA: 0, pinB: 0 } : {}) } }),
   );
   row(
     "use-stamp",
     () => "Use kit " + fx.palette.stamp?.kind,
     () => {
       fx.selected = -1;
+      propIndex = -1;
       fx.draft = structuredClone(fx.palette.stamp!);
       c.add();
     },
@@ -214,6 +222,7 @@ export function effectTools(
   );
   const select = (kind: Site["kind"]) => {
     fx.anchor = false;
+    propIndex = -1;
     fx.draft = site(kind);
     fx.selected = -1;
     fx.preview = undefined;
@@ -235,9 +244,11 @@ export function effectTools(
     );
   row(
     "copy",
-    "Duplicate as brush",
+    () => cur().studioBody ? "Copy physics to crate" : "Duplicate as brush",
     () => {
+      propIndex = -1;
       fx.draft = structuredClone(cur());
+      delete fx.draft.studioBody;
       delete fx.draft.studioFace;
       delete fx.draft.support;
       fx.selected = -1;
@@ -247,10 +258,11 @@ export function effectTools(
   );
   row(
     "remove",
-    "Remove selected",
+    () => cur().studioBody ? "Remove physics only" : "Remove selected",
     () =>
       change((s) => {
         removeFixture(s.effects!, fx.selected);
+        propIndex = -1;
         fx.selected = -1;
       }),
     () => fx.selected >= 0,
@@ -304,7 +316,7 @@ export function effectTools(
     100,
     32000,
     " mm",
-    () => cur().kind !== "Emitter",
+    () => !cur().studioBody && cur().kind !== "Emitter",
   );
   slider(
     "height",
@@ -314,7 +326,7 @@ export function effectTools(
     100,
     24000,
     " mm",
-    () => !emitter(),
+    () => !cur().studioBody && !emitter(),
   );
   slider(
     "depth",
@@ -324,7 +336,7 @@ export function effectTools(
     100,
     32000,
     " mm",
-    () => !emitter() && !["Lamp", "Glass"].includes(cur().kind),
+    () => !cur().studioBody && !emitter() && !["Lamp", "Glass"].includes(cur().kind),
   );
   slider(
     "yaw",
@@ -334,7 +346,7 @@ export function effectTools(
     0,
     359,
     "°",
-    () => !["Lamp", "Probe", "Emitter", "Paint"].includes(cur().kind),
+    () => !cur().studioBody && !["Lamp", "Probe", "Emitter", "Paint"].includes(cur().kind),
   );
   for (const axis of ["x", "y", "z"] as const)
     slider(
@@ -346,13 +358,40 @@ export function effectTools(
       axis === "y" ? 24000 : 32000,
       " mm",
       () => {
-        if (cur().studioFace) return false; // Repaint on the actual surface, including curves.
+        if (cur().studioFace || cur().studioBody) return false; // Repaint on the actual surface, including curves.
         if (fx.selected < 0 || !cur().support) return fx.selected >= 0;
         const angle = cur().wallAngle;
         return axis !== (angle === undefined ? "y" : angle % 1800 === 0 ? "z" : "x");
       },
     );
   group = "Rigging";
+  const placements = () => (b.state.models ?? []).flatMap(a => a.poses);
+  const selectedProp = () => placements()[propIndex];
+  row("prop", () => {
+    const p = selectedProp();
+    return p ? "Copy " + (propIndex+1) + " · " + p.x/1000 + ", " + p.z/1000 + " m ›" : "Choose Studio copy";
+  }, () => {
+    const count = placements().length;
+    propIndex = ((propIndex + 2) % (count + 1)) - 1;
+    const id = bodyFor(selectedProp());
+    fx.selected = id;
+    fx.poseIndex = -1;
+    c.add();
+  }, () => !!b.state.models?.length);
+  row("loose", () => bodyFor(selectedProp()) >= 0 ? "Make fixed" : "Make loose prop", async () => {
+    const p = selectedProp();
+    if (!p) return;
+    const asset = b.state.models!.find(a => a.poses.includes(p))!;
+    const copy = asset.poses.indexOf(p);
+    const old = bodyFor(p);
+    if (p.track || p.solid) return f.refuse("Turn off the timeline and fixed collision for this copy first.");
+    await change(s => {
+      if (old >= 0) removeFixture(s.effects!,old);
+      else (s.effects ??= []).push(looseProp(asset.hash,copy));
+    });
+    fx.selected = bodyFor(selectedProp());
+    c.add();
+  }, () => !!selectedProp());
   const wire = () => cur().kind === "Cable",
     crate = () => cur().kind === "Crate";
   for (const kind of ["Crate", "Cable", "Lift", "Valve", "Sound"] as const)
@@ -829,10 +868,18 @@ export function effectTools(
     () => !!b.state.models?.length,
   );
   row(
+    "loose-hint", "Loose prop · edit in Rigging", () => {
+      propIndex = fx.poseIndex;
+      fx.selected = bodyFor(fx.pose);
+      page("Rigging");
+    },
+    () => bodyFor(fx.pose) >= 0,
+  );
+  row(
     "copy-solid",
     "Collide with crates",
     () => poseEdit({ solid: fx.pose?.solid === 1 ? 0 : 1 }),
-    () => !!fx.pose,
+    () => !!fx.pose && bodyFor(fx.pose) < 0,
     () => fx.pose?.solid === 1,
   );
   for (const axis of ["x", "liftMm", "z"] as const)
@@ -846,7 +893,7 @@ export function effectTools(
       " mm",
       () => !!fx.pose,
     );
-  const movable = () => !!fx.pose || ["Gate", "Lift", "Gust", "Emitter", "Glass", "Valve"].includes(cur().kind);
+  const movable = () => fx.pose ? bodyFor(fx.pose) < 0 : ["Gate", "Lift", "Gust", "Emitter", "Glass", "Valve"].includes(cur().kind);
   slider(
     "channel",
     "Director channel · 0 auto",
@@ -855,7 +902,7 @@ export function effectTools(
     0,
     16,
     "",
-    () => !!fx.pose || cur().kind !== "Probe",
+    () => fx.pose ? bodyFor(fx.pose) < 0 : cur().kind !== "Probe",
   );
   slider(
     "unlock",

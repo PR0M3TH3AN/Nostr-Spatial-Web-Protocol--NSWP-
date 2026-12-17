@@ -294,7 +294,9 @@ export class Workbench {
         " triangles",
     );
     const stored = () => this.f.blockout.state.models ?? [];
-    button("place", "Place in world", () => this.f.placeModel(d.model, yaw, scale));
+    let loose = false;
+    button("physics", () => loose ? "Placement · Loose prop" : "Placement · Fixed", () => { loose = !loose; });
+    button("place", "Place in world", () => this.f.placeModel(d.model, yaw, scale, loose));
     for (const [key,label,lo,hi] of [["scale","Size",25,400],["turn","Heading",0,359]] as const) {
       const current = () => key==="scale" ? scale : yaw;
       add({

@@ -33,6 +33,8 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] Two isolated Chrome profiles over local WebRTC with stand-in relays. Join an open gate, operate it from both sides of the connection, carry a crate, shoot the breakable one to raise a lift and keep playing after the simulator exits.
 - [x] Batch crates and fixed valves. Break crates into up to eight physical boards with bounded lifetime, fire tint and room handoff. Collide with traced geometry, solid zones and opted-in static Studio copies.
 - [x] Give moving Studio copies collision geometry and share Studio track times with the room. The dusk gantry lifts a floating crate and rotates the loaded deck on channel 5.
+- [x] Place loose Studio copies or add physics in Rigging. Exercise the lantern on desktop, float and burn it in simulation and check shared movement in two browsers with a temporary Pump House prop (forge-room.mjs --studio-prop).
+- [ ] Try loose Studio props on a Quest 3S with a laptop peer. Check grip reach, release over water, motion after handoff and loaded-scene frame time.
 - [x] Exercise loaded Studio platforms at simulated 20, 30 and 60 Hz. Use two local browsers to lift both loads, disconnect the host and lower them from the successor.
 - [x] Route tensioned cables over sampled terrain and around traced walls and floors. Preserve doorway and floor cutouts, limit sag, and refit on terrain edits within the 18-segment budget.
 - [ ] Test on Quest and laptop together under delay and disconnects. Check rapidly moving Studio colliders under low frame rates. Evaluate long cable spans, caves and pitched roofs on device.

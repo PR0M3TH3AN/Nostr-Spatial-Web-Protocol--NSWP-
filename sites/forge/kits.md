@@ -17,6 +17,8 @@ On a headset choose **Try right hand** or **Try left hand**. Roll the controller
 **Download GLB** on desktop bakes the current parts into metre-scale geometry grouped by finish. The kit checks the selected item type before download. The grip lives in the item announcement, so the raw GLB alone carries no hand settings. The GLB excludes the preview helpers and turntable transforms. This creates a local file only. For a public copy, choose **Review public item** with a full BitLogin account. Check the file size and placement type. **Cancel publishing** leaves the model private. **Publish public lantern** asks the signer to store the exact checked GLB and publish its signed item announcement. Each distinct draft hash gets its own item identifier. Editing parts invalidates the review. A signer refusal after upload can leave the file in account storage. A handheld version gets its own identifier and supports either hand and placement in compatible worlds. Both versions are decorative and have no script or light switch. It leaves private drafts and world placements alone.
 
 
+Select **Placement · Loose prop** for a [carryable physics copy](effects.md#make-a-studio-copy-a-loose-prop). A fixed display and a floating copy can share the same version of a lantern. Physics settings belong to the placement, so changing one leaves other copies and the published model alone.
+
 ## Build away from the grid
 
 1. Choose **Overview → Wall**. Click **Snap** so the label reads **Free**. Desktop **G** toggles the same setting. In the wrist editor turn off **Build → Snap to grid**. Drag from any start to any end. The wall follows the stroke. Leave **Measured lines** on to judge scale or hide them separately.

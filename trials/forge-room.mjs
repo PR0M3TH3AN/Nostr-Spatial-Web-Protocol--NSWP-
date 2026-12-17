@@ -1,4 +1,5 @@
 // Two isolated Chrome profiles and real local WebRTC. Only the discovery relays are stand-ins, as in room-say.mjs.
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
@@ -47,7 +48,18 @@ const matches = (f, e) =>
     ([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])),
   );
 
-const physicsTrial = process.argv.includes("--physics");
+const propsTrial = process.argv.includes("--studio-prop");
+const physicsTrial = propsTrial || process.argv.includes("--physics");
+// Only in this sealed test, turn the loose crate into an enamel cylinder.
+// Keep the other crates and the loaded turntable for the handoff exercise.
+function propScene() {
+  const scene=JSON.parse(readFileSync(join(DIST,"pump-dusk.json"),"utf8"));
+  const model={grip:1,next:2,parts:[{depth:500,finish:"Enamel",height:600,id:1,name:"Drum",shape:"Cylinder",width:500,x:0,y:300,yaw:0,z:0}],version:1};
+  const hash=createHash("sha256").update(JSON.stringify(model)).digest("hex");
+  scene.studio.models.push({hash,model,poses:[{x:4550,y:4000,z:960,yaw:0,scale:100}]});
+  scene.studio.effects[21].studioBody={hash,copy:0};
+  return Buffer.from(JSON.stringify(scene));
+}
 const item = physicsTrial && JSON.parse(readFileSync(join(NSWP, "sites/items/dart-blaster.event.json")));
 if (item) relay.push(item);
 const browser = await pw.chromium.launch({
@@ -118,7 +130,7 @@ const visitor = async (name, storageState) => {
       status: 200,
       contentType: TYPES[extname(on)] ?? "application/octet-stream",
       headers: siteRules(DIST)(url.pathname),
-      body: readFileSync(on),
+      body: propsTrial && url.pathname==="/pump-dusk.json" ? propScene() : readFileSync(on),
     });
   });
   const page = await ctx.newPage();
@@ -242,13 +254,26 @@ async function machineryTrial() {
   await panel(b, "CLOSE GATE");
   await need("Guest closes both gates", async () => !(await open(a)) && !(await open(b)));
   await aim(b, 4.55, 2.38, -39);
-  await need("Guest can pick up", async () => /pick up crate/i.test(await prompt(b)));
+  await need("Guest can pick up", async () => (propsTrial?/pick up prop/i:/pick up crate/i).test(await prompt(b)));
   await b.page.keyboard.press("e");
   await aim(b, 4.55, 2.38, 0);
   await need(
     "Guest lifts crate on both screens",
     async () => (await fx(a)).boxes[2]?.[1] > 5 && (await fx(b)).boxes[2]?.[1] > 5,
   );
+  if (propsTrial) {
+    const rendered = v => v.ev(()=>{
+      let root=window.__nswpTest.console.group;
+      while(root.parent)root=root.parent;
+      let y=0;
+      root.traverse(o=>{
+        if(o.name.startsWith("forge-object-") && o.material?.name==="Enamel" && o.count===1)
+          y=Math.max(y,o.instanceMatrix.array[13]);
+      });
+      return y;
+    });
+    await need("Both clients draw the rising Studio copy",async()=> (await rendered(a))>4.65 && (await rendered(b))>4.65);
+  }
   await b.page.keyboard.press("e");
   await need("Crate released", async () => (await fx(a)).boxes[2]?.[1] < 4.42 && (await fx(b)).boxes[2]?.[1] < 4.42);
   await panel(a, "OPEN GATE");

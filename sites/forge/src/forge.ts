@@ -42,7 +42,8 @@ import type { Coop } from "./coop.js";
 import { difference } from "./collaboration.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
-import { putModel } from "./studio-assets.js";
+import { looseProp } from "./fx-data.js";
+import { putModel, assetId } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
 import { checked, MAX_BYTES, thumbnail } from "./library.js";
@@ -188,11 +189,11 @@ export class Forge {
       }
     }
   }
-  placing?:{model:Model;yaw:number;scale:number};
-  placeModel(model:Model,yaw:number,scale:number){
+  placing?:{model:Model;yaw:number;scale:number;loose:boolean};
+  placeModel(model:Model,yaw:number,scale:number,loose=false){
     if(!this.view.active||!this.ready)return this.refuse("Open the overview and finish the current edit first.");
     this.setMode("off");
-    this.placing={model,yaw,scale};
+    this.placing={model,yaw,scale,loose};
     this.kit.controls.say("Point and press to place copies. Pan or put the tool away to finish.");
     if (!this.inXR) this.kit.closeEditor?.();
     this.note();
@@ -639,10 +640,15 @@ export class Forge {
     if(this.placing){
       if(!this.ready)return false;
       try{
-        const {model,yaw,scale}=this.placing;
+        const {model,yaw,scale,loose}=this.placing;
         const state=this.blockout.state;
         const models=putModel(state.models,model,{x:Math.round(at.x*1000),y:Math.round(at.y*1000),z:Math.round(at.z*1000),yaw,scale});
-        void this.change({...state,models}).catch(e=>this.refuse(e.message));
+        const next = {...state,models};
+        if(loose){
+          const hash = assetId(model), asset = models.find(a=>a.hash===hash)!;
+          next.effects=[...(state.effects??[]),looseProp(asset.hash,asset.poses.length-1)];
+        }
+        void this.change(next).catch(e=>this.refuse(e.message));
       }catch(e){this.refuse((e as Error).message)}
       return false;
     }
@@ -1054,7 +1060,7 @@ export class Forge {
       for (const mesh of this.meshes.values()) mesh.material = this.blockout.terrainMaterial(mesh.userData.worn);
     } else if (kind === "commit") this.changes.splice(this.cursor);
     if(!interfaceOnly || previous.studio?.models!==r.studio?.models)this.objects.apply(r.studio?.models,(x,z,from)=>
-      this.groundBelow(r,x,z,from)??this.groundBelow(r,x,z,r.boundsMm[4]/1000,from));
+      this.groundBelow(r,x,z,from)??this.groundBelow(r,x,z,r.boundsMm[4]/1000,from),r.studio?.effects);
     const ms = performance.now() - start;
     if (kind === "load") {
       this.settle = null;
@@ -1082,7 +1088,10 @@ export class Forge {
     }
     this.displayed = { recipe: r, history, root, revision: this.displayed.revision + 1, saved };
     if(interfaceOnly){
-      if(previous.studio?.models!==r.studio?.models)this.fx.rebuildStrokes();
+      if(previous.studio?.models!==r.studio?.models){
+        this.objects.bindBodies(this.fx.list,this.fx.fixtures);
+        this.fx.rebuildStrokes();
+      }
       if(this.showSigns)this.updateSign();
       else this.note();
       return true;

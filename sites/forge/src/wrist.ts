@@ -14,7 +14,7 @@ type Page = {
 };
 
 const pages: Page[] = [
-  {panel:"studio",key:"placements",label:"Place & reuse",rows:/^fg-studio-(place|scale|turn|recall|version|remove-last)$/},
+  {panel:"studio",key:"placements",label:"Place & reuse",rows:/^fg-studio-(physics|place|scale|turn|recall|version|remove-last)$/},
   {panel:"studio",key:"carry",label:"Hold & publish",rows:/^fg-studio-(held|handle|grip|try-left|try-right|public|review|cancel)$/},
   {panel:"studio",key:"drafts",label:"Private draft",rows:/^fg-studio-(private|sync|open)$/},
   {panel:"studio",key:"part",label:"Move & resize",rows:/^fg-studio-adjust-/},

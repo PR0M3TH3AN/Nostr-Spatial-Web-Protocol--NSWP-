@@ -3,6 +3,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { decodeDraft, type Model } from "./studio-model.js";
 import { canonical } from "./voxel/canonical.js";
 
+import type { Site } from "./fx-data.js";
 import {track,type Track} from './timeline.js';
 export type Pose = { solid?:number; track?:Track;channel?:number; liftMm?:number; x: number; z: number; y: number; yaw: number; scale: number };
 export type Asset = { hash: string; model: Model; poses: Pose[] };
@@ -49,4 +50,46 @@ export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose
   if (index < 0) versions.push({ hash, model, poses: [pose] });
   else versions[index] = { hash, model, poses: [...versions[index].poses, pose] };
   return readAssets(versions);
+}
+
+// A single oriented box per loose copy. Use the authored dimensions at every
+// LOD and in workers. A thin plane still needs a stable contact thickness.
+export function bodyBounds(model: Model, scale: number) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const p of model.parts) {
+    const angle = p.yaw * Math.PI / 180;
+    const c = Math.abs(Math.cos(angle)), s = Math.abs(Math.sin(angle));
+    const w = p.width, d = p.shape === "Plane" ? 0 : p.depth;
+    const round = p.shape !== "Box" && p.shape !== "Plane" && p.shape !== "Ring";
+    const span = (x: number, z: number) => round ? Math.hypot(x, z) : x + z;
+    const extents = [span(w*c, d*s), p.height, span(w*s, d*c)];
+    [p.x,p.y,p.z].forEach((value,i) => {
+      min[i] = Math.min(min[i], value - extents[i]/2);
+      max[i] = Math.max(max[i], value + extents[i]/2);
+    });
+  }
+  const [x,y,z] = max.map((v,i) => (v + min[i]) * scale / 200);
+  const [w,h,d] = max.map((v,i) => Math.max(100, Math.ceil((v-min[i])*scale/100 - 1e-6)));
+  if (Math.max(w,h,d) > 4000) throw Error("Scale the loose Studio model down to four metres per side.");
+  return {x,y,z,w,h,d};
+}
+
+// Never accept a separate, potentially misleading collision box from a recipe.
+export function fitBodies(effects: Site[], assets?: Asset[]) {
+  const used = new Set<Pose>();
+  for (const body of effects) {
+    const ref = body.studioBody;
+    if (!ref) continue;
+    const asset = assets?.find(a => a.hash === ref.hash);
+    const p = asset?.poses[ref.copy];
+    if (!asset || !p || used.has(p)) throw Error("Missing or duplicate Studio body.");
+    if (p.track || p.solid) throw Error("Disable the Studio timeline and fixed collision before enabling physics.");
+    used.add(p);
+    const {x,y,z,w,h,d} = bodyBounds(asset.model, p.scale);
+    const angle = p.yaw * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
+    body.x = integer(Math.round(p.x + x*c + z*s), -32000, 32000);
+    body.y = integer(Math.round(p.y + (p.liftMm ?? 0) + y), -8000, 24000);
+    body.z = integer(Math.round(p.z + z*c - x*s), -32000, 32000);
+    Object.assign(body, {w,h,d,yaw:p.yaw});
+  }
 }

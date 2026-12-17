@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Loose Studio props.** Carry a single placed lantern, float it or choose a burn time in Rigging. Keep other copies fixed. Co-op edits preserve the model's grip and players share the moving prop. Explore keeps notifications clear of the pickup prompt even without a custom game HUD.
+
 - **Studio grips.** Choose a part as a handle for the Woodland lantern, preview either controller and carry that choice through private drafts and reviewed item publication. Existing items stay place-only.
 
 - **Projectile receivers.** Item presses reach crates, impacts can toggle machinery and Rigging controls each crate’s response. The orange Pump House crate starts the lift.

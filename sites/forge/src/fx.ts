@@ -297,6 +297,7 @@ export class Workshop {
       return;
     }
     const p = this.current;
+    if (p.studioBody) throw Error("Move the Studio copy under Timeline.");
     if (this.anchor && p.kind === "Cable" && this.selected >= 0) {
       this.anchor = false;
       const list = [...this.nodes];
@@ -348,6 +349,7 @@ export class Workshop {
     this.bake(load);
     if (this.lamp) this.lamp.shadow.needsUpdate = true;
     if (sig === this.signature && !load) {
+      this.models?.bindBodies(this.nodes,this.fixtures);
       if (this.obstacles?.refresh(this.nodes, this.fixtures)) {
         for (const cable of this.cables) cable.route.refit();
         this.lines();
@@ -423,8 +425,17 @@ export class Workshop {
         if (s.kind === "Crate") {
           this.crates.push(mesh);
           mesh.userData.crate = id;
-          timber.push(mesh);
-          mesh.material.color.setHex(s.fracture ? 0xe7854a : 0xecc586);
+          if (s.studioBody) {
+            mesh.userData.studioProp = true;
+            mesh.material.visible = false;
+            mesh.material.color.setHex(0xffffff);
+            mesh.raycast = function (ray,hits) {
+              if (this.visible) T.Mesh.prototype.raycast.call(this,ray,hits);
+            };
+          } else {
+            timber.push(mesh);
+            mesh.material.color.setHex(s.fracture ? 0xe7854a : 0xecc586);
+          }
           // The shared timber tile already draws a dark bevel on all four edges.
         }
         mesh.position.copy(point);
@@ -538,11 +549,13 @@ export class Workshop {
       this.batches.push(batch);
       this.solids.push(batch.mesh);
     }
+    this.models?.bindBodies(this.nodes,this.fixtures);
     this.rebuildStrokes();
     this.lines();
     this.root.visible = !!this.nodes.length;
   }
   lines() {
+    this.models?.syncBodies();
     for (const batch of this.batches) batch.update();
     this.obstacles?.update(this.fixtures);
     for (const wire of this.cables) wire.update(this.fixtures);

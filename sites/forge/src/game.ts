@@ -26,6 +26,7 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
   // Keep transient messages in the free canvas column, clear of the rail,
   // properties and bottom meter. Leave the arch's inline status alone.
   const notices=document.querySelector("nswp-hud")?.shadowRoot;
+  let playNotices = false;
   if(notices){
     const rule=document.createElement("style");
     rule.textContent=`
@@ -545,6 +546,11 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
       active = f.playing,
       drawPreview = !active && !editor?.composing && f.panel === "hud" && (f.hudInspect || (f.inXR && !!editor?.wrist));
     const next = (active || drawPreview) && s.game?.pieces.length ? s.game : undefined;
+    // Plain Explore also has interaction prompts even without a custom HUD.
+    if (playNotices !== active) {
+      playNotices = active;
+      notices?.host.toggleAttribute("data-forge-play", active);
+    }
     const running = active && !!(s.dive || next || f.fx.hazards || s.rules);
     if (!running && !next && !hud && !actor) return;
     const position = kit.gamePosition?.() ?? kit.head;
@@ -602,7 +608,6 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
       clock = 1;
       readings.clear();
       if (playing) watch();
-      notices?.host.toggleAttribute("data-forge-play", playing && !!next);
       setWorld(playing && !!next);
       if (next) hud = createGameHud(next, preview ? editor?.move : undefined);
     }

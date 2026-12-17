@@ -12,7 +12,7 @@ class PartFrame implements Frame {
   readonly position = new T.Vector3();
   readonly quaternion = new T.Quaternion();
   readonly scale = new T.Vector3();
-  readonly visible = true;
+  get visible() { return this.target.visible; }
   private matrix = new T.Matrix4();
   private previous = new T.Matrix4().makeScale(0, 0, 0);
   constructor(readonly target: Target) {
@@ -94,7 +94,7 @@ export class PaintHit {
     let limit = scene ? o.distanceToSquared(scene) : Infinity;
     for (const [index, mesh] of fixtures) {
       const kind = sites[index]?.kind;
-      if (!mesh.visible || (kind !== "Lift" && kind !== "Crate" && kind !== "Gate")) continue;
+      if (!mesh.visible || sites[index]?.studioBody || (kind !== "Lift" && kind !== "Crate" && kind !== "Gate")) continue;
       this.inverse.copy(mesh.quaternion).invert();
       this.ray.origin.subVectors(o, mesh.position).applyQuaternion(this.inverse);
       this.ray.direction.copy(d).applyQuaternion(this.inverse);

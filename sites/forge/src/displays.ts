@@ -211,7 +211,7 @@ export class Displays {
       if (m.kind === "Crate")
         return (
           (this.carrying?.held === t.userData.crate ? "Drop" : "Pick up") +
-          (t.userData.burning ? " burning crate" : " crate")
+          (t.userData.burning ? " burning" : "") + (t.userData.studioProp ? " prop" : " crate")
         );
       if (m.kind === "Gate") return this.signals.active(m.channel) ? "Close gate" : "Open gate";
       const panel = this.list.find((p) => p.channel === m.channel && button(p));
@@ -387,7 +387,7 @@ export class Displays {
       b.type = "button";
       b.id = "forge-use";
       b.style.cssText =
-        "position:fixed;z-index:9;bottom:24%;left:50%;transform:translateX(-50%);padding:10px 16px;max-width:86vw;border-radius:8px;border:1px solid #ffde96;background:#151917ed;color:#fff0cf;font:600 15px system-ui;box-shadow:0 3px 16px #0005;cursor:pointer";
+        "position:fixed;z-index:9;bottom:max(24%,min(35vh,152px));left:50%;transform:translateX(-50%);padding:10px 16px;max-width:86vw;border-radius:8px;border:1px solid #ffde96;background:#151917ed;color:#fff0cf;font:600 15px system-ui;box-shadow:0 3px 16px #0005;cursor:pointer";
       b.style.touchAction = "none";
       b.onpointerdown = (e) => {
         e.stopPropagation();
@@ -467,7 +467,7 @@ export class Displays {
         meaning: "use",
         says:
           t.userData.crate !== undefined
-            ? "Pick up or drop crate"
+            ? (t.userData.studioProp ? "Pick up or drop prop" : "Pick up or drop crate")
             : this.machines.has(t)
               ? this.machines.get(t)?.kind === "Valve"
                 ? "Turn valve"

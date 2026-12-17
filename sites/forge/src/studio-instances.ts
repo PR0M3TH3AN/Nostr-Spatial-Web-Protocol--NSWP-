@@ -1,6 +1,7 @@
 import * as T from "three";
 import { Parts } from "./studio-mesh.js";
 import { Motion } from "./timeline.js";
+import type { Site } from "./fx-data.js";
 import type { Asset, Pose } from "./studio-assets.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
 
@@ -14,6 +15,9 @@ type Copy = {
   center: T.Vector3;
   radius: number;
   detail: Detail;
+  body?: { mesh: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>; local: T.Matrix4; previous: T.Matrix4 };
+  hidden?: boolean;
+  tint?: number;
 };
 
 // One batch per finish, immutable recipe and active tier. Bake curves on
@@ -45,7 +49,7 @@ class Batch {
       b = new T.Vector3(),
       c = new T.Vector3();
     for (const copy of this.copies)
-      if (!copy.motion && (!physics || copy.pose?.solid === 1))
+      if (!copy.body && !copy.motion && (!physics || copy.pose?.solid === 1))
         for (const mesh of this.levels[2]) {
           const g = mesh.geometry,
             pos = g.attributes.position,
@@ -101,6 +105,23 @@ class Batch {
     }
     if (changed) this.draw();
   }
+  syncBodies() {
+    let dirty = false;
+    for (const copy of this.copies) {
+      if (!copy.body) continue;
+      const { mesh, local, previous } = copy.body;
+      const tint = mesh.material.color.r;
+      mesh.updateMatrix();
+      if (copy.hidden === !mesh.visible && previous.equals(mesh.matrix) && copy.tint === tint) continue;
+      previous.copy(mesh.matrix);
+      copy.hidden = !mesh.visible;
+      copy.tint = tint;
+      copy.matrix.multiplyMatrices(mesh.matrix, local);
+      copy.center.copy(this.bounds.center).applyMatrix4(copy.matrix);
+      dirty = true;
+    }
+    if (dirty) this.draw();
+  }
   viewer(eye: T.Vector3) {
     if (!this.levels[0].length) return;
     let changed = false;
@@ -118,7 +139,12 @@ class Batch {
       for (const draw of level) draw.count = 0;
     }
     for (const copy of this.copies) {
-      for (const draw of this.levels[copy.detail]) draw.setMatrixAt(draw.count++, copy.matrix);
+      if (copy.hidden) continue;
+      for (const draw of this.levels[copy.detail]) {
+        const i = draw.count++;
+        draw.setMatrixAt(i, copy.matrix);
+        if (copy.body || draw.instanceColor) draw.setColorAt(i, tint.setScalar(copy.tint ?? 1));
+      }
     }
     for (const level of this.levels) {
       for (const draw of level) {
@@ -128,6 +154,7 @@ class Batch {
           continue;
         }
         if (!draw.parent) this.parent.add(draw);
+        if (draw.instanceColor) draw.instanceColor.needsUpdate = true;
         draw.instanceMatrix.clearUpdateRanges();
         draw.instanceMatrix.addUpdateRange(0, draw.count * 16);
         draw.instanceMatrix.needsUpdate = true;
@@ -157,7 +184,7 @@ export class PlacedModels {
     const batch = this.groups.get(face.hash);
     const copy = batch?.copies.find(c => c.slot === face.copy);
     const part = batch?.parts.meshes.find(m => m.userData.part === face.part);
-    return copy && part ? { matrix: copy.matrix, part } : undefined;
+    return copy && part ? { matrix: copy.matrix, part, get visible() { return !copy.hidden; } } : undefined;
   }
   paintCandidates(ray: T.Ray, visit: (hash: string, slot: number, matrix: T.Matrix4, part: T.Mesh) => void) {
     for (const [hash, batch] of this.groups)
@@ -165,6 +192,29 @@ export class PlacedModels {
         if (ray.distanceSqToPoint(c.center) > c.radius * c.radius) continue;
         for (const mesh of batch.parts.meshes) visit(hash, c.slot, c.matrix, mesh);
       }
+  }
+  private dynamic = new Set<Batch>();
+  bindBodies(nodes: Site[], fixtures: Map<number,T.Object3D>) {
+    this.dynamic.clear();
+    for (const [id, mesh] of fixtures) {
+      const s = nodes[id], ref = s.studioBody;
+      if (!ref) continue;
+      const batch = this.groups.get(ref.hash);
+      const copy = batch?.copies.find(c => c.slot === ref.copy);
+      if (!copy || !batch || !copy.pose) continue;
+      // Carry the same uniform model scale and off-centre pivot through any rigid rotation.
+      mesh.position.y = copy.matrix.elements[13] +
+        (s.y - copy.pose.y - (copy.pose.liftMm ?? 0)) / 1000;
+      mesh.userData.restY = mesh.position.y;
+      mesh.updateMatrix();
+      const local = mesh.matrix.clone().invert().multiply(copy.matrix);
+      copy.body = { mesh: mesh as T.Mesh<T.BufferGeometry,T.MeshLambertMaterial>, local, previous: new T.Matrix4() };
+      this.dynamic.add(batch);
+    }
+    this.syncBodies();
+  }
+  syncBodies() {
+    for (const batch of this.dynamic) batch.syncBodies();
   }
   private sample = new ViewSample();
   private moving = new Set<Batch>();
@@ -199,7 +249,8 @@ export class PlacedModels {
     if (!this.groups.size || !this.sample.moved(eye)) return;
     for (const batch of this.groups.values()) batch.viewer(eye);
   }
-  apply(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null) {
+  apply(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[]) {
+    this.dynamic.clear();
     this.sample.invalidate();
     this.moving.clear();
     this.tracks.length = 0;
@@ -218,7 +269,9 @@ export class PlacedModels {
       for (const [slot,p] of a.poses.entries()) {
         const x = p.x / 1000,
           z = p.z / 1000;
-        const y = ground(x, z, p.y / 1000 + 0.08);
+        let y = ground(x, z, p.y / 1000 + 0.08);
+        // A loose object over a void still has a physics slot. Fall from the authored height.
+        if (y === null && effects?.some(e => e.studioBody?.hash === a.hash && e.studioBody.copy === slot)) y = p.y / 1000;
         if (y === null) {
           if (p.track) this.tracks.push(undefined);
           continue;
@@ -234,3 +287,4 @@ export class PlacedModels {
   }
 }
 const scale = new T.Vector3();
+const tint = new T.Color();

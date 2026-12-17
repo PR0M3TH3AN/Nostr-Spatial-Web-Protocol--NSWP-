@@ -16,6 +16,14 @@ Face the single crate to the right of the gate and press **E** or **F**. Look up
 
 Try the pond beside the building or drop a crate into the painted fire. Under **Rigging** adjust **Allow pickup**, **Buoyancy** (0 sinks, 100 is neutral, 165 floats like wood) and **Burn time** (0 is fireproof, otherwise 1–60 seconds). Fire darkens the box, emits flames and smoke, crackles and eventually breaks it. Submerging more than a quarter of the box puts it out. Flotation uses the water height at the center and the authored box height. It ignores visual ripples, rotation and currents. Fire contact checks the active painted front and looping emitters, not individual sparks. After 0.6 seconds a burning crate can ignite a nearby combustible crate with a clear path.
 
+### Make a Studio copy a loose prop
+
+In **Studio**, press **Placement · Fixed** to switch to **Placement · Loose prop**, then **Place in world**. Try the Woodland lantern. Place a second copy in Fixed mode and enter Explore. Only the loose copy responds to pickup. The controls are the same as for crates above. Returning to editing restores the authored positions.
+
+For an existing placement, open **Entities → Effects → Rigging → Choose Studio copy**. Cycle to the coordinates of the copy, then press **Make loose prop** or **Make fixed**. Disable its timeline and fixed collision first. Adjust pickup, mass, buoyancy and burn time for just that copy. New props start fireproof. Set a burn time to try ignition and water. A cable can use a loose copy as a load. Removing physics keeps the model. Capturing its physics in a kit leaves the model reference behind.
+
+This is a room prop. It stays in the scene, separate from the portable item in a player's bag. The simulating peer moves one invisible box per loose copy and the visible parts follow it at every detail level. Hollow handles and gaps do not get individual colliders. Each box has a minimum thickness of 10 cm, a maximum side of 4 m and counts toward both the 12 dynamic boxes and 24 effects per scene. Fixed decoration uses neither slot. A broken model disappears as a unit. Custom fragments are outside this first version.
+
 ### Trigger machinery with an item
 
 In Explore, equip the dart blaster. Aim at the single crate beside the stack and fire to push it. Shoot the orange top crate to break it and toggle the lift on channel 5. A held primary action gets the click or trigger on crates and hit-enabled fixtures. Use E/F, the touch prompt or a grip for pickup. Unequip to click a crate again.

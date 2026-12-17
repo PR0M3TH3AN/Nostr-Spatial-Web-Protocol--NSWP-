@@ -204,6 +204,7 @@ export class Dynamics {
       this.char(x, 0);
       m.visible = true;
       m.position.set(s.x, s.y, s.z).multiplyScalar(0.001);
+      if (s.studioBody) m.position.y = m.userData.restY ?? m.position.y;
       m.rotation.set(0, (s.yaw * Math.PI) / 180, 0);
     }
   }

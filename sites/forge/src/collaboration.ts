@@ -53,6 +53,7 @@ function packModel(a: Asset, before: Studio) {
       ? {}
       : {
           next: a.model.next,
+          ...(a.model.grip ? {grip:a.model.grip} : {}),
           parts: a.model.parts.map((p) => [p.id, p.name, p.shape, p.finish, p.x, p.y, p.z, p.width, p.height, p.depth, p.yaw]),
         }),
   };
@@ -63,6 +64,7 @@ function unpackModel(raw: unknown, before: Studio): Asset {
     ? {
         version: 1 as const,
         next: a.next!,
+        ...(a.grip !== undefined ? {grip:a.grip} : {}),
         parts: a.parts.map((row) => {
           if (!Array.isArray(row) || row.length !== 11) throw Error("Bad model part");
           const [id, name, shape, finish, x, y, z, width, height, depth, yaw] = row;
