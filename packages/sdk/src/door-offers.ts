@@ -312,6 +312,8 @@ class PageTiles {
 interface SceneTiles {
   root: THREE.Group;
   pages: Map<SheetPage, PageTiles>;
+  /** What its last frame was made from (`tilesSameAsLast`): its numbers, and the things it was made from, in order. */
+  drawnFrom: { numbers: number[]; things: unknown[] };
 }
 const tileScenes = new WeakMap<THREE.Scene, SceneTiles>();
 /** Drawn only where three would draw it: it and everything over it visible, up to `scene`. */
@@ -325,6 +327,54 @@ function shownIn(o: THREE.Object3D | null, scene: THREE.Scene): boolean {
 }
 const matrices = new Map<SheetPage, { at: THREE.Matrix4[]; cells: number[] }>();
 const spare: THREE.Matrix4[] = [];
+/**
+ * Whether this scene's tiles would be made just as they were last frame (most frames: nothing moved, no tile
+ * changed): every column, whether it is shown, where it stands, and each of its tiles, where in it, its picture and that
+ * picture's cell, and every tile sent. The record is brought up to date as it is read.
+ */
+function tilesSameAsLast(own: SceneTiles, scene: THREE.Scene): boolean {
+  const { numbers, things } = own.drawnFrom;
+  let n = 0;
+  let k = 0;
+  let same = true;
+  const num = (v: number) => {
+    if (n >= numbers.length || !Object.is(numbers[n], v)) {
+      same = false;
+      numbers[n] = v;
+    }
+    n++;
+  };
+  const thing = (v: unknown) => {
+    if (k >= things.length || things[k] !== v) {
+      same = false;
+      things[k] = v;
+    }
+    k++;
+  };
+  num(pages.length);
+  for (const live of liveColumns) {
+    thing(live);
+    thing(live.quads);
+    const shown = shownIn(live.column, scene);
+    num(shown ? 1 : 0);
+    if (!shown) continue;
+    const e = live.column.matrixWorld.elements;
+    for (let i = 0; i < 16; i++) num(e[i]!);
+    for (const { at, tile } of live.quads) {
+      num(at.x);
+      num(at.y);
+      num(at.z);
+      thing(tile);
+      thing(tile.page);
+      num(tile.cell);
+      if (!tile.sent) same = false;
+    }
+  }
+  if (numbers.length !== n || things.length !== k) same = false;
+  numbers.length = n;
+  things.length = k;
+  return same;
+}
 const frameTiles = (renderer: THREE.WebGLRenderer, scene: THREE.Scene): void => {
   let own = tileScenes.get(scene);
   if (!own && !liveColumns.size) return;
@@ -334,10 +384,12 @@ const frameTiles = (renderer: THREE.WebGLRenderer, scene: THREE.Scene): void => 
     root.matrixAutoUpdate = false;
     root.matrixWorldAutoUpdate = false;
     root.userData.nswpNoHit = true;
-    own = { root, pages: new Map() };
+    own = { root, pages: new Map(), drawnFrom: { numbers: [], things: [] } };
     tileScenes.set(scene, own);
   }
   if (own.root.parent !== scene) scene.add(own.root);
+  // Made just as last frame: the meshes already hold it.
+  if (tilesSameAsLast(own, scene)) return;
   for (const m of matrices.values()) {
     spare.push(...m.at.splice(0));
     m.cells.length = 0;
