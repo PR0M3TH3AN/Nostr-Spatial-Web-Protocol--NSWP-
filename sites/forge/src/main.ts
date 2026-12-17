@@ -35,6 +35,11 @@ const level = doorAt(location.pathname);
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
 const highlands = location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
 const visiting=!!level || highlands;
+// The native modal handles focus, Tab and Escape. Keep window-level shortcuts
+// from switching modes or editing the world underneath it.
+if (!visiting) addEventListener("keydown", e => {
+  if (e.target instanceof Element && e.target.closest("#forge-welcome")) e.stopImmediatePropagation();
+}, true);
 let forge: Forge | null = null;
 void startWorld({
   site: highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",

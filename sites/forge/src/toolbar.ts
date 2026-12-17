@@ -1,3 +1,4 @@
+import { forgeWelcome } from "./welcome.js";
 import { fullscreenState } from "nswp-sdk/three";
 import { topGroups, railGroups } from "./workspace.js";
 import { compass } from "./compass.js";
@@ -16,6 +17,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge workspace");
   host.hidden = true;
+  let welcome: ReturnType<typeof forgeWelcome> | undefined;
   const wide = matchMedia("(min-width:941px)");
   const sheet=makeInspector(kit,f,host,wide);
   const axes = compass();
@@ -243,6 +245,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
   function updateDisplay() {
     if (immersive === undefined && c.has("vr")) {
       immersive = !!c.view().sections.find(s => s.id === "view")?.items.some(item => item.id === "vr");
+      if (!immersive) welcome = forgeWelcome();
     }
     const state = fullscreenState();
     const filled = state === "fullscreen";
@@ -497,7 +500,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
     const browsing = worlds.update(covered);
     const inspecting = sheet.update(covered || browsing || f.exploring);
-    const hidden = covered || browsing || (inspecting && !wide.matches);
+    const greeting = welcome?.(covered || browsing || inspecting || f.inXR || f.playing || f.transitioning || f.busyDrawing);
+    const hidden = covered || browsing || greeting || (inspecting && !wide.matches);
     const showAxes = !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());

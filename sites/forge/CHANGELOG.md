@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Welcome.** Forge introduces BitBrowser on first desktop sign-in. Phones show desktop and VR guidance before opening the editor. Headsets and playable world links skip the introduction.
+
 - **Sculpting.** The terrain worker now reuses unchanged edits for every brush and narrows long height strokes to the sections reaching each chunk. Undo, new branches and updated rivers still use the original stroke order. World dimensions and save limits remain unchanged.
 
 - **Visibility.** Terrain uses worker-calculated surface bounds. Plants and opaque Studio instances share one visible draw prefix across both eyes. A turn restores the rest without changing collision, ambient sounds or shadow casters.

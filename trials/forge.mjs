@@ -415,6 +415,7 @@ async function studioTrial() {
       await run("fg-wrist-back");
       const profile=await context(false,false,true);
       const laptop=await open(profile);
+      await dismissWelcome(laptop);
       await laptop.page.getByRole("button",{name:"Studio",exact:true}).click({timeout:5000});
       await laptop.frames(4);
       await laptop.page.getByRole("button",{name:"Open private draft",exact:true}).click({timeout:5000});
@@ -600,6 +601,56 @@ async function studioTrial() {
 
 // Compare the same poses with and without the wrist display. Count submissions,
 // never use emulated frame rate as evidence for the headset timing budget.
+async function dismissWelcome(h, phone = false) {
+  const button = h.page.getByRole("button", {name: phone ? "Continue on mobile" : "Start creating"});
+  if (phone) await button.tap({timeout:5000});
+  else await button.click({timeout:5000});
+  await h.frames(4);
+}
+
+async function welcomeTrial() {
+  const visible = h => h.page.locator("#forge-welcome[open]").isVisible();
+  const desk = await context(false,false,true);
+  const first = await open(desk);
+  check("welcome: signed in account sees the BitBrowser link", await first.until(() => visible(first),5000)
+    && await first.page.locator("#forge-welcome a").getAttribute("href") === "https://browser.bitblocks.network/");
+  await first.shot("welcome");
+  await first.page.keyboard.press("F2");
+  await first.frames(4);
+  check("welcome: no editor shortcuts behind the dialog", await visible(first) && !(await first.forge()).exploring);
+  await dismissWelcome(first);
+  await first.page.close();
+  const again = await open(desk);
+  check("welcome: dismissal remembered across tabs", !await visible(again) && !again.errors.length);
+  await desk.close();
+
+  const mobile = await context(false,true,true);
+  const phone = await open(mobile);
+  const workspace = phone.page.getByLabel("Forge workspace");
+  check("welcome: phone notice hides tools", await visible(phone) && !await workspace.isVisible());
+  await phone.shot("welcome-phone");
+  await phone.page.setViewportSize({width:844,height:390});
+  await phone.frames(5);
+  await phone.shot("welcome-landscape");
+  await dismissWelcome(phone,true);
+  check("welcome: phone editor accessible without second prompt", await workspace.isVisible() && !await visible(phone) && !phone.errors.length);
+  await phone.page.close();
+  const visit = await open(mobile,"?example=highlands");
+  check("welcome: phone play link goes straight to the world", !await visible(visit) && !visit.errors.length);
+  await mobile.close();
+
+  const guest = await context();
+  const narrow = await open(guest);
+  await narrow.page.setViewportSize({width:420,height:750});
+  await narrow.frames(5);
+  check("welcome: narrow desktop guest goes straight to editing", !await visible(narrow));
+  await guest.close();
+  const vr = await context(true,true,true);
+  const headset = await open(vr);
+  check("welcome: headset bypasses both notices", !await visible(headset) && !headset.errors.length);
+  await vr.close();
+}
+
 async function highlandTrial() {
   const ctx=await context(true);
   try {
@@ -738,7 +789,8 @@ async function budgetTrial() {
 
 let timing = null;
 try {
-  if (process.argv.includes("--highlands")) await highlandTrial();
+  if (process.argv.includes("--welcome")) await welcomeTrial();
+  else if (process.argv.includes("--highlands")) await highlandTrial();
   else if (process.argv.includes("--budget")) await budgetTrial();
   else if (process.argv.includes("--studio")) await studioTrial();
   else await worldTrials();
@@ -995,6 +1047,7 @@ async function worldTrials() {
     for(const device of ["desktop","touch","VR"]){
       const vr=device==="VR",touch=device==="touch";
       const ctx=await context(vr,touch),h=await open(ctx,"?recipe=/pump-dusk.json"),{page,ev,frames}=h;
+      if (touch && !vr) await dismissWelcome(h,true);
       if(vr){
         await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
         await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
@@ -1295,6 +1348,7 @@ async function worldTrials() {
     check("trigger scene clean",!trigger.errors.length,trigger.errors.slice(0,4));
     await ctx.close();
     const mobile=await context(false,true),touch=await open(mobile,"?recipe=/pump-house.json");
+    await dismissWelcome(touch,true);
     await touch.ev(()=>window.__nswpTest.controls.run("fg-explore"));await touch.frames(12);
     await touch.ev(()=>{window.__nswpTest.teleport(1.77,-1.24);window.__nswpTest.face(0,-7)});await touch.frames(6);
     const use=touch.page.locator("#forge-use");
@@ -2043,7 +2097,8 @@ async function worldTrials() {
     const m = await open(ctx, "?seed=11");
     const dock = m.page.getByLabel("Forge workspace");
     const tap = async name => dock.getByRole("button", {name, exact:true}).tap({ timeout: 3500 });
-    check("mobile: editor by default", await dock.getByText("Explore", {exact:true}).isVisible() && !(await m.forge()).exploring, await m.forge());
+    await dismissWelcome(m,true);
+    check("mobile: editor after notice", await dock.getByText("Explore", {exact:true}).isVisible() && !(await m.forge()).exploring, await m.forge());
     await tap("Explore");
     await m.frames(4);
     check("mobile: explore hides drawing tools", await dock.getByText("Edit", {exact:true}).isVisible() && !await dock.getByText("Room").isVisible(), await m.forge());
@@ -2883,6 +2938,7 @@ async function worldTrials() {
     await ev(() => window.__nswpTest.controls.run("fg-back"));
     const laptop = await context(false, false, true);
     const tab = await open(laptop, "?seed=32");
+    await dismissWelcome(tab);
     const tile = await tab.until(
       () =>
         tab.ev(() =>
