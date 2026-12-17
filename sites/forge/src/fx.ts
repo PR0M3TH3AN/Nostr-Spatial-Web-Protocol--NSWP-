@@ -300,7 +300,7 @@ export class Workshop {
         mesh.position.copy(point);
         mesh.scale.set(s.w, s.h, s.d).multiplyScalar(0.001);
         mesh.rotation.y = gust ? 0 : (s.yaw * Math.PI) / 180;
-        const m = new Motion(s, mesh.position);
+        const m = new Motion(s, mesh.position, mesh.rotation);
         if (s.kind !== "Crate") this.motions.push(m);
         if (gust) {
           this.gusts.push(m);
@@ -390,7 +390,7 @@ export class Workshop {
         mesh.castShadow = valve;
         this.root.add(mesh);
         this.fixtures.set(id, mesh);
-        if (s.track) this.motions.push(new Motion(s, mesh.position));
+        if (s.track) this.motions.push(new Motion(s, mesh.position, mesh.rotation));
         else this.solids.push(mesh);
       }
     }
@@ -483,6 +483,7 @@ export class Workshop {
     overview: boolean,
     playing: boolean,
     signal: (channel: number) => boolean,
+    send?: (channel: number, on: boolean) => void,
   ) {
     if (playing !== this.previous) {
       this.previous = playing;
@@ -521,7 +522,7 @@ export class Workshop {
         !playing && !this.pose && this.b.tool === "effect" && this.current === m.site && this.preview !== undefined
           ? this.preview * 0.01
           : undefined;
-      m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0));
+      m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0), send);
     }
     if (this.paused) {
       this.sound.finish(true);

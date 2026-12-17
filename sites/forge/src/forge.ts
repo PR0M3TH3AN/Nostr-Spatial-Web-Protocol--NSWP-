@@ -129,8 +129,8 @@ export class Forge {
       !!this.hands[this.rightHand]?.gamepad?.buttons[4]?.pressed;
   }
   updateEffects(dt:number){
-    this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview);
-    this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal);
+    this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
+    this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal);
     const pressed = this.usingPrimary;
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
     const ray = this.inXR && this.playing && this.rightHand >= 0
@@ -143,6 +143,9 @@ export class Forge {
       this.displays.activate();
     this.primaryDown = pressed;
   }
+  private trackSignal=(channel:number,on:boolean)=>{
+    if(this.playing && this.displays.signals.active(channel)!==on)this.displays.signals.send(channel,on,"timeline");
+  };
   private fxSignal=(channel:number)=>this.displays.signals.active(channel);
   updateDetail(head: {x:number;y:number;z:number}) {
     const eye=this.group.worldToLocal(this.localEye.set(head.x,head.y,head.z));

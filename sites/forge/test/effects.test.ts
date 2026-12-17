@@ -6,14 +6,13 @@ import { channels, site, sites, readEffects, preset, type Pack } from "../src/fx
 import { capacity, Particles } from "../src/particles.js";
 import { encodeMap, PackedMaps } from "../src/packed-maps.js";
 import { spread, maskTest, contains } from "../src/spread.js";
-import { Motion } from "../src/timeline.js";
+import { Motion, insertKey, track, lift } from "../src/timeline.js";
 import { applyEdit, difference } from "../src/collaboration.js";
 import { stateRoot } from "../src/voxel/recipe.js";
 import { checked } from "../src/library.js";
 import { PlacedModels } from "../src/studio-instances.js";
 import { lantern } from "../src/studio-model.js";
 import { putModel } from "../src/studio-assets.js";
-import { lift } from "../src/timeline.js";
 import { LocalReflection } from "../src/local-reflection.js";
 
 it("keeps the pump layout, timeline, controls and kit on reload and co-edit", async () => {
@@ -35,7 +34,13 @@ it("animates one copy, keeping the model hash and static sibling", () => {
     models = new PlacedModels(group),
     lamp = lantern();
   const pose = { x: 0, y: 4000, z: 0, scale: 100, yaw: 0 };
-  const assets = putModel(putModel(undefined, lamp, pose), lamp, { ...pose, x: 1000, liftMm: 500, track: lift, channel: 1 });
+  const assets = putModel(putModel(undefined, lamp, pose), lamp, {
+    ...pose,
+    x: 1000,
+    liftMm: 500,
+    track: lift,
+    channel: 1,
+  });
   const mesh = () => group.children[0] as T.InstancedMesh;
   models.apply(assets, () => 4);
   models.animate(4, true, () => true);
@@ -157,26 +162,61 @@ it("publishes only a complete cube and restores XR even on interrupted capture",
   expect(p.uniforms.roomCube.value).toBeNull();
 });
 
-it("draws smaller, denser fire with a narrowing plume in the existing pooled batch",()=>{
-  const fire=pumpCollection.paint.effects!.recipes!.Fire!;
+it("draws smaller, denser fire with a narrowing plume in the existing pooled batch", () => {
+  const fire = pumpCollection.paint.effects!.recipes!.Fire!;
   expect(fire.start).toBeLessThan(300);
   expect(fire.rate).toBeGreaterThanOrEqual(60);
-  const batch=new Particles();
-  const origin=new T.Vector3();
+  const batch = new Particles();
+  const origin = new T.Vector3();
   batch.emit({}, "Fire", origin, undefined, 72);
-  const g=batch.mesh.geometry;
-  function footprint(){
-    const p=g.getAttribute("centerFX");
-    return Array.from({length:batch.count},(_,i)=>Math.hypot(p.getX(i),p.getZ(i))).reduce((a,b)=>a+b,0)/batch.count;
+  const g = batch.mesh.geometry;
+  function footprint() {
+    const p = g.getAttribute("centerFX");
+    return (
+      Array.from({ length: batch.count }, (_, i) => Math.hypot(p.getX(i), p.getZ(i))).reduce((a, b) => a + b, 0) /
+      batch.count
+    );
   }
-  batch.tick(.001,0,0);
-  const base=footprint();
+  batch.tick(0.001, 0, 0);
+  const base = footprint();
   expect(batch.count).toBe(72);
-  expect(base).toBeGreaterThan(.08);
-  for(let i=0;i<26;i++)batch.tick(1/60,0,0);
+  expect(base).toBeGreaterThan(0.08);
+  for (let i = 0; i < 26; i++) batch.tick(1 / 60, 0, 0);
   expect(batch.count).toBe(72);
   expect(footprint()).toBeLessThan(base);
   expect(g.getAttribute("centerFX").getY(0)).toBeGreaterThan(0);
-  batch.tick(1/60,0,0,()=>false);
+  batch.tick(1 / 60, 0, 0, () => false);
   expect(batch.count).toBe(0);
+});
+
+it("edits a path, turns collision and crosses each timeline channel once without firing on preview", () => {
+  const keys = insertKey(lift, 50)!;
+  expect(keys[0].dy).toBe(1500);
+  const k = { ...keys[0], dy: 0, turn: 90, signal: 4 };
+  const path = track({ ...lift, keys: [k], signal: 5, delay: 100 });
+  expect(track(lift)).toEqual(lift);
+  expect(insertKey(path, 50)).toBeUndefined();
+  expect(() => track({ ...path, keys: [k, k] })).toThrow();
+  expect(() => track({ ...path, keys: [{ ...k, at: 0 }] })).toThrow();
+  expect(() => track({ ...path, keys: [{ ...k, signal: 20 }] })).toThrow();
+  const gate = { ...site("Gate"), track: path };
+  const angle = new T.Euler(),
+    m = new Motion(gate, new T.Vector3(0, 1, 0), angle);
+  const signals: number[] = [];
+  const send = (ch: number, on: boolean) => signals.push(on ? ch : -ch);
+  m.update(0, false, 0.5, send);
+  expect(signals).toEqual([]);
+  expect(m.clear(0.75, 0, 0, 1.6)).toBe(true);
+  expect(m.clear(0, 0, 0.75, 1.6)).toBe(false);
+  expect(angle.y).toBeCloseTo(Math.PI / 2);
+  m.update(0.1, true, undefined, send);
+  expect(signals).toEqual([]);
+  m.update(3, true, undefined, send);
+  m.update(1, true, undefined, send);
+  expect(signals).toEqual([4, 5]);
+  expect(m.target.y).toBeCloseTo(4);
+  m.update(4, false, undefined, send);
+  expect(signals).toEqual([4, 5, -5, -4]);
+  expect(m.target.y).toBeCloseTo(1);
+  expect(angle.y).toBeCloseTo(0);
 });

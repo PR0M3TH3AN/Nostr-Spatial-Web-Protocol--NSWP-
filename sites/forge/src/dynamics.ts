@@ -214,7 +214,10 @@ export class Dynamics {
     this.acc = Math.min(this.acc + dt, 3 * step);
     while (this.acc >= step) {
       this.acc -= step;
-      for (const x of this.moving) x.body.setNextKinematicTranslation(x.m.position);
+      for (const x of this.moving) {
+        x.body.setNextKinematicTranslation(x.m.position);
+        x.body.setNextKinematicRotation(x.m.quaternion);
+      }
       for (const x of this.boxes) {
         if (x.broken) continue;
         this.environment(x);

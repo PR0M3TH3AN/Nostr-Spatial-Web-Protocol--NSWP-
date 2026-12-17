@@ -603,6 +603,17 @@ async function worldTrials() {
     check("painted stroke records a single path",ready&&stroke.kind==="Paint"&&stroke.path?.length>0,stroke);
     if(ready){await page.keyboard.press("Control+z");await frames(8);}
     check("undo restores layout",await ev(n=>window.__forge.recipe().studio.effects.length===n,strokeCount),await h.forge());
+    const gateIndex=await ev(()=>window.__forge.recipe().studio.effects.findIndex(s=>s.kind==="Gate"));
+    const pick=()=>ev(()=>window.__forge.effects().selected);
+    await run("fg-fx-tab-Timeline");
+    for(let i=0;i<=strokeCount && await pick()!==gateIndex;i++)await run("fg-fx-item");
+    await run("fg-fx-scrub","50");await run("fg-fx-key-add");await frames(4);
+    await run("fg-fx-turn","1170");await frames(4);
+    await run("fg-fx-mark-signal","6");await frames(4);
+    const gateKeys=()=>ev(i=>window.__forge.recipe().studio.effects[i].track.keys,gateIndex);
+    check("inspector inserts a turning key and signal",await h.until(async()=>{const k=(await gateKeys())?.[0];return k?.at===50&&k.turn===90&&k.signal===6},3000),await gateKeys());
+    await run("fg-fx-key-delete");await frames(5);
+    check("removing the turning key restores the lift",!(await gateKeys())?.length,await gateKeys());
     await run("fg-fx-tab-Impact");await frames(3);
     await page.mouse.click(540,430);await frames(3);
     check("impact preview consumes no saved slots",await ev(()=>window.__forge.recipe().studio.decals.length===4),await fx());

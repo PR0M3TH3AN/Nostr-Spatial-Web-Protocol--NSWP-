@@ -7,7 +7,7 @@ import { designs } from "./decal-data.js";
 import { readStamp } from "./appearance-tools.js";
 import { encodeMap } from "./packed-maps.js";
 import type { Pose } from "./studio-assets.js";
-import { lift, type Track } from "./timeline.js";
+import { insertKey, lift, type Track } from "./timeline.js";
 import {
   cables,
   sounds,
@@ -111,7 +111,7 @@ export function effectTools(
   };
   const slider = (
     id: string,
-    label: string,
+    label: UiAction["label"],
     get: () => number,
     set: (n: number) => void | Promise<void>,
     min: number,
@@ -134,7 +134,7 @@ export function effectTools(
   };
   const color = (
     id: string,
-    label: string,
+    label: UiAction["label"],
     get: () => number,
     set: (n: number) => void | Promise<void>,
     when: () => boolean = () => true,
@@ -656,7 +656,12 @@ export function effectTools(
   );
   slider(
     "scrub",
-    "Start ◆ ───── ◆ End",
+    () =>
+      "Start ◆ " +
+      (track()
+        .keys?.map((k) => k.at + "%")
+        .join(" · ") || "─────") +
+      " ◆ End",
     () => fx.preview ?? 0,
     (v) => {
       fx.preview = v;
@@ -667,16 +672,81 @@ export function effectTools(
     "%",
     keyed,
   );
+  const keyAt = () => track().keys?.find((k) => k.at === fx.preview);
+  const intermediate = () => keyed() && !!fx.preview && fx.preview < 100;
+  const adjust = (patch: Partial<Pick<Track, "dx" | "dy" | "dz" | "turn" | "signal">>) => {
+    const key = keyAt();
+    if (!key) return motion(patch);
+    return motion({ keys: track().keys!.map((k) => (k.at === key.at ? { ...k, ...patch } : k)) });
+  };
+  row(
+    "key-add",
+    () => "Add key at " + fx.preview + "%",
+    () => {
+      const keys = insertKey(track(), fx.preview!);
+      if (keys) return motion({ keys });
+    },
+    () => intermediate() && !keyAt() && (track().keys?.length ?? 0) < 8,
+  );
+  row(
+    "key-delete",
+    () => "Remove key at " + fx.preview + "%",
+    () => motion({ keys: track().keys?.filter((k) => k.at !== fx.preview) }),
+    () => intermediate() && !!keyAt(),
+  );
+  for (let i = 0; i < 8; i++)
+    row(
+      "key-" + i,
+      () => "◆ " + track().keys?.[i]?.at + "%",
+      () => {
+        fx.preview = track().keys?.[i]?.at;
+        c.add();
+      },
+      () => keyed() && !!track().keys?.[i],
+      () => !!keyAt() && track().keys?.[i]?.at === fx.preview,
+    );
+  row(
+    "key-end",
+    "◆ End",
+    () => {
+      fx.preview = 100;
+      c.add();
+    },
+    () => keyed() && !!track().keys?.length,
+    () => fx.preview === 100,
+  );
+  const editing = () => keyed() && (!intermediate() || !!keyAt());
+  const caption = () => (keyAt() ? "Key " + fx.preview + "%" : "End");
+  slider(
+    "mark-signal",
+    "Send channel · 0 off",
+    () => (keyAt() ?? track()).signal ?? 0,
+    (v) => adjust({ signal: v }),
+    0,
+    16,
+    "",
+    editing,
+  );
+  slider(
+    "turn",
+    "Turn around Y",
+    () => (keyAt() ?? track()).turn ?? 0,
+    (v) => adjust({ turn: v }),
+    -1080,
+    1080,
+    "°",
+    () => editing() && (!!fx.pose || cur().kind !== "Emitter"),
+  );
   for (const k of ["dx", "dy", "dz"] as const)
     slider(
       k,
-      "End offset " + k[1].toUpperCase(),
-      () => track()[k],
-      (v) => motion({ [k]: v }),
+      () => caption() + " offset " + k[1].toUpperCase(),
+      () => (keyAt() ?? track())[k],
+      (v) => adjust({ [k]: v }),
       -32000,
       32000,
       " mm",
-      keyed,
+      editing,
     );
   slider(
     "duration",

@@ -4,7 +4,8 @@ import {Motion} from "./timeline.js";
 import type { Asset,Pose } from "./studio-assets.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
 
-type Copy = { motion?:Motion;pose?:Pose;matrix: T.Matrix4; center: T.Vector3; radius: number; detail: Detail };
+const turnScale=new T.Vector3();
+type Copy = { turn?:number; motion?:Motion;pose?:Pose;matrix: T.Matrix4; center: T.Vector3; radius: number; detail: Detail };
 
 // One batch per finish, immutable recipe and active tier. Bake curves on
 // placement, never in the headset's movement loop. Materials are shared.
@@ -35,14 +36,18 @@ class Batch {
     const motion=pose?.track?new Motion({kind:"Valve",w:0,h:0,d:0,yaw:pose.yaw,track:pose.track,channel:pose.channel??0},new T.Vector3().setFromMatrixPosition(matrix)):undefined;
     this.copies.push({ matrix,center,motion,pose,radius: this.bounds.radius * scale, detail: 2 });
   }
-  animate(dt:number,playing:boolean,signal:(c:number)=>boolean,selected?:Pose,preview?:number){
+  animate(dt:number,playing:boolean,signal:(c:number)=>boolean,selected?:Pose,preview?:number,send?:(channel:number,on:boolean)=>void){
     let changed=false;
     for(const copy of this.copies){
       const m=copy.motion;if(!m)continue;
       if(!playing)m.time=0;
-      m.update(playing?dt:0,!m.site.channel||signal(m.site.channel),playing?undefined:selected===copy.pose?(preview??0)*.01:0);
+      m.update(playing?dt:0,!m.site.channel||signal(m.site.channel),playing?undefined:selected===copy.pose?(preview??0)*.01:0,send);
       const p=m.target,v=copy.matrix.elements;
-      if(v[12]===p.x&&v[13]===p.y&&v[14]===p.z)continue;
+      if(v[12]===p.x&&v[13]===p.y&&v[14]===p.z&&copy.turn===m.turn)continue;
+      if(copy.turn!==m.turn){
+        copy.turn=m.turn;
+        copy.matrix.makeRotationY(m.yaw).scale(turnScale.setScalar(copy.pose!.scale/100));
+      }
       copy.matrix.setPosition(p);
       copy.center.copy(this.bounds.center).applyMatrix4(copy.matrix);
       changed=true;
@@ -98,8 +103,8 @@ export class PlacedModels {
   private groups = new Map<string, Batch>();
   private sample = new ViewSample();
   private moving=new Set<Batch>();
-  animate(dt:number,playing:boolean,signal:(c:number)=>boolean,selected?:Pose,preview?:number){
-    for(const batch of this.moving)batch.animate(dt,playing,signal,selected,preview);
+  animate(dt:number,playing:boolean,signal:(c:number)=>boolean,selected?:Pose,preview?:number,send?:(channel:number,on:boolean)=>void){
+    for(const batch of this.moving)batch.animate(dt,playing,signal,selected,preview,send);
   }
   constructor(private parent: T.Group) {}
   viewer(eye: T.Vector3) {

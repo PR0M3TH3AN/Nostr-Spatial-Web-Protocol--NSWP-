@@ -216,7 +216,7 @@ export class Particles {
         for (const m of gusts)
           if (!m.site.channel || signal?.(m.site.channel)) {
             const strength = m.weight(s.p) * dt * 12,
-              angle = (m.site.yaw * Math.PI) / 180;
+              angle = m.yaw;
             s.p.x += strength * Math.cos(angle);
             s.p.z += strength * Math.sin(angle);
           }

@@ -11,7 +11,8 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] Paint fire with spread, masks, wind and extinguishing. Share particle recipes with sound and stains. Model the updraft with smaller curling tongues, embers and heat shimmer in the existing 256-particle pool.
 - [ ] Add surface-following spread on complex meshes, better collision and damage, impact routing from equipped items to world receivers, and tests for several simultaneous fires.
 - [x] Place decals, impact reactions and positional sound. Animate start and end positions for gates, gusts, lifts and individual Studio copies.
-- [ ] Add a scrub timeline with multiple keys, rotation, synced audio and events. Separate commanded state from travel finished, jammed and locked feedback.
+- [x] Scrub up to eight intermediate position and yaw keys. Trigger channels for audio or other events on crossing.
+- [ ] Separate commanded state from travel finished, jammed and locked feedback.
 - [x] Simulate up to 12 crates, stacking, pushes, break effects and room pose sharing. Pin visual cables with adjustable sag, thickness, braid, color, moving endpoints and one pulley.
 - [x] Pick up and release crates with Use or right grip, float or sink in water, catch fire, extinguish and burn away. Share crate settings through effect stamps and simulate handoff with mock peers.
 - [ ] Test real peers, projectile pushes and host changes. Share signals and timeline state with late joiners. Add arbitrary colliders, fractured pieces, load-bearing rope constraints, tension, multiple pulleys and working hoists.
