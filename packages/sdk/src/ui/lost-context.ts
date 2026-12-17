@@ -43,7 +43,10 @@ export interface LostContext {
  * Watch `canvas`'s context. `color` is the world's background, as a CSS colour, read at each loss. `onLost` and
  * `onBack` are told as it goes and comes.
  */
-export function watchLostContext(canvas: HTMLCanvasElement, o: { color?: () => string; onLost?: () => void; onBack?: () => void; stuckMs?: number } = {}): LostContext {
+export function watchLostContext(canvas: HTMLCanvasElement | undefined, o: { color?: () => string; onLost?: () => void; onBack?: () => void; stuckMs?: number } = {}): LostContext {
+  // A renderer with no canvas of its own (a test's stand-in): nothing to watch, never lost.
+  if (!canvas?.style || typeof canvas.addEventListener !== "function")
+    return { lost: () => false, everLost: () => false, back: () => Promise.resolve(), hush: () => {}, dispose: () => {} };
   let lostNow = false;
   let ever = false;
   let waiters: (() => void)[] = [];
