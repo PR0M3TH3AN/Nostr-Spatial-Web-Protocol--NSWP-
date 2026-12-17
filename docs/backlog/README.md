@@ -396,3 +396,4 @@ urgent (a live fault), it goes first.
 | [bitrelay-finished-and-everywhere](bitrelay-finished-and-everywhere.md) | Finish BitRelay (paid file room Plus 1 GB / Creator 5 GB, the real Plus purchase, open items), then integrate it into every site | BitRelay, then each site | building |
 | [checkout-with-payment-choices](checkout-with-payment-choices.md) | One checkout page: pay any Lightning wallet by invoice or the BitLogin wallet, BitLogin in a frame, no pop-up | BitLogin, BitUnlock, BitRelay | planning |
 | [profile-picture-and-name-everywhere](profile-picture-and-name-everywhere.md) | Always show the profile picture and name with the short npub below it, wherever the signed-in person is shown | every site and the kit | building |
+| [agents-t3-code-and-simpler](agents-t3-code-and-simpler.md) | T3 Code threads in BitPortal Agents beside Claude Code and Codex; far simpler to set up and use | NSWP-Agents, BitPortal, BitLogin | waiting (paused) |
