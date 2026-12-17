@@ -2,7 +2,9 @@ import { crateTile } from "./timber.js";
 import { LineRig } from "./rigging.js";
 import { MachineSound } from "./machine-sound.js";
 import { Motion } from "./timeline.js";
-import { maskTest, spread } from "./spread.js";
+import { maskTest, bakeStroke, connected } from "./spread.js";
+import { FireSurfaces } from "./fire-surfaces.js";
+import type { PlacedModels } from "./studio-instances.js";
 import * as T from "three";
 import type { Blockout } from "./blockout.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -114,7 +116,8 @@ export class Workshop {
     hot?: boolean;
     rate: number;
     core: T.Vector3;
-    cells?: ReturnType<typeof spread>;
+    graph?: ReturnType<typeof bakeStroke>;
+    cells?: ReturnType<typeof connected>;
     age: number;
     front: number;
   }[] = [];
@@ -147,6 +150,7 @@ export class Workshop {
     private b: Blockout,
     private stickers: Stickers,
     private audio: WorldKit["audio"],
+    private models?: PlacedModels,
   ) {
     this.sound = new MachineSound(audio);
     b.coatings.reflection = this.probe;
@@ -170,6 +174,8 @@ export class Workshop {
     this.travelRevision++;
     this.spin.clear();
     this.stains.clear();
+    this.heatRate = this.exposureClock = 0;
+    this.lit = -1;
     this.sound.finish(true);
     if (this.stickers.stains) this.stickers.deposit(this.b, []);
     for (const m of this.motions) m.time = 0;
@@ -273,6 +279,9 @@ export class Workshop {
     const state = this.b.state;
     const previous = this.nodes;
     this.nodes = state.effects ?? [];
+    this.hazards = this.nodes.some(
+      (s) => s.burst === "Fire" && !!s.damage && (s.kind === "Paint" || (s.kind === "Emitter" && s.mode === "Loop")),
+    );
     this.kit = state.paint?.effects ?? {};
     if (load) {
       this.poseIndex = -1;
@@ -290,6 +299,7 @@ export class Workshop {
         const idx = previous.indexOf(m.site as Site);
         if (idx >= 0) m.site = this.nodes[idx];
       }
+      this.rebuildStrokes();
       return;
     }
     this.gates = -1;
@@ -452,6 +462,7 @@ export class Workshop {
         else this.solids.push(mesh);
       }
     }
+    this.rebuildStrokes();
     this.lines();
     this.root.visible = !!this.nodes.length;
   }
@@ -509,19 +520,114 @@ export class Workshop {
     plane.position.y += 1.02;
     this.root.add(plane);
   }
+  private lit = -1;
+  private exposureClock = 0;
+  private samplePosition = new T.Vector3();
+  private lightAt = new T.Vector3();
+  private probeAt = new T.Vector3();
+  hazards = false;
+  heatRate = 0;
+  get lightSource() {
+    return this.lit;
+  }
+  private wall(a: T.Vector3, b: T.Vector3) {
+    if (this.surfaces?.blocked(a, b) ?? this.b.obstructed(a, b)) return true;
+    for (const m of this.motions) {
+      if (m.site.kind !== "Gate") continue;
+      const cos = Math.cos(m.yaw),
+        sin = Math.sin(m.yaw);
+      // Segment against the current oriented door leaf.
+      const dx = a.x - m.target.x,
+        dz = a.z - m.target.z,
+        vx = b.x - a.x,
+        vz = b.z - a.z;
+      let min = 0,
+        max = 1;
+      for (let i = 0; i < 3; i++) {
+        const u = i === 0 ? cos * dx - sin * dz : i === 1 ? a.y - m.target.y : sin * dx + cos * dz;
+        const v = i === 0 ? cos * vx - sin * vz : i === 1 ? b.y - a.y : sin * vx + cos * vz;
+        const r = (i === 0 ? m.site.w : i === 1 ? m.site.h : m.site.d) * 0.0005;
+        if (Math.abs(v) < 1e-7) {
+          if (Math.abs(u) > r) {
+            max = -1;
+            break;
+          }
+          continue;
+        }
+        const l = (-r - u) / v,
+          h = (r - u) / v;
+        min = Math.max(min, Math.min(l, h));
+        max = Math.min(max, Math.max(l, h));
+        if (max < min) break;
+      }
+      if (max >= min) return true;
+    }
+    return false;
+  }
+  // One source for both eyes. Score only on the low-frequency heat tick.
+  // Hysteresis prevents the light jumping between adjacent, equally hot fires.
+  private sampleHeat(eye: T.Vector3, playing: boolean, overview: boolean) {
+    let best = Infinity,
+      source = -1;
+    this.heatRate = 0;
+    const consider = (id: number, p: T.Vector3, height: number) => {
+      const q = this.probeAt.copy(p);
+      q.y += height;
+      const d = q.distanceToSquared(eye) * (id === this.lit ? 0.78 : 1);
+      if (d >= best || (!overview && (d > 900 || this.wall(q, eye)))) return;
+      best = d;
+      source = id;
+      this.lightAt.copy(q);
+    };
+    const feet = this.samplePosition.copy(eye);
+    feet.y = Math.max(-this.model.position.y + 0.15, eye.y - 1.65);
+    for (const e of this.emitters) {
+      if (!e.hot) continue;
+      const p = e.front ? e.core : e.point;
+      consider(e.id, p, 0.7);
+      const damage = e.site.damage ?? 0;
+      if (!playing || overview || damage <= this.heatRate || (this.allowed && !this.allowed(feet))) continue;
+      const touching = (a: T.Vector3) =>
+        Math.abs(a.y - feet.y) < 0.68 && (feet.x - a.x) ** 2 + (feet.z - a.z) ** 2 < 0.19 && !this.wall(a, feet);
+      if (!e.cells ? touching(p) : this.touches(e, touching)) this.heatRate = damage;
+    }
+    for (const m of this.crates)
+      if (playing && m.visible && m.userData.burning) consider(m.userData.crate, m.position, m.scale.y * 0.43 + 0.23);
+    this.lit = source;
+  }
+  private touches(e: Workshop["emitters"][number], near: (p: T.Vector3) => boolean) {
+    for (let i = 0; i < e.front; i++) if (near(e.cells![i].point)) return true;
+    return false;
+  }
   // Use the authored fire front, independent of the viewer's particle budget.
-  heatAt(p: T.Vector3, radius: number) {
+  heatAt(p: T.Vector3, radius: number, exclude?: T.Object3D) {
     if (this.paused || (this.allowed && !this.allowed(p))) return false;
-    const near = (a: T.Vector3) => a.distanceToSquared(p) < (radius + 0.32) ** 2 && !this.b.obstructed(a, p);
+    const near = (a: T.Vector3) => a.distanceToSquared(p) < (radius + 0.32) ** 2 && !this.wall(a, p);
+    for (const m of this.crates) {
+      if (m === exclude || !m.visible || !m.userData.burning || m.userData.burnAge < 0.6) continue;
+      const reach = radius + Math.min(1, Math.max(m.scale.x, m.scale.y, m.scale.z) * 0.5) + 0.1;
+      if (m.position.distanceToSquared(p) <= reach * reach && !this.wall(m.position, p)) return true;
+    }
     for (const e of this.emitters) {
       if (!e.hot) continue;
       if (!e.cells) {
         if (near(e.point)) return true;
         continue;
       }
-      for (let i = 0; i < e.front; i++) if (near(e.cells[i].point)) return true;
+      if (this.touches(e, near)) return true;
     }
     return false;
+  }
+  private surfaces?: FireSurfaces;
+  rebuildStrokes() {
+    this.surfaces = undefined;
+    for (const e of this.emitters) {
+      if (e.site.kind !== "Paint") continue;
+      const follow = e.site.follow ?? e.site.burst === "Fire";
+      e.graph = bakeStroke(e.site, follow ? (this.surfaces ??= new FireSurfaces(this.b, this.models)) : undefined);
+      e.point.copy(e.graph[0]?.point ?? pos(e.site));
+    }
+    this.gates = -1;
   }
   private coal = new T.Vector3();
   burning(m: T.Object3D) {
@@ -606,6 +712,9 @@ export class Workshop {
     }
     if (playing && this.motions.length) for (let ch = 1; ch <= 16; ch++) this.report(ch, this.phases[ch]);
     if (this.paused) {
+      this.heatRate = 0;
+      if (this.glow) this.glow.intensity = 0;
+      if (this.shimmer) this.shimmer.visible = false;
       this.sound.finish(true);
       return;
     }
@@ -643,11 +752,10 @@ export class Workshop {
       this.allowed = this.nodes.some((s) => s.kind === "Mask") ? maskTest(this.nodes, signal) : undefined;
       for (const e of this.emitters)
         if (e.site.kind === "Paint") {
-          e.cells = spread(e.site, this.allowed ?? (() => true));
+          e.cells = connected(e.graph!, this.allowed ?? (() => true));
           e.front = 0;
         }
     }
-    let fire = false;
     for (const e of this.emitters) {
       const s = e.site,
         dist = overview || e.cells ? 0 : eye.distanceToSquared(e.point);
@@ -661,11 +769,12 @@ export class Workshop {
         !this.quenched.has(e.id) &&
         (!e.cells || !!e.cells.length) &&
         (!this.allowed || this.allowed(e.point)) &&
+        (s.burst !== "Fire" || this.b.water.waterLevel(e.point.x * 1000, e.point.z * 1000) <= e.point.y * 1000) &&
         (!this.solo || this.selected === e.id) &&
         (!s.channel || signal(s.channel)) &&
         (s.mode !== "Triggered" || !!s.channel);
       e.hot = on && s.burst === "Fire" && (s.kind === "Paint" || s.mode === "Loop");
-      if (on && dist < 900) {
+      if (on && (dist < 900 || e.hot)) {
         const loop = s.mode === "Loop" || s.kind === "Paint";
         const style = this.kit.recipes?.[s.burst] ?? fallbacks[s.burst];
         if (playing && !overview && (loop || !e.active))
@@ -716,7 +825,7 @@ export class Workshop {
             : Math.min(4, 0.24 + e.front * 0.042);
         const distance = cells && !overview ? eye.distanceToSquared(e.core) : dist;
         e.elapsed += Math.min(0.1, dt) * e.rate * density * (distance > 144 ? 0.3 : 1);
-        const count = loop ? Math.floor(e.elapsed) : e.active ? 0 : e.rate;
+        const count = distance >= 900 ? 0 : loop ? Math.floor(e.elapsed) : e.active ? 0 : e.rate;
         e.elapsed %= 1;
         if (count && s.burst === "Fire") {
           // Keep each tongue local on long strokes. Sample once per birth,
@@ -739,14 +848,6 @@ export class Workshop {
             : e.point;
           this.batch.emit(this.kit, s.burst, origin, up, count, ++this.seq);
         }
-        if (s.burst === "Fire" && loop && !fire && this.glow && this.shimmer) {
-          const point = cells && e.front ? e.core : e.point;
-          this.glow.position.copy(point);
-          this.glow.position.y += 0.45;
-          this.shimmer.position.copy(point);
-          this.shimmer.position.y += 1.02;
-          fire = true;
-        }
       }
       if (!on) {
         this.sound.reset(e.id);
@@ -755,10 +856,20 @@ export class Workshop {
       e.active = on && dist < 900;
     }
     if (this.glow) {
+      if ((this.exposureClock -= dt) <= 0) {
+        this.sampleHeat(eye, playing, overview);
+        this.exposureClock = 0.12;
+      }
+      const fire = this.lit >= 0;
       const t = this.time.value;
       const flicker = 1 + 0.13 * Math.sin(12 * t) + 0.09 * Math.sin(23 * t) + 0.07 * Math.sin(4.7 * t);
       this.glow.intensity = fire ? 5.8 * flicker * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0;
-      if (fire) this.glow.position.y += 0.28 + 0.08 * Math.sin(9 * t);
+      if (fire) {
+        this.glow.position.copy(this.lightAt);
+        this.glow.position.y += 0.08 * Math.sin(9 * t);
+        this.shimmer!.position.copy(this.lightAt);
+        this.shimmer!.position.y += 0.32;
+      }
       this.glow.distance = 5.8 * this.model.scale.x;
       this.shimmer!.visible = fire;
     }

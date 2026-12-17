@@ -82,6 +82,8 @@ export type Site = {
   inside?: boolean;
   path?: number[][];
   growth?: number;
+  follow?: number;
+  damage?: number;
   kind: (typeof types)[number];
   x: number;
   y: number;
@@ -270,7 +272,8 @@ export function sites(list?: Site[]) {
       throw Error("Static effect.");
     return {
       ...(p.onHit !== undefined && ["Gate", "Lift", "Glass", "Valve", "Crate"].includes(p.kind)
-        ? { onHit: n(p.onHit, 0, 16) } : {}),
+        ? { onHit: n(p.onHit, 0, 16) }
+        : {}),
       ...(p.cue !== undefined ? { cue: pick(sounds, p.cue) } : {}),
       ...(p.gain !== undefined ? { gain: n(p.gain, 0, 100) } : {}),
       ...(p.kind === "Gate" && p.unlock !== undefined ? { unlock: n(p.unlock, 0, 16) } : {}),
@@ -305,6 +308,10 @@ export function sites(list?: Site[]) {
       ...(p.track ? { track: track(p.track) } : {}),
       ...(p.kind === "Gust" ? { force: n(p.force ?? 80, 0, 100), feather: n(p.feather ?? 35, 0, 100) } : {}),
       ...(p.kind === "Mask" ? { shape: pick(volumes, p.shape ?? "Box"), inside: p.inside === true } : {}),
+      ...(p.kind === "Paint" && p.follow !== undefined ? { follow: n(p.follow, 0, 1) } : {}),
+      ...((p.kind === "Paint" || p.kind === "Emitter") && p.damage !== undefined
+        ? { damage: n(p.damage, 0, 100) }
+        : {}),
       ...(p.kind === "Paint"
         ? { growth: n(p.growth ?? 1200, 0, 10000), path: (p.path ?? []).map((q) => q.map((v) => n(v, -64000, 64000))) }
         : {}),

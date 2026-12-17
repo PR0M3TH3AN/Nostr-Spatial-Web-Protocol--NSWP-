@@ -83,6 +83,10 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       if (value === "signal") return { current: signals.active(n) ? 100 : 0, maximum: 100 };
       if (value === "health") {
         const h = kit.gameHealth?.();
+        if (f.fx.hazards && actor) {
+          const full=h?.full??100;
+          return {current:Math.min(h?.value??full,actor.health*.01*full),maximum:full};
+        }
         if (h) return { current: h.value, maximum: h.full };
       }
       return actor?.read(value, !!b.state.dive);
@@ -392,7 +396,7 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       active = f.playing,
       drawPreview = !active && f.panel === "hud" && (f.hudInspect || (f.inXR && !!editor?.wrist));
     const next = (active || drawPreview) && s.game?.pieces.length ? s.game : undefined;
-    const running = active && !!(s.dive || next);
+    const running = active && !!(s.dive || next || f.fx.hazards);
     if (!running && !next && !hud && !actor) return;
     const position = kit.gamePosition?.() ?? kit.head;
     if (playing !== running || session !== f.gameSession) {
@@ -450,7 +454,10 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       x = position.x;
       z = position.z;
       travel = moved > 0.001 ? 0.16 : Math.max(0, travel - dt);
-      actor.advance(dt, !!s.dive && b.water.submerged, travel > 0);
+      const heat=f.transitioning||b.water.submerged?0:f.fx.heatRate;
+      const before=actor.health;
+      actor.advance(dt, !!s.dive && b.water.submerged, travel > 0, heat);
+      if (heat && before>0 && (!actor.health||before===100)) c.say(!actor.health?"Health depleted · Leave the fire to recover":"Burning · Move away from fire");
       if (s.dive && s.ranger) {
         npc?.update(dt, covered());
         if (moved > 2.5) radio.stop();

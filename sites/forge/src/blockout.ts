@@ -692,6 +692,20 @@ export class Blockout {
     }
     return this.sketches.floor(x,z,from,base,FOOT);
   }
+  effectDeck(x:number,z:number,top:number,base:number,local:THREE.Vector3) {
+    for(const group of this.ranges){
+      const bounds=group.bounds;
+      if(x<bounds.min.x||x>bounds.max.x||z<bounds.min.z||z>bounds.max.z)continue;
+      local.set(x,0,z).applyMatrix4(group.inverse);
+      for(let i=group.start;i<group.end;i++){
+        const {box,detail}=this.colliders[i];
+        if(detail||local.x<box.min.x||local.x>box.max.x||local.z<box.min.z||local.z>box.max.z)continue;
+        if(box.min.y<top&&box.max.y>top)return Infinity;
+        if(box.max.y<=top)base=Math.max(base,box.max.y);
+      }
+    }
+    return base;
+  }
   fixedShapes(add:(center:THREE.Vector3,size:THREE.Vector3,rotation:THREE.Quaternion)=>void){
     for(const group of this.ranges){
       const q=new THREE.Quaternion().setFromRotationMatrix(group.matrix);

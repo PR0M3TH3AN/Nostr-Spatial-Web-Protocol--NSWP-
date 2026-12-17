@@ -339,6 +339,14 @@ export class SketchLayer {
     this.hidden = index;
     this.repack();
   }
+  facets(add:(a:T.Vector3,b:T.Vector3,c:T.Vector3)=>void) {
+    if (!this.groups.length) return;
+    const pos=this.geometry.attributes.position,ix=this.source??this.geometry.index!.array;
+    for(const group of this.groups)for(let i=group.first;i<group.end;i+=3){
+      if(i>=group.trim&&i<group.roof)continue;
+      add(a.fromBufferAttribute(pos,ix[i]),b.fromBufferAttribute(pos,ix[i+1]),c.fromBufferAttribute(pos,ix[i+2]));
+    }
+  }
   floor(x: number, z: number, from: number, base: number, foot: number) {
     for (const group of this.groups) {
       if (!near(group.bounds, x, z, foot)) continue;

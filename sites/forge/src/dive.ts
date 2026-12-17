@@ -80,13 +80,13 @@ export class Expedition {
   revision = 0;
   diving = false;
   private recent = new Map<string, Result>();
-  advance(seconds: number, submerged: boolean, moving: boolean) {
+  advance(seconds: number, submerged: boolean, moving: boolean, heat = 0) {
     this.diving = submerged;
     this.stamina = Math.max(0, Math.min(100, this.stamina + seconds * (moving ? -3 : 9)));
     if (submerged) this.air = Math.max(0, this.air - seconds * 2.5);
     this.health = Math.max(
       0,
-      Math.min(100, this.health + seconds * (submerged && !this.air ? -6 : !submerged ? 5 : 0)),
+      Math.min(100, this.health + seconds * (heat > 0 ? -heat : submerged && !this.air ? -6 : !submerged ? 5 : 0)),
     );
   }
   reason(near: boolean) {

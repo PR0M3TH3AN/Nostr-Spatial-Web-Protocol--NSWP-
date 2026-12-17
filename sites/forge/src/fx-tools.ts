@@ -537,14 +537,19 @@ export function effectTools(
     "Item push · 0 off",
     () => cur().shot ?? 6,
     (v) => edit({ shot: v }),
-    0, 8, "", crate,
+    0,
+    8,
+    "",
+    crate,
   );
   slider(
     "on-hit",
     "Hit toggles channel · 0 off",
     () => cur().onHit ?? 0,
     (v) => edit({ onHit: v }),
-    0, 16, "",
+    0,
+    16,
+    "",
     () => ["Gate", "Lift", "Valve", "Crate", "Glass"].includes(cur().kind),
   );
   slider(
@@ -644,6 +649,24 @@ export function effectTools(
     },
     () => fx.selected >= 0 && emitter(),
     () => fx.solo,
+  );
+  const attached = () => !!(cur().follow ?? cur().burst === "Fire");
+  row(
+    "follow",
+    () => (attached() ? "Follow surfaces" : "Free space"),
+    () => edit({ follow: attached() ? 0 : 1 }),
+    () => cur().kind === "Paint",
+    attached,
+  );
+  slider(
+    "damage",
+    "Fire damage · 0 visual only",
+    () => cur().damage ?? 0,
+    (v) => edit({ damage: v }),
+    0,
+    100,
+    " HP/s",
+    () => emitter() && cur().burst === "Fire" && (cur().kind === "Paint" || cur().mode === "Loop"),
   );
   slider(
     "growth",

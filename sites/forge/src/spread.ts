@@ -1,4 +1,5 @@
 import * as T from "three";
+import type { FireSurfaces } from "./fire-surfaces.js";
 import type { Site } from "./fx-data.js";
 
 export function contains(s: Site, p: T.Vector3) {
@@ -23,15 +24,19 @@ export function maskTest(sites: Site[], signal: (channel: number) => boolean) {
 }
 // Rasterize a narrow stroke once per edit or gate change. Traverse from the ignition end
 // using only four neighbours. Sparse cells cap work even for a stroke across the whole map.
-export function spread(s: Site, accept: (p: T.Vector3) => boolean) {
-  const result: { point: T.Vector3; distance: number }[] = [];
+type Cell = { point: T.Vector3; links: Cell[]; distance: number; seen: boolean };
+export function bakeStroke(s: Site, surface?: Pick<FireSurfaces, "project" | "blocked">) {
   const radius = s.w * 0.0005,
     step = Math.max(0.16, radius / 5);
-  const cells = new Map<number, T.Vector3>();
+  const cells = new Map<number, Cell>();
+  const visited = new Set<number>();
   const path = [[0, 0, 0], ...(s.path ?? [])];
   const key = (i: number, j: number) => i * 4096 + j;
   const seed = new T.Vector3(s.x, s.y, s.z).multiplyScalar(0.001);
-  if (!accept(seed)) return result;
+  if (surface && !surface.project(seed)) return [];
+  const origin: Cell = { point: seed, links: [], distance: 0, seen: false };
+  cells.set(0, origin);
+  visited.add(0);
   let budget = 16000;
   outer: for (let i = 0; i < path.length; i++) {
     const a = path[Math.max(i - 1, 0)],
@@ -44,33 +49,57 @@ export function spread(s: Site, accept: (p: T.Vector3) => boolean) {
       const r = Math.ceil(radius / step);
       for (let u = -r; u <= r; u++)
         for (let v = -r; v <= r; v++) {
-          if (--budget <= 0 || cells.size >= 2048) break outer;
+          if (--budget <= 0 || visited.size >= 2048) break outer;
           const ix = Math.round(x / step) + u,
             iz = Math.round(z / step) + v,
             id = key(ix, iz);
-          if (cells.has(id) || Math.hypot(ix * step - x, iz * step - z) > radius) continue;
+          if (visited.has(id) || Math.hypot(ix * step - x, iz * step - z) > radius) continue;
+          visited.add(id);
           const p = seed.clone();
           p.x += ix * step;
           p.z += iz * step;
-          p.y += y;
-          if (accept(p)) cells.set(id, p);
+          p.y = s.y * 0.001 + y;
+          if (!surface || surface.project(p)) cells.set(id, { point: p, links: [], distance: 0, seen: false });
         }
     }
   }
-  const queue = [0];
-  cells.delete(0);
-  result.push({ point: seed, distance: 0 });
   const mid = new T.Vector3();
+  for (const [id, a] of cells)
+    for (const dir of [1, 4096]) {
+      const b = cells.get(id + dir);
+      if (!b || Math.abs(b.point.y - a.point.y) > Math.max(0.45, step * 1.5)) continue;
+      if (surface) {
+        mid.lerpVectors(a.point, b.point, 0.5);
+        const y = mid.y;
+        if (!surface.project(mid) || Math.abs(y - mid.y) > 0.16 || surface.blocked(a.point, b.point)) continue;
+      }
+      a.links.push(b);
+      b.links.push(a);
+    }
+  return [...cells.values()];
+}
+
+// Mask changes only traverse the precomputed graph. No mesh queries in this path.
+export function connected(cells: Cell[], accept: (p: T.Vector3) => boolean) {
+  if (!cells.length || !accept(cells[0].point)) return [];
+  for (const cell of cells) cell.seen = false;
+  const start = cells[0],
+    queue = [start],
+    mid = new T.Vector3();
+  start.seen = true;
+  start.distance = 0;
   for (let i = 0; i < queue.length; i++) {
-    for (const dir of [1, -1, 4096, -4096]) {
-      const k = queue[i] + dir,
-        p = cells.get(k);
-      if (!p || Math.abs(p.y - result[i].point.y) > Math.max(0.45, step * 1.5)) continue;
-      if (!accept(mid.lerpVectors(p, result[i].point, 0.5))) continue;
-      cells.delete(k);
-      queue.push(k);
-      result.push({ point: p, distance: result[i].distance + step });
+    const cell = queue[i];
+    for (const next of cell.links) {
+      if (next.seen || !accept(next.point) || !accept(mid.lerpVectors(cell.point, next.point, 0.5))) continue;
+      next.seen = true;
+      next.distance = cell.distance + cell.point.distanceTo(next.point);
+      queue.push(next);
     }
   }
-  return result;
+  // On uneven ground a shorter route in grid steps can cover more metres.
+  return queue.sort((a, b) => a.distance - b.distance);
+}
+export function spread(s: Site, accept: (p: T.Vector3) => boolean) {
+  return connected(bakeStroke(s), accept);
 }

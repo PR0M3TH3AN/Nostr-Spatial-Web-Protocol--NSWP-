@@ -192,7 +192,10 @@ async function context(headset = false, mobile = false, account = false) {
 async function open(ctx, query = "") {
   const page = await ctx.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  page.on("pageerror", (e) => {
+    if(!errors.length) console.error(e.stack?.slice(0,600));
+    errors.push(String(e).slice(0, 200));
+  });
   page.on(
     "console",
     (m) =>
@@ -212,7 +215,8 @@ async function open(ctx, query = "") {
   };
   const ev = (fn, arg) => page.evaluate(fn, arg);
   await page.goto(`${WORLD}/${query}`, { timeout: 60000 });
-  await until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.state?.["forge-ready"] === true), 120000);
+  const ready = await until(() => errors.length || ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.state?.["forge-ready"] === true), 120000);
+  if(!ready || errors.length) throw Error("Forge startup failed " + errors.slice(0,2).join(" "));
   const d0 = await ev(() => window.__nswpTest.framesDrawn());
   await until(() => ev((d) => window.__nswpTest.framesDrawn() > d + 20, d0), 90000);
   const forge = () => ev(() => window.__nswpTest.state.forge ?? null);
@@ -658,6 +662,8 @@ async function worldTrials() {
     await shot("pump-controls");
     await run("fg-fx-tab-Particles");await frames(5);
     await shot("pump-brush");
+    await run("fg-fx-follow");await run("fg-fx-follow");
+    await run("fg-fx-damage","18");await frames(3);
     await run("fg-fx-tab-Place");await frames(4);
     await run("forge-view");await frames(8);
     const strokeCount=await ev(()=>window.__forge.recipe().studio.effects.length);
@@ -665,6 +671,7 @@ async function worldTrials() {
     const ready=await h.until(async()=>await ev(n=>window.__forge.recipe().studio.effects.length>n,strokeCount),3500);
     const stroke=await ev(()=>window.__forge.recipe().studio.effects.at(-1));
     check("painted stroke records a single path",ready&&stroke.kind==="Paint"&&stroke.path?.length>0,stroke);
+    check("fire brush saves contact and damage",stroke.follow===1&&stroke.damage===18,stroke);
     if(ready){await page.keyboard.press("Control+z");await frames(8);}
     check("undo restores layout",await ev(n=>window.__forge.recipe().studio.effects.length===n,strokeCount),await h.forge());
     const gateIndex=await ev(()=>window.__forge.recipe().studio.effects.findIndex(s=>s.kind==="Gate"));
@@ -757,6 +764,7 @@ async function worldTrials() {
     check("F still activates the panel",(await promptText())!==label,await promptText());
     check("pump render clean",!h.errors.length,h.errors.slice(0,4));
     const sample=JSON.parse(readFileSync(join(DIST,"pump-dusk.json"),"utf8"));
+    sample.studio.effects.find(s=>s.kind==="Paint").damage=18;
     Object.assign(sample.studio.effects.filter(s=>s.kind==="Crate")[2],{x:-2700,y:4460,z:-6900,burn:3});
     const crane=sample.studio.effects.find(s=>s.kind==="Cable");
     const load=sample.studio.effects.findIndex(s=>s.kind==="Crate")+3;
@@ -772,10 +780,13 @@ async function worldTrials() {
     await trigger.frames(7);
     await trigger.shot("pump-burning");
     check("burned crate breaks",await trigger.until(async()=> (await hot()).boxes[2]===null,12000),await hot());
+    await trigger.ev(()=>window.__nswpTest.teleport(-2.7,-6.9));
+    check("flame heats player",await trigger.until(async()=> (await hot()).heatRate===18,3000),await hot());
     const pass=()=>trigger.ev(()=>window.__forge.canStand(0,-3.09));
     check("closed gate blocks entry",!await pass(),await trigger.forge());
     await trigger.ev(()=>window.__nswpTest.teleport(1.5,1));
     check("director lifts gate and extinguishes fire",await trigger.until(async()=>await pass()&&await trigger.ev(()=>window.__forge.effects().quenched===1),12000),await trigger.ev(()=>window.__forge.effects()));
+    check("quenched flame stops heat and light",await trigger.until(async()=>{const f=await hot();return f.heatRate===0&&f.firelight===-1},3000),await hot());
     check("trace records key crossing",await trigger.until(async()=> (await hot()).trace.some(e=>e.source==="timeline" && e.channel===7),5000),await hot());
     check("gate key drives a two-wheel hoist",await trigger.until(async()=> (await hot()).boxes[3]?.[1]>5.6,6000),await hot());
     await trigger.shot("pump-dusk");

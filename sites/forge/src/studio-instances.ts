@@ -31,6 +31,14 @@ class Batch {
       }
     }
   }
+  facets(add:(a:T.Vector3,b:T.Vector3,c:T.Vector3)=>void){
+    const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+    for(const copy of this.copies)if(!copy.motion)for(const mesh of this.levels[2]){
+      const g=mesh.geometry,pos=g.attributes.position,ix=g.index;
+      const vertex=(v:T.Vector3,i:number)=>v.fromBufferAttribute(pos,ix?ix.getX(i):i).applyMatrix4(copy.matrix);
+      for(let i=0;i<(ix?.count??pos.count);i+=3)add(vertex(a,i),vertex(b,i+1),vertex(c,i+2));
+    }
+  }
   add(matrix: T.Matrix4, scale: number,pose?:Pose) {
     const center = this.bounds.center.clone().applyMatrix4(matrix);
     const motion=pose?.track?new Motion({kind:"Valve",w:0,h:0,d:0,yaw:pose.yaw,track:pose.track,channel:pose.channel??0},new T.Vector3().setFromMatrixPosition(matrix)):undefined;
@@ -101,6 +109,9 @@ class Batch {
 }
 export class PlacedModels {
   private groups = new Map<string, Batch>();
+  facets(add:(a:T.Vector3,b:T.Vector3,c:T.Vector3)=>void){
+    for(const batch of this.groups.values())batch.facets(add);
+  }
   private sample = new ViewSample();
   private moving=new Set<Batch>();
   animate(dt:number,playing:boolean,signal:(c:number)=>boolean,selected?:Pose,preview?:number,send?:(channel:number,on:boolean)=>void){

@@ -413,7 +413,7 @@ export class Forge {
     this.displayed = { recipe, root: null, history: recipe.edits, revision: 0, saved: false };
     this.requested = recipe.edits.length;
     this.blockout = new Blockout(kit.scene, this.group, this.material);
-    this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio);
+    this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
     if(typeof window!=="undefined")window.addEventListener("keydown",e=>{
@@ -1042,6 +1042,7 @@ export class Forge {
     }
     this.displayed = { recipe: r, history, root, revision: this.displayed.revision + 1, saved };
     if(interfaceOnly){
+      if(previous.studio?.models!==r.studio?.models)this.fx.rebuildStrokes();
       if(this.showSigns)this.updateSign();
       else this.note();
       return true;

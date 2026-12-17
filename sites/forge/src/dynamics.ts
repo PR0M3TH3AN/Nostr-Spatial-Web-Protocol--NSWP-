@@ -168,6 +168,7 @@ export class Dynamics {
     if (!x.burn && !seconds) return;
     x.burn = seconds;
     x.m.userData.burning = seconds > 0;
+    x.m.userData.burnAge = seconds;
     if (x.tint) {
       const mat = (x.m as T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>).material;
       mat.color.copy(x.tint).multiplyScalar(1 - 0.85 * Math.min(1, seconds / (this.fx.list[x.id].burn || 12)));
@@ -198,7 +199,7 @@ export class Dynamics {
     if (!x.burn) {
       if (++x.check < 12) return;
       x.check = 0;
-      if (!this.fx.heatAt?.(p, 0.5 * Math.min(2, Math.max(x.m.scale.x, x.m.scale.y, x.m.scale.z)))) return;
+      if (!this.fx.heatAt?.(p, 0.5 * Math.min(2, Math.max(x.m.scale.x, x.m.scale.y, x.m.scale.z)), x.m)) return;
     }
     this.char(x, x.burn + step);
     if (x.burn >= duration) this.break(x);
