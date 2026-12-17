@@ -434,7 +434,8 @@ const detailsAhead = (camera: THREE.PerspectiveCamera) => {
   dir.y = 0;
   if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1);
   dir.normalize();
-  return { head, dir, yaw: THREE.MathUtils.radToDeg(Math.atan2(-dir.x, -dir.z)) };
+  // `|| 0`: straight ahead is 0, never -0.
+  return { head, dir, yaw: THREE.MathUtils.radToDeg(Math.atan2(-dir.x, -dir.z)) || 0 };
 };
 
 /** Where the panel goes in a headset: 1.1 m ahead, 0.75 m wide, its middle just below the eyes. */
