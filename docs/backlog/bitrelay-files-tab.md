@@ -15,3 +15,18 @@
   and the errors-with-context rule.
 - A file someone reported or a moderator held says so on its row.
 - BitLogin will ask once more to allow the upload and delete signatures; the PR says so.
+
+## One file manager, not two (2026-12-17)
+
+- **Asked next:** "And these same files can be seen and edited in our bitportal/bitlogin files?"
+- **What is true today:** BitLogin's Drive (packages/widget/src/drive) already keeps a person's files on Blossom
+  servers, private ones sealed (AES-GCM) before upload, with names and folders in an encrypted drive record (kind
+  30563). A blob listing on the relay would show those as nameless sealed bytes.
+- **So:** BitRelay's Files tab shows **BitLogin's Drive** (BitLogin's panel in its "files" mode, framed in the page
+  as the buy panel is), so names, folders and private files appear and are edited the same way everywhere: BitLogin,
+  BitPortal (which shows the same panel) and the relay. BitRelay adds only what is its own: the "Files: X of 1 GB"
+  meter, blossom.bitblocks.network as a server the Drive uses, and reported/held marks. Public files uploaded by
+  other apps, which the Drive does not name, are listed under it as "Other files on this server" by hash, type and
+  size, with Open and Delete.
+- **Needs from BitLogin:** relay.bitblocks.network allowed to frame the panel in "files" mode (it is "ask" only
+  today), and blossom.bitblocks.network offered as a Drive server.
