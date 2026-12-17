@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { Listing } from "../src/listing.js";
 import { buildWorldEvent, parseWorldEvent, type WorldInput } from "../src/world.js";
-import { costOf, playsOf, worldDetails } from "../src/world-details.js";
+import { comfortWords, costOf, hostOf, inputWords, playsOf, worldDetails } from "../src/world-details.js";
 
 const K = "a".repeat(64);
 const H = (c: string) => c.repeat(32);
@@ -46,9 +46,26 @@ describe("a world's details", () => {
   });
 
   it("say where it can be played, for a library's filters", () => {
-    expect(playsOf({ modes: ["immersive-vr", "inline-3d"], inputs: ["touch"] })).toEqual({ desktop: true, mobile: true, vr: true });
-    expect(playsOf({ modes: ["immersive-vr"], inputs: ["controllers"], perf: "standalone" })).toEqual({ desktop: false, mobile: false, vr: true });
-    expect(playsOf({ modes: [], inputs: [], perf: "mobile" })).toEqual({ desktop: true, mobile: true, vr: false });
+    expect(playsOf({ modes: ["immersive-vr", "inline-3d"] })).toEqual({ desktop: true, mobile: true, vr: true });
+    expect(playsOf({ modes: ["immersive-vr"], perf: "standalone" })).toEqual({ desktop: false, mobile: false, vr: true });
+    expect(playsOf({ modes: [], perf: "mobile" })).toEqual({ desktop: true, mobile: true, vr: false });
+    // `perf` is the weakest device it targets: one for a standalone headset or a desk still plays at a desk, not on a phone.
+    expect(playsOf({ modes: ["inline-3d"], perf: "standalone" })).toEqual({ desktop: true, mobile: false, vr: false });
+    expect(playsOf({ modes: ["inline-3d", "immersive-vr"], perf: "desktop" })).toEqual({ desktop: true, mobile: false, vr: true });
+    expect(worldDetails(read({ perf: "standalone" })).runsOn).toEqual(["desktop", "vr"]);
+  });
+
+  it("say its inputs, comfort and address in words", () => {
+    expect(inputWords({ inputs: ["keyboard-mouse", "controllers", "eye-tracking", "controllers"] })).toEqual(["keyboard and mouse", "controllers", "eye tracking"]);
+    expect(comfortWords({ comfort: { locomotion: "teleport", intensity: "low", seated: "supported" } })).toEqual(["teleport movement", "low intensity", "seated works"]);
+    expect(comfortWords({ comfort: { seated: "required" } })).toEqual(["played seated"]);
+    expect(comfortWords({ comfort: {} })).toEqual([]);
+    expect(hostOf("https://museum.example/")).toBe("museum.example");
+    expect(hostOf("https://worlds.example/museum/")).toBe("worlds.example/museum/");
+    const d = worldDetails(read({ comfort: { locomotion: "smooth", intensity: "medium", seated: "supported" } }));
+    expect(d).toMatchObject({ host: "museum.example", inputWords: ["controllers", "touch"], comfortWords: ["smooth movement", "medium intensity", "seated works"], intensity: "medium", seated: true });
+    expect(worldDetails(read()).seated).toBe(false);
+    expect(worldDetails(read()).intensity).toBeUndefined();
   });
 });
 
