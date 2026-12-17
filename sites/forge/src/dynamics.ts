@@ -1,5 +1,6 @@
 import R from "@dimforge/rapier3d-compat";
 import * as T from "three";
+import type { Route } from "./rigging.js";
 import type { Workshop } from "./fx.js";
 import type { Blockout } from "./blockout.js";
 
@@ -20,6 +21,30 @@ type Box = {
 const step = 1 / 60;
 const up = new T.Vector3(0, 1, 0);
 export class Dynamics {
+  private ropes: { route: Route; a?: Box; b?: Box }[] = [];
+  private pullA = new T.Vector3();
+  private pullB = new T.Vector3();
+  private pull(active: (channel: number) => boolean) {
+    for (const { route, a, b } of this.ropes) {
+      const s = route.site;
+      if (!route.update(this.fx.fixtures)) continue;
+      route.wind(step, !!s.channel && active(s.channel));
+      const excess = route.length() - route.available;
+      if (excess <= 0) continue;
+      const va = this.pullA.subVectors(route.guideA ?? route.b, route.a).normalize();
+      const vb = this.pullB.subVectors(route.guideB ?? route.a, route.b).normalize();
+      const inv = (a?.body.invMass() ?? 0) + (b?.body.invMass() ?? 0);
+      if (!inv) continue;
+      const speed = (a ? va.dot(a.body.linvel()) : 0) + (b ? vb.dot(b.body.linvel()) : 0);
+      // Unilateral spring. Never push when slack. Bound correction under
+      // contradictory pins, collision or a player pulling on the other end.
+      const rate = 4 + s.tension! * 0.26;
+      const impulse = T.MathUtils.clamp(step * rate * (rate * excess - 1.65 * speed), 0, 2) / inv;
+      if (!impulse) continue;
+      a?.body.applyImpulse(va.multiplyScalar(impulse), true);
+      b?.body.applyImpulse(vb.multiplyScalar(impulse), true);
+    }
+  }
   private world = new R.World({ x: 0, y: -9.81, z: 0 });
   private boxes: Box[] = [];
   private moving: Box[] = [];
@@ -108,8 +133,17 @@ export class Dynamics {
         tint: (m as T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>).material?.color.clone(),
       });
     }
+    for (const cable of fx.cables ?? []) {
+      const route = cable.route,
+        s = route.site;
+      if (!s.tension || s.pinA === s.pinB) continue;
+      const a = this.boxes.find((x) => x.id + 1 === s.pinA),
+        b = this.boxes.find((x) => x.id + 1 === s.pinB);
+      if (a || b) this.ropes.push({ route, a, b });
+    }
   }
   dispose() {
+    for (const { route } of this.ropes) route.reel = 0;
     this.world.free();
     for (const x of this.boxes) {
       const { m, id } = x;
@@ -234,6 +268,7 @@ export class Dynamics {
         if (target && !x.broken) this.spring(x, target);
         x.old.copy(x.body.linvel());
       }
+      this.pull(active);
       this.world.step();
       for (const x of this.boxes) {
         if (x.broken || x.body.isSleeping()) continue;

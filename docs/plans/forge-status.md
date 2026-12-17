@@ -15,7 +15,8 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [ ] Separate commanded state from travel finished, jammed and locked feedback.
 - [x] Simulate up to 12 crates, stacking, pushes, break effects and room pose sharing. Pin visual cables with adjustable sag, thickness, braid, color, moving endpoints and one pulley.
 - [x] Pick up and release crates with Use or right grip, float or sink in water, catch fire, extinguish and burn away. Share crate settings through effect stamps and simulate handoff with mock peers.
-- [ ] Test real peers, projectile pushes and host changes. Share signals and timeline state with late joiners. Add arbitrary colliders, fractured pieces, load-bearing rope constraints, tension, multiple pulleys and working hoists.
+- [x] Let a tensioned cable support a crate, guide it over one or two pulleys and reel it in with a channel. Cables do not collide or apply torque.
+- [ ] Test real peers, projectile pushes and host changes. Share signals and timeline state with late joiners. Add arbitrary colliders, fractured pieces and rope collision.
 - [x] Add stained glass, one baked room probe, a cached local spotlight shadow, indoor and canopy shade, and embedded seven-channel material maps. Default to detailed trees with distance budgets and a personal low-poly switch.
 - [x] Bake local contact shading around structural brushes, shade moving fixtures and tune firelight separately.
 - [ ] Compare the same indoor/outdoor route on Quest 3S with high and low detail. Check leaf shimmer, light leaks, shadow updates, flame overdraw and thermal stability before adding more probes, live shadows or high-resolution packs.

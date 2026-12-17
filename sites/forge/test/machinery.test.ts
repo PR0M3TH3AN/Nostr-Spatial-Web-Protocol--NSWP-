@@ -242,3 +242,49 @@ it("floats, extinguishes and burns portable wood, with optional fireproof weight
   expect(fixtures.get(0)?.visible).toBe(true);
   expect(fixtures.get(0)?.userData.burning).toBe(false);
 });
+
+it("reels a load through two guides, pays out, and disconnects a broken load", async () => {
+  await ready;
+  const spec = {
+    ...site("Cable"),
+    x: 0,
+    y: 5000,
+    z: 0,
+    pulley: 3000,
+    second: [2000, 3000, 0],
+    pinB: 1,
+    slack: 0,
+    tension: 100,
+    winch: 1800,
+    speed: 1200,
+    channel: 2,
+  };
+  const list = sites([{ ...site("Crate"), x: 2000, y: 5000, fracture: 9 }, spec])!;
+  expect(() => sites([{ ...spec, second: [3] }])).toThrow();
+  expect(() => sites([{ ...spec, tension: 105 }])).toThrow();
+  expect(readEffects({ stamp: list[1] }).stamp).toEqual({ ...list[1], y: 0, pinB: 0, pinA: 0 });
+  const m = new T.Object3D();
+  m.scale.setScalar(0.7);
+  m.position.set(2, 5, 0);
+  const fixtures = new Map([[0, m]]),
+    line = new LineRig(list[1], new T.Group(), list);
+  const fx = { list, fixtures, hit: vi.fn(), cables: [line] } as unknown as Workshop;
+  const sim = new Dynamics(fx, { fixedShapes() {}, soil: () => 4000 } as unknown as Blockout);
+  const run = (on: boolean) => {
+    for (let i = 0; i < 180; i++) sim.advance(1 / 60, (ch) => ch === 2 && on);
+    line.update(fixtures);
+  };
+  run(false);
+  expect(m.position.y).toBeCloseTo(5, 1);
+  run(true);
+  expect(m.position.y).toBeCloseTo(6.8, 1);
+  expect(line.line.count).toBe(18);
+  run(false);
+  expect(m.position.y).toBeCloseTo(5, 1);
+  sim.impulse(0, new T.Vector3(10, 0, 0));
+  run(true);
+  expect(line.line.visible).toBe(false);
+  sim.dispose();
+  line.update(fixtures);
+  expect(line.line.visible).toBe(true);
+});

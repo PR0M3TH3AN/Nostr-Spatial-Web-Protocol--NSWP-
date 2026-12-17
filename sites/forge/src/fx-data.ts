@@ -68,6 +68,10 @@ export type Site = {
   braid?: (typeof cables)[number];
   color?: number;
   pulley?: number;
+  second?: number[];
+  tension?: number;
+  winch?: number;
+  speed?: number;
   track?: Track;
   feather?: number;
   force?: number;
@@ -251,6 +255,8 @@ export function sites(list?: Site[]) {
   if (list.filter((p) => p.kind === "Crate").length > 12) throw Error("Use up to 12 dynamic crates.");
   return list.map((p): Site => {
     if (p.kind === "Cable" && (!Array.isArray(p.end) || p.end.length !== 3)) throw Error("Missing cable endpoint.");
+    if (p.kind === "Cable" && p.second !== undefined && (!Array.isArray(p.second) || p.second.length !== 3))
+      throw Error("Invalid second pulley.");
     if (p.kind === "Crate" && Math.max(p.w, p.d, p.h) > 4000) throw Error("Crates are up to four metres wide.");
     if (
       p.path !== undefined &&
@@ -283,6 +289,10 @@ export function sites(list?: Site[]) {
             braid: pick(cables, p.braid ?? "Hemp"),
             color: n(p.color ?? 0xb59968, 0, 0xffffff),
             pulley: n(p.pulley ?? 0, 0, 15000),
+            ...(p.second !== undefined ? { second: p.second.map((x) => n(x, -32000, 32000)) } : {}),
+            ...(p.tension !== undefined ? { tension: n(p.tension, 0, 100) } : {}),
+            ...(p.winch !== undefined ? { winch: n(p.winch, 0, 16000) } : {}),
+            ...(p.speed !== undefined ? { speed: n(p.speed, 50, 5000) } : {}),
           }
         : {}),
       ...(p.track ? { track: track(p.track) } : {}),

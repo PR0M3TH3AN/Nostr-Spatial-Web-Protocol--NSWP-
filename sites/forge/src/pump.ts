@@ -52,7 +52,7 @@ export function pumpHouse(dusk = false) {
     seed: 193,
     terrain: { heightMm: 0 },
     studio: {
-      inputs: { vr: 'A' },
+      inputs: { vr: "A" },
       surface: "natural",
       sun: 252,
       sky: 0x94c6de,
@@ -118,6 +118,7 @@ export function pumpHouse(dusk = false) {
         place("Emitter", 2610, 5130, -8570, { channel: 4, burst: "Fire" }),
         place("Lift", -5550, 4090, -3860, { channel: 5 }),
         place("Cable", -4300, 7840, -3860, {
+          second: [-1250, 270, 0],
           end: [-1450, -3000, 0],
           pinB: 18,
           slack: 2,
@@ -128,7 +129,7 @@ export function pumpHouse(dusk = false) {
         place("Crate", 3800, 4360, 960),
         place("Crate", 3800, 5070, 960, { fracture: 5 }),
         place("Crate", 4550, 4360, 960),
-        place("Crate", 8000, 4400, -3500, {yaw:25, buoyancy:165}),
+        place("Crate", 8000, 4400, -3500, { yaw: 25, buoyancy: 165 }),
       ],
       decals: [
         { kind: "Hazard", x: 0, y: 4100, z: -3680, normal: [0, 1000, 0], size: 1500, angle: 0 },

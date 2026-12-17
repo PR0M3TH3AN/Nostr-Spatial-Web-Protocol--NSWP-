@@ -19,7 +19,7 @@ const up = new T.Vector3(0, 1, 0);
 export class Workshop {
   readonly sound: MachineSound;
   private stains = new Map<number, number>();
-  private cables: LineRig[] = [];
+  readonly cables: LineRig[] = [];
   readonly fixtures = new Map<number, T.Object3D>();
   private spin = new Map<number, number>();
   readonly probe = new LocalReflection();
@@ -255,7 +255,7 @@ export class Workshop {
     this.motions = [];
     this.gusts = [];
     this.fixtures.clear();
-    this.cables = [];
+    this.cables.length = 0;
     this.root.clear();
     this.marker.clear();
     this.solids = [];
@@ -265,7 +265,7 @@ export class Workshop {
     for (const [id, s] of this.nodes.entries()) {
       const point = pos(s);
       if (s.kind === "Cable") {
-        this.cables.push(new LineRig(s, this.root));
+        this.cables.push(new LineRig(s, this.root, this.nodes));
         continue;
       }
       if (s.kind === "Sound") {

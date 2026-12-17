@@ -692,6 +692,10 @@ async function worldTrials() {
     check("pump render clean",!h.errors.length,h.errors.slice(0,4));
     const sample=JSON.parse(readFileSync(join(DIST,"pump-dusk.json"),"utf8"));
     Object.assign(sample.studio.effects.filter(s=>s.kind==="Crate")[2],{x:-2700,y:4460,z:-6900,burn:3});
+    const crane=sample.studio.effects.find(s=>s.kind==="Cable");
+    const load=sample.studio.effects.findIndex(s=>s.kind==="Crate")+3;
+    Object.assign(crane,{x:6600,y:5000,z:-3500,pinB:load+1,pulley:2700,second:[1400,2700,0],slack:0,tension:100,winch:1450,speed:1500,channel:7});
+    Object.assign(sample.studio.effects.find(s=>s.kind==="Gate").track,{keys:[{at:50,dx:0,dy:1500,dz:0,signal:7}]});
     sample.studio.zones=[1,2].map(channel=>({id:"bbbbbbbbbbb"+channel,kind:"trigger",x:1500,y:3900,z:1000,w:1500,h:2500,d:1500,yaw:0,channel}));
     files.set("/recipes/pump.json",JSON.stringify(sample));
     const trigger=await open(ctx,"?recipe=/recipes/pump.json");
@@ -706,6 +710,7 @@ async function worldTrials() {
     check("closed gate blocks entry",!await pass(),await trigger.forge());
     await trigger.ev(()=>window.__nswpTest.teleport(1.5,1));
     check("director lifts gate and extinguishes fire",await trigger.until(async()=>await pass()&&await trigger.ev(()=>window.__forge.effects().quenched===1),12000),await trigger.ev(()=>window.__forge.effects()));
+    check("gate key drives a two-wheel hoist",await trigger.until(async()=> (await hot()).boxes[3]?.[1]>5.6,6000),await hot());
     await trigger.shot("pump-dusk");
     check("trigger scene clean",!trigger.errors.length,trigger.errors.slice(0,4));
     await ctx.close();

@@ -371,6 +371,78 @@ export function effectTools(
     wire,
   );
   slider(
+    "tension",
+    "Tension · 0 visual only",
+    () => cur().tension ?? 0,
+    (v) => edit({ tension: v }),
+    0,
+    100,
+    "%",
+    wire,
+  );
+  const loaded = () => wire() && !!cur().tension;
+  slider(
+    "winch",
+    "Reel in on signal",
+    () => cur().winch ?? 0,
+    (v) => edit({ winch: v }),
+    0,
+    16000,
+    " mm",
+    loaded,
+  );
+  slider(
+    "reel",
+    "Winch speed",
+    () => cur().speed ?? 900,
+    (v) => edit({ speed: v }),
+    50,
+    5000,
+    " mm/s",
+    () => loaded() && !!cur().winch,
+  );
+  slider(
+    "line-channel",
+    "Winch channel · 0 idle",
+    () => cur().channel,
+    (v) => edit({ channel: v }),
+    0,
+    16,
+    "",
+    () => loaded() && !!cur().winch,
+  );
+  row(
+    "wheel2",
+    "Second pulley",
+    () =>
+      edit({
+        second: cur().second
+          ? undefined
+          : [
+              Math.max(-32000, Math.min(32000, cur().end![0])),
+              cur().pulley!,
+              Math.max(-32000, Math.min(32000, cur().end![2])),
+            ],
+      }),
+    () => wire() && !!cur().pulley,
+    () => !!cur().second,
+  );
+  for (let i = 0; i < 3; i++)
+    slider(
+      "wheel2-" + i,
+      "Second wheel · " + "XYZ"[i],
+      () => cur().second?.[i] ?? 0,
+      (v) => {
+        const second = cur().second!.slice();
+        second[i] = v;
+        return edit({ second });
+      },
+      -32000,
+      32000,
+      " mm",
+      () => wire() && !!cur().pulley && !!cur().second,
+    );
+  slider(
     "gauge",
     "Thickness",
     () => cur().gauge ?? 22,
