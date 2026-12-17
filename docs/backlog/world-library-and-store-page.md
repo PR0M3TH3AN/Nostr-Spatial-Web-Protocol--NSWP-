@@ -1,4 +1,4 @@
-# A library of worlds on BitPortal's site, with a store page for each
+# Library: the worlds on BitPortal's site, with a store page for each
 
 - **Asked:** 2026-12-16, by the owner: "can we have a page on the main bitportal website that does not display the doors
   like doors but shows them more like a steam library? Sorted by keywords, features, Desktop mode, modile, VR etc. And we
