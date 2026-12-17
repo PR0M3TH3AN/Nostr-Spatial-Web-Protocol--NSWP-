@@ -6,6 +6,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **`keepStill(group)` (from `nswp-sdk/three`): still scenery left out of three's walk each frame** (the performance session, 2026-12-16; `still.ts`). Three works out where every object is every frame, moved or not, and the time is in visiting each one: BitPortal's Cyberspace hall is 614 objects, about 0.8 ms of a 4.5 ms headset frame at a phone's speed. A group kept still is walked again only the frame after it, what it stands in or anything inside it (`moved()`, or something added) changes. Cyberspace's 359-object hall kept still: the walk 0.8 → 0.4 ms a frame at a phone's speed, every object where three puts it. A move inside without `moved()` is found within 60 frames, named on the console, and the group goes back to three's walk. Opt-in; nothing drawn changes.
 
+## 0.167.0
+
+- **The kit's plugin, cut for kit 0.167.0** (`plugins/bitportal-kit/`, version 0.167.0): changed since kit 0.166.1: make-an-item. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
+- **The headset's menu leaves More its own line where the flat menu wraps it** (`laySheet`). A said line with the rest behind More: where More doesn't fit after the words, the flat strip grows a line, and the headset's sheet now does too, so its rows and note stand where the flat sheet's do. headset-menu-same now gives the drawing the words shown, not the whole line, as the headset's own drawing is given them; its `note.y` check passes again.
+
 - **The menu's tab strip shows only whole tabs** (BitPortal's stranger walk, 2026-12-16; `ui/tabs-whole.ts`). At 375 wide the strip read "Travel, You, Room, Pe…" by the › arrow and looked broken. A tab not wholly clear of an arrow is now faded out entirely, flat and in a headset, so the row ends on a whole tab with the arrow standing clear; the headset offers a ray only the tabs it draws.
 
 - **The room's key on the bar says "Join room" and "Leave room"** (BitPortal's stranger walk, 2026-12-16). Inside a world, "Leave" alone read as leaving the world: a stranger pressed it to go home, stayed put, and then saw "Join". Home already comes before it on the bar. Its words in the menu ("Join the room", "Leave the room") are as they were. `docs/backlog/room-key-says-room.md`.

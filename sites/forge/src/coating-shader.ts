@@ -87,9 +87,12 @@ export class CoatingShader {
        vec2 freq=coatFreq[slotId];
        uv=mat2(m.x,m.y,-m.y,m.x)*uv*k.y+vec2(17.,41.)*m.z;
        if(m.w>0.)uv+=(texture2D(coatNoise,uv*.097).rg-.5)*m.w*2.;
-       vec2 g=texture2D(coatNoise,uv*.24).rg;
+       vec2 dx=dFdx(uv),dy=dFdy(uv);
+       float footprint=length(abs(dx)+abs(dy));
+       if(footprint>=.32)return 0.;
+       vec2 g=textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
        float f=g.g;
-       if(k.x>9.5)f=texture2D(coatTile,uv).r;
+       if(k.x>9.5)f=textureGrad(coatTile,uv,dx,dy).r;
        else if(k.x>8.5)f=1.-abs(g.r+g.g*.35-.67)*2.;
        else if(k.x>7.5)f=smoothstep(.05,.48,length(fract(uv*2.+g*.44)-.5));
        else if(k.x>6.5)f=.5+.46*sin(length(uv*vec2(1.,.22))*32.+g.r*6.);
@@ -99,8 +102,8 @@ export class CoatingShader {
        else if(k.x>2.5)f=1.-smoothstep(.35,.54,length(fract(uv*3.+g*.15)-.5));
        else if(k.x>1.5)f=.5+.42*sin(uv.y*29.+g.r*5.);
        else if(k.x>.5)f=smoothstep(.005,.09,abs(g.r-.5+.06*(g.g-.5)))*.87;
-       if(freq.y>0.)f+=(texture2D(coatNoise,uv*.93).r-.5)*freq.y;
-       return clamp((f-.5)*freq.x,-.5,.5)*(1.-smoothstep(.045,.32,length(fwidth(uv))));
+       if(freq.y>0.)f+=(textureGrad(coatNoise,uv*.93,dx*.93,dy*.93).r-.5)*freq.y;
+       return clamp((f-.5)*freq.x,-.5,.5)*(1.-smoothstep(.045,.32,footprint));
      }
    ` +
       shader.fragmentShader.replace(

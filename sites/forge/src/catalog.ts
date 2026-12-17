@@ -71,8 +71,9 @@ export const waters = {
   Plasma: [0x9956e8, 0x381b62, 0x62d4cb],
 } as const;
 export type WaterStyle = keyof typeof waters;
+import {garden,oakStyles,type Garden} from "./growth.js";
 export type Paint = Record<Finish, number> & Finishes & {
-  grass: number[]; rock: number[];
+  grass: number[]; rock: number[]; garden?:Garden;
   geology?: Geology;
   soil?: number[];
   water?: WaterStyle;
@@ -101,6 +102,7 @@ export function paint(p: Paint): Paint {
   return {
     gray: bounded(p.gray, 0xffffff), orange: bounded(p.orange, 0xffffff), grass: rgb(p.grass), rock: rgb(p.rock),
     ...coatings(p),
+    ...(p.garden!==undefined?{garden:garden(p.garden)}:{}),
     ...(p.angle!==undefined?{angle:bounded(p.angle,90)}:{}),
     ...(p.earthAngle!==undefined?{earthAngle:bounded(p.earthAngle,90)}:{}),
     ...(p.blend!==undefined?{blend:bounded(p.blend,45)}:{}),
@@ -183,6 +185,10 @@ export const collections: Collection[] = [
   {v:1,name:"Highlands",paint:{...original,geology:highland},build:construction[0].settings,raise:4000,dig:2000},
   {v:1,name:"Badlands",paint:{...original,cliff:35,bedding:75,geology:{...highland,stone:"sandstone",soil:"clay",cover:"desert",snow:25000,damp:0,accent:"ripples"}},build:construction[0].settings,raise:4000,dig:1750},
   {v:1,name:"Moraine",paint:{...original,cliff:35,geology:{...highland,stone:"slate",cover:"ice",soil:"talus",accent:"snow",snow:9000}},build:construction[0].settings,raise:3500,dig:3000},
+  ...oakStyles.slice(1).map((style,index):Collection=>({
+    v:1,name:"Oak "+style,build:construction[0].settings,raise:1500,dig:1500,
+    paint:{...original,garden:{oak:{style:index+1,roots:105,seed:73}}},
+  })),
 ];
 
 function checked(c: Collection): Collection {

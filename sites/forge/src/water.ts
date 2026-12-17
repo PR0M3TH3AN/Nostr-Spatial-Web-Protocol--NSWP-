@@ -235,7 +235,13 @@ export class Water {
         vec2 uv=wall?vec2((p.x+p.z)*.74,p.y*.15+seconds*.83):p.xz*.8/wave.y-flow.xy*seconds*speed;
         if(!wall)uv-=forgeDrift*wave.z*(1.-min(1.,length(flow.xy)));
         vec4 a=texture2D(grain,uv+vec2(.023,.011)*seconds);
-        vec4 b=texture2D(grain,uv.yx*1.72-vec2(.014,.026)*seconds);
+        // Fade the fine chop as its wave pattern falls below a few pixels.
+        // Keep depth, banks, reflections and the large current at every scale.
+        vec2 chop=uv.yx*1.72-vec2(.014,.026)*seconds;
+        vec2 chopDx=dFdx(chop),chopDy=dFdy(chop);
+        float fine=1.-smoothstep(.045,.28,length(abs(chopDx)+abs(chopDy)));
+        vec4 b=vec4(.5);
+        if(fine>0.)b=mix(b,textureGrad(grain,chop,chopDx,chopDy),fine);
         vec2 coast=texture2D(shoreMap,p.xz/64.+.5).rg;
         vec3 v=normalize(eye);
         vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));

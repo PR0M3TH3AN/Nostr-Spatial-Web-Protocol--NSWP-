@@ -1,0 +1,198 @@
+import { oakStyles, growthRanges, type Growth } from "./growth.js";
+import { pavements, streets, lines } from "./road-data.js";
+import { original } from "./catalog.js";
+import type { appearance } from "./appearance-tools.js";
+import type { Forge } from "./forge.js";
+import type { Studio } from "./voxel/studio.js";
+import type { UiAction } from "nswp-sdk/ui";
+
+type Add = (a: UiAction) => void;
+type Slider = ReturnType<typeof appearance>["slider"];
+type Change = (fn: (s: Studio) => void) => Promise<void>;
+
+export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
+  const b = f.blockout;
+  const species = () => (b.seed === "erase" ? "oak" : b.seed);
+  const disabled = () => b.tool !== "plant" || b.seed === "erase";
+  const current = () => b.selectedPlant?.form ?? b.state.paint?.garden?.[species()] ?? {};
+  const write = (patch: Growth) =>
+    change((s) => {
+      const p = s.plants?.find((q) => q.form && q.x * 65536 + q.z === b.specimen);
+      const next = { ...current(), ...patch };
+      if (p) p.form = next;
+      else s.paint = { ...(s.paint ?? original), garden: { ...s.paint?.garden, [species()]: next } };
+    });
+  let expanded = false;
+  add({
+    id: "fg-plant-pick",
+    hidden: disabled,
+    label: () => (b.pickPlant ? "Tap base · Cancel" : b.selectedPlant ? "Choose another" : "Make unique · Pick"),
+    on: () => b.pickPlant,
+    act() {
+      b.pickPlant = !b.pickPlant;
+      b.specimen = undefined;
+      expanded = b.pickPlant;
+      f.note();
+    },
+  });
+  add({
+    id: "fg-plant-design",
+    hidden: () => disabled() || b.pickPlant,
+    label: () => (b.selectedPlant ? "Edit species instead" : (expanded ? "Close" : "Design") + " · All " + species()),
+    on: () => expanded || !!b.selectedPlant,
+    act() {
+      if (b.selectedPlant) {
+        b.specimen = undefined;
+        expanded = true;
+      } else expanded = !expanded;
+      f.note();
+    },
+  });
+  const closed = () => disabled() || b.pickPlant || (!expanded && !b.selectedPlant);
+  for (const [style, label] of oakStyles.entries())
+    add({
+      id: "fg-plant-style-" + style,
+      label: "Oak · " + label,
+      hidden: () => disabled() || b.pickPlant || species() !== "oak",
+      on: () => (current().style ?? 0) === style,
+      act: () => write({ style }),
+    });
+  const customOak = () => species() === "oak" && !!current().style;
+  add({
+    id: "fg-plant-fixed",
+    label: "Match seed exactly",
+    hidden: () => closed() || !customOak(),
+    on: () => !!current().fixed,
+    act: () => write({ fixed: current().fixed ? 0 : 1 }),
+  });
+  add({
+    id: "fg-plant-promote",
+    label: "Use as shared oak design",
+    hidden: () => disabled() || !b.selectedPlant || !customOak(),
+    act: () =>
+      change((s) => {
+        const paint = s.paint ?? original;
+        s.paint = { ...paint, garden: { ...paint.garden, oak: { ...current() } } };
+      }),
+  });
+  const names: Record<Exclude<keyof Growth, "style" | "fixed">, string> = {
+    forks: "Main limbs",
+    droop: "Branch droop",
+    crown: "Leaf cover",
+    seed: "Seed",
+    height: "Height",
+    spread: "Spread",
+    lean: "Lean",
+    hue: "Leaf hue",
+    density: "Density",
+    roots: "Root spread",
+    twist: "Twist",
+    root: "Root number",
+    reach: "Root length",
+    bend: "Root angle",
+  };
+  for (const k of Object.keys(names) as (keyof typeof names)[]) {
+    const [min, max, base] = growthRanges[k];
+    const hidden = () =>
+      closed() ||
+      (["forks", "droop", "crown"].includes(k) && !customOak()) ||
+      (k === "twist" && b.seed === "grass") ||
+      (["roots", "root", "reach", "bend"].includes(k) && (b.seed === "grass" || b.seed === "fern")) ||
+      (["root", "reach", "bend"].includes(k) && !current().roots);
+    slider(
+      "fg-plant-shape-" + k,
+      names[k],
+      hidden,
+      () => current()[k] ?? base,
+      (n) => write({ [k]: n }),
+      max,
+      min,
+      (n) =>
+        String(n) +
+        (["twist", "hue", "bend"].includes(k) ? "°" : ["seed", "root", "density", "forks"].includes(k) ? "" : "%"),
+    );
+  }
+  add({
+    id: "fg-plant-rejoin",
+    label: () => (b.selectedPlant?.detached ? "Return to forest" : "Rejoin species"),
+    hidden: () => !b.selectedPlant || disabled(),
+    act: () =>
+      change((s) => {
+        const p = s.plants?.find((q) => q.form && q.x * 65536 + q.z === b.specimen);
+        if (p?.detached) s.plants = s.plants!.filter((q) => q !== p);
+        else if (p) {
+          delete p.form;
+          if (p.scale && p.scale < 20) p.scale = 20;
+        }
+        b.specimen = undefined;
+        expanded = false;
+      }),
+  });
+  add({
+    id: "fg-plant-reset",
+    label: "Reset species",
+    hidden: () => closed() || !!b.selectedPlant || !b.state.paint?.garden?.[species()],
+    act: () =>
+      change((s) => {
+        const g = s.paint!.garden!;
+        delete g[species()];
+        if (!Object.keys(g).length) delete s.paint!.garden;
+      }),
+  });
+}
+export function roadTools(f: Forge, add: Add, slider: Slider, refresh: () => void) {
+  const b = f.blockout;
+  const hidden = () => b.tool !== "land" || b.layer !== "road";
+  const width = (n: number) => n / 10 + " m";
+  slider(
+    "fg-road-width",
+    "Road width",
+    () => hidden() && !(b.tool === "land" && b.layer === "unroad"),
+    () => Math.round(b.roadRadius / 50),
+    async (n) => {
+      b.roadRadius = n * 50;
+      refresh();
+    },
+    240,
+    5,
+    width,
+  );
+  for (const surface of streets)
+    add({
+      id: "fg-road-" + surface,
+      kind: "swatch",
+      hidden,
+      label: surface === "cobble" ? "Cobblestone" : surface[0].toUpperCase() + surface.slice(1),
+      color: () =>
+        "#" + (b.state.paint?.finishes?.[surface]?.color ?? pavements[surface]).toString(16).padStart(6, "0"),
+      on: () => b.road.surface === surface,
+      act() {
+        b.road.surface = surface;
+        refresh();
+      },
+    });
+  slider(
+    "fg-road-walk",
+    "Sidewalk each side",
+    hidden,
+    () => Math.round(b.road.walk / 100),
+    async (n) => {
+      b.road.walk = n * 100;
+      refresh();
+    },
+    30,
+    0,
+    width,
+  );
+  for (const line of lines)
+    add({
+      id: "fg-road-line-" + line.toLowerCase(),
+      label: "Line · " + line,
+      on: () => b.road.line === line,
+      hidden,
+      act() {
+        b.road.line = line;
+        refresh();
+      },
+    });
+}

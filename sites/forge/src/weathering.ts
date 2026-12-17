@@ -1,3 +1,5 @@
+import {slots} from "./environment.js";
+import {pavements,streets} from "./road-data.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
 import {banks} from "./environment.js";
 import {highland,stones,soils,covers,mineralColors} from "./geology.js";
@@ -54,6 +56,7 @@ export function weatherTile() {
 // Three base lookups. Geological palettes sample the same tile once more
 // for near detail. No second pass, extra geometry or per-frame CPU work.
 export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = false,coating=new CoatingShader()) {
+  const roads={value:null as T.DataTexture|null},roadOn={value:false},streetColors=streets.map(k=>new T.Color(pavements[k]));
   const map = { value: null as T.DataTexture|null }, enabled={value:false};
   const kind=new T.Vector4(-1,0,0,0),climate=new T.Vector4(), geological=new T.Color(), sediment=new T.Color(), carpet=new T.Color(), accent=new T.Color();
   const shoreColor=new T.Color(),bedColor=new T.Color(),surfaceStyle=new T.Vector2();
@@ -70,7 +73,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     Object.assign(shader.uniforms, {
       forgeShore:{value:shoreColor},forgeBottom:{value:bedColor},forgeStyle:{value:surfaceStyle},
       forgeKinds:{value:kind},forgeClimate:{value:climate},forgeBedrock:{value:geological},forgeSediment:{value:sediment},forgeCarpet:{value:carpet},forgeAccent:{value:accent},
-      forgeLayers:map, forgePainted:enabled, forgeSand:{value:beach}, forgeDeep:{value:lake},
+      forgeRoads:roads,forgeRoadOn:roadOn,forgeStreet: {value:streetColors},forgeLayers:map, forgePainted:enabled, forgeSand:{value:beach}, forgeDeep:{value:lake},
       forgeGrass: { value: grass },
       forgeRock: { value: rock },
       forgeSoil: { value: soil },
@@ -100,7 +103,9 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       uniform bool forgePainted;
       uniform vec4 forgeKinds,forgeClimate;
       uniform vec3 forgeBedrock,forgeSediment,forgeCarpet,forgeAccent;
-      uniform sampler2D forgeLayers;
+      uniform sampler2D forgeLayers,forgeRoads;
+      uniform bool forgeRoadOn;
+      uniform vec3 forgeStreet[5];
       uniform vec3 forgeSand,forgeDeep,forgeShore,forgeBottom;
       uniform vec2 forgeStyle;
       uniform vec3 forgeGrass, forgeRock, forgeSoil;
@@ -142,8 +147,9 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         // Distance is in view space, accounting for the tabletop's scale via derivatives.
         vec2 fineUV=vec2(.83*p.x+.67*p.z,.79*p.z-.48*p.x+.94*p.y);
         float closeUp=(1.-smoothstep(6.,22.,length(vViewPosition)))*(1.-smoothstep(.015,.12,length(fwidth(fineUV))));
-        vec4 gritTile=texture2D(forgeWeather,fineUV);
-        float grainHeight=gritTile.g-.5;
+        vec2 gritDx=dFdx(fineUV),gritDy=dFdy(fineUV);
+        float grainHeight=0.;
+        if(closeUp>0.)grainHeight=textureGrad(forgeWeather,fineUV,gritDx,gritDy).g-.5;
         forgeShade=(1.-.40*cavity)*(1.+.34*grainHeight*closeUp);
         forgeHeight=closeUp*(grainHeight*.005+(bed.b-.5)*.018*slope+(seam.r-.5)*.009);
         forgeHeight*=terrainCoverage;
@@ -249,7 +255,37 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       vec2 coatUV=mix(p.xz,vec2(dot(p.xz,vec2(.67,.74)),p.y),smoothstep(.45,.7,1.-abs(vUp)));
       float coatWeight=terrainCoverage;
       float coatShade=forgeShade;
+      float stripe=0.;
+      if(forgeRoadOn){
+        vec4 route=texture2D(forgeRoads,p.xz/64.+.5);
+        float coverage=route.g*smoothstep(.22,.58,vUp);
+        vec2 roadDx=dFdx(p.xz),roadDy=dFdy(p.xz);
+        float fadeDetail=1.-smoothstep(.04,.32,length(abs(roadDx)+abs(roadDy)));
+        if(coverage>0.){
+          int id=clamp(int(route.r*255.+.5)-1,0,4);
+          vec3 base=forgeStreet[id];
+          float relief=0.;
+          if(fadeDetail>0.){
+            float grain=textureGrad(forgeWeather,p.xz*.91,roadDx*.91,roadDy*.91).g-.5;
+            relief=id==2?grain*.9:id==1?fleck+grain*.25:grain*.14;
+            if(id==3||id==4){
+              vec2 cell=p.xz*(id==3?vec2(2.8,4.8):vec2(.83));
+              if(id==3)cell.x+=mod(floor(cell.y),2.)*.5;
+              vec2 edge=abs(fract(cell)-.5);
+              float joint=smoothstep(id==3?.41:.47,.5,max(edge.x,edge.y));
+              relief-=.45*joint;
+            }
+          }
+          diffuseColor.rgb=mix(diffuseColor.rgb,base*(1.+relief*fadeDetail)*forgeShade,coverage);
+          coatSlot=id+${slots.indexOf("asphalt")};
+          coatWeight=coverage;
+          stackWeight=1.;
+          forgeHeight=mix(forgeHeight,relief*.009*fadeDetail,coverage);
+          stripe=route.b*coverage;
+        }
+      }
       ${layerGLSL}
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.9,.72)*forgeShade,stripe);
       #include <alphamap_fragment>`,
       ).replace("#include <normal_fragment_maps>",`
       #include <normal_fragment_maps>
@@ -260,10 +296,12 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   };
   return Object.assign(mat, {
     coating,
+    roads(texture:T.DataTexture|null){roads.value=texture;roadOn.value=!!texture;},
     layers(texture:T.DataTexture|null){map.value=texture;enabled.value=!!texture;},
     paint(p: Paint,heading=90,horizon?:T.Color,prepared=false) {
       if(!prepared)coating.apply(p,horizon);
       const f=p.finishes,w=p.waterFX,auto=banks(p.water??"Lagoon");
+      streets.forEach((k,i)=>streetColors[i].setHex(f?.[k]?.color??pavements[k]));
       const shore=w?.shore??auto.shore,bottom=w?.bed??auto.bed;
       shoreColor.setHex(f?.shore?.color??mineralColors[shore]);
       bedColor.setHex(f?.bed?.color??mineralColors[bottom]);

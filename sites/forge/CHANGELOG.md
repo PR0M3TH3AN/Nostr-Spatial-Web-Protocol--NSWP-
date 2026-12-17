@@ -2,6 +2,14 @@
 
 ## Next
 
+- **Automatic detail.** Distant terrain, vegetation, building trim, placed Studio models and shoreline scatter draw fewer triangles. Road, water and material shaders filter fine detail. Both eyes share the same geometry and walking, picking and saving keep full-resolution data.
+
+- **Oak Grove.** Compare Low-poly, Painterly and Realistic oaks in Worlds. Adjust branching and leaf cover, share a design in Kits and keep individual specimens independent. Automatic detail levels follow the viewer and tabletop scale. Existing oak designs retain Classic.
+
+- **Plants.** Design shared oak, pine, fern and grass forms. Pull individual plants out of a forest and adjust them independently, including tree roots.
+- **Roads.** Paint terrain-following streets, footways and centre lines. Customize five road finishes with the existing material tools and share them in kits.
+- **Studio.** Review a Woodland lantern before asking BitLogin to publish the model as a public placed item. Local and private saves remain separate.
+
 - **Wrist workspace.** The default VR editor shares the desktop toolbar, grouped icons and right-hand inspector. Select tools directly and adjust sliders without leaving the workspace.
 
 - **Editor controls.** Escape returns to Forge from Explore. Edit with the wrist tool rail and sliders, change brush size with A and X, and set visitor permissions in World Settings. Sky and weather have direct controls.

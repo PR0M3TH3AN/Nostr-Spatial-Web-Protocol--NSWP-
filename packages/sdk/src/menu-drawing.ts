@@ -383,8 +383,14 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
   // wraps where it stands (`saysNow`). The flat line: 8 px above and below it, 12 at each side, its edge 2 wide.
   const saysH = S * scale * LH + LOOK.says.pad;
   const saysW = width - 2 - 2 * LOOK.rows.pad;
-  const saysLines = o.says ? wrapWords(m, o.says, font(scale), saysW - 2 * SAY_PAD[1] - SAY_EDGE).slice(0, SAYS_MOST_LINES) : [];
-  const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + saysLines.length * S * scale * LH);
+  const sayRoom = saysW - 2 * SAY_PAD[1] - SAY_EDGE;
+  const saysLines = o.says ? wrapWords(m, o.says, font(scale), sayRoom).slice(0, SAYS_MOST_LINES) : [];
+  // With the rest behind More, More stands after the words on their last line, as the flat strip's button does (a space,
+  // then bold "More" with 0.35 em before it and 0.25 em at each side, `.say-more`), or on a line of its own where it
+  // doesn't fit there: a line the flat strip grows by, and the rows above it give up.
+  const moreW = m(" ", font(scale)) + 0.85 * S * scale + m("More", font(scale, 1, 600));
+  const moreLine = !!o.saysMore && saysLines.length > 0 && saysLines.length < SAYS_MOST_LINES && m(saysLines[saysLines.length - 1]!, font(scale)) + moreW > sayRoom;
+  const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + (saysLines.length + (moreLine ? 1 : 0)) * S * scale * LH);
   const footH = Math.max(LOOK.foot.close.height, 2 + 2 * LOOK.foot.pin.pad[0] + Math.max(LOOK.foot.pin.icon, LOOK.foot.pin.text * S * scale * LH)) + LOOK.foot.pad[2];
   const around = stripBottom + saysH + LOOK.says.after + footH + 1;
   const tallest = Math.max(0, ...view.sections.map((s) => needs(s).h));

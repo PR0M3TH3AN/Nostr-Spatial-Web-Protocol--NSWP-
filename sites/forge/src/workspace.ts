@@ -16,7 +16,7 @@ export const palettes: Record<Focus, RegExp> = {
   Settings: /^fg-access-/,
   Sky: /^fg-(day-|tune-|sky$|scene$)/,
   Water: /^fg-(wave-|water-|sea$|land-(pond|river|drain)$|range-land|width-)/,
-  Paint: /^fg-(land-(grass|soil|rock|sand|mineral|restore)$|range-land|width-|accent|softness)/,
+  Paint: /^fg-(road-|land-(road|unroad|grass|soil|rock|sand|mineral|restore)$|range-land|width-|accent|softness)/,
   Nature: /^fg-(land-(forest|grow|shrink|clear)$|wind|range-land|width-|size-nature)/,
   Materials: /^fg-(mat-|slope-|natural|rock-type|soil-type|cover-type|snow|damp)/,
   Surfaces: /^fg-(size$|coat-|pin-tint|finish$|surface$)/,

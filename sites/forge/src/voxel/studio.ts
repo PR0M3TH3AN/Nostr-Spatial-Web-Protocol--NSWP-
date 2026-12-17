@@ -1,3 +1,5 @@
+import {growth,specimenLimit,type Growth} from "../growth.js";
+import {roadSettings,type Road} from "../road-data.js";
 import {readAssets,type Asset} from "../studio-assets.js";
 import {surfaces3D} from "../geology.js";
 import {readRanger,type Ranger} from "../ranger.js";
@@ -53,16 +55,18 @@ export interface Lamp {
   range: number;
   color: number;
 }
-export type Plant = { kind:"oak" | "pine" | "grass" | "fern"; x:number; z:number; scale?:number };
+export type Plant = { detached?:true; form?:Growth; kind:"oak" | "pine" | "grass" | "fern"; x:number; z:number; scale?:number };
 export const MAX_TREES=96, MAX_GRASS=320;
 function plants(input:Plant[]|undefined){
   if(input===undefined)return;
   if(!Array.isArray(input) || input.length>MAX_TREES+MAX_GRASS) throw Error("Too many plantings.");
-  let trees=0,grass=0;
-  const out=input.map(({kind,x,z,scale})=>{
+  let trees=0,grass=0,unique=0;
+  const out=input.map(({kind,x,z,scale,form,detached})=>{
     if (kind!=="oak" && kind!=="pine" && kind!=="grass" && kind!=="fern") throw Error("Unknown plant.");
     if(kind==="grass" || kind==="fern") grass++; else trees++;
-    return {kind,...(scale===undefined || scale===100 ? {} : {scale:n(scale,20,250)}),x:n(x,-32000,32000),z:n(z,-32000,32000)};
+    if(detached!==undefined&&(detached!==true||!form))throw Error("Invalid detached plant.");
+    if(form!==undefined&&++unique>specimenLimit)throw Error("Up to eight unique plants per world.");
+    return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,250)}),x:n(x,-32000,32000),z:n(z,-32000,32000)};
   });
   if(trees>MAX_TREES || grass>MAX_GRASS) throw Error("Up to 96 trees and 320 grass patches.");
   return out.length?out:undefined;
@@ -84,9 +88,9 @@ function scenery(v: Backdrop): Backdrop {
 }
 
 // Points are X,Z,Y. The last coordinate is a water level or paint contact in mm.
-export const layers = ["pond","river","drain","grass","soil","rock","sand","mineral","restore","forest","clear","grow","shrink"] as const;
+export const layers = ["pond","river","drain","grass","soil","rock","sand","mineral","restore","forest","clear","grow","shrink","road","unroad"] as const;
 export type Layer = typeof layers[number];
-export type Mark = {kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
+export type Mark = {road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
 function marks(input?:Mark[]){
   if(input===undefined)return;
   if(!Array.isArray(input)||input.length>512) throw Error("Up to 512 landscape strokes.");
@@ -101,7 +105,9 @@ function marks(input?:Mark[]){
     if(m.natural!==undefined && (m.natural!==true || (m.kind!=="pond"&&m.kind!=="river")))throw Error("Invalid bank profile.");
     if(m.kind==="pond"&&points.some(p=>p[2]!==points[0][2]))throw Error("A pond needs one level.");
     if(m.kind==="river"&&points.some((p,i)=>i>0&&p[2]>points[i-1][2]))throw Error("A river must flow downhill.");
-    const width=2*(radius+apron(m))+500;
+    if(m.road!==undefined&&m.kind!=="road")throw Error("Unexpected road settings.");
+    const road=m.kind==="road"?roadSettings(m.road):undefined;
+    const width=2*(radius+apron(m)+(road?.walk??0))+500;
     for(let i=0;i<points.length;i++){
       const [x,z]=points[i], [u,v]=points[Math.max(0,i-1)];
       budget+=Math.min(64500,width+Math.abs(x-u))*Math.min(64500,width+Math.abs(z-v));
@@ -112,7 +118,7 @@ function marks(input?:Mark[]){
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
     }
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
-    return {kind:m.kind,radius,points,...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{scale:n(m.scale??100,20,250)}:{})};
+    return {kind:m.kind,radius,points,...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{scale:n(m.scale??100,20,250)}:{})};
   });
   return list.length?list:undefined;
 }

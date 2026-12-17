@@ -22,7 +22,9 @@ const hash = (x: number, z: number, s: number) => {
 
 // Visit only the tiles reached by each capsule. In overlapping segments
 // apply the closest sample once, independent of pointer sampling rate.
+import {Roads} from "./roads.js";
 export class Landscape {
+  readonly roads=new Roads();
   levels = new Int16Array(N * N).fill(DRY);
   grade = new Uint8Array(N * N);
   bank = new Uint8Array(N*N);
@@ -116,7 +118,8 @@ export class Landscape {
     this.sizes.fill(0);
     this.adjust.fill(100);
     this.candidates.clear();
-    for (const m of s.marks ?? []) if(!m.facing)this.stamp(m);
+    this.roads.update(s.marks);
+    for (const m of s.marks ?? []) if(!m.facing&&m.kind!=="road"&&m.kind!=="unroad")this.stamp(m);
     if (s.sea !== undefined) {
       for (let i = 0; i < this.levels.length; i++) {
         if (this.rgba[i * 4 + 3] === 1) continue; // Explicitly drained.
@@ -143,10 +146,11 @@ export class Landscape {
     const plants: Plant[] = [],
       trees: Plant[] = [];
     const add = (p: Plant) => {
-      if (!allow(p)) return;
+      if (this.roads.has(p.x,p.z)||!allow(p)) return;
       plants.push(p);
       if (!small(p)) trees.push(p);
     };
+    const pinned=new Set(manual.filter(p=>p.form).map(p=>p.x*65536+p.z));
     for (const p of manual) add(p);
     const canopy = [...this.candidates].sort(
       (a, b) => this.depths[(b % 32) * 8 + 4 + (8 * (b >> 5) + 4) * N] - this.depths[(a % 32) * 8 + 4 + (8 * (a >> 5) + 4) * N],
@@ -165,7 +169,7 @@ export class Landscape {
             z = Math.round((j - 16) * 2000 + (understory ? (a >> 1) * 1000 + hash(i, j, a + 14) * 1000 : 250 + hash(i, j, 2) * 1500));
           const at = index(x, z),
             depth = this.depths[at] / 1000;
-          if (!depth) continue;
+          if (!depth||pinned.has(x*65536+z)) continue;
           const factor = (this.sizes[at] * this.adjust[at]) / 100;
           const rnd = hash(i, j, a + 5);
           const near = trees.reduce(

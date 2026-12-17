@@ -43,6 +43,7 @@ const icons: Record<string, string> = {
   "fg-form-arete":"M2 20L9 6l3 3 4-6 6 17zM16 3l-2 12","fg-form-fault":"M2 6h8L8 20m14-14h-7l-3 14",
   "fg-form-glacier":"M2 5l4 11q6 9 12 0l4-11M8 6v7m8-7v7","fg-form-karst":"M2 20L6 5l11 1 5 14h-6q-4-16-8 0z",
   "fg-form-dune":"M2 17Q8 18 14 6L22 17M3 21h18",
+  "fg-land-road":tools.Path,"fg-land-unroad":erase,
   "fg-land-mineral":"M3 9l4-5h10l4 5-9 11zM3 9h18M8 9l4 11 4-11-4-5z",
   "fg-land-pond": tools.Nature, "fg-land-river": tools.Runoff, "fg-land-drain": erase,
   "fg-land-forest": forest, "fg-land-grow": tools.Jump, "fg-land-shrink": "M12 3v17m-7-7 7 7 7-7",
