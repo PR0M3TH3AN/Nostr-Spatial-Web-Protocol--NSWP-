@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A still held hand is not posed again** (the performance session, 2026-12-16; `held-hands.ts`). Each frame the kit posed both held hands from their controllers, setting every clip's weight, moving the controller's buttons and running the hand's animation, even when nothing on the controller had changed. That was most frames, and it cost 0.2–0.3 ms a frame at a phone's speed in BitPortal's Cyberspace. Now a hand whose controller reads exactly as it did last time (or that holds a thing by the same grip, as far) is left as it stands, which is exactly where posing it again would put it. The clips by kind are found once instead of every frame.
+
 ## 0.168.0
 
 - **The kit's plugin, cut for kit 0.168.0** (`plugins/bitportal-kit/`, version 0.168.0): changed since kit 0.167.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
