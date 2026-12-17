@@ -16443,6 +16443,7 @@ ${e.o.says}`;
      */
     setHands(hands2) {
       const next = buildHands(hands2);
+      if (next === this.handsWant) return;
       this.handsWant = next;
       const said3 = parseHands(next);
       if (handsClosedAny(said3)) this.self.hands = said3;
@@ -64651,39 +64652,14 @@ void main() {
     };
     return {
       sample(eye, head, turn, hands2, dt) {
-        clock += dt;
-        since += dt;
-        if (since < 1 / R.perSecond - 1e-6) return;
-        const step = since;
-        since = 0;
-        const { pitch, roll } = tilt(turn);
-        const rising = lastEye === null ? 0 : Math.abs(eye - lastEye) / step;
-        lastEye = eye;
-        if (Number.isFinite(eye) && eye > 0 && pitch <= R.pitch && roll <= R.roll && rising < R.steady) {
-          eyes.add(eye);
-          kept2.push({ at: clock, eye });
-          counted += step;
-        }
-        while (kept2.length && kept2[0].at < clock - R.windowSeconds) eyes.remove(kept2.shift().eye);
-        const standing = eyes.at(R.eyeAt) ?? eye;
-        const [lx, lz] = leftOf(turn);
-        const k = sizeBody(standing);
-        hands2.forEach((hand, i) => {
-          if (!hand) return;
-          const side = i === 0 ? 1 : -1;
-          const out = R.shoulder.out * k * side;
-          const back = R.shoulder.back * k;
-          const shoulder = [head[0] + lx * out + lz * back, head[1] - R.shoulder.down * k, head[2] + lz * out - lx * back];
-          const d = hypot3(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R.wrist;
-          if (d > 0.1 && d < 1.2) reaches.add(d);
-        });
-        const now = reading();
-        if (!now) return;
-        const differs = !said3 || Math.abs(now.eye - said3.eye) > R.changeMetres || Math.abs(now.reach - said3.reach) > R.changeMetres || now.sitting !== said3.sitting;
-        if (!differs || clock - saidAt < R.changeSeconds) return;
-        said3 = now;
-        saidAt = clock;
-        for (const fn of [...fns]) fn(now);
+        const step = sizeDue(dt);
+        if (step > 0) sizeTake(eye, head, turn, hands2, step);
+      },
+      sampleWhenDue(dt, read6) {
+        const step = sizeDue(dt);
+        if (step <= 0) return;
+        const r = read6();
+        sizeTake(r.eye, r.head, r.turn, r.hands, step);
       },
       get size() {
         return said3;
@@ -64693,6 +64669,44 @@ void main() {
         return () => void fns.delete(fn);
       }
     };
+    function sizeDue(dt) {
+      clock += dt;
+      since += dt;
+      if (since < 1 / R.perSecond - 1e-6) return 0;
+      const step = since;
+      since = 0;
+      return step;
+    }
+    function sizeTake(eye, head, turn, hands2, step) {
+      const { pitch, roll } = tilt(turn);
+      const rising = lastEye === null ? 0 : Math.abs(eye - lastEye) / step;
+      lastEye = eye;
+      if (Number.isFinite(eye) && eye > 0 && pitch <= R.pitch && roll <= R.roll && rising < R.steady) {
+        eyes.add(eye);
+        kept2.push({ at: clock, eye });
+        counted += step;
+      }
+      while (kept2.length && kept2[0].at < clock - R.windowSeconds) eyes.remove(kept2.shift().eye);
+      const standing = eyes.at(R.eyeAt) ?? eye;
+      const [lx, lz] = leftOf(turn);
+      const k = sizeBody(standing);
+      hands2.forEach((hand, i) => {
+        if (!hand) return;
+        const side = i === 0 ? 1 : -1;
+        const out = R.shoulder.out * k * side;
+        const back = R.shoulder.back * k;
+        const shoulder = [head[0] + lx * out + lz * back, head[1] - R.shoulder.down * k, head[2] + lz * out - lx * back];
+        const d = hypot3(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]) - R.wrist;
+        if (d > 0.1 && d < 1.2) reaches.add(d);
+      });
+      const now = reading();
+      if (!now) return;
+      const differs = !said3 || Math.abs(now.eye - said3.eye) > R.changeMetres || Math.abs(now.reach - said3.reach) > R.changeMetres || now.sitting !== said3.sitting;
+      if (!differs || clock - saidAt < R.changeSeconds) return;
+      said3 = now;
+      saidAt = clock;
+      for (const fn of [...fns]) fn(now);
+    }
   }
 
   // packages/sdk/src/models-switch.ts
@@ -65956,11 +65970,13 @@ void main() {
         });
         if (reader.size) saySize(reader.size);
       }
-      d.camera.getWorldPosition(sizeHead);
-      d.camera.getWorldQuaternion(sizeTurn);
-      d.rig.getWorldPosition(sizeFloor);
-      const sizeHand = (c) => c ? c.getWorldPosition(v2).toArray() : null;
-      sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray(), sizeTurn.toArray(), [sizeHand(gripOf("left")), sizeHand(gripOf("right"))], dt);
+      sizeReader.sampleWhenDue(dt, () => {
+        d.camera.getWorldPosition(sizeHead);
+        d.camera.getWorldQuaternion(sizeTurn);
+        d.rig.getWorldPosition(sizeFloor);
+        const sizeHand = (c) => c ? c.getWorldPosition(v2).toArray() : null;
+        return { eye: sizeHead.y - sizeFloor.y, head: sizeHead.toArray(), turn: sizeTurn.toArray(), hands: [sizeHand(gripOf("left")), sizeHand(gripOf("right"))] };
+      });
     };
     onOwnSizeChange(() => {
       if (!drawnAtOwnSize() && sizeToldRoom) saySize(null);
