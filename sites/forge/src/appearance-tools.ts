@@ -63,7 +63,7 @@ export function baseColor(p: Paint, slot: Slot) {
 
 // Decode a bounded PNG locally. The recipe carries a mipmapped relief stamp,
 // never the original file, URL, metadata, script or third-party shader code.
-export async function stamp(file: Blob) {
+export async function readStamp(file: Blob,size:number) {
   if (file.type !== "image/png" || file.size < 33 || file.size > 2097152) throw Error("Choose a PNG up to 2 MB.");
   const header = new DataView(await file.slice(0, 24).arrayBuffer());
   if (
@@ -74,20 +74,21 @@ export async function stamp(file: Blob) {
     header.getUint32(20) > 2048
   )
     throw Error("Choose a PNG up to 2048 × 2048.");
-  const bitmap = await createImageBitmap(file, { resizeWidth: 16, resizeHeight: 16, resizeQuality: "high" });
+  const bitmap = await createImageBitmap(file, { resizeWidth: size, resizeHeight: size, resizeQuality: "high" });
   try {
     const c = document.createElement("canvas");
-    c.width = c.height = 16;
+    c.width = c.height = size;
     const g = c.getContext("2d")!;
     g.drawImage(bitmap, 0, 0);
-    const pixels = g.getImageData(0, 0, 16, 16).data;
+    return g.getImageData(0,0,size,size).data;
+  }finally{bitmap.close();}
+}
+export async function stamp(file: Blob) {
+    const pixels=await readStamp(file,16);
     let out = "";
     for (let i = 0; i < pixels.length; i += 4)
       out += Math.round((0.2126 * pixels[i]! + 0.7152 * pixels[i + 1]! + 0.0722 * pixels[i + 2]!) / 17).toString(16);
     return out;
-  } finally {
-    bitmap.close();
-  }
 }
 
 export function appearance(f: Forge, add: Add, change: Change, refresh: () => void) {

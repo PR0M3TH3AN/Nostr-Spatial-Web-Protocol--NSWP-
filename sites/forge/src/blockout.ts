@@ -23,12 +23,13 @@ import { Roofs } from "./roofs.js";
 import { resize, sockets } from "./voxel/joints.js";
 import { architecture, MAX_PARTS, type Part } from "./voxel/architecture.js";
 import { Handles, pull } from "./handles.js";
+import {sampleMaps,applyNormal} from "./packed-maps.js";
 import * as THREE from "three";
 import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS, MAX_GRASS, MAX_TREES, type Plant, type Mark, type Layer, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 
-export type Tool = Brush | "zone" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select";
+export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -107,16 +108,20 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         vec2 coatUV=plane;
         float forgeHeight=0.;
         ${layerGLSL}
+        ${sampleMaps}
         #include <alphamap_fragment>`)
       .replace("#include <normal_fragment_maps>",`
         #include <normal_fragment_maps>
-        if(coatOn){${normalGLSL}}`);
+        if(coatOn||fgPack.x>=0.){${normalGLSL}
+        ${applyNormal}}`);
   };
   mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid");
   return mat;
 }
 
 export class Blockout {
+  get coatings(){return this.cladding;}
+  captureObjects(){return [this.boxes,this.roofs.cap,this.roofs.peak,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
   private cladding=new CoatingShader();
   get materialAtlas(){return this.cladding.atlas;}
@@ -486,6 +491,7 @@ export class Blockout {
     const paint=s.paint??original;
     const palette={...paint,gray:paint.finishes?.gray?.color??paint.gray,orange:paint.finishes?.orange?.color??paint.orange};
     this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
+    this.cladding.maps.set(palette.effects?.pack);
     this.cladding.apply(palette,this.water.sky);
     this.natural.paint?.(palette,s.wind?.heading,this.water.sky);
     this.wornGrid.paint(palette,s.wind?.heading,this.water.sky,true);
@@ -695,6 +701,7 @@ export class Blockout {
   private readonly contact=new THREE.Vector3();
   readonly faceNormal=new THREE.Vector3();
   readonly aimDir=new THREE.Vector3();
+  get surfaceSlot(){return this.hover ? this.state.blocks[this.hover.index]?.finish ?? "gray" : "ground";}
   get onSoil(){return !this.hover;}
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
     if((this.tool==="plant"||this.tool==="land") && !landing)return terrain;
@@ -723,7 +730,7 @@ export class Blockout {
       for (let i=group.start; i<group.end; i++) {
         const { box, index, floor, ceiling, detail } = this.colliders[i];
         if (detail || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
-        if((this.tool==="sign"||this.tool==="decal") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
+        if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
           const n=this.faceNormal.set(0,0,0);
           let edge=Infinity;
           for(const axis of ["x","y","z"] as const)for(const side of ["min","max"] as const){
@@ -740,13 +747,13 @@ export class Blockout {
         hit = landing && !floor ? null : this.at.copy(this.tmp);
       }
     }
-    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="decal"?this.faceNormal:undefined);
+    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="effect"||this.tool==="decal"?this.faceNormal:undefined);
     if (sketch) {
       best=o.distanceToSquared(this.at);
       this.hover={index:sketch.index,light:false};
       hit=landing && !sketch.support ? null : this.at;
     }
-    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light") {
+    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="effect" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light") {
       const guide=hit && this.alignment.find(hit.x*1000,hit.z*1000,hit.y*1000,this.model.scale.x);
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
@@ -891,7 +898,7 @@ export class Blockout {
   }
   private sample(at: THREE.Vector3) {
     const points=this.samples, first=points[0], tool=this.tool!;
-    if (tool==="zone" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
+    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
     const closed=tool==="room" || tool==="floor";
     const y=this.start![1], scale=this.model.scale.x;
     const tol=Math.min(240,Math.max(45,3/scale));
@@ -938,7 +945,7 @@ export class Blockout {
     this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError,this.pending?.sketch?.grades ? knotHeights(this.pending) : undefined);
   }
   move(at: THREE.Vector3) {
-    if (!this.start || !this.tool || this.tool==="sign" || this.tool==="decal") return;
+    if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){
       this.draftZone=drawZone(this.zoneKind,this.start,at.toArray(),this.interval,this.zoneChannel,this.zoneLevel,this.zoneCue,
         this.draftZone?.id??crypto.randomUUID().replaceAll("-","").slice(0,12));

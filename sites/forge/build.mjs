@@ -24,6 +24,10 @@ const framers = [new URL(config.airlock).origin, ...config.trustedClients.map((u
 const out = join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+const pumpModule=await build({entryPoints:[join(dir,"src/pump.ts")],bundle:true,platform:"node",format:"esm",write:false});
+const {pumpHouse}=await import("data:text/javascript;base64,"+Buffer.from(pumpModule.outputFiles[0].text).toString("base64"));
+writeFileSync(join(out,"pump-house.json"),JSON.stringify(pumpHouse()));
+writeFileSync(join(out,"pump-dusk.json"),JSON.stringify(pumpHouse(true)));
 writeFileSync(join(out,"oak-grove.json"),JSON.stringify(grove()));
 writeFileSync(join(out,"woodland.json"),JSON.stringify(woodland()));
 writeFileSync(join(out, "ravine.json"), JSON.stringify(ravine()));

@@ -596,6 +596,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   }
   add({
+    id:"fg-pump-house",icon:"look",label:"Pump House · Effects & lighting",hidden:main,
+    act:()=>load(async()=>{
+      const result=await opening(new URL("/?recipe=/pump-house.json",location.href));
+      if(result.refused)throw Error("Pump House unavailable. Try again.");
+      return result;
+    }),
+  });
+  add({
     id:"fg-oak-grove",icon:"look",label:"Oak Grove · Compare three styles",hidden:main,
     act:()=>load(async()=>{
       const result=await opening(new URL("/?recipe=/oak-grove.json",location.href));

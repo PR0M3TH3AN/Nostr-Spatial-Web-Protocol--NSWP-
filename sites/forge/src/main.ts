@@ -254,6 +254,7 @@ void startWorld({
     // A trial's: the terrain's digest, and where a point of the terrain (the recipe's frame, m) is on the screen.
     Object.assign(window, {
       __forge: {
+        effects:()=> forge?{quenched:forge.fx.extinguished,faces:forge.fx.probe.faces,bakes:forge.fx.probe.completed,status:forge.fx.probe.status,particles:forge.fx.batch.count,shadow:forge.blockout.atmosphere.localShadow,sites:forge.fx.list.length}:null,
         wind: () => forge ? { ...forge.blockout.wind.target, force:forge.blockout.wind.sample(0,0),
           visual:forge.blockout.wind.vector.value.z, clock:forge.blockout.wind.clock.value } : null,
         performance: () => {
@@ -297,6 +298,7 @@ void startWorld({
         if (!level) forge.headsetFrame(dt);
         forge.follow(kit.head, dt);
         forge.updateDetail(kit.head);
+        forge.updateEffects(dt);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);
         const b=forge.blockout;
         if (!level && forge.view.active && b.state.surface === "gray" && b.state.sky === 0x637184) {

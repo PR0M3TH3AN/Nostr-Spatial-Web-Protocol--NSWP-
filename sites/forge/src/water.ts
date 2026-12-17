@@ -157,6 +157,7 @@ export class Water {
 
   private release?: () => void;
   private plan?: Landscape;
+  waterLevel(x:number,z:number){return this.plan?.level(x,z)??-Infinity;}
   private style?: WaterStyle;
   private mesh = new T.Mesh(
     new T.BufferGeometry(),

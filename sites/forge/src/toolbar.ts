@@ -338,8 +338,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
   },()=>f.blockout.tool==="zone");
   volume.title="Invisible boundaries, audio, triggers and level doors";
   const entities = button("Entities",
-    ()=>{f.panel="entities"; c.run("fg-spawn");},()=>f.blockout.tool==="spawn");
-  entities.title="Place the main entrance and check multiplayer arrival";
+    ()=>{f.panel="entities"; c.run("fg-spawn");sheet.open(true);},()=>f.blockout.tool==="spawn");
+  entities.title="Spawn, effects, decals, glass and animation";
   const left=button("Left",()=>c.run("fg-spawn-left"));
   const right=button("Right",()=>c.run("fg-spawn-right"));
   const test=button("Test arrival",()=>c.run("fg-spawn-test"));
@@ -473,7 +473,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     if (target instanceof HTMLElement && (target.isContentEditable || target.closest("textarea,input,select,[role=textbox]"))) return;
     const step = e.code === "BracketLeft" ? -1 : e.code === "BracketRight" ? 1 : 0;
     const name = keys.get(e.code);
-    if (step && (f.mode !== "off" || !e.shiftKey && (f.blockout.plantBrush || f.blockout.tool === "land"))) {
+    if (step && (f.mode !== "off" || !e.shiftKey && (f.blockout.plantBrush || (f.blockout.tool==="effect"&&f.fx.current.kind==="Paint") || f.blockout.tool === "land"))) {
       if (e.shiftKey) f.adjustCore(step * 5);
       else f.resize(step * .25);
     } else if (name && !e.shiftKey) {
@@ -586,7 +586,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const help = f.bench?.active ? "Select a part · Drag to turn · Scroll to zoom" : busy ? "Updating view…" : f.exploring ? "Escape or F2 to return." : f.placing?"Click to place a copy · Esc to finish" :
       f.pen.enabled ? "Tap to pin · Drag to draw · Comments to add text" :
       f.view.landing ? "Choose open ground to walk there." :
-      tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
+      tool==="effect"?f.fx.testing?"Tap a surface to test its reaction":f.fx.current.kind==="Paint"?"Drag to paint · [ ] diameter":"Tap to place · Timeline to animate":tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
       tool==="smooth" ? "Brush over bumps and seams · Repeat for a softer slope" :
       tool==="land" ? (b.roadActive?"Drag to lay or erase roads · Customize finishes in Materials":b.layer==="river"?"Drag downhill · Trace over a ledge to make a waterfall":b.layer==="forest"?"Tap for a grove or drag for a forest · Plant for settings":"Drag to paint · Paint for settings") :
       tool==="erode" && f.transport ? "Drag across a slope · Release to move sediment" :

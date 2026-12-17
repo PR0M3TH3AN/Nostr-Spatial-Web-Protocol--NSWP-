@@ -1,9 +1,10 @@
 import * as T from "three";
 import { Parts } from "./studio-mesh.js";
-import type { Asset } from "./studio-assets.js";
+import {Motion} from "./timeline.js";
+import type { Asset,Pose } from "./studio-assets.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
 
-type Copy = { matrix: T.Matrix4; center: T.Vector3; radius: number; detail: Detail };
+type Copy = { motion?:Motion;pose?:Pose;matrix: T.Matrix4; center: T.Vector3; radius: number; detail: Detail };
 
 // One batch per finish, immutable recipe and active tier. Bake curves on
 // placement, never in the headset's movement loop. Materials are shared.
@@ -29,9 +30,24 @@ class Batch {
       }
     }
   }
-  add(matrix: T.Matrix4, scale: number) {
+  add(matrix: T.Matrix4, scale: number,pose?:Pose) {
     const center = this.bounds.center.clone().applyMatrix4(matrix);
-    this.copies.push({ matrix, center, radius: this.bounds.radius * scale, detail: 2 });
+    const motion=pose?.track?new Motion({kind:"Valve",w:0,h:0,d:0,yaw:pose.yaw,track:pose.track,channel:pose.channel??0},new T.Vector3().setFromMatrixPosition(matrix)):undefined;
+    this.copies.push({ matrix,center,motion,pose,radius: this.bounds.radius * scale, detail: 2 });
+  }
+  animate(dt:number,playing:boolean,signal:(c:number)=>boolean,selected?:Pose,preview?:number){
+    let changed=false;
+    for(const copy of this.copies){
+      const m=copy.motion;if(!m)continue;
+      if(!playing)m.time=0;
+      m.update(playing?dt:0,!m.site.channel||signal(m.site.channel),playing?undefined:selected===copy.pose?(preview??0)*.01:0);
+      const p=m.target,v=copy.matrix.elements;
+      if(v[12]===p.x&&v[13]===p.y&&v[14]===p.z)continue;
+      copy.matrix.setPosition(p);
+      copy.center.copy(this.bounds.center).applyMatrix4(copy.matrix);
+      changed=true;
+    }
+    if(changed)this.draw();
   }
   viewer(eye: T.Vector3) {
     if (!this.levels[0].length) return;
@@ -81,13 +97,17 @@ class Batch {
 export class PlacedModels {
   private groups = new Map<string, Batch>();
   private sample = new ViewSample();
+  private moving=new Set<Batch>();
+  animate(dt:number,playing:boolean,signal:(c:number)=>boolean,selected?:Pose,preview?:number){
+    for(const batch of this.moving)batch.animate(dt,playing,signal,selected,preview);
+  }
   constructor(private parent: T.Group) {}
   viewer(eye: T.Vector3) {
     if (!this.groups.size || !this.sample.moved(eye)) return;
     for (const batch of this.groups.values()) batch.viewer(eye);
   }
   apply(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null) {
-    this.sample.invalidate();
+    this.sample.invalidate();this.moving.clear();
     for (const [hash, batch] of this.groups)
       if (!assets.some((a) => a.hash === hash)) {
         batch.dispose();
@@ -106,8 +126,9 @@ export class PlacedModels {
         const y = ground(x, z, p.y / 1000 + 0.08);
         if (y === null) continue;
         const m = new T.Matrix4().makeRotationY((p.yaw * Math.PI) / 180);
-        m.scale(scale.setScalar(p.scale / 100)).setPosition(x, y, z);
-        batch.add(m, p.scale / 100);
+        m.scale(scale.setScalar(p.scale / 100)).setPosition(x, y+(p.liftMm??0)/1000, z);
+        if(p.track)this.moving.add(batch);
+        batch.add(m, p.scale / 100,p);
       }
       batch.draw();
     }

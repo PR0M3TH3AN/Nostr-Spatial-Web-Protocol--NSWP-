@@ -1,0 +1,76 @@
+import * as T from "three";
+import type { Site } from "./fx-data.js";
+
+export function contains(s: Site, p: T.Vector3) {
+  const a = (s.yaw * Math.PI) / 180,
+    dx = p.x * 1000 - s.x,
+    dz = p.z * 1000 - s.z;
+  const x = ((Math.cos(a) * dx - Math.sin(a) * dz) * 2) / s.w,
+    z = ((Math.sin(a) * dx + Math.cos(a) * dz) * 2) / s.d,
+    y = ((p.y * 1000 - s.y) * 2) / s.h;
+  if (Math.abs(y) > 1) return false;
+  return s.shape === "Sphere"
+    ? x * x + y * y + z * z <= 1
+    : s.shape === "Cylinder"
+      ? x * x + z * z <= 1
+      : Math.max(Math.abs(x), Math.abs(z)) <= 1;
+}
+export function maskTest(sites: Site[], signal: (channel: number) => boolean) {
+  const masks = sites.filter((p) => p.kind === "Mask" && (!p.channel || signal(p.channel)));
+  const keep = masks.filter((m) => m.inside),
+    cut = masks.filter((m) => !m.inside);
+  return (p: T.Vector3) => (!keep.length || keep.some((s) => contains(s, p))) && !cut.some((s) => contains(s, p));
+}
+// Rasterize a narrow stroke once per edit or gate change. Traverse from the ignition end
+// using only four neighbours. Sparse cells cap work even for a stroke across the whole map.
+export function spread(s: Site, accept: (p: T.Vector3) => boolean) {
+  const result: { point: T.Vector3; distance: number }[] = [];
+  const radius = s.w * 0.0005,
+    step = Math.max(0.16, radius / 5);
+  const cells = new Map<number, T.Vector3>();
+  const path = [[0, 0, 0], ...(s.path ?? [])];
+  const key = (i: number, j: number) => i * 4096 + j;
+  const seed = new T.Vector3(s.x, s.y, s.z).multiplyScalar(0.001);
+  if (!accept(seed)) return result;
+  let budget = 16000;
+  outer: for (let i = 0; i < path.length; i++) {
+    const a = path[Math.max(i - 1, 0)],
+      b = path[i];
+    const length = Math.max(1, Math.ceil((Math.hypot(a[0] - b[0], a[2] - b[2]) * 0.001) / step));
+    for (let j = 0; j <= length; j++) {
+      const x = (a[0] + ((b[0] - a[0]) * j) / length) * 0.001,
+        z = (a[2] + ((b[2] - a[2]) * j) / length) * 0.001;
+      const y = (a[1] + ((b[1] - a[1]) * j) / length) * 0.001;
+      const r = Math.ceil(radius / step);
+      for (let u = -r; u <= r; u++)
+        for (let v = -r; v <= r; v++) {
+          if (--budget <= 0 || cells.size >= 2048) break outer;
+          const ix = Math.round(x / step) + u,
+            iz = Math.round(z / step) + v,
+            id = key(ix, iz);
+          if (cells.has(id) || Math.hypot(ix * step - x, iz * step - z) > radius) continue;
+          const p = seed.clone();
+          p.x += ix * step;
+          p.z += iz * step;
+          p.y += y;
+          if (accept(p)) cells.set(id, p);
+        }
+    }
+  }
+  const queue = [0];
+  cells.delete(0);
+  result.push({ point: seed, distance: 0 });
+  const mid = new T.Vector3();
+  for (let i = 0; i < queue.length; i++) {
+    for (const dir of [1, -1, 4096, -4096]) {
+      const k = queue[i] + dir,
+        p = cells.get(k);
+      if (!p || Math.abs(p.y - result[i].point.y) > Math.max(0.45, step * 1.5)) continue;
+      if (!accept(mid.lerpVectors(p, result[i].point, 0.5))) continue;
+      cells.delete(k);
+      queue.push(k);
+      result.push({ point: p, distance: result[i].distance + step });
+    }
+  }
+  return result;
+}
