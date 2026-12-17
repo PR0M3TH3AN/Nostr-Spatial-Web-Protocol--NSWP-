@@ -574,6 +574,9 @@ describe("one time: the host's clock, as each member reads it", () => {
     // Joining, a newcomer asks whoever it counts as host as each member's word comes in (a few at most), each to them alone.
     expect(pings().every((x) => x.to !== undefined)).toBe(true);
     expect(pings().length).toBeLessThanOrEqual(rest.length * JUKE.pings * 2);
+    // The host's word reaches a newcomer first (`came`), so it asks no one else, in any order of the rest's: at random,
+    // a newcomer counted each earlier member it heard as host in turn, and the gate once counted 38 (2026-12-16).
+    expect(pings().every((x) => x.to === "aa")).toBe(true);
     expect(said.filter((x) => x.word.startsWith("juke:pong:")).every((x) => x.to !== undefined)).toBe(true);
     // Settled: each asks the host alone, once every 20 s.
     said.length = 0;

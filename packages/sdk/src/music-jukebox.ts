@@ -614,7 +614,10 @@ export class Jukebox {
 
   private came(key: string): void {
     // A newcomer: this visitor's ask to them alone, a moment apart from everyone else's; and from the host, what plays.
-    this.later(Math.random() * 600, () => this.channel?.send(this.hereWord(), key));
+    // The host's comes at once: the newcomer counts it as host from its first word, and asks its time alone. A moment
+    // apart, in whatever order, a newcomer counted each earlier member it heard as host in turn and asked each one's
+    // time (six joining together asked 19 to 38 times where 18 were enough, the 0.167.0 gate, 2026-12-16).
+    this.later(this.leading() ? 0 : Math.random() * 600, () => this.channel?.send(this.hereWord(), key));
     // Only while it plays or is about to: between works they hear the next at its start, with everyone.
     const c = this.current;
     if (this.leading() && c && (this.runner.playing === c.work || c.start > this.roomNow())) this.channel?.send(jukeNow(c.work, c.start, this.nextWords(c.work)), key);
