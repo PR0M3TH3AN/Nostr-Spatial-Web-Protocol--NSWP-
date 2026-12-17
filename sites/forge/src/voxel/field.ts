@@ -175,12 +175,13 @@ export function contact(s: Stroke, x: number, z: number, segments?: number[]) {
   }
   return {target,weight:influence(Math.sqrt(best)/radius,p.core,p.curve),side,best};
 }
-export function profileColumn(seed: number, s: Stroke, x: number, z: number, segments?: number[]): Column | undefined {
+export function profileColumn(r: Recipe, s: Stroke, x: number, z: number, segments?: number[]): Column | undefined {
+  const seed=r.seed;
   const hit=contact(s,x,z,segments);
   if(!hit)return;
   const {target,weight,side,best}=hit,p=s.profile!,radius=s.radiusMm;
   if(s.flow){
-    const delta=-displacement(s,x,z);
+    const delta=-displacement(s,x,z,r.boundsMm[3]);
     return Math.abs(delta)<.5 ? undefined : {target,weight,delta};
   }
   if (p.curve === "level") return {target:s.pointsMm[0]![1], weight, delta:0};
@@ -233,9 +234,9 @@ export function applyProfile(s: Stroke, col: Column, f: number, y: number, wear?
 // A pass is evaluated once over the swept brush, independent of how long a
 // hand lingered. Anchor channels and bedding in recipe space across passes.
 // Legacy erosion only cuts. Baked transport can also deposit on the working layer.
-function sculpt(seed: number, s: Stroke, f: number, x: number, y: number, z: number, wear?: Uint8Array, at = 0): number {
+function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number, wear?: Uint8Array, at = 0): number {
   if (s.profile) {
-    const col = profileColumn(seed,s,x,z);
+    const col = profileColumn(r,s,x,z);
     return col ? applyProfile(s,col,f,y,wear,at) : f;
   }
   // Each target is a local average of the original surface sampled by the author.
@@ -263,6 +264,7 @@ function sculpt(seed: number, s: Stroke, f: number, x: number, y: number, z: num
   if (d >= 0) return f;
   const t = -d / s.radiusMm;
   const weight = t * t * (3 - 2 * t) * s.strength! / 3;
+  const seed=r.seed;
   const warp = idiv(valueNoise(seed, x, z, 2250, 2) - 32768, 64);
   // Runoff follows winding ridges of noise. Strata cut along gently tilted beds.
   const band = s.pattern === "strata"
@@ -283,8 +285,8 @@ const bedCache = new WeakMap<Recipe,ReturnType<typeof basin>>();
 
 // Use the very same height, noise, falloff, volume and erosion operations as
 // the dry brush, sampled on the old bed once instead of at every voxel.
-function shift(seed:number,s:Stroke,x:number,z:number,y:number) {
-  return -sculpt(seed,s,0,x,y,z);
+function shift(r:Recipe,s:Stroke,x:number,z:number,y:number) {
+  return -sculpt(r,s,0,x,y,z);
 }
 
 // Ignore the entire pre-water history. Keep a two-metre index of only
@@ -335,7 +337,7 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
         for (const {s,b} of cells[waterCell(x)+160*waterCell(z)]??[]) {
           if (!follows(m,s) || x<b[0] || x>b[3] || z<b[2] || z>b[5] || y-depth<b[1] || y-depth>b[4]) continue;
           // Only a direct hit on the centre moves the surface. Ponds remain level.
-          y += Math.round(Math.min(180,Math.max(-180,.2*shift(r.seed,s,x,z,y-depth))));
+          y += Math.round(Math.min(180,Math.max(-180,.2*shift(r,s,x,z,y-depth))));
         }
         if (j<steps && y===level) continue;
         if (j<steps) spare--;
@@ -375,7 +377,7 @@ export function sculptedBasin(r:Recipe) {
       if (!owner || !follows(marks[(owner>>6)-1],s)) continue;
       const y=cut[id];
       if (y<b[1] || y>b[4]) continue;
-      const delta=shift(r.seed,s,i*250+bed.minX,j*250+bed.minZ,y);
+      const delta=shift(r,s,i*250+bed.minX,j*250+bed.minZ,y);
       // The channel already follows a fifth of a direct stroke. Keep its
       // centre supported, gradually returning full control toward dry land.
       const width=(owner&63)/63;
@@ -514,7 +516,7 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
         ? profileSegments(s, origin, size, cell) : undefined;
       if (segments?.length === 0) continue;
       for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
-        const col = profileColumn(r.seed,s,(origin[0]+i)*cell,(origin[2]+k)*cell, segments);
+        const col = profileColumn(r,s,(origin[0]+i)*cell,(origin[2]+k)*cell, segments);
         if (!col) continue;
         const lo = indexed ? Math.max(j0, Math.ceil((col.target-verticalReach(s))/cell)-origin[1]) : j0;
         const hi = indexed ? Math.min(j1, Math.floor((col.target+verticalReach(s))/cell)-origin[1]) : j1;
@@ -527,7 +529,7 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
     }
     for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const at = i + size * (j + size * k);
-      values[at] = sculpt(r.seed, s, values[at]!, (origin[0] + i) * cell, (origin[1] + j) * cell, (origin[2] + k) * cell, wear, at);
+      values[at] = sculpt(r, s, values[at]!, (origin[0] + i) * cell, (origin[1] + j) * cell, (origin[2] + k) * cell, wear, at);
     }
   }
   for(const pad of foundations(r)){
@@ -615,7 +617,7 @@ export function fieldAt(r: Recipe, x: number, y: number, z: number): number {
   for (const s of r.edits) {
     const b = strokeBox(s);
     if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
-    f = sculpt(r.seed, s, f, x, y, z);
+    f = sculpt(r, s, f, x, y, z);
   }
   f=gradeAt(foundations(r),f,x,y,z);
   const bed=sculptedBasin(r);
@@ -660,7 +662,7 @@ export function fieldReader(r: Recipe, base?: Sample) {
     const nearby = column(x, z);
     if (nearby) for (const { s, b } of nearby) {
       if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
-      f = sculpt(r.seed, s, f, x, y, z);
+      f = sculpt(r, s, f, x, y, z);
     }
     if(pads.length)f=gradeAt(pads,f,x,y,z);
     return bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f;

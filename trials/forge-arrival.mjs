@@ -53,6 +53,13 @@ export async function checkForge(v, check, worlds = false) {
       l.position.set(-.06,1.3,-.32);
       l.quaternion.set(0,0,Math.SQRT1_2,Math.SQRT1_2);
     });
+    // The open sheet occupies the compass position. Check the new
+    // arrival state first, then the unobstructed compass on dismissal.
+    check("Forge palette opens on the wrist after crossing",await v.until(async()=>{
+      const {menu}=await state();
+      return menu.open && menu.mount==="wrist" && menu.section==="forge";
+    },4500), (await state()).menu);
+    await ev(() => window.__nswpTest.console.pressLabelled("Close"));
     check("XYZ follows the raised forearm above the arch", await v.until(() => ev(() => {
       const t = window.__nswpTest.console;
       const dial = t.group.getObjectByName("forge-wrist-axes");

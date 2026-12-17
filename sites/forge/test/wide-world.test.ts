@@ -5,6 +5,7 @@ import { applyEdit, difference } from "../src/collaboration.js";
 import { DRY, index, small } from "../src/landscape.js";
 import { checked, fileOf, fromFile, pack, thumbnail, unpack } from "../src/library.js";
 import { basin } from "../src/voxel/basins.js";
+import { displacement, patch, N } from "../src/voxel/flow.js";
 import { fieldReader } from "../src/voxel/field.js";
 import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
 import { knots } from "../src/voxel/sketch.js";
@@ -138,4 +139,14 @@ it("admits only supported world dimensions and rejects coordinates outside the s
       {marks: [{kind: "pond", radius: 2000, points: [[0, half+1, 4000]]}]},
     ]) expect(() => checked({...r, studio: {...studio(), ...part}})).toThrow();
   }
+});
+
+it("bakes and replays erosion across the former map edge without moving legacy samples",()=>{
+  const flow=Array(N*N).fill(0);
+  flow[8*N+12]=240;
+  const stroke={id:1,op:"erode" as const,radiusMm:8000,pointsMm:[[30000,4000,0] as [number,number,number]],flow};
+  expect(patch(stroke,32000).dx).toBe(625);
+  expect(patch(stroke,160000).dx).toBe(1000);
+  expect(displacement(stroke,34000,0,160000)).toBe(240);
+  expect(displacement(stroke,29500,0,32000)).toBe(240);
 });

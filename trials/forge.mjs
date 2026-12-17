@@ -861,9 +861,11 @@ async function highlandTrial() {
       await frames(2);
     }
     await visit(120,-143,135,0,"highlands-forest");
-    await visit(0,0,0,0,"highlands-return");
+    // Compare the same residency footprint, including when the arrival
+    // point is offset from the village centre.
+    await visit(initial.focus.x,initial.focus.z,0,0,"highlands-return");
     const back=await reading();
-    check("round trip releases obsolete patches",back.swaps>=4 && back.bytes===initial.bytes && back.meshes===initial.meshes && (await forge()).root===root,back);
+    check("round trip releases obsolete patches",back.swaps>=4 && back.patches===initial.patches && back.bytes===initial.bytes && back.meshes===initial.meshes && (await forge()).root===root,back);
     await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
     await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
     await page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});

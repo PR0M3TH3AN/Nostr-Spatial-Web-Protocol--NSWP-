@@ -5,7 +5,7 @@ import { N, patch, limit } from "./flow.js";
 // One local storm / thaw / gust. No simulation at render time. Use the
 // connected floor near the contact, even if a cave roof is overhead.
 export function transport(r: Recipe, s: Stroke) {
-  const b = patch(s),
+  const b = patch(s,r.boundsMm[3]),
     sample = fieldReader(r),
     rad = s.radiusMm,
     p = s.profile!;

@@ -34,7 +34,7 @@ export function profileHeight(r: Recipe, x: number, z: number, span: number) {
     active.length = 0;
     for (const {s,box:b} of local) {
       if (u<b[0] || u>b[3] || v<b[2] || v>b[5]) continue;
-      const col = profileColumn(r.seed,s,u,v);
+      const col = profileColumn(r,s,u,v);
       if (col) active.push({s,col});
     }
     const cut = bed ? bedAt(bed.cut,u,v) : 32767;
