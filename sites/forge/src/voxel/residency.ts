@@ -1,6 +1,6 @@
 // Adaptive terrain. All coordinates here are metres in the recipe frame.
 // A patch is a column of 32-cell cubes. Resolve detail before sampling.
-import { bedChunks,chunkField, hillsHeight, strokeBox } from "./field.js";
+import { foundationChunks,bedChunks,chunkField, hillsHeight, strokeBox } from "./field.js";
 import { meshChunk, type ChunkMesh } from "./mc.js";
 import type { Recipe } from "./recipe.js";
 
@@ -153,7 +153,7 @@ export type Tile = Patch & { cy:number };
 export function tilePlan(r:Recipe, focus:Focus[]) {
   const tiles=new Map<string,Tile>();
   const boxes=r.edits.map(strokeBox);
-  const water=new Set(bedChunks(r).map(c=>[c.cx,c.cz].join()));
+  const water=new Set([...bedChunks(r),...foundationChunks(r)].map(c=>[c.cx,c.cz].join()));
   for (const p of terrainPlan(r,focus)) {
     const exact=p.span===8 && p.edges.every(e=>e===.25);
     let min=0,max=0;

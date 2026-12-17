@@ -7,6 +7,7 @@ import type { WorldKit } from "../../shared/world.js";
 import { waves, type Waves } from "./environment.js";
 import { waters, type Paint, type WaterStyle } from "./catalog.js";
 import { Landscape, N, DRY } from "./landscape.js";
+import { shoreLift, waterCorner } from "./voxel/basins.js";
 import type { Wind } from "./wind.js";
 import { weatherTile } from "./weathering.js";
 
@@ -68,40 +69,24 @@ export function waterGeometry(plan: Landscape, swell = false) {
   // Still water has a single height right out to the edge. Nearby channel
   // samples share corners along gradients and between overlapping strokes.
   const moving = (i: number) => v[2 * i] !== 0 || v[2 * i + 1] !== 0;
-  // Every incident stream shares a single corner, including crossings.
-  // A separate vertical face between layers would show through the water.
-  function corner(x: number, z: number, i: number) {
-    let sum=0,n=0,still=0,quiet=0;
-    for (let j = Math.max(0, z - 1); j <= Math.min(N - 1, z); j++)
-      for (let k = Math.max(0, x - 1); k <= Math.min(N - 1, x); k++) {
-        const a = k + j * N;
-        if (h[a] === DRY) continue;
-        if (!moving(a)){still+=h[a];quiet++;}
-        else {sum+=h[a];n++;}
-      }
-    if(!n)return h[i]/1000;
-    if(!quiet)return sum/n/1000;
-    // Small ripples settle flat. At a cliff, snapping all four corners
-    // to the ocean cuts saw teeth out of the descending sheet. Share the
-    // transition over both cells, while leaving open water perfectly level.
-    const pool=still/quiet,delta=sum/n-pool;
-    const weight=Math.min(1,Math.max(0,(delta-65)/285));
-    return (pool+delta*weight*n/(n+quiet))*.001;
-  }
+  // The terrain support pass uses these same water heights, including
+  // wet/wet cliffs, crossing streams, and adjoining pools at different levels.
+  const corner = (x: number, z: number, i: number) => waterCorner(h,v,x,z,i) * .001;
   function emit() {
     const k = positions.length / 3 - 4;
     // Resolve the profile at the shared corner, including waterfall lips.
     for (let n = k; n < k + 4; n++) {
       const x = (positions[3 * n]! + 32) * 4,
         z = (positions[3 * n + 2]! + 32) * 4;
-      let pace=0, style=0, dry=false;
-      let channel = 1, impact=0, edge=0, slope=0, steep=0, samples=0, vx=0,vz=0, side=0, count=0;
+      let pace=0, style=0, dry=false, rim=0, low=Infinity, high=-Infinity;
+      let channel = 1, impact=0, slope=0, steep=0, samples=0, vx=0,vz=0, side=0, count=0;
       for (let j = Math.max(z - 1, 0); j <= Math.min(N - 1, z); j++)
         for (let l = Math.max(x - 1, 0); l <= Math.min(N - 1, x); l++) {
           const a = l + j * N;
           if (h[a] !== DRY && !moving(a)) channel = 0;
           if(h[a]===DRY){dry=true;continue;}
-          edge=Math.max(edge,plan.bank[a]);
+          low=Math.min(low,h[a]); high=Math.max(high,h[a]);
+          rim=Math.max(rim,plan.bank[a]);
           if(foam)impact+=foam[a];
           if (moving(a)) {
             const f=plan.rivers[(plan.reach?.[a]??0)-1]?.falls;
@@ -120,9 +105,13 @@ export function waterGeometry(plan: Landscape, swell = false) {
       samples=Math.max(1,samples);
       const spray=Math.max(0,2*steep/samples-1);
       currents.push(vx/(100*samples),vz/(100*samples),slope/(255*samples),spray);
-      // A bank fade belongs at exposed edges, never on the underwater
-      // footprint where the stream meets an unbroken ocean or pond.
-      channels.push(channel); edges.push(dry?edge/255:0);
+      // Pin both sides of a raised bank to the static terrain. Don't
+      // flag a submerged river mouth as shoreline or bleed it into the sea.
+      const held = dry || (high !== low && shoreLift(h,v,x,z)>0);
+      channels.push(held ? -1 : channel);
+      // Legacy one-cell dabs have no interior vertex. Keep a little
+      // coverage where the water's centre itself touches dry land.
+      edges.push(dry ? Math.min(1, .7 + rim / 420) : 0);
       impacts.push(impact/(255*samples));
       sides.push(side/(1000*Math.max(1,count)));
       designs.push(count?pace/count:1,style/Math.max(1,count));
@@ -137,7 +126,10 @@ export function waterGeometry(plan: Landscape, swell = false) {
     return moving(i) || plan.bank[i]>120 || !!foam?.[i];
   }
   function varied(i:number){
-    return transition(i) || transition(i-N) || transition(i+N);
+    // A change of level along the parallel row also changes shared
+    // vertices. Keep the strip short here to avoid a gap along the bank.
+    return transition(i) || transition(i-N) || transition(i+N)
+      || (i>=N && h[i-N]!==h[i]) || (i+N<N*N && h[i+N]!==h[i]);
   }
   for (let j = 0; j < N; j++)
     for (let i = 0; i < N;) {
@@ -149,10 +141,10 @@ export function waterGeometry(plan: Landscape, swell = false) {
       let end = i + 1;
       // A pond's two outer vertices both carry the bank fade. Do not
       // interpolate that fade over its entire interior on a long strip.
-      if (!moving(a) && !varied(a) && (!i || !varied(a-1))) {
+      if (!varied(a) && (!i || (h[a-1]===h[a] && !varied(a-1)))) {
         while (end < N && (!swell || end % 4 !== 0) && h[j * N + end] === h[a] && !moving(j * N + end)) {
           const next = j * N + end;
-          if (varied(next) || (end+1<N && varied(next+1))) break;
+          if (varied(next) || (end+1<N && (h[next+1]!==h[a] || varied(next+1)))) break;
           end++;
         }
       }
@@ -263,7 +255,7 @@ export class Water {
         p=position;flow=current;bank=shore;across=lateral;landing=impact;
         vec4 wave=channel>.5?stream:basin;
         // Fractional shore vertices sit on the very same edge as long lake strips.
-        if(wave.x>0.){
+        if(wave.x>0. && channel>=0.){
           vec2 start=vec2(floor(p.x),p.z);
           p.y+=channel>.5||fract(p.x)==0.?swell(p.xz,wave):mix(swell(start,wave),swell(start+vec2(1.,0.),wave),fract(p.x));
         }
@@ -406,7 +398,7 @@ export class Water {
         if(submerged)c=mix(c,depthColor,1.-exp(-.11*length(eye)));
         // Blend over the actual opaque scene once, in each eye.
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,spec))*(.65+.3*optics.x);
-        float fringe=bank+(a.r-.5)*.11;
+        float fringe=bank+(a.r-.5)*.11*(1.-bank);
         float cover=1.-smoothstep(.78-.2*cascade,1.-.06*cascade,fringe);
         gl_FragColor=vec4(c,clamp(alpha,.06,.99)*cover);
         #include <tonemapping_fragment>

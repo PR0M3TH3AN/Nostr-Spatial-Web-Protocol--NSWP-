@@ -10,6 +10,17 @@ On this browser, Forge reads existing local saves and moves new revisions and po
 
 The [large-world study](../../docs/plans/forge-implementation.md#large-worlds-on-quest-3s) has a local, in-memory experiment for splitting stroke history by location and reusing identical bytes. Its page index is internal test data. The editor, private saves, public posts, door loader and Blossom publisher still use the formats and checks below.
 
+### Roadmap for tiled worlds
+
+- [x] Separate the number of editable plants from the number of detailed meshes drawn. Check both eye views and keep trunk collisions independent of visibility.
+- [x] Exercise dense forest painting, replay and camera turns on the current 64 m square. See the [stereo comparison](creation-checklist.md#dense-forest-check).
+- [ ] Keep a coarse overview resident. Stream nearby terrain, collision and vegetation first, prefetch along the route and delay eviction to avoid repeated loading at boundaries.
+- [ ] Resolve neighbouring samples at tile edges so brush strokes, rivers, roads and roots cross seams consistently. Rebuild only affected chunks.
+- [ ] Sign a small Nostr revision pointing to a versioned index. Store spatial pages as hash-addressed Blossom blobs. Reuse unchanged pages across revisions and verify newly fetched bytes before use. Keep the previous verified revision available on failure.
+- [ ] Test edits across tile boundaries, offline recovery, corrupt or missing pages, memory pressure and sustained frame times on Quest 3S before expanding the default grid.
+
+A storage page can cover multiple render chunks. File size, working memory and per-frame rendering need separate budgets. The editor should handle page boundaries automatically.
+
 ## Current Alpha format
 
 - The recipe describes a 64 × 32 × 64 m volume, a seed and terrain generator, ordered add/dig paths in millimetres, and optional parametric construction and lights. A room is one brush even though it makes seven collision boxes. Moving a light changes the current record. Undo history for layout changes, rendered triangles and the collision cache stay out of the file.

@@ -734,7 +734,7 @@ export class Workshop {
     this.b.water.spray.rebuild(this.b.plan, (x,z,ceiling) => {
       const surfaces = support ??= new FireSurfaces(this.b,this.models);
       return Math.max(1000*surfaces.support(x/1000,z/1000,ceiling/1000),this.b.water.crags.support(x,z,ceiling));
-    },this.b.waterMarks);
+    },this.b.waterMarks,this.b.water.ribbons.paths);
     this.gates = -1;
   }
   private coal = new T.Vector3();

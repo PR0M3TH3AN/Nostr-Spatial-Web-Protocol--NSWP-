@@ -317,6 +317,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       else p[key] = true;
     }),
   });
+  environment.slider("fg-room-blend","Ground blend",()=>!room(),
+    ()=>Math.round((b.selectedBlock?.blend??0)/250),n=>change(s=>{
+      const block=s.blocks[b.pick!.index];
+      if(n) block.blend=n*250;
+      else delete block.blend;
+    }),16,0,n=>n?metres(n*250):"Off");
   const current = () => construction.findIndex(({ settings: s }) =>
     b.snap === s.snap && b.height === s.height && b.thickness === s.thickness && b.finish === s.finish);
   add({
@@ -555,6 +561,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     add({id:"fg-plant-area-"+kind,label,hidden:()=>!forestActive(),on:()=>b.layer===kind,
       act(){b.layer=kind;f.resize(0);}});
   const noForest=()=>!forestActive()||b.layer!=="forest";
+  environment.slider("fg-plant-fringe","Forest edge",noForest,()=>b.forestFringe,
+    async n=>{b.forestFringe=n;c.add();});
   const defaults=():import("./voxel/studio.js").ForestMix=>[35,65,55,45];
   add({id:"fg-plant-mix",label:()=>b.forestMix?"Restore natural mix":"Customize mix",hidden:noForest,
     act(){b.forestMix=b.forestMix?undefined:defaults();c.add();}});
@@ -569,6 +577,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-plant-replant",label:"Apply mix to last forest",hidden:()=>noForest()||!b.state.marks?.some(m=>m.kind==="forest"),
     act:()=>change(s=>{
       const mark=[...s.marks!].reverse().find(m=>m.kind==="forest")!;
+      mark.fringe=b.forestFringe;
       if(b.forestMix)mark.mix=[...b.forestMix];else delete mark.mix;
     })});
   plantTools(f,add,environment.slider,change);

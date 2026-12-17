@@ -102,7 +102,7 @@ export function sceneryMesh(source: Recipe) {
   }
   const sample = fieldReader(source);
   const plan=s && (s.sea!==undefined||s.marks?.length)?new Landscape():undefined;
-  const plants=plan?.compile(s!,s?.plants??[],p=>sample.top(p.x,p.z)>=plan.level(p.x,p.z))??s?.plants??[];
+  const plants=plan?.compile(s!,s?.plants??[],p=>sample.top(p.x,p.z)>=plan.level(p.x,p.z),sample.top)??s?.plants??[];
   if(plan?.wet){
     const tint=waters[paint.water??"Lagoon"][0];
     for(let j=-32000;j<32000;j+=1000){

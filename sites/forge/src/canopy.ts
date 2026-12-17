@@ -1,0 +1,120 @@
+// An opaque silhouette for dense, distant batches. Geometry is shared per
+// growth recipe. Nothing needs to face the camera or update between eyes.
+import * as T from "three";
+import {skeleton} from "./oak.js";
+import {oakStyle,type Growth} from "./growth.js";
+
+export function canopy(kind:"oak"|"pine",form:Growth={}):T.BufferGeometry {
+  const V=T.Vector3, tau=Math.PI*2;
+  const positions:number[]=[], colors:number[]=[], flex:number[]=[], indices:number[]=[];
+  const oak=kind==="oak", style=oak?oakStyle(form):0;
+  const height=(form.height??100)/100, spread=(form.spread??100)/100, lean=(form.lean??0)/100;
+  const hue=(form.hue??0)/360, twist=(form.twist??0)*Math.PI/180;
+  const density=form.density??4, seed=form.seed??359;
+  const bark=new T.Color([0x996347,0x935d42,0x784238,0x977863][style]);
+  function point(p:T.Vector3,color:T.Color,shade:number) {
+    const y=p.y*height;
+    positions.push(p.x*spread+Math.max(0,y)*lean,y,p.z*spread);
+    colors.push(color.r*shade,color.g*shade,color.b*shade);
+    // Match the sway of the source template even for very tall specimens.
+    const t=style?Math.max(0,p.y/5):Math.max(0,Math.min(1,y/4.8));
+    flex.push(t*t*(style?.38:.52),0);
+    return positions.length/3-1;
+  }
+  const ring=(p:T.Vector3,r:number,a:number)=>new V(p.x+r*Math.cos(a),p.y,p.z+r*Math.sin(a));
+  function join(lower:number,upper:number,n:number) {
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n;
+      indices.push(lower+i,upper+i,lower+j,lower+j,upper+i,upper+j);
+    }
+  }
+  function cap(start:number,n:number,tip:number,top:boolean) {
+    for(let i=0;i<n;i++){
+      const a=start+i,b=start+(i+1)%n;
+      indices.push(tip,top?b:a,top?a:b);
+    }
+  }
+  const tree=style?skeleton(form):undefined;
+  const trunk=tree?.limbs[0].path;
+  const bare=oak&&form.crown===0;
+  const foot=new V(0,style?-.26:-.3,0), head=trunk?.[5]??new V(.04,oak?2.85:2,.02);
+  for(let i=0;i<3;i++)point(ring(foot,style?.4:.26,i*tau/3),bark,.6);
+  for(let i=0;i<3;i++)point(ring(head,style?.22:.13,i*tau/3),bark,.96);
+  join(0,3,3);
+  if(!oak){
+    // Separate tier undersides preserve the characteristic sawtooth outline.
+    const tiers=Math.min(4,density);
+    for(let i=0;i<tiers;i++) {
+      const t=3*i/(tiers-1), y=2.08+.47*t;
+      const color=new T.Color([0x286353,0x38775b,0x598958,0x84ab6e][Math.round(t)]).offsetHSL(hue,0,0);
+      const bottom=point(new V(0,y-.15,0),color,.51);
+      for(let j=0;j<5;j++) {
+        const angle=j*tau/5+1.83*i+twist+seed*.017;
+        const length=(1.32-.21*t)*(1.08+.105*Math.sin(angle*3+seed));
+        point(ring(new V(0,y+.08*Math.sin(3*angle),0),length,angle),color,.7+.1*Math.cos(angle));
+      }
+      const top=point(new V(.06+twist*.16,y+1.75,0),color,1.1);
+      cap(bottom+1,5,bottom,false);
+      cap(bottom+1,5,top,true);
+    }
+  } else {
+    if(tree && trunk) {
+      // Save triangles for visible forks on leafless trees. Root each
+      // simplified limb on the proxy trunk, even for a very crooked oak.
+      const tip=trunk.at(-1)!;
+      cap(3,3,point(tip,bark,1),true);
+      const forks=tree.limbs.filter(b=>b.depth===1);
+      for(const limb of forks.slice(0,bare?forks.length:2)){
+        const a=limb.path[0], b=limb.path.at(-1)!;
+        const start=a.y<head.y?foot.clone().lerp(head,(a.y-foot.y)/(head.y-foot.y)):
+          head.clone().lerp(tip,(a.y-head.y)/(tip.y-head.y));
+        const dir=b.clone().sub(start).normalize();
+        const across=new V(dir.z,0,-dir.x).normalize(), up=new V().crossVectors(across,dir);
+        const radius=limb.widths[0];
+        for(let j=0;j<3;j++){
+          const p=start.clone().addScaledVector(across,radius*Math.cos(j*tau/3)).addScaledVector(up,radius*Math.sin(j*tau/3));
+          point(p,bark,.86);
+        }
+        const end=point(b,bark,1);
+        cap(end-3,3,end,true);
+      }
+    }
+    if(!bare){
+      // Use the same seeded branch centres as the normal far oak. Project
+      // their extents onto eight directions in each of two staggered rings.
+      const clusters=tree?tree.tips.map(group=>group.reduce((sum,p)=>sum.add(p),new V()).multiplyScalar(1/group.length)):
+        Array.from({length:density},(_,i)=>ring(new V(0,2.86+.24*Math.sin(i+seed),0),.89,tau*i/density+.2+twist*i*.23));
+      const leaf=new T.Color([0x8da849,0x8bb946,0x74bb64,0x80aa49][style]).offsetHSL(hue,0,0);
+      const radius=style?1.25*(form.crown??100)/100*(.64+.09*density):1.08;
+      const peak=clusters.reduce((a,b)=>a.y>b.y?a:b);
+      const high=style?peak.y+.8*radius:4.74;
+      const low=Math.min(...clusters.map(c=>c.y))-.74*radius;
+      const mid=(high+low)/2;
+      const bottom=point(new V(head.x,low,head.z),leaf,.42);
+      for(let layer=0;layer<2;layer++)for(let i=0;i<8;i++){
+        const a=(i+.5*layer)*tau/8;
+        let best=-Infinity, y=mid;
+        for(const p of clusters){
+          const miss=layer?Math.max(0,mid-p.y):Math.max(0,p.y-mid);
+          const reach=p.x*Math.cos(a)+p.z*Math.sin(a)+.87*radius-.58*miss;
+          if(reach>best){best=reach;y=p.y;}
+        }
+        const t=layer?.71:.28;
+        const h=low+(high-low)*t+.32*(y-mid);
+        const length=Math.max(.2,best)*(layer?.87:1);
+        point(ring(new V(0,h,0),length,a),leaf,(layer?1.05:.63)+.1*Math.sin(3*a+seed));
+      }
+      const top=point(new V(style?peak.x:0,high,style?peak.z:0),leaf,1.36);
+      cap(bottom+1,8,bottom,false);
+      join(bottom+1,bottom+9,8);
+      cap(bottom+9,8,top,true);
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+  g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+  g.setAttribute("forgeFlex",new T.Float32BufferAttribute(flex,2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}

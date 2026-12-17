@@ -10,6 +10,8 @@
  *
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
+import {foundations, grade, gradeAt, padWeight} from "./foundations.js";
+import {smoothReach} from "./smooth.js";
 import {displacement} from "./flow.js";
 import {shape} from "./forms.js";
 import { basin,blendReach,bedAt,cutBed,channels } from "./basins.js";
@@ -77,6 +79,7 @@ export function hillsHeight(r: Recipe, x: number, z: number): number {
 }
 
 /** A stroke's box (min and max corners, mm), its brush and margin included: it reaches samples inside, and no others. */
+const verticalReach=(s:Stroke)=>s.op==="smooth"&&s.profile?smoothReach(s.radiusMm):s.radiusMm;
 export function strokeBox(s: Stroke): [number, number, number, number, number, number] {
   // Erosion has zero weight outside its radius. The halo for normals is
   // included by the chunk intersection, independently of this brush bound.
@@ -84,8 +87,9 @@ export function strokeBox(s: Stroke): [number, number, number, number, number, n
   const box: [number, number, number, number, number, number] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const p of s.pointsMm) {
     for (let k = 0; k < 3; k++) {
-      box[k] = Math.min(box[k]!, p[k]! - reach);
-      box[k + 3] = Math.max(box[k + 3]!, p[k]! + reach);
+      const span=k===1 && s.profile ? verticalReach(s) : reach;
+      box[k] = Math.min(box[k]!, p[k]! - span);
+      box[k + 3] = Math.max(box[k + 3]!, p[k]! + span);
     }
   }
   return box;
@@ -125,26 +129,51 @@ export function influence(distance: number, core: number, curve: string) {
 
 type Column = { target: number; weight: number; delta: number };
 
-// One stamp for the nearest part of the swept path, independent of input
-// rate. Evaluate path projection and all noise once per horizontal sample.
+// One stamp for the nearest part of the swept path. On a switchback,
+// interpolate between the two closest passes where their shoulders meet.
+// Count local minima along the path, not every recorded pointer sample:
+// subdividing a straight line must not bias it towards the denser side.
 export function contact(s: Stroke, x: number, z: number, segments?: number[]) {
-  const p = s.profile!, radius = s.radiusMm;
-  let best = radius * radius, target = 0,side=(x-s.pointsMm[0][0])/radius;
-  for (let q = 0, count = segments?.length ?? s.pointsMm.length; q < count; q++) {
+  const p = s.profile!, pts = s.pointsMm, radius = s.radiusMm, r2 = radius * radius;
+  let best = r2, target = 0, side = (x-pts[0]![0])/radius;
+  let second = r2, otherY = 0, otherSide = 0;
+  for (let q = 0, count = segments?.length ?? pts.length; q < count; q++) {
     const n = segments ? segments[q]! : q;
-    const a = s.pointsMm[n ? n-1 : 0]!, b = s.pointsMm[n]!;
+    if (!n && pts.length > 1) continue;
+    const a = pts[n ? n-1 : 0]!, b = pts[n]!;
     const dx = b[0]-a[0], dz = b[2]-a[2], px = x-a[0], pz = z-a[2];
-    const u = saturate((px*dx+pz*dz)/(dx*dx+dz*dz || 1));
+    const len2 = dx*dx+dz*dz;
+    const u = saturate((px*dx+pz*dz)/(len2 || 1));
+    if (!u && n > 1) continue;
     const dist = (px-u*dx)**2 + (pz-u*dz)**2;
-    if (dist < best || p.form && n===1 && dist===best) {
-      if(p.form && n>0 && dx*dx+dz*dz)side=(px*dz-pz*dx)/(radius*Math.sqrt(dx*dx+dz*dz));
+    if (dist >= second) continue;
+    const next = pts[n+1];
+    if (u === 1 && next && (x-b[0])*(next[0]-b[0])+(z-b[2])*(next[2]-b[2]) > 0) continue;
+    const height = a[1] + (b[1]-a[1])*u;
+    const offset = p.form && len2 ? (px*dz-pz*dx)/(radius*Math.sqrt(len2)) : (x-pts[0]![0])/radius;
+    if (dist < best) {
+      second = best;
+      otherY = target;
+      otherSide = side;
       best = dist;
-      target = a[1] + (b[1]-a[1])*u;
+      target = height;
+      side = offset;
+    } else {
+      second = dist;
+      otherY = height;
+      otherSide = offset;
     }
   }
-  if (best >= radius * radius) return;
-  const weight = influence(Math.sqrt(best)/radius, p.core, p.curve);
-  return {target,weight,side,best};
+  if (best >= r2) return;
+  if (second < r2 && (target !== otherY || side !== otherSide)) {
+    // Leave separate floors alone and protect the centre of each pass.
+    // The second path contributes nothing at its rim and half at a tie.
+    const ratio = second ? (best/second)*((r2-second)/(r2-best)) : 1;
+    const share = ratio/(1+ratio)*ease(saturate(2-2*Math.abs(target-otherY)/radius));
+    target += (otherY-target)*share;
+    side += (otherSide-side)*share;
+  }
+  return {target,weight:influence(Math.sqrt(best)/radius,p.core,p.curve),side,best};
 }
 function profileColumn(seed: number, s: Stroke, x: number, z: number, segments?: number[]): Column | undefined {
   const hit=contact(s,x,z,segments);
@@ -183,15 +212,18 @@ function profileColumn(seed: number, s: Stroke, x: number, z: number, segments?:
 }
 
 function applyProfile(s: Stroke, col: Column, f: number, y: number, wear?: Uint8Array, at = 0) {
-  // Fade vertically outside the working layer to protect other floors and caves.
+  // Fade with the farther of the sample and the existing ground. The
+  // field is a signed offset, so dy-f estimates where that ground lies
+  // relative to the stroke. A strong pass grazing a cliff used to move
+  // the air above the slope more than the slope itself, creating a
+  // detached shelf (or a sealed void with Dig). Keep the same fade for
+  // the whole gap. Smooth also reaches above and below a narrow stroke.
   const dy = y-col.target;
-  const w = col.weight * ease(saturate(2 - 2*Math.abs(dy)/s.radiusMm));
+  const reach = Math.max(Math.abs(dy), Math.abs(dy-f));
+  const w = col.weight * ease(saturate(2 - 2*reach/verticalReach(s)));
   if (!w) return f;
   const blend = s.op === "smooth" || s.profile!.curve === "level";
-  // Blend only connected slopes within reach of the picked plane. A
-  // level stroke crossing a deep ravine must not draw a floating shelf.
-  const amount = blend || s.flow ? w*ease(saturate(2-2*Math.abs(dy-f)/s.radiusMm)) : w;
-  const next = clamp16(Math.round(f + amount*(blend ? dy-f : col.delta)));
+  const next = clamp16(Math.round(f + w*(blend ? dy-f : col.delta)));
   if (s.shapeOnly) return next;
   if (wear && s.op === "erode") wear[at] = Math.max(0,Math.min(255, wear[at]! + Math.round(s.flow ? (next-f)*1.25 : w*140 + (next-f)*.4)));
   else if (wear && next !== f) wear[at] = 0;
@@ -353,6 +385,14 @@ function sculptedBasin(r:Recipe) {
       if (fill && fill[id]!==32767) fill[id]=Math.max(-8000,Math.min(24000,fill[id]+displacement));
     }
   }
+  // Lowered banks can widen a channel up to its last drawn corner.
+  // Reapply the minimum after sculpting so the sheet cannot float.
+  if (bed.rim && fill) for(let i=0;i<cut.length;i++) {
+    const y=bed.rim[i];
+    if(y===32767)continue;
+    cut[i]=Math.max(cut[i],y);
+    fill[i]=Math.max(fill[i],y);
+  }
   const plan={cut,fill};
   bedCache.set(r,plan);
   return plan;
@@ -390,7 +430,14 @@ export function strokeTouches(r: Recipe, s: Stroke, c: ChunkKey): boolean {
 /** Every chunk inside the recipe's bounds whose samples a stroke reaches. */
 export function chunksTouched(r: Recipe, s: Stroke): ChunkKey[] {
   const span = r.grid.chunkCells * r.grid.cellMm;
-  const b = strokeBox(s);
+  return boxChunks(r,strokeBox(s),span);
+}
+
+export function foundationChunks(r:Recipe,pads=foundations(r)){
+  return pads.flatMap(p=>boxChunks(r,p.box,r.grid.chunkCells*r.grid.cellMm));
+}
+
+function boxChunks(r:Recipe,b:number[],span:number){
   const out: ChunkKey[] = [];
   // The last sample at (chunk + 1) * span + halo is inclusive, even at a negative border.
   const halo = HALO * r.grid.cellMm;
@@ -468,8 +515,8 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
       for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
         const col = profileColumn(r.seed,s,(origin[0]+i)*cell,(origin[2]+k)*cell, segments);
         if (!col) continue;
-        const lo = indexed ? Math.max(j0, Math.ceil((col.target-s.radiusMm)/cell)-origin[1]) : j0;
-        const hi = indexed ? Math.min(j1, Math.floor((col.target+s.radiusMm)/cell)-origin[1]) : j1;
+        const lo = indexed ? Math.max(j0, Math.ceil((col.target-verticalReach(s))/cell)-origin[1]) : j0;
+        const hi = indexed ? Math.min(j1, Math.floor((col.target+verticalReach(s))/cell)-origin[1]) : j1;
         for (let j = lo; j <= hi; j++) {
           const at = i + size * (j + size*k);
           values[at] = applyProfile(s,col,values[at]!, (origin[1]+j)*cell,wear,at);
@@ -480,6 +527,17 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
     for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const at = i + size * (j + size * k);
       values[at] = sculpt(r.seed, s, values[at]!, (origin[0] + i) * cell, (origin[1] + j) * cell, (origin[2] + k) * cell, wear, at);
+    }
+  }
+  for(const pad of foundations(r)){
+    if(origin.some((v,i)=>v*cell>pad.box[i+3]||(v+size-1)*cell<pad.box[i]))continue;
+    for(let k=0;k<size;k++)for(let i=0;i<size;i++){
+      const weight=padWeight(pad,(origin[0]+i)*cell,(origin[2]+k)*cell);
+      if(!weight)continue;
+      for(let j=0;j<size;j++){
+        const at=i+size*(j+size*k);
+        values[at]=grade(values[at],(origin[1]+j)*cell-pad.y,weight);
+      }
     }
   }
   const bed=sculptedBasin(r);
@@ -525,6 +583,7 @@ export function candidateChunks(r: Recipe): ChunkKey[] {
     for (let cy = Math.max(y0, idiv(lo - 1000, span)); cy <= Math.min(y1 - 1, idiv(hi + 1000, span)); cy++) keys.set(keyOf({ cx, cy, cz }), { cx, cy, cz });
   }
   for (const s of r.edits) for (const c of chunksTouched(r, s)) keys.set(keyOf(c), c);
+  for(const c of foundationChunks(r))keys.set(keyOf(c),c);
   for(const c of bedChunks(r))keys.set(keyOf(c),c);
   return [...keys.values()].sort((a, b) => a.cz - b.cz || a.cy - b.cy || a.cx - b.cx);
 }
@@ -535,7 +594,7 @@ export function bedChunks(r:Recipe, marks=channels({ ...r, studio:adjustedStudio
   const span=r.grid.cellMm*r.grid.chunkCells,halo=HALO*r.grid.cellMm;
   const out=new Map<string,ChunkKey>();
   for(const m of marks){
-    const margin=m.radius+blendReach(m)+halo;
+    const margin=m.radius+blendReach(m,r.terrain.baseMm)+halo;
     for(let n=0;n<m.points.length;n++){
       const [x,z]=m.points[n],[u,v]=m.points[Math.max(0,n-1)];
       const lo=(a:number,b:number)=>Math.max(-32000/span,Math.floor((Math.min(a,b)-margin-1)/span));
@@ -557,6 +616,7 @@ export function fieldAt(r: Recipe, x: number, y: number, z: number): number {
     if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
     f = sculpt(r.seed, s, f, x, y, z);
   }
+  f=gradeAt(foundations(r),f,x,y,z);
   const bed=sculptedBasin(r);
   return bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f;
 }
@@ -571,6 +631,7 @@ type Sample = (x: number, y: number, z: number) => number;
 export function fieldReader(r: Recipe, base?: Sample) {
   const span = r.grid.chunkCells * r.grid.cellMm;
   const bed=sculptedBasin(r);
+  const pads=foundations(r);
   const entries = r.edits.map(s => ({ s, b: strokeBox(s) }));
   const columns = new Map<number, typeof entries>();
   // Bounds are ±1,000,000 mm, minimum span 200 mm plus the outer brush margin.
@@ -600,6 +661,7 @@ export function fieldReader(r: Recipe, base?: Sample) {
       if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
       f = sculpt(r.seed, s, f, x, y, z);
     }
+    if(pads.length)f=gradeAt(pads,f,x,y,z);
     return bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f;
   };
   return Object.assign(sample, {
@@ -608,14 +670,19 @@ export function fieldReader(r: Recipe, base?: Sample) {
       let top = height;
       const nearby = column(x, z);
       if (nearby) for (const { s, b } of nearby) {
-        if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4] - (s.op==="smooth" ? s.radiusMm : s.profile ? 0 : STROKE_MARGIN_MM));
+        if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4] - (s.op==="smooth" ? verticalReach(s) : s.profile ? 0 : STROKE_MARGIN_MM));
       }
       // An overlay only indexes the last stroke. Its base may contain raised ground.
       if (base) top = r.boundsMm[4];
       else {
         const baseFloor=bed?.fill?bedAt(bed.fill,x,z,true):32767;
         if(baseFloor!==32767)top=Math.max(top,baseFloor);
-        if(!nearby)return bed?Math.min(top,bedAt(bed.cut,x,z)):height;
+        let graded=false;
+        for(const pad of pads)if(padWeight(pad,x,z)){
+          graded=true;
+          top=Math.max(top,pad.y);
+        }
+        if(!nearby&&!graded)return bed?Math.min(top,bedAt(bed.cut,x,z)):height;
       }
       return terrainTop(r, sample, x, z, top);
     },

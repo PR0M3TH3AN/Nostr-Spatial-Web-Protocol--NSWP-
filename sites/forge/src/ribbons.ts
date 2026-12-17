@@ -1,6 +1,6 @@
 import * as T from "three";
-import { DRY, index, type Landscape } from "./landscape.js";
-import { cascade, drop } from "./voxel/basins.js";
+import { CELL, DRY, N, index, type Landscape } from "./landscape.js";
+import { cascade, drop, waterCorner } from "./voxel/basins.js";
 import type { Mark } from "./voxel/studio.js";
 import { weatherTile } from "./weathering.js";
 
@@ -36,12 +36,82 @@ export function ribbonStations(mark: Mark, count: number) {
   return rows;
 }
 
-function strands(marks: Mark[], plan?: Landscape) {
+type Bed = (x: number, z: number, ceiling: number) => number;
+type Stones = { support: Bed };
+
+// Sample the two triangles of the real 25 cm channel instead of snapping
+// each row of the overlay to a different cell-centre water height.
+function waterAt(plan: Landscape | undefined, x: number, z: number) {
+  const i = index(x,z);
+  if (!plan || i < 0 || plan.levels[i] === DRY) return -Infinity;
+  const col = i % N, row = Math.floor(i/N);
+  const u = (x+32000)/CELL-col, v = (z+32000)/CELL-row;
+  const {levels:h,flow:f} = plan;
+  return (1-Math.max(u,v))*waterCorner(h,f,col,row,i) +
+    Math.min(u,v)*waterCorner(h,f,col+1,row+1,i) +
+    Math.abs(u-v)*waterCorner(h,f,col+Number(u>v),row+Number(v>u),i);
+}
+
+// Work only at rebuild. Seat shallow reaches against the displayed mesh.
+// A free fall interpolates the displacement of its lip and landing so the
+// original arc survives even when there is no solid below the middle.
+function settle(rows: T.Vector3[], plan: Landscape | undefined, bed: Bed, stones: Stones | undefined, stride: number) {
+  const last = rows.length-1;
+  const supported = rows.map((p,i)=>{
+    const x=p.x*1000, z=p.z*1000, y=p.y*1000;
+    const floor=bed(x,z,y+650);
+    const rock=stones && i%stride===0 ? stones.support(x,z,y+220) : -Infinity;
+    return Math.max(waterAt(plan,x,z),Number.isFinite(floor)?floor:-Infinity,rock)*.001;
+  });
+  const falling = (i:number) => {
+    const a=rows[i], b=rows[i+1];
+    return a.y-b.y > .56*Math.hypot(b.x-a.x,b.z-a.z);
+  };
+  for(let i=0; i<last; i++) {
+    if(!falling(i))continue;
+    let j=i+1;
+    while(j<last && falling(j))j++;
+    const dy=rows[i].y-rows[j].y;
+    if(dy>.42 && Number.isFinite(supported[j])){
+      // A vertical trail can be drawn on a cliff face at one X/Z, with
+      // the same ray hitting the bottom for every point.
+      if(i===0 && supported[i]<=supported[j]+.1 && Math.abs(rows[j].y-supported[j])<.4)
+        supported[i]=rows[i].y;
+      if(supported[i]>supported[j])for(let k=i+1;k<j;k++){
+        const t=(rows[i].y-rows[k].y)/dy;
+        supported[k]=supported[i]+(supported[j]-supported[i])*t;
+      }
+    }
+    i=j-1;
+  }
+  // Bridge single-sample cracks. Leave wider unsupported spans invisible.
+  for(let i=1;i<last;i++){
+    const mid=(supported[i-1]+supported[i+1])*.5;
+    if(mid>supported[i]+.17) supported[i]=mid;
+  }
+  let ceiling=Infinity;
+  return rows.map((p,i)=>{
+    if(!Number.isFinite(supported[i]))return 0;
+    p.y=ceiling=Math.min(ceiling,supported[i]);
+    return 1;
+  });
+}
+
+function strands(marks: Mark[], plan: Landscape|undefined, paths: Map<Mark,T.Vector3[]>, bed?: Bed, stones?: Stones) {
   const layers = marks.filter(m => m.kind === "river" && m.falls?.layer && m.points.length > 1);
   const position: number[] = [], flow: number[] = [], form: number[] = [], indices: number[] = [];
+  // Share the settled path with spray. Thin expensive triangle tests
+  // against boulders on dense maps while keeping terrain on every row.
+  const stride = Math.max(1, Math.ceil((Math.min(segmentBudget,192*layers.length)+layers.length)/640));
   for (const m of layers) {
     const rows = ribbonStations(m, layers.length);
     if (!rows.length) continue;
+    const contact=bed ? settle(rows,plan,bed,stones,stride) : undefined;
+    if(contact && !contact.some(Boolean)){
+      paths.set(m,[]);
+      continue;
+    }
+    paths.set(m,rows);
     const { style = "braid", rate = 100, seed = 0 } = m.falls!;
     const first = m.points[0];
     // Derive the phase from the stroke, never the position in the undo stack.
@@ -83,14 +153,26 @@ function strands(marks: Mark[], plan?: Landscape) {
         // A coarsely sampled steep channel can jump several decimetres per
         // cell. Keep the painted arc there, settle into quieter water only.
         const level = h*.001;
-        const follow = wet && !still && Math.abs(p.y-level)<.18 ? (1-steep)*.7 : 0;
-        const surface = p.y + (level-p.y)*follow;
+        const follow = !bed && wet && !still && Math.abs(p.y-level)<.18 ? (1-steep)*.7 : 0;
+        let surface = p.y + (level-p.y)*follow;
+        let support = contact?.[i] ?? 1;
+        // Feather the outer lanes where the shelf falls away. Never
+        // turn a hanging edge into a tall curtain of stretched triangles.
+        if(bed && k%2 && steep<.65){
+          const px=x*1000,pz=z*1000;
+          const floor=bed(px,pz,p.y*1000+260);
+          const high=Math.max(waterAt(plan,px,pz),Number.isFinite(floor)?floor:-Infinity)*.001;
+          const delta=p.y-high;
+          support*=limit((.36-delta)/.24);
+          if(support)surface-=Math.min(.12,Math.max(-.04,delta))*(1-steep);
+        }
+        if(bed && (k===0||k===4))support=0;
         const crown = (.019 + .033*(1-side*side) + .011*Math.sin(wave*3+side*4));
         const fade = still ? limit((p.y-level+.08)*8) : 1;
         position.push(x+tx*steep*crown,surface+crown*(1-steep*.7),z+tz*steep*crown);
         flow.push(side, travel, rate/100, phase);
         form.push(split, style === "silk" ? 0 : style === "torrent" ? 1 : .5,
-          Math.max(steep,impact), fade * limit(u*10) * limit((1-u)*9));
+          Math.max(steep,impact), support * fade * limit(u*10) * limit((1-u)*9));
         if (i && k<4) {
           const id = base+k;
           indices.push(id-5,id,id+1,id-5,id+1,id-4);
@@ -162,9 +244,11 @@ export class Ribbons {
     group.add(this.mesh);
   }
 
-  rebuild(marks:Mark[],plan:Landscape|undefined) {
+  readonly paths = new Map<Mark,T.Vector3[]>();
+  rebuild(marks:Mark[],plan:Landscape|undefined,bed?:Bed,stones?:Stones) {
+    this.paths.clear();
     if (!this.mesh.visible && !marks.some(m=>m.falls?.layer)) return;
-    const next = strands(marks,plan);
+    const next = strands(marks,plan,this.paths,bed,stones);
     this.mesh.geometry.dispose();
     this.mesh.geometry = next;
     this.mesh.visible = !!next.index?.count;

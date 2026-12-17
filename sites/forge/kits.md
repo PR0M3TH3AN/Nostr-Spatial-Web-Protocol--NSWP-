@@ -158,7 +158,7 @@ In **Worlds**, start with **Split Falls · Layered streams** or open **Water →
 3. With **Layer**, trace narrower streams downhill over rock and water. Use **Silk** for thin veils, **Braid** for a forked flow or **Torrent** for heavy whitewater. Each stroke keeps its own radius, speed and pattern. These streams add visual detail without excavating, flooding or changing where the player submerges.
 4. **Update last layer** applies the current radius and flow controls to the most recent overlay. **Remove last layer** takes it off. Switch back to **Channel** to change the last channel's flow and rock settings. Shuffling regenerates the rock shapes and flow pattern. Use Undo to compare.
 
-The world stores paths and settings, plus overrides for edited rock slots. Generated triangles, noise textures and moving spray stay out of the save. A scene shares one rock mesh (up to 72 stones), one stream overlay mesh (up to 4,096 segments across all layers) and one instanced spray batch (up to 320 particles). These are scene limits, not a measured headset frame rate. Run `npm run trial -- trials/forge.mjs --split --vulkan --stereo` on a built Forge to check the example, sea-level junctions, editor and simulated stereo views.
+The world stores paths and settings, plus overrides for edited rock slots. Generated triangles, noise textures and moving spray stay out of the save. A scene shares one rock mesh (up to 108 stones sharing a 9,792-triangle budget), one stream overlay mesh (up to 4,096 segments across all layers) and one instanced spray batch (up to 320 particles). These are scene limits, not a measured headset frame rate. Run `npm run trial -- trials/forge.mjs --split --vulkan --stereo` on a built Forge to check the example, sea-level junctions, editor and simulated stereo views.
 
 ## Water, planting and wind
 
@@ -181,7 +181,7 @@ Sample `wind.sample(x, z)` in recipe metres for a local force from 0 to 1. Multi
 
 Only settings are shared. Animation time is local, so simultaneous gusts on different devices can differ. Before any gameplay mechanic depends on gust timing, make the host authoritative for the outcome or synchronize a common weather clock and revision. The Director integration point is available to local code. A networked Director and a node editor remain future work.
 
-The landscape raster is 256 × 256 cells over 64 m. The mesh worker and walking sampler use matching 25 cm bed samples. One shared RGBA mask carries manual material, weight, canopy litter and water contact. Water uses one merged draw. Editing wind avoids rebuilding plants and terrain. Strokes are bounded at 96 points each and 256 landscape marks per level, with an additional area budget. See [storage measurements](storage.md#reproduce-the-measurements).
+The landscape raster is 256 × 256 cells over 64 m. The mesh worker and walking sampler use matching 25 cm bed samples. A shared RGBA mask carries manual material, weight, canopy litter and water contact. Overlapping pigments can use an additional mask to soften transitions. Water uses one merged draw. Editing wind avoids rebuilding plants and terrain. Strokes are bounded at 96 points each and 512 landscape marks per level, with an additional area budget. See [storage measurements](storage.md#reproduce-the-measurements).
 
 ## Materials and planting
 
@@ -189,7 +189,13 @@ The blank Studio keeps its measured surfaces. Choose **Surfaces**, select a brus
 
 In **Terrain**, choose **Natural ground** to see grass and rock pigments. Open **Plant → Trees** for oak or pine and **Plant → Plants** for fern or grass. Use **Brush radius** or the bracket keys for coverage. **Plant size** changes individual scale. A small tap places one plant, a wide dab scatters candidates across open ground, and dragging fills gaps. **Erase plants** removes hand-placed specimens inside the brush. Use **Forest → Clear planting** to clear generated growth. Undo restores the whole stroke. The terrain brush and the planting brush have independent histories within the same undo timeline.
 
-Planting uses the uppermost surface. A manual entry holds its type, optional scale and horizontal position in millimetres. Its position determines orientation, scale and tint variation. After a terrain edit the roots follow the new surface. A brush occupying a root hides that plant until there is room again. Plants are scenery and have no collision. This first collection supports 96 trees and 320 patches of grass or ferns, with instanced draws grouped by plant design and detail level. A tree canopy can overhang a room. Keep the entrance and the camera path clear when planting.
+Planting uses the uppermost surface. A manual entry holds its type, optional scale and horizontal position in millimetres. Its position determines orientation, scale and tint variation. After a terrain edit the roots follow the new surface. A brush occupying a root hides that plant until there is room again. Tree trunks block walking even when the tree is outside the view. Foliage allows passage. The editable area supports 3,072 trees and 16,384 patches of grass or ferns, with instanced draws grouped by plant design and detail level. A tree canopy can overhang a room. Keep the entrance and the camera path clear when planting.
+
+In **Plant → Forest → Paint forest**, set **Forest edge** to 0 for a hard edge or 100 to taper density across the whole radius. **Apply mix to last forest** changes both the mix and the edge on that stroke. A forest stores its path and settings. Use this for broad coverage and individual plantings for landmarks.
+
+Select a room and adjust **Ground blend** from Off to 4 m to grade the soil around its outline. New rooms drawn on sculpted terrain or rolling hills start at 1.5 m when placed on soil. Grading reaches at most 2 m vertically and follows the room. Moving or deleting it restores the original ground. Use supports for larger gaps.
+
+For a narrow spike or pit, use **Smooth** with a radius that reaches the surrounding slope. The brush ignores the highest and lowest quarters of its neighbourhood when calculating a target. Repeat for very tall spikes or deep holes.
 
 ### Procedural oaks
 

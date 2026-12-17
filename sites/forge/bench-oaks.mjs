@@ -5,14 +5,14 @@ import { grove } from "./grove.mjs";
 import { checked } from "./src/library.ts";
 import { Planting, template } from "./src/planting.ts";
 import { Wind } from "./src/wind.ts";
-import { MAX_TREES } from "./src/voxel/studio.ts";
+
 
 const { studio } = checked(grove());
 const oakRow = studio.plants.filter((p) => p.kind === "oak");
-const forest = Array.from({ length: MAX_TREES }, (_, i) => ({
+const forest = Array.from({ length: 1024 }, (_, i) => ({
   kind: "oak",
-  x: ((i % 12) - 6) * 2300,
-  z: (Math.floor(i / 12) - 4) * 2300,
+  x: (i % 32) * 2000 - 31000,
+  z: Math.floor(i / 32) * 2000 - 31000,
 }));
 for (const [name, plants, paint] of [
   ["Oak Grove", oakRow, studio.paint],
@@ -26,7 +26,8 @@ for (const [name, plants, paint] of [
     () => true,
   );
   // The seed changes the shape but not how many indices a design uses.
-  const full = plants.reduce((n, p) => n + template("oak", p.form ?? paint.garden.oak, 2).index.count / 3, 0);
+  const full = plants === forest ? forest.length * template("oak",paint.garden.oak,2).index.count/3 :
+    plants.reduce((n,p)=>n+template("oak",p.form ?? paint.garden.oak,2).index.count/3,0);
   const report = [];
   for (const z of [4, 15, 26, 90]) {
     batch.viewer(0, z, false, 5.6);

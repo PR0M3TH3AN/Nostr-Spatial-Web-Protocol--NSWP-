@@ -22,6 +22,9 @@ import {Mechanics} from "./mechanics.js";
 import {Workshop} from "./fx.js";
 import {Stickers} from "./decals.js";
 import {changedSurfaces} from "./voxel/surface.js";
+import {smoothTarget} from "./voxel/smooth.js";
+import {foundations} from "./voxel/foundations.js";
+import {foundationChunks} from "./voxel/field.js";
 import {channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
 import { adjustedStudio,bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import {physical,flowPoints} from "./voxel/flow.js";
@@ -181,9 +184,9 @@ export class Forge {
     if(this.tiles)this.updateAdaptive(eye);
     if(this.woods)for(const trees of this.woods){
       trees.lowPoly=this.blockout.planting.lowPoly;
-      trees.viewer(head.x,head.z,false,head.y,eye,dt);
+      trees.viewer(head.x,head.z,false,head.y,eye,dt,this.camera);
     }
-    this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt);
+    this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt,this.camera);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
     this.blockout.viewer(eye);
@@ -782,13 +785,9 @@ export class Forge {
   private sculptPoint(at:THREE.Vector3){
     const p=this.toMm(at);
     if(this.mode!=="smooth")return p;
-    const field=this.reader(this.recipe()),step=Math.round(this.radiusM*430);
-    let sum=0,count=0;
-    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
-      const h=field.top(p[0]+i*step,p[2]+j*step);
-      if(Number.isFinite(h)&&Math.abs(h-p[1])<=this.radiusM*1000){sum+=h;count++;}
-    }
-    if(count)p[1]=Math.round(sum/count);
+    const r=this.recipe();
+    p[1]=Math.max(r.boundsMm[1],Math.min(r.boundsMm[4],
+      smoothTarget(this.reader(r).top,p[0],p[1],p[2],Math.round(this.radiusM*1000))));
     return p;
   }
   extend(at: THREE.Vector3): void {
@@ -825,7 +824,7 @@ export class Forge {
       .then((answers) => {
         if (this.stroke !== st) return;
         // Check a transient overlay without rebuilding the index of earlier strokes.
-        if(!basin(r))this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
+        if(!basin(r) && !foundations(r).length)this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
         const h = this.lastHead;
         if (!this.view.active && h && !this.eyeClear(preview, h.x, this.groundOffset + h.y, h.z)) {
           this.clearPreviews();
@@ -884,7 +883,7 @@ export class Forge {
           if(this.fx.selected>=0)effects[this.fx.selected]=stroke;else effects.push(stroke);
           await this.change({...this.blockout.state,effects});return;
         }
-        const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0);
+        const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0, !!(this.recipe().edits.length || this.recipe().terrain.heightMm));
         if (next !== this.blockout.state) await this.change(next);
         else if(this.blockout.pickedRock)this.kit.controls.add();
       } catch (err) {
@@ -922,7 +921,7 @@ export class Forge {
     await this.schedule(history, true);
   }
 
-  // Only a changed watercourse recuts terrain during a layout edit.
+  // Watercourses and graded room footprints can also recut the terrain.
   private async setLayout(value: Studio | undefined, branch: boolean) {
     this.switching = true;
     try {
@@ -1094,8 +1093,11 @@ export class Forge {
     const land = adjustedStudio(r);
     const cuts = interfaceOnly || kind === "load" ? [] :
       changedChannels({...previous, studio:adjustedStudio(previous)}, {...r, studio:land});
-    const recut = cuts.length > 0;
-    if (recut) keys = [...new Set([...keys, ...bedChunks(r, cuts).map(keyOf)])];
+    const pads = kind==="load"||interfaceOnly?[]:[foundations(previous),foundations(r)];
+    const changed = pads.flatMap((list,i)=>list.filter((pad,j)=>
+      JSON.stringify(pad)!==JSON.stringify(pads[1-i][j])));
+    const recut = cuts.length > 0 || changed.length > 0;
+    if (recut) keys = [...new Set([...keys, ...bedChunks(r, cuts).map(keyOf), ...foundationChunks(r,changed).map(keyOf)])];
     if(kind==="layout"&&!interfaceOnly){
       const painted=changedSurfaces(previous,r);
       if(painted.size)keys=[...new Set([...keys,...[...painted].filter(k=>this.meshes.has(k))])];
@@ -1296,7 +1298,7 @@ export class Forge {
   /** The top of the ground below `fromY` (m, the recipe's frame) at (x, z), or null if (x, fromY, z) is in rock. */
   groundBelow(r: Recipe, x: number, z: number, fromY: number, slabLimit = fromY): number | null {
     const floor=(base:number)=>this.fx.platform(x,z,slabLimit,this.blockout.floor(x,z,slabLimit,base));
-    if (!r.edits.length && !r.terrain.heightMm && !basin(r)) {
+    if (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length) {
       const y = r.terrain.baseMm / 1000;
       return fromY < y ? null : floor(y);
     }
@@ -1549,7 +1551,7 @@ export class Forge {
         : p;
     };
     if (this.building !== null && !this.fx.stroke && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
-    if (!r.edits.length && !r.terrain.heightMm && !basin(r)) {
+    if (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length) {
       const t = (r.terrain.baseMm / 1000 - o.y) / d.y;
       if (t > 0 && t <= (this.view.active ? 100 : AIM_FAR_M)) {
         const p = o.clone().addScaledVector(d, t);

@@ -5,7 +5,9 @@ import {oakStyle,design,plantHeight,type Growth} from "./growth.js";
 import {windGLSL,type Wind} from "./wind.js";
 import {small} from "./landscape.js";
 import * as T from "three";
-import { MAX_GRASS, MAX_TREES, type Plant } from "./voxel/studio.js";
+import {needles} from "./needles.js";
+import {canopy} from "./canopy.js";
+import type { Plant } from "./voxel/studio.js";
 import type { Ground } from "./voxel/sketch.js";
 import type { Paint } from "./catalog.js";
 
@@ -19,6 +21,7 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   const points: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
+  const fans:number[]=[];
   const vert = ([x, y, z]: V, c: T.Color) => {
     points.push(x, y, z);
     colors.push(c.r, c.g, c.b);
@@ -103,16 +106,20 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
     if (pine) {
       for (let j = 0; j < branches; j++) {
         const step=j*3/(branches-1);
-        const y = 1.62 + step * 0.62,
+        const y = 2.08 + step * 0.47,
           r = 1.32 - 0.21 * step;
+        // Keep the opaque core away from eye level. Individual sprigs
+        // carry the outer silhouette at walking distances.
+        const core=detail===2?.48:detail?.74:1;
+        const lift=(1-core)*.68*r;
         ring(
           [
-            [0, y - 0.15, 0],
-            [0, y, 0],
-            [0, y + 0.39, 0],
+            [0, y - .15 + lift, 0],
+            [0, y+lift, 0],
+            [0, y + .39 + lift, 0],
             [0.06+twist*.16, y + 1.75, 0],
           ],
-          [0, r, r * 0.66, 0],
+          [0, r*core, r*core*.66, 0],
           9,
           [0x286353, 0x38775b, 0x598958, 0x84ab6e][Math.round(step)],
           0.36,
@@ -120,7 +127,7 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
         // Staggered, creased branch fans grow from the same tier at both
         // distances. Keep the original far silhouette and RNG sequence.
         if (detail) {
-          const count = detail === 2 ? 6 : 3;
+          const count = detail === 2 ? 6 : 4;
           for (let i = 0; i < count; i++) {
             const a = i * Math.PI * 2 / count + j * 1.83 + twist;
             const length = r * (1.06 + .25 * Math.sin(a * 5 + j));
@@ -129,8 +136,10 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
               .multiplyScalar(.91 + .23 * Math.cos(a * 3));
             const fan = (d: number, h: number, w: number) =>
               vert([length * (dx*d - dz*w), y + h*r, length * (dz*d + dx*w)], c);
-            const root = fan(.18,.84,0), left = fan(.89,-.18,-.26),
-              ridge = fan(.81,.22,0), right = fan(.89,-.18,.26), tip = fan(1.2,-.31,0);
+            const drop=.08*Math.cos(a*4+j);
+            const root = fan(.08,.8,0), left = fan(.83,drop-.04,-.32),
+              ridge = fan(.75,.23+drop,0), right = fan(.83,drop-.04,.32), tip = fan(1.12,drop-.07,0);
+            fans.push(root);
             indices.push(root,ridge,left,root,right,ridge,left,ridge,tip,ridge,right,tip);
           }
         }
@@ -193,6 +202,11 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
     }
   }
   const g = new T.BufferGeometry();
+  if(fans.length){
+    const uv=new Float32Array(points.length/3*2).fill(.5);
+    for(const root of fans)uv.set([.5,0,0,.64,.5,.6,1,.64,.5,1],root*2);
+    g.setAttribute("uv",new T.BufferAttribute(uv,2));
+  }
   g.setAttribute("position", new T.Float32BufferAttribute(points, 3));
   g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   // Flex per template vertex. Roots stay fixed and the upper crown bends
@@ -202,7 +216,7 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   for(let i=0;i<flex.length/2;i++){
     const t=Math.max(0,Math.min(1,points[i*3+1]/(low?.38:4.8)));
     flex[i*2]=t*t*(low?.19:.52);
-    flex[i*2+1]=low?1:0;
+    flex[i*2+1]=low?-1:0;
   }
   g.setAttribute("forgeFlex",new T.BufferAttribute(flex,2));
   g.setIndex(indices);
@@ -220,6 +234,7 @@ interface Instance {
   detail: Detail;
   trunk: number;
   top: number;
+  hidden?:boolean;
   previous?: Detail;
   since: number;
 }
@@ -228,10 +243,18 @@ export class Planting {
   private material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true });
   private instances: Instance[] = [];
   private oaks: Instance[] = [];
+  private standardTrees: Instance[] = [];
+  private population = new Map<string,number>();
+  private dense=false;
+  private coverFade={value:0};
+  private forward=new T.Vector3();
+  private facing=new T.Vector3();
+  private inverse=new T.Matrix4();
   private pool: Instance[] = [];
   private changedKeys = new Set<string>();
   private activeKeys = new Set<string>();
   private wood?: T.MeshLambertMaterial;
+  private spruce?:T.MeshLambertMaterial;
   private natural?: T.MeshLambertMaterial;
   private head = new T.Vector3(0, 1.6, 0);
   private last = new T.Vector3(Infinity, 0, 0);
@@ -240,8 +263,25 @@ export class Planting {
   // Only trunks block artificial movement. Never move the camera to
   // compensate for physical head motion, foliage, or a change of detail.
   private trunks: Instance[] = [];
+  private trunkCells=new Map<number,Instance[]>();
+  private indexTrunks(){
+    this.trunkCells.clear();
+    if(!this.dense)return;
+    for(const p of this.trunks){
+      const m=p.matrix.elements,r=p.trunk+.23;
+      for(let j=Math.floor((m[14]-r)/4);j<=Math.floor((m[14]+r)/4);j++)
+        for(let i=Math.floor((m[12]-r)/4);i<=Math.floor((m[12]+r)/4);i++){
+          const key=i+j*1024;
+          const list=this.trunkCells.get(key);
+          if(list)list.push(p);
+          else this.trunkCells.set(key,[p]);
+        }
+    }
+  }
   clear(x:number,feet:number,z:number,height:number,from?:{x:number;z:number}|null) {
-    for (const p of this.trunks) {
+    const nearby=this.dense?this.trunkCells.get(Math.floor(x/4)+1024*Math.floor(z/4)):this.trunks;
+    if(!nearby)return true;
+    for (const p of nearby) {
       const m=p.matrix.elements;
       if (feet >= p.top || feet+height <= m[13]) continue;
       const dx=x-m[12], dz=z-m[14], d=dx*dx+dz*dz;
@@ -280,7 +320,7 @@ export class Planting {
     if (this.lifted.size) this.last.x = Infinity;
     else if (this.selectDetail()) this.draw(true);
   }
-  viewer(x: number, z: number, overview: boolean, y = 1.6, local?: T.Vector3,dt=0) {
+  viewer(x: number, z: number, overview: boolean, y = 1.6, local?: T.Vector3,dt=0,camera?:T.Camera|null) {
     this.fadeClock.value+=dt;
     if (!this.instances.length) return;
     // Both eyes use the same local head position. This also accounts for the
@@ -288,9 +328,17 @@ export class Planting {
     if (local) this.head.copy(local);
     else this.group.worldToLocal(this.head.set(x, y, z));
     if (this.lifted.size) return;
+    // Reassign the expensive tiers after turning in place. Use a shared
+    // head direction for stereo, with ample peripheral overlap.
+    if(camera && this.trunks.length>24){
+      const eye=(camera as T.ArrayCamera).cameras?.[0]??camera;
+      this.forward.set(0,0,-1).transformDirection(eye.matrixWorld)
+        .transformDirection(this.inverse.copy(this.group.matrixWorld).invert());
+    }else this.forward.set(0,0,0);
+    const turned=this.forward.distanceToSquared(this.facing)>.025;
     const movement=this.head.distanceToSquared(this.last);
-    if(this.viewed && movement<.04 && !this.fading.size)return;
-    const moved=!this.viewed || movement>=.04;
+    if(!turned && this.viewed && movement<.04 && !this.fading.size)return;
+    const moved=turned || !this.viewed || movement>=.04;
     if(this.selectDetail(!overview && dt>0 && movement<25 && this.viewed, moved))this.draw(true);
     this.viewed=true;
   }
@@ -304,20 +352,37 @@ export class Planting {
     }
     if(!moved)return this.changedKeys.size>0;
     this.last.copy(this.head);
-    for (const p of this.oaks) {
-      const m = p.matrix.elements;
-      const range = Math.hypot(m[12] - this.head.x, m[13] + 2.5 * p.size - this.head.y, m[14] - this.head.z);
-      // Small hysteresis around thresholds and the nearest-tree quota.
-      p.distance = (range / p.size) * (p.detail === 2 ? 0.86 : p.detail === 1 ? 0.94 : 1);
+    this.facing.copy(this.forward);
+    for (const p of this.trunks) {
+      const m=p.matrix.elements;
+      const dx=m[12]-this.head.x,dy=m[13]+2.5*p.size-this.head.y,dz=m[14]-this.head.z;
+      const range=Math.sqrt(dx*dx+dy*dy+dz*dz);
+      const along=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z;
+      // Let a crown straddling the camera plane keep its detail.
+      const away=along < -2.5*p.size;
+      p.distance=(away?1000:0)+range/p.size*(p.detail===2?.86:p.detail===1?.94:1);
+    }
+    if(this.dense){
+      this.standardTrees.sort((a,b)=>a.distance-b.distance);
+      for(let i=0;i<this.standardTrees.length;i++){
+        const p=this.standardTrees[i];
+        this.change(p,this.simple?0:i<32 && p.distance<14?2:i<96 && p.distance<32?1:0,blend);
+      }
     }
     this.oaks.sort((a, b) => a.distance - b.distance);
     for (const p of this.instances) {
-      if (p.form?.style) continue;
+      if (p.form?.style || (this.dense && p.trunk)) continue;
       const low = p.kind === "fern" || p.kind === "grass";
       const m = p.matrix.elements;
       const dx = m[12] - this.head.x, dz = m[14] - this.head.z;
       const dy = m[13] + (low ? .18 : 2.4) * p.size - this.head.y;
-      const next = this.simple && !low ? 0 : this.viewed ? detailAt(dx*dx + dy*dy + dz*dz, p.detail,
+      const squared=dx*dx+dy*dy+dz*dz;
+      if(low && this.coverFade.value){
+        const hidden=squared>(p.hidden?23:24)**2;
+        if(!!p.hidden!==hidden){p.hidden=hidden;this.changedKeys.add(p.key);}
+        if(hidden)continue;
+      }
+      const next = this.simple && !low ? 0 : this.viewed || this.coverFade.value ? detailAt(squared, p.detail,
         (low ? 5 : 14) * p.size, (low ? 13 : 32) * p.size) : 2;
       this.change(p,next,blend);
     }
@@ -383,18 +448,22 @@ export class Planting {
   constructor(private group: T.Group,wind:Wind, initialEye?:T.Vector3) {
     if(initialEye) {this.head.copy(initialEye); this.viewed=true;}
     this.material.onBeforeCompile=shader=>{
+      shader.uniforms.forgeEye={value:this.head};
+      shader.uniforms.forgeCoverFade=this.coverFade;
       shader.uniforms.forgeFadeClock=this.fadeClock;
       shader.uniforms.forgeWind=wind.vector;
       shader.uniforms.forgeWindClock=wind.clock;
-      shader.vertexShader=windGLSL+"attribute vec2 forgeFlex; attribute float forgeFade; uniform float forgeFadeClock; varying float vForgeFade;\n"+shader.vertexShader.replace(
+      shader.vertexShader=windGLSL+"uniform vec3 forgeEye; uniform float forgeCoverFade; attribute vec2 forgeFlex; attribute float forgeFade; uniform float forgeFadeClock; varying float vForgeFade;\n"+shader.vertexShader.replace(
         "#include <begin_vertex>",`#include <begin_vertex>
         if(instanceMatrix[3].y < -999.){gl_Position=vec4(2.,2.,2.,1.);return;}
         vForgeFade=forgeFade==0.?0.:sign(forgeFade)*clamp(1.-(forgeFadeClock-abs(forgeFade))/.32,.00001,1.);
+        if(forgeCoverFade>0. && forgeFlex.y<0.)
+          vForgeFade=max(vForgeFade,smoothstep(16.,22.,distance(instanceMatrix[3].xyz,forgeEye)));
         float radius=length(instanceMatrix[0].xyz);
         if(forgeWind.z>0. && forgeFlex.x>0.){
           vec2 root=instanceMatrix[3].xz;
           float power=forgeWindAt(root);
-          float phase=forgeWindClock*mix(2.2,5.8,step(.99,forgeFlex.y))+dot(root,vec2(.67,.31))+position.y*.41;
+          float phase=forgeWindClock*mix(2.2,5.8,step(.99,abs(forgeFlex.y)))+dot(root,vec2(.67,.31))+position.y*.41;
           vec2 across=vec2(-forgeWind.y,forgeWind.x);
           vec2 bend=forgeFlex.x*power*(forgeWind.xy*(.71+.29*sin(phase))+across*(.16*sin(phase*1.41)));
           if(forgeFlex.y>0. && forgeFlex.y<.99) bend+=across*.028*power*sin(phase*3.6);
@@ -419,7 +488,8 @@ export class Planting {
   ) {
     this.restore();
     this.fading.clear();
-    this.instances.length = this.oaks.length = this.trunks.length = 0;
+    this.instances.length = this.oaks.length = this.trunks.length = this.standardTrees.length = 0;
+    this.population.clear();
     this.activeKeys.clear();
     for (const p of plants ?? []) {
       const x = p.x / 1000,
@@ -461,14 +531,29 @@ export class Planting {
       instance.key = key;
       instance.size = (size * Math.max(form?.height ?? 100, form?.spread ?? 100)) / 100;
       instance.previous=undefined;
+      instance.hidden=false;
+      this.population.set(key,(this.population.get(key)??0)+1);
       instance.trunk=grass?0:(detailed?.25:.16)*size*(form?.spread??100)/100;
       instance.top=y+2.35*size*(form?.height??100)/100;
       if(!grass)this.trunks.push(instance);
       this.instances.push(instance);
       if (detailed) this.oaks.push(instance);
+      else if(!grass)this.standardTrees.push(instance);
     }
+    this.dense=this.trunks.length>160;
+    this.indexTrunks();
+    this.coverFade.value=Number(this.instances.length-this.trunks.length>512);
     this.selectDetail();
     this.draw();
+  }
+  private pineMaterial(){
+    if(!this.spruce){
+      this.spruce=this.material.clone();
+      this.spruce.onBeforeCompile=this.material.onBeforeCompile;
+      this.spruce.alphaTest=.43;
+      this.spruce.map=needles();
+    }
+    return this.spruce;
   }
   private oakMaterial(textured: boolean) {
     if (textured && this.natural) return this.natural;
@@ -489,7 +574,7 @@ export class Planting {
       if (!partial || this.changedKeys.has(mesh.userData.formKey)) mesh.count = 0;
     }
     for (const p of this.instances) {
-      if (partial && !this.changedKeys.has(p.key)) continue;
+      if (p.hidden || partial && !this.changedKeys.has(p.key)) continue;
       this.submit(p,p.detail,p.previous===undefined?0:p.since);
       if(p.previous!==undefined)this.submit(p,p.previous,-p.since);
     }
@@ -497,12 +582,24 @@ export class Planting {
   }
   private submit(p:Instance,detail:Detail,fade:number){
     const style = p.form?.style;
-    const key = style || detail !== 2 ? p.key + "@" + detail : p.key;
+    const distant=this.dense && detail===0 && p.trunk>0 && !p.form?.fixed;
+    const key = distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
     let mesh = this.batches.get(key);
+    const needed=this.population.get(p.key)!;
+    // Allocate for the population of this design, not the world ceiling.
+    // Grow geometrically so a painted stroke rarely reallocates a batch.
+    if(mesh && mesh.instanceMatrix.count<needed){
+      this.group.remove(mesh);
+      mesh.dispose();
+      mesh.geometry.dispose();
+      mesh=undefined;
+    }
     if (!mesh) {
       const grass = p.kind === "grass" || p.kind === "fern";
-      const material = style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
-      mesh = new ViewInstances(template(p.kind, p.form, detail), material, grass ? MAX_GRASS : MAX_TREES);
+      const material = p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
+      const geometry=distant ? canopy(p.kind==="oak"?"oak":"pine",p.form) : template(p.kind,p.form,detail);
+      const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
+      mesh = new ViewInstances(geometry, material, capacity);
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1));
       mesh.castShadow = !grass;
       mesh.receiveShadow = true;
@@ -522,7 +619,7 @@ export class Planting {
       if (partial && !this.changedKeys.has(mesh.userData.formKey)) continue;
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) {
-        if (key.includes("{") && !this.activeKeys.has(key.split("@")[0])) {
+        if ((key.includes("{") && !this.activeKeys.has(mesh.userData.formKey)) || (key.includes("@canopy") && !this.dense)) {
           this.batches.delete(key);
           this.group.remove(mesh);
           mesh.dispose();

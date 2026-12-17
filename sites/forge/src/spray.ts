@@ -56,14 +56,14 @@ function sources(plan: Landscape, surface: Surface, budget:number) {
 // A strand has no excavated bed or water-plan cells. Trace its own curve
 // downhill, sampling ledges and level water, with a share of the same 512
 // probes as the main rivers. Prefer landings over in-flight drops.
-function strandSources(plan:Landscape|undefined, surface:Surface, marks:Mark[]) {
+function strandSources(plan:Landscape|undefined, surface:Surface, marks:Mark[], paths?:ReadonlyMap<Mark,T.Vector3[]>) {
   const layers = marks.filter(m => m.kind==="river" && m.falls?.layer && m.points.length>1);
   const lanes: Cascade[] = [];
   let probes=0;
   const allotment=Math.max(1,Math.floor(160/layers.length));
   for(const m of layers) {
     if(probes>=160)break;
-    const rows=ribbonStations(m,layers.length);
+    const rows=paths?.get(m) ?? ribbonStations(m,layers.length);
     let used=0;
     // Inspect downstream first, so the foot is always sampled.
     for(let i=rows.length-1;i>0 && probes<160 && used<allotment;i--){
@@ -217,11 +217,11 @@ export class Spray {
     this.mesh.renderOrder = 1;
     group.add(this.mesh);
   }
-  rebuild(plan: Landscape | undefined, surface: Surface, marks:Mark[]=[]) {
+  rebuild(plan: Landscape | undefined, surface: Surface, marks:Mark[]=[], paths?:ReadonlyMap<Mark,T.Vector3[]>) {
     const g = this.geometry;
     this.mesh.visible = false;
     g.instanceCount = 0;
-    const {lanes,probes}=strandSources(plan,surface,marks);
+    const {lanes,probes}=strandSources(plan,surface,marks,paths);
     const falls = plan?.reach ? lanes.concat(sources(plan,surface,512-probes)) : lanes;
     if (!falls.length) return;
     const bounds = new T.Box3();

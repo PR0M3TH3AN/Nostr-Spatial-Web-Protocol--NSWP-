@@ -34,6 +34,8 @@ export interface Block {
   door?: Face;
   steps?: number;
   base?: number;
+  /** Editable width of the grading zone around a room, in mm. */
+  blend?: number;
   profile?: Profile;
   roof?: true;
   windows?: true;
@@ -59,7 +61,7 @@ export interface Lamp {
   color: number;
 }
 export type Plant = { detached?:true; form?:Growth; kind:"oak" | "pine" | "grass" | "fern"; x:number; z:number; scale?:number };
-export const MAX_TREES=96, MAX_GRASS=320;
+export const MAX_TREES=3072, MAX_GRASS=16384;
 function plants(input:Plant[]|undefined){
   if(input===undefined)return;
   if(!Array.isArray(input) || input.length>MAX_TREES+MAX_GRASS) throw Error("Too many plantings.");
@@ -71,7 +73,7 @@ function plants(input:Plant[]|undefined){
     if(form!==undefined&&++unique>specimenLimit)throw Error("Up to eight unique plants per world.");
     return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,250)}),x:n(x,-32000,32000),z:n(z,-32000,32000)};
   });
-  if(trees>MAX_TREES || grass>MAX_GRASS) throw Error("Up to 96 trees and 320 grass patches.");
+  if(trees>MAX_TREES || grass>MAX_GRASS) throw Error(`Up to ${MAX_TREES} trees and ${MAX_GRASS} grass patches.`);
   return out.length?out:undefined;
 }
 export interface Backdrop {
@@ -123,13 +125,14 @@ function readFalls(m:Mark):Falls|undefined {
 }
 
 // Terrain edit ID at which this watercourse was drawn. Absent on older maps.
-export type Mark = {falls?:Falls;after?:number;mix?:ForestMix;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
+export type Mark = {falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
 function marks(input?:Mark[]){
   if(input===undefined)return;
   if(!Array.isArray(input)||input.length>512) throw Error("Up to 512 landscape strokes.");
   let budget=0;
   const list=input.map((m):Mark=>{
     if(!layers.includes(m.kind)||!Array.isArray(m.points)||!m.points.length||m.points.length>96)throw Error("Invalid landscape stroke.");
+    if(m.fringe!==undefined&&m.kind!=="forest")throw Error("Unexpected forest edge.");
     let mix:ForestMix|undefined;
     if(m.mix!==undefined){
       if(m.kind!=="forest"||!Array.isArray(m.mix)||m.mix.length!==4)throw Error("Invalid forest mix.");
@@ -160,7 +163,7 @@ function marks(input?:Mark[]){
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
     }
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
-    return {kind:m.kind,radius,points,...history,...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{scale:n(m.scale??100,20,250),...(mix?{mix}:{})}:{})};
+    return {kind:m.kind,radius,points,...history,...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(mix?{mix}:{})}:{})};
   });
   return list.length?list:undefined;
 }
@@ -244,7 +247,7 @@ export function layout(input: unknown): Studio {
     if ((!b.sketch && !boundsOK(frame,p.x,p.z,w,d)) || p.y + h > 24000 || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
       throw Error("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
     if (b.door !== undefined && (type !== "room" || !faces.includes(b.door))) throw Error("Unsupported doorway.");
-    if ([b.profile,b.roof,b.windows,b.trim,b.steps,b.base].some(v => v !== undefined) && type !== "room")
+    if ([b.profile,b.roof,b.windows,b.trim,b.steps,b.base,b.blend].some(v => v !== undefined) && type !== "room")
       throw Error("Architecture needs a room.");
     if (b.profile !== undefined && !profiles.includes(b.profile)) throw Error("Unknown architecture.");
     for (const flag of [b.roof,b.windows,b.trim])
@@ -267,6 +270,7 @@ export function layout(input: unknown): Studio {
       ...(b.roof ? { roof: true as const } : {}),
       ...(b.windows ? { windows: true as const } : {}),
       ...(b.trim ? { trim: true as const } : {}),
+      ...(b.blend !== undefined ? { blend: n(b.blend, 250, 4000) } : {}),
       ...(b.base !== undefined ? { base: n(b.base, 100, Math.min(12000, p.y + 8000)) } : {}),
       ...(b.steps !== undefined ? { steps: b.steps } : {}),
       ...(b.tint !== undefined ? { tint: n(b.tint, 0, 0xffffff) } : {}),

@@ -6,7 +6,9 @@ import type { Mark } from "./voxel/studio.js";
 type Bed = (x:number,z:number,ceiling:number)=>number;
 type Stone = {mark:number;id:number;x:number;z:number;scale:number};
 type Piece = {stone:Stone;box:T.Box3;start:number;end:number};
-const limit = 72;
+// Keep the original batch budget. Spend it mostly on large silhouettes.
+const triangleLimit=9792;
+const palette=[0x787269,0x6d7176,0x666256,0x706c6a,0x50565b,0x666c69];
 
 // Weather whole outcrops in the same coordinate system as the landscape.
 // The grain tile already used by the water supplies cracks and mineral flecks.
@@ -31,21 +33,26 @@ function slate(){
        float lichen=smoothstep(.53,.72,chips.r+.29*(seams.r-.5)+.13*(grit.g-.5))*
          smoothstep(.18,.77,cragSurface.x)*(1.-.75*cragSurface.y);
        float wet=cragSurface.y*(1.-lichen);
-       diffuseColor.rgb*=mix(.48,1.,vein)*(.46+.55*seams.r+.54*grit.g+.48*(chips.g-.5));
-       diffuseColor.rgb*=1.-.28*wet;
-       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.145,.048)*(.42+grit.g),lichen);`)
+       float line=abs(fract(2.6*bedding+.32*seams.r+.08*chips.b)-.5);
+       float band=(1.-smoothstep(.008,.049,line))*(1.-smoothstep(.018,.16,fwidth(bedding)));
+       diffuseColor.rgb*=mix(.61,1.,vein)*(.59+.54*seams.r+.39*grit.g+.44*(chips.g-.5));
+       diffuseColor.rgb*=1.-.24*wet+band*(.6*seams.r-.21);
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.14,.17,.065)*(.42+grit.g),lichen);`)
       .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
-       specularStrength*=mix(.033,.64,wet)*vein;
+       specularStrength*=mix(.033,.38,wet)*vein;
        vec3 facet=normalize(cross(dFdx(-vViewPosition),dFdy(-vViewPosition)));
-       normal=normalize(mix(normal,facet,.46)+vec3(chips.g-.5,seams.b-.5,grit.g-.5)*.34);`);
+       normal=normalize(mix(normal,facet,.08+.15*vein)+vec3(chips.g-.5,seams.b-.5,grit.g-.5)*.29);`);
   };
   return material;
 }
 
-// Seven broken contours give a chipped crown, a split bedding plane and
-// an embedded foot. All distances outside this builder are millimetres.
+// Each silhouette is a tilted set of correlated cross-sections. A single
+// underlying profile also produces rounded shingle, tilted plates and
+// broken ledges. All distances outside this builder are millimetres.
 class Batch {
   probes=0;
+  constructor(readonly limit:number){}
+  get full(){return this.pieces.length>=this.limit || this.probes>=this.limit*3;}
   xyz:number[]=[];
   color:number[]=[];
   wet:number[]=[];
@@ -53,41 +60,55 @@ class Batch {
   pieces:Piece[]=[];
   add(stone:Stone,height:number,level:number,radius:number,rise:number,yaw:number,random:()=>number){
     const base=this.xyz.length/3,start=this.indices.length;
-    const count=10,box=new T.Box3(),point=new T.Vector3();
-    const cs=Math.cos(yaw),sn=Math.sin(yaw),skew=random()*.42-.21;
-    const length=radius*(.76+random()*.62);
-    const tint=new T.Color(random()<.4?0x66615b:0x50535a).multiplyScalar(.7+random()*.59);
-    const cleft=random()**2;
-    const crown=.25+.59*random();
-    const width=[.76,.97,1,.95-.16*cleft,.84+.12*random(),.46+.49*crown,crown];
-    const split=.12+.43*random();
-    const y=[-1.45,-.22,split-.12,split,split+.09,.69+.18*random(),1];
-    const light=[.28,.52,.94,.86-.44*cleft,.85,1,1.12];
-    const pitch=random()*.66-.4;
-    const tilt=random()*.42-.23;
-    const roundness=.71+.27*random();
+    const box=new T.Box3(),point=new T.Vector3();
+    // Reserve enough for every remaining small stone. Vary tessellation
+    // by physical size, never by gaze, so picking uses the rendered shape.
+    const spare=triangleLimit-start/3-(this.limit-this.pieces.length-1)*52;
+    const detail=radius>=640 && spare>=220 ? 2 : radius>=300 && spare>=128 ? 1 : 0;
+    const count=[7,11,14][detail],rings=[4,6,8][detail];
+    const cs=Math.cos(yaw),sn=Math.sin(yaw),skew=random()*.44-.22;
+    const style=random(), rounded=style<.32, slab=style>.72;
+    const length=radius*(slab?1.28+random()*.48:.75+random()*.51);
+    const tint=new T.Color(palette[Math.floor(random()*palette.length)]).multiplyScalar(.8+random()*.46);
+    const cleft=rounded?0:.08+random()*.19;
+    const taper=rounded?.28:slab?.78:.42+random()*.32;
+    const pitch=(random()-.52)*(slab?.45:.32);
+    const tilt=(random()-.5)*.37;
+    const phase=random()*Math.PI*2;
+    const cut=random()*Math.PI*2;
+    const fold=.24+random()*.33;
+    const elevation=rise*(slab?.78:rounded?.91:1.08);
+    // The rings capture a notch and an uneven bevel on the larger rocks.
+    const ys=detail===2?[-1.22,-.15,.07,fold-.09,fold,fold+.09,.82,1]:
+      detail===1?[-1.22,-.16,.16,.49,.78,1]:[-1.22,-.11,.57,1];
     for(let j=0;j<count;j++){
-      const angle=(j+.28*random())*2*Math.PI/count;
-      const edge=.86+.25*random();
-      const u=Math.cos(angle)*edge,v=Math.sin(angle)*edge;
-      const bevel=1/Math.max(roundness,Math.abs(u),Math.abs(v));
-      const chip=.81+random()*.26;
-      for(let k=0;k<width.length;k++){
-        const w=width[k]*bevel*(.89+.15*random());
-        const a=radius*(u*w+y[k]*skew), b=v*w*length;
+      const angle=(j+.21*random())*2*Math.PI/count;
+      const u=Math.cos(angle),v=Math.sin(angle);
+      const edge=1+.09*Math.sin(3*angle+phase)+.047*Math.cos(5*angle+phase);
+      const bevel=rounded ? 1 : Math.min(1.23,1/Math.max(Math.abs(u),Math.abs(v)));
+      const fracture=Math.max(0,Math.cos(angle-cut))**4;
+      const chip=.91+random()*.12-.13*fracture;
+      for(let k=0;k<rings;k++){
+        const t=ys[k];
+        // Fractures terminate within a face instead of cutting a
+        // uniform groove all the way around every boulder.
+        const groove=detail===2 && k===4 ? cleft*Math.max(0,.25+.75*Math.cos(angle-phase)) : 0;
+        const w=(k===0?.65:1-(1-taper)*Math.max(0,t)**(rounded?2:4)-groove)*
+          bevel*edge*(1-.27*fracture*(.65+.35*t))*(.965+.07*random());
+        const a=radius*(u*w+t*skew), b=v*w*length;
         const x=stone.x+a*cs-b*sn, z=stone.z+a*sn+b*cs;
-        const h=height+rise*(y[k]*chip+.042*random())+pitch*b+tilt*a;
+        const h=height+elevation*(t*chip+.02*random())+pitch*b+tilt*a;
         point.set(x*.001,h*.001,z*.001);
         box.expandByPoint(point);
         this.xyz.push(point.x,point.y,point.z);
-        const ao=light[k]*(.89+.19*random());
+        const ao=(.88+.23*t-.8*groove-.14*fracture)*(.94+.12*random());
         this.color.push(ao*tint.r,ao*tint.g,ao*tint.b);
         this.wet.push(Math.max(0,Math.min(1,1-(h-level-135)/840)));
-        const i=base+j*7+k,next=base+((j+1)%count)*7+k;
+        const i=base+j*rings+k,next=base+((j+1)%count)*rings+k;
         if(k>0)this.indices.push(i-1,i,next,next,next-1,i-1);
         if(j>0&&j<count-1){
           if(k===0)this.indices.push(base,i,next);
-          if(k===6)this.indices.push(base+6,next,i);
+          if(k===rings-1)this.indices.push(base+k,next,i);
         }
       }
     }
@@ -99,9 +120,10 @@ class Batch {
 // Two banks, a ledge and two loose stones. Horizontal length keeps slot IDs
 // stable when sculpting changes the vertical profile. Up to 51 × 5 slots.
 // Per-slot randomness keeps overrides stable when neighbours are removed.
-function grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed){
+function grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,pass:"edits"|"banks"|"toe"){
   const f=m.falls;
   if(m.kind!=="river"||!f?.rocks||m.points.length<2)return;
+  if(pass==="edits"&&!f.edits?.length)return;
   const first=m.points[0],seed=Math.imul(f.seed??1,0x45d9f3b)^Math.imul(first[0],7193)^Math.imul(first[1],1987);
   const distances=[0];
   for(let i=1;i<m.points.length;i++){
@@ -127,18 +149,24 @@ function grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed){
       slope:Math.min(1,(h-y)/run),level:h+t*(y-h)});
   }
   stations.sort((a,b)=>b.slope-a.slope);
-  for(const p of stations)for(let lane=0;lane<5;lane++){
-    if(batch.pieces.length>=limit || batch.probes>=limit*3)return;
-    const id=p.i*5+lane,edit=f.edits?.find(e=>e.id===id);
-    if(edit?.hide)continue;
+  // Primary slots keep their existing IDs. Use spare IDs from the high
+  // end of the range for smaller groupings along either side of the lip.
+  for(const p of stations)for(let lane=pass==="toe"?5:0;lane<(pass==="banks"?5:11);lane++){
+    if(batch.full)return;
+    const toe=lane>=5;
+    const id=toe?255-6*p.i-(lane-5):p.i*5+lane;
+    if(toe && id<5*stops)continue;
+    const edit=f.edits?.find(e=>e.id===id);
+    if(edit?.hide || !!edit!==(pass==="edits"))continue;
     let state=seed^Math.imul(id+193,0x9e3779b1);
     const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
     const chance=random();
-    if(!edit&&chance>f.rocks*.01*(.19+.81*p.slope)*(lane===2?.77:1))continue;
+    const density=toe?.62+.38*p.slope:.53+.47*p.slope;
+    if(!edit&&chance>f.rocks*.01*density*(lane===2?.77:1))continue;
     const splitter=lane===2&&random()<.54;
     const side=lane===2?(random()<.5?-1:1):lane===0||lane===3?-1:1;
-    const offset=(splitter?radius*(random()*.61-.31):
-      side*m.radius*(lane>=2?.55+random()*.46:.88+random()*.27));
+    const offset=toe ? (lane%2?-1:1)*m.radius*(.83+random()*.57) :
+      splitter?radius*(random()*.61-.31):side*m.radius*(lane>=2?.55+random()*.46:.88+random()*.27);
     const shift=(random()-.5)*Math.min(1.16*radius,span/stops);
     const x=edit?.x??Math.round(p.x+p.dz*offset+p.dx*shift);
     const z=edit?.z??Math.round(p.z-p.dx*offset+p.dz*shift);
@@ -149,11 +177,29 @@ function grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed){
     if(!Number.isFinite(h))continue;
     const water=plan?.level(x,z)??DRY;
     const level=water===DRY ? (edit?.x!==undefined ? h-900 : p.level) : water;
-    const size=(lane>2?.1+random()*.19:lane===2?.22+random()*.22:.26+random()*.35)*radius;
+    const size=(toe?.07+random()**2*.19:lane>2?.14+random()*.2:lane===2?.22+random()*.22:.29+random()*.38)*radius;
+    // Keep shingle at the waterline, away from submerged sinks and high
+    // cliff tops. A moved or resized stone always wins over this heuristic.
+    if(!edit && plan && (h-level>Math.max(650,1.14*radius) || (toe && level-h>size*1.34)))continue;
     const rise=size*(.66+random()*.56+p.slope*.33);
     const ledge=splitter?Math.min(1.25*radius,Math.max(rise,level-h+.42*size)):rise;
     const yaw=Math.atan2(-p.dx,p.dz)+random()*1.5-.75;
-    batch.add({mark,id,x,z,scale},h,level,size*scale/100,ledge*scale/100,yaw,random);
+    // A centre probe alone can balance the whole boulder on a voxel
+    // needle. Sink its foot towards the median of three rim samples,
+    // limiting the adjustment to preserve its exposed crown and X/Z.
+    const wide=size*scale/100, tall=ledge*scale/100;
+    let seated=h;
+    if(plan){
+      const radius=wide*.62;
+      const rim=(angle:number)=>{
+        const sample=bed(x+Math.cos(angle)*radius,z+Math.sin(angle)*radius,h+wide);
+        return Number.isFinite(sample) ? Math.min(h,sample) : h;
+      };
+      const a=rim(yaw), b=rim(yaw+2*Math.PI/3), c=rim(yaw-2*Math.PI/3);
+      const median=a+b+c-Math.min(a,b,c)-Math.max(a,b,c);
+      seated=Math.max(median,h-tall*.48);
+    }
+    batch.add({mark,id,x,z,scale},seated,level,wide,tall,yaw,random);
   }
 }
 
@@ -170,8 +216,9 @@ export class Crags {
   constructor(private group:T.Group){}
   rebuild(marks:Mark[],plan:Landscape|undefined,bed:Bed){
     this.last=undefined;
-    const batch=new Batch();
-    for(let i=0;i<marks.length && batch.pieces.length<limit && batch.probes<limit*3;i++)grow(batch,marks[i],i,plan,bed);
+    const batch=new Batch(plan?108:72);
+    for(const pass of ["edits","banks","toe"] as const)
+      for(let i=0;i<marks.length && !batch.full;i++)grow(batch,marks[i],i,plan,bed,pass);
     this.pieces=batch.pieces;
     if(!this.pieces.length){
       if(this.mesh)this.mesh.visible=false;

@@ -1,10 +1,9 @@
 // One bounded plan for water, hand-painted ground and generated planting.
 // Work in recipe space, irrespective of the visitor's scale or origin.
-import { blendBreaks,drop,cascade,resolveMouths,steepBank } from "./voxel/basins.js";
+import {padsFor,padWeight} from "./voxel/foundations.js";
+import { WaterPlan, N, CELL, DRY } from "./voxel/hydrology.js";
+export { N, CELL, DRY } from "./voxel/hydrology.js";
 import { MAX_TREES, MAX_GRASS, type ForestMix, type Studio, type Plant, type Mark } from "./voxel/studio.js";
-export const N = 256,
-  CELL = 64000 / N,
-  DRY = -32768;
 export const materials = ["restore", "grass", "soil", "rock", "sand"] as const;
 export const waterTools = ["pond", "river", "drain"] as const;
 export const small = (p: Plant) => p.kind === "grass" || p.kind === "fern";
@@ -13,6 +12,7 @@ export const index = (x: number, z: number) =>
     ? -1
     : Math.min(N - 1, Math.floor((x + 32000) / CELL)) + N * Math.min(N - 1, Math.floor((z + 32000) / CELL));
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
+const fade=(v:number)=>{const t=clamp(v);return t*t*(3-2*t);};
 const hash = (x: number, z: number, s: number) => {
   let v = Math.imul(x, 73856093) ^ Math.imul(z, 19349663) ^ Math.imul(s, 83492791);
   v = Math.imul(v ^ (v >>> 16), 0x7feb352d);
@@ -23,27 +23,30 @@ const hash = (x: number, z: number, s: number) => {
 // Visit only the tiles reached by each capsule. In overlapping segments
 // apply the closest sample once, independent of pointer sampling rate.
 import {Roads} from "./roads.js";
-export class Landscape {
+export class Landscape extends WaterPlan {
   readonly roads=new Roads();
-  levels = new Int16Array(N * N).fill(DRY);
-  grade = new Uint8Array(N * N);
-  bank = new Uint8Array(N*N);
-  // Signed cross-stream distance for falling filaments, independent
-  // of the compass direction of a painted channel.
-  lateral?: Int16Array;
-  reach?: Uint16Array;
-  readonly rivers: Mark[] = [];
-  private pools?: Int16Array;
-  private rims?: Uint8Array;
-  flow = new Int8Array(N * N * 2);
-  rgba = new Uint8Array(N * N * 4);
+  // Only older top-down marks need a second page. Keep litter and
+  // water level on the first page for filtered and exact reads.
+  atlas = new Uint8Array(N * N * 4);
+  rgba = this.atlas;
+  pigments?: Uint8Array;
+  private resetPaint(marks?: Mark[]) {
+    const painted = !!marks?.some(m => !m.facing && materials.some(k => k === m.kind));
+    if (painted === !!this.pigments) {
+      this.atlas.fill(0);
+      return;
+    }
+    const bytes = N * N * 4;
+    this.atlas = new Uint8Array(painted ? bytes * 2 : bytes);
+    this.rgba = this.atlas.subarray(0, bytes);
+    this.pigments = painted ? this.atlas.subarray(bytes) : undefined;
+  }
+  private density=new Uint8Array(N*N);
   private depths = new Uint16Array(N * N);
   // Store a stroke index per cell only when the world has a custom mix.
   private blends?: Uint16Array;
   private recipes: ForestMix[] = [];
   private sizes = new Uint16Array(N * N);
-  private touched = new Uint32Array(N * N);
-  private best = new Float32Array(N * N);
   private adjust = new Uint16Array(N * N);
   private candidates = new Set<number>();
   get wet() {
@@ -52,113 +55,57 @@ export class Landscape {
   level(x: number, z: number) {
     return this.levels[index(x, z)] ?? DRY;
   }
-  private stamp(m: Mark, id:number) {
-    const { kind, points, radius: r } = m;
+  private stamp(m: Mark) {
+    const r=m.radius, kind=m.kind;
     const blend = m.mix ? this.recipes.push(m.mix) : 0;
     if (blend) this.blends ??= new Uint16Array(N*N);
-    const pigment = materials.findIndex((k) => k === kind),
-      water = waterTools.some((k) => k === kind);
-    if (kind==="river") {
-      this.lateral ??= new Int16Array(N*N);
-      this.reach ??= new Uint16Array(N*N);
-    }
-    if (kind==="pond") {
-      this.pools ??= new Int16Array(N*N).fill(DRY);
-      this.rims ??= new Uint8Array(N*N);
-    }
-    let count = 0;
-    const pixel = (v: number) => Math.max(0, Math.min(N - 1, Math.floor((v + 32000) / CELL)));
-    for (let k = points.length === 1 ? 0 : 1; k < points.length; k++) {
-      const [x, z, h] = points[Math.max(0, k - 1)],
-        [u, v, w] = points[k];
-      const dx = u - x,
-        dz = v - z,
-        len2 = dx * dx + dz * dz || 1;
-      const x1 = pixel(Math.max(x, u) + r),
-        z1 = pixel(Math.max(z, v) + r);
-      const x0 = pixel(Math.min(x, u) - r);
-      for (let j = pixel(Math.min(z, v) - r); j <= z1; j++)
-        for (let i = x0; i <= x1; i++) {
-          const px = (i + 0.5) * CELL - 32000 - x,
-            pz = (j + 0.5) * CELL - 32000 - z;
-          const t = clamp((px * dx + pz * dz) / len2),
-            d2 = (px - t * dx) ** 2 + (pz - t * dz) ** 2;
-          const a = i + j * N,
-            q = a * 4;
-          if (d2 >= r * r || (this.best[a] && d2 + 1 >= this.best[a])) continue;
-          if (!this.best[a]) this.touched[count++] = a;
-          this.best[a] = d2 + 1;
-          if (water) {
-            // Match the sculpted bed, including the curved lip and runout.
-            const fall = kind === "river" && drop(h - w, Math.sqrt(len2));
-            const length=Math.sqrt(len2), side=(px*dz-pz*dx)/length;
-            const y=Math.round(h+(w-h)*(fall ? cascade(t,side,(h-w)/length) : t));
-            // The most recent stroke owns river crossings. Where a channel
-            // meets a pool, keep one exposed surface and no internal beach.
-            const rim=Math.round(255*clamp(Math.sqrt(d2)/r));
-            if (kind==="drain" && this.pools) this.pools[a]=DRY;
-            if (kind==="pond") {
-              this.pools![a]=y;
-              this.rims![a]=rim;
-              if ((this.flow[2*a] || this.flow[2*a+1]) && this.levels[a]>y) {
-                this.bank[a]=Math.min(rim,this.bank[a]);
-                continue;
-              }
-            }
-            const pool=kind==="river" ? this.pools?.[a]??DRY : DRY;
-            this.bank[a] = kind==="drain" ? 0 : pool!==DRY ? Math.min(rim,this.rims![a]) : rim;
-            if (pool>=y) {
-              this.levels[a]=pool;
-              this.grade[a]=this.flow[2*a]=this.flow[2*a+1]=0;
-              this.rgba[q+3]=0;
-              continue;
-            }
-            if (kind==="river") this.reach![a]=id;
-            this.grade[a] = kind === "river" ? Math.round(255 * clamp((h - w) / length)) : 0;
-            if (this.lateral) this.lateral[a]=kind==="river" ? Math.max(-32767,Math.min(32767,Math.round(side))) : 0;
-            this.levels[a] = kind === "drain" ? DRY : y;
-            this.rgba[q + 3] = kind === "drain" ? 1 : 0;
-            const speed = kind === "river" ? 100 / Math.sqrt(len2) : 0;
-            this.flow[2 * a] = Math.round(dx * speed);
-            this.flow[2 * a + 1] = Math.round(dz * speed);
-          } else if (pigment >= 0) {
-            const weight = Math.round(255 * clamp((1 - Math.sqrt(d2) / r) * 3));
-            if (pigment === 0) {
-              this.rgba[q + 1] = 0;
-              this.rgba[q] = 0;
-            } else {
-              this.rgba[q + 1] = this.rgba[q] === pigment * 60 ? Math.max(weight, this.rgba[q + 1]) : weight;
-              this.rgba[q] = pigment * 60;
-            }
-          } else if (kind === "forest") {
-            const depth = Math.round(1000 * (1 - Math.sqrt(d2) / r));
-            if (blend || this.blends?.[a] || depth >= this.depths[a]) {
-              if (this.blends) this.blends[a] = blend;
-              this.depths[a] = depth;
-              this.sizes[a] = m.scale ?? 100;
-              this.candidates.add((i >> 3) + (j >> 3) * 32);
-            }
-          } else if (kind === "clear") {
-            this.depths[a] = 0;
-            this.adjust[a] = 100;
-          }
+    const pigment = materials.findIndex(k => k === kind);
+    const count=this.sweep(m,(a,i,j,_k,_px,_pz,_t,d2)=>{
+      if (kind === "forest") {
+        const depth = Math.round(1000 * (1 - Math.sqrt(d2) / r));
+        if (blend || this.blends?.[a] || depth >= this.depths[a]) {
+          if (this.blends) this.blends[a] = blend;
+          this.depths[a] = depth;
+          const fringe=m.fringe??25;
+          this.density[a]=fringe?Math.round(255*fade(depth/(10*fringe))):255;
+          this.sizes[a] = m.scale ?? 100;
+          this.candidates.add((i >> 3) + (j >> 3) * 32);
         }
-    }
+      } else if (kind === "clear") {
+        this.depths[a] = 0;
+        this.adjust[a] = 100;
+      }
+    });
     for (let i = 0; i < count; i++) {
       const a = this.touched[i];
+      if (pigment >= 0) {
+        // Composite the closest segment once. Retracing a bend within
+        // a stroke must not build opacity or erase the underlying colour.
+        const t = clamp((r - Math.sqrt(this.best[a] - 1)) * 3 / r);
+        const weight = t * t * (3 - 2 * t), q = a * 4, slots = this.pigments!;
+        let total = 0, dominant = 0;
+        for (let k = 0; k < 4; k++) {
+          const value = Math.round(slots[q+k] * (1 - weight) + (pigment === k+1 ? 255 * weight : 0));
+          slots[q+k] = value;
+          total += value;
+          if (value > slots[q+dominant]) dominant = k;
+        }
+        this.rgba[q] = total ? (dominant+1) * 60 : 0;
+        this.rgba[q+1] = Math.min(255, total);
+      }
+      if (this.depths[a] && (kind === "grow" || kind === "shrink")) {
+        const weight=fade(3*(1-Math.sqrt(this.best[a]-1)/r));
+        this.adjust[a]=Math.min(400,Math.max(15,Math.round(this.adjust[a]*(1+weight*(kind==="grow"?.25:-.2)))));
+      }
       this.best[a] = 0;
-      if (this.depths[a] && (kind === "grow" || kind === "shrink"))
-        this.adjust[a] = Math.min(400, Math.max(15, Math.round((this.adjust[a] || 100) * (kind === "grow" ? 1.25 : 0.8))));
     }
   }
   // Manual placements have first claim on the world budget. Generate the
   // canopy before the understory so shade can select ferns instead of grass.
-  compile(s: Studio, manual: Plant[], allow: (p: Plant) => boolean) {
-    this.grade.fill(0);this.bank.fill(0);
-    this.levels.fill(DRY);
-    this.pools?.fill(DRY);
-    this.flow.fill(0);
-    this.rgba.fill(0);
+  compile(s: Studio, manual: Plant[], allow: (p: Plant) => boolean, ground?:(x:number,z:number)=>number) {
+    const pads=padsFor(s.blocks);
+    this.waterField(s);
+    this.resetPaint(s.marks);
     this.depths.fill(0);
     this.sizes.fill(0);
     this.recipes.length = 0;
@@ -166,26 +113,9 @@ export class Landscape {
     this.adjust.fill(100);
     this.candidates.clear();
     this.roads.update(s.marks);
-    this.rivers.length=0;
-    for (const m of resolveMouths(s.marks ?? [])) {
-      if(m.facing || m.kind==="road" || m.kind==="unroad" || m.falls?.layer)continue;
-      if(m.kind==="river") this.rivers.push(m);
-      this.stamp(m,this.rivers.length);
-    }
-    if (s.sea !== undefined) {
-      for (let i = 0; i < this.levels.length; i++) {
-        if (this.rgba[i * 4 + 3] === 1) continue; // Explicitly drained.
-        if (this.levels[i] <= s.sea) {
-          this.levels[i] = s.sea;
-          this.grade[i] = this.bank[i]=0;
-          this.flow[2 * i] = this.flow[2 * i + 1] = 0;
-        }
-      }
-    }
-    if(this.rivers.some(steepBank)){
-      const moving=new Uint8Array(N*N);
-      for(let i=0;i<moving.length;i++)if(this.flow[2*i]||this.flow[2*i+1])moving[i]=1;
-      blendBreaks(this.levels,N,moving,DRY);
+    for (const m of s.marks??[]) {
+      if(m.facing || m.kind==="road" || m.kind==="unroad" || waterTools.some(k=>k===m.kind))continue;
+      this.stamp(m);
     }
     // A one-cell damp fringe outside local banks. Do not blend a dry zero
     // into the height of a nearby pool when two layers intersect.
@@ -202,10 +132,23 @@ export class Landscape {
     }
     const plants: Plant[] = [],
       trees: Plant[] = [];
+    // Spacing and shade only use distances up to 2.35 m times the
+    // standing tree scale. Index by 4 m squares, including large crowns.
+    const crowns=new Map<number,Plant[]>();
+    const bin=(x:number,z:number)=>Math.floor(x/4000)+64*Math.floor(z/4000);
     const add = (p: Plant) => {
       if (this.roads.has(p.x,p.z)||!allow(p)) return;
       plants.push(p);
-      if (!small(p)) trees.push(p);
+      if (!small(p)) {
+        trees.push(p);
+        const reach=23.5*(p.scale??100);
+        for(let j=Math.floor((p.z-reach)/4000);j<=Math.floor((p.z+reach)/4000);j++)
+          for(let i=Math.floor((p.x-reach)/4000);i<=Math.floor((p.x+reach)/4000);i++){
+            const key=i+j*64, bucket=crowns.get(key);
+            if(bucket)bucket.push(p);
+            else crowns.set(key,[p]);
+          }
+      }
     };
     const pinned=new Set(manual.filter(p=>p.form).map(p=>p.x*65536+p.z));
     for (const p of manual) add(p);
@@ -227,12 +170,25 @@ export class Landscape {
           const at = index(x, z),
             depth = this.depths[at] / 1000;
           if (!depth||pinned.has(x*65536+z)) continue;
+          // Thin generated trees before understory. Keep manual specimens
+          // independent of the scatter density and all surviving scales stable.
+          let cover=this.density[at]/255;
+          if(this.roads.data){
+            cover*=this.roads.verge(x,z);
+            if(!understory)cover*=Math.min(this.roads.verge(x-500,z),this.roads.verge(x+500,z),
+              this.roads.verge(x,z-500),this.roads.verge(x,z+500));
+          }
+          for(const pad of pads){
+            const w=padWeight(pad,x,z);
+            if(w && (!ground||Math.abs(ground(x,z)-pad.y)<2000))cover*=1-w;
+          }
+          if(cover<1 && hash(x,z,understory?92:91)>=(understory?Math.sqrt(cover):cover))continue;
           const factor = (this.sizes[at] * this.adjust[at]) / 100;
           const rnd = hash(i, j, a + 5);
-          const near = trees.reduce(
+          const near = crowns.get(bin(x,z))?.reduce(
             (d, p) => Math.min(d, ((x - p.x) ** 2 + (z - p.z) ** 2) / ((p.scale ?? 100) / 100) ** 2),
             Infinity,
-          );
+          )??Infinity;
           const blend = this.blends?.[at];
           const mix = blend ? this.recipes[blend - 1] : undefined;
           if (mix) {

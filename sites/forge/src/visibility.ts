@@ -8,6 +8,12 @@ export class ViewInstances extends T.InstancedMesh {
   private readonly local = new T.Matrix4();
   private readonly sphere = new T.Sphere();
   private readonly wind: number;
+  // Local xyz + wind-expanded radius. Allocate for occupied slots, not
+  // every possible plant of every form. Swaps follow the GPU slot order.
+  private bounds = new Float64Array(0);
+  private boundCount = -1;
+  private boundVersion = -1;
+  private readonly source = new T.Sphere();
   constructor(g: T.BufferGeometry, material: T.Material | T.Material[], capacity: number) {
     super(g, material, capacity);
     const flex = g.getAttribute("forgeFlex");
@@ -18,17 +24,35 @@ export class ViewInstances extends T.InstancedMesh {
     this.wind = margin;
   }
 
-  override computeBoundingSphere() {
-    super.computeBoundingSphere();
-    if (this.wind && this.count) {
-      let max = 0;
-      for (let i=0; i<this.count; i++) max = Math.max(max, this.getScale(i));
-      this.boundingSphere!.radius += this.wind * max;
-    }
+  override setMatrixAt(i: number, matrix: T.Matrix4) {
+    this.boundingSphere = null;
+    return super.setMatrixAt(i, matrix);
   }
-  private getScale(i: number) {
-    this.getMatrixAt(i, this.local);
-    return this.local.getMaxScaleOnAxis();
+
+  override computeBoundingSphere() {
+    const g = this.geometry;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    this.source.copy(g.boundingSphere!);
+    const batch = (this.boundingSphere ??= new T.Sphere()).makeEmpty();
+    if (this.bounds.length < this.count * 4)
+      this.bounds = new Float64Array(4 * 2 ** Math.ceil(Math.log2(this.count)));
+    for (let i = 0; i < this.count; i++) {
+      this.getMatrixAt(i, this.local);
+      this.sphere.copy(this.source);
+      this.sphere.radius += this.wind;
+      this.sphere.applyMatrix4(this.local);
+      this.sphere.center.toArray(this.bounds, 4 * i);
+      this.bounds[4 * i + 3] = this.sphere.radius;
+      batch.union(this.sphere);
+    }
+    this.boundCount = this.count;
+    this.boundVersion = this.instanceMatrix.version;
+  }
+
+  private inView(i:number, scale:number, view:T.Frustum | T.FrustumArray) {
+    this.sphere.center.fromArray(this.bounds, i * 4).applyMatrix4(this.matrixWorld);
+    this.sphere.radius = this.bounds[i * 4 + 3] * scale;
+    return view.intersectsSphere(this.sphere);
   }
 
   // Plant and Studio instance indices are render slots. Paint, motion,
@@ -36,28 +60,28 @@ export class ViewInstances extends T.InstancedMesh {
   select(view: T.Frustum | T.FrustumArray) {
     this.selected = -1;
     if (!this.frustumCulled || !this.visible) return this.count;
+    const g = this.geometry;
+    // Preview uses direct array edits and bypasses selection. The version
+    // catches those edits on restore, even before the whole-batch test.
+    if (!this.boundingSphere || this.boundCount !== this.count ||
+        this.boundVersion !== this.instanceMatrix.version ||
+        !g.boundingSphere || !this.source.equals(g.boundingSphere)) this.computeBoundingSphere();
     if (!view.intersectsObject(this)) return this.selected = 0;
     if (this.count < 2) return this.count;
-    const g = this.geometry;
-    if (!g.boundingSphere) g.computeBoundingSphere();
+    const scale = this.matrixWorld.getMaxScaleOnAxis();
     const fade = g.getAttribute("forgeFade") as T.InstancedBufferAttribute | undefined;
     let end = this.count, first = end;
     for (let i=0; i<end;) {
-      this.getMatrixAt(i, this.local);
-      this.sphere.copy(g.boundingSphere!);
-      this.sphere.radius += this.wind;
-      this.sphere.applyMatrix4(this.local).applyMatrix4(this.matrixWorld);
-      if (view.intersectsSphere(this.sphere)) { i++; continue; }
+      if (this.inView(i, scale, view)) { i++; continue; }
       // Skip invisible tail slots without reshuffling or uploading them.
-      do {
-        if (--end === i) break;
-        this.getMatrixAt(end, this.local);
-        this.sphere.copy(g.boundingSphere!);
-        this.sphere.radius += this.wind;
-        this.sphere.applyMatrix4(this.local).applyMatrix4(this.matrixWorld);
-      } while (!view.intersectsSphere(this.sphere));
+      while (--end > i && !this.inView(end, scale, view)) { /* skipped */ }
       if (end === i) break;
       first = Math.min(first, i);
+      for (let j = 0; j < 4; j++) {
+        const value = this.bounds[4 * i + j];
+        this.bounds[4 * i + j] = this.bounds[4 * end + j];
+        this.bounds[4 * end + j] = value;
+      }
       swap(this.instanceMatrix, i, end);
       if (this.instanceColor) swap(this.instanceColor, i, end);
       if (fade) swap(fade, i, end);
@@ -65,6 +89,7 @@ export class ViewInstances extends T.InstancedMesh {
     }
     if (first < this.count) {
       upload(this.instanceMatrix, this.count);
+      this.boundVersion = this.instanceMatrix.version;
       if (this.instanceColor) upload(this.instanceColor, this.count);
       if (fade) upload(fade, this.count);
     }

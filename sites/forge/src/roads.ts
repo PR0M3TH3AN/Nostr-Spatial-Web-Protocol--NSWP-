@@ -2,12 +2,19 @@ import type { Mark } from "./voxel/studio.js";
 import { streets } from "./road-data.js";
 
 // Red identifies the finish. Green is edge coverage, blue is paint and
-// alpha flags the footway. Rasterize once per changed path, never per eye.
+// alpha is 255 on footways, otherwise a second finish (upper three bits)
+// and its weight (lower five) at a junction. One mask for all streets.
 export const roadSide = 512;
 const step = 64000 / roadSide;
 const cell = (v: number) => Math.max(0, Math.min(roadSide - 1, Math.floor((v + 32000) / step)));
 export const address = (x: number, z: number) => 4 * (cell(x) + roadSide * cell(z));
 const fade = (n: number) => Math.min(255, Math.max(0, Math.round(255 * (0.5 + n / step))));
+// Inward shoulders leave the outside of a painted stroke untouched, so
+// retracing with an eraser of the same size still removes the whole road.
+function ease(t: number) {
+  t = Math.max(0, Math.min(1, t));
+  return t * t * (3 - 2 * t);
+}
 // One pass removes small hand jitters without moving endpoints or expanding
 // the stroke budget. Preserve long intentional straight segments.
 export function fair(points: Mark["points"]) {
@@ -26,7 +33,14 @@ export class Roads {
   private saved = "";
   data?: Uint8Array;
   has(x: number, z: number) {
-    return (this.data?.[address(x, z) + 1] ?? 0) > 0;
+    return this.verge(x, z) === 0;
+  }
+  // Recipe mm. Hand-placed vegetation only avoids the solid road. Forest
+  // scattering can use this continuous weight to thin the verge as well.
+  verge(x: number, z: number) {
+    if (!this.data || Math.abs(x) > 32000 || Math.abs(z) > 32000) return 1;
+    const coverage = this.data[address(x, z) + 1];
+    return 1 - ease(coverage / 210);
   }
   update(marks?: Mark[]) {
     const strokes = marks?.filter((m) => m.kind === "road" || m.kind === "unroad") ?? [];
@@ -53,22 +67,34 @@ export class Roads {
       let count = 0,
         path = 0;
       const width = radius + (road?.walk ?? 0);
+      const finish = road ? streets.indexOf(road.surface) + 1 : 0;
+      const sidewalk = streets.indexOf("sidewalk") + 1;
+      const shoulder = step * 0.5 + (
+        road?.walk ? Math.min(250, road.walk * 0.45) :
+        road?.surface === "dirt" ? Math.min(875, radius * 0.36) :
+        road?.surface === "gravel" ? Math.min(675, radius * 0.3) :
+        Math.min(375, radius * 0.17)
+      );
+      const join = Math.min(625, radius * 0.4);
+      // Erase fully inside the radius, then soften the exposed cut outside.
+      const cut = road ? 0 : Math.min(375, radius * 0.3);
+      const extent = width + step + cut;
       for (let i = points.length === 1 ? 0 : 1; i < points.length; i++) {
         const [x, z] = points[Math.max(0, i - 1)],
           [u, v] = points[i],
           dx = u - x,
           dz = v - z;
         const len = Math.hypot(dx, dz),
-          endX = cell(Math.max(x, u) + width + step),
-          endZ = cell(Math.max(z, v) + width + step);
-        for (let j = cell(Math.min(z, v) - width - step); j <= endZ; j++) {
+          endX = cell(Math.max(x, u) + extent),
+          endZ = cell(Math.max(z, v) + extent);
+        for (let j = cell(Math.min(z, v) - extent); j <= endZ; j++) {
           const b = (j + 0.5) * step - 32000 - z;
-          for (let k = cell(Math.min(x, u) - width - step); k <= endX; k++) {
+          for (let k = cell(Math.min(x, u) - extent); k <= endX; k++) {
             const a = (k + 0.5) * step - 32000 - x,
               t = len ? Math.max(0, Math.min(1, (a * dx + b * dz) / (len * len))) : 0;
             const d = (a - t * dx) ** 2 + (b - t * dz) ** 2,
               idx = j * roadSide + k;
-            if (d >= (width + step) ** 2 || d >= dist[idx]) continue;
+            if (d >= extent ** 2 || d >= dist[idx]) continue;
             if (dist[idx] === Infinity) touched[count++] = idx;
             dist[idx] = d;
             along[idx] = path + t * len;
@@ -81,17 +107,36 @@ export class Roads {
           d = Math.sqrt(dist[idx]),
           q = idx * 4;
         dist[idx] = Infinity;
-        const edge = fade(width - d);
-        if (!edge) continue;
+        const inset = width + step * 0.5 - d;
+        const previous = pixels[q + 1];
         if (!road) {
-          pixels.fill(0, q, q + 4);
+          if (previous) {
+            const remain = Math.round(255 * ease(-inset / cut));
+            if (!remain) pixels.fill(0, q, q + 4);
+            else pixels[q + 1] = Math.min(previous, remain);
+          }
           continue;
         }
+        const edge = Math.round(255 * ease(inset / shoulder));
+        if (!edge) continue;
         const pavement = road.walk > 0 && d > radius;
-        const previous = pixels[q + 1] > 0;
-        // A through lane wins over the other street's footway at a junction.
-        if (pavement && previous && !pixels[q + 3]) continue;
-        const intersection = previous && !pixels[q + 3] && !pavement;
+        const lane = previous > 0 && pixels[q + 3] !== 255;
+        // A through lane wins over a crossing footway in either order.
+        if (pavement && lane) {
+          if (edge > previous) {
+            pixels[q + 3] = sidewalk * 32 + Math.round(31 * (1 - previous / edge));
+            pixels[q + 1] = edge;
+          }
+          continue;
+        }
+        const intersection = lane && !pavement;
+        // Keep the existing street at the very edge of the new lane and
+        // transition to the new finish before its centre. Avoid carving a
+        // transparent seam into two overlapping full-coverage surfaces.
+        const keep = intersection ? 1 - ease((radius - d) / join) : 0;
+        const mix = intersection ? keep * previous / Math.max(previous, edge) :
+          previous > edge ? 1 - edge / previous : 0;
+        const secondary = pixels[q] !== finish ? Math.round(mix * 31) : 0;
         const line = road.line;
         const at = along[idx];
         const stripe =
@@ -101,10 +146,11 @@ export class Roads {
           at < path - step &&
           line !== "None" &&
           (line !== "Dashed" || at % 3200 < 1750);
-        pixels[q] = streets.indexOf(pavement ? "sidewalk" : road.surface) + 1;
-        pixels[q + 1] = Math.max(edge, pixels[q + 1]);
-        pixels[q + 2] = stripe ? fade(90 - (line === "Double" ? Math.abs(d - Math.min(radius * 0.5, 220)) : d)) : 0;
-        pixels[q + 3] = pavement ? 255 : 0;
+        pixels[q + 3] = pavement ? 255 : secondary ? pixels[q] * 32 + secondary : 0;
+        pixels[q] = pavement ? sidewalk : finish;
+        pixels[q + 1] = Math.max(edge, previous);
+        pixels[q + 2] = stripe ? fade(90 - (line === "Double" ? Math.abs(d - Math.min(radius * 0.5, 220)) : d)) :
+          Math.round(pixels[q + 2] * keep);
       }
     }
     return true;

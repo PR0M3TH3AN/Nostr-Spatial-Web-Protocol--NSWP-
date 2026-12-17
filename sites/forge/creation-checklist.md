@@ -45,3 +45,14 @@ On Quest 3S use one BitBrowser build at 72 Hz. Record headset and browser versio
 - Local browser checks included nine overlapping zigzag landscape strokes, a 24 m brush, erosion with paint toggled, a decal erase and undo, an exported and reimported amber material, a PNG stamp and a kit. Returning to the world restored its hash. An item fixture was blocked in Edit, ran in Explore and stopped on returning to Edit.
 - View the four terrain samples in Explore. Inspect the waterfall lip and the first metre of each bank. Waterfalls follow the voxel grid and can show a straight edge on a short drop.
 - Still to check on hardware are sustained GPU time, comfort, sounds under cover, live multiplayer and wrist interaction. Test paired worlds with a second account before treating cross-device exchange as verified. Public material discovery and multiple indoor probes are future work.
+
+## Dense forest check
+
+In the built Split Falls recipe, replace forest marks with a single forest mark centred at [0, 0, 0], radius 48,000 mm and fringe 15. In simulated stereo Explore, teleport to (12, 14) m with eye height 1.6 m. Look level, wait 18 frames per heading, then read the scene draw and visibility counters.
+
+| Heading | Both eyes, calls | Both eyes, triangles | Selected / eligible instances |
+| --- | ---: | ---: | ---: |
+| 0° | 156 | 221,196 | 506 / 1,705 |
+| 180° | 68 | 120,006 | 279 / 1,709 |
+
+These local Vulkan measurements include the scene, not just trees. They compare headings with different scenery. For a controlled test, see [forest coverage](test/forest-coverage.test.ts) for a 1,024-tree grove with 4,096 ground-cover patches. On Quest 3S, repeat the turns, walk through the canopy and paint while monitoring frame time, dropped frames and memory after warm-up. Check the 13.9 ms frame budget at 72 Hz and watch for stalls during detail changes.

@@ -2,6 +2,10 @@
 
 ## Next
 
+- **Dense forests.** Paint across the entire editable area. Adjust Forest edge for gradual transitions. Near trees facing the viewer get priority for detail, distant trees use simpler crowns and the renderer checks both eyes before skipping instances. The placement limits are now 3,072 trees and 16,384 ground-cover patches.
+- **Terrain transitions.** Smooth repairs isolated spikes and pits. Water follows bank heights more closely after edits. River rocks vary in silhouette, size and grouping and stay individually editable.
+- **Roads, paint and rooms.** Overlapping materials and road shoulders blend with their surroundings. Ground blend grades the soil around a room and follows it when moved.
+
 - **Water junctions.** Overlapping waterfalls share a surface across brush strokes. Steep reaches taper into a wider shoulder and smooth abrupt changes in the riverbed before meshing and collision.
 - **Split Falls.** Paint streams over existing water, choose Silk, Braid or Torrent, and edit individual river rocks. Desktop and wrist controls share the same tools. River foam and edge shading now stay near the channel when a waterfall enters the sea.
 

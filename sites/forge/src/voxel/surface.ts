@@ -3,6 +3,10 @@ import { surfaces3D } from "../geology.js";
 import type { Recipe } from "./recipe.js";
 import { keyOf, type ChunkKey } from "./field.js";
 
+function ease(t: number) {
+  return t >= 1 ? 1 : t * t * (3 - 2 * t);
+}
+
 // Keep surface marks separate from old overhead masks. Replaying a paint edit
 // changes only the chunks under the added/removed segments, including seams.
 export function changedSurfaces(before: Recipe, after: Recipe) {
@@ -38,7 +42,8 @@ export function surfaceWeights(marks: Mark[] | undefined, c: ChunkKey, pos: Floa
     if (!m.facing) continue;
     const pigment = surfaces3D.findIndex((k) => k === m.kind) - 1;
     const r = m.radius * 0.001,
-      feather = Math.max(0.12, r * m.softness! * 0.01);
+      feather = Math.max(0.12, r * m.softness! * 0.01),
+      limitDepth = Math.min(0.65, 0.16 + r * 0.16);
     let touched = false;
     for (let p = 0; p < m.points.length; p++) {
       const [x, z, y] = m.points[p],
@@ -59,11 +64,16 @@ export function surfaceWeights(marks: Mark[] | undefined, c: ChunkKey, pos: Floa
           dy = pos[i + 1] - b,
           dz = pos[i + 2] - d;
         const dist = dx * dx + dy * dy + dz * dz;
-        if (dist >= r * r || normal[i + axis] * sign < 0.23) continue;
+        if (dist >= r * r) continue;
+        const facing = normal[i + axis] * sign;
+        if (facing <= 0.23) continue;
         const depth = Math.abs(dx * normal[i] + dy * normal[i + 1] + dz * normal[i + 2]);
-        if (depth > Math.min(0.65, 0.16 + r * 0.16)) continue;
-        const t = Math.min(1, (r - Math.sqrt(dist)) / feather);
-        best![i / 3] = Math.max(best![i / 3], t * t * (3 - 2 * t));
+        if (depth >= limitDepth) continue;
+        // Taper as the terrain rolls away, keeping the stamp off the
+        // reverse side of walls and the underside of overhangs.
+        const contact = ease((facing - 0.23) / 0.29) * ease((limitDepth - depth) / (0.35 * limitDepth));
+        const t = ease((r - Math.sqrt(dist)) / feather);
+        best![i / 3] = Math.max(best![i / 3], t * contact);
       }
     }
     if (!touched) continue;

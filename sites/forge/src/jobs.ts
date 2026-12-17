@@ -1,5 +1,5 @@
 import type { Tile } from "./voxel/residency.js";
-import {channels} from "./voxel/basins.js";
+import {channel} from "./voxel/basins.js";
 import type { Recipe,Stroke } from "./voxel/recipe.js";
 import type { MeshAnswer, MeshJob,PaintInput } from "./voxel/worker.js";
 
@@ -50,8 +50,9 @@ export class MeshJobs {
       let i = 0;
       for (const k of pending) parts[i++ % parts.length]!.push(k);
       try {
-        const marks=[...channels(recipe),...recipe.studio?.marks?.filter(m=>m.facing)??[]];
-        const studio=marks.length||transport&&recipe.studio?.wind?{...recipe.studio!,blocks:[],lights:[],plants:undefined,backdrop:undefined,marks}:undefined;
+        const marks=recipe.studio?.marks?.filter(m=>channel(m)||m.kind==="drain"||m.facing)??[];
+        const blocks=recipe.studio?.blocks.filter(b=>b.blend)??[];
+        const studio=blocks.length||marks.length||transport&&recipe.studio?.wind?{...recipe.studio!,blocks,lights:[],plants:undefined,backdrop:undefined,marks}:undefined;
         parts.forEach((p,n)=>{
           if(!p.length)return;
           // Only clone the touched chunks into the paint worker. Keep the
