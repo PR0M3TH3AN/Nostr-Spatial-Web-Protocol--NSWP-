@@ -167,6 +167,12 @@ export class Atmosphere {
     }
     if (this.dome.visible && motion) this.uniforms.drift.value.addScaledVector(this.velocity, dt);
   }
+  // Only skip fully hazed terrain between cached shadow passes.
+  terrainDepth() {
+    return this.scene.fog===this.haze && this.haze.density>0 && !this.localShadow &&
+      (!this.sun.castShadow || (this.sun.shadow.map && !this.sun.shadow.needsUpdate))
+      ? 2.64/this.haze.density : Infinity;
+  }
   localShadow=false;
   before(renderer: T.WebGLRenderer, overview: boolean) {
     const enabled = this.requested && !overview && this.model.visible;

@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge terrain preview.** Open `/?example=highlands` for Bellwater Pass. A 320 m landscape keeps the village, waterways and sculpted rock at full sampling density while the hills refine around the visitor. Existing editors, saves and published doors keep their original bounds.
+
 - **Game HUD.** Optional keyboard hints and wrapping action rows on flat screens. The wrist readout can show a short route to the game's actions. [Forge controls](docs/forge-game-hud.md) use the same page names across displays.
 
 - **Nothing worked out for what draws nothing: `skipWhileHidden(object)` (from `nswp-sdk/three`)** (the performance session, 2026-12-16; `hidden-skip.ts`). Three goes through every mesh and sprite in view each frame, testing it against both eyes' views, getting its buffers ready and working out its distance, before it sees that its material is hidden. In BitPortal's Cyberspace 228 of the 280 it went through never draw themselves: each doorway's opening, light and frame, each offer tile (128) and its column, each label on the atlas. These, and each portal window while its shared draw draws it, are now passed over while hidden; rays still find them and nothing drawn changes. Worlds can do the same for their own ray targets and colliders.

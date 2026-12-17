@@ -380,7 +380,8 @@ export class Planting {
     }
     this.lifted.clear();
   }
-  constructor(private group: T.Group,wind:Wind) {
+  constructor(private group: T.Group,wind:Wind, initialEye?:T.Vector3) {
+    if(initialEye) {this.head.copy(initialEye); this.viewed=true;}
     this.material.onBeforeCompile=shader=>{
       shader.uniforms.forgeFadeClock=this.fadeClock;
       shader.uniforms.forgeWind=wind.vector;

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {gzipSync} from "node:zlib";
 import * as T from "three";
 import {forestIndex} from "./src/hierarchy.ts";
+import {highlands} from "./src/highlands.ts";
 import {terrainPlan, generatePatch} from "./src/voxel/residency.ts";
 import {BrushCache,chunkField,candidateChunks} from "./src/voxel/field.ts";
 import {meshChunk} from "./src/voxel/mc.ts";
@@ -37,6 +38,15 @@ for (const side of [64,128,160,320]) {
   const variable=measure(()=>geometry(adaptive(r)));
   assert(variable.result.triangles<=fixed.result.triangles);
   console.log(JSON.stringify({side,fixed,variable}));
+}
+// Same seed, edits, authored layers and placement of the camera. Time only
+// terrain generation here. The browser trial measures the complete scene.
+{
+  const r=highlands();
+  const fixed=measure(()=>geometry(full(r)));
+  const variable=measure(()=>geometry(adaptive(r)));
+  assert(variable.result.triangles < fixed.result.triangles);
+  console.log(JSON.stringify({scene:"Bellwater Pass",fixed,variable}));
 }
 for (const scatter of [false,true]) {
   const profile={curve:"round",core:10,height:400,noise:0,scale:2000};

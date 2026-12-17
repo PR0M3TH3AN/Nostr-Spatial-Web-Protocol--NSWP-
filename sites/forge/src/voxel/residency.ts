@@ -1,6 +1,6 @@
-// Scale lab only. All coordinates here are metres in the recipe frame.
+// Adaptive terrain. All coordinates here are metres in the recipe frame.
 // A patch is a column of 32-cell cubes. Resolve detail before sampling.
-import { chunkField, hillsHeight, strokeBox } from "./field.js";
+import { bedChunks,chunkField, hillsHeight, strokeBox } from "./field.js";
 import { meshChunk, type ChunkMesh } from "./mc.js";
 import type { Recipe } from "./recipe.js";
 
@@ -22,12 +22,15 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
   const [x0,,z0,x1,,z1] = r.boundsMm.map(n=>n/1000);
   const side = x1-x0;
   if (r.grid.cellMm!==250 || r.grid.chunkCells!==32 || side!==z1-z0 ||
-      side>320 || side%base || !focus.length || r.studio ||
+      side>320 || side%base || x0%base || z0%base || !focus.length ||
       r.terrain.heightMm!==4000 || r.terrain.baseMm!==4000 || r.boundsMm[1]!==-8000 || r.boundsMm[4]!==24000)
-    throw Error("Scale trial requires one bare, square landscape up to 320 m");
+    throw Error("Adaptive detail requires a square landscape up to 320 m");
   // Never resample edited volumes or their neighbours. Includes the full
   // normal halo around holes, overhangs and strokes on negative borders.
   const boxes = r.edits.map(strokeBox);
+  // The existing authoring masks, water rasters and architecture occupy
+  // the central 64 m. Keep their contact geometry exact in the demo.
+  if (r.studio) boxes.push([-32000,-8000,-32000,32000,24000,32000]);
   let leaves: Rect[] = [];
   function visit(p: Rect) {
     const {x,z,span} = p;
@@ -69,7 +72,7 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
 // On unedited mixed-resolution borders both marching-cubes runs follow
 // one piecewise-linear profile, including extra horizontal crossings.
 // Only used for the base hills. Caves retain the ordinary 25 cm mesher.
-function border(r:Recipe,p:Patch,m:ChunkMesh) {
+export function border(r:Recipe,p:Patch,m:ChunkMesh) {
   const h = (x:number,z:number)=>hillsHeight(r,Math.round(x*1000),Math.round(z*1000))/1000;
   const {positions:a,normals:n} = m;
   for (let i=0;i<a.length;i+=3) {
@@ -89,15 +92,50 @@ function border(r:Recipe,p:Patch,m:ChunkMesh) {
   }
 }
 
+// An unedited column is a height field. A direct grid avoids 35³ density
+// samples and extra marching-cubes vertices on distant hills. A one-sample
+// halo supplies gradients. Use the shared profile at all four edges.
+export function hillGrid(r:Recipe,p:Patch):ChunkMesh {
+  const step=p.span/32, n=33, stride=n+2;
+  const h=new Int16Array(stride*stride);
+  for(let z=-1;z<=n;z++) for(let x=-1;x<=n;x++)
+    h[(z+1)*stride+x+1]=hillsHeight(r,(p.x+x*step)*1000,(p.z+z*step)*1000);
+  const positions=new Float32Array(n*n*3), normals=new Float32Array(n*n*3);
+  const relief=new Uint8Array(n*n*2), indices=new Uint16Array(32*32*6);
+  let k=0;
+  for(let z=0;z<n;z++) for(let x=0;x<n;x++){
+    const i=z*n+x,j=(z+1)*stride+x+1;
+    positions[3*i]=p.x+step*x;
+    positions[3*i+1]=h[j]/1000;
+    positions[3*i+2]=p.z+step*z;
+    const dx=h[j-1]-h[j+1],dz=h[j-stride]-h[j+stride],dy=2000*step;
+    const len=Math.sqrt(dx*dx+dy*dy+dz*dz);
+    normals[3*i]=dx/len;
+    normals[3*i+1]=dy/len;
+    normals[3*i+2]=dz/len;
+    // Match the quarter-metre curvature scale even at coarser spacing.
+    const curve=(h[j-1]+h[j+1]+h[j-stride]+h[j+stride]-4*h[j])*.25/(step*len);
+    relief[i*2]=Math.round(255*Math.max(0,Math.min(1,curve*1.35)));
+    relief[i*2+1]=Math.round(255*Math.max(0,Math.min(1,(.24+curve)*dy/len)));
+    if(x<32 && z<32){
+      indices[k++]=i; indices[k++]=i+n; indices[k++]=i+1;
+      indices[k++]=i+1; indices[k++]=i+n; indices[k++]=i+n+1;
+    }
+  }
+  const m={positions,normals,indices,relief,wear:new Uint8Array(n*n),key:[p.x/p.span,0,p.z/p.span].join()};
+  border(r,p,m);
+  return m;
+}
+
 export function generatePatch(r:Recipe,p:Patch) {
   const cellMm = p.span*1000/32;
-  const coarse = {...r,grid:{...r.grid,cellMm}, edits:p.span===base?r.edits:[]};
+  if(p.span>base)return [hillGrid(r,p)];
   const out: ChunkMesh[]=[];
   const lo = Math.floor(r.boundsMm[1]/1000/p.span), hi = Math.ceil(r.boundsMm[4]/1000/p.span);
   for (let cy=lo;cy<hi;cy++) {
     // Skip empty layers for the default 1.5–6.5 m hills.
-    if (cy!==0 && !coarse.edits.length) continue;
-    const field=chunkField(coarse,{cx:p.x/p.span,cy,cz:p.z/p.span});
+    if (cy!==0 && !r.edits.length && !r.studio) continue;
+    const field=chunkField(r,{cx:p.x/p.span,cy,cz:p.z/p.span});
     if (!field.crosses) continue;
     const mesh=meshChunk(field,cellMm);
     if (!mesh.indices.length) continue;
@@ -106,4 +144,44 @@ export function generatePatch(r:Recipe,p:Patch) {
     out.push(mesh);
   }
   return out;
+}
+
+// Active keys encode transition edges too. A change of neighbour requires
+// a fresh border even if this patch kept its own resolution. Exact 8 m
+// cubes retain the standard keys used for soil, roads and water.
+export type Tile = Patch & { cy:number };
+export function tilePlan(r:Recipe, focus:Focus[]) {
+  const tiles=new Map<string,Tile>();
+  const boxes=r.edits.map(strokeBox);
+  const water=new Set(bedChunks(r).map(c=>[c.cx,c.cz].join()));
+  for (const p of terrainPlan(r,focus)) {
+    const exact=p.span===8 && p.edges.every(e=>e===.25);
+    let min=0,max=0;
+    if(exact) {
+      if (water.has([p.x/8,p.z/8].join())) {
+        min=-1; max=2;
+      } else for (const b of boxes) {
+        if (b[0]>(p.x+8)*1000+250 || b[3]<p.x*1000-250 ||
+            b[2]>(p.z+8)*1000+250 || b[5]<p.z*1000-250) continue;
+        min=Math.min(min,Math.max(-1,Math.floor((b[1]-251)/8000)));
+        max=Math.max(max,Math.min(2,Math.floor((b[4]+250)/8000)));
+      }
+    }
+    for(let cy=min;cy<=max;cy++){
+      const name=[p.x/p.span,cy,p.z/p.span].join();
+      const key=exact?name:name+"/"+p.span+"/"+p.edges.join();
+      tiles.set(key,{...p,cy});
+    }
+  }
+  return tiles;
+}
+
+// A dead band around a snapped focus prevents a stationary headset's
+// tracking jitter or a glance across a cell edge from starting more jobs.
+export function nextFocus(x:number,z:number,prior?:Focus):Focus {
+  if (prior && Math.abs(x-prior.x)<6 && Math.abs(z-prior.z)<6) return prior;
+  return {
+    x:prior && Math.abs(x-prior.x)<6 ? prior.x : Math.round(x/8)*8,
+    z:prior && Math.abs(z-prior.z)<6 ? prior.z : Math.round(z/8)*8,
+  };
 }

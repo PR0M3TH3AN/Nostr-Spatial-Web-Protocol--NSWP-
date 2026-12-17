@@ -48,6 +48,9 @@ import { putModel, assetId } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
 import { checked, MAX_BYTES, thumbnail } from "./library.js";
+import { tilePlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
+import { Planting } from "./planting.js";
+import type { Plant } from "./voxel/studio.js";
 import { MeshJobs } from "./jobs.js";
 import type { MeshAnswer } from "./voxel/worker.js";
 
@@ -175,6 +178,11 @@ export class Forge {
   private fxSignal=(channel:number)=>this.displays.signals.active(channel);
   updateDetail(head: {x:number;y:number;z:number},dt=0) {
     const eye=this.group.worldToLocal(this.localEye.set(head.x,head.y,head.z));
+    if(this.tiles)this.updateAdaptive(eye);
+    if(this.woods)for(const trees of this.woods){
+      trees.lowPoly=this.blockout.planting.lowPoly;
+      trees.viewer(head.x,head.z,false,head.y,eye,dt);
+    }
     this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
@@ -311,6 +319,68 @@ export class Forge {
   private readonly material = groundMaterial();
   private readonly meshes = new Map<string, THREE.Mesh>();
   private readonly jobs: MeshJobs;
+  private woods?:Planting[];
+  populateGroves(groups:Plant[][]) {
+    const r=this.recipe();
+    if (!this.tiles || this.woods || !r.studio?.paint) return;
+    const ground=this.reader(r).top;
+    this.woods=groups.map(group=>{
+      const trees=new Planting(this.group,this.blockout.wind,this.localEye);
+      trees.lowPoly=this.blockout.planting.lowPoly;
+      trees.apply(group,ground,r.studio!.paint!,()=>true);
+      return trees;
+    });
+  }
+
+  private tiles?: Map<string,Tile>;
+  private focus?: Focus;
+  private refining=false;
+  private detailError=false;
+  private swaps=0;
+
+  adaptiveReading() {
+    const levels:Record<number,number>={};
+    let bytes=0, triangles=0;
+    for (const [key,{geometry:g}] of this.meshes) {
+      const span=this.tiles?.get(key)?.span ?? 8;
+      levels[span]=(levels[span]??0)+1;
+      triangles+=g.userData.fullCount/3;
+      for(const name of ["position","normal","exposureMask","landWeights"]) bytes+=g.getAttribute(name).array.byteLength;
+      bytes+=g.index!.array.byteLength;
+    }
+    return {busy:this.refining,failed:this.detailError,focus:this.focus,swaps:this.swaps,
+      patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels};
+  }
+
+  private updateAdaptive(eye:THREE.Vector3) {
+    if (!this.built || !this.tiles || this.refining || this.detailError) return;
+    const focus=nextFocus(eye.x,eye.z,this.focus);
+    if (focus===this.focus) return;
+    const recipe=this.recipe();
+    const tiles=tilePlan(recipe,[focus]);
+    const additions=[...tiles.keys()].filter(k=>!this.tiles!.has(k));
+    if (!additions.length && tiles.size===this.tiles.size) {this.focus=focus; return;}
+    this.refining=true;
+    // Keep one job in flight. Discard stale results after a teleport and
+    // let the next frame schedule the latest destination.
+    void this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles).then(answers=>{
+      if (recipe!==this.recipe() || Math.max(Math.abs(this.localEye.x-focus.x),Math.abs(this.localEye.z-focus.z))>12) return;
+      this.draw(answers,false,true);
+      for (const [k,mesh] of this.meshes) if (!tiles.has(k)) {
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+        this.meshes.delete(k);
+      }
+      this.stats.chunks=this.meshes.size;
+      this.tiles=tiles;
+      this.focus=focus;
+      this.swaps++;
+    }).catch(err=>{
+      this.detailError=true;
+      console.warn("Terrain refinement paused",err);
+      this.kit.controls.say("Terrain detail paused. Reload to try again.");
+    }).finally(()=>{this.refining=false;});
+  }
   private displayed: Snapshot;
   private pending: Promise<void> | null = null;
   private requested = 0;
@@ -530,8 +600,13 @@ export class Forge {
     return reader;
   }
 
-  async build(save = true): Promise<boolean> {
+  async build(save = true, adaptive = false): Promise<boolean> {
     const r = this.recipe();
+    if (adaptive && this.published) {
+      this.focus=nextFocus(this.kit.head.x,this.kit.head.z);
+      this.tiles=tilePlan(r,[this.focus]);
+      return this.replace(r,r.edits,[...this.tiles.keys()],"load",false);
+    }
     return this.replace(r, r.edits, candidateChunks(r).map(keyOf), "load", save);
   }
 
@@ -548,9 +623,10 @@ export class Forge {
     g.userData.fullCount=a.mesh.fullCount;
     g.setDrawRange(0,a.mesh.fullCount);
     // Marching Cubes emits positions inside the chunk. Avoid a vertex scan on the XR thread.
-    const { cx, cy, cz } = parseKey(a.key);
+    const tile=this.tiles && a.key.includes("/") ? a.key.split("/") : undefined;
+    const { cx, cy, cz } = parseKey(tile?.[0] ?? a.key);
     const { chunkCells, cellMm } = this.recipe().grid;
-    const span = (chunkCells * cellMm) / 1000;
+    const span = Number(tile?.[1]) || (chunkCells * cellMm) / 1000;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx + 0.5, cy + 0.5, cz + 0.5).multiplyScalar(span), (span * Math.sqrt(3)) / 2 + 0.001);
     if (a.mesh.bounds) g.boundingBox = new THREE.Box3(
       new THREE.Vector3().fromArray(a.mesh.bounds), new THREE.Vector3().fromArray(a.mesh.bounds, 3),
@@ -579,22 +655,24 @@ export class Forge {
   }
 
   /** Stage the entire batch before touching the scene. A preview never disposes committed geometry. */
-  private draw(answers: MeshAnswer[], preview: boolean): void {
+  private draw(answers: MeshAnswer[], preview: boolean, refining=false): void {
     const start = performance.now();
-    if(!preview&&answers.length){this.blockout.atmosphere.invalidate();this.terrainSample.invalidate();}
+    if(!preview&&answers.length){if(!refining)this.blockout.atmosphere.invalidate();this.terrainSample.invalidate();}
     const staged = answers.map((a) => this.makeMesh(a));
     if (!preview) this.clearPreviews();
     const target = preview ? this.previews : this.meshes;
     answers.forEach((a, i) => {
-      if (a.hillHit) this.stats.hillHits++;
-      if (a.mesh) {
+      if (!refining && a.hillHit) this.stats.hillHits++;
+      if (!refining && a.mesh) {
         const { positions, normals, wear, indices } = a.mesh;
         this.stats.bytes += positions.byteLength + normals.byteLength + wear.byteLength + a.mesh.paint.byteLength + indices.byteLength;
         this.stats.triangles += a.mesh.fullCount / 3;
       }
-      this.stats.fieldMs.push(a.fieldMs);
-      this.stats.meshMs.push(a.meshMs);
-      this.stats.chunkMs.push(a.fieldMs + a.meshMs);
+      if (!refining) {
+        this.stats.fieldMs.push(a.fieldMs);
+        this.stats.meshMs.push(a.meshMs);
+        this.stats.chunkMs.push(a.fieldMs + a.meshMs);
+      }
       const old = target.get(a.key);
       if (old) {
         old.removeFromParent();
@@ -610,8 +688,8 @@ export class Forge {
       if (m) this.group.add(m);
     });
     this.stats.chunks = this.meshes.size;
-    if (this.built) this.stats.swapMs.push(performance.now() - start);
-    else this.stats.initialSwapMs = performance.now() - start;
+    if (!this.built) this.stats.initialSwapMs = performance.now() - start;
+    else if(!refining) this.stats.swapMs.push(performance.now() - start);
   }
 
   // ---- Strokes.
@@ -1029,7 +1107,7 @@ export class Forge {
     try {
       text = recipeText(r);
       if (new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
-      const [answers, hash] = await Promise.all([interfaceOnly ? [] : this.jobs.run(r, keys,false,undefined,repaint), sha256Hex(text)]);
+      const [answers, hash] = await Promise.all([interfaceOnly ? [] : this.jobs.run(r, keys,false,undefined,repaint,false,this.tiles), sha256Hex(text)]);
       if (!valid()) return false;
       root = hash;
       if(repaint){
@@ -1357,7 +1435,7 @@ export class Forge {
     const r = this.recipe();
     const ground = this.groundBelow(r, x, z, this.groundOffset + STEP_UP, this.groundOffset + SLAB_STEP);
     return (
-      ground !== null && this.blockout.planting.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead) && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.clear(x, ground, z, this.lastHead?.y ?? 1.6) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
+      ground !== null && (!this.woods || this.woods.every(g=>g.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead))) && this.blockout.planting.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead) && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.clear(x, ground, z, this.lastHead?.y ?? 1.6) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
     );
   }
 
@@ -1790,7 +1868,7 @@ export class Forge {
     };
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
       this.blockout.atmosphere.before(renderer,this.view.active);
-      if (this.group.visible) this.visibility.begin(this.group, camera);
+      if (this.group.visible) this.visibility.begin(this.group, camera, this.tiles ? this.blockout.atmosphere.terrainDepth() : Infinity);
       this.renderer = renderer;
       this.camera = camera;
       // Frame the model only once the visitor's camera is in place. A deferred VR grant

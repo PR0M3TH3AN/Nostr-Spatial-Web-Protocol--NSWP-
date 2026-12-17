@@ -83,3 +83,27 @@ it("rejects empty space in a terrain chunk while retaining the full detail spher
   m.updateMatrixWorld();
   expect(m.intersectsFrustum(view)).toBe(true);
 });
+
+it("skips fully hazed terrain only beyond both eyes and restores after rendering",()=>{
+  const g=new T.Group(), views=new Visibility();
+  const m=new TerrainMesh(new T.BoxGeometry(8,1,8),new T.MeshBasicMaterial());
+  m.geometry.computeBoundingBox();
+  g.add(m);
+  m.position.set(0,0,-60);
+  g.updateMatrixWorld();
+  const left=eye(0), right=eye(.1);
+  const pair=new T.ArrayCamera([left,right]);
+  views.begin(g,pair,50);
+  expect(m.visible).toBe(false);
+  views.end(g);
+  expect(m.visible).toBe(true);
+  right.position.z=-7;
+  right.updateMatrixWorld();
+  views.begin(g,pair,50);
+  expect(m.visible).toBe(true);
+  views.end(g);
+  m.visible=false;
+  views.begin(g,left,50);
+  views.end(g);
+  expect(m.visible).toBe(false);
+});

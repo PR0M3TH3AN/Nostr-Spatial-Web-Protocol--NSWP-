@@ -54,7 +54,7 @@ if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Forge first: n
 mkdirSync(SHOTS, { recursive: true });
 
 /** STEREO=1: the made-up headset draws both eyes, as a Quest does (twice the drawing; the default draws one). */
-const STEREO = process.env.STEREO === "1" || process.argv.includes("--budget");
+const STEREO = process.env.STEREO === "1" || process.argv.includes("--highlands") || process.argv.includes("--budget");
 const results = {};
 const fail = [];
 const shots = [];
@@ -600,6 +600,77 @@ async function studioTrial() {
 
 // Compare the same poses with and without the wrist display. Count submissions,
 // never use emulated frame rate as evidence for the headset timing budget.
+async function highlandTrial() {
+  const ctx=await context(true);
+  try {
+    const h=await open(ctx,"?example=highlands");
+    const {page,ev,frames,forge}=h;
+    const reading=()=>ev(()=>window.__forge.adaptive());
+    const initial=await reading();
+    results["initial geometry"]=initial;
+    const root=(await forge()).root;
+    const start=await ev(()=>({ground:window.__forge.groundHere(),air:window.__forge.eyeClear(),bounds:window.__forge.recipe().boundsMm}));
+    check("walkable arrival and expanded bounds",start.air && Number.isFinite(start.ground) &&
+      start.bounds.join()==="-160000,-8000,-160000,160000,24000,160000",start);
+    check("320 m village uses mixed terrain",initial.levels[8]>0 && initial.levels[32]>0 && initial.meshes<800,initial);
+    async function visit(x,z,yaw,pitch,name) {
+      await ev(([x,z,y,p])=>{window.__nswpTest.teleport(x,z);window.__nswpTest.face(y,p)},[x,z,yaw,pitch]);
+      await frames(6);
+      const ready=await h.until(async()=>{
+        const a=await reading();
+        return !a.busy && !a.failed && Math.abs(a.focus.x-x)<7 && Math.abs(a.focus.z-z)<7;
+      },10000);
+      const a=await reading();
+      results[name+" geometry"]={...a,draw:await ev(()=>window.__nswpTest.drawn())};
+      check(name+" detail follows the viewer",!!ready && a.meshes<800 && a.bytes<64*1024*1024,a);
+      await frames(5);
+      await h.shot(name);
+    }
+    await h.shot("highlands-arrival");
+    await visit(0,0,0,0,"highlands");
+    await visit(-3,-6,18,0,"highlands-pier");
+    await visit(-1,-4,-40,5,"highlands-lodge");
+    await visit(-93,-76,0,5,"highlands-ridge");
+    await visit(101,56,180,0,"highlands-pass");
+    await visit(149,-143,135,0,"highlands-edge");
+    const edge=await ev(()=>({ground:window.__forge.groundHere(),air:window.__forge.eyeClear(),
+      inside:window.__forge.canStand(149,-143),outside:window.__forge.canStand(161,-143)}));
+    check("ground and bounds beyond the old 64 m limit",edge.air && Number.isFinite(edge.ground) && edge.inside && !edge.outside,edge);
+    // Step across a detail boundary without teleporting across the world.
+    for(const x of [145,141,138,134,130,126,122]) {
+      await ev(x=>window.__nswpTest.teleport(x,-143),x);
+      await frames(2);
+    }
+    await visit(120,-143,135,0,"highlands-forest");
+    await visit(0,0,0,0,"highlands-return");
+    const back=await reading();
+    check("round trip releases obsolete patches",back.swaps>=4 && back.bytes===initial.bytes && back.meshes===initial.meshes && (await forge()).root===root,back);
+    await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
+    await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
+    await page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
+    if(!await h.until(()=>ev(()=>window.__nswpTest.state.xr==="presenting")))throw Error("Highlands XR entry");
+    await ev(()=>window.__xr.position.set(0,1.6,0));
+    await frames(16);
+    const off=await ev(()=>window.__nswpTest.drawn());
+    results["village stereo"]=off;
+    check("village stereo draws",off.views===2 && off.triangles>0,off);
+    const visibility=await ev(()=>window.__forge.visibility());
+    results["village plants"]=visibility;
+    check("stereo culls distant stands",visibility.total>900 && visibility.selected>0 && visibility.selected<visibility.total,visibility);
+    await ev(()=>window.__nswpTest.teleport(-122,110));
+    await frames(1);
+    await ev(()=>window.__nswpTest.teleport(126,-119));
+    const caughtUp=await h.until(async()=>{
+      const a=await reading();
+      return !a.busy && !a.failed && Math.abs(a.focus.x-126)<7 && Math.abs(a.focus.z+119)<7;
+    },16000);
+    await frames(8);
+    results["edge stereo"]=await ev(()=>window.__nswpTest.drawn());
+    check("fast XR travel keeps the last destination",caughtUp && results["edge stereo"].views===2,await reading());
+    check("no renderer errors",!h.errors.length,h.errors);
+  } finally {await ctx.close();}
+}
+
 async function budgetTrial() {
   const roots = new Set();
   for (const [name, query] of [
@@ -667,7 +738,8 @@ async function budgetTrial() {
 
 let timing = null;
 try {
-  if (process.argv.includes("--budget")) await budgetTrial();
+  if (process.argv.includes("--highlands")) await highlandTrial();
+  else if (process.argv.includes("--budget")) await budgetTrial();
   else if (process.argv.includes("--studio")) await studioTrial();
   else await worldTrials();
 } catch (e) {
@@ -1526,7 +1598,14 @@ async function worldTrials() {
     const sig=await m.ev(()=>window.__forge.recipe().studio?.signs?.[0]);
     check("panels: place a switch on flat ground",sig?.text==="Start"&&sig?.next==="Playing"&&sig?.action==="toggle"&&sig?.tilt===90,sig);
     const root=(await m.forge()).root;
-    await run("fg-explore");await m.until(async()=>(await m.forge()).exploring,3000);
+    await run("fg-explore");
+    // Exploring becomes true before the asynchronous overview transition
+    // finishes. Position the test player only after the ground view owns input.
+    const onFoot=await m.until(async()=>{
+      const state=await m.forge();
+      return state.exploring && state.ready && !state.overview && state.scale===1;
+    },5000);
+    check("panels: switch to play at human scale",onFoot,await m.forge());
     await m.frames(5);
     // Buttons now enforce reach from the player's eyes. Walk up to the
     // authored switch, independently of table framing or the spawn.

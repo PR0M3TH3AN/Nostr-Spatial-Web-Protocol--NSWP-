@@ -76,6 +76,8 @@ Follow the [eight large-world phases](forge-implementation.md#large-worlds-on-qu
 - [x] Phase 1 first pass. Surface bounds in the terrain worker, two-eye plant and opaque Studio filtering, retained shadow casters, preview bypass and stereo counters.
 - [x] Phase 2 first pass. Per-chunk stroke lists, bounded checkpoints, filtered profile segments and byte comparisons against full replay. Tenfold profile history stays in the lab until cold replay and save compatibility pass.
 - [x] Phase 3 experiment. Pre-mesh resolution planning, 2:1 neighbour balance and hill border tests with full-resolution protection around edits.
+- [x] Phase 3 renderer preview. [Bellwater Pass](forge-implementation.md#bellwater-pass) connects worker-built patches to the scene and swaps them during travel.
+- [ ] Phase 3 device check. Profile the village and far edge on Quest 3S. Inspect the moving seams at grazing angles and measure frame tails and upload cost during a continuous walk.
 - [x] Phase 4 experiment. Static spatial groups and individual stereo selection agree with exhaustive visibility for simulated forest bounds.
 - [x] Phase 5 experiment. One terrain recipe at 64, 128, 160 and 320 m. No change to the editor grid.
 - [x] Phase 6 first workloads. [CPU benchmark](../../sites/forge/bench-scaling.mjs), dense and scattered strokes, stereo geometry and multiplayer physics.

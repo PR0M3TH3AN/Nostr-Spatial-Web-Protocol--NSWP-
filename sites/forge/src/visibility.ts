@@ -96,12 +96,28 @@ function upload(attr: T.InstancedBufferAttribute, count: number) {
   attr.needsUpdate = true;
 }
 
+// Three's exponential fog uses forward depth, not Euclidean distance.
+// Test the nearest corner for each eye so a wide patch at the edge of the
+// field of view survives until even its nearest part contributes < 0.1%.
+export function behindHaze(box:T.Box3, camera:T.Camera, depth:number) {
+  const cameras=(camera as T.ArrayCamera).cameras;
+  if(cameras) {
+    for (const c of cameras) if(!behindHaze(box,c,depth))return false;
+    return !!cameras.length;
+  }
+  const m=camera.matrixWorldInverse.elements;
+  return -(m[2]*(m[2]>0?box.max.x:box.min.x)+m[6]*(m[6]>0?box.max.y:box.min.y)+
+    m[10]*(m[10]>0?box.max.z:box.min.z)+m[14])>depth;
+}
+
 export class Visibility {
+  private hidden:TerrainMesh[]=[];
+  private bounds=new T.Box3();
   private readonly single = new T.Frustum();
   private readonly pair = new T.FrustumArray();
   private readonly matrix = new T.Matrix4();
   readonly stats = { total: 0, selected: 0 };
-  begin(group: T.Group, camera: T.Camera) {
+  begin(group: T.Group, camera: T.Camera, fogDepth=Infinity) {
     const view = (camera as T.ArrayCamera).isArrayCamera
       ? this.pair.setFromArrayCamera(camera as T.ArrayCamera)
       : this.single.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
@@ -110,9 +126,15 @@ export class Visibility {
     for (const m of group.children) if (m instanceof ViewInstances && m.visible) {
       this.stats.total += m.count;
       this.stats.selected += m.select(view);
+    } else if(fogDepth<Infinity && m.visible && m instanceof TerrainMesh && m.geometry.boundingBox &&
+      behindHaze(this.bounds.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld),camera,fogDepth)) {
+      this.hidden.push(m);
+      m.visible=false;
     }
   }
   end(group: T.Group) {
+    for(const m of this.hidden)m.visible=true;
+    this.hidden.length=0;
     for (const m of group.children) if (m instanceof ViewInstances) m.resetView();
   }
 }

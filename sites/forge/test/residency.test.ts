@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
-import { generatePatch, terrainPlan } from "../src/voxel/residency.js";
+import { highlands,highlandGroves } from '../src/highlands.js';
+import { generatePatch, terrainPlan, tilePlan, nextFocus } from "../src/voxel/residency.js";
 import { normalize } from "../src/voxel/recipe.js";
-import { hillsHeight, chunkField } from "../src/voxel/field.js";
+import { hillsHeight, chunkField, fieldReader } from "../src/voxel/field.js";
 import { meshChunk } from "../src/voxel/mc.js";
 import { checked } from "../src/library.js";
 
@@ -63,4 +64,60 @@ it("places both sides of a mixed edge on a common profile, including negative co
     }
   }
   expect(samples).toBeGreaterThan(128);
+});
+
+it("keeps head jitter inside the same focus on either axis",()=>{
+  const origin=nextFocus(0,0);
+  expect(nextFocus(5.9,-5.9,origin)).toBe(origin);
+  const moved=nextFocus(6,-5,origin);
+  expect(moved).toEqual({x:8,z:0});
+  expect(nextFocus(3,5,moved)).toBe(moved);
+  expect(nextFocus(-159,159,moved)).toEqual({x:-160,z:160});
+});
+
+it("keeps village water and cave layers across visits without admitting oversized saves",()=>{
+  const r=highlands(), initial=tilePlan(r,[nextFocus(0,0)]), edge=tilePlan(r,[nextFocus(149,-143)]);
+  expect(()=>checked(r)).toThrow(/grid/);
+  for(const plan of [initial,edge]) {
+    for(const key of ["-1,0,-1","-1,-1,-1","-1,1,-3","12,0,8","12,1,8","12,2,8"]) {
+      expect(plan.get(key)?.span,key).toBe(8);
+    }
+    expect(plan.size).toBeLessThan(800);
+  }
+  expect(edge.get("18,0,-18")?.span).toBe(8);
+  expect(initial.has("18,0,-18")).toBe(false);
+  const extra=[...edge.keys()].filter(k=>!initial.has(k));
+  expect(extra.length).toBeGreaterThan(0);
+  expect(extra.length).toBeLessThan(150);
+  expect([...initial]).toEqual([...tilePlan(highlands(),[nextFocus(0,0)])]);
+  const groves=highlandGroves();
+  expect(groves.flat().length).toBeGreaterThan(900);
+  expect(groves.every(g=>g.length<=96 && g.every(p=>Math.abs(p.x)<160000 && Math.abs(p.z)<160000))).toBe(true);
+});
+
+it("keeps a continuous walkable passage through the southeast ridge",()=>{
+  const field=fieldReader(highlands());
+  let prior=3750;
+  for(let z=56000;z<=84000;z+=250) {
+    const x=101000+Math.round(Math.max(0,z-58000)/9);
+    let y=7800;
+    while(y>0&&field(x,y,z)>0)y-=50;
+    expect(y).toBeGreaterThan(0);
+    expect(Math.abs(y-prior)).toBeLessThan(600);
+    expect(field(x,y+1700,z)).toBeGreaterThan(250);
+    if(z===70000)expect(field(x,11000,z)).toBeLessThan(0);
+    prior=y;
+  }
+});
+
+it("keeps the waterfall channel submerged through the transition to the lake",()=>{
+  const field=fieldReader(highlands());
+  const river=highlands().studio!.marks!.find(m=>m.kind==="river")!;
+  for(let j=1;j<river.points.length;j++) {
+    const [x,z,h]=river.points[j-1], [u,v,w]=river.points[j];
+    for(let step=0;step<=24;step++){
+      const t=step/24;
+      expect(field.top(Math.round(x+t*(u-x)),Math.round(z+t*(v-z)))).toBeLessThan(h+t*(w-h)-200);
+    }
+  }
 });

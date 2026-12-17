@@ -1,5 +1,8 @@
 # Forge Alpha
 
+**Bellwater Pass · renderer preview.** Open `/?example=highlands` on a Forge build to explore a 320 × 320 m landscape. From the village, look left for the pier and cascade, then head northwest to the second ridge or southeast for the pass through the hill. Use the arch for VR and the performance monitor. Return to `/` for the editor. This preview runs locally from a bundled seed and never replaces your draft.
+
+
 **Desktop workspace.** The top bar holds Worlds, history, view controls, Comments, Team, HUD, Editor and Explore. The arch stays in the upper right. Select a tool on the left to draw straight away. The right panel shows that tool’s properties. Use the small row above the canvas for snapping, tracing and other frequent adjustments. Close the panel with Done to keep drawing, or open Editor for the full settings. On compact screens the controls fold back into the scrollable strip.
 
 **[Plants and roads](kits.md#design-a-plant).** Use **Plant → Design** for a species, **Make unique** for a single plant and **Plant → Forest** for whole groves. Choose **Paint → Roads** for terrain-following streets. Select a road finish in **Materials** and save designs through **Kits**. The same controls are available on the wrist.

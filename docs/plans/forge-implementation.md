@@ -48,22 +48,22 @@ Run the [stereo comparison](../../sites/forge/creation-checklist.md#stereo-scene
 
 ### First results and limits · 17 December
 
-Run `sh scripts/heavy.sh node --import tsx sites/forge/bench-scaling.mjs` and `npm run test:forge`. Run the stereo comparison separately. Two changes run in the editor build. The rest are isolated experiments.
+Run `sh scripts/heavy.sh node --import tsx sites/forge/bench-scaling.mjs` and `npm run test:forge`. Run the stereo comparison separately. Visibility and sculpting run in the editor. Adaptive generation also runs in the opt-in Bellwater Pass scene. The remaining studies run separately.
 
 - **Visibility in the build.** The same unmetered Woodland Dive stereo walk pose now selects 205 of 424 eligible instances. Total submissions fell from 256,382 triangles and 164 calls to 202,874 and 154. Oak Grove fell from 123,574 and 94 to 114,994 and 90. Measure GPU and CPU time on device, including turns and instance buffer uploads. Keep the complete scene for shadows and interactions.
 - **Sculpting in the build.** Each worker keeps up to 1.5 MiB of pre-water fields, a separate bounded hill cache and at most 65,536 stroke references in its spatial index before falling back to full replay. An append advances local checkpoints. Undo or a divergent prefix invalidates them. The air gap around a stroke includes the normal halo. The erosion benchmark compared equal digests over 12 chunks at median 139.2 ms full replay and 16.5 ms cached on the development machine.
 - **Trial histories.** The column estimate allows 1,030 round 4 m radius drags where the live estimate stops at 103. For the scattered case the recipe alone used 762,345 bytes and 72,755 gzip bytes. A repeated central chunk took 7.4 ms median including index preparation. Cold construction still took 194 ms scattered and 567 ms concentrated for that chunk alone. These are local CPU samples. Production import, private sync, the public door and co-op retain the existing guard. Next, bound cold replay with versioned checkpoints, then test all brush profiles on device before allowing larger files.
-- **Adaptive generation.** The study plans one 32-cell cube width at a time with 2:1 neighbours. It pins each edit and its immediate neighbours at 25 cm. Mixed base-hill edges use a shared linear profile. The 4 m setting is an internal sampling interval, never serialized into a recipe. Test proper transition topology, grazing views, normal continuity, projected error and hysteresis before display. Pinning every edited region is conservative and can lose the savings in a heavily authored world. Keep the original mesher for any unknown terrain configuration.
+- **Adaptive generation.** The study plans one 32-cell cube width at a time with 2:1 neighbours. It pins each edit and its immediate neighbours at 25 cm. Mixed base-hill edges use a shared linear profile. The 4 m setting is an internal sampling interval, never serialized into a recipe. Test transition topology, grazing views, normal continuity and projected error on device before wider rollout. Pinning every edited region is conservative and can lose the savings in a heavily authored world. Keep the original mesher for any unknown terrain configuration.
 - **Forest grouping.** Across four headings with 12,000 synthetic tree and fern spheres, 230–251 group tests left 3,685–3,975 individual tests and 2,968–3,226 selected. Every selected ID matched a full two-eye scan. This only measures selection. Benchmark actual instancing, shadows and GPU upload cost before wiring this hierarchy into the live renderer.
 
 | Side | Full patches → adaptive | Full triangles → adaptive | Full buffers → adaptive (MiB) |
 | --- | ---: | ---: | ---: |
-| 64 m | 64 → 52 | 155,810 → 126,458 | 2.86 → 2.32 |
-| 128 m | 256 → 88 | 624,054 → 214,888 | 11.44 → 3.94 |
-| 160 m | 400 → 88 | 975,384 → 213,966 | 17.89 → 3.92 |
-| 320 m | 1,600 → 124 | 3,904,562 → 301,594 | 71.60 → 5.53 |
+| 64 m | 64 → 52 | 155,810 → 124,930 | 2.86 → 2.29 |
+| 128 m | 256 → 88 | 624,054 → 198,658 | 11.44 → 3.65 |
+| 160 m | 400 → 88 | 975,384 → 198,658 | 17.89 → 3.65 |
+| 320 m | 1,600 → 124 | 3,904,562 → 272,386 | 71.60 → 5.00 |
 
-Seed 7, centered focus, bare rolling hills. These totals count all generated positions, normals, indices and wear once, before view culling. The earlier baseline also counted paint and distant indices. The 320 m CPU generation sample went from 2,309 to 278 ms. Neither run includes rendering, active simulation, loading the studio or a brush stroke. Use the same route with dense mixed scenes and a physical headset before selecting a default.
+Seed 7, centered focus, bare rolling hills. These totals count all generated positions, normals, indices and wear once, before view culling. The earlier baseline also counted paint and distant indices. The 320 m CPU generation sample went from 1,852 to 179 ms. Neither run includes rendering, active simulation, loading the studio or a brush stroke. Use the same route with dense mixed scenes and a physical headset before selecting a default.
 
 **Local storage and streaming study.** Keep the existing authoring recipe and join strokes by ID. The lab partitions by a 32 m origin bucket, packs complete records into at most 256 pages of up to 256 KiB each and puts conservative crossing bounds on a verified index of up to 64 KiB. These lab limits do not raise release limits. The in-memory reader reserves space for the old and new bytes together, loads required cells before optional ones and rejects stale, missing or damaged replacements. It does not publish. A public reader would additionally need a signed project root, semantic verification of the generator, strokes and spatial coverage, budgeted decompression and transport, independent collision readiness and a safe transition after all dependencies resolve. Protect private drafts before upload. Prove that disconnected devices can recover the previous version. Keep the original single-file path for worlds that fit.
 
@@ -389,3 +389,26 @@ Use [local test scheduling](../fleet.md). For implementation changes begin with 
 Repeat the [study route](forge-edit-from-inside.md#quest-3s-budget-and-evidence) three times, then add grab/scale, path editing, room changes, board inspection and runtime activity behind the viewer. Record build, browser, device conditions, refresh, eye resolution, worker count, peak resident bytes, latency percentiles and failed samples. Compare Meta Quest Browser under equivalent settings. Report unavailable counters as unknown. If targets fail, preserve the last passing configuration, profile the slow stage and retest before expanding scope.
 
 **Decisions to settle before interoperability.** Reconcile the hash-to-world v0.2 source with the composite document and undo design. Agree on layered support and input ownership with the kit, package validation with Tessera, and the runtime vocabulary and diagnostics with the agents project. Any new public agreement goes through its owning project's format, review and test process. This plan reserves no message kinds, initiates no live publication and authorizes no deploy.
+
+## Bellwater Pass
+
+Open `/?example=highlands` in a Forge build. This read-only experiment covers 320 × 320 m at the original vertical limits of −8 to +24 m. The central 64 m holds the village, pier, waterfall, water and paint masks. Two outer ridges, a tunnel and 24 seeded conifer stands exercise travel in the rest of the landscape. The surrounding stands are generated at runtime and belong to this example. They do not enlarge the editable plant allowance. Normal uploads and published levels still pass through the existing size checks.
+
+The renderer takes one local head position for both eyes. Each axis advances on an 8 m grid with a 6 m threshold. That gives a 4 m dead band at a boundary. Moving the head a few centimetres cannot start repeated rebuilds. Distant unedited hills sample a 33 × 33 surface grid directly with a normal halo. Nearby hills and pinned columns use Marching Cubes. Each patch key includes its width and shared edge sampling where necessary. Only missing keys are sent to mesh workers. The original terrain stays in the scene until all replacements are ready. A late batch after a teleport can be dropped. Carved rock, water and their immediate neighbours keep 25 cm cells. Movement and trunk collision continue to use world coordinates independently of what either eye sees. Every occupied patch has resident geometry even offscreen. With stable cached shadows, terrain behind exponential haze can skip submission once the nearest point contributes less than 0.1% in both eyes. Shadow refreshes retain all casters. No remote files are fetched on a detail change.
+
+Run `npm run trial -- trials/forge.mjs --highlands --vulkan` after building Forge. The loopback trial uses the real web renderer, exercises both ends of the diagonal, checks return to the initial geometry footprint and enters simulated stereo. Bytes cover the current terrain attributes and indices only. Capture a cold launch and repeat the same route on a warm headset. Include a continuous walk, fast turns, crossing a patch edge back and forth, grazing sunlight, the riverbed and travel through the tunnel. Record stalls, sustained frame timing, memory, thermal state and any shadow or silhouette jumps against the 72 Hz target. Keep the larger editor, unrestricted saves and paging gated on the remaining checks above.
+
+### Bellwater Pass measurements · 17 December
+
+The same CPU harness and seed produced these results with the camera centered. The retained buffers in this comparison count positions, normals, wear and indices. The harness replays the source edits synchronously. Browser workers have separate caches, work scheduling and material baking.
+
+| Terrain only | Full resolution | Adaptive |
+| --- | ---: | ---: |
+| Nonempty meshes | 1,660 | 469 |
+| Triangles before camera culling | 4,088,672 | 1,125,200 |
+| Geometry buffers | 74.99 MiB | 20.66 MiB |
+| One CPU generation sample | 3,623 ms | 2,710 ms |
+
+The browser held 27.33 MiB of terrain arrays at arrival, including the paint and distant index buffers. The far corner sample held 29.33 MiB. Returning to the village restored the initial byte count and mesh count. These readings exclude temporary overlap while replacing meshes, all other scene data and GPU allocations.
+
+The sealed Chromium trial with simulated stereo submitted 339,780 triangles and 284 draws at the village, selecting 228 of 1,179 eligible instances. The remote XR pose submitted 102,094 triangles and 54 draws. The desktop view looking across the world from the northeast corner submitted 163,158 triangles and 89 draws. These are individual camera samples. Profile the village first on Quest 3S. Compare the cost of the three lantern lights, shadow updates, terrain materials and immediate tree canopy before changing fidelity. The route uses stepped positions and teleports. It does not establish headset performance, perceptual continuity or that every path is traversable.
