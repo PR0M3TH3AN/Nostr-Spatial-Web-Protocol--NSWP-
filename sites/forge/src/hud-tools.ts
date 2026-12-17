@@ -25,6 +25,7 @@ type Preview = {
   move: (id: GameRole, slot: GamePiece["slot"]) => void;
   select: (id: GameRole) => void;
   wrist: boolean;
+  readonly composing: boolean;
   review: (layout: GameLayout, maker: string, post: string) => void;
   reset: () => void;
   update: () => void;
@@ -91,6 +92,7 @@ export function hudTools(
         });
     },
     wrist: false,
+    get composing(): boolean { return radio.show() || cards.open(); },
     review(layout, maker, post) {
       preview.reset();
       review(JSON.stringify(layout));

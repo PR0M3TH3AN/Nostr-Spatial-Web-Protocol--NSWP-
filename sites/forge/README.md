@@ -266,6 +266,17 @@ In **HUD → Ranger radio**, rename Mira, choose another station or change her d
 
 **Dictate greeting** checks browser recognition support. Start explicitly after reviewing where processing happens. Your browser may send audio to its provider if local recognition is unavailable. Stop within 15 seconds or wait for the time limit. Review the draft, replace the text or listen to it before choosing **Use as greeting**. Discard it or exit the inspector to cancel. Forge stores only the accepted text with the world. Manual typing remains available.
 
+### Write a conversation
+
+Open an editor copy of Woodland Dive. Choose **HUD → Ranger radio → Dialogue** on the desktop or wrist. Try making a second destination at the spring.
+
+1. Open **Greeting → Add reply**. Enter “Where is the orchard?” or dictate the reply. Choose **Leads to → Create linked line** and write “Follow the apple trees upstream.” You can link back to Greeting, another line or End. Confirm any removal of lines that would become unreachable.
+2. Use **After refill** to reserve the reply for players who have refilled here. A trail sign is optional. **Also mark trail** needs a linked sign and a successful refill. **Require signal** adds a separate condition. Zero clears it.
+3. Set **Reply event** to 7. In **HUD → Director rules** add a **Dialogue reply** rule for event 7. Set its output to the channel of an orchard sign. Enable **Once per play** if you only want the first answer to change it.
+4. In **Rehearse conversation**, try the first visit and a refill. Switch test signals on to check the branches. The preview shows the event without changing the world. Enter **Explore** to test the actual sign and check **Last play** afterwards.
+
+The world stores up to 12 lines of 120 characters and four 56-character replies per line. A line can have a different version for a returning player, a refill or a marked trail. Greeting and directions share the existing ranger fields. **Ranger radio → Station responses** edits the low-air warning, successful refill and reasons a refill failed. Accepted text travels with the world. Rehearsal state and player progress stay local to the visit.
+
 ### Adding speech to a kit world
 
 The optional player takes the world's AudioContext, a Voices bus through the room limiter, an interaction and mute predicate, and a music hold function. Use the Forge build's asset copy and hash checks in [build.mjs](build.mjs). Bundle the worker separately and serve it and the licensed files at the same versioned path on your own origin. Leave worlds without WebAssembly support caption-only.

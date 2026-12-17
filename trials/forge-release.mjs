@@ -192,6 +192,11 @@ try {
       window.__nswpTest.state.forge.root !== old,
     beforeRoot,
   );
+  for (const id of ["fg-hud-rule-back", "fg-hud-rule-back", "fg-hud-radio", "fg-hud-talk-open", "fg-hud-talk-node-0", "fg-hud-talk-version-ready"])
+    assert.ok(await writer.page.evaluate(i=>window.__nswpTest.controls.run(i),id),id);
+  const offer = "Ready to climb the ridge?";
+  assert.ok(await writer.page.evaluate(line=>window.__nswpTest.controls.run("fg-hud-talk-text",line),offer));
+  await writer.page.waitForFunction(line=>window.__forge.recipe().studio.ranger.actor.dialogue?.[0].variants.ready===line && window.__nswpTest.state.forge.ready,offer);
   // Rotate the main entrance to exercise the spatial part of the saved game.
   const tools = writer.page.getByLabel("Forge workspace");
   await tools.locator('[data-tool="Entities"]').click();
@@ -247,6 +252,7 @@ try {
   assert.equal(await reader.page.evaluate(() => window.__nswpTest.state.forge.root), root);
   assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.game.pieces.length), 8);
   assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.ranger.actor.name), "Mira");
+  assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.ranger.actor.dialogue[0].variants.ready),offer);
   assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.rules[0].when), "refill");
   assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.entities[0].yaw), 15);
   await reader.ctx.close();

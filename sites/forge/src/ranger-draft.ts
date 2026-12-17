@@ -7,6 +7,11 @@ import type { Studio } from "./voxel/studio.js";
 import type { radioFor } from "./ranger-radio.js";
 
 // A draft is private inspector state. Recognition never calls an editor command.
+export type DraftTarget = {
+  title: string;
+  read: (s: Studio) => string | undefined;
+  write: (s: Studio, text: string) => void;
+};
 export function greetingDraft(
   kit: WorldKit,
   f: Forge,
@@ -16,6 +21,7 @@ export function greetingDraft(
   change: (fn: (s: Studio) => void) => Promise<void>,
 ) {
   const c = kit.controls;
+  let target: DraftTarget | undefined;
   let session = -1,
     serial = 0,
     hearing: Hearing | undefined,
@@ -38,6 +44,7 @@ export function greetingDraft(
     serial++;
     clearTimeout(timer);
     session = -1;
+    target = undefined;
     draft = status = "";
     source = null;
     const old = hearing;
@@ -73,8 +80,9 @@ export function greetingDraft(
       ...(kind ? { kind } : {}),
     });
   }
-  async function begin() {
+  async function begin(to?: DraftTarget) {
     if (open()) return;
+    target = to;
     session = f.gameSession;
     const id = ++serial;
     radio.stop();
@@ -84,7 +92,7 @@ export function greetingDraft(
     if (id !== serial || !valid()) return;
     source = found;
     status = !found
-      ? "Speech input unavailable. Type a greeting instead."
+      ? "Speech input unavailable. Type a line instead."
       : found.private
         ? "English dictation stays on this device."
         : "Your browser may send microphone audio to its provider for transcription.";
@@ -192,14 +200,16 @@ export function greetingDraft(
   );
   row(
     "accept",
-    "Use as greeting",
+    () => (target ? "Use as " + target.title : "Use as greeting"),
     async () => {
       const text = checked();
       if (!text) return;
+      const to = target;
       await change((s) => {
-        s.ranger!.greeting = text;
+        if (to) to.write(s, text);
+        else s.ranger!.greeting = text;
       });
-      if (f.blockout.state.ranger?.greeting === text) cancel();
+      if ((to ? to.read(f.blockout.state) : f.blockout.state.ranger?.greeting) === text) cancel();
     },
     review,
   );

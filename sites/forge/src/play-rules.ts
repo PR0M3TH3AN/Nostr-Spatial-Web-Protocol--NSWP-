@@ -12,6 +12,7 @@ export const events = {
   refill: "Air refilled",
   greeting: "First ranger greeting",
   trail: "Trail offer accepted",
+  reply: "Dialogue reply",
   enter: "Enter area",
   leave: "Leave area",
 };
@@ -19,6 +20,7 @@ export type PlayEvent = keyof typeof events;
 export type PlayRule = {
   when: PlayEvent;
   area?: number;
+  cue?: number;
   require?: number;
   channel: number;
   set: "on" | "off" | "toggle";
@@ -33,9 +35,10 @@ export function readRules(list: PlayRule[]) {
   if (!list.length) return;
   return Array.from(list, (r): PlayRule => {
     if (!r || typeof r !== "object" || Array.isArray(r) ||
-        Object.keys(r).some(k => !["when","area","require","channel","set","once"].includes(k)) ||
+        Object.keys(r).some(k => !["when","area","cue","require","channel","set","once"].includes(k)) ||
         typeof r.when !== "string" || !Object.hasOwn(events,r.when) ||
         (areaEvent(r.when) ? !channel(r.area!) : r.area !== undefined) ||
+        (r.when==="reply" ? !channel(r.cue!) : r.cue!==undefined) ||
         (r.require !== undefined && !channel(r.require)) ||
         !channel(r.channel) || !["on","off","toggle"].includes(r.set) ||
         (r.once !== undefined && r.once !== true)) throw Error("Invalid Director rule.");
@@ -63,6 +66,7 @@ export function receivers(s: Studio, ch: number, source?: string) {
   }
   if (s.models?.some(m => m.poses.some(p => p.track && p.channel === ch))) names.add("Studio");
   if (s.game?.pieces.some(p => p.channel === ch && (p.value === "signal" || p.show === "signal"))) names.add("HUD");
+  if(s.ranger?.actor?.dialogue?.some(b=>b.replies.some(r=>r.require===ch))) names.add("Dialogue");
   if (s.rules?.some(r => r.require === ch)) names.add("Condition");
   return [...names];
 }
@@ -78,7 +82,7 @@ export function traceLabel(s: Studio, e?: Circuits["trace"][number]) {
 }
 
 export function describe(r: PlayRule) {
-  return events[r.when] + (r.area ? " " + r.area : "") + (r.require ? " if " + r.require + " on" : "") +
+  return events[r.when] + (r.cue ? " " + r.cue : "") + (r.area ? " " + r.area : "") + (r.require ? " if " + r.require + " on" : "") +
     " → " + r.channel + " " + r.set;
 }
 
@@ -95,7 +99,7 @@ export class PlayRules {
       id: "forge-play",
       rules: cards.map((r, i) => ({
         id: "rule-" + (i + 1), when: r.when,
-        ...(r.area ? { if: [{ value: { is: r.area } }] } : {}),
+        ...((r.area || r.cue) ? { if: [{ value: { is: r.area ?? r.cue! } }] } : {}),
         do: [{ call: "output", with: { slot: i } }],
       })),
     }, { agents: () => [], calls: { output: a => this.output(Number(a.slot)) } });
@@ -119,6 +123,9 @@ export class PlayRules {
   }
   area(event: "enter" | "leave", ch: number) {
     this.director.happen({ name: event, value: ch });
+  }
+  reply(cue: number) {
+    this.director.happen({name:"reply",value:cue});
   }
   trail() {
     this.director.happen("trail");

@@ -994,9 +994,9 @@ export class Forge {
     const previous=this.recipe();
     // Inspector-only changes still hash, save and undo, but leave terrain,
     // sky, lights, planting and existing Director state intact.
-    const sceneKey = (s:Studio) => JSON.stringify({...s, game:undefined, dive:undefined, ranger:undefined,models:undefined});
+    const sceneKey = (s:Studio) => JSON.stringify({...s, game:undefined, dive:undefined, ranger:undefined,rules:undefined,models:undefined});
     const interfaceOnly = kind==="layout" && !keys.length && !!r.studio && !!previous.studio &&
-      (r.studio.models!==previous.studio.models || r.studio.game!==undefined || previous.studio.game!==undefined || r.studio.dive!==previous.studio.dive || r.studio.ranger!==previous.studio.ranger) &&
+      (r.studio.models!==previous.studio.models || r.studio.game!==undefined || previous.studio.game!==undefined || r.studio.dive!==previous.studio.dive || r.studio.ranger!==previous.studio.ranger || r.studio.rules!==previous.studio.rules) &&
       sceneKey(previous.studio)===sceneKey(r.studio);
     const cuts = kind === "layout" && !interfaceOnly ? changedChannels(previous, r) : [];
     const recut = cuts.length > 0;

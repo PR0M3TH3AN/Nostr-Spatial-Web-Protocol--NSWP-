@@ -6,7 +6,7 @@ import type { Forge } from "./forge.js";
 import type { Sign } from "./signs.js";
 import type { Ranger, RangerRadio } from "./ranger.js";
 import type { radioFor } from "./ranger-radio.js";
-import { stationTalk, trailChoice } from "./ranger-talk.js";
+import { stationHost, stationTalk, trailChoice } from "./ranger-talk.js";
 
 // Resolve once on entering Play. Do not sample the field during animation.
 function perch(f: Forge, p: Sign) {
@@ -80,8 +80,8 @@ export function spawnRanger(
   const closeBy = () => !disposed && available() && guide.head.position.distanceToSquared(kit.head) <= 9;
   const trail = trailChoice(
     closeBy,
-    () => !!a.trail && refilled(),
-    () => f.displays.signals.revealTrail(a.trail!),
+    refilled,
+    () => { if (a.trail) f.displays.signals.revealTrail(a.trail); },
   );
   // The kit's listener already follows the camera in this context. Only the source moves.
   let output: PannerNode | undefined;
@@ -122,9 +122,8 @@ export function spawnRanger(
       },
     },
     host: {
-      state: (thing, key) =>
-        thing === "station" && key === "phase" ? (ranger.greeted ? trail.phase() : "first") : undefined,
-      play: trail.play,
+      ...stationHost(a, closeBy, () => ranger.greeted, trail,
+        ch => f.displays.signals.active(ch), cue => f.displays.signals.rules?.reply(cue)),
       say,
     },
   });

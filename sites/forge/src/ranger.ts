@@ -1,7 +1,30 @@
 import { checkLine, speechVoice, voiceRanges, type SpeechVoice } from "../../../packages/sdk/src/chimera-profile.js";
 
-export type StationActor = { id: string; name: string; station: string; trail?: number; directions: string };
-export type Ranger = { voice: SpeechVoice; greeting: string; actor?: StationActor };
+import { readGraph, type Beat } from "./station-graph.js";
+
+export type StationActor = {
+  dialogue?: Beat[];
+  id: string;
+  name: string;
+  station: string;
+  trail?: number;
+  directions: string;
+};
+export const stationLines = {
+  low: "Low air. Surface now!",
+  filled: "Tank full. Look for the ridge trail.",
+  far: "Move within three meters of an air station",
+  submerged: "Surface to refill",
+  full: "Tank full",
+  empty: "No filters left",
+};
+export type StationLine = keyof typeof stationLines;
+export type Ranger = {
+  responses?: Partial<Record<StationLine, string>>;
+  voice: SpeechVoice;
+  greeting: string;
+  actor?: StationActor;
+};
 export function stationActor(id: string, station: string): StationActor {
   return { id, station, name: "Mira", directions: "Follow the stone path up the bank. The ridge is on your left." };
 }
@@ -14,16 +37,24 @@ export const newRanger = (): Ranger => ({
   voice: { ...rangerPresets.feminine },
 });
 export function readRanger(v: Ranger): Ranger {
-  if (!v || Object.keys(v).some((k) => k !== "voice" && k !== "greeting" && k !== "actor"))
+  if (!v || Object.keys(v).some((k) => k !== "voice" && k !== "greeting" && k !== "actor" && k !== "responses"))
     throw Error("Unknown ranger settings");
   const line = checkLine({ voice: v.voice, text: v.greeting, mood: "neutral" });
   const r: Ranger = { voice: line.voice, greeting: line.text };
+  if (v.responses !== undefined) {
+    if (!v.responses || typeof v.responses !== "object" || Array.isArray(v.responses))
+      throw Error("Invalid station responses.");
+    for (const k of Object.keys(v.responses) as StationLine[]) {
+      if (!Object.hasOwn(stationLines, k)) throw Error("Unknown station response.");
+      (r.responses ??= {})[k] = checkLine({ ...line, text: v.responses[k]! }).text;
+    }
+  }
   if (v.actor !== undefined) {
     const a = v.actor;
     const validId = (id: unknown) => typeof id === "string" && /^[0-9a-f]{12}$/.test(id);
     if (
       !a ||
-      Object.keys(a).some((k) => !["id", "name", "station", "trail", "directions"].includes(k)) ||
+      Object.keys(a).some((k) => !["id", "name", "station", "trail", "directions", "dialogue"].includes(k)) ||
       !validId(a.id) ||
       !validId(a.station) ||
       typeof a.name !== "string" ||
@@ -39,6 +70,7 @@ export function readRanger(v: Ranger): Ranger {
       name: a.name.trim(),
       station: a.station,
       directions,
+      ...(a.dialogue === undefined ? {} : { dialogue: readGraph(a.dialogue, line.voice) }),
       ...(a.trail === undefined ? {} : { trail: a.trail }),
     };
   }
@@ -74,8 +106,9 @@ export class RangerRadio {
     this.warned = true;
     return true;
   }
-  refill(ok: boolean) {
+  refill(ok: boolean, profile?: Ranger, reason?: StationLine) {
     if (ok) this.warned = false;
-    return ok ? "Tank full. Look for the ridge trail." : undefined;
+    const id = ok ? "filled" : reason;
+    return id ? (profile?.responses?.[id] ?? stationLines[id]) : undefined;
   }
 }

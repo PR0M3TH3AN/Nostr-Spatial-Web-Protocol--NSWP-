@@ -67,6 +67,8 @@ export function ruleTools(
         }
         if (areaEvent(when)) r.area ??= 1;
         else delete r.area;
+        if (when==="reply") r.cue ??= 1;
+        else delete r.cue;
         rules[i] = { ...r, when };
       });
       if (list()[i]?.when === when) {
@@ -83,13 +85,13 @@ export function ruleTools(
     });
   }
   row("when", () => "When · " + events[card()?.when], () => { picking = true; refresh(); }, editing);
-  function number(key: "area" | "require" | "channel", title: string, first: number) {
+  function number(key: "area" | "cue" | "require" | "channel", title: string, first: number) {
     row(key, title, v => edit(r => {
       const n = Number(v) + first;
       if (!Number.isInteger(n) || n < first || n > 16) throw Error("Select a valid channel.");
       if (key === "require" && !n) delete r.require;
       else r[key] = n;
-    }), () => editing() && (key !== "area" || areaEvent(card().when)), {
+    }), () => editing() && (key !== "area" || areaEvent(card().when)) && (key !== "cue" || card().when==="reply"), {
       kind: "slider", slider: {
         max: () => 16 - first,
         value: () => (card()?.[key] ?? first) - first,
@@ -97,6 +99,7 @@ export function ruleTools(
       },
     });
   }
+  number("cue","Reply event",1);
   number("area", "Area channel", 1);
   number("require", "Require signal (0 = none)", 0);
   number("channel", "Output channel", 1);
@@ -118,7 +121,9 @@ export function ruleTools(
     if (!r) return "";
     if (r.area && !s.zones?.some(z => ["trigger","travel","sound"].includes(z.kind) && z.channel === r.area))
       return "Add a trigger on channel " + r.area;
-    if (!s.dive && ["low-air","no-air","refill","greeting","trail"].includes(r.when)) return "Enable diving in Game HUD";
+    if (!s.dive && ["low-air","no-air","refill","greeting","trail","reply"].includes(r.when)) return "Enable diving in Game HUD";
+    if(r.cue && !s.ranger?.actor?.dialogue?.some(b=>b.replies.some(choice=>choice.cue===r.cue)))
+      return "Set reply event "+r.cue+" in Ranger radio → Dialogue";
     if (r.when === "greeting" && !s.ranger) return "Add a ranger under Game HUD";
     if (r.when === "trail" && (!s.ranger?.actor?.trail || s.visitors?.npc === false))
       return "Enable NPCs and give the station ranger a trail";

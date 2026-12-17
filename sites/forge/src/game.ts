@@ -1,6 +1,7 @@
 import { spawnRanger } from "./ranger-actor.js";
 import { RangerRadio } from "./ranger.js";
-import { radioFor, warning } from "./ranger-radio.js";
+import { stationLines } from "./ranger.js";
+import { radioFor } from "./ranger-radio.js";
 import { createGameHud, type GameButton } from "nswp-sdk/three";
 import {
   displayed,
@@ -134,7 +135,8 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
         actor.diving ? "SURFACE FIRST" : actor.air >= 100 ? "TANK FULL" :
         actor.filters < 1 ? "NO FILTERS" : "REFILL REFUSED");
     }
-    const reply = ranger.refill(result.ok);
+    const reply = ranger.refill(result.ok,profile,!nearby?"far":actor.diving?"submerged":
+      actor.air>=100?"full":actor.filters<1?"empty":undefined);
     if (profile) radio.say(profile, reply ?? result.message.replace("3 m", "three meters"));
     else c.say(result.message);
     c.add();
@@ -405,7 +407,7 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
     editor?.update();
     const s = b.state,
       active = f.playing,
-      drawPreview = !active && f.panel === "hud" && (f.hudInspect || (f.inXR && !!editor?.wrist));
+      drawPreview = !active && !editor?.composing && f.panel === "hud" && (f.hudInspect || (f.inXR && !!editor?.wrist));
     const next = (active || drawPreview) && s.game?.pieces.length ? s.game : undefined;
     const running = active && !!(s.dive || next || f.fx.hazards || s.rules);
     if (!running && !next && !hud && !actor) return;
@@ -474,7 +476,7 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
         npc?.update(dt, covered());
         if (moved > 2.5) radio.stop();
         approachClock -= dt;
-        if (ranger.low(actor.air, actor.diving)) radio.say(s.ranger, warning, "warning");
+        if (ranger.low(actor.air, actor.diving)) radio.say(s.ranger, s.ranger.responses?.low??stationLines.low, "warning");
         else if (!ranger.greeted && approachClock <= 0 && !actor.diving && !covered() && b.wind.interacted && kit.audio.context.state === "running") {
           approachClock = 0.25;
           if (npc?.closeBy()) npc.greet();

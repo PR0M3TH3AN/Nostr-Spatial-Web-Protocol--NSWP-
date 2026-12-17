@@ -19,6 +19,16 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   style.textContent = `
  :host{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(78px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));z-index:11;display:flex;flex-direction:column;width:min(344px,calc(100vw - 100px));max-height:fit-content;background:#202020fa;border-radius:22px;border:1px solid #494949;box-shadow:0 10px 34px #00000044;color:#f4f4f4;font:500 14px/1.4 system-ui;overflow:hidden}
  :host([hidden]){display:none}
+ :host([data-dialogue]) nav{display:none}
+ :host([data-dialogue]) main>button[data-id^=fg-hud-talk-node-]{position:relative;width:calc(100% - 19px);margin:7px 0 7px 19px;padding:8px 10px}
+ :host([data-dialogue]) main>button[data-id^=fg-hud-talk-node-]::before{content:"";position:absolute;left:-13px;top:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:#ddd;box-shadow:0 0 0 3px #202020}
+ :host([data-dialogue]) main>button[data-id^=fg-hud-talk-node-]::after{content:"";position:absolute;left:-11px;top:calc(50% + 7px);height:calc(100% - 5px);border-left:1px solid #767676}
+ :host([data-dialogue]) main>button[data-id^=fg-hud-talk-node-]:not(:has(+button[data-id^=fg-hud-talk-node-]))::after{display:none}
+ :host([data-dialogue]) main>button[data-id^=fg-hud-talk-node-] span{display:block;color:#ccc;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+ :host([data-dialogue]) main>button[data-id^=fg-hud-talk-node-] strong{font-size:13px;font-weight:650}
+ :host([data-dialogue]) main>button[data-id^=fg-hud-talk-node-] strong::after{content:"›";float:right}
+ :host([data-dialogue]) main>button[data-id=fg-hud-talk-back]{position:sticky;top:0;z-index:1;background:#292929;box-shadow:0 -9px 0 3px #202020}
+ :host([data-dialogue]) main>button[data-id=fg-hud-talk-back]:hover{background:#444}
  header{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #444444}
  b{color:#dddddd;font:700 12px ui-monospace,monospace;letter-spacing:.18em}
  strong{font-weight:560;flex:1;text-transform:capitalize}
@@ -194,18 +204,23 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     }
     main.append(box);
   }
-  const panelKey=()=>f.panel+":"+f.mode+":"+f.blockout.tool+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id:"");
+  let talkPage="";
+  const panelKey=()=>talkPage+f.panel+":"+f.mode+":"+f.blockout.tool+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id:"");
   function render() {
     const section = c.view().sections.find((s) => s.id === (focus==="Settings"?"world-settings":"forge"));
     if (!section) return;
+    const topic = section.items.find(i=>i.id==="fg-hud-talk-back"||i.id==="fg-hud-message-back");
+    talkPage = topic ? topic.label + ":" + section.items.find(i=>/^fg-hud-talk-(version|when)-/.test(i.id)&&i.on)?.id : "";
     const panel = panelKey();
+    const composing=!!topic||section.items.some(i=>/^fg-hud-(radio-(back|discard)|rule-back)$/.test(i.id));
+    host.toggleAttribute("data-dialogue",!!topic);
     if(spokenFor && (!f.pen.current() || f.pen.book?.draft?.id!==spokenFor || f.pen.selected))stopVoice();
     const scroll = panel === previous ? main.scrollTop : 0;
     const samePanel = previous === panel;
     previous = panel;
     const key = (root.activeElement as HTMLElement | null)?.dataset.id;
     const old = new Map([...main.querySelectorAll("input")].map((i) => [i.dataset.id!, i.value]));
-    host.toggleAttribute("data-layout", f.panel==="hud" && !!f.blockout.state.game?.pieces.length);
+    host.toggleAttribute("data-layout", !composing && f.panel==="hud" && !!f.blockout.state.game?.pieces.length);
     heading.textContent =
       f.panel === "comments" && f.pen.reviews.open ? "Private reviews" :
       f.panel === "hud" ? "Game HUD" : f.panel === "visit" ? "Visit" : f.panel === "entities" && f.blockout.tool === "zone" ? "Volumes & doors" : f.panel;
@@ -226,10 +241,11 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     host.toggleAttribute("data-workbench",workbench);
     document.querySelector("nswp-hud")?.toggleAttribute("data-forge-materials",workbench);
     if(workbench)heading.textContent="Material editor";
+    if(topic)heading.textContent=topic.id==="fg-hud-message-back"?"Station responses":"Dialogue";
     main.replaceChildren(tabs);
     if(focus==="Settings"){heading.textContent="World Settings";text(section.note);}
     if(focus==="Surfaces"&&!f.blockout.selectedBlock)text("Select a wall, floor, room or path to change its finish.");
-    if (!focus && !compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
+    if (!composing && !focus && !compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
     const buckets = new Map<string, typeof section.items>();
     for (const item of section.items) {
       const id = item.id;
@@ -302,7 +318,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
           control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
           control.onchange=()=>{control.blur();update()};
-          if(/^fg-(hud-rule|fx|studio|wave|day|tune|mat|slope|range|decal|size|water|plant|road)-/.test(row.id)){
+          if(/^fg-(hud-rule|hud-talk|fx|studio|wave|day|tune|mat|slope|range|decal|size|water|plant|road)-/.test(row.id)){
             const suffix=row.slider.text?.()??"";
             const clock=suffix.includes(":");
             const unit=row.id.startsWith("fg-road-")?.1:row.id==='fg-decal-size'?100:row.id.startsWith('fg-range-')?.25:1;
@@ -369,6 +385,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         const b = document.createElement("button");
         b.dataset.id = row.id;
         b.dataset.tone = row.tone;
+        if (/^fg-hud-talk-(version|when)-/.test(row.id))
+          b.style.cssText = "display:inline-block;width:48%;margin:2px 1%;padding:7px 2px;text-align:center;font-size:12px";
         if (/^fg-hud-rule-(on|off|toggle)$/.test(row.id))
           b.style.cssText = "display:inline-block;width:32%;margin:2px .6%;padding-inline:2px;text-align:center";
         if (row.on !== null) b.setAttribute("aria-pressed", String(row.on));
@@ -415,7 +433,16 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         }
         if(/^fg-studio-(prev|next|copy|delete|shape|add|save|load)$/.test(row.id))
           b.style.cssText="display:inline-block;text-align:center;padding-inline:2px;width:48%;margin:2px 1%;font-size:12px";
-        b.append(row.label);
+        if (row.id.startsWith("fg-hud-talk-node-")) {
+          const line = f.blockout.state.ranger?.actor?.dialogue?.[Number(row.id.split("-").at(-1))];
+          const [name,...words] = row.label.split(" · ");
+          const title=document.createElement("strong");
+          title.textContent=name;
+          const preview=document.createElement("span");
+          preview.textContent=words.join(" · ").replace(/ *›$/,"");
+          b.append(title,preview);
+          if (line) b.title = line.replies.map(r=>r.say+" → "+r.to).join("\n") || "End";
+        } else b.append(row.label);
         b.onclick = () => {
           if (row.kind === "copy") {
             if (row.copy)
