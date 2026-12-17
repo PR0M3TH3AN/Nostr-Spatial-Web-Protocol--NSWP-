@@ -19,3 +19,13 @@
 - **No pop-up window:** BitLogin's part shows in a frame inside the buying site (BitRelay first), as its panel does
   in worlds.
 - One way for every BitUnlock seller, so BitRelay's page is the first user of a shared checkout, not a one-off.
+
+## Decided (2026-12-17)
+
+The owner said yes to both ("yes please", "yes for both"); he wants it "kinda like the Stripe checkout sceen":
+- **Framed:** relay.bitblocks.network may show BitLogin's buy panel in a frame, named per site. Its cost was stated
+  (the same press-covering risk as worlds, guarded by the press delay, the total shown and the spend limit).
+- **One invoice:** his BitRelay plans use BitUnlock's single-recipient mode; BitUnlock's fee is billed to him after.
+- **Build:** BitLogin fixes "Open my wallet" (it ended the purchase) and adds a panel buy mode; BitUnlock builds an
+  in-page checkout widget (item, total, "Pay with BitLogin wallet", "Pay with any Lightning wallet" with QR); BitRelay
+  swaps its Buy buttons for it. No guest checkout for now.
