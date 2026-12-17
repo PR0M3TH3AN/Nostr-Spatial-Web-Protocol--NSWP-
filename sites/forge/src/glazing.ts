@@ -27,9 +27,16 @@ export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, 
     varying vec3 vEye,vN;
     varying vec2 st;
     void main(){
-      vec4 pos=modelViewMatrix*vec4(position,1.);
+      vec4 local=vec4(position,1.);
+      vec3 surfaceNormal=normal;
+      #ifdef USE_INSTANCING
+        local=instanceMatrix*local;
+        mat3 axes=mat3(instanceMatrix);
+        surfaceNormal=axes*(normal/vec3(dot(axes[0],axes[0]),dot(axes[1],axes[1]),dot(axes[2],axes[2])));
+      #endif
+      vec4 pos=modelViewMatrix*local;
       vEye=-pos.xyz;
-      vN=normalMatrix*normal;
+      vN=normalMatrix*surfaceNormal;
       st=uv;
       gl_Position=projectionMatrix*pos;
     }`,

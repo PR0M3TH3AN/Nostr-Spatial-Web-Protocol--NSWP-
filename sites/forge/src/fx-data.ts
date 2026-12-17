@@ -62,6 +62,7 @@ export type Site = {
   shot?: number;
   onHit?: number;
   fracture?: number;
+  boards?: number;
   kick?: number;
   end?: number[];
   pinA?: number;
@@ -286,6 +287,7 @@ export function sites(list?: Site[]) {
             ...(p.pickup !== undefined ? { pickup: n(p.pickup, 0, 1) } : {}),
             mass: n(p.mass ?? 8, 1, 200),
             fracture: n(p.fracture ?? 0, 0, 30),
+            ...(p.boards !== undefined ? { boards: n(p.boards, 0, 1) } : {}),
             kick: n(p.kick ?? 6, 0, 20),
           }
         : {}),

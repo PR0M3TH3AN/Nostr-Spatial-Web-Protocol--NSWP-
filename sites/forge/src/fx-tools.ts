@@ -522,6 +522,13 @@ export function effectTools(
     " m/s",
     crate,
   );
+  row(
+    "boards",
+    "Physical boards on break",
+    () => edit({ boards: cur().boards === 0 ? 1 : 0 }),
+    crate,
+    () => cur().boards !== 0,
+  );
   slider(
     "kick",
     "Channel push",
@@ -743,7 +750,7 @@ export function effectTools(
           b.state.signs?.find((s) => s.id === e.source)?.text ??
           b.state.zones?.find((z) => z.id === e.source)?.kind ??
           e.source;
-        if(e.reason)return title.slice(0,18)+" → "+e.channel+" · "+e.reason;
+        if (e.reason) return title.slice(0, 18) + " → " + e.channel + " · " + e.reason;
         const to = fx.list.filter((s) => s.channel === e.channel).map((s) => s.kind);
         return (
           title.slice(0, 18) +
@@ -769,6 +776,13 @@ export function effectTools(
       c.add();
     },
     () => !!b.state.models?.length,
+  );
+  row(
+    "copy-solid",
+    "Collide with crates",
+    () => poseEdit({ solid: fx.pose?.solid === 1 ? 0 : 1 }),
+    () => !!fx.pose && !fx.pose.track,
+    () => fx.pose?.solid === 1,
   );
   for (const axis of ["x", "liftMm", "z"] as const)
     slider(

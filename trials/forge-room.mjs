@@ -227,6 +227,7 @@ async function machineryTrial() {
     const [x, y] = await Promise.all([fx(a), fx(b)]);
     return !x.boxes[1] && !y.boxes[1] && x.lifts[0] > rest + 1 && y.lifts[0] > rest + 1;
   });
+  await need("Four physical boards reach both players",async()=> (await fx(a)).boards===4 && (await fx(b)).boards===4);
   await b.ev(() => window.__nswpTest.hold(""));
   await a.ctx.close();
   await need(

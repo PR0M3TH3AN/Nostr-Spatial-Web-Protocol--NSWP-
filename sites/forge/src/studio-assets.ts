@@ -4,7 +4,7 @@ import { decodeDraft, type Model } from "./studio-model.js";
 import { canonical } from "./voxel/canonical.js";
 
 import {track,type Track} from './timeline.js';
-export type Pose = { track?:Track;channel?:number; liftMm?:number; x: number; z: number; y: number; yaw: number; scale: number };
+export type Pose = { solid?:number; track?:Track;channel?:number; liftMm?:number; x: number; z: number; y: number; yaw: number; scale: number };
 export type Asset = { hash: string; model: Model; poses: Pose[] };
 export function assetId(model: Model) {
   return bytesToHex(sha256(new TextEncoder().encode(canonical(model))));
@@ -31,6 +31,7 @@ export function readAssets(input: Asset[]): Asset[] {
     if (triangles > 160000) throw Error("Studio geometry budget reached. Simplify the model or use fewer copies.");
     const poses = a.poses.map((p) => ({
       ...(p.track?{track:track(p.track),channel:integer(p.channel??0,0,16)}:{}),
+      ...(p.solid!==undefined ? {solid:integer(p.solid,0,1)}:{}),
       ...(p.liftMm!==undefined?{liftMm:integer(p.liftMm,-8000,24000)}:{}),
       x: integer(p.x, -32000, 32000),
       y: integer(p.y, -8000, 24000),

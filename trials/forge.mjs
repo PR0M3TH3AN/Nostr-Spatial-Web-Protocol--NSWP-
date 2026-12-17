@@ -707,6 +707,9 @@ async function worldTrials() {
     check("crate floats at the pond waterline",await h.until(async()=>{
       const p=(await fx()).boxes[3];return p && p[1]>3.74 && p[1]<3.93;
     },3500),await fx());
+    await approach(3.8,4.75,0,-18);
+    await shot("pump-stack");
+    results.stack=await ev(()=>window.__nswpTest.drawn());
     await approach(8,-.15,0,-24);
     await shot("pump-float");
     await approach(4.55,2.38,0,-39);
@@ -795,6 +798,7 @@ async function worldTrials() {
     await trigger.frames(7);
     await trigger.shot("pump-burning");
     check("burned crate breaks",await trigger.until(async()=> (await hot()).boxes[2]===null,12000),await hot());
+    check("burning crate leaves four boards",(await hot()).boards===4,await hot());
     await trigger.ev(()=>window.__nswpTest.teleport(-2.7,-6.9));
     check("flame heats player",await trigger.until(async()=> (await hot()).heatRate===18,3000),await hot());
     const pass=()=>trigger.ev(()=>window.__forge.canStand(0,-3.09));

@@ -1,4 +1,4 @@
-import { crateTile } from "./timber.js";
+import { FixtureBatch, woodMaterial } from "./fixture-batch.js";
 import { LineRig } from "./rigging.js";
 import { MachineSound } from "./machine-sound.js";
 import { Motion } from "./timeline.js";
@@ -37,6 +37,7 @@ export class Workshop {
   preview?: number;
   private motions: Motion[] = [];
   private crates: T.Object3D[] = [];
+  private batches: FixtureBatch[] = [];
   readonly travel = new Map<number, string>();
   private phases = Array<string>(17).fill("");
   travelRevision = 0;
@@ -150,7 +151,7 @@ export class Workshop {
     private b: Blockout,
     private stickers: Stickers,
     private audio: WorldKit["audio"],
-    private models?: PlacedModels,
+    readonly models?: PlacedModels,
   ) {
     this.sound = new MachineSound(audio);
     b.coatings.reflection = this.probe;
@@ -312,6 +313,8 @@ export class Workshop {
     this.lampY = NaN;
     this.b.atmosphere.localShadow = false;
     this.root.remove(this.batch.mesh);
+    for (const { mesh } of this.batches) mesh.dispose();
+    this.batches.length = 0;
     this.root.traverse((m) => {
       if (m instanceof T.Mesh || m instanceof T.LineSegments) {
         m.geometry.dispose();
@@ -329,6 +332,9 @@ export class Workshop {
     this.emitters = [];
     this.root.add(this.batch.mesh, this.marker);
     const light = this.kit.light ?? lighting;
+    const timber: T.Mesh<T.BufferGeometry, T.Material>[] = [],
+      valves: T.Mesh<T.BufferGeometry, T.Material>[] = [];
+    let sharedWheel: T.BufferGeometry | undefined;
     for (const [id, s] of this.nodes.entries()) {
       const point = pos(s);
       if (s.kind === "Cable") {
@@ -357,13 +363,9 @@ export class Workshop {
         if (s.kind === "Crate") {
           this.crates.push(mesh);
           mesh.userData.crate = id;
-          mesh.material.map = crateTile();
+          timber.push(mesh);
           mesh.material.color.setHex(s.fracture ? 0xe7854a : 0xecc586);
-          const edges = new T.LineSegments(
-            new T.EdgesGeometry(mesh.geometry),
-            new T.LineBasicMaterial({ color: 0x422914 }),
-          );
-          mesh.add(edges);
+          // The shared timber tile already draws a dark bevel on all four edges.
         }
         mesh.position.copy(point);
         mesh.scale.set(s.w, s.h, s.d).multiplyScalar(0.001);
@@ -449,7 +451,7 @@ export class Workshop {
       } else {
         const valve = s.kind === "Valve";
         const mesh = new T.Mesh(
-          valve ? wheel() : new T.PlaneGeometry(),
+          valve ? (sharedWheel ??= wheel()) : new T.PlaneGeometry(),
           finish(this.probe, this.b.water.sky, this.kit.glass ?? glazing, light, valve),
         );
         mesh.position.copy(point);
@@ -459,14 +461,28 @@ export class Workshop {
         this.root.add(mesh);
         this.fixtures.set(id, mesh);
         if (s.track) this.motions.push(new Motion(s, mesh.position, mesh.rotation));
+        else if (valve) valves.push(mesh);
         else this.solids.push(mesh);
       }
+    }
+    if (timber.length)
+      this.batches.push(new FixtureBatch(timber, woodMaterial(this.b.coatings.shade), "forge-timber", this.root));
+    if (valves.length) {
+      const batch = new FixtureBatch(
+        valves,
+        finish(this.probe, this.b.water.sky, this.kit.glass ?? glazing, light, true),
+        "forge-wheels",
+        this.root,
+      );
+      this.batches.push(batch);
+      this.solids.push(batch.mesh);
     }
     this.rebuildStrokes();
     this.lines();
     this.root.visible = !!this.nodes.length;
   }
   lines() {
+    for (const batch of this.batches) batch.update();
     for (const wire of this.cables) wire.update(this.fixtures);
   }
   platform(x: number, z: number, from: number, ground: number | null) {

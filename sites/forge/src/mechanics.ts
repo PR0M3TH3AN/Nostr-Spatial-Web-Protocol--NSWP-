@@ -20,6 +20,7 @@ type Packet = {
   epoch: string;
   host: string;
   frames: Frame[];
+  boards?: Frame[];
   push: Frame;
   grip?: number[];
   locks?: [number, string][];
@@ -68,6 +69,31 @@ export function validPacket(v: any, count: number): v is Packet {
                 Math.abs(Math.hypot(...a.slice(3, 7)) - 1000) < 3)),
         ),
     ) &&
+    (v.boards === undefined ||
+      (Array.isArray(v.boards) &&
+        v.boards.length === v.frames.length &&
+        v.boards.every(
+          (rows: Frame, i: number) =>
+            Array.isArray(rows) &&
+            rows.length <= 8 &&
+            rows.every(
+              (r, j) =>
+                Array.isArray(r) &&
+                r.length === 15 &&
+                r.every((n) => int(n, 100000)) &&
+                r[0] >= 0 &&
+                r[0] < count * 4 &&
+                v.frames[i][r[0] >> 2].length === 0 &&
+                rows.findIndex((a) => a[0] === r[0]) === j &&
+                Math.abs(r[1]) > 0 &&
+                Math.abs(r[1]) <= 720 &&
+                Math.abs(r[2]) <= 36000 &&
+                Math.abs(r[4]) <= 36000 &&
+                r[3] >= -12000 &&
+                r[3] <= 55000 &&
+                Math.abs(Math.hypot(...r.slice(5, 9)) - 1000) < 3,
+            ),
+        ))) &&
     (v.grip === undefined ||
       (Array.isArray(v.grip) &&
         v.grip.length === 4 &&
@@ -190,8 +216,16 @@ export class PhysicsRoom {
   }
   private peers = new Map<string, Peer>();
   private pending: Frame = [];
-  private frames: Frame[] = [];
-  private buffer: Frame[] = [];
+  private frames: { pose: Frame; boards: Frame }[] = [];
+  private buffer: { pose: Frame; boards: Frame }[] = [];
+  private samplePose() {
+    if (!this.sim) return;
+    this.frames.push({ pose: this.sim.capture(), boards: this.sim.fragments?.capture() ?? [] });
+    if (this.frames.length > 4) this.frames.shift();
+  }
+  get boardCount() {
+    return this.sim?.fragments?.count ?? 0;
+  }
   private epoch = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
   private seq = 0;
   private sample = 0;
@@ -202,7 +236,10 @@ export class PhysicsRoom {
   private resume(eye: T.Vector3, active: (ch: number) => boolean) {
     if (!this.latest) return;
     const last = this.latest.frames.at(-1);
-    if (last) this.sim?.restore(last, 1, this.latest.spin);
+    if (last) {
+      this.sim?.restore(last, 1, this.latest.spin);
+      this.sim?.fragments?.restore(this.latest.boards?.at(-1) ?? [], 1);
+    }
     this.adopt(this.latest, eye);
     this.sim?.resume?.(active);
   }
@@ -254,7 +291,7 @@ export class PhysicsRoom {
   }
   private enqueue(packet: Packet) {
     this.incoming = this.latest = packet;
-    this.buffer.push(...packet.frames);
+    for (const [i, pose] of packet.frames.entries()) this.buffer.push({ pose, boards: packet.boards?.[i] ?? [] });
     this.buffer = this.buffer.slice(-5);
   }
   private push = (id: number, d: T.Vector3) => {
@@ -322,7 +359,12 @@ export class PhysicsRoom {
     this.holders(local);
     this.sim?.walk(dt, eye, this.push);
     if (local) this.sim?.advance(dt, active);
-    else if (this.buffer.length) this.sim?.restore(this.buffer[0], 1 - Math.exp(-16 * dt));
+    else if (this.buffer.length) {
+      const { pose, boards } = this.buffer[0],
+        alpha = 1 - Math.exp(-16 * dt);
+      this.sim?.restore(pose, alpha);
+      this.sim?.fragments?.restore(boards, alpha);
+    }
     this.sim?.visuals(dt);
     if (!room) return;
     this.sample += dt;
@@ -330,13 +372,12 @@ export class PhysicsRoom {
     if (this.sample >= 0.25) {
       this.sample %= 0.25;
       if (local && this.sim) {
-        this.frames.push(this.sim.capture());
-        this.frames = this.frames.slice(-4);
+        this.samplePose();
       } else this.buffer.shift();
     }
     if (this.flush >= 1) {
       this.flush %= 1;
-      if (local && this.sim && !this.frames.length) this.frames.push(this.sim.capture());
+      if (local && this.sim && !this.frames.length) this.samplePose();
       const packet: Packet = {
         joined: this.joined,
         bits: this.levels(),
@@ -347,7 +388,8 @@ export class PhysicsRoom {
         seq: ++this.seq,
         epoch: this.epoch,
         host: this.host,
-        frames: this.frames,
+        frames: this.frames.map((f) => f.pose),
+        ...(this.frames.some((f) => f.boards.length) ? { boards: this.frames.map((f) => f.boards) } : {}),
         push: this.pending,
         ...(local
           ? {
@@ -361,7 +403,12 @@ export class PhysicsRoom {
             : {}),
       };
       // ASCII-only room values. Retain the newest complete pose at high load.
-      while (packet.frames.length > 1 && JSON.stringify(packet).length > 4096) packet.frames.shift();
+      while (packet.frames.length > 1 && JSON.stringify(packet).length > 4096) {
+        packet.frames.shift();
+        packet.boards?.shift();
+      }
+      // Intact crates and ownership take precedence under extreme pose sizes.
+      if (packet.boards && JSON.stringify(packet).length > 4096) delete packet.boards;
       if (this.kit.say(topic, packet, { roomOnly: true }) === false) {
         this.flush = 0.85;
         return;
@@ -412,6 +459,9 @@ export class Mechanics {
     if (this.b.obstructed(eye, goal)) return this.drop();
     this.room?.aim(eye, goal);
   }
+  get boardCount() {
+    return this.room?.boardCount ?? 0;
+  }
   get running() {
     return !!this.room;
   }
@@ -449,8 +499,13 @@ export class Mechanics {
             if (epoch === this.epoch)
               this.room = new PhysicsRoom(this.kit, root, count, new Dynamics(this.fx, this.b), this.fx, signals);
           })
-          .catch(() => {
-            if (epoch === this.epoch) this.kit.controls.say("Physics unavailable. Re-enter Explore to retry.");
+          .catch((error: unknown) => {
+            if (epoch === this.epoch)
+              this.kit.controls.say(
+                error instanceof Error && error.message.startsWith("Rigid surface budget")
+                  ? error.message
+                  : "Physics unavailable. Re-enter Explore to retry.",
+              );
           });
     }
     this.room?.tick(dt, eye, active, published || this.share);

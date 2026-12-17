@@ -275,6 +275,7 @@ try {
   await aim(3.8, -8);
   await page.mouse.click(610,380,{delay:60});
   await wait(() => window.__forge.effects().boxes[1] === null);
+  await wait(() => window.__forge.effects().boards === 4);
   assert.deepEqual(await page.evaluate(() => window.__forge.effects().trace.filter(s => s.source === "impact")
     .map(s => [s.channel,s.on])), [[5,true]]);
   console.log("Signed darts push a crate, break the orange crate and trigger the lift once");

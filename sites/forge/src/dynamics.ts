@@ -1,4 +1,6 @@
 import R from "@dimforge/rapier3d-compat";
+import { installSurfaces } from "./rigid-surfaces.js";
+import { Fractures } from "./fractures.js";
 import * as T from "three";
 import type { Route } from "./rigging.js";
 import type { Workshop } from "./fx.js";
@@ -47,6 +49,8 @@ export class Dynamics {
   }
   private world = new R.World({ x: 0, y: -9.81, z: 0 });
   private boxes: Box[] = [];
+  readonly fragments: Fractures;
+  readonly contactTriangles: number;
   private moving: Box[] = [];
   private acc = 0;
   private last = new T.Vector3(Infinity, 0, 0);
@@ -87,6 +91,13 @@ export class Dynamics {
     private b: Blockout,
   ) {
     this.world.timestep = step;
+    this.fragments = new Fractures(this.world, this.boxes, fx, b);
+    try {
+      this.contactTriangles = installSurfaces(this.world, b, fx.models);
+    } catch (err) {
+      this.world.free();
+      throw err;
+    }
     const n = 32,
       heights = new Float32Array((n + 1) ** 2);
     for (let x = 0; x <= n; x++)
@@ -144,6 +155,7 @@ export class Dynamics {
   }
   dispose() {
     for (const { route } of this.ropes) route.reel = 0;
+    this.fragments.dispose();
     this.world.free();
     for (const x of this.boxes) {
       const { m, id } = x;
@@ -155,13 +167,14 @@ export class Dynamics {
       m.rotation.set(0, (s.yaw * Math.PI) / 180, 0);
     }
   }
-  private break(x: Box) {
+  private break(x: Box, velocity?: T.Vector3, burnt = false) {
     if (x.broken) return;
     this.char(x, 0);
     this.release(x.id);
     x.broken = true;
     x.m.visible = false;
     x.body.setEnabled(false);
+    if (velocity) this.fragments.split(this.boxes.indexOf(x), velocity, burnt);
     this.fx.hit(x.m.position, up, "Timber", undefined, false);
   }
   private char(x: Box, seconds: number) {
@@ -202,9 +215,10 @@ export class Dynamics {
       if (!this.fx.heatAt?.(p, 0.5 * Math.min(2, Math.max(x.m.scale.x, x.m.scale.y, x.m.scale.z)), x.m)) return;
     }
     this.char(x, x.burn + step);
-    if (x.burn >= duration) this.break(x);
+    if (x.burn >= duration) this.break(x, x.old, true);
   }
   visuals(dt: number) {
+    if (this.fx.root) this.fragments.draw();
     for (const x of this.boxes)
       if (x.burn) {
         x.ember += Math.min(dt, 0.1);
@@ -218,7 +232,7 @@ export class Dynamics {
     const x = this.boxes.find((x) => x.id === id);
     if (!x || x.broken) return;
     const s = this.fx.list[id];
-    if (s.fracture && dir.length() >= s.fracture) return this.break(x);
+    if (s.fracture && dir.length() >= s.fracture) return this.break(x, dir);
     x.body.applyImpulse(dir.clone().multiplyScalar(8), true);
   }
   walk(dt: number, p: T.Vector3, press: (id: number, v: T.Vector3) => void) {
@@ -271,18 +285,14 @@ export class Dynamics {
       }
       this.pull(active);
       this.world.step();
+      this.fragments.step();
       for (const x of this.boxes) {
         if (x.broken || x.body.isSleeping()) continue;
         x.m.position.copy(x.body.translation());
         x.m.quaternion.copy(x.body.rotation());
         const f = this.fx.list[x.id].fracture;
-        if (
-          x.m.position.y < -12 ||
-          Math.abs(x.m.position.x) > 36 ||
-          Math.abs(x.m.position.z) > 36 ||
-          (f && x.old.distanceTo(x.body.linvel()) >= f)
-        )
-          this.break(x);
+        if (x.m.position.y < -12 || Math.abs(x.m.position.x) > 36 || Math.abs(x.m.position.z) > 36) this.break(x);
+        else if (f && x.old.distanceTo(x.body.linvel()) >= f) this.break(x, x.old);
       }
     }
   }
