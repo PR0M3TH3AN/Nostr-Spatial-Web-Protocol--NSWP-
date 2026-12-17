@@ -30,7 +30,7 @@ export function wantsHeldHands(profiles: readonly string[] | undefined): boolean
 export interface HeldModel {
   /** The hand and its controller, in grip space. */
   readonly group: THREE.Group;
-  /** Move them as the controller is held now. */
+  /** Move them as the controller is held now (nothing is done when it is held just as it was last time). */
   pose(pad: PadLike | null | undefined): void;
   /**
    * The hand's palm node (the artist's `palm`: -Y out of the palm, -Z the way the fingers run), where a held thing
@@ -165,6 +165,17 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
   const w = (n: string, v: number) => actions[n]?.setEffectiveWeight(v);
   // The artist's grip clips, held at how far the grip closes rather than played.
   for (const [n, a] of Object.entries(actions)) if (n.startsWith("hand-")) a.paused = true;
+  // The clips by kind, found once rather than every frame.
+  const names = Object.keys(actions);
+  const gripClips = names.filter((n) => n.startsWith("hand-"));
+  const fingerClips = names.filter((n) => n.startsWith("index-") || n.startsWith("fingers-") || n.startsWith("thumb-"));
+  const thumbClips = names.filter((n) => n.startsWith("thumb-"));
+  const THUMBS = ["lower", "upper", "stick", "rest", "up"] as const;
+  const GRIPS = ["wrap", "pinch", "flat", "trigger"];
+  // What the hand was last posed from: posed again from the same, it would come out the same, so it isn't (a still
+  // controller is most frames). NaN at first, so the first pose is always made.
+  const posedFrom = new Float64Array(9).fill(NaN);
+  const from = new Float64Array(9);
   let holding: { pose: string; amount: number; clip: boolean } | null = null;
   const model: HeldModel = {
     group,
@@ -185,11 +196,18 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
       const trigger = b[0]?.value ?? 0;
       const grip = b[1]?.value ?? 0;
       const thumb = thumbOn(b);
+      // Everything the pose below is made from: what it holds by while it holds a thing, else the controls.
+      if (holding) from.set([1, GRIPS.indexOf(holding.pose), holding.amount, 0, 0, 0, 0, 0, 0]);
+      else from.set([0, trigger, grip, THUMBS.indexOf(thumb), b[3]?.pressed ? 1 : 0, a[2] ?? 0, a[3] ?? 0, b[4]?.pressed ? 1 : 0, b[5]?.pressed ? 1 : 0]);
+      let same = true;
+      for (let i = 0; i < 9; i++) if (from[i] !== posedFrom[i]) same = false;
+      if (same) return;
+      posedFrom.set(from);
       w("hold", 1);
-      for (const n of Object.keys(actions)) if (n.startsWith("hand-")) w(n, 0);
+      for (const n of gripClips) w(n, 0);
       if (holding) {
         // Closed round what it holds, by its grip: the trigger, grip and thumb clips stand aside.
-        for (const n of Object.keys(actions)) if (n.startsWith("index-") || n.startsWith("fingers-") || n.startsWith("thumb-")) w(n, 0);
+        for (const n of fingerClips) w(n, 0);
         const clip = actions[`hand-${holding.pose}-${side}`];
         if (clip) {
           clip.time = holding.amount * clip.getClip().duration;
@@ -207,7 +225,7 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
       w("index-pulled", trigger);
       w("fingers-open", 1 - grip);
       w("fingers-squeezed", grip);
-      for (const n of Object.keys(actions)) if (n.startsWith("thumb-")) w(n, n === `thumb-${thumb}` ? 1 : 0);
+      for (const n of thumbClips) w(n, n === `thumb-${thumb}` ? 1 : 0);
       press(parts.xr_standard_trigger, trigger);
       press(parts.xr_standard_squeeze, grip);
       press(parts.xr_standard_thumbstick, b[3]?.pressed ? 1 : 0);
