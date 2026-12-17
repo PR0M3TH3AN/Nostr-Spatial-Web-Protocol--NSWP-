@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Studio mesh editing.** Pick faces, edges or vertices on a box or plane. Drag with a mouse or trigger, step along an axis, extrude, inset, bevel a cap, cut a loop, flip a normal or remove a face. [Mesh controls](kits.md#shape-a-mesh) share the same recipe across drafts, co-op placements and exports.
+
 - **Loose Studio props.** Carry a single placed lantern, float it or choose a burn time in Rigging. Keep other copies fixed. Co-op edits preserve the model's grip and players share the moving prop. Explore keeps notifications clear of the pickup prompt even without a custom game HUD.
 
 - **Studio grips.** Choose a part as a handle for the Woodland lantern, preview either controller and carry that choice through private drafts and reviewed item publication. Existing items stay place-only.

@@ -1,3 +1,4 @@
+import { cage } from "./studio-cage.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { decodeDraft, type Model } from "./studio-model.js";
@@ -28,7 +29,7 @@ export function readAssets(input: Asset[]): Asset[] {
     const hash = assetId(model);
     if (hash !== a.hash || seen.has(hash)) throw Error("Studio version mismatch.");
     seen.add(hash);
-    triangles += model.parts.reduce((n, p) => n + cost[p.shape], 0) * a.poses.length;
+    triangles += model.parts.reduce((n, p) => n + (p.edits ? 2*cage(p.shape,p.edits).faces.length : cost[p.shape]), 0) * a.poses.length;
     if (triangles > 160000) throw Error("Studio geometry budget reached. Simplify the model or use fewer copies.");
     const poses = a.poses.map((p) => ({
       ...(p.track?{track:track(p.track),channel:integer(p.channel??0,0,16)}:{}),
@@ -58,6 +59,14 @@ export function bodyBounds(model: Model, scale: number) {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   for (const p of model.parts) {
     const angle = p.yaw * Math.PI / 180;
+    if(p.edits){
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      for(const [x,y,z] of cage(p.shape,p.edits).points){
+        const point=[p.x+(p.width*x*cos+p.depth*z*sin)/1000,p.y+p.height*y/1000,p.z+(-p.width*x*sin+p.depth*z*cos)/1000];
+        point.forEach((n,i)=>{min[i]=Math.min(min[i],n);max[i]=Math.max(max[i],n)});
+      }
+      continue;
+    }
     const c = Math.abs(Math.cos(angle)), s = Math.abs(Math.sin(angle));
     const w = p.width, d = p.shape === "Plane" ? 0 : p.depth;
     const round = p.shape !== "Box" && p.shape !== "Plane" && p.shape !== "Ring";

@@ -1,3 +1,5 @@
+import { MODEL_BUDGET } from "@nswp/core";
+import { MeshEdit } from "./studio-edit.js";
 import { handlePoint, studioGrip } from "./studio-grip.js";
 import { worldSigner, publishItem, fitToSize, heldModelOn, holdInHand, howHeld, palmOnGrip } from "nswp-sdk/three";
 import { account, Cloud } from "./cloud.js";
@@ -45,6 +47,7 @@ class Turntable {
 
 export class Workbench {
   readonly draft = new Draft();
+  readonly edit = new MeshEdit(this.draft,()=>this.update(),text=>this.f.warning(text));
   view?: Turntable;
   private screen: string | number = "";
   private saved = "";
@@ -114,6 +117,7 @@ export class Workbench {
       this.stopPreview();
       if (this.view) {
         this.replace = false;
+        this.edit.dispose();
         this.view.dispose();
         this.view = undefined;
         this.f.group.visible = this.previous;
@@ -132,6 +136,7 @@ export class Workbench {
     this.screen = screen;
     if (!this.view) {
       this.view = new Turntable();
+      this.view.parts.group.add(this.edit.root);
       this.kit.scene.add(this.view.root);
       this.previous = this.f.group.visible;
       this.f.group.visible = false;
@@ -178,6 +183,8 @@ export class Workbench {
     if (handle) v.grip.position.copy(handlePoint(handle));
     this.pose();
     const m = v.parts.meshes[this.draft.index];
+    this.edit.draw(m);
+    v.outline.visible=!this.edit.editing;
     // Part-local outline follows the model without rebuilding when the viewer orbits.
     if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
     const box = m.geometry.boundingBox!;
@@ -191,16 +198,21 @@ export class Workbench {
     this.draw();
     this.kit.controls.add();
   }
-  pick(ray: T.Raycaster) {
-    if (this.preview) return;
-    if (!this.view) return;
-    const hit = ray.intersectObjects(this.view.parts.meshes, false)[0];
+  pick(ray: T.Raycaster, id: number) {
+    if (this.preview || !this.view || this.edit.dragging) return;
+    this.view.parts.group.updateWorldMatrix(true,true);
+    const parts = this.view.parts.meshes;
+    const hit = ray.intersectObjects(parts, false)[0];
     if (!hit) return;
-    this.draft.index = this.view.parts.meshes.indexOf(hit.object as (typeof this.view.parts.meshes)[number]);
+    const mesh = hit.object as (typeof parts)[number];
+    this.draft.index = parts.indexOf(mesh);
+    this.edit.select(mesh,hit);
     this.update();
+    this.edit.start(id,ray.ray,hit,mesh);
   }
   down(e: PointerEvent, ray: T.Raycaster) {
-    if (e.button === 0) this.pick(ray);
+    if (e.button === 0) this.pick(ray,e.pointerId);
+    if(this.edit.dragging)return;
     this.drag = { id: e.pointerId, x: e.clientX, yaw: this.yaw };
   }
   move(e: PointerEvent) {
@@ -209,7 +221,8 @@ export class Workbench {
       this.pose();
     }
   }
-  release(id: number) {
+  release(id: number, cancel=false) {
+    this.edit.end(id,cancel);
     if (this.drag?.id === id) {
       this.drag = undefined;
       this.kit.controls.add();
@@ -291,8 +304,9 @@ export class Workbench {
         limit +
         " parts · " +
         (this.view?.parts.triangles ?? 0) +
-        " triangles",
+        " / " + MODEL_BUDGET.triangles + " triangles · " + new Set(d.model.parts.map(p=>p.finish)).size + " export draws",
     );
+    this.edit.actions(add,()=>c.add());
     const stored = () => this.f.blockout.state.models ?? [];
     let loose = false;
     button("physics", () => loose ? "Placement · Loose prop" : "Placement · Fixed", () => { loose = !loose; });

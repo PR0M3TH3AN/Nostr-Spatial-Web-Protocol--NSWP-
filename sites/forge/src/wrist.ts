@@ -14,6 +14,7 @@ type Page = {
 };
 
 const pages: Page[] = [
+  {panel:"studio",key:"mesh",label:"Edit mesh",rows:/^fg-studio-mesh-/},
   {panel:"studio",key:"placements",label:"Place & reuse",rows:/^fg-studio-(physics|place|scale|turn|recall|version|remove-last)$/},
   {panel:"studio",key:"carry",label:"Hold & publish",rows:/^fg-studio-(held|handle|grip|try-left|try-right|public|review|cancel)$/},
   {panel:"studio",key:"drafts",label:"Private draft",rows:/^fg-studio-(private|sync|open)$/},
@@ -187,6 +188,7 @@ export class Wrist {
     if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, adjust it here, then drag to build.";
     if (this.f.panel === "terrain" && !this.page)
       return this.f.mode==="erode"&&this.f.transport ? "Sweep a slope. Release to move sediment." : "Trigger to sculpt · Left stick ↔ size · B or Y undo";
+    if (this.page?.key==="mesh" && this.f.bench?.edit.editing) return "Trigger to drag · Grip for precision";
     if (this.page) return this.page.label;
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)
       return this.f.pen.finishing

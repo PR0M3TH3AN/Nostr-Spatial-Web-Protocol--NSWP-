@@ -8,6 +8,10 @@
 - **State:** decided 2026-12-16. The owner on the flow and first set below: "Yes i really like that modeling flow
   approach. Lets do that." Astra builds it with the owner.
 
+## First working slice · 17 December 2026
+
+See [Studio mesh controls](../../sites/forge/kits.md#shape-a-mesh) for the box and plane tools and [current verification](../plans/forge-status.md#studio-mesh-checklist). These parts use bounded quad operations, a ray against the visible mesh and a short scan of the hit face. The active part's preview uses a separate buffer only during a drag. The stored edit list replays when geometry changes. The larger half-edge worker, fingertip selection, multi-selection, merging, symmetry, subdivision and general sculpt conversion below are still planned.
+
 ## What the Forge has to build on
 
 - Voxel and brush sculpting, with marching cubes turning the voxel field into a mesh (`sites/forge/src/voxel/mc.ts`),

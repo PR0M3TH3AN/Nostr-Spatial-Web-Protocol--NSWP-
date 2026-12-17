@@ -2,7 +2,7 @@
 
 ## Studio workbench
 
-Open **Scene → Studio** on a wide desktop or **Forge → Studio** on the wrist. The level stays in memory while a separate turntable shows the Woodland lantern. On desktop select a part by clicking, drag to turn and scroll to zoom. In a headset point and press the trigger with the console closed, or use Previous and Next on the wrist. Turntable changes the preview angle. Yaw changes the part itself. **Move & resize** on the wrist opens the transforms. All lengths are in millimetres.
+Open **Scene → Studio** on a wide desktop or **Forge → Studio** on the wrist. The level stays in memory while a separate turntable shows the Woodland lantern. On desktop select a part by clicking, drag to turn and scroll to zoom. In a headset point away from the palette and press the trigger, or use Previous and Next on the wrist. Turntable changes the preview angle. Yaw changes the part itself. **Move & resize** on the wrist opens the transforms. All lengths are in millimetres.
 
 Choose a shape and add it, duplicate a part, change its finish or remove it. The workbench accepts 1–64 parts and retains 32 undo steps independently of world edits. The enamel uses a small layered color tile shared by all enamel parts. The preview has its own lights, grid and selection box. Close with **Done** or **‹ Tools** to restore the landscape.
 
@@ -18,6 +18,17 @@ On a headset choose **Try right hand** or **Try left hand**. Roll the controller
 
 
 Select **Placement · Loose prop** for a [carryable physics copy](effects.md#make-a-studio-copy-a-loose-prop). A fixed display and a floating copy can share the same version of a lantern. Physics settings belong to the placement, so changing one leaves other copies and the published model alone.
+
+### Shape a mesh
+
+Open **Studio** and find **Mesh** on desktop or **Edit mesh** on the wrist. Start with **Add editable box** or **Add editable plane**. You can also choose any existing box or plane. Other primitives keep their usual position and size controls.
+
+1. Select **Face**, **Edge** or **Vertex**. Click or point at the surface you want. Edge and Vertex choose the nearest element on the face you hit. The numbered selection button steps through hidden or hard-to-reach elements.
+2. Drag with the mouse or hold the controller trigger and move. Hold Shift or squeeze the grip for one-tenth motion. **Drag snap** switches between 1, 5 and 10 mm. The wire overlay and shaded surface preview the change. Release to commit one undo step. For a measured adjustment use **Distance**, **Local axis** and the plus or minus buttons. Use **Object** to leave mesh editing. On desktop drag the background to turn the model.
+3. For a raised switch, extrude a face 15 mm, reduce Distance to 3 mm and bevel the cap. The bevel trims the side walls. **Inset** adds a smaller face flush with its parent. Both use distances along the corner edges. A bevel needs four side walls, so extrude a plane first. **Loop cut** in Edge mode bisects the strip of quads through that edge. **Flip normal** changes the visible side. **Delete face** leaves an opening. **Reset mesh** restores the original primitive and keeps its size and finish.
+4. Check the triangle and draw counts. Save the editable draft or place it as a new version. Earlier copies stay pinned to their own geometry. The loose physics box refits around the edited vertices. Downloading a GLB bakes the geometry and omits all selection helpers.
+
+Each part supports 48 operations, 96 quads and 128 vertices. Edits are relative to the part, quantized to one thousandth of its original dimensions. Resizing stretches the result. Collapsed faces and duplicate points are rejected. This check cannot detect every self-intersection. The preview stays at the last valid shape during an invalid drag. Releasing an invalid shape leaves the draft unchanged. The 12,000-character draft and 3,200-byte co-op edit limits still apply. Keep large edits local if the co-op envelope is full.
 
 ## Build away from the grid
 

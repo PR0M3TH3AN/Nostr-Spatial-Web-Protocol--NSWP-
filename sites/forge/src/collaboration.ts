@@ -54,7 +54,7 @@ function packModel(a: Asset, before: Studio) {
       : {
           next: a.model.next,
           ...(a.model.grip ? {grip:a.model.grip} : {}),
-          parts: a.model.parts.map((p) => [p.id, p.name, p.shape, p.finish, p.x, p.y, p.z, p.width, p.height, p.depth, p.yaw]),
+          parts: a.model.parts.map((p) => [p.id, p.name, p.shape, p.finish, p.x, p.y, p.z, p.width, p.height, p.depth, p.yaw, ...(p.edits ? [p.edits] : [])]),
         }),
   };
 }
@@ -66,9 +66,9 @@ function unpackModel(raw: unknown, before: Studio): Asset {
         next: a.next!,
         ...(a.grip !== undefined ? {grip:a.grip} : {}),
         parts: a.parts.map((row) => {
-          if (!Array.isArray(row) || row.length !== 11) throw Error("Bad model part");
+          if (!Array.isArray(row) || (row.length !== 11 && row.length !== 12)) throw Error("Bad model part");
           const [id, name, shape, finish, x, y, z, width, height, depth, yaw] = row;
-          return { id, name, shape, finish, x, y, z, width, height, depth, yaw } as Model["parts"][number];
+          return { id, name, shape, finish, x, y, z, width, height, depth, yaw, ...(row.length===12 ? {edits:row[11]} : {}) } as Model["parts"][number];
         }),
       }
     : a.hash === originalLamp

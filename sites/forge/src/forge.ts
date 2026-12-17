@@ -1930,7 +1930,13 @@ export class Forge {
       "pointermove",
       (e) => {
         if (!mine(e)) return;
-        if (this.bench?.active) return this.bench.move(e);
+        if (this.bench?.active) {
+          if (this.bench.edit.active(e.pointerId) && this.camera) {
+            plane(new THREE.Vector2(e.clientX,e.clientY));
+            this.bench.edit.move(e.pointerId,this.ray.ray,e.shiftKey);
+          }
+          return this.bench.move(e);
+        }
         const p = fingers.get(e.pointerId);
         if (p && this.view.active && this.camera) {
           e.stopPropagation();
@@ -1957,7 +1963,7 @@ export class Forge {
       { capture: true },
     );
     const release = (e: PointerEvent) => {
-      this.bench?.release(e.pointerId);
+      this.bench?.release(e.pointerId,e.type==="pointercancel");
       // Touchscreens also capture ordinary taps implicitly. Only consume editor gestures.
       if (editorPointers.delete(e.pointerId)) e.stopPropagation();
       if (fingers.delete(e.pointerId)) e.stopPropagation();
@@ -1986,6 +1992,7 @@ export class Forge {
       { capture: true },
     );
     addEventListener("blur", () => {
+      this.bench?.edit.end(undefined,true);
       editorPointers.clear();
       fingers.clear();
       panning = orbiting = false;
@@ -2181,6 +2188,7 @@ export class Forge {
     if (this.grabbing && !grabbing) this.note();
     this.grabbing = grabbing;
     if (blocked || grabbing) {
+      this.bench?.edit.end(undefined,true);
       this.cancel();
       this.stickSign = 0;
       this.brush.visible = false;
@@ -2224,6 +2232,7 @@ export class Forge {
         // End at the last valid point. Never join two strokes across the UI,
         // or start a new one by dragging off a slider with the trigger down.
         if (this.hand === i) void this.end();
+        this.bench?.edit.end(-1-i,true);
         this.triggerWas[i] = held;
         overPalette = true;
         continue;
@@ -2232,9 +2241,12 @@ export class Forge {
       c.getWorldPosition(o);
       c.getWorldQuaternion(q);
       if (this.bench?.active) {
-        if (c.visible && held && !this.triggerWas[i]) {
+        const id = -1-i;
+        if (!held || !c.visible) this.bench.edit.end(id,!c.visible);
+        else if (!this.triggerWas[i] || this.bench.edit.active(id)) {
           this.ray.set(o,this.aimDirection.set(0,0,-1).applyQuaternion(q));
-          this.bench.pick(this.ray);
+          if(!this.triggerWas[i])this.bench.pick(this.ray,id);
+          else this.bench.edit.move(id,this.ray.ray,!!src?.gamepad?.buttons[1]?.pressed);
         }
         this.triggerWas[i] = held;
         continue;

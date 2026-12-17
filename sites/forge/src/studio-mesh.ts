@@ -1,3 +1,4 @@
+import {cage, type Cage} from "./studio-cage.js";
 import type { Detail } from "./detail.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -98,18 +99,41 @@ function geometry(shape: Part["shape"], detail: Detail = 2): T.BufferGeometry {
       return new T.TorusGeometry(0.475, 0.025, [3, 4, 6][detail], [12, 20, 36][detail]).scale(1, 1, 20);
   }
 }
+export function editedGeometry(data:Cage){
+ const pos:number[]=[],uv:number[]=[],index:number[]=[];
+ for(const face of data.faces){
+   const i=pos.length/3;
+   for(const slot of face)for(const n of data.points[slot])pos.push(n/1000);
+   uv.push(0,0,1,0,1,1,0,1);
+   index.push(i,i+1,i+2,i,i+2,i+3);
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+ g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+ g.setIndex(index);
+ g.computeVertexNormals();
+ return g;
+}
 export class Parts {
   readonly group = new T.Group();
   readonly meshes: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[] = [];
   private surfaces = new Map<Part["finish"], T.MeshStandardMaterial>();
+  private edited = new Map<string,T.BufferGeometry>();
   private shapes = new Map<Part["shape"], T.BufferGeometry>();
   draw(model: Model) {
     while (this.meshes.length > model.parts.length) this.group.remove(this.meshes.pop()!);
+    const active = new Set<string>();
     model.parts.forEach((p, i) => {
       if (!this.shapes.has(p.shape)) this.shapes.set(p.shape, geometry(p.shape));
       if (!this.surfaces.has(p.finish)) this.surfaces.set(p.finish, surface(p.finish));
-      const geo = this.shapes.get(p.shape)!,
-        mat = this.surfaces.get(p.finish)!;
+      const mat = this.surfaces.get(p.finish)!;
+      let geo = this.shapes.get(p.shape)!;
+      if (p.edits) {
+        const key = p.shape + JSON.stringify(p.edits);
+        active.add(key);
+        if(!this.edited.has(key))this.edited.set(key,editedGeometry(cage(p.shape,p.edits)));
+        geo = this.edited.get(key)!;
+      }
       let m = this.meshes[i];
       if (!m) {
         m = new T.Mesh(geo, mat);
@@ -119,6 +143,7 @@ export class Parts {
       m.material = mat;
       m.geometry = geo;
       m.userData.shape = p.shape;
+      m.userData.edited = !!p.edits;
       m.userData.part = p.id;
       m.name = p.name + " " + p.id;
       m.position.set(p.x, p.y, p.z).multiplyScalar(0.001);
@@ -126,6 +151,10 @@ export class Parts {
       m.rotation.y = (p.yaw * Math.PI) / 180;
       m.updateMatrix();
     });
+    for (const [key,g] of this.edited) if (!active.has(key)){
+      g.dispose();
+      this.edited.delete(key);
+    }
   }
   get triangles() {
     return this.meshes.reduce((sum, m) => sum + (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
@@ -134,7 +163,7 @@ export class Parts {
   compact(detail: Detail = 2) {
     const out = new T.Group();
     for (const material of this.surfaces.values()) {
-      const pieces = this.meshes.filter((m) => m.material === material).map((m) => (detail === 2 ? m.geometry.clone() : geometry(m.userData.shape, detail)).applyMatrix4(m.matrix));
+      const pieces = this.meshes.filter((m) => m.material === material).map((m) => (detail === 2 || m.userData.edited ? m.geometry.clone() : geometry(m.userData.shape, detail)).applyMatrix4(m.matrix));
       if (!pieces.length) continue;
       const g = mergeGeometries(pieces);
       for (const p of pieces) p.dispose();
@@ -144,6 +173,7 @@ export class Parts {
     return out;
   }
   dispose() {
+    for (const g of this.edited.values()) g.dispose();
     for (const g of this.shapes.values()) g.dispose();
     for (const m of this.surfaces.values()) {
       m.map?.dispose();

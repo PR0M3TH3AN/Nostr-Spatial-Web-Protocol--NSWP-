@@ -1,4 +1,5 @@
 // Local, editable object recipe. All lengths in mm, yaw in degrees, pivot at the floor.
+import {cage,type Op} from "./studio-cage.js";
 export const forms = ["Box", "Cylinder", "Sphere", "Capsule", "Cone", "Plane", "Ring", "Shade"] as const;
 export const finishes = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
 export const dimensions = {
@@ -13,7 +14,7 @@ export const dimensions = {
 export type Field = keyof typeof dimensions;
 type Shape = (typeof forms)[number];
 type Finish = (typeof finishes)[number];
-export type Part = Record<Field, number> & { id: number; name: string; shape: Shape; finish: Finish };
+export type Part = Record<Field, number> & { id: number; name: string; shape: Shape; finish: Finish; edits?: Op[] };
 export type Model = { version: 1; parts: Part[]; next: number; grip?: number };
 export const limit = 64;
 export const draftKey = "forge/studio/lantern/1";
@@ -87,11 +88,15 @@ export function decodeDraft(raw: string): Model {
       !/^[A-Za-z0-9 -]{1,28}$/.test(p.name) ||
       !forms.includes(p.shape) ||
       !finishes.includes(p.finish) ||
-      Object.keys(p).length !== 11
+      Object.keys(p).length !== (p.edits === undefined ? 11 : 12)
     )
       bad();
     for (const [key, [low, high]] of Object.entries(dimensions))
       if (!Number.isInteger(p[key]) || p[key] < low || p[key] > high) bad();
+    if (p.edits !== undefined) {
+      if (!p.edits?.length) bad();
+      cage(p.shape, p.edits);
+    }
     seen.add(p.id);
   }
   if (m.grip !== undefined && !seen.has(m.grip)) bad();

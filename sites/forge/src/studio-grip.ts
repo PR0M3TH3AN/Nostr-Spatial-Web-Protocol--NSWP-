@@ -1,9 +1,16 @@
+import { cage } from "./studio-cage.js";
 import type { ItemGrip } from "@nswp/core";
 import * as T from "three";
 import type { Model, Part } from "./studio-model.js";
 
 // Rings are hollow. Grip the centreline of their upper arc, never the hole.
 export function handlePoint(p: Part) {
+  if(p.edits){
+    const bounds=new T.Box3();
+    for(const pt of cage(p.shape,p.edits).points)bounds.expandByPoint(new T.Vector3(...pt));
+    return bounds.getCenter(new T.Vector3()).multiply(new T.Vector3(p.width,p.height,p.depth)).multiplyScalar(.001)
+      .applyAxisAngle(new T.Vector3(0,1,0),p.yaw*Math.PI/180).add(new T.Vector3(p.x,p.y,p.z)).multiplyScalar(.001);
+  }
   return new T.Vector3(p.x, p.y + (p.shape === "Ring" ? 0.475 * p.height : 0), p.z).multiplyScalar(0.001);
 }
 
