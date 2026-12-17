@@ -17,6 +17,7 @@ import { chatParts } from "./ui/chat.js";
 import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
 import { FAINT_KEY, scrollMore, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
+import { wholeTabShown, wholeTabsBand } from "./ui/tabs-whole.js";
 import { skinOf } from "./ui/skin.js";
 import type { UiPiece } from "@nswp/core";
 
@@ -474,11 +475,14 @@ export function layBar(view: UiView, o: { measure: Measure }): { width: number; 
 }
 
 /**
- * How far, in the menu's CSS pixels, a tab's middle must stand clear of an arrow at the end of the strip before it is
- * where a ray can press it: a press aimed at its middle, wobbling as a hand does, then lands on the tab and not on the
- * arrow. A tab half under an arrow is not offered until the strip is slid on (BitPortal's 18th tab, Lists, 2026-12-09).
+ * Where tabs are shown along the strip as it is slid (ui/tabs-whole.ts): only whole ones, clear of the arrows. A tab
+ * half under an arrow is neither drawn nor offered until the strip is slid on (BitPortal's 18th tab, Lists, 2026-12-09;
+ * its stranger walk, 2026-12-16: "Pe…" by the arrow read as broken). Whole, its middle is half a tab clear of the arrow,
+ * so a press aimed there, wobbling as a hand does, lands on the tab.
  */
-export const TAB_CLEAR_OF_ARROW = 12;
+export function tabsBand(L: Pick<SheetLayout, "tabs" | "tabsScroll" | "width" | "more">): { from: number; to: number } {
+  return wholeTabsBand(L.tabs, L.tabsScroll, L.width, L.more, 1 + LOOK.tabs.more.width);
+}
 
 /**
  * Where a pressable thing is on the sheet just now, by its id: with the strip of tabs and the list as they are slid.
@@ -488,12 +492,8 @@ export function boxAt(L: SheetLayout, id: string, rowsScroll: number): MenuBox |
   const tab = L.tabs.find((t) => t.id === id);
   if (tab) {
     const x = tab.x - L.tabsScroll;
-    // Slid out of sight along the strip, or its middle under an arrow or too near one: not where a ray can press it.
-    const M = LOOK.tabs.more;
-    const from = L.more.left ? 1 + M.width + TAB_CLEAR_OF_ARROW : 1;
-    const to = L.width - (L.more.right ? 1 + M.width + TAB_CLEAR_OF_ARROW : 1);
-    const mid = x + tab.w / 2;
-    if (mid < from || mid > to) return null;
+    // Slid out of sight along the strip, or not wholly clear of an arrow: not drawn, and not where a ray can press it.
+    if (x < 1 - 0.5 || x + tab.w > L.width - 1 + 0.5 || !wholeTabShown(tab, L.tabsScroll, tabsBand(L))) return null;
     return { ...tab, x };
   }
   if (id === "tabs-left" || id === "tabs-right") {
@@ -598,6 +598,12 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
   g.beginPath();
   g.rect(1, 1, L.width - 2, stripBottom - 1);
   g.clip();
+  // Only whole tabs, clear of the arrows (`tabsBand`).
+  const band = tabsBand(L);
+  g.save();
+  g.beginPath();
+  g.rect(band.from, 1, Math.max(0, band.to - band.from), stripBottom - 1);
+  g.clip();
   for (const t of L.tabs) {
     if (o.hollow === t.id) continue;
     const x = t.x - L.tabsScroll;
@@ -623,6 +629,7 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
     }
     textAt(t.lines?.[0] ?? "", left, mid, font(scale), color);
   }
+  g.restore();
   for (const side of ["left", "right"] as const) {
     if (!L.more[side]) continue;
     const M = LOOK.tabs.more;
@@ -1292,7 +1299,8 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
         const M = LOOK.tabs.more;
         if (L.more[side] && y < (L.tabs[0]?.y ?? 0) + (L.tabs[0]?.h ?? 0) && (side === "left" ? x < 1 + M.width : x >= L.width - 1 - M.width)) return `tabs-${side}`;
       }
-      for (const t of L.tabs) if (within(t, L.tabsScroll)) return t.id;
+      const band = tabsBand(L);
+      for (const t of L.tabs) if (within(t, L.tabsScroll) && wholeTabShown(t, L.tabsScroll, band)) return t.id;
       if (L.rowsAt && y >= L.rowsAt.y + 1 && y < L.rowsAt.y + L.rowsAt.h) {
         const scroll = Math.max(0, Math.min(d.rowsScroll, L.rowsContent - L.rowsAt.h));
         for (const b of L.rows) if (b.item && b.kind !== "line" && within(b, 0, scroll)) return b.id;

@@ -33,6 +33,7 @@ import { barWheel, overWorld } from "./bar-wheel.js";
 import { startingForm } from "../form.js";
 import { MARK } from "./mark.js";
 import { alpha as a, FAINT_KEY, lengths, scrollMore, SHEET_LOOK as LOOK } from "./sheet-look.js";
+import { wholeTabsBand } from "./tabs-whole.js";
 
 /** The mark's own numbers, as the menu's styles take them (ui/mark.ts): the one shape, drawn from one place. */
 const T = MARK.tile;
@@ -737,6 +738,19 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const most = tabs.scrollWidth - tabs.clientWidth;
     tabsBack.hidden = tabs.scrollLeft <= 6;
     tabsOn.hidden = most <= 6 || tabs.scrollLeft >= most - 6;
+    // Only whole tabs, clear of the arrows (tabs-whole.ts): a tab cut by an arrow is faded out entirely, so the row
+    // ends on a whole tab and reads as more that way, not as broken ("Pe…" by the arrow at 375 wide, BitPortal's walk).
+    const more = { left: !tabsBack.hidden, right: !tabsOn.hidden };
+    if (!more.left && !more.right) {
+      tabs.style.removeProperty("mask-image");
+      tabs.style.removeProperty("-webkit-mask-image");
+      return;
+    }
+    const all = [...tabs.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains("tab"));
+    const band = wholeTabsBand(all.map((c) => ({ x: c.offsetLeft, w: c.offsetWidth })), tabs.scrollLeft, tabs.clientWidth, more, LOOK.tabs.more.width);
+    const mask = `linear-gradient(90deg, transparent ${band.from}px, #000 ${band.from}px, #000 ${band.to}px, transparent ${band.to}px)`;
+    tabs.style.setProperty("mask-image", mask);
+    tabs.style.setProperty("-webkit-mask-image", mask);
   };
   const slideTabs = (by: number) => tabs.scrollBy({ left: by * Math.max(120, tabs.clientWidth * 0.6), behavior: controls.theme.motion ? "smooth" : "auto" });
   tabsBack.addEventListener("click", () => slideTabs(-1));
