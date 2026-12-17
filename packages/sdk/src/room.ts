@@ -1688,6 +1688,8 @@ export class RoomSession {
    */
   setHands(hands: HandsClosed | null): void {
     const next = buildHands(hands);
+    // Told every frame: the same word as last time changes nothing (its saying, and saying again, is timed apart).
+    if (next === this.handsWant) return;
     this.handsWant = next;
     const said = parseHands(next)!;
     if (handsClosedAny(said)) this.self.hands = said;
