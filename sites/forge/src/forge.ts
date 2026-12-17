@@ -17,6 +17,7 @@ import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
 import {presets,type Landform} from "./voxel/forms.js";
+import {Workshop} from "./fx.js";
 import {Stickers} from "./decals.js";
 import {changedSurfaces} from "./voxel/surface.js";
 import {changedChannels,basin} from "./voxel/basins.js";
@@ -111,6 +112,11 @@ export class Forge {
   readonly terrainStats={reduced:0,triangles:0,full:0};
   private readonly terrainSample=new ViewSample();
   private readonly localEye=new THREE.Vector3();
+  updateEffects(dt:number){
+    this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview);
+    this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal);
+  }
+  private fxSignal=(channel:number)=>this.displays.signals.active(channel);
   updateDetail(head: {x:number;y:number;z:number}) {
     const eye=this.group.worldToLocal(this.localEye.set(head.x,head.y,head.z));
     this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye);
@@ -139,6 +145,7 @@ export class Forge {
     this.note();
     this.kit.controls.add();
   }
+  readonly fx:Workshop;
   readonly stickers=new Stickers(this.group);
   readonly blockout: Blockout;
   readonly skybox = new Skybox(this.group, why => why ? this.refuse(why) : this.note());
@@ -369,6 +376,7 @@ export class Forge {
     this.displayed = { recipe, root: null, history: recipe.edits, revision: 0, saved: false };
     this.requested = recipe.edits.length;
     this.blockout = new Blockout(kit.scene, this.group, this.material);
+    this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio);
     this.displays=new Displays(this.group,kit,this.blockout);
     this.volumes=new Volumes(this.group,kit,this.displays.signals);
     this.blockout.onZonePreview=p=>this.volumes.previewZone(p);
@@ -419,7 +427,7 @@ export class Forge {
   }
 
   previewExclusions(): THREE.Object3D[] {
-    return [...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
+    return [...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
   }
 
   recipe(): Recipe {
@@ -560,6 +568,15 @@ export class Forge {
     }
     if (this.blockout.tool) {
       if (!this.ready) return false;
+      if(this.blockout.tool==="effect"){
+        try{
+          if(!this.fx.testing&&this.fx.current.kind==="Paint"){this.fx.beginPaint(at);this.building=hand;return true;}
+          if(this.blockout.onSoil)this.blockout.faceNormal.copy(this.paintNormal(Math.round(at.x*1000),Math.round(at.y*1000),Math.round(at.z*1000)));
+          const effects=this.fx.place(at);
+          if(effects)void this.change({...this.blockout.state,effects}).catch(e=>this.refuse(e.message));
+        }catch(e){this.refuse((e as Error).message);}
+        return false;
+      }
       if(this.blockout.tool==="decal"){
         try {
           if(this.blockout.onSoil)this.blockout.faceNormal.copy(this.paintNormal(Math.round(at.x*1000),Math.round(at.y*1000),Math.round(at.z*1000)));
@@ -611,6 +628,7 @@ export class Forge {
   }
   extend(at: THREE.Vector3): void {
     if(this.pen.enabled) return this.pen.move(at);
+    if(this.fx.stroke)return this.fx.paint(at);
     if (this.building !== null) return this.blockout.move(at);
     const st = this.stroke;
     if (!st) return;
@@ -671,6 +689,7 @@ export class Forge {
   }
 
   cancel(): void {
+    this.fx.stroke=undefined;
     this.pen.cancel();
     if (this.building !== null) {
       this.building = null;
@@ -689,6 +708,13 @@ export class Forge {
     if (this.building !== null) {
       this.building = null;
       try {
+        if(this.fx.stroke){
+          const effects=[...this.fx.list],stroke=this.fx.stroke;
+          if(!stroke.path!.length&&this.fx.selected<0&&this.fx.draft.path)stroke.path=this.fx.draft.path;
+          this.fx.stroke=undefined;
+          if(this.fx.selected>=0)effects[this.fx.selected]=stroke;else effects.push(stroke);
+          await this.change({...this.blockout.state,effects});return;
+        }
         const next = this.blockout.finishDrag();
         if (next !== this.blockout.state) await this.change(next);
       } catch (err) {
@@ -775,7 +801,7 @@ export class Forge {
   async change(value: Studio) {
     if (!this.ready) return this.refuse("Finish the current edit first.");
     validateClearance(value);
-    if (this.team?.active) return this.team.propose(difference(this.blockout.state, value));
+    if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value)));
     const before = this.recipe().studio;
     if (await this.setLayout(value, true)) {
       this.changes.splice(this.cursor);
@@ -983,6 +1009,7 @@ export class Forge {
     this.displays.play(this.playing);
     this.volumes.play(this.playing);
     this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys);
+    this.fx.apply(kind==="load");
     this.stickers.apply(this.blockout,kind!=="layout"||recut);
     if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
     this.showEntrance();
@@ -1225,7 +1252,7 @@ export class Forge {
     const r = this.recipe();
     const ground = this.groundBelow(r, x, z, this.groundOffset + STEP_UP, this.groundOffset + SLAB_STEP);
     return (
-      ground !== null && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.clear(x, ground, z, this.lastHead?.y ?? 1.6) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
+      ground !== null && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.clear(x, ground, z, this.lastHead?.y ?? 1.6) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
     );
   }
 
@@ -1333,7 +1360,7 @@ export class Forge {
         ? this.blockout.aim(o, d, p, this.view.landing || this.blockout.tool === "spawn" || this.blockout.tool === "zone")
         : p;
     };
-    if (this.building !== null && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
+    if (this.building !== null && !this.fx.stroke && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
     if (!r.edits.length && !r.terrain.heightMm && !basin(r)) {
       const t = (r.terrain.baseMm / 1000 - o.y) / d.y;
       if (t > 0 && t <= (this.view.active ? 100 : AIM_FAR_M)) {
@@ -1381,6 +1408,7 @@ export class Forge {
         y === null ||
         y <= r.boundsMm[1] / 1000 ||
         (point && Math.hypot(h.x, h.z) > 30.9) ||
+        !this.fx.clear(h.x,y,h.z,this.lastHead?.y??1.6) ||
         !this.volumes.clear(h.x,y,h.z,this.lastHead?.y??1.6) ||
         !this.displays.clear(h.x,y,h.z,this.lastHead?.y??1.6) ||
         !this.blockout.clear(h.x, y, h.z, this.lastHead?.y ?? 1.6) ||
@@ -1440,7 +1468,7 @@ export class Forge {
       },
       water:(x,z)=>b.plan?.level(x,z)??-32768,
       clear:(x,y,z)=>{
-        if(!this.volumes.clear(x/1000,y/1000,z/1000,h)||!this.displays.clear(x/1000,y/1000,z/1000,h)||!b.clear(x/1000,y/1000,z/1000,h)||!this.eyeClear(r,x/1000,y/1000+h,z/1000))return false;
+        if(!this.fx.clear(x/1000,y/1000,z/1000,h)||!this.volumes.clear(x/1000,y/1000,z/1000,h)||!this.displays.clear(x/1000,y/1000,z/1000,h)||!b.clear(x/1000,y/1000,z/1000,h)||!this.eyeClear(r,x/1000,y/1000+h,z/1000))return false;
         const feet=this.groundBelow(r,x/1000,z/1000,y/1000+STEP_UP,y/1000+SLAB_STEP);
         if(feet===null||Math.abs(feet-y/1000)>.15)return false;
         for(let dy=200;dy<2000;dy+=200)if(this.sample(r,x,y+dy,z)<0)return false;
@@ -1597,6 +1625,13 @@ export class Forge {
   private stickSign = 0;
   resize(by: number): void {
     const b=this.blockout;
+    if(b.tool==="effect"&&this.fx.current.kind==="Paint"){
+     const w=Math.max(100,Math.min(32000,this.fx.current.w+Math.round(by*2000)));
+     if(this.fx.selected<0){this.fx.draft.w=w;this.kit.controls.add();}
+     else if(this.ready){const effects=structuredClone(this.fx.list);effects[this.fx.selected].w=w;void this.change({...b.state,effects}).catch(e=>this.refuse(e.message));}
+     if(this.brush.visible)this.brush.scale.setScalar(w/2000);
+     return;
+    }
     const r=b.tool==="land"?b.radius/1000:b.tool==="plant"?b.plantRadius/1000:this.radiusM;
     if(Math.abs(by)===.25) by*=Math.max(1,Math.floor(r/4));
     if(b.tool==="land"){
@@ -1922,6 +1957,7 @@ export class Forge {
         this.coreRing.visible = true;
         return;
       }
+      if(this.blockout.tool==="effect"&&this.fx.current.kind==="Paint"){this.brush.scale.setScalar(this.fx.current.w/2000);return;}
       if(this.placing){this.brush.scale.setScalar(cursor*Math.max(.12,.008/this.group.scale.x));return}
       if(this.pen.enabled){
         this.brush.scale.setScalar(cursor*Math.min(.3,.025 / this.group.scale.x));
@@ -1984,7 +2020,7 @@ export class Forge {
   private readonly repeatSize = [0, 0];
   private resizable() {
     const tool = this.blockout.tool;
-    return !this.playing && !this.bench?.active && (this.mode !== "off" || tool === "land" || this.blockout.plantBrush);
+    return !this.playing && !this.bench?.active && (this.mode !== "off" || tool === "land" || (tool==="effect"&&this.fx.current.kind==="Paint") || this.blockout.plantBrush);
   }
 
   private adjustStick(dt: number) {

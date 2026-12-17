@@ -1,5 +1,6 @@
 import {plantTools,roadTools} from "./garden-tools.js";
 import {Workbench} from "./studio-bench.js";
+import {effectTools} from "./fx-tools.js";
 import {designs} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
 import {landforms} from "./voxel/forms.js";
@@ -54,7 +55,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel==="studio" ? "Select a part to edit. Save on this device or to your private BitLogin draft." :
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Share a revision with other builders in this room." :
-      f.panel==="entities" ? b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
+      f.panel==="entities" ? b.tool==="effect"?"Drag to paint or tap to place. Select a placed effect to move it.":b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
       f.panel==="nature" ? "Paint a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
       f.panel === "hud" ? "Preview values are local. Explore on foot to play." :
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
@@ -456,7 +457,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   transform(false);
 
+  const goEffects=(tab:string)=>{
+    f.panel="entities";f.setMode("off","effect");f.wrist.open();
+    if(!f.inXR)f.openInspector?.();
+    c.run("fg-fx-tab-"+tab);
+  };
   section = "terrain";
+  for(const tab of ["Glass","Maps"])add({id:"fg-mat-fx-"+tab,label:tab==="Glass"?"Glass":"Texture maps",act:()=>goEffects(tab)});
   environment.radius(false);
   for (const [key, name, min, max] of [
     ["height", "Height", 10, () => Math.min(2000, Math.floor(f.radiusM * 45) * 10)],
@@ -642,6 +649,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     return terrainSetting({softness});
   }});
   section = "lighting";
+  add({id:"fg-local-light",label:"Lamp & reflection probe",act:()=>goEffects("Place")});
   environment.sky();
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");
@@ -708,6 +716,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
 
   transform(true);
   section = "entities";
+  effectTools(f,c,add,change);
   zoneTools(f,c,add,change);
   const stamp=f.stickers, noDecal=()=>b.tool!=="decal";
   add({id:"fg-decal",label:"Surface decals",on:()=>!noDecal(),act:()=>f.setMode("off",noDecal()?"decal":null)});
@@ -719,6 +728,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       slider:{value:()=>(stamp[key]-min)/step,max:()=>max,text:()=>stamp[key]+(min?" mm":"°")},
       act(v){const n=Number(v);if(Number.isInteger(n)&&n>=0&&n<=max){stamp[key]=min+n*step;c.add();}}});
   }
+  add({id:"fg-decal-opacity",hidden:noDecal,label:"Opacity",kind:"slider",slider:{value:()=>stamp.opacity,max:()=>100,text:()=>stamp.opacity+"%"},act(v){stamp.opacity=Number(v);c.add();}});
+  add({id:"fg-decal-tint",hidden:noDecal,label:()=>"Tint #"+stamp.tint.toString(16).padStart(6,"0"),kind:"field",act(v){if(v&&/^#?[a-f0-9]{6}$/i.test(v)){stamp.tint=parseInt(v.replace("#",""),16);c.add();}}});
   add({id:"fg-decal-erase",hidden:noDecal,label:"Erase decals",on:()=>stamp.erase,act(){stamp.erase=!stamp.erase;c.add();}});
   const panels=f.displays;
   const sign=()=>panels.current;

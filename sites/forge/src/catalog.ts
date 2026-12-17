@@ -1,5 +1,6 @@
 // Built-in data only. Catalog IDs identify presets. Recipes store the concrete values
 // produced by tools so an author changing presets cannot change earlier saves.
+import {readEffects,pumpKit,type Effects} from "./fx-data.js";
 import {coatings,day,type Day,type Finishes} from "./environment.js";
 import {processes} from "./voxel/flow.js";
 import {landforms,type Landform} from "./voxel/forms.js";
@@ -73,6 +74,7 @@ export const waters = {
 export type WaterStyle = keyof typeof waters;
 import {garden,oakStyles,type Garden} from "./growth.js";
 export type Paint = Record<Finish, number> & Finishes & {
+  effects?:Effects;
   grass: number[]; rock: number[]; garden?:Garden;
   geology?: Geology;
   soil?: number[];
@@ -102,6 +104,7 @@ export function paint(p: Paint): Paint {
   return {
     gray: bounded(p.gray, 0xffffff), orange: bounded(p.orange, 0xffffff), grass: rgb(p.grass), rock: rgb(p.rock),
     ...coatings(p),
+    ...(p.effects!==undefined?{effects:readEffects(p.effects)}:{}),
     ...(p.garden!==undefined?{garden:garden(p.garden)}:{}),
     ...(p.angle!==undefined?{angle:bounded(p.angle,90)}:{}),
     ...(p.earthAngle!==undefined?{earthAngle:bounded(p.earthAngle,90)}:{}),
@@ -162,6 +165,7 @@ export type Collection = {
   raise: number;
   dig: number;
 };
+export const pumpPaint:Paint={...original,gray:0xc5b698,orange:0x266468,effects:pumpKit,finishes:{gray:{pattern:"brick",scale:150,mix:28,reflect:68,rough:30,shine:56},orange:{pattern:"grain",mix:17,reflect:82,rough:28,shine:80}}};
 export const collections: Collection[] = [
   { v: 1, name: "Studio", paint: original, build: construction[0].settings, raise: 1500, dig: 1500 },
   {
@@ -190,6 +194,7 @@ export const collections: Collection[] = [
     paint:{...original,garden:{oak:{style:index+1,roots:105,seed:73}}},
   })),
 ];
+export const pumpCollection:Collection={ v:1,name:"Pump House",paint:pumpPaint,build:construction[0].settings,raise:1500,dig:1500 };
 
 function checked(c: Collection): Collection {
   if (!c || c.v !== 1 || typeof c.name !== "string" || !/^[a-z0-9][a-z0-9 _-]{0,27}$/i.test(c.name))
@@ -209,7 +214,7 @@ export async function encodeKit(c: Collection) {
   const body = canonical(checked(c));
   // Keep the old envelope for simple kits. The field can carry a full
   // nine-slot library. Co-op messages have their own, smaller wire budget.
-  const limit=Object.values(c.paint.finishes??{}).some(f=>f.layers)?24576:3072;
+  const limit=c.paint.effects||Object.values(c.paint.finishes??{}).some(f=>f.layers)?24576:3072;
   if(body.length+69>limit)throw Error("Kit exceeds the sharing budget.");
   return "fg1." + await sha256Hex(body) + "." + body;
 }

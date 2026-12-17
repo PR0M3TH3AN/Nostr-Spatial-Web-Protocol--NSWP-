@@ -118,6 +118,7 @@ export function organizeMaterial(main: HTMLElement, stack: boolean, shared: bool
   for (const [id, label, active] of [
     ["layers", "Layers", stack],
     ["library", "Library", shared],
+    ["fx-Glass","Glass",false],["fx-Maps","Maps",false],
   ] as const) {
     const b = take(id);
     if (!b) continue;

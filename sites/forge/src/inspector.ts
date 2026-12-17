@@ -57,6 +57,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
    main h3:first-of-type{margin-top:0;border:0;padding-top:4px}
    form button{padding-inline:6px}
    input[type=range][data-id^=fg-studio-]{display:block;min-height:16px;margin:0 0 8px;padding:0}
+   main button:is([data-id^=fg-fx-tab-],[data-id^=fg-fx-new-]){display:inline-block;vertical-align:middle;width:48%;margin:2px 1%;padding:6px;text-align:center}
    main button:is([data-id^=fg-plant-group],[data-id^=fg-plant-area],[data-id^=fg-plant-style]){display:inline-block;width:48%;margin:2px 1%;padding:5px 2px;text-align:center;font-size:12px}
    main button[data-id^=fg-plant-group]{width:31%}
    main input[type=range]{padding:0;min-height:18px}
@@ -232,6 +233,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const buckets = new Map<string, typeof section.items>();
     for (const item of section.items) {
       const id = item.id;
+      if(current==="effect"&&f.panel==="entities"&&!id.startsWith("fg-fx"))continue;
       if(focus&&!palettes[focus].test(id))continue;
       if(compact&&f.panel==="terrain"&&(current==="plant"||current==="land")&&!/^fg-(plant-|size-terrain|range-plant)/.test(id))continue;
       if(current==="plant"&&/^forge-(smaller|bigger)$/.test(id))continue;
@@ -272,7 +274,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           text(row.label);
           continue;
         }
-        if(row.id==="fg-sky"||row.id==="fg-coat-tint"||row.id==="fg-mat-color"||row.id==="fg-mat-tint"||row.id==="fg-mat-l-color"){
+        if(row.id.startsWith("fg-fx-color-")||row.id==="fg-decal-tint"||row.id==="fg-sky"||row.id==="fg-coat-tint"||row.id==="fg-mat-color"||row.id==="fg-mat-tint"||row.id==="fg-mat-l-color"){
           const input=document.createElement("input"),label=document.createElement("label");
           input.id=label.htmlFor=row.id;
           label.textContent=row.label;
@@ -300,7 +302,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
           control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
           control.onchange=()=>{control.blur();update()};
-          if(/^fg-(studio|wave|day|tune|mat|slope|range|decal|size|water|plant|road)-/.test(row.id)){
+          if(/^fg-(fx|studio|wave|day|tune|mat|slope|range|decal|size|water|plant|road)-/.test(row.id)){
             const suffix=row.slider.text?.()??"";
             const clock=suffix.includes(":");
             const unit=row.id.startsWith("fg-road-")?.1:row.id==='fg-decal-size'?100:row.id.startsWith('fg-range-')?.25:1;
@@ -311,7 +313,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
               const n=Number((Number(control.value)*unit+delta).toFixed(4));
               label.textContent=row.label+" · "+(clock?String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0"):n+suffix.replace(/^-?\d+(\.\d+)?/,""));
             };
-            const live=row.id.startsWith("fg-range-")||row.id==="fg-road-width";
+            const live=row.id.startsWith("fg-range-")||row.id==="fg-road-width"||row.id==="fg-fx-scrub";
             control.addEventListener("input",()=>{if(live)c.run(row.id,control.value)});
             control.onchange=()=>{control.blur();if(!live)c.run(row.id,control.value);update()};
           }

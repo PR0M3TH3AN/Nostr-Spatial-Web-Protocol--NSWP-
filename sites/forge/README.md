@@ -190,6 +190,8 @@ Edits autosave on this browser. Browser storage is plaintext and scoped by accou
 
 ## Authoring
 
+[Paint fire, animate a gate or a gust, and share the effects](effects.md) with the Pump House examples.
+
 | Control | How to use it |
 | --- | --- |
 | Editor → Build | Choose Room, Wall or Floor. Hold a trigger, drag a mouse or drag a finger. Release to commit the preview. Choose **Snap** to switch to **Free** or press **G** on desktop. In VR use **Build → Snap to grid**. |

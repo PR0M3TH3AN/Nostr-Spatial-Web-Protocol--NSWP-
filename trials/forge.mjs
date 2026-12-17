@@ -577,6 +577,78 @@ async function worldTrials() {
     check("restore exact sculpt after storage spill",(await resume.forge()).root===sculpted?.root && !resume.errors.length,await resume.forge());
     await ctx.close();
   }
+  if(process.argv.includes("--pump")){
+    const ctx=await context(),h=await open(ctx,"?recipe=/pump-house.json"),{page,ev,frames,shot}=h;
+    const fx=()=>ev(()=>window.__forge.effects());
+    const run=(id,v)=>ev(([i,val])=>window.__nswpTest.controls.run(i,val),[id,v]);
+    check("pump loads and completes one bake",await h.until(async()=>(await fx()).bakes===1),await fx());
+    await frames(8);
+    const baked=await fx();
+    check("no continuous capture",baked.faces===6&&baked.particles>0&&baked.particles<=256,baked);
+    await shot("pump-overview");
+    const dock=page.getByLabel("Forge workspace"),prop=page.getByLabel("Forge inspector",{exact:true});
+    await dock.locator('[data-tool="Entities"]').click({timeout:4000});await frames(4);
+    check("editor offers effects",await prop.locator('[data-id="fg-fx"]').isVisible(),await h.forge());
+    await run("fg-fx");await frames(4);
+    await run("fg-fx-new-Paint");await frames(4);
+    await shot("pump-controls");
+    await run("fg-fx-tab-Particles");await frames(5);
+    await shot("pump-brush");
+    await run("fg-fx-tab-Place");await frames(4);
+    await run("forge-view");await frames(8);
+    const strokeCount=await ev(()=>window.__forge.recipe().studio.effects.length);
+    await drag(page,[580,415],[656,450],6);
+    const ready=await h.until(async()=>await ev(n=>window.__forge.recipe().studio.effects.length>n,strokeCount),3500);
+    const stroke=await ev(()=>window.__forge.recipe().studio.effects.at(-1));
+    check("painted stroke records a single path",ready&&stroke.kind==="Paint"&&stroke.path?.length>0,stroke);
+    if(ready){await page.keyboard.press("Control+z");await frames(8);}
+    check("undo restores layout",await ev(n=>window.__forge.recipe().studio.effects.length===n,strokeCount),await h.forge());
+    await run("fg-fx-tab-Impact");await frames(3);
+    await page.mouse.click(540,430);await frames(3);
+    check("impact preview consumes no saved slots",await ev(()=>window.__forge.recipe().studio.decals.length===4),await fx());
+    await run("fg-explore");await frames(12);
+    for(const [name,x,z,yaw,pitch] of [["street",0,3,0,0],["room",0,-4.2,0,-8],["fire",-.5,-5,10,-20]]){
+      await ev(([x,z,y,p])=>{window.__nswpTest.teleport(x,z);window.__nswpTest.face(y,p)},[x,z,yaw,pitch]);
+      await frames(10);
+      await shot("pump-"+name);
+      results[name]=await ev(()=>[window.__forge.effects(),window.__nswpTest.drawn()]);
+    }
+    check("local light active on foot",(await fx()).shadow,await fx());
+    check("pump render clean",!h.errors.length,h.errors.slice(0,4));
+    const sample=JSON.parse(readFileSync(join(DIST,"pump-dusk.json"),"utf8"));
+    sample.studio.zones=[1,2].map(channel=>({id:"bbbbbbbbbbb"+channel,kind:"trigger",x:1500,y:3900,z:1000,w:1500,h:2500,d:1500,yaw:0,channel}));
+    files.set("/recipes/pump.json",JSON.stringify(sample));
+    const trigger=await open(ctx,"?recipe=/recipes/pump.json");
+    await trigger.page.keyboard.press("F2");await trigger.frames(6);
+    const pass=()=>trigger.ev(()=>window.__forge.canStand(0,-3.09));
+    check("closed gate blocks entry",!await pass(),await trigger.forge());
+    await trigger.ev(()=>window.__nswpTest.teleport(1.5,1));
+    check("director lifts gate and extinguishes fire",await trigger.until(async()=>await pass()&&await trigger.ev(()=>window.__forge.effects().quenched===1),12000),await trigger.ev(()=>window.__forge.effects()));
+    await trigger.shot("pump-dusk");
+    check("trigger scene clean",!trigger.errors.length,trigger.errors.slice(0,4));
+    await ctx.close();
+    const baseline=JSON.parse(readFileSync(join(DIST,"pump-house.json"),"utf8"));
+    delete baseline.studio.effects;
+    delete baseline.studio.paint.effects;
+    delete baseline.studio.decals;
+    files.set("/recipes/basic.json",JSON.stringify(baseline));
+    for(const enabled of [false,true]){
+    const vr=await context(true),stereo=await open(vr,enabled?"?recipe=/pump-house.json":"?recipe=/recipes/basic.json");
+    await stereo.page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
+    await stereo.ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
+    await stereo.page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
+    if(!await stereo.until(()=>stereo.ev(()=>window.__nswpTest.state.xr==="presenting")))throw Error("No XR");
+    await stereo.ev(()=>window.__nswpTest.controls.run("vr-performance"));
+    await stereo.frames(15);
+    const reading=await stereo.until(()=>stereo.ev(()=>window.__forge.performance()),5000);
+    const variant=enabled?"full":"baseline";
+    results[variant]=reading;
+    check(variant+" stereo pump measured",reading?.calls>0&&reading.triangles>0&&reading.views===(STEREO||process.argv.includes("--stereo")?2:1),reading);
+    check(variant+" stereo render clean",!stereo.errors.length,stereo.errors.slice(0,3));
+    await vr.close();
+    }
+    return;
+  }
   if (process.argv.includes("--finishes")) {
     const ctx=await context(), h=await open(ctx), {page,ev,frames,shot}=h;
     const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});

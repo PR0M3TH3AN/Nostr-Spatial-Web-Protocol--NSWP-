@@ -6,6 +6,7 @@ import {readRanger,type Ranger} from "../ranger.js";
 import {decodeGameLayout,type GameLayout} from "../../../../packages/sdk/src/ui/game-layout.js";
 import {apron} from "./basins.js";
 import {climate,type Climate} from "../environment.js";
+import {sites,type Site} from "../fx-data.js";
 import {decals,type Decal} from "../decal-data.js";
 import {zones,type Zone} from "../zones.js";
 import {signs,type Sign} from "../signs.js";
@@ -134,6 +135,7 @@ export interface Studio {
   entities?: Entity[];
   signs?:Sign[];
   models?:Asset[];
+  effects?:Site[];
   decals?:Decal[];
   zones?:Zone[];
   visitors?: Policy;
@@ -236,6 +238,7 @@ export function layout(input: unknown): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
   const joints = links(blocks, s.joints);
+  const effects=sites(s.effects);
   const stickers=decals(s.decals);
   const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
   const planting=plants(s.plants), strokes=marks(s.marks);
@@ -243,6 +246,7 @@ export function layout(input: unknown): Studio {
     ...(s.models===undefined?{}:{models:readAssets(s.models)}),
     ...(placed ? {entities:placed} : {}),
     ...(volumes?{zones:volumes}:{}),
+    ...(effects?{effects}:{}),
     ...(stickers?{decals:stickers}:{}),
     ...(panels?{signs:panels}:{}),
     ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),

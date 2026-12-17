@@ -1,0 +1,158 @@
+import { it, expect } from "vitest";
+import * as T from "three";
+import { pumpHouse } from "../src/pump.js";
+import { pumpCollection, encodeKit, decodeKit } from "../src/catalog.js";
+import { channels, site, sites, readEffects, preset, type Pack } from "../src/fx-data.js";
+import { capacity, Particles } from "../src/particles.js";
+import { encodeMap, PackedMaps } from "../src/packed-maps.js";
+import { spread, maskTest, contains } from "../src/spread.js";
+import { Motion } from "../src/timeline.js";
+import { applyEdit, difference } from "../src/collaboration.js";
+import { stateRoot } from "../src/voxel/recipe.js";
+import { checked } from "../src/library.js";
+import { PlacedModels } from "../src/studio-instances.js";
+import { lantern } from "../src/studio-model.js";
+import { putModel } from "../src/studio-assets.js";
+import { lift } from "../src/timeline.js";
+import { LocalReflection } from "../src/local-reflection.js";
+
+it("keeps the pump layout, timeline, controls and kit on reload and co-edit", async () => {
+  const a = pumpHouse(),
+    s = a.studio!;
+  expect(await stateRoot(checked(JSON.parse(JSON.stringify(a))))).toBe(await stateRoot(a));
+  expect(await stateRoot(pumpHouse(true))).not.toBe(await stateRoot(a));
+  const b = structuredClone(s);
+  b.effects!.pop();
+  expect(applyEdit(a, difference(s, b)).studio).toEqual(b);
+  expect(await decodeKit(await encodeKit(pumpCollection))).toEqual(pumpCollection);
+  expect(() => sites([site("Probe"), site("Probe")])).toThrow();
+  expect(() => sites([{ ...site("Paint"), path: Array(81).fill([0, 0, 0]) }])).toThrow();
+  expect(() => sites([{ ...site("Gate"), track: { ...site("Gate").track!, duration: 0 } }])).toThrow();
+  expect(() => readEffects({ recipes: { Smoke: { ...preset("Smoke"), rate: 1e9 } } })).toThrow();
+});
+it("animates one copy, keeping the model hash and static sibling", () => {
+  const group = new T.Group(),
+    models = new PlacedModels(group),
+    lamp = lantern();
+  const pose = { x: 0, y: 4000, z: 0, scale: 100, yaw: 0 };
+  const assets = putModel(putModel(undefined, lamp, pose), lamp, { ...pose, x: 1000, liftMm: 500, track: lift, channel: 1 });
+  const mesh = () => group.children[0] as T.InstancedMesh;
+  models.apply(assets, () => 4);
+  models.animate(4, true, () => true);
+  expect(mesh().instanceMatrix.array[13]).toBe(4);
+  expect(mesh().instanceMatrix.array[29]).toBe(7.5);
+  models.animate(0, false, () => false);
+  expect(mesh().instanceMatrix.array[29]).toBe(4.5);
+  models.animate(0, false, () => false, assets[0].poses[1], 50);
+  expect(mesh().instanceMatrix.array[29]).toBe(6);
+  models.animate(0.01, true, () => false);
+  expect(mesh().instanceMatrix.array[29]).toBe(4.5);
+  expect(assets[0].poses[1].y).toBe(4000);
+});
+it("uses all seven embedded texture inputs and rejects corrupt and oversized packs", async () => {
+  const p: Pack = { slot: "gray", maps: {}, mix: 100, repeat: 1500 };
+  for (const key of channels) p.maps[key] = encodeMap(new Uint8ClampedArray(4096).fill(123), key);
+  const copy = structuredClone(pumpCollection);
+  copy.paint.effects!.pack = p;
+  copy.paint.effects!.marks = { Crack: "Impact" };
+  copy.paint.effects!.stamp = sites([{ ...site("Paint"), path: [[10, 0, 400]] }])![0];
+  const code = await encodeKit(copy);
+  expect(code.length).toBeLessThan(24576);
+  expect(await decodeKit(code)).toEqual(copy);
+  const maps = new PackedMaps();
+  maps.set(p);
+  expect(maps.uniforms.fgMaps.value?.image.data?.length).toBe(12288);
+  maps.set();
+  expect(maps.uniforms.fgMaps.value).toBeNull();
+  p.maps.Color = "bad";
+  await expect(encodeKit(copy)).rejects.toThrow();
+  p.maps.Color = "x".repeat(24576);
+  await expect(encodeKit(copy)).rejects.toThrow();
+});
+it("spreads around a barrier, stops at a sealed cut and follows active gates", () => {
+  const s = { ...site("Paint"), w: 1800, path: [[4000, 0, 0]] };
+  const mask = { ...site("Mask"), x: 2000, w: 480, d: 650, channel: 3 };
+  const path = spread(
+    s,
+    maskTest([mask], () => true),
+  );
+  expect(path.some((p) => p.point.x > 3.8)).toBe(true);
+  expect(path.every((p) => !contains(mask, p.point))).toBe(true);
+  mask.d = 3000;
+  expect(
+    spread(
+      s,
+      maskTest([mask], () => true),
+    ).every((p) => p.point.x < 2),
+  ).toBe(true);
+  expect(
+    spread(
+      s,
+      maskTest([mask], () => false),
+    ).some((p) => p.point.x > 3.8),
+  ).toBe(true);
+  for (const shape of ["Box", "Sphere", "Cylinder"] as const) {
+    const keep = { ...mask, shape, inside: true };
+    expect(maskTest([keep], () => true)(new T.Vector3(2, 0, 0))).toBe(true);
+    expect(maskTest([keep], () => true)(new T.Vector3(0, 0, 0))).toBe(false);
+  }
+});
+it("moves collision, interpolates preview without mutating starting pose and feathers a traveling gust", () => {
+  const gate = site("Gate"),
+    m = new Motion(gate, new T.Vector3(0, 1.1, 0));
+  expect(m.clear(0, 0, 0, 1.6)).toBe(false);
+  m.update(0, false, 0.5);
+  expect(m.target.y).toBeCloseTo(2.6);
+  m.update(3, true);
+  expect(m.clear(0, 0, 0, 1.6)).toBe(true);
+  m.update(3, false);
+  expect(m.target.y).toBeCloseTo(1.1);
+  const g = new Motion(site("Gust"), new T.Vector3());
+  expect(g.weight(new T.Vector3(1.2, 0, 0))).toBeLessThan(0.4);
+  g.update(3, true);
+  expect(g.weight(new T.Vector3(5, 0, 0))).toBeGreaterThan(0.5);
+  expect(g.weight(new T.Vector3())).toBe(0);
+});
+it("recycles impacts in a single bounded batch, clips live sprites and expires them", () => {
+  const batch = new Particles();
+  for (let i = 0; i < 100; i++) batch.emit({}, "Chips", new T.Vector3(), undefined, 32, i);
+  batch.tick(0.01, 0, 0);
+  expect(batch.count).toBe(capacity);
+  batch.tick(0.01, 0, 0, () => false);
+  expect(batch.count).toBe(0);
+  batch.emit({}, "Fire", new T.Vector3());
+  batch.tick(6, 0, 0);
+  expect(batch.count).toBe(0);
+});
+it("publishes only a complete cube and restores XR even on interrupted capture", () => {
+  const p = new LocalReflection(),
+    model = new T.Group(),
+    site0 = site("Probe");
+  const renderer = {
+    xr: { enabled: true },
+    shadowMap: { enabled: true },
+    getRenderTarget: () => null,
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    setRenderTarget() {},
+    clear() {},
+    render() {},
+  };
+  const step = () => p.step(renderer as unknown as T.WebGLRenderer, model, 1, () => [], 0);
+  p.schedule(site0);
+  for (let i = 0; i < 5; i++) step();
+  expect(p.uniforms.roomReady.value).toBe(false);
+  step();
+  step();
+  expect(p.faces).toBe(6);
+  const live = p.uniforms.roomCube.value;
+  p.schedule(site0);
+  renderer.render = () => {
+    throw Error("lost");
+  };
+  step();
+  expect(p.uniforms.roomCube.value).toBe(live);
+  expect(renderer.xr.enabled && renderer.shadowMap.enabled).toBe(true);
+  p.schedule();
+  expect(p.uniforms.roomCube.value).toBeNull();
+});

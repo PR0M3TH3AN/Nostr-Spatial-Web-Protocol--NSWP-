@@ -1,0 +1,691 @@
+import type { UiAction } from "nswp-sdk/ui";
+import type { WorldKit } from "../../shared/world.js";
+import type { Forge } from "./forge.js";
+import type { Studio } from "./voxel/studio.js";
+import { original } from "./catalog.js";
+import { designs } from "./decal-data.js";
+import { readStamp } from "./appearance-tools.js";
+import { encodeMap } from "./packed-maps.js";
+import type { Pose } from "./studio-assets.js";
+import { lift, type Track } from "./timeline.js";
+import {
+  site,
+  types,
+  volumes,
+  surfaces,
+  tones,
+  defaults,
+  bursts,
+  behaviors,
+  preset,
+  shapes,
+  panes,
+  glazing,
+  lighting,
+  channels,
+  type Channel,
+  type Pack,
+  type Site,
+  type Effects,
+  type Surface,
+  type Slot,
+} from "./fx-data.js";
+
+export function effectTools(
+  f: Forge,
+  c: WorldKit["controls"],
+  add: (a: UiAction) => void,
+  change: (fn: (s: Studio) => void) => Promise<void>,
+) {
+  const fx = f.fx,
+    b = f.blockout;
+  let tab = "Place",
+    slot: Slot = "gray",
+    channel: Channel = "Color",
+    surface: Surface = "Concrete";
+  const tabs = ["Place", "Particles", "Timeline", "Impact", "Glass", "Light", "Maps"];
+  const cur = () => fx.current;
+  const open = () => b.tool === "effect";
+  const cycle = <T>(a: readonly T[], v: T) => a[(a.indexOf(v) + 1) % a.length];
+  const edit = (patch: Partial<Site>) => {
+    if (fx.selected < 0) {
+      Object.assign(fx.draft, patch);
+      c.add();
+      return;
+    }
+    return change((s) => Object.assign(s.effects![fx.selected], patch));
+  };
+  const tune = (patch: Partial<Effects>) =>
+    change((s) => {
+      const p = s.paint ?? original;
+      s.paint = { ...p, effects: { ...p.effects, ...patch } };
+    });
+  const recipe = () => fx.palette.recipes?.[cur().burst] ?? preset(cur().burst);
+  const update = (patch: Partial<ReturnType<typeof recipe>>) =>
+    tune({ recipes: { ...fx.palette.recipes, [cur().burst]: { ...recipe(), ...patch } } });
+  const glass = () => fx.palette.glass ?? glazing;
+  const light = () => fx.palette.light ?? lighting;
+  const response = () => fx.palette.responses?.[surface] ?? defaults[surface];
+  const updateHit = (patch: Partial<ReturnType<typeof response>>) =>
+    tune({ responses: { ...fx.palette.responses, [surface]: { ...response(), ...patch } } });
+  const track = () => (fx.pose ? (fx.pose.track ?? lift) : (cur().track ?? lift));
+  const poseEdit = (patch: Partial<Pose>) =>
+    change((s) => {
+      const pose = s.models!.flatMap((m) => m.poses)[fx.poseIndex];
+      Object.assign(pose, patch);
+    });
+  const motion = (patch: Partial<Track>) => (fx.pose ? poseEdit : edit)({ track: { ...track(), ...patch } });
+  const pack = (): Pack => fx.palette.pack ?? { slot: "gray", repeat: 1000, mix: 100, maps: {} };
+  const page = (name: string) => {
+    if (name !== "Timeline") fx.poseIndex = -1;
+    tab = name;
+    fx.testing = name === "Impact";
+    fx.preview = undefined;
+    if (!open()) f.setMode("off", "effect");
+    c.add();
+  };
+  add({
+    id: "fg-fx",
+    label: "Effects & timeline",
+    on: open,
+    act() {
+      page("Place");
+    },
+  });
+  for (const name of tabs)
+    add({
+      id: "fg-fx-tab-" + name,
+      hidden: () => !open(),
+      label: name,
+      on: () => tab === name,
+      act() {
+        page(name);
+      },
+    });
+  let group = "Place";
+  const row = (id: string, label: UiAction["label"], act: UiAction["act"], show = () => true, on?: () => boolean) => {
+    const key = group;
+    add({ id: "fg-fx-" + id, label, act, on, hidden: () => !open() || tab !== key || !show() });
+  };
+  const slider = (
+    id: string,
+    label: string,
+    get: () => number,
+    set: (n: number) => void | Promise<void>,
+    min: number,
+    max: number,
+    unit = "",
+    when = () => true,
+  ) => {
+    const key = group;
+    add({
+      id: "fg-fx-" + id,
+      label,
+      kind: "slider",
+      hidden: () => !open() || tab !== key || !when(),
+      slider: { value: () => get() - min, max: () => max - min, text: () => get() + unit },
+      act(value) {
+        const v = Number(value) + min;
+        if (Number.isInteger(v) && v >= min && v <= max) return set(v);
+      },
+    });
+  };
+  const color = (id: string, label: string, get: () => number, set: (n: number) => void | Promise<void>) => {
+    const key = group;
+    add({
+      id: "fg-fx-color-" + id,
+      kind: "field",
+      hidden: () => !open() || tab !== key,
+      label: () => label + " #" + get().toString(16).padStart(6, "0"),
+      act(v) {
+        if (v && /^#?[a-f0-9]{6}$/i.test(v)) return set(parseInt(v.replace("#", ""), 16));
+      },
+    });
+  };
+  add({
+    id: "fg-fx-item",
+    hidden: () => !open() || !fx.list.length,
+    label: () =>
+      fx.selected < 0 ? "Select placed effect" : fx.selected + 1 + " / " + fx.list.length + " · " + cur().kind + " ›",
+    act() {
+      fx.poseIndex = -1;
+      fx.selected = (fx.selected + 1) % fx.list.length;
+      fx.preview = undefined;
+      c.add();
+    },
+  });
+  row(
+    "save-stamp",
+    () => "Capture " + cur().kind + " in kit",
+    () => tune({ stamp: { ...cur(), x: 0, y: 0, z: 0 } }),
+  );
+  row(
+    "use-stamp",
+    () => "Use kit " + fx.palette.stamp?.kind,
+    () => {
+      fx.selected = -1;
+      fx.draft = structuredClone(fx.palette.stamp!);
+      c.add();
+    },
+    () => !!fx.palette.stamp,
+  );
+  const select = (kind: Site["kind"]) => {
+    fx.draft = site(kind);
+    fx.selected = -1;
+    fx.preview = undefined;
+    page("Place");
+  };
+  for (const kind of types)
+    row(
+      "new-" + kind,
+      kind === "Paint"
+        ? "Paint particles"
+        : kind === "Gust"
+          ? "Wind volume"
+          : kind === "Probe"
+            ? "Reflection probe"
+            : kind,
+      () => select(kind),
+      () => true,
+      () => cur().kind === kind && fx.selected < 0,
+    );
+  row(
+    "copy",
+    "Duplicate as brush",
+    () => {
+      fx.draft = structuredClone(cur());
+      fx.selected = -1;
+      c.add();
+    },
+    () => fx.selected >= 0,
+  );
+  row(
+    "remove",
+    "Remove selected",
+    () =>
+      change((s) => {
+        s.effects!.splice(fx.selected, 1);
+        fx.selected = -1;
+      }),
+    () => fx.selected >= 0,
+  );
+  row(
+    "bake",
+    () => "Bake room · " + fx.probe.status,
+    () => fx.bake(),
+    () => fx.list.some((p) => p.kind === "Probe"),
+  );
+  const emitter = () => cur().kind === "Paint" || cur().kind === "Emitter";
+  const mask = () => cur().kind === "Mask";
+  const gust = () => cur().kind === "Gust";
+  row(
+    "mask",
+    () => "Shape · " + (cur().shape ?? "Box"),
+    () => edit({ shape: cycle(volumes, cur().shape ?? "Box") }),
+    mask,
+  );
+  row(
+    "inside",
+    () => (cur().inside ? "Keep inside" : "Exclude inside"),
+    () => edit({ inside: !cur().inside }),
+    mask,
+  );
+  slider(
+    "feather",
+    "Feather",
+    () => cur().feather ?? 35,
+    (v) => edit({ feather: v }),
+    0,
+    100,
+    "%",
+    gust,
+  );
+  slider(
+    "force",
+    "Gust strength",
+    () => cur().force ?? 80,
+    (v) => edit({ force: v }),
+    0,
+    100,
+    "%",
+    gust,
+  );
+  slider(
+    "width",
+    "Width / brush diameter",
+    () => cur().w,
+    (v) => edit({ w: v }),
+    100,
+    32000,
+    " mm",
+    () => cur().kind !== "Emitter",
+  );
+  slider(
+    "height",
+    "Height / lamp range",
+    () => cur().h,
+    (v) => edit({ h: v }),
+    100,
+    24000,
+    " mm",
+    () => !emitter(),
+  );
+  slider(
+    "depth",
+    "Depth",
+    () => cur().d,
+    (v) => edit({ d: v }),
+    100,
+    32000,
+    " mm",
+    () => !emitter() && !["Lamp", "Glass"].includes(cur().kind),
+  );
+  slider(
+    "yaw",
+    "Turn",
+    () => cur().yaw,
+    (v) => edit({ yaw: v }),
+    0,
+    359,
+    "°",
+    () => !["Lamp", "Probe", "Emitter", "Paint"].includes(cur().kind),
+  );
+  for (const axis of ["x", "y", "z"] as const)
+    slider(
+      "pos-" + axis,
+      "Start " + axis.toUpperCase(),
+      () => cur()[axis],
+      (v) => edit({ [axis]: v }),
+      axis === "y" ? -8000 : -32000,
+      axis === "y" ? 24000 : 32000,
+      " mm",
+      () => fx.selected >= 0,
+    );
+  group = "Particles";
+  row(
+    "pick-emitter",
+    "New emitter",
+    () => select("Emitter"),
+    () => !emitter(),
+  );
+  row(
+    "pick-brush",
+    "New painted patch",
+    () => select("Paint"),
+    () => !emitter(),
+  );
+  row(
+    "burst",
+    () => "Recipe · " + cur().burst,
+    () => edit({ burst: cycle(bursts, cur().burst) }),
+    emitter,
+  );
+  row(
+    "mode",
+    () => "Playback · " + cur().mode,
+    () => edit({ mode: cycle(behaviors, cur().mode) }),
+    () => cur().kind === "Emitter",
+  );
+  row(
+    "pause",
+    () => (fx.paused ? "Play" : "Pause"),
+    () => {
+      fx.paused = !fx.paused;
+      c.add();
+    },
+  );
+  row("restart", "Restart", () => fx.restart());
+  row(
+    "solo",
+    "Solo selected",
+    () => {
+      fx.solo = !fx.solo;
+      fx.restart();
+      c.add();
+    },
+    () => fx.selected >= 0 && emitter(),
+    () => fx.solo,
+  );
+  slider(
+    "growth",
+    "Spread · 0 fills instantly",
+    () => cur().growth ?? 1200,
+    (v) => edit({ growth: v }),
+    0,
+    10000,
+    " mm/s",
+    () => cur().kind === "Paint",
+  );
+  row(
+    "shape",
+    () => "Source · " + recipe().shape,
+    () => update({ shape: cycle(shapes, recipe().shape) }),
+    emitter,
+  );
+  for (const [k, label, min, max] of [
+    ["rate", "Rate / burst", 1, 72],
+    ["life", "Lifetime (ms)", 100, 5000],
+    ["speed", "Speed (mm/s)", 0, 8000],
+    ["spread", "Spread", 0, 100],
+    ["gravity", "Gravity", -16, 16],
+    ["drag", "Drag", 0, 100],
+    ["wind", "Wind response", 0, 100],
+    ["start", "Initial size (mm)", 5, 1200],
+    ["end", "Final size (mm)", 0, 1200],
+    ["opacity", "Opacity", 0, 100],
+    ["seed", "Seed", 0, 255],
+  ] as const)
+    slider(
+      k,
+      label,
+      () => recipe()[k],
+      (v) => update({ [k]: v }),
+      min,
+      max,
+      "",
+      emitter,
+    );
+  color(
+    "start",
+    "Start",
+    () => recipe().tint,
+    (v) => update({ tint: v }),
+  );
+  color(
+    "end",
+    "End",
+    () => recipe().fade,
+    (v) => update({ fade: v }),
+  );
+  group = "Timeline";
+  row(
+    "object",
+    () =>
+      fx.pose
+        ? "Studio copy " + (fx.poseIndex + 1) + " · " + fx.pose.x + ", " + fx.pose.z + " ›"
+        : "Animate Studio copy",
+    () => {
+      const count = b.state.models!.reduce((n, m) => n + m.poses.length, 0);
+      fx.poseIndex = ((fx.poseIndex + 2) % (count + 1)) - 1;
+      fx.preview = 0;
+      c.add();
+    },
+    () => !!b.state.models?.length,
+  );
+  for (const axis of ["x","liftMm","z"] as const)
+    slider(
+      "copy-" + axis,
+      axis === "liftMm" ? "Start height above support" : "Start " + axis.toUpperCase(),
+      () => fx.pose?.[axis] ?? 0,
+      (value) => poseEdit({ [axis]: value }),
+      axis === "liftMm" ? -8000 : -32000,
+      axis === "liftMm" ? 24000 : 32000,
+      " mm",
+      () => !!fx.pose,
+    );
+  const movable = () => !!fx.pose || ["Gate", "Gust", "Emitter", "Glass", "Valve"].includes(cur().kind);
+  slider(
+    "channel",
+    "Director channel · 0 auto",
+    () => (fx.pose ? (fx.pose.channel ?? 0) : cur().channel),
+    (v) => (fx.pose ? poseEdit({ channel: v, track: track() }) : edit({ channel: v })),
+    0,
+    16,
+    "",
+    () => !!fx.pose || cur().kind !== "Probe",
+  );
+  const keyed = () => (fx.pose ? !!fx.pose.track : !!cur().track);
+  row(
+    "track",
+    "Animate position",
+    () => (fx.pose ? poseEdit : edit)({ track: keyed() ? undefined : { ...lift } }),
+    movable,
+    keyed,
+  );
+  slider(
+    "scrub",
+    "Start ◆ ───── ◆ End",
+    () => fx.preview ?? 0,
+    (v) => {
+      fx.preview = v;
+      c.add();
+    },
+    0,
+    100,
+    "%",
+    keyed,
+  );
+  for (const k of ["dx", "dy", "dz"] as const)
+    slider(
+      k,
+      "End offset " + k[1].toUpperCase(),
+      () => track()[k],
+      (v) => motion({ [k]: v }),
+      -32000,
+      32000,
+      " mm",
+      keyed,
+    );
+  slider(
+    "duration",
+    "Duration",
+    () => track().duration,
+    (v) => motion({ duration: v }),
+    100,
+    60000,
+    " ms",
+    keyed,
+  );
+  slider(
+    "delay",
+    "Delay",
+    () => track().delay,
+    (v) => motion({ delay: v }),
+    0,
+    30000,
+    " ms",
+    keyed,
+  );
+  row(
+    "ease",
+    () => track().ease,
+    () => motion({ ease: track().ease === "Smooth" ? "Linear" : "Smooth" }),
+    keyed,
+  );
+  row(
+    "reverse",
+    "Return when released",
+    () => motion({ reverse: !track().reverse }),
+    keyed,
+    () => track().reverse,
+  );
+  group = "Impact";
+  let design: (typeof designs)[number] = "Crack";
+  row(
+    "art",
+    () => "Decal slot · " + design,
+    () => {
+      design = cycle(designs, design);
+      c.add();
+    },
+  );
+  row(
+    "design",
+    () => "Draw as · " + (fx.palette.marks?.[design] ?? design),
+    () => tune({ marks: { ...fx.palette.marks, [design]: cycle(designs, fx.palette.marks?.[design] ?? design) } }),
+  );
+  row(
+    "slot",
+    () => "Target · " + slot,
+    () => {
+      slot = cycle(["gray", "orange", "ground"] as const, slot);
+      c.add();
+    },
+  );
+  row(
+    "surface",
+    () => "Surface · " + surface,
+    () => {
+      surface = cycle(surfaces, surface);
+      fx.override = surface;
+      c.add();
+    },
+  );
+  row(
+    "assign",
+    () => "Set " + slot + " to " + surface,
+    () => tune({ assign: { ...fx.palette.assign, [slot]: surface } }),
+  );
+  row(
+    "auto",
+    () => (fx.override ? "Testing " + fx.override : "Test by material"),
+    () => {
+      fx.override = fx.override ? undefined : surface;
+      c.add();
+    },
+  );
+  row(
+    "hit",
+    () => "Burst · " + response().burst,
+    () => updateHit({ burst: cycle(bursts, response().burst) }),
+  );
+  row(
+    "scar",
+    () => "Mark · " + response().mark,
+    () => updateHit({ mark: cycle([...designs, "None"], response().mark) }),
+  );
+  row(
+    "tone",
+    () => "Sound · " + response().tone,
+    () => updateHit({ tone: cycle(tones, response().tone) }),
+  );
+  slider(
+    "scar-size",
+    "Mark size",
+    () => response().size,
+    (v) => updateHit({ size: v }),
+    100,
+    5000,
+    " mm",
+  );
+  group = "Glass";
+  row("pane", "Place glass", () => select("Glass"));
+  row(
+    "style",
+    () => "Style · " + glass().style,
+    () => tune({ glass: { ...glass(), style: cycle(panes, glass().style) } }),
+  );
+  for (const [k, label, max] of [
+    ["opacity", "Opacity", 100],
+    ["rim", "Edge reflection", 100],
+    ["rough", "Roughness", 100],
+    ["ripple", "Ripple", 100],
+    ["scale", "Pattern scale", 30],
+    ["lead", "Leading", 24],
+    ["seed", "Seed", 255],
+  ] as const)
+    slider(
+      "glass-" + k,
+      label,
+      () => glass()[k],
+      (v) => tune({ glass: { ...glass(), [k]: v } }),
+      k === "scale" ? 1 : 0,
+      max,
+    );
+  color(
+    "glass",
+    "Glass",
+    () => glass().tint,
+    (tint) => tune({ glass: { ...glass(), tint } }),
+  );
+  group = "Light";
+  row(
+    "shadow",
+    "Cached spotlight shadow",
+    () => tune({ light: { ...light(), shadow: 1 - light().shadow } }),
+    () => true,
+    () => !!light().shadow,
+  );
+  for (const [k, label, max] of [
+    ["power", "Power", 200],
+    ["falloff", "Soft edge", 100],
+    ["shine", "Brass reflection", 100],
+  ] as const)
+    slider(
+      "light-" + k,
+      label,
+      () => light()[k],
+      (v) => tune({ light: { ...light(), [k]: v } }),
+      0,
+      max,
+    );
+  color(
+    "lamp",
+    "Lamp",
+    () => light().tint,
+    (tint) => tune({ light: { ...light(), tint } }),
+  );
+  color(
+    "brass",
+    "Valve",
+    () => light().brass,
+    (brass) => tune({ light: { ...light(), brass } }),
+  );
+  group = "Maps";
+  row(
+    "map-slot",
+    () => "Finish · " + pack().slot,
+    () => tune({ pack: { ...pack(), slot: pack().slot === "gray" ? "orange" : "gray" } }),
+  );
+  row(
+    "map-channel",
+    () => "Map · " + channel,
+    () => {
+      channel = cycle(channels, channel);
+      c.add();
+    },
+  );
+  add({
+    id: "fg-fx-import",
+    kind: "file",
+    accept: ["image"],
+    hidden: () => !open() || tab !== "Maps",
+    label: () => (pack().maps[channel] ? "Replace " : "Import ") + channel + " PNG",
+    async act(_, file) {
+      if (!file) return;
+      const before = b.state,
+        k = channel;
+      try {
+        const code = encodeMap(await readStamp(file, 32), k);
+        if (b.state !== before) throw Error("World changed. Import again.");
+        await tune({ pack: { ...pack(), maps: { ...pack().maps, [k]: code } } });
+      } catch (e) {
+        f.refuse((e as Error).message);
+      }
+    },
+  });
+  slider(
+    "tile",
+    "Repeat width",
+    () => pack().repeat,
+    (v) => tune({ pack: { ...pack(), repeat: v } }),
+    100,
+    8000,
+    " mm",
+  );
+  slider(
+    "mix",
+    "Mix",
+    () => pack().mix,
+    (v) => tune({ pack: { ...pack(), mix: v } }),
+    0,
+    100,
+    "%",
+  );
+  row(
+    "clear-map",
+    "Remove map",
+    () => tune({ pack: { ...pack(), maps: { ...pack().maps, [channel]: undefined } } }),
+    () => !!pack().maps[channel],
+  );
+}

@@ -167,11 +167,12 @@ export class Atmosphere {
     }
     if (this.dome.visible && motion) this.uniforms.drift.value.addScaledVector(this.velocity, dt);
   }
+  localShadow=false;
   before(renderer: T.WebGLRenderer, overview: boolean) {
     const enabled = this.requested && !overview && this.model.visible;
     if (enabled && !this.sun.castShadow) this.invalidate();
     this.sun.castShadow = enabled;
-    if (!enabled) {
+    if (!enabled && !this.localShadow) {
       if (this.ownsEnable) {
         renderer.shadowMap.enabled = false;
         this.ownsEnable = false;

@@ -1,0 +1,311 @@
+import { track, lift, type Track } from "./timeline.js";
+import { designs, type Decal } from "./decal-data.js";
+
+// Values are integer millimetres, degrees or percentages. Nothing in a kit runs code.
+export const surfaces = ["Concrete", "Plaster", "Metal", "Earth", "Water", "Timber", "Glass"] as const;
+export const bursts = [
+  "Chips",
+  "Dust",
+  "Sparks",
+  "Dirt",
+  "Splash",
+  "Fire",
+  "Smoke",
+  "Embers",
+  "Steam",
+  "Shards",
+] as const;
+export const tones = ["Knock", "Ring", "Splash", "Crackle", "Off"] as const;
+export type Surface = (typeof surfaces)[number];
+export type Burst = (typeof bursts)[number];
+export type Response = { burst: Burst; mark: Decal["kind"] | "None"; tone: (typeof tones)[number]; size: number };
+export const defaults: Record<Surface, Response> = {
+  Concrete: { burst: "Chips", mark: "Impact", tone: "Knock", size: 180 },
+  Plaster: { burst: "Dust", mark: "Lath", tone: "Knock", size: 720 },
+  Metal: { burst: "Sparks", mark: "Scuff", tone: "Ring", size: 140 },
+  Earth: { burst: "Dirt", mark: "Damp", tone: "Knock", size: 320 },
+  Water: { burst: "Splash", mark: "None", tone: "Splash", size: 420 },
+  Timber: { burst: "Chips", mark: "Crack", tone: "Knock", size: 260 },
+  Glass: { burst: "Shards", mark: "Crack", tone: "Ring", size: 380 },
+};
+export const shapes = ["Point", "Disc", "Box", "Cone"] as const;
+export const panes = ["Clear", "Smoked", "Frosted", "Ribbed", "Stained"] as const;
+export const types = ["Emitter", "Probe", "Glass", "Lamp", "Valve", "Paint", "Mask", "Gate", "Gust"] as const;
+export const behaviors = ["Loop", "Burst", "Triggered"] as const;
+export const volumes = ["Box", "Cylinder", "Sphere"] as const;
+export type Site = {
+  track?: Track;
+  feather?: number;
+  force?: number;
+  shape?: (typeof volumes)[number];
+  inside?: boolean;
+  path?: number[][];
+  growth?: number;
+  kind: (typeof types)[number];
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  w: number;
+  h: number;
+  d: number;
+  channel: number;
+  burst: Burst;
+  mode: (typeof behaviors)[number];
+};
+export function site(kind: Site["kind"]): Site {
+  const [w, h, d] =
+    kind === "Gate"
+      ? [1500, 2200, 140]
+      : kind === "Gust"
+        ? [2500, 2500, 2500]
+        : kind === "Mask"
+          ? [1000, 2000, 1000]
+          : kind === "Paint"
+            ? [1800, 1000, 1800]
+            : kind === "Probe"
+              ? [8000, 4000, 8000]
+              : kind === "Glass"
+                ? [1800, 1400, 100]
+                : kind === "Lamp"
+                  ? [3000, 5000, 3000]
+                  : [700, 700, 700];
+  return {
+    ...(kind === "Gate" ? { track: { ...lift } } : kind === "Gust" ? { track: { ...lift, dx: 5000, dy: 0 } } : {}),
+    kind,
+    x: 0,
+    y: 0,
+    z: 0,
+    w,
+    h,
+    d,
+    yaw: 0,
+    channel: kind === "Gate" || kind === "Gust" ? 1 : 0,
+    burst: "Fire",
+    mode: "Loop",
+  };
+}
+export const emitter = {
+  shape: "Cone" as (typeof shapes)[number],
+  rate: 18,
+  life: 1100,
+  speed: 1400,
+  spread: 40,
+  gravity: 0,
+  drag: 15,
+  wind: 18,
+  start: 120,
+  end: 30,
+  tint: 0xff8e32,
+  fade: 0xffcf66,
+  opacity: 85,
+  seed: 1,
+};
+export function preset(id: Burst) {
+  const hot = id === "Fire" || id === "Embers" || id === "Sparks",
+    fog = id === "Smoke" || id === "Steam" || id === "Dust";
+  const tint = hot
+    ? 0xff8721
+    : id === "Splash"
+      ? 0x7fcfee
+      : id === "Dirt"
+        ? 0x825437
+        : id === "Steam"
+          ? 0xf2fcff
+          : 0xbcb2a7;
+  return {
+    ...emitter,
+    tint,
+    fade: hot ? 0xffec89 : fog ? 0xb0b5ba : 0xffffff,
+    life: fog ? 2100 : hot ? 860 : 720,
+    gravity: fog || hot ? 0 : -7,
+    start: id === "Fire" ? 320 : fog ? 170 : 48,
+    end: fog ? 570 : 18,
+    opacity: fog ? 38 : 90,
+    spread: hot ? 24 : 60,
+    speed: fog ? 600 : hot ? 1200 : 2600,
+  };
+}
+export const glazing = {
+  style: "Clear" as (typeof panes)[number],
+  tint: 0xa3d8e6,
+  opacity: 24,
+  rim: 85,
+  rough: 12,
+  ripple: 4,
+  scale: 6,
+  lead: 4,
+  seed: 3,
+};
+export const lighting = { tint: 0xffdb93, power: 75, shadow: 1, falloff: 38, brass: 0xc8903c, shine: 80 };
+export type Slot = "gray" | "orange" | "ground";
+export const channels = ["Color", "Normal", "Roughness", "Metalness", "Occlusion", "Emission", "Opacity"] as const;
+export type Channel = (typeof channels)[number];
+export type Pack = { slot: "gray" | "orange"; repeat: number; mix: number; maps: Partial<Record<Channel, string>> };
+export function packData(p: Pack) {
+  const maps: Pack["maps"] = {};
+  for (const c of channels) {
+    const code = p.maps[c];
+    if (code === undefined) continue;
+    const size = c === "Color" || c === "Normal" ? 3072 : 1024;
+    if (
+      typeof code !== "string" ||
+      code.length !== Math.ceil(size / 3) * 4 ||
+      atob(code).length !== size ||
+      btoa(atob(code)) !== code
+    )
+      throw Error("Damaged texture channel.");
+    maps[c] = code;
+  }
+  return {
+    slot: pick(["gray", "orange"] as const, p.slot),
+    repeat: n(p.repeat, 100, 8000),
+    mix: n(p.mix, 0, 100),
+    maps,
+  };
+}
+export type Effects = {
+  marks?: Partial<Record<Decal["kind"], Decal["kind"]>>;
+  stamp?: Site;
+  pack?: Pack;
+  assign?: Partial<Record<Slot, Surface>>;
+  responses?: Partial<Record<Surface, Response>>;
+  recipes?: Partial<Record<Burst, typeof emitter>>;
+  glass?: typeof glazing;
+  light?: typeof lighting;
+};
+function n(x: number, min: number, max: number) {
+  if (!Number.isSafeInteger(x) || x < min || x > max) throw Error("Effect setting outside limits.");
+  return x || 0;
+}
+function pick<T extends string>(names: readonly T[], s: T) {
+  if (!names.includes(s)) throw Error("Unknown effect option.");
+  return s;
+}
+export function sites(list?: Site[]) {
+  if (list === undefined) return;
+  if (!Array.isArray(list) || list.length > 24) throw Error("Use up to 24 effects.");
+  if (!list.length) return;
+  for (const k of ["Probe", "Lamp"])
+    if (list.filter((p) => p.kind === k).length > 1) throw Error("Move the existing " + k + " first.");
+  if (list.filter((p) => p.kind === "Paint").length > 6 || list.filter((p) => p.kind === "Mask").length > 8)
+    throw Error("Use up to six strokes and eight masks.");
+  return list.map((p): Site => {
+    if (
+      p.path !== undefined &&
+      (!Array.isArray(p.path) || p.path.length > 80 || p.path.some((q) => !Array.isArray(q) || q.length !== 3))
+    )
+      throw Error("Invalid painted path.");
+    if (p.track && !["Gate", "Gust", "Valve", "Glass", "Emitter"].includes(p.kind)) throw Error("Static effect.");
+    return {
+      ...(p.track ? { track: track(p.track) } : {}),
+      ...(p.kind === "Gust" ? { force: n(p.force ?? 80, 0, 100), feather: n(p.feather ?? 35, 0, 100) } : {}),
+      ...(p.kind === "Mask" ? { shape: pick(volumes, p.shape ?? "Box"), inside: p.inside === true } : {}),
+      ...(p.kind === "Paint"
+        ? { growth: n(p.growth ?? 1200, 0, 10000), path: (p.path ?? []).map((q) => q.map((v) => n(v, -64000, 64000))) }
+        : {}),
+      kind: pick(types, p.kind),
+      x: n(p.x, -32000, 32000),
+      y: n(p.y, -8000, 24000),
+      z: n(p.z, -32000, 32000),
+      yaw: n(p.yaw, 0, 359),
+      w: n(p.w, 100, 32000),
+      h: n(p.h, 100, 24000),
+      d: n(p.d, 100, 32000),
+      channel: n(p.channel, 0, 16),
+      burst: pick(bursts, p.burst),
+      mode: pick(behaviors, p.mode),
+    };
+  });
+}
+export function readEffects(o: Effects) {
+  if (!o || typeof o !== "object" || Array.isArray(o)) throw Error("Invalid effect kit.");
+  const e: Effects = {};
+  if (o.stamp) {
+    const sample = sites([{ ...o.stamp, x: 0, y: 0, z: 0 }])![0];
+    e.stamp = sample;
+  }
+  for (const k of designs) {
+    const mapped = o.marks?.[k];
+    if (mapped !== undefined) (e.marks ??= {})[k] = pick(designs, mapped);
+  }
+  if (o.pack !== undefined) e.pack = packData(o.pack);
+  for (const key of ["gray", "orange", "ground"] as const) {
+    const v = o.assign?.[key];
+    if (v !== undefined) (e.assign ??= {})[key] = pick(surfaces, v);
+  }
+  for (const key of surfaces) {
+    const r = o.responses?.[key];
+    if (r)
+      (e.responses ??= {})[key] = {
+        burst: pick(bursts, r.burst),
+        mark: pick([...designs, "None"], r.mark),
+        tone: pick(tones, r.tone),
+        size: n(r.size, 100, 5000),
+      };
+  }
+  for (const key of bursts) {
+    const p = o.recipes?.[key];
+    if (p)
+      (e.recipes ??= {})[key] = {
+        shape: pick(shapes, p.shape),
+        rate: n(p.rate, 1, 72),
+        life: n(p.life, 100, 5000),
+        speed: n(p.speed, 0, 8000),
+        spread: n(p.spread, 0, 100),
+        gravity: n(p.gravity, -16, 16),
+        drag: n(p.drag, 0, 100),
+        wind: n(p.wind, 0, 100),
+        start: n(p.start, 5, 1200),
+        end: n(p.end, 0, 1200),
+        tint: n(p.tint, 0, 0xffffff),
+        fade: n(p.fade, 0, 0xffffff),
+        opacity: n(p.opacity, 0, 100),
+        seed: n(p.seed, 0, 255),
+      };
+  }
+  const g = o.glass,
+    l = o.light;
+  if (g)
+    e.glass = {
+      style: pick(panes, g.style),
+      tint: n(g.tint, 0, 0xffffff),
+      opacity: n(g.opacity, 0, 100),
+      rim: n(g.rim, 0, 100),
+      rough: n(g.rough, 0, 100),
+      ripple: n(g.ripple, 0, 100),
+      scale: n(g.scale, 1, 30),
+      lead: n(g.lead, 0, 24),
+      seed: n(g.seed, 0, 255),
+    };
+  if (l)
+    e.light = {
+      tint: n(l.tint, 0, 0xffffff),
+      power: n(l.power, 0, 200),
+      shadow: n(l.shadow, 0, 1),
+      falloff: n(l.falloff, 0, 100),
+      brass: n(l.brass, 0, 0xffffff),
+      shine: n(l.shine, 0, 100),
+    };
+  return e;
+}
+export const pumpKit: Effects = {
+  stamp: {
+    ...site("Paint"),
+    w: 1250,
+    growth: 850,
+    path: [
+      [1300, 0, 0],
+      [1900, 0, 350],
+      [2700, 0, 0],
+      [3500, 0, 0],
+    ],
+  },
+  assign: { gray: "Plaster", orange: "Metal", ground: "Earth" },
+  glass: { ...glazing, style: "Stained", opacity: 72 },
+  light: lighting,
+  recipes: {
+    Steam: { ...preset("Steam"), rate: 8, opacity: 24 },
+    Fire: { ...preset("Fire"), tint: 0xff8b16, fade: 0xce2403, start: 530, end: 95, life: 1300, rate: 36, speed: 1100 },
+  },
+};

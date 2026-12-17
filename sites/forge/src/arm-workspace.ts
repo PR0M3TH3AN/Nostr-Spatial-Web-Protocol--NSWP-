@@ -19,7 +19,7 @@ const pageNames: Record<string, string> = {
   paint: "Paint",
   plants: "Plant",
 };
-const tools: Record<string, string> = { spawn: "Entities", zone: "Volumes", sign: "Signs", add: "Raise" };
+const tools: Record<string, string> = { effect:"Effects",spawn: "Entities", zone: "Volumes", sign: "Signs", add: "Raise" };
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Only the property list scrolls. All coordinates are in logical pixels, including

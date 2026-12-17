@@ -1,3 +1,5 @@
+import {PackedMaps} from "./packed-maps.js";
+import {LocalReflection,reflectionGLSL} from "./local-reflection.js";
 import * as T from "three";
 import { slots, textures, type Finishes } from "./environment.js";
 
@@ -6,6 +8,8 @@ import { MaterialAtlas } from "./material-atlas.js";
 // Only the dominant recipe at a point is
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
+  readonly maps=new PackedMaps();
+  reflection?:LocalReflection;
   atlas = new MaterialAtlas();
   private knobs = slots.map(() => new T.Vector4());
   private freq = slots.map(() => new T.Vector2());
@@ -59,7 +63,7 @@ export class CoatingShader {
     }
   }
   bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture) {
-    Object.assign(shader.uniforms, {
+    Object.assign(shader.uniforms, this.reflection?.uniforms,this.maps.uniforms, {
       coatStack: this.atlas.texture,
       coatReady: { value: this.atlas.ready },
       coatTile: { value: this.tile },
@@ -74,6 +78,9 @@ export class CoatingShader {
     });
     shader.fragmentShader =
       `
+     ${this.reflection?reflectionGLSL:""}
+     uniform highp sampler2DArray fgMaps;
+     uniform vec4 fgPack;
      uniform vec4 coatK[${slots.length}],coatL[${slots.length}];
      uniform vec3 coatSky;
      uniform vec4 coatPattern[${slots.length}],coatTint[${slots.length}];
@@ -119,10 +126,10 @@ export class CoatingShader {
       shader.fragmentShader.replace(
         "#include <opaque_fragment>",
         `
-     if(coatOn&&finishLight.w>.5){
+     if(finishLight.w>.5){
        vec3 v=normalize(vViewPosition);
        float rim=pow(clamp(1.-abs(dot(v,normal)),0.,1.),3.);
-       outgoingLight=mix(outgoingLight,coatSky,finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
+       outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky)":"coatSky"},finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
        #if NUM_DIR_LIGHTS > 0
        vec3 halfV=normalize(v+directionalLights[0].direction);
        float shine=pow(max(dot(halfV,normal),0.),mix(136.,6.,finishLight.x));
