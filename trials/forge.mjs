@@ -28,7 +28,7 @@ import {
   saveAddress,
   sealSave,
   SAVE_KIND,
-  verifyEvent,
+  verifyEvent, parseItem, howHeld,
 } from "@nswp/core";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -297,6 +297,36 @@ async function studioTrial() {
       await run("fg-tab-studio");
       const start = await scene();
       check("wrist opens turntable", start.visible && !start.terrain, start);
+      const position = () => ev(() => {
+        let s = window.__nswpTest.console.group;
+        while (s.parent) s = s.parent;
+        const items = s.getObjectsByProperty("name", "forge-grip-test");
+        return items.map(t => t.matrixWorld.elements[12]);
+      });
+      await run("fg-wrist-carry");
+      await run("fg-studio-held");
+      for (const side of ["right","left"]) {
+        await run("fg-studio-try-" + side);
+        const before = await position();
+        await ev(s => {window.__xr.controllers[s].position.x += .13;},side);
+        await frames(5);
+        const after = await position();
+        check(side+" controller moves one handheld Studio preview",before.length===1 && after.length===1 &&
+          Math.abs(after[0]-before[0]-.13)<.002,[before,after]);
+        await ev(s => {window.__xr.controllers[s].position.x -= .13;},side);
+      }
+      await ev(() => {window.__xr.controllers.left.quaternion.set(0,0,Math.SQRT1_2,Math.SQRT1_2);});
+      await frames(5);
+      const up = await ev(() => {
+        let s = window.__nswpTest.console.group;
+        while (s.parent) s = s.parent;
+        return s.getObjectByName("forge-grip-test")?.matrixWorld.elements[5];
+      });
+      check("side carry stays upright as the wrist rolls",Math.abs(up-1)<.001,up);
+      await ev(() => {window.__xr.controllers.left.quaternion.set(0,0,0,1);});
+      await run("fg-studio-try-left");
+      check("returning to stand clears both palms",!(await position()).length,await position());
+      await run("fg-wrist-back");
       await run("fg-studio-next");
       await run("fg-studio-copy");
       await run("fg-wrist-part");
@@ -332,6 +362,11 @@ async function studioTrial() {
       const accepted=await laptop.until(()=>laptop.page.getByText(/Public item · [0-9a-f]{12}/).first().isVisible(),8000);
       check("Studio sends one reviewed GLB to the stand-in signer",accepted&&itemRequests.length===1&&verifyEvent(itemRequests[0])
         &&itemRequests[0].kind===37303&&events.size===1&&!laptop.errors.length,[accepted,itemRequests.length,laptop.errors]);
+      const portable = parseItem(itemRequests[0]);
+      check("reviewed draft has an authored bail grip and supports both hands and placement",
+        saved.grip===saved.parts.find(p=>p.name==="Bail").id && portable?.carry==="side" &&
+        !howHeld(portable).guessed && portable.grips.length===1 && Math.abs(portable.grips[0].at[1]-.492)<.002 &&
+        ["hand-left","hand-right","place"].every(f=>portable.fits.includes(f)),portable?.grips);
       await profile.close();
       await ev(() => window.__xr.position.set(.15,1.6,0));
       await frames(5);
@@ -342,6 +377,16 @@ async function studioTrial() {
       const start = await scene();
       check("desktop opens turntable", start.visible && !start.terrain, start);
       await h.shot("studio");
+      await click("Item · Place only");
+      await h.shot("studio-grip");
+      await click("Grip selected part");
+      await click("Save on device");
+      const selected = await draft();
+      check("desktop can choose another handle", selected.grip===selected.parts[0].id, selected.grip);
+      await click("Undo");
+      await click("Undo");
+      await click("Save on device");
+      check("undo restores a place-only item", !(await draft()).grip, null);
       await click("Duplicate");
       await click("Undo");
       await click("Redo");

@@ -5,6 +5,7 @@ Track the editor, world generator and player together. A passing desktop test is
 | Request | Acceptance check |
 | --- | --- |
 | Editor hands | Arrive with a held item, change tools, open the arch, Explore, then edit again. No item or item input in Edit. Explore obeys both door and level. |
+| Studio grips | Enable handheld placement, try both controllers, roll a wrist, switch hands and return to the stand. Confirm the handle stays in the palm, the lamp remains upright and no preview or item actions follow you into the editor. Reopen a private draft on desktop and check the grip before publication. |
 | Shape and paint | Fresh erosion changes height alone. Optional paint exposes rock. Old strokes retain their appearance. Material painting, slope, soil, edge breakup and layering have separate controls. |
 | Brush size | Try a fine stroke, a hill, a forest and a stamp larger than the whole world. Check undo, save, reopen, kit and co-op. Reject excessive work before a bad import can stall the headset. |
 | Material authoring | Pick a noise thumbnail, set two colors, change contrast and distortion, reverse the preview light, save, copy, import to a different slot and reopen. Check corrupted codes, stamp conflicts and a full library. |

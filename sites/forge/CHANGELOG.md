@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Studio grips.** Choose a part as a handle for the Woodland lantern, preview either controller and carry that choice through private drafts and reviewed item publication. Existing items stay place-only.
+
 - **Projectile receivers.** Item presses reach crates, impacts can toggle machinery and Rigging controls each crate’s response. The orange Pump House crate starts the lift.
 
 - **Automatic detail.** Distant terrain, vegetation, building trim, placed Studio models and shoreline scatter draw fewer triangles. Road, water and material shaders filter fine detail. Both eyes share the same geometry and walking, picking and saving keep full-resolution data.

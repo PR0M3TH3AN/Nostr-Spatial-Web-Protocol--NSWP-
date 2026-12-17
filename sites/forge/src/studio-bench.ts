@@ -1,4 +1,5 @@
-import { worldSigner, publishItem } from "nswp-sdk/three";
+import { handlePoint, studioGrip } from "./studio-grip.js";
+import { worldSigner, publishItem, fitToSize, heldModelOn, holdInHand, howHeld, palmOnGrip } from "nswp-sdk/three";
 import { account, Cloud } from "./cloud.js";
 import * as T from "three";
 import type { Forge } from "./forge.js";
@@ -12,6 +13,7 @@ import type { UiAction } from "nswp-sdk/ui";
 class Turntable {
   root = new T.Group();
   parts = new Parts();
+  grip = new T.Mesh(new T.SphereGeometry(0.012, 10, 6), new T.MeshBasicMaterial({ color: 0x5af3eb, depthTest: false }));
   outline = new T.Box3Helper(new T.Box3(), 0xffe4ab);
   base = new T.Mesh(new T.CylinderGeometry(0.31, 0.32, 0.016, 64), new T.MeshStandardMaterial({ color: 0x27292e }));
   grid = new T.PolarGridHelper(0.3, 24, 6, 64, 0x585858, 0x464646);
@@ -25,10 +27,14 @@ class Turntable {
     rim.position.set(1, 0.6, -0.9);
     key.target = rim.target = this.root;
     this.root.add(this.parts.group, this.base, this.grid, key, rim, new T.HemisphereLight(0xfff8ef, 0xebcab7, 1.25));
-    this.parts.group.add(this.outline);
+    this.grip.renderOrder = 10;
+    this.grip.name = "forge-grip";
+    this.parts.group.add(this.outline, this.grip);
   }
   dispose() {
     this.root.removeFromParent();
+    this.grip.geometry.dispose();
+    this.grip.material.dispose();
     this.outline.dispose();
     this.grid.dispose();
     this.base.geometry.dispose();
@@ -58,10 +64,54 @@ export class Workbench {
   get active() {
     return this.f.panel === "studio" && !this.f.playing && this.f.view.active;
   }
+  private preview?: { side: "left" | "right"; controller: T.Object3D; follow(): void; release(): void };
+  private stopPreview() {
+    this.preview?.release();
+    this.preview = undefined;
+  }
+  private tryHand(side: "left" | "right") {
+    const v = this.view, current = this.preview?.side;
+    this.stopPreview();
+    if (current === side || !v?.xr || !this.draft.model.grip) return;
+    const controller = this.f.studioController(side);
+    if (!controller) throw Error("Wake the " + side + " controller first.");
+    const object = v.parts.compact();
+    const fallback = palmOnGrip(side);
+    let placed: T.Object3D | undefined;
+    const release = () => {
+      placed?.removeFromParent();
+      fallback.removeFromParent();
+      for (const m of object.children) (m as T.Mesh).geometry.dispose();
+      v.parts.group.visible = true;
+    };
+    try {
+      const bounds = new T.Box3().setFromObject(object).getSize(new T.Vector3());
+      const size = bounds.toArray().map(x => Math.max(0.001, Math.round(x * 1000) / 1000)) as [number, number, number];
+      const grip = studioGrip(this.draft.model, object, size)!;
+      placed = fitToSize(object, size);
+      placed.name = "forge-grip-test";
+      controller.add(fallback);
+      const how = howHeld({ size, colliders: [], aim: null, grips: [grip], carry: "side" });
+      const forward = new T.Vector3(), orientation = new T.Quaternion();
+      const follow = () => {
+        // Match the Bag's side carry, even if a tracked wrist rolls or the hand mesh arrives late.
+        const ray = this.f.studioController(side, true) ?? controller;
+        forward.set(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(orientation));
+        holdInHand(placed!, heldModelOn(controller)?.palm ?? fallback, how, side, forward);
+      };
+      follow();
+      v.parts.group.visible = false;
+      this.preview = { side, controller, follow, release };
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
   frame() {
     const camera = this.f.editorCamera;
     if (!this.active || !camera || this.kit.crossingActive?.()) {
       this.review=undefined;
+      this.stopPreview();
       if (this.view) {
         this.replace = false;
         this.view.dispose();
@@ -71,6 +121,11 @@ export class Workbench {
       }
       return;
     }
+    if (this.preview && this.f.studioController(this.preview.side) !== this.preview.controller) {
+      this.stopPreview();
+      this.kit.controls.add();
+    }
+    this.preview?.follow();
     const screen = this.f.inXR ? "xr" : camera.projectionMatrix.elements[0];
     if (this.view?.xr === this.f.inXR && this.screen === screen) return;
     if (this.view && this.view.xr !== this.f.inXR) this.zoom = 1;
@@ -118,6 +173,9 @@ export class Workbench {
     const v = this.view;
     if (!v) return;
     v.parts.draw(this.draft.model);
+    const handle = this.draft.model.parts.find(p => p.id === this.draft.model.grip);
+    v.grip.visible = !!handle;
+    if (handle) v.grip.position.copy(handlePoint(handle));
     this.pose();
     const m = v.parts.meshes[this.draft.index];
     // Part-local outline follows the model without rebuilding when the viewer orbits.
@@ -126,6 +184,7 @@ export class Workbench {
     v.outline.box.copy(box).applyMatrix4(m.matrix).expandByScalar(0.001);
   }
   update() {
+    this.stopPreview();
     this.review=undefined;
     this.notice = "";
     this.replace = false;
@@ -133,6 +192,7 @@ export class Workbench {
     this.kit.controls.add();
   }
   pick(ray: T.Raycaster) {
+    if (this.preview) return;
     if (!this.view) return;
     const hit = ray.intersectObjects(this.view.parts.meshes, false)[0];
     if (!hit) return;
@@ -389,6 +449,30 @@ export class Workbench {
       d.restore(raw);
       this.saved = raw;
     });
+    button("held", () => d.model.grip ? "Item · Handheld + place" : "Item · Place only", () => {
+      d.change((model, part) => {
+        if (model.grip) delete model.grip;
+        else model.grip = (model.parts.find(p => p.name === "Bail" && p.shape === "Ring") ?? part).id;
+      });
+    });
+    button("handle", "Grip selected part", () => d.change((model, part) => {
+      model.grip = part.id;
+    }), () => !d.model.grip || d.model.grip === d.part.id);
+    add({ id: "fg-studio-grip", kind: "line", hidden: () => !d.model.grip,
+      label: () => {
+        const handle = d.model.parts.find(p => p.id === d.model.grip);
+        return "Grip · " + handle?.name + (handle?.shape === "Ring" ? " · top" : " · centre");
+      }, act() {} });
+    for (const side of ["right", "left"] as const) add({
+      id: "fg-studio-try-" + side,
+      label: () => this.preview?.side === side ? "Return to stand" : "Try " + side + " hand",
+      hidden: () => !this.f.inXR || !d.model.grip,
+      act: () => {
+        try { this.tryHand(side); }
+        catch (e) { this.f.warning((e as Error).message); }
+        c.add();
+      },
+    });
     add({
       id: "fg-studio-export",
       label: () => (this.saving ? "Checking model…" : "Download GLB"),
@@ -435,7 +519,7 @@ export class Workbench {
       }
     });
     add({id:"fg-studio-review",kind:"line",hidden:()=>!this.review,
-      label:()=>"Public · Placed item · "+(this.review?.made.files.model.bytes.length??0)+" bytes via BitLogin. Anyone can reuse the GLB.",act(){}});
+      label:()=>"Public · "+(this.review?.model.grip ? "Held + placed" : "Placed item")+" · "+(this.review?.made.files.model.bytes.length??0)+" bytes via BitLogin. Anyone can reuse the GLB.",act(){}});
     add({id:"fg-studio-cancel",label:"Cancel publishing",hidden:()=>!this.review,act:()=>{this.review=undefined;c.add();}});
     line("cost", () => this.notice || "Local draft · Visible to anyone using this browser");
   }

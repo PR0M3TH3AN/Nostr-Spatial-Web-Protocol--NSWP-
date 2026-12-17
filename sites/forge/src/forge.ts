@@ -237,6 +237,11 @@ export class Forge {
   hudInspect = false;
   inspectingComments = false;
   gameSession = 0;
+  studioController(side: "left" | "right", ray = false) {
+    const i = this.hands.findIndex(source => source?.handedness === side && !source.hand);
+    const grip = this.inXR && i >= 0 ? (ray ? this.renderer?.xr.getController(i) : this.renderer?.xr.getControllerGrip(i)) : undefined;
+    return grip?.visible ? grip : undefined;
+  }
   get inXR() { return !!this.renderer?.xr.isPresenting; }
   refreshActions() { this.kit.controls.add(); }
   get playing() { return this.published || this.exploring; }

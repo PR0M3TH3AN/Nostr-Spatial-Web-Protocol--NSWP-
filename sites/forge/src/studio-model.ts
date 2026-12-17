@@ -14,7 +14,7 @@ export type Field = keyof typeof dimensions;
 type Shape = (typeof forms)[number];
 type Finish = (typeof finishes)[number];
 export type Part = Record<Field, number> & { id: number; name: string; shape: Shape; finish: Finish };
-export type Model = { version: 1; parts: Part[]; next: number };
+export type Model = { version: 1; parts: Part[]; next: number; grip?: number };
 export const limit = 64;
 export const draftKey = "forge/studio/lantern/1";
 export function lantern(): Model {
@@ -72,7 +72,7 @@ export function decodeDraft(raw: string): Model {
     !Array.isArray(m.parts) ||
     !m.parts.length ||
     m.parts.length > limit ||
-    Object.keys(m).length !== 3
+    Object.keys(m).length !== (m.grip === undefined ? 3 : 4)
   )
     bad();
   const seen = new Set<number>();
@@ -94,6 +94,7 @@ export function decodeDraft(raw: string): Model {
       if (!Number.isInteger(p[key]) || p[key] < low || p[key] > high) bad();
     seen.add(p.id);
   }
+  if (m.grip !== undefined && !seen.has(m.grip)) bad();
   return m;
 }
 type Snapshot = { model: Model; index: number };
@@ -139,6 +140,7 @@ export class Draft {
   remove() {
     if (this.model.parts.length === 1) return;
     this.change((m) => {
+      if (m.grip === m.parts[this.index].id) delete m.grip;
       m.parts.splice(this.index, 1);
       return Math.max(this.index - 1, 0);
     });
@@ -146,6 +148,7 @@ export class Draft {
   restore(raw: string) {
     const next = decodeDraft(raw);
     this.change((m) => {
+      delete m.grip;
       Object.assign(m, next);
       return 0;
     });
