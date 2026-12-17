@@ -62027,6 +62027,34 @@ if (fuv.x <= 1.0) {
     if (!runs.includes(run2)) runs.push(run2);
   }
 
+  // packages/sdk/src/batch-put.ts
+  function batchPut(a, o, v2) {
+    const f = Math.fround(v2);
+    if (a[o] === f) return false;
+    a[o] = f;
+    return true;
+  }
+  function batchPut4(a, i, x, y, z, w) {
+    const o = i * 4;
+    const c0 = batchPut(a, o, x);
+    const c1 = batchPut(a, o + 1, y);
+    const c2 = batchPut(a, o + 2, z);
+    const c3 = batchPut(a, o + 3, w);
+    return c0 || c1 || c2 || c3;
+  }
+  function batchPutMatrix(a, i, e) {
+    const o = i * 16;
+    let changed = false;
+    for (let k = 0; k < 16; k++) {
+      const f = Math.fround(e[k]);
+      if (a[o + k] !== f) {
+        a[o + k] = f;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   // packages/sdk/src/label-atlas.ts
   var ATLAS_PAGE = 2064;
   var ATLAS_GUTTER = 4;
@@ -62255,12 +62283,7 @@ void main() {
       for (let i = 0; i < n; i++) {
         const label = m[i];
         const e = label.matrixWorld.elements;
-        for (let k = 0; k < 16; k++) {
-          if (matrices[i * 16 + k] !== e[k]) {
-            matrices[i * 16 + k] = e[k];
-            changed = true;
-          }
-        }
+        if (batchPutMatrix(matrices, i, e)) changed = true;
         cx += e[12];
         cy += e[13];
         cz += e[14];
@@ -62268,10 +62291,10 @@ void main() {
         const p = s.page.texture.image.width;
         const left = (s.rect.x + s.padX) / p;
         const top = 1 - (s.rect.y + s.padY) / p;
-        changed = put4(uv, i, left, top - s.h / p, left + s.w / p, top) || changed;
+        changed = batchPut4(uv, i, left, top - s.h / p, left + s.w / p, top) || changed;
         const mat = label.material;
-        changed = put4(look, i, label.center.x, label.center.y, mat.rotation, mat.sizeAttenuation ? 1 : 0) || changed;
-        changed = put4(tint, i, mat.color.r, mat.color.g, mat.color.b, mat.opacity) || changed;
+        changed = batchPut4(look, i, label.center.x, label.center.y, mat.rotation, mat.sizeAttenuation ? 1 : 0) || changed;
+        changed = batchPut4(tint, i, mat.color.r, mat.color.g, mat.color.b, mat.opacity) || changed;
       }
       mesh.count = n;
       mesh.visible = n > 0;
@@ -62297,15 +62320,6 @@ void main() {
       this.material.dispose();
     }
   };
-  function put4(a, i, x, y, z, w) {
-    const o = i * 4;
-    if (a[o] === Math.fround(x) && a[o + 1] === Math.fround(y) && a[o + 2] === Math.fround(z) && a[o + 3] === Math.fround(w)) return false;
-    a[o] = x;
-    a[o + 1] = y;
-    a[o + 2] = z;
-    a[o + 3] = w;
-    return true;
-  }
   var AtlasLabel = class extends Sprite {
     constructor(atlas, text2, maker, params) {
       const canvas = document.createElement("canvas");

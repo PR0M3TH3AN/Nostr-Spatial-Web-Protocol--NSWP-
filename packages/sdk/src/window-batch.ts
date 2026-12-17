@@ -14,6 +14,7 @@
  * holds (`copyTextureToTexture`), once, the first time a shared draw shows it.
  */
 import * as THREE from "three";
+import { batchPut3, batchPut4, batchPutMatrix } from "./batch-put.js";
 import { onSceneFrame, onSceneFrameEnd } from "./scene-frame.js";
 import { PORTAL_WATER, portalWindowNow, whenWindowDrawn, windowFragment } from "./three.js";
 import { holdUntilWarm, WARM } from "./warm.js";
@@ -189,36 +190,41 @@ class Batch {
     const mesh = this.mesh;
     if (mesh.parent !== this.root) this.root.add(mesh);
     mesh.material.uniforms.softs!.value = softs;
+    const matrices = mesh.instanceMatrix.array as Float32Array;
     const look = this.look.array as Float32Array;
     const state = this.state.array as Float32Array;
     const field = this.field.array as Float32Array;
-    const box = this.box.makeEmpty();
+    // Each buffer sent again only if it changed (batch-put.ts): a window's time moves every frame, its place rarely.
+    let moved = mesh.count !== n;
+    let looked = false;
+    let stated = false;
+    let fielded = false;
     for (let i = 0; i < n; i++) {
       const d = list[i]!;
       const u = d.now.material.uniforms;
       this.m.copy(d.window.matrixWorld).multiply(SCALE.makeScale(d.width, d.height, 1));
-      mesh.setMatrixAt(i, this.m);
-      look[i * 4] = u.aspect!.value;
-      look[i * 4 + 1] = u.reach!.value;
-      look[i * 4 + 2] = u.flatPicture!.value;
-      look[i * 4 + 3] = u.water!.value;
-      state[i * 4] = d.now.time;
-      state[i * 4 + 1] = d.now.still ? 1 : 0;
-      state[i * 4 + 2] = d.layer;
-      state[i * 4 + 3] = d.layer >= 0 ? d.now.softAmount : 0;
+      if (batchPutMatrix(matrices, i, this.m.elements)) moved = true;
+      if (batchPut4(look, i, u.aspect!.value, u.reach!.value, u.flatPicture!.value, u.water!.value)) looked = true;
+      if (batchPut4(state, i, d.now.time, d.now.still ? 1 : 0, d.layer, d.layer >= 0 ? d.now.softAmount : 0)) stated = true;
       const c = u.field!.value as THREE.Color;
-      field[i * 3] = c.r;
-      field[i * 3 + 1] = c.g;
-      field[i * 3 + 2] = c.b;
-      this.sphere.set(CENTER.setFromMatrixPosition(d.window.matrixWorld), 0.5 * Math.hypot(d.width, d.height) * d.window.matrixWorld.getMaxScaleOnAxis());
-      box.expandByPoint(CORNER.copy(this.sphere.center).addScalar(this.sphere.radius));
-      box.expandByPoint(CORNER.copy(this.sphere.center).addScalar(-this.sphere.radius));
+      if (batchPut3(field, i, c.r, c.g, c.b)) fielded = true;
     }
     mesh.count = n;
     mesh.visible = n > 0;
     if (n > 0) {
+      if (looked) this.look.needsUpdate = true;
+      if (stated) this.state.needsUpdate = true;
+      if (fielded) this.field.needsUpdate = true;
+    }
+    if (n > 0 && moved) {
       mesh.instanceMatrix.needsUpdate = true;
-      this.look.needsUpdate = this.state.needsUpdate = this.field.needsUpdate = true;
+      const box = this.box.makeEmpty();
+      for (let i = 0; i < n; i++) {
+        const d = list[i]!;
+        this.sphere.set(CENTER.setFromMatrixPosition(d.window.matrixWorld), 0.5 * Math.hypot(d.width, d.height) * d.window.matrixWorld.getMaxScaleOnAxis());
+        box.expandByPoint(CORNER.copy(this.sphere.center).addScalar(this.sphere.radius));
+        box.expandByPoint(CORNER.copy(this.sphere.center).addScalar(-this.sphere.radius));
+      }
       box.getBoundingSphere(mesh.boundingSphere!);
     }
     // Held until its program is made: read back through the hold.

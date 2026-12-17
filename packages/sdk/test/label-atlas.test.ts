@@ -153,6 +153,28 @@ describe("the label atlas", () => {
     expect(new THREE.Vector3().setFromMatrixPosition(m).z).toBe(-9);
   });
 
+  it("sends its page's buffers again only when a label moved or changed, at places a 32-bit number can't hold", () => {
+    const atlas = new LabelAtlas(PAGE);
+    const { scene, camera } = world();
+    const { r } = renderer();
+    const labels = Array.from({ length: 3 }, (_, i) => {
+      const l = makeLabel("x", boxes(200, 50, 0.7), { depthWrite: false }, {}, atlas) as AtlasLabel;
+      l.position.set(0.1 + i, 1.3, -2.7 - i);
+      scene.add(l);
+      return l;
+    });
+    draw(scene, camera, r);
+    const mesh = atlas.batchesOf(scene)[0]!.mesh;
+    const sends = () => [mesh.instanceMatrix.version, mesh.geometry.getAttribute("labelUv").version];
+    const first = sends();
+    draw(scene, camera, r);
+    draw(scene, camera, r);
+    expect(sends()).toEqual(first);
+    labels[1]!.position.y += 0.5;
+    draw(scene, camera, r);
+    expect(sends()).toEqual([first[0]! + 1, first[1]! + 1]);
+  });
+
   it("follows its parent's world transform each frame, a hidden parent hides it, and the material's visible still hides it", () => {
     const atlas = new LabelAtlas(PAGE);
     const { scene, camera } = world();
