@@ -626,20 +626,26 @@ scene.add(hall.group);
   and, over the end arch, `endWords(doors)`: your words ("Search above" over
   a search hall nobody has searched yet), `null` for no sign, or `undefined`
   for the kit's own.
-- **Every doorway is water from its first frame,** over the door's own
-  colour, and its picture fades up under the same water when it comes
-  (`setPortalPicture`, `PORTAL_PICTURE_FADE_S`). A window made with no
-  picture (`createPortalWindow(geometry, null, { field })`) is that water
-  alone.
-- **Soft pictures on every door** (a door's `soft`: its world's `pano-soft`,
-  protocol/04-previews.md): every doorway standing shows its soft picture
-  under the water, a place seen through water at a few kilobytes, fetched
-  nearest first. Every door stays soft (`sharpen: "never"`, the default since
-  the owner chose it on 2026-12-05: "always soft seems to load in better"):
-  nothing large is fetched, and a door with no soft picture still shows its
-  full one near. A world may choose `sharpen: "near"`: the full picture
-  (`picture`) sharpens over the soft one on the nearest few as the visitor
-  nears.
+- **Every doorway is clear glass** (`surface: "glass"`, the default for every
+  window since 2026-12-16: the owner, "Can we go back to our original doors
+  360 images? I decided that i no longer like that shader over the door
+  images"; docs/backlog/doors-clear-again.md). Its 360 picture is still and
+  sharp, seen as through a doorway, as before 0.135.0. Before any picture it
+  shows the door's own colour, still, and its picture fades up when it comes
+  (`setPortalPicture`, `PORTAL_PICTURE_FADE_S`). A window made with no picture
+  (`createPortalWindow(geometry, null, { field })`) is that colour alone.
+  Water (`surface: "water"`: slow ripples, a shimmer, a glow at the edge,
+  deeper water over a soft picture) is still there for a world that asks for
+  it. The Cyberspace door (`createPortalGate`'s main door) is untouched.
+- **Soft pictures as stand-ins** (a door's `soft`: its world's `pano-soft`,
+  protocol/04-previews.md): every doorway standing shows its soft picture,
+  clear, at a few kilobytes, fetched nearest first, while the full one
+  loads. The full picture (`picture`) takes its place on the nearest few as
+  the visitor nears (`sharpen: "near"`, the default since 2026-12-16; at most
+  `HALL_PICTURES_MOST`: 8 at a desk, 4 on a phone or in a headset). A world
+  may choose `sharpen: "never"`: every door stays its soft picture and
+  nothing large is fetched; a door with no soft picture still shows its full
+  one near.
 - **A door's light in its own picture's colour** (`glow`, default
   `"picture"`; docs/plans/door-glow-from-its-picture.md): the glow round each
   door's arch and the pool on the floor in front of it take the average of the
@@ -656,7 +662,7 @@ scene.add(hall.group);
   `gate.setGlow(colour)`. Every door's light is drawn at 1.8 × its strength
   before 2026-12-07 (`DOOR_GLOW_STRENGTH`, the owner's "Make it stronger"),
   whatever its colour.
-- **Finer, stronger water over a soft picture** (`PORTAL_SOFT_WATER`): small
+- **On a window of water only** (`surface: "water"`), **finer, stronger water over a soft picture** (`PORTAL_SOFT_WATER`): small
   crossing ripples that bend what is seen along their slope, and light
   gathered into thin lines curving round uneven cells, as at the bottom of a
   pool. The eye goes to the liquid, not to a 256x128 picture's blur, and the
@@ -671,7 +677,7 @@ scene.add(hall.group);
   come or been given up on, two at a time, each dropped the moment no doorway
   wants it.
 - **Moving water on the nearest few** (`waterMost`, `HALL_WATER_MOST`), still
-  water beyond: the cheapest form of the same window.
+  water beyond, for a hall of water windows; glass has nothing to move.
 - **Doors that arrive** (`arriving: true`): a page's doors appear nearest
   first, each drawing up from the floor and settling a little after the one
   before (`HALL_ARRIVING`), and the end arch travels back to the end of what
@@ -3417,17 +3423,17 @@ draws an eye for its tiles (BitPortal's Cyberspace, 2026-12-16), and draws one.
   the first time a scene showing it is drawn, as the label atlas sends its rectangles.
 - `offerTilesOf(scene)` gives a scene's meshes of tiles, for tests and the draw-budget trial.
 
-### Every window of water drawn together
+### Every window drawn together
 
-A doorway's window (`showThrough`, `createPortalWindow`), the water a door shows with its soft picture under it, was a
+A doorway's window (`showThrough`, `createPortalWindow`), its colour or its soft picture, was a
 draw of its own, a draw for each eye in a headset: thirteen draws an eye facing a hall of thirteen doors (BitPortal's
-Cyberspace, 2026-12-16). Now every window in a scene that shows only water, or water over its soft picture, is one
-draw (`window-batch.ts`), a draw for each arch shape it is cut out with (a doorway's, nearly always the only one).
+Cyberspace, 2026-12-16). Now every window in a scene that shows only its colour, or its soft picture, glass or water
+(each window's own `surface`, carried with it), is one draw (`window-batch.ts`), a draw for each arch shape it is cut out with (a doorway's, nearly always the only one).
 
 - **What a world maker does: nothing.** A window is still the mesh `showThrough` gave, where it was, with its own
   material: `setPortalPicture`, `ripplePortal`, hiding it (`visible`, its own, its material's or anything's over it)
   and `dispose` work as they did.
-- **Which windows are drawn together:** those showing water alone or over a soft picture of `HALL_SOFT_SIZE` (256 ×
+- **Which windows are drawn together:** those showing their colour alone or a soft picture of `HALL_SOFT_SIZE` (256 ×
   128, a hall's). A window showing its full picture (or fading one in or out), one a ripple is spreading on, one
   whose soft picture is another size, one that isn't a plane, or one its owner has hidden draws itself, as before,
   and joins again once it doesn't. The water is the same either way: both draw from one shader body

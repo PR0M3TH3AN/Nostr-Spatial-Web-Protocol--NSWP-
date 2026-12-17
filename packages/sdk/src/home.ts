@@ -91,7 +91,7 @@ export interface PortalGate {
   /** Say what the place offers, when it is learned or changes: the core's `worldOffers`. */
   setOffers(offers: readonly Offer[]): void;
   /**
-   * Show a preview of the destination through the portal (spec §5.8), on a surface of water unless asked otherwise
+   * Show a preview of the destination through the portal (spec §5.8), clear glass unless water is asked for
    * (`PortalWindowOptions`: `surface`, `picture`, `motion`). Returns the window, for a world that needs to hide it
    * while it photographs itself, or ripple it where someone crosses (`ripplePortal`).
    *

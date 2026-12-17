@@ -26,8 +26,8 @@ const rig = () => {
   } as unknown as THREE.WebGLRenderer;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
-  const make = (x: number, o: { soft?: THREE.Texture } = {}) => {
-    const w = createPortalWindow(new THREE.PlaneGeometry(1.4, 2.4), null, { mask });
+  const make = (x: number, o: { soft?: THREE.Texture; surface?: "glass" | "water" } = {}) => {
+    const w = createPortalWindow(new THREE.PlaneGeometry(1.4, 2.4), null, { mask, ...(o.surface ? { surface: o.surface } : {}) });
     w.position.set(x, 1.2, 0);
     scene.add(w);
     if (o.soft) setPortalPicture(w, o.soft, { fade: 0, layer: "soft" });
@@ -59,7 +59,21 @@ const sends = (mesh: THREE.InstancedMesh) => ({
   matrices: mesh.instanceMatrix.version,
   ...Object.fromEntries(Object.entries(mesh.geometry.attributes).filter(([, a]) => (a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute).map(([k, a]) => [k, (a as THREE.BufferAttribute).version])),
 });
-describe("every portal window of water in a scene, one draw", () => {
+describe("every portal window in a scene, one draw", () => {
+  it("draws glass windows (the default since 2026-12-16) and water ones in the same one draw, each its own surface", () => {
+    const { scene, make, draw } = rig();
+    make(0);
+    make(3, { surface: "water" });
+    draw();
+    draw();
+    expect(draw()).toHaveLength(0);
+    const shared = windowBatchesOf(scene);
+    expect(shared).toHaveLength(1);
+    expect(shared[0]!.count).toBe(2);
+    const look = shared[0]!.geometry.getAttribute("aLook").array as Float32Array;
+    expect([look[3], look[7]]).toEqual([0, 1]);
+  });
+
   it("draws each window that has drawn itself once with every other, and puts its own back after each drawing", () => {
     const { scene, make, draw } = rig();
     const a = make(0);
@@ -116,7 +130,7 @@ describe("every portal window of water in a scene, one draw", () => {
   it("leaves a window to draw itself while it shows its full picture, a ripple spreads on it, or its owner hides it", () => {
     const { scene, make, draw } = rig();
     const full = make(0);
-    const rippled = make(2);
+    const rippled = make(2, { surface: "water" });
     const hidden = make(4);
     make(6);
     draw();
