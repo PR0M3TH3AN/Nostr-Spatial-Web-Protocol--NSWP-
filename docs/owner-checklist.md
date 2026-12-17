@@ -36,8 +36,7 @@ The steps are in BitUnlock's docs/PAID_PATH_TEST.md; the orchestrator walks you 
 - [x] Say where sales are paid: done 2026-12-16, by Lightning address (pr0m3th3an@coinos.io; Coinos confirms
   payments). Wallet connections (NWC) were taken off /connect at your word.
 - [x] Sign BitRelay Plus (1,000 sats for 30 days): listed 2026-12-16.
-- [ ] Press "Sign & list product" for BitRelay Creator (5,000 sats for 30 days): the orchestrator has filled it in,
-  in your Brave at https://bitunlock.network/portal.
+- [x] Sign BitRelay Creator (5,000 sats for 30 days): listed 2026-12-16.
 - [x] Say whether buying may open at bitlogin.network: yes, 2026-12-16 ("Yes buying may open. Test it however you
   need to"). BitLogin runs a whole purchase with pretend money after its next release, then opens buying.
 - [ ] Make one small real purchase of Plus (about 1,010 sats; as seller, 1,000 come back to you).
