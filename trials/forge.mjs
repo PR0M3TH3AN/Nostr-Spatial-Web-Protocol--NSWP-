@@ -588,7 +588,7 @@ async function worldTrials() {
       let scene=window.__nswpTest.console.group;
       while(scene.parent)scene=scene.parent;
       const b=scene.getObjectByName("forge-brush");
-      return b?.visible ? b.scale.x : 0;
+      return b?.visible && b.scale.x===b.scale.z && b.scale.y<b.scale.x ? b.scale.x : 0;
     });
     await tool("Plant");
     await pick("plant-group-cover");
@@ -1705,9 +1705,18 @@ async function worldTrials() {
       let scene=window.__nswpTest.console.group;
       while(scene.parent)scene=scene.parent;
       const b=scene.getObjectByName("forge-brush");
-      return b?.visible ? b.scale.x : 0;
+      return b?.visible && b.scale.x===b.scale.y && b.scale.y===b.scale.z ? b.scale.x : 0;
+    });
+    const preview = () => ev(() => {
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent)scene=scene.parent;
+      const lines=scene.getObjectsByProperty("name","nswp-controller-ray");
+      const brush=scene.getObjectByName("forge-brush");
+      return {scale:brush.scale.toArray(),visible:brush.visible,
+        clear:lines.length===2 && lines.every(l=>!l.visible) && !scene.getObjectByName("nswp-floor-reticle").visible};
     });
     const wristText=await ev(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-range-plant")?.slider?.text?.());
+    check("Editor hides both rays and the floor ring",(await preview()).clear,await preview());
     check("Wrist radius previews without painting",Math.abs(wristRadius-9)<0.4&&wristRadius===parseFloat(wristText)&&(await forge()).root===m.root,[wristRadius,wristText]);
     await ray("Materials");
     await ray("Texture");
@@ -1721,6 +1730,17 @@ async function worldTrials() {
     await ev(() => window.__nswpTest.controls.run("fg-tune-wall-height","500"));
     await ray("Raise");
     check("direct Raise", (await forge()).mode==="add", await consoleState());
+    const resizeStick = async x => {
+      await ev(x=>window.__xr.controllers.left.updateAxes("thumbstick", x, 0), x);
+      await frames(4);
+      await ev(()=>window.__xr.controllers.left.updateAxes("thumbstick", 0, 0));
+      await frames(3);
+      return preview();
+    };
+    const stickLarge=await resizeStick(.92), stickSmall=await resizeStick(-.92);
+    check("Left stick adjusts a spherical Raise preview with the palette open",stickLarge.visible && stickSmall.visible &&
+      stickLarge.scale[0]>stickSmall.scale[0] && stickLarge.scale.every(v=>v===stickLarge.scale[0]) &&
+      (await consoleState()).open && (await forge()).root===m.root,[stickLarge,stickSmall]);
     await ray("Done");
     check("Done keeps brush without editing", !(await consoleState()).open && (await forge()).root===m.root, await consoleState());
     // Reach the monitor through the actual wrist inspector. Count a completed
@@ -1777,7 +1797,7 @@ async function worldTrials() {
       if (tool) {
         const closed = await consoleState();
         const adjusts = ["room","wall","floor","path","light","dig","add"].includes(tool);
-        check("wrist: " + name + " keeps its inspector while adjusting", closed.open === adjusts, closed);
+        check("wrist: " + name + " keeps its inspector while adjusting", closed.open, closed);
         if (adjusts) {
           const expected={room:"fg-tune-wall-height",wall:"fg-tune-width",floor:"fg-tune-width",path:"fg-tune-path",light:"fg-light-power-range",dig:"fg-range-sculpt",add:"fg-range-sculpt"}[tool];
           const sliders=await ev(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="forge" && s.toolRail && s.world).items.filter(i=>i.kind==="slider").map(i=>i.id));

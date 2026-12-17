@@ -138,6 +138,8 @@ export interface XrInputOptions {
    * doesn't also walk or turn the visitor (`XrConsole.scrolling`). Left out, never.
    */
   sticksTaken?: () => boolean;
+  /** A world can reserve horizontal movement on the left stick for tool size. */
+  leftXForTool?: () => boolean;
 }
 
 export interface XrInputInfo {
@@ -626,6 +628,10 @@ export function createXrInput(opts: XrInputOptions): XrInput {
         for (const slot of [...held.keys()]) release(slot);
       } else {
         const read_ = read();
+        if (opts.leftXForTool?.()) {
+          for (const p of read_) if (p.hand === "left" && p.pad.stick[0])
+            p.pad = { ...p.pad, stick: [0, p.pad.stick[1]] };
+        }
         // While the menu has the sticks, nothing walks or turns: the pads go on with their sticks at rest.
         const pads = opts.sticksTaken?.() ? read_.map((p) => ({ ...p, pad: { ...p.pad, stick: [0, 0] as [number, number] } })) : read_;
         // The hand that holds an item: its B or Y is the item's second press, except while the console is open.

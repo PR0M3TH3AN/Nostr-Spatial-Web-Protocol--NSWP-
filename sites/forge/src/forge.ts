@@ -135,7 +135,7 @@ export class Forge {
     this.setMode("off");
     this.placing={model,yaw,scale};
     this.kit.controls.say("Point and press to place copies. Pan or put the tool away to finish.");
-    this.kit.closeEditor?.();
+    if (!this.inXR) this.kit.closeEditor?.();
     this.note();
     this.kit.controls.add();
   }
@@ -401,6 +401,13 @@ export class Forge {
       new THREE.SphereGeometry(1, 24, 16),
       new THREE.MeshBasicMaterial({ color: 0x8cff6a, transparent: true, opacity: 0.25, depthWrite: false }),
     );
+    // Shade the existing sphere at its vertices. No extra geometry or render pass.
+    (this.brush.material as THREE.MeshBasicMaterial).onBeforeCompile = shader => {
+      shader.vertexShader = "varying float edge;\n" + shader.vertexShader.replace(
+        "#include <project_vertex>", "#include <project_vertex>\nedge = 1.0 - abs(dot(normalize(normalMatrix * normal), normalize(-mvPosition.xyz)));");
+      shader.fragmentShader = "varying float edge;\n" + shader.fragmentShader.replace(
+        "#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= 0.55 + 2.3 * edge * edge;");
+    };
     this.brush.name = "forge-brush";
     this.brush.visible = false;
     this.coreRing.rotation.x = -Math.PI/2;
@@ -1403,7 +1410,7 @@ export class Forge {
     const change = () => {
       if (enter) {
         this.view.fit(this.camera!, !!this.renderer?.xr.isPresenting, this.kit.head);
-        if (this.renderer?.xr.isPresenting) this.kit.controls.say("Grip to move. Spread both grips to zoom.");
+        if (this.renderer?.xr.isPresenting) this.kit.controls.say("Left stick ↕ distance · ↔ brush size. Spread grips to zoom.");
       } else {
         this.blockout.cutaway(false);
         this.view.exit(level);
@@ -1585,7 +1592,9 @@ export class Forge {
     this.note();
   }
 
-  private wristPreview = false;
+  private cursorScale = 1;
+  private stickRepeat = 0;
+  private stickSign = 0;
   resize(by: number): void {
     const b=this.blockout;
     const r=b.tool==="land"?b.radius/1000:b.tool==="plant"?b.plantRadius/1000:this.radiusM;
@@ -1600,7 +1609,6 @@ export class Forge {
     if (this.resizable() && !this.busyDrawing) {
       const at=this.brush.visible ? this.brush.position : this.previewPoint();
       this.showBrush(at);
-      this.wristPreview = this.inXR && !!at && !!this.kit.editingBlocked?.();
     }
     this.note();
     this.kit.controls.add();
@@ -1902,39 +1910,42 @@ export class Forge {
     return n.lengthSq()?n.normalize():n.copy(this.brushUp);
   }
   private showBrush(at: THREE.Vector3 | null): void {
-    this.brush.visible = !!at && (this.editing || this.view.landing) && (!this.blockout.drawing||this.blockout.tool==="land"||this.blockout.plantBrush);
+    this.brush.visible = !!at && (this.editing || this.view.landing) && (this.inXR||!this.blockout.drawing||this.blockout.tool==="land"||this.blockout.plantBrush);
     if (at) {
       this.brush.position.copy(at);
       this.brush.quaternion.identity();
       this.coreRing.visible = false;
-      if (this.mode !== "off" && !this.spherical) {
+      const cursor = this.inXR ? this.cursorScale : 1;
+      if (!this.inXR && this.mode !== "off" && !this.spherical) {
         this.brush.scale.set(this.radiusM,.06,this.radiusM);
         this.coreRing.scale.setScalar(Math.max(.035,this.profile.core/100));
         this.coreRing.visible = true;
         return;
       }
-      if(this.placing){this.brush.scale.setScalar(Math.max(.12,.008/this.group.scale.x));return}
+      if(this.placing){this.brush.scale.setScalar(cursor*Math.max(.12,.008/this.group.scale.x));return}
       if(this.pen.enabled){
-        this.brush.scale.setScalar(Math.min(.3,.025 / this.group.scale.x));
+        this.brush.scale.setScalar(cursor*Math.min(.3,.025 / this.group.scale.x));
         this.penColour();
         return;
       }
       const b=this.blockout;
       if(b.plantBrush&&!this.view.landing){
-        this.brush.scale.set(b.plantRadius/1000,.09,b.plantRadius/1000);
+        if(this.inXR) this.brush.scale.setScalar(b.plantRadius/1000);
+        else this.brush.scale.set(b.plantRadius/1000,.09,b.plantRadius/1000);
         (this.brush.material as THREE.MeshBasicMaterial).color.set(b.seed==="erase"?0xff9371:0x92ef7b);
         return;
       }
       if(b.tool==="land"&&!this.view.landing){
-        if(surfaces3D.some(k=>k===b.layer)){
+        if(!this.inXR && surfaces3D.some(k=>k===b.layer)){
           const n=this.paintNormal(Math.round(at.x*1000),Math.round(at.y*1000),Math.round(at.z*1000));
           this.brush.quaternion.setFromUnitVectors(this.brushUp,n);
         }
-        this.brush.scale.set(b.radius/1000,.14,b.radius/1000);
+        if(this.inXR) this.brush.scale.setScalar(b.radius/1000);
+        else this.brush.scale.set(b.radius/1000,.14,b.radius/1000);
         (this.brush.material as THREE.MeshBasicMaterial).color.set(["pond","river","drain"].includes(b.layer)?0x53cfff:0x92ef7b);
         return;
       }
-      this.brush.scale.setScalar(this.mode !== "off" ? this.radiusM : this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x));
+      this.brush.scale.setScalar(this.mode !== "off" ? this.radiusM : cursor*(this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x)));
     }
   }
 
@@ -1976,10 +1987,34 @@ export class Forge {
     return !this.playing && !this.bench?.active && (this.mode !== "off" || tool === "land" || this.blockout.plantBrush);
   }
 
-  headsetFrame(): void {
+  private adjustStick(dt: number) {
+    const left = this.hands[0]?.handedness === "left" ? this.hands[0] : this.hands[1];
+    const axes = left?.handedness === "left" ? left.gamepad?.axes : undefined;
+    const x = axes?.[2] ?? axes?.[0] ?? 0, y = axes?.[3] ?? axes?.[1] ?? 0;
+    const horizontal = Math.abs(x) >= Math.abs(y);
+    if (this.view.active && !horizontal && Math.abs(y) > .3 && !this.kit.editorScrolling?.() && !this.busyDrawing)
+      this.view.reach(this.kit.head, y, dt);
+    const sign = horizontal && Math.abs(x) > .32 ? Math.sign(x) : 0;
+    if (!sign || !this.ready || !(this.editing || this.view.landing)) {
+      this.stickSign = 0;
+      return;
+    }
+    this.stickRepeat -= dt;
+    if (sign === this.stickSign && this.stickRepeat > 0) return;
+    this.stickRepeat = sign === this.stickSign ? .1 : .3;
+    this.stickSign = sign;
+    if (this.resizable()) this.resize(sign*.25);
+    else {
+      // Point tools have no footprint. Size the marker, never the placed object.
+      this.cursorScale = THREE.MathUtils.clamp(this.cursorScale * 1.2**sign, .25, 4);
+      if (this.brush.visible) this.showBrush(this.brush.position);
+    }
+  }
+
+  headsetFrame(dt = 1/72): void {
     const x = this.renderer?.xr;
     if (!x?.isPresenting) {
-      this.wristPreview = false;
+      this.stickSign = 0;
       if (typeof this.hand === "number") this.cancel();
       if (this.grabbing) {
         this.view.reset();
@@ -1987,18 +2022,16 @@ export class Forge {
       }
       return;
     }
-    const blocked = this.switching || this.kit.crossingActive?.() || this.kit.editingBlocked?.();
+    const palette = !!this.kit.editorPaletteOpen?.() && !this.wrist.focused;
+    const blocked = this.playing || this.switching || this.kit.crossingActive?.() || this.kit.editingBlocked?.(palette);
     if (blocked) this.view.reset();
     const grabbing = !blocked && !this.bench?.active && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
     if (this.grabbing && !grabbing) this.note();
     this.grabbing = grabbing;
-    // A wrist slider may show the footprint over the table. The menu still
-    // owns both triggers and no world edit can start until release.
-    if (!blocked || grabbing || this.switching || this.kit.crossingActive?.() || !this.resizable())
-      this.wristPreview = false;
     if (blocked || grabbing) {
       this.cancel();
-      if (!this.wristPreview) this.brush.visible = false;
+      this.stickSign = 0;
+      this.brush.visible = false;
       for (let i = 0; i < 2; i++) {
         this.triggerWas[i] = !!this.hands[i]?.gamepad?.buttons[0]?.pressed;
         this.repeatSize[i] = this.hands[i]?.gamepad?.buttons[4]?.pressed ? Infinity : 0;
@@ -2006,6 +2039,9 @@ export class Forge {
       }
       return;
     }
+    if (!this.bench?.active) this.adjustStick(dt);
+    if (this.view.active) this.view.settle(this.kit.head, dt, this.kit.controls.theme.motion);
+    let overPalette = false;
     const o = this.aimOrigin,
       q = this.aimRotation;
     let aimed: THREE.Vector3 | null = null;
@@ -2032,8 +2068,12 @@ export class Forge {
       if (up && !this.upper[i] && this.editing && this.ready) void this.undo();
       this.upper[i] = up;
       const c = x.getController(i);
-      if (held && !this.triggerWas[i] && this.kit.editorRayBlocked?.(i)) {
-        this.triggerWas[i] = true;
+      if (c.visible && (palette || (held && !this.triggerWas[i])) && this.kit.editorRayBlocked?.(i)) {
+        // End at the last valid point. Never join two strokes across the UI,
+        // or start a new one by dragging off a slider with the trigger down.
+        if (this.hand === i) void this.end();
+        this.triggerWas[i] = held;
+        overPalette = true;
         continue;
       }
       if (this.hand === i && !c.visible) this.cancel();
@@ -2047,7 +2087,7 @@ export class Forge {
         this.triggerWas[i] = held;
         continue;
       }
-      const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || (!aimed && (this.editing || this.view.landing))));
+      const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || (!aimed && !overPalette && (this.editing || this.view.landing))));
       const at: THREE.Vector3 | null =
         !src || !c.visible || !wantsAim || (!this.editing && !this.view.landing)
           ? null
@@ -2066,10 +2106,11 @@ export class Forge {
         else this.refuse("Choose a spot on the model.");
         return;
       } else if (pressed && this.editing) {
+        this.view.stopArrival();
         if (!at) this.refuse(this.pen.enabled ? "Choose terrain or a building surface." : "Point at the ground to sculpt it: that is sky, or too far away.");
         else this.begin(at, i);
       }
     }
-    this.showBrush(aimed);
+    if (aimed || !palette || !overPalette || !this.resizable()) this.showBrush(aimed);
   }
 }

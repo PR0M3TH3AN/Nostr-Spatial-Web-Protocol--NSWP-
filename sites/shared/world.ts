@@ -65,7 +65,9 @@ export interface WorldKit {
   /** The same local XR monitor as the View tab. Worlds may supply optional LOD counters. */
   monitor?: PerformanceMonitor;
   /** Modal surfaces own editor inputs. Local model/view changes use the kit's comfort fade. */
-  editingBlocked?(): boolean;
+  editingBlocked?(allowPalette?: boolean): boolean;
+  editorPaletteOpen?(): boolean;
+  editorScrolling?(): boolean;
   /** Register controller listeners before immersive arrival attaches the session. */
   editorXR?(): THREE.WebXRManager;
   editorRayBlocked?(slot: number): boolean;
@@ -261,6 +263,8 @@ export interface WorldHandle {
   freeCursor?(): boolean;
   /** Model editors own pointer motion and navigation while orbiting a tabletop. */
   editingCanvas?(): boolean;
+  /** Opt in only while authoring, never in a playable world. */
+  xrEditor?(): "overview" | "tool" | "idle" | undefined;
   jumpEnabled?(): boolean;
   /** May a visitor stand here? Asked on top of the world's `reach`. */
   canStand?(x: number, z: number): boolean;
@@ -1059,7 +1063,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       aimFrom(controllers[slot]!);
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
     },
-    editingBlocked: () => xrConsole.open || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
+    editorPaletteOpen: () => paletteOpen(),
+    editorScrolling: () => xrConsole.scrolling,
+    editingBlocked: (allowPalette = false) => (xrConsole.open && !(allowPalette && paletteOpen())) || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
     editView: (change, landing, yaw, recovery) => {
       const move = () => faded(() => {
         stroll.stop();
@@ -1591,7 +1597,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     note: `${cfg.purpose} ${helpWords("world")}`,
   });
   // A row to type in, and the chat panel, ask for words on the headset's own keyboard (panels, below).
-  const xrConsole: XrConsole = createConsole(controls, { renderer, rig, ask: (o) => panels?.keyboard.ask(o) ?? Promise.resolve(null) });
+  const palette = (section: string) => section === "forge" && controls.menuOf === "world" && !!handle.xrEditor?.();
+  const paletteOpen = (): boolean => xrConsole.open && palette(xrConsole.section);
+  const toolActive = () => {
+    const mode = handle.xrEditor?.();
+    return mode === "tool" || mode === "overview";
+  };
+  const xrConsole: XrConsole = createConsole(controls, { renderer, rig, keepWrist: palette, ask: (o) => panels?.keyboard.ask(o) ?? Promise.resolve(null) });
   scene.add(xrConsole.group);
   /** "Your look"'s body beside the headset's menu, where this page offers the editor (a trial's, for now). */
   let lookBeside: LookBeside | null = null;
@@ -1708,6 +1720,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return spotAt;
   };
   const reticle = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.28, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthTest: false }));
+  reticle.name = "nswp-floor-reticle";
   reticle.rotation.x = -Math.PI / 2;
   reticle.renderOrder = 5;
   reticle.visible = false;
@@ -2033,22 +2046,31 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return i >= 0 && doorLit(doorFar(i)) ? i : -1;
   };
   const controllers: THREE.Group[] = [];
+  const controllerLines: THREE.Line[] = [];
   // Which hand pointing follows when both point (`createLeadHand`): the one that last pressed, or moved of itself.
   const leadHand = createLeadHand();
   for (let i = 0; i < 2; i++) {
     const c = renderer.xr.getController(i);
-    c.add(
-      new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -5)]),
-        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }),
-      ),
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -5)]),
+      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }),
     );
+    line.name = "nswp-controller-ray";
+    controllerLines.push(line);
+    c.add(line);
+    let capture: "ui" | "tool" | undefined;
     // A trigger pressed on a client's Airlock card may drag what scrolls on it, until it is let go.
     c.addEventListener("selectstart", () => {
       // The hand that presses leads: what is lit is what it points at (`createLeadHand`).
       leadHand.pressed(i);
       aimDoorFrom(c);
       crossing.dragStart(i, raycaster);
+      // The surface under the initial press owns the gesture through release.
+      capture = undefined;
+      if (handle.xrEditor?.() && crossing.state === "none") {
+        if (xrConsole.pick(raycaster) || panels?.pick(raycaster)) capture = "ui";
+        else if (toolActive() || paletteOpen()) capture = "tool";
+      }
     });
     c.addEventListener("selectend", () => void crossing.dragEnd(i));
     c.addEventListener("select", () => {
@@ -2063,10 +2085,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         if (crossing.press(onCard)) input?.pulse(i, 0.5, 30);
         return;
       }
+      if (capture === "tool") return;
       // While the keyboard is up it is in front of everything, the console's own button included.
       const key = panels!.keyboard.pick(raycaster);
       const button = key ? null : xrConsole.pick(raycaster);
       const onPanel = key ?? (button ? null : panels!.pick(raycaster));
+      if (!button && !onPanel && (capture === "ui" || toolActive() || paletteOpen())) return;
       // A thing the world said a meaning of, where this hand points ("Press the bell to start"): the trigger means it,
       // as a click does.
       const meant = button || key || onPanel ? null : meantAt();
@@ -2142,7 +2166,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     onJump: () => { if (handle.jumpEnabled?.() !== false) jump.jump(); },
     // While a ray rests on the menu, a stick scrolls it and doesn't also walk or turn them.
-    sticksTaken: () => xrConsole.scrolling || crossing.holding,
+    sticksTaken: () => xrConsole.scrolling || crossing.holding || handle.xrEditor?.() === "overview",
+    leftXForTool: toolActive,
   });
   for (const [object, options] of toHold) input.grabbable(object, options);
   hooks.input = () => input!.info();
@@ -3078,6 +3103,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     let thingAimed = null as ReturnType<typeof meantAt>;
     reticle.visible = false;
     if (renderer.xr.isPresenting) {
+      const editorPointers = !!handle.xrEditor?.() && crossing.state === "none" &&
+        (!xrConsole.open || paletteOpen()) && !panels?.keyboard.open && !panels?.library.showing;
+      for (const line of controllerLines) line.visible = !editorPointers;
       guard("looking", () => dragLook.update(dt, { walking: false, active: false }));
       let button = null as string | null;
       let cardAimed = null as string | null;
@@ -3116,7 +3144,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           if (offer) tile = offer;
           if (onMenu || onPanel) return;
           if (door >= 0) aimed = door;
-          const spot = door >= 0 ? null : floorUnder();
+          const spot = editorPointers || door >= 0 ? null : floorUnder();
           if (spot) {
             reticle.position.set(spot.x, 0.02, spot.z);
             reticle.visible = true;
