@@ -86,6 +86,9 @@ void startWorld({
   ],
   middle: HEARTH,
   reach: REACH,
+  // No eye here gets past 17 m from the middle (15 m round the hearth, 2 m off it), nor much above 2 m (no seat,
+  // vehicle or flying lifts one): the skyline leaves out what nobody here sees, with room to spare.
+  environment: { seenFrom: { radius: 40, high: 30 } },
   build(kit) {
     const grove = kit.builder;
     const leaf = grove.tone.clone().lerp(kit.accent, 0.035);

@@ -75928,7 +75928,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         icon: () => presence3.session ? "leave" : "room",
         // Shown while a join is on its way too, never hidden (`joining`): faint then, and a press does nothing.
         label: () => presence3.session ? "Leave the room" : busy ? "Joining the room\u2026" : "Join the room",
-        short: () => presence3.session ? "Leave" : busy ? "Joining\u2026" : "Join",
+        // "room" said on the bar too: inside a world, "Leave" alone read as leaving the world (BitPortal's stranger walk,
+        // 2026-12-16: pressed to go home, the visitor stayed put and then saw "Join"). Home is the key ahead of it.
+        short: () => presence3.session ? "Leave room" : busy ? "Joining\u2026" : "Join room",
         on: () => !!presence3.session,
         faint: () => busy,
         act: async () => {

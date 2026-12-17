@@ -158,7 +158,7 @@ async function screen(width, phone) {
     if (phone) want(`${name}: on a touch screen, Fire and Reload are not on the bar`, first.keys.some((k) => k.name === "Fire" || k.name === "Reload"), false);
     else {
       want(`${name}: standard keys, held actions, then chat`, first.keys.slice(0, 6).map(k => k.name),
-        ["Cyberspace", "Leave", "Mic", "Fire", "Reload", "Chat"]);
+        ["Cyberspace", "Leave room", "Mic", "Fire", "Reload", "Chat"]);
       const before = first.keys.map(k => k.name);
       await page.mouse.move(width / 2, 300);
       await page.mouse.wheel(0, -100);
