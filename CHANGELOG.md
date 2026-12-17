@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.168.0
+
+- **The kit's plugin, cut for kit 0.168.0** (`plugins/bitportal-kit/`, version 0.168.0): changed since kit 0.167.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **Doors are clear glass again** (the owner: "I decided that i no longer like that shader over the door images"; docs/backlog/doors-clear-again.md). `createPortalWindow`'s `surface` defaults to `"glass"`, so every door the kit draws shows its 360 picture still and sharp, as before 0.135.0; water is there for a world that asks (`surface: "water"`). Halls sharpen by default (`sharpen: "near"`): the soft picture is a stand-in while the full one loads on the nearest few. The Cyberspace door is unchanged, and glass windows batch as water ones did.
 
 - **Nothing worked out for what draws nothing: `skipWhileHidden(object)` (from `nswp-sdk/three`)** (the performance session, 2026-12-16; `hidden-skip.ts`). Three goes through every mesh and sprite in view each frame, testing it against both eyes' views, getting its buffers ready and working out its distance, before it sees that its material is hidden. In BitPortal's Cyberspace 228 of the 280 it went through never draw themselves: each doorway's opening, light and frame, each offer tile (128) and its column, each label on the atlas. These, and each portal window while its shared draw draws it, are now passed over while hidden; rays still find them and nothing drawn changes. Worlds can do the same for their own ray targets and colliders.
