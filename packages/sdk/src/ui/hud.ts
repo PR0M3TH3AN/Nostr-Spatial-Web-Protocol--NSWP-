@@ -561,10 +561,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
    outline first, as fine lines drawn out from the top, then the glass and what it holds; closed, the lines draw back.
    Nothing that can be pressed moves: motion is in how things are seen, never where they are, and all of it can be
    pressed from the first frame. A fraction of a second, and off with less motion (the rule below).
-   Its words are seen from the first frame too: they brighten, from three quarters seen (a row coming in within a part
-   coming in is still over half), and never wait behind a delay. A page
-   whose one thread stalls just as the menu opens (a world starting up behind it) keeps showing that first frame, and
-   it showed empty glass for up to 2 s while they faded in from nothing (BitPortal, 2026-12-16). */
+   Its words are seen from the first frame too: they brighten from three quarters seen (a row coming in within a part
+   coming in is still over half), and never wait behind a delay. A page whose one thread stalls just as the menu opens
+   (a world starting up behind it) keeps showing that first frame: it showed empty glass for up to 2 s while they
+   faded in from nothing (BitPortal, 2026-12-16). */
 @keyframes trace { from { clip-path: inset(0 50% 100% 50%); } 45% { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes trace-settle { to { opacity: 0; } }
 @keyframes untrace { from { clip-path: inset(0 0 0 0); opacity: .9; } 55% { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 50% 100% 50%); opacity: 0; } }
