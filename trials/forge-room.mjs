@@ -313,10 +313,11 @@ async function editingTrial() {
     async () => (await late.state()).root === (await a.state()).root,
   );
   await late.act("fg-tab-lighting");
-  await late.act("fg-sun");
+  await late.ev(() => window.__nswpTest.controls.run("fg-tune-sun", "123"));
   await need(
     "Three editors agree after relighting",
-    async () => (await same(5)) && (await late.state()).root === (await a.state()).root,
+    async () => (await same(5)) && (await late.state()).root === (await a.state()).root &&
+      (await a.ev(() => window.__forge.recipe().studio.sun)) === 123,
   );
   await b.act("fg-tab-terrain");
   await b.act("forge-add");
