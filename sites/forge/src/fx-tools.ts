@@ -795,6 +795,16 @@ export function effectTools(
       100,
       "%",
     );
+  for (const key of ["contact", "fire"] as const)
+    slider(
+      "shade-" + key,
+      key === "contact" ? "Contact shadows" : "Firelight",
+      () => shade()[key] ?? (key === "fire" ? 100 : 85),
+      (v) => tune({ shade: { ...shade(), [key]: v } }),
+      0,
+      key === "fire" ? 200 : 100,
+      "%",
+    );
   row(
     "shadow",
     "Cached spotlight shadow",

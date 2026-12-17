@@ -225,7 +225,7 @@ export type Effects = {
       Omit<typeof emitter, "stain" | "sound" | "volume"> & Partial<Pick<typeof emitter, "stain" | "sound" | "volume">>
     >
   >;
-  shade?: { indoor: number; trees: number };
+  shade?: { indoor: number; trees: number; contact?: number; fire?: number };
   glass?: typeof glazing;
   light?: typeof lighting;
 };
@@ -298,7 +298,13 @@ export function sites(list?: Site[]) {
 export function readEffects(o: Effects) {
   if (!o || typeof o !== "object" || Array.isArray(o)) throw Error("Invalid effect kit.");
   const e: Effects = {};
-  if (o.shade) e.shade = { indoor: n(o.shade.indoor, 0, 100), trees: n(o.shade.trees, 0, 100) };
+  if (o.shade)
+    e.shade = {
+      indoor: n(o.shade.indoor, 0, 100),
+      trees: n(o.shade.trees, 0, 100),
+      ...(o.shade.contact !== undefined ? { contact: n(o.shade.contact, 0, 100) } : {}),
+      ...(o.shade.fire !== undefined ? { fire: n(o.shade.fire, 0, 200) } : {}),
+    };
   if (o.stamp) {
     const sample = sites([{ ...o.stamp, x: 0, y: 0, z: 0 }])![0];
     if (sample.kind === "Cable") sample.pinA = sample.pinB = 0;

@@ -15,6 +15,7 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] Simulate up to 12 crates, stacking, pushes, break effects and room pose sharing. Pin visual cables with adjustable sag, thickness, braid, color, moving endpoints and one pulley.
 - [ ] Test real peers, projectile pushes and host changes. Share signals and timeline state with late joiners. Add arbitrary colliders, fractured pieces, load-bearing rope constraints, tension, multiple pulleys and working hoists.
 - [x] Add stained glass, one baked room probe, a cached local spotlight shadow, indoor and canopy shade, and embedded seven-channel material maps. Default to detailed trees with distance budgets and a personal low-poly switch.
+- [x] Bake local contact shading around structural brushes, shade moving fixtures and tune firelight separately.
 - [ ] Compare the same indoor/outdoor route on Quest 3S with high and low detail. Check leaf shimmer, light leaks, shadow updates, flame overdraw and thermal stability before adding more probes, live shadows or high-resolution packs.
 
 ## What a creator can do today

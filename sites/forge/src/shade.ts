@@ -1,3 +1,4 @@
+import { Contacts } from "./contact.js";
 import * as T from "three";
 
 // R and G encode floor and ceiling in recipe metres. B is roof coverage and
@@ -6,6 +7,7 @@ const N = 256;
 const cell = (v: number) => Math.max(0, Math.min(N - 1, Math.floor((v + 32) * 4)));
 const encode = (h: number) => Math.max(0, Math.min(255, Math.round(((h + 8) * 255) / 32)));
 export class Shade {
+  readonly contacts = new Contacts();
   private data = new Uint8Array(N * N * 4);
   private texture = new T.DataTexture(this.data, N, N);
   private amount = new T.Vector2(0.92, 0.68);
@@ -14,7 +16,8 @@ export class Shade {
     this.texture.magFilter = this.texture.minFilter = T.LinearFilter;
     this.texture.needsUpdate = true;
   }
-  set(s?: { indoor: number; trees: number }) {
+  set(s?: { indoor: number; trees: number; contact?: number }) {
+    this.contacts.set((s?.contact ?? 85) / 100);
     this.amount.set((s?.indoor ?? 92) / 100, (s?.trees ?? 68) / 100);
   }
   clear() {
@@ -51,19 +54,34 @@ export class Shade {
   finish() {
     if (this.any.value) this.texture.needsUpdate = true;
   }
-  bind(shader: T.WebGLProgramParametersWithUniforms) {
+  bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4) {
+    if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
     shader.uniforms.roomField = { value: this.texture };
     shader.uniforms.roomShade = { value: this.amount };
     shader.uniforms.roomOn = this.any;
+    shader.uniforms.contactMap = { value: this.contacts.map };
+    shader.uniforms.contactOrigin = { value: this.contacts.origin };
+    shader.uniforms.contactSize = { value: this.contacts.size };
+    shader.uniforms.contactAmount = this.contacts.amount;
     shader.vertexShader =
-      "varying vec3 roomP;\n" +
+      (fixture ? "#define FIXTURE\nuniform mat4 fixtureMatrix;\n" : "") +
+      "varying vec3 roomP, contactP;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
      #ifdef USE_INSTANCING
-       roomP=(instanceMatrix*vec4(position,1.)).xyz+normalize(mat3(instanceMatrix)*normal)*.075;
+       vec3 surfaceP=(instanceMatrix*vec4(position,1.)).xyz;
+       vec3 faceN=normalize(mat3(instanceMatrix)*normal);
+       roomP=surfaceP+faceN*.16;
+       contactP=surfaceP+faceN*.32;
+     #elif defined(FIXTURE)
+       vec3 surfaceP=(fixtureMatrix*vec4(position,1.)).xyz;
+       vec3 faceN=normalize(mat3(fixtureMatrix)*normal);
+       roomP=surfaceP+faceN*.16;
+       contactP=surfaceP+faceN*.32;
      #else
        roomP=position;
+       contactP=position+normal*.32;
      #endif`,
       );
     const lighting = T.ShaderChunk.lights_fragment_begin.replace(
@@ -71,21 +89,35 @@ export class Shade {
       "getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= daylight;",
     );
     shader.fragmentShader =
-      "varying vec3 roomP;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn;\n" +
+      "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn;\n" +
       shader.fragmentShader
         .replace(
           "#include <lights_fragment_begin>",
           `
-       float daylight=1., bounce=1.;
+       float daylight=1., bounce=1., openness=1.;
+       if(contactAmount>0.){
+         vec3 uvw=(contactP-contactOrigin)/contactSize;
+         if(all(greaterThanEqual(uvw,vec3(0.))) && all(lessThanEqual(uvw,vec3(1.)))){
+           float density=texture(contactMap,uvw).r;
+           openness=1.-contactAmount*smoothstep(.40,.98,density);
+         }
+       }
        if(roomOn){
          vec4 field=texture2D(roomField,roomP.xz/64.+.5);
-         vec2 story=field.rg*32.-8.;
-         float inside=field.b*smoothstep(story.x-.24,story.x-.08,roomP.y)*(1.-smoothstep(story.y-.04,story.y+.08,roomP.y));
-         daylight=(1.-inside*roomShade.x)*(1.-field.a*roomShade.y);
-         bounce=(1.-inside*roomShade.x*.96)*(1.-field.a*roomShade.y*.78);
+         vec2 story;
+         // Blend premultiplied heights only among covered texels. Empty
+         // neighbours must not pull ceilings down to -8m at room edges.
+         story=field.rg*(32./max(.001,field.b))-8.;
+         float inside=smoothstep(.12,.87,field.b)*smoothstep(story.x-.19,story.x-.03,roomP.y)*(1.-smoothstep(story.y-.08,story.y+.06,roomP.y));
+         float skyAccess=1.-inside*roomShade.x;
+         daylight=skyAccess*skyAccess*(1.-field.a*roomShade.y);
+         bounce=mix(.041,1.,daylight)*(1.-field.a*roomShade.y*.15);
        }
      ` + lighting,
         )
-        .replace("#include <aomap_fragment>", "reflectedLight.indirectDiffuse *= bounce;\n#include <aomap_fragment>");
+        .replace(
+          "#include <aomap_fragment>",
+          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(.18,1.,openness);\n#include <aomap_fragment>",
+        );
   }
 }

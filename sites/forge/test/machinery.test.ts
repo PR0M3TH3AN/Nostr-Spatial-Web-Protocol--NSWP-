@@ -145,3 +145,24 @@ it("relays bounded motion, accepts a peer push once and transfers simulation on 
   b.step();
   expect(b.sim.advance).toHaveBeenCalledOnce();
 });
+
+it("bakes contact density in a corner and removes it on structural edits", () => {
+  const c = new Shade().contacts,
+    q = new T.Quaternion();
+  c.add(new T.Vector3(0, -0.1, 0), new T.Vector3(5, 0.2, 5), q);
+  c.add(new T.Vector3(-0.1, 1, 0), new T.Vector3(0.2, 2, 4), q);
+  c.bake();
+  const { width: w, height: h, depth: d, data } = c.map.image;
+  const at = (x: number) => {
+    const p = new T.Vector3(x, 0.32, 0).sub(c.origin).divide(c.size);
+    return data![Math.floor(p.x * w) + w * (Math.floor(p.y * h) + h * Math.floor(p.z * d))];
+  };
+  expect(at(0.15)).toBeGreaterThan(at(2) + 90);
+  c.clear();
+  c.bake();
+  expect(c.amount.value).toBe(0);
+  const shade = { indoor: 75, trees: 35, contact: 80, fire: 125 };
+  expect(readEffects({ shade }).shade).toEqual(shade);
+  for (const change of [{ contact: 101 }, { fire: 201 }])
+    expect(() => readEffects({ shade: { ...shade, ...change } })).toThrow();
+});

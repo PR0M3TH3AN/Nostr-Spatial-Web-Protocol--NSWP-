@@ -304,6 +304,7 @@ export class Workshop {
           this.marker.add(mesh);
         } else {
           mesh.receiveShadow = true;
+          mesh.material.onBeforeCompile = (shader) => this.b.coatings.shade.bind(shader, mesh.matrix);
           this.root.add(mesh);
         }
       } else if (s.kind === "Mask") {
@@ -341,7 +342,7 @@ export class Workshop {
           rate: this.kit.recipes?.[s.burst]?.rate ?? preset(s.burst).rate,
         });
         if (s.burst === "Fire" && !this.glow) {
-          this.glow = new T.PointLight(0xff8620, 0, 4);
+          this.glow = new T.PointLight(0xff812b, 0, 5.8);
           this.glow.position.copy(point);
           this.glow.position.y += 0.45;
           this.root.add(this.glow);
@@ -558,11 +559,10 @@ export class Workshop {
         e.age += dt;
         const cells = e.cells;
         if (cells)
-          while (e.front < cells.length && (!s.growth || cells[e.front].distance <= e.age * s.growth * 0.001))
-            {
-              e.core.lerp(cells[e.front].point, 1 / (e.front + 1));
-              e.front++;
-            }
+          while (e.front < cells.length && (!s.growth || cells[e.front].distance <= e.age * s.growth * 0.001)) {
+            e.core.lerp(cells[e.front].point, 1 / (e.front + 1));
+            e.front++;
+          }
         const stain = style.stain ?? fallbacks[s.burst].stain;
         if (playing && stain && stain !== "None") {
           const marks = this.stains.get(e.id) ?? 0;
@@ -590,9 +590,11 @@ export class Workshop {
             this.stains.set(e.id, marks + 1);
           }
         }
-        const density = !cells ? 1 : s.burst === "Fire"
-          ? Math.min(1.86, 1.18 + e.front * .018)
-          : Math.min(4, 0.24 + e.front * 0.042);
+        const density = !cells
+          ? 1
+          : s.burst === "Fire"
+            ? Math.min(1.86, 1.18 + e.front * 0.018)
+            : Math.min(4, 0.24 + e.front * 0.042);
         const distance = cells && !overview ? eye.distanceToSquared(e.core) : dist;
         e.elapsed += Math.min(0.1, dt) * e.rate * density * (distance > 144 ? 0.3 : 1);
         const count = loop ? Math.floor(e.elapsed) : e.active ? 0 : e.rate;
@@ -607,7 +609,7 @@ export class Workshop {
             const sample = (Math.imul(seq, 2654435761) >>> 0) / 4294967296;
             const origin = cells?.[Math.floor(sample * e.front)]?.point ?? e.point;
             const middle = cells && e.front ? e.core : e.point;
-            const core = origin.distanceToSquared(middle) < .85 ? middle : origin;
+            const core = origin.distanceToSquared(middle) < 0.85 ? middle : origin;
             this.batch.emit(this.kit, s.burst, origin, up, 1, seq, core);
             if (seq % 8 === 0) this.batch.emit(this.kit, "Embers", origin, up, 1, seq);
             if (seq % 16 === 0) this.batch.emit(this.kit, "Smoke", origin, up, 1, seq);
@@ -634,8 +636,11 @@ export class Workshop {
       e.active = on && dist < 900;
     }
     if (this.glow) {
-      this.glow.intensity = fire ? (2 + 0.4 * Math.sin(this.time.value * 17)) * this.model.scale.x ** 2 : 0;
-      this.glow.distance = 4 * this.model.scale.x;
+      const t = this.time.value;
+      const flicker = 1 + 0.13 * Math.sin(12 * t) + 0.09 * Math.sin(23 * t) + 0.07 * Math.sin(4.7 * t);
+      this.glow.intensity = fire ? 5.8 * flicker * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0;
+      if (fire) this.glow.position.y += 0.28 + 0.08 * Math.sin(9 * t);
+      this.glow.distance = 5.8 * this.model.scale.x;
       this.shimmer!.visible = fire;
     }
     this.sound.finish();

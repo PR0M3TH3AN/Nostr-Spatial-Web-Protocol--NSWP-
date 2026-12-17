@@ -613,6 +613,10 @@ export class Blockout {
       if (hasTrim) this.trim.push({start,end:i,bounds:this.ranges[index].bounds,visible:true});
       this.roofs.add(b,index,accent,plan);
     });
+    const contacts=this.cladding.shade.contacts;
+    contacts.clear();
+    this.fixedShapes(contacts.add);
+    contacts.bake();
     this.roofs.finish();
     this.sketches.finish();
     if (this.slots.length<i) {
