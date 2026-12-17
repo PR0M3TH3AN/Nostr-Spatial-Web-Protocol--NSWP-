@@ -127,6 +127,8 @@ function stillFrame(this: THREE.Object3D, force?: boolean): void {
 
 /**
  * Keep `root` and everything inside it out of three's walk of the scene each frame while nothing about it changes.
+ * Never round anything that moves on its own (people, agents, NPCs, held things, animated models, doors that swing):
+ * keep those outside it, or call `moved()` after every move.
  * For still scenery of many objects: a hall, a town, a forest of separate trees. Keep anything that moves by itself
  * (an animated model, a door that swings, a figure) outside it, or call `moved()` after each move. `root` itself may
  * move freely, and what it stands in. `scene.updateMatrixWorld(true)` does not reach inside it: call `moved()`.
