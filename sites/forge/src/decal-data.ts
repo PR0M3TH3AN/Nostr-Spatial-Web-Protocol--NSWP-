@@ -1,4 +1,4 @@
-export const designs = ["Crack", "Splatter", "Damp", "Scuff", "Impact", "Lath", "Pothole", "Hazard"] as const;
+export const designs = ["Crack", "Splatter", "Damp", "Scuff", "Impact", "Lath", "Pothole", "Hazard", "Ash"] as const;
 export type Decal = {
   kind: (typeof designs)[number];
   x: number;

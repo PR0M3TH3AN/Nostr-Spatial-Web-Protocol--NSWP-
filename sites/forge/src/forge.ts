@@ -17,6 +17,7 @@ import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
 import {presets,type Landform} from "./voxel/forms.js";
+import {Mechanics} from "./mechanics.js";
 import {Workshop} from "./fx.js";
 import {Stickers} from "./decals.js";
 import {changedSurfaces} from "./voxel/surface.js";
@@ -111,10 +112,17 @@ export class Forge {
   private readonly objects=new PlacedModels(this.group);
   readonly terrainStats={reduced:0,triangles:0,full:0};
   private readonly terrainSample=new ViewSample();
+  readonly mechanics:Mechanics;
+  impact(object:THREE.Object3D,at:THREE.Vector3){
+    if(this.playing)this.mechanics.impact(object,at.sub(this.kit.head));
+  }
   private readonly localEye=new THREE.Vector3();
   updateEffects(dt:number){
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview);
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal);
+    this.mechanics.tick(dt,this.localEye,this.playing?this.root:null,this.fxSignal,this.published);
+    this.fx.lines();
+    this.displays.update(this.localEye,this.switching||this.inXR||this.kit.editorCovered?.()?null:this.camera);
   }
   private fxSignal=(channel:number)=>this.displays.signals.active(channel);
   updateDetail(head: {x:number;y:number;z:number}) {
@@ -377,7 +385,13 @@ export class Forge {
     this.requested = recipe.edits.length;
     this.blockout = new Blockout(kit.scene, this.group, this.material);
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio);
+    this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout);
+    if(typeof window!=="undefined")window.addEventListener("keydown",e=>{
+      if(!this.playing||this.switching||this.inXR||kit.editorCovered?.()||e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||
+        (e.code!=="KeyE"&&e.code!=="KeyF")||e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;
+      if(!e.repeat&&this.displays.activate()){e.preventDefault();e.stopImmediatePropagation()}
+    },true);
     this.volumes=new Volumes(this.group,kit,this.displays.signals);
     this.blockout.onZonePreview=p=>this.volumes.previewZone(p);
     this.blockout.soil=(x,z)=>soil(this.meshes,this.previews,x,z);
@@ -1010,6 +1024,7 @@ export class Forge {
     this.volumes.play(this.playing);
     this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys);
     this.fx.apply(kind==="load");
+    this.displays.equipment(this.fx);
     this.stickers.apply(this.blockout,kind!=="layout"||recut);
     if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
     this.showEntrance();
@@ -1113,9 +1128,10 @@ export class Forge {
 
   /** The top of the ground below `fromY` (m, the recipe's frame) at (x, z), or null if (x, fromY, z) is in rock. */
   groundBelow(r: Recipe, x: number, z: number, fromY: number, slabLimit = fromY): number | null {
+    const floor=(base:number)=>this.fx.platform(x,z,slabLimit,this.blockout.floor(x,z,slabLimit,base));
     if (!r.edits.length && !r.terrain.heightMm && !basin(r)) {
       const y = r.terrain.baseMm / 1000;
-      return fromY < y ? null : this.blockout.floor(x, z, slabLimit, y);
+      return fromY < y ? null : floor(y);
     }
     const xm = Math.round(x * 1000),
       zm = Math.round(z * 1000);
@@ -1131,11 +1147,11 @@ export class Forge {
           if (this.sample(r, xm, mid, zm) < 0) lo = mid;
           else hi = mid;
         }
-        return this.blockout.floor(x, z, slabLimit, hi / 1000);
+        return floor(hi/1000);
       }
       y = below;
     }
-    return this.blockout.floor(x, z, slabLimit, r.boundsMm[1] / 1000);
+    return floor(r.boundsMm[1]/1000);
   }
 
   /** The first place above `fromY` with room to stand (2 m of air): where someone buried comes up. */
@@ -1210,7 +1226,10 @@ export class Forge {
       const foot = (this.lastFoot ??= new THREE.Vector2(head.x, head.z));
       const speed = dt > 0 ? hypot3(head.x - foot.x, head.z - foot.y, 0) / dt : 0;
       foot.set(head.x, head.z);
-      if (speed > WALKING && !this.stroke) {
+      const deck=this.playing?this.fx.platform(head.x,head.z,this.groundOffset+.24,null):null;
+      if(deck!==null&&Math.abs(deck-this.groundOffset)<.24&&this.eyeClear(r,head.x,deck+head.y,head.z)&&this.blockout.clear(head.x,deck,head.z,head.y)){
+        this.groundOffset=deck;this.walkingTarget=null;this.settle=null;
+      }else if (speed > WALKING && !this.stroke) {
         this.settle = null;
         this.walkingTarget = this.groundBelow(r, head.x, head.z, headY, this.groundOffset + SLAB_STEP);
       }

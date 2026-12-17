@@ -70,6 +70,7 @@ for (const file of ["chimera.wasm","cmudict.txt.gz","CHIMERA-LICENSE.txt","CMUDI
   if (!file.endsWith(".ts")) writeFileSync(join(out,speech,file),bytes);
 }
 await build({...common,entryPoints:[join(root,"packages/sdk/src/chimera-worker.ts")],outfile:join(out,speech,"worker.js")});
+cpSync(join(root,"node_modules/@dimforge/rapier3d-compat/LICENSE"),join(out,"RAPIER-LICENSE.txt"));
 cpSync(join(dir,"MESHOPT-LICENSE.txt"),join(out,"MESHOPT-LICENSE.txt"));
 // The mesher's worker, a file of its own beside the page.
 await build({

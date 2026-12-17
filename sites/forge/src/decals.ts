@@ -86,6 +86,15 @@ function atlas() {
     }
     g.restore();
   }
+  g.translate(256, 0);
+  const soot=g.createRadialGradient(0,0,14,0,0,122);
+  soot.addColorStop(0,"#100d0bfa");soot.addColorStop(.57,"#211a14d2");soot.addColorStop(1,"#30291d00");
+  g.fillStyle=soot;g.fillRect(-125,-125,250,250);
+  for(let i=0;i<540;i++){
+    const a=rand()*6.283,r=rand()**.63*113;
+    g.fillStyle=rand()<.8?"#100c09a0":"#8c827553";
+    g.fillRect(Math.cos(a)*r,Math.sin(a)*r,rand()*6+1,rand()*3+1);
+  }
   const map = new T.CanvasTexture(c);
   map.colorSpace = T.SRGBColorSpace;
   return map;
@@ -98,6 +107,14 @@ export class Stickers {
   tint=0xffffff;
   // Separate transient ring. Rebuild the shared atlas batch only when its membership changes.
   private marks:Decal[]=[];
+  private residue:Decal[]=[];
+  get stains(){return this.residue.length}
+  deposit(b:Blockout,marks:Decal[]){
+    if(!marks.length)this.residue.length=0;
+    this.residue.push(...marks);
+    if(this.residue.length>24)this.residue.splice(0,this.residue.length-24);
+    this.apply(b,false);
+  }
   private timeout=0;
   transient(b:Blockout,d?:Decal){
     if(!d)this.marks.length=0;
@@ -133,7 +150,7 @@ export class Stickers {
     return list;
   }
   apply(b: Blockout, dirty: boolean) {
-    const list = (b.state.decals ?? []).concat(this.marks),
+    const list = (b.state.decals ?? []).concat(this.residue,this.marks),
       marks=b.state.paint?.effects?.marks,
       sig = JSON.stringify([list,marks]);
     if (sig === this.signature && (!dirty || !list.some((d) => d.soil))) return;

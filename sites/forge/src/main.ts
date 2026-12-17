@@ -36,6 +36,7 @@ void startWorld({
   quiet: !level,
   title: level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "allowed",
+  localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
   purpose:
@@ -254,7 +255,7 @@ void startWorld({
     // A trial's: the terrain's digest, and where a point of the terrain (the recipe's frame, m) is on the screen.
     Object.assign(window, {
       __forge: {
-        effects:()=> forge?{quenched:forge.fx.extinguished,faces:forge.fx.probe.faces,bakes:forge.fx.probe.completed,status:forge.fx.probe.status,particles:forge.fx.batch.count,shadow:forge.blockout.atmosphere.localShadow,sites:forge.fx.list.length}:null,
+        effects:()=> forge?{voices:forge.fx.sound.voices,stains:forge.stickers.stains,physics:forge.mechanics.running,boxes:[...forge.fx.fixtures.entries()].filter(([id])=>forge!.fx.list[id].kind==="Crate").map(([,m])=>m.visible?m.position.toArray():null),quenched:forge.fx.extinguished,faces:forge.fx.probe.faces,bakes:forge.fx.probe.completed,status:forge.fx.probe.status,particles:forge.fx.batch.count,shadow:forge.blockout.atmosphere.localShadow,sites:forge.fx.list.length}:null,
         wind: () => forge ? { ...forge.blockout.wind.target, force:forge.blockout.wind.sample(0,0),
           visual:forge.blockout.wind.vector.value.z, clock:forge.blockout.wind.clock.value } : null,
         performance: () => {

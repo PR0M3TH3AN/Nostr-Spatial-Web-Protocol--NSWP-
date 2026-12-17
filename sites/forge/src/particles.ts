@@ -19,7 +19,7 @@ export class Particles {
     to: new T.Color(),
     age: 0,
     ttl: 0,
-    style: base.Fire,
+    style:base.Fire as Pick<typeof base.Fire,'drag'|'gravity'|'wind'|'opacity'|'start'|'end'>,
     hard: 0,
   }));
   private pos = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage);

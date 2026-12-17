@@ -5,7 +5,7 @@ import {designs} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
-import {actions as actionsForSigns,fonts,styles,signs,type Sign} from "./signs.js";
+import {actions as actionsForSigns,fonts,styles,signs,button as activePanel,switches,type Sign} from "./signs.js";
 import { hudTools } from "./hud-tools.js";
 import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
@@ -754,13 +754,25 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }});
   control({id:"fg-sign-text",kind:"field",label:()=>"Text · "+sign().text,act:v=>update({text:v?.trim()??""})});
   const verbs={none:"Display",toggle:"Switch",start:"Start game",stop:"Stop game",wind:"Toggle wind",level:"Travel to level",gate:"Gate · open on signal",spawn:"Prop · spawn on signal",remove:"Prop · remove on signal"};
+  control({id:"fg-sign-switch",label:"Make a push button",hidden:()=>sign().action!=="none",act:()=>update({action:"toggle",switch:"Right"})});
   control({id:"fg-sign-action",icon:"play",label:()=>"Role · "+verbs[sign().action],act:()=>{
     const action=cycle(actionsForSigns,sign().action);
     return update({action,level:action==="level"?catalog[0].slug:undefined});
   }});
   control({id:"fg-sign-level",label:()=>"Level · "+(catalog.find(d=>d.slug===sign().level)?.name??"Unavailable"),hidden:()=>sign().action!=="level",act:()=>update({level:cycle(catalog.map(d=>d.slug),sign().level!)})});
+  control({id:"fg-sign-button",label:()=>"Push button · "+(sign().switch??"Right"),hidden:()=>!activePanel(sign()),act:()=>update({switch:cycle(switches,sign().switch??"Right")})});
+  control({id:"fg-sign-help",kind:"line",hidden:()=>!activePanel(sign()),label:()=>{
+    const channel=sign().channel;
+    const linked=f.fx.list.filter(p=>p.channel===channel).map(p=>p.kind);
+    return (linked.length?"Signal "+channel+" → "+linked.join(", "):"Match the signal on the device")+" · Explore to test";
+  },act(){}});
   control({id:"fg-sign-channel",label:()=>"Signal · "+sign().channel,hidden:()=>sign().action==="level",act:()=>update({channel:sign().channel%16+1})});
   control({id:"fg-sign-next",kind:"field",label:()=>"When on · "+(sign().next||"Same text"),act:v=>update({next:v?.trim()??""})});
+  for(const [key,state] of [["idleLabel","off"],["activeLabel","on"]] as const)control({
+    id:"fg-sign-"+key,kind:"field",label:()=>"Status when "+state+" · "+(sign()[key]||state.toUpperCase()),
+    hidden:()=>!activePanel(sign())||sign().switch==="Panel",
+    act:v=>update({[key]:v?.trim()||undefined})
+  });
   control({id:"fg-sign-font",label:()=>"Typeface · "+sign().font,act:()=>update({font:cycle(fonts,sign().font)})});
   control({id:"fg-sign-style",label:()=>"Surface · "+sign().style,act:()=>update({style:cycle(styles,sign().style)})});
   control({id:"fg-sign-custom",kind:"field",label:"Custom colour · #RRGGBB",act:v=>{

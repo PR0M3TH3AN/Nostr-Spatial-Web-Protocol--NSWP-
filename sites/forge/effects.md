@@ -2,7 +2,28 @@
 
 Open [daylight](https://forge.bitblocks.network/?recipe=/pump-house.json) or [dusk](https://forge.bitblocks.network/?recipe=/pump-dusk.json). These are editable samples under Worlds. The bare editor still starts blank.
 
-Select **Explore**. Use **OPEN GATE** by the entrance, wait for clearance and go inside. Look back at the entrance and use **VENT**. Watch the particle direction change as the gust crosses the fire. **RESET FAN** returns the volume. To restore the whole scene, return to Edit and enter Explore again.
+Select **Explore** or press **F2** to play. In the editor a press edits the world. In Explore, face a control within two metres and press **E** or **F**, click or tap it, or point and squeeze the controller trigger. The whole panel is a generous target. The large text describes the next action. The smaller line shows the current signal state.
+
+* Try the brass wheel, the door itself or **OPEN GATE**. Wait for the gate to clear. Both panels and the wheel use signal 1. An inside control also operates the gate.
+* At the back, turn the left wheel for **VENT** (2). The gust crosses the fire, leaving ash behind. **RESET FAN** returns the gust. The right wheel starts the pump with steam and a water loop (3). **IGNITE** (4) on the right wall sparks a separate flame.
+* Outside, try the lift on the left (5) and the stack of boxes on the right. Returning to Edit resets the simulation without changing the recipe.
+
+## Give players feedback
+
+1. Choose **Signs → Make a push button**. Write the action, such as *Start pump*, and its **When on** action, such as *Stop pump*. Set status text separately, for example *Stopped* and *Running*. Use short verbs and keep panels near hand height.
+2. Pick a raised button on the right or left, or choose **Panel** for a flat interactive surface. A raised cap depresses when its signal is active. Its color, label and status give redundant feedback. Use a Display with the same signal for a separate status board.
+3. Choose a signal from 1 to 16. Match it on receivers under **Entities → Effects & timeline → Timeline**. The sign inspector lists matching effects. A trigger volume can drive the same signal on entry and release it on exit. State describes the command, so allow for travel time before crossing a barrier.
+4. Add a **Sound** placement for a one-shot or looping sound. A valve can have its own turning sound. Use a burst emitter for sparks and a looping one for fire on the same signal. **Particles** changes the recipe audio, volume and deposited decal. Deposits appear on nearby ground or floor under an active source, up to six per stroke and 24 per play session at once. They survive extinguishing until reset. Particle trajectories do not each run a collision test.
+
+## Physics, cables and shade
+
+Choose **Rigging** to place a crate, cable, valve or lift. Set a mass and break speed (zero keeps the crate intact). A positive Director channel kicks a crate on its rising edge. Walking into it and local projectile hits also impart force. The first Explore with boxes loads Rapier on demand. Up to 12 boxes use a 60 Hz fixed step with up to three steps per frame. Terrain uses a coarse heightfield. Regular structural brushes and moving gates and lifts collide. Freeform sketches, caves, plants and arbitrary models have no rigid colliders yet. Breaks use a timber chip effect.
+
+For a shared playtest, end co-editing, join the same BitPortal room, open the same saved revision on both devices and enable **Team → Share physics in Explore** on each before entering Explore. Published play uses the current room automatically for worlds with crates. With no room, physics runs locally. The lowest participating room key simulates. Others send pushes and interpolate groups of four poses per second. Late join and departure use the latest available poses. The room limit is one message per second per value, so expect delay. Sharing covers crate poses and breaks. Signals, audio, triggers and timelines stay local. Private drafts do not send geometry. Opting into room physics shares the revision hash, crate poses and pushes with the room.
+
+For a cable, tap the first surface, select the cable, then **Pick second anchor** and tap the other surface. Either end can instead follow a numbered fixture. Set sag, thickness, color, braid and optional pulley height. The line follows the moving endpoint visually and applies no force. A kit capture keeps the style and offsets. Reattach scene-specific pins after importing.
+
+**Light** adjusts interior and canopy shade separately. Regular roofed rooms and tree clusters bake into a shared 256 × 256 field. This dims skylight and sunlight without dimming local lamps. It approximates one vertical interval per column, so stacked stories, window openings and freeform roofs may need manual lighting.
 
 ## Animate a door or a prop
 
@@ -24,7 +45,7 @@ Each track has two position keys. A channel can coordinate several tracks with d
 
 ## Finish the room
 
-* **Impact** assigns concrete, plaster, metal, earth, water, timber or glass to building and ground slots. Pick a burst, mark and sound. Test by tapping in the scene. The preview uses temporary marks. Permanent decals use the decal tool. Portable weapons would need an impact callback to trigger the same responses in play.
+* **Impact** assigns concrete, plaster, metal, earth, water, timber or glass to building and ground slots. Pick a burst, mark and sound. Test by tapping in the scene. The preview uses temporary marks. Permanent decals use the decal tool. The local projectile callback currently operates on crates.
 * Place a **Reflection probe** in the room. Size its box to the interior and use **Bake room** after changing the set. The silver helper marks the viewpoint. Static room surfaces supply reflections for shiny finishes and glass. People and other moving objects do not appear in this cube.
 * **Glass** changes all workshop panes. Try Stained at dusk, then adjust leading, pattern size, roughness and edge reflection. This is approximate transmission. Place a **Lamp** and enable **Cached spotlight shadow** under Light. Static shadows refresh on edits or activation.
 * Under **Maps** choose a finish and import local PNGs up to 2 MB each for color, normal, roughness, metalness, occlusion, emission and opacity. The editor downsamples to 32 × 32 and packs three layers into one texture array. Adjust repeat and mix. Opacity cuts holes. High-resolution remote packs remain future work.
