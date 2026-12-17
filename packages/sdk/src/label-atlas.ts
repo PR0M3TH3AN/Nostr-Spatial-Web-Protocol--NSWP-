@@ -19,6 +19,7 @@
  *   before.
  */
 import * as THREE from "three";
+import { batchPut4, batchPutMatrix } from "./batch-put.js";
 import { onSceneFrame } from "./scene-frame.js";
 
 /**
@@ -336,12 +337,9 @@ export class AtlasBatch {
     for (let i = 0; i < n; i++) {
       const label = m[i]!;
       const e = label.matrixWorld.elements;
-      for (let k = 0; k < 16; k++) {
-        if (matrices[i * 16 + k] !== e[k]) {
-          matrices[i * 16 + k] = e[k]!;
-          changed = true;
-        }
-      }
+      // Compared as the buffer keeps them (32-bit): read against the 64-bit numbers, nearly every label counted as
+      // moved, and every buffer was sent again each frame.
+      if (batchPutMatrix(matrices, i, e)) changed = true;
       cx += e[12]!;
       cy += e[13]!;
       cz += e[14]!;
@@ -349,10 +347,10 @@ export class AtlasBatch {
       const p = s.page.texture.image.width;
       const left = (s.rect.x + s.padX) / p;
       const top = 1 - (s.rect.y + s.padY) / p;
-      changed = put4(uv, i, left, top - s.h / p, left + s.w / p, top) || changed;
+      changed = batchPut4(uv, i, left, top - s.h / p, left + s.w / p, top) || changed;
       const mat = label.material;
-      changed = put4(look, i, label.center.x, label.center.y, mat.rotation, mat.sizeAttenuation ? 1 : 0) || changed;
-      changed = put4(tint, i, mat.color.r, mat.color.g, mat.color.b, mat.opacity) || changed;
+      changed = batchPut4(look, i, label.center.x, label.center.y, mat.rotation, mat.sizeAttenuation ? 1 : 0) || changed;
+      changed = batchPut4(tint, i, mat.color.r, mat.color.g, mat.color.b, mat.opacity) || changed;
     }
     mesh.count = n;
     mesh.visible = n > 0;
@@ -378,17 +376,6 @@ export class AtlasBatch {
     this.mesh.dispose();
     this.material.dispose();
   }
-}
-
-function put4(a: Float32Array, i: number, x: number, y: number, z: number, w: number): boolean {
-  const o = i * 4;
-  // Compared as the buffer keeps them (32-bit), so an unchanged label is never counted as changed.
-  if (a[o] === Math.fround(x) && a[o + 1] === Math.fround(y) && a[o + 2] === Math.fround(z) && a[o + 3] === Math.fround(w)) return false;
-  a[o] = x;
-  a[o + 1] = y;
-  a[o + 2] = z;
-  a[o + 3] = w;
-  return true;
 }
 
 /**

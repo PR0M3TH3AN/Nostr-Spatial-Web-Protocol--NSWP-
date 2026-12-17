@@ -19,6 +19,7 @@
 import * as THREE from "three";
 import { DOOR_GLOW_STRENGTH, PORTAL_HEIGHT, PORTAL_SPRING as SPRING, PORTAL_WIDTH } from "./gate-size.js";
 import { createAlloy } from "./alloy.js";
+import { batchPut, batchPut3, batchPutMatrix } from "./batch-put.js";
 import { onSceneFrame } from "./scene-frame.js";
 import { holdUntilWarm, WARM } from "./warm.js";
 
@@ -212,39 +213,42 @@ class Batch {
     old.removeFromParent();
     old.dispose();
   }
-  /** These meshes, these colours and aims, drawn this frame. */
+  /** These meshes, these colours and aims, drawn this frame: each buffer sent again only if it changed (`batch-put.ts`). */
   write(meshes: THREE.Mesh[], colors: THREE.Color[], aims: number[]): void {
     const n = meshes.length;
     this.room(n);
     const mesh = this.mesh;
     if (mesh.parent !== this.root) this.root.add(mesh);
+    const matrices = mesh.instanceMatrix.array as Float32Array;
+    const c = this.colors.array as Float32Array;
+    const a = this.aims.array as Float32Array;
+    let moved = mesh.count !== n;
+    let tinted = false;
+    let aimed = false;
+    for (let i = 0; i < n; i++) {
+      if (batchPutMatrix(matrices, i, meshes[i]!.matrixWorld.elements)) moved = true;
+      const color = colors[i]!;
+      if (batchPut3(c, i, color.r, color.g, color.b)) tinted = true;
+      if (batchPut(a, i, aims[i]!)) aimed = true;
+    }
+    mesh.count = n;
+    mesh.visible = n > 0;
+    if (!n) return;
+    if (tinted) this.colors.needsUpdate = true;
+    if (aimed) this.aims.needsUpdate = true;
+    if (!moved) return;
+    mesh.instanceMatrix.needsUpdate = true;
+    // Where three culls and sorts it: round every doorway drawn.
     const box = this.box.makeEmpty();
     const shape = this.geometry();
     if (!shape.boundingSphere) shape.computeBoundingSphere();
-    const c = this.colors.array as Float32Array;
-    const a = this.aims.array as Float32Array;
     for (let i = 0; i < n; i++) {
-      const m = meshes[i]!;
-      mesh.setMatrixAt(i, m.matrixWorld);
-      const color = colors[i]!;
-      c[i * 3] = color.r;
-      c[i * 3 + 1] = color.g;
-      c[i * 3 + 2] = color.b;
-      a[i] = aims[i]!;
-      this.sphere.copy(shape.boundingSphere!).applyMatrix4(m.matrixWorld);
+      this.sphere.copy(shape.boundingSphere!).applyMatrix4(meshes[i]!.matrixWorld);
       const r = this.sphere.radius;
       box.expandByPoint(this.corner.copy(this.sphere.center).addScalar(r));
       box.expandByPoint(this.corner.copy(this.sphere.center).addScalar(-r));
     }
-    mesh.count = n;
-    mesh.visible = n > 0;
-    if (n > 0) {
-      mesh.instanceMatrix.needsUpdate = true;
-      this.colors.needsUpdate = true;
-      this.aims.needsUpdate = true;
-      // Where three culls and sorts it: round every doorway drawn.
-      box.getBoundingSphere(mesh.boundingSphere!);
-    }
+    box.getBoundingSphere(mesh.boundingSphere!);
   }
 }
 

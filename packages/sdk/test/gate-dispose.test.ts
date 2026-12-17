@@ -265,6 +265,40 @@ describe("every door's offer tiles in one draw (the tile sheet, door-offers.ts)"
     b.dispose();
   });
 
+  it("sends its matrices and cells again only when a tile moved or looks at another cell", async () => {
+    const { worldOffers } = await import("@nswp/core");
+    const { createPortalGate } = await import("../src/home.js");
+    const { offerTilesOf } = await import("../src/door-offers.js");
+    const offers = worldOffers({ modes: ["immersive-vr"], capabilities: ["rooms"], items: "play" });
+    const scene = new THREE.Scene();
+    const a = createPortalGate({ url: "https://a.example/" }, { color: 0x123456 });
+    a.group.position.set(0.1, 0, -2.3);
+    a.group.rotation.y = 0.3;
+    scene.add(a.group);
+    a.setOffers(offers);
+    await Promise.resolve();
+    const { draw } = drawer();
+    draw(scene);
+    const tiles = offerTilesOf(scene)[0]!;
+    const first = sends(tiles);
+    draw(scene);
+    draw(scene);
+    expect(sends(tiles)).toEqual(first);
+    // Pointed at: that tile's cell sent, the matrices not.
+    a.offers.point(a.offers.offerOf(a.offers.targets[0]!));
+    draw(scene);
+    expect(sends(tiles).aRect).toBe(first.aRect + 1);
+    expect(sends(tiles).matrices).toBe(first.matrices);
+    // The door moved: the matrices sent, culled round where the tiles are now.
+    a.group.position.x = 6;
+    draw(scene);
+    expect(sends(tiles).matrices).toBe(first.matrices + 1);
+    const at = new THREE.Matrix4();
+    tiles.getMatrixAt(0, at);
+    expect(tiles.boundingSphere!.containsPoint(new THREE.Vector3().setFromMatrixPosition(at))).toBe(true);
+    a.dispose();
+  });
+
   it("sends each cell once, on its own, the first time a scene showing it is drawn", async () => {
     const { worldOffers } = await import("@nswp/core");
     const { createPortalGate } = await import("../src/home.js");
@@ -372,6 +406,11 @@ describe("a doorway's light is one thing drawn (the performance session: three a
   });
 });
 
+/** How many times each of a shared draw's buffers was marked to be sent: its matrices, then each instanced attribute. */
+const sends = (mesh: THREE.InstancedMesh) => ({
+  matrices: mesh.instanceMatrix.version,
+  ...Object.fromEntries(Object.entries(mesh.geometry.attributes).filter(([, a]) => (a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute).map(([k, a]) => [k, (a as THREE.BufferAttribute).version])),
+});
 describe("every doorway's veil, light and frame drawn together, a draw for each a scene (door-batch.ts)", () => {
   /** One drawing of the scene, as three's renderer begins it: matrices first, then the scene's own hook. */
   const draw = (scene: THREE.Scene) => {
@@ -458,6 +497,42 @@ describe("every doorway's veil, light and frame drawn together, a draw for each 
     draw(scene);
     expect(doorBatchesOf(scene)[0]!.count).toBe(0);
     expect(doorBatchesOf(scene)[0]!.visible).toBe(false);
+  });
+
+  it("sends a mesh's buffers again only when something in them changed, and is culled round where the doorways are", async () => {
+    const { createPortalGate } = await import("../src/home.js");
+    const { doorBatchesOf } = await import("../src/door-batch.js");
+    const scene = new THREE.Scene();
+    const a = createPortalGate({ url: "https://a.example/" }, { color: 0xff0000 });
+    const b = createPortalGate({ url: "https://b.example/" }, { color: 0x00ff00 });
+    // Where a 32-bit number can't hold them exactly.
+    a.group.position.set(-3.1, 0.1, -4.3);
+    b.group.position.set(3.3, 0, -4.7);
+    b.group.rotation.y = 0.7;
+    scene.add(a.group, b.group);
+    for (const g of [a, b]) g.update(1, 0.016);
+    draw(scene);
+    const [veils, lights] = doorBatchesOf(scene);
+    const first = { veils: sends(veils!), lights: sends(lights!) };
+    // Nothing moved, nothing changed colour: nothing sent again, however many frames.
+    for (let i = 0; i < 3; i++) {
+      for (const g of [a, b]) g.update(1.1 + i / 60, 1 / 60);
+      draw(scene);
+    }
+    expect({ veils: sends(veils!), lights: sends(lights!) }).toEqual(first);
+    // A door moved: the matrices sent, and the mesh culled round its new place; the colours not.
+    a.group.position.x = -9;
+    draw(scene);
+    expect(sends(veils!).matrices).toBe(first.veils.matrices + 1);
+    expect(sends(veils!).aColor).toBe(first.veils.aColor);
+    expect(veils!.boundingSphere!.containsPoint(new THREE.Vector3(-9, 1, -4.3))).toBe(true);
+    // A light's colour changed: its colours sent, its matrices not.
+    a.setGlow("#ffffff", { fade: 0 });
+    a.update(2, 0.016);
+    draw(scene);
+    expect(sends(lights!).aColor).toBe(first.lights.aColor + 1);
+    expect(sends(lights!).matrices).toBe(first.lights.matrices + 1);
+    for (const g of [a, b]) g.dispose();
   });
 
   it("grows past its first room, keeps one mesh each, and shares the scene's hook with the world's own and the labels'", async () => {

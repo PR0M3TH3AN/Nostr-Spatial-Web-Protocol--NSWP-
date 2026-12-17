@@ -22,6 +22,7 @@ import { ICONS, type IconName } from "./ui/icons.js";
 import { OFFER_ICONS } from "./offer-icons.js";
 import { textSprite } from "./three.js";
 import { DRAWS_NOTHING } from "./door-batch.js";
+import { batchPut4, batchPutMatrix } from "./batch-put.js";
 import { onSceneFrame } from "./scene-frame.js";
 import { holdUntilWarm, WARM } from "./warm.js";
 
@@ -191,8 +192,11 @@ function sendTiles(renderer: SheetRenderer, shown: Iterable<Tile>): void {
       for (const t of tiles.values()) t.sent = false;
     });
   }
+  // Nearly every frame every tile is on the card already: nothing made to find that out.
+  let any = false;
+  for (const t of shown) if (!t.sent) { any = true; break; }
+  if (!any) return;
   const unsent = [...new Set(shown)].filter((t) => !t.sent);
-  if (!unsent.length) return;
   if (!scratch) {
     const c = document.createElement("canvas");
     c.width = c.height = CELL;
@@ -269,7 +273,7 @@ class PageTiles {
     mesh.boundingSphere = new THREE.Sphere();
     return mesh;
   }
-  /** These tiles, where these matrices put them, drawn this frame. */
+  /** These tiles, where these matrices put them, drawn this frame: each buffer sent again only if it changed. */
   write(at: THREE.Matrix4[], cells: number[]): void {
     const n = at.length;
     if (n > this.rects.count) {
@@ -284,25 +288,24 @@ class PageTiles {
     const mesh = this.mesh;
     if (mesh.parent !== this.root) this.root.add(mesh);
     const r = this.rects.array as Float32Array;
-    const box = this.box.makeEmpty();
+    const matrices = mesh.instanceMatrix.array as Float32Array;
+    let moved = mesh.count !== n;
+    let celled = false;
     for (let i = 0; i < n; i++) {
-      mesh.setMatrixAt(i, at[i]!);
+      if (batchPutMatrix(matrices, i, at[i]!.elements)) moved = true;
       const [u0, v0, u1, v1] = cellUV(cells[i]!);
-      r[i * 4] = u0;
-      r[i * 4 + 1] = v0;
-      r[i * 4 + 2] = u1;
-      r[i * 4 + 3] = v1;
-      this.point.setFromMatrixPosition(at[i]!);
-      box.expandByPoint(this.point);
+      if (batchPut4(r, i, u0, v0, u1, v1)) celled = true;
     }
     mesh.count = n;
     mesh.visible = n > 0;
-    if (n > 0) {
-      mesh.instanceMatrix.needsUpdate = true;
-      this.rects.needsUpdate = true;
-      box.getBoundingSphere(mesh.boundingSphere!);
-      mesh.boundingSphere!.radius += quadReach;
-    }
+    if (!n) return;
+    if (celled) this.rects.needsUpdate = true;
+    if (!moved) return;
+    mesh.instanceMatrix.needsUpdate = true;
+    const box = this.box.makeEmpty();
+    for (let i = 0; i < n; i++) box.expandByPoint(this.point.setFromMatrixPosition(at[i]!));
+    box.getBoundingSphere(mesh.boundingSphere!);
+    mesh.boundingSphere!.radius += quadReach;
   }
 }
 interface SceneTiles {

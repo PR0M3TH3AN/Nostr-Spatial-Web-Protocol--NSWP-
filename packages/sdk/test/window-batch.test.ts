@@ -54,6 +54,11 @@ const soft = (width: number = WINDOW_SOFT_LAYER.width, height: number = WINDOW_S
 };
 const state = (mesh: THREE.InstancedMesh, i: number) => Array.from((mesh.geometry.getAttribute("aState").array as Float32Array).slice(i * 4, i * 4 + 4));
 
+/** How many times each of a shared draw's buffers was marked to be sent: its matrices, then each instanced attribute. */
+const sends = (mesh: THREE.InstancedMesh) => ({
+  matrices: mesh.instanceMatrix.version,
+  ...Object.fromEntries(Object.entries(mesh.geometry.attributes).filter(([, a]) => (a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute).map(([k, a]) => [k, (a as THREE.BufferAttribute).version])),
+});
 describe("every portal window of water in a scene, one draw", () => {
   it("draws each window that has drawn itself once with every other, and puts its own back after each drawing", () => {
     const { scene, make, draw } = rig();
@@ -81,6 +86,31 @@ describe("every portal window of water in a scene, one draw", () => {
     b.visible = false;
     draw();
     expect(windowBatchesOf(scene)[0]!.count).toBe(1);
+  });
+
+  it("sends its buffers again only when something in them changed, and is culled round where the windows are", () => {
+    const { scene, make, draw } = rig();
+    const a = make(0.1);
+    make(3.3);
+    a.rotation.y = 0.7;
+    draw();
+    draw();
+    draw();
+    const [batch] = windowBatchesOf(scene);
+    expect(batch!.count).toBe(2);
+    const first = sends(batch!);
+    draw();
+    draw();
+    // Each window's clock (aState) moves every frame; nothing else in them did.
+    const { aState: _clock, ...rest } = sends(batch!);
+    const { aState: _was, ...was } = first;
+    expect(rest).toEqual(was);
+    // A window moved: its matrices sent, its look not; culled round its new place.
+    a.position.x = -7;
+    draw();
+    expect(sends(batch!).matrices).toBe(first.matrices + 1);
+    expect(sends(batch!).aLook).toBe(first.aLook);
+    expect(batch!.boundingSphere!.containsPoint(new THREE.Vector3(-7, 1.2, 0))).toBe(true);
   });
 
   it("leaves a window to draw itself while it shows its full picture, a ripple spreads on it, or its owner hides it", () => {
