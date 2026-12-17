@@ -68,7 +68,7 @@ const GIVE_UP_MS = 12_000;
  * screen: with the link, or Escape. Whoever put it up takes it down (`remove`), once a session has started or
  * they have chosen to stay.
  */
-export function offerHeadset(title: string, enter: () => void, stay: () => void, opts: { asked?: boolean; back?: boolean; open?: boolean; waiting?: Promise<void> } = {}): HeadsetOffer {
+export function offerHeadset(title: string, enter: () => void, stay: () => void, opts: { asked?: boolean; back?: boolean; open?: boolean; waiting?: Promise<void>; waitingSays?: string } = {}): HeadsetOffer {
   // Why it is up. Arriving from a headset: they left a session to come here, and this is the way back in. Asked
   // for (`asked`): they pressed "Enter VR" in a menu their client draws above this page. That press was not in this
   // page, and a browser starts a headset session only at a press that is: so this page asks for one of its own.
@@ -99,7 +99,8 @@ export function offerHeadset(title: string, enter: () => void, stay: () => void,
   hint.id = "nswp-enter-hint";
   hint.setAttribute("aria-live", "polite");
   const ready = opening ? "Press anywhere to open BitLogin, then come back here." : back ? "Press anywhere, with anything, to go back into VR." : asked ? "Press anywhere, with anything, to start VR." : "Press anywhere, with anything, to go back in.";
-  hint.textContent = waiting ? "Back into VR, as soon as BitLogin is done." : ready;
+  // What it waits on, in words: BitLogin's screen, or the world's picture coming back (ui/lost-context.ts).
+  hint.textContent = waiting ? (opts.waitingSays ?? "Back into VR, as soon as BitLogin is done.") : ready;
   Object.assign(hint.style, { margin: "0", font: "500 clamp(18px, 3vw, 24px)/1.3 system-ui, sans-serif", color: "#eef5fb" });
   const flat = document.createElement("button");
   flat.type = "button";

@@ -27,6 +27,7 @@ import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";
 import { offerHeadset, whenSessionGranted, type HeadsetOffer } from "./ui/headset.js";
+import { LOST_SAYS, watchLostContext } from "./ui/lost-context.js";
 import { sayInputSources, sessionInit, takeArrival } from "./arrive.js";
 import { warmPrograms } from "./warm.js";
 import { hostVrAside } from "./ui/vr-aside.js";
@@ -532,6 +533,13 @@ export function portalWindowNow(window: THREE.Object3D): PortalWindowNow | null 
   };
 }
 
+/** The world's background as a CSS colour, for the screen while its picture is lost (ui/lost-context.ts). */
+function sightColorOf(scene: THREE.Object3D, renderer: THREE.WebGLRenderer): string {
+  const bg = (scene as THREE.Scene).background as THREE.Color | null | undefined;
+  if (bg && bg.isColor) return `#${bg.getHexString()}`;
+  return `#${renderer.getClearColor(new THREE.Color()).getHexString()}`;
+}
+
 /** The scene a world's rig stands in: what its first frame draws. */
 function sceneOf(rig: THREE.Object3D): THREE.Object3D {
   let root = rig;
@@ -598,6 +606,27 @@ export async function addViewControls(
     offer = null;
     d.onOffer?.(false);
   };
+  // The world's picture lost (a phone or a headset took the WebGL context away), and back (ui/lost-context.ts): the
+  // page says so over the world's colour, not a white screen. In a headset nothing can be drawn without it, and the
+  // session's layer was made from the old one, so the session is ended: the visitor is back on the page, reading why,
+  // with one press back into VR once the picture is back. A session is never started while it is lost.
+  let endedForSight = false;
+  const sight = watchLostContext(d.renderer.domElement, {
+    color: () => sightColorOf(sceneOf(d.rig), d.renderer),
+    onLost: () => {
+      const session = d.renderer.xr.getSession();
+      if (!session) return;
+      endedForSight = true;
+      void session.end().catch(() => {});
+    },
+  });
+  /** The way back into VR, pressable once the picture is back: after a session ended for it, or one held for it. */
+  const offerOnceBack = (held: boolean) => {
+    if (!supported) return;
+    answered();
+    offer = offerHeadset(controls.view().title || "this world", () => void enter(), answered, held ? { asked: true, waiting: sight.back(), waitingSays: LOST_SAYS.vrHeld } : { back: true, waiting: sight.back(), waitingSays: LOST_SAYS.vr });
+    d.onOffer?.(true);
+  };
   // What every session is asked for: the kit's own features, and any the world added (`sessionFeatures`, arrive.ts),
   // read at each ask, so features added after these controls were set up are asked for too.
   const init = () => sessionInit();
@@ -619,6 +648,15 @@ export async function addViewControls(
     session.requestAnimationFrame(look);
   };
   const begin = async (session: XRSession, carried = false, held = false) => {
+    // Given while the picture is lost (carried through a door, granted, or offered by the browser): not started, since
+    // it would show nothing. Ended, and offered again once the picture is back.
+    if (sight.lost()) {
+      await session.end().catch(() => {});
+      return void offerOnceBack(false);
+    }
+    // A context given back is no longer one a session can draw with until it is made so again, and three only does that
+    // where the context was made without it.
+    if (sight.everLost()) await d.renderer.getContext().makeXRCompatible();
     // A session held since arriving (`arriveImmersive`) still shows the kit's quiet room, "Arriving at …": the world's
     // programs are made behind it, before three takes the session, not inside the world's first frame there (warm.ts:
     // 260 to 420 ms of compiling in that frame on BitPortal's Cyberspace arrival). Before the sources are listened for
@@ -646,6 +684,10 @@ export async function addViewControls(
     d.onState?.("presenting");
     session.addEventListener("end", () => {
       d.onState?.("ended");
+      if (endedForSight) {
+        endedForSight = false;
+        offerOnceBack(false);
+      }
       setTimeout(propose, 0);
     });
     // In VR, nothing is waiting on an offer: one up is answered, and where none ever went up (the session asked for at
@@ -667,6 +709,8 @@ export async function addViewControls(
   let entering = false;
   const enter = async (carried = false) => {
     if (presenting() || entering) return;
+    // Enter VR pressed (or granted) while the picture is lost: held, and pressable once it is back.
+    if (sight.lost()) return offerOnceBack(true);
     entering = true;
     try {
       // A session asked for the moment the world began (`arriveImmersive`, arrive.ts) is taken over, never asked
