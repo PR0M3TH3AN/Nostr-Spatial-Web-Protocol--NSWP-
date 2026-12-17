@@ -104,8 +104,12 @@ export function editedGeometry(data:Cage){
  for(const face of data.faces){
    const i=pos.length/3;
    for(const slot of face)for(const n of data.points[slot])pos.push(n/1000);
-   uv.push(0,0,1,0,1,1,0,1);
-   index.push(i,i+1,i+2,i,i+2,i+3);
+   uv.push(0,0,1,0,1,1);
+   index.push(i,i+1,i+2);
+   if(face.length===4){
+     uv.push(0,1);
+     index.push(i,i+2,i+3);
+   }
  }
  const g=new T.BufferGeometry();
  g.setAttribute("position",new T.Float32BufferAttribute(pos,3));

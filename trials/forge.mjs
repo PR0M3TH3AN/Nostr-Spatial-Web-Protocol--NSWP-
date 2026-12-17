@@ -346,14 +346,58 @@ async function studioTrial() {
       await frames(5);
       await ev(()=>window.__xr.controllers.right.updateButtonValue("trigger",0));
       await frames(4);
+      await run("fg-studio-mesh-Vertex");
+      await run("fg-studio-mesh-multi");
+      await run("fg-studio-mesh-next");
+      await run("fg-studio-mesh-multi");
+      await run("fg-studio-mesh-last");
+      await run("fg-studio-mesh-Face");
       await run("fg-studio-mesh-Extrude");
       await run("fg-studio-mesh-Edge");
       await run("fg-studio-mesh-cut");
+      await run("fg-studio-mesh-Object");
       await run("fg-wrist-back");
       await run("fg-studio-save");
       const cage = (await draft()).parts.at(-1);
       check("controller trigger drags a face",cage.edits?.[0]?.[0]==="Face" && cage.edits[0][3]>0,cage);
+      check("wrist merges the selected corners at the last one",JSON.stringify(cage.edits?.[1])===JSON.stringify(["Merge",1,0,1]),cage);
       check("wrist extrudes a face and cuts its edge loop",cage.edits?.at(-2)?.[0]==="Extrude" && cage.edits?.at(-1)?.[0]==="Cut",cage);
+      const hands=async (span,angle,pressed,offset=0)=>{
+        await ev(([span,angle,pressed,offset])=>{
+          for(const sign of [-1,1]){
+            const c=window.__xr.controllers[sign<0?"left":"right"];
+            c.quaternion.set(0,0,0,1);
+            c.position.set(sign*span*Math.cos(angle),1.1+offset,-.44-sign*span*Math.sin(angle));
+            c.updateButtonValue("squeeze",pressed);
+          }
+        },[span,angle,pressed,offset]);
+        await frames(7);
+      };
+      // The emulator offsets grip space from the ray origin. Measure the actual
+      // hands from a separate WebXR frame instead of assuming the two coincide.
+      const grips=()=>ev(async()=>{
+        const session=window.__xr.activeSession;
+        const floor=await session.requestReferenceSpace("local-floor");
+        return new Promise(resolve=>session.requestAnimationFrame((_,frame)=>{
+          const [a,b]=Array.from(session.inputSources).filter(s=>s.gripSpace)
+            .map(s=>frame.getPose(s.gripSpace,floor).transform.position);
+          resolve({span:Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z),height:(a.y+b.y)/2});
+        }));
+      });
+      await hands(.1,0,1);
+      const from=await grips();
+      await hands(.15,Math.PI/6,1,.02);
+      const to=await grips();
+      await hands(.15,Math.PI/6,0,.02);
+      await run("fg-studio-save");
+      const scaled=(await draft()).parts.at(-1);
+      const mm=Math.round(cage.width*to.span/from.span);
+      check("two grips scale, turn and lift the part without changing the world",mm>80&&
+        scaled.width===mm&&scaled.height===mm&&scaled.depth===mm&&scaled.yaw===30&&
+        scaled.y===cage.y+Math.round((to.height-from.height)*1000)&&(await forge()).root===initial.root,{scaled,from,to,mm});
+      await run("forge-undo");
+      await run("fg-studio-save");
+      check("one undo reverses the entire two-hand transform",JSON.stringify((await draft()).parts.at(-1))===JSON.stringify(cage),(await draft()).parts.at(-1));
       await run("fg-studio-next");
       await run("fg-studio-copy");
       await run("fg-wrist-part");
@@ -361,7 +405,7 @@ async function studioTrial() {
       await run("fg-wrist-back");
       await run("fg-studio-save");
       const saved = await draft();
-      check("wrist edits a copy", saved.parts[24].edits?.length===3 && saved.parts.length === 26 && saved.parts.at(-1).x === 62, saved.parts.at(-1));
+      check("wrist edits a copy", saved.parts[24].edits?.length===4 && saved.parts.length === 26 && saved.parts.at(-1).x === 62, saved.parts.at(-1));
       await run("fg-wrist-drafts");
       await run("fg-studio-sync");
       const status = tab => tab.ev(()=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items)
@@ -418,6 +462,38 @@ async function studioTrial() {
       const moved=(await draft()).parts.at(-1);
       check("one real pointer drag produces one face move",moved.edits?.length===1&&moved.edits[0][0]==="Face"&&moved.edits[0][3]>0,moved);
       await click("Undo");
+      await click("Object");await click("Drag part");
+      await drag(page,corner,[corner[0]+12,corner[1]-9],6);
+      await click("Save on device");
+      const positioned=(await draft()).parts.at(-1);
+      check("Drag part moves the whole box independently of mesh edits",positioned.x>150&&positioned.y>220&&!positioned.edits,positioned);
+      await click("Undo");await click("Drag part");
+      await click("Vertex");
+      const vertices=await ev(()=>{
+        let top=window.__nswpTest.console.group, cam;
+        while(top.parent)top=top.parent;
+        top.traverse(o=>{if(!cam&&o.isPerspectiveCamera&&o.parent&&o.parent!==top&&!o.parent.isCubeCamera)cam=o});
+        const m=top.getObjectByName("Box 25");
+        return [-.32,.32].map(x=>{
+          const p=m.localToWorld(new cam.position.constructor(x,.32,.5)).project(cam);
+          return [(1+p.x)*innerWidth/2,(1-p.y)*innerHeight/2];
+        });
+      });
+      await page.mouse.click(...vertices[0]);await frames(3);
+      await page.keyboard.down("Control");
+      await page.mouse.click(...vertices[1]);await frames(3);
+      await page.keyboard.up("Control");
+      await click("+ Y");
+      await h.shot("studio-select");
+      await click("Merge at center");
+      await click("Save on device");
+      const weld=(await draft()).parts.at(-1).edits;
+      check("two projected pointer picks move then weld in one step each",JSON.stringify(weld)===JSON.stringify([["Move",0,250,0,3,2],["Merge",0,3,2]]),weld);
+      const mergedFile=page.waitForEvent("download",{timeout:10000});
+      await click("Download GLB");
+      const welded=(await import("@nswp/core")).makeItem(readFileSync(await (await mergedFile).path()),{title:"Welded lantern",kind:"placed"});
+      check("mixed triangle and quad part exports",welded.ok&&welded.count.meshes===4&&welded.count.triangles===3570,welded.ok?welded.count:welded.words);
+      await click("Undo");await click("Undo");await click("Face");
       await click("Extrude");
       await click("Inset");
       await click("Save on device");

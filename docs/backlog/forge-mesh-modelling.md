@@ -10,7 +10,7 @@
 
 ## First working slice · 17 December 2026
 
-See [Studio mesh controls](../../sites/forge/kits.md#shape-a-mesh) for the box and plane tools and [current verification](../plans/forge-status.md#studio-mesh-checklist). These parts use bounded quad operations, a ray against the visible mesh and a short scan of the hit face. The active part's preview uses a separate buffer only during a drag. The stored edit list replays when geometry changes. The larger half-edge worker, fingertip selection, multi-selection, merging, symmetry, subdivision and general sculpt conversion below are still planned.
+See [Studio mesh controls](../../sites/forge/kits.md#shape-a-mesh) for the box and plane tools and [current verification](../plans/forge-status.md#studio-mesh-checklist). These parts use bounded triangle and quad operations, a ray against the visible mesh and a short scan of the hit face. The active part's preview uses a separate buffer only during a drag. The stored edit list replays when geometry changes. [Selection and transforms](../../sites/forge/kits.md#move-and-combine-selections) cover group edits on one part, vertex welding and two-grip move, yaw and scale. The larger half-edge worker, fingertip selection, symmetry, subdivision and general sculpt conversion below are still planned.
 
 ## What the Forge has to build on
 

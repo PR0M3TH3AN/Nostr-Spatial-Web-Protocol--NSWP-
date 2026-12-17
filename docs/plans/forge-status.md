@@ -65,7 +65,8 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 ### Studio mesh checklist
 
 - [x] [Box and plane editing](../../sites/forge/kits.md#shape-a-mesh) with ray picking, live preview, drag snapping, one-tenth precision, local axes, face extrusion, cap bevel, inset, cut, delete, flip, per-drag undo and budgeting. Desktop and simulated headset trials cover drags, encrypted draft reopening and GLB export. Tests cover versioned placement, fitted box, grip bounds, co-op transfer and LOD geometry.
-- [ ] Verify physical grip precision, panel reach, tiny edges and long edits on Quest. Next add multi-selection, merge, direct whole-object manipulation, two-hand transforms, symmetry and subdivision. Track the rest in the [mesh plan](../backlog/forge-mesh-modelling.md).
+- [x] [Multi-selection and welding](../../sites/forge/kits.md#move-and-combine-selections), desktop part dragging and two-grip translation, yaw and uniform scaling of one part. Browser trials cover selection, triangle export, simulated grip measurements and undo.
+- [ ] Verify physical grip precision, panel reach, tiny edges and long edits on Quest. Next add symmetry and subdivision. Track the rest in the [mesh plan](../backlog/forge-mesh-modelling.md).
 
 ## Recommended delivery order
 

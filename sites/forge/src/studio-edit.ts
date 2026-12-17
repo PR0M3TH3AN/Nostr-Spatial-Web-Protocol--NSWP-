@@ -1,6 +1,16 @@
 import * as T from "three";
 import { editedGeometry } from "./studio-mesh.js";
-import { validateCage, cage, elements, maxSteps, type Mode, type Cage, type Op, type Point } from "./studio-cage.js";
+import {
+  faceAt,
+  validateCage,
+  cage,
+  elements,
+  maxSteps,
+  type Mode,
+  type Cage,
+  type Op,
+  type Point,
+} from "./studio-cage.js";
 import type { Draft, Part } from "./studio-model.js";
 import type { UiAction } from "nswp-sdk/ui";
 
@@ -16,6 +26,7 @@ type Grab = {
   preview: Cage;
   slots: number[];
   step?: Op;
+  delta?: Point;
 };
 const v = (p: Point) => new T.Vector3(...p).multiplyScalar(0.001);
 const supported = (p: Part) => p.shape === "Box" || p.shape === "Plane";
@@ -41,9 +52,12 @@ export class MeshEdit {
   private solid = new T.Mesh<T.BufferGeometry, T.Material | T.Material[]>(new T.BufferGeometry(), []);
   private wire = lines(0xf5faff, 1);
   private highlight = lines(0x62fff2, 2);
-  private dot = new T.Mesh(
+  private readonly cyan = new T.Color(0x62fff2);
+  private readonly white = new T.Color(0xffffff);
+  private dot = new T.InstancedMesh(
     new T.SphereGeometry(0.004, 10, 6),
-    new T.MeshBasicMaterial({ color: 0x62fff2, depthTest: false, depthWrite: false, transparent: true }),
+    new T.MeshBasicMaterial({ depthTest: false, depthWrite: false, transparent: true }),
+    384,
   );
   private face = new T.Mesh(
     new T.BufferGeometry(),
@@ -59,6 +73,10 @@ export class MeshEdit {
   private partId = -1;
   private mode: Pick = "Object";
   private index = 0;
+  private selected = new Set([0]);
+  private adding = false;
+  private topology = "";
+  private readonly marker = new T.Matrix4();
   private amount = 15;
   private axis = 1;
   private snap = 1;
@@ -70,6 +88,7 @@ export class MeshEdit {
   ) {
     this.root.name = "forge-studio-cage";
     this.dot.renderOrder = 3;
+    this.dot.frustumCulled = false;
     this.face.renderOrder = 2;
     // Borrow only the part material. A private geometry keeps duplicates and exports untouched.
     this.solid.visible = false;
@@ -88,12 +107,24 @@ export class MeshEdit {
     return elements(data, this.mode === "Object" ? "Face" : this.mode);
   }
   private group(data: Cage) {
-    return this.list(data)[this.index];
+    const all = this.list(data);
+    return [...new Set([...this.selected].flatMap((i) => all[i]))];
+  }
+  private choose(id: number, add: boolean) {
+    if (!add) this.selected.clear();
+    if (add && this.selected.has(id) && this.selected.size > 1) this.selected.delete(id);
+    else this.selected.add(id);
+    this.index = [...this.selected].at(-1)!;
+  }
+  private movement(delta: Point, slots: number[]): Op {
+    return this.selected.size > 1 ? ["Move", ...delta, ...slots] : [this.mode as Mode, this.index, ...delta];
   }
   private enter(mode: Pick) {
     this.partId = this.d.part.id;
     this.mode = mode;
-    this.index = 0;
+    this.adding = false;
+    this.choose(0, false);
+    this.topology = "";
   }
   get editing() {
     return this.mode !== "Object" && supported(this.d.part);
@@ -109,6 +140,7 @@ export class MeshEdit {
     this.clearDrag();
     this.solid.geometry.dispose();
     this.root.removeFromParent();
+    this.dot.dispose();
     for (const h of [this.wire, this.highlight, this.face, this.dot]) {
       h.material.dispose();
       h.geometry.dispose();
@@ -136,49 +168,82 @@ export class MeshEdit {
     if (!this.editing) return;
     const c = data ?? this.data(),
       all = this.list(c);
-    if (!all[this.index]) this.index = 0;
+    if (!data) {
+      const topology = c.faces.map((f) => f.join(",")).join("/");
+      if ((this.topology && topology !== this.topology) || !all[this.index]) {
+        this.choose(all[this.index] ? this.index : 0, false);
+        this.adding = false;
+      }
+      this.topology = topology;
+    }
     const points = c.points.map((p) => v(p).applyMatrix4(mesh.matrix));
-    const selected = all[this.index].map((i) => points[i]);
     this.positions(
       this.wire,
       elements(c, "Edge").flatMap((pair) => pair.map((i) => points[i])),
     );
-    this.highlight.visible = selected.length > 1;
-    this.face.visible = selected.length === 4;
-    this.dot.visible = selected.length !== 4;
-    if (this.dot.visible) this.dot.position.copy(selected[0]).lerp(selected.at(-1)!, 0.5);
-    if (this.face.visible)
-      this.positions(
-        this.face,
-        [0, 1, 2, 0, 2, 3].map((i) => selected[i]),
-      );
-    if (this.highlight.visible)
-      this.positions(
-        this.highlight,
-        selected.flatMap((p, i) => [p, selected[(i + 1) % selected.length]]),
-      );
-  }
-  select(mesh: T.Mesh, hit: T.Intersection) {
-    if (!this.editing) return;
-    this.partId = this.d.part.id;
-    const c = this.data();
-    const face = Math.floor((hit.faceIndex ?? 0) / 2);
-    this.index = face;
-    if (this.mode === "Face") return;
-    // Search only the front hit face and compare in world units after nonuniform scaling.
-    const points = c.points.map((p) => v(p).applyMatrix4(mesh.matrixWorld));
-    let best = Infinity;
-    this.list(c).forEach((ids, i) => {
-      if (!ids.every((id) => c.faces[face].includes(id))) return;
-      const a = points[ids[0]],
-        b = points[ids.at(-1)!];
-      const p = ids.length === 1 ? a : new T.Line3(a, b).closestPointToPoint(hit.point, true, diff);
-      const d = p.distanceToSquared(hit.point);
-      if (d < best) {
-        this.index = i;
-        best = d;
+    const strokes: T.Vector3[] = [],
+      fill: T.Vector3[] = [];
+    let n = 0;
+    for (const id of this.selected) {
+      const selected = all[id].map((i) => points[i]);
+      if (selected.length <= 2) {
+        this.marker.makeTranslation(...selected[0].clone().lerp(selected.at(-1)!, 0.5).toArray());
+        this.dot.setColorAt(n, this.selected.size > 1 && id === this.index ? this.white : this.cyan);
+        this.dot.setMatrixAt(n++, this.marker);
+        if (selected.length === 2) strokes.push(...selected);
+      } else {
+        selected.forEach((p, i) => strokes.push(p, selected[(i + 1) % selected.length]));
+        fill.push(selected[0], selected[1], selected[2]);
+        if (selected.length === 4) fill.push(selected[0], selected[2], selected[3]);
       }
-    });
+    }
+    this.dot.count = n;
+    this.dot.visible = n > 0;
+    if (n) {
+      for (const [attribute, size] of [
+        [this.dot.instanceMatrix, 16],
+        [this.dot.instanceColor!, 3],
+      ] as const) {
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0, n * size);
+        attribute.needsUpdate = true;
+      }
+    }
+    this.highlight.visible = !!strokes.length;
+    this.face.visible = !!fill.length;
+    if (fill.length) this.positions(this.face, fill);
+    if (strokes.length) this.positions(this.highlight, strokes);
+  }
+  select(mesh: T.Mesh, hit: T.Intersection, extend = false) {
+    if (!this.editing) return false;
+    if (this.partId !== this.d.part.id) this.enter(this.mode);
+    const c = this.data();
+    const face = faceAt(c, hit.faceIndex ?? 0);
+    if (face < 0) return false;
+    let id = face;
+    if (this.mode !== "Face") {
+      // Search only the front hit face. Distances include nonuniform scaling.
+      const points = c.points.map((p) => v(p).applyMatrix4(mesh.matrixWorld));
+      let best = Infinity;
+      this.list(c).forEach((ids, i) => {
+        if (!ids.every((j) => c.faces[face].includes(j))) return;
+        const a = points[ids[0]],
+          b = points[ids.at(-1)!];
+        const p = ids.length === 1 ? a : new T.Line3(a, b).closestPointToPoint(hit.point, true, diff);
+        const d = p.distanceToSquared(hit.point);
+        if (d < best) {
+          id = i;
+          best = d;
+        }
+      });
+    }
+    if (this.adding || extend) {
+      this.choose(id, true);
+      return true;
+    }
+    // A drag beginning on any member moves the entire selection.
+    if (!this.selected.has(id)) this.choose(id, false);
+    return false;
   }
   start(id: number, ray: T.Ray, hit: T.Intersection, mesh: T.Mesh) {
     if (!this.editing || this.grab) return;
@@ -214,9 +279,9 @@ export class MeshEdit {
       const grid = fine ? 0.1 : this.snap;
       return Math.round((Math.round((raw * (fine ? 0.1 : 1)) / grid) * grid * 1000) / mm) || 0;
     }) as Point;
-    const op: Op = [this.mode as Mode, this.index, ...delta];
-    if (g.step?.every((n, i) => n === op[i])) return;
-    g.step = op;
+    if (g.delta?.every((n, i) => n === delta[i])) return;
+    g.delta = delta;
+    g.step = this.movement(delta, g.slots);
     const data = g.preview;
     for (const i of g.slots) delta.forEach((n, k) => (data.points[i][k] = g.data.points[i][k] + n));
     try {
@@ -250,7 +315,7 @@ export class MeshEdit {
     const g = this.grab;
     if (!g || (id !== undefined && g.id !== id)) return;
     this.clearDrag();
-    if (!cancel && g.part === this.d.part && g.step && g.step.slice(2).some(Boolean)) {
+    if (!cancel && g.part === this.d.part && g.step && g.delta?.some(Boolean)) {
       try {
         this.apply(g.step);
       } catch (e) {
@@ -317,9 +382,47 @@ export class MeshEdit {
       "next",
       () => (this.editing ? this.mode + " " + (this.index + 1) + " / " + this.list().length + " ›" : "Select"),
       () => {
-        this.index = (this.index + 1) % this.list().length;
+        this.choose((this.index + 1) % this.list().length, this.adding);
       },
     );
+    add({
+      id: "fg-studio-mesh-multi",
+      label: () => (this.adding ? "Finish selecting · " + this.selected.size : "Select more"),
+      on: () => this.adding,
+      hidden: () => !this.editing,
+      act: () => {
+        this.adding = !this.adding;
+        this.refresh();
+      },
+    });
+    const multiple = () => this.editing && this.selected.size > 1;
+    button(
+      "single",
+      () => "Keep last · " + this.selected.size + " selected",
+      () => {
+        this.choose(this.index, false);
+        this.adding = false;
+      },
+      multiple,
+    );
+    for (const target of [0, 1] as const)
+      button(
+        target ? "last" : "merge",
+        target ? "Merge at last" : "Merge at center",
+        () => {
+          const ids = this.group(this.data());
+          const result = cage(d.part.shape, [...(d.part.edits ?? []), ["Merge", target, ...ids]]);
+          const points = this.data().points;
+          const at = target
+            ? points[ids.at(-1)!]
+            : [0, 1, 2].map((k) => Math.round(ids.reduce((sum, i) => sum + points[i][k], 0) / ids.length));
+          const merged = result.points.findIndex((p) => p.every((n, k) => n === at[k]));
+          this.apply(["Merge", target, ...ids]);
+          this.enter("Vertex");
+          this.choose(merged, false);
+        },
+        () => multiple() && this.mode === "Vertex",
+      );
     add({
       id: "fg-studio-mesh-step",
       kind: "slider",
@@ -350,7 +453,7 @@ export class MeshEdit {
           const delta: Point = [0, 0, 0];
           delta[this.axis] =
             dir * Math.round((this.amount * 1000) / [d.part.width, d.part.height, d.part.depth][this.axis]);
-          this.apply([this.mode as Mode, this.index, ...delta]);
+          this.apply(this.movement(delta, this.group(this.data())));
         },
       );
     button(
@@ -360,7 +463,7 @@ export class MeshEdit {
         this.snap = this.snap === 1 ? 5 : this.snap === 5 ? 10 : 1;
       },
     );
-    const face = () => this.editing && this.mode === "Face";
+    const face = () => this.editing && this.mode === "Face" && !multiple();
     for (const kind of ["Extrude", "Inset", "Bevel"] as const)
       button(
         kind,
@@ -374,7 +477,7 @@ export class MeshEdit {
       "cut",
       "Loop cut",
       () => this.apply(["Cut", this.index]),
-      () => this.editing && this.mode === "Edge",
+      () => this.editing && this.mode === "Edge" && !multiple(),
     );
     button("flip", "Flip normal", () => this.apply(["Flip", this.index]), face);
     button(

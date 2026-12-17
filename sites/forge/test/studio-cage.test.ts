@@ -1,6 +1,7 @@
+import { PartTransform } from "../src/studio-transform.js";
 import { expect, it } from "vitest";
 import * as T from "three";
-import { cage, elements, type Cage, type Op } from "../src/studio-cage.js";
+import { cage, elements, faceAt, type Cage, type Op } from "../src/studio-cage.js";
 import { Draft, decodeDraft, type Model } from "../src/studio-model.js";
 import { Parts } from "../src/studio-mesh.js";
 import { MeshEdit } from "../src/studio-edit.js";
@@ -15,7 +16,7 @@ function closed(c: Cage) {
   const edges = new Map<string, number>();
   for (const f of c.faces)
     f.forEach((a, i) => {
-      const b = f[(i + 1) % 4],
+      const b = f[(i + 1) % f.length],
         k = Math.min(a, b) + "," + Math.max(a, b);
       edges.set(k, (edges.get(k) ?? 0) + (a < b ? 1 : -1));
     });
@@ -191,4 +192,183 @@ it("discards interrupted drags and reduces motion tenfold with precision held", 
   ]);
   e.dispose();
   parts.dispose();
+});
+
+it("welds an edge to its midpoint or last vertex and keeps the result editable", () => {
+  const merge: Op = ["Merge", 0, 0, 1];
+  const c = cage("Box", [merge]);
+  expect(c.points).toHaveLength(7);
+  expect(c.points[0]).toEqual([0, -500, 500]);
+  expect(cage("Box", [["Merge", 1, 1, 0]]).points[0]).toEqual([-500, -500, 500]);
+  expect(c.faces.map((f) => f.length)).toEqual([4, 4, 4, 3, 3, 4]);
+  closed(c);
+  expect(Array.from({ length: 10 }, (_, i) => faceAt(c, i))).toEqual([0, 0, 1, 1, 2, 2, 3, 4, 5, 5]);
+  for (let i = 0; i < elements(c, "Edge").length; i++) closed(cage("Box", [merge, ["Cut", i]]));
+  for (const name of ["Extrude", "Inset"] as const) closed(cage("Box", [merge, [name, 4, 10, 100, 200, 100]]));
+  const pyramid = cage("Box", [["Merge", 0, 3, 2, 6, 7]]);
+  closed(pyramid);
+  expect(pyramid.faces.filter((f) => f.length === 3)).toHaveLength(4);
+  expect(pyramid.points).toHaveLength(5);
+  const plane = cage("Plane", [
+    ["Merge", 0, 0, 1],
+    ["Extrude", 0, 15, 60, 60, 60],
+  ]);
+  expect(plane.faces.map((f) => f.length)).toEqual([3, 4, 4, 4]);
+});
+it("refuses pinches, folded or empty welds, stale selections and malformed multi-moves without replacing a draft", () => {
+  const d = new Draft(),
+    before = d.model;
+  for (const op of [
+    ["Merge", 0, 0, 6],
+    ["Merge", 1, 0, 2],
+    ["Merge", 0, 0, 1, 2, 3, 4, 5, 6, 7],
+    ["Merge", 0, 0, 0],
+    ["Merge", 2, 1, 2],
+    ["Merge", 0, 0, 8],
+    ["Merge", 0, 1],
+    ["Move", 0, 1, 2, 1],
+    ["Move", 1, 2, 3, 7, 0, 7],
+    ["Move", 1, 2, 3, 7, 8],
+  ]) {
+    expect(() => d.restore(JSON.stringify(box([op as Op])))).toThrow();
+    expect(d.model).toBe(before);
+  }
+});
+it("retains mixed face geometry, UVs, winding, hashes, grip position and fitted bounds after a co-op round trip", () => {
+  const m = box([
+    ["Move", 0, 100, 0, 2, 3, 6, 7],
+    ["Merge", 0, 3, 2, 6, 7],
+  ]);
+  const versions = putModel(undefined, m, { x: 0, y: 0, z: 0, yaw: 0, scale: 100 });
+  const base = studio(),
+    after = { ...base, models: versions };
+  const copy = applyEdit({ ...newRecipe(1), studio: base }, difference(base, after)).studio!.models![0];
+  expect(copy.hash).toBe(assetId(m));
+  expect(bodyBounds(copy.model, 100)).toEqual({ x: 150, y: 230, z: 0, w: 100, h: 220, d: 100 });
+  expect(handlePoint(copy.model.parts[0]).y).toBeCloseTo(0.23);
+  const parts = new Parts();
+  parts.draw(copy.model);
+  for (const level of [0, 1, 2] as const) {
+    const mesh = parts.compact(level).children[0] as T.Mesh;
+    const g = mesh.geometry;
+    expect(g.index?.count).toBe(18);
+    expect(g.attributes.position.count).toBe(16);
+    expect(g.attributes.uv.count).toBe(g.attributes.position.count);
+    for (let i = 0; i < g.attributes.normal.count; i++)
+      expect(new T.Vector3().fromBufferAttribute(g.attributes.normal, i).length()).toBeCloseTo(1);
+    mesh.geometry.dispose();
+  }
+  parts.dispose();
+});
+it("moves adjoining faces and edges once per corner and keeps drags and merges atomic", () => {
+  const d = new Draft();
+  d.add("Box");
+  const actions = new Map<string, UiAction>(),
+    parts = new Parts();
+  parts.draw(d.model);
+  const mesh = parts.meshes.at(-1)!;
+  const e = new MeshEdit(
+    d,
+    () => {
+      parts.draw(d.model);
+      e.draw(mesh);
+    },
+    (text) => {
+      throw Error(text);
+    },
+  );
+  e.actions(
+    (a) => actions.set(a.id, a),
+    () => {},
+  );
+  const press = (id: string) => {
+    const row = actions.get("fg-studio-mesh-" + id)!;
+    expect(row.hidden?.()).toBeFalsy();
+    row.act();
+  };
+  const select = (id: number, add: boolean) => e.select(mesh, { faceIndex: id * 2 } as T.Intersection, add);
+  press("Face");
+  select(0, false);
+  select(4, true);
+  e.draw(mesh);
+  press("plus");
+  const edit = d.part.edits![0];
+  expect(edit[0]).toBe("Move");
+  expect(new Set(edit.slice(4))).toEqual(new Set([0, 1, 2, 3, 5, 6]));
+  expect(edit).toHaveLength(10);
+  const c = cage("Box", d.part.edits);
+  expect(c.points[1][1]).toBe(-250);
+  expect(c.points[4][1]).toBe(-500);
+  d.history();
+  e.draw(mesh);
+  press("Edge");
+  press("multi");
+  press("next");
+  press("multi");
+  press("plus");
+  expect(d.part.edits![0].slice(4)).toHaveLength(3);
+  d.history();
+  e.draw(mesh);
+  press("Vertex");
+  press("multi");
+  press("next");
+  press("multi");
+  const ray = new T.Ray(new T.Vector3(0.15, 0.22, 0.5), new T.Vector3(0, 0, -1));
+  mesh.updateWorldMatrix(true, false);
+  e.start(7, ray, { point: new T.Vector3(0.15, 0.22, 0.03) } as T.Intersection, mesh);
+  ray.origin.y += 0.006;
+  e.move(7, ray, false);
+  e.end(7);
+  expect(d.part.edits).toEqual([["Move", 0, 100, 0, 0, 1]]);
+  press("merge");
+  expect(d.part.edits?.at(-1)).toEqual(["Merge", 0, 0, 1]);
+  expect(mesh.geometry.index?.count).toBe(30);
+  d.history();
+  e.draw(mesh);
+  expect(d.part.edits).toHaveLength(1);
+  d.history(true);
+  e.draw(mesh);
+  expect(d.part.edits).toHaveLength(2);
+  e.dispose();
+  parts.dispose();
+});
+
+it("rebases two-hand changes without drift or a jump on release and saves exactly one undo", () => {
+  const d = new Draft(),
+    table = new T.Group(),
+    g = new PartTransform();
+  table.rotation.y = Math.PI / 4;
+  table.scale.setScalar(2);
+  table.position.set(4, 8, 2);
+  const pos = (x: number, y: number, z: number) => table.localToWorld(new T.Vector3(x, y, z));
+  d.add("Box");
+  const start = d.part;
+  g.hands(start, table, pos(-0.1, 0, 0), null, false);
+  g.hands(start, table, pos(-0.1, 0.05, 0), null, false);
+  g.hands(start, table, pos(-0.1, 0.05, 0), pos(0.1, 0.05, 0), false);
+  for (let i = 0; i < 72; i++) {
+    const pose = g.hands(start, table, pos(0, 0.06, 0.15), pos(0, 0.06, -0.15), false);
+    expect(pose).toMatchObject({ x: 150, y: 280, z: 0, yaw: 90, width: 90, height: 90, depth: 90 });
+  }
+  g.hands(start, table, null, pos(0, 0.06, -0.15), false);
+  g.hands(start, table, null, pos(0.01, 0.06, -0.15), false);
+  expect(d.part).toBe(start);
+  g.finish(d);
+  expect(d.part).toMatchObject({ x: 160, y: 280, yaw: 90, width: 90 });
+  d.history();
+  expect(d.part).toBe(start);
+});
+it("respects position snap, precision, cancellation and limits during whole-part moves", () => {
+  const d = new Draft(),
+    table = new T.Group(),
+    g = new PartTransform(),
+    zero = new T.Vector3();
+  g.snap = 5;
+  g.hands(d.part, table, zero, null, false);
+  expect(g.hands(d.part, table, new T.Vector3(0.008, 0, 0), null, false)?.x).toBe(10);
+  g.hands(d.part, table, new T.Vector3(0.008, 0, 0), null, true);
+  expect(g.hands(d.part, table, new T.Vector3(0.048, 0, 0), null, true)?.x).toBe(14);
+  expect(g.hands(d.part, table, new T.Vector3(15, 0, 0), null, true)?.x).toBe(400);
+  g.finish(d, true);
+  expect(d.past.length).toBe(0);
 });

@@ -4,6 +4,8 @@ export type Point = [number, number, number];
 export type Mode = "Face" | "Edge" | "Vertex";
 export type Op =
   | [Mode, number, number, number, number]
+  | ["Move", number, number, number, ...number[]]
+  | ["Merge", 0 | 1, ...number[]]
   | ["Extrude" | "Inset" | "Bevel", number, number, number, number, number]
   | ["Cut" | "Delete" | "Flip", number];
 export type Cage = { points: Point[]; faces: number[][] };
@@ -40,9 +42,10 @@ export function validateCage(c: Cage) {
   }
   // Rendering and picking both split a quad across 0–2. Reject collapsed or folded pairs.
   for (const face of c.faces) {
+    if (face.length !== 3 && face.length !== 4) bad();
     const [a, b, d, e] = face.map((i) => c.points[i]);
     const n = cross(minus(b, a), minus(d, a)),
-      m = cross(minus(d, a), minus(e, a));
+      m = face.length === 3 ? n : cross(minus(d, a), minus(e, a));
     if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] <= 0) bad();
   }
 }
@@ -61,7 +64,7 @@ function cut(c: Cage, pair: number[]) {
   while (change) {
     change = false;
     c.faces.forEach((face, id) => {
-      if (touched.has(id)) return;
+      if (touched.has(id) || face.length !== 4) return;
       const at = face.findIndex((v, i) => cuts.has(key(v, face[(i + 1) % 4])));
       if (at < 0) return;
       const [a, b, d, e] = face.map((_, i) => face[(i + at) % 4]);
@@ -73,8 +76,93 @@ function cut(c: Cage, pair: number[]) {
       change = true;
     });
   }
+  // End the strip at a triangle, splitting it at every incoming midpoint.
+  // This avoids hanging vertices, even where two cuts meet the same cap.
+  c.faces.forEach((f, id) => {
+    if (f.length !== 3) return;
+    const triangles = [f];
+    for (let j = 0; j < 3; j++) {
+      const a = f[j],
+        b = f[(j + 1) % 3],
+        mid = cuts.get(key(a, b));
+      if (mid === undefined) continue;
+      const i = triangles.findIndex((t) => t.includes(a) && t.includes(b));
+      const opposite = triangles[i].find((n) => n !== a && n !== b)!;
+      triangles.splice(i, 1, [a, mid, opposite], [mid, b, opposite]);
+    }
+    c.faces[id] = triangles[0];
+    halves.push(...triangles.slice(1));
+  });
   c.faces.push(...halves);
 }
+function compactPoints(c: Cage) {
+  const used = new Set(c.faces.flat());
+  const map = new Map<number, number>();
+  c.points = c.points.filter((_, i) => {
+    if (!used.has(i)) return false;
+    map.set(i, map.size);
+    return true;
+  });
+  for (const face of c.faces) for (let i = 0; i < face.length; i++) face[i] = map.get(face[i])!;
+}
+
+// Check the link of the welded vertex. Its incident faces must form one
+// open fan or one closed ring. Joining disjoint surfaces makes a pinch.
+function merge(c: Cage, ids: number[], toLast: boolean) {
+  const selected = new Set(ids),
+    target = ids.at(-1)!;
+  if (!toLast)
+    c.points[target] = round([0, 1, 2].map((k) => ids.reduce((sum, i) => sum + c.points[i][k], 0) / ids.length));
+  const links = new Map<number, number[]>(),
+    seen = new Set<string>();
+  const invalid = (): never => {
+    throw Error("Choose neighboring vertices that leave a continuous surface.");
+  };
+  const link = (a: number, b: number) => {
+    const list = links.get(a) ?? [];
+    if (list.length >= 2) invalid();
+    list.push(b);
+    links.set(a, list);
+  };
+  const result: number[][] = [];
+  for (const face of c.faces) {
+    const joined = face.map((i) => (selected.has(i) ? target : i));
+    const f = joined.filter((id, i) => id !== joined[(i + 1) % joined.length]);
+    if (f.length < 3) continue;
+    const signature = [...f].sort((a, b) => a - b).join();
+    if (new Set(f).size !== f.length || seen.has(signature)) invalid();
+    seen.add(signature);
+    const at = f.indexOf(target);
+    if (at >= 0) {
+      const a = f[(at + f.length - 1) % f.length],
+        b = f[(at + 1) % f.length];
+      link(a, b);
+      link(b, a);
+    }
+    result.push(f);
+  }
+  if (!links.size) invalid();
+  const todo = [links.keys().next().value!],
+    visited = new Set<number>();
+  while (todo.length) {
+    const i = todo.pop()!;
+    if (visited.has(i)) continue;
+    visited.add(i);
+    todo.push(...links.get(i)!);
+  }
+  if (visited.size !== links.size) invalid();
+  c.faces = result;
+  compactPoints(c);
+}
+
+export function faceAt(c: Cage, triangle: number) {
+  for (const [id, f] of c.faces.entries()) {
+    triangle -= f.length - 2;
+    if (triangle < 0) return id;
+  }
+  return -1;
+}
+
 function apply(c: Cage, op: Op) {
   if (
     !Array.isArray(op) ||
@@ -84,6 +172,21 @@ function apply(c: Cage, op: Op) {
   )
     bad();
   const [kind, id] = op;
+  if (kind === "Move" || kind === "Merge") {
+    const ids = op.slice(kind === "Move" ? 4 : 2) as number[];
+    if (
+      ids.length < 2 ||
+      ids.length > c.points.length ||
+      new Set(ids).size !== ids.length ||
+      ids.some((i) => !c.points[i])
+    )
+      bad();
+    if (kind === "Merge") {
+      if (id !== 0 && id !== 1) bad();
+      merge(c, ids, id === 1);
+    } else for (const i of ids) c.points[i] = round(c.points[i].map((v, k) => v + Number(op[k + 1])));
+    return;
+  }
   if (kind === "Face" || kind === "Edge" || kind === "Vertex") {
     const group = elements(c, kind)[id];
     if (!group || op.length !== 5) bad();
@@ -102,14 +205,7 @@ function apply(c: Cage, op: Op) {
     if (kind === "Flip") face.reverse();
     else {
       c.faces.splice(id, 1);
-      const used = new Set(c.faces.flat()),
-        map: number[] = [];
-      c.points = c.points.filter((_, i) => {
-        if (!used.has(i)) return false;
-        map.push(i);
-        return true;
-      });
-      for (const f of c.faces) for (let i = 0; i < f.length; i++) f[i] = map.indexOf(f[i]);
+      compactPoints(c);
     }
     return;
   }
@@ -122,12 +218,12 @@ function apply(c: Cage, op: Op) {
   const mm = (id: number) => c.points[id].map((x, k) => (x * size[k]) / 1000) as Point;
   const local = (p: number[]) => round(p.map((x, k) => (x * 1000) / size[k]));
   const pts = face.map(mm);
-  const normal = cross(minus(pts[2], pts[0]), minus(pts[3], pts[1]));
+  const normal = cross(minus(pts[2], pts[0]), minus(pts[3] ?? pts[0], pts[1]));
   const scale = amount / Math.hypot(...normal);
   const cap = pts.map((p, i) => {
     if (kind === "Extrude") return c.points.push(local(p.map((v, k) => v + normal[k] * scale))) - 1;
-    const a = minus(pts[(i + 1) % 4], p),
-      b = minus(pts[(i + 3) % 4], p);
+    const a = minus(pts[(i + 1) % pts.length], p),
+      b = minus(pts[(i + pts.length - 1) % pts.length], p);
     const x = amount / Math.hypot(...a),
       y = amount / Math.hypot(...b);
     if (Math.max(x, y) >= 0.5) throw Error("Set Distance below half the shortest edge.");
@@ -142,7 +238,7 @@ function apply(c: Cage, op: Op) {
         .filter((e) => e.includes(id))
         .flat()
         .filter((n) => !face.includes(n));
-      if (exits.length !== 1) throw Error("Bevel a cap with four side walls. Extrude it first.");
+      if (exits.length !== 1) throw Error("Bevel a cap with side walls. Extrude it first.");
       const dir = minus(mm(exits[0]), pts[i]),
         ratio = amount / Math.hypot(...dir);
       if (ratio >= 1 || Math.abs(dir.reduce((v, x, k) => v + x * normal[k], 0)) < 0.0001)
@@ -152,7 +248,7 @@ function apply(c: Cage, op: Op) {
   }
   c.faces[id] = cap;
   face.forEach((a, i) => {
-    const j = (i + 1) % 4;
+    const j = (i + 1) % face.length;
     c.faces.push([a, face[j], cap[j], cap[i]]);
   });
 }

@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Studio selections and grips.** [Move several elements](kits.md#move-and-combine-selections) in a single edit, weld vertices at their center or the last point, and use both hands to move, turn and resize one part. A continuous gesture takes one undo step.
+
 - **Studio mesh editing.** Pick faces, edges or vertices on a box or plane. Drag with a mouse or trigger, step along an axis, extrude, inset, bevel a cap, cut a loop, flip a normal or remove a face. [Mesh controls](kits.md#shape-a-mesh) share the same recipe across drafts, co-op placements and exports.
 
 - **Loose Studio props.** Carry a single placed lantern, float it or choose a burn time in Rigging. Keep other copies fixed. Co-op edits preserve the model's grip and players share the moving prop. Explore keeps notifications clear of the pickup prompt even without a custom game HUD.

@@ -1,4 +1,5 @@
 import { MODEL_BUDGET } from "@nswp/core";
+import { PartTransform } from "./studio-transform.js";
 import { MeshEdit } from "./studio-edit.js";
 import { handlePoint, studioGrip } from "./studio-grip.js";
 import { worldSigner, publishItem, fitToSize, heldModelOn, holdInHand, howHeld, palmOnGrip } from "nswp-sdk/three";
@@ -47,6 +48,9 @@ class Turntable {
 
 export class Workbench {
   readonly draft = new Draft();
+  readonly transform = new PartTransform();
+  moving=false;
+  private waitForRelease=false;
   readonly edit = new MeshEdit(this.draft,()=>this.update(),text=>this.f.warning(text));
   view?: Turntable;
   private screen: string | number = "";
@@ -118,6 +122,7 @@ export class Workbench {
       if (this.view) {
         this.replace = false;
         this.edit.dispose();
+        this.transform.finish(this.draft,true);
         this.view.dispose();
         this.view = undefined;
         this.f.group.visible = this.previous;
@@ -135,6 +140,7 @@ export class Workbench {
     if (this.view && this.view.xr !== this.f.inXR) this.zoom = 1;
     this.screen = screen;
     if (!this.view) {
+      this.waitForRelease=false;
       this.view = new Turntable();
       this.view.parts.group.add(this.edit.root);
       this.kit.scene.add(this.view.root);
@@ -177,6 +183,10 @@ export class Workbench {
   private draw() {
     const v = this.view;
     if (!v) return;
+    if(this.transform.active){
+      this.transform.finish(this.draft,true);
+      this.waitForRelease=true;
+    }
     v.parts.draw(this.draft.model);
     const handle = this.draft.model.parts.find(p => p.id === this.draft.model.grip);
     v.grip.visible = !!handle;
@@ -198,20 +208,58 @@ export class Workbench {
     this.draw();
     this.kit.controls.add();
   }
-  pick(ray: T.Raycaster, id: number) {
-    if (this.preview || !this.view || this.edit.dragging) return;
+  private showTransform(p:ReturnType<PartTransform["movePointer"]>){
+    const v=this.view;
+    if(!p||!v)return;
+    const m=v.parts.meshes[this.draft.index];
+    m.position.set(p.x,p.y,p.z).multiplyScalar(.001);
+    m.rotation.y=p.yaw*Math.PI/180;
+    m.scale.set(p.width,p.height,p.depth).multiplyScalar(.001);
+    m.updateMatrix();
+    v.outline.box.copy(m.geometry.boundingBox!).applyMatrix4(m.matrix).expandByScalar(.001);
+    if(this.draft.part.id===this.draft.model.grip)v.grip.visible=false;
+  }
+  finishTransform(cancel=false){
+    if(!this.transform.active)return;
+    try{this.transform.finish(this.draft,cancel)}catch(error){this.f.warning((error as Error).message)}
+    this.waitForRelease=cancel;
+    this.update();
+  }
+  grab(a:T.Vector3|null,b:T.Vector3|null,fine:boolean,blocked:boolean){
+    const held=!!(a||b);
+    if(!held)this.waitForRelease=false;
+    if(!this.view||this.preview||this.edit.editing||blocked){
+      if(held)this.waitForRelease=true;
+      this.finishTransform(true);
+      return false;
+    }
+    if(!held){this.finishTransform();return false}
+    if(this.waitForRelease||this.transform.mouse!==undefined)return false;
+    this.showTransform(this.transform.hands(this.draft.part,this.view.parts.group,a,b,fine));
+    return true;
+  }
+  movePart(id:number,ray:T.Ray,fine:boolean){
+    this.showTransform(this.transform.movePointer(id,ray,fine));
+  }
+  pick(ray: T.Raycaster, id: number, extend=false, fine=false) {
+    if (this.preview || !this.view || this.edit.dragging || this.transform.active) return;
     this.view.parts.group.updateWorldMatrix(true,true);
     const parts = this.view.parts.meshes;
     const hit = ray.intersectObjects(parts, false)[0];
     if (!hit) return;
     const mesh = hit.object as (typeof parts)[number];
     this.draft.index = parts.indexOf(mesh);
-    this.edit.select(mesh,hit);
+    const toggled=this.edit.select(mesh,hit,extend);
     this.update();
-    this.edit.start(id,ray.ray,hit,mesh);
+    if(this.moving&&!this.edit.editing&&id>=0){
+      this.transform.startPointer(id,this.draft.part,this.view.parts.group,ray.ray,hit.point,fine);
+      return true;
+    }
+    if(!toggled)this.edit.start(id,ray.ray,hit,mesh);
+    return toggled;
   }
   down(e: PointerEvent, ray: T.Raycaster) {
-    if (e.button === 0) this.pick(ray,e.pointerId);
+    if (e.button === 0 && this.pick(ray,e.pointerId,e.ctrlKey||e.metaKey,e.shiftKey)) return;
     if(this.edit.dragging)return;
     this.drag = { id: e.pointerId, x: e.clientX, yaw: this.yaw };
   }
@@ -222,6 +270,7 @@ export class Workbench {
     }
   }
   release(id: number, cancel=false) {
+    if(this.transform.mouse===id)this.finishTransform(cancel);
     this.edit.end(id,cancel);
     if (this.drag?.id === id) {
       this.drag = undefined;
@@ -229,6 +278,7 @@ export class Workbench {
     }
   }
   wheel(delta: number) {
+    if(this.transform.active||this.edit.dragging)return;
     this.zoom = T.MathUtils.clamp(this.zoom * Math.exp(-delta * 0.001), 0.4, 1.5);
     this.pose();
   }
@@ -307,6 +357,14 @@ export class Workbench {
         " / " + MODEL_BUDGET.triangles + " triangles · " + new Set(d.model.parts.map(p=>p.finish)).size + " export draws",
     );
     this.edit.actions(add,()=>c.add());
+    add({id:"fg-studio-move",label:"Drag part",hidden:()=>this.f.inXR||this.edit.editing,
+      on:()=>this.moving,act:()=>{this.moving=!this.moving;this.update()}});
+    button("grid",()=>"Move snap · "+this.transform.snap+" mm",()=>{
+      this.transform.snap=this.transform.snap===1?5:this.transform.snap===5?10:1;
+    },()=>this.edit.editing);
+    button("yaw-snap",()=>this.transform.rotateSnap?"Rotation · 15°":"Rotation · 1°",()=>{
+      this.transform.rotateSnap=!this.transform.rotateSnap;
+    },()=>!this.f.inXR||this.edit.editing);
     const stored = () => this.f.blockout.state.models ?? [];
     let loose = false;
     button("physics", () => loose ? "Placement · Loose prop" : "Placement · Fixed", () => { loose = !loose; });

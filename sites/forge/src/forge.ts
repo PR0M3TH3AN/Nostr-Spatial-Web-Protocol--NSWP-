@@ -1931,6 +1931,10 @@ export class Forge {
       (e) => {
         if (!mine(e)) return;
         if (this.bench?.active) {
+          if(this.bench.transform.mouse===e.pointerId && this.camera){
+            plane(new THREE.Vector2(e.clientX,e.clientY));
+            return this.bench.movePart(e.pointerId,this.ray.ray,e.shiftKey);
+          }
           if (this.bench.edit.active(e.pointerId) && this.camera) {
             plane(new THREE.Vector2(e.clientX,e.clientY));
             this.bench.edit.move(e.pointerId,this.ray.ray,e.shiftKey);
@@ -1993,6 +1997,7 @@ export class Forge {
     );
     addEventListener("blur", () => {
       this.bench?.edit.end(undefined,true);
+      this.bench?.finishTransform(true);
       editorPointers.clear();
       fingers.clear();
       panning = orbiting = false;
@@ -2109,6 +2114,8 @@ export class Forge {
   }
 
   disconnectHand(i: number): void {
+    this.bench?.finishTransform(true);
+    this.bench?.edit.end(-1-i,true);
     if (this.hand === i) this.cancel();
     this.view.reset();
     this.triggerWas[i] = false;
@@ -2184,10 +2191,12 @@ export class Forge {
     const palette = !!this.kit.editorPaletteOpen?.() && !this.wrist.focused;
     const blocked = this.playing || this.switching || this.kit.crossingActive?.() || this.kit.editingBlocked?.(palette);
     if (blocked) this.view.reset();
+    const movingPart=this.bench?.active && this.bench.grab(this.grip(x,0),this.grip(x,1),
+      !!this.hands[0]?.gamepad?.buttons[0]?.pressed||!!this.hands[1]?.gamepad?.buttons[0]?.pressed,!!blocked);
     const grabbing = !blocked && !this.bench?.active && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
     if (this.grabbing && !grabbing) this.note();
     this.grabbing = grabbing;
-    if (blocked || grabbing) {
+    if (blocked || grabbing || movingPart) {
       this.bench?.edit.end(undefined,true);
       this.cancel();
       this.stickSign = 0;
@@ -2245,7 +2254,7 @@ export class Forge {
         if (!held || !c.visible) this.bench.edit.end(id,!c.visible);
         else if (!this.triggerWas[i] || this.bench.edit.active(id)) {
           this.ray.set(o,this.aimDirection.set(0,0,-1).applyQuaternion(q));
-          if(!this.triggerWas[i])this.bench.pick(this.ray,id);
+          if(!this.triggerWas[i])this.bench.pick(this.ray,id,!!src?.gamepad?.buttons[4]?.pressed);
           else this.bench.edit.move(id,this.ray.ray,!!src?.gamepad?.buttons[1]?.pressed);
         }
         this.triggerWas[i] = held;
