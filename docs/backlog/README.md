@@ -398,3 +398,4 @@ urgent (a live fault), it goes first.
 | [profile-picture-and-name-everywhere](profile-picture-and-name-everywhere.md) | Always show the profile picture and name with the short npub below it, wherever the signed-in person is shown | every site and the kit | building |
 | [agents-t3-code-and-simpler](agents-t3-code-and-simpler.md) | T3 Code threads in BitPortal Agents beside Claude Code and Codex; far simpler to set up and use | NSWP-Agents, BitPortal, BitLogin | waiting (paused) |
 | [errors-with-context](errors-with-context.md) | Every error says what failed, whether money moved, what to do next, and folded details | every site and the kit | building |
+| [bitrelay-files-tab](bitrelay-files-tab.md) | A Files tab on BitRelay's account page: list, preview, upload, delete, and a files meter | BitRelay | building |
