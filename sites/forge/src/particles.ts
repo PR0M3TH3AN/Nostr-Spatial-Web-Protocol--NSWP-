@@ -11,6 +11,43 @@ const base = Object.fromEntries(
     preset(k),
   ]),
 );
+// Tileable procedural turbulence, shared across all emitters and eyes.
+let wisps: T.DataTexture | undefined;
+function turbulence() {
+  if (wisps) return wisps;
+  const n = 64,
+    field = new Float32Array(n * n);
+  let seed = 107;
+  for (let step = 16; step >= 1; step /= 2) {
+    const side = n / step;
+    const grid = Float32Array.from(
+      { length: side * side },
+      () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296 - 0.5) * Math.sqrt(step),
+    );
+    const at = (x: number, y: number) => grid[(y % side) * side + (x % side)];
+    for (let i = 0; i < field.length; i++) {
+      const u = (i % n) / step,
+        v = Math.floor(i / n) / step;
+      const x = Math.floor(u),
+        y = Math.floor(v);
+      const a = T.MathUtils.lerp(at(x, y), at(x + 1, y), u - x);
+      const b = T.MathUtils.lerp(at(x, y + 1), at(x + 1, y + 1), u - x);
+      field[i] += T.MathUtils.lerp(a, b, v - y);
+    }
+  }
+  wisps = new T.DataTexture(
+    Uint8Array.from(field, (f) => T.MathUtils.clamp(128 + 41 * f, 0, 255)),
+    n,
+    n,
+    T.RedFormat,
+  );
+  wisps.wrapS = wisps.wrapT = T.RepeatWrapping;
+  wisps.magFilter = T.LinearFilter;
+  wisps.minFilter = T.LinearMipmapLinearFilter;
+  wisps.generateMipmaps = wisps.needsUpdate = true;
+  return wisps;
+}
+
 export class Particles {
   private slots = Array.from({ length: capacity }, () => ({
     p: new T.Vector3(),
@@ -20,7 +57,7 @@ export class Particles {
     to: new T.Color(),
     age: 0,
     ttl: 0,
-    style:base.Fire as Pick<typeof base.Fire,'drag'|'gravity'|'wind'|'opacity'|'start'|'end'>,
+    style: base.Fire as Pick<typeof base.Fire, "drag" | "gravity" | "wind" | "opacity" | "start" | "end">,
     hard: 0,
   }));
   private pos = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage);
@@ -51,6 +88,8 @@ export class Particles {
     g.setAttribute("diameter", this.radius);
     g.instanceCount = 0;
     const mat = new T.ShaderMaterial({
+      uniforms: { wisps: { value: turbulence() } },
+      premultipliedAlpha: true,
       vertexShader: `
     attribute vec3 centerFX;
     attribute vec4 pigment;
@@ -65,8 +104,8 @@ export class Particles {
         float phase=diameter.y*6.+centerFX.y*5.;
         // Lift the billboard's core off the floor. Vary silhouettes in the
         // vertex stage so a dense patch doesn't repeat a single sprite.
-        p.y+=size*(.94+position.y*(2.57+.68*sin(phase)));
-        p.x+=size*(position.x+.24*sin(phase+position.y*2.6)*(position.y+.5));
+        p.y+=size*(.67+position.y*(2.16+.7*sin(phase)));
+        p.x+=size*(position.x*1.51+.38*sin(phase+position.y*2.6)*(position.y+.5));
       }else p.xy+=position.xy*size;
       col=vec4(pigment.rgb,pigment.a*smoothstep(.05,.35,-p.z));
       sprite=vec3(position.xy*2.,diameter.y<0.?diameter.y*6.-centerFX.y*4.:diameter.y);
@@ -75,22 +114,26 @@ export class Particles {
       fragmentShader: `
     varying vec4 col;
     varying vec3 sprite;
+    uniform sampler2D wisps;
     void main(){
       float r=dot(sprite.xy,sprite.xy);
       float mask=1.-smoothstep(max(0.,sprite.z),.99,r);
       if(sprite.z<0.){
        float h=sprite.y*.5+.5;
-       // Seed the curl independently, letting the fine tip fold back on itself.
-       float x=sprite.x+(.08+.22*h)*sin(8.*h+sprite.z)+.11*sin(17.*h-sprite.z);
-       float heat=1.-abs(x)/(1.16-1.02*h)-.48*sprite.y*sprite.y;
-       float alpha=smoothstep(-.26,.4,heat)*col.a*(1.-smoothstep(.74,1.,abs(sprite.x)));
-       float core=smoothstep(.08,.83,heat)*col.a;
-       vec3 rgb=col.rgb*(.65+.7*core)+vec3(.83,.82,.32)*core*core;
-       gl_FragColor=vec4(rgb,alpha*.72*smoothstep(0.,.2,h)*(1.-smoothstep(.84,1.,h)));
+       float billow=texture2D(wisps,sprite.xy*vec2(.34,.54)+sprite.z*vec2(.021,.16)).r-.5;
+       float x=sprite.x+.4*billow+.17*h*sin(8.*h+sprite.z);
+       float heat=1.-x*x*(1.1+1.9*h)-sprite.y*sprite.y+billow*.76;
+       float alpha=smoothstep(-.22,.96,heat)*col.a*(1.-smoothstep(.49,1.,r));
+       float core=smoothstep(.28,1.2,heat)*col.a;
+       gl_FragColor=vec4(col.rgb*(.63+.68*core)+vec3(.5,.66,.095)*core*core,alpha*.59);
       }else
       gl_FragColor=vec4(col.rgb,mask*col.a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
+      // Hot gas emits more than it occludes. Light builds up where
+      // tongues overlap. Other particles keep normal alpha blending.
+      gl_FragColor.rgb*=gl_FragColor.a;
+      if(sprite.z<0.)gl_FragColor.a*=.72;
     }`,
       transparent: true,
       depthWrite: false,
@@ -118,8 +161,8 @@ export class Particles {
       if (f.shape === "Box") slot.p.set(this.random() - 0.5, this.random() * 0.25, this.random() - 0.5);
       if (key === "Fire") {
         slot.core.copy(core);
-        if (f.shape === "Cone") slot.p.set(x * .19, 0, z * .19);
-        slot.p.y += .035;
+        if (f.shape === "Cone") slot.p.set(x * 0.19, 0, z * 0.19);
+        slot.p.y += 0.035;
       }
       slot.p.applyQuaternion(this.q).add(origin);
       const spread = f.spread * 0.01;
@@ -130,12 +173,13 @@ export class Particles {
       if (key === "Fire") {
         // Cooler edges burn out sooner than the buoyant centre.
         const edge = Math.min(1, slot.p.distanceTo(core) * 1.38);
-        slot.v.multiplyScalar(1.22 - .7 * edge);
-        slot.ttl *= 1.08 - .36 * edge;
+        slot.v.multiplyScalar(1.22 - 0.7 * edge);
+        slot.ttl *= 1.08 - 0.36 * edge;
       }
       slot.from.set(f.tint);
       slot.to.set(f.fade);
-      slot.hard = key === "Fire" ? -1 - this.random() : key === "Chips" || key === "Shards" || key === "Sparks" ? 0.68 : 0;
+      slot.hard =
+        key === "Fire" ? -1 - this.random() : key === "Chips" || key === "Shards" || key === "Sparks" ? 0.68 : 0;
     }
   }
   tick(
@@ -163,8 +207,8 @@ export class Particles {
         // Entrained flow across the plume, then apply external wind and masks.
         const wave = this.time * 6 - s.p.y * 4 + s.core.x;
         const pull = Math.min(1, dt * (2.8 + 4 * t));
-        s.p.x += (s.core.x + .2 * Math.sin(wave) - s.p.x) * pull;
-        s.p.z += (s.core.z + .11 * Math.cos(wave * 1.27) - s.p.z) * pull;
+        s.p.x += (s.core.x + 0.2 * Math.sin(wave) - s.p.x) * pull;
+        s.p.z += (s.core.z + 0.11 * Math.cos(wave * 1.27) - s.p.z) * pull;
       }
       s.p.x += windX * f.wind * 0.01 * dt;
       s.p.z += windZ * f.wind * 0.01 * dt;
