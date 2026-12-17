@@ -54,6 +54,7 @@ export type Site = {
   cue?: Voice;
   gain?: number;
   spin?: number;
+  unlock?: number;
   mass?: number;
   buoyancy?: number;
   burn?: number;
@@ -268,6 +269,7 @@ export function sites(list?: Site[]) {
     return {
       ...(p.cue !== undefined ? { cue: pick(sounds, p.cue) } : {}),
       ...(p.gain !== undefined ? { gain: n(p.gain, 0, 100) } : {}),
+      ...(p.kind === "Gate" && p.unlock !== undefined ? { unlock: n(p.unlock, 0, 16) } : {}),
       ...(p.spin !== undefined ? { spin: n(p.spin, -1080, 1080) } : {}),
       ...(p.kind === "Crate"
         ? {

@@ -7,12 +7,13 @@ This is a snapshot of the alpha, based on the [editor guide](../../sites/forge/R
 Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.json) and [dusk workshop](https://forge.bitblocks.network/?recipe=/pump-dusk.json). The [workshop guide](../../sites/forge/effects.md) describes the limits and authoring steps. Checked entries are implemented slices. Unchecked entries still need development or device evidence.
 
 - [x] Visible switch caps, current status and next verb, clickable gates and valves, signal links, reachable Use prompt and shared World Settings / HUD bindings for USER_ACTION.
-- [ ] Author more named actions, hold and release, remap conflicts, local overrides, VR prompt glyphs and a signal trace. Show why a receiver refused an action.
+- [ ] Author more named actions, hold and release, remap conflicts, local overrides, VR prompt glyphs and richer tracing. Show why a receiver refused an action.
 - [x] Paint fire with spread, masks, wind and extinguishing. Share particle recipes with sound and stains. Model the updraft with smaller curling tongues, embers and heat shimmer in the existing 256-particle pool.
 - [ ] Add surface-following spread on complex meshes, better collision and damage, impact routing from equipped items to world receivers, and tests for several simultaneous fires.
 - [x] Place decals, impact reactions and positional sound. Animate start and end positions for gates, gusts, lifts and individual Studio copies.
 - [x] Scrub up to eight intermediate position and yaw keys. Trigger channels for audio or other events on crossing.
-- [ ] Separate commanded state from travel finished, jammed and locked feedback.
+- [x] Show motion, local-player obstructions and channel locks on gates. Inspect the last 16 playtest signals under Timeline.
+- [ ] Detect jams against props and replicate gate state to other players.
 - [x] Simulate up to 12 crates, stacking, pushes, break effects and room pose sharing. Pin visual cables with adjustable sag, thickness, braid, color, moving endpoints and one pulley.
 - [x] Pick up and release crates with Use or right grip, float or sink in water, catch fire, extinguish and burn away. Share crate settings through effect stamps and simulate handoff with mock peers.
 - [x] Let a tensioned cable support a crate, guide it over one or two pulleys and reel it in with a channel. Cables do not collide or apply torque.

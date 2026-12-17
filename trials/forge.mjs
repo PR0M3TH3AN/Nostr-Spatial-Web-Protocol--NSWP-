@@ -656,8 +656,10 @@ async function worldTrials() {
     check("typing E leaves panel alone",(await promptText()).includes("OPEN GATE"),await promptText());
     await ev(()=>document.querySelector("textarea:focus")?.remove());
     await page.keyboard.press("e");
+    check("panel reports travel before completion",await h.until(async()=> (await fx()).travel[1]==="OPENING" && (await promptText()).includes("OPENING"),2200),await fx());
     check("E raises the gate and changes state",await h.until(opened,6500)&&(await promptText()).includes("CLOSE GATE"),await promptText());
     await shot("pump-pressed");
+    check("gate completes and the panel records a signal",await h.until(async()=>!(await fx()).travel[1] && (await fx()).trace[0]?.channel===1,5000),await fx());
     await page.keyboard.press("f");
     check("F lowers it again",await h.until(async()=>!await opened(),6500),await promptText());
     await approach(-2.425,-.5);
@@ -710,6 +712,7 @@ async function worldTrials() {
     check("closed gate blocks entry",!await pass(),await trigger.forge());
     await trigger.ev(()=>window.__nswpTest.teleport(1.5,1));
     check("director lifts gate and extinguishes fire",await trigger.until(async()=>await pass()&&await trigger.ev(()=>window.__forge.effects().quenched===1),12000),await trigger.ev(()=>window.__forge.effects()));
+    check("trace records key crossing",await trigger.until(async()=> (await hot()).trace.some(e=>e.source==="timeline" && e.channel===7),5000),await hot());
     check("gate key drives a two-wheel hoist",await trigger.until(async()=> (await hot()).boxes[3]?.[1]>5.6,6000),await hot());
     await trigger.shot("pump-dusk");
     check("trigger scene clean",!trigger.errors.length,trigger.errors.slice(0,4));

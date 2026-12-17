@@ -7,7 +7,11 @@ export class Circuits {
   private readonly volumes = new WorldDirector(
     {
       id: "forge-volumes",
-      rules: ["enter", "leave", "use", "menu", "trail"].map((event) => ({ id: "zone-" + event, when: event, do: [{ call: event }] })),
+      rules: ["enter", "leave", "use", "menu", "trail"].map((event) => ({
+        id: "zone-" + event,
+        when: event,
+        do: [{ call: event }],
+      })),
     },
     {
       agents: () => [],
@@ -15,24 +19,24 @@ export class Circuits {
         enter: () => this.emit(true),
         leave: () => this.emit(false),
         use: () => this.emit(true),
-        trail: (_,event) => {
+        trail: (_, event) => {
           const channel = event.value;
-          if (channel !== undefined && !this.active(channel)) this.send(channel,true,"ranger");
+          if (channel !== undefined && !this.active(channel)) this.send(channel, true, "ranger");
         },
-        menu: (_,event) => {
-          const channel=event.value;
-          if(channel!==undefined)this.send(channel,!this.active(channel),"game-menu");
+        menu: (_, event) => {
+          const channel = event.value;
+          if (channel !== undefined) this.send(channel, !this.active(channel), "game-menu");
         },
       },
     },
   );
-  revealTrail(channel:number) {
-    if(!Number.isInteger(channel)||channel<1||channel>16)throw Error("Invalid channel.");
-    this.volumes.happen({name:"trail",value:channel});
+  revealTrail(channel: number) {
+    if (!Number.isInteger(channel) || channel < 1 || channel > 16) throw Error("Invalid channel.");
+    this.volumes.happen({ name: "trail", value: channel });
   }
-  toggleFromMenu(channel:number) {
-    if(!Number.isInteger(channel)||channel<1||channel>16)throw Error("Invalid channel.");
-    this.volumes.happen({name:"menu",value:channel});
+  toggleFromMenu(channel: number) {
+    if (!Number.isInteger(channel) || channel < 1 || channel > 16) throw Error("Invalid channel.");
+    this.volumes.happen({ name: "menu", value: channel });
   }
   private zone?: { id: string; channel: number };
   private emit(on: boolean) {
@@ -76,6 +80,7 @@ export class Circuits {
     );
     this.director.begin();
   }
+  readonly trace: Signal[] = [];
   private channels = new Set<number>();
   private listeners = new Set<(s: Signal) => void>();
   onSignal(listener: (s: Signal) => void) {
@@ -97,6 +102,8 @@ export class Circuits {
       throw Error("Invalid signal.");
     if (on) this.channels.add(channel);
     else this.channels.delete(channel);
+    this.trace.unshift({ channel, on, source, action });
+    if (this.trace.length > 16) this.trace.pop();
     for (const listen of this.listeners) listen({ channel, on, source, action });
   }
 }

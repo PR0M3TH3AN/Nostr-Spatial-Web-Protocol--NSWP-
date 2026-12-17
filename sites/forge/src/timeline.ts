@@ -78,6 +78,51 @@ export function insertKey(t: Track, at: number) {
 }
 export class Motion {
   turn = 0;
+  state = "";
+  // Test the next gate pose without firing events. Pause a closing or
+  // rotating gate if it would move into the local player.
+  gate(
+    dt: number,
+    on: boolean,
+    unlocked: boolean,
+    eye: T.Vector3,
+    send?: (channel: number, on: boolean) => void,
+    height = 1.65,
+  ) {
+    const t = this.site.track;
+    if (!t) {
+      this.state = "NO TRACK";
+      return;
+    }
+    if (!unlocked) {
+      this.state = "LOCKED";
+      return;
+    }
+    const end = t.delay + t.duration,
+      prior = this.time;
+    const next = T.MathUtils.clamp(prior + dt * 1000 * (on ? 1 : t.reverse ? -1 : prior > 0 ? 1 : 0), 0, end);
+    if (next !== prior && this.clear(eye.x, eye.y - height, eye.z, height + 0.1)) {
+      this.update(0, on, Math.max(0, (next - t.delay) / t.duration));
+      if (!this.clear(eye.x, eye.y - height, eye.z, height + 0.1)) {
+        this.update(0, on, Math.max(0, (prior - t.delay) / t.duration));
+        this.state = "BLOCKED";
+        return;
+      }
+    }
+    this.update(dt, on, undefined, send);
+    this.state =
+      this.time === 0
+        ? ""
+        : this.time === end
+          ? on
+            ? ""
+            : "OPEN"
+          : this.time <= t.delay
+            ? "WAIT"
+            : next >= prior
+              ? "OPENING"
+              : "CLOSING";
+  }
   private cos = 1;
   private sin = 0;
   get yaw() {
@@ -86,7 +131,7 @@ export class Motion {
   time = 0;
   origin: T.Vector3;
   constructor(
-    public site: Pick<Site, "feather" | "force" | "kind" | "yaw" | "w" | "d" | "h" | "track" | "channel">,
+    public site: Pick<Site, "unlock" | "feather" | "force" | "kind" | "yaw" | "w" | "d" | "h" | "track" | "channel">,
     readonly target: T.Vector3,
     readonly rotation?: T.Euler,
   ) {

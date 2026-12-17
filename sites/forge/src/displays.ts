@@ -1,4 +1,4 @@
-import {defaults as bindings} from "./input-map.js";
+import { defaults as bindings } from "./input-map.js";
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { Circuits } from "./circuits.js";
@@ -97,7 +97,7 @@ export class Displays {
     private group: T.Group,
     private kit: WorldKit,
     private b: Blockout,
-    private carrying?:Mechanics,
+    private carrying?: Mechanics,
   ) {
     this.signals.onSignal((s) => {
       if (!this.playing) return;
@@ -157,6 +157,7 @@ export class Displays {
   play(on: boolean) {
     if (on === this.playing) return;
     this.playing = on;
+    if (on) this.signals.trace.length = 0;
     this.signals.reset();
     this.b.wind.direct(null);
     this.render();
@@ -166,11 +167,14 @@ export class Displays {
   get interactive() {
     return !!(this.targets.length || this.machines.size);
   }
+  private workshop?: Workshop;
+  private travelRevision = -1;
   equipment(fx: Workshop) {
+    this.workshop = fx;
     this.machines.clear();
     for (const [i, m] of fx.fixtures) {
       const s = fx.list[i];
-      if (s.kind==="Crate" ? s.pickup===0 : !s.channel || (s.kind !== "Gate" && s.kind !== "Valve")) continue;
+      if (s.kind === "Crate" ? s.pickup === 0 : !s.channel || (s.kind !== "Gate" && s.kind !== "Valve")) continue;
       // The hub, spokes and the gaps between them form a single target.
       let target = m;
       if (s.kind === "Valve") {
@@ -188,7 +192,11 @@ export class Displays {
   private title(t: T.Object3D) {
     const m = this.machines.get(t);
     if (m) {
-      if(m.kind==="Crate")return (this.carrying?.held===t.userData.crate?"Drop":"Pick up")+(t.userData.burning?" burning crate":" crate");
+      if (m.kind === "Crate")
+        return (
+          (this.carrying?.held === t.userData.crate ? "Drop" : "Pick up") +
+          (t.userData.burning ? " burning crate" : " crate")
+        );
       if (m.kind === "Gate") return this.signals.active(m.channel) ? "Close gate" : "Open gate";
       const panel = this.list.find((p) => p.channel === m.channel && button(p));
       return "Turn valve" + (panel ? " · " + ((this.signals.active(m.channel) && panel.next) || panel.text) : "");
@@ -196,11 +204,31 @@ export class Displays {
     const p = this.list[t.userData.index];
     return (this.signals.active(p.channel) && p.next) || p.text;
   }
+  private travel(t: T.Object3D) {
+    const ch = this.machines.get(t)?.channel ?? this.list[t.userData.index]?.channel;
+    return this.playing && ch && this.list[t.userData.index]?.action !== "level"
+      ? this.workshop?.travel.get(ch)
+      : undefined;
+  }
   private use(t: T.Object3D) {
-    if(!this.playing)return;
-    if(this.carrying?.held!==undefined){this.carrying.drop();return;}
+    if (!this.playing) return;
+    if (this.carrying?.held !== undefined) {
+      this.carrying.drop();
+      return;
+    }
     if (!this.all.includes(t) || !this.reachable(t)) return;
-    if(t.userData.crate!==undefined){this.carrying?.toggle(t.userData.crate);return;}
+    if (t.userData.crate !== undefined) {
+      this.carrying?.toggle(t.userData.crate);
+      return;
+    }
+    const state = this.travel(t);
+    if (
+      (state === "LOCKED" || state === "NO TRACK") &&
+      (this.machines.has(t) || this.list[t.userData.index]?.action !== "level")
+    ) {
+      this.kit.controls.say(state === "LOCKED" ? "Gate locked" : "Gate has no motion track");
+      return;
+    }
     const m = this.machines.get(t);
     if (m) this.signals.send(m.channel, !this.signals.active(m.channel), m.kind);
     else {
@@ -213,7 +241,7 @@ export class Displays {
     }
   }
   private reachable(t: T.Object3D) {
-    if(t.userData.crate!==undefined && !t.visible)return false;
+    if (t.userData.crate !== undefined && !t.visible) return false;
     t.getWorldPosition(this.point);
     this.group.worldToLocal(this.point);
     this.delta.subVectors(this.point, this.eye);
@@ -222,40 +250,52 @@ export class Displays {
       return false;
     return !this.b.obstructed(this.eye, this.point);
   }
-  private squeezing=false;
-  private gripHold=false;
-  update(eye: T.Vector3, camera: T.Camera | null, ray?: T.Object3D, squeeze=false) {
+  private squeezing = false;
+  private gripHold = false;
+  update(eye: T.Vector3, camera: T.Camera | null, ray?: T.Object3D, squeeze = false) {
+    if (this.playing && this.workshop && this.travelRevision !== this.workshop.travelRevision) {
+      this.travelRevision = this.workshop.travelRevision;
+      this.render();
+    }
     this.eye.copy(eye);
     const previous = this.focus;
     this.focus = undefined;
     if (this.playing && (camera || ray) && this.interactive) {
       if (ray) {
         this.group.worldToLocal(ray.getWorldPosition(this.rayOrigin));
-        this.forward.set(0,0,-1).transformDirection(ray.matrixWorld);
+        this.forward.set(0, 0, -1).transformDirection(ray.matrixWorld);
       } else camera!.getWorldDirection(this.forward);
-      let score = ray ? .97 : .78;
+      let score = ray ? 0.97 : 0.78;
       for (const t of this.all) {
-        if(this.carrying?.held!==undefined){
-          if(t.userData.crate===this.carrying.held)this.focus=t;
+        if (this.carrying?.held !== undefined) {
+          if (t.userData.crate === this.carrying.held) this.focus = t;
           continue;
         }
         if (!this.reachable(t)) continue;
-        if (ray) this.delta.subVectors(this.point,this.rayOrigin);
+        if (ray) this.delta.subVectors(this.point, this.rayOrigin);
         const dot = this.delta.normalize().dot(this.forward);
         if (dot > score) {
           score = dot;
           this.focus = t;
         }
       }
-    }
-    else this.carrying?.drop();
-    if(squeeze && !this.squeezing && ray && this.focus?.userData.crate!==undefined && this.carrying?.held===undefined){
+    } else this.carrying?.drop();
+    if (
+      squeeze &&
+      !this.squeezing &&
+      ray &&
+      this.focus?.userData.crate !== undefined &&
+      this.carrying?.held === undefined
+    ) {
       this.use(this.focus);
-      this.gripHold=true;
+      this.gripHold = true;
     }
-    if(!squeeze && this.gripHold){this.carrying?.drop();this.gripHold=false;}
-    this.squeezing=squeeze;
-    if(this.carrying?.held!==undefined)this.carrying.aim(eye,ray?this.rayOrigin:eye,this.forward,!!ray);
+    if (!squeeze && this.gripHold) {
+      this.carrying?.drop();
+      this.gripHold = false;
+    }
+    this.squeezing = squeeze;
+    if (this.carrying?.held !== undefined) this.carrying.aim(eye, ray ? this.rayOrigin : eye, this.forward, !!ray);
     if (previous !== this.focus && this.caps) {
       for (const t of this.targets) {
         if ((t === previous || t === this.focus) && t.userData.cap !== undefined) this.tintCap(t);
@@ -286,8 +326,11 @@ export class Displays {
       this.prompt.style.right = placement === "Right" ? "7%" : "auto";
       this.prompt.style.transform = placement === "Center" ? "translateX(-50%)" : "none";
     }
-    const hint = matchMedia("(pointer:coarse)").matches ? input.touch ?? bindings.touch : input.desktop ?? bindings.desktop;
-    const text = hint + "   ·   " + this.title(this.focus);
+    const hint = matchMedia("(pointer:coarse)").matches
+      ? (input.touch ?? bindings.touch)
+      : (input.desktop ?? bindings.desktop);
+    const state = this.travel(this.focus);
+    const text = hint + "   ·   " + this.title(this.focus) + (state ? " · " + state : "");
     if (this.prompt.textContent !== text) this.prompt.textContent = text;
     if (this.prompt.hidden) this.prompt.hidden = false;
   }
@@ -307,11 +350,14 @@ export class Displays {
     const means = (this.means = this.kit.controls.means(
       this.all.map((t) => ({
         meaning: "use",
-        says: t.userData.crate!==undefined?"Pick up or drop crate":this.machines.has(t)
-          ? this.machines.get(t)?.kind === "Valve"
-            ? "Turn valve"
-            : "Use gate"
-          : "Press button",
+        says:
+          t.userData.crate !== undefined
+            ? "Pick up or drop crate"
+            : this.machines.has(t)
+              ? this.machines.get(t)?.kind === "Valve"
+                ? "Turn valve"
+                : "Use gate"
+              : "Press button",
         things: [t],
       })),
     ));
@@ -321,6 +367,7 @@ export class Displays {
   }
   apply(list: Sign[] = [], reset = false) {
     if (reset) {
+      this.signals.trace.length = 0;
       this.selected = "";
       this.draft = { ...defaults };
       this.signals.reset();
@@ -354,6 +401,7 @@ export class Displays {
     this.mesh?.material.map?.dispose();
     this.mesh?.material.dispose();
     this.mesh = undefined;
+    this.lastPaint.clear();
     if (list.length) {
       // One draw for all panels. Both pages are baked once, switching only changes UVs.
       const canvas = document.createElement("canvas");
@@ -409,11 +457,21 @@ export class Displays {
     this.render();
     this.bind();
   }
+  private lastPaint = new Map<number, string>();
   private tintCap(t: T.Object3D) {
     const caps = this.caps!,
       p = this.list[t.userData.index];
     const active = this.playing && this.signals.active(p.channel);
-    const color = new T.Color(active ? 0x62f8c5 : 0xff9236);
+    const state = this.travel(t);
+    const color = new T.Color(
+      state === "LOCKED" || state === "BLOCKED" || state === "NO TRACK"
+        ? 0xf05146
+        : state
+          ? 0xffce4d
+          : active
+            ? 0x62f8c5
+            : 0xff9236,
+    );
     if (t === this.focus) color.lerp(new T.Color(0xffffff), 0.38);
     caps.setColorAt(t.userData.cap, color);
     caps.instanceColor!.needsUpdate = true;
@@ -445,6 +503,21 @@ export class Displays {
       caps.instanceMatrix.needsUpdate = true;
       if (caps.instanceColor) caps.instanceColor.needsUpdate = true;
       caps.computeBoundingSphere();
+    }
+    // Redraw only on phase changes, never every frame of an animation.
+    const map = this.mesh.material.map!;
+    for (const [i, p] of this.list.entries()) {
+      if (!pad(p)) continue;
+      const status = (this.playing && p.action !== "level" && this.workshop?.travel.get(p.channel)) || "";
+      if (status === (this.lastPaint.get(i) ?? "")) continue;
+      const canvas = map.image as HTMLCanvasElement;
+      const c = canvas.getContext("2d")!;
+      const panel = status ? { ...p, idleLabel: status, activeLabel: status } : p;
+      c.clearRect((i % 2) * 512, Math.floor(i / 2) * 128, 512, 128);
+      paint(c, panel, 2 * i, false);
+      paint(c, panel, 2 * i + 1, true);
+      this.lastPaint.set(i, status);
+      map.needsUpdate = true;
     }
     const uv = this.mesh.geometry.getAttribute("uv"),
       height = 128 * Math.ceil(this.list.length / 2);

@@ -34,6 +34,15 @@ export class Workshop {
   stroke?: Site;
   preview?: number;
   private motions: Motion[] = [];
+  readonly travel = new Map<number, string>();
+  private phases = Array<string>(17).fill("");
+  travelRevision = 0;
+  private report(channel: number, state: string) {
+    if ((this.travel.get(channel) ?? "") === state) return;
+    if (state) this.travel.set(channel, state);
+    else this.travel.delete(channel);
+    this.travelRevision++;
+  }
   private gusts: Motion[] = [];
   private quenched = new Set<number>();
   get extinguished() {
@@ -126,6 +135,8 @@ export class Workshop {
     this.paused = false;
     this.seq = 0;
     this.quenched.clear();
+    this.travel.clear();
+    this.travelRevision++;
     this.spin.clear();
     this.stains.clear();
     this.sound.finish(true);
@@ -516,14 +527,32 @@ export class Workshop {
       this.lampY = this.model.position.y;
       this.b.atmosphere.localShadow = this.lamp.castShadow = enabled;
     }
+    if (playing && this.motions.length) this.phases.fill("");
     for (const m of this.motions) {
       const enabled = !m.site.channel || signal(m.site.channel);
       const preview =
         !playing && !this.pose && this.b.tool === "effect" && this.current === m.site && this.preview !== undefined
           ? this.preview * 0.01
           : undefined;
-      m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0), send);
+      if (playing && m.site.kind === "Gate") {
+        m.gate(
+          dt,
+          enabled,
+          !m.site.unlock || signal(m.site.unlock),
+          eye,
+          send,
+          Math.max(0.3, eye.y + this.model.position.y),
+        );
+        const ch = m.site.channel;
+        if (
+          ch &&
+          m.state &&
+          (!this.phases[ch] || m.state === "BLOCKED" || m.state === "LOCKED" || m.state === "NO TRACK")
+        )
+          this.phases[ch] = m.state;
+      } else m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0), send);
     }
+    if (playing && this.motions.length) for (let ch = 1; ch <= 16; ch++) this.report(ch, this.phases[ch]);
     if (this.paused) {
       this.sound.finish(true);
       return;

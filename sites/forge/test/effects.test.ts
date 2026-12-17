@@ -220,3 +220,23 @@ it("edits a path, turns collision and crosses each timeline channel once without
   expect(m.target.y).toBeCloseTo(1);
   expect(angle.y).toBeCloseTo(0);
 });
+
+it("stops travel while locked and avoids closing on the local player", () => {
+  const gate = new Motion(site("Gate"), new T.Vector3(0, 1.1, 0));
+  const eye = new T.Vector3(0, 1.7, 0);
+  gate.gate(1, true, false, eye);
+  expect(gate.state).toBe("LOCKED");
+  expect(gate.time).toBe(0);
+  gate.gate(0.25, true, true, eye);
+  expect(gate.state).toBe("OPENING");
+  gate.gate(3, true, true, eye);
+  expect(gate.state).toBe("");
+  gate.gate(3, false, true, eye);
+  expect(gate.state).toBe("BLOCKED");
+  expect(gate.target.y).toBeCloseTo(4.1);
+  eye.x = 3;
+  gate.gate(0.25, false, true, eye);
+  expect(gate.state).toBe("CLOSING");
+  gate.gate(3, false, true, eye);
+  expect(gate.target.y).toBeCloseTo(1.1);
+});

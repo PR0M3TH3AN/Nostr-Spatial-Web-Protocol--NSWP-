@@ -682,6 +682,41 @@ export function effectTools(
     (v) => update({ fade: v }),
   );
   group = "Timeline";
+  let tracing = false;
+  row(
+    "trace",
+    () => "Last play · " + f.displays.signals.trace.length + " signals",
+    () => {
+      tracing = !tracing;
+      c.add();
+    },
+    () => true,
+    () => tracing,
+  );
+  for (let i = 0; i < 16; i++)
+    add({
+      id: "fg-fx-trace-" + i,
+      kind: "line",
+      hidden: () => !open() || tab !== "Timeline" || !tracing || !f.displays.signals.trace[i],
+      label: () => {
+        const e = f.displays.signals.trace[i];
+        if (!e) return "";
+        const title =
+          b.state.signs?.find((s) => s.id === e.source)?.text ??
+          b.state.zones?.find((z) => z.id === e.source)?.kind ??
+          e.source;
+        const to = fx.list.filter((s) => s.channel === e.channel).map((s) => s.kind);
+        return (
+          title.slice(0, 18) +
+          " → " +
+          e.channel +
+          " " +
+          (e.on ? "ON" : "OFF") +
+          (to.length ? " → " + to.join(", ") : "")
+        );
+      },
+      act() {},
+    });
   row(
     "object",
     () =>
@@ -718,6 +753,16 @@ export function effectTools(
     "",
     () => !!fx.pose || cur().kind !== "Probe",
   );
+  slider(
+    "unlock",
+    "Gate needs channel · 0 free",
+    () => cur().unlock ?? 0,
+    (v) => edit({ unlock: v }),
+    0,
+    16,
+    "",
+    () => !fx.pose && cur().kind === "Gate",
+  );
   const keyed = () => (fx.pose ? !!fx.pose.track : !!cur().track);
   row(
     "track",
@@ -728,12 +773,7 @@ export function effectTools(
   );
   slider(
     "scrub",
-    () =>
-      "Start ◆ " +
-      (track()
-        .keys?.map((k) => k.at + "%")
-        .join(" · ") || "─────") +
-      " ◆ End",
+    () => "Start ◆ " + (track().keys?.length ? track().keys!.length + " keys" : "─────") + " ◆ End",
     () => fx.preview ?? 0,
     (v) => {
       fx.preview = v;
