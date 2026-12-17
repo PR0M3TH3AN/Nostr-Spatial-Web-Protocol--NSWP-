@@ -3,7 +3,18 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 import { extname, join } from "node:path";
-import { finalizeEvent, getPublicKey, prepareForWorld, verifyEvent } from "@nswp/core";
+import {
+  SAVE_KIND,
+  getConversationKey,
+  saveAddress,
+  openSave,
+  sealSave,
+  nowSeconds,
+  finalizeEvent,
+  getPublicKey,
+  prepareForWorld,
+  verifyEvent,
+} from "@nswp/core";
 import { SEALED, ROOT, siteRules, fulfill } from "./lib.mjs";
 const { chromium } = await import(ROOT + "/node_modules/playwright-core/index.mjs");
 const dist = join(ROOT, "sites/forge/dist"),
@@ -21,6 +32,10 @@ const browser = await chromium.launch({
   headless: true,
   args: [...SEALED(), "--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu", "--ignore-gpu-blocklist"],
 });
+const conversationKey = getConversationKey(key, pubkey);
+const options = { conversationKey, pubkey, world: origin };
+let at = nowSeconds() - 100;
+const privateSaves = new Map();
 const frame = `<!doctype html><script>
 const say=m=>parent.postMessage({nswp:"nswp-signer",v:1,...m},"${origin}");
 addEventListener("message",async e=>{
@@ -47,6 +62,13 @@ async function open(query, writer) {
     if (!writer || new URL(frame.url()).origin !== login) return { t: "refused" };
     if (d.t === "state")
       return { t: "state", unlocked: true, pubkey, name: "Test", guest: false, vr: withoutUrl ? ["files"] : [] };
+    if (d.t === "find") return { t: "found", d: saveAddress(conversationKey, origin, d.slot) };
+    if (d.t === "save")
+      return {
+        t: "signed",
+        event: finalizeEvent(sealSave({ ...options, slot: d.slot, data: d.data, now: ++at }), key),
+      };
+    if (d.t === "open") return { t: "opened", ...openSave(d.event, options) };
     if (d.t === "file-save" && d.private === false) {
       const body = Buffer.from(d.bytes),
         hash = createHash("sha256").update(body).digest("hex");
@@ -69,6 +91,12 @@ async function open(query, writer) {
   await ctx.routeWebSocket(/^wss?:/, (ws) =>
     ws.onMessage((m) => {
       const [t, id, ...filters] = JSON.parse(String(m));
+      if (writer && t === "EVENT" && id.kind === SAVE_KIND) {
+        assert.ok(verifyEvent(id));
+        assert.doesNotMatch(String(m), /Mira|forge-terrain|depleted|recipe-mm/);
+        privateSaves.set(id.id, id);
+        return ws.send(JSON.stringify(["OK", id.id, true, ""]));
+      }
       if (writer && t === "EVENT" && id.kind === 1 && verifyEvent(id)) {
         posts.set(id.id, id);
         ws.send(JSON.stringify(["OK", id.id, true, ""]));
@@ -76,6 +104,18 @@ async function open(query, writer) {
       if (t !== "REQ") return;
       if (writer && withoutUrl && filters.some((f) => f.kinds?.includes(10063) && f.authors?.includes(pubkey)))
         ws.send(JSON.stringify(["EVENT", id, serverList]));
+      if (writer)
+        for (const e of privateSaves.values())
+          if (
+            filters.some(
+              (f) =>
+                f.kinds?.includes(SAVE_KIND) &&
+                (!f.authors || f.authors.includes(e.pubkey)) &&
+                (!f.ids || f.ids.includes(e.id)) &&
+                (!f["#d"] || e.tags.some(([k, v]) => k === "d" && f["#d"].includes(v))),
+            )
+          )
+            ws.send(JSON.stringify(["EVENT", id, e]));
       for (const post of posts.values())
         if (
           filters.some(
@@ -137,25 +177,68 @@ async function open(query, writer) {
 }
 try {
   const writer = await open("example=woodland-dive", true);
-  const root = await writer.page.evaluate(() => window.__nswpTest.state.forge.root);
   assert.equal(await writer.page.evaluate(() => window.__forge.recipe().studio.dive), 1);
   const has = (id) => (s) => s.items.some((i) => i.id === id);
   await writer.page.waitForFunction(() =>
     window.__nswpTest.controls.view().sections.some((s) => s.items.some((i) => i.id === "fg-backup")),
   );
-  await writer.run("fg-share", null, has("fg-use-files"));
-  await writer.run("fg-use-files", null, has("fg-upload"));
+  const beforeRoot = await writer.page.evaluate(() => window.__nswpTest.state.forge.root);
+  for (const id of ["fg-tab-hud", "fg-hud-rules", "fg-hud-rule-new", "fg-hud-rule-event-refill"])
+    assert.ok(await writer.page.evaluate((i) => window.__nswpTest.controls.run(i), id), id);
+  await writer.page.waitForFunction(
+    (old) =>
+      window.__forge.recipe().studio?.rules?.[0]?.when === "refill" &&
+      window.__nswpTest.state.forge.ready &&
+      window.__nswpTest.state.forge.root !== old,
+    beforeRoot,
+  );
+  // Rotate the main entrance to exercise the spatial part of the saved game.
+  const tools = writer.page.getByLabel("Forge workspace");
+  await tools.locator('[data-tool="Entities"]').click();
+  await writer.page.getByLabel("Forge inspector").locator('[data-id="fg-spawn-left"]').click({timeout:5000});
+  await writer.page.waitForFunction(
+    () => window.__forge.recipe().studio.entities?.[0]?.yaw === 15 && window.__nswpTest.state.forge.ready,
+  );
+  const root = await writer.page.evaluate(() => window.__nswpTest.state.forge.root);
+  await writer.run("fg-save", null, (s) => s.note?.includes("Account save confirmed"));
+  assert.ok(privateSaves.size >= 3);
+  const savedCount = privateSaves.size;
+  assert.equal(posts.size, 0);
   assert.equal(blobs.size, 0);
-  assert.equal(has("fg-publish")(await writer.section()), false);
-  await writer.run("fg-upload", null, (s) => s.items.some((i) => i.id === "fg-upload" && i.label.includes("2/2")));
-  await writer.run("fg-upload", null, has("fg-publish"));
+  await writer.ctx.close();
+  console.log("Fresh account save", privateSaves.size, root);
+  // A second signed-in profile has no in-memory recipe, cookies or device cache.
+  const second = await open("", true);
+  await second.page.waitForFunction(() =>
+    window.__nswpTest.controls.view().sections.some((s) => s.items.some((i) => i.id === "fg-tile-0")),
+  );
+  await second.run("fg-tile-0", null, has("fg-open"));
+  await second.run("fg-open", null, (s) => s.note?.includes("Opened "));
+  assert.equal(await second.page.evaluate(() => window.__nswpTest.state.forge.root), root);
+  assert.equal(await second.page.evaluate(() => window.__forge.recipe().studio.rules[0].when), "refill");
+  console.log("Restored from encrypted revisions into second profile", root);
+  await second.run("fg-share", null, has("fg-use-files"));
+  if (withoutUrl) await second.run("fg-listing", null, has("fg-list-info"));
+  await second.run("fg-use-files", null, has("fg-upload"));
+  assert.equal(blobs.size, 0);
+  assert.equal(has("fg-publish")(await second.section()), false);
+  await second.run("fg-upload", null, (s) => s.items.some((i) => i.id === "fg-upload" && i.label.includes("2/2")));
+  await second.run("fg-upload", null, has("fg-publish"));
   assert.equal(blobs.size, 2);
   assert.equal(posts.size, 0);
-  await writer.run("fg-publish", null, has("fg-post"));
-  const ref = (await writer.section()).items.find((i) => i.id === "fg-post").copy;
+  await second.run("fg-publish", null, has("fg-post"));
+  const ref = (await second.section()).items.find((i) => i.id === "fg-post").copy;
   assert.match(ref, /^nevent1/);
   assert.equal(posts.size, 1);
-  await writer.ctx.close();
+  assert.equal(privateSaves.size, savedCount);
+  const post = [...posts.values()][0];
+  assert.ok(post.tags.some(([key, value]) => key === "t" && value === "forge"));
+  assert.deepEqual(
+    post.tags.filter(([key]) => key === "forge-door"),
+    withoutUrl ? [["forge-door", "allowed", "models", "guide", "follow"]] : [],
+  );
+  assert.equal(post.kind, 1);
+  await second.ctx.close();
   const before = reads;
   const reader = await open("open=" + ref, false);
   assert.equal(reads, before);
@@ -164,6 +247,8 @@ try {
   assert.equal(await reader.page.evaluate(() => window.__nswpTest.state.forge.root), root);
   assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.game.pieces.length), 8);
   assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.ranger.actor.name), "Mira");
+  assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.rules[0].when), "refill");
+  assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.entities[0].yaw), 15);
   await reader.ctx.close();
   assert.deepEqual(errors, []);
   console.log("Woodland Dive verified in a fresh profile", {
