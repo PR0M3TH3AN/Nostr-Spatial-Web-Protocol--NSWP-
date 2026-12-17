@@ -54,7 +54,7 @@ if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Forge first: n
 mkdirSync(SHOTS, { recursive: true });
 
 /** STEREO=1: the made-up headset draws both eyes, as a Quest does (twice the drawing; the default draws one). */
-const STEREO = process.env.STEREO === "1" || process.argv.includes("--highlands") || process.argv.includes("--budget");
+const STEREO = process.env.STEREO === "1" || process.argv.includes("--highlands") || process.argv.includes("--split") || process.argv.includes("--budget");
 const results = {};
 const fail = [];
 const shots = [];
@@ -663,6 +663,99 @@ function sphereRadius(h) {
 
 // A bent upper reach, a shelf, then a steep diagonal plunge. The river ends
 // below the pond and well inside its footprint to expose overlapping edges.
+async function splitTrial(){
+  const ctx=await context(true);
+  try {
+    const h=await open(ctx,"?recipe=/split-falls.json");
+    const {page,frames,ev}=h;
+    const inspect=()=>ev(()=>{
+      let root=window.__nswpTest.console.group;
+      while(root.parent)root=root.parent;
+      return ["forge-water","forge-crags","forge-ribbons","forge-spray"].map(name=>{
+        const mesh=root.getObjectByName(name);
+        return {name,visible:mesh?.visible,triangles:mesh?.geometry.index.count/3,instances:mesh?.geometry.instanceCount};
+      });
+    });
+    await frames(10);
+    const batches=await inspect();
+    results["water batches"]=batches;
+    check("one visible batch per effect",batches.every(b=>b.visible && b.triangles>0) &&
+      batches[1].triangles<=9792 && batches[2].triangles<=32768 && batches[3].instances<=320,batches);
+    await ev(()=>window.__nswpTest.controls.run("fg-explore"));
+    await page.waitForTimeout(4300);
+    for(const [name,x,z,yaw,pitch] of [["front",0,-.2,0,5],["near",1.7,-3,20,11],["side",-4.6,-3.5,-46,9]]){
+      await ev(([x,z,y,p])=>{window.__nswpTest.teleport(x,z);window.__nswpTest.face(y,p);},[x,z,yaw,pitch]);
+      await frames(15);
+      await h.shot("split-"+name);
+      results[name]=await ev(()=>window.__nswpTest.drawn());
+    }
+    await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
+    await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
+    await page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
+    if(!await h.until(()=>ev(()=>window.__nswpTest.state.xr==="presenting")))throw Error("Split Falls XR entry");
+    await ev(()=>{window.__xr.position.set(0,1.6,0);window.__nswpTest.teleport(0,0);window.__nswpTest.face(0,0);});
+    await frames(16);
+    const stereo=await ev(()=>window.__nswpTest.drawn());
+    results["falls stereo"]=stereo;
+    check("stereo water",stereo.views===2 && stereo.triangles>0 && (await inspect()).every(b=>b.visible),stereo);
+    await h.shot("split-stereo");
+    check("clean water shaders",!h.errors.length,h.errors);
+    await page.close();
+    const sample=JSON.parse(readFileSync(join(DIST,"split-falls.json"),"utf8"));
+    sample.studio.marks=sample.studio.marks.filter(m=>m.kind!=="pond"&&!m.falls?.layer);
+    sample.studio.sea=4100;
+    files.set("/recipes/tide.json",JSON.stringify(sample));
+    const sea=await open(ctx,"?recipe=/recipes/tide.json");
+    await sea.ev(()=>window.__nswpTest.controls.run("fg-explore"));
+    for(const side of [-1,1]){
+      await sea.ev(s=>{window.__nswpTest.teleport(4*s,-1);window.__nswpTest.face(36*s,-14);},side);
+      await sea.frames(12);
+      await sea.shot(side>0?"split-sea-east":"split-sea-west");
+    }
+    check("sea level meets river without shader errors",!sea.errors.length,sea.errors);
+    await sea.page.close();
+    // Four independent, uneven brush strokes across an exposed cliff.
+    const routes=[
+      [[-4300,-10500,13200],[-1500,-7700,10900],[350,-7600,10500],[100,-6200,7930],[560,-5750,7050],[-300,-4800,4400],[0,-1900,4070]],
+      [[-380,-8230,11520],[560,-7030,9670],[3000,-6200,7380],[2800,-5420,5200],[3840,-4220,4020]],
+      [[-1540,-8600,11800],[-100,-7600,10650],[-1530,-6400,6930],[-2040,-6050,6350],[-3230,-5250,4770],[-4040,-4540,4050]],
+      [[1200,-6880,9850],[650,-6300,7980],[-1360,-5950,6600],[-800,-5750,4080],[-1600,-3100,3910]]
+    ];
+    const rivers=routes.map((points,i)=>({kind:"river",natural:true,radius:[1330,1170,1190,780][i],depth:460,points}));
+    sample.studio.marks=rivers;
+    sample.edits=[];
+    sample.terrain={preset:"rolling-hills",baseMm:4000,heightMm:0};
+    files.set("/recipes/junction.json",JSON.stringify(sample));
+    const crossing=await open(ctx,"?recipe=/recipes/junction.json");
+    await crossing.ev(()=>window.__nswpTest.controls.run("fg-explore"));
+    await crossing.ev(()=>{window.__nswpTest.teleport(0,1);window.__nswpTest.face(0,17);});
+    await crossing.frames(16);
+    await crossing.shot("split-junction");
+    check("crossing streams render",!crossing.errors.length && await crossing.ev(()=>window.__forge.recipe().studio.marks.length===4),crossing.errors);
+    await crossing.page.close();
+    const desk=await open(ctx,"?recipe=/split-falls.json");
+    await desk.ev(()=>{window.__nswpTest.teleport(0,0);window.__nswpTest.face(0,6);});
+    const dock=desk.page.getByLabel("Forge workspace"),prop=desk.page.getByLabel("Forge inspector",{exact:true});
+    const click=id=>prop.locator('[data-id="'+id+'"]').first().click({timeout:5000});
+    await dock.locator('[data-tool="Water"]').click({timeout:4000});
+    await desk.frames(4);
+    await click("fg-land-river");
+    await click("fg-water-mode-layer");
+    await click("fg-water-flow-torrent");
+    await desk.frames(4);
+    await desk.shot("split-tools");
+    await click("fg-water-update");
+    await desk.frames(12);
+    check("last overlay updates",await desk.ev(()=>window.__forge.recipe().studio.marks.at(-1).falls.style==="torrent"));
+    await click("fg-water-delete-layer");
+    await desk.frames(12);
+    check("remove only the last layer",await desk.ev(()=>window.__forge.recipe().studio.marks.filter(m=>m.falls?.layer).length===3));
+    await click("fg-water-mode-rock");
+    await desk.frames(4);
+    check("rock mode hides flow controls",!(await prop.locator('[data-id="fg-water-speed"]').isVisible())&&!desk.errors.length,desk.errors);
+  } finally {await ctx.close();}
+}
+
 async function fallsTrial() {
   const world = JSON.parse(readFileSync(join(DIST, "woodland.json"), "utf8"));
   world.edits = [
@@ -865,6 +958,7 @@ async function budgetTrial() {
 let timing = null;
 try {
   if (process.argv.includes("--welcome")) await welcomeTrial();
+  else if (process.argv.includes("--split")) await splitTrial();
   else if (process.argv.includes("--falls")) await fallsTrial();
   else if (process.argv.includes("--highlands")) await highlandTrial();
   else if (process.argv.includes("--budget")) await budgetTrial();

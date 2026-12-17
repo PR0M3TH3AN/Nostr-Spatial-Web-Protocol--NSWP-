@@ -149,6 +149,17 @@ Use **Materials** to adjust each road finish including its layers, or apply a sa
 
 World recipes store the centreline, radius, finish, marking and footway width in the ordinary landscape stroke list. The renderer rebuilds a 512 × 512 RGBA mask only when the road strokes change. One mask costs 1 MiB at 12.5 cm per texel. No road mesh or additional render pass is needed. Check long strokes, shallow crossings and thin lines in both eyes before release.
 
+## Layered waterfalls
+
+In **Worlds**, start with **Split Falls · Layered streams** or open **Water → River & falls** on a landscape.
+
+1. Draw a **Channel** from high ground to the pond. It cuts the bed and sets the water surface. **Rock density** favours steep reaches. Increase it before drawing for a broken spillway, or set it to zero for a clean, open chute.
+2. Choose **Rocks** and point at a stone. Drag it to move it, use **Rock size** to scale it, or choose **Remove rock**. **Reset rock** restores its generated placement. Undo restores a removed rock. These stones can intercept spray and are decorative for player movement.
+3. With **Layer**, trace narrower streams downhill over rock and water. Use **Silk** for thin veils, **Braid** for a forked flow or **Torrent** for heavy whitewater. Each stroke keeps its own radius, speed and pattern. These streams add visual detail without excavating, flooding or changing where the player submerges.
+4. **Update last layer** applies the current radius and flow controls to the most recent overlay. **Remove last layer** takes it off. Switch back to **Channel** to change the last channel's flow and rock settings. Shuffling regenerates the rock shapes and flow pattern. Use Undo to compare.
+
+The world stores paths and settings, plus overrides for edited rock slots. Generated triangles, noise textures and moving spray stay out of the save. A scene shares one rock mesh (up to 72 stones), one stream overlay mesh (up to 4,096 segments across all layers) and one instanced spray batch (up to 320 particles). These are scene limits, not a measured headset frame rate. Run `npm run trial -- trials/forge.mjs --split --vulkan --stereo` on a built Forge to check the example, sea-level junctions, editor and simulated stereo views.
+
 ## Water, planting and wind
 
 Open **Water** for lakes and rivers or **Plant** for vegetation. Use **Nature** for wind. Use **Natural ground** in Terrain for continuous landscape shading. The measured grid remains available for construction.

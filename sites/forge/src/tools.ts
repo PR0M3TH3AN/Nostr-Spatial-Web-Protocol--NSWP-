@@ -619,6 +619,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       const off=b.tool==="land"&&b.layer===kind;
       f.setMode("off",off?null:"land");
       b.layer=kind;
+      if(kind==="river"&&!off)b.sampleRiver();
       f.resize(0);
     }});
   add({id:"fg-sea",label:()=>b.state.sea===undefined?"Add water level · 4.10 m":"Remove level · "+metres(b.state.sea),
@@ -629,9 +630,69 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     s.paint={...s.paint??original,water:cycle(Object.keys(waters) as WaterStyle[],water())};
   })});
   land("pond","Paint pond");land("river","River & falls");land("drain","Drain");
-  environment.slider("fg-water-depth","Bed depth",()=>b.tool!=="land"||!["pond","river"].includes(b.layer),
+  const river = () => b.tool === "land" && b.layer === "river";
+  const drawingRiver = () => river() && b.riverMode !== "rock";
+  const selectedRock = () => river() && b.riverMode === "rock" && !!b.pickedRock;
+  // Keep the last density for each brush. A new overlay adds only moving water.
+  const density = { channel: b.fallsRocks, layer: 0 };
+  for (const [mode,label] of [["channel","Channel"],["layer","Layer"],["rock","Rocks"]] as const)
+    add({
+      id: "fg-water-mode-" + mode, label, hidden: () => !river(), on: () => b.riverMode === mode,
+      act() {
+        if (b.riverMode === mode) return;
+        if (b.riverMode !== "rock") density[b.riverMode] = b.fallsRocks;
+        if (mode !== "rock") b.fallsRocks = density[mode];
+        b.pickedRock = undefined;
+        b.riverMode = mode;
+        b.sampleRiver();
+        b.highlight();
+        f.resize(0);
+      },
+    });
+  add({
+    id: "fg-water-help", kind: "line", hidden: () => !river(),
+    label: () => b.riverMode === "rock"
+      ? b.pickedRock ? "Drag the selected rock to move it." : "Pick a river rock to move, resize or remove it."
+      : b.riverMode === "layer" ? "Paint a stream over rocks or water. The bed stays intact."
+        : "Drag downhill to cut a channel. Layer adds smaller streams.",
+    act() {},
+  });
+  for (const [style,label] of [["silk","Silk"],["braid","Braid"],["torrent","Torrent"]] as const)
+    add({
+      id: "fg-water-flow-" + style, label, hidden: () => !drawingRiver(), on: () => b.fallsStyle === style,
+      act() { b.fallsStyle = style; },
+    });
+  environment.slider("fg-water-speed","Flow speed",()=>!drawingRiver(),
+    ()=>b.fallsRate,async n=>{b.fallsRate=n;},250,10);
+  environment.slider("fg-water-rocks","Rock density",()=>!drawingRiver(),
+    ()=>b.fallsRocks,async n=>{b.fallsRocks=n;});
+  add({
+    id: "fg-water-seed", label: () => "Shuffle pattern · " + b.fallsSeed, hidden: () => !drawingRiver(),
+    act() { b.fallsSeed = b.fallsSeed % 65535 + 1; },
+  });
+  const applyRiver = async (action: "update" | "delete-layer" | "remove" | "reset" | number) => {
+    if (!f.ready) return f.refuse("Finish the current edit first.");
+    try {
+      await f.change(action === "update" ? b.updateRiver() : action === "delete-layer" ? b.removeLayer() : b.editRock(action));
+    } catch (e) {
+      f.refuse((e as Error).message);
+    }
+  };
+  add({
+    id: "fg-water-update", label: () => b.riverMode === "layer" ? "Update last layer" : "Update last channel",
+    hidden: () => !drawingRiver() || b.lastRiver < 0, act: () => applyRiver("update"),
+  });
+  add({
+    id: "fg-water-delete-layer", label: "Remove last layer", tone: "warn",
+    hidden: () => !river() || b.riverMode !== "layer" || b.lastRiver < 0, act: () => applyRiver("delete-layer"),
+  });
+  environment.slider("fg-water-scale","Rock size",()=>!selectedRock(),
+    ()=>b.pickedRock?.scale??100,applyRiver,300,25);
+  add({id:"fg-water-reset",label:"Reset rock",hidden:()=>!selectedRock(),act:()=>applyRiver("reset")});
+  add({id:"fg-water-remove",label:"Remove rock",tone:"warn",hidden:()=>!selectedRock(),act:()=>applyRiver("remove")});
+  environment.slider("fg-water-depth","Bed depth",()=>b.tool!=="land"||!(b.layer==="pond"||b.layer==="river"&&b.riverMode==="channel"),
     ()=>b.waterDepth,async n=>{b.waterDepth=n;c.add();},3000,100,n=>n+" mm");
-  for(const sign of [-1,1])add({id:"fg-width-"+(sign>0?"up":"down"),icon:"size",hidden:()=>b.tool!=="land"||b.roadActive,
+  for(const sign of [-1,1])add({id:"fg-width-"+(sign>0?"up":"down"),icon:"size",hidden:()=>b.tool!=="land"||b.roadActive||river()&&b.riverMode==="rock",
     label:()=>(sign>0?"Widen":"Narrow")+" · "+metres(b.radius)+" radius",act:()=>f.resize(sign*.25)});
   land("forest","Plant forest");
   land("grow","Grow plants");land("shrink","Shrink plants");land("clear","Clear planting");

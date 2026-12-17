@@ -1,21 +1,23 @@
 import * as T from "three";
 import { CELL, DRY, N, index, type Landscape } from "./landscape.js";
+import { ribbonStations } from "./ribbons.js";
+import type { Mark } from "./voxel/studio.js";
 import { weatherTile } from "./weathering.js";
 
 type Surface = (x: number, z: number, ceiling: number) => number;
 const cap = 320;
-type Cascade = { start: T.Vector3; end: T.Vector3; force: number; splash: boolean };
+type Cascade = { start: T.Vector3; end: T.Vector3; force: number; splash: boolean; rate:number };
 
 // Inspect the *resolved* channel (after pool and sea clipping). A painted
 // direction or grade alone doesn't imply a fall, e.g. inside a level pond.
 // Sample solid impacts at build time only, even for very wide spillways.
-function sources(plan: Landscape, surface: Surface) {
+function sources(plan: Landscape, surface: Surface, budget:number) {
   const { levels, grade, flow, bank } = plan;
   const falls: Cascade[] = [];
   let probes = 0;
   // An odd stride visits every cell of the power-of-two map once. When
   // the probe cap is reached this still covers both the lip and the pool.
-  for (let cell = 0; cell < levels.length && probes < 512; cell++) {
+  for (let cell = 0; cell < levels.length && probes < budget; cell++) {
     const i = (cell * 40503) & (levels.length-1);
     if (grade[i] < 72 || bank[i] > 168 || levels[i] === DRY) continue;
     const dx = flow[2*i] * CELL / 100, dz = flow[2*i+1] * CELL / 100;
@@ -45,9 +47,55 @@ function sources(plan: Landscape, surface: Surface) {
     const start = new T.Vector3(x-steps*dx,top,z-steps*dz).multiplyScalar(.001);
     const end = new T.Vector3(x+dx,base,z+dz).multiplyScalar(.001);
     const force = Math.min(1,drop/2800 + (rock ? .18 : 0));
-    falls.push({start,end,force,splash});
+    const owner = plan.rivers[(plan.reach?.[i] ?? 0)-1];
+    falls.push({start,end,force,splash,rate:(owner?.falls?.rate??100)/100});
   }
   return falls.sort((a,b) => Number(b.splash)-Number(a.splash) || b.force-a.force);
+}
+
+// A strand has no excavated bed or water-plan cells. Trace its own curve
+// downhill, sampling ledges and level water, with a share of the same 512
+// probes as the main rivers. Prefer landings over in-flight drops.
+function strandSources(plan:Landscape|undefined, surface:Surface, marks:Mark[]) {
+  const layers = marks.filter(m => m.kind==="river" && m.falls?.layer && m.points.length>1);
+  const lanes: Cascade[] = [];
+  let probes=0;
+  const allotment=Math.max(1,Math.floor(160/layers.length));
+  for(const m of layers) {
+    if(probes>=160)break;
+    const rows=ribbonStations(m,layers.length);
+    let used=0;
+    // Inspect downstream first, so the foot is always sampled.
+    for(let i=rows.length-1;i>0 && probes<160 && used<allotment;i--){
+      const p=rows[i], prev=rows[i-1], next=rows[i+1];
+      if(prev.y-p.y<.29*prev.distanceTo(p))continue;
+      const landing=!next || p.y-next.y<.29*p.distanceTo(next);
+      if(!landing && i%3!==0)continue;
+      // Keep trajectories short enough to follow bends.
+      let top=prev;
+      for(let k=i-2;k>=0;k--){
+        const b=rows[k];
+        if(b.y-top.y<.25*b.distanceTo(top) || b.distanceTo(p)>3.5)break;
+        top=b;
+      }
+      if(top.y-p.y<.17)continue;
+      const x=p.x*1000,z=p.z*1000;
+      const level=(plan?.level(x,z)??DRY)*.001;
+      if(level>prev.y+.08)continue;
+      const hit=surface(x,z,(prev.y+.12)*1000)*.001;
+      probes++;
+      used++;
+      const rock=Number.isFinite(hit) && hit>=Math.max(level,p.y-.06) && hit<=prev.y+.12;
+      const base=Math.max(p.y,level,rock ? hit : -Infinity);
+      const drop=top.y-base;
+      if(drop<(rock ? .17 : .425))continue;
+      const splash=(rock && hit>p.y+.02) || (landing && (rock || level>=p.y-.15 || hit>=p.y-.2));
+      if(!splash && !landing && i%6!==0)continue;
+      const end=new T.Vector3(p.x,base,p.z);
+      lanes.push({start:top,end,splash,force:Math.min(1,drop/2.8),rate:(m.falls!.rate??100)/100});
+    }
+  }
+  return {lanes,probes};
 }
 
 // Four independent alpha stamps packed into a single mipmapped texel.
@@ -169,22 +217,23 @@ export class Spray {
     this.mesh.renderOrder = 1;
     group.add(this.mesh);
   }
-  rebuild(plan: Landscape | undefined, surface: Surface) {
+  rebuild(plan: Landscape | undefined, surface: Surface, marks:Mark[]=[]) {
     const g = this.geometry;
     this.mesh.visible = false;
     g.instanceCount = 0;
-    if (!plan?.reach) return;
-    const falls = sources(plan,surface);
+    const {lanes,probes}=strandSources(plan,surface,marks);
+    const falls = plan?.reach ? lanes.concat(sources(plan,surface,512-probes)) : lanes;
     if (!falls.length) return;
     const bounds = new T.Box3();
     let seed = 3524;
     const random = () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
     const perLane = Math.max(1,Math.floor(cap/Math.min(falls.length,cap)));
-    for (const {start,end,force,splash} of falls) {
+    for (const {start,end,force,splash,rate} of falls) {
       if (g.instanceCount >= cap) break;
       const phase = perLane < 4 ? Math.floor(random()*15) : 0;
       bounds.expandByPoint(start).expandByPoint(end);
       const drop = start.y-end.y, dx = end.x-start.x, dz = end.z-start.z;
+      const drift = Math.min(.24,.6/Math.max(.01,Math.hypot(dx,dz)));
       const count = Math.min(perLane,Math.ceil((splash ? 32 : 8)*(.35+force)));
       for (let n=0; n<count; n++) {
         const id = g.instanceCount++, jitter = () => random()-.5;
@@ -193,16 +242,16 @@ export class Spray {
           this.origin.setXYZ(id,start.x+x,start.y+.05,start.z+z);
           this.travel.setXYZ(id,dx+x*.5,-drop,dz+z*.5);
           // Accelerate away from the lip and through the landing.
-          this.settings.setXYZW(id,(.85+.3*random())/Math.sqrt(.2*drop),random(),drop*(.13+.11*random()),.039+.048*random());
+          this.settings.setXYZW(id,rate*(.85+.3*random())/Math.sqrt(.2*drop),random(),drop*(.13+.11*random()),.039+.048*random());
         } else {
           this.origin.setXYZ(id,end.x+x,end.y+.04,end.z+z);
           if (drop>1.15 && (n+phase)%5===1) {
-            this.travel.setXYZ(id,jitter()*1.4+dx*.24,.26+random()*.68,jitter()*1.4+dz*.24);
-            this.settings.setXYZW(id,.52+.35*random(),random(),-1,.68+force*.76);
+            this.travel.setXYZ(id,jitter()*1.4+dx*drift,.26+random()*.68,jitter()*1.4+dz*drift);
+            this.settings.setXYZW(id,rate*(.52+.35*random()),random(),-1,.68+force*.76);
           } else {
             const height = .06+force*(.08+.46*random());
             this.travel.setXYZ(id,jitter()*(.38+force),-.05,jitter()*(.38+force));
-            this.settings.setXYZW(id,1/Math.sqrt(.816*height),random(),height,.064+.082*random());
+            this.settings.setXYZW(id,rate/Math.sqrt(.816*height),random(),height,.064+.082*random());
           }
         }
       }

@@ -95,8 +95,35 @@ export const layers = ["pond","river","drain","grass","soil","rock","sand","mine
 export type Layer = typeof layers[number];
 // Relative density of oak, pine, fern and grass. Missing means the original edge/shade ecology.
 export type ForestMix = [number, number, number, number];
+export type RockEdit = {id:number;x?:number;z?:number;scale?:number;hide?:true};
+export type Falls = {
+  layer?:true; style?:"silk"|"torrent"|"braid"; rocks?:number; seed?:number; rate?:number;
+  edits?:RockEdit[];
+};
+function readFalls(m:Mark):Falls|undefined {
+  const f=m.falls;
+  if(f===undefined)return;
+  if(!f || typeof f!=="object" || Array.isArray(f) || m.kind!=="river" ||
+    (f.layer!==undefined && (f.layer!==true || m.points.length<2)) ||
+    (f.style!==undefined && !["silk","torrent","braid"].includes(f.style)))
+    throw Error("Invalid waterfall settings.");
+  const seen=new Set<number>();
+  if(f.edits!==undefined && (!Array.isArray(f.edits)||f.edits.length>256)) throw Error("Too many waterfall rock edits.");
+  const edits=f.edits?.map((e):RockEdit=>{
+    const id=n(e.id,0,255);
+    if(seen.has(id) || (e.hide!==undefined && e.hide!==true) || (e.x===undefined)!==(e.z===undefined))
+      throw Error("Invalid waterfall rock edit.");
+    seen.add(id);
+    if(e.hide)return {id,hide:true};
+    return {id,...(e.x===undefined?{}:{x:n(e.x,-32000,32000),z:n(e.z!,-32000,32000)}),
+      ...(e.scale===undefined?{}:{scale:n(e.scale,25,300)})};
+  }).sort((a,b)=>a.id-b.id);
+  return {...(f.layer?{layer:true}:{}),style:f.style??"braid",rocks:n(f.rocks??0,0,100),
+    seed:n(f.seed??1,0,65535),rate:n(f.rate??100,10,250),...(edits?.length?{edits}:{})};
+}
+
 // Terrain edit ID at which this watercourse was drawn. Absent on older maps.
-export type Mark = {after?:number;mix?:ForestMix;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
+export type Mark = {falls?:Falls;after?:number;mix?:ForestMix;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
 function marks(input?:Mark[]){
   if(input===undefined)return;
   if(!Array.isArray(input)||input.length>512) throw Error("Up to 512 landscape strokes.");
@@ -109,6 +136,7 @@ function marks(input?:Mark[]){
       mix=[n(m.mix[0],0,100),n(m.mix[1],0,100),n(m.mix[2],0,100),n(m.mix[3],0,100)];
       if(!mix.some(Boolean))throw Error("A forest needs at least one species.");
     }
+    const falls=readFalls(m);
     const radius=n(m.radius,250,1_000_000);
     const points=m.points.map((p):[number,number,number]=>{
       if(!Array.isArray(p)||p.length!==3)throw Error("Bad landscape point.");
@@ -132,7 +160,7 @@ function marks(input?:Mark[]){
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
     }
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
-    return {kind:m.kind,radius,points,...history,...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{scale:n(m.scale??100,20,250),...(mix?{mix}:{})}:{})};
+    return {kind:m.kind,radius,points,...history,...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{scale:n(m.scale??100,20,250),...(mix?{mix}:{})}:{})};
   });
   return list.length?list:undefined;
 }

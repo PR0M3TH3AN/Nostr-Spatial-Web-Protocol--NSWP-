@@ -2,6 +2,7 @@
 import { connectSrc } from "../../scripts/site-connect.mjs";
 import { ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
 import { ravine } from "./ravine.mjs";
+import { splitFalls } from "./split-falls.mjs";
 import { woodland } from "./woodland.mjs";
 import { grove } from "./grove.mjs";
 import { orchard } from "./orchard.mjs";
@@ -29,6 +30,7 @@ const {pumpHouse}=await import("data:text/javascript;base64,"+Buffer.from(pumpMo
 writeFileSync(join(out,"pump-house.json"),JSON.stringify(pumpHouse()));
 writeFileSync(join(out,"pump-dusk.json"),JSON.stringify(pumpHouse(true)));
 writeFileSync(join(out,"oak-grove.json"),JSON.stringify(grove()));
+writeFileSync(join(out,"split-falls.json"),JSON.stringify(splitFalls()));
 writeFileSync(join(out,"woodland.json"),JSON.stringify(woodland()));
 writeFileSync(join(out, "ravine.json"), JSON.stringify(ravine()));
 writeFileSync(join(out, "orchard.json"), JSON.stringify(orchard()));

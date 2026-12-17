@@ -1,5 +1,7 @@
 # Forge Alpha
 
+**[Split Falls](kits.md#layered-waterfalls).** Open `/?recipe=/split-falls.json` or select **Split Falls · Layered streams** in Worlds. Try **Water → River & falls → Rocks** and drag a boulder. Switch to **Layer** to draw another stream over it without widening the ravine.
+
 **Bellwater Pass · renderer preview.** Open `/?example=highlands` on a Forge build to explore a 320 × 320 m landscape. From the village, look left for the pier and cascade, then head northwest to the second ridge or southeast for the pass through the hill. Use the arch for VR and the performance monitor. Return to `/` for the editor. This preview runs locally from a bundled seed and never replaces your draft.
 
 

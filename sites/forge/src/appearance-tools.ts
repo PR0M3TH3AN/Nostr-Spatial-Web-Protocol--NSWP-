@@ -736,13 +736,14 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     const b = f.blockout;
     const forest = () => land && b.layer === "forest";
     const mm = () => (land ? b.radius : Math.round(f.radiusM * 1000));
-    const active = () => (land ? b.tool === "land" && !b.roadActive : f.mode !== "off");
+    const active = () => (land ? b.tool === "land" && !b.roadActive && !(b.layer === "river" && b.riverMode === "rock") : f.mode !== "off");
     const set = (v: number) => {
       const n = Math.round(v / 250) * 250;
       if (!Number.isFinite(n) || n < (forest() ? 2000 : land ? 250 : 500) || n > 1000000)
         return f.refuse("Use a positive radius up to the recipe precision limit of 1 km.");
       if (land) {
         if (forest()) b.forestRadius = n;
+        else if (b.layer === "river" && b.riverMode === "layer") b.ribbonRadius = n;
         else b.landRadius = n;
       } else f.radiusM = n / 1000;
       f.resize(0);

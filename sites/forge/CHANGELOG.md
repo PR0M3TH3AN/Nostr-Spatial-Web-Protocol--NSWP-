@@ -2,6 +2,9 @@
 
 ## Next
 
+- **Water junctions.** Overlapping waterfalls share a surface across brush strokes. Steep reaches taper into a wider shoulder and smooth abrupt changes in the riverbed before meshing and collision.
+- **Split Falls.** Paint streams over existing water, choose Silk, Braid or Torrent, and edit individual river rocks. Desktop and wrist controls share the same tools. River foam and edge shading now stay near the channel when a waterfall enters the sea.
+
 - **Waterfalls.** Streams accelerate down steep slopes and meet ponds without a seam. Falling ribbons, splash fans and mist appear on steep stretches and at impacts. Raise or dig the banks to shape the channel. A stroke down its middle adjusts the water more gently than the terrain.
 - **Brush previews.** Desktop uses spherical cursors like VR, including for land, water and planting. Height and volume sculpting still use their own falloff rules.
 

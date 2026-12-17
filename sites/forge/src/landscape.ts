@@ -1,6 +1,6 @@
 // One bounded plan for water, hand-painted ground and generated planting.
 // Work in recipe space, irrespective of the visitor's scale or origin.
-import { drop,cascade,resolveMouths } from "./voxel/basins.js";
+import { blendBreaks,drop,cascade,resolveMouths,steepBank } from "./voxel/basins.js";
 import { MAX_TREES, MAX_GRASS, type ForestMix, type Studio, type Plant, type Mark } from "./voxel/studio.js";
 export const N = 256,
   CELL = 64000 / N,
@@ -32,6 +32,7 @@ export class Landscape {
   // of the compass direction of a painted channel.
   lateral?: Int16Array;
   reach?: Uint16Array;
+  readonly rivers: Mark[] = [];
   private pools?: Int16Array;
   private rims?: Uint8Array;
   flow = new Int8Array(N * N * 2);
@@ -165,8 +166,12 @@ export class Landscape {
     this.adjust.fill(100);
     this.candidates.clear();
     this.roads.update(s.marks);
-    let id=0;
-    for (const m of resolveMouths(s.marks ?? [])) if(!m.facing&&m.kind!=="road"&&m.kind!=="unroad")this.stamp(m,++id);
+    this.rivers.length=0;
+    for (const m of resolveMouths(s.marks ?? [])) {
+      if(m.facing || m.kind==="road" || m.kind==="unroad" || m.falls?.layer)continue;
+      if(m.kind==="river") this.rivers.push(m);
+      this.stamp(m,this.rivers.length);
+    }
     if (s.sea !== undefined) {
       for (let i = 0; i < this.levels.length; i++) {
         if (this.rgba[i * 4 + 3] === 1) continue; // Explicitly drained.
@@ -176,6 +181,11 @@ export class Landscape {
           this.flow[2 * i] = this.flow[2 * i + 1] = 0;
         }
       }
+    }
+    if(this.rivers.some(steepBank)){
+      const moving=new Uint8Array(N*N);
+      for(let i=0;i<moving.length;i++)if(this.flow[2*i]||this.flow[2*i+1])moving[i]=1;
+      blendBreaks(this.levels,N,moving,DRY);
     }
     // A one-cell damp fringe outside local banks. Do not blend a dry zero
     // into the height of a nearby pool when two layers intersect.

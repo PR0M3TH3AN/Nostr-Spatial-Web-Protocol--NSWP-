@@ -886,6 +886,7 @@ export class Forge {
         }
         const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0);
         if (next !== this.blockout.state) await this.change(next);
+        else if(this.blockout.pickedRock)this.kit.controls.add();
       } catch (err) {
         this.refuse((err as Error).message);
       }
@@ -1136,6 +1137,7 @@ export class Forge {
         this.changes.length = 0;
         this.cursor = 0;
         this.blockout.pick = null;
+        this.blockout.pickedRock=undefined;
       }
       this.blockout.apply(r.studio ?? studio());
       if (kind === "load") this.blockout.wind.reset(r.seed);
@@ -1773,6 +1775,7 @@ export class Forge {
     this.blockout.alignment.reset();
     this.lastCoating=this.captureCoating();
     if(tool!=="plant"){this.blockout.pickPlant=false;this.blockout.specimen=undefined;}
+    if(tool!=="land" || this.blockout.layer!=="river")this.blockout.pickedRock=undefined;
     this.blockout.tool = tool;
     this.volumes.select(tool==="zone"?this.blockout.zoneSelection:"");
     this.displays.play(this.playing);
@@ -1818,11 +1821,13 @@ export class Forge {
      if(this.brush.visible)this.brush.scale.setScalar(w/2000);
      return;
     }
+    if(by && b.tool==="land" && b.layer==="river" && b.riverMode==="rock")return;
     const r=b.tool==="land"?b.radius/1000:b.tool==="plant"?b.plantRadius/1000:this.radiusM;
     if(Math.abs(by)===.25) by*=Math.max(1,Math.floor(r/4));
     if(b.tool==="land"){
       if(b.roadActive)b.roadRadius=Math.max(250,Math.min(12000,b.roadRadius+by*1000));
       else if(b.layer==="forest")b.forestRadius=Math.max(2000,Math.min(LIMITS.radiusMm,b.forestRadius+by*2000));
+      else if(b.layer==="river" && b.riverMode==="layer") b.ribbonRadius=Math.max(250,Math.min(LIMITS.radiusMm,b.ribbonRadius+by*1000));
       else b.landRadius=Math.max(250,Math.min(LIMITS.radiusMm,b.landRadius+by*1000));
     }else if(b.tool==="plant")b.plantRadius=Math.max(250,Math.min(LIMITS.radiusMm,b.plantRadius+by*1000));
     else this.radiusM = Math.max(BRUSH_MIN_M, Math.min(LIMITS.radiusMm/1000, Math.round((this.radiusM + by) * 4) / 4));
@@ -2178,7 +2183,7 @@ export class Forge {
         return;
       }
       if(b.tool==="land"&&!this.view.landing){
-        this.brush.scale.setScalar(b.radius/1000);
+        this.brush.scale.setScalar(b.layer==="river" && b.riverMode==="rock" ? .12 : b.radius/1000);
         (this.brush.material as THREE.MeshBasicMaterial).color.set(["pond","river","drain"].includes(b.layer)?0x53cfff:0x92ef7b);
         return;
       }

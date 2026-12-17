@@ -12,7 +12,7 @@
  */
 import {displacement} from "./flow.js";
 import {shape} from "./forms.js";
-import { basin,apron,bedAt,cutBed,channels } from "./basins.js";
+import { basin,blendReach,bedAt,cutBed,channels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import type { Mark, Studio } from "./studio.js";
 
@@ -535,7 +535,7 @@ export function bedChunks(r:Recipe, marks=channels({ ...r, studio:adjustedStudio
   const span=r.grid.cellMm*r.grid.chunkCells,halo=HALO*r.grid.cellMm;
   const out=new Map<string,ChunkKey>();
   for(const m of marks){
-    const margin=m.radius+apron(m)+halo;
+    const margin=m.radius+blendReach(m)+halo;
     for(let n=0;n<m.points.length;n++){
       const [x,z]=m.points[n],[u,v]=m.points[Math.max(0,n-1)];
       const lo=(a:number,b:number)=>Math.max(-32000/span,Math.floor((Math.min(a,b)-margin-1)/span));

@@ -69,6 +69,36 @@ it.each([false, true])("keeps desktop controls and complete icon bounds inside t
   }
 });
 
+it("keeps river modes and stream styles fully visible in two rows above the water settings", () => {
+  const f = {
+    panel: "nature", mode: "off", editing: true,
+    blockout: { tool: "land", layer: "river", alignment: { mode: "Magnet" } },
+    view: { active: true },
+  } as unknown as Forge;
+  const sheet = armWorkspace(f, false, "water");
+  const ids = ["fg-sea", "fg-range-land", "fg-water-mode-channel", "fg-water-mode-layer", "fg-water-mode-rock",
+    "fg-water-help", "fg-water-flow-silk", "fg-water-flow-braid", "fg-water-flow-torrent", "fg-water-update"];
+  const section = {items: ids.map(id => ({id, label: id.split("-").at(-1), kind: "button"}))} as unknown as UiSectionView;
+  const g = new Proxy({measureText: (s:string) => ({width: s.length * 10})},
+    {get: (o,k) => Reflect.get(o,k) ?? (()=>{})}) as unknown as CanvasRenderingContext2D;
+  vi.stubGlobal("Path2D", class {});
+  try {
+    const {rows, viewport} = sheet.draw(g,section,"",0,()=>({left:0,wide:1}));
+    const controls = rows.filter(r=>/^act:fg-water-(mode|flow)-/.test(r.id));
+    expect(controls).toHaveLength(6);
+    expect(controls.slice(0,3).every(r => r.y === controls[0].y)).toBe(true);
+    expect(controls.slice(3).every(r => r.y === controls[3].y && r.y > controls[0].y)).toBe(true);
+    for (const [i,r] of controls.entries()) {
+      if (i%3) expect(r.x).toBeGreaterThan(controls[i-1].x + controls[i-1].w);
+      expect(r.y + r.h).toBeLessThanOrEqual(viewport.y + viewport.h);
+      expect(r.x + r.w).toBeLessThanOrEqual(sheet.width);
+    }
+    expect(rows.findIndex(r=>r.id==="act:fg-water-update")).toBeLessThan(rows.findIndex(r=>r.id==="act:fg-sea"));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("tilts around the centre, levels after a turn, and leaves the viewer still", () => {
   const model = new Group(),
     camera = new PerspectiveCamera(),

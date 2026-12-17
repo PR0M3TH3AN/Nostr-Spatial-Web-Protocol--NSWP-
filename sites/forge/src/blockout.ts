@@ -147,10 +147,86 @@ export class Blockout {
   softness?:number;
   forestRadius=6000;
   waterDepth=350;
+  riverMode:"channel"|"layer"|"rock"="channel";
+  ribbonRadius=500;
+  fallsStyle:"silk"|"torrent"|"braid"="braid";
+  fallsRocks=65;
+  fallsRate=100;
+  fallsSeed=1;
+  pickedRock?:{mark:number;id:number;x:number;z:number;scale:number};
+  private rockDrag?:{x:number,z:number};
+  get lastRiver(){
+    const rows=this.state.marks??[];
+    for(let i=rows.length-1;i>=0;i--)
+      if(rows[i].kind==="river" && !!rows[i].falls?.layer===(this.riverMode==="layer"))return i;
+    return -1;
+  }
+  sampleRiver(){
+    const mark=this.state.marks?.[this.lastRiver];
+    if(!mark?.falls || this.riverMode==="rock")return;
+    const f=mark.falls;
+    this.fallsStyle=f.style??"braid";
+    this.fallsRate=f.rate??100;
+    this.fallsRocks=f.rocks??0;
+    this.fallsSeed=f.seed??1;
+    if(f.layer)this.ribbonRadius=mark.radius;
+  }
+  private flowOptions(){
+    return {...(this.riverMode==="layer"?{layer:true as const}:{}),style:this.fallsStyle,
+      rocks:this.fallsRocks,seed:this.fallsSeed,rate:this.fallsRate};
+  }
+  removeLayer(){
+    const index=this.lastRiver;
+    if(this.riverMode!=="layer"||index<0)return this.state;
+    const s=structuredClone(this.state);
+    s.marks!.splice(index,1);
+    return layout(s);
+  }
+  updateRiver(){
+    const s=structuredClone(this.state), mark=s.marks?.[this.lastRiver];
+    if(!mark)return this.state;
+    if(this.riverMode==="layer")mark.radius=this.ribbonRadius;
+    mark.falls={...mark.falls,...this.flowOptions()};
+    this.pickedRock=undefined;
+    return layout(s);
+  }
+  editRock(action:"remove"|"reset"|number|{x:number,z:number}){
+    const rock=this.pickedRock;
+    if(!rock)return this.state;
+    const s=structuredClone(this.state), f=s.marks?.[rock.mark]?.falls;
+    if(!f)return this.state;
+    const prior=f.edits?.find(e=>e.id===rock.id);
+    const edits=f.edits?.filter(e=>e.id!==rock.id)??[];
+    if(action==="remove")edits.push({id:rock.id,hide:true});
+    else if(action!=="reset"){
+      const change=typeof action==="number"?{scale:action}:action;
+      edits.push({...prior,id:rock.id,...change});
+      this.pickedRock={...rock,...change};
+    }
+    if(typeof action==="string")this.pickedRock=undefined;
+    f.edits=edits;
+    return layout(s);
+  }
+  private outlineRock(){
+    const selected=this.pickedRock;
+    if(!this.rockMode||!selected)return;
+    const piece=this.water.crags.find(selected.mark,selected.id);
+    if(!piece){
+      this.pickedRock=undefined;
+      this.outline.visible=false;
+      return;
+    }
+    this.pickedRock={...piece.stone};
+    this.outline.visible=true;
+    this.outline.rotation.y=0;
+    piece.box.getSize(this.outline.scale);
+    piece.box.getCenter(this.outline.position);
+  }
+  private get rockMode(){return this.tool==="land"&&this.layer==="river"&&this.riverMode==="rock";}
   road:Road={surface:"asphalt",line:"Dashed",walk:0};
   roadRadius=2500;
   get roadActive(){return this.layer==="road"||this.layer==="unroad";}
-  get radius(){return this.roadActive?this.roadRadius:this.layer==="forest"?this.forestRadius:this.landRadius;}
+  get radius(){return this.layer==="river"&&this.riverMode==="layer"?this.ribbonRadius:this.roadActive?this.roadRadius:this.layer==="forest"?this.forestRadius:this.landRadius;}
   readonly wind = new Wind();
   readonly atmosphere:Atmosphere;
   readonly water:Water;
@@ -177,7 +253,7 @@ export class Blockout {
     const prev=pts.at(-1);
     if(Math.abs(x)>32000||Math.abs(z)>32000)return;
     const y=Math.max(-8000,Math.min(24000,Math.round(at.y*1000)))||0;
-    if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
+    if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing||m.falls?.layer?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
     if(pts.length>=96&&this.roadActive){
       // Preserve both ends while making room for another stretch of road.
       const keep=(_:unknown,i:number)=>i%2===0||i===pts.length-1;
@@ -190,7 +266,9 @@ export class Blockout {
     let h=0;
     if(m.facing){h=y;m.facing.push(this.facingAt!(x,y,z));}
     if(m.kind==="pond"||m.kind==="river"){
-      h=Math.min(24000,Math.max(-8000,Math.round(at.y*1000)-65));
+      // A ribbon sits over the visible water or stone. It never excavates.
+      const level=m.falls?.layer ? Math.max(y,this.plan?.level(x,z)??-Infinity)+35 : y-65;
+      h=Math.min(24000,Math.max(-8000,level));
       if(prev)h=m.kind==="pond"?prev[2]:Math.min(h,prev[2]);
     }
     pts.push([x,z,h]);
@@ -200,12 +278,20 @@ export class Blockout {
   }
   private heights:number[]=[];
   private waterKey="";
+  private detailsKey="";
+  private detailsDirty=false;
   private marksKey="";
   private surfacePaint=false;
   private plantingDirty=true;
   private applyLand(s:Studio){
     this.surfacePaint=!!s.marks?.some(m=>m.facing);
-    const marks=s.marks?.filter(m=>!m.facing);
+    // A dragged boulder or a decorative stream doesn't change planting,
+    // the coastal distance field or the mesh for the underlying lake.
+    const detailsKey=JSON.stringify(s.marks?.map(m=>m.kind==="river"?m:null)??[]);
+    this.detailsDirty ||= this.detailsKey!==detailsKey;
+    this.detailsKey=detailsKey;
+    const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer).map(m=>m.falls?
+      {...m,falls:{rate:m.falls.rate,style:m.falls.style}}:m);
     const key=JSON.stringify([s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     if(this.marksKey===key)return;
     this.marksKey=key;
@@ -222,12 +308,13 @@ export class Blockout {
       this.mask?.dispose(); this.mask=undefined;this.plan=undefined;
     }
     this.natural.layers?.(this.mask??null);this.wornGrid.layers(this.mask??null);
-    const waterKey=JSON.stringify([s.sea,s.marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height]);
+    const waterKey=JSON.stringify([s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
   private waterDirty=false;
   private land?: Studio;
+  get waterMarks(){return (this.land??this.state).marks??[];}
   resolvedLand(land:Studio|undefined, recut:boolean) {
     this.land=land;
     this.waterDirty ||= recut;
@@ -252,7 +339,8 @@ export class Blockout {
   private roadVersion=-1;
   private readonly plantHeights=new Map<number,number>();
   refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[]){
-    if(layoutOnly && !this.plantingDirty && !terrainChanged)return;
+    const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
+    if(detailsOnly && !this.detailsDirty)return;
     this.plantingDirty=false;
     if(terrainChanged)this.plantHeights.clear();
     const sample:Ground=(x,z)=>{
@@ -265,6 +353,13 @@ export class Blockout {
       }
       return value;
     };
+    const refreshDetails=()=>{
+      this.water.ribbons.rebuild(this.waterMarks,this.plan);
+      this.water.crags.rebuild(this.waterMarks,this.plan,this.bed??((x,z)=>sample(x,z)));
+      this.outlineRock();
+      this.detailsDirty=false;
+    };
+    if(detailsOnly)return refreshDetails();
     const manual=this.draftPlants??this.state.plants??[];
     const plants=this.plan?.compile(this.land??this.state,manual,p=>{
       if(this.plan!.level(p.x,p.z)>=24000)return false;
@@ -295,6 +390,7 @@ export class Blockout {
     }
     if(this.mask)this.mask.needsUpdate=true;
     if(this.waterDirty)this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon");
+    if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
     if(this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
     this.waterDirty=false;
     this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h));
@@ -789,6 +885,15 @@ export class Blockout {
   get surfaceSlot(){return this.hover ? this.state.blocks[this.hover.index]?.finish ?? "gray" : "ground";}
   get onSoil(){return !this.hover;}
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
+    if(!landing && this.tool==="land" && this.layer==="river" && this.riverMode!=="channel"){
+      if(this.rockMode && this.start && Math.abs(d.y)>.001){
+        // Hold the grab height so the first movement doesn't jump through the rock.
+        const t=(this.start[1]-o.y)/d.y;
+        if(t>0)return this.at.copy(d).multiplyScalar(t).add(o);
+      }
+      const hit=this.water.crags.hit(this.ray.set(o,d));
+      if(hit && (!terrain||hit.distanceToSquared(o)<terrain.distanceToSquared(o)))return hit;
+    }
     if((this.tool==="plant"||this.tool==="land") && !landing)return terrain;
     this.ray.set(o, d);
     this.aimDir.copy(d);
@@ -856,6 +961,15 @@ export class Blockout {
     return hit;
   }
   begin(at: THREE.Vector3) {
+    if(this.rockMode){
+      const rock=this.pickedRock=this.water.crags.pick(at);
+      this.pick=null;
+      this.highlight();
+      if(!rock)return false;
+      this.start=at.toArray();
+      this.rockDrag={x:rock.x,z:rock.z};
+      return true;
+    }
     if (this.tool === "select") {
       const selected = this.selectedBlock;
       // A first tap selects. Drag the selected surface itself to reposition.
@@ -885,6 +999,7 @@ export class Blockout {
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
       this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{scale:this.plantScale,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{})};
+      if(this.layer==="river")this.draftMark.falls=this.flowOptions();
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
         this.draftMark.facing=[];
         this.draftMark.softness=this.softness??(this.state.paint?.geology??highland).softness;
@@ -1045,6 +1160,17 @@ export class Blockout {
       const {kind,id,yaw}=entrance(this.state.entities);
       this.draftSpawn={kind,id,yaw,x,z,...(floor===undefined?{}:{floor})};
       this.onSpawnPreview?.(this.draftSpawn);
+      return;
+    }
+    if(this.rockDrag && this.pickedRock){
+      const clamp=(x:number)=>Math.max(-32000,Math.min(32000,Math.round(x)));
+      const prev=this.rockDrag;
+      const x=clamp(this.pickedRock.x+(at.x-this.start[0])*1000), z=clamp(this.pickedRock.z+(at.z-this.start[2])*1000);
+      this.rockDrag={x,z};
+      this.outline.position.x+=(x-prev.x)/1000;
+      this.outline.position.z+=(z-prev.z)/1000;
+      const floor=this.bed?.(x,z,Infinity);
+      if(floor!==undefined&&Number.isFinite(floor))this.outline.position.y=floor*.001+this.outline.scale.y*.1;
       return;
     }
     if(this.tool==="land")return this.traceLand(at);
@@ -1213,6 +1339,7 @@ export class Blockout {
   }
   cancel() {
     this.draftMark=undefined;
+    this.rockDrag=undefined;
     if(this.draftZone){this.draftZone=undefined;this.onZonePreview?.();}
     if(this.draftSpawn){
       this.draftSpawn=undefined;
@@ -1253,6 +1380,7 @@ export class Blockout {
     }
     this.showOpening(b);
     this.outline.visible = !!b || !!l;
+    this.outlineRock();
     if (b) {
       this.orientOutline(b);
       this.outline.scale.set(b.w, b.h, b.d).multiplyScalar(0.001);
@@ -1263,6 +1391,11 @@ export class Blockout {
     }
   }
   finishDrag(after = 0) {
+    if(this.rockDrag){
+      const move=this.rockDrag, rock=this.pickedRock;
+      this.cancel();
+      return !rock||Math.hypot(move.x-rock.x,move.z-rock.z)<45?this.state:this.editRock(move);
+    }
     const s = structuredClone(this.state);
     const b = this.pending;
     const pulled = this.handles.active;
@@ -1292,6 +1425,7 @@ export class Blockout {
           return true;
         });
       }
+      if(mark.falls?.layer && mark.points.length<2)throw Error("Drag downhill to add a stream.");
       if(mark.kind==="pond" || mark.kind==="river") mark.after=after;
       (s.marks??=[]).push(mark);
       return layout(s);

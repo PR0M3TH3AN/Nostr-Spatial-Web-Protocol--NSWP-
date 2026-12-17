@@ -73,3 +73,37 @@ it("adds impact splashes on a ledge, leaves gentle reaches calm and bounds work 
   expect(g.instanceCount).toBeLessThanOrEqual(320);
   expect(Array.from({length:g.instanceCount},(_,i)=>g.getAttribute("settings").getZ(i)).some(arc=>arc<0)).toBe(true);
 });
+
+it("follows decorative cascades over dry ledges with independent timing and shared probe limits",()=>{
+  const {mesh,g,spray}=setup();
+  const marks:import("../src/voxel/studio.js").Mark[]=[{
+    kind:"river", radius:300, falls:{layer:true,rate:75}, points:[[0,-900,5800],[0,0,3000]],
+  }];
+  let probes=0;
+  const ledge=()=>{ probes++;return 2965; };
+  spray.rebuild(undefined,ledge,marks);
+  expect(mesh.visible).toBe(true);
+  const settings=g.getAttribute("settings");
+  expect(Array.from({length:g.instanceCount},(_,i)=>settings.getZ(i)).some(h=>h<0)).toBe(true);
+  const pace=settings.getX(0);
+  marks[0].falls!.rate=150;
+  spray.rebuild(undefined,ledge,marks);
+  expect(settings.getX(0)).toBeCloseTo(2*pace);
+  const plan=chute(3900,60000);
+  probes=0;
+  spray.rebuild(plan,ledge,Array(512).fill(marks[0]));
+  expect(probes).toBeLessThanOrEqual(512);
+  expect(g.instanceCount).toBeLessThanOrEqual(320);
+  spray.rebuild(undefined,ledge,[]);
+  expect(mesh.visible).toBe(false);
+});
+
+it("uses the speed of the excavated river for its spray",()=>{
+  const {g,spray}=setup();
+  const plan=chute(3900);
+  spray.rebuild(plan,()=>NaN);
+  const speed=g.getAttribute("settings").getX(0);
+  plan.rivers[0].falls={rate:50};
+  spray.rebuild(plan,()=>NaN);
+  expect(g.getAttribute("settings").getX(0)).toBeCloseTo(speed*.5);
+});
