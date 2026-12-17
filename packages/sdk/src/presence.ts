@@ -2058,11 +2058,14 @@ export function createPresence(d: PresenceOptions): Presence {
       });
       if (reader.size) saySize(reader.size);
     }
-    d.camera.getWorldPosition(sizeHead);
-    d.camera.getWorldQuaternion(sizeTurn);
-    d.rig.getWorldPosition(sizeFloor);
-    const sizeHand = (c: THREE.Object3D | null) => (c ? (c.getWorldPosition(v).toArray() as [number, number, number]) : null);
-    sizeReader.sample(sizeHead.y - sizeFloor.y, sizeHead.toArray() as [number, number, number], sizeTurn.toArray() as [number, number, number, number], [sizeHand(gripOf("left")), sizeHand(gripOf("right"))], dt);
+    // Worked out only for the frames a reading is taken from (ten a second), not for every frame between.
+    sizeReader.sampleWhenDue(dt, () => {
+      d.camera.getWorldPosition(sizeHead);
+      d.camera.getWorldQuaternion(sizeTurn);
+      d.rig.getWorldPosition(sizeFloor);
+      const sizeHand = (c: THREE.Object3D | null) => (c ? (c.getWorldPosition(v).toArray() as [number, number, number]) : null);
+      return { eye: sizeHead.y - sizeFloor.y, head: sizeHead.toArray() as [number, number, number], turn: sizeTurn.toArray() as [number, number, number, number], hands: [sizeHand(gripOf("left")), sizeHand(gripOf("right"))] };
+    });
   };
   onOwnSizeChange(() => {
     if (!drawnAtOwnSize() && sizeToldRoom) saySize(null);

@@ -77,6 +77,42 @@ describe("reading a visitor's size in a headset", () => {
   });
 });
 
+describe("a size read only on the frames it reads (sampleWhenDue)", () => {
+  it("reads just as one fed every frame, and asks for a frame's readings ten times a second", () => {
+    const every = createSizeReader();
+    const due = createSizeReader();
+    const saidEvery: PlayerSize[] = [];
+    const saidDue: PlayerSize[] = [];
+    every.onChange((x) => saidEvery.push(x));
+    due.onChange((x) => saidDue.push(x));
+    let asked = 0;
+    // Frames of uneven length, standing, crouching and reaching, as a headset gives them.
+    let t = 0;
+    let frame = 0;
+    while (t < 40) {
+      const dt = frame % 7 === 0 ? 1 / 30 : 1 / 72;
+      t += dt;
+      frame++;
+      const eye = t < 15 ? 1.66 : t < 20 ? 1.1 : 1.66;
+      const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(t < 25 ? 0 : -0.4, t * 0.1, 0, "YXZ")).toArray() as [number, number, number, number];
+      const reach = t > 22 ? 0.72 : 0.5;
+      const hands: ([number, number, number] | null)[] = [[-reach - 0.2, eye - 0.25, 0.05], t > 30 ? null : [reach + 0.2, eye - 0.25, 0.05]];
+      every.sample(eye, [0, eye, 0], turn, hands, dt);
+      due.sampleWhenDue(dt, () => {
+        asked++;
+        return { eye, head: [0, eye, 0], turn, hands };
+      });
+    }
+    expect(saidEvery.length).toBeGreaterThan(1);
+    expect(saidDue).toEqual(saidEvery);
+    expect(due.size).toEqual(every.size);
+    // At most ten a second over 40 s (a reading waits for the frame past each tenth): not every one of the frames.
+    expect(asked).toBeLessThanOrEqual(40 * SIZE_READING.perSecond);
+    expect(asked).toBeGreaterThan(30 * SIZE_READING.perSecond);
+    expect(asked).toBeLessThan(frame / 5);
+  });
+});
+
 describe("'Drawn at my own size'", () => {
   const kept = new Map<string, string>();
   beforeEach(() => {

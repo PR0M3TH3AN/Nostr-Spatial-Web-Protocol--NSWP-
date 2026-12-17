@@ -93,6 +93,41 @@ describe("a member's hands, in a room", () => {
     vi.advanceTimersByTime(6000);
     expect(said().length).toBe(n + 1);
   });
+
+  it("told every frame, says just what it says told only on a change, and keeps its own record as it was", async () => {
+    // Two visitors' sessions: one told each frame (as presence tells it), one told only when the hands change.
+    const each = room();
+    const once = room();
+    const a = each.arrive(4);
+    const b = once.arrive(5);
+    const words = (x: { sent: string[] }) => x.sent.filter((t) => t.startsWith("hands:"));
+    const frames: [number, HandsClosed | null][] = [
+      [30, closedHands(0, 0, 0, 0)],
+      [40, closedHands(0, 0, 0.6, 0)],
+      [200, closedHands(0, 0, 0.6, 0.3)],
+      [20, null],
+      [250, null],
+    ];
+    let last: string | null = null;
+    let kept: unknown = undefined;
+    for (const [n, hands] of frames) {
+      for (let f = 0; f < n; f++) {
+        each.s.setHands(hands);
+        // Its own record isn't made again for the same hands.
+        if (f === 1) kept = each.s.self.hands;
+        if (f > 1) expect(each.s.self.hands).toBe(kept);
+        const key = JSON.stringify(hands);
+        if (key !== last) {
+          once.s.setHands(hands);
+          last = key;
+        }
+        vi.advanceTimersByTime(16);
+      }
+    }
+    expect(words(a).length).toBeGreaterThan(3);
+    expect(words(a)).toEqual(words(b));
+    expect(each.s.self.hands).toEqual(once.s.self.hands);
+  });
 });
 
 describe("a Docent's hands, closed as said", () => {
