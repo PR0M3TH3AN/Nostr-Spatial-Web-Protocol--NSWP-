@@ -59,8 +59,13 @@ export class Particles {
       vec4 p=modelViewMatrix*vec4(centerFX,1.);
       float scale=length(modelViewMatrix[0].xyz);
       float size=min(diameter.x*scale,max(0.,-p.z)*.24);
-      p.xy+=position.xy*size*vec2(1.,diameter.y<0.?2.25:1.);
-      if(diameter.y<0.)p.x+=size*.17*sin(centerFX.y*10.+position.y*3.+centerFX.x*7.)*(position.y+.5);
+      if(diameter.y<0.){
+        float phase=dot(centerFX,vec3(13.,6.,17.));
+        // Lift the billboard's core off the floor. Vary silhouettes in the
+        // vertex stage so a dense patch doesn't repeat a single sprite.
+        p.y+=size*(.52+position.y*(1.98+.43*sin(phase)));
+        p.x+=size*(position.x+.24*sin(phase+position.y*2.6)*(position.y+.5));
+      }else p.xy+=position.xy*size;
       col=vec4(pigment.rgb,pigment.a*smoothstep(.05,.35,-p.z));
       sprite=vec3(position.xy*2.,diameter.y);
       gl_Position=projectionMatrix*p;
@@ -73,10 +78,11 @@ export class Particles {
       float mask=1.-smoothstep(max(0.,sprite.z),.99,r);
       if(sprite.z<0.){
        vec2 flame=sprite.xy;
-       flame.x+=sin(9.*flame.y+col.a*6.)*.095;
-       flame.x*=1.12+.74*flame.y;
+       flame.x+=sin(9.*flame.y+col.a*6.)*.085;
+       flame.x*=1.46+.92*flame.y;
        float heat=1.-dot(flame,flame);
-       gl_FragColor=vec4(col.rgb*(.72+max(0.,heat)*.85)+vec3(.55,.26,.04)*smoothstep(.5,.92,heat),smoothstep(.02,.43,heat)*col.a*(1.-smoothstep(.78,1.,abs(sprite.x))));
+       float alpha=smoothstep(.0,.7,heat)*col.a*(1.-smoothstep(.64,1.,abs(sprite.x)));
+       gl_FragColor=vec4(col.rgb*(.43+max(0.,heat)*.82)+vec3(.62,.31,.08)*smoothstep(.52,.98,heat),alpha*.72);
       }else
       gl_FragColor=vec4(col.rgb,mask*col.a);
       #include <tonemapping_fragment>
