@@ -149,16 +149,16 @@ export function youCard(): UiCard | null {
   const signer = signerNamed() ? worldSigner() : null;
   // A guest account (protocol/10-identity.md, "A guest"): what it means, in one short line.
   if (signer?.state === "unlocked" && signer.guest === true && signer.pubkey) {
-    return { title: "Guest", tag: "Guest", proven: false, sub: "Saved on this device only", copy: encodeNpub(signer.pubkey), text: "", picture: "", color: "", now: [] };
+    return { title: "Guest", tag: "Guest", proven: false, sub: "Saved on this device only", copy: encodeNpub(signer.pubkey), text: "", picture: "", color: "", now: [], ...lookInCard() };
   }
   if (who) {
     const npub = encodeNpub(who.pubkey);
-    return { title: who.name || shortNpub(who.pubkey), tag: "Signed in", proven: true, sub: shortNpub(who.pubkey), copy: npub, text: who.about ?? "", picture: who.picture ?? "", color: "", now: [] };
+    return { title: who.name || shortNpub(who.pubkey), tag: "Signed in", proven: true, sub: shortNpub(who.pubkey), copy: npub, text: who.about ?? "", picture: who.picture ?? "", color: "", now: [], ...lookInCard() };
   }
   // Unlocked, with no pass for that key (a signer that makes none): they can post as it, and the room has nobody's
   // word for a name. What their sign-in address says of them is shown to them alone.
   if (signer?.state === "unlocked" && signer.pubkey) {
-    return { title: signer.name ?? shortNpub(signer.pubkey), tag: "Signed in", proven: false, sub: shortNpub(signer.pubkey), copy: encodeNpub(signer.pubkey), text: signer.about ?? "", picture: signer.picture ?? "", color: "", now: [] };
+    return { title: signer.name ?? shortNpub(signer.pubkey), tag: "Signed in", proven: false, sub: shortNpub(signer.pubkey), copy: encodeNpub(signer.pubkey), text: signer.about ?? "", picture: signer.picture ?? "", color: "", now: [], ...lookInCard() };
   }
   // Signed out where a signer was named: said, so the tab never starts with a list of buttons and no "you".
   if (signer && signer.state !== "unlocked") {
@@ -166,6 +166,12 @@ export function youCard(): UiCard | null {
   }
   return null;
 }
+
+/**
+ * "Change how you look" inside You's card, beside who they are, where it is offered (`figureAction`): so the tab
+ * fits without scrolling at a desk (docs/backlog/you-menu-overhaul.md). A headset's sheet lists it as a row.
+ */
+const lookInCard = (): { acts?: string[] } => (identityHost() ? { acts: ["figure"] } : {});
 
 /**
  * Where who they are and how they look are kept: the host of the visitor's own client. Null when they came through

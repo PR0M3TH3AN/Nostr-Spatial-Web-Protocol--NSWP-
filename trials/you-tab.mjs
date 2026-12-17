@@ -9,7 +9,8 @@
 //            out" and "Switch account", and no main button;
 //   icons    no two rows share an icon;
 //   host     no row names the sign-in address: it is said once, in the tab's note;
-//   drawn    every row is drawn: in the flat menu, and on the headset's sheet.
+//   drawn    every row is drawn: in the flat menu, and on the headset's sheet;
+//   on screen  at a desk and on a phone, every row in sight without scrolling.
 //
 // What is real: this checkout's build of the Gallery (sites/gallery/dist: `node scripts/build-sites.mjs gallery`), its
 // own menu in the browser and in the headset, real presses. What is a stand-in: BitLogin's hidden signer, answering as
@@ -103,6 +104,8 @@ try {
         if (view !== "headset") {
           await ev(() => window.__nswpTest.hud.setOpen(true, "you"));
           await page.waitForTimeout(900);
+          // Every row on screen without scrolling: how far the rows run past their box, in pixels.
+          row.over = await ev(() => { const r = document.querySelector("nswp-hud")?.shadowRoot?.querySelector("section.sheet .rows"); return r ? r.scrollHeight - r.clientHeight : null; });
           row.drawn = await ev(() => [...(document.querySelector("nswp-hud")?.shadowRoot?.querySelectorAll("section.sheet .rows > *") ?? [])].filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return { text: e.textContent.trim().replace(/\s+/g, " ").slice(0, 120), w: Math.round(r.width) }; }));
         } else {
           await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
@@ -133,6 +136,7 @@ try {
         if (labels.some((l) => /bitlogin\.network/.test(l))) wrong.push("a row names the sign-in address");
         const drawnText = (row.drawn ?? []).map((d) => (typeof d === "string" ? d : d.text)).join(" | ");
         for (const l of labels) if (!drawnText.includes(l)) wrong.push(`"${l}" not drawn`);
+        if (row.over !== undefined && (row.over === null || row.over > 1)) wrong.push(`rows run ${row.over}px past their box: not all on screen`);
         row.checks = wrong.length ? wrong : "ok";
         if (wrong.length) faults.push(`${name}: ${wrong.join("; ")}`);
         row.picture = join(OUT, `${name}.png`);

@@ -332,6 +332,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   .rows { grid-template-columns: 1fr 1fr; align-content: start; }
   .rows > .person, .rows > .swatches, .rows > .tiles, .rows > .row.primary { grid-column: 1 / -1; }
   .rows > .person.thing { grid-template-columns: ${LOOK.card.thing}px 1fr; grid-template-areas: "face about" "face acts"; grid-template-rows: auto 1fr; }
+  .rows > .person.with-acts:not(.thing) { grid-template-columns: auto 1fr minmax(0, 46%); }
+  .rows > .person.with-acts:not(.thing) > .acts { grid-column: 3; grid-row: 1 / span 2; }
   .rows > .tiles { grid-template-columns: repeat(auto-fill, minmax(${LOOK.tiles.min}px, 1fr)); }
 }
 .sheet::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: ${LOOK.sheet.top.line}px; pointer-events: none;
@@ -435,6 +437,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   background: var(--c, rgba(var(--ink), .2)); color: rgb(var(--glass)); font-weight: 700; font-size: 1.5em; }
 .person .face canvas { width: 100%; height: 100%; display: block; }
 /* A card about a thing: the thing itself, large, on a lit plinth, where a person's card has a face. */
+.person.with-acts > .acts { grid-column: 1 / -1; display: grid; gap: 8px; }
 .person.thing { grid-template-columns: minmax(112px, 30%) 1fr; grid-template-areas: "face about" "acts acts"; align-items: start; gap: 10px 14px; }
 .person.thing .about { grid-area: about; display: grid; gap: 5px; min-width: 0; align-content: start; }
 .person.thing .about blockquote { margin: 3px 0 0; }
@@ -1371,7 +1374,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         acts.length > 0 && el("div", { class: "acts" }, ...acts),
       );
     }
-    return el("div", { class: `person${card.world ? " world" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` }, card.world ? el("p", { class: "from" }, card.world) : null, face, head, key, words, now);
+    // A person's own actions (You's "Change how you look"): beside the words at a desk, under them on a phone.
+    return el("div", { class: `person${card.world ? " world" : ""}${acts.length ? " with-acts" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` }, card.world ? el("p", { class: "from" }, card.world) : null, face, head, key, words, now, acts.length > 0 && el("div", { class: "acts" }, ...acts));
   };
 
   // ---- the chat panel. "closed" shows nothing, "peek" the newest lines for a few seconds, "open" all of it.
@@ -2247,7 +2251,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       return laid;
     };
     // What is about the card's own thing goes inside the card, beside its picture; the rest is the list under it.
-    const inCard = new Set(current?.card?.draw ? (current.card.acts ?? []) : []);
+    const inCard = new Set(current?.card?.acts ?? []);
     kept.begin();
     const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
     const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
@@ -2308,7 +2312,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // The sheet is one size on every tab: the size it has on its largest, so the strip of tabs never moves as the
     // visitor goes from tab to tab. And it is that size whatever is said in it for a moment.
     sizeSheet(view, (s) => {
-      const within = new Set(s.card?.draw ? (s.card.acts ?? []) : []);
+      const within = new Set(s.card?.acts ?? []);
       return [s.card ? drawCard(s.card, lay(s.items.filter((i) => within.has(i.id))), true) : "", ...lay(s.items.filter((i) => !within.has(i.id)))];
     });
     menu.setAttribute("aria-expanded", String(open));
