@@ -21890,14 +21890,16 @@ ${e.o.says}`;
     hint2.id = "nswp-enter-hint";
     hint2.setAttribute("aria-live", "polite");
     const ready2 = opening ? "Press anywhere to open BitLogin, then come back here." : back ? "Press anywhere, with anything, to go back into VR." : asked2 ? "Press anywhere, with anything, to start VR." : "Press anywhere, with anything, to go back in.";
-    hint2.textContent = waiting3 ? "Back into VR, as soon as BitLogin is done." : ready2;
+    const waitingWords = opts.waitingSays ?? "Back into VR, as soon as BitLogin is done.";
+    hint2.textContent = waiting3 ? waitingWords : ready2;
     Object.assign(hint2.style, { margin: "0", font: "500 clamp(18px, 3vw, 24px)/1.3 system-ui, sans-serif", color: "#eef5fb" });
     const flat = document.createElement("button");
     flat.type = "button";
     flat.id = "nswp-enter-flat";
     flat.textContent = "Look around on this screen";
     Object.assign(flat.style, { font: "500 18px/1 system-ui, sans-serif", padding: "14px 20px", border: "0", background: "none", color: "#eef5fb", textDecoration: "underline", cursor: "pointer" });
-    scrim.append(heading, go2, hint2, flat);
+    if (opts.waitingSays) scrim.append(heading, hint2, go2, flat);
+    else scrim.append(heading, go2, hint2, flat);
     let tried = -Infinity;
     let up = true;
     let gaveUp;
@@ -21931,7 +21933,7 @@ ${e.o.says}`;
     const dim = (on4) => {
       go2.disabled = on4;
       scrim.style.opacity = on4 ? "0.55" : "1";
-      hint2.textContent = on4 ? "Back into VR, as soon as BitLogin is done." : ready2;
+      hint2.textContent = on4 ? waitingWords : ready2;
     };
     if (opts.waiting) {
       dim(true);
