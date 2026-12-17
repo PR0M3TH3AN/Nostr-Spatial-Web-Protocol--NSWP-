@@ -25,6 +25,7 @@ import { batchPortalWindows } from "./window-batch.js";
 import { makeLabel, setLabelText, type LabelMaker } from "./label-atlas.js";
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
 import { batchDoor, DRAWS_NOTHING, noticeDoor, unbatchDoor, type BatchedDoor } from "./door-batch.js";
+import { skipWhileHidden } from "./hidden-skip.js";
 import type { Offer } from "@nswp/core";
 import { mayFetchUnasked } from "./unasked.js";
 import type { Footprint, Seat } from "./solids.js";
@@ -208,7 +209,7 @@ export function gateGlowGeometry(): THREE.BufferGeometry {
  */
 function gateGlow(): { group: THREE.Group; mesh: THREE.Mesh } {
   const group = new THREE.Group();
-  const mesh = new THREE.Mesh(gateGlowGeometry(), DRAWS_NOTHING);
+  const mesh = skipWhileHidden(new THREE.Mesh(gateGlowGeometry(), DRAWS_NOTHING));
   mesh.name = "gate-glow";
   group.add(mesh);
   return { group, mesh };
@@ -376,13 +377,13 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   // The main place's door: its frame, its neon and its hyperspace in one draw (main-door.ts `mainDoorMaterial`).
   const oneDraw = main ? mainDoorMaterial(mainDoorDetail()) : null;
   // Any other doorway's frame is drawn with every other doorway's of its look (door-batch.ts): its own draws nothing.
-  const frame = new THREE.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? DRAWS_NOTHING);
+  const frame = skipWhileHidden(new THREE.Mesh(main ? mainDoorGeometry() : wire ? wireFrameGeometry() : archFrameGeometry(), oneDraw ?? DRAWS_NOTHING));
   // What fills the opening: the veil, drawn by its scene's one veil for every doorway (door-batch.ts); the main place's
   // door draws its hyperspace with its frame. Either way the opening here is only pointed at and walked into, never drawn.
   const still = main ? mainDoorStill() : null;
   let hyperTime = 0;
   const plane = new THREE.PlaneGeometry(PORTAL_WIDTH, height);
-  const target = new THREE.Mesh(plane, main ? new THREE.MeshBasicMaterial({ visible: false }) : DRAWS_NOTHING);
+  const target = skipWhileHidden(new THREE.Mesh(plane, main ? new THREE.MeshBasicMaterial({ visible: false }) : DRAWS_NOTHING));
   target.name = "portal";
   target.position.y = height / 2;
   // Its light, in a colour of its own (`setGlow`): the colour it was made with until told otherwise. The main place's
