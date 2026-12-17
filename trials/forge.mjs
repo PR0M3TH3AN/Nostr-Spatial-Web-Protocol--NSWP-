@@ -651,6 +651,81 @@ async function welcomeTrial() {
   await vr.close();
 }
 
+function sphereRadius(h) {
+  return h.ev(() => {
+    let scene = window.__nswpTest.console.group;
+    while (scene.parent) scene = scene.parent;
+    const b = scene.getObjectByName("forge-brush");
+    return b?.visible && b.geometry.type === "SphereGeometry" && b.scale.x === b.scale.z && b.scale.y === b.scale.x
+      ? b.scale.x : 0;
+  });
+}
+
+// A bent upper reach, a shelf, then a steep diagonal plunge. The river ends
+// below the pond and well inside its footprint to expose overlapping edges.
+async function fallsTrial() {
+  const world = JSON.parse(readFileSync(join(DIST, "woodland.json"), "utf8"));
+  world.edits = [
+    { id: 1, op: "add", radiusMm: 4300, pointsMm: [[-4200, 4350, -11000], [3800, 4260, -11200]] },
+    { id: 2, op: "add", radiusMm: 4500, pointsMm: [[-3700, 6150, -15300], [1900, 6200, -16100]] },
+    { id: 3, op: "add", radiusMm: 1240, pointsMm: [[-2060, 3780, -6890]] },
+    { id: 4, op: "add", radiusMm: 920, pointsMm: [[1860, 4170, -6860]] },
+  ];
+  world.studio.marks = [
+    { kind: "pond", natural: true, depth: 900, radius: 3250, points: [[0, -4430, 3930]] },
+    { kind: "river", natural: true, depth: 630, radius: 1470, points: [
+      [-3100, -15800, 10500], [-2790, -13000, 9900], [-1330, -11100, 8040],
+      [-640, -9200, 7790], [-410, -8610, 7610], [170, -6900, 3910], [330, -4410, 3600],
+    ] },
+  ];
+  files.set("/recipes/falls.json", JSON.stringify(world));
+  const ctx = await context();
+  try {
+    const h = await open(ctx, "?recipe=/recipes/falls.json");
+    const {ev, frames} = h;
+    await ev(() => window.__nswpTest.controls.run("fg-explore"));
+    await frames(12);
+    for (const [name,x,z,yaw,pitch] of [
+      ["front",0,-.4,0,6], ["mouth",3.85,-3.6,46,-7], ["bend",-4.3,-4.9,-55,11],
+    ]) {
+      await ev(([x,z,y,p]) => {
+        window.__nswpTest.teleport(x,z);
+        window.__nswpTest.face(y,p);
+      }, [x,z,yaw,pitch]);
+      await frames(12);
+      await h.shot("falls-" + name);
+      results["falls draw " + name] = await ev(() => window.__nswpTest.drawn());
+    }
+    const water = await ev(() => {
+      let scene = window.__nswpTest.console.group;
+      while (scene.parent) scene = scene.parent;
+      const surface = scene.getObjectByName("forge-water"), spray = scene.getObjectByName("forge-spray");
+      return {
+        visible: surface?.visible && spray?.visible,
+        finite: surface?.geometry.attributes.position.array.every(Number.isFinite),
+        drops: spray?.geometry.instanceCount, radius: spray?.geometry.boundingSphere?.radius,
+      };
+    });
+    check("falls: water and bounded splash batch render together", water.visible && water.finite &&
+      water.drops > 0 && water.drops <= 320 && Number.isFinite(water.radius) && water.radius > 0, water);
+    check("falls: clean shaders and scene", !h.errors.length, h.errors);
+    await h.page.close();
+
+    const editor = await open(ctx);
+    const dock = editor.page.getByLabel("Forge workspace");
+    for (const [tool, layer] of [["Raise"], ["Dig"], ["Smooth"], ["Erode"], ["Plant"], ["Water","river"], ["Paint","rock"]]) {
+      await dock.locator('[data-tool="' + tool + '"]').click({timeout:4000});
+      await editor.frames(3);
+      if (layer) await editor.ev(id => window.__nswpTest.controls.run(id), "fg-land-" + layer);
+      await editor.page.mouse.move(525,335);
+      await editor.frames(4);
+      check("falls: spherical desktop cursor for " + tool, await sphereRadius(editor) > 0, await editor.forge());
+      if (tool === "Dig") await editor.shot("falls-brush");
+    }
+    check("falls: clean brush previews", !editor.errors.length, editor.errors);
+  } finally { await ctx.close(); }
+}
+
 async function highlandTrial() {
   const ctx=await context(true);
   try {
@@ -790,6 +865,7 @@ async function budgetTrial() {
 let timing = null;
 try {
   if (process.argv.includes("--welcome")) await welcomeTrial();
+  else if (process.argv.includes("--falls")) await fallsTrial();
   else if (process.argv.includes("--highlands")) await highlandTrial();
   else if (process.argv.includes("--budget")) await budgetTrial();
   else if (process.argv.includes("--studio")) await studioTrial();
@@ -1425,12 +1501,7 @@ async function worldTrials() {
     const row=id=>prop.locator('[data-id="fg-'+id+'"]');
     const pick=async id=>{await row(id).click({timeout:4000});await frames(6)};
     const recipe=()=>ev(()=>window.__forge.recipe().studio);
-    const brush=()=>ev(()=>{
-      let scene=window.__nswpTest.console.group;
-      while(scene.parent)scene=scene.parent;
-      const b=scene.getObjectByName("forge-brush");
-      return b?.visible && b.scale.x===b.scale.z && b.scale.y<b.scale.x ? b.scale.x : 0;
-    });
+    const brush = () => sphereRadius(h);
     await tool("Plant");
     await pick("plant-group-cover");
     await page.mouse.move(525,335);
@@ -1441,7 +1512,7 @@ async function worldTrials() {
     const bigger=await brush();
     await page.keyboard.press("[");
     await frames(3);
-    check("Both brackets immediately resize the plant ring",before>0&&bigger>before&&await brush()===before,[before,bigger,await brush()]);
+    check("Both brackets immediately resize the plant sphere",before>0&&bigger>before&&await brush()===before,[before,bigger,await brush()]);
     await row("range-plant").evaluate(el=>{
       el.focus();el.value="15";el.dispatchEvent(new Event("input"));
     });

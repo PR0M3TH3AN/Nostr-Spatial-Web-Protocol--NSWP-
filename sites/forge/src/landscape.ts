@@ -1,6 +1,6 @@
 // One bounded plan for water, hand-painted ground and generated planting.
 // Work in recipe space, irrespective of the visitor's scale or origin.
-import { drop,cascade } from "./voxel/basins.js";
+import { drop,cascade,resolveMouths } from "./voxel/basins.js";
 import { MAX_TREES, MAX_GRASS, type ForestMix, type Studio, type Plant, type Mark } from "./voxel/studio.js";
 export const N = 256,
   CELL = 64000 / N,
@@ -28,6 +28,12 @@ export class Landscape {
   levels = new Int16Array(N * N).fill(DRY);
   grade = new Uint8Array(N * N);
   bank = new Uint8Array(N*N);
+  // Signed cross-stream distance for falling filaments, independent
+  // of the compass direction of a painted channel.
+  lateral?: Int16Array;
+  reach?: Uint16Array;
+  private pools?: Int16Array;
+  private rims?: Uint8Array;
   flow = new Int8Array(N * N * 2);
   rgba = new Uint8Array(N * N * 4);
   private depths = new Uint16Array(N * N);
@@ -45,12 +51,20 @@ export class Landscape {
   level(x: number, z: number) {
     return this.levels[index(x, z)] ?? DRY;
   }
-  private stamp(m: Mark) {
+  private stamp(m: Mark, id:number) {
     const { kind, points, radius: r } = m;
     const blend = m.mix ? this.recipes.push(m.mix) : 0;
     if (blend) this.blends ??= new Uint16Array(N*N);
     const pigment = materials.findIndex((k) => k === kind),
       water = waterTools.some((k) => k === kind);
+    if (kind==="river") {
+      this.lateral ??= new Int16Array(N*N);
+      this.reach ??= new Uint16Array(N*N);
+    }
+    if (kind==="pond") {
+      this.pools ??= new Int16Array(N*N).fill(DRY);
+      this.rims ??= new Uint8Array(N*N);
+    }
     let count = 0;
     const pixel = (v: number) => Math.max(0, Math.min(N - 1, Math.floor((v + 32000) / CELL)));
     for (let k = points.length === 1 ? 0 : 1; k < points.length; k++) {
@@ -76,9 +90,32 @@ export class Landscape {
           if (water) {
             // Match the sculpted bed, including the curved lip and runout.
             const fall = kind === "river" && drop(h - w, Math.sqrt(len2));
-            this.bank[a] = m.natural || kind === "river" || kind === "pond" ?Math.round(255*clamp(Math.sqrt(d2)/r)):0;
-            this.grade[a] = kind === "river" ? Math.round(255 * clamp((h - w) / Math.sqrt(len2))) : 0;
-            this.levels[a] = kind === "drain" ? DRY : Math.round(h + (w - h) * (fall ? cascade(t,(px*dz-pz*dx)/Math.sqrt(len2)) : t));
+            const length=Math.sqrt(len2), side=(px*dz-pz*dx)/length;
+            const y=Math.round(h+(w-h)*(fall ? cascade(t,side,(h-w)/length) : t));
+            // The most recent stroke owns river crossings. Where a channel
+            // meets a pool, keep one exposed surface and no internal beach.
+            const rim=Math.round(255*clamp(Math.sqrt(d2)/r));
+            if (kind==="drain" && this.pools) this.pools[a]=DRY;
+            if (kind==="pond") {
+              this.pools![a]=y;
+              this.rims![a]=rim;
+              if ((this.flow[2*a] || this.flow[2*a+1]) && this.levels[a]>y) {
+                this.bank[a]=Math.min(rim,this.bank[a]);
+                continue;
+              }
+            }
+            const pool=kind==="river" ? this.pools?.[a]??DRY : DRY;
+            this.bank[a] = kind==="drain" ? 0 : pool!==DRY ? Math.min(rim,this.rims![a]) : rim;
+            if (pool>=y) {
+              this.levels[a]=pool;
+              this.grade[a]=this.flow[2*a]=this.flow[2*a+1]=0;
+              this.rgba[q+3]=0;
+              continue;
+            }
+            if (kind==="river") this.reach![a]=id;
+            this.grade[a] = kind === "river" ? Math.round(255 * clamp((h - w) / length)) : 0;
+            if (this.lateral) this.lateral[a]=kind==="river" ? Math.max(-32767,Math.min(32767,Math.round(side))) : 0;
+            this.levels[a] = kind === "drain" ? DRY : y;
             this.rgba[q + 3] = kind === "drain" ? 1 : 0;
             const speed = kind === "river" ? 100 / Math.sqrt(len2) : 0;
             this.flow[2 * a] = Math.round(dx * speed);
@@ -118,6 +155,7 @@ export class Landscape {
   compile(s: Studio, manual: Plant[], allow: (p: Plant) => boolean) {
     this.grade.fill(0);this.bank.fill(0);
     this.levels.fill(DRY);
+    this.pools?.fill(DRY);
     this.flow.fill(0);
     this.rgba.fill(0);
     this.depths.fill(0);
@@ -127,11 +165,12 @@ export class Landscape {
     this.adjust.fill(100);
     this.candidates.clear();
     this.roads.update(s.marks);
-    for (const m of s.marks ?? []) if(!m.facing&&m.kind!=="road"&&m.kind!=="unroad")this.stamp(m);
+    let id=0;
+    for (const m of resolveMouths(s.marks ?? [])) if(!m.facing&&m.kind!=="road"&&m.kind!=="unroad")this.stamp(m,++id);
     if (s.sea !== undefined) {
       for (let i = 0; i < this.levels.length; i++) {
         if (this.rgba[i * 4 + 3] === 1) continue; // Explicitly drained.
-        if (this.levels[i] < s.sea) {
+        if (this.levels[i] <= s.sea) {
           this.levels[i] = s.sea;
           this.grade[i] = this.bank[i]=0;
           this.flow[2 * i] = this.flow[2 * i + 1] = 0;

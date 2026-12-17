@@ -80,20 +80,26 @@ export class FireSurfaces {
   project(p: T.Vector3, outward?: T.Vector3) {
     if (Math.max(Math.abs(p.x), Math.abs(p.z)) > 32) return false;
     if (outward) return this.projectWall(p, outward);
-    const x = p.x * 1000,
-      z = p.z * 1000,
-      top = p.y + 0.48;
+    const x = p.x * 1000, z = p.z * 1000;
+    const high = this.support(p.x,p.z,p.y+.48);
+    if (!Number.isFinite(high) || high < p.y - 0.7 || this.b.water.waterLevel(x, z) > high * 1000 + 15) return false;
+    p.y = high + 0.03;
+    return true;
+  }
+  // Shared by painted effects and waterfall impact samples (metres).
+  support(px:number, pz:number, top:number) {
+    const x = px * 1000, z = pz * 1000;
     const soil = this.b.bed?.(x, z, top * 1000) ?? this.b.soil?.(x, z);
     let high = this.b.effectDeck(
-      p.x,
-      p.z,
+      px,
+      pz,
       top,
       Number.isFinite(soil) && soil! <= top * 1000 ? soil! / 1000 : -Infinity,
       this.local,
     );
-    if (high === Infinity) return false;
-    const bin = this.tiles.get(tile(Math.floor(p.x), Math.floor(p.z)));
-    this.ray.origin.set(p.x, top, p.z);
+    if (high === Infinity) return high;
+    const bin = this.tiles.get(tile(Math.floor(px), Math.floor(pz)));
+    this.ray.origin.set(px, top, pz);
     this.ray.direction.copy(down);
     if (bin)
       for (const t of bin) {
@@ -103,9 +109,7 @@ export class FireSurfaces {
           if (this.normal.y > 0.22) high = this.hit.y;
         }
       }
-    if (!Number.isFinite(high) || high < p.y - 0.7 || this.b.water.waterLevel(x, z) > high * 1000 + 15) return false;
-    p.y = high + 0.03;
-    return true;
+    return high;
   }
   blocked(a: T.Vector3, b: T.Vector3) {
     if (this.b.obstructed(a, b) || this.b.obstructed(b, a)) return true;

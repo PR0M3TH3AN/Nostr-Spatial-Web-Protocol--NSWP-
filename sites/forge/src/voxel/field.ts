@@ -14,6 +14,7 @@ import {displacement} from "./flow.js";
 import {shape} from "./forms.js";
 import { basin,apron,bedAt,cutBed,channels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
+import type { Mark, Studio } from "./studio.js";
 
 /** The field's limits: a value saturates here (Int16). */
 export const FIELD_MAX = 32767;
@@ -242,6 +243,121 @@ function sculpt(seed: number, s: Stroke, f: number, x: number, y: number, z: num
   return clamp16(f + Math.round(weight * (s.radiusMm * 0.11 + Math.min(550, s.radiusMm * 0.18) * relief)));
 }
 
+// Pre-existing terrain must not stamp itself back onto a newly cut channel.
+// Older maps have no creation sequence, so only explicitly new strokes apply.
+const follows = (m:Mark, s:Stroke) => m.after === undefined ? s.bank : s.id > m.after;
+const waterCache = new WeakMap<Recipe,Studio>();
+const bedCache = new WeakMap<Recipe,ReturnType<typeof basin>>();
+
+// Use the very same height, noise, falloff, volume and erosion operations as
+// the dry brush, sampled on the old bed once instead of at every voxel.
+function shift(seed:number,s:Stroke,x:number,z:number,y:number) {
+  return -sculpt(seed,s,0,x,y,z);
+}
+
+// Ignore the entire pre-water history. Keep a two-metre index of only
+// relevant strokes for centreline queries on long or meandering rivers.
+const waterCell = (v:number) => Math.min(31,Math.max(0,Math.floor((v+32000)/2000)));
+function bankEdits(r:Recipe, marks:Mark[]) {
+  let first = Infinity, legacy = false;
+  for (const m of marks) {
+    if (m.after === undefined) legacy = true;
+    else first = Math.min(first,m.after);
+  }
+  return r.edits.filter(s=>s.id>first || (legacy && s.bank));
+}
+
+/** Render, collision and dirty tracking use this transient copy. Never feed
+ * it back into the save, or the next pass would apply each stroke twice. */
+export function adjustedStudio(r:Recipe): Studio | undefined {
+  const input = r.studio;
+  if (!input?.marks || !r.edits.length) return input;
+  const cached = waterCache.get(r);
+  if (cached) return cached;
+  const rivers = input.marks.filter(m=>m.kind==="river");
+  if (!rivers.length) return input;
+  const edits = bankEdits(r,rivers);
+  if (!edits.length) return input;
+  const cells: {s:Stroke,b:ReturnType<typeof strokeBox>}[][] = [];
+  for (const s of edits) {
+    const b=strokeBox(s), entry={s,b};
+    for (let j=waterCell(b[2]);j<=waterCell(b[5]);j++)
+      for (let i=waterCell(b[0]);i<=waterCell(b[3]);i++) (cells[i+j*32]??=[]).push(entry);
+  }
+  let changed = false;
+  const marks = input.marks.map(m=>{
+    if (m.kind !== "river") return m;
+    const depth = m.depth ?? 350;
+    // A few intermediate samples let a short brush change the middle of a
+    // long reach. Preserve the authored lip and landing of steep drops.
+    const points: Mark["points"] = [];
+    let moved = false, spare = 96 - m.points.length;
+    for (let i=0;i<m.points.length;i++) {
+      const [a,b,h] = m.points[Math.max(0,i-1)], [u,v,w] = m.points[i];
+      const run = Math.hypot(u-a,v-b);
+      const steps = h-w > run*.75 ? 1 : Math.min(spare+1, Math.max(1,Math.ceil(run/1000)));
+      for (let j=1;j<=steps;j++) {
+        const x=Math.round(a+(u-a)*j/steps), z=Math.round(b+(v-b)*j/steps);
+        const level=Math.round(h+(w-h)*j/steps);
+        let y=level;
+        for (const {s,b} of cells[waterCell(x)+32*waterCell(z)]??[]) {
+          if (!follows(m,s) || x<b[0] || x>b[3] || z<b[2] || z>b[5] || y-depth<b[1] || y-depth>b[4]) continue;
+          // Only a direct hit on the centre moves the surface. Ponds remain level.
+          y += Math.round(Math.min(180,Math.max(-180,.2*shift(r.seed,s,x,z,y-depth))));
+        }
+        if (j<steps && y===level) continue;
+        if (j<steps) spare--;
+        moved ||= y!==level;
+        points.push([x,z,Math.max(-8000,Math.min(24000,y))]);
+      }
+    }
+    if (!moved) return m;
+    // No uphill reaches even after a strong cut just above the outlet.
+    for (let i=1;i<points.length;i++) points[i][2]=Math.min(points[i][2],points[i-1][2]);
+    changed=true;
+    return {...m,points};
+  });
+  const result = changed ? {...input,marks} : input;
+  waterCache.set(r,result);
+  return result;
+}
+
+function sculptedBasin(r:Recipe) {
+  const prior = bedCache.get(r);
+  if (prior !== undefined) return prior;
+  const studio = adjustedStudio(r);
+  const bed = basin(studio===r.studio ? r : {...r,studio});
+  if (!bed?.banks) {
+    bedCache.set(r,bed);
+    return bed;
+  }
+  const marks = channels(r);
+  const cut = bed.cut.slice(), fill = bed.fill?.slice();
+  const lo = (v:number)=>Math.max(0,Math.ceil((v+32000)/250));
+  const hi = (v:number)=>Math.min(256,Math.floor((v+32000)/250));
+  for (const s of bankEdits(r,marks)) {
+    const b=strokeBox(s);
+    const x1=hi(b[3]), z1=hi(b[5]);
+    for (let j=lo(b[2]); j<=z1; j++) for (let i=lo(b[0]); i<=x1; i++) {
+      const id=i+j*257, owner=bed.banks[id];
+      if (!owner || !follows(marks[(owner>>6)-1],s)) continue;
+      const y=cut[id];
+      if (y<b[1] || y>b[4]) continue;
+      const delta=shift(r.seed,s,i*250-32000,j*250-32000,y);
+      // The channel already follows a fifth of a direct stroke. Keep its
+      // centre supported, gradually returning full control toward dry land.
+      const width=(owner&63)/63;
+      const weight=.2+.8*ease(saturate((width-.25)/.7));
+      const displacement=Math.round(weight*delta);
+      cut[id]=Math.max(-7750,Math.min(24000, y+displacement));
+      if (fill && fill[id]!==32767) fill[id]=Math.max(-8000,Math.min(24000,fill[id]+displacement));
+    }
+  }
+  const plan={cut,fill};
+  bedCache.set(r,plan);
+  return plan;
+}
+
 /** One chunk's samples, its halo included: (n + 1 + 2·HALO)³ Int16 values, x fastest, then y, then z. */
 export interface ChunkField {
   key: string;
@@ -366,7 +482,7 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
       values[at] = sculpt(r.seed, s, values[at]!, (origin[0] + i) * cell, (origin[1] + j) * cell, (origin[2] + k) * cell, wear, at);
     }
   }
-  const bed=basin(r);
+  const bed=sculptedBasin(r);
   if(bed){
     for(let k=0;k<size;k++)for(let i=0;i<size;i++){
       const x=(origin[0]+i)*cell,z=(origin[2]+k)*cell,y=bedAt(bed.cut,x,z);
@@ -415,7 +531,7 @@ export function candidateChunks(r: Recipe): ChunkKey[] {
 
 // A channel can intersect raised or recessed terrain. Only re-mesh
 // affected horizontal columns, including both sides of every normal halo.
-export function bedChunks(r:Recipe, marks=channels(r)){
+export function bedChunks(r:Recipe, marks=channels({ ...r, studio:adjustedStudio(r) })){
   const span=r.grid.cellMm*r.grid.chunkCells,halo=HALO*r.grid.cellMm;
   const out=new Map<string,ChunkKey>();
   for(const m of marks){
@@ -441,7 +557,7 @@ export function fieldAt(r: Recipe, x: number, y: number, z: number): number {
     if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
     f = sculpt(r.seed, s, f, x, y, z);
   }
-  const bed=basin(r);
+  const bed=sculptedBasin(r);
   return bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f;
 }
 
@@ -454,7 +570,7 @@ type Sample = (x: number, y: number, z: number) => number;
 
 export function fieldReader(r: Recipe, base?: Sample) {
   const span = r.grid.chunkCells * r.grid.cellMm;
-  const bed=basin(r);
+  const bed=sculptedBasin(r);
   const entries = r.edits.map(s => ({ s, b: strokeBox(s) }));
   const columns = new Map<number, typeof entries>();
   // Bounds are ±1,000,000 mm, minimum span 200 mm plus the outer brush margin.
@@ -586,7 +702,7 @@ export class BrushCache {
     const epoch = ++this.epoch;
     const index = strokeIndex(base);
     // Share the basin WeakMap across chunks. Never recut an already cut bed.
-    const finish = { ...r, edits: [last] };
+    const start = r.edits.length - 1;
     return (c: ChunkKey) => {
       const span = r.grid.cellMm * r.grid.chunkCells;
       if (epoch !== this.epoch || !index || [c.cx,c.cy,c.cz].some((v,i) =>
@@ -594,7 +710,7 @@ export class BrushCache {
       const key = keyOf(c);
       const prior = this.fields.get(key);
       const edits = index.get(key) ?? [];
-      if (!edits.length) return chunkField(finish, c, this.hills, undefined, 0, true);
+      if (!edits.length) return chunkField(r, c, this.hills, undefined, start, true);
       if (prior) {
         this.fields.delete(key);
         this.bytes -= fieldBytes(prior.field);
@@ -613,7 +729,7 @@ export class BrushCache {
         this.fields.set(key, { field, count: edits.length });
         this.bytes += size;
       }
-      return chunkField(finish, c, this.hills, field, 0, true);
+      return chunkField(r, c, this.hills, field, start, true);
     };
   }
 }

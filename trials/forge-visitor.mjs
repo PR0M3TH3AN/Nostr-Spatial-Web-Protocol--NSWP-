@@ -217,6 +217,13 @@ async function profile(mode) {
     await load(buildArrivalUrl(origin + "/", { entry: request.entryPoint }).slice(origin.length));
     assert.equal(await page.evaluate(() => window.__nswpTest.state.forge.root), catalog[0].root);
     assert.equal(await hud.locator(".bar").first().isVisible(), false);
+    if (mode === "mobile") {
+      const proceed = page.getByRole("button", { name: "Continue on mobile", exact: true });
+      await proceed.waitFor();
+      assert.equal(await tools.isVisible(), false);
+      await proceed.tap();
+      await tools.waitFor();
+    }
     await tools.getByRole("button", { name: "Worlds", exact: true }).click();
     await panel.getByText("Share current landscape publicly…").click();
     await panel.getByText("Sign in to review your post.").waitFor();

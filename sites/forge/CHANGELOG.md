@@ -2,6 +2,9 @@
 
 ## Next
 
+- **Waterfalls.** Streams accelerate down steep slopes and meet ponds without a seam. Falling ribbons, splash fans and mist appear on steep stretches and at impacts. Raise or dig the banks to shape the channel. A stroke down its middle adjusts the water more gently than the terrain.
+- **Brush previews.** Desktop uses spherical cursors like VR, including for land, water and planting. Height and volume sculpting still use their own falloff rules.
+
 - **Welcome.** Forge introduces BitBrowser on first desktop sign-in. Phones show desktop and VR guidance before opening the editor. Headsets and playable world links skip the introduction.
 
 - **Sculpting.** The terrain worker now reuses unchanged edits for every brush and narrows long height strokes to the sections reaching each chunk. Undo, new branches and updated rivers still use the original stroke order. World dimensions and save limits remain unchanged.

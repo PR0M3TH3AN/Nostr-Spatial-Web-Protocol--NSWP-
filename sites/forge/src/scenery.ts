@@ -1,5 +1,5 @@
 import { Color, ShapeUtils, Vector2 } from "three";
-import { candidateChunks, chunkField, fieldReader, hillsHeight } from "./voxel/field.js";
+import { adjustedStudio, candidateChunks, chunkField, fieldReader, hillsHeight } from "./voxel/field.js";
 import { meshChunk } from "./voxel/mc.js";
 import { isStrip, knots, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { roofHeight, type Backdrop } from "./voxel/studio.js";
@@ -21,7 +21,7 @@ export function asBackdrop(recipe: Recipe): Backdrop {
 
 export const triangleLimit = 32000;
 export function sceneryMesh(source: Recipe) {
-  const { studio: s } = source;
+  const s = adjustedStudio(source);
   const paint = s?.paint ?? original,
     limit = Math.cos((cliffAngle(paint) * Math.PI) / 180);
   // One metre sampling in the miniature. Preserve all three dimensions of cliffs and overhangs.

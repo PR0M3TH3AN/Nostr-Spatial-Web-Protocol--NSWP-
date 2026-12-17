@@ -728,6 +728,13 @@ export class Workshop {
         bakeStroke(e.site, follow ? (this.surfaces ??= new FireSurfaces(this.b, this.models)) : undefined));
       e.point.copy(e.graph[0]?.point ?? pos(e.site));
     }
+    // Index fixed meshes only if a descending cell actually needs a
+    // probe. Reuse the paint index when fire and water share a scene.
+    let support=this.surfaces;
+    this.b.water.spray.rebuild(this.b.plan, (x,z,ceiling) => {
+      const surfaces = support ??= new FireSurfaces(this.b,this.models);
+      return 1000*surfaces.support(x/1000,z/1000,ceiling/1000);
+    });
     this.gates = -1;
   }
   private coal = new T.Vector3();

@@ -2,10 +2,17 @@ import type { Recipe } from "./recipe.js";
 import type { Mark } from "./studio.js";
 export const channel = (m: Mark) => m.kind === "pond" || m.kind === "river";
 export const channels = (r: Recipe) => r.studio?.marks?.filter(channel) ?? [];
+// A peer can undo the last sculpt after another peer painted water.
+// Never reuse that number on the wrong side of a watercourse's history.
+export function nextStrokeId(r:Recipe) {
+  let last = r.edits.at(-1)?.id ?? 0;
+  for (const m of r.studio?.marks ?? []) if (m.after !== undefined) last = Math.max(last,m.after);
+  return last+1;
+}
 // Crossings follow the paint order, including repeated identical strokes.
 export function changedChannels(before: Recipe, after: Recipe) {
-  const a = channels(before),
-    b = channels(after);
+  const a = resolveMouths(channels(before)),
+    b = resolveMouths(channels(after));
   let i = 0;
   while (i < a.length && i < b.length && JSON.stringify(a[i]) === JSON.stringify(b[i])) i++;
   return a.slice(i).concat(b.slice(i));
@@ -14,7 +21,7 @@ export const drop = (dy: number, run: number) => dy > Math.max(420, run * 0.8);
 const size = 257,
   cell = 250,
   empty = 32767;
-type Plan = { cut: Int16Array; fill?: Int16Array };
+type Plan = { cut: Int16Array; fill?: Int16Array; banks?: Uint16Array };
 const cache = new WeakMap<Recipe, Plan | null>();
 // Earlier worlds predate filled banks. Preserve their flat cuts, but
 // steep channels also need support where they cross above the ground.
@@ -25,12 +32,39 @@ const supported = (m:Mark) => m.natural || (m.kind==="river" && m.points.some(([
 }));
 export const apron = (m: Mark) => (supported(m) ? Math.min(2750, Math.max(500, m.radius * 0.48)) : 0);
 // The visible stream, underwater test and cut bed share the same descent.
-// Ease in and out of a cascade. A longer run makes a chute, not a vertical
-// wall. Vary its middle across the channel without moving the endpoints.
-export function cascade(t: number, side: number) {
+// A steep sheet accelerates off the lip. Preserve the eased spline for
+// gentler chutes. Both curves are monotone and keep the endpoints fixed.
+export function cascade(t: number, side: number, slope = 1) {
   const offset = .044 * Math.sin(side * .0033) + .018 * Math.sin(side * .0091);
   const u = t + 4 * t * (1 - t) * offset;
-  return u * (.36 + .64 * u * (3 - 2 * u));
+  const chute = u * (.36 + .64 * u * (3 - 2 * u));
+  return chute + (u*u - chute) * Math.min(1, Math.max(0, (slope-1.25)*1.25));
+}
+
+// If a stroke finishes on the bank of a pond, settle its outlet to the
+// pool instead of leaving the round end of the brush hovering above it.
+// Never lift a submerged outlet or change the author's saved control points.
+export function resolveMouths(marks: Mark[]) {
+  const pools = marks.filter(m=>m.kind==="pond");
+  if (!pools.length) return marks;
+  return marks.map(m=>{
+    if (m.kind!=="river" || m.points.length<2) return m;
+    const [x,z,y] = m.points.at(-1)!;
+    for (let i=pools.length-1; i>=0; i--) {
+      const pool=pools[i], level=pool.points[0][2];
+      if (y<=level || y-level>Math.max(600, m.depth??350)) continue;
+      for(let k=0;k<pool.points.length;k++){
+        const [a,b]=pool.points[Math.max(0,k-1)], [u,v]=pool.points[k];
+        const dx=u-a,dz=v-b;
+        const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));
+        if ((x-a-t*dx)**2+(z-b-t*dz)**2 > pool.radius**2) continue;
+        const points=m.points.slice();
+        points[points.length-1]=[x,z,level];
+        return {...m,points};
+      }
+    }
+    return m;
+  });
 }
 
 // A channel is an implicit subtraction from terrain. Compute its target
@@ -38,21 +72,31 @@ export function cascade(t: number, side: number) {
 export function basin(r: Recipe) {
   const prior = cache.get(r);
   if (prior !== undefined) return prior;
-  const marks = channels(r);
+  const marks = resolveMouths(channels(r));
   if (!marks.length) {
     cache.set(r, null);
     return null;
   }
   const bed = new Int16Array(size * size).fill(empty);
+  // Only needed for sculpting after the channel was cut. The upper bits
+  // identify the winning stroke, the lower six its distance from the centre.
+  const last = r.edits.at(-1)?.id ?? 0;
+  const banks = r.edits.some(s => s.bank) || marks.some(m => m.after !== undefined && m.after < last)
+    ? new Uint16Array(bed.length) : undefined;
   const fill = marks.some(supported) ? new Int16Array(bed.length).fill(empty) : undefined;
   // Reuse the scratch maps across strokes. Clear only touched samples.
   const wet = fill ? new Uint8Array(bed.length) : null;
+  // At a pond/river junction keep the deeper bed. A river crossing
+  // another river still belongs to the most recent stroke.
+  const pools = fill && marks.some(m=>m.kind==="pond") ? new Uint8Array(bed.length) : null;
   const closest = fill ? new Float64Array(bed.length).fill(Infinity) : null;
   const localCut = new Int16Array(fill ? bed.length : 0),
     localFill = new Int16Array(localCut.length);
   const touched = new Uint32Array(localCut.length);
   const at = (mm: number) => Math.min(size - 1, Math.max(0, Math.floor((mm + 32000) / cell)));
+  let markId = 0;
   for (const m of marks) {
+    markId++;
     const shoulder = apron(m), radius = m.radius + shoulder,
       depth = m.depth ?? 350;
     let count = 0;
@@ -76,7 +120,7 @@ export function basin(r: Recipe) {
             id = j * size + k;
           if (shoulder && closest && closest[id] <= distance) continue;
           const fall = drop(h - w, Math.sqrt(len2));
-          const level = h + (w - h) * (fall ? cascade(t, (px * dz - pz * dx) / Math.sqrt(len2)) : t);
+          const level = h + (w - h) * (fall ? cascade(t, (px * dz - pz * dx) / Math.sqrt(len2), (h-w)/Math.sqrt(len2)) : t);
           // A raised lip of uncut soil hides the perimeter of the level sheet.
           const bank = Math.min(1, Math.max(0, (d - 0.32) / 0.68));
           // Vary the shelf, leaving an unbroken rim above the still water.
@@ -103,6 +147,8 @@ export function basin(r: Recipe) {
             localCut[id] = Math.max(-7750, Math.min(24000, ceiling));
             localFill[id] = Math.max(-8000, Math.min(24000, floor));
           } else {
+            if (pools && y <= bed[id]) pools[id] = Number(m.kind==="pond");
+            if (banks && y <= bed[id]) banks[id] = markId * 64 + Math.round(63 * d);
             bed[id] = Math.min(bed[id], Math.max(-7750, y));
             if (wet && fill) {
               wet[id] = 1;
@@ -115,17 +161,24 @@ export function basin(r: Recipe) {
       for (let n = 0; n < count; n++) {
         const i = touched[n],
           inside = closest[i] < m.radius;
+        const distance = closest[i];
         closest[i] = Infinity;
         // A shoulder can support a neighbouring channel, never displace its bed.
         if (!inside && (wet[i] || (fill[i] !== empty && localFill[i] <= fill[i]))) continue;
         // Preserve the deeper bed under a legacy pool at the river mouth.
         if (!m.natural && wet[i] && bed[i]<localCut[i]) continue;
+        if (pools && inside) {
+          const pond=Number(m.kind==="pond");
+          if (wet[i] && pools[i]!==pond && bed[i] <= localCut[i]) continue;
+          pools[i]=pond;
+        }
         if (inside) wet[i] = 1;
+        if (banks) banks[i] = markId * 64 + Math.round(63 * Math.min(1, distance/m.radius));
         bed[i] = localCut[i];
         fill[i] = localFill[i];
       }
   }
-  const plan = { cut: bed, fill };
+  const plan = { cut: bed, fill, banks };
   cache.set(r, plan);
   return plan;
 }

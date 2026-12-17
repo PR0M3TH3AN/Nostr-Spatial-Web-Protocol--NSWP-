@@ -2,6 +2,7 @@ import { assetId, type Asset } from "./studio-assets.js";
 import { lantern, type Model } from "./studio-model.js";
 import { checked, MAX_BYTES } from "./library.js";
 import { canonical } from "./voxel/canonical.js";
+import { nextStrokeId } from "./voxel/basins.js";
 import { chunksTouched, strokeBox } from "./voxel/field.js";
 import { validateClearance } from "./voxel/architecture.js";
 import { type Recipe, type Stroke } from "./voxel/recipe.js";
@@ -119,7 +120,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
   if ("stroke" in edit) {
     const s = edit.stroke;
     if (!s?.pointsMm?.length || s.pointsMm.length > 96) throw Error("Use a shorter stroke.");
-    r.edits = [...base.edits, { ...s, id: (base.edits.at(-1)?.id ?? 0) + 1 }];
+    r.edits = [...base.edits, { ...s, id: nextStrokeId(base) }];
   } else if ("remove" in edit) {
     if (!base.edits.some((s) => s.id === edit.remove)) throw Error("That stroke has already gone.");
     r.edits = base.edits.filter((s) => s.id !== edit.remove);

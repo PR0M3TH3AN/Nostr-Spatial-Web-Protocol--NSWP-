@@ -227,6 +227,11 @@ export class Blockout {
     this.waterKey=waterKey;
   }
   private waterDirty=false;
+  private land?: Studio;
+  resolvedLand(land:Studio|undefined, recut:boolean) {
+    this.land=land;
+    this.waterDirty ||= recut;
+  }
   zoneKind:Zone["kind"]="boundary";
   zoneChannel=1;
   zoneLevel="woodland";
@@ -261,7 +266,7 @@ export class Blockout {
       return value;
     };
     const manual=this.draftPlants??this.state.plants??[];
-    const plants=this.plan?.compile(this.state,manual,p=>{
+    const plants=this.plan?.compile(this.land??this.state,manual,p=>{
       if(this.plan!.level(p.x,p.z)>=24000)return false;
       const y=sample(p.x,p.z),h=plantHeight(p,this.state.paint?.garden);
       if(!Number.isFinite(y)||y<this.plan!.level(p.x,p.z)-30||y/1000+h>24)return false;
@@ -494,6 +499,7 @@ export class Blockout {
     if(JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
     if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
     if(this.state.plants!==s.plants&&JSON.stringify(this.state.plants)!==JSON.stringify(s.plants))this.atmosphere.invalidate();
+    this.land = undefined;
     this.state = s;
     this.wind.setBase(s.wind);
     this.water.configure(s.paint??original,s.wind?.heading);
@@ -1256,7 +1262,7 @@ export class Blockout {
       this.outline.scale.setScalar(0.38);
     }
   }
-  finishDrag() {
+  finishDrag(after = 0) {
     const s = structuredClone(this.state);
     const b = this.pending;
     const pulled = this.handles.active;
@@ -1286,6 +1292,7 @@ export class Blockout {
           return true;
         });
       }
+      if(mark.kind==="pond" || mark.kind==="river") mark.after=after;
       (s.marks??=[]).push(mark);
       return layout(s);
     }

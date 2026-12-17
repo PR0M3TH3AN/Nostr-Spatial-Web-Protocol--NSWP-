@@ -22,8 +22,8 @@ import {Mechanics} from "./mechanics.js";
 import {Workshop} from "./fx.js";
 import {Stickers} from "./decals.js";
 import {changedSurfaces} from "./voxel/surface.js";
-import {changedChannels,basin} from "./voxel/basins.js";
-import { bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
+import {channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
+import { adjustedStudio,bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import {physical,flowPoints} from "./voxel/flow.js";
 import { LIMITS, recipeText, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
@@ -465,8 +465,6 @@ export class Forge {
   private readonly localRay = new THREE.Ray();
   private readonly inverse = new THREE.Matrix4();
   private readonly brush: THREE.Mesh;
-  private readonly coreRing = new THREE.Mesh(new THREE.RingGeometry(.965,1,48),
-    new THREE.MeshBasicMaterial({ color:0xffffff, side:THREE.DoubleSide, transparent:true, opacity:.85, depthWrite:false }));
   private means: { done(): void } | null = null;
   private rootSign: THREE.Sprite | null = null;
   /** Signs held above the ground under them, wherever a stroke puts it: each with the top of that ground (m). */
@@ -564,16 +562,13 @@ export class Forge {
     );
     // Shade the existing sphere at its vertices. No extra geometry or render pass.
     (this.brush.material as THREE.MeshBasicMaterial).onBeforeCompile = shader => {
-      shader.vertexShader = "varying float edge;\n" + shader.vertexShader.replace(
-        "#include <project_vertex>", "#include <project_vertex>\nedge = 1.0 - abs(dot(normalize(normalMatrix * normal), normalize(-mvPosition.xyz)));");
-      shader.fragmentShader = "varying float edge;\n" + shader.fragmentShader.replace(
-        "#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= 0.55 + 2.3 * edge * edge;");
+      shader.vertexShader = "varying float edge, glint;\n" + shader.vertexShader.replace(
+        "#include <project_vertex>", "#include <project_vertex>\nvec3 n = normalize(normalMatrix * normal); edge = 1.0 - abs(dot(n, normalize(-mvPosition.xyz))); glint = pow(max(0., dot(n,vec3(-.39,.5,.77))), 18.);");
+      shader.fragmentShader = "varying float edge, glint;\n" + shader.fragmentShader.replace(
+        "#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.), .8 * glint); diffuseColor.a *= .66 + 2.3 * edge * edge + 1.4 * glint;");
     };
     this.brush.name = "forge-brush";
     this.brush.visible = false;
-    this.coreRing.rotation.x = -Math.PI/2;
-    this.coreRing.position.y = 1.01;
-    this.brush.add(this.coreRing);
     this.group.add(this.brush);
     const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
     this.jobs = new MeshJobs(n);
@@ -772,12 +767,13 @@ export class Forge {
     if (this.stroke) return (this.refuse("One stroke at a time: finish this one first."), false);
     if (!this.built || this.switching || this.pending) return (this.refuse("Finishing the ground. Try again in a moment."), false);
     if (this.strokes >= LIMITS.strokes) return (this.refuse("Undo some strokes to make room."), false);
-    const id = (this.displayed.history.at(-1)?.id ?? 0) + 1;
+    const id = Math.max(nextStrokeId(this.recipe()), (this.displayed.history.at(-1)?.id ?? 0) + 1);
     if (!Number.isSafeInteger(id)) return (this.refuse("No more stroke IDs are available."), false);
     const erosion = this.mode === "smooth" ? {strength:this.strength} : this.mode === "erode" ? { pattern: this.pattern, strength: this.strength, ...(!this.paintErosion?{shapeOnly:true as const}:{}) } : {};
     // Freeze the settings on press. Peers and undo replay the gesture alone.
     const shape = this.spherical ? {} : { profile:{...this.profile, height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})} };
-    this.stroke = { s: { id, op: this.mode, ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand };
+    const legacy = this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
+    this.stroke = { s: { id, op: this.mode, ...(legacy ? {bank:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand };
     if(this.stroke.s.radiusMm<=8000&&!physical(this.stroke.s.pattern))this.preview(chunksTouched(this.recipe(), this.stroke.s).map(keyOf));
     this.note();
     return true;
@@ -888,7 +884,7 @@ export class Forge {
           if(this.fx.selected>=0)effects[this.fx.selected]=stroke;else effects.push(stroke);
           await this.change({...this.blockout.state,effects});return;
         }
-        const next = this.blockout.finishDrag();
+        const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0);
         if (next !== this.blockout.state) await this.change(next);
       } catch (err) {
         this.refuse((err as Error).message);
@@ -1092,9 +1088,13 @@ export class Forge {
     const interfaceOnly = kind==="layout" && !keys.length && !!r.studio && !!previous.studio &&
       (r.studio.models!==previous.studio.models || r.studio.game!==undefined || previous.studio.game!==undefined || r.studio.dive!==previous.studio.dive || r.studio.ranger!==previous.studio.ranger || r.studio.rules!==previous.studio.rules) &&
       sceneKey(previous.studio)===sceneKey(r.studio);
-    const cuts = kind === "layout" && !interfaceOnly ? changedChannels(previous, r) : [];
+    // A raised source can change the reach downstream of the brush. Invalidate
+    // the previous and new bed together, including on undo and peer edits.
+    const land = adjustedStudio(r);
+    const cuts = interfaceOnly || kind === "load" ? [] :
+      changedChannels({...previous, studio:adjustedStudio(previous)}, {...r, studio:land});
     const recut = cuts.length > 0;
-    if (recut) keys = bedChunks(r, cuts).map(keyOf);
+    if (recut) keys = [...new Set([...keys, ...bedChunks(r, cuts).map(keyOf)])];
     if(kind==="layout"&&!interfaceOnly){
       const painted=changedSurfaces(previous,r);
       if(painted.size)keys=[...new Set([...keys,...[...painted].filter(k=>this.meshes.has(k))])];
@@ -1185,6 +1185,7 @@ export class Forge {
     this.displays.apply(r.studio?.signs,kind==="load");
     this.displays.play(this.playing);
     this.volumes.play(this.playing);
+    this.blockout.resolvedLand(land,recut);
     this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys);
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
     this.fx.apply(kind==="load");
@@ -2162,14 +2163,7 @@ export class Forge {
     if (at) {
       this.brush.position.copy(at);
       this.brush.quaternion.identity();
-      this.coreRing.visible = false;
       const cursor = this.inXR ? this.cursorScale : 1;
-      if (!this.inXR && this.mode !== "off" && !this.spherical) {
-        this.brush.scale.set(this.radiusM,.06,this.radiusM);
-        this.coreRing.scale.setScalar(Math.max(.035,this.profile.core/100));
-        this.coreRing.visible = true;
-        return;
-      }
       if(this.blockout.tool==="effect"&&this.fx.current.kind==="Paint"){this.brush.scale.setScalar(this.fx.current.w/2000);return;}
       if(this.placing){this.brush.scale.setScalar(cursor*Math.max(.12,.008/this.group.scale.x));return}
       if(this.pen.enabled){
@@ -2179,18 +2173,12 @@ export class Forge {
       }
       const b=this.blockout;
       if(b.plantBrush&&!this.view.landing){
-        if(this.inXR) this.brush.scale.setScalar(b.plantRadius/1000);
-        else this.brush.scale.set(b.plantRadius/1000,.09,b.plantRadius/1000);
+        this.brush.scale.setScalar(b.plantRadius/1000);
         (this.brush.material as THREE.MeshBasicMaterial).color.set(b.seed==="erase"?0xff9371:0x92ef7b);
         return;
       }
       if(b.tool==="land"&&!this.view.landing){
-        if(!this.inXR && surfaces3D.some(k=>k===b.layer)){
-          const n=this.paintNormal(Math.round(at.x*1000),Math.round(at.y*1000),Math.round(at.z*1000));
-          this.brush.quaternion.setFromUnitVectors(this.brushUp,n);
-        }
-        if(this.inXR) this.brush.scale.setScalar(b.radius/1000);
-        else this.brush.scale.set(b.radius/1000,.14,b.radius/1000);
+        this.brush.scale.setScalar(b.radius/1000);
         (this.brush.material as THREE.MeshBasicMaterial).color.set(["pond","river","drain"].includes(b.layer)?0x53cfff:0x92ef7b);
         return;
       }
