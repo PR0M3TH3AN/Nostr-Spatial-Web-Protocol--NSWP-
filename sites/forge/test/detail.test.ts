@@ -1,4 +1,4 @@
-import { FrameWindow, detailReading } from "../src/performance.js";
+import { detailReading } from "../src/performance.js";
 import { expect, it } from "vitest";
 import * as T from "three";
 import { detailAt, terrainDetail } from "../src/detail.js";
@@ -60,19 +60,6 @@ it("keeps a dead band both ways and stable plant placement at every level", () =
   group.scale.setScalar(1);
   b.viewer(0, 0, false);
   expect(transforms()).toEqual(before);
-});
-
-it("measures actual frame cadence, keeps stalls and drops gaps across menu pauses", () => {
-  const clock = new FrameWindow();
-  for (let i = 0; i < 36; i++) expect(clock.tick(i * 1000 / 72)).toBeUndefined();
-  expect(clock.tick(500)).toEqual({ fps: 72, peakMs: 14 });
-  for (let i = 1; i <= 20; i++) clock.tick(500 + 20 * i);
-  expect(clock.tick(1000)).toEqual({ fps: 42, peakMs: 100 });
-  clock.tick(1100);
-  clock.reset();
-  expect(clock.tick(30000)).toBeUndefined();
-  for (let i = 1; i < 45; i++) clock.tick(30000 + i * 1000 / 90);
-  expect(clock.tick(30500)).toEqual({ fps: 90, peakMs: 11 });
 });
 
 it("splits lanterns by distance and returns to the original batch without losing copies", () => {

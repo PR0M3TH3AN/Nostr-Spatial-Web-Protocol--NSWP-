@@ -13,6 +13,8 @@
  * address to the other members, so join only after the visitor has agreed.
  */
 import * as THREE from "three";
+import { addPerformanceControl, createPerformanceMonitor, type PerformanceMonitor } from "./performance.js";
+export { createPerformanceMonitor, type PerformanceMonitor, type MonitorOptions, type MonitorDetail, type MonitorReading } from "./performance.js";
 import { KIT_VERSION, startMeter } from "@nswp/core";
 
 import { faceAsMeant, turnVisitor } from "./turn.js";
@@ -565,6 +567,8 @@ export async function addViewControls(
     leaving?: (to: { title: string; address: string }) => GoOptions | Promise<GoOptions>;
     /** False for a world that sets its camera's width itself, and so applies the visitor's own (`watchFov`, `visitorFov`). */
     fov?: boolean;
+    /** Share a monitor with world controls, or opt out in a custom render pipeline. */
+    monitor?: PerformanceMonitor | false;
     /** A session carried through a door was turned to face the room, by this many degrees (`faceAsMeant`). */
     onFaced?: (degrees: number) => void;
   },
@@ -587,6 +591,15 @@ export async function addViewControls(
     /* stays false */
   }
   const presenting = () => d.renderer.xr.isPresenting;
+  const root = sceneOf(d.rig);
+  if (d.monitor !== false && (d.monitor || root instanceof THREE.Scene)) {
+    let menu = false;
+    const monitor = d.monitor ?? createPerformanceMonitor(d.renderer, root as THREE.Scene, { blocked: () => menu });
+    if (!d.monitor) controls.onSignal((name) => {
+      if (name === "menuOpen" || name === "menuClose") menu = name === "menuOpen";
+    });
+    addPerformanceControl(controls, d.renderer, monitor);
+  }
   // The Docents here are seen through this view: their size on its screen chooses their mesh (docent.ts, DOCENT_MESH).
   watchDocentView(d.renderer, d.camera);
   d.renderer.xr.addEventListener("sessionstart", () => d.hud?.setHidden(true));

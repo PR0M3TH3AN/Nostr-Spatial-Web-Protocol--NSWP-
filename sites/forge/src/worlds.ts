@@ -368,10 +368,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save", note: () => status });
   actions.push({
     id: "fg-performance", section: "world-settings", label: "Performance monitor",
-    hidden: () => !f.inXR || f.playing || !!confirm,
-    on: () => !!f.monitor,
+    hidden: () => !kit.monitor || !f.inXR || f.playing || !!confirm,
+    on: () => !!kit.monitor?.active,
     act() {
-      f.toggleMonitor();
+      kit.monitor?.toggle();
       c.add();
       kit.closeEditor?.();
     },

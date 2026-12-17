@@ -9,6 +9,7 @@
  * `window.__nswpTest` is for automation.
  */
 import * as THREE from "three";
+import { createPerformanceMonitor, type PerformanceMonitor } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, type PortalDestination } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
@@ -61,6 +62,8 @@ export interface Door {
 }
 
 export interface WorldKit {
+  /** The same local XR monitor as the View tab. Worlds may supply optional LOD counters. */
+  monitor?: PerformanceMonitor;
   /** Modal surfaces own editor inputs. Local model/view changes use the kit's comfort fade. */
   editingBlocked?(): boolean;
   /** Register controller listeners before immersive arrival attaches the session. */
@@ -1031,7 +1034,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     (voiceLoad ??= import("nswp-sdk/voice").then((m) =>
       m.createVoice({ out: { context: sounds.context as AudioContext, destination: sounds.input("effects") } }),
     ));
+  const monitor = createPerformanceMonitor(renderer, scene, {
+    blocked: () => !!kit.editingBlocked?.() || !!kit.crossingActive?.(),
+  });
   const kit: WorldKit = {
+    monitor,
     gameArm: () => xrConsole.gameAnchor,
     gameHealth: () => playNow?.health,
     gameItems: () => activeRule() !== "none",
@@ -2839,7 +2846,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // Left out: the sign of welcome, anything about one visitor, and the views
     // through the doors, since a preview that held another world's preview
     // would change every time either was retaken.
-    const hide: THREE.Object3D[] = [welcome, ...(handle.hideFromPreview ?? []), ...gates.flatMap((g) => (g.window ? [g.window] : []))];
+    const hide: THREE.Object3D[] = [welcome, ...(monitor.panel ? [monitor.panel] : []), ...(handle.hideFromPreview ?? []), ...gates.flatMap((g) => (g.window ? [g.window] : []))];
     const blob = await capturePanorama(renderer, scene, new THREE.Vector3(main.position[0], 1.6, main.position[2]), { width, hide });
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let binary = "";
@@ -2877,6 +2884,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return { yaw: Math.round(THREE.MathUtils.radToDeg(Math.atan2(-ahead.x, -ahead.z)) * 10) / 10 };
   };
   state.vrSupported = await addViewControls(controls, {
+    monitor,
     renderer,
     rig,
     camera,

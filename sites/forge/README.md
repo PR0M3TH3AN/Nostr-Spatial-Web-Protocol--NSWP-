@@ -18,7 +18,7 @@ Use **Surfaces** to select a structure and change its finish. **Paint** applies 
 
 ## Check VR performance
 
-Open **Forge → Settings → Performance monitor** on the wrist. It closes the menu and places a small readout above and left of centre. The same switch turns it off. It stays on in the editor’s Explore mode, suspends while menus or the airlock cover the scene and resets on exit from VR. It starts off each session. It never travels in a save, preview or published world.
+Open **Forge → Settings → Performance monitor** on the wrist. The [kit’s View tab](../../docs/vr-performance.md) controls the same display, including during a visit to a published world. It closes the menu and places a small readout above and left of centre. The same switch turns it off. It stays on in the editor’s Explore mode, suspends while menus or the airlock cover the scene and resets on exit from VR. It starts off each session. Your choice never travels in a save, preview or published world.
 
 - **FPS** counts completed WebXR app frames over the last half second. **Hz** appears when the browser reports the session rate. **Peak** is the longest interval between those frames. At 72 Hz a frame has about 13.9 ms. A jump toward 28 ms can reveal a hitch even when the average looks good. These timings cannot measure compositor delivery or GPU time.
 - **Tris and calls** are the renderer’s latest frame totals across the indicated views, including the monitor and any shadow work. No multiplication by eye count is needed.

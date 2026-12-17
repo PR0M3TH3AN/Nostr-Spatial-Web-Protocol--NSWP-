@@ -1594,6 +1594,16 @@ async function worldTrials() {
       await page.waitForTimeout(600);
       check("monitor switches off cleanly", (await monitor()) === null && !(await consoleState()).open, await monitor());
     }
+    const shared = await ev(() => window.__nswpTest.controls.view().sections
+      .find(s => s.id === "view")?.items.some(i => i.id === "vr-performance"));
+    check("kit View has the monitor", shared, await consoleState());
+    await ev(() => window.__nswpTest.controls.run("vr-performance"));
+    const reading = await h.until(monitor, 5000);
+    check("kit View and Forge share one XR display and LOD provider", reading?.views === meterFrame.views &&
+      reading.detail?.plants?.low >= 0 && reading.detail.saved === reading.saved, reading);
+    await ev(() => window.__nswpTest.controls.run("fg-performance"));
+    await frames(4);
+    check("switching off in Forge also stops the kit display", (await monitor()) === null, await monitor());
     // Check the large-text list as well.
     await ev(() => {
       window.__xr.controllers.right.position.set(.35,.75,-.1);

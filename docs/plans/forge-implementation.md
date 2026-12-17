@@ -1,5 +1,7 @@
 # Forge implementation plan
 
+[Alpha status, limitations and next milestones](forge-status.md) · 16 December 2026
+
 Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [Feasibility and evidence](forge-edit-from-inside.md)
 
 **First playable milestone.** Make the hillside pump house from an empty patch entirely inside Forge. Walk down to the stream, ring the bell, find out why the caretaker did or did not arrive, correct the design, then open it on a second device. This milestone is larger than the first collaborative terrain trial. Keep the smaller trial independently runnable throughout.
