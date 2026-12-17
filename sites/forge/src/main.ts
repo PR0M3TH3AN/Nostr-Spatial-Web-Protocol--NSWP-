@@ -254,7 +254,7 @@ void startWorld({
             Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6,
         );
         if (welcome) forge.holdSign(welcome, WELCOME_AT[0], WELCOME_AT[1]);
-        updateHud = gameInterface(kit, forge, level?.npc !== false);
+        updateHud = gameInterface(kit, forge, level);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
       })

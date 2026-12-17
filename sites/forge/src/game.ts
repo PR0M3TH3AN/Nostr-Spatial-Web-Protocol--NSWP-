@@ -1,3 +1,5 @@
+import { journal, type Progress } from "./journal.js";
+import type { Door } from "./doors.js";
 import { spawnRanger } from "./ranger-actor.js";
 import { RangerRadio } from "./ranger.js";
 import { stationLines } from "./ranger.js";
@@ -18,7 +20,7 @@ import { Expedition } from "./dive.js";
 import { previewFor } from "./hud-tools.js";
 
 // The projection belongs to this visit. Never put it in the scene or its co-op patch.
-export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
+export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
   // Keep transient messages in the free canvas column, clear of the rail,
   // properties and bottom meter. Leave the arch's inline status alone.
   const notices=document.querySelector("nswp-hud")?.shadowRoot;
@@ -187,6 +189,82 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
   const supplies = () =>
     actor && b.state.dive ? "Tank " + Math.round(actor.air) + "% · " + actor.filters + " filters" : "";
   const onPage = (id: GameRole) => current === id && live(id);
+  // A verified visit owns the checkpoint. Explore never opens a save slot.
+  const trail = b.state.ranger?.actor?.trail;
+  // Only restore a dedicated display channel. A personal save cannot set
+  // levels on shared machinery, zones or an interactive panel.
+  const privateMarker =
+    trail &&
+    !b.state.effects?.length &&
+    !b.state.models?.some((m) => m.poses.some((p) => p.track)) &&
+    !b.state.zones?.some((z) => z.channel === trail) &&
+    !b.state.signs?.some((s) => s.channel === trail && s.action !== "none")
+      ? 1 << (trail - 1)
+      : 0;
+  const permitted = b.state.rules?.reduce((bits, r, i) => (r.once ? bits | (1 << i) : bits), 0) ?? 0;
+  function readProgress(): Progress | undefined {
+    if (
+      !actor ||
+      !f.published ||
+      !level ||
+      f.root !== level.root ||
+      !npc?.closeBy() ||
+      npc.open ||
+      !onPage("menu") ||
+      f.transitioning ||
+      b.water.submerged ||
+      !station(b.state.ranger?.actor?.station)
+    )
+      return;
+    return {
+      air: Math.round(actor.air * 100),
+      filters: actor.filters,
+      filled: filledHere,
+      marked: npc.accepted,
+      greeted: ranger.greeted,
+      warned: ranger.warned,
+      visible: !!(privateMarker && npc.accepted && signals.steady(trail!)),
+      done: signals.rules?.completed ?? 0,
+    };
+  }
+  function resume(p: Progress, newPlayer = false) {
+    if (!actor || !npc) return;
+    radio.stop();
+    // Keep the player’s position, health and stamina. This is a supply and story checkpoint.
+    actor.restoreTank(p.air / 100, p.filters);
+    ranger.warned = p.warned;
+    ranger.greeted = p.greeted;
+    filledHere = p.filled;
+    npc.restore(p.marked);
+    signals.rules?.resume(p.done, p.greeted, actor.air, newPlayer);
+    if (privateMarker) signals.reconcile(p.visible ? privateMarker : 0, privateMarker);
+    clock = 1;
+  }
+  const log =
+    level && b.state.dive && b.state.ranger?.actor
+      ? journal(
+          level,
+          readProgress,
+          resume,
+          permitted,
+          !!trail,
+          () => c.add(),
+          () =>
+            resume(
+              {
+                air: 10000,
+                filters: 3,
+                filled: false,
+                marked: false,
+                visible: false,
+                greeted: false,
+                warned: false,
+                done: 0,
+              },
+              true,
+            ),
+        )
+      : undefined;
   function register() {
     if (registered) return;
     registered = true;
@@ -279,6 +357,28 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       () => refill(),
       { tone: "primary" },
     );
+    if (log) {
+      const stationMenu = () => onPage("menu") && !!npc?.closeBy() && !!station(b.state.ranger?.actor?.station);
+      row(
+        "save",
+        () => (log.signed ? "Save progress · BitLogin" : "Save progress · Device"),
+        () => stationMenu() && !log.busy,
+        () => void log.run(true),
+      );
+      row(
+        "resume",
+        () => "Resume saved progress",
+        () => stationMenu() && !log.busy,
+        () => void log.run(false),
+      );
+      row(
+        "progress",
+        () => log.status,
+        () => stationMenu() && !!log.status,
+        () => {},
+        { kind: "line" },
+      );
+    }
     const showItems = () => onPage("inventory") || (!current && live("toolbar"));
     row(
       "empty",
@@ -427,7 +527,7 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       stations = s.signs?.filter((p) => p.action === "start" && p.channel === s.dive) ?? [];
       const link = s.ranger?.actor;
       const home = link && stations.find((p) => p.id === link.station);
-      if (running && allowNpc && s.ranger && link && home && s.visitors?.npc !== false) {
+      if (running && level?.npc !== false && s.ranger && link && home && s.visitors?.npc !== false) {
         npc = spawnRanger(
           kit,
           f,
@@ -523,6 +623,7 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
           near,
           npc?.closeBy(),
           npc?.accepted,
+          log && current === "menu" && !!station(b.state.ranger?.actor?.station),
           ...layout.pieces.map((p) => view.signal(p.channel)),
         ].join(",");
         if (key !== last) {

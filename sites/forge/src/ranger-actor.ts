@@ -131,6 +131,7 @@ export function spawnRanger(
     get open() {
       return talk.isOpen;
     },
+    restore(marked:boolean) { if (talk.isOpen) talk.close(); trail.restore(marked); },
     get accepted() {
       return trail.accepted;
     },

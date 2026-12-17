@@ -105,6 +105,15 @@ export class PlayRules {
     }, { agents: () => [], calls: { output: a => this.output(Number(a.slot)) } });
     this.director.begin();
   }
+  get completed() { return this.done; }
+  // Resume edge detectors without publishing any event, even on the next frame.
+  resume(done: number, greeted: boolean, air: number, newPlayer = false) {
+    // Loading an older checkpoint must never re-arm a completed one-shot.
+    this.done = newPlayer ? 0 : this.done | done;
+    this.greeted = greeted;
+    this.low = air <= 25;
+    this.empty = air <= 0;
+  }
   private output(i: number) {
     const r = this.cards[i], ch = r.channel;
     if (this.done & (1 << i)) return;

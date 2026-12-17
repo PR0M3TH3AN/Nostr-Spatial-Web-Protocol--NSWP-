@@ -224,6 +224,8 @@ Use the kit conversation validator and runner. Start with a readable When / If /
 
 ### 6. Private progress and continuity
 
+**First implementation.** The [station journal](../../sites/forge/storage.md#player-checkpoints) saves the current published revision on request with the kit’s device and account slots. Restore only supplies and station facts, including one-shot rule history, independently of shared simulation. Resume in a fresh mobile profile under the same disposable account after closing desktop play. Editor playtests stay disposable. Compatible revision migration, general campaign slots, shared quest recovery, reward receipts and physical device checks remain open.
+
 Scope private BitPortal saves by creator key, stable campaign or project ID and slot within the visitor's account. Record checkpoint version, revision, quest flags, relationships, seen lines and reward IDs. Migrate explicitly between compatible revisions. A remix gets its own identity. Keep editor preview state disposable. Test saving on Quest and resuming on desktop, two campaigns on the same origin, account switching and failed migration. The room host owns shared facts, while personal observations stay private. Keep secrets out of published JSON, shared traces, snapshots and prompts. A player-host can inspect its process. Test host recovery and late join before claiming secret-role fairness.
 
 ### 7. Reusable characters and behaviours

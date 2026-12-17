@@ -40,6 +40,7 @@ export function trailChoice(near: () => boolean, refilled: () => boolean, reveal
       accepted = true;
       reveal();
     },
+    restore(value:boolean) { accepted = value; },
     get accepted() {
       return accepted;
     },

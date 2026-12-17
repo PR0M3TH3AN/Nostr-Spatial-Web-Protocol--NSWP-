@@ -72,9 +72,13 @@ async function profile(mode) {
       await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger",1));
       await page.waitForTimeout(400);
       await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger",0));
-      for (const label of ["Game", "Field journal", "Talk to Mira"]) {
+      for (const label of ["Game", "Field journal", "Save progress · Device", "Resume saved progress", "Talk to Mira"]) {
         await page.waitForFunction(name => window.__nswpTest.console.describe().buttons.includes(name), label);
         assert.ok(await page.evaluate(name => window.__nswpTest.console.pressLabelled(name), label),label);
+        if(label.startsWith("Save progress")||label.startsWith("Resume saved")){
+          await page.waitForFunction(text=>window.__nswpTest.controls.view().sections.find(s=>s.id==="game")?.items.some(i=>i.label===text),
+            label.startsWith("Save")?"Guest progress saved on this device.":"Resumed from this device.");
+        }
       }
     } else {
       const game = page.getByLabel("Game HUD", {exact:true});

@@ -53,10 +53,10 @@ const serverList = finalizeEvent(
   key,
 );
 let reads = 0;
-async function open(query, writer) {
+async function open(query, writer, mobile = !writer) {
   const ctx = await browser.newContext({
     ignoreHTTPSErrors: true,
-    ...(writer ? {} : { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }),
+    ...(!mobile ? {} : { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }),
   });
   await ctx.exposeBinding("ask", ({ frame }, d) => {
     if (!writer || new URL(frame.url()).origin !== login) return { t: "refused" };
@@ -93,7 +93,7 @@ async function open(query, writer) {
       const [t, id, ...filters] = JSON.parse(String(m));
       if (writer && t === "EVENT" && id.kind === SAVE_KIND) {
         assert.ok(verifyEvent(id));
-        assert.doesNotMatch(String(m), /Mira|forge-terrain|depleted|recipe-mm/);
+        assert.doesNotMatch(String(m), /Mira|forge-terrain|depleted|recipe-mm|fg-p-|greeted|filters/);
         privateSaves.set(id.id, id);
         return ws.send(JSON.stringify(["OK", id.id, true, ""]));
       }
@@ -140,7 +140,7 @@ async function open(query, writer) {
       });
     }
     if (u.origin !== origin) return route.abort();
-    const file = join(dist, u.pathname === "/" ? "/index.html" : u.pathname);
+    const file = join(dist, u.pathname === "/" || u.pathname === "/woodland-dive" ? "/index.html" : u.pathname);
     if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
     return fulfill(route, {
       headers: rules(u.pathname),
@@ -160,7 +160,7 @@ async function open(query, writer) {
   page.on("console", (m) => {
     if (m.text().includes("Content Security Policy")) errors.push(m.text());
   });
-  await page.goto(origin + "/?" + query);
+  await page.goto(origin + (query.startsWith("/") ? query : "/?" + query));
   await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 45000 });
   const section = () =>
     page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"));
@@ -175,7 +175,74 @@ async function open(query, writer) {
   };
   return { page, ctx, run, section };
 }
-try {
+async function checkpoint() {
+  const { page, ctx } = await open("/woodland-dive", true);
+  const game = page.getByLabel("Game HUD", { exact: true }),
+    hud = page.locator("nswp-hud");
+  const journal = game.getByText("Field journal");
+  await journal.waitFor();
+  await page.waitForTimeout(900);
+  await page.keyboard.down("w");
+  try {
+    await game.getByText("Oxygen").waitFor({ timeout: 8000 });
+  } finally {
+    await page.keyboard.up("w");
+  }
+  await page.waitForTimeout(700);
+  await page.keyboard.down("s");
+  try {
+    await page.waitForFunction(() => window.__nswpTest.where()[1] >= 3.4, null, { timeout: 8000 });
+  } finally {
+    await page.keyboard.up("s");
+  }
+  await game.getByText("Oxygen").waitFor({ state: "hidden" });
+  await game.getByText("Refill air").click();
+  await page.evaluate(() => window.__nswpTest.controls.run("game-recipe"));
+  await hud
+    .getByText(/2 filters/)
+    .first()
+    .waitFor();
+  await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
+  await journal.click();
+  await hud.getByText("Talk to Mira", { exact: true }).first().click();
+  await page.waitForFunction(() => window.__nswpTest.talks()[0]?.lines[0] === "Show the ridge trail.");
+  await page.waitForTimeout(450);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => window.__nswpTest.state["forge-signal"]?.source === "ranger");
+  await page.keyboard.press("Escape");
+  await journal.click();
+  await hud.getByText("Save progress · BitLogin", { exact: true }).first().click();
+  await hud.getByText("Progress saved to BitLogin.", { exact: true }).first().waitFor();
+  assert.equal(privateSaves.size, 1);
+  assert.equal(posts.size, 0);
+  await ctx.close();
+  const second = await open("/woodland-dive", true, true);
+  const other = second.page.locator("nswp-hud");
+  await second.page.getByLabel("Game HUD", { exact: true }).getByText("Field journal").click();
+  await other
+    .getByText(/3 filters/)
+    .first()
+    .waitFor();
+  assert.equal(await other.getByText("Toggle trail marker", { exact: true }).count(), 0);
+  await other.getByText("Resume saved progress", { exact: true }).first().click();
+  await other.getByText("Resumed from BitLogin.", { exact: true }).first().waitFor();
+  await other
+    .getByText(/2 filters/)
+    .first()
+    .waitFor();
+  const marker = other.getByText("Toggle trail marker", { exact: true }).first();
+  await marker.waitFor();
+  assert.equal(await second.page.evaluate(() => window.__nswpTest.state["forge-signal"]), undefined);
+  await marker.click();
+  await second.page.waitForFunction(
+    () => window.__nswpTest.state["forge-signal"]?.channel === 2 && !window.__nswpTest.state["forge-signal"].on,
+  );
+  assert.equal(privateSaves.size, 1);
+  assert.equal(posts.size, 0);
+  await second.ctx.close();
+  console.log("Restored the marked trail and two remaining filters in a fresh mobile profile. No replay.");
+}
+async function release(){
   const writer = await open("example=woodland-dive", true);
   assert.equal(await writer.page.evaluate(() => window.__forge.recipe().studio.dive), 1);
   const has = (id) => (s) => s.items.some((i) => i.id === id);
@@ -256,12 +323,16 @@ try {
   assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.rules[0].when), "refill");
   assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.entities[0].yaw), 15);
   await reader.ctx.close();
-  assert.deepEqual(errors, []);
   console.log("Woodland Dive verified in a fresh profile", {
     root,
     compressedBytes: [...blobs.values()].map((b) => b.length),
     postBytes: Buffer.byteLength(JSON.stringify(["EVENT", [...posts.values()][0]])),
   });
+}
+try {
+  if(process.argv.includes("--checkpoint")) await checkpoint();
+  else await release();
+  assert.deepEqual(errors, []);
 } finally {
   await browser.close();
 }

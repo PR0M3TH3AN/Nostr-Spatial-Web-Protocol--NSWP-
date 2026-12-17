@@ -11,6 +11,7 @@ Build the kit, run typechecking and Forge tests, and build the standalone site. 
 ```sh
 WORLD_DIST="$PWD/sites/forge/dist" WORLD_ORIGIN=https://forge.bitblocks.network FORGE_EDITOR=1 npm run trial -- trials/airlock-doors-vr.mjs
 npm run trial -- trials/forge-visitor.mjs
+npm run trial -- trials/forge-release.mjs --checkpoint
 node --import tsx trials/forge-hud.mjs --runner
 ```
 

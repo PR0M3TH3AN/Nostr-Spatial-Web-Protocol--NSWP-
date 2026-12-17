@@ -275,7 +275,13 @@ Open an editor copy of Woodland Dive. Choose **HUD → Ranger radio → Dialogue
 3. Set **Reply event** to 7. In **HUD → Director rules** add a **Dialogue reply** rule for event 7. Set its output to the channel of an orchard sign. Enable **Once per play** if you only want the first answer to change it.
 4. In **Rehearse conversation**, try the first visit and a refill. Switch test signals on to check the branches. The preview shows the event without changing the world. Enter **Explore** to test the actual sign and check **Last play** afterwards.
 
-The world stores up to 12 lines of 120 characters and four 56-character replies per line. A line can have a different version for a returning player, a refill or a marked trail. Greeting and directions share the existing ranger fields. **Ranger radio → Station responses** edits the low-air warning, successful refill and reasons a refill failed. Accepted text travels with the world. Rehearsal state and player progress stay local to the visit.
+The world stores up to 12 lines of 120 characters and four 56-character replies per line. A line can have a different version for a returning player, a refill or a marked trail. Greeting and directions share the existing ranger fields. **Ranger radio → Station responses** edits the low-air warning, successful refill and reasons a refill failed. Accepted text travels with the world. Rehearsal and editor playtests start fresh.
+
+### Save a visit
+
+Open [Woodland Dive in Play](https://forge.bitblocks.network/woodland-dive), surface at Mira’s station and open **Field journal**. Choose **Save progress**. Guests using this browser share one local slot for the current version. With BitLogin unlocked the journal keeps a local copy and attempts an encrypted account save. Check the confirmation before switching devices. In the same version of the game on the second device, sign in to the same account, return to the station and choose **Resume saved progress**. You can keep playing without loading a checkpoint.
+
+The journal restores the tank, filters, warning, station refill, greeting, accepted trail and one-time rule history. It restores the trail display when the channel is isolated from moving models, effects, zones and interactive panels. It leaves your position, health, stamina and shared machines alone. A different revision or remix starts separately. The editor never reads or writes a visitor checkpoint. See [storage](storage.md#player-checkpoints).
 
 ### Adding speech to a kit world
 

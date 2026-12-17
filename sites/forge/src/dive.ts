@@ -100,6 +100,12 @@ export class Expedition {
             ? "No filters left"
             : "";
   }
+  restoreTank(air: number, filters: number) {
+    this.air = air;
+    this.filters = filters;
+    this.revision++;
+    this.recent.clear();
+  }
   request(req: Request, nearby: string | undefined): Result {
     const previous = this.recent.get(req.id);
     if (previous) return previous;
