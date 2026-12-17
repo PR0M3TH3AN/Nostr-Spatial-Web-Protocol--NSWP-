@@ -2,7 +2,7 @@ import { it, expect, vi } from "vitest";
 import { Vector3 } from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { Circuits } from "../src/circuits.js";
-import { PhysicsRoom } from "../src/mechanics.js";
+import { PhysicsRoom, validPacket } from "../src/mechanics.js";
 import { readRules, type PlayRule } from "../src/play-rules.js";
 import { defaults } from "../src/signs.js";
 
@@ -97,4 +97,49 @@ it("rejects follower completion claims and stale state even in a room without ph
   expect(b.peer.following).toBe(false);
   expect(b.signals.steady(6)).toBe(true);
   expect(b.signals.trace.filter(t => t.source.startsWith("Objective "))).toHaveLength(0);
+});
+
+it("accepts only reviewed goals on the current host and expires stale offers", () => {
+  const a = client("a"), b = client("b");
+  const first = a.tick();
+  b.tick();
+  b.peer.receive("a", first);
+  b.tick();
+  expect(b.peer.restoreGoals(32,false)).toBe(false);
+  expect(b.peer.offer(1)).toBe(false);
+  expect(b.peer.offer(32)).toBe(true);
+  const offer = b.tick(21);
+  expect(offer.goalOffer).toBe(32);
+  expect(a.peer.restoreGoals(32,true)).toBe(false);
+  for(const bad of [0, -1, 3.7, 65536, "1"]) expect(validPacket({...offer, goalOffer:bad},0)).toBe(false);
+  a.peer.receive("b", { ...offer, recipient:"1".repeat(24) });
+  a.tick(10);
+  expect(a.peer.suggestedGoals).toBe(0);
+  a.peer.receive("b",{...offer, seq:offer.seq+1, goalOffer:33});
+  a.tick(10);
+  expect(a.peer.suggestedGoals).toBe(0);
+  a.peer.receive("b",{...offer, seq:offer.seq+2});
+  a.tick();
+  expect(a.peer.suggestedGoals).toBe(32);
+  expect(a.peer.completedGoals).toBe(0);
+  expect(a.peer.restoreGoals(1,true)).toBe(false);
+  expect(a.peer.restoreGoals(32,true)).toBe(true);
+  expect(a.signals.trace).toHaveLength(0);
+  expect(a.peer.completedGoals).toBe(32);
+  expect(a.peer.suggestedGoals).toBe(0);
+  expect(a.peer.sharedPlayback).toBe(true);
+  expect(a.signals.levels).toBe(32);
+  for(let i=1;i<=31;i++) {
+    b.peer.receive("a",{...first,seq:first.seq+i});
+    b.tick(20);
+  }
+  expect(b.peer.following).toBe(true);
+  expect(b.peer.offering).toBe(0);
+  expect(b.tick(21).goalOffer).toBeUndefined();
+  expect(b.peer.offer(32)).toBe(true);
+  const run = b.peer.run;
+  b.peer.receive("a",{...first,epoch:"d".repeat(24)});
+  b.tick();
+  expect(b.peer.run).not.toBe(run);
+  expect(b.peer.offering).toBe(0);
 });

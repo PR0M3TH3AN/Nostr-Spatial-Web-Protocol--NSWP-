@@ -15,6 +15,8 @@ type Packet = {
   bits?: number;
   heldButtons?: number;
   change?: number;
+  // Advisory only. A simulator must explicitly approve a reviewed set.
+  goalOffer?: number;
   recipient?: string;
   root: string;
   seq: number;
@@ -34,6 +36,7 @@ export function validPacket(v: any, count: number): v is Packet {
     (v.joined === undefined || (int(v.joined, 1e10) && v.joined >= 0)) &&
     (v.heldButtons === undefined || (int(v.heldButtons, 65535) && v.heldButtons >= 0)) &&
     (v.bits === undefined || (int(v.bits, 65535) && v.bits >= 0)) &&
+    (v.goalOffer === undefined || (int(v.goalOffer, 65535) && v.goalOffer > 0 && v.recipient !== undefined)) &&
     (v.change === undefined || (int(v.change, 65535) && v.change >= 0 && v.bits !== undefined)) &&
     (v.recipient === undefined || (typeof v.recipient === "string" && /^[a-f0-9]{24}$/.test(v.recipient))) &&
     (v.spin === undefined ||
@@ -140,6 +143,51 @@ export class PhysicsRoom {
   private joined = 0;
   private mask = 0;
   private readonly outputs: number;
+  private offered = 0;
+  private until = 0;
+  private generation = 0;
+  private simulatorEpoch = "";
+  // Invalidate reviews (including pending account reads) on room or host changes.
+  get run() { return this.epoch + "/" + this.generation; }
+  get completedGoals() { return this.levels() & this.outputs; }
+  get offering() { return this.time < this.until ? this.offered & ~this.completedGoals : 0; }
+  private resetReview() {
+    this.generation++;
+    this.offered = this.until = 0;
+  }
+  offer(bits: number) {
+    if (!this.following || !this.room || !this.simulatorEpoch ||
+        this.peers.get(this.host)?.packet.epoch !== this.simulatorEpoch ||
+        !this.validGoals(bits)) return false;
+    this.offered = bits;
+    this.until = this.time + 30;
+    return true;
+  }
+  cancelOffer() { this.offered = this.until = 0; }
+  private validGoals(bits: number) {
+    return Number.isInteger(bits) && bits > 0 && bits <= 0xffff && !(bits & ~this.outputs);
+  }
+  // Show the first outstanding offer, without exporting any identity or save data.
+  get suggestedGoals() {
+    if (this.following || !this.outputs) return 0;
+    for (const { packet } of this.peers.values()) {
+      const bits = packet.goalOffer;
+      if (bits && packet.host === this.me && packet.recipient === this.epoch && this.validGoals(bits)) {
+        const added = bits & ~this.completedGoals;
+        if (added) return added;
+      }
+    }
+    return 0;
+  }
+  restoreGoals(bits: number, fromPeer: boolean) {
+    if (this.following || !this.validGoals(bits) || !this.signals ||
+        (fromPeer && this.suggestedGoals !== bits)) return false;
+    // Keep existing completions, even if the saved run is older. No replay of
+    // switch listeners, and no implicit travel via a later animation key.
+    this.sharedPlayback = true;
+    this.signals.reconcile(bits, bits);
+    return true;
+  }
   private dirty = 0;
   private awaiting = 0;
   private sentAt = 0;
@@ -324,6 +372,8 @@ export class PhysicsRoom {
       for (const id of this.owners.keys()) this.sim?.release(id);
       this.owners.clear();
       this.held = undefined;
+      this.resetReview();
+      this.simulatorEpoch = "";
       this.room = room;
       this.me = room?.me() ?? "";
       this.joined = room?.since ? Math.floor(Date.now() / 1000) : 0;
@@ -348,7 +398,10 @@ export class PhysicsRoom {
           firstSeen = since;
         }
       }
-      if (leader !== this.host) {
+      const remoteEpoch = this.peers.get(leader)?.packet.epoch ?? "";
+      if (leader !== this.host || remoteEpoch !== this.simulatorEpoch) {
+        this.resetReview();
+        this.simulatorEpoch = remoteEpoch;
         if (leader === this.me) this.resume(eye, active);
         this.incoming = this.latest = undefined;
         this.dirty = this.awaiting = 0;
@@ -361,10 +414,12 @@ export class PhysicsRoom {
       }
     }
     const local = this.host === this.me;
+    if (this.offered && this.time >= this.until) this.cancelOffer();
     if (this.incoming) {
       this.adopt(this.incoming, eye);
       this.incoming = undefined;
     }
+    if (this.offered && !(this.offered & ~this.completedGoals)) this.cancelOffer();
     if (local) this.signals?.rules?.updateRoom();
     if (this.signals?.holdMask) {
       let held = 0;
@@ -399,7 +454,8 @@ export class PhysicsRoom {
         ...(this.signals?.localHold ? { heldButtons: this.signals.localHold & this.mask } : {}),
         ...(local
           ? { pose: this.fx?.machinePose(), spin: this.sim?.spin?.() }
-          : { recipient: this.peers.get(this.host)?.packet.epoch, change: this.dirty }),
+          : { recipient: this.peers.get(this.host)?.packet.epoch, change: this.dirty,
+              ...(this.offering ? { goalOffer: this.offering } : {}) }),
         root: this.root,
         seq: ++this.seq,
         epoch: this.epoch,
@@ -445,6 +501,7 @@ export class Mechanics {
   private epoch = 0;
   private room?: PhysicsRoom;
   private key: string | null = null;
+  get objectives() { return this.room; }
   get status() {
     return this.room?.status;
   }

@@ -1,3 +1,5 @@
+import { goalBook, goalScope } from "./goal-book.js";
+import { limit as ruleLimit } from "./play-rules.js";
 import { journal, type Progress } from "./journal.js";
 import type { Door } from "./doors.js";
 import { spawnRanger } from "./ranger-actor.js";
@@ -266,6 +268,9 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
             ),
         )
       : undefined;
+  let goals: ReturnType<typeof goalBook> | undefined;
+  const runRoom = () => f.playing && !f.transitioning ? f.mechanics.objectives : undefined;
+  const goalsPage = () => !!goals && onPage("menu") && !!runRoom();
   function register() {
     if (registered) return;
     registered = true;
@@ -328,15 +333,36 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
           page = 0;
         },
       );
-    b.state.rules?.forEach((r, i) => {
-      if (r.when !== "objective") return;
+    // Actions are registered only once. Resolve cards from the current
+    // recipe after an edit, undo or a change of worlds.
+    for (let i = 0; i < ruleLimit; i++) {
+      const card = () => b.state.rules?.[i];
       row("objective-" + i, () => {
+        const r = card();
+        if (!r || r.when !== "objective") return "";
         if (signals.steady(r.channel)) return "✓ " + r.title + " · Complete";
+        if ((goals?.review?.bits ?? 0) & (1 << (r.channel - 1))) return "+ " + r.title + " · Restore";
         const two = r.require && r.require !== r.input;
         const progress = Number(signals.steady(r.input!)) + Number(!!two && signals.steady(r.require!));
         return r.title + " · " + progress + (two ? "/2" : "/1");
-      }, () => onPage("menu"), () => {}, { kind: "line" });
-    });
+      }, () => onPage("menu") && card()?.when === "objective", () => {}, { kind: "line" });
+    }
+    const idle = () => goalsPage() && !goals!.busy && !goals!.review && !runRoom()?.offering;
+    row("goals-save", () => "Save completed goals · " + (goals?.signed ? "BitLogin" : "Device"),
+      () => idle() && !!runRoom()?.completedGoals, () => void goals?.run(true));
+    row("goals-review", () => "Review saved goals", idle, () => void goals?.run(false));
+    row("goals-suggestion", () => "Review teammate’s goals",
+      () => idle() && !!runRoom()?.suggestedGoals, () => goals?.preview());
+    row("goals-info", () => {
+      if (goals?.review) return goals.review.peer ? "Teammate’s offer · Add marked goals for everyone?" :
+        runRoom()?.following ? "Offer marked goals in this room?" : "Add marked goals for everyone?";
+      if (runRoom()?.offering) return "Waiting for host · 30 second offer";
+      return goals?.notice ?? "";
+    }, () => goalsPage() && !!(goals?.notice || goals?.review || runRoom()?.offering), () => {}, { kind: "line" });
+    row("goals-apply", () => runRoom()?.following ? "Offer to host" : "Restore room goals",
+      () => goalsPage() && !!goals?.review, () => goals?.accept());
+    row("goals-cancel", () => runRoom()?.offering ? "Withdraw offer" : "Cancel",
+      () => goalsPage() && !!(goals?.review || runRoom()?.offering), () => goals?.cancel());
     row(
       "talk",
       () => "Talk to " + b.state.ranger?.actor?.name,
@@ -530,6 +556,14 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
       filledHere = false;
       ranger = new RangerRadio();
       session = f.gameSession;
+      goals?.dispose();
+      goals = undefined;
+      const root = f.root, visit = session;
+      if (running && root && (!level || level.root === root) && s.rules?.some(r => r.when === "objective")) {
+        const outputs = s.rules.reduce((bits, r) => r.when === "objective" ? bits | (1 << (r.channel - 1)) : bits, 0);
+        goals = goalBook(goalScope(root, level), outputs,
+          () => f.root === root && f.gameSession === visit ? runRoom() : undefined, () => c.add());
+      }
       actor = running ? new Expedition() : undefined;
       x = position.x;
       z = position.z;
@@ -630,6 +664,9 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
           Math.round(actor!.stamina),
           view.diving,
           current === "menu" && signals.rules?.roomState,
+          goals && current === "menu" && runRoom()?.run,
+          goals && current === "menu" && runRoom()?.suggestedGoals,
+          goals && current === "menu" && runRoom()?.offering,
           current,
           near,
           npc?.closeBy(),

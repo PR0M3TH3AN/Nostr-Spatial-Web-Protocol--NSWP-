@@ -93,7 +93,7 @@ async function open(query, writer, mobile = !writer) {
       const [t, id, ...filters] = JSON.parse(String(m));
       if (writer && t === "EVENT" && id.kind === SAVE_KIND) {
         assert.ok(verifyEvent(id));
-        assert.doesNotMatch(String(m), /Mira|forge-terrain|depleted|recipe-mm|fg-p-|greeted|filters/);
+        assert.doesNotMatch(String(m), /Mira|forge-terrain|depleted|recipe-mm|fg-p-|fg-r-|greeted|filters|goalOffer|playtest|pump-dusk/);
         privateSaves.set(id.id, id);
         return ws.send(JSON.stringify(["OK", id.id, true, ""]));
       }
@@ -147,6 +147,7 @@ async function open(query, writer, mobile = !writer) {
       contentType:
         {
           ".js": "text/javascript",
+          ".wasm": "application/wasm",
           ".html": "text/html",
           ".json": "application/json",
           ".svg": "image/svg+xml",
@@ -174,6 +175,55 @@ async function open(query, writer, mobile = !writer) {
     throw Error(id + " failed: " + (await section()).note + " " + errors.join(" "));
   };
   return { page, ctx, run, section };
+}
+async function goals() {
+  const enter = async (mobile) => {
+    const visit = await open("recipe=/pump-dusk.json", true, mobile);
+    const { page } = visit;
+    await page.waitForFunction(() => window.__nswpTest.state.forge.ready);
+    assert.ok(await page.evaluate(() => window.__nswpTest.controls.run("fg-explore")));
+    await page.waitForFunction(() => window.__forge.effects().physics);
+    return visit;
+  };
+  const menu = async page => {
+    await page.getByLabel("Game HUD", {exact:true}).getByText("Objectives").click({timeout:8000});
+    return page.locator("nswp-hud");
+  };
+  const writer = await enter(false);
+  const { page } = writer;
+  for (const [x,z,pitch,verb] of [[1.77,-1.24,-7,"OPEN GATE"],[2.225,-7.1,0,"START PUMP"]]) {
+    await page.evaluate(([x,z,p])=>{
+      window.__nswpTest.teleport(x,z);
+      window.__nswpTest.face(0,p);
+    },[x,z,pitch]);
+    await page.waitForFunction(word=>document.querySelector("#forge-use:not([hidden])")?.textContent.includes(word),
+      verb,{timeout:8000});
+    await page.keyboard.press("e");
+    await page.waitForFunction(word=>!document.querySelector("#forge-use:not([hidden])")?.textContent.includes(word),verb);
+  }
+  await page.waitForFunction(()=>window.__forge.effects().roomState === 37);
+  const hud = await menu(page);
+  await hud.getByText("Save completed goals · BitLogin").first().click({timeout:10000});
+  await hud.getByText("Goals saved to BitLogin.").first().waitFor();
+  assert.equal(privateSaves.size, 1);
+  const copy = openSave([...privateSaves.values()][0], options);
+  assert.match(copy.slot,/^fg-r-/);
+  assert.equal(JSON.parse(copy.data).done,32);
+  assert.deepEqual(Object.keys(JSON.parse(copy.data)).sort(),["done","scope","v"]);
+  await writer.ctx.close();
+  const reader = await enter(true);
+  const other = await menu(reader.page);
+  await other.getByText("Review saved goals").first().click();
+  await other.getByText("Open gate and start pump · Restore").first().waitFor();
+  assert.equal(await reader.page.evaluate(()=>window.__forge.effects().roomState),0);
+  await other.getByText("Restore room goals").first().click();
+  await other.getByText("Goals restored for this run.").first().waitFor();
+  const p = await reader.page.evaluate(()=>window.__forge.effects());
+  assert.equal(p.roomState,32);
+  assert.equal(p.trace.length,0);
+  assert.equal(posts.size,0);
+  await reader.ctx.close();
+  console.log("Mobile restored completed goals from a private account save without switch replay.");
 }
 async function checkpoint() {
   const { page, ctx } = await open("/woodland-dive", true);
@@ -330,7 +380,8 @@ async function release(){
   });
 }
 try {
-  if(process.argv.includes("--checkpoint")) await checkpoint();
+  if(process.argv.includes("--goals")) await goals();
+  else if(process.argv.includes("--checkpoint")) await checkpoint();
   else await release();
   assert.deepEqual(errors, []);
 } finally {

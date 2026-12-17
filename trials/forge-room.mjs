@@ -62,8 +62,8 @@ const browser = await pw.chromium.launch({
     "--autoplay-policy=no-user-gesture-required",
   ],
 });
-const visitor = async (name) => {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+const visitor = async (name, storageState) => {
+  const ctx = await browser.newContext({ storageState, ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.addInitScript(() => {
     window.__nswpTrial = { gate: true };
   });
@@ -224,6 +224,20 @@ async function machineryTrial() {
     await v.ev(() => window.__nswpTest.hud.setOpen(false));
     await game.waitFor({ state: "visible", timeout: 8000 });
   };
+  const hud = v => v.page.locator("nswp-hud");
+  const click = (v, name) => hud(v).getByText(name, { exact: true }).first().click({timeout: 9000});
+  const menu = async v => {
+    await v.page.locator('aside[aria-label="Game HUD"]').getByText("Objectives").click({timeout: 9000});
+    await hud(v).getByText("Review saved goals").first().waitFor({timeout: 9000});
+  };
+  await menu(b);
+  await click(b, "Save completed goals · Device");
+  await hud(b).getByText("Goals saved on this device.").first().waitFor({timeout: 8000});
+  const storageState = await b.ctx.storageState();
+  storageState.cookies = [];
+  for (const s of storageState.origins) s.localStorage = s.localStorage.filter(k => k.name.startsWith("nswp:save:guest:fg-t-"));
+  check("One explicit goal save", storageState.origins.flatMap(s => s.localStorage).length === 1, null);
+  await b.ev(() => window.__nswpTest.hud.setOpen(false));
   await journal(b, "Open gate and start pump · Complete");
   await panel(b, "CLOSE GATE");
   await need("Guest closes both gates", async () => !(await open(a)) && !(await open(b)));
@@ -285,6 +299,42 @@ async function machineryTrial() {
   await journal(c, "Open gate and start pump · Complete");
   check("No objective or panel replay on arrival", !(await fx(c)).trace.length && !c.errors.length, [await fx(c), c.errors]);
   await c.ctx.close();
+  await b.ctx.close();
+  // All simulations have ended. A different visitor starts a fresh room
+  // before the player who kept a private copy of the finished checklist.
+  const d = await visitor("Fresh host");
+  await start(d);
+  const e = await visitor("Returning teammate", storageState);
+  await start(e);
+  await need("Former player rejoins a fresh run as follower", async () =>
+    (await fx(d)).shared?.simulating && (await fx(e)).shared?.simulating === false);
+  await menu(d);
+  await menu(e);
+  await click(e, "Review saved goals");
+  await click(e, "Offer to host");
+  await click(d, "Review teammate’s goals");
+  await hud(d).getByText("Open gate and start pump · Restore").first().waitFor({timeout: 8000});
+  check("Preview cannot complete goals", !(await restored(d)) && !(await restored(e)), null);
+  await click(e, "Withdraw offer");
+  await need("Withdrawal invalidates pending review", async () => !(await d.has("game-goals-suggestion")) &&
+    !(await e.has("game-goals-cancel")) && !(await d.ev(() => window.__forge.effects().suggestedGoals)));
+  await click(d, "Restore room goals");
+  await hud(d).getByText("Room or offer changed. Review again.").first().waitFor({timeout: 8000});
+  check("Withdrawn offer did not apply", !(await restored(d)), null);
+  await click(e, "Review saved goals");
+  await click(e, "Offer to host");
+  await click(d, "Review teammate’s goals");
+  await click(d, "Restore room goals");
+  await need("Accepted checklist restored after everyone left", async () => await restored(d) && await restored(e));
+  for (const v of [d,e]) {
+    await hud(v).getByText("Open gate and start pump · Complete").first().waitFor({timeout:8000});
+    const state = await fx(v);
+    check(v.name + " keeps fresh machinery without replay", state.roomState === 32 &&
+      !(await open(v)) && !state.trace.length && !v.errors.length, [state, v.errors]);
+  }
+  await e.ctx.close();
+  await d.ctx.close();
+  check("Goal offers stay off relays", !seen.some(s => s.includes("goalOffer") || s.includes("fg-t-")), null);
   check("Physics stays off relays", !seen.some((s) => s.includes("forge:physics")), null);
   check("No page errors", !a.errors.length && !b.errors.length, [...a.errors, ...b.errors]);
 }

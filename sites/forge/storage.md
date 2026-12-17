@@ -41,6 +41,14 @@ Resume is explicit at the surface beside the station. Changing visits or account
 
 Run `npm run trial -- trials/forge-release.mjs --checkpoint` with a local build. Two isolated browser profiles use a disposable signer and stand-in relays. Dive, surface, spend a filter, ask Mira for the trail and save. Close the first browser. Resume on a fresh mobile profile and check the remaining filters and active marker without replaying a signal.
 
+## Saved room objectives
+
+**Save completed goals** keeps a separate private copy for the player who pressed it. The room itself has no account or shared secret. Signed copies use the kit’s NSWP-12 saves. Guests use device storage. The game stores a version, revision scope and a 16-bit completion mask, with a 512-character read limit. Published scopes include the verified author, world and root. Explicit editor playtest copies use a separate scope with only the recipe hash. Neither contains the recipe. The slot uses the first 27 hexadecimal digits of the scope SHA-256 after `fg-r-` for a full account or `fg-t-` for a guest. Changing accounts clears a pending review. Closing Explore cancels the offer and keeps any explicitly saved copy.
+
+Saving a partial checklist combines it with the previous readable copy. Concurrent writes on different devices or an unreachable relay can still leave independent versions. Finish syncing on one device before switching. Restoring adds completions, never clears them. A player can choose to [offer the additions](effects.md#return-with-a-team) in a new room. Only a local host confirmation changes the simulation. This feature does not restore full physics, save campaign rewards or automatically publish anything to a door.
+
+Run `npm run trial -- trials/forge-release.mjs --goals` to verify an encrypted desktop save and a fresh mobile restore with a disposable account. Run `npm run trial -- trials/forge-room.mjs --physics` to check guest recovery, a different host, withdrawal and acceptance over local WebRTC after closing every browser profile.
+
 ## Release checks
 
 **Local verification.** Build Forge and run `npm run trial -- trials/forge-release.mjs`. In sealed Chrome, edit a station response, create a refill rule and rotate Woodland Dive’s entrance, save privately, then close the writer. A fresh profile using the same disposable signer opens the encrypted revision from My Worlds and checks the content hash. This second profile approves the two files separately and posts a test note. A guest mobile profile opens the nevent, checks the same hash, response, spawn, rule, eight HUD pieces and Mira. All relay and file requests are intercepted.

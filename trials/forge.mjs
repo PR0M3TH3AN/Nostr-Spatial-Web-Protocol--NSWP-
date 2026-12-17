@@ -766,6 +766,18 @@ async function worldTrials() {
         await page.mouse.down();await verify(true,"holds the physical button");
         await page.mouse.up();await verify(false,"releasing the physical button does not toggle");
       }
+      if (vr) {
+        await ev(()=>window.__nswpTest.controls.signal("show:game"));
+        check("VR opens objective console",await h.until(()=>ev(()=>window.__nswpTest.console.section==="game")));
+        await ev(()=>window.__nswpTest.controls.run("game-menu"));
+        const visible = id=>ev(key=>window.__nswpTest.controls.view().sections
+          .find(s=>s.id==="game")?.items.some(i=>i.id===key),id);
+        check("VR can review but cannot save an empty checklist",
+          await h.until(()=>visible("game-goals-review")) && !await visible("game-goals-save"));
+        await ev(()=>window.__nswpTest.controls.run("game-goals-review"));
+        check("VR shows missing local save",await h.until(()=>ev(()=>window.__nswpTest.controls.view().sections
+          .find(s=>s.id==="game")?.items.some(i=>i.id==="game-goals-info"&&i.label.includes("No saved goals")))));
+      }
       check(device+" actions clean",!h.errors.length,h.errors.slice(0,3));
       await ctx.close();
     }
