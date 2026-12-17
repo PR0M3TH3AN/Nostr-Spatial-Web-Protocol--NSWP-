@@ -25,6 +25,11 @@
   input, comfort, size and performance, maker), the price and Buy for a paid world, and one big **Play** that opens the
   world. Whose words they are is said as in [the-door-card](the-door-card.md): "As <the world> describes itself" only
   when Verified.
+- **Popular, through BitFeed** (the owner, 2026-12-16: "can we sort and use bitfeed to surface popular ones?"):
+  "Popular" is the default sort, ranked by BitFeed's scorers. The signals are ratings (NSWP-13), saves in rooms and
+  lists (NSWP-08), reactions and zaps on the announcement, each counted once per key and weighted by nearness in the
+  follow graph. BitGate block lists filter the results, and old signals decay. Signed in, a "Played by people you
+  follow" shelf shows above the grid. Each card has one line saying why it ranks (feed.explain).
 - **First version now, from what announcements carry today;** media, logos and prices come in as the tags land.
 
 ## Done when
